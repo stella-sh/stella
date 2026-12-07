@@ -133,7 +133,7 @@ const ensureFollow = (id: string, epoch: number): Followed => {
   return entry;
 };
 
-export async function openIndexedView(view: IndexedView): Promise<void> {
+export async function followIndexedView(view: IndexedView): Promise<IndexedViewSource> {
   const epoch = readBackendAccountEpoch();
   const entry = ensureFollow(view.id, epoch);
   let latest = entry.latest;
@@ -174,13 +174,21 @@ export async function openIndexedView(view: IndexedView): Promise<void> {
     throw new Error("This view isn't in your Apps any more.");
   }
   offer(latest);
+  return latest;
+}
+
+export function noteIndexedViewOpened(view: IndexedView): void {
+  if (indexedViewKind(view) !== "app") return;
+  void backendClient
+    .read("alwaysOn.status", {}, { timeoutMs: 10_000 })
+    .then(async (status) => {
+      if (alwaysOnIsActive(status)) await backendClient.call("alwaysOn.noteOutcome", { event: "appOpened", id: view.id });
+    })
+    .catch(() => undefined);
+}
+
+export async function openIndexedView(view: IndexedView): Promise<void> {
+  const latest = await followIndexedView(view);
   openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
-  if (indexedViewKind(view) === "app") {
-    void backendClient
-      .read("alwaysOn.status", {}, { timeoutMs: 10_000 })
-      .then(async (status) => {
-        if (alwaysOnIsActive(status)) await backendClient.call("alwaysOn.noteOutcome", { event: "appOpened", id: view.id });
-      })
-      .catch(() => undefined);
-  }
+  noteIndexedViewOpened(view);
 }

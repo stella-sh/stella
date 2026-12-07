@@ -12,6 +12,7 @@ import { mixOklch, derive, useTokens, type Tokens, fixed, radius as radiusScale,
 import { addContextMenu } from "@/chat/context-menu";
 import { registerSiblingNav } from "./sibling-nav";
 import { FLUSH_SET_GAP, FlushSheetEdge, FlushTileMarks, flushCorners, flushRadius, shortWhen, type Corners } from "./flush-cuts";
+import { useViewIcon } from "../../views/ViewRenderer";
 import { deferStripThumbnails, pngAspect, useDriveStripThumbnail, useLocalThumbnailRevision, useStripThumbnail } from "./strip-thumbnails";
 
 const stripLook = (t: Tokens) =>
@@ -78,12 +79,26 @@ const STRIP_OVERSCAN_TILES = 14;
 const STRIP_HYSTERESIS_TILES = 3;
 const STRIP_SHEET_SLICE_THRESHOLD = 48;
 
-const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, size, near, corners, cut, vertical, visible }: { entry: FileEntry; current: boolean; fromId: string; tooltip: string; size: number; near: boolean; corners: Corners; cut: boolean; vertical: boolean; visible: boolean }) {
+function ViewTileFace({ entry, current, vertical }: { entry: StripEntry; current: boolean; vertical: boolean }) {
+  const t = useTokens();
+  const icon = useViewIcon(entry.icon ?? null) ?? Icons.stella.AppWindowMac;
+  return (
+    <col w="full" minW={0} align="center" justify="center" gap={3} px={6}>
+      <Icon icon={icon} size={16} strokeWidth={1.7} color={current ? t.c.textStrong : t.c.textWeak} />
+      <text w="full" textAlign="center" size={fontSize["2xs"]} weight={500} lineHeight={12} color={current ? t.c.textStrong : t.c.textWeak} maxLines={vertical ? 2 : 1} truncate>
+        {entry.title}
+      </text>
+    </col>
+  );
+}
+
+const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, w, h, near, corners, cut, vertical, visible }: { entry: StripEntry; current: boolean; fromId: string; tooltip: string; w: number; h: number; near: boolean; corners: Corners; cut: boolean; vertical: boolean; visible: boolean }) {
   const t = useTokens();
   const l = stripLook(t);
-  const source = thumbSourceOf(entry);
+  const labeled = entry.group !== "file";
+  const source = labeled ? null : thumbSourceOf(entry);
   const drivePath = entry.payload.cloudDrivePath ?? null;
-  const ext = source && source.kind !== "pdf" ? null : extensionOf(entry);
+  const ext = labeled || (source && source.kind !== "pdf") ? null : extensionOf(entry);
   return (
     <box
       id={itemId(entry)}
@@ -92,8 +107,8 @@ const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, siz
       title={tooltip}
       selected={current}
       focusable
-      w={size}
-      h={size}
+      w={w}
+      h={h}
       shrink={false}
       center
       fill={l.item}
@@ -110,7 +125,9 @@ const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, siz
         return await fileMenu(path, { open, image: source?.kind === "image" })();
       }, { claims: ["image"] })}
     >
-      {source && source.kind !== "pdf" ? (
+      {labeled ? (
+        <ViewTileFace entry={entry} current={current} vertical={vertical} />
+      ) : source && source.kind !== "pdf" ? (
         near ? <Thumb source={source} visible={visible} /> : <box w="full" h="full" fill={l.empty} />
       ) : (
         <col align="center" gap={2}>
@@ -122,7 +139,7 @@ const StripItem = memo(function StripItem({ entry, current, fromId, tooltip, siz
           ) : null}
         </col>
       )}
-      {source?.kind === "pdf" && near ? <PageThumb source={source} size={size} /> : null}
+      {source?.kind === "pdf" && near ? <PageThumb source={source} size={w} /> : null}
       {source?.kind === "video" ? (
         <box absolute={{ right: 3, bottom: 3 }} w={15} h={15} radius={radiusScale.full} center fill={fixed.shade(0.55)}>
           <Icon icon={Icons.stella.Play} size={9} color={fixed.white} />
@@ -145,10 +162,14 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
   const t = useT();
   const tk = useTokens();
   const locale = useLocale();
-  const { items, index, sets, set } = siblings;
+  const { group, items, index, sets, set } = siblings;
   const show = index !== -1 && items.length > 1;
   const grouped = sets.length > 1;
-  const size = vertical ? 52 : 44;
+  const labeled = group !== "file";
+  const tileW = labeled ? (vertical ? 76 : 104) : vertical ? 52 : 44;
+  const tileH = vertical ? 52 : 44;
+  const size = vertical ? tileH : tileW;
+  const cross = vertical ? tileW : tileH;
 
   useLayoutEffect(() => {
     deferStripThumbnails();
@@ -335,6 +356,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
   if (!show) return null;
 
   const tooltipFor = (entry: StripEntry, run: StripSet, at: number) => {
+    if (group === "app") return entry.title;
     const count = run.end - run.start;
     const parts = [
       run.from === "user" ? t("shell.display.viewerStrip.fromYou") : run.from === "stella" ? t("shell.display.viewerStrip.fromStella") : null,
@@ -344,7 +366,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     return grouped || count > 1 ? `${entry.title}\n${parts.join(" · ")}` : entry.title;
   };
 
-  const radius = flushRadius(size);
+  const radius = flushRadius(Math.min(tileW, tileH));
   const caption = grouped && set ? shortWhen(set.at, locale) : null;
   const Outer = vertical ? "col" : "row";
   const List = vertical ? "col" : "row";
@@ -353,7 +375,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
     <Outer
       id="viewer-strip"
       role="navigation"
-      label="Everything in this chat"
+      label={group === "app" ? t("app.apps.tabApps") : group === "view" ? t("app.apps.viewsHeading") : "Everything in this chat"}
       justify="center"
       align="center"
       gap={vertical ? 4 : 6}
@@ -381,7 +403,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
         instant
       >
         {windowSlice.leadPx > 0 ? (
-          <box shrink={false} w={vertical ? size : windowSlice.leadPx} h={vertical ? windowSlice.leadPx : size} inert />
+          <box shrink={false} w={vertical ? cross : windowSlice.leadPx} h={vertical ? windowSlice.leadPx : cross} inert />
         ) : null}
         {sets.slice(windowSlice.firstSet, windowSlice.lastSet + 1).map((run, relSetIdx) => {
           const setIdx = windowSlice.firstSet + relSetIdx;
@@ -398,7 +420,7 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
           return (
             <Sheet key={run.key} role="group" label={shortWhen(run.at, locale)} shrink={false} radius={radius} clip={radius}>
               {innerLeadPx > 0 ? (
-                <box shrink={false} w={vertical ? size : innerLeadPx} h={vertical ? innerLeadPx : size} inert />
+                <box shrink={false} w={vertical ? cross : innerLeadPx} h={vertical ? innerLeadPx : cross} inert />
               ) : null}
               {items.slice(run.start + localStart, run.start + localEnd).map((entry, sliceOffset) => {
                 const offset = localStart + sliceOffset;
@@ -413,7 +435,8 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
                     current={entry.id === item.id}
                     fromId={item.id}
                     tooltip={tooltipFor(entry, run, itemIdx)}
-                    size={size}
+                    w={tileW}
+                    h={tileH}
                     near={isNear}
                     corners={flushCorners(radius, offset, count, vertical)}
                     cut={offset > 0}
@@ -423,14 +446,14 @@ function ViewerStripInner({ item, vertical, visible, siblings }: { item: Display
                 );
               })}
               {innerTrailPx > 0 ? (
-                <box shrink={false} w={vertical ? size : innerTrailPx} h={vertical ? innerTrailPx : size} inert />
+                <box shrink={false} w={vertical ? cross : innerTrailPx} h={vertical ? innerTrailPx : cross} inert />
               ) : null}
               <FlushSheetEdge t={tk} radius={radius} />
             </Sheet>
           );
         })}
         {windowSlice.trailPx > 0 ? (
-          <box shrink={false} w={vertical ? size : windowSlice.trailPx} h={vertical ? windowSlice.trailPx : size} inert />
+          <box shrink={false} w={vertical ? cross : windowSlice.trailPx} h={vertical ? windowSlice.trailPx : cross} inert />
         ) : null}
       </List>
       {caption ? (

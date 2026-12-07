@@ -16,7 +16,7 @@ import { useViewFront } from "./view-front";
 
 const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
 
-export const isViewFile = (filePath: string): boolean => /\.view\.(tsx|ts|jsx|js)$/iu.test(filePath);
+export { isViewFile } from "./view-file";
 
 export function ViewTabContent({ filePath, shareable = true }: { filePath: string; shareable?: boolean }) {
   return <ViewSurface filePath={filePath} shareable={shareable} />;
