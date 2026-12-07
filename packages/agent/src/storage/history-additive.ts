@@ -20,7 +20,7 @@
  */
 export const HISTORY_ADDITIVE_SOURCE = String.raw`
 const ADD_HEAD = 220, ADD_WINDOW = 48, ADD_BLOCK = 64, ADD_NEIGHBORS = 12;
-const ADD_SHORTLIST = 96, ADD_COMMON = 900, ADD_IMPACT_CAP = 900;
+const ADD_SHORTLIST = 96, ADD_COMMON = 900, ADD_IMPACT_CAP = 900, ADD_RELATED_FLOOR = 0.5;
 const ADD_KIND_BITS = { user: 1, assistant: 2, agent_report: 4, agent_message: 8 };
 const ADD_KIND_CODES = { user: 0, assistant: 1, agent_report: 2, agent_message: 3 };
 const ADD_STOP = new Set(("a an the of in on at to from into out for with without by as and or " +
@@ -68,29 +68,31 @@ const ADD_LEXICON = (() => {
       for (const a of items) if (a !== s) m.set(a, Math.max(m.get(a) || 0, weight));
     }
   };
+  // Strong: interchangeable in nearly every sense. A word with other everyday senses (track, beat,
+  // store, switch, break, name, block, open...) only ever joins a weak group, so it can rank a
+  // message but never stands in for the word that was asked for.
   for (const line of [
-    "cursor pointer", "scroll scrolling", "capture record recording", "image picture screenshot",
-    "hardware machine server", "soundtrack song beat music track", "memory ram",
-    "prune pruning compact trim compress", "quota limit allowance", "simulator sim emulator emulate",
-    "brag gloat boast", "overnight asleep sleep night", "idle stale unused inactive",
-    "swap replace change switch", "obscure cover block hide", "reveal show open expand",
-    "thumbnail preview", "approve verify grant allow", "interrupt stop kill break",
-    "retain keep hold leave", "omit exclude skip avoid", "recreate repro reproduce",
-    "displacement shift jump move", "branding brand name label", "error failure fault",
-    "remove delete erase", "start launch initiate", "restart reboot", "choose select pick",
-    "config settings configuration", "login signin authenticate", "directory folder",
-    "latency delay lag", "enable activate", "disable deactivate",
-    "compact compacted compaction compacting", "automatic automatically automate",
-    "crash crashed crashing", "freeze froze frozen hang", "save store persist", "restore recover",
-    "deploy deployment publish", "screen display monitor",
+    "cursor pointer", "scroll scrolling", "recording recorded", "image picture", "soundtrack song music",
+    "quota allowance", "simulator emulator", "brag gloat boast", "asleep sleeping", "idle inactive unused",
+    "swap replace", "thumbnail preview", "approve grant allow", "halt stop", "retain keep",
+    "omit exclude", "recreate repro reproduce", "branding brand", "error failure fault",
+    "remove delete erase", "restart reboot", "choose select", "config configuration settings",
+    "login signin authenticate", "directory folder", "latency lag", "enable activate",
+    "disable deactivate", "compact compacted compaction compacting", "automatic automatically automate",
+    "crash crashed crashing", "freeze froze frozen", "save persist", "restore recover",
+    "deploy deployment", "display monitor",
   ]) group(line, 0.76);
   for (const line of [
-    "scroll viewport jump shift", "capture recording video image screenshot",
-    "hardware server machine physical", "footprint memory ram mb gb",
-    "quota usage limit available credit", "routing device select default",
+    "scroll viewport jump shift", "capture record recording video image screenshot picture",
+    "hardware server machine physical", "footprint memory ram mb gb", "soundtrack music track beat",
+    "quota usage limit available credit", "routing device select default pick",
     "branding name mention label", "recreate repro reproduce debug", "thumbnail preview image",
-    "count omit exclude", "network connection connectivity", "permission authorize approve",
-    "disk storage space",
+    "count omit exclude skip", "network connection connectivity", "permission authorize approve verify",
+    "disk storage space", "prune pruning trim compact compress", "simulator sim emulate",
+    "overnight asleep sleep night", "idle stale", "swap change switch", "obscure cover block hide",
+    "reveal show open expand", "interrupt stop kill", "keep hold leave", "skip avoid",
+    "displacement shift move", "start launch initiate", "latency delay", "freeze hang",
+    "save store", "deploy publish", "screen display", "machine server",
   ]) group(line, 0.36);
   return lex;
 })();
@@ -504,11 +506,12 @@ const addPostingAt = (A, t, d) => {
  * Ranks the index for a query. exact, contiguous and pool are seq lists from SQLite: messages with
  * every query term, messages with the whole query as one phrase, and (for quoted phrases) the only
  * messages allowed. exactTier puts every exact match above every other result.
- * Returns { seqs, highlight } where highlight holds the stem ids worth marking in snippets.
+ * Returns { seqs, related, highlight }: related lists the seqs that lack some query word, and
+ * highlight holds the stem ids worth marking in snippets.
  */
 const additiveSearch = (A, q) => {
   const limitAll = Math.min(A.live, Math.floor(q.limit));
-  const none = { seqs: [], highlight: new Set() };
+  const none = { seqs: [], related: [], highlight: new Set() };
   if (!(limitAll > 0)) return none;
   const limit = limitAll;
   const ts = addTokens(q.text);
@@ -532,7 +535,7 @@ const additiveSearch = (A, q) => {
   let content = unique.filter((t) => !ADD_STOP.has(t));
   if (!content.length) content = unique;
   const exactIntent = q.exactTier || !!pool || (ts.length <= 9 && content.length >= unique.length * 0.75);
-  const gs = [], gi = [];
+  const gs = [], gi = [], gcover = [];
   const byStem = new Map();
   for (const t of content) {
     const st = addStem(t);
@@ -548,7 +551,8 @@ const additiveSearch = (A, q) => {
     const syn = ADD_LEXICON.get(st);
     if (syn) for (const [s, w] of syn) add(A.dictionary.get(s), w);
     const parts = addSplits(A, t);
-    for (let i = 0; i < parts.length; i += 1) add(A.dictionary.get(addStem(parts[i])), 0.52);
+    // A split's parts may sit anywhere in a message, so they rank it but never stand in for the word.
+    for (let i = 0; i < parts.length; i += 1) add(A.dictionary.get(addStem(parts[i])), 0.42);
     if (orig !== undefined && !pool && orig < A.pmiV) {
       for (let j = orig * ADD_NEIGHBORS, je = j + 8; j < je && A.neighbors[j] >= 0; j += 1) {
         add(A.neighbors[j], 0.09 + 0.23 * A.strength[j]);
@@ -557,6 +561,8 @@ const additiveSearch = (A, q) => {
     let fallback = 2;
     for (const u of m.keys()) fallback = Math.max(fallback, A.idf[u]);
     gi.push(orig !== undefined ? A.idf[orig] : Math.min(6, fallback));
+    // For the related floor a word the history never uses is the most specific word of the query.
+    gcover.push(orig !== undefined ? A.idf[orig] : addIdf(A.live, 0));
   }
   for (let i = 1; i < ts.length; i += 1) {
     const u = A.surfaces.get(ts[i - 1] + ts[i]);
@@ -765,11 +771,32 @@ const additiveSearch = (A, q) => {
     cw[u] = 0;
   }
   for (const u of qkeys) qvec[u] = 0;
+  // A message without every query word stays only when the words it does hold (literally, through a
+  // strong synonym, or as a compound) carry at least half of the query's specificity. So a query
+  // about something never discussed returns nothing rather than a page of its generic words.
+  let coverMass = 0;
+  for (let g = 0; g < gcover.length; g += 1) coverMass += gcover[g];
+  const covers = (d) => {
+    let held = 0;
+    for (let g = 0; g < gs.length; g += 1) {
+      let best = 0;
+      for (const [u, w] of gs[g]) if (w >= 0.5 && w > best && addPostingAt(A, u, d) > 0) best = w;
+      held += gcover[g] * best;
+    }
+    return held >= ADD_RELATED_FLOOR * coverMass;
+  };
   const top = heap.slice(0, n).sort(addCmp);
-  const seqs = [];
-  for (let i = 0; i < top.length && seqs.length < limit; i += 1) seqs.push(top[i].seq);
-  for (let i = n; i < heap.length && seqs.length < limit; i += 1) seqs.push(heap[i].seq);
-  return { seqs, highlight };
+  const seqs = [], related = [];
+  const take = (item) => {
+    if (!item.all) {
+      if (!covers(item.d)) return;
+      related.push(item.seq);
+    }
+    seqs.push(item.seq);
+  };
+  for (let i = 0; i < top.length && seqs.length < limit; i += 1) take(top[i]);
+  for (let i = n; i < heap.length && seqs.length < limit; i += 1) take(heap[i]);
+  return { seqs, related, highlight };
 };
 
 // The indexed spellings of every stem the query reached directly or through a strong synonym,

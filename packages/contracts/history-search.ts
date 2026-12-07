@@ -126,6 +126,8 @@ export type HistorySearchHit = {
   turnId: string;
   snippet: string;
   archived: boolean;
+  /** Lacks some of the query's words: found because it says the same thing in other words. */
+  related?: true;
 };
 
 export const HISTORY_SEARCH_LIMIT_DEFAULT = 20;
@@ -268,6 +270,8 @@ export type HistoryRankedOrder = {
   ranked: true;
   /** The lowercased words the relevance layer matched for the query (synonyms, compound parts), marked in snippets. */
   words?: readonly string[];
+  /** The seqs that lack some query word; their hits say `related: true`. */
+  related?: readonly number[];
 };
 
 const densestStart = (marked: ReadonlyMap<number, string>): number => {
@@ -312,6 +316,7 @@ export const rankHistoryMatches = (
     return found;
   };
   const related = order?.words?.length ? new Set(order.words) : undefined;
+  const relatedSeqs = order?.related?.length ? new Set(order.related) : undefined;
   const withHits = tokenized.map((entry) => ({
     ...entry,
     hits: terms.map((phrase) => positions(entry.tokens, phrase)),
@@ -397,6 +402,7 @@ export const rankHistoryMatches = (
       turnId: entry.record.turnId,
       snippet: `${startChar > 0 ? "…" : ""}${snippet}${endChar < entry.record.text.length ? "…" : ""}`,
       archived: false,
+      ...(relatedSeqs?.has(entry.record.seq) ? { related: true as const } : {}),
     };
   });
 };

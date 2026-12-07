@@ -100,6 +100,8 @@ type WorkerSearchResult = {
   ranked?: boolean;
   /** The lowercased words the relevance layer matched for the query (synonyms, compound parts). */
   words?: string[];
+  /** The winners' seqs that lack some query word (found through other words). */
+  related?: number[];
 };
 
 const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
@@ -696,7 +698,7 @@ const runAdditiveSearch = (handle, additive, plan, corpus) => {
     ? (plan.terms.length === 1 ? exact : seqsOf(ftsExpression([words])))
     : null;
   const pool = plan.phrases && plan.phrases.length > 0 ? seqsOf(ftsExpression(plan.phrases)) : null;
-  const { seqs, highlight } = additiveSearch(additive, {
+  const { seqs, related, highlight } = additiveSearch(additive, {
     text: plan.text,
     limit: plan.limit,
     kindMask: additiveKindMask(plan.kinds),
@@ -714,7 +716,13 @@ const runAdditiveSearch = (handle, additive, plan, corpus) => {
     const row = bySeq.get(seqs[i]);
     if (row) winners.push(row);
   }
-  return { winners, corpus: { ...corpus, matching: exact.length }, ranked: true, words: additiveMarks(additive, highlight) };
+  return {
+    winners,
+    corpus: { ...corpus, matching: exact.length },
+    ranked: true,
+    words: additiveMarks(additive, highlight),
+    ...(related.length ? { related } : {}),
+  };
 };
 
 const runRead = (handle, fromSeq, toSeq) => {
@@ -1344,10 +1352,15 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
           };
           action = worker
             .request<WorkerSearchResult>({ op: "search", file, plan: serialized })
-            .then(({ winners, corpus, ranked, words }) => {
+            .then(({ winners, corpus, ranked, words, related }) => {
               if (winners.length === 0) return [];
               const tokenized = winners.map((record) => ({ record, ...historyRecordTokens(record.text) }));
-              return rankHistoryMatches(plan, tokenized, corpus, ranked ? { ranked: true, ...(words ? { words } : {}) } : undefined);
+              return rankHistoryMatches(
+                plan,
+                tokenized,
+                corpus,
+                ranked ? { ranked: true, ...(words ? { words } : {}), ...(related ? { related } : {}) } : undefined,
+              );
             });
           return undefined;
         },
