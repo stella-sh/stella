@@ -118,6 +118,18 @@ const RESUME_CATCH_UP_MS = 1_000;
 /** The longest a (re)connect's replay counts as catch-up when it never reaches `ready`'s head. */
 const READY_CATCH_UP_MS = 3_000;
 const PROBE_TIMEOUT_MS = 5_000;
+/**
+ * Back after this long away (the app hidden), an open socket isn't trusted: a phone's OS suspends a
+ * hidden app and tears its connections down, often without a close the app hears in time. A ping
+ * must answer within RESUME_PROBE_TIMEOUT_MS or a new connection resumes from the last record held;
+ * a socket that survived answers in one round trip and keeps what it already has on the way.
+ */
+const RESUME_PROBE_AWAY_MS = 3_000;
+const RESUME_PROBE_TIMEOUT_MS = 1_500;
+/** The resume probe waits three of the connection's measured round trips, never less than this. */
+const RESUME_PROBE_MIN_MS = 600;
+/** A socket credential minted ahead (a ticket lives 30 s) is used only this soon after. */
+const CREDENTIAL_AHEAD_MAX_AGE_MS = 20_000;
 const OPEN_TIMEOUT_MS = 20_000;
 const KEEPALIVE_INTERVAL_MS = SOCKET_STALE_MS / 3;
 
@@ -355,7 +367,40 @@ export class ConversationSocket {
     return this.send({ type: "cancel", turnId });
   }
 
-  wake(): void {
+  /** The connection's round trip as last measured (a third of its opening, then a ping's pong). */
+  private roundTripMs: number | null = null;
+  private roundTripFromMs = 0;
+
+  /** Minted while a resume probe waits, so a dead socket's new connection skips that round trip. */
+  private credentialAhead: { atMs: number; credential: Promise<string | null> } | null = null;
+
+  private mintCredentialAhead(): void {
+    if (this.options.channel) return;
+    const conversationId = this.options.conversationId;
+    const socketUrl = new URL(
+      `/conversations/${encodeURIComponent(conversationId)}/socket`,
+      this.options.socketBaseUrl?.() || this.options.baseUrl,
+    ).toString();
+    const credential = (async () => {
+      try {
+        const token = await this.options.getToken({});
+        if (!token || !isSubprotocolSafe(token)) return null;
+        return await socketCredentialProtocol({ socketUrl, token, purpose: "conversation", resource: conversationId });
+      } catch {
+        return null;
+      }
+    })();
+    this.credentialAhead = { atMs: steadyNow(), credential };
+  }
+
+  private probeTimeoutMs(): number {
+    return this.roundTripMs === null
+      ? RESUME_PROBE_TIMEOUT_MS
+      : Math.min(RESUME_PROBE_TIMEOUT_MS, Math.max(RESUME_PROBE_MIN_MS, this.roundTripMs * 3));
+  }
+
+  /** `awayMs`: how long the app was hidden before this wake (0 when it wasn't). */
+  wake(options: { awayMs?: number } = {}): void {
     if (this.stopped) return;
     this.catchUpUntilMs = steadyNow() + RESUME_CATCH_UP_MS;
     const socket = this.socket;
@@ -366,19 +411,22 @@ export class ConversationSocket {
       void this.connect();
       return;
     }
-    if (steadyNow() - this.lastFrameAtMs < SOCKET_STALE_MS) return;
+    const probing = (options.awayMs ?? 0) >= RESUME_PROBE_AWAY_MS;
+    if (!probing && steadyNow() - this.lastFrameAtMs < SOCKET_STALE_MS) return;
     try {
       socket.send("ping");
+      this.roundTripFromMs = steadyNow();
     } catch {
       this.forceReconnect();
       return;
     }
     if (this.probeTimer) clearTimeout(this.probeTimer);
+    if (probing) this.mintCredentialAhead();
     const probedAt = this.lastFrameAtMs;
     this.probeTimer = setTimeout(() => {
       this.probeTimer = null;
       if (this.lastFrameAtMs === probedAt) this.forceReconnect();
-    }, PROBE_TIMEOUT_MS);
+    }, probing ? this.probeTimeoutMs() : PROBE_TIMEOUT_MS);
   }
 
   private nextRequestId(prefix: string): string {
@@ -450,6 +498,7 @@ export class ConversationSocket {
       if (steadyNow() - this.lastFrameAtMs < KEEPALIVE_INTERVAL_MS) return;
       try {
         socket.send("ping");
+        this.roundTripFromMs = steadyNow();
       } catch {}
     }, KEEPALIVE_INTERVAL_MS);
   }
@@ -481,25 +530,6 @@ export class ConversationSocket {
       return;
     }
     const tokenStartedAt = performanceNow();
-    let token: string | null = null;
-    try {
-      const forceRefresh = this.attempt > 0;
-      token = await withDeadline(
-        { label: "Refreshing your Stella sign-in", timeoutMs: REQUEST_BUDGET_MS.lookup },
-        async () => await this.options.getToken({ forceRefresh }),
-      );
-    } catch {
-      token = null;
-    }
-    if (this.stopped) {
-      this.connecting = false;
-      return;
-    }
-    if (!token || !isSubprotocolSafe(token)) {
-      this.connecting = false;
-      this.scheduleReconnect("Waiting for your session…");
-      return;
-    }
     const socketBaseUrl =
       this.options.socketBaseUrl?.() || this.options.baseUrl;
     const url = new URL(
@@ -512,18 +542,49 @@ export class ConversationSocket {
     if (this.lastSeq >= 0) url.searchParams.set("since", String(this.lastSeq));
     if (this.epoch !== null) url.searchParams.set("epoch", String(this.epoch));
 
-    let credential: string;
-    try {
-      credential = await socketCredentialProtocol({
-        socketUrl: url.toString(),
-        token,
-        purpose: "conversation",
-        resource: this.options.conversationId,
-      });
-    } catch {
+    // A credential minted while a resume probe waited (never after a failed attempt, which refreshes).
+    const ahead = this.credentialAhead;
+    this.credentialAhead = null;
+    let credential: string | null =
+      ahead && this.attempt === 0 && steadyNow() - ahead.atMs < CREDENTIAL_AHEAD_MAX_AGE_MS
+        ? await ahead.credential
+        : null;
+    if (this.stopped) {
       this.connecting = false;
-      if (!this.stopped) this.scheduleReconnect();
       return;
+    }
+    if (!credential) {
+      let token: string | null = null;
+      try {
+        const forceRefresh = this.attempt > 0;
+        token = await withDeadline(
+          { label: "Refreshing your Stella sign-in", timeoutMs: REQUEST_BUDGET_MS.lookup },
+          async () => await this.options.getToken({ forceRefresh }),
+        );
+      } catch {
+        token = null;
+      }
+      if (this.stopped) {
+        this.connecting = false;
+        return;
+      }
+      if (!token || !isSubprotocolSafe(token)) {
+        this.connecting = false;
+        this.scheduleReconnect("Waiting for your session…");
+        return;
+      }
+      try {
+        credential = await socketCredentialProtocol({
+          socketUrl: url.toString(),
+          token,
+          purpose: "conversation",
+          resource: this.options.conversationId,
+        });
+      } catch {
+        this.connecting = false;
+        if (!this.stopped) this.scheduleReconnect();
+        return;
+      }
     }
     if (this.stopped) {
       this.connecting = false;
@@ -544,6 +605,7 @@ export class ConversationSocket {
   }
 
   private attach(socket: ConversationChannel): void {
+    const attachedAtMs = steadyNow();
     this.openingResetHandled = false;
     this.socket = socket;
     this.options.onReadiness?.("socket-created");
@@ -564,6 +626,8 @@ export class ConversationSocket {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.lastFrameAtMs = steadyNow();
+      // Opening took about three round trips (TCP, TLS, the upgrade): a first estimate until a ping's pong measures one.
+      this.roundTripMs = Math.max(0, this.lastFrameAtMs - attachedAtMs) / 3;
       this.options.onReadiness?.("socket-open");
       this.startKeepalive();
     };
@@ -571,7 +635,11 @@ export class ConversationSocket {
       if (this.socket !== socket) return;
       this.lastFrameAtMs = steadyNow();
       if (typeof event.data !== "string") return;
-      if (event.data === "pong") return;
+      if (event.data === "pong") {
+        if (this.roundTripFromMs) this.roundTripMs = this.lastFrameAtMs - this.roundTripFromMs;
+        this.roundTripFromMs = 0;
+        return;
+      }
       const frame = decodeServerFrame(event.data);
       if (frame) this.handleFrame(frame);
     };

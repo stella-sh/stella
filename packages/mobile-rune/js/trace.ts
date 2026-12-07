@@ -66,4 +66,102 @@ export function installTrace() {
     __native.writeFile(`${__native.env.documents}/jstrace-${label}.json`, JSON.stringify(out));
   };
   g.__stellaTraceCtl("launch", true);
+  traceNetwork(g.__stellaTrace.mark);
+}
+
+/** STELLA_TRACE=1: every fetch and socket of the run as marks (`net.*`), so a launch or a return
+ *  to the app shows what it waited on and how much it pulled. */
+function traceNetwork(mark: (name: string) => void) {
+  const g = globalThis as any;
+  const short = (u: string) => {
+    try {
+      const url = new URL(u);
+      const q = [...url.searchParams.keys()].filter((k) => k !== "protocol").map((k) => `${k}=${(url.searchParams.get(k) ?? "").slice(0, 24)}`).join("&");
+      return `${url.host}${url.pathname.replace(/[0-9a-f]{8,}|[A-Za-z0-9_-]{20,}/g, "…")}${q ? `?${q}` : ""}`;
+    } catch {
+      return u.slice(0, 80);
+    }
+  };
+  let n = 0;
+  // STELLA_NET_DELAY_MS=<ms>: each request and each socket frame waits that long first, a phone
+  // network's round trip on the simulator's fast one.
+  const delay = Math.max(0, Number(__native.env.env.STELLA_NET_DELAY_MS ?? 0) || 0);
+  const wait = () => (delay ? new Promise<void>((resolve) => setTimeout(resolve, delay)) : Promise.resolve());
+  const fetch0 = g.fetch;
+  g.fetch = async (input: any, init: any = {}) => {
+    const id = ++n;
+    const url = typeof input === "string" ? input : String(input?.url ?? input);
+    let what = "";
+    if (typeof init?.body === "string" && init.body.length < 4000) {
+      const m = /"(?:path|name|method|op|type)"\s*:\s*"([^"]{1,60})"/.exec(init.body);
+      if (m) what = ` ${m[1]}`;
+    }
+    mark(`net.fetch>${id} ${init?.method ?? input?.method ?? "GET"} ${short(url)}${what}`);
+    try {
+      await wait();
+      const res = await fetch0(input, init);
+      mark(`net.fetch<${id} ${res.status} ${res.headers?.get?.("content-length") ?? "?"}B`);
+      return res;
+    } catch (e) {
+      mark(`net.fetch!${id} ${e instanceof Error ? e.message.slice(0, 60) : ""}`);
+      throw e;
+    }
+  };
+  // Every socket, also those whose constructor a module took before this ran (the backend client's):
+  // the prototype the polyfill's sockets share.
+  const proto = (g.__wsPolyfill ?? g.WebSocket).prototype;
+  const ids = new WeakMap<object, number>();
+  // STELLA_NET_SUSPEND_DROP=1: hiding the app kills every socket open then without a word, as iOS
+  // does to a suspended app's connections: nothing more arrives on them and what is sent is lost.
+  const open = new Set<any>();
+  const dead = new WeakSet<object>();
+  if (__native.env.env.STELLA_NET_SUSPEND_DROP === "1") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "hidden") return;
+      for (const ws of open) dead.add(ws);
+      if (open.size) mark(`net.ws.suspend-drop ${open.size}`);
+      open.clear();
+    });
+  }
+  const idOf = (ws: any) => {
+    let id = ids.get(ws);
+    if (id === undefined) {
+      id = ++n;
+      ids.set(ws, id);
+      mark(`net.ws>${id} ${short(String(ws.url ?? ws._url ?? ""))}`);
+    }
+    return id;
+  };
+  const dispatch0 = proto.dispatchEvent;
+  proto.dispatchEvent = function (this: any, event: any): boolean {
+    if (dead.has(this)) return true;
+    const id = idOf(this);
+    const type = event?.type;
+    if (type === "open") open.add(this);
+    else if (type === "close") open.delete(this);
+    if (type === "open") mark(`net.ws.open ${id}`);
+    else if (type === "close") mark(`net.ws.close ${id} ${event?.code ?? ""}`);
+    else if (type === "message") {
+      const d = typeof event?.data === "string" ? event.data : "";
+      const kind = /"(?:type|kind|op)"\s*:\s*"([^"]{1,30})"/.exec(d.slice(0, 200))?.[1] ?? d.slice(0, 12);
+      const view = /"(?:view|name)"\s*:\s*"([^"]{1,40})"/.exec(d.slice(0, 300))?.[1];
+      const recs = (d.match(/"seq"\s*:/g) ?? []).length;
+      mark(`net.ws<${id} ${kind}${view ? ` ${view}` : ""} ${d.length}B${recs ? ` seq×${recs}` : ""}`);
+    }
+    if (!delay || type !== "message" && type !== "open") return dispatch0.call(this, event);
+    setTimeout(() => dispatch0.call(this, event), delay);
+    return true;
+  };
+  const send0 = proto.send;
+  proto.send = function (this: any, data: unknown) {
+    if (dead.has(this)) return;
+    const id = idOf(this);
+    const d = typeof data === "string" ? data : "";
+    if (d !== "ping") {
+      const kind = /"(?:type|kind|op)"\s*:\s*"([^"]{1,30})"/.exec(d.slice(0, 200))?.[1] ?? d.slice(0, 12);
+      const view = /"(?:view|name)"\s*:\s*"([^"]{1,40})"/.exec(d.slice(0, 300))?.[1];
+      mark(`net.ws>${id} send ${kind}${view ? ` ${view}` : ""} ${d.length}B`);
+    }
+    return send0.call(this, data);
+  };
 }

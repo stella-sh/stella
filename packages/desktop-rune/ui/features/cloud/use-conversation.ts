@@ -100,6 +100,15 @@ const OFFLINE_CONFIG: CloudRealtimeConfig = {
   resolved: false,
 };
 
+/** When the app was last hidden (wall clock: a phone asleep stops the monotonic one), for how long it was away. */
+let hiddenAtMs: number | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") hiddenAtMs = Date.now();
+  });
+}
+const awayMs = (): number => (hiddenAtMs === null ? 0 : Math.max(0, Date.now() - hiddenAtMs));
+
 const UNSUPPORTED_CONFIG: CloudRealtimeConfig = {
   socketBaseUrl: null,
   httpOrigin: null,
@@ -416,6 +425,7 @@ export const useConversation = (
     accountScope,
     ownerGeneration: liveOwnerGeneration,
     pausedOwnerGeneration,
+    authBootstrapStatus,
   } = useCloudConversationSession();
   const storageMode = useChatStorageMode();
   const remote = isRemoteConversation(conversationId);
@@ -424,6 +434,9 @@ export const useConversation = (
     !remote &&
     storageMode === "cloud" &&
     (cloudSelectionUnconfirmed || (!isCloudConversationReady && isCloudConversationPaused));
+  // Paused only until the live checks pass, with a live session: the chat's cached window catches up
+  // over its socket now (the store opens it only for a window cached on this device); sends wait.
+  const readsAhead = paused && authBootstrapStatus === "ready" && Boolean(backendSocketUrl);
   const ownerGeneration = isCloudConversationReady
     ? liveOwnerGeneration
     : paused
@@ -512,9 +525,10 @@ export const useConversation = (
   }, [activeAuthorityKey, authority, remote]);
 
   useEffect(() => {
-    store?.setPaused(paused);
+    store?.setPaused(paused, readsAhead);
     if (!paused) store?.setConfig(config.socketBaseUrl, config.resolved);
-  }, [store, paused, config.socketBaseUrl, config.resolved]);
+    else if (readsAhead) store?.setConfig(backendSocketUrl, true);
+  }, [store, paused, readsAhead, config.socketBaseUrl, config.resolved]);
 
   const state = useSyncExternalStore(
     store?.subscribe ?? noopSubscribe,
@@ -531,7 +545,7 @@ export const useConversation = (
     if (!store) return;
     const wake = () => store.wake();
     const onVisible = () => {
-      if (document.visibilityState === "visible") store.wake();
+      if (document.visibilityState === "visible") store.wake(awayMs());
     };
     window.addEventListener("online", wake);
     document.addEventListener("visibilitychange", onVisible);

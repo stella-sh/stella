@@ -25,6 +25,7 @@ packages/mobile-rune/scripts/build-ios.sh [--skip-engine] [--skip-js] [--dist]
   - `STELLA_OTT=<token>` signs in. Mint the token with `.agents/skills/verify-stella/scripts/mobile-test-session.mjs`.
 - Typecheck with `bun scripts/typecheck.ts`.
 - Dev builds poll `Documents/driver.txt`, one command per line: `tap?x=&y=`, `drag?…`, `type?text=`, `key?name=return`, `dark?on=0|1`, `perf?start=L` / `perf?stop=L`, `open`, `shot?name=` (the screen to `Documents/shot-<name>.png`).
+- Launch and catch-up timing: `STELLA_TRACE=1` writes `Documents/marks.json` (ms after process start; each mark also gets a `.frame` mark when it reached the screen): `chat.ready`, the cloud readiness phases (`cloud.shell-live`, `cloud.cache-read`, `cloud.identity-confirmed`, `cloud.socket-ready`…) and every request and socket frame as `net.*`. `STELLA_NET_DELAY_MS=<ms>` holds each request and socket frame that long (a phone's round trip on the sim's fast network); `STELLA_NET_SUSPEND_DROP=1` kills every open socket without a close when the app is hidden, as iOS does to a suspended app.
 - Don't use `simctl openurl` on a running app. iOS shows an "Open in …?" prompt that blocks input until the sim reboots.
 
 ## TestFlight
