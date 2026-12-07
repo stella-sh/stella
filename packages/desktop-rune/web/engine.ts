@@ -349,6 +349,9 @@ export const webEngine: Engine = {
       stop: (id: string) => loaded?.stop(id),
       pause: async (id: string) => (loaded ? loaded.pause(id) : false),
       resume: async (id: string) => (loaded ? loaded.resume(id) : false),
+      visible: (_id: string, _visible: boolean) => {},
+      bindCanvas: (_id: string, _cid: number, _binding: { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean }) => {},
+      unbindCanvas: (_id: string, _cid: number) => {},
       frame: () => {
         requestAnimationFrame((time) => emit({ t: "views", id: "", kind: "frame", at: performance.timeOrigin + time }));
       },

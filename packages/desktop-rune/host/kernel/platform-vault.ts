@@ -1244,6 +1244,8 @@ export class ViewsHostVault {
         }),
       subscribeCanvas: (filePath: string, canvasId: number, listener: any) =>
         call((v) => v.subscribeCanvas(filePath, canvasId, listener), () => undefined),
+      bindCanvas: (filePath: string, canvasId: number, binding: any) =>
+        call((v) => v.bindCanvas(filePath, canvasId, binding), () => undefined),
       snapshot: (filePath: string) => call((v) => v.snapshot(filePath), null),
       dispatch: (filePath: string, handler: number, value?: unknown) => call((v) => v.dispatch(filePath, handler, value), undefined),
       key: (filePath: string, chord: string) => call((v) => v.key(filePath, chord), undefined),

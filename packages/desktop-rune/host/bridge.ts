@@ -213,12 +213,16 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     },
     location: (timeoutMs?: number) => request<{ latitude: number; longitude: number; accuracy: number; source: string }>("location.get", timeoutMs ? { timeoutMs } : {}),
     views: {
-      start: (o: { id: string; prelude?: string; program: string; input: unknown; sliceMs?: number; heapBytes?: number; preludeBytes?: number; maxProgramBytes?: number }) => request<{ gen: number }>("views.start", o),
+      start: (o: { id: string; prelude?: string; program: string; input: unknown; sliceMs?: number; heapBytes?: number; preludeBytes?: number; maxProgramBytes?: number; nativeRaf?: boolean; visible?: boolean }) => request<{ gen: number }>("views.start", o),
       prelude: (o: { key: string; text: string; probe?: string; cacheDir?: string }) => request<null>("views.prelude", o),
       deliver: (id: string, messages: unknown[]) => command({ cmd: "views.deliver", id, messages }),
       stop: (id: string) => command({ cmd: "views.stop", id }),
       pause: (id: string) => request<boolean>("views.pause", { id }),
       resume: (id: string) => request<boolean>("views.resume", { id }),
+      visible: (id: string, visible: boolean) => command({ cmd: "views.visible", id, visible }),
+      bindCanvas: (id: string, cid: number, binding: { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean }) =>
+        command({ cmd: "views.bindCanvas", id, cid, ...binding }),
+      unbindCanvas: (id: string, cid: number) => command({ cmd: "views.unbindCanvas", id, cid }),
       frame: () => command({ cmd: "views.frame" }),
     },
     inputHook: {

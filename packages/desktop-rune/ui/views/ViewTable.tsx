@@ -1,10 +1,9 @@
-import { memo, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
 import { TABLE_CELL_PAD_X, tableCellText, tableColumnWidths, tableColumns, tableLayout } from "@stella/views/format";
 import { Icon, Icons } from "../kit";
 import { font, fontSize, look, mix, useTokens, radius } from "../theme";
-import type { Paint } from "./ViewRenderer";
-
+import { useViewViewportWidth, type Paint } from "./ViewRenderer";
 
 // `localeCompare` with options builds a collator on every call, once per comparison of a sort.
 const byText = new Intl.Collator(undefined, { numeric: true }).compare;
@@ -12,6 +11,10 @@ const BODY = look(fontSize.base, 400, { lh: 1.45 });
 const HEAD = look(fontSize.sm, font.emphasisWeight, { lh: 1.4 });
 const justify = (a?: string) => (a === "end" ? "end" : a === "center" ? "center" : "start");
 const BORDER_BOTTOM: [number, number, number, number] = [0, 0, 1, 0];
+const VIRTUALIZE_THRESHOLD = 32;
+const ROW_ESTIMATE = 37;
+const TABLE_OVERSCAN: [number, number] = [8, 12];
+const INITIAL_HYDRATE_END = 28;
 
 type TableColumn = ReturnType<typeof tableColumns>[number];
 type CellBox = { basis: number; grow: number } | { w: number | undefined };
@@ -20,7 +23,6 @@ const ViewTableRow = memo(function ViewTableRow({
   r,
   row,
   rowCells,
-  formattedRow,
   columns,
   boxes,
   compactFlags,
@@ -35,7 +37,6 @@ const ViewTableRow = memo(function ViewTableRow({
   r: number;
   row: Record<string, unknown>;
   rowCells: (ViewChild[] | null)[] | null;
-  formattedRow: string[];
   columns: readonly TableColumn[];
   boxes: readonly CellBox[];
   compactFlags: readonly boolean[];
@@ -47,13 +48,17 @@ const ViewTableRow = memo(function ViewTableRow({
   onRowPress?: (v: unknown) => void;
   renderSlot: (nodes: ViewChild[], key: string) => ReactNode;
 }) {
+  const handlePress = useCallback(() => {
+    onRowPress?.(r);
+  }, [onRowPress, r]);
+
   return (
     <row
       w="full"
       minW="fit"
       {...(stripedFill ? { fill: stripedFill } : {})}
       {...(borderColor ? { borderSides: BORDER_BOTTOM, border: borderColor } : {})}
-      {...(onRowPress ? { onPress: () => onRowPress(r), cursor: "pointer", hoverFill, pressFill } : {})}
+      {...(onRowPress ? { onPress: handlePress, cursor: "pointer", hoverFill, pressFill } : {})}
     >
       {columns.map((column, c) => {
         const custom = rowCells?.[c];
@@ -70,7 +75,7 @@ const ViewTableRow = memo(function ViewTableRow({
                 maxLines={compactFlags[c] ? 4 : 5}
                 truncate
               >
-                {formattedRow[c]}
+                {tableCellText(row, column, compactFlags[c]!)}
               </text>
             )}
           </row>
@@ -82,6 +87,7 @@ const ViewTableRow = memo(function ViewTableRow({
 
 export function ViewTable({ id, node, paint, onRowPress, renderSlot }: { id: string; node: ViewNode; paint: Paint; onRowPress?: (v: unknown) => void; renderSlot: (nodes: ViewChild[], key: string) => ReactNode }) {
   const t = useTokens();
+  const viewportWidth = useViewViewportWidth();
   const p = node.p ?? {};
   const columns = useMemo(() => tableColumns(p.columns), [p.columns]);
   const rows = (Array.isArray(p.rows) ? p.rows : []) as Record<string, unknown>[];
@@ -101,7 +107,12 @@ export function ViewTable({ id, node, paint, onRowPress, renderSlot }: { id: str
     });
   }, [rows, sort]);
 
-  const [room, setRoom] = useState(0);
+  // Seed room from the enclosing ViewRoot viewport so full-width tables settle on frame 1 without a second layout pass.
+  const [room, setRoom] = useState(() => (viewportWidth > 0 ? Math.max(0, Math.floor(viewportWidth - 2)) : 0));
+  const onTableSize = useCallback((size: { w: number }) => {
+    const next = Math.floor(size.w);
+    setRoom((prev) => (prev === next ? prev : next));
+  }, []);
   const layout = useMemo(() => tableLayout(columns, rows, { head: fontSize.sm, body: fontSize.base }), [columns, rows]);
   const widths = useMemo(() => tableColumnWidths(layout, room), [layout, room]);
   const boxes = useMemo<CellBox[]>(
@@ -109,10 +120,6 @@ export function ViewTable({ id, node, paint, onRowPress, renderSlot }: { id: str
     [layout, widths, room],
   );
   const compactFlags = useMemo(() => layout.map((col) => col.compact), [layout]);
-  const formattedRows = useMemo(
-    () => rows.map((row) => columns.map((column, c) => tableCellText(row, column, layout[c]!.compact))),
-    [rows, columns, layout],
-  );
   const colors = useMemo(
     () => ({
       stripe: mix(t.c.foreground, 3, "transparent"),
@@ -125,6 +132,23 @@ export function ViewTable({ id, node, paint, onRowPress, renderSlot }: { id: str
     [t, paint],
   );
   const headFill = t.c.background;
+
+  const virtualized = order.length > VIRTUALIZE_THRESHOLD;
+  const [windowRange, setWindowRange] = useState<{ first: number; last: number }>(() => ({
+    first: 0,
+    last: INITIAL_HYDRATE_END,
+  }));
+  const onVisibleRows = useCallback((visible: { first: number; last: number }) => {
+    const first = Math.max(0, visible.first - TABLE_OVERSCAN[0]);
+    const last = visible.last + TABLE_OVERSCAN[1];
+    setWindowRange((prev) => (prev.first === first && prev.last === last ? prev : { first, last }));
+  }, []);
+  const placeholdersRef = useRef<Map<number, ReactNode>>(new Map());
+  const placeholderFor = (position: number) => {
+    let el = placeholdersRef.current.get(position);
+    if (!el) placeholdersRef.current.set(position, (el = <box key={`~p${position}`} w="full" h={ROW_ESTIMATE} />));
+    return el;
+  };
 
   const header = (
     <row {...(p.maxHeight !== undefined ? { sticky: "top" as const, fill: headFill } : {})} borderSides={BORDER_BOTTOM} border={t.c.border} w="full" minW="fit">
@@ -149,32 +173,41 @@ export function ViewTable({ id, node, paint, onRowPress, renderSlot }: { id: str
     </row>
   );
 
+  const renderRow = (r: number, position: number) => {
+    const row = rows[r] ?? {};
+    return (
+      <ViewTableRow
+        key={String(row.id ?? r)}
+        r={r}
+        row={row}
+        rowCells={cells?.[r] ?? null}
+        columns={columns}
+        boxes={boxes}
+        compactFlags={compactFlags}
+        stripedFill={p.striped && position % 2 === 1 ? colors.stripe : undefined}
+        borderColor={position < order.length - 1 ? colors.rowBorder : undefined}
+        hoverFill={onRowPress ? colors.rowHover : undefined}
+        pressFill={onRowPress ? colors.rowPress : undefined}
+        textColor={colors.text}
+        onRowPress={onRowPress}
+        renderSlot={renderSlot}
+      />
+    );
+  };
+
   return (
-    <col id={id} w="full" onSize={(size) => setRoom(Math.floor(size.w))} scrollX {...(p.maxHeight !== undefined ? { maxH: p.maxHeight as number, scrollY: true } : {})} radius={radius.md} border={t.c.border} borderWidth={1} clip={radius.md}>
+    <col id={id} w="full" onSize={onTableSize} scrollX {...(p.maxHeight !== undefined ? { maxH: p.maxHeight as number, scrollY: true } : {})} radius={radius.md} border={t.c.border} borderWidth={1} clip={radius.md}>
       <col minW="full" w="fit">
-      {header}
-      {order.map((r, position) => {
-        const row = rows[r] ?? {};
-        return (
-          <ViewTableRow
-            key={String(row.id ?? r)}
-            r={r}
-            row={row}
-            rowCells={cells?.[r] ?? null}
-            formattedRow={formattedRows[r]!}
-            columns={columns}
-            boxes={boxes}
-            compactFlags={compactFlags}
-            stripedFill={p.striped && position % 2 === 1 ? colors.stripe : undefined}
-            borderColor={position < order.length - 1 ? colors.rowBorder : undefined}
-            hoverFill={onRowPress ? colors.rowHover : undefined}
-            pressFill={onRowPress ? colors.rowPress : undefined}
-            textColor={colors.text}
-            onRowPress={onRowPress}
-            renderSlot={renderSlot}
-          />
-        );
-      })}
+        {header}
+        {virtualized ? (
+          <list w="full" estimate={ROW_ESTIMATE} overscan={TABLE_OVERSCAN} growth={false} onVisibleRows={onVisibleRows}>
+            {order.map((r, position) =>
+              position >= windowRange.first && position <= windowRange.last ? renderRow(r, position) : placeholderFor(position),
+            )}
+          </list>
+        ) : (
+          order.map((r, position) => renderRow(r, position))
+        )}
       </col>
     </col>
   );

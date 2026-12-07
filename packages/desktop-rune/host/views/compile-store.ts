@@ -1,53 +1,26 @@
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync, readdirSync, utimesSync } from "node:fs";
-import { mkdir, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { mkdir, readdir, rename, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import type { ViewCompileStore } from "@stella/views/compile";
+import { VIEW_COMPILER_ID } from "@stella/views/runtime";
 
 const CAP = 32 * 1024 * 1024;
 const ENTRY_MAX = 4 * 1024 * 1024;
 const PREFIX = "compile-";
-const LAYOUT = 2;
+const TOUCH_EVERY = 8;
 
 const digest = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 const hex = (n: number | bigint) => BigInt.asUintN(64, BigInt(n)).toString(16).padStart(16, "0");
 
-function viewsPackage(): string | null {
-  const roots = [process.env.STELLA_RUNE_ROOT?.trim() ? join(process.env.STELLA_RUNE_ROOT.trim(), "..", "views") : "", resolve(import.meta.dir, "../../../views")];
-  return roots.find((dir) => dir && existsSync(join(dir, "src", "compile.ts"))) ?? null;
-}
-
-function compilerId(): string | null {
-  const dir = viewsPackage();
-  if (!dir) return null;
-  const src = join(dir, "src");
-  const names = readdirSync(src).filter((name) => /\.[cm]?[jt]sx?$/u.test(name)).sort();
-  let sucrase = "";
-  try {
-    sucrase = readFileSync(Bun.resolveSync("sucrase/package.json", dir), "utf8");
-  } catch {
-    return null;
-  }
-  const hasher = new Bun.CryptoHasher("sha256");
-  hasher.update(`layout ${LAYOUT}\0sucrase ${sucrase}\0`);
-  for (const name of names) {
-    hasher.update(`${name}\0`);
-    hasher.update(readFileSync(join(src, name)));
-    hasher.update("\0");
-  }
-  return hasher.digest("hex").slice(0, 24);
-}
-
 export function createViewCompileStore(base: string): ViewCompileStore & { ready: Promise<void> } {
-  let dir: string | null = null;
+  const id = VIEW_COMPILER_ID || null;
+  let dir: string | null = id ? join(base, `${PREFIX}${id}`) : null;
   let total: number | null = null;
   let writes = 0;
+  let reads = 0;
   const fileOf = (fileName: string, source: string, variant: string) =>
     `${hex(Bun.hash(`${variant}\0${fileName}\0${source}`))}${hex(Bun.hash.crc32(source) * 2 ** 21 + source.length)}.json`;
 
-  let id: string | null = null;
-  try {
-    id = compilerId();
-  } catch {}
   const ready = (async () => {
     if (!id) return;
     const name = `${PREFIX}${id}`;
@@ -94,10 +67,10 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
         } finally {
           closeSync(fd);
         }
-        const now = new Date();
-        try {
-          utimesSync(path, now, now);
-        } catch {}
+        if ((++reads % TOUCH_EVERY) === 0) {
+          const now = new Date();
+          void utimes(path, now, now).catch(() => {});
+        }
         return text;
       } catch {
         return null;
@@ -117,8 +90,13 @@ export function createViewCompileStore(base: string): ViewCompileStore & { ready
         await mkdir(folder, { recursive: true });
         await writeFile(tmp, `${digest(record)}\n${record}`);
         await rename(tmp, path);
-        if (total === null) total = readdirSync(folder).reduce((n, name) => n + (Bun.file(join(folder, name)).size || 0), 0);
-        else total += Buffer.byteLength(record);
+        if (total === null) {
+          const names = await readdir(folder).catch(() => [] as string[]);
+          const sizes = await Promise.all(names.map((name) => stat(join(folder, name)).then((s) => (s.isFile() ? s.size : 0), () => 0)));
+          total = sizes.reduce((a, b) => a + b, 0);
+        } else {
+          total += Buffer.byteLength(record);
+        }
         if (total > CAP) await evict(folder);
       })().catch(() => {
         void unlink(tmp).catch(() => {});

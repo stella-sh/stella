@@ -79,6 +79,11 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     (canvasId: number, listener: (commands: unknown) => boolean) => views?.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined),
     [views, filePath],
   );
+  const bindCanvas = useCallback(
+    (canvasId: number, binding: { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean } | null) =>
+      views?.bindCanvas?.(filePath, canvasId, binding) ?? (() => undefined),
+    [views, filePath],
+  );
   const problem = snapshot?.problem ?? null;
   const makeYourOwn = useCallback(() => {
     const name = title.trim().length > ASK_TITLE_MAX ? `${title.trim().slice(0, ASK_TITLE_MAX - 1).trimEnd()}…` : title.trim();
@@ -91,7 +96,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
       <col grow={1} minH={0} w="full" maxW={960} {...keys}>
         <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-          {snapshot?.tree ? <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} /> : null}
+          {snapshot?.tree ? <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} /> : null}
         </col>
         {problem ? (
           <row role="alert" shrink={false} mx={20} px={12} py={8} gap={8} align="start" radius={radius.lg} fill={mix(tk.c.destructive, 8, tk.c.background)} border={mix(tk.c.destructive, 30, tk.c.background)}>

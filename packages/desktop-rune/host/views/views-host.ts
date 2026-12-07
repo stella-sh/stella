@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, type ViewDataBackend } from "@stella/views/live-data";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
@@ -65,6 +66,11 @@ const CARD_VIEWPORT = { width: 606, height: 460 };
 const FRAME_FALLBACK_MS = 100;
 const ENGINE_START_WARN_MS = 1500;
 const FEATURES = [...VIEW_HOST_FEATURES];
+const ENGINE_FEATURES = new Set((typeof process !== "undefined" ? (process.env?.STELLA_RUNE_ENGINE_FEATURES ?? "") : "").split(/[\s,]+/u).filter(Boolean));
+const HAS_NATIVE_RAF = ENGINE_FEATURES.has("views-native-raf");
+const HAS_DIRECT_CANVAS = ENGINE_FEATURES.has("views-direct-canvas");
+
+export type EngineCanvasBinding = { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean };
 const MEMO_CHECK = process.env.STELLA_VIEWS_MEMO_CHECK === "1";
 
 export { isViewPath };
@@ -100,10 +106,24 @@ function enginePreludes(engine: Engine) {
   };
 }
 
-function engineVm(engine: Engine, on: On, preludes: ReturnType<typeof enginePreludes>): ViewVm {
+type EngineVmHooks = {
+  isVisible?: () => boolean;
+  onRunStarted?: (runId: string) => void;
+  onRunEnded?: (runId: string) => void;
+};
+
+function engineVm(engine: Engine, on: On, preludes: ReturnType<typeof enginePreludes>) {
   let seq = 0;
-  const startRun = async (id: string, program: string, input: unknown, limits: Parameters<ViewVm["start"]>[3]) => {
-    const base = { id, input, sliceMs: limits.sliceMs, heapBytes: limits.heapBytes, preludeBytes: limits.preludeBytes, maxProgramBytes: limits.maxProgramBytes };
+  const startRun = async (id: string, program: string, input: unknown, limits: Parameters<ViewVm["start"]>[3], visible: boolean) => {
+    const base = {
+      id,
+      input,
+      sliceMs: limits.sliceMs,
+      heapBytes: limits.heapBytes,
+      preludeBytes: limits.preludeBytes,
+      maxProgramBytes: limits.maxProgramBytes,
+      ...(HAS_NATIVE_RAF ? { nativeRaf: true, visible } : {}),
+    };
     const head = limits.head;
     if (head && head.length > 0 && head.length < program.length) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -120,27 +140,36 @@ function engineVm(engine: Engine, on: On, preludes: ReturnType<typeof enginePrel
     await engine.views.start({ ...base, program });
   };
   return {
-    async start(program, input, events, limits) {
+    async start(program: string, input: Parameters<ViewVm["start"]>[1], events: Parameters<ViewVm["start"]>[2], limits: Parameters<ViewVm["start"]>[3], hooks?: EngineVmHooks): Promise<ViewRun> {
       const id = `view-${++seq}-${Date.now().toString(36)}`;
+      let ended = false;
+      const finish = () => {
+        if (ended) return;
+        ended = true;
+        hooks?.onRunEnded?.(id);
+      };
       const off = on("views", (event) => {
         if (event.id !== id) return;
         if (event.kind === "posts") events.posts((event.posts ?? []) as ViewPost[]);
         else if (event.kind === "warning") events.warning?.(event.message ?? "");
         else if (event.kind === "exit") {
           off();
+          finish();
           events.exit({ kind: event.exit ?? "stopped", ...(event.message ? { message: event.message } : {}) });
         }
       });
       try {
-        await startRun(id, program, input, limits);
+        await startRun(id, program, input, limits, hooks?.isVisible?.() ?? false);
       } catch (error) {
         off();
         throw error;
       }
+      hooks?.onRunStarted?.(id);
       const run: ViewRun = {
         deliver: (messages: ViewMessage[]) => engine.views.deliver(id, messages),
         stop: () => {
           off();
+          finish();
           engine.views.stop(id);
           scheduleHostShrink();
         },
@@ -545,6 +574,8 @@ type Entry = {
   status?: ReturnType<typeof statusWriter>;
   appSurfaces?: number;
   helperHold?: (() => void) | null;
+  activeRunId?: string | null;
+  boundCanvases?: Map<number, EngineCanvasBinding>;
 };
 
 const remoteViewData = (view: ConversationView | undefined, live: TimedViewData | null): TimedViewData | null =>
@@ -568,6 +599,43 @@ function statusWriter(entry: { filePath: string; sourceHash: string; refs: numbe
   let lastWaiting: string | null = null;
   let ready = false;
   let failed = false;
+  let queued: Omit<ViewStatusFile, "at"> | null = null;
+  let flushing = false;
+  let seq = 0;
+  const flushQueue = async () => {
+    try {
+      while (queued) {
+        const next = queued;
+        queued = null;
+        const put = async () => {
+          if (!ready) await mkdir(dirname(file), { recursive: true, mode: 0o700 });
+          ready = true;
+          const tmp = `${file}.${process.pid}.${++seq}.tmp`;
+          await writeFile(tmp, JSON.stringify({ ...next, at: Date.now() } satisfies ViewStatusFile));
+          await rename(tmp, file);
+        };
+        try {
+          try {
+            await put();
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !ready) throw error;
+            ready = false;
+            await put();
+          }
+          failed = false;
+        } catch (error) {
+          if (!failed) console.error(`[views] can't write the status of ${basename(entry.filePath)} (${file}):`, error instanceof Error ? error.message : error);
+          failed = true;
+        }
+      }
+    } finally {
+      flushing = false;
+      if (queued) {
+        flushing = true;
+        void flushQueue();
+      }
+    }
+  };
   const write = (current: ViewSnapshot) => {
     let snapshot = current;
     if (pending && pending.hash !== entry.sourceHash) pending = null;
@@ -613,25 +681,10 @@ function statusWriter(entry: { filePath: string; sourceHash: string; refs: numbe
     const text = JSON.stringify(status);
     if (text === last) return;
     last = text;
-    const put = () => {
-      if (!ready) mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-      ready = true;
-      const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, JSON.stringify({ ...status, at: Date.now() } satisfies ViewStatusFile));
-      renameSync(tmp, file);
-    };
-    try {
-      try {
-        put();
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !ready) throw error;
-        ready = false;
-        put();
-      }
-      failed = false;
-    } catch (error) {
-      if (!failed) console.error(`[views] can't write the status of ${basename(entry.filePath)} (${file}):`, error instanceof Error ? error.message : error);
-      failed = true;
+    queued = status;
+    if (!flushing) {
+      flushing = true;
+      void flushQueue();
     }
   };
   const picked = (current: ViewSnapshot) => {
@@ -735,7 +788,22 @@ export function createViewsHost(engine: Engine, on: On) {
         current.status?.write(current.session.current);
       }, ENGINE_START_WARN_MS);
       try {
-        return await vm.start(program, input, events, limits);
+        return await vm.start(program, input, events, limits, {
+          isVisible: () => (entry()?.shown ?? 0) > 0,
+          onRunStarted: (runId) => {
+            const cur = entry();
+            if (!cur) return;
+            cur.activeRunId = runId;
+            if (HAS_NATIVE_RAF) engine.views.visible(runId, cur.shown > 0);
+            if (HAS_DIRECT_CANVAS && cur.boundCanvases) {
+              for (const [cid, binding] of cur.boundCanvases) engine.views.bindCanvas(runId, cid, binding);
+            }
+          },
+          onRunEnded: (runId) => {
+            const cur = entry();
+            if (cur && cur.activeRunId === runId) cur.activeRunId = null;
+          },
+        });
       } catch (error) {
         console.error(`[views] ${name()}: the engine couldn't start it:`, error instanceof Error ? error.message : error);
         throw error;
@@ -981,7 +1049,7 @@ export function createViewsHost(engine: Engine, on: On) {
     entries.delete(filePath);
     if (entriesBySessionId.get(entry.session.id) === entry) entriesBySessionId.delete(entry.session.id);
     if (entry.preview === undefined) helpers.forget(filePath);
-    if (entry.preview === undefined && !isInlineViewPath(filePath)) rmSync(viewStatusPath(filePath), { force: true });
+    if (entry.preview === undefined && !isInlineViewPath(filePath)) void rm(viewStatusPath(filePath), { force: true }).catch(() => {});
   };
 
   const openPreview = (filePath: string, version: ViewVersion, theme: ViewTheme): Entry => {
@@ -1134,9 +1202,14 @@ export function createViewsHost(engine: Engine, on: On) {
     let shown = false;
     const setShown = (next: boolean) => {
       if (released || next === shown) return;
+      const wasVisible = entry.shown > 0;
       shown = next;
       entry.shown += next ? 1 : -1;
-      entry.session.setVisible(entry.shown > 0);
+      const isVisible = entry.shown > 0;
+      entry.session.setVisible(isVisible);
+      if (HAS_NATIVE_RAF && wasVisible !== isVisible && entry.activeRunId) {
+        engine.views.visible(entry.activeRunId, isVisible);
+      }
     };
     if (initiallyShown) setShown(true);
     const release = () => {
@@ -1228,6 +1301,24 @@ export function createViewsHost(engine: Engine, on: On) {
     subscribeCanvas(filePath: string, canvasId: number, listener: ViewCanvasListener): () => void {
       const entry = entries.get(filePath);
       return entry ? entry.session.subscribeCanvas(canvasId, listener) : () => undefined;
+    },
+    bindCanvas(filePath: string, canvasId: number, binding: EngineCanvasBinding | null): () => void {
+      if (!HAS_DIRECT_CANVAS) return () => undefined;
+      const entry = entries.get(filePath);
+      if (!entry) return () => undefined;
+      if (!binding) {
+        entry.boundCanvases?.delete(canvasId);
+        if (entry.activeRunId) engine.views.unbindCanvas(entry.activeRunId, canvasId);
+        return () => undefined;
+      }
+      entry.boundCanvases ??= new Map();
+      entry.boundCanvases.set(canvasId, binding);
+      if (entry.activeRunId) engine.views.bindCanvas(entry.activeRunId, canvasId, binding);
+      return () => {
+        if (entry.boundCanvases?.get(canvasId) !== binding) return;
+        entry.boundCanvases.delete(canvasId);
+        if (entry.activeRunId) engine.views.unbindCanvas(entry.activeRunId, canvasId);
+      };
     },
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
     isShown: (filePath: string): boolean => (entries.get(filePath)?.shown ?? 0) > 0,

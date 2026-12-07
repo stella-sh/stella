@@ -3,7 +3,7 @@ import { CANVAS_OP, isCompactCanvasCommands } from "@stella/views/canvas";
 import { isContainedSource } from "@stella/views/call-policy";
 import type { ViewCanvasListener } from "@stella/views/session";
 import type { HostElement } from "../../host/reconciler";
-import { font, useTokens } from "../theme";
+import { font, mix, useTokens } from "../theme";
 import type { Paint } from "./ViewRenderer";
 
 type Style = { fill?: string; stroke?: string; width?: number; opacity?: number; cap?: "butt" | "round" | "square"; radius?: number };
@@ -531,18 +531,22 @@ function buildScene(commands: unknown, paint: Paint, w: number, h: number) {
 }
 
 export type SubscribeCanvas = (canvasId: number, listener: ViewCanvasListener) => () => void;
+export type CanvasBinding = { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean };
+export type BindCanvas = (canvasId: number, binding: CanvasBinding | null) => () => void;
 
 export function ViewCanvas({
   p,
   paint,
   onPointer,
   subscribeCanvas,
+  bindCanvas,
   sealed = false,
 }: {
   p: Record<string, unknown>;
   paint: Paint;
   onPointer?: (v: unknown) => void;
   subscribeCanvas?: SubscribeCanvas;
+  bindCanvas?: BindCanvas;
   sealed?: boolean;
 }) {
   const t = useTokens();
@@ -563,6 +567,29 @@ export function ViewCanvas({
   live.current = { paint, w, h, base: p.commands, overlaysLen: scene.overlays.length, background: scene.background };
 
   const cid = typeof p.$c === "number" ? p.$c : null;
+  const palette = useMemo(
+    () => ({
+      text: t.c.foreground,
+      muted: t.c.textWeak,
+      accent: t.c.interactive,
+      danger: t.c.destructive,
+      success: t.c.success,
+      warning: t.c.warning,
+      surface: t.c.card,
+      subtle: mix(t.c.foreground, 5, t.c.background),
+      border: t.c.border,
+      background: t.c.background,
+    }),
+    [t],
+  );
+  const hasOverlays = scene.overlays.length > 0;
+  const hasBg = Boolean(scene.background);
+  useLayoutEffect(() => {
+    if (!bindCanvas || cid === null || hasOverlays) return;
+    const vec = vecRef.current;
+    if (!vec) return;
+    return bindCanvas(cid, { nodeId: vec.id, w, h, palette, textColor: t.c.foreground, hasBg });
+  }, [bindCanvas, cid, w, h, palette, t.c.foreground, hasBg, hasOverlays]);
   useEffect(() => {
     if (!subscribeCanvas || cid === null) return;
     return subscribeCanvas(cid, (commands) => {

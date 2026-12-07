@@ -1,3 +1,4 @@
+use std::hash::{Hash, Hasher};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,6 +17,8 @@ thread_local! {
     static PARKED: RefCell<Vec<Parked>> = const { RefCell::new(Vec::new()) };
     static RASTERS: RefCell<HashMap<u32, (u64, rune::Pixels)>> = RefCell::new(HashMap::new());
     static SHAPES: RefCell<HashMap<u32, rune::LiveShape>> = RefCell::new(HashMap::new());
+    static LAST_PATHS_HASH: RefCell<HashMap<u32, u64>> = RefCell::new(HashMap::new());
+    static DIRECT_SHAPES: RefCell<HashMap<u32, u64>> = RefCell::new(HashMap::new());
     static SIZING: RefCell<HashMap<u32, Vec<rune::image::Image>>> = RefCell::new(HashMap::new());
     static SHOWN: RefCell<HashMap<u32, rune::image::Image>> = RefCell::new(HashMap::new());
     static DRAWN: RefCell<HashMap<u32, (f32, f32)>> = RefCell::new(HashMap::new());
@@ -676,19 +679,61 @@ fn raster_later(n: u32, svg: String, px: u32, h: u64, into: rune::Pixels) {
 
 const VECTOR_SCALE: f32 = 2.0;
 
+fn paths_hash(p: &Props) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    if let Some([w, ht]) = p.view_box {
+        w.to_bits().hash(&mut h);
+        ht.to_bits().hash(&mut h);
+    }
+    if let Some(paths) = p.paths.as_ref() {
+        paths.len().hash(&mut h);
+        for path in paths {
+            path.d.hash(&mut h);
+            path.even_odd.hash(&mut h);
+            path.cap.hash(&mut h);
+            path.stroke_width.map(f32::to_bits).hash(&mut h);
+            path.opacity.map(f32::to_bits).hash(&mut h);
+            path.fill.map(|c| (c.0.r.to_bits(), c.0.g.to_bits(), c.0.b.to_bits(), c.0.a.to_bits())).hash(&mut h);
+            path.stroke.map(|c| (c.0.r.to_bits(), c.0.g.to_bits(), c.0.b.to_bits(), c.0.a.to_bits())).hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+pub fn set_live_shape(n: u32, shape: rune::Shape) -> bool {
+    SHAPES.with(|m| {
+        let Some(live) = m.borrow().get(&n).cloned() else { return false };
+        live.set(shape);
+        if let Some(h) = LAST_PATHS_HASH.with(|l| l.borrow().get(&n).copied()) {
+            DIRECT_SHAPES.with(|d| d.borrow_mut().insert(n, h));
+        }
+        true
+    })
+}
+
 pub fn vector(n: u32, p: &Props) -> El {
     if let Some(svg) = p.svg.as_deref() {
         return vector_svg(n, svg, p);
     }
-    let shape = paths_shape(p);
     if p.cache {
         SHAPES.with(|m| m.borrow_mut().remove(&n));
-        return rune::canvas(shape).cache();
+    LAST_PATHS_HASH.with(|m| m.borrow_mut().remove(&n));
+    DIRECT_SHAPES.with(|m| m.borrow_mut().remove(&n));
+        LAST_PATHS_HASH.with(|m| m.borrow_mut().remove(&n));
+        DIRECT_SHAPES.with(|m| m.borrow_mut().remove(&n));
+        return rune::canvas(paths_shape(p)).cache();
     }
+    let h = paths_hash(p);
+    LAST_PATHS_HASH.with(|m| m.borrow_mut().insert(n, h));
+    let keep_direct = DIRECT_SHAPES.with(|d| d.borrow().get(&n).copied() == Some(h));
     let live = SHAPES.with(|m| {
         let mut m = m.borrow_mut();
+        if keep_direct && let Some(existing) = m.get(&n) {
+            return existing.clone();
+        }
+        DIRECT_SHAPES.with(|d| d.borrow_mut().remove(&n));
         let live = m.entry(n).or_default();
-        live.set(shape);
+        live.set(paths_shape(p));
         live.clone()
     });
     rune::canvas(rune::Shape::new()).live_shape(&live)

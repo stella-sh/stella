@@ -136,7 +136,7 @@ pub fn route(v: Value) {
         "wake.start" | "wake.stop" => crate::wake::command(&cmd, rid, &v),
         "media.probe" => crate::media::probe(rid, &v),
         "media.analyze" => crate::analyze::command(rid, &v),
-        "views.prelude" | "views.start" | "views.deliver" | "views.stop" | "views.pause" | "views.resume" => crate::views::command(&cmd, rid, &v),
+        "views.prelude" | "views.start" | "views.deliver" | "views.stop" | "views.pause" | "views.resume" | "views.visible" | "views.bindCanvas" | "views.unbindCanvas" => crate::views::command(&cmd, rid, &v),
         "location.get" => crate::location::command(rid, &v),
         c if c.starts_with("p2p.") => crate::p2p::command(c, rid, &v),
         "views.frame" => {

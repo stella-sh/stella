@@ -98,6 +98,11 @@ function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: stri
   const dispatch = useCallback((handler: number, value?: unknown) => (live ? views.dispatch(filePath, handler, value) : undefined), [views, filePath, live]);
   const onSize = useCallback((w: number, h: number) => views.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback((canvasId: number, listener: (commands: unknown) => boolean) => views.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined), [views, filePath]);
+  const bindCanvas = useCallback(
+    (canvasId: number, binding: { nodeId: number; w: number; h: number; palette: Record<string, string>; textColor: string; hasBg: boolean } | null) =>
+      views.bindCanvas?.(filePath, canvasId, binding) ?? (() => undefined),
+    [views, filePath],
+  );
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);
   const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
@@ -112,7 +117,7 @@ function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: stri
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
+        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
       {problem ? <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} /> : null}
     </col>

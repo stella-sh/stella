@@ -3,7 +3,7 @@ import { chartAxis, chartKind, nearestIndex, sparkShapes, sparkValues } from "@s
 import { estimateTextWidth, formatAxis, formatValue } from "@stella/views/format";
 import { fontSize, look, mix, radius as radii, useTokens, type Tokens } from "../theme";
 import type { SurfacePointer } from "../rune";
-import type { Paint } from "./ViewRenderer";
+import { useViewViewportWidth, type Paint } from "./ViewRenderer";
 
 const LABEL = look(fontSize.xs, 400, { lh: 1.3 });
 const TITLE = look(fontSize.md, 600, { lh: 1.4 });
@@ -99,7 +99,8 @@ const StaticVertPlot = memo(function StaticVertPlot({
 
 export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Paint }) {
   const t = useTokens();
-  const [width, setWidth] = useState(360);
+  const viewportWidth = useViewViewportWidth();
+  const [width, setWidth] = useState(() => (viewportWidth > 0 ? Math.max(160, Math.round(viewportWidth)) : 360));
   const scrub = useScrub();
   const { type, horizontal } = chartKind(p);
   const data = (Array.isArray(p.data) ? p.data : []) as Record<string, unknown>[];
@@ -136,7 +137,7 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
     [title, legend, series, colors, t],
   );
   const frame = (min: number, children: ReactNode) => (
-    <col w="full" gap={8} onSize={(l: { w: number }) => setWidth(Math.max(min, l.w))}>
+    <col w="full" gap={8} onSize={(l: { w: number }) => setWidth((prev) => { const next = Math.max(min, Math.round(l.w)); return prev === next ? prev : next; })}>
       {header}
       {children}
     </col>

@@ -6,7 +6,7 @@ import { isContainedSource, markdownContained } from "@stella/views/call-policy"
 import { Button, Checkbox, DISABLED_OPACITY, Dialog, DialogBody, DialogCloseButton, DialogHeader, DialogTitle, Icon, Icons, focusRingFor, ImageLightbox, Markdown, Segmented, Select, Switch, Tabs, TextField, type IconData } from "../kit";
 import { font, fontSize, hex, layer, look, mix, OffSurface, radius as radii, useTokens, type TextLook, type Tokens, fixed } from "../theme";
 import type { Cursor } from "../rune";
-import { ViewCanvas, type SubscribeCanvas } from "./ViewCanvas";
+import { ViewCanvas, type BindCanvas, type SubscribeCanvas } from "./ViewCanvas";
 import { ViewChart, ViewSparkline } from "./ViewChart";
 import { ViewDatePicker } from "./ViewDatePicker";
 import { ViewMap } from "./ViewMap";
@@ -23,8 +23,11 @@ type Dispatch = (handler: number, value?: unknown) => void;
 export type ViewRenderMode = { sealed?: boolean; still?: boolean };
 /** Opens a Drive file a view links to (`stella://drive/<path>`); only the owner's own surfaces give one. */
 export type OpenViewDrive = (drivePath: string) => void;
-type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
-const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", sealed: false, still: false, openLink: () => {}, driveLinks: false });
+type Ctx = { dispatch: Dispatch; scope: string; icons?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; viewportWidth: number; sealed: boolean; still: boolean; openLink: (href: string) => void; driveLinks: boolean };
+const RenderCtx = createContext<Ctx>({ dispatch: () => {}, scope: "view", viewportWidth: 0, sealed: false, still: false, openLink: () => {}, driveLinks: false });
+export function useViewViewportWidth(): number {
+  return useContext(RenderCtx).viewportWidth;
+}
 const sealedSrc = (sealed: boolean, src: string): string => (!sealed || isContainedSource(src) ? src : "");
 const ListFront = createContext(true);
 const InRow = createContext(false);
@@ -359,7 +362,8 @@ function Children({ nodes, path }: { nodes: ViewChild[] | undefined; path: strin
 export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: ViewChild; path: string }) {
   const t = useTokens();
   const paint = paintFor(t);
-  const { dispatch, scope, subscribeCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
+  const { dispatch, scope, subscribeCanvas, bindCanvas, sealed, still, openLink, driveLinks } = useContext(RenderCtx);
+  const renderTableSlot = useCallback((nodes: ViewChild[], key: string) => <Children nodes={nodes} path={`${path}.${key}`} />, [path]);
   const { variants, color: bodyColor } = useContext(TextScale);
   if (typeof node === "string") {
     return <text {...variants.body} color={bodyColor ?? t.c.foreground}>{node}</text>;
@@ -523,7 +527,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       );
     }
     case "Table":
-      return <ViewTable id={id} node={node} paint={paint} onRowPress={fire("onRowPress")} renderSlot={(nodes, key) => <Children nodes={nodes} path={`${path}.${key}`} />} />;
+      return <ViewTable id={id} node={node} paint={paint} onRowPress={fire("onRowPress")} renderSlot={renderTableSlot} />;
     case "List":
       return <ViewList id={id} node={node} path={path} t={t} />;
     case "Chart":
@@ -535,7 +539,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
     case "DatePicker":
       return <ViewDatePicker id={id} p={p} onChange={fire("onChange")} fill={fillMain(p.width, inRow)} />;
     case "Canvas":
-      return <ViewCanvas p={p} paint={paint} onPointer={fire("onPointer")} subscribeCanvas={subscribeCanvas} sealed={sealed} />;
+      return <ViewCanvas p={p} paint={paint} onPointer={fire("onPointer")} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} sealed={sealed} />;
     default:
       return renderKids();
   }
@@ -1123,13 +1127,22 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
 
 const ROOT_FADE = { top: { size: 20, linear: true }, bottom: { size: 40, linear: true } };
 
-export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bodyText, mode, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode; openDrive?: OpenViewDrive }) {
+export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = true, subscribeCanvas, bindCanvas, bodyText, mode, openDrive }: { tree: ViewChild | null; dispatch: Dispatch; scope: string; onSize?: (w: number, h: number) => void; maxHeight?: number; front?: boolean; subscribeCanvas?: SubscribeCanvas; bindCanvas?: BindCanvas; bodyText?: ViewBodyText; mode?: ViewRenderMode; openDrive?: OpenViewDrive }) {
   useEffect(loadIconCatalog, []);
   const icons = useSyncExternalStore(subscribeCatalog, catalogReady);
+  const [viewportWidth, setViewportWidth] = useState(0);
   const sealed = Boolean(mode?.sealed);
   const still = Boolean(mode?.still);
   const openLink = useCallback((href: string) => openViewLink(href, openDrive), [openDrive]);
-  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, sealed, still, openLink, openDrive]);
+  const handleRootSize = useCallback(
+    (r: { w: number; h: number }) => {
+      const nextW = Math.round(r.w);
+      setViewportWidth((prev) => (prev === nextW ? prev : nextW));
+      onSize?.(r.w, r.h);
+    },
+    [onSize],
+  );
+  const ctx = useMemo(() => ({ dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, driveLinks: Boolean(openDrive) }), [dispatch, scope, icons, subscribeCanvas, bindCanvas, viewportWidth, sealed, still, openLink, openDrive]);
   const textScale = useMemo(() => (bodyText ? { variants: textVariantsFor(bodyText), color: bodyText.color } : { variants: TEXT_VARIANTS }), [bodyText]);
   const sizing = maxHeight === undefined ? { grow: 1, minH: 0 } : { maxH: maxHeight };
   const shown = useMemo(() => centreViewContent(tree), [tree]);
@@ -1138,7 +1151,7 @@ export function ViewRoot({ tree, dispatch, scope, onSize, maxHeight, front = tru
       <TextScale.Provider value={textScale}>
         <ListFront.Provider value={front}>
           {/* The room the view has (its `useViewport`), not its content's height. */}
-          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still ? {} : { scrollFade: ROOT_FADE })} {...(onSize ? { onSize: (r: { w: number; h: number }) => onSize(r.w, r.h) } : {})}>
+          <col id={`${scope}-root`} {...sizing} w="full" scrollY {...(still ? {} : { scrollFade: ROOT_FADE })} onSize={handleRootSize}>
             {shown === null ? null : (
               <ViewDrawBoundary tree={shown}>
                 <ViewNodeView node={shown} path="" />

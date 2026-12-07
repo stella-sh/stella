@@ -3,6 +3,7 @@ import { VIEW_LIMITS } from "./protocol";
 
 const LEADING_IMPORTS_RE = /^(?:\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|import\s+(?:type\s+)?[^;'"]*?\s+from\s*["'][^"'\n]+["'];?|import\s*["'][^"'\n]+["'];?)*/u;
 const DEFAULT_EXPORT_RE = /\bexports\s*\.\s*default\s*=/u;
+const SOURCE_DEFAULT_EXPORT_RE = /(?:^|[\n;])\s*export\s+default\b/u;
 const NAMED_ROOT_RE = /export\s+(?:async\s+)?(?:function|const|let|class)\s+[A-Z]/u;
 const TOP_RETURN_RE = /(?:^|[\n;{}])\s*return\b/u;
 const MARKUP_START_RE = /(?:^|\n|;)[ \t]*(\(\s*)?</gu;
@@ -25,6 +26,150 @@ const compiles = (module: string): string | null => {
     return null;
   }
 };
+
+/**
+ * Single-pass O(N) scan of top-level statements in `body` to locate the exact
+ * offset where trailing JSX markup (`<Tag`, `(<Tag`, or `{expr}`) starts,
+ * avoiding 2-7 speculative Sucrase parses.
+ */
+function findTopLevelMarkupStart(body: string): number {
+  const n = body.length;
+  let i = 0;
+  let brace = 0;
+  let paren = 0;
+  let bracket = 0;
+  let atStmt = true;
+
+  const skipWsAndComments = (pos: number): number => {
+    while (pos < n) {
+      const c = body.charCodeAt(pos);
+      if (c === 32 || c === 9 || c === 10 || c === 13) {
+        pos++;
+        continue;
+      }
+      if (c === 47 && pos + 1 < n) {
+        const next = body.charCodeAt(pos + 1);
+        if (next === 47) {
+          pos += 2;
+          while (pos < n && body.charCodeAt(pos) !== 10) pos++;
+          continue;
+        }
+        if (next === 42) {
+          pos += 2;
+          while (pos + 1 < n && !(body.charCodeAt(pos) === 42 && body.charCodeAt(pos + 1) === 47)) pos++;
+          pos = Math.min(n, pos + 2);
+          continue;
+        }
+      }
+      break;
+    }
+    return pos;
+  };
+
+  const looksLikeJsxOpen = (pos: number): boolean => {
+    if (pos >= n || body.charCodeAt(pos) !== 60 /* < */) return false;
+    const next = pos + 1 < n ? body.charCodeAt(pos + 1) : 0;
+    // <> fragment or <TagName
+    return next === 62 || (next >= 65 && next <= 90) || (next >= 97 && next <= 122) || next === 95 || next === 36;
+  };
+
+  let lastExprCandidate = -1;
+
+  while (i < n) {
+    if (brace === 0 && paren === 0 && bracket === 0 && atStmt) {
+      const p = skipWsAndComments(i);
+      if (p >= n) break;
+      i = p;
+      const ch = body.charCodeAt(i);
+      if (looksLikeJsxOpen(i)) return i;
+      if (ch === 40 /* ( */) {
+        const inner = skipWsAndComments(i + 1);
+        if (looksLikeJsxOpen(inner)) return i;
+      }
+      if (ch === 123 /* { */ && (i === 0 || body.charCodeAt(i - 1) === 10)) {
+        lastExprCandidate = i;
+      }
+      atStmt = false;
+    }
+
+    const c = body.charCodeAt(i);
+    // Strings
+    if (c === 34 || c === 39) {
+      const q = c;
+      i++;
+      while (i < n) {
+        const sc = body.charCodeAt(i++);
+        if (sc === 92) {
+          i++;
+          continue;
+        }
+        if (sc === q) break;
+      }
+      continue;
+    }
+    // Template literals (track nested ${...})
+    if (c === 96) {
+      i++;
+      while (i < n) {
+        const tc = body.charCodeAt(i++);
+        if (tc === 92) {
+          i++;
+          continue;
+        }
+        if (tc === 96) break;
+        if (tc === 36 && i < n && body.charCodeAt(i) === 123) {
+          i++;
+          let td = 1;
+          while (i < n && td > 0) {
+            const ic = body.charCodeAt(i++);
+            if (ic === 123) td++;
+            else if (ic === 125) td--;
+            else if (ic === 34 || ic === 39) {
+              const q = ic;
+              while (i < n) {
+                const sc = body.charCodeAt(i++);
+                if (sc === 92) i++;
+                else if (sc === q) break;
+              }
+            }
+          }
+        }
+      }
+      continue;
+    }
+    // Comments
+    if (c === 47 && i + 1 < n) {
+      const next = body.charCodeAt(i + 1);
+      if (next === 47) {
+        i += 2;
+        while (i < n && body.charCodeAt(i) !== 10) i++;
+        continue;
+      }
+      if (next === 42) {
+        i += 2;
+        while (i + 1 < n && !(body.charCodeAt(i) === 42 && body.charCodeAt(i + 1) === 47)) i++;
+        i = Math.min(n, i + 2);
+        continue;
+      }
+    }
+
+    if (c === 123) brace++;
+    else if (c === 125) {
+      if (brace > 0) brace--;
+      if (brace === 0 && paren === 0 && bracket === 0) atStmt = true;
+    } else if (c === 40) paren++;
+    else if (c === 41) {
+      if (paren > 0) paren--;
+    } else if (c === 91) bracket++;
+    else if (c === 93) {
+      if (bracket > 0) bracket--;
+    } else if ((c === 59 || c === 10) && brace === 0 && paren === 0 && bracket === 0) {
+      atStmt = true;
+    }
+    i++;
+  }
+  return lastExprCandidate;
+}
 
 const markupStarts = (body: string): number[] => {
   const unindented: number[] = [];
@@ -53,14 +198,28 @@ const asComponent = (head: string, body: string, at: number): string => {
 };
 
 function wrap(source: string): string {
-  const asWritten = compiles(source);
-  if (asWritten === null ? /\bexport\s+default\b/u.test(source) : DEFAULT_EXPORT_RE.test(asWritten) || NAMED_ROOT_RE.test(source)) return source;
+  // Fast path: full modules with `export default` or named exported component need 0 Sucrase parses here.
+  if (SOURCE_DEFAULT_EXPORT_RE.test(source) || NAMED_ROOT_RE.test(source)) return source;
+
   const headLength = LEADING_IMPORTS_RE.exec(source)?.[0].length ?? 0;
   const head = source.slice(0, headLength);
   const body = source.slice(headLength);
   if (!body.trim()) return source;
+
+  // Single-pass top-level JSX split point: succeeds on the very first Sucrase parse for shorthand views.
+  const directAt = findTopLevelMarkupStart(body);
+  if (directAt >= 0) {
+    const module = asComponent(head, body, directAt);
+    if (compiles(module) !== null) return module;
+  }
+
+  // Fallback for component declarations (`function App() {...}`) or non-standard exports / top-level returns.
+  const asWritten = compiles(source);
+  if (asWritten !== null && DEFAULT_EXPORT_RE.test(asWritten)) return source;
+
   const starts = markupStarts(body);
   for (const at of starts.slice(0, MAX_TRIES)) {
+    if (at === directAt) continue;
     const module = asComponent(head, body, at);
     if (compiles(module) !== null) return module;
   }
