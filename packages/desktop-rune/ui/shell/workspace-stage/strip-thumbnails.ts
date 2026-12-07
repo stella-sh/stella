@@ -1,5 +1,5 @@
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { useEffect, useRef, useState } from "react";
 import { useDriveFileVersion } from "@/features/cloud/drive-file-versions";
@@ -8,11 +8,12 @@ import { subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { onPhone, phoneDrivePicture, phoneDriveThumbnail } from "../phone";
 import { base64ToBytes } from "../../host/base64";
 
-const EDGE_PX = 120;
 const MAX_KEPT = 160;
 const MAX_KEPT_BYTES = 8 * 1024 * 1024;
 const PAGE_RASTER_TIMEOUT_MS = 10_000;
 const RUNNING_AT_ONCE = 2;
+/** A page's longest side: sharp on a folder grid tile at 2× (the strip's 120 px tile only needs half). */
+const PAGE_RASTER_PX = 480;
 const START_DELAY_MS = 260;
 
 export type StripThumbKind = "image" | "video" | "pdf";
@@ -38,8 +39,8 @@ const videoThumb = async (filePath: string): Promise<string | null> => {
 };
 
 const pageRasterCommand = (filePath: string, dir: string): string[] | null => {
-  if (process.platform === "darwin") return ["/usr/bin/qlmanage", "-t", "-s", String(EDGE_PX * 2), "-o", dir, filePath];
-  if (process.platform === "linux") return ["pdftoppm", "-png", "-f", "1", "-l", "1", "-scale-to", String(EDGE_PX * 2), filePath, join(dir, "page")];
+  if (process.platform === "darwin") return ["/usr/bin/qlmanage", "-t", "-s", String(PAGE_RASTER_PX), "-o", dir, filePath];
+  if (process.platform === "linux") return ["pdftoppm", "-png", "-f", "1", "-l", "1", "-scale-to", String(PAGE_RASTER_PX), filePath, join(dir, "page")];
   return null;
 };
 
@@ -62,6 +63,23 @@ const pdfThumb = async (filePath: string): Promise<string | null> => {
   }
 };
 
+const DRIVE_PDF_MAX_BYTES = 40 * 1024 * 1024;
+
+const drivePdfThumb = async (url: string): Promise<string | null> => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`PDF download failed: ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > DRIVE_PDF_MAX_BYTES) return null;
+  const dir = await mkdtemp(join(tmpdir(), "stella-strip-pdf-"));
+  try {
+    const file = join(dir, "page.pdf");
+    await writeFile(file, bytes);
+    return await pdfThumb(file);
+  } finally {
+    void rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+};
+
 /**
  * A Drive file's strip picture. `owner`: the file is in a paired computer's own Drive (that
  * computer's chat), at `version` as it named it; its picture comes only from that computer, never
@@ -72,7 +90,8 @@ const driveThumb = async (kind: StripThumbKind, drivePath: string, owner: string
   if (!host?.driveCards) {
     // The phone has no evidence host: its Files tab's thumbnails stand in (a picture, a video's
     // poster, a PDF's first page), else a picture shows as the file itself.
-    if (!onPhone()) return null;
+    // The web build: a picture of the account's Drive draws from its own link; videos and PDFs keep their icon.
+    if (!onPhone()) return kind === "image" && !owner ? (await driveFileLink(drivePath)).url : null;
     const made = phoneDriveThumbnail(kind, drivePath, owner ? { owner, version } : null);
     if (made) {
       const path = await made.catch(() => null);
@@ -83,6 +102,8 @@ const driveThumb = async (kind: StripThumbKind, drivePath: string, owner: string
     return phoneDrivePicture(drivePath) ?? (await driveFileLink(drivePath)).url;
   }
   const link = await driveFileLink(drivePath, owner);
+  // Drive's evidence cards make no still for a PDF: its first page is drawn here from a downloaded copy, as a local one is.
+  if (kind === "pdf") return link.sizeBytes > 0 && link.sizeBytes <= DRIVE_PDF_MAX_BYTES ? await drivePdfThumb(link.url) : null;
   const [card] = await host.driveCards([
     {
       drivePath: link.path,
@@ -179,10 +200,54 @@ const request = (key: string, run: () => Promise<string | null>): Thumb => {
   return thumb;
 };
 
-const useThumb = (key: string | null, run: () => Promise<string | null>): string | null => {
-  const [shown, setShown] = useState<{ key: string | null; url: string | null }>(() => {
+// The desktop keeps the signed-in account's Drive synced into <data dir>/drive (runtime drive-sync). A file
+// there with the size the Drive lists is that file, so its still is drawn from disk: no download, full detail.
+const DRIVE_MIRROR_KEPT = 2_000;
+const mirrorChecks = new Map<string, string | null>();
+const driveMirrorRoot = () => join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "drive");
+
+/**
+ * This computer's synced copy of an account Drive file of `sizeBytes`: its path, null when there is none
+ * (or it differs, or this isn't the desktop), undefined while looking.
+ */
+export const useDriveMirrorPath = (drivePath: string | null, sizeBytes: number): string | null | undefined => {
+  const key = drivePath ? `${drivePath}\0${sizeBytes}` : null;
+  const [found, setFound] = useState<{ key: string; path: string | null } | null>(null);
+  const known = key !== null ? mirrorChecks.get(key) : undefined;
+  useEffect(() => {
+    if (!key || !drivePath || known !== undefined) return;
+    if (onPhone() || !window.desktop?.chatEvidence || drivePath.split("/").some((part) => part === ".." || part === "")) {
+      mirrorChecks.set(key, null);
+      setFound({ key, path: null });
+      return;
+    }
+    let live = true;
+    const local = join(driveMirrorRoot(), ...drivePath.split("/"));
+    void stat(local).then(
+      (info) => (info.isFile() && info.size === sizeBytes ? local : null),
+      () => null,
+    ).then((path) => {
+      if (mirrorChecks.size >= DRIVE_MIRROR_KEPT) mirrorChecks.delete(mirrorChecks.keys().next().value!);
+      mirrorChecks.set(key, path);
+      if (live) setFound({ key, path });
+    });
+    return () => {
+      live = false;
+    };
+  }, [drivePath, key, known, sizeBytes]);
+  if (!key) return null;
+  if (known !== undefined) return known;
+  return found?.key === key ? found.path : undefined;
+};
+
+/** A thumbnail as it stands: `done` once its job has ended, with `url` null when it made none. */
+export type ThumbState = { url: string | null; done: boolean };
+export const PENDING_THUMB: ThumbState = { url: null, done: false };
+
+const useThumbState = (key: string | null, run: () => Promise<string | null>): ThumbState => {
+  const [shown, setShown] = useState<{ key: string | null } & ThumbState>(() => {
     const thumb = key ? thumbs.get(key) : undefined;
-    return { key, url: thumb?.done ? thumb.url : null };
+    return { key, url: thumb?.done ? thumb.url : null, done: Boolean(thumb?.done) };
   });
   const runRef = useRef(run);
   runRef.current = run;
@@ -190,7 +255,7 @@ const useThumb = (key: string | null, run: () => Promise<string | null>): string
     if (!key) return;
     const thumb = request(key, () => runRef.current());
     const update = () => {
-      if (thumb.done) setShown({ key, url: thumb.url });
+      if (thumb.done) setShown({ key, url: thumb.url, done: true });
     };
     thumb.listeners.add(update);
     update();
@@ -199,7 +264,7 @@ const useThumb = (key: string | null, run: () => Promise<string | null>): string
       forgetOldest();
     };
   }, [key]);
-  return shown.key === key ? shown.url : null;
+  return shown.key === key ? shown : PENDING_THUMB;
 };
 
 /** Read a revision off the paint thread when a local photo enters the strip, not on every draw.
@@ -218,9 +283,12 @@ export function useLocalThumbnailRevision(path: string): string | null | undefin
 }
 
 /** desktop-ui's `useStripThumbnail`; a local image needs none (the engine draws the file itself, cover-cropped). */
-export const useStripThumbnail = (kind: StripThumbKind, filePath: string, wanted: boolean): string | null => {
-  const local = useThumb(wanted && kind !== "image" ? keyOf(kind, filePath) : null, () => (kind === "pdf" ? pdfThumb(filePath) : videoThumb(filePath)));
-  return wanted && kind === "image" ? filePath : local;
+export const useStripThumbnail = (kind: StripThumbKind, filePath: string, wanted: boolean): string | null => useLocalThumbnailState(kind, filePath, wanted).url;
+
+/** As `useStripThumbnail`, also saying when none is coming (so a tile can show the file's icon instead). */
+export const useLocalThumbnailState = (kind: StripThumbKind, filePath: string, wanted: boolean): ThumbState => {
+  const made = useThumbState(wanted && kind !== "image" ? keyOf(kind, filePath) : null, () => (kind === "pdf" ? pdfThumb(filePath) : videoThumb(filePath)));
+  return wanted && kind === "image" ? { url: filePath, done: true } : made;
 };
 
 /**
@@ -251,7 +319,11 @@ const usePeerDriveVersion = (drivePath: string | null, owner: string | null): st
 };
 
 /** `owner`: the file is in that paired computer's own Drive (its chat), not the account's. */
-export const useDriveStripThumbnail = (kind: StripThumbKind, drivePath: string, wanted: boolean, owner: string | null = null): string | null => {
+export const useDriveStripThumbnail = (kind: StripThumbKind, drivePath: string, wanted: boolean, owner: string | null = null): string | null =>
+  useDriveThumbnailState(kind, drivePath, wanted, owner).url;
+
+/** As `useDriveStripThumbnail`, also saying when none is coming (so a tile can show the file's icon instead). */
+export const useDriveThumbnailState = (kind: StripThumbKind, drivePath: string, wanted: boolean, owner: string | null = null): ThumbState => {
   const accountVersion = useDriveFileVersion(wanted && !owner ? drivePath : null);
   const peerVersion = usePeerDriveVersion(wanted && owner ? drivePath : null, owner);
   const key = !wanted
@@ -263,7 +335,7 @@ export const useDriveStripThumbnail = (kind: StripThumbKind, drivePath: string, 
       : accountVersion !== null
         ? driveKeyOf(kind, drivePath, accountVersion ?? "")
         : null;
-  return useThumb(key, () => driveThumb(kind, drivePath, owner, owner ? (peerVersion ?? "") : (accountVersion ?? "")));
+  return useThumbState(key, () => driveThumb(kind, drivePath, owner, owner ? (peerVersion ?? "") : (accountVersion ?? "")));
 };
 
 /** Height over width of a `data:image/png` thumbnail, from its IHDR. */
