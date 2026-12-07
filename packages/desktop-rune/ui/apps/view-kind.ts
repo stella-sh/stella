@@ -36,6 +36,11 @@ export async function setViewKind(view: Pick<IndexedView, "id">, kind: ViewKind)
   }
 }
 
+/** Hides a view from Apps and Views (the conversation keeps it). */
+export function hideIndexedView(view: Pick<IndexedView, "id">): void {
+  backendClient.call("viewIndex.remove", { id: view.id }).catch(() => showToast(translateNow("app.apps.viewRemoveFailed")));
+}
+
 const byIdCache = new WeakMap<readonly IndexedView[], Map<string, IndexedView>>();
 const indexById = (views: readonly IndexedView[]): Map<string, IndexedView> => {
   let map = byIdCache.get(views);

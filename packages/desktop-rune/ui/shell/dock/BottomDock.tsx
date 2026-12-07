@@ -15,11 +15,13 @@ import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { LibraryRows } from "../../apps/LibraryRows";
 import { BUILT_IN_APPS } from "../../apps/built-in-apps";
 import { useCatalogLaunch } from "../catalog/catalog-launch";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT } from "@/shared/i18n";
+import { contextMenu } from "@/platform/context-menu";
+import type { IndexedView } from "@stella/contracts/backend/view-index";
 import { openIndexedView } from "../../apps/open-indexed-view";
-import { useIndexedViews, viewKindOf } from "../../apps/view-kind";
+import { hideIndexedView, setViewKind, useIndexedViews, viewKindOf } from "../../apps/view-kind";
 import { useViewIcon } from "../../views/ViewRenderer";
-import { Button, EmptyState, Icons, PopoverHeader, type IconData } from "../../kit";
+import { Button, EmptyState, Icons, PopoverHeader, showToast, type IconData } from "../../kit";
 import { useViewport } from "../../kit/viewport";
 import { addMenuAnchor, addMenuTriggerPress } from "../../kit/menu-switch-registry";
 import { derive, look, mixOklch, useTokens, type Tokens, fontSize, radius } from "../../theme";
@@ -27,6 +29,7 @@ import { GroupIcon, Panel } from "../topbar/chrome";
 import { chromeGlass, GlassSheen } from "../glass";
 import { WorkList } from "../sidebar-sections/FilesSection";
 import { useWindowKeys } from "../window-keys";
+import { SHELL_TOPBAR_HEIGHT } from "../metrics";
 import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "./StellaOptionsMenu";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
 
@@ -402,23 +405,59 @@ const RAIL_ITEM = 32;
 const RAIL_GAP = 4;
 const RAIL_W = RAIL_ITEM + RAIL_PAD * 2;
 const RAIL_EXPANDED_W = 124;
+/** Wider while Apps sit on the rail, so their names have room. */
+const RAIL_EXPANDED_APPS_W = 184;
 const RAIL_RADIUS = RAIL_W / 2;
+/** What a tall rail keeps clear at the window's top (the top bar's controls) and, to stay centred, its bottom. */
+const RAIL_MARGIN = SHELL_TOPBAR_HEIGHT + 8;
+/** The hairline between the places and the Apps, with its room above and below. */
+const RAIL_DIVIDER_H = 7;
 const RAIL_LABEL_TEXT = look(fontSize.base, 500, { lh: 1.3, em: -0.008 });
 
 type RailSlot = DockSlot;
 type RailMenu = DockMenu;
 
-const RAIL_ITEMS = DOCK_ITEMS;
-const RAIL_H = RAIL_ITEMS.length * RAIL_ITEM + (RAIL_ITEMS.length - 1) * RAIL_GAP + RAIL_PAD * 2;
+/**
+ * The rail's own places. Every App sits on the rail itself, under them, so the rail has no Apps button;
+ * looks that draw their own places (`layout.places`) still get Apps from DOCK_ITEMS.
+ */
+const RAIL_ITEMS = DOCK_ITEMS.filter((item) => item.id !== "apps");
+const RAIL_PLACES_H = RAIL_ITEMS.length * RAIL_ITEM + (RAIL_ITEMS.length - 1) * RAIL_GAP;
 const RAIL_MENU_LABELS: Record<RailMenu, string> = { files: "Files", apps: "Apps", browser: "Browser", stella: "Stella", search: "Search" };
 
-const RailZoneUnderMenu = memo(function RailZoneUnderMenu({ onHover, onPress }: { onHover: (inside: boolean) => void; onPress: () => void }) {
-  const top = useViewport((_, h) => Math.max(8, Math.round((h - RAIL_H) / 2)));
+/**
+ * How tall the Apps list is in a window `viewportH` tall: all of it when it fits, else what fits (it
+ * scrolls), and 0 (not shown) when not even one App fits under the places.
+ */
+const railAppsListH = (viewportH: number, count: number): number => {
+  if (count === 0) return 0;
+  const whole = count * RAIL_ITEM + (count - 1) * RAIL_GAP;
+  const room = viewportH - RAIL_MARGIN * 2 - RAIL_PAD * 2 - RAIL_PLACES_H - RAIL_GAP * 2 - RAIL_DIVIDER_H;
+  return room < RAIL_ITEM ? 0 : Math.min(whole, room);
+};
+
+const railHeight = (appsListH: number): number =>
+  RAIL_PAD * 2 + RAIL_PLACES_H + (appsListH > 0 ? RAIL_GAP * 2 + RAIL_DIVIDER_H + appsListH : 0);
+
+const railTop = (viewportH: number, railH: number): number => Math.max(8, Math.round((viewportH - railH) / 2));
+
+const RailZoneUnderMenu = memo(function RailZoneUnderMenu({
+  railH,
+  expandedW,
+  onHover,
+  onPress,
+}: {
+  railH: number;
+  expandedW: number;
+  onHover: (inside: boolean) => void;
+  onPress: () => void;
+}) {
+  const top = useViewport((_, h) => railTop(h, railH));
   const zone = {
     x: RAIL_LEFT - RAIL_PROXIMITY,
     y: top - RAIL_PROXIMITY,
-    w: RAIL_EXPANDED_W + RAIL_PROXIMITY * 2,
-    h: RAIL_H + RAIL_PROXIMITY * 2,
+    w: expandedW + RAIL_PROXIMITY * 2,
+    h: railH + RAIL_PROXIMITY * 2,
   };
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const hover = useRef(onHover);
@@ -456,21 +495,25 @@ const RailMenusLive = memo(function RailMenusLive() {
 });
 
 const LeftRailPosition = memo(function LeftRailPosition({
+  railH,
+  expandedW,
   hoverHeld,
   onHover,
   children,
 }: {
+  railH: number;
+  expandedW: number;
   hoverHeld: boolean;
   onHover: (inside: boolean) => void;
   children: ReactNode;
 }) {
-  const top = useViewport((_, h) => Math.max(8, Math.round((h - RAIL_H) / 2)));
+  const top = useViewport((_, h) => railTop(h, railH));
   return (
     <box
       id="left-rail-proximity"
       absolute={{ left: RAIL_LEFT - RAIL_PROXIMITY, top: top - RAIL_PROXIMITY }}
       pad={RAIL_PROXIMITY}
-      w={hoverHeld ? RAIL_EXPANDED_W + RAIL_PROXIMITY * 2 : undefined}
+      w={hoverHeld ? expandedW + RAIL_PROXIMITY * 2 : undefined}
       raise={3}
       noWindowDrag
       onHover={onHover}
@@ -480,6 +523,104 @@ const LeftRailPosition = memo(function LeftRailPosition({
   );
 });
 
+/** One App on the rail: its icon, and its name while the rail is open wide. */
+const RailAppButton = memo(function RailAppButton({
+  id,
+  label,
+  icon,
+  iconName,
+  active,
+  expanded,
+  onPress,
+  onContextMenu,
+}: {
+  id: string;
+  label: string;
+  icon?: IconData;
+  iconName?: string | null;
+  active: boolean;
+  expanded: boolean;
+  onPress: () => void;
+  onContextMenu?: (at: { x: number; y: number }) => void;
+}) {
+  const t = useTokens();
+  const l = dockLook(t);
+  const named = useViewIcon(iconName);
+  const glyph = icon ?? named ?? Icons.stella.AppWindowMac;
+  return (
+    <row
+      id={id}
+      role="button"
+      selected={active}
+      label={label}
+      title={expanded ? undefined : label}
+      titleSide="right"
+      focusable
+      noWindowDrag
+      w="full"
+      h={RAIL_ITEM}
+      minH={RAIL_ITEM}
+      pl={8}
+      pr={10}
+      gap={10}
+      align="center"
+      shrink={false}
+      radius={RAIL_ITEM / 2}
+      fill={active ? l.pillActive : undefined}
+      hover={active ? l.pillActiveHover : l.hover}
+      hoverGroup
+      focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: RAIL_ITEM / 2 }}
+      motion={{ dur: 0.14 }}
+      onPress={onPress}
+      onContextMenu={onContextMenu}
+    >
+      <box w={16} h={16} center shrink={false}>
+        <GroupIcon icon={glyph} size={16} strokeWidth={1.65} color={active ? l.iconStrong : t.c.textBase} hoverColor={l.iconStrong} />
+      </box>
+      <text
+        {...RAIL_LABEL_TEXT}
+        color={active ? l.iconStrong : t.c.textBase}
+        hoverColor={l.iconStrong}
+        opacity={expanded ? 1 : 0}
+        motion={{ dur: 0.22 }}
+        grow={1}
+        shrink
+        minW={0}
+        nowrap
+        truncate
+      >
+        {label}
+      </text>
+    </row>
+  );
+});
+
+const railKey = (raw: string) => raw.replace(/[^\w-]/gu, "_").slice(-60);
+
+const openRailView = (view: IndexedView) => {
+  openIndexedView(view).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
+};
+
+/**
+ * The whole Apps and Views library (your Views, Meetings, what's hidden), which the rail has no button
+ * for: on a right-click anywhere on the rail, and under each App's own moves.
+ */
+const allAppsAndViews = () => [{ label: translateNow("app.apps.allAppsAndViews"), run: () => minimizedTray.openSection("apps") }];
+const railMenu = contextMenu(() => [allAppsAndViews()]);
+
+/** Right-click on one of your Apps: the moves Apps offers for it. */
+const railViewMenu = (view: IndexedView) =>
+  contextMenu(() => [
+    [
+      { label: translateNow("app.apps.removeView"), run: () => void setViewKind(view, "view") },
+      { label: translateNow("app.apps.hideView"), run: () => hideIndexedView(view) },
+    ],
+    allAppsAndViews(),
+  ]);
+
+/** Built-in Apps on the rail (Meetings stays in Apps). */
+const RAIL_BUILT_IN_APPS = BUILT_IN_APPS.filter((app) => app.section === "email" || app.section === "music");
+
 export const LeftGlassRail = memo(function LeftGlassRail() {
   const t = useTokens();
   const l = dockLook(t);
@@ -488,6 +629,10 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const panelOpen = useDisplayPanelOpen();
   const activeSection = useActiveSidebarSection();
   const tray = useMinimizedTray();
+  const tr = useT();
+  const views = useIndexedViews().value;
+  const catalog = useCatalogLaunch();
+  const { tabs: displayItems } = useDisplayTabList();
   const [openMenu, setOpenMenu] = useState<RailMenu | null>(null);
   const lastMenu = useRef<RailMenu>("files");
   if (openMenu) lastMenu.current = openMenu;
@@ -501,6 +646,22 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const searchW = useViewport((w) => Math.min(360, w - 24), openMenu === "search");
   const searchMaxH = useViewport((_, h) => Math.min(440, h - 140), openMenu === "search");
   const expanded = openMenu !== null || (near && !hoverHeld);
+
+  const openPath = useMemo(() => {
+    const active = displayItems.find((d) => d.id === viewer.fileId);
+    return active?.payload?.kind === "canvas-html" ? active.payload.filePath : null;
+  }, [displayItems, viewer.fileId]);
+
+  // Your Apps in the order you got them, so editing one never reshuffles the rail.
+  const userApps = useMemo(
+    () => (views ?? []).filter((v) => viewKindOf(v) === "app").sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
+    [views],
+  );
+  const railAppCount = RAIL_BUILT_IN_APPS.length + (catalog ? 1 : 0) + userApps.length;
+  const appsListH = useViewport((_, h) => railAppsListH(h, railAppCount));
+  const appsListWhole = railAppCount * RAIL_ITEM + (railAppCount - 1) * RAIL_GAP;
+  const railH = railHeight(appsListH);
+  const expandedW = appsListH > 0 ? RAIL_EXPANDED_APPS_W : RAIL_EXPANDED_W;
 
   const heldSeen = useRef(false);
   const onZoneHover = useCallback((inside: boolean) => {
@@ -572,7 +733,7 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   }, []);
 
   useEffect(() => {
-    const offs = RAIL_ITEMS.map((item) => addMenuAnchor(`left-rail-btn-${item.id}`));
+    const offs = DOCK_ITEMS.map((item) => addMenuAnchor(`left-rail-btn-${item.id}`));
     return () => offs.forEach((off) => off());
   }, []);
 
@@ -609,11 +770,11 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
   const railPress = useRef(handlePress);
   railPress.current = handlePress;
   useEffect(() => {
-    const offs = RAIL_ITEMS.map((item) => addMenuTriggerPress(`left-rail-btn-${item.id}`, { current: () => railPress.current(item.id) }));
-    for (const item of RAIL_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, true);
+    const offs = DOCK_ITEMS.map((item) => addMenuTriggerPress(`left-rail-btn-${item.id}`, { current: () => railPress.current(item.id) }));
+    for (const item of DOCK_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, true);
     return () => {
       offs.forEach((off) => off());
-      for (const item of RAIL_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, false);
+      for (const item of DOCK_ITEMS) globalThis.stella?.setPressOnDown?.(`left-rail-btn-${item.id}`, false);
     };
   }, []);
 
@@ -628,7 +789,7 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
 
   const ownPlaces = drawPlaces
     ? drawPlaces(
-        RAIL_ITEMS.map((item) => ({
+        DOCK_ITEMS.map((item) => ({
           id: item.id,
           label: item.label,
           icon: item.icon,
@@ -652,15 +813,16 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
     <>
       <RailMenusLive />
       {drawPlaces ? ownPlaces : (
-      <LeftRailPosition hoverHeld={hoverHeld} onHover={onZoneHover}>
+      <LeftRailPosition railH={railH} expandedW={expandedW} hoverHeld={hoverHeld} onHover={onZoneHover}>
         <Surface slot="rail" as="col"
           id="left-glass-rail"
           role="toolbar"
           label="Places"
-          w={expanded ? RAIL_EXPANDED_W : RAIL_W}
-          h={RAIL_H}
-          minH={RAIL_H}
-          maxH={RAIL_H}
+          w={expanded ? expandedW : RAIL_W}
+          h={railH}
+          minH={railH}
+          maxH={railH}
+          onContextMenu={railMenu}
           pad={RAIL_PAD}
           gap={RAIL_GAP}
           radius={RAIL_RADIUS}
@@ -719,6 +881,72 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
               </row>
             );
           })}
+          {appsListH > 0 ? (
+            <>
+              <box id="left-rail-apps-divider" w="full" h={RAIL_DIVIDER_H} px={8} shrink={false} justify="center">
+                <box w="full" h={1} fill={l.sep} />
+              </box>
+              <col
+                id="left-rail-apps"
+                role="group"
+                label={tr("app.apps.tabApps")}
+                w="full"
+                h={appsListH}
+                minH={appsListH}
+                shrink={false}
+                gap={RAIL_GAP}
+                scrollY={appsListH < appsListWhole}
+              >
+                {RAIL_BUILT_IN_APPS.map((app) => (
+                  <RailAppButton
+                    key={app.section}
+                    id={`left-rail-app-${app.section}`}
+                    label={tr(app.labelKey)}
+                    icon={app.icon}
+                    active={tray.activeId === sectionItemId(app.section)}
+                    expanded={expanded}
+                    onContextMenu={railMenu}
+                    onPress={() => {
+                      closeMenu();
+                      if (tray.activeId === sectionItemId(app.section)) minimizedTray.minimizeSection(app.section);
+                      else minimizedTray.openSection(app.section);
+                    }}
+                  />
+                ))}
+                {catalog ? (
+                  <RailAppButton
+                    id={`left-rail-app-catalog-${catalog.id}`}
+                    label={catalog.title}
+                    icon={Icons.stella.AppWindowMac}
+                    active={openPath === catalog.filePath}
+                    expanded={expanded}
+                    onContextMenu={railMenu}
+                    onPress={() => {
+                      closeMenu();
+                      if (openPath === catalog.filePath) minimizedTray.minimizeViewer();
+                      else openDisplayPayloadTab({ kind: "canvas-html", filePath: catalog.filePath, title: catalog.title, slug: catalog.id, createdAt: Date.now() });
+                    }}
+                  />
+                ) : null}
+                {userApps.map((view) => (
+                  <RailAppButton
+                    key={view.id}
+                    id={`left-rail-app-${railKey(view.id)}`}
+                    label={view.title}
+                    iconName={view.icon}
+                    active={openPath === view.filePath}
+                    expanded={expanded}
+                    onPress={() => {
+                      closeMenu();
+                      if (openPath === view.filePath) minimizedTray.minimizeViewer();
+                      else openRailView(view);
+                    }}
+                    onContextMenu={railViewMenu(view)}
+                  />
+                ))}
+              </col>
+            </>
+          ) : null}
         </Surface>
       </LeftRailPosition>
       )}
@@ -735,7 +963,7 @@ export const LeftGlassRail = memo(function LeftGlassRail() {
         gap={panelWay?.gap ?? RAIL_PAD + 10}
         w={shownMenu === "search" ? searchW : shownMenu === "browser" ? 290 : shownMenu === "stella" ? STELLA_OPTIONS_MENU_W : 300}
         label={RAIL_MENU_LABELS[shownMenu]}
-        behind={drawPlaces ? null : <RailZoneUnderMenu onHover={onZoneUnderMenuHover} onPress={closeMenuFromRail} />}
+        behind={drawPlaces ? null : <RailZoneUnderMenu railH={railH} expandedW={expandedW} onHover={onZoneUnderMenuHover} onPress={closeMenuFromRail} />}
       >
         {/* Keyed per menu and shown whole: a switch draws the new menu in the frame it lands, with nothing of the old one fading out over it. */}
         <col key={shownMenu} w="full" grow={1} minH={0} shrink enter="none" exit="none">

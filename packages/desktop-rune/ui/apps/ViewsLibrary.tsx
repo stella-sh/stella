@@ -1,6 +1,5 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
-import { backendClient } from "@/platform/backend/backend-client";
 import { contextMenu } from "@/platform/context-menu";
 import { translateNow, useT } from "@/shared/i18n";
 import { showToast, Icon, IconButton, Icons, type IconData } from "../kit";
@@ -10,14 +9,10 @@ import { useAppsSection } from "../global/shared/apps-section.styles";
 import { iconNamed, useViewIcon } from "../views/ViewRenderer";
 import { LibraryRows } from "./LibraryRows";
 import { openIndexedView } from "./open-indexed-view";
-import { setViewKind, viewKindOf } from "./view-kind";
+import { hideIndexedView, setViewKind, viewKindOf } from "./view-kind";
 
 const open = (view: IndexedView) => {
   openIndexedView(view).catch(() => showToast(translateNow("app.apps.viewOpenFailed")));
-};
-
-const hide = (view: IndexedView) => {
-  backendClient.call("viewIndex.remove", { id: view.id }).catch(() => showToast(translateNow("app.apps.viewRemoveFailed")));
 };
 
 export function useViewKindIcon(isApp: boolean) {
@@ -58,7 +53,7 @@ const ViewCard = memo(function ViewCard({
           { label: translateNow("contextMenu.open"), run: () => open(view) },
           { label: moveLabel, run: () => void setViewKind(view, isApp ? "view" : "app") },
         ],
-        [{ label: translateNow("app.apps.hideView"), run: () => hide(view) }],
+        [{ label: translateNow("app.apps.hideView"), run: () => hideIndexedView(view) }],
       ]) as unknown as (at: { x: number; y: number }) => void,
     [view, isApp, moveLabel],
   );
