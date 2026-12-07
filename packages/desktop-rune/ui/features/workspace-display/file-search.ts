@@ -12,7 +12,12 @@
  *  2  the name and path together contain the query (the old filter, unchanged)
  *  1  every query word is in the name or path as a word, a compound part or (last word) a prefix
  *  0  related: per-term IDF BM25+ over synonyms, file-type bridges, compound joins and splits and a
- *     co-occurrence (PMI) graph learned from the list itself, gated on query coverage
+ *     co-occurrence (PMI) graph learned from the list itself. A related file must hold, literally or
+ *     through a strong synonym or file type, words carrying at least half of the query's weight, a
+ *     word no file uses counting as the rarest; so a query about something that isn't there shows
+ *     nothing related rather than every file sharing one of its common words.
+ * A name typed whole (one token with a number or joined by - _ . /, like "Invoice-1042" or
+ * "use-backend-view") that some name contains wants that file: no related files then.
  * Within tiers 4 to 2 a match at the start of the name or of a word goes first; within 1 and 0 the
  * additive score decides. Ties keep the input order (newest first).
  */
@@ -43,6 +48,8 @@ export type FileSearchIndex = {
   readonly postings: ReadonlyMap<string, Posting>;
   readonly docTerms: readonly (readonly string[])[];
   readonly lengths: Float32Array;
+  /** Each file's type (image, pdf, sheet, …), or null. */
+  readonly types: readonly (string | null)[];
   readonly avgLength: number;
   readonly vocabulary: readonly string[];
   /** Co-occurrence neighbours, learned per term on first use. */
@@ -59,6 +66,10 @@ const MAX_FOLDER_SEGMENTS = 4;
 const PMI_NEIGHBORS = 4;
 const PMI_SAMPLE = 600;
 const PREFIX_MAX = 24;
+/** An alternative at least this strong stands in for its query word when gating related files. */
+const STRONG = 0.6;
+/** Share of the query's weight a related file must hold through strong alternatives. */
+const RELATED_FLOOR = 0.5;
 
 const STOP = new Set(
   (
@@ -164,7 +175,13 @@ const typeTerm = (type: string) => `~${type}`;
 
 export type Expansion = { term: string; weight: number };
 const LEXICON = new Map<string, Map<string, number>>();
-const PHRASES = new Map<string, Map<string, number>>();
+/**
+ * Phrase targets, and whether a target only counts on a paper-like file: the phrases name documents,
+ * and their targets are also everyday tags in other files' names (a form code such as "w4" or "k1"
+ * in a song or benchmark file, "ticket" or "presentation" in source code).
+ */
+const PHRASES = new Map<string, Map<string, { weight: number; paper: boolean }>>();
+const PAPER_TYPES = new Set(["pdf", "image", "doc", "sheet", "slides", "text", "page"]);
 
 const link = (from: string, to: string, weight: number) => {
   let m = LEXICON.get(from);
@@ -178,11 +195,11 @@ const group = (line: string, weight: number) => {
 const toType = (line: string, type: string, weight: number) => {
   for (const word of line.split(" ")) link(stem(word), typeTerm(type), weight);
 };
-const phrase = (words: string, targets: string, weight: number) => {
+const phrase = (words: string, targets: string, weight: number, paper = true) => {
   const key = words.split(" ").map(stem).join(" ");
   let m = PHRASES.get(key);
   if (!m) PHRASES.set(key, (m = new Map()));
-  for (const t of targets.split(" ")) m.set(stem(t), weight);
+  for (const t of targets.split(" ")) m.set(stem(t), { weight, paper });
 };
 
 for (const line of [
@@ -251,7 +268,7 @@ toType("code script source program", "code", 0.6);
 toType("archive zip compressed", "archive", 0.7);
 toType("note notes text", "text", 0.4);
 
-const TAX_FORMS = "1099 1099nec 1099misc 1099int 1099div 1099k 1099b 1099r w9 fw9 w2 w4 fw4 w8 w8ben fw8ben 1040 f1040 1098 1098t 1095 k1 8949 schedule";
+const TAX_FORMS = "1099 1099nec 1099misc 1099int 1099div 1099k 1099b 1099r w9 fw9 w2 w4 fw4 w8 w8ben fw8ben 1040 f1040 1098 1098t 1095 k1 8949";
 phrase("tax form", TAX_FORMS, 0.9);
 phrase("tax document", TAX_FORMS, 0.85);
 phrase("tax return", "1040 return", 0.9);
@@ -264,15 +281,14 @@ link("tax", "1098", 0.45);
 link("tax", "irs", 0.6);
 link("irs", "tax", 0.6);
 for (const form of TAX_FORMS.split(" ")) {
-  if (form === "schedule") continue;
   link(form, "tax", 0.5);
   if (!["1099", "w9", "w2", "w4", "1040", "1098"].includes(form)) link("tax", form, 0.45);
 }
 phrase("bank statement", "statement", 0.9);
 phrase("pay stub", "paystub payslip payroll", 0.9);
 phrase("screen shot", "screenshot", 0.95);
-phrase("screen recording", "recording ~video", 0.8);
-phrase("voice memo", "~audio memo recording", 0.8);
+phrase("screen recording", "recording ~video", 0.8, false);
+phrase("voice memo", "~audio memo recording", 0.8, false);
 phrase("pitch deck", "deck ~slides presentation", 0.85);
 phrase("slide deck", "deck ~slides presentation", 0.9);
 phrase("cover letter", "letter", 0.7);
@@ -331,6 +347,7 @@ export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearch
   const bases = new Array<string>(docs.length);
   const docTerms = new Array<string[]>(docs.length);
   const lengths = new Float32Array(docs.length);
+  const types = new Array<string | null>(docs.length);
   const postings = new Map<string, Posting>();
   let total = 0;
   for (let d = 0; d < docs.length; d += 1) {
@@ -347,6 +364,7 @@ export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearch
     if (ext) addTerm(counts, `.${ext}`, TYPE_WEIGHT);
     if (path || folder) for (const segment of folderSegments(path || folder, !path)) addWords(counts, segment, FOLDER_WEIGHT);
     const type = typeOf(ext, doc.contentType, doc.kind);
+    types[d] = type;
     if (type) addTerm(counts, typeTerm(type), TYPE_WEIGHT);
     let len = 0;
     const terms: string[] = [];
@@ -370,6 +388,7 @@ export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearch
     postings,
     docTerms,
     lengths,
+    types,
     avgLength: Math.max(1, total / Math.max(1, docs.length)),
     vocabulary: [...postings.keys()].filter((t) => !isMetaTerm(t)),
     neighbors: new Map(),
@@ -378,7 +397,8 @@ export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearch
 
 // ---- Query -------------------------------------------------------------------------------------
 
-type Alternative = { terms: string[]; weight: number; literal: boolean };
+/** `adjacent`: the name or path must hold these parts side by side (a compound split of one query word). */
+type Alternative = { terms: string[]; weight: number; literal: boolean; adjacent?: RegExp; paper?: boolean };
 type Concept = { alts: Alternative[]; importance: number };
 
 const idf = (n: number, df: number) => Math.log1p(Math.max(0, n - df + 0.5) / (df + 0.5));
@@ -412,14 +432,15 @@ const pmiNeighbors = (index: FileSearchIndex, term: string): Expansion[] => {
   return out;
 };
 
-const buildConcepts = (index: FileSearchIndex, query: string): Concept[] => {
+const buildConcepts = (index: FileSearchIndex, query: string, keepStopWords: boolean): Concept[] => {
   const { whole, parts } = wordsOf(query);
   const raw: string[] = [];
+  const stop = (word: string) => !keepStopWords && STOP.has(word);
   for (let i = 0; i < whole.length; i += 1) {
     const w = whole[i]!;
-    if (STOP.has(w)) continue;
+    if (stop(w)) continue;
     // A camelCase / snake query word ("TaxForm") is searched as its parts and as the whole.
-    if (parts[i]!.length > 1) raw.push(...parts[i]!.filter((p) => !STOP.has(p)));
+    if (parts[i]!.length > 1) raw.push(...parts[i]!.filter((p) => !stop(p)));
     else raw.push(w);
   }
   const words = raw.map(stem);
@@ -430,16 +451,20 @@ const buildConcepts = (index: FileSearchIndex, query: string): Concept[] => {
   const concepts: Concept[] = words.map((w, i) => {
     const alts: Alternative[] = [{ terms: [w], weight: 1, literal: true }];
     if (has(`.${raw[i]}`)) alts.push({ terms: [`.${raw[i]}`], weight: 1, literal: true });
-    // Compound split: "screenshot" in the query, "Screen Shot" in the name.
+    // Compound split: "screenshot" in the query, "Screen Shot" in the name. The parts must sit side
+    // by side ("notebook" is not a notes.md in a MacBook folder).
     if (w.length >= 5 && w.length <= 32) {
       for (let k = 2; k <= w.length - 2; k += 1) {
         const a = stem(w.slice(0, k));
         const b = stem(w.slice(k));
-        if (has(a) && has(b) && !STOP.has(a) && !STOP.has(b)) alts.push({ terms: [a, b], weight: 0.95, literal: true });
+        if (has(a) && has(b) && !STOP.has(a) && !STOP.has(b)) {
+          const adjacent = new RegExp(`${w.slice(0, k)}[^\\p{L}\\p{N}]{0,3}${w.slice(k)}`, "u");
+          alts.push({ terms: [a, b], weight: 0.95, literal: true, adjacent });
+        }
       }
     }
-    // The word being typed matches names that start with it.
-    if (i === words.length - 1 && lastIsPrefix && raw[i]!.length >= 2) {
+    // The word being typed matches names that start with it (from three letters: "id" is not "idea").
+    if (i === words.length - 1 && lastIsPrefix && raw[i]!.length >= 3) {
       let found = 0;
       for (const term of index.vocabulary) {
         if (term !== w && term.startsWith(raw[i]!)) {
@@ -462,9 +487,12 @@ const buildConcepts = (index: FileSearchIndex, query: string): Concept[] => {
     }
     const targets = PHRASES.get(`${words[i]} ${words[i + 1]}`);
     if (targets) {
-      for (const [to, weight] of targets) {
-        concepts[i]!.alts.push({ terms: [to], weight, literal: false });
-        concepts[i + 1]!.alts.push({ terms: [to], weight, literal: false });
+      for (const [to, { weight, paper }] of targets) {
+        // A phrase's own word ("boarding" of "boarding pass") is already its own concept; as a
+        // target it would let that word alone stand for the whole phrase.
+        if (to === words[i] || to === words[i + 1]) continue;
+        concepts[i]!.alts.push({ terms: [to], weight, literal: false, paper });
+        concepts[i + 1]!.alts.push({ terms: [to], weight, literal: false, paper });
       }
     }
   }
@@ -500,15 +528,19 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
     hits.push({ index: d, tier, score: exactPosition(index, d, q) });
   }
   // A query that names a file exactly and carries a number ("Invoice-1042", "IMG_2034") wants that file, not lookalikes.
-  const specific = hits.length > 0 && /\p{N}{2,}/u.test(q);
-  const concepts = (q.match(WORDS)?.join("").length ?? 0) >= 2 ? buildConcepts(index, q) : [];
+  // So does a name typed whole ("use-backend-view", "history-index.ts"): its words, stopwords included, may still
+  // match other names, but nothing related.
+  const typedName = hits.length > 0 && !/\s/u.test(q) && /[\p{L}\p{N}][-_./][\p{L}\p{N}]/u.test(q);
+  const specific = hits.length > 0 && (/\p{N}{2,}/u.test(q) || typedName);
+  const concepts = (q.match(WORDS)?.join("").length ?? 0) >= 2 ? buildConcepts(index, q, typedName) : [];
   if (concepts.length > 0) {
     const n = Math.max(1, index.size);
     const totalImportance = concepts.reduce((sum, c) => sum + c.importance, 0);
-    // Per document: summed concept scores, matched importance, literal-concept count.
-    const score = new Map<number, { s: number; covered: number; matched: number; literal: number }>();
+    // Per document: summed concept scores, matched importance, literal-concept count, and the
+    // importance held through strong alternatives (for the related floor).
+    const score = new Map<number, { s: number; covered: number; matched: number; literal: number; strong: number }>();
     for (const concept of concepts) {
-      const best = new Map<number, { v: number; literal: boolean }>();
+      const best = new Map<number, { v: number; literal: boolean; strong: number }>();
       // The best alternative wins; the concept counts as literal when any literal alternative matched.
       for (const alt of concept.alts) {
         const lists = alt.terms.map((t) => index.postings.get(t));
@@ -520,6 +552,8 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
         const weightIdf = alt.literal ? Math.max(termIdf, concept.importance) : Math.min(termIdf, concept.importance) * 0.5 + concept.importance * 0.5;
         for (let j = 0; j < first.docs.length; j += 1) {
           const d = first.docs[j]!;
+          if (alt.adjacent && !alt.adjacent.test(index.haystacks[d]!)) continue;
+          if (alt.paper && !PAPER_TYPES.has(index.types[d] ?? "")) continue;
           let tf = first.tf[j]!;
           let all = true;
           for (const m of others) {
@@ -533,20 +567,23 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
           if (!all) continue;
           const norm = K1 * (1 - B + (B * index.lengths[d]!) / index.avgLength);
           const v = alt.weight * weightIdf * (((K1 + 1) * tf) / (tf + norm) + BM25_DELTA);
+          const strong = alt.weight >= STRONG ? Math.min(1, alt.weight) : 0;
           const prev = best.get(d);
-          if (!prev) best.set(d, { v, literal: alt.literal });
+          if (!prev) best.set(d, { v, literal: alt.literal, strong });
           else {
             if (v > prev.v) prev.v = v;
             if (alt.literal) prev.literal = true;
+            if (strong > prev.strong) prev.strong = strong;
           }
         }
       }
-      for (const [d, { v, literal }] of best) {
+      for (const [d, { v, literal, strong }] of best) {
         let e = score.get(d);
-        if (!e) score.set(d, (e = { s: 0, covered: 0, matched: 0, literal: 0 }));
+        if (!e) score.set(d, (e = { s: 0, covered: 0, matched: 0, literal: 0, strong: 0 }));
         e.s += v;
         e.matched += 1;
         e.covered += concept.importance;
+        e.strong += concept.importance * strong;
         if (literal) e.literal += 1;
       }
     }
@@ -558,6 +595,7 @@ export function searchFileIndex(index: FileSearchIndex, rawQuery: string): FileS
       const coverage = 0.5 * (e.matched / concepts.length) + 0.5 * (e.covered / totalImportance);
       if (concepts.length > 1 && coverage < 0.34) continue;
       const tier = e.literal === concepts.length ? 1 : 0;
+      if (tier === 0 && e.strong < RELATED_FLOOR * totalImportance) continue;
       const s = e.s * coverage * coverage;
       if (tier === 0 && s > top) top = s;
       ranked.push({ index: d, tier, score: s });
