@@ -14,7 +14,7 @@ import { MENU_GLASS_RADIUS, menuGlass } from "../kit/menu-glass";
 import { Surface } from "../looks/seams";
 import { AppModeScope, fontSize, layer, look, useTokens } from "../theme";
 
-type EngineMentionPreferences = { agentRuntimeEngine: "default" | "claude_code_local" | "codex_cli"; modelOverrides: Record<string, string> };
+export type EngineMentionPreferences = { agentRuntimeEngine: "default" | "claude_code_local" | "codex_cli"; modelOverrides: Record<string, string> };
 
 let cachedEngineMentionPreferences: EngineMentionPreferences | null = null;
 let mentionPreferencesSubscribed = false;
@@ -49,6 +49,42 @@ const MENU_PAD = 6 + 1;
 const ITEM_RADIUS = MENU_GLASS_RADIUS - 7;
 const ITEM_TEXT = look(fontSize.base, 500, { lh: 1.3 });
 
+/** The @ menu's glass panel, shared with the multi-plan tip's demo so it draws the same menu. */
+export const mentionMenuFrame = (tokens: ReturnType<typeof useTokens>) => {
+  const glass = menuGlass(tokens);
+  return { w: MENU_W, pad: MENU_PAD, radius: MENU_GLASS_RADIUS, border: glass.border, fx: glass.fx, fill: glass.fill, shadows: glass.shadows, enter: glass.enter };
+};
+
+export function MentionOptionRow({ option, index, active, onHover, onPress }: { option: ComposerModelMentionOption; index: number; active: boolean; onHover?: (inside: boolean) => void; onPress?: () => void }) {
+  const tokens = useTokens();
+  const glass = menuGlass(tokens);
+  return (
+    <Surface slot="menu.item" as="row"
+      id={`composer-model-mention-${index}`}
+      role="option"
+      selected={active}
+      label={option.label}
+      w="full"
+      align="center"
+      gap={10}
+      px={12}
+      py={8}
+      radius={ITEM_RADIUS}
+      fill={active ? glass.pill : undefined}
+      motion={{ dur: 0.12 }}
+      onHover={onHover}
+      onPress={onPress}
+    >
+      <box w={16} h={16} center shrink={false}>
+        <BrandIcon brand={option.brand} size={16} />
+      </box>
+      <text {...ITEM_TEXT} color={active ? tokens.c.textStrong : tokens.c.textBase} grow={1} shrink minW={0} nowrap truncate>
+        {option.label}
+      </text>
+    </Surface>
+  );
+}
+
 type ComposerModelMentionMenuProps = {
   trigger: ComposerModelMentionTrigger;
   anchorTo: string;
@@ -68,7 +104,7 @@ function MentionMenuGlass({ trigger, anchorTo, onSelect, onDismiss, handle: ref 
   const t = useT();
   const tokens = useTokens();
   const c = tokens.c;
-  const glass = menuGlass(tokens);
+  const frame = mentionMenuFrame(tokens);
   const [preferences, setPreferences] = useState<EngineMentionPreferences | null>(cachedEngineMentionPreferences);
   const [recentValues, setRecentValues] = useState(() => readRecentModels());
   const [selectionState, setSelectionState] = useState<{ key: string; index: number }>({ key: "", index: 0 });
@@ -150,42 +186,19 @@ function MentionMenuGlass({ trigger, anchorTo, onSelect, onDismiss, handle: ref 
       label={t("app.chat.modelMention.enginesLabel")}
       anchor={{ to: anchorTo, side: "top", align: "start", gap: 8 }}
       raise={layer.menu}
-      w={MENU_W}
+      {...frame}
       maxH={MENU_MAX_H}
-      pad={MENU_PAD}
-      radius={MENU_GLASS_RADIUS}
-      border={glass.border}
-      fx={glass.fx}
-      fill={glass.fill}
-      shadows={glass.shadows}
-      enter={glass.enter}
     >
       <col w="full" minH={0} shrink scrollY align="stretch">
         {filteredOptions.map((option, index) => (
-          <Surface slot="menu.item" as="row"
+          <MentionOptionRow
             key={option.value}
-            id={`composer-model-mention-${index}`}
-            role="option"
-            selected={index === activeIndex}
-            label={option.label}
-            w="full"
-            align="center"
-            gap={10}
-            px={12}
-            py={8}
-            radius={ITEM_RADIUS}
-            fill={index === activeIndex ? glass.pill : undefined}
-            motion={{ dur: 0.12 }}
+            option={option}
+            index={index}
+            active={index === activeIndex}
             onHover={(inside) => inside && setSelectionState({ key: selectionKey, index })}
             onPress={() => selectOption(option)}
-          >
-            <box w={16} h={16} center shrink={false}>
-              <BrandIcon brand={option.brand} size={16} />
-            </box>
-            <text {...ITEM_TEXT} color={index === activeIndex ? c.textStrong : c.textBase} grow={1} shrink minW={0} nowrap truncate>
-              {option.label}
-            </text>
-          </Surface>
+          />
         ))}
         {filteredOptions.length === 0 ? (
           <text {...ITEM_TEXT} py={8} px={12} color={c.textWeak}>

@@ -1252,6 +1252,22 @@
       "notNow": "Teď ne",
       "title": "Zapnout Always-on Stella?",
       "turnOn": "Zapnout"
+    },
+    "multiPlanTip": {
+      "title": "Používejte své AI společně",
+      "body": "Požádejte každou jménem, nebo napište @ do pole chatu a jednu vyberte.",
+      "ways": {
+        "ask": "Prostě požádejte",
+        "mention": "Napište @"
+      },
+      "gotIt": "Rozumím",
+      "demo": {
+        "ask": "Ať {list}",
+        "claude": "Claude Opus naplánuje cestu",
+        "gemini": "Gemini Neon najde hotely",
+        "chatgpt": "Sol sestaví rozpočet",
+        "mentionTask": "udělej z mých poznámek slajdy"
+      }
     }
   },
   "mobile": {

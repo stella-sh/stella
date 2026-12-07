@@ -1242,6 +1242,22 @@
       "notNow": "לא עכשיו",
       "title": "להפעיל את Always-on Stella?",
       "turnOn": "הפעלה"
+    },
+    "multiPlanTip": {
+      "title": "השתמשו בכלי ה-AI שלכם יחד",
+      "body": "בקשו מכל אחד בשמו, או הקלידו @ בתיבת הצ'אט כדי לבחור אחד.",
+      "ways": {
+        "ask": "פשוט לבקש",
+        "mention": "להקליד @"
+      },
+      "gotIt": "הבנתי",
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus יתכנן את הטיול",
+        "gemini": "Gemini Neon ימצא מלונות",
+        "chatgpt": "Sol יכין את התקציב",
+        "mentionTask": "תהפוך את הסיכומים שלי למצגת"
+      }
     }
   },
   "mobile": {

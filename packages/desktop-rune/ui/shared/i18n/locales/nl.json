@@ -1232,6 +1232,22 @@
       "notNow": "Niet nu",
       "title": "Always-on Stella aanzetten?",
       "turnOn": "Aanzetten"
+    },
+    "multiPlanTip": {
+      "title": "Gebruik je AI's samen",
+      "body": "Vraag elk bij naam, of typ @ in het chatvak om er een te kiezen.",
+      "ways": {
+        "ask": "Gewoon vragen",
+        "mention": "Typ @"
+      },
+      "gotIt": "Begrepen",
+      "demo": {
+        "ask": "Laat {list}",
+        "claude": "Claude Opus de reis plannen",
+        "gemini": "Gemini Neon hotels zoeken",
+        "chatgpt": "Sol het budget opstellen",
+        "mentionTask": "maak dia's van mijn aantekeningen"
+      }
     }
   },
   "mobile": {

@@ -1232,6 +1232,22 @@
       "notNow": "Most nem",
       "title": "Bekapcsolod az Always-on Stellát?",
       "turnOn": "Bekapcsolás"
+    },
+    "multiPlanTip": {
+      "title": "Használd együtt az AI-jaidat",
+      "body": "Kérd meg mindegyiket a nevén, vagy írj @-ot a csevegőmezőbe, és válassz egyet.",
+      "ways": {
+        "ask": "Csak kérd",
+        "mention": "Írj @-ot"
+      },
+      "gotIt": "Értem",
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus tervezze meg az utat",
+        "gemini": "Gemini Neon keressen szállodákat",
+        "chatgpt": "Sol készítse el a költségvetést",
+        "mentionTask": "csinálj diákat a jegyzeteimből"
+      }
     }
   },
   "mobile": {

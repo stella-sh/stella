@@ -1232,6 +1232,22 @@
       "notNow": "Şimdi değil",
       "title": "Always-on Stella açılsın mı?",
       "turnOn": "Aç"
+    },
+    "multiPlanTip": {
+      "title": "Yapay zekâlarını birlikte kullan",
+      "body": "Her birini adıyla iste ya da birini seçmek için sohbet kutusuna @ yaz.",
+      "ways": {
+        "ask": "Sadece iste",
+        "mention": "@ yaz"
+      },
+      "gotIt": "Anladım",
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus geziyi planlasın",
+        "gemini": "Gemini Neon otel bulsun",
+        "chatgpt": "Sol bütçeyi çıkarsın",
+        "mentionTask": "notlarımı slayta dönüştür"
+      }
     }
   },
   "mobile": {

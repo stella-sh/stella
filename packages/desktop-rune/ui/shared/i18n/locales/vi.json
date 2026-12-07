@@ -1222,6 +1222,22 @@
       "notNow": "Để sau",
       "title": "Bật Always-on Stella?",
       "turnOn": "Bật"
+    },
+    "multiPlanTip": {
+      "title": "Dùng các AI của bạn cùng nhau",
+      "body": "Gọi từng AI theo tên, hoặc gõ @ trong khung chat để chọn một.",
+      "ways": {
+        "ask": "Cứ hỏi thôi",
+        "mention": "Gõ @"
+      },
+      "gotIt": "Đã hiểu",
+      "demo": {
+        "ask": "Nhờ {list}",
+        "claude": "Claude Opus lên kế hoạch chuyến đi",
+        "gemini": "Gemini Neon tìm khách sạn",
+        "chatgpt": "Sol lập ngân sách",
+        "mentionTask": "biến ghi chú của tôi thành slide"
+      }
     }
   },
   "mobile": {

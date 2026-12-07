@@ -85,7 +85,7 @@ export function upperBoundPrintableAsciiLineWidth(text: string, size: number, st
   return units * size + (end - start) * Math.abs(APP_TRACKING);
 }
 
-const useMentionMarks = (message: string, tokens: ReturnType<typeof useTokens>): MentionMark[] => {
+export const useMentionMarks = (message: string, tokens: ReturnType<typeof useTokens>): MentionMark[] => {
   const look = derive(tokens, "model-mention-inline", (k) => ({ color: k.c.primary, bg: mixOklch(k.c.primary, 14, "transparent") }));
   return useMemo(() => {
     if (!message || !message.includes("@")) return EMPTY_MARKS;

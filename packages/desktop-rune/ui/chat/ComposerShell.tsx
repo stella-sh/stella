@@ -23,9 +23,10 @@ export type ComposerShellProps = {
   replace?: ReactNode;
   keys?: string[];
   onKey?: ComposerTextareaProps["onKey"];
+  marks?: ComposerTextareaProps["marks"];
 };
 
-export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey }: ComposerShellProps) {
+export const ComposerShell = memo(function ComposerShell({ value, onChange, onSubmit, placeholder, disabled = false, canSubmit, inputId, leading, trailing, bare = false, header, replace, keys, onKey, marks }: ComposerShellProps) {
   const tokens = useTokens();
   const fallbackId = `composer-shell-input:${useId()}`;
   const id = inputId ?? fallbackId;
@@ -87,6 +88,7 @@ export const ComposerShell = memo(function ComposerShell({ value, onChange, onSu
               onSubmit={() => {
                 if (submittable) onSubmit();
               }}
+              {...(marks ? { marks } : {})}
               {...(keys ? { keys } : {})}
               {...(onKey ? { onKey } : {})}
             />

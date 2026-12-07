@@ -1232,6 +1232,22 @@
       "notNow": "अभी नहीं",
       "title": "Always-on Stella चालू करें?",
       "turnOn": "चालू करें"
+    },
+    "multiPlanTip": {
+      "title": "अपने AI एक साथ इस्तेमाल करें",
+      "body": "हर एक को नाम से कहें, या किसी एक को चुनने के लिए चैट बॉक्स में @ टाइप करें।",
+      "ways": {
+        "ask": "बस कहें",
+        "mention": "@ टाइप करें"
+      },
+      "gotIt": "समझ गया",
+      "demo": {
+        "ask": "{list}",
+        "claude": "Claude Opus यात्रा की योजना बनाए",
+        "gemini": "Gemini Neon होटल ढूंढे",
+        "chatgpt": "Sol बजट तैयार करे",
+        "mentionTask": "मेरे नोट्स से स्लाइड बनाओ"
+      }
     }
   },
   "mobile": {

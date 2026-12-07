@@ -1232,6 +1232,22 @@
       "notNow": "Inte nu",
       "title": "Slå på Always-on Stella?",
       "turnOn": "Slå på"
+    },
+    "multiPlanTip": {
+      "title": "Använd dina AI:er tillsammans",
+      "body": "Be om var och en med namn, eller skriv @ i chattrutan för att välja en.",
+      "ways": {
+        "ask": "Fråga bara",
+        "mention": "Skriv @"
+      },
+      "gotIt": "Uppfattat",
+      "demo": {
+        "ask": "Låt {list}",
+        "claude": "Claude Opus planera resan",
+        "gemini": "Gemini Neon hitta hotell",
+        "chatgpt": "Sol göra budgeten",
+        "mentionTask": "gör bilder av mina anteckningar"
+      }
     }
   },
   "mobile": {

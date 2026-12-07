@@ -21,6 +21,8 @@ export const ACCOUNT_PROMPT_IDS = [
   "connect-plan-near",
   /** The cloud Claude login heads-up: the dismissed notice's key, so a new login ending asks again. */
   "claude-cloud-login-heads-up",
+  /** The one-time "use your plans together" tip once two or more AI subscriptions are connected: "seen". */
+  "multi-plan-tip",
 ] as const;
 
 export type AccountPromptId = (typeof ACCOUNT_PROMPT_IDS)[number];

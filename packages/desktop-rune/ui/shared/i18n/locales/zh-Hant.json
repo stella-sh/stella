@@ -1222,6 +1222,22 @@
       "notNow": "暫不",
       "title": "開啟 Always-on Stella？",
       "turnOn": "開啟"
+    },
+    "multiPlanTip": {
+      "title": "一起使用你的多個 AI",
+      "body": "直接點名讓它們做事，或在聊天框輸入 @ 選一個。",
+      "ways": {
+        "ask": "直接說",
+        "mention": "輸入 @"
+      },
+      "gotIt": "知道了",
+      "demo": {
+        "ask": "讓{list}",
+        "claude": "Claude Opus 規劃行程",
+        "gemini": "Gemini Neon 找飯店",
+        "chatgpt": "Sol 做預算",
+        "mentionTask": "把我的筆記做成投影片"
+      }
     }
   },
   "mobile": {

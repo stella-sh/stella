@@ -1232,6 +1232,22 @@
       "notNow": "Nicht jetzt",
       "title": "Always-on Stella einschalten?",
       "turnOn": "Einschalten"
+    },
+    "multiPlanTip": {
+      "title": "Nutze deine KIs zusammen",
+      "body": "Nenne jede einfach beim Namen oder tippe @ ins Chatfeld, um eine auszuwählen.",
+      "ways": {
+        "ask": "Einfach fragen",
+        "mention": "@ tippen"
+      },
+      "gotIt": "Verstanden",
+      "demo": {
+        "ask": "Lass {list}",
+        "claude": "Claude Opus die Reise planen",
+        "gemini": "Gemini Neon Hotels finden",
+        "chatgpt": "Sol das Budget aufstellen",
+        "mentionTask": "mach aus meinen Notizen Folien"
+      }
     }
   },
   "mobile": {

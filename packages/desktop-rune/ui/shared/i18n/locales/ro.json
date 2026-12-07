@@ -1242,6 +1242,22 @@
       "notNow": "Nu acum",
       "title": "Activezi Always-on Stella?",
       "turnOn": "Activează"
+    },
+    "multiPlanTip": {
+      "title": "Folosește-ți AI-urile împreună",
+      "body": "Cere-i fiecăruia pe nume sau scrie @ în chat ca să alegi unul.",
+      "ways": {
+        "ask": "Doar cere",
+        "mention": "Scrie @"
+      },
+      "gotIt": "Am înțeles",
+      "demo": {
+        "ask": "Pune-i pe {list}",
+        "claude": "Claude Opus să planifice călătoria",
+        "gemini": "Gemini Neon să găsească hoteluri",
+        "chatgpt": "Sol să facă bugetul",
+        "mentionTask": "fă slide-uri din notițele mele"
+      }
     }
   },
   "mobile": {

@@ -4,6 +4,7 @@ import { setPendingComposerDraft } from "@/global/onboarding/chat/pending-handof
 import type { OnboardingChatHandoff } from "@/global/onboarding/chat/use-onboarding-chat";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { beginFirstRun } from "@/features/welcome/first-run";
+import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
 import { platformCapabilities } from "@/platform/capabilities";
 import { reportFirstAppPaint } from "@/shell/app-paint";
 import { LookBackdrop, LookDock, LookOverlay, LookSideDock } from "../looks/LookRuntime";
@@ -133,7 +134,10 @@ const DesktopFullShell = () => {
   return (
     <ShellChrome windowMode={needsOnboarding && !skipSetup ? "onboarding" : "app"}>
       {appReady ? (
-        <HostedChatSurface />
+        <>
+          <HostedChatSurface />
+          <MultiPlanTipDialog />
+        </>
       ) : needsOnboarding && !skipSetup && onboardingReady ? (
         <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} />
       ) : null}

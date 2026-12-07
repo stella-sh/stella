@@ -1242,6 +1242,22 @@
       "notNow": "Ahora no",
       "title": "¿Activar Always-on Stella?",
       "turnOn": "Activar"
+    },
+    "multiPlanTip": {
+      "title": "Usa tus IA juntas",
+      "body": "Pide a cada una por su nombre o escribe @ en el chat para elegir una.",
+      "ways": {
+        "ask": "Solo pídelo",
+        "mention": "Escribe @"
+      },
+      "gotIt": "Entendido",
+      "demo": {
+        "ask": "Haz que {list}",
+        "claude": "Claude Opus planee el viaje",
+        "gemini": "Gemini Neon busque hoteles",
+        "chatgpt": "Sol arme el presupuesto",
+        "mentionTask": "convierte mis notas en diapositivas"
+      }
     }
   },
   "mobile": {

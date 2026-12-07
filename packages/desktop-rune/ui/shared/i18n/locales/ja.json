@@ -1222,6 +1222,22 @@
       "notNow": "今はしない",
       "title": "Always-on Stella をオンにしますか?",
       "turnOn": "オンにする"
+    },
+    "multiPlanTip": {
+      "title": "複数のAIを一緒に使う",
+      "body": "名前で頼むか、チャット欄で @ を入力して選べます。",
+      "ways": {
+        "ask": "そのまま頼む",
+        "mention": "@ を入力"
+      },
+      "gotIt": "OK",
+      "demo": {
+        "ask": "{list}をお願い",
+        "claude": "Claude Opusは旅行の計画",
+        "gemini": "Gemini Neonはホテル探し",
+        "chatgpt": "Solは予算づくり",
+        "mentionTask": "メモをスライドにして"
+      }
     }
   },
   "mobile": {

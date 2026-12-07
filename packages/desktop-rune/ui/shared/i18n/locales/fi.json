@@ -1232,6 +1232,22 @@
       "notNow": "Ei nyt",
       "title": "Otetaanko Always-on Stella käyttöön?",
       "turnOn": "Ota käyttöön"
+    },
+    "multiPlanTip": {
+      "title": "Käytä tekoälyjäsi yhdessä",
+      "body": "Pyydä kutakin nimeltä tai valitse yksi kirjoittamalla @ chat-kenttään.",
+      "ways": {
+        "ask": "Pyydä vain",
+        "mention": "Kirjoita @"
+      },
+      "gotIt": "Selvä",
+      "demo": {
+        "ask": "Anna {list}",
+        "claude": "Claude Opuksen suunnitella matka",
+        "gemini": "Gemini Neonin etsiä hotellit",
+        "chatgpt": "Solin laatia budjetti",
+        "mentionTask": "tee muistiinpanoistani diat"
+      }
     }
   },
   "mobile": {

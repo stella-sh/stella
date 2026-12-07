@@ -1222,6 +1222,22 @@
       "notNow": "ไว้ทีหลัง",
       "title": "เปิด Always-on Stella ไหม",
       "turnOn": "เปิด"
+    },
+    "multiPlanTip": {
+      "title": "ใช้ AI ของคุณร่วมกัน",
+      "body": "เรียกแต่ละตัวด้วยชื่อ หรือพิมพ์ @ ในช่องแชตเพื่อเลือกหนึ่งตัว",
+      "ways": {
+        "ask": "แค่ขอ",
+        "mention": "พิมพ์ @"
+      },
+      "gotIt": "เข้าใจแล้ว",
+      "demo": {
+        "ask": "ให้ {list}",
+        "claude": "Claude Opus วางแผนทริป",
+        "gemini": "Gemini Neon หาโรงแรม",
+        "chatgpt": "Sol ทำงบประมาณ",
+        "mentionTask": "เปลี่ยนโน้ตของฉันเป็นสไลด์"
+      }
     }
   },
   "mobile": {

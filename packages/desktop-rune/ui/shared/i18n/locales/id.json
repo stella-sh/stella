@@ -1222,6 +1222,22 @@
       "notNow": "Nanti saja",
       "title": "Aktifkan Always-on Stella?",
       "turnOn": "Aktifkan"
+    },
+    "multiPlanTip": {
+      "title": "Pakai AI-mu bersama-sama",
+      "body": "Minta masing-masing dengan namanya, atau ketik @ di kotak chat untuk memilih satu.",
+      "ways": {
+        "ask": "Tinggal minta",
+        "mention": "Ketik @"
+      },
+      "gotIt": "Mengerti",
+      "demo": {
+        "ask": "Minta {list}",
+        "claude": "Claude Opus merencanakan perjalanan",
+        "gemini": "Gemini Neon mencari hotel",
+        "chatgpt": "Sol menyusun anggaran",
+        "mentionTask": "ubah catatanku jadi slide"
+      }
     }
   },
   "mobile": {

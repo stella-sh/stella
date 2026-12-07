@@ -1272,6 +1272,22 @@
       "notNow": "ليس الآن",
       "title": "هل تريد تشغيل Always-on Stella؟",
       "turnOn": "تشغيل"
+    },
+    "multiPlanTip": {
+      "title": "استخدم أدوات الذكاء الاصطناعي معًا",
+      "body": "اطلب من كل واحد باسمه، أو اكتب @ في مربع الدردشة لتختار واحدًا.",
+      "ways": {
+        "ask": "اطلب فقط",
+        "mention": "اكتب @"
+      },
+      "gotIt": "فهمت",
+      "demo": {
+        "ask": "اجعل {list}",
+        "claude": "Claude Opus يخطط للرحلة",
+        "gemini": "Gemini Neon يجد الفنادق",
+        "chatgpt": "Sol يعدّ الميزانية",
+        "mentionTask": "حوّل ملاحظاتي إلى شرائح"
+      }
     }
   },
   "mobile": {

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { isEngineConnectionUsable } from "@stella/contracts/backend/engines";
 import { LLM_PROVIDERS } from "@/global/settings/lib/llm-providers";
 import {
   API_KEY_PROVIDERS,
@@ -14,6 +13,7 @@ import { useClaudeLogin } from "@/features/claude/use-claude-login";
 import { useClaudeInstallThenSignIn } from "@/features/claude/use-claude-cli-install";
 import { useEngineConnect } from "@/features/cloud/use-engine-connect";
 import { useAntigravity } from "@/features/antigravity/use-antigravity";
+import { connectedPlans } from "@/features/chat/connect-plan/connected-plans";
 import { announceChatGptPlanUse, announceChatGptPlanUseOff } from "@/global/chatgpt/ChatGptBrand";
 import { useChatGptProfiles } from "@/features/chatgpt/use-chatgpt-profiles";
 import {
@@ -194,16 +194,15 @@ export function useSignInCard({
   const apiKeyRouteUnknown = inUse === "apikey" && apiKeyCheckState !== "loaded";
 
   const connected = useMemo<Record<SignInOptionId, boolean>>(() => {
-    const connections = engines?.connections ?? [];
+    const plans = connectedPlans({
+      claudeLocal: { available: claudeLocal.available, signedIn: claudeLocal.signedIn },
+      chatgpt: { available: chatgpt.available, usable: chatgpt.usable },
+      antigravity: { status: { signedIn: antigravity.status?.signedIn } },
+      connections: engines?.connections ?? [],
+    });
     return {
       stella: stellaAvailable,
-      claude: claudeLocal.available
-        ? claudeLocal.signedIn
-        : connections.some((row) => row.provider === "anthropic" && isEngineConnectionUsable(row)),
-      chatgpt: chatgpt.available
-        ? chatgpt.usable
-        : connections.some((row) => row.provider === "chatgpt" && isEngineConnectionUsable(row)),
-      gemini: Boolean(antigravity.status?.signedIn),
+      ...plans,
       apikey: apiKeysAvailable && (apiKeyRouteUnknown || (apiKeyCheckState === "loaded" && apiKeyProviderVerified)),
     };
   }, [

@@ -1222,6 +1222,22 @@
       "notNow": "나중에",
       "title": "Always-on Stella를 켤까요?",
       "turnOn": "켜기"
+    },
+    "multiPlanTip": {
+      "title": "여러 AI를 함께 쓰세요",
+      "body": "이름으로 부탁하거나 채팅창에 @를 입력해 하나를 고르세요.",
+      "ways": {
+        "ask": "그냥 부탁하기",
+        "mention": "@ 입력"
+      },
+      "gotIt": "알겠어요",
+      "demo": {
+        "ask": "{list} 맡겨줘",
+        "claude": "Claude Opus에게 여행 계획",
+        "gemini": "Gemini Neon에게 호텔 찾기",
+        "chatgpt": "Sol에게 예산 짜기",
+        "mentionTask": "내 메모로 슬라이드 만들어줘"
+      }
     }
   },
   "mobile": {
