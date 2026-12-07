@@ -217,6 +217,235 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-07",
+    release: 93,
+    at: "2026-12-07T21:38:00.000Z",
+    title: "Steadier chats and calmer Views",
+    summary: "Your chat stays on screen after a long sleep, and a View that runs into trouble shows a short, plain message instead of a technical error.",
+    tags: ["Fixes"],
+    highlights: [
+      { title: "Chats stay on screen after a long sleep", text: "When your computer wakes after a long time away, the chat you had open stays put while Stella catches up, instead of going blank." },
+      { title: "Calmer Views", text: "If a View runs into a problem, you see a short, plain message with a way to reload it instead of a technical error." },
+    ],
+    translations: {
+      ar: {
+        title: "محادثات أكثر ثباتًا وعروض أهدأ",
+        summary: "تبقى محادثتك على الشاشة بعد سكون طويل، وحين يواجه أحد العروض مشكلة تظهر رسالة قصيرة وواضحة بدل خطأ تقني.",
+        highlights: [
+          { title: "المحادثات تبقى على الشاشة بعد سكون طويل", text: "حين يستيقظ حاسوبك بعد غياب طويل، تبقى المحادثة المفتوحة في مكانها بينما تلحق Stella بما فاتها، بدل أن تصبح فارغة." },
+          { title: "عروض أهدأ", text: "إذا واجه أحد العروض مشكلة، تظهر لك رسالة قصيرة وواضحة مع طريقة لإعادة تحميله بدل خطأ تقني." },
+        ],
+      },
+      cs: {
+        title: "Stabilnější chaty a klidnější Zobrazení",
+        summary: "Váš chat zůstane na obrazovce i po dlouhém spánku a Zobrazení, které narazí na potíž, ukáže krátkou srozumitelnou zprávu místo technické chyby.",
+        highlights: [
+          { title: "Chaty zůstanou na obrazovce i po dlouhém spánku", text: "Když se počítač probudí po dlouhé době, otevřený chat zůstane na místě, zatímco Stella dohání zmeškané, a nezmizí." },
+          { title: "Klidnější Zobrazení", text: "Když Zobrazení narazí na problém, uvidíte krátkou srozumitelnou zprávu s možností ho znovu načíst místo technické chyby." },
+        ],
+      },
+      da: {
+        title: "Mere stabile chats og roligere Visninger",
+        summary: "Din chat bliver på skærmen efter en lang dvale, og en Visning, der løber ind i problemer, viser en kort, enkel besked i stedet for en teknisk fejl.",
+        highlights: [
+          { title: "Chats bliver på skærmen efter en lang dvale", text: "Når din computer vågner efter lang tid, bliver den åbne chat stående, mens Stella indhenter det forsømte, i stedet for at blive tom." },
+          { title: "Roligere Visninger", text: "Hvis en Visning løber ind i et problem, ser du en kort, enkel besked med mulighed for at genindlæse den i stedet for en teknisk fejl." },
+        ],
+      },
+      de: {
+        title: "Stabilere Chats und ruhigere Ansichten",
+        summary: "Dein Chat bleibt nach langem Ruhezustand auf dem Bildschirm, und eine Ansicht mit einem Problem zeigt eine kurze, verständliche Meldung statt eines technischen Fehlers.",
+        highlights: [
+          { title: "Chats bleiben nach langem Ruhezustand sichtbar", text: "Wenn dein Computer nach langer Zeit aufwacht, bleibt der offene Chat stehen, während Stella aufholt, statt leer zu werden." },
+          { title: "Ruhigere Ansichten", text: "Wenn eine Ansicht auf ein Problem stößt, siehst du eine kurze, verständliche Meldung mit der Möglichkeit, sie neu zu laden, statt eines technischen Fehlers." },
+        ],
+      },
+      el: {
+        title: "Πιο σταθερές συνομιλίες και πιο ήρεμες Προβολές",
+        summary: "Η συνομιλία σας μένει στην οθόνη μετά από μεγάλη αναστολή, και μια Προβολή που αντιμετωπίζει πρόβλημα δείχνει ένα σύντομο, απλό μήνυμα αντί για τεχνικό σφάλμα.",
+        highlights: [
+          { title: "Οι συνομιλίες μένουν στην οθόνη μετά από μεγάλη αναστολή", text: "Όταν ο υπολογιστής σας ξυπνά μετά από πολύ καιρό, η ανοιχτή συνομιλία μένει στη θέση της όσο η Stella ενημερώνεται, αντί να αδειάζει." },
+          { title: "Πιο ήρεμες Προβολές", text: "Αν μια Προβολή αντιμετωπίσει πρόβλημα, βλέπετε ένα σύντομο, απλό μήνυμα με τρόπο να τη φορτώσετε ξανά αντί για τεχνικό σφάλμα." },
+        ],
+      },
+      es: {
+        title: "Chats más estables y Vistas más tranquilas",
+        summary: "Tu chat se queda en pantalla tras una suspensión larga, y una Vista que tiene un problema muestra un mensaje breve y claro en lugar de un error técnico.",
+        highlights: [
+          { title: "Los chats se quedan en pantalla tras una suspensión larga", text: "Cuando tu ordenador despierta después de mucho tiempo, el chat que tenías abierto se queda en su sitio mientras Stella se pone al día, en lugar de quedarse en blanco." },
+          { title: "Vistas más tranquilas", text: "Si una Vista tiene un problema, ves un mensaje breve y claro con una forma de recargarla en lugar de un error técnico." },
+        ],
+      },
+      fi: {
+        title: "Vakaammat keskustelut ja rauhallisemmat Näkymät",
+        summary: "Keskustelusi pysyy näytöllä pitkän lepotilan jälkeen, ja ongelmiin törmäävä Näkymä näyttää lyhyen, selkeän viestin teknisen virheen sijaan.",
+        highlights: [
+          { title: "Keskustelut pysyvät näytöllä pitkän lepotilan jälkeen", text: "Kun tietokone herää pitkän tauon jälkeen, avoinna ollut keskustelu pysyy paikallaan sillä aikaa, kun Stella ottaa kiinni, eikä tyhjene." },
+          { title: "Rauhallisemmat Näkymät", text: "Jos Näkymä kohtaa ongelman, näet lyhyen, selkeän viestin ja tavan ladata se uudelleen teknisen virheen sijaan." },
+        ],
+      },
+      fr: {
+        title: "Des conversations plus stables et des Vues plus sereines",
+        summary: "Votre conversation reste à l'écran après une longue veille, et une Vue qui rencontre un problème affiche un message court et clair au lieu d'une erreur technique.",
+        highlights: [
+          { title: "Les conversations restent à l'écran après une longue veille", text: "Quand votre ordinateur se réveille après une longue absence, la conversation ouverte reste en place pendant que Stella rattrape son retard, au lieu de devenir vide." },
+          { title: "Des Vues plus sereines", text: "Si une Vue rencontre un problème, vous voyez un message court et clair avec un moyen de la recharger au lieu d'une erreur technique." },
+        ],
+      },
+      he: {
+        title: "שיחות יציבות יותר ותצוגות רגועות יותר",
+        summary: "השיחה שלך נשארת על המסך אחרי שינה ארוכה, ותצוגה שנתקלת בבעיה מציגה הודעה קצרה ופשוטה במקום שגיאה טכנית.",
+        highlights: [
+          { title: "שיחות נשארות על המסך אחרי שינה ארוכה", text: "כשהמחשב מתעורר אחרי זמן רב, השיחה שהייתה פתוחה נשארת במקומה בזמן ש-Stella משלימה את מה שפספסה, במקום להתרוקן." },
+          { title: "תצוגות רגועות יותר", text: "אם תצוגה נתקלת בבעיה, תופיע הודעה קצרה ופשוטה עם אפשרות לטעון אותה מחדש במקום שגיאה טכנית." },
+        ],
+      },
+      hi: {
+        title: "ज़्यादा स्थिर चैट और शांत व्यू",
+        summary: "लंबी स्लीप के बाद भी आपकी चैट स्क्रीन पर बनी रहती है, और किसी व्यू में दिक्कत आने पर तकनीकी त्रुटि की जगह एक छोटा, सरल संदेश दिखता है।",
+        highlights: [
+          { title: "लंबी स्लीप के बाद भी चैट स्क्रीन पर रहती है", text: "जब आपका कंप्यूटर लंबे समय बाद जागता है, तो खुली हुई चैट अपनी जगह बनी रहती है जबकि Stella छूटी हुई बातें पकड़ती है, वह खाली नहीं होती।" },
+          { title: "शांत व्यू", text: "अगर किसी व्यू में कोई दिक्कत आती है, तो तकनीकी त्रुटि की जगह आपको एक छोटा, सरल संदेश और उसे फिर से लोड करने का तरीका दिखता है।" },
+        ],
+      },
+      hu: {
+        title: "Stabilabb csevegések és nyugodtabb Nézetek",
+        summary: "A csevegés hosszú alvás után is a képernyőn marad, és egy hibába futó Nézet technikai hiba helyett rövid, érthető üzenetet mutat.",
+        highlights: [
+          { title: "A csevegések hosszú alvás után is a képernyőn maradnak", text: "Amikor a számítógép hosszú idő után felébred, a megnyitott csevegés a helyén marad, amíg Stella behozza a lemaradást, ahelyett hogy kiürülne." },
+          { title: "Nyugodtabb Nézetek", text: "Ha egy Nézet hibába fut, technikai hiba helyett rövid, érthető üzenetet látsz, és újra is töltheted." },
+        ],
+      },
+      id: {
+        title: "Obrolan lebih stabil dan Tampilan lebih tenang",
+        summary: "Obrolan Anda tetap di layar setelah tidur lama, dan Tampilan yang mengalami masalah menampilkan pesan singkat yang jelas, bukan galat teknis.",
+        highlights: [
+          { title: "Obrolan tetap di layar setelah tidur lama", text: "Saat komputer Anda bangun setelah lama ditinggal, obrolan yang terbuka tetap di tempatnya selagi Stella menyusul, tidak menjadi kosong." },
+          { title: "Tampilan lebih tenang", text: "Jika sebuah Tampilan mengalami masalah, Anda melihat pesan singkat yang jelas beserta cara memuatnya ulang, bukan galat teknis." },
+        ],
+      },
+      it: {
+        title: "Chat più stabili e Viste più tranquille",
+        summary: "La chat resta sullo schermo dopo una lunga sospensione, e una Vista che incontra un problema mostra un messaggio breve e chiaro invece di un errore tecnico.",
+        highlights: [
+          { title: "Le chat restano sullo schermo dopo una lunga sospensione", text: "Quando il computer si riattiva dopo tanto tempo, la chat aperta resta al suo posto mentre Stella si rimette in pari, invece di svuotarsi." },
+          { title: "Viste più tranquille", text: "Se una Vista incontra un problema, vedi un messaggio breve e chiaro con un modo per ricaricarla invece di un errore tecnico." },
+        ],
+      },
+      ja: {
+        title: "より安定したチャットと、落ち着いたビュー",
+        summary: "長いスリープの後もチャットが画面に残り、問題が起きたビューには技術的なエラーではなく短くわかりやすいメッセージが表示されます。",
+        highlights: [
+          { title: "長いスリープの後もチャットが画面に残ります", text: "しばらくぶりにコンピューターが復帰しても、開いていたチャットは空にならず、Stella が追いつく間もそのまま表示されます。" },
+          { title: "落ち着いたビュー", text: "ビューで問題が起きたときは、技術的なエラーではなく、短くわかりやすいメッセージと再読み込みの方法が表示されます。" },
+        ],
+      },
+      ko: {
+        title: "더 안정적인 채팅, 더 차분한 뷰",
+        summary: "오랜 절전 후에도 채팅이 화면에 그대로 남고, 문제가 생긴 뷰는 기술적인 오류 대신 짧고 쉬운 메시지를 보여 줍니다.",
+        highlights: [
+          { title: "오랜 절전 후에도 채팅이 화면에 남습니다", text: "컴퓨터가 오랜만에 깨어나도 열려 있던 채팅이 비지 않고, Stella가 밀린 내용을 따라잡는 동안 그대로 남아 있습니다." },
+          { title: "더 차분한 뷰", text: "뷰에 문제가 생기면 기술적인 오류 대신 짧고 쉬운 메시지와 다시 불러오는 방법이 표시됩니다." },
+        ],
+      },
+      nb: {
+        title: "Stødigere chatter og roligere Visninger",
+        summary: "Chatten din blir værende på skjermen etter lang dvale, og en Visning som får problemer viser en kort, enkel melding i stedet for en teknisk feil.",
+        highlights: [
+          { title: "Chatter blir på skjermen etter lang dvale", text: "Når datamaskinen våkner etter lang tid, blir den åpne chatten stående mens Stella tar igjen det den har gått glipp av, i stedet for å bli tom." },
+          { title: "Roligere Visninger", text: "Hvis en Visning får et problem, ser du en kort, enkel melding med mulighet til å laste den inn på nytt i stedet for en teknisk feil." },
+        ],
+      },
+      nl: {
+        title: "Stabielere chats en rustigere Weergaven",
+        summary: "Je chat blijft op het scherm na een lange slaapstand, en een Weergave die tegen een probleem aanloopt toont een korte, duidelijke melding in plaats van een technische fout.",
+        highlights: [
+          { title: "Chats blijven op het scherm na een lange slaapstand", text: "Als je computer na lange tijd ontwaakt, blijft de geopende chat staan terwijl Stella bijwerkt, in plaats van leeg te worden." },
+          { title: "Rustigere Weergaven", text: "Loopt een Weergave tegen een probleem aan, dan zie je een korte, duidelijke melding met een manier om hem opnieuw te laden in plaats van een technische fout." },
+        ],
+      },
+      pl: {
+        title: "Stabilniejsze czaty i spokojniejsze Widoki",
+        summary: "Czat zostaje na ekranie po długim uśpieniu, a Widok, który napotka problem, pokazuje krótki, zrozumiały komunikat zamiast błędu technicznego.",
+        highlights: [
+          { title: "Czaty zostają na ekranie po długim uśpieniu", text: "Gdy komputer budzi się po długiej przerwie, otwarty czat zostaje na miejscu, a Stella w tym czasie nadrabia zaległości, zamiast znikać." },
+          { title: "Spokojniejsze Widoki", text: "Jeśli Widok napotka problem, zobaczysz krótki, zrozumiały komunikat z możliwością ponownego wczytania zamiast błędu technicznego." },
+        ],
+      },
+      pt: {
+        title: "Chats mais estáveis e Visualizações mais tranquilas",
+        summary: "Seu chat continua na tela depois de uma longa suspensão, e uma Visualização com problema mostra uma mensagem curta e clara em vez de um erro técnico.",
+        highlights: [
+          { title: "Os chats continuam na tela depois de uma longa suspensão", text: "Quando o computador desperta depois de muito tempo, o chat aberto fica no lugar enquanto a Stella se atualiza, em vez de ficar em branco." },
+          { title: "Visualizações mais tranquilas", text: "Se uma Visualização tiver um problema, você vê uma mensagem curta e clara com uma forma de recarregá-la em vez de um erro técnico." },
+        ],
+      },
+      ro: {
+        title: "Conversații mai stabile și Vizualizări mai liniștite",
+        summary: "Conversația rămâne pe ecran după un somn lung, iar o Vizualizare care întâmpină o problemă afișează un mesaj scurt și clar în locul unei erori tehnice.",
+        highlights: [
+          { title: "Conversațiile rămân pe ecran după un somn lung", text: "Când calculatorul se trezește după mult timp, conversația deschisă rămâne pe loc cât timp Stella recuperează, în loc să se golească." },
+          { title: "Vizualizări mai liniștite", text: "Dacă o Vizualizare întâmpină o problemă, vezi un mesaj scurt și clar, cu o modalitate de a o reîncărca, în locul unei erori tehnice." },
+        ],
+      },
+      ru: {
+        title: "Более стабильные чаты и спокойные представления",
+        summary: "Чат остаётся на экране после долгого сна, а представление, столкнувшееся с проблемой, показывает короткое понятное сообщение вместо технической ошибки.",
+        highlights: [
+          { title: "Чаты остаются на экране после долгого сна", text: "Когда компьютер просыпается после долгого перерыва, открытый чат остаётся на месте, пока Stella наверстывает упущенное, и не становится пустым." },
+          { title: "Спокойные представления", text: "Если в представлении что-то пошло не так, вы увидите короткое понятное сообщение и сможете перезагрузить его — вместо технической ошибки." },
+        ],
+      },
+      sv: {
+        title: "Stabilare chattar och lugnare Vyer",
+        summary: "Din chatt stannar kvar på skärmen efter långt viloläge, och en Vy som stöter på problem visar ett kort, tydligt meddelande i stället för ett tekniskt fel.",
+        highlights: [
+          { title: "Chattar stannar kvar efter långt viloläge", text: "När datorn vaknar efter lång tid stannar den öppna chatten kvar medan Stella kommer ikapp, i stället för att bli tom." },
+          { title: "Lugnare Vyer", text: "Om en Vy stöter på ett problem ser du ett kort, tydligt meddelande med ett sätt att läsa in den igen i stället för ett tekniskt fel." },
+        ],
+      },
+      th: {
+        title: "แชตเสถียรขึ้น และมุมมองที่สงบขึ้น",
+        summary: "แชตของคุณยังอยู่บนหน้าจอหลังพักเครื่องเป็นเวลานาน และมุมมองที่เจอปัญหาจะแสดงข้อความสั้น ๆ ที่เข้าใจง่ายแทนข้อผิดพลาดทางเทคนิค",
+        highlights: [
+          { title: "แชตยังอยู่บนหน้าจอหลังพักเครื่องนาน", text: "เมื่อคอมพิวเตอร์ตื่นหลังจากห่างไปนาน แชตที่เปิดอยู่จะยังอยู่ที่เดิมระหว่างที่ Stella ตามข้อมูลให้ทัน แทนที่จะว่างเปล่า" },
+          { title: "มุมมองที่สงบขึ้น", text: "หากมุมมองเจอปัญหา คุณจะเห็นข้อความสั้น ๆ ที่เข้าใจง่ายพร้อมวิธีโหลดใหม่ แทนข้อผิดพลาดทางเทคนิค" },
+        ],
+      },
+      tr: {
+        title: "Daha kararlı sohbetler ve daha sakin Görünümler",
+        summary: "Sohbetiniz uzun bir uykudan sonra ekranda kalır ve sorun yaşayan bir Görünüm teknik bir hata yerine kısa, anlaşılır bir mesaj gösterir.",
+        highlights: [
+          { title: "Sohbetler uzun bir uykudan sonra ekranda kalır", text: "Bilgisayarınız uzun bir aradan sonra uyandığında, açık sohbet boşalmak yerine Stella eksikleri tamamlarken yerinde kalır." },
+          { title: "Daha sakin Görünümler", text: "Bir Görünüm sorunla karşılaşırsa, teknik bir hata yerine kısa, anlaşılır bir mesaj ve onu yeniden yükleme seçeneği görürsünüz." },
+        ],
+      },
+      vi: {
+        title: "Cuộc trò chuyện ổn định hơn, Chế độ xem nhẹ nhàng hơn",
+        summary: "Cuộc trò chuyện vẫn ở trên màn hình sau khi máy ngủ lâu, và Chế độ xem gặp sự cố sẽ hiện một thông báo ngắn, dễ hiểu thay vì lỗi kỹ thuật.",
+        highlights: [
+          { title: "Cuộc trò chuyện vẫn ở trên màn hình sau khi ngủ lâu", text: "Khi máy tính thức dậy sau thời gian dài, cuộc trò chuyện đang mở vẫn giữ nguyên trong lúc Stella cập nhật, thay vì trống trơn." },
+          { title: "Chế độ xem nhẹ nhàng hơn", text: "Nếu một Chế độ xem gặp sự cố, bạn sẽ thấy một thông báo ngắn, dễ hiểu kèm cách tải lại thay vì lỗi kỹ thuật." },
+        ],
+      },
+      "zh-Hans": {
+        title: "更稳定的聊天，更安静的视图",
+        summary: "长时间休眠后聊天仍留在屏幕上，视图出现问题时会显示一条简短易懂的提示，而不是技术错误。",
+        highlights: [
+          { title: "长时间休眠后聊天仍留在屏幕上", text: "电脑在长时间离开后唤醒时，打开的聊天会保持原样，Stella 在后台补上进度，不会变成空白。" },
+          { title: "更安静的视图", text: "视图出现问题时，你会看到一条简短易懂的提示和重新加载的方法，而不是技术错误。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "更穩定的聊天，更安靜的檢視",
+        summary: "長時間休眠後聊天仍留在螢幕上，檢視出現問題時會顯示一則簡短易懂的提示，而不是技術錯誤。",
+        highlights: [
+          { title: "長時間休眠後聊天仍留在螢幕上", text: "電腦在長時間離開後喚醒時，開啟的聊天會保持原樣，Stella 在背景補上進度，不會變成空白。" },
+          { title: "更安靜的檢視", text: "檢視出現問題時，你會看到一則簡短易懂的提示和重新載入的方法，而不是技術錯誤。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-07",
     release: 92,
     at: "2026-12-07T09:33:41.000Z",
     title: "Post-quantum security, and faster everywhere",
