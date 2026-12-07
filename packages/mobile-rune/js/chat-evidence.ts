@@ -290,6 +290,24 @@ export const sweepChatEvidence = (): void => {
   for (const name of __native.listFiles?.(folder()) ?? []) if (!keep.has(name) && !name.startsWith(".")) __native.removeFile(`${folder()}/${name}`);
 };
 
+/**
+ * The picture a chat card keeps for a Drive picture (the file itself): of `version`, or with none
+ * the newest kept, from the account's Drive or (`owner`) that paired computer's. The phone viewer
+ * draws it while (or instead of) fetching the file again (ui/phone/viewer-pictures.ts).
+ */
+export const keptChatPicture = (drivePath: string, version: string | null, owner: string | null): string | null => {
+  let found: string | null = null;
+  for (const [key, card] of keptCards()) {
+    if (card.kind !== "image" || !card.file) continue;
+    const [scope, path, kept] = key.split("\u0000");
+    if (path !== drivePath || (version !== null && kept !== version)) continue;
+    if (owner ? scope !== `computer:${owner}` : scope?.startsWith("computer:")) continue;
+    const file = `${folder()}/${card.file}`;
+    if (__native.fileSize(file) > 0) found = file;
+    if (version !== null && found) return found;
+  }
+  return found;
+};
 export const phoneChatEvidence = {
   /** `generation`: when the chat's lookup of these files began; cards asked for an account that has since gone are none. */
   async driveCards(files: DriveEvidenceSource[], options?: { generation?: number }): Promise<EvidenceCard[]> {

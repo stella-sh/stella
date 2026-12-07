@@ -2,6 +2,7 @@ import {
   CloudFileSource,
   prefetchDriveFile,
 } from "@/features/cloud/CloudFileSource";
+import { PhonePictureFallback } from "@/shell/display/media-tab/phone-picture";
 import { prefetchDisplayFileBytes } from "@/shared/hooks/use-display-file-data";
 import { MARKDOWN_PREVIEW_MAX_BYTES } from "./preview-parser";
 import { DELIMITED_PREVIEW_MAX_BYTES } from "./parse-delimited-rows";
@@ -499,7 +500,14 @@ export const payloadToTabSpec = (payload: DisplayTabPayload): DisplayTabSpec => 
     title: chatAttachmentDisplayName(path, spec.title),
     render: nativeDriveCanvas
       ? spec.render
-      : () => createElement(CloudFileSource, { path, owner, children: spec.render() }),
+      : () =>
+          createElement(CloudFileSource, {
+            path,
+            owner,
+            children: spec.render(),
+            // The phone viewer's picture, drawn from a copy the phone keeps, while the file's version is asked for.
+            fallback: spec.kind === "image" ? createElement(PhonePictureFallback, { drivePath: path, owner: owner ?? null }) : undefined,
+          }),
   };
   recordArtifactFileEntry({ id: cloudSpec.id, kind: cloudSpec.kind, title: cloudSpec.title,
     filePath: path, createdAt: ("createdAt" in payload ? payload.createdAt : null) ?? Date.now(), payload });

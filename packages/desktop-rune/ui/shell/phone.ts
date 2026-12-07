@@ -189,6 +189,27 @@ export const setPhoneDriveThumbnails = (make: PhoneDriveThumbnails) => {
 export const phoneDriveThumbnail = (kind: "image" | "video" | "pdf", drivePath: string, peer?: PhonePeerDriveFile | null): Promise<string | null> | null =>
   driveThumbnails?.(kind, drivePath, peer) ?? null;
 
+// The phone viewer's pictures on disk (packages/mobile-rune ui/phone/viewer-pictures.ts): a Drive
+// picture by whose Drive it is, its path and version, drawn from a file in the app's caches so a
+// page swiped back to, a file opened again or one opened after a relaunch shows at once.
+export type PhonePictureRef = { drivePath: string; owner: string | null; version: string | null };
+export type PhoneViewerPictures = {
+  /** Whether pictures can be kept now (an account is signed in). */
+  enabled(): boolean;
+  /** The picture's file when the phone already has this version of it. */
+  peek(ref: PhonePictureRef): string | null;
+  /** A copy of the file the phone keeps from elsewhere (another version, a chat card's, the Files tab's tile), to draw until it's here. */
+  placeholder(ref: PhonePictureRef): string | null;
+  /** The copy a Files tile or chat card drew (any version): the engine has it decoded already, small, so it draws at once while the viewer's own decodes. */
+  drawnCopy(ref: PhonePictureRef): string | null;
+  /** Reads it (`read`, once for any number of asks) into a file and answers with that file; null when it isn't a picture to keep. */
+  fetch(ref: PhonePictureRef, read: () => Promise<{ bytes: Uint8Array; truncated?: boolean }>): Promise<string | null>;
+};
+let viewerPictures: PhoneViewerPictures | null = null;
+export const setPhoneViewerPictures = (pictures: PhoneViewerPictures) => {
+  viewerPictures = pictures;
+};
+export const phoneViewerPictures = (): PhoneViewerPictures | null => viewerPictures;
 // Saving a file the viewer shows: the phone hands it to the system (packages/mobile-rune
 // ui/phone/save-file.ts), iOS's share sheet (Save to Files, Save Image, AirDrop) and Android's
 // Create Document screen, whether it is on the phone, in the Drive or in a paired computer's Drive.

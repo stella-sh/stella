@@ -9,6 +9,8 @@ import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { look, useTokens } from "../../theme";
 import { useViewerInsets } from "../phone";
 import { MediaPagePreview } from "../display/media-tab/MediaTabContent";
+import { PhonePictureFallback, usePhonePicture } from "../display/media-tab/phone-picture";
+import { useDriveStripThumbnail } from "./strip-thumbnails";
 import { ViewerPagerContext, type ViewerPager } from "./viewer-pager";
 
 /**
@@ -78,7 +80,8 @@ const springAt = (from: number, t: number): number => {
 };
 
 type Axis = "none" | "x" | "y";
-export type PagerBody = { item: DisplayTab; active: boolean };
+/** `drawn`: a body kept warm for the page beside the current one, drawn there (sliding in or out) though not active. */
+export type PagerBody = { item: DisplayTab; active: boolean; drawn?: boolean };
 
 function usePhoneViewerPager({
   shownId,
@@ -379,10 +382,13 @@ function slotPlace(id: string, s: { at: ReadonlyMap<string, number>; currentId: 
 const PagePreview = memo(function PagePreview({ entry }: { entry: FileEntry }) {
   const payload = entry.payload;
   const inner = payload.kind === "media" ? <MediaPagePreview asset={payload.asset} /> : <FilePagePreview entry={entry} />;
+  const picture = payload.kind === "media" && payload.asset.kind === "image";
   return (
-    <col absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert>
+    // Whole the frame it mounts: a page mounted by a turn (the finger's lift) would otherwise fade in
+    // from the black backdrop as it slides.
+    <col absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert enter="none" exit="none">
       {payload.cloudDrivePath ? (
-        <CloudFileSource path={payload.cloudDrivePath} owner={payload.cloudDriveOwner}>
+        <CloudFileSource path={payload.cloudDrivePath} owner={payload.cloudDriveOwner} fallback={picture ? <PhonePictureFallback drivePath={payload.cloudDrivePath} owner={payload.cloudDriveOwner} /> : undefined}>
           {inner}
         </CloudFileSource>
       ) : (
@@ -406,7 +412,29 @@ function FilePagePreview({ entry }: { entry: FileEntry }) {
   );
 }
 
-const NO_PRESENCE = { opacity: 1 };
+/**
+ * A page two over (either way) has its picture brought onto the phone, or a video its poster, so a
+ * quick run of swipes lands on pictures already here. Nothing is drawn; a video isn't downloaded.
+ */
+const PagePrefetch = memo(function PagePrefetch({ entry }: { entry: FileEntry }) {
+  const payload = entry.payload;
+  if (payload.kind !== "media" || !payload.cloudDrivePath) return null;
+  if (payload.asset.kind === "video") return <PosterPrefetch drivePath={payload.cloudDrivePath} owner={payload.cloudDriveOwner ?? null} />;
+  if (payload.asset.kind !== "image" || !payload.asset.filePaths[0]) return null;
+  return (
+    <CloudFileSource path={payload.cloudDrivePath} owner={payload.cloudDriveOwner}>
+      <PicturePrefetch filePath={payload.asset.filePaths[0]} />
+    </CloudFileSource>
+  );
+});
+function PicturePrefetch({ filePath }: { filePath: string }) {
+  usePhonePicture(filePath);
+  return null;
+}
+function PosterPrefetch({ drivePath, owner }: { drivePath: string; owner: string | null }) {
+  useDriveStripThumbnail("video", drivePath, true, owner);
+  return null;
+}
 
 /** A picture or a video's poster draws the same under the body that takes over; a sound's card would show through its own. */
 const underlays = (entry: FileEntry | undefined): boolean =>
@@ -446,6 +474,7 @@ export function PhoneViewerPager({
   const entryById = useMemo(() => new Map(siblings.map((entry, i) => [entry.id, { entry, i }] as const)), [siblings]);
   const bodyById = new Map(bodies.map((body) => [body.item.id, body] as const));
   const ids: string[] = bodies.map((body) => body.item.id);
+  const far = index === -1 ? [] : [siblings[index + 2], siblings[index - 2]].filter((entry): entry is FileEntry => Boolean(entry));
   for (const entry of [previous, currentId ? (entryById.get(currentId)?.entry ?? null) : null, next]) {
     if (entry && !bodyById.has(entry.id)) ids.push(entry.id);
   }
@@ -476,7 +505,9 @@ export function PhoneViewerPager({
         // A page beside shows its preview (while paging is on, or a turn still springs); the current
         // one too until its body is here, and a picture's or video's under its body while it springs
         // home, so the picture or poster never blinks as the body lands.
-        const shows = near && (pageable || settling) && (!body?.active || (current && settling && underlays(entry?.entry)));
+        // A body kept warm for a page beside stays drawn there, so a turn never swaps it for a preview.
+        const drawn = Boolean(body && !body.active && near && (pageable || settling));
+        const shows = near && (pageable || settling) && (!body || (body.active && current && settling && underlays(entry?.entry)));
         const preview = entry && shows ? entry.entry : null;
         return (
           <col
@@ -490,16 +521,17 @@ export function PhoneViewerPager({
             y={current ? y : 0}
             opacity={current && dismissing ? 0 : 1}
             motion={motion}
-            enter={NO_PRESENCE}
-            exit={NO_PRESENCE}
+            enter="none"
+            exit="none"
             inert={!current}
           >
             {preview ? <PagePreview entry={preview} /> : null}
-            {body ? renderBody(body) : null}
+            {body ? renderBody(drawn ? { ...body, drawn } : body) : null}
           </col>
         );
       })}
       </ViewerPagerContext>
+      {pageable ? far.map((entry) => <PagePrefetch key={entry.id} entry={entry} />) : null}
     </col>
   );
 }

@@ -23,6 +23,9 @@ import { AudioPlayer, AudioPlayerFace, VideoPlayer, VideoPlayFace } from "./Medi
 import { useViewerPager } from "../../workspace-stage/viewer-pager";
 import { useDriveStripThumbnail, useStripThumbnail } from "../../workspace-stage/strip-thumbnails";
 import { mediaDock, type DockClip } from "./media-dock";
+import { usePhonePicture, useSwapUnderlay, type PhonePicture } from "./phone-picture";
+
+const NO_PATHS: string[] = [];
 
 const filenameOf = (filePath: string): string => filePath.split(/[\\/]/).pop() ?? filePath;
 
@@ -153,15 +156,19 @@ function ImageView({ filePaths, prompt, onSwipe }: { filePaths: string[]; prompt
   const tk = useTokens();
   const insets = useViewerInsets();
   const phoneViewer = onPhone();
-  const { files, error, missing, missingMessages } = useDisplayFileBlobs(filePaths, "Media preview requires the Electron host runtime.");
+  const path = filePaths[0] ?? "";
+  // A Drive picture on the phone draws from its file on the phone; its bytes never come into JS.
+  const picture = usePhonePicture(path);
+  const { files, error, missing, missingMessages } = useDisplayFileBlobs(picture ? NO_PATHS : filePaths, "Media preview requires the Electron host runtime.");
   // The viewer shows one image per item; a set's images are separate items it steps through.
   const active = files[0];
-  const path = filePaths[0] ?? "";
   const stageTop = phoneViewer ? insets.safeTop + 6 : 0;
   const stageBottom = phoneViewer ? insets.mediaBottom : 0;
   return (
     <col grow={1} minH={0} w="full" align="center" pt={stageTop} pb={stageBottom} layout={phoneViewer ? 0.24 : undefined}>
-      {active ? (
+      {picture ? (
+        <PhoneImageFrame url={picture.src ?? ""} mimeType="" path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} picture={picture} />
+      ) : active ? (
         phoneViewer ? (
           <PhoneImageFrame url={active.url} mimeType={active.mimeType} path={path} label={prompt ?? filenameOf(path)} onSwipe={onSwipe} />
         ) : (
@@ -220,6 +227,9 @@ const noteArrived = (url: string) => {
   if (arrivedImages.size > MAX_ARRIVED) arrivedImages.delete(arrivedImages.values().next().value!);
 };
 const arrivalOf = (url: string): Arrival => ({ url, attempt: 0, state: arrivedImages.has(url) ? "here" : "arriving" });
+/** A file-drawn picture's state: drawn as soon as there is a file to draw (the picture, or a copy of it while it comes). */
+const pictureArrival = (picture: PhonePicture): Arrival => ({ url: picture.src ?? "", attempt: 0, state: picture.src ? "here" : picture.state === "here" ? "arriving" : picture.state });
+const FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 
 /** The desktop's picture (master): click to zoom around the point, click again to fit, drag to pan. */
 function DesktopImageFrame({ url, path, label, onSwipe }: { url: string; path: string; label: string; onSwipe: (direction: "next" | "previous") => void }) {
@@ -266,12 +276,14 @@ function DesktopImageFrame({ url, path, label, onSwipe }: { url: string; path: s
 }
 
 /** The phone's picture: pinch and double-tap zoom (kit `useImageZoom`), edge to edge. */
-function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string; mimeType: string; path: string; label: string; onSwipe: (direction: "next" | "previous") => void }) {
+function PhoneImageFrame({ url, mimeType, path, label, onSwipe, picture }: { url: string; mimeType: string; path: string; label: string; onSwipe: (direction: "next" | "previous") => void; picture?: PhonePicture | null }) {
   const t = useT();
   const zoom = useImageZoom(path);
   const pager = useViewerPager();
   const [arrival, setArrival] = useState<Arrival>(() => arrivalOf(url));
-  const shown: Arrival = arrival.url === url ? arrival : arrivalOf(url);
+  const shown: Arrival = picture ? pictureArrival(picture) : arrival.url === url ? arrival : arrivalOf(url);
+  // A picture drawn from a file: what it replaced a moment ago stays under it until it has decoded.
+  const under = useSwapUnderlay(picture ? picture.src : null, picture && picture.drawn !== picture.src ? picture.drawn : null);
   const onBytes = useCallback(
     (e: { w: number; h: number }) =>
       setArrival((was) => {
@@ -326,7 +338,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
     >
       {/* Brings the bytes over without drawing them, and keeps holding them while the picture
           shows, so the picture always mounts with its bytes already in. */}
-      {shown.state === "arriving" || shown.state === "here" ? (
+      {!picture && (shown.state === "arriving" || shown.state === "here") ? (
         <image key={`${url}#${shown.attempt}`} src={url} w={0} h={0} onLoad={onBytes} onError={onFailed} />
       ) : null}
       {shown.state === "arriving" ? (
@@ -336,7 +348,7 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
           motif="unavailable"
           title={t("shell.display.media.imageUnavailable")}
           body={t("shell.display.preview.failedBody")}
-          action={{ label: t("common.tryAgain"), onClick: retry }}
+          action={{ label: t("common.tryAgain"), onClick: picture ? picture.retry : retry }}
         />
       ) : shown.state === "unreadable" ? (
         // The bytes arrived but aren't a picture the engine can read; fetching them again won't help.
@@ -345,10 +357,12 @@ function PhoneImageFrame({ url, mimeType, path, label, onSwipe }: { url: string;
       // The zoom rides this box, set on the engine for each move (`useImageZoom`); the picture's own
       // scale is the zoom it is decoded for, which changes only once a zoom has come to rest.
       <box ref={zoom.wrap} w="full" h="full" center>
+        {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
         <image
-          key={url}
+          // A file-drawn picture keeps its node as its file changes (a copy, then the picture).
+          key={picture ? path : url}
           ref={zoom.pic}
-          src={url}
+          src={shown.url}
           fit="contain"
           maxRasterPt={frameBucket * (zoomed ? ZOOM_MAX : 1)}
           w="full"
@@ -542,9 +556,11 @@ function TextView({ text }: { text: string }) {
  */
 function ImagePagePreview({ filePath }: { filePath: string }) {
   const insets = useViewerInsets();
-  const { files } = useDisplayFileBlobs([filePath], "Media preview requires the Electron host runtime.");
+  const picture = usePhonePicture(filePath);
+  const { files } = useDisplayFileBlobs(picture ? NO_PATHS : [filePath], "Media preview requires the Electron host runtime.");
   const active = files[0];
   const url = active?.url ?? null;
+  const under = useSwapUnderlay(picture ? picture.src : null);
   const [loaded, setLoaded] = useState<string | null>(() => (url && arrivedImages.has(url) ? url : null));
   const [frameBucket, setFrameBucket] = useState(INITIAL_RASTER_PT);
   const here = url !== null && (loaded === url || arrivedImages.has(url));
@@ -560,7 +576,16 @@ function ImagePagePreview({ filePath }: { filePath: string }) {
           if (s.w > 0 && s.h > 0) setFrameBucket(Math.ceil(Math.max(s.w, s.h) / RASTER_BUCKET_PT) * RASTER_BUCKET_PT);
         }}
       >
-        {url ? (
+        {picture ? (
+          picture.src ? (
+            <>
+              {under ? <image src={under} fit="contain" absolute={FILL} w="full" h="full" radius={0} /> : null}
+              <image src={picture.src} fit="contain" w="full" h="full" maxW="full" maxH="full" selfAlign="center" radius={0} />
+            </>
+          ) : picture.state === "arriving" ? (
+            <ImageArriving />
+          ) : null
+        ) : url ? (
           <image
             key={url}
             src={url}
@@ -665,11 +690,22 @@ function MediaPreview({ asset, prompt, onSwipe }: { asset: MediaAsset; prompt?: 
 
 const useViewerMediaActions = (item: MediaTabItem, onDelete: (() => void) | null) => {
   const imagePath = item.asset.kind === "image" ? (item.asset.filePaths[0] ?? null) : null;
-  const { files } = useDisplayFileBlobs(imagePath ? [imagePath] : []);
+  // A picture the phone draws from its file is read for Copy only when copied.
+  const source = useContext(DisplayFileSourceContext);
+  const picture = usePhonePicture(imagePath ?? "", false);
+  const { files } = useDisplayFileBlobs(imagePath && !picture ? [imagePath] : NO_PATHS);
   const blob = files[0]?.blob ?? null;
   const text = item.asset.kind === "text" ? item.asset.text : null;
   useRegisterViewerActions({
-    ...(imagePath && blob
+    ...(imagePath && picture && source
+      ? {
+          copyLabel: "Copy image",
+          copy: async () => {
+            const read = await source.read(imagePath);
+            await copyImageBlob(new Blob([read.bytes as Uint8Array<ArrayBuffer>], { type: read.mimeType || "image/jpeg" }));
+          },
+        }
+      : imagePath && blob
       ? { copyLabel: "Copy image", copy: () => copyImageBlob(blob) }
       : text !== null
         ? {
