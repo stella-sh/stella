@@ -536,9 +536,47 @@ const Intl = (function () {
   const COMPONENTS = ["weekday", "era", "year", "month", "day", "dayPeriod", "hour", "minute", "second", "fractionalSecondDigits", "dateStyle", "timeStyle"];
   const UTC_ZONES = { utc: 1, "etc/utc": 1, gmt: 1, "etc/gmt": 1, "etc/universal": 1, "etc/zulu": 1, z: 1, zulu: 1, universal: 1 };
 
+  /** The host's time zone (`ViewInput.zone`: `{ id?, posix }`), or null when the host gave none. */
+  function hostZone() {
+    const zone = typeof __sv_main === "function" ? __sv_main.zone : null;
+    return zone && typeof zone === "object" && typeof zone.posix === "string" && zone.posix ? zone : null;
+  }
+  /** Which of the host zone's names the VM resolves: its IANA name, or (no zone files here) its POSIX rule. */
+  let hostZoneName = null;
+  function withZone(options, name) {
+    const o = {};
+    for (const k in options || {}) o[k] = options[k];
+    o.timeZone = name;
+    return o;
+  }
+  /**
+   * The VM's own zone comes from `TZ` or `/etc/localtime`, which a phone app can't read: formatting a date there
+   * without a zone stopped the run. So with no `timeZone` asked for, a date is formatted in the host's zone by name.
+   */
+  function formatInHostZone(fn, date, locale, options) {
+    const zone = hostZone();
+    if (!zone) return undefined;
+    if (zone.id && hostZoneName !== zone.posix) {
+      try {
+        const text = fn.call(date, locale, withZone(options, zone.id));
+        hostZoneName = zone.id;
+        return text;
+      } catch (error) {
+        // The name worked before, so this is the call's own error (its options), not the zone.
+        if (hostZoneName === zone.id) throw error;
+        hostZoneName = zone.posix;
+      }
+    }
+    return fn.call(date, locale, withZone(options, zone.posix));
+  }
+
   /** Formats `date` as `toLocaleString` with `options`; a time zone the VM can't resolve falls back to UTC arithmetic or the local zone instead of throwing. */
   function formatDate(date, locale, options, dateOnly) {
     const fn = dateOnly === "time" ? nativeTimeOnly : dateOnly ? nativeDateOnly : nativeDateString;
+    if (!options || options.timeZone === undefined) {
+      const text = formatInHostZone(fn, date, locale, options);
+      if (text !== undefined) return text;
+    }
     try {
       return fn.call(date, locale, options);
     } catch (error) {
@@ -552,7 +590,8 @@ const Intl = (function () {
         const text = fn.call(shifted, locale, rest);
         return options.timeZoneName ? text + " UTC" : text;
       }
-      return fn.call(date, locale, rest);
+      const local = formatInHostZone(fn, date, locale, rest);
+      return local !== undefined ? local : fn.call(date, locale, rest);
     }
   }
 
@@ -623,6 +662,7 @@ const Intl = (function () {
   };
   DateTimeFormat.prototype.resolvedOptions = function () {
     let timeZone = this.options.timeZone;
+    if (!timeZone && hostZone() && hostZone().id) timeZone = hostZone().id;
     if (!timeZone) {
       const offset = -new Date().getTimezoneOffset();
       timeZone = offset === 0 ? "UTC" : "Etc/GMT" + (offset > 0 ? "-" : "+") + Math.abs(Math.round(offset / 60));
