@@ -345,10 +345,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
           message: flushed.error.message,
         });
       }
-      await this.scheduleAlarm(now);
-      if (this.ownerStore().consumeJobsWantedSoon()) {
-        this.ctx.waitUntil(this.runDueJobsNow("device_connected"));
-      }
+      await this.flushScheduledJobs("device_connected", now, {
+        alwaysScheduleAlarm: true,
+      });
       return;
     }
     if (attachment.phase !== "connected" || !attachment.presenceSessionId) {

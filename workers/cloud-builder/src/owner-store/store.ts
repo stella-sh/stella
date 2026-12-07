@@ -310,6 +310,7 @@ export class OwnerStore {
   private readonly activeWriteScopes: Array<readonly WriteScopeHint[]> = [];
   private deadlinesDirty = false;
   private jobsWantedSoon = false;
+  private ownerJobsTouched = false;
   private flushQueued = false;
   private cancelFlush: (() => void) | null = null;
   private lastFlushAt = 0;
@@ -617,6 +618,9 @@ export class OwnerStore {
       targets.includes("device_presence")
     ) {
       this.deadlinesDirty = true;
+      if (targets.includes("owner_jobs")) {
+        this.ownerJobsTouched = true;
+      }
     }
     if (targets.every((table) => this.nonViewTables.has(table))) return;
     this.dirty = true;
@@ -658,10 +662,27 @@ export class OwnerStore {
     for (const key of matched) set.add(key);
   }
 
-  consumeJobsWantedSoon(): boolean {
+  hasDueJob(now = Date.now()): boolean {
+    this.ensureSchema();
+    const first = this.sql
+      .exec<{ id: string }>(
+        "SELECT id FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?",
+        now,
+        this.runningJobs.size + 1,
+      )
+      .toArray()
+      .find((job) => !this.runningJobs.has(job.id));
+    return first !== undefined;
+  }
+
+  consumeJobsWantedSoon(now = Date.now()): boolean {
     const wanted = this.jobsWantedSoon;
+    const touched = this.ownerJobsTouched;
     this.jobsWantedSoon = false;
-    return wanted;
+    this.ownerJobsTouched = false;
+    if (wanted) return true;
+    if (!touched) return false;
+    return this.hasDueJob(now);
   }
 
   consumeDeadlinesDirty(): boolean {
@@ -741,6 +762,7 @@ export class OwnerStore {
           throw new Error(`Unknown owner job kind ${kind}.`);
         }
         const id = options?.id ?? crypto.randomUUID();
+        const scheduledAt = Math.max(0, Math.floor(runAt));
         this.sql.exec(
           `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts, stamp)
              VALUES (?, ?, ?, ?, 0, ?)
@@ -749,11 +771,14 @@ export class OwnerStore {
              payload = excluded.payload, attempts = 0, stamp = excluded.stamp`,
           id,
           kind,
-          Math.max(0, Math.floor(runAt)),
+          scheduledAt,
           encodeJson(payload),
           crypto.randomUUID(),
         );
         this.deadlinesDirty = true;
+        if (scheduledAt <= Date.now()) {
+          this.jobsWantedSoon = true;
+        }
         return id;
       },
       cancel: (id) => {
@@ -1802,10 +1827,11 @@ export class OwnerStore {
     this.ensureSchema();
     const ran = new Set<string>();
     for (let pass = 0; pass < JOB_MAX_PASSES; pass += 1) {
+      const passNow = Math.max(now, Date.now());
       const due = this.sql
         .exec<JobRow>(
           "SELECT * FROM owner_jobs WHERE run_at <= ? ORDER BY run_at LIMIT ?",
-          now,
+          passNow,
           JOB_BATCH + ran.size,
         )
         .toArray()
@@ -1813,7 +1839,7 @@ export class OwnerStore {
         .slice(0, JOB_BATCH);
       if (due.length === 0) break;
       for (const job of due) ran.add(job.id);
-      await this.runJobs(due, now);
+      await this.runJobs(due, passNow);
     }
     this.flush();
     return ran.size;

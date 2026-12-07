@@ -474,9 +474,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     const store = this.ownerStore();
     const effects = applyOwnerEventsToStore(store.context(null), current);
     store.flush();
-    if (store.consumeDeadlinesDirty()) {
-      await this.scheduleAlarm(Date.now());
-    }
+    await this.flushScheduledJobs("owner_events", Date.now());
     for (const event of current) {
       if (event.kind !== "turn.event" || !event.terminal) continue;
       const outcome = event.terminalStatus;
@@ -529,9 +527,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     if (response.ok && input.name === "memory.files.write") {
       this.clearWorldMemoryEmpty();
     }
-    if (store.consumeDeadlinesDirty()) {
-      await this.scheduleAlarm(Date.now());
-    }
+    await this.flushScheduledJobs(input.name, Date.now());
     return response;
   }
 
@@ -681,9 +677,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       "claudeSessions.commitStaged",
       input.staged,
     );
-    if (store.consumeDeadlinesDirty()) {
-      await this.scheduleAlarm(Date.now());
-    }
+    await this.flushScheduledJobs("claudeSessions.commitStaged", Date.now());
     return response;
   }
 
@@ -3177,7 +3171,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       );
       row = ended.row;
       if (ended.applied) await this.releaseGate(row);
-      await this.scheduleAlarm(Date.now());
+      await this.flushScheduledJobs("cloud_dispatch_terminal", Date.now(), {
+        alwaysScheduleAlarm: true,
+      });
     }
     return {
       ok: true,

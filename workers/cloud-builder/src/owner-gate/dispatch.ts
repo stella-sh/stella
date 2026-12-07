@@ -1026,7 +1026,9 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
         now,
       );
       if (terminal.applied) await this.releaseGate(terminal.row);
-      await this.scheduleAlarm(now);
+      await this.flushScheduledJobs("executor_complete", now, {
+        alwaysScheduleAlarm: true,
+      });
       return;
     }
     this.closeSocket(socket, DEVICE_PRESENCE_CLOSE.protocol, "bad_request");

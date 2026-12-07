@@ -140,9 +140,7 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
       return await write(store.context(null));
     } finally {
       store.flush();
-      if (store.consumeDeadlinesDirty()) {
-        await this.scheduleAlarm(Date.now());
-      }
+      await this.flushScheduledJobs("billing_write", Date.now());
     }
   }
 
@@ -686,14 +684,19 @@ export abstract class OwnerGateBase extends DurableObject<OwnerGateEnv> {
   protected async flushScheduledJobs(
     name: string,
     now = Date.now(),
+    options?: { alwaysScheduleAlarm?: boolean },
   ): Promise<void> {
     const store = this.ownerStore();
-    const wantedSoon = store.consumeJobsWantedSoon();
-    if (store.consumeDeadlinesDirty() || wantedSoon) {
-      await this.scheduleAlarm(now);
-    }
+    const wantedSoon = store.consumeJobsWantedSoon(now);
+    const deadlinesDirty = store.consumeDeadlinesDirty();
     if (wantedSoon) {
+      // Drain immediately in-turn; runDueJobsNow's finally block calls scheduleAlarm(Date.now())
+      // after due rows are deleted, avoiding spurious 1s alarms and hot-streak backoff.
       this.ctx.waitUntil(this.runDueJobsNow(name));
+      return;
+    }
+    if (deadlinesDirty || options?.alwaysScheduleAlarm) {
+      await this.scheduleAlarm(now);
     }
   }
 
