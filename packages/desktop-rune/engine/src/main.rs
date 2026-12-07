@@ -450,9 +450,9 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas";
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev";
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas";
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev";
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {

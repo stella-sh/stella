@@ -35,6 +35,10 @@ class Instance {
   engineEchoValue?: string;
   /** Set when `samePropsFast` elided sending `value`, so a subsequent programmatic reset to the old `inst.json` value still sends `OP.PROPS`. */
   engineEchoStale?: boolean;
+  /** The engine's `rev` for `engineEchoValue`. */
+  engineEchoRev?: number;
+  /** The last `rev` React's controlled `value` caught up with, sent as `inputSeen` so the engine stops treating older reports as late echoes. */
+  inputSeen?: number;
   /** Built by a render React hasn't committed yet: the engine and `instances` don't know it, so a
    *  render React throws away (an interrupted or restarted concurrent render) leaves nothing
    *  behind. Its children wait here until `place` sends the whole subtree. */
@@ -428,7 +432,15 @@ function swapWireText(inst: Instance, nextWire: string | undefined) {
   if (prev !== undefined) releaseOneText(prev);
 }
 
+/** `inst.json` keeps the `value` last sent while echoes were elided; re-serialize before re-sending it whole (hide/unhide), or it would rewind the field. */
+function freshEchoJson(inst: Instance) {
+  if (!inst.engineEchoStale) return;
+  inst.engineEchoStale = false;
+  inst.json = serialize(inst, inst.react);
+}
+
 function sendProps(inst: Instance, json: string) {
+  if (inst.inputSeen !== undefined && json.endsWith("}")) json = `${json.length > 2 ? json.slice(0, -1) + "," : "{"}"inputSeen":${inst.inputSeen}}`;
   if (inst.type !== "vector" && !inst.hasNestedJson && json.length >= SHARED_PROPS_MIN && json.length <= SEEN_PROPS_ITEM_MAX && !json.includes('{"$json":')) {
     if (texts.has(json)) {
       const id = holdText(json);
@@ -723,6 +735,9 @@ function callHandler(fn: (...args: unknown[]) => void, e: ElementEvent) {
   }
 }
 
+/** Engines that number input reports (`rev`) and read `inputSeen`; older ones need every `value` echo to drain their echo queue. */
+const ELIDE_INPUT_ECHO = (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("input-echo-rev");
+
 let inChunkDepth = 0;
 let chunkNeedsSyncFlush = false;
 let echoInputOnly = false;
@@ -749,8 +764,9 @@ function dispatchElement(e: ElementEvent) {
     noteLayout(inst, e);
     if (inst.sizeHandler && !inst.layoutHandler && inst.sized && inst.sized.w === e.w && inst.sized.h === e.h) return;
   }
-  if (inst && inst.type === "input" && e.e === "input" && typeof e.value === "string") {
+  if (ELIDE_INPUT_ECHO && inst && inst.type === "input" && e.e === "input" && typeof e.value === "string") {
     inst.engineEchoValue = e.value;
+    inst.engineEchoRev = typeof e.rev === "number" ? e.rev : undefined;
   }
   const fn = inst?.handlers[e.e];
   const selFn = e.e === "input" && typeof e.start === "number" && typeof e.end === "number" ? inst?.handlers.selection : undefined;
@@ -911,6 +927,7 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
     }
     if (k === "value" && inst.type === "input" && typeof nv === "string" && nv === inst.engineEchoValue) {
       if (pv !== nv) elidedEchoValue = true;
+      if (inst.engineEchoRev !== undefined) inst.inputSeen = inst.engineEchoRev;
       continue;
     }
     if (pv !== nv && !sameData(pv, nv)) return false;
@@ -988,9 +1005,12 @@ const config: any = {
       return;
     }
     let forceSend = false;
-    if (inst.type === "input" && next.value !== inst.engineEchoValue) {
+    if (inst.type === "input" && inst.engineEchoValue !== undefined && next.value === inst.engineEchoValue && inst.engineEchoRev !== undefined) {
+      inst.inputSeen = inst.engineEchoRev;
+    } else if (inst.type === "input" && next.value !== inst.engineEchoValue) {
       forceSend = inst.engineEchoStale === true;
       inst.engineEchoValue = undefined;
+      inst.engineEchoRev = undefined;
       inst.engineEchoStale = false;
     }
     indexReactId(inst, typeof next.id === "string" ? next.id : undefined);
@@ -1009,8 +1029,8 @@ const config: any = {
   commitMount(inst: Instance) { command({ cmd: "focus", n: inst.id }); },
   resetTextContent() {},
   clearContainer() {},
-  hideInstance(inst: Instance) { const j = JSON.parse(inst.json); j.hidden = true; ops.props(inst.id, JSON.stringify(j)); },
-  unhideInstance(inst: Instance) { sendProps(inst, inst.json); },
+  hideInstance(inst: Instance) { freshEchoJson(inst); const j = JSON.parse(inst.json); j.hidden = true; if (inst.inputSeen !== undefined) j.inputSeen = inst.inputSeen; ops.props(inst.id, JSON.stringify(j)); },
+  unhideInstance(inst: Instance) { freshEchoJson(inst); sendProps(inst, inst.json); },
   hideTextInstance(inst: Instance) { ops.props(inst.id, '{"content":""}'); },
   unhideTextInstance(inst: Instance) { ops.props(inst.id, inst.json); },
   detachDeletedInstance(inst: Instance) {

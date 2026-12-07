@@ -82,8 +82,9 @@ impl ImageStore {
     fn forget_blob(&mut self, id: u32) -> bool {
         let exact = format!("blob:{id}");
         let svg_prefix = format!("blob:{id}\0");
+        let sized_prefix = format!("blob:{id}\u{1}");
         let before = self.map.len();
-        self.map.retain(|k, _| k != &exact && !k.starts_with(&svg_prefix));
+        self.map.retain(|k, _| k != &exact && !k.starts_with(&svg_prefix) && !k.starts_with(&sized_prefix));
         self.map.len() != before
     }
 }

@@ -743,6 +743,8 @@ pub struct Props {
     pub placeholder: Option<String>,
     pub placeholder_color: Option<C>,
     pub value: Option<String>,
+    /// The engine `rev` of the last input report the host's `value` caught up with.
+    pub input_seen: Option<u64>,
     pub multiline: bool,
     pub secure: bool,
     pub spellcheck: Option<bool>,

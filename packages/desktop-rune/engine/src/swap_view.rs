@@ -286,7 +286,7 @@ pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
                     crate::engine::try_touch(n);
                     let (a, b) = crate::view::selection16(&st.edit);
                     st.last_sel_sent = Some((a, b));
-                    crate::engine::element_event(n, "input", json!({ "value": field.value, "start": a, "end": b }), Some(tx));
+                    crate::engine::element_event(n, "input", json!({ "value": field.value, "start": a, "end": b, "rev": st.rev }), Some(tx));
                 }
                 placed.insert(n, field.value);
             }

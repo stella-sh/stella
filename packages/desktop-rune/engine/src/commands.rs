@@ -525,7 +525,7 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 let (a, b) = crate::view::selection16(&state.edit);
                 state.last_sel_sent = Some((a, b));
                 crate::swap_view::typed(window, n, &value);
-                engine::element_event(n, "input", json!({ "value": value, "start": a, "end": b }), None);
+                engine::element_event(n, "input", json!({ "value": value, "start": a, "end": b, "rev": state.rev }), None);
                 return Ok(json!({ "value": state.edit.text, "start": a, "end": b }));
             }
             "input.set" | "input.select" | "input.get" => {

@@ -12,6 +12,10 @@ use crate::view::{handlers, rune_key, selection16};
 use crate::windows::Win;
 use crate::{style, text};
 
+/// Numbers every value the engine reports, across all inputs, so the host can say which report its
+/// controlled `value` last caught up with (`inputSeen`).
+static REPORT_REV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 thread_local! {
     static CHORD_CACHE: RefCell<HashMap<Vec<String>, Rc<Chords>>> = RefCell::new(HashMap::new());
 }
@@ -38,7 +42,8 @@ fn cached_chords(keys: &[String]) -> Rc<Chords> {
 
 pub struct InputState {
     pub edit: TextEdit,
-    pub sent: VecDeque<String>,
+    pub sent: VecDeque<(u64, String)>,
+    pub rev: u64,
     pub last_prop_ver: u64,
     pub last_sel_sent: Option<(usize, usize)>,
 }
@@ -47,16 +52,24 @@ impl InputState {
     pub fn new(value: &str) -> Self {
         let mut edit = TextEdit::new(value);
         edit.set_caret(value.len());
-        InputState { edit, sent: VecDeque::new(), last_prop_ver: 0, last_sel_sent: None }
+        InputState { edit, sent: VecDeque::new(), rev: 0, last_prop_ver: 0, last_sel_sent: None }
     }
 
-    pub fn control(&mut self, value: Option<&str>, prop_ver: u64) -> bool {
+    /// `seen` is the report the host's controlled value last matched: reports before it can't come
+    /// back as late echoes (the host stopped echoing them), so a value equal to one of them is a real
+    /// change, such as clearing the field after the user once emptied it.
+    pub fn control(&mut self, value: Option<&str>, prop_ver: u64, seen: Option<u64>) -> bool {
         if self.last_prop_ver == prop_ver {
             return false;
         }
         self.last_prop_ver = prop_ver;
         let Some(v) = value else { return false };
-        if let Some(i) = self.sent.iter().position(|s| s == v) {
+        if let Some(seen) = seen {
+            while self.sent.front().is_some_and(|(rev, _)| *rev < seen) {
+                self.sent.pop_front();
+            }
+        }
+        if let Some(i) = self.sent.iter().position(|(_, s)| s == v) {
             self.sent.drain(..=i);
             return false;
         }
@@ -92,7 +105,8 @@ impl InputState {
 
     fn report(&mut self) -> String {
         let v = self.edit.text.clone();
-        self.sent.push_back(v.clone());
+        self.rev = REPORT_REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        self.sent.push_back((self.rev, v.clone()));
         if self.sent.len() > 64 {
             self.sent.pop_front();
         }
@@ -136,9 +150,10 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
             let v = st.report();
             let (a, b) = selection16(&st.edit);
             st.last_sel_sent = Some((a, b));
+            let rev = st.rev;
             crate::swap_view::typed(s.node, n, &v);
             crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).typing_input = tx.input_time().map(crate::metrics::epoch_of);
-            element_event(n, "input", json!({ "value": v, "start": a, "end": b }), Some(tx));
+            element_event(n, "input", json!({ "value": v, "start": a, "end": b, "rev": rev }), Some(tx));
         });
     if p.listens("submit") {
         e = e.on_submit(move |s: &mut Win, tx: &mut Tx| {

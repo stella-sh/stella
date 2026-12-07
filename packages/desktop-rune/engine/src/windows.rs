@@ -1292,7 +1292,7 @@ fn apply_fonts(node: u32, tx: &mut Tx) {
 
 fn sync_inputs(s: &mut Win) {
     let node = s.node;
-    let fields: Vec<(u32, u64, Option<Option<String>>)> = engine::read(|e| {
+    let fields: Vec<(u32, u64, Option<u64>, Option<Option<String>>)> = engine::read(|e| {
         e.tree
             .inputs
             .iter()
@@ -1303,22 +1303,22 @@ fn sync_inputs(s: &mut Win) {
                     Some(st) if st.last_prop_ver == n.prop_ver => None,
                     _ => Some(n.props.value.clone()),
                 };
-                Some((*id, n.prop_ver, value))
+                Some((*id, n.prop_ver, n.props.input_seen, value))
             })
             .collect()
     });
     if fields.len() <= 8 {
-        s.inputs.retain(|id, _| fields.iter().any(|(f, _, _)| f == id));
+        s.inputs.retain(|id, _| fields.iter().any(|(f, _, _, _)| f == id));
     } else {
-        let live: std::collections::HashSet<u32> = fields.iter().map(|(id, _, _)| *id).collect();
+        let live: std::collections::HashSet<u32> = fields.iter().map(|(id, _, _, _)| *id).collect();
         s.inputs.retain(|id, _| live.contains(id));
     }
     let mut touched = Vec::new();
-    for (id, prop_ver, value) in fields {
+    for (id, prop_ver, seen, value) in fields {
         let Some(value) = value else { continue };
         match s.inputs.get_mut(&id) {
             Some(st) => {
-                if st.control(value.as_deref(), prop_ver) {
+                if st.control(value.as_deref(), prop_ver, seen) {
                     touched.push(id);
                 }
             }
