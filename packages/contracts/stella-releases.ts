@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-07",
     release: 93,
+    at: "2026-12-07T21:38:00.000Z",
     title: "Steadier chats and calmer Views",
     summary: "Your chat stays on screen after a long sleep, and a View that runs into trouble shows a short, plain message instead of a technical error.",
     tags: ["Fixes"],
