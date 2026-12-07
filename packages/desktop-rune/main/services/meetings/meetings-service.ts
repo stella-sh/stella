@@ -124,58 +124,6 @@ const previewOf = (record: MeetingRecord): string =>
     .trim()
     .slice(0, 140);
 
-const HELPER_FILES = new Set(["segments.jsonl", "segments.done.jsonl", "session.json"]);
-const HELPER_FOLDERS = new Set(["mic", "system", "pieces"]);
-const PIECE_NAME = /^\d+-(mic|system)-(\d+)-(\d+)\.wav$/;
-
-const syncFolder = async (dir: string): Promise<void> => {
-  if (process.platform === "win32") return;
-  const handle = await fs.open(dir, "r").catch(() => null);
-  if (!handle) return;
-  await handle.sync().catch(() => undefined);
-  await handle.close();
-};
-
-const writeDurably = async (file: string, data: string | Uint8Array, temp = `${file}.part`): Promise<void> => {
-  const handle = await fs.open(temp, "w");
-  try {
-    await handle.writeFile(data);
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-  await fs.rename(temp, file);
-  await syncFolder(path.dirname(file));
-};
-
-const readRecord = async (dir: string, id: string): Promise<MeetingRecord | null> => {
-  for (const name of ["meeting.json", "meeting.json.tmp"]) {
-    const record = await fs
-      .readFile(path.join(dir, name), "utf8")
-      .then((raw) => JSON.parse(raw) as MeetingRecord)
-      .catch(() => null);
-    if (record?.id === id && typeof record.startedAtMs === "number") return record;
-  }
-  return null;
-};
-
-const startOfId = (id: string): number | null => {
-  const stamp = Number.parseInt(/^mtg-([a-z0-9]+)-/.exec(id)?.[1] ?? "", 36);
-  return Number.isFinite(stamp) && stamp > Date.UTC(2020, 0) && stamp < Date.now() + 86_400_000 ? stamp : null;
-};
-
-export const readMeetingMarkdown = (markdown: string): { title: string; enhanced: string | null; notes: string } => {
-  const text = markdown.replace(/\r\n/g, "\n");
-  const title = /^# (.+)$/m.exec(text)?.[1]?.trim() ?? "";
-  const notesAt = text.indexOf("\n## Notes\n");
-  const ownAt = text.indexOf("\n## My own notes\n");
-  const transcriptAt = text.lastIndexOf("\n## Transcript\n");
-  const end = (from: number) => [ownAt, transcriptAt, text.length].filter((at) => at > from).reduce((a, b) => Math.min(a, b), text.length);
-  const enhanced = notesAt >= 0 ? text.slice(notesAt + "\n## Notes\n".length, end(notesAt)).trim() : "";
-  const notes = ownAt >= 0 ? text.slice(ownAt + "\n## My own notes\n".length, transcriptAt > ownAt ? transcriptAt : text.length).trim() : "";
-  return { title: /^Meeting, /.test(title) ? "" : title, enhanced: enhanced || null, notes };
-};
-
 export class MeetingsService {
   private records = new Map<string, MeetingRecord>();
   private loaded: Promise<void> | null = null;
@@ -218,31 +166,30 @@ export class MeetingsService {
     await this.settleCapture(null);
     for (const name of await fs.readdir(root)) {
       if (!SAFE_ID.test(name)) continue;
-      try {
-        const record = await readRecord(path.join(root, name), name);
-        if (!record) {
-          if (await this.recoverUnsaved(name)) resume.push(name);
-          continue;
-        }
-        this.records.set(name, record);
-        if (!existsSync(path.join(root, name, "meeting.json"))) resume.push(name);
-        if (record.state === "recording" || record.state === "paused") {
-          const lastWrite = await this.lastWrite(name);
-          const endedAt = Math.max(record.resumedAtMs ?? record.startedAtMs, lastWrite ?? record.resumedAtMs ?? record.startedAtMs);
-          if (record.resumedAtMs) record.recordedMs += Math.max(0, endedAt - record.resumedAtMs);
-          record.endedAtMs ??= endedAt;
-          record.resumedAtMs = null;
-          record.state = "transcribing";
-        }
-        if (record.state === "writing") record.state = "transcribing";
-        await this.recoverSegments(name);
-        record.pending = (await this.pieceFiles(name)).length;
-        if (record.state === "transcribing") resume.push(name);
-      } catch (error) {
-        console.warn(`[meetings] reading ${name} failed:`, (error as Error).message);
+      const record = await fs
+        .readFile(path.join(root, name, "meeting.json"), "utf8")
+        .then((raw) => JSON.parse(raw) as MeetingRecord)
+        .catch(() => null);
+      if (!record || record.id !== name) {
+        const recovered = record ? null : await this.recoverUnsaved(name);
+        if (recovered) resume.push(name);
+        continue;
       }
+      this.records.set(name, record);
+      if (record.state === "recording" || record.state === "paused") {
+        const lastWrite = await this.lastWrite(name);
+        const endedAt = Math.max(record.resumedAtMs ?? record.startedAtMs, lastWrite ?? record.resumedAtMs ?? record.startedAtMs);
+        if (record.resumedAtMs) record.recordedMs += Math.max(0, endedAt - record.resumedAtMs);
+        record.endedAtMs ??= endedAt;
+        record.resumedAtMs = null;
+        record.state = "transcribing";
+      }
+      if (record.state === "writing") record.state = "transcribing";
+      await this.recoverSegments(name);
+      record.pending = (await this.pieceFiles(name)).length;
+      if (record.state === "transcribing") resume.push(name);
     }
-    for (const id of new Set(resume)) void this.save(id).then(() => this.maybeWrite(id));
+    for (const id of resume) void this.save(id).then(() => this.maybeWrite(id));
   }
 
   private async lastWrite(id: string): Promise<number | null> {
@@ -285,13 +232,10 @@ export class MeetingsService {
     const dir = this.dirOf(id);
     const heard = { mic: false, system: false, firstMs: null as number | null, lastMs: null as number | null };
     if (!dir) return heard;
-    await this.dropRecoveredSegments(dir);
-    for (const name of await fs.readdir(path.join(dir, "pieces")).catch(() => [] as string[])) {
-      if (name.endsWith(".part")) await fs.rm(path.join(dir, "pieces", name), { force: true });
-    }
+    let seq = Math.max(0, ...(await this.pieceFiles(id)).map((name) => Number.parseInt(name, 10) || 0));
     const pieces: Piece[] = [];
     const chunkers = { mic: new StreamChunker("mic", (piece) => pieces.push(piece)), system: new StreamChunker("system", (piece) => pieces.push(piece)) };
-    const { files } = await readHelperSession(dir, 0, {
+    await readHelperSession(dir, 0, {
       audio: (stream, pcm, atMs) => {
         heard[stream] = true;
         heard.firstMs = Math.min(heard.firstMs ?? atMs, atMs);
@@ -299,39 +243,11 @@ export class MeetingsService {
         chunkers[stream].push(pcm, atMs);
       },
       lost: () => undefined,
-    }, { keep: true });
+    });
     chunkers.mic.flush();
     chunkers.system.flush();
-    if (files.length === 0) return heard;
-    for (const piece of pieces) await this.keepPiece(id, piece, 0);
-    await fs.rename(path.join(dir, "segments.jsonl"), path.join(dir, "segments.done.jsonl"));
-    await syncFolder(dir);
-    await this.dropRecoveredSegments(dir);
+    for (const piece of pieces) await this.keepPiece(id, piece, ++seq);
     return heard;
-  }
-
-  private async dropRecoveredSegments(dir: string): Promise<void> {
-    const done = path.join(dir, "segments.done.jsonl");
-    if (!existsSync(done)) return;
-    const raw = await fs.readFile(done, "utf8").catch(() => "");
-    for (const row of raw.split("\n")) {
-      try {
-        const entry = JSON.parse(row) as { stream?: string; file?: string };
-        if ((entry.stream === "mic" || entry.stream === "system") && entry.file) await fs.rm(path.join(dir, entry.stream, path.basename(entry.file)), { force: true });
-      } catch {}
-    }
-    await fs.rm(done, { force: true });
-  }
-
-  private async onlyHelperScratch(dir: string): Promise<boolean> {
-    const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
-    if (!entries) return false;
-    for (const entry of entries) {
-      if (entry.isFile() && HELPER_FILES.has(entry.name)) continue;
-      if (entry.isDirectory() && HELPER_FOLDERS.has(entry.name) && (await fs.readdir(path.join(dir, entry.name)).catch(() => ["?"])).length === 0) continue;
-      return false;
-    }
-    return true;
   }
 
   private async recoverUnsaved(id: string): Promise<boolean> {
@@ -341,8 +257,8 @@ export class MeetingsService {
     const record: MeetingRecord = {
       id,
       title: "",
-      startedAtMs: startOfId(id) ?? now,
-      endedAtMs: null,
+      startedAtMs: now,
+      endedAtMs: now,
       recordedMs: 0,
       resumedAtMs: null,
       sources: { mic: false, system: false },
@@ -353,44 +269,19 @@ export class MeetingsService {
       pending: 0,
     };
     this.records.set(id, record);
-    const heard = await this.recoverSegments(id).catch((error: unknown) => {
+    const heard = await this.recoverSegments(id);
+    record.pending = (await this.pieceFiles(id)).length;
+    if (record.pending === 0 || heard.firstMs === null) {
       this.records.delete(id);
-      throw error;
-    });
-    const spans: { stream: MeetingStream; startMs: number; endMs: number }[] = [];
-    if (heard.firstMs !== null) {
-      if (heard.mic) spans.push({ stream: "mic", startMs: heard.firstMs, endMs: heard.lastMs ?? heard.firstMs });
-      if (heard.system) spans.push({ stream: "system", startMs: heard.firstMs, endMs: heard.lastMs ?? heard.firstMs });
-    }
-    const pieces = await this.pieceFiles(id);
-    for (const name of pieces) {
-      const match = PIECE_NAME.exec(name);
-      if (match) spans.push({ stream: match[1] as MeetingStream, startMs: Number(match[2]), endMs: Number(match[3]) });
-    }
-    const transcript = await this.transcript(id);
-    spans.push(...transcript);
-    const notesFile = path.join(dir, "notes.md");
-    const written = readMeetingMarkdown(await fs.readFile(notesFile, "utf8").catch(() => ""));
-    if (spans.length === 0 && !written.notes && !written.enhanced) {
-      this.records.delete(id);
-      if (await this.onlyHelperScratch(dir)) await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      const left = await fs.readdir(dir, { recursive: true }).catch(() => [] as string[]);
+      if (!left.some((name) => String(name).endsWith(".wav"))) await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
       return false;
     }
-    if (spans.length > 0) {
-      record.startedAtMs = Math.round(Math.min(...spans.map((span) => span.startMs)));
-      record.endedAtMs = Math.round(Math.max(...spans.map((span) => span.endMs)));
-      record.recordedMs = record.endedAtMs - record.startedAtMs;
-    } else {
-      record.endedAtMs = record.startedAtMs;
-    }
-    record.sources = { mic: spans.some((span) => span.stream === "mic"), system: spans.some((span) => span.stream === "system") };
-    record.title = written.title;
-    record.notes = written.notes;
-    record.enhanced = written.enhanced;
-    if (written.enhanced) record.enhancedAtMs = (await fs.stat(notesFile).catch(() => null))?.mtimeMs ?? now;
-    record.pending = pieces.length;
-    record.state = record.pending === 0 && (written.enhanced || transcript.length === 0) ? "ready" : "transcribing";
-    console.warn(`[meetings] rebuilt a meeting whose meeting.json was missing or unreadable (${id})`);
+    record.startedAtMs = Math.round(heard.firstMs);
+    record.endedAtMs = Math.round(Math.max(heard.lastMs ?? heard.firstMs, heard.firstMs));
+    record.recordedMs = record.endedAtMs - record.startedAtMs;
+    record.sources = { mic: heard.mic, system: heard.system };
+    console.warn(`[meetings] recovered a recording that was never saved (${id})`);
     return true;
   }
 
@@ -426,9 +317,12 @@ export class MeetingsService {
       const dir = this.dirOf(id);
       if (!record || !dir || !existsSync(dir)) return;
       const json = path.join(dir, "meeting.json");
-      await writeDurably(json, JSON.stringify(record, null, 2), `${json}.tmp`);
+      await fs.writeFile(`${json}.tmp`, JSON.stringify(record, null, 2));
+      await fs.rename(`${json}.tmp`, json);
+      const markdown = meetingMarkdown(record, await this.transcript(id));
       const notes = path.join(dir, "notes.md");
-      await writeDurably(notes, meetingMarkdown(record, await this.transcript(id)), `${notes}.tmp`);
+      await fs.writeFile(`${notes}.tmp`, markdown);
+      await fs.rename(`${notes}.tmp`, notes);
     });
     const settled = next.catch((error) => {
       console.warn("[meetings] saving a meeting failed:", (error as Error).message);
@@ -604,7 +498,9 @@ export class MeetingsService {
     if (!dir || !record) return;
     const pieceId = `${String(seq).padStart(6, "0")}-${piece.stream}-${piece.startMs}-${piece.endMs}`;
     await fs.mkdir(path.join(dir, "pieces"), { recursive: true });
-    await writeDurably(path.join(dir, "pieces", `${pieceId}.wav`), encodeWav(piece.pcm));
+    const file = path.join(dir, "pieces", `${pieceId}.wav`);
+    await fs.writeFile(`${file}.part`, encodeWav(piece.pcm));
+    await fs.rename(`${file}.part`, file);
     record.pending += 1;
     this.changed(id);
     this.options.broadcast({ kind: "pieces" });
