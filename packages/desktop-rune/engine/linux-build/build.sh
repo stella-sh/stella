@@ -4,7 +4,7 @@ set -euo pipefail
 what="${1:-}"
 profile="${2:-dist}"
 triple="${3:-}"
-case "$what" in launcher | engine) ;; *) echo "usage: $0 engine [dist|release] [<target triple>] | launcher" >&2; exit 64 ;; esac
+case "$what" in launcher | engine) ;; *) echo "usage: [ENGINE_FEATURES=hermes] $0 engine [dist|release] [<target triple>] | launcher" >&2; exit 64 ;; esac
 case "$profile" in dist | release) ;; *) echo "bad profile: '$profile' (dist or release)" >&2; exit 64 ;; esac
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -83,10 +83,25 @@ target="$(cd "$target" && pwd)"
 host_cargo="${HOST_CARGO:-cargo}"
 CARGO_HOME="$cache/cargo" CARGO_NET_GIT_FETCH_WITH_CLI=true "$host_cargo" fetch --locked --manifest-path "$engine/Cargo.toml"
 
+# ENGINE_FEATURES=hermes (comma-separated cargo features): the engine links the Hermes VM. Its pinned source (a private
+# fork) and mimalloc are fetched here with the host's credentials; the container compiles them with its clang
+# (jsvm/hermes/build-hermes.ts, run by the host's bun) into the cache build.rs reads.
+features="${ENGINE_FEATURES:-}"
+hermes=""
+case ",$features," in *,hermes,*) hermes=1 ;; esac
+bun_mount=()
+if [ -n "$hermes" ]; then
+  host_bun="$(command -v "${HOST_BUN:-bun}")" || { echo "[linux-build] ENGINE_FEATURES=hermes needs bun on the host (HOST_BUN)" >&2; exit 1; }
+  host_bun="$(readlink -f "$host_bun")"
+  mkdir -p "$cache/hermes"
+  "$host_bun" "$engine/jsvm/hermes/build-hermes.ts" ${triple:+--target "$triple"} --cache "$cache/hermes" --fetch-only
+  bun_mount=(-v "$host_bun:/usr/local/bin/bun:ro")
+fi
+
 container_env=(-e CARGO_HOME="$cache/cargo" -e RUSTUP_HOME="$cache/rustup" -e CARGO_TARGET_DIR="$target"
-  -e CARGO_NET_OFFLINE=true -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}")
+  -e CARGO_NET_OFFLINE=true -e CARGO_TERM_COLOR="${CARGO_TERM_COLOR:-auto}" -e STELLA_HERMES_CACHE="$cache/hermes")
 [ -n "${CARGO_BUILD_JOBS:-}" ] && container_env+=(-e CARGO_BUILD_JOBS)
-mounts=(-v "$cache:$cache$mount_opt" -v "$target:$target$mount_opt")
+mounts=(-v "$cache:$cache$mount_opt" -v "$target:$target$mount_opt" ${bun_mount[@]+"${bun_mount[@]}"})
 run "${container_env[@]}" "${mounts[@]}" -w "$engine" "$image" bash -euo pipefail -c '
   export PATH="$CARGO_HOME/bin:$PATH"
   if ! command -v rustup >/dev/null; then
@@ -94,8 +109,13 @@ run "${container_env[@]}" "${mounts[@]}" -w "$engine" "$image" bash -euo pipefai
   fi
   rustup toolchain install --profile minimal
   rustc --version
-  cargo build --locked --offline --profile "$1" ${2:+--target "$2"}
-' compat-build "$profile" "$triple"
+  if [ -n "$3" ]; then
+    case ",$3," in *,hermes,*) bun jsvm/hermes/build-hermes.ts ${2:+--target "$2"} --cache "$STELLA_HERMES_CACHE" --jobs "$(nproc)" ;; esac
+    cargo build --locked --offline --profile "$1" ${2:+--target "$2"} --features "$3"
+  else
+    cargo build --locked --offline --profile "$1" ${2:+--target "$2"}
+  fi
+' compat-build "$profile" "$triple" "$features"
 binary="$target/${triple:+$triple/}$profile/stella-engine"
 check_floor "$binary"
 echo "[linux-build] built $binary"

@@ -74,17 +74,46 @@ jobs:
           fetch-depth: 1
           sparse-checkout: packages/desktop-rune
 
-      - name: Rune access
+      # Rune and the Hermes fork are private, each readable with its own deploy key: one SSH host alias per key.
+      - name: Rune and Hermes access
         env:
           RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
+          HERMES_DEPLOY_KEY: ${{ secrets.HERMES_DEPLOY_KEY }}
         run: |
           set -euo pipefail
           temp="${RUNNER_TEMP//\\//}"
-          key="$temp/rune_deploy_key"
-          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$key")
-          echo "GIT_SSH_COMMAND=ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
-          git config --global url."ssh://git@github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
-          git config --global --add url."ssh://git@github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
+          mkdir -p ~/.ssh
+          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$temp/rune_deploy_key" && printf '%s\n' "$HERMES_DEPLOY_KEY" > "$temp/hermes_deploy_key")
+          for repo in rune hermes; do
+            printf 'Host %s.github.com\n  HostName github.com\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$repo" "$temp/${repo}_deploy_key" >> ~/.ssh/config
+          done
+          git config --global url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
+          git config --global --add url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
+          git config --global url."ssh://git@hermes.github.com/1missthesun/hermes".insteadOf "https://github.com/1missthesun/hermes"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      # The engine links the Hermes VM (cargo feature `hermes`; STELLA_JS_HOST=hermes runs the host in it). Linux builds
+      # it inside linux-build/build.sh's Ubuntu 22.04 container; macOS and Windows here, with CMake and Ninja.
+      - name: Hermes build tools (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ startsWith(matrix.target, 'aarch64') && 'arm64' || 'x64' }}
+
+      - name: Hermes
+        if: runner.os != 'Linux'
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = macOS ]; then
+            command -v ninja >/dev/null || brew install ninja
+          else
+            command -v ninja >/dev/null || choco install -y ninja
+            export CC=clang-cl CXX=clang-cl
+          fi
+          bun jsvm/hermes/build-hermes.ts --target ${{ matrix.target }} --jobs 4
 
       - name: Rust toolchain
         run: |
@@ -96,7 +125,7 @@ jobs:
         with:
           workspaces: packages/desktop-rune/engine
           key: ${{ matrix.target }}-${{ env.PROFILE }}${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}
-          cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '' }}
+          cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '~/.cache/stella-hermes' }}
           cache-on-failure: true
 
       - name: Build
@@ -105,9 +134,9 @@ jobs:
           start=$(date +%s)
           if [ "$RUNNER_OS" = Linux ]; then
             # On Ubuntu 22.04's glibc and libraries, so the engine starts on 22.04, Debian 12 and newer.
-            ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine "$PROFILE" ${{ matrix.target }}
+            ENGINE_FEATURES=hermes ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine "$PROFILE" ${{ matrix.target }}
           else
-            cargo build --locked --profile "$PROFILE" --target ${{ matrix.target }}
+            cargo build --locked --profile "$PROFILE" --target ${{ matrix.target }} --features hermes
           fi
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
@@ -150,9 +179,9 @@ jobs:
           path: ${{ runner.temp }}/engine/
           if-no-files-found: error
 
-      - name: Remove the Rune key
+      - name: Remove the Rune and Hermes keys
         if: always()
-        run: rm -f "${RUNNER_TEMP//\\//}/rune_deploy_key"
+        run: rm -f "${RUNNER_TEMP//\\//}/rune_deploy_key" "${RUNNER_TEMP//\\//}/hermes_deploy_key"
 
   linux-launch:
     name: launch (linux-x64, headless sway + lavapipe)

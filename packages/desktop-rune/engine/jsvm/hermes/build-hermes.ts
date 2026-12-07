@@ -97,6 +97,13 @@ function windowsCross(triple: string): string[] {
   ];
 }
 
+// --fetch-only: fetch the pinned sources into the cache and stop, where the network and credentials are (the Linux
+// release build compiles in a container without them: engine/linux-build/build.sh).
+if (args.includes("--fetch-only")) {
+  console.error(`hermes source: ${source()}`);
+  if (target.includes("linux")) console.error(`mimalloc source: ${mimallocSource()}`);
+  process.exit(0);
+}
 const src = source();
 const build = join(cacheRoot, `build-${target}-${key}`);
 const cmakeArgs = ["-G", "Ninja", "-S", join(here, "cmake"), "-B", build, `-DHERMES_SRC=${src}`];
@@ -140,8 +147,7 @@ const libs: [string, string][] = [
 ];
 // The engine's JS thread allocates from per-generation mimalloc heaps on Linux (jsvm/src/vmheap.rs). A JSC build links
 // the mimalloc its shim compiles; a Hermes-only build links this one, built from the same pinned fork with the same flags.
-function mimallocLib(): string | undefined {
-  if (!target.includes("linux")) return undefined;
+function mimallocSource(): string {
   const srcRoot = join(cacheRoot, `src-mimalloc-${mimallocPin.sha256.slice(0, 16)}`);
   if (!existsSync(join(srcRoot, ".done"))) {
     rmSync(srcRoot, { recursive: true, force: true });
@@ -153,6 +159,11 @@ function mimallocLib(): string | undefined {
     run("tar", ["-xzf", tarball, "-C", srcRoot, "--strip-components=1"]);
     writeFileSync(join(srcRoot, ".done"), "");
   }
+  return srcRoot;
+}
+function mimallocLib(): string | undefined {
+  if (!target.includes("linux")) return undefined;
+  const srcRoot = mimallocSource();
   const dir = join(build, "stella-mimalloc");
   mkdirSync(dir, { recursive: true });
   const obj = join(dir, "static.o");
