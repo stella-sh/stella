@@ -114,7 +114,11 @@ import {
   verifySocketTicket,
 } from "../socket-ticket.js";
 import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
+import { DRIVE_DIRECT_PUT_MAX_BYTES, DRIVE_DIRECT_PUT_PATH, type DriveDirectPutMeta } from "@stella/contracts/backend/drive";
+import { rpcErrorStatus, type RpcResponse } from "@stella/contracts/backend/protocol";
 import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
+import { driveDirectPutKey } from "../owner-store/domains/drive.js";
+import { requireSignedCaller } from "../http/caller.js";
 import { ownerGateStub } from "../rpc-release.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
@@ -1373,6 +1377,84 @@ app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
       "x-stella-chunk-encoding": verified.encoding,
       "cache-control": "private, max-age=300",
     },
+  });
+});
+
+app.post(DRIVE_DIRECT_PUT_PATH, async (c) => {
+  const verified = await requireSignedCaller(c.req.raw, c.env);
+  if (!verified.ok) {
+    return Response.json(
+      { ok: false, error: { code: verified.error.code, message: verified.error.message, retryable: false } },
+      { status: rpcErrorStatus(verified.error.code), headers: { "cache-control": "no-store" } },
+    );
+  }
+  const metaHeader = c.req.header("x-stella-drive-meta");
+  if (!metaHeader || metaHeader.length > 4_096) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Missing X-Stella-Drive-Meta header.", retryable: false } },
+      { status: 400, headers: { "cache-control": "no-store" } },
+    );
+  }
+  let meta: DriveDirectPutMeta;
+  try {
+    meta = JSON.parse(metaHeader) as DriveDirectPutMeta;
+  } catch {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Invalid X-Stella-Drive-Meta JSON.", retryable: false } },
+      { status: 400, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const declaredLen = Number(c.req.header("content-length") ?? meta.sizeBytes);
+  if (!Number.isFinite(declaredLen) || declaredLen < 0 || declaredLen > DRIVE_DIRECT_PUT_MAX_BYTES) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: "Direct upload exceeds 32 MB limit.", retryable: false } },
+      { status: 413, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const bucket = c.env.DRIVE;
+  if (!bucket) {
+    return Response.json(
+      { ok: false, error: { code: "UNAVAILABLE", message: "Drive storage is unavailable.", retryable: true } },
+      { status: 503, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const bytes = new Uint8Array(await c.req.raw.arrayBuffer());
+  if (bytes.byteLength > DRIVE_DIRECT_PUT_MAX_BYTES || (typeof meta.sizeBytes === "number" && bytes.byteLength !== meta.sizeBytes)) {
+    return Response.json(
+      { ok: false, error: { code: "CONFLICT", message: "Upload size mismatch.", retryable: false } },
+      { status: 409, headers: { "cache-control": "no-store" } },
+    );
+  }
+  let target: { path: string; uploadId: string; r2Key: string };
+  try {
+    target = await driveDirectPutKey(verified.caller.ownerId, meta.path);
+  } catch (error) {
+    return Response.json(
+      { ok: false, error: { code: "BAD_REQUEST", message: error instanceof Error ? error.message : "Invalid path.", retryable: false } },
+      { status: 400, headers: { "cache-control": "no-store" } },
+    );
+  }
+  const contentType = typeof meta.contentType === "string" && meta.contentType.trim() ? meta.contentType.trim() : "application/octet-stream";
+  await bucket.put(target.r2Key, bytes, { httpMetadata: { contentType } });
+  const response = (await ownerGateStub(c.env.OWNER_GATES, verified.caller.ownerId).driveCommitDirectPut({
+    direct: {
+      path: target.path,
+      uploadId: target.uploadId,
+      r2Key: target.r2Key,
+      sizeBytes: bytes.byteLength,
+      contentType,
+      ...(meta.source ? { source: meta.source } : {}),
+      ...(meta.ifAbsent ? { ifAbsent: true } : {}),
+      ...(meta.expectedUpdatedAt !== undefined ? { expectedUpdatedAt: meta.expectedUpdatedAt } : {}),
+    },
+    caller: verified.caller,
+  })) as RpcResponse;
+  if (!response.ok || (response.value as { keptExisting?: boolean } | null)?.keptExisting) {
+    c.executionCtx.waitUntil(bucket.delete(target.r2Key).catch(() => undefined));
+  }
+  return Response.json(response, {
+    status: response.ok ? 200 : rpcErrorStatus(response.error.code),
+    headers: { "cache-control": "no-store" },
   });
 });
 

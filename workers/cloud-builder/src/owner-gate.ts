@@ -684,6 +684,32 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     return response;
   }
 
+  async driveCommitDirectPut(input: {
+    direct: unknown;
+    caller: OwnerCaller;
+  }): Promise<RpcResponse> {
+    const store = this.ownerStore();
+    const { db } = store.context(input.caller);
+    if (callerSessionRevoked(db, input.caller)) {
+      return {
+        ok: false,
+        error: toBackendError(
+          new RpcError(
+            "UNAUTHENTICATED",
+            "You were signed out. Sign in again to continue.",
+          ),
+        ),
+      };
+    }
+    noteCallerIdentity(db, input.caller);
+    const response = await store.internalCall(
+      "drive.commitDirectPut",
+      input.direct,
+    );
+    await this.flushScheduledJobs("drive.commitDirectPut", Date.now());
+    return response;
+  }
+
   async ownerInternal(input: {
     name: string;
     args: unknown;

@@ -99,7 +99,7 @@ const DRIVE_INLINE_REQUEST_LIMIT_BYTES = 32 * MB;
 const MAX_PATH_LENGTH = 400;
 const MAX_SEGMENT_LENGTH = 255;
 const MAX_CONTENT_TYPE_LENGTH = 200;
-const MAX_LIST_LIMIT = 500;
+const MAX_LIST_LIMIT = 1_000;
 const DEFAULT_LIST_LIMIT = 100;
 const DEFAULT_CONTENT_TYPE = "application/octet-stream";
 
@@ -2002,6 +2002,160 @@ const finalizeUpload = async (
 const fileVersion = (r2Key: string): string =>
   createHash("sha256").update(r2Key).digest("base64url").slice(0, 22);
 
+export const driveDirectPutKey = async (ownerId: string, rawPath: string): Promise<{ path: string; uploadId: string; r2Key: string }> => {
+  const path = normalizeDrivePath(rawPath);
+  const uploadId = `direct-${crypto.randomUUID()}`;
+  const r2Key = `${await driveOwnerPrefix(ownerId)}files/${uploadId}/${crypto.randomUUID()}/${path}`;
+  return { path, uploadId, r2Key };
+};
+
+const commitDirectPut = (
+  ctx: OwnerContext,
+  args: {
+    path: string;
+    uploadId: string;
+    r2Key: string;
+    sizeBytes: number;
+    contentType?: string;
+    source?: string;
+    ifAbsent?: boolean;
+    expectedUpdatedAt?: number;
+  },
+): DriveFinalizeResult => {
+  const path = normalizeDrivePath(args.path);
+  const space = spaceOf(ctx);
+  const contentType = normalizeContentType(args.contentType);
+  const source = args.source === "agent" ? "agent" : "upload";
+  const name = fileNameFromPath(path);
+  const stagedBytes = Math.max(0, Math.floor(args.sizeBytes));
+  const versionMismatch = (existing: FileRow | null): boolean =>
+    args.expectedUpdatedAt !== undefined && (!existing || existing.updated_at !== args.expectedUpdatedAt);
+
+  const outcome = atomically(ctx, (): { result: DriveFinalizeResult; installed: boolean } | { refused: RpcError } => {
+    const finishedAt = Date.now();
+    const existing = getFile(ctx.db, space, path);
+    if (args.ifAbsent && existing && existing.upload_id !== args.uploadId) {
+      return { result: { ...fileRecord(existing), keptExisting: true }, installed: false };
+    }
+    if (versionMismatch(existing)) {
+      return { refused: replacedVersionMismatch() };
+    }
+    const now = nextVersionStamp(ctx.db, space, path, finishedAt, existing?.updated_at ?? null);
+    const fileCache = new Map<string, FileRow | null>([[path, existing]]);
+    const verdict = partitionWrite({ db: ctx.db, env: ctx.env, now, crew: ctx.crew }, [{ path, sizeBytes: stagedBytes }], fileCache);
+    if (verdict.accepted.length === 0) {
+      return { refused: quotaExceeded(verdict.skipped[0]?.reason ?? "Drive quota exceeded.") };
+    }
+    if (existing) {
+      ctx.db.run(
+        `UPDATE drive_files SET r2_key = ?, name = ?, size_bytes = ?, content_type = ?, source = ?,
+           origin = ?, upload_id = ?, write_key = NULL, updated_at = ?
+         WHERE space = ? AND path = ?`,
+        args.r2Key,
+        name,
+        stagedBytes,
+        contentType,
+        source,
+        source === "upload" ? "upload" : existing.origin,
+        args.uploadId,
+        now,
+        space,
+        path,
+      );
+      if (existing.r2_key !== args.r2Key) {
+        queueCleanup(ctx, { path, r2Key: existing.r2_key, notBefore: now + REPLACEMENT_GRACE_MS });
+      }
+    } else {
+      ctx.db.run(
+        `INSERT INTO drive_files (space, path, r2_key, name, size_bytes, content_type, source, origin,
+           write_key, upload_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`,
+        space,
+        path,
+        args.r2Key,
+        name,
+        stagedBytes,
+        contentType,
+        source,
+        source,
+        args.uploadId,
+        now,
+        now,
+      );
+    }
+    if (isDriveTransferPath(path)) armTransferExpiry(ctx, now);
+    return { result: { path, name, sizeBytes: stagedBytes, contentType, updatedAt: now }, installed: true };
+  });
+  if ("refused" in outcome) throw outcome.refused;
+  if (outcome.installed && contentType.toLowerCase().startsWith("image/") && CHAT_UPLOAD_SOURCES.has(args.source ?? "")) {
+    void prepareChatImage(ctx, { r2Key: args.r2Key, contentType, sizeBytes: stagedBytes, assumeMissing: true });
+  }
+  return outcome.result;
+};
+
+const CHANGES_MAX_SIGNED_URLS = 64;
+
+const driveChanges = async (
+  ctx: OwnerContext,
+  args: { sinceUpdatedAt: number; limit?: number; includeDownloadUrls?: boolean },
+): Promise<import("@stella/contracts/backend/drive").DriveChangesResult> => {
+  const now = Date.now();
+  const since = Math.floor(args.sinceUpdatedAt);
+  if (!Number.isFinite(since) || since <= 0 || now - since > TOMBSTONE_TTL_MS - 60_000) {
+    return { upserts: [], deletions: [], cursor: now, hasMore: false, resetRequired: true };
+  }
+  const space = spaceOf(ctx);
+  const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? 500)));
+  const rows = ctx.db.all<Pick<FileRow, "path" | "r2_key" | "name" | "size_bytes" | "content_type" | "source" | "created_at" | "updated_at">>(
+    `SELECT path, r2_key, name, size_bytes, content_type, source, created_at, updated_at
+       FROM drive_files
+      WHERE space = ? AND updated_at > ? AND ${NOT_UNLISTED_SQL}
+        AND (path LIKE '${DRIVE_TRANSFERS_ROOT}/%' OR ${NOT_HIDDEN_DRIVE_PATH_SQL})
+      ORDER BY updated_at ASC, path ASC
+      LIMIT ?`,
+    space,
+    since,
+    pageLimit + 1,
+  );
+  const hasMoreUpserts = rows.length > pageLimit;
+  const pageRows = hasMoreUpserts ? rows.slice(0, pageLimit) : rows;
+  const delRows = ctx.db.all<{ path: string; deleted_at: number }>(
+    `SELECT path, deleted_at FROM drive_deletions
+      WHERE space = ? AND deleted_at > ?
+      ORDER BY deleted_at ASC, path ASC
+      LIMIT ?`,
+    space,
+    since,
+    pageLimit + 1,
+  );
+  const hasMoreDels = delRows.length > pageLimit;
+  const pageDels = hasMoreDels ? delRows.slice(0, pageLimit) : delRows;
+  const canSign = args.includeDownloadUrls === true && pageRows.length > 0 && pageRows.length <= CHANGES_MAX_SIGNED_URLS;
+  const signer = canSign ? r2Signer(ctx.env, ctx.env.R2_DRIVE_BUCKET) : null;
+  const signedAt = Math.floor(now / URL_SIGN_WINDOW_MS) * URL_SIGN_WINDOW_MS;
+  const upserts = await Promise.all(
+    pageRows.map(async (row) => {
+      const base: DriveFile = {
+        path: row.path,
+        name: row.name,
+        sizeBytes: row.size_bytes,
+        contentType: row.content_type,
+        source: row.source === "agent" ? "agent" : "upload",
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+      if (!signer) return base;
+      const downloadUrl = await signGet(signer, row.r2_key, DOWNLOAD_URL_EXPIRES_SECONDS, row.name, signedAt);
+      return { ...base, downloadUrl, version: fileVersion(row.r2_key) };
+    }),
+  );
+  const deletions = pageDels.map((d) => ({ path: d.path, deletedAt: d.deleted_at }));
+  let cursor = since;
+  for (const u of upserts) if (u.updatedAt > cursor) cursor = u.updatedAt;
+  for (const d of deletions) if (d.deletedAt > cursor) cursor = d.deletedAt;
+  return { upserts, deletions, cursor, hasMore: hasMoreUpserts || hasMoreDels, resetRequired: false };
+};
+
 // Durable Object SQLite caps bound parameters at 100 (`space` + 90 paths = 91).
 const DRIVE_VERSIONS_SQL_CHUNK = 90;
 
@@ -3638,6 +3792,15 @@ export const driveDomain = {
       parse: object({ paths: array(pathArg, { max: FILE_URLS_MAX_PATHS }) }),
       handler: fileUrls,
     },
+    "drive.changes": {
+      scope: "owner",
+      parse: object({
+        sinceUpdatedAt: number(),
+        limit: optional(number({ int: true, min: 1, max: MAX_LIST_LIMIT })),
+        includeDownloadUrls: optional(boolean()),
+      }),
+      handler: driveChanges,
+    },
     "drive.delete": {
       scope: "owner",
       parse: object({ path: pathArg }),
@@ -3760,6 +3923,27 @@ export const driveDomain = {
         throw invalid("Drive paths must be an array of strings.");
       }
       return fileUrls(ctx, { paths: input.paths });
+    },
+    "drive.commitDirectPut": (ctx: OwnerContext, raw: unknown) => {
+      const input = record(raw);
+      if (
+        typeof input.path !== "string" ||
+        typeof input.uploadId !== "string" ||
+        typeof input.r2Key !== "string" ||
+        typeof input.sizeBytes !== "number"
+      ) {
+        throw invalid("Direct upload metadata is incomplete.");
+      }
+      return commitDirectPut(ctx, {
+        path: input.path,
+        uploadId: input.uploadId,
+        r2Key: input.r2Key,
+        sizeBytes: input.sizeBytes,
+        ...(typeof input.contentType === "string" ? { contentType: input.contentType } : {}),
+        ...(typeof input.source === "string" ? { source: input.source } : {}),
+        ...(input.ifAbsent === true ? { ifAbsent: true } : {}),
+        ...(typeof input.expectedUpdatedAt === "number" ? { expectedUpdatedAt: input.expectedUpdatedAt } : {}),
+      });
     },
     "drive.turnFiles": turnFiles,
     "drive.turnStage": turnStage,

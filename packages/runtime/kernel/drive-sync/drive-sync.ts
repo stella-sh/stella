@@ -7,7 +7,14 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
 import { BackendClient, BackendRequestError } from "@stella/contracts/backend/client";
-import { DRIVE_FOLDER_TRASH_MAX_BYTES, DRIVE_FOLDER_TRASH_MAX_FILES, type DriveFile } from "@stella/contracts/backend/drive";
+import {
+  DRIVE_DIRECT_PUT_MAX_BYTES,
+  DRIVE_DIRECT_PUT_PATH,
+  DRIVE_FOLDER_TRASH_MAX_BYTES,
+  DRIVE_FOLDER_TRASH_MAX_FILES,
+  type DriveFile,
+  type DriveFinalizeResult,
+} from "@stella/contracts/backend/drive";
 import { safeDriveRelativePath } from "@stella/contracts/cloud-world-paths";
 import { DRIVE_TRANSFERS_ROOT, isSyncedDrivePath } from "@stella/contracts/drive-hidden-paths";
 import { fetchWithInactivity, putSignedUpload, REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
@@ -28,15 +35,16 @@ export type DriveSync = {
   stop: () => Promise<void>;
 };
 
-type RemoteEntry = { updatedAt: number; size: number };
+type RemoteEntry = { updatedAt: number; size: number; downloadUrl?: string };
 type LocalEntry = { size: number; mtimeMs: number; ino: string };
 type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localMtimeMs: number; localIno: string };
 
 const LIST_PAGE = 1_000;
-const TRANSFERS = 4;
-const SETTLE_MS = 2_000;
-const LOCAL_DEBOUNCE_MS = 600;
-const REMOTE_DEBOUNCE_MS = 400;
+const TRANSFERS = 8;
+const SETTLE_MS = 180;
+const TRANSFERS_SETTLE_MS = 0;
+const LOCAL_DEBOUNCE_MS = 120;
+const REMOTE_DEBOUNCE_MS = 60;
 const LOCAL_POLL_MS = 60_000;
 const REMOTE_POLL_MS = 5 * 60_000;
 const OWNER_SETTLE_MS = 5_000;
@@ -169,6 +177,9 @@ export const startDriveSync = (deps: {
   let again = false;
   let remoteDirty = true;
   let remote: Map<string, RemoteEntry> | null = null;
+  let remoteCursor: number | null = null;
+  let changesSupported = true;
+  let directPutSupported = true;
   let session: { key: string; baseUrl: string; client: BackendClient; unwatch: Array<() => void> } | null = null;
   let pendingOwner: { key: string; since: number } | null = null;
   let watcher: FSWatcher | null = null;
@@ -504,7 +515,8 @@ export const startDriveSync = (deps: {
 
   const listRemote = async (client: BackendClient): Promise<Map<string, RemoteEntry>> => {
     const files = new Map<string, RemoteEntry>();
-    for (const prefix of ["", `${DRIVE_TRANSFERS_ROOT}/`]) {
+    let maxUpdatedAt = 0;
+    const listPrefix = async (prefix: string): Promise<void> => {
       let after: string | undefined;
       for (;;) {
         const page: { files: DriveFile[]; more?: boolean } = await client.call("drive.list", {
@@ -514,14 +526,59 @@ export const startDriveSync = (deps: {
           ...(after !== undefined ? { after } : {}),
         });
         for (const file of page.files) {
-          if (syncable(file.path)) files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes });
+          if (syncable(file.path)) {
+            files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes });
+            if (file.updatedAt > maxUpdatedAt) maxUpdatedAt = file.updatedAt;
+          }
         }
         const last = page.files.at(-1);
         if (!page.more || !last) break;
         after = last.path;
       }
-    }
+    };
+    await Promise.all([listPrefix(""), listPrefix(`${DRIVE_TRANSFERS_ROOT}/`)]);
+    remoteCursor = maxUpdatedAt || Date.now();
     return files;
+  };
+
+  const refreshRemote = async (client: BackendClient): Promise<Map<string, RemoteEntry>> => {
+    if (!remote || remoteCursor === null || !changesSupported) {
+      return await listRemote(client);
+    }
+    try {
+      let cursor = remoteCursor;
+      for (;;) {
+        const delta = await client.call("drive.changes", {
+          sinceUpdatedAt: cursor,
+          limit: 500,
+          includeDownloadUrls: true,
+        });
+        if (delta.resetRequired) {
+          return await listRemote(client);
+        }
+        for (const del of delta.deletions) {
+          remote.delete(del.path);
+        }
+        for (const up of delta.upserts) {
+          if (syncable(up.path)) {
+            remote.set(up.path, {
+              updatedAt: up.updatedAt,
+              size: up.sizeBytes,
+              ...(up.downloadUrl ? { downloadUrl: up.downloadUrl } : {}),
+            });
+          }
+        }
+        cursor = Math.max(cursor, delta.cursor);
+        if (!delta.hasMore) break;
+      }
+      remoteCursor = cursor;
+      return remote;
+    } catch (error) {
+      if (error instanceof BackendRequestError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
+        changesSupported = false;
+      }
+      return await listRemote(client);
+    }
   };
 
   // A scan only reports what it saw. Where it couldn't look (an unreadable folder) or wouldn't (hidden,
@@ -837,8 +894,21 @@ export const startDriveSync = (deps: {
   ): Promise<void> => {
     const free = await fs.statfs(folder).then((stat) => Number(stat.bavail) * Number(stat.bsize)).catch(() => Infinity);
     if (free - entry.size < DISK_RESERVE_BYTES) throw new Error(`not enough free disk for ${entry.size} bytes`);
-    const file = await client.call("drive.fileUrl", { path: rel });
-    const response = await fetchWithInactivity(fetch, file.url, {}, { label: `Downloading ${rel}`, idleMs: REQUEST_BUDGET_MS.transferIdle });
+    let fileUrl = entry.downloadUrl;
+    let expectedSize = entry.size;
+    let fileUpdatedAt: number | undefined = entry.downloadUrl ? entry.updatedAt : undefined;
+    let response: Response | null = null;
+    if (fileUrl) {
+      response = await fetchWithInactivity(fetch, fileUrl, {}, { label: `Downloading ${rel}`, idleMs: REQUEST_BUDGET_MS.transferIdle }).catch(() => null);
+      if (response && !response.ok) response = null;
+    }
+    if (!response) {
+      const file = await client.call("drive.fileUrl", { path: rel });
+      fileUrl = file.url;
+      expectedSize = file.sizeBytes;
+      fileUpdatedAt = file.updatedAt;
+      response = await fetchWithInactivity(fetch, fileUrl, {}, { label: `Downloading ${rel}`, idleMs: REQUEST_BUDGET_MS.transferIdle });
+    }
     if (!response.ok || !response.body) throw new Error(`download failed (${response.status})`);
     const temporary = path.join(tmpDir, `${randomUUID()}.part`);
     const hash = createHash("sha256");
@@ -855,11 +925,11 @@ export const startDriveSync = (deps: {
         }),
         createWriteStream(temporary, { flags: "wx", mode: 0o600 }),
       );
-      if (size !== file.sizeBytes) throw new Error(`received ${size} bytes but the Drive records ${file.sizeBytes}`);
+      if (size !== expectedSize) throw new Error(`received ${size} bytes but the Drive records ${expectedSize}`);
       const sha256 = hash.digest("hex");
       // The bytes are the revision the url was signed for. A server that names it says so; with one that doesn't, they
       // are the listed revision only if the path still holds it now (revision stamps never repeat).
-      let stamp = file.updatedAt;
+      let stamp = fileUpdatedAt;
       if (stamp === undefined) {
         const page = await client.call("drive.list", { prefix: rel, order: "path", limit: 1 });
         const current = page.files[0];
@@ -941,35 +1011,85 @@ export const startDriveSync = (deps: {
       }
       if (replace && Date.now() < replaceUnguardedUntil) throw new UploadHeld();
       const contentType = contentTypeFor(rel);
-      const prepared = await client.call("drive.prepareUpload", {
-        path: rel,
-        sizeBytes: size,
-        contentType,
-        ...(replace ? {} : { ifAbsent: true }),
-      });
-      const body = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: prepared.contentType });
-      const response = await putSignedUpload({ url: prepared.uploadUrl, contentType: prepared.contentType, body, label: `Uploading ${rel}` });
-      if (!response.ok) throw new Error(`upload failed (${response.status})`);
-      let record;
-      try {
-        record = await client.call("drive.finalizeUpload", {
-          path: prepared.path,
-          uploadId: prepared.uploadId,
-          contentType: prepared.contentType,
+      let record: DriveFinalizeResult | null = null;
+      const auth = deps.getAuth();
+      if (directPutSupported && auth && size <= DRIVE_DIRECT_PUT_MAX_BYTES) {
+        const directBody = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: contentType });
+        const meta = {
+          path: rel,
+          sizeBytes: size,
+          contentType,
           source: "agent",
           ...(replace ? {} : { ifAbsent: true }),
           ...(replace && base ? { expectedUpdatedAt: base.remoteUpdatedAt } : {}),
+        };
+        const directResp = await fetchWithInactivity(
+          fetch,
+          `${auth.baseUrl.replace(/\/+$/u, "")}${DRIVE_DIRECT_PUT_PATH}`,
+          {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${auth.authToken}`,
+              "content-type": contentType,
+              "x-stella-drive-meta": JSON.stringify(meta),
+            },
+            body: directBody,
+          },
+          { label: `Uploading ${rel}`, idleMs: REQUEST_BUDGET_MS.transferIdle },
+        ).catch(() => null);
+        if (directResp) {
+          if (directResp.status === 404 || directResp.status === 405) {
+            directPutSupported = false;
+          } else {
+            const payload = (await directResp.json().catch(() => null)) as
+              | { ok: true; value: DriveFinalizeResult }
+              | { ok: false; error: { code?: string; message?: string; reason?: string } }
+              | null;
+            if (payload && payload.ok) {
+              record = payload.value;
+            } else if (payload && !payload.ok) {
+              if (payload.error?.reason === "drive_version_mismatch") return "conflict";
+              throw new BackendRequestError({
+                code: (payload.error?.code as BackendRequestError["code"]) ?? "INTERNAL",
+                message: payload.error?.message ?? `upload failed (${directResp.status})`,
+                retryable: directResp.status >= 500,
+                ...(payload.error?.reason ? { reason: payload.error.reason } : {}),
+              });
+            }
+          }
+        }
+      }
+      if (!record) {
+        const prepared = await client.call("drive.prepareUpload", {
+          path: rel,
+          sizeBytes: size,
+          contentType,
+          ...(replace ? {} : { ifAbsent: true }),
         });
-      } catch (error) {
-        // A server without compare-and-replace can't tell whether the file changed after it was listed, and no
-        // check made from here before an unguarded replace closes that gap. Hold the edit on this computer
-        // (backing off) until the server takes the guard; nothing in the Drive is replaced meanwhile.
-        if (!(replace && base && oldServerRefused(error, "expectedUpdatedAt"))) throw error;
-        replaceUnguardedUntil = Date.now() + RETRY_MAX_MS;
-        throw new UploadHeld();
+        const body = size === 0 ? new Uint8Array(0) : await openAsBlob(staging, { type: prepared.contentType });
+        const response = await putSignedUpload({ url: prepared.uploadUrl, contentType: prepared.contentType, body, label: `Uploading ${rel}` });
+        if (!response.ok) throw new Error(`upload failed (${response.status})`);
+        try {
+          record = await client.call("drive.finalizeUpload", {
+            path: prepared.path,
+            uploadId: prepared.uploadId,
+            contentType: prepared.contentType,
+            source: "agent",
+            ...(replace ? {} : { ifAbsent: true }),
+            ...(replace && base ? { expectedUpdatedAt: base.remoteUpdatedAt } : {}),
+          });
+        } catch (error) {
+          // A server without compare-and-replace can't tell whether the file changed after it was listed, and no
+          // check made from here before an unguarded replace closes that gap. Hold the edit on this computer
+          // (backing off) until the server takes the guard; nothing in the Drive is replaced meanwhile.
+          if (!(replace && base && oldServerRefused(error, "expectedUpdatedAt"))) throw error;
+          replaceUnguardedUntil = Date.now() + RETRY_MAX_MS;
+          throw new UploadHeld();
+        }
       }
       if (record.keptExisting) return "conflict";
       remote?.set(rel, { updatedAt: record.updatedAt, size: record.sizeBytes });
+      if (remoteCursor !== null && record.updatedAt > remoteCursor) remoteCursor = record.updatedAt;
       putBase(owner, rel, { remoteUpdatedAt: record.updatedAt, size, sha256, localMtimeMs: after.mtimeMs, localIno: after.ino });
       counts.uploaded += 1;
       return "done";
@@ -1191,7 +1311,7 @@ export const startDriveSync = (deps: {
     if (remoteDirty || !remote) {
       remoteDirty = false;
       try {
-        remote = await listRemote(client);
+        remote = await refreshRemote(client);
       } catch (error) {
         remoteDirty = true;
         log("list-failed", { error: describe(error) });
@@ -1223,6 +1343,7 @@ export const startDriveSync = (deps: {
     // that does finds it unchanged and removes it, instead of uploading it again as new.
     const forgotten: string[] = [];
     let unsettled = false;
+    let minSettleRemainingMs = SETTLE_MS;
     const now = Date.now();
 
     for (const rel of [...paths].sort()) {
@@ -1243,8 +1364,10 @@ export const startDriveSync = (deps: {
       const b = bases.get(rel) ?? null;
       const remoteMoved = r ? !b || r.updatedAt !== b.remoteUpdatedAt : Boolean(b);
       const localMoved = l ? !b || !sameLocal(l, b) : Boolean(b);
-      if (l && localMoved && now - l.mtimeMs < SETTLE_MS) {
+      const settleWindow = rel.startsWith(`${DRIVE_TRANSFERS_ROOT}/`) ? TRANSFERS_SETTLE_MS : SETTLE_MS;
+      if (l && localMoved && now - l.mtimeMs < settleWindow) {
         unsettled = true;
+        minSettleRemainingMs = Math.min(minSettleRemainingMs, Math.max(25, settleWindow - (now - l.mtimeMs)));
         continue;
       }
       if (!remoteMoved && !localMoved) {
@@ -1361,7 +1484,7 @@ export const startDriveSync = (deps: {
       counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0 };
     }
     for (const rel of [...retryAt.keys()]) if (!paths.has(rel)) retryAt.delete(rel);
-    if (unsettled) later(SETTLE_MS, schedule);
+    if (unsettled) later(Math.max(25, minSettleRemainingMs), schedule);
     if (remoteDirty && jobs.length > 0) again = true;
   };
 

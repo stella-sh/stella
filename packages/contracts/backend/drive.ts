@@ -105,6 +105,32 @@ export type DeviceFileRecordInput = {
   contentType?: string;
 };
 
+export const DRIVE_DIRECT_PUT_PATH = "/api/drive/put";
+export const DRIVE_DIRECT_PUT_MAX_BYTES = 32 * 1024 * 1024;
+
+export type DriveDirectPutMeta = {
+  path: string;
+  sizeBytes: number;
+  contentType?: string;
+  source?: string;
+  ifAbsent?: boolean;
+  expectedUpdatedAt?: number;
+  sendWithoutSavingIfFull?: boolean;
+};
+
+export type DriveChangeEntry = DriveFile & {
+  downloadUrl?: string;
+  version?: string;
+};
+
+export type DriveChangesResult = {
+  upserts: DriveChangeEntry[];
+  deletions: Array<{ path: string; deletedAt: number }>;
+  cursor: number;
+  hasMore: boolean;
+  resetRequired: boolean;
+};
+
 export type DriveCalls = {
   "drive.prepareUpload": {
     args: { path: string; sizeBytes: number; contentType?: string; sendWithoutSavingIfFull?: boolean; ifAbsent?: boolean };
@@ -121,6 +147,10 @@ export type DriveCalls = {
   "drive.fileUrls": {
     args: { paths: string[] };
     result: { files: Record<string, DriveFileUrl | null> };
+  };
+  "drive.changes": {
+    args: { sinceUpdatedAt: number; limit?: number; includeDownloadUrls?: boolean };
+    result: DriveChangesResult;
   };
   "drive.pagePreview": {
     args: { path: string; shape?: PagePreviewShape };
