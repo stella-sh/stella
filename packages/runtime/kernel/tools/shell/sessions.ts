@@ -229,14 +229,11 @@ export function createShellState(
     throw new Error("createShellState requires a secretStateRoot.");
   }
 
-  const nodeShimDir =
-    options?.enableShellShims === false
-      ? undefined
-      : ensureNodeShim(secretStateRoot, options);
-  const windowsCliShimDir =
-    options?.enableShellShims !== false && process.platform === "win32"
-      ? ensureWindowsCliShims(secretStateRoot, options)
-      : undefined;
+  const shimsEnabled = options?.enableShellShims !== false;
+  let nodeShimResolved = false;
+  let cachedNodeShimDir: string | undefined;
+  let windowsCliShimResolved = false;
+  let cachedWindowsCliShimDir: string | undefined;
 
   return {
     shells: new Map(),
@@ -249,10 +246,24 @@ export function createShellState(
     stellaComputerCliPath: options?.stellaComputerCliPath,
     stellaMediaCliPath: options?.stellaMediaCliPath,
     stellaXApiCliPath: options?.stellaXApiCliPath,
-    ...(nodeShimDir ? { nodeShimDir } : {}),
+    get nodeShimDir(): string | undefined {
+      if (!shimsEnabled) return undefined;
+      if (!nodeShimResolved) {
+        nodeShimResolved = true;
+        cachedNodeShimDir = ensureNodeShim(secretStateRoot, options);
+      }
+      return cachedNodeShimDir;
+    },
     getStellaSiteAuth: options?.getStellaSiteAuth,
     getCloudBackendAuth: options?.getCloudBackendAuth,
-    ...(windowsCliShimDir ? { windowsCliShimDir } : {}),
+    get windowsCliShimDir(): string | undefined {
+      if (!shimsEnabled || process.platform !== "win32") return undefined;
+      if (!windowsCliShimResolved) {
+        windowsCliShimResolved = true;
+        cachedWindowsCliShimDir = ensureWindowsCliShims(secretStateRoot, options);
+      }
+      return cachedWindowsCliShimDir;
+    },
     cliBridgeSocketPath: options?.cliBridgeSocketPath,
     shellsEndWithTurn: options?.shellsEndWithTurn === true,
     lastDeferredDeleteSweepAt: 0,

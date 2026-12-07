@@ -1,7 +1,7 @@
 import path from "path";
 import os from "os";
 import { createHash, randomBytes } from "crypto";
-import { spawnSync } from "child_process";
+import { execFile, spawn } from "child_process";
 import {
   accessSync,
   chmodSync,
@@ -582,6 +582,15 @@ const NATIVE_COMPILER_CANDIDATES = ["/usr/bin/cc", "/usr/bin/clang", "/usr/bin/g
 const nativeBinaryCache = new Map<string, string | null>();
 const installedNativeShims = new Set<string>();
 
+type PendingNativeShimInstall = {
+  destPath: string;
+  shimDir: string;
+  name: "git" | "bun";
+  installKey: string;
+};
+
+const nativeCompileInFlight = new Map<string, PendingNativeShimInstall[]>();
+
 const findNativeCompiler = (): string | null => {
   for (const candidate of NATIVE_COMPILER_CANDIDATES) {
     try {
@@ -592,83 +601,180 @@ const findNativeCompiler = (): string | null => {
   return null;
 };
 
-const ensureNativeShimBinary = (
-  name: "git" | "bun",
-  source: string,
-  hash: string,
-): string | null => {
-  const key = `${name}-${hash}`;
+const resolveNativeShimCacheDir = (): string | null => {
+  const uid = process.getuid?.();
+  const uidSuffix = uid ?? "u";
+  const candidates: string[] = [];
+  try {
+    const home = os.homedir();
+    if (home) {
+      candidates.push(path.join(home, ".stella", "cache", `native-shims-${uidSuffix}`));
+    }
+  } catch {}
+  if (process.platform !== "win32") {
+    candidates.push(path.join("/var/tmp", `stella-native-shims-${uidSuffix}`));
+  }
+  candidates.push(path.join(os.tmpdir(), `stella-native-shims-${uidSuffix}`));
+
+  for (const cacheDir of candidates) {
+    try {
+      mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+      const st = lstatSync(cacheDir);
+      if (!st.isDirectory() || st.isSymbolicLink() || (uid !== undefined && st.uid !== uid)) {
+        continue;
+      }
+      chmodSync(cacheDir, 0o700);
+      accessSync(cacheDir, fsConstants.W_OK | fsConstants.X_OK);
+      return cacheDir;
+    } catch {}
+  }
+  return null;
+};
+
+const findCachedNativeShimBinary = (
+  key: string,
+): { bin: string | null; cacheDir: string | null } => {
   const cached = nativeBinaryCache.get(key);
   if (cached !== undefined) {
-    if (cached === null) return null;
+    if (cached === null) return { bin: null, cacheDir: null };
     try {
       accessSync(cached, fsConstants.X_OK);
-      return cached;
+      return { bin: cached, cacheDir: path.dirname(cached) };
     } catch {
       nativeBinaryCache.delete(key);
     }
   }
-  const uid = process.getuid?.();
-  const cacheDir = path.join(os.tmpdir(), `stella-native-shims-${uid ?? "u"}`);
-  try {
-    mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
-    const st = lstatSync(cacheDir);
-    if (!st.isDirectory() || st.isSymbolicLink() || (uid !== undefined && st.uid !== uid)) {
-      nativeBinaryCache.set(key, null);
-      return null;
-    }
-    chmodSync(cacheDir, 0o700);
-  } catch {
+
+  const cacheDir = resolveNativeShimCacheDir();
+  if (!cacheDir) {
     nativeBinaryCache.set(key, null);
-    return null;
+    return { bin: null, cacheDir: null };
   }
+
+  const uid = process.getuid?.();
   const dest = path.join(cacheDir, key);
   try {
-    accessSync(dest, fsConstants.X_OK);
-    if (statSync(dest).isFile()) {
+    const st = lstatSync(dest);
+    if (st.isFile() && !st.isSymbolicLink() && (uid === undefined || st.uid === uid)) {
+      accessSync(dest, fsConstants.X_OK);
       nativeBinaryCache.set(key, dest);
-      return dest;
+      return { bin: dest, cacheDir };
     }
   } catch {}
+
+  return { bin: null, cacheDir };
+};
+
+const installBinaryAtomically = (
+  nativeBin: string,
+  shimDir: string,
+  name: "git" | "bun",
+  destPath: string,
+  installKey: string,
+): boolean => {
+  const staged = path.join(
+    shimDir,
+    `.${name}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`,
+  );
+  try {
+    copyFileSync(nativeBin, staged);
+    chmodSync(staged, 0o700);
+    renameSync(staged, destPath);
+    installedNativeShims.add(installKey);
+    return true;
+  } catch {
+    try {
+      rmSync(staged, { force: true });
+    } catch {}
+    return false;
+  }
+};
+
+const scheduleNativeShimCompile = (
+  source: string,
+  key: string,
+  cacheDir: string,
+  target: PendingNativeShimInstall,
+): void => {
+  const existing = nativeCompileInFlight.get(key);
+  if (existing) {
+    existing.push(target);
+    return;
+  }
 
   const compiler = findNativeCompiler();
   if (!compiler) {
     nativeBinaryCache.set(key, null);
-    return null;
+    return;
   }
 
-  const tmp = path.join(cacheDir, `${key}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`);
-  try {
-    const result = spawnSync(compiler, ["-O2", "-Wall", "-x", "c", "-", "-o", tmp], {
-      input: source,
-      cwd: "/",
-      env: { PATH: "/usr/bin:/bin" },
-      stdio: ["pipe", "ignore", "ignore"],
-      timeout: 10_000,
-    });
-    if (result.status !== 0) {
-      rmSync(tmp, { force: true });
-      nativeBinaryCache.set(key, null);
-      return null;
-    }
-    chmodSync(tmp, 0o700);
-    if (process.platform === "darwin") {
-      try {
-        spawnSync("codesign", ["--force", "--sign", "-", tmp], {
-          stdio: "ignore",
-          timeout: 5_000,
-        });
-      } catch {}
-    }
-    renameSync(tmp, dest);
-    nativeBinaryCache.set(key, dest);
-    return dest;
-  } catch {
+  const targets: PendingNativeShimInstall[] = [target];
+  nativeCompileInFlight.set(key, targets);
+
+  const dest = path.join(cacheDir, key);
+  const tmp = path.join(
+    cacheDir,
+    `${key}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`,
+  );
+
+  const cleanup = () => {
+    nativeCompileInFlight.delete(key);
     try {
       rmSync(tmp, { force: true });
     } catch {}
-    nativeBinaryCache.set(key, null);
-    return null;
+  };
+
+  const finalize = () => {
+    try {
+      chmodSync(tmp, 0o700);
+      renameSync(tmp, dest);
+      nativeBinaryCache.set(key, dest);
+      nativeCompileInFlight.delete(key);
+      for (const pending of targets) {
+        installBinaryAtomically(
+          dest,
+          pending.shimDir,
+          pending.name,
+          pending.destPath,
+          pending.installKey,
+        );
+      }
+    } catch {
+      cleanup();
+    }
+  };
+
+  try {
+    const child = spawn(compiler, ["-O2", "-Wall", "-x", "c", "-", "-o", tmp], {
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin" },
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+    child.unref();
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(source);
+    child.once("error", () => cleanup());
+    child.once("close", (code) => {
+      if (code !== 0) {
+        cleanup();
+        return;
+      }
+      if (process.platform === "darwin") {
+        try {
+          const sign = execFile(
+            "codesign",
+            ["--force", "--sign", "-", tmp],
+            { cwd: "/", env: { PATH: "/usr/bin:/bin" } },
+            () => finalize(),
+          );
+          sign.unref();
+          return;
+        } catch {}
+      }
+      finalize();
+    });
+  } catch {
+    cleanup();
   }
 };
 
@@ -689,24 +795,26 @@ const installUnixFastShim = (
     return;
   }
 
-  const nativeBin = ensureNativeShimBinary(name, cSource, hash);
-  if (nativeBin) {
-    const staged = path.join(shimDir, `.${name}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`);
-    try {
-      copyFileSync(nativeBin, staged);
-      chmodSync(staged, 0o700);
-      renameSync(staged, destPath);
-      installedNativeShims.add(installKey);
-      return;
-    } catch {
-      try {
-        rmSync(staged, { force: true });
-      } catch {}
-    }
+  const key = `${name}-${process.platform}-${process.arch}-${hash}`;
+  const { bin: nativeBin, cacheDir } = findCachedNativeShimBinary(key);
+  if (
+    nativeBin &&
+    installBinaryAtomically(nativeBin, shimDir, name, destPath, installKey)
+  ) {
+    return;
   }
 
   writeFileSync(destPath, scriptSource, "utf-8");
   chmodSync(destPath, 0o700);
+
+  if (cacheDir) {
+    scheduleNativeShimCompile(cSource, key, cacheDir, {
+      destPath,
+      shimDir,
+      name,
+      installKey,
+    });
+  }
 };
 
 const isOnPathOutside = (command: string, shimDir: string): boolean =>

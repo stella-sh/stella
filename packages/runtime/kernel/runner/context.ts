@@ -1,5 +1,4 @@
 import { readAgentMessageDelivery, readAgentStopResult } from "@stella/contracts/backend/agent-threads";
-import { loadAccountStanding, loadAlwaysOn, loadDeviceExecutionContext, loadEmailAccess, loadEmoteAccess, loadMediaAccess } from "./execution-context.js";
 import { resolveRuntimeSourceAsset } from "../shared/runtime-paths.js";
 import { createCloudTranscriptWriter } from "./cloud-transcript-write.js";
 import { createRuntimeLogger } from "../debug.js";
@@ -19,8 +18,6 @@ import type {
   PiCloudAgentThreads,
   StellaHostRunnerOptions,
 } from "./types.js";
-import { parseSpawnAgentModel } from "../tools/spawn-model.js";
-import { getCodexSubscriptionPreferences } from "../integrations/codex-subscription.js";
 import { computerOnlyInCloudMessage, computerOnlyProviderOf, isAccountProviderId } from "@stella/contracts/backend/providers";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import { parseReasoningEffortLevel } from "@stella/contracts/reasoning-effort";
@@ -214,7 +211,7 @@ export const createRunnerContext = ({
       engine === "codex_cli"
         ? (spawnEngine?.model?.trim() ||
           (configuredModel?.startsWith("chatgpt/") ? configuredModel.slice("chatgpt/".length) : undefined) ||
-          getCodexSubscriptionPreferences(stellaDataDir, configuredModel).model)
+          (await import("../integrations/codex-subscription.js")).getCodexSubscriptionPreferences(stellaDataDir, configuredModel).model)
         : undefined;
     const resolvedLlm =
       engine === "default"
@@ -277,6 +274,7 @@ export const createRunnerContext = ({
         return false;
       }
     };
+    const { parseSpawnAgentModel } = await import("../tools/spawn-model.js");
     const selection = parseSpawnAgentModel(model, validModel);
     const configured = getConfiguredModel(context, AGENT_IDS.GENERAL, resolveAgent(context, AGENT_IDS.GENERAL));
     const reference =
@@ -473,6 +471,13 @@ export const createRunnerContext = ({
     cloudOwnerGeneration: getCloudOwnerGeneration,
     linkedFilePublisher,
     loadExecutionContext: async () => {
+      const {
+        loadAlwaysOn,
+        loadDeviceExecutionContext,
+        loadEmailAccess,
+        loadEmoteAccess,
+        loadMediaAccess,
+      } = await import("./execution-context.js");
       const authToken = context.state.authToken;
       const baseUrl = authToken ? await cloudRealtimeBaseUrl() : null;
       return loadDeviceExecutionContext({
@@ -491,10 +496,13 @@ export const createRunnerContext = ({
         loadAlwaysOn: () => loadAlwaysOn(authToken ? context.backend.client() : null),
       });
     },
-    loadAccountStanding: async () =>
-      context.state.hasConnectedAccount === true && context.state.authToken?.trim()
-        ? await loadAccountStanding(context.backend.client())
-        : undefined,
+    loadAccountStanding: async () => {
+      if (context.state.hasConnectedAccount !== true || !context.state.authToken?.trim()) {
+        return undefined;
+      }
+      const { loadAccountStanding } = await import("./execution-context.js");
+      return await loadAccountStanding(context.backend.client());
+    },
     paths: {
       extensionsPath: resolveRuntimeSourceAsset("extensions"),
     },

@@ -1,5 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -70,16 +70,86 @@ const readOptional = async (file: string): Promise<string | undefined> => {
 };
 
 type ServedPrompts = { revision: string; prompts: Map<string, string>; checkedAt: number };
+type ServedPromptsDiskEntry = { revision: string; prompts: Record<string, string> };
+type ServedPromptsDiskCache = Record<string, ServedPromptsDiskEntry>;
 
 const SERVED_PROMPTS_MAX_AGE_MS = 5 * 60_000;
+const servedPromptsHandles = new Map<string, (id: string) => Promise<string | undefined>>();
 
-function servedPrompts(backendUrl: string | undefined) {
+const readServedPromptsDiskEntry = (
+  cacheFile: string,
+  normalizedUrl: string,
+): ServedPrompts | undefined => {
+  try {
+    if (!existsSync(cacheFile)) return undefined;
+    const raw = JSON.parse(readFileSync(cacheFile, "utf8")) as unknown;
+    if (!raw || typeof raw !== "object") return undefined;
+    const entry = (raw as ServedPromptsDiskCache)[normalizedUrl];
+    if (
+      !entry ||
+      typeof entry.revision !== "string" ||
+      !entry.prompts ||
+      typeof entry.prompts !== "object"
+    ) {
+      return undefined;
+    }
+    const prompts = new Map<string, string>();
+    for (const [id, content] of Object.entries(entry.prompts)) {
+      if (typeof content === "string") prompts.set(id, content);
+    }
+    return { revision: entry.revision, prompts, checkedAt: 0 };
+  } catch {
+    return undefined;
+  }
+};
+
+const writeServedPromptsDiskEntry = (
+  cacheFile: string,
+  normalizedUrl: string,
+  value: ServedPrompts,
+): void => {
+  const tmp = `${cacheFile}.${process.pid}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+  try {
+    mkdirSync(path.dirname(cacheFile), { recursive: true });
+    let existing: ServedPromptsDiskCache = {};
+    try {
+      if (existsSync(cacheFile)) {
+        const parsed = JSON.parse(readFileSync(cacheFile, "utf8")) as unknown;
+        if (parsed && typeof parsed === "object") {
+          existing = parsed as ServedPromptsDiskCache;
+        }
+      }
+    } catch {}
+    const promptsObj: Record<string, string> = {};
+    for (const [id, content] of value.prompts) {
+      promptsObj[id] = content;
+    }
+    existing[normalizedUrl] = { revision: value.revision, prompts: promptsObj };
+    writeFileSync(tmp, JSON.stringify(existing), "utf8");
+    renameSync(tmp, cacheFile);
+  } catch {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {}
+  }
+};
+
+function servedPrompts(stellaHome: string, backendUrl: string | undefined) {
+  const normalizedUrl = backendUrl?.trim().replace(/\/+$/, "");
+  if (!normalizedUrl) {
+    return async (_id: string): Promise<string | undefined> => undefined;
+  }
+  const cacheFile = path.join(path.resolve(stellaHome), "cache", "served-prompts.json");
+  const handleKey = `${cacheFile}\0${normalizedUrl}`;
+  const existing = servedPromptsHandles.get(handleKey);
+  if (existing) return existing;
+
   let current: ServedPrompts | undefined;
+  let diskChecked = false;
   let pending: Promise<void> | undefined;
   const refresh = async () => {
-    if (!backendUrl) return;
     try {
-      const response = await fetch(`${backendUrl.replace(/\/+$/, "")}${STELLA_PROMPTS_PATH}`, {
+      const response = await fetch(`${normalizedUrl}${STELLA_PROMPTS_PATH}`, {
         headers: current ? { "if-none-match": `"${current.revision}"` } : {},
         signal: AbortSignal.timeout(5_000),
       });
@@ -94,19 +164,35 @@ function servedPrompts(backendUrl: string | undefined) {
         prompts: new Map(body.prompts.map((prompt) => [prompt.id, prompt.content])),
         checkedAt: steadyNow(),
       };
+      writeServedPromptsDiskEntry(cacheFile, normalizedUrl, current);
     } catch {}
   };
   const start = () => (pending ??= refresh().finally(() => (pending = undefined)));
-  return async (id: string): Promise<string | undefined> => {
-    if (current === undefined) await start();
-    else if (steadyNow() - current.checkedAt > SERVED_PROMPTS_MAX_AGE_MS) void start();
+  const getter = async (id: string): Promise<string | undefined> => {
+    if (!diskChecked) {
+      diskChecked = true;
+      current = readServedPromptsDiskEntry(cacheFile, normalizedUrl);
+    }
+    if (current === undefined || steadyNow() - current.checkedAt > SERVED_PROMPTS_MAX_AGE_MS) {
+      void start();
+    }
     return current?.prompts.get(id);
   };
+  servedPromptsHandles.set(handleKey, getter);
+  return getter;
 }
 
-const PRESENCE_FIRST_READ_MS = 1_500;
+const PRESENCE_FIRST_READ_MS = 150;
 
-let presenceWatch: { key: string; client: BackendClient; latest?: UserPresence | null; first: Promise<void> } | undefined;
+let presenceWatch:
+  | {
+      key: string;
+      client: BackendClient;
+      latest?: UserPresence | null;
+      first: Promise<void>;
+      initialReadDone: boolean;
+    }
+  | undefined;
 
 export function desktopPresenceSource(
   auth: () => { baseUrl: string; authToken: string } | null,
@@ -125,7 +211,12 @@ export function desktopPresenceSource(
       presenceWatch?.client.dispose();
       const client = new BackendClient({ baseUrl: current.baseUrl, getToken: async () => auth()?.authToken ?? null });
       let settle: () => void = () => {};
-      const entry: NonNullable<typeof presenceWatch> = { key, client, first: new Promise((resolve) => (settle = resolve)) };
+      const entry: NonNullable<typeof presenceWatch> = {
+        key,
+        client,
+        first: new Promise((resolve) => (settle = resolve)),
+        initialReadDone: false,
+      };
       client.watch(
         "presence.get",
         {},
@@ -138,7 +229,13 @@ export function desktopPresenceSource(
       presenceWatch = entry;
     }
     const watch = presenceWatch;
-    if (watch.latest === undefined) await Promise.race([watch.first, new Promise((resolve) => setTimeout(resolve, PRESENCE_FIRST_READ_MS))]);
+    if (watch.latest === undefined && !watch.initialReadDone) {
+      watch.initialReadDone = true;
+      await Promise.race([
+        watch.first,
+        new Promise((resolve) => setTimeout(resolve, PRESENCE_FIRST_READ_MS)),
+      ]);
+    }
     return presenceWatch === watch ? watch.latest : undefined;
   };
 }
@@ -158,7 +255,7 @@ export type DesktopSourcesOptions = {
 };
 
 export function desktopContextSources(options: DesktopSourcesOptions): StellaContextSources {
-  const served = servedPrompts(options.backendUrl);
+  const served = servedPrompts(options.stellaHome, options.backendUrl);
   return {
     env: "desktop",
     homeFolders: { home: os.homedir(), stellaHome: path.resolve(options.stellaHome) },

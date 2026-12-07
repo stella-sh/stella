@@ -11,11 +11,9 @@ import {
   resolveAgentModelRoute,
 } from "./runner/context.js";
 import type { WebSearchResult } from "@stella/contracts/backend/search";
-import { trialWebSearch } from "./trial-web-search.js";
 import { forkDelayedCall, raceWithTimeoutError } from "./runner/cloud-effect-runtime.js";
 import { scheduleRemotePromptRevalidation } from "./prompts/remote-prompts.js";
 import { createRunnerPiTools } from "./runner/pi-tools.js";
-import { isExtensionSource, loadToolCatalogGeneration, planToolHotSwap } from "./tools/hot-swap.js";
 import { pushedDevices } from "./runner/execution-context.js";
 import { createRuntimeInitialization } from "./runner/runtime-initialization.js";
 import { createAgentReportInbox } from "./runner/agent-report-inbox.js";
@@ -30,23 +28,15 @@ import {
   setClaudeSessionSyncSink,
 } from "./integrations/claude-code-session-sync-sink.js";
 import { getClaudeCodeConfig } from "./storage/local-llm-credential-access.js";
-import { resolveAgentWorkingDirectory } from "./agent-runtime/shared.js";
-import {
-  listConnectorAccounts,
-  removeAllConnectorAccounts,
-} from "./connectors/accounts.js";
-import { GOOGLE_WORKSPACE_ACCOUNTS } from "./google-workspace/accounts.js";
 import { AGENT_IDS } from "@stella/contracts/agent-runtime";
 import {
   canResolveRunnerLlmRoute,
   resolveRunnerLlmRouteWithMetadata,
 } from "./runner/model-selection.js";
 import { sanitizeStellaBase } from "./runner/shared.js";
-import { reconcileComputerAgents } from "./runner/computer-agent-reconcile.js";
-import { driveFolderPath, startDriveSync, STELLA_DRIVE_ENV } from "./drive-sync/drive-sync.js";
 import { readLocalOwnerEndpoint } from "./local-owner-endpoint.js";
 import { hostname } from "node:os";
-import { loadGoogleWorkspaceTools } from "./google-workspace/load-google-workspace-tools.js";
+import path from "node:path";
 import type {
   AgentHealth,
   PiReportDelivery,
@@ -153,22 +143,53 @@ export const createStellaHostRunner = (
 ): RunnerPublicApi => {
   const context = createRunnerContext(options);
   context.toolHost.setToolCallHooks(context.hookEmitter);
-  process.env[STELLA_DRIVE_ENV] = driveFolderPath(context.stellaDataDir);
-  const driveSync = startDriveSync({
-    stellaDataDir: context.stellaDataDir,
-    deviceName: hostname().trim() || context.deviceId,
-    getAuth: () => {
-      const baseUrl = context.state?.backendUrl?.trim();
-      const authToken = context.state?.authToken?.trim();
-      if (baseUrl && authToken) {
-        const scope = resolveJwtOwnerScope(authToken);
-        return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
+  process.env.STELLA_DRIVE = path.join(context.stellaDataDir, "drive");
+  let driveSyncStopped = false;
+  let driveSyncHandle: { nudge: () => void; stop: () => Promise<void> } | null = null;
+  let driveSyncStartPromise: Promise<void> | null = null;
+  const resolveDriveAuth = () => {
+    const baseUrl = context.state?.backendUrl?.trim();
+    const authToken = context.state?.authToken?.trim();
+    if (baseUrl && authToken) {
+      const scope = resolveJwtOwnerScope(authToken);
+      return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
+    }
+    const local = readLocalOwnerEndpoint(context.stellaDataDir);
+    return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
+  };
+  const ensureDriveSyncStarted = () => {
+    if (driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
+    if (!resolveDriveAuth()) return;
+    driveSyncStartPromise = import("./drive-sync/drive-sync.js")
+      .then(({ startDriveSync }) => {
+        if (driveSyncStopped) return;
+        driveSyncHandle = startDriveSync({
+          stellaDataDir: context.stellaDataDir,
+          deviceName: hostname().trim() || context.deviceId,
+          getAuth: resolveDriveAuth,
+          onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
+        });
+      })
+      .catch((error: unknown) => {
+        driveSyncStartPromise = null;
+        console.warn("[drive-sync] lazy start failed:", error instanceof Error ? error.message : String(error));
+      });
+  };
+  const driveSync = {
+    nudge: () => {
+      if (driveSyncHandle) {
+        driveSyncHandle.nudge();
+        return;
       }
-      const local = readLocalOwnerEndpoint(context.stellaDataDir);
-      return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
+      ensureDriveSyncStarted();
     },
-    onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
-  });
+    stop: async () => {
+      driveSyncStopped = true;
+      await driveSyncStartPromise?.catch(() => undefined);
+      await driveSyncHandle?.stop();
+    },
+  };
+  ensureDriveSyncStarted();
   let restartReportInbox = () => {};
   let resumeComputerAgentCloudRecords = () => {};
   let resumeClaudeSessionSync = () => {};
@@ -198,6 +219,7 @@ export const createStellaHostRunner = (
     try {
       const trialBackendUrl = context.state.authToken?.trim() ? null : context.state.backendUrl?.trim();
       if (trialBackendUrl && context.getDeviceSigner) {
+        const { trialWebSearch } = await import("./trial-web-search.js");
         return await trialWebSearch({
           backendUrl: trialBackendUrl,
           signer: await context.getDeviceSigner(),
@@ -461,6 +483,8 @@ export const createStellaHostRunner = (
     agentHealthCheck,
     hotSwapTools: async (changedPaths) => {
       const startedAt = performance.now();
+      const { isExtensionSource, loadToolCatalogGeneration, planToolHotSwap } =
+        await import("./tools/hot-swap.js");
       const extensionFiles = changedPaths.filter((file) => isExtensionSource(file));
       const toolFiles = changedPaths.filter((file) => !isExtensionSource(file));
       const plan = toolFiles.length > 0 ? planToolHotSwap(context.stellaAppDir, toolFiles) : null;
@@ -509,7 +533,10 @@ export const createStellaHostRunner = (
       context.linkedFilePublisher.publishText(text);
     },
     restoreClaudeCodeSession: async ({ threadId, cwd, atJournalSeq }) => {
-      const claudeConfig = await getClaudeCodeConfig();
+      const [claudeConfig, { resolveAgentWorkingDirectory }] = await Promise.all([
+        getClaudeCodeConfig(),
+        import("./agent-runtime/shared.js"),
+      ]);
       const workingFolder =
         cwd?.trim() ||
         resolveAgentWorkingDirectory({
@@ -556,6 +583,7 @@ export const createStellaHostRunner = (
         if (!backend || !context.state.authToken?.trim()) return { settled: [] };
         const ownerGeneration = await context.cloudOwnerGeneration();
         const fence = { originDeviceId: context.deviceId, ownerGeneration };
+        const { reconcileComputerAgents } = await import("./runner/computer-agent-reconcile.js");
         return await reconcileComputerAgents({
           running: async () =>
             await backend.call("computerThreads.running", fence),
@@ -699,6 +727,11 @@ export const createStellaHostRunner = (
       read: async (args) => await context.backend.require().call("agentLogs.read", args),
     },
     googleWorkspaceGetAuthStatus: async () => {
+      const [{ listConnectorAccounts }, { GOOGLE_WORKSPACE_ACCOUNTS }] =
+        await Promise.all([
+          import("./connectors/accounts.js"),
+          import("./google-workspace/accounts.js"),
+        ]);
       const accounts = await listConnectorAccounts(
         context.stellaDataDir,
         GOOGLE_WORKSPACE_ACCOUNTS,
@@ -711,6 +744,9 @@ export const createStellaHostRunner = (
     },
 
     googleWorkspaceConnect: async () => {
+      const { loadGoogleWorkspaceTools } = await import(
+        "./google-workspace/load-google-workspace-tools.js"
+      );
       const { callTool, disconnect } = await loadGoogleWorkspaceTools({
         stellaAppDir: context.stellaDataDir,
       });
@@ -723,6 +759,11 @@ export const createStellaHostRunner = (
     },
 
     googleWorkspaceDisconnect: async () => {
+      const [{ removeAllConnectorAccounts }, { GOOGLE_WORKSPACE_ACCOUNTS }] =
+        await Promise.all([
+          import("./connectors/accounts.js"),
+          import("./google-workspace/accounts.js"),
+        ]);
       await removeAllConnectorAccounts(
         context.stellaDataDir,
         GOOGLE_WORKSPACE_ACCOUNTS,

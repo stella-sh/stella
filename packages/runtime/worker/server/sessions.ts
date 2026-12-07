@@ -3,6 +3,8 @@ import {
   STELLA_RUNTIME_PROTOCOL_VERSION,
   type HostDeviceIdentity,
 } from "@stella/contracts/protocol";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { performance } from "node:perf_hooks";
 import {
   BootTimeline,
@@ -81,6 +83,34 @@ export const isPiChatsBusy = (session: OpenSession): boolean =>
 
 export const isPiChatsReplying = async (session: OpenSession): Promise<boolean> =>
   piChatsLoaded ? await piChatsLoaded.piChatsReplying(session) : false;
+
+const hasNonEmptyJsonArray = (file: string): boolean => {
+  try {
+    if (!existsSync(file)) return false;
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return Array.isArray(parsed) && parsed.length > 0;
+  } catch {
+    return false;
+  }
+};
+
+const hasPendingTaskShellLedgers = (dataDir: string): boolean => {
+  if (existsSync(path.join(dataDir, "agent", "task-shells.json"))) return true;
+  try {
+    for (const name of readdirSync(path.join(dataDir, "agent", "task-shells"))) {
+      if (name.endsWith(".json")) return true;
+    }
+  } catch {}
+  return false;
+};
+
+const needsPiChatsAtBoot = (dataDir: string, hasAuthToken: boolean): boolean =>
+  hasAuthToken ||
+  existsSync(path.join(dataDir, "agent", "stopped-shells.json")) ||
+  existsSync(path.join(dataDir, "agent", "claude-code-background.json")) ||
+  existsSync(path.join(dataDir, "state", "stella-updates.json")) ||
+  hasNonEmptyJsonArray(path.join(dataDir, "agent", "active.json")) ||
+  hasNonEmptyJsonArray(path.join(dataDir, "agent", "teammate-waits.json"));
 
 const BOOT_PROBE_INTERVAL_MS = 25;
 const BOOT_PROBE_MAX_MS = 15 * 60_000;
@@ -254,9 +284,10 @@ export const make = (deps: {
       updateRuntimeTelemetryAuth(patch.authToken);
       if (patch.authToken && runner) {
         void loadPiChats()
-          .then(({ reconcileComputerAgents }) =>
-            reconcileComputerAgents(session, hostBus),
-          )
+          .then(({ reconcileComputerAgents, watchStellaUpdates }) => {
+            watchStellaUpdates(session, hostBus);
+            return reconcileComputerAgents(session, hostBus);
+          })
           .catch((error) => {
             console.warn(
               "[runtime-worker] computer agent reconcile failed:",
@@ -515,9 +546,8 @@ export const make = (deps: {
           let runnerOutcome: BootOutcome = "success";
           await Promise.allSettled([
             (async () => {
-              const [builtRunner, piChats] = await Promise.all([
+              const [builtRunner] = await Promise.all([
                 session.runner.awaitBuildSettled(),
-                loadPiChats(),
                 timeline
                   .timeAsync("catalogSubscribe", () =>
                     catalog.ensureSubscription(),
@@ -525,16 +555,56 @@ export const make = (deps: {
                   .catch(() => undefined),
               ]);
               if (!builtRunner) runnerOutcome = "failure";
-              builtRunner?.setPiReportDelivery((report) =>
-                piChats.piDeliverReport(session, hostBus, report),
+              builtRunner?.setPiReportDelivery(async (report) =>
+                await (await loadPiChats()).piDeliverReport(session, hostBus, report),
               );
-              builtRunner?.setAgentHistoryQuery((request) =>
-                piChats.piAgentHistory(session, hostBus, request),
+              builtRunner?.setAgentHistoryQuery(async (request) =>
+                await (await loadPiChats()).piAgentHistory(session, hostBus, request),
               );
-              builtRunner?.setBackgroundExitTarget(
-                piChats.piBackgroundExitTarget(session, hostBus),
-              );
-              if (builtRunner) piChats.trackTaskShells(session, builtRunner);
+              builtRunner?.setBackgroundExitTarget({
+                status: async (agentId, conversationId) =>
+                  await (await loadPiChats())
+                    .piBackgroundExitTarget(session, hostBus)
+                    .status(agentId, conversationId),
+                deliver: async (args) =>
+                  await (await loadPiChats())
+                    .piBackgroundExitTarget(session, hostBus)
+                    .deliver(args),
+              });
+              if (builtRunner) {
+                if (hasPendingTaskShellLedgers(init.stellaDataDirPath)) {
+                  void loadPiChats()
+                    .then((piChats) => {
+                      if (currentSession === session) {
+                        piChats.trackTaskShells(session, builtRunner);
+                      }
+                    })
+                    .catch((error) => {
+                      console.warn(
+                        "[runtime-worker] task shell tracking init failed:",
+                        (error as Error).message,
+                      );
+                    });
+                } else {
+                  let armed = false;
+                  builtRunner.onTaskShellsChanged(() => {
+                    if (armed) return;
+                    armed = true;
+                    void loadPiChats()
+                      .then((piChats) => {
+                        if (currentSession === session) {
+                          piChats.trackTaskShells(session, builtRunner);
+                        }
+                      })
+                      .catch((error) => {
+                        console.warn(
+                          "[runtime-worker] lazy task shell tracking failed:",
+                          (error as Error).message,
+                        );
+                      });
+                  });
+                }
+              }
               if (builtRunner && currentSession === session) {
                 catalog.scheduleWarm(() => session.runnerCell.get());
               }
@@ -545,23 +615,46 @@ export const make = (deps: {
                   (error as Error).message,
                 );
               });
-              if (builtRunner && currentSession === session) {
-                piChats.watchStellaUpdates(session, hostBus);
-                void piChats
-                  .resumePiChats(session, hostBus)
-                  .catch((error) => {
-                    console.warn(
-                      "[runtime-worker] pi chat resume failed:",
-                      (error as Error).message,
-                    );
+              if (
+                builtRunner &&
+                currentSession === session &&
+                needsPiChatsAtBoot(
+                  init.stellaDataDirPath,
+                  Boolean(session.config.get().authToken?.trim()),
+                )
+              ) {
+                void loadPiChats()
+                  .then((piChats) => {
+                    if (currentSession !== session) return;
+                    piChats.watchStellaUpdates(session, hostBus);
+                    return piChats
+                      .resumePiChats(session, hostBus)
+                      .catch((error) => {
+                        console.warn(
+                          "[runtime-worker] pi chat resume failed:",
+                          (error as Error).message,
+                        );
+                      })
+                      .then(() => piChats.reconcileComputerAgents(session, hostBus))
+                      .catch((error) => {
+                        console.warn(
+                          "[runtime-worker] computer agent reconcile failed:",
+                          (error as Error).message,
+                        );
+                      });
                   })
-                  .then(() => piChats.reconcileComputerAgents(session, hostBus))
                   .catch((error) => {
                     console.warn(
-                      "[runtime-worker] computer agent reconcile failed:",
+                      "[runtime-worker] pi chats boot resume failed:",
                       (error as Error).message,
                     );
                   });
+              } else if (builtRunner && currentSession === session) {
+                forkDelayed(25, () => {
+                  if (currentSession === session) {
+                    void loadPiChats().catch(() => undefined);
+                  }
+                });
               }
             })(),
           ]);
