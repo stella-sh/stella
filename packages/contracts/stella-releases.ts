@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-07",
     release: 94,
+    at: "2026-12-07T23:09:12.000Z",
     title: "No input lag on Mac, and steadier everywhere",
     summary: "On a Mac, what you type and click shows up with no added delay, chat text holds still on scaled screens, Views use less memory, and two Windows problems are fixed.",
     tags: ["Improvements", "Fixes"],
