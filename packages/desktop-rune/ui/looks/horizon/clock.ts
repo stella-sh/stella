@@ -14,7 +14,7 @@ const shiftOf = (value: string | null) => {
 
 let shift = shiftOf(uiState.getItem(CLOCK_KEY));
 let scrub = 0;
-let wantsDark = (uiState.getItem("stella-color-mode") ?? "dark") === "dark";
+let wantsDark = uiState.getItem("stella-color-mode") === "dark";
 let where: Place | null = null;
 let tint: Sky | null = null;
 let tintKey = "";

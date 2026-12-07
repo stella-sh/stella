@@ -22,7 +22,7 @@ const resolveDark = (state: Record<string, string>, systemDark: boolean): boolea
   const theme = state["stella-theme-id"];
   if (theme === "noir" || theme === "dark") return true;
   if (theme === "pearl" || theme === "light") return false;
-  const mode = state["stella-color-mode"] ?? (state["stella-onboarding-complete"] === "true" ? "dark" : "system");
+  const mode = state["stella-color-mode"] ?? "system";
   return mode === "system" ? systemDark : mode !== "light";
 };
 

@@ -4,6 +4,8 @@ import path from "node:path";
 const BOOT = "packages/desktop-rune/public/stella-boot.js";
 const THEME = "packages/desktop-rune/ui/context/theme-context.tsx";
 const DEVICE_PERF = "packages/desktop-rune/ui/shared/lib/device-perf.ts";
+const LAUNCH_FRAME = "packages/desktop-rune/host/services/launch-frame.ts";
+const WEB_CHAT = "packages/website/src/app/(site)/chat/route.ts";
 
 const lowPowerRules = (source) => ({
   cores: source.match(/cores > 0 && cores <= (\d+)/)?.[1] ?? null,
@@ -33,12 +35,17 @@ export async function check(root) {
     else if (!boot.includes(`readStorage("${key}")`)) problems.push(`${BOOT} must read "${key}" (${constant} in ${THEME})`);
   }
 
-  const themeDefault =
-    theme.includes('if (!window.desktop) return "dark";') &&
-    theme.includes('uiState.getItem("stella-onboarding-complete") === "true" ? "dark" : "system"');
-  const bootDefault = /window\.desktop && readStorage\("stella-onboarding-complete"\) !== "true"\s*\?\s*"system"\s*:\s*"dark"/.test(boot);
-  if (!themeDefault || !bootDefault) {
-    problems.push(`the default color mode (system on a new desktop install, dark otherwise) must read the same in ${THEME} defaultColorMode() and ${BOOT}`);
+  const themeDefault = theme.match(/const DEFAULT_COLOR_MODE: ColorMode = "(light|dark|system)";/)?.[1];
+  if (!themeDefault) problems.push(`${THEME} no longer declares DEFAULT_COLOR_MODE`);
+  else {
+    const mirrors = [
+      [BOOT, `readStorage("stella-color-mode") || "${themeDefault}"`],
+      [LAUNCH_FRAME, `state["stella-color-mode"] ?? "${themeDefault}"`],
+      [WEB_CHAT, `localStorage.getItem("stella-color-mode") || "${themeDefault}"`],
+    ];
+    for (const [file, expected] of mirrors) {
+      if (!read(file).includes(expected)) problems.push(`${file} must fall back to the unset color mode "${themeDefault}" (DEFAULT_COLOR_MODE in ${THEME}): expected ${expected}`);
+    }
   }
   return problems;
 }

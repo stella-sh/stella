@@ -53,7 +53,7 @@ const THEME_SCRIPT = `(() => {
   var dark = true;
   try {
     var themeId = localStorage.getItem("stella-theme-id");
-    var mode = localStorage.getItem("stella-color-mode") || "dark";
+    var mode = localStorage.getItem("stella-color-mode") || "system";
     if (themeId === "pearl" || themeId === "light") dark = false;
     else if (themeId !== "noir" && themeId !== "dark") {
       if (mode === "light") dark = false;
