@@ -53,7 +53,7 @@ type NodeRow = {
   target: string | null;
 };
 
-type EntryRow = NodeRow & { path: string };
+type EntryRow = NodeRow & { path: string; from_gen?: number };
 type BlobRow = {
   sha256: string;
   size: number;
@@ -69,6 +69,8 @@ type ManifestRow = {
   revision: number | null;
   sealed: number;
   scrubbed?: number;
+  snap_gen: number | null;
+  snap_revision: number | null;
 };
 type TarEntryRow = EntryRow & {
   blob_storage: "sqlite" | "r2" | null;
@@ -158,8 +160,8 @@ export const WORLD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS world_blobs(sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL, storage TEXT NOT NULL CHECK(storage IN ('sqlite','r2')), r2_key TEXT)",
   "CREATE TABLE IF NOT EXISTS world_blob_chunks(blob_sha256 TEXT NOT NULL, ordinal INTEGER NOT NULL, chunk_sha256 TEXT NOT NULL, PRIMARY KEY(blob_sha256, ordinal))",
   "CREATE TABLE IF NOT EXISTS world_nodes(node_id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('file','dir','symlink')), mode INTEGER NOT NULL, mtime INTEGER NOT NULL, size INTEGER NOT NULL, blob_sha256 TEXT, target TEXT)",
-  "CREATE TABLE IF NOT EXISTS world_dirents(manifest_id TEXT NOT NULL, parent_path TEXT NOT NULL, name TEXT NOT NULL, node_id INTEGER NOT NULL, PRIMARY KEY(manifest_id, parent_path, name))",
-  "CREATE TABLE IF NOT EXISTS world_manifests(manifest_id TEXT PRIMARY KEY, parent_manifest_id TEXT, fork_id TEXT NOT NULL, history_cursor TEXT, created_at INTEGER NOT NULL, revision INTEGER, sealed INTEGER NOT NULL DEFAULT 0, scrubbed INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS world_dirents(manifest_id TEXT NOT NULL, parent_path TEXT NOT NULL, name TEXT NOT NULL, node_id INTEGER NOT NULL, from_gen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(manifest_id, parent_path, name))",
+  "CREATE TABLE IF NOT EXISTS world_manifests(manifest_id TEXT PRIMARY KEY, parent_manifest_id TEXT, fork_id TEXT NOT NULL, history_cursor TEXT, created_at INTEGER NOT NULL, revision INTEGER, sealed INTEGER NOT NULL DEFAULT 0, scrubbed INTEGER NOT NULL DEFAULT 0, snap_gen INTEGER, snap_revision INTEGER)",
   "CREATE TABLE IF NOT EXISTS world_tombstones(manifest_id TEXT NOT NULL, path TEXT NOT NULL, PRIMARY KEY(manifest_id, path))",
   "CREATE TABLE IF NOT EXISTS world_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
   "CREATE TABLE IF NOT EXISTS world_forks(fork_id TEXT PRIMARY KEY, kind TEXT CHECK(kind IN ('shared','fork','new')), head_manifest_id TEXT NOT NULL, base_manifest_id TEXT, revision INTEGER NOT NULL, created_by_thread_id TEXT, created_at INTEGER NOT NULL)",
@@ -169,6 +171,8 @@ export const WORLD_SCHEMA = [
   "CREATE TABLE IF NOT EXISTS world_r2_garbage(r2_key TEXT PRIMARY KEY)",
   "CREATE TABLE IF NOT EXISTS world_push_receipts(push_id TEXT PRIMARY KEY, revision INTEGER NOT NULL, previous_revision INTEGER NOT NULL, created_at INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS world_r2_uploads(sha256 TEXT PRIMARY KEY, size INTEGER NOT NULL, part_bytes INTEGER NOT NULL, r2_key TEXT NOT NULL, upload_id TEXT NOT NULL, parts TEXT NOT NULL, created_at INTEGER NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS world_history(path TEXT NOT NULL, to_gen INTEGER NOT NULL, from_gen INTEGER NOT NULL, node_id INTEGER NOT NULL, PRIMARY KEY(path, to_gen)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS world_gc_blobs(sha256 TEXT PRIMARY KEY) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS world_dirents_manifest ON world_dirents(manifest_id)",
   "CREATE INDEX IF NOT EXISTS world_dirents_manifest_path ON world_dirents(manifest_id, CASE WHEN parent_path = '' THEN name ELSE parent_path || '/' || name END)",
   "CREATE INDEX IF NOT EXISTS world_nodes_blob ON world_nodes(blob_sha256)",
@@ -180,6 +184,8 @@ export const WORLD_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS world_forks_head ON world_forks(head_manifest_id)",
   "CREATE INDEX IF NOT EXISTS world_forks_base ON world_forks(base_manifest_id)",
   "CREATE INDEX IF NOT EXISTS world_blob_pins_expires ON world_blob_pins(expires_at)",
+  "CREATE INDEX IF NOT EXISTS world_history_node ON world_history(node_id)",
+  "CREATE INDEX IF NOT EXISTS world_manifests_snap_gen ON world_manifests(snap_gen) WHERE snap_gen IS NOT NULL",
 ] as const;
 
 const byteView = (value: ArrayBuffer | Uint8Array): Uint8Array =>
@@ -218,6 +224,21 @@ const sameWorldContent = (
       existing.size === incoming.size) ||
     (existing.kind === "symlink" && existing.target === incoming.target));
 
+/** SQLite orders TEXT by its UTF-8 bytes, which is code point order; JavaScript's < compares UTF-16 units. */
+const compareStoredPaths = (left: string, right: string): number => {
+  const length = Math.min(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const a = left.charCodeAt(index);
+    const b = right.charCodeAt(index);
+    if (a === b) continue;
+    const aSurrogate = a >= 0xd800 && a <= 0xdfff;
+    const bSurrogate = b >= 0xd800 && b <= 0xdfff;
+    if (aSurrogate !== bSurrogate) return aSurrogate ? 1 : -1;
+    return a - b;
+  }
+  return left.length - right.length;
+};
+
 const direntParts = (path: string): { parent: string; name: string } => ({
   parent: parentPath(path),
   name: baseName(path),
@@ -245,7 +266,22 @@ const tarString = (value: string, length: number): Uint8Array => {
   return output;
 };
 
-const WORLD_SCHEMA_VERSION = "5";
+/*
+ * Schema 6: snapshots are copy-on-write. A checkpoint no longer copies the live tree; it records the snapshot
+ * generation (world_meta snap_gen) and bumps it. Live rows carry the generation they were written in (from_gen); a live
+ * row some snapshot can see (from_gen < snap_gen) is moved to world_history (path, from_gen, to_gen) when it is
+ * replaced or deleted, and anything else is changed in place. Snapshot G is the live rows with from_gen <= G plus the
+ * history rows with from_gen <= G < to_gen, so a checkpoint writes O(1) rows and a change O(changed) rows. Manifests
+ * sealed before schema 6 keep their full copies in world_dirents and read as before. World code older than this schema
+ * cannot read a schema-6 snapshot (it refuses: such manifests keep revision NULL) and its full-scan GC would drop nodes
+ * only history still uses, so cloud-builder never rolls back below it.
+ */
+const WORLD_SCHEMA_VERSION = "6";
+const SNAP_GEN_META = "snap_gen";
+const GC_FULL_META = "gc_full";
+const GC_MANIFEST_META = "gc_manifest:";
+const STORED_BYTES_META = "stored_bytes:";
+const CHANGE_COUNT_META = "change_count:";
 const DIRENT_PATH_EXPR =
   "CASE WHEN d.parent_path = '' THEN d.name ELSE d.parent_path || '/' || d.name END";
 const NON_DRIVE_DIRENT_SQL =
@@ -421,23 +457,20 @@ export class WorldSqlStore implements WorldToolFileApi {
   private readonly saveAccessCache = new Map<string, number>();
   private readonly changeFloorCache = new Map<string, number>();
   private readonly writeFenceCache = new Map<string, Record<string, number>>();
-  private readonly liveStoredBytesCache = new Map<string, number>();
+  /** Stored bytes of live files by bucket ("world" = outside saves, "save:<key>"), mirroring world_meta stored_bytes:*. */
+  private readonly storedBytesCache = new Map<string, number>();
+  /** Byte changes of the running mutation, by bucket; written to world_meta when it commits. */
+  private pendingStoredBytes: Map<string, number> | null = null;
   private readonly cleanParentCache = new Map<string, string | null>();
   private liveParentIdCache: { liveId: string; parentId: string | null } | null =
     null;
-  private liveManifestTuples: {
-    liveId: string;
-    entries: Map<string, string>;
-  } | null = null;
+  private snapGenCache: number | null = null;
   private verifiedDirs: Set<string> | null = null;
   /** Exports still streaming, by start time. Garbage collection waits for them (see collectGarbage). */
   private readonly streamingExports = new Map<symbol, number>();
   private r2ScopeCache: string | null = null;
   private durableGcDirtyCache: boolean | null = null;
   private earliestPinExpiryCache: number | null | undefined = undefined;
-  private liveHasTombstonesCache: boolean | null = null;
-  private chunkGcChecked = false;
-  private nodeGcDirty = false;
 
   constructor(
     private readonly sql: SqlStorage,
@@ -456,7 +489,6 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   private markGcDirty(): void {
-    this.nodeGcDirty = true;
     if (this.durableGcDirtyCache === true) return;
     this.durableGcDirtyCache = true;
     this.sql.exec(
@@ -487,7 +519,7 @@ export class WorldSqlStore implements WorldToolFileApi {
   }
 
   nextGcAlarmAt(): number | null {
-    if (this.isGcDirty() || this.nodeGcDirty) {
+    if (this.isGcDirty()) {
       return this.now() + GC_ALARM_DELAY_MS;
     }
     const earliestPin = this.earliestPinExpiry();
@@ -541,79 +573,39 @@ export class WorldSqlStore implements WorldToolFileApi {
     this.forkCache.clear();
     this.changeFloorCache.clear();
     this.writeFenceCache.clear();
-    this.liveStoredBytesCache.clear();
+    this.storedBytesCache.clear();
+    this.pendingStoredBytes = null;
     this.cleanParentCache.clear();
     this.liveParentIdCache = null;
-    this.liveManifestTuples = null;
+    this.snapGenCache = null;
     this.changeCounts.clear();
     this.durableGcDirtyCache = null;
     this.earliestPinExpiryCache = undefined;
-    this.liveHasTombstonesCache = null;
-  }
-
-  private formatManifestTuple(entry: {
-    path: string;
-    kind: "file" | "dir" | "symlink";
-    mode: number;
-    size: number;
-    sha256?: string | null;
-    target?: string | null;
-  }): string {
-    return JSON.stringify([
-      entry.path,
-      entry.kind,
-      entry.mode,
-      entry.size,
-      entry.sha256 ?? null,
-      entry.target ?? null,
-    ]);
-  }
-
-  private setLiveTuple(
-    liveId: string,
-    entry: {
-      path: string;
-      kind: "file" | "dir" | "symlink";
-      mode: number;
-      size: number;
-      sha256?: string | null;
-      target?: string | null;
-    },
-  ): void {
-    if (!this.liveManifestTuples || this.liveManifestTuples.liveId !== liveId) {
-      return;
-    }
-    if (this.liveManifestTuples.entries.size >= 25_000 && !this.liveManifestTuples.entries.has(entry.path)) {
-      this.liveManifestTuples = null;
-      return;
-    }
-    this.liveManifestTuples.entries.set(
-      entry.path,
-      this.formatManifestTuple(entry),
-    );
-  }
-
-  private deleteLiveTuple(liveId: string, path: string): void {
-    if (!this.liveManifestTuples || this.liveManifestTuples.liveId !== liveId) {
-      return;
-    }
-    this.liveManifestTuples.entries.delete(path);
   }
 
   initialize(): void {
-    let schemaReady = false;
+    let previousVersion: string | undefined;
     try {
-      const version = this.sql
+      previousVersion = this.sql
         .exec<MetaRow>(
           "SELECT value FROM world_meta WHERE key = 'schema_version'",
         )
         .toArray()[0]?.value;
-      schemaReady = version === WORLD_SCHEMA_VERSION;
     } catch {
-      schemaReady = false;
+      previousVersion = undefined;
     }
-    if (schemaReady) return;
-    for (const statement of WORLD_SCHEMA) this.sql.exec(statement);
+    if (previousVersion === WORLD_SCHEMA_VERSION) return;
+    // Tables first: an older world gets its new columns before any index names them.
+    for (const statement of WORLD_SCHEMA) {
+      if (statement.startsWith("CREATE TABLE")) this.sql.exec(statement);
+    }
+    // Added columns take their defaults without rewriting any row, so a world of any size upgrades in O(1).
+    const direntColumns = this.sql
+      .exec<{ name: string }>("PRAGMA table_info(world_dirents)")
+      .toArray();
+    if (!direntColumns.some((column) => column.name === "from_gen")) {
+      this.sql.exec("ALTER TABLE world_dirents ADD COLUMN from_gen INTEGER NOT NULL DEFAULT 0");
+    }
     const manifestColumns = this.sql
       .exec<{ name: string }>("PRAGMA table_info(world_manifests)")
       .toArray();
@@ -625,11 +617,20 @@ export class WorldSqlStore implements WorldToolFileApi {
         "ALTER TABLE world_manifests ADD COLUMN scrubbed INTEGER NOT NULL DEFAULT 0",
       );
     }
+    if (!manifestColumns.some((column) => column.name === "snap_gen")) {
+      this.sql.exec("ALTER TABLE world_manifests ADD COLUMN snap_gen INTEGER");
+    }
+    if (!manifestColumns.some((column) => column.name === "snap_revision")) {
+      this.sql.exec("ALTER TABLE world_manifests ADD COLUMN snap_revision INTEGER");
+    }
     const blobColumns = this.sql
       .exec<{ name: string }>("PRAGMA table_info(world_blobs)")
       .toArray();
     if (!blobColumns.some((column) => column.name === "r2_key")) {
       this.sql.exec("ALTER TABLE world_blobs ADD COLUMN r2_key TEXT");
+    }
+    for (const statement of WORLD_SCHEMA) {
+      if (!statement.startsWith("CREATE TABLE")) this.sql.exec(statement);
     }
     this.sql.exec(
       `UPDATE world_manifests
@@ -658,10 +659,78 @@ export class WorldSqlStore implements WorldToolFileApi {
       );
     }
     this.r2Scope();
+    if (previousVersion !== undefined) {
+      // Tombstones were never read; schema 6 stops keeping them. Garbage the old full-scan collection would have found
+      // is swept once, in bounded batches; after that, collection only looks at what a change released.
+      this.sql.exec("DELETE FROM world_tombstones");
+      this.sql.exec(
+        "INSERT INTO world_meta(key, value) VALUES (?, '') ON CONFLICT(key) DO UPDATE SET value = ''",
+        GC_FULL_META,
+      );
+      this.durableGcDirtyCache = null;
+      this.markGcDirty();
+    }
     this.sql.exec(
       "INSERT INTO world_meta(key, value) VALUES ('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
       WORLD_SCHEMA_VERSION,
     );
+  }
+
+  /** The generation the next snapshot gets. Live rows written now carry it as from_gen. */
+  private snapGen(): number {
+    if (this.snapGenCache !== null) return this.snapGenCache;
+    const value = Number(
+      this.sql
+        .exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", SNAP_GEN_META)
+        .toArray()[0]?.value ?? "0",
+    );
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error("Invalid world snapshot generation.");
+    this.snapGenCache = value;
+    return value;
+  }
+
+  /**
+   * A live row has left the live tree (the caller already replaced or deleted it in world_dirents). If a snapshot can
+   * see it, it moves to world_history; otherwise its node goes, unless something else still points at it.
+   */
+  private retireLiveRow(row: EntryRow): void {
+    const gen = this.snapGen();
+    const fromGen = row.from_gen ?? 0;
+    if (fromGen < gen) {
+      // A path is closed at most once per generation: its next live row starts at this generation and is changed in
+      // place. Should one ever be closed twice, the first version stays and the world keeps working.
+      const kept = this.sql.exec(
+        "INSERT INTO world_history(path, to_gen, from_gen, node_id) VALUES (?, ?, ?, ?) ON CONFLICT(path, to_gen) DO NOTHING",
+        row.path,
+        gen,
+        fromGen,
+        row.node_id,
+      );
+      if (kept.rowsWritten > 0) return;
+    }
+    this.dropNodeIfUnused(row.node_id);
+  }
+
+  /** Deletes a node nothing points at any more; its blob becomes a collection candidate. */
+  private dropNodeIfUnused(nodeId: number): void {
+    const dropped = this.sql
+      .exec<{ blob_sha256: string | null }>(
+        `DELETE FROM world_nodes
+          WHERE node_id = ?
+            AND NOT EXISTS (SELECT 1 FROM world_dirents WHERE node_id = ?)
+            AND NOT EXISTS (SELECT 1 FROM world_history WHERE node_id = ?)
+          RETURNING blob_sha256`,
+        nodeId,
+        nodeId,
+        nodeId,
+      )
+      .toArray()[0];
+    if (dropped?.blob_sha256) this.noteBlobCandidate(dropped.blob_sha256);
+  }
+
+  private noteBlobCandidate(sha256: string): void {
+    this.sql.exec("INSERT OR IGNORE INTO world_gc_blobs(sha256) VALUES (?)", sha256);
+    this.markGcDirty();
   }
 
   private normalizeForkId(fork = "shared"): string {
@@ -734,39 +803,85 @@ export class WorldSqlStore implements WorldToolFileApi {
     return this.forkRow(fork).revision;
   }
 
-  private liveStoredBytes(forkId = "shared"): number {
-    const cached = this.liveStoredBytesCache.get(forkId);
+  /** Where a live file's bytes count: null for the drive, "save:<key>" under saves/<key>, otherwise "world". */
+  private bytesBucket(path: string): string | null {
+    if (isWorldDrivePath(path)) return null;
+    const prefix = `${WORLD_SAVES_DIR}/`;
+    if (!path.startsWith(prefix)) return "world";
+    const rest = path.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    return `save:${slash < 0 ? rest : rest.slice(0, slash)}`;
+  }
+
+  /**
+   * Stored bytes of a bucket's live files. Kept in world_meta and moved by every change, so a quota check reads one
+   * row; a bucket without a counter yet is summed once.
+   */
+  private storedBytes(bucket: string): number {
+    const cached = this.storedBytesCache.get(bucket);
     if (cached !== undefined) return cached;
-    const manifest = this.liveManifest(forkId);
-    const row = this.sql
-      .exec<{ total: number }>(
-        `SELECT COALESCE(SUM(n.size), 0) AS total
-           FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
-          WHERE d.manifest_id = ? AND n.kind = 'file' AND ${NON_DRIVE_DIRENT_SQL}`,
-        manifest,
-      )
-      .one();
-    this.liveStoredBytesCache.set(forkId, row.total);
-    return row.total;
+    const key = `${STORED_BYTES_META}${bucket}`;
+    const stored = this.sql
+      .exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", key)
+      .toArray()[0]?.value;
+    let total = stored === undefined ? Number.NaN : Number(stored);
+    if (!Number.isSafeInteger(total)) {
+      const manifest = this.liveManifest();
+      total =
+        bucket === "world"
+          ? this.sql
+              .exec<{ total: number }>(
+                `SELECT COALESCE(SUM(n.size), 0) AS total
+                   FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
+                  WHERE d.manifest_id = ? AND n.kind = 'file' AND ${NON_DRIVE_DIRENT_SQL} AND NOT ${SAVES_DIRENT_SQL}`,
+                manifest,
+              )
+              .one().total
+          : this.subtreeStoredBytes(savePrefix(bucket.slice("save:".length)), manifest);
+      this.sql.exec(
+        "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        key,
+        String(total),
+      );
+      // The sum already includes what the running mutation wrote so far.
+      this.pendingStoredBytes?.delete(bucket);
+    }
+    this.storedBytesCache.set(bucket, total);
+    return total;
   }
 
-  private nonSaveStoredBytes(forkId = "shared"): number {
-    const saves = this.sql
-      .exec<{ total: number }>(
-        `SELECT COALESCE(SUM(n.size), 0) AS total
-           FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
-          WHERE d.manifest_id = ? AND n.kind = 'file' AND ${SAVES_DIRENT_SQL}`,
-        this.liveManifest(forkId),
-      )
-      .one().total;
-    return this.liveStoredBytes(forkId) - saves;
+  private nonSaveStoredBytes(): number {
+    return this.storedBytes("world");
   }
 
-  private adjustLiveStoredBytes(forkId: string, delta: number): void {
+  private adjustLiveStoredBytes(path: string, delta: number): void {
     if (delta === 0) return;
-    const current = this.liveStoredBytesCache.get(forkId);
-    if (current !== undefined) {
-      this.liveStoredBytesCache.set(forkId, current + delta);
+    const bucket = this.bytesBucket(path);
+    if (bucket === null) return;
+    if (!this.pendingStoredBytes) {
+      throw new Error("World bytes changed outside a mutation.");
+    }
+    this.pendingStoredBytes.set(bucket, (this.pendingStoredBytes.get(bucket) ?? 0) + delta);
+  }
+
+  /** Moves the counters of buckets that have one; a bucket without a counter is summed when first asked. */
+  private commitStoredBytes(pending: Map<string, number>): void {
+    for (const [bucket, delta] of pending) {
+      if (delta === 0) continue;
+      this.sql.exec(
+        "UPDATE world_meta SET value = CAST(CAST(value AS INTEGER) + ? AS TEXT) WHERE key = ?",
+        delta,
+        `${STORED_BYTES_META}${bucket}`,
+      );
+      const cached = this.storedBytesCache.get(bucket);
+      if (cached !== undefined) this.storedBytesCache.set(bucket, cached + delta);
+    }
+  }
+
+  /** After a failed mutation the counters it touched may not match the rows; they are summed again when next asked. */
+  private forgetStoredBytes(buckets: Iterable<string>): void {
+    for (const bucket of buckets) {
+      this.sql.exec("DELETE FROM world_meta WHERE key = ?", `${STORED_BYTES_META}${bucket}`);
     }
   }
 
@@ -815,6 +930,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const outer = this.pendingChanges === null;
     if (outer) {
       this.pendingChanges = { forkId, paths: new Map() };
+      this.pendingStoredBytes = new Map();
       this.verifiedDirs = new Set();
     } else if (this.pendingChanges?.forkId !== forkId) {
       throw new Error("A world mutation cannot span forks.");
@@ -822,6 +938,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     try {
       const value = await operation();
       if (!outer) return { value, revision: this.revision(forkId) };
+      this.commitStoredBytes(this.pendingStoredBytes!);
       const changes = this.pendingChanges!.paths;
       if (changes.size === 0) return { value, revision: this.revision(forkId) };
       const forkRow = this.forkRow(forkId);
@@ -852,28 +969,47 @@ export class WorldSqlStore implements WorldToolFileApi {
           ...bindings,
         );
       }
+      // The log's size lives in world_meta, so a woken object doesn't count the whole log before its first save.
+      const countKey = `${CHANGE_COUNT_META}${forkId}`;
       let count = this.changeCounts.get(forkId);
       if (count === undefined) {
-        count = this.sql
-          .exec<{
-            count: number;
-          }>(
-            "SELECT COUNT(*) AS count FROM world_changes WHERE fork_id = ?",
-            forkId,
-          )
-          .one().count;
+        const stored = Number(
+          this.sql
+            .exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", countKey)
+            .toArray()[0]?.value ?? Number.NaN,
+        );
+        count = Number.isSafeInteger(stored)
+          ? stored + changes.size
+          : this.sql
+              .exec<{
+                count: number;
+              }>(
+                "SELECT COUNT(*) AS count FROM world_changes WHERE fork_id = ?",
+                forkId,
+              )
+              .one().count;
       } else {
         count += changes.size;
       }
       if (count > WORLD_CHANGE_LOG_MAX_ROWS) count = this.trimChangeLog(forkId, revision);
+      this.sql.exec(
+        "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        countKey,
+        String(count),
+      );
       this.changeCounts.set(forkId, count);
       return { value, revision };
     } catch (error) {
-      if (outer) this.invalidateCaches();
+      if (outer) {
+        const touched = [...(this.pendingStoredBytes?.keys() ?? [])];
+        this.invalidateCaches();
+        this.forgetStoredBytes(touched);
+      }
       throw error;
     } finally {
       if (outer) {
         this.pendingChanges = null;
+        this.pendingStoredBytes = null;
         this.verifiedDirs = null;
       }
     }
@@ -889,7 +1025,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       this.sql
         .exec<EntryRow>(
           `SELECT (? || CASE WHEN parent_path = '' THEN '' ELSE '/' END || name) AS path,
-              n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target
+              n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target, d.from_gen
          FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
         WHERE d.manifest_id = ? AND d.parent_path = ? AND d.name = ?`,
           parts.parent,
@@ -954,7 +1090,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       return this.sql
         .exec<EntryRow>(
           `SELECT ${DIRENT_PATH_EXPR} AS path,
-                  n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target
+                  n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target, d.from_gen
              FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
             WHERE d.manifest_id = ?
             ORDER BY ${DIRENT_PATH_EXPR}`,
@@ -966,7 +1102,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     const descendants = this.sql
       .exec<EntryRow>(
         `SELECT ${DIRENT_PATH_EXPR} AS path,
-                n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target
+                n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target, d.from_gen
            FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
           WHERE d.manifest_id = ?
             AND (${DIRENT_PATH_EXPR}) > ?
@@ -1244,26 +1380,14 @@ export class WorldSqlStore implements WorldToolFileApi {
         .one();
       const parts = direntParts(current);
       this.sql.exec(
-        "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id) VALUES (?, ?, ?, ?)",
+        "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id, from_gen) VALUES (?, ?, ?, ?, ?)",
         manifest,
         parts.parent,
         parts.name,
         node.node_id,
+        this.snapGen(),
       );
-      if (this.liveHasTombstonesCache !== false) {
-        this.sql.exec(
-          "DELETE FROM world_tombstones WHERE manifest_id = ? AND path = ?",
-          manifest,
-          current,
-        );
-      }
       this.verifiedDirs?.add(current);
-      this.setLiveTuple(manifest, {
-        path: current,
-        kind: "dir",
-        mode: 493,
-        size: 0,
-      });
       this.noteChange(forkId, current, "upsert");
     }
   }
@@ -1277,9 +1401,11 @@ export class WorldSqlStore implements WorldToolFileApi {
     const path = normalizeWorldPath(entry.path);
     assertStoredPath(path);
     this.ensureParents(path, manifest, forkId);
+    // A directory this mutation created on the way to another path is not in the caller's view of what existed.
     const prior =
-      knownPrior !== undefined ? knownPrior : this.entryRow(path, manifest);
-    if (prior) this.markGcDirty();
+      knownPrior === undefined || (knownPrior === null && this.verifiedDirs?.has(path))
+        ? this.entryRow(path, manifest)
+        : knownPrior;
     const mtime = entry.mtime ?? this.now();
     const node = this.sql
       .exec<{
@@ -1296,32 +1422,19 @@ export class WorldSqlStore implements WorldToolFileApi {
       .one();
     const parts = direntParts(path);
     this.sql.exec(
-      "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id) VALUES (?, ?, ?, ?) ON CONFLICT(manifest_id, parent_path, name) DO UPDATE SET node_id = excluded.node_id",
+      "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id, from_gen) VALUES (?, ?, ?, ?, ?) ON CONFLICT(manifest_id, parent_path, name) DO UPDATE SET node_id = excluded.node_id, from_gen = excluded.from_gen",
       manifest,
       parts.parent,
       parts.name,
       node.node_id,
+      this.snapGen(),
     );
-    if (this.liveHasTombstonesCache !== false) {
-      this.sql.exec(
-        "DELETE FROM world_tombstones WHERE manifest_id = ? AND path = ?",
-        manifest,
-        path,
-      );
-    }
+    if (prior) this.retireLiveRow(prior);
     const oldBytes = prior?.kind === "file" ? prior.size : 0;
     const newBytes = entry.kind === "file" ? entry.size : 0;
-    this.adjustLiveStoredBytes(forkId, newBytes - oldBytes);
+    this.adjustLiveStoredBytes(path, newBytes - oldBytes);
     if (entry.kind === "dir") this.verifiedDirs?.add(path);
     else this.verifiedDirs?.delete(path);
-    this.setLiveTuple(manifest, {
-      path,
-      kind: entry.kind,
-      mode: entry.mode,
-      size: entry.size,
-      sha256: entry.sha256 ?? null,
-      target: entry.target ?? null,
-    });
     this.noteChange(forkId, path, "upsert");
     return {
       path,
@@ -1361,7 +1474,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       assertStoredPath(path);
       const priorSize = prior?.kind === "file" ? prior.size : 0;
       const projectedSize =
-        this.nonSaveStoredBytes(forkId) - priorSize + bytes.byteLength;
+        this.nonSaveStoredBytes() - priorSize + bytes.byteLength;
       if (projectedSize > WORLD_QUOTA_BYTES)
         throw new Error("world_quota_exceeded");
       const sha256 = await this.storeBlob(bytes);
@@ -1419,7 +1532,6 @@ export class WorldSqlStore implements WorldToolFileApi {
     manifest: string,
     forkId: string,
   ): void {
-    this.markGcDirty();
     const parts = direntParts(entry.path);
     this.sql.exec(
       "DELETE FROM world_dirents WHERE manifest_id = ? AND parent_path = ? AND name = ?",
@@ -1427,26 +1539,11 @@ export class WorldSqlStore implements WorldToolFileApi {
       parts.parent,
       parts.name,
     );
-    const parentManifest = this.getLiveParentId(manifest);
-    if (parentManifest && this.entryRow(entry.path, parentManifest)) {
-      this.sql.exec(
-        "INSERT OR IGNORE INTO world_tombstones(manifest_id, path) VALUES (?, ?)",
-        manifest,
-        entry.path,
-      );
-      this.liveHasTombstonesCache = true;
-    } else if (this.liveHasTombstonesCache !== false) {
-      this.sql.exec(
-        "DELETE FROM world_tombstones WHERE manifest_id = ? AND path = ?",
-        manifest,
-        entry.path,
-      );
-    }
-    if (entry.kind === "file" && !isWorldDrivePath(entry.path)) {
-      this.adjustLiveStoredBytes(forkId, -entry.size);
+    this.retireLiveRow(entry);
+    if (entry.kind === "file") {
+      this.adjustLiveStoredBytes(entry.path, -entry.size);
     }
     if (entry.kind === "dir") this.verifiedDirs?.delete(entry.path);
-    this.deleteLiveTuple(manifest, entry.path);
     this.noteChange(forkId, entry.path, "delete");
   }
 
@@ -1502,30 +1599,16 @@ export class WorldSqlStore implements WorldToolFileApi {
         this.ensureParents(to, manifest, forkId);
         const toParts = direntParts(to);
         this.sql.exec(
-          "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id) VALUES (?, ?, ?, ?)",
+          "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id, from_gen) VALUES (?, ?, ?, ?, ?)",
           manifest,
           toParts.parent,
           toParts.name,
           fromRow.node_id,
+          this.snapGen(),
         );
-        if (this.liveHasTombstonesCache !== false) {
-          this.sql.exec(
-            "DELETE FROM world_tombstones WHERE manifest_id = ? AND path = ?",
-            manifest,
-            to,
-          );
-        }
         if (fromRow.kind === "file") {
-          this.adjustLiveStoredBytes(forkId, fromRow.size);
+          this.adjustLiveStoredBytes(to, fromRow.size);
         }
-        this.setLiveTuple(manifest, {
-          path: to,
-          kind: fromRow.kind,
-          mode: fromRow.mode,
-          size: fromRow.size,
-          sha256: fromRow.blob_sha256,
-          target: fromRow.target,
-        });
         this.noteChange(forkId, to, "upsert");
         this.deleteLiveEntryRow(fromRow, manifest, forkId);
         return;
@@ -1540,30 +1623,16 @@ export class WorldSqlStore implements WorldToolFileApi {
         const nextPath = `${to}${suffix}`;
         const parts = direntParts(nextPath);
         this.sql.exec(
-          "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id) VALUES (?, ?, ?, ?)",
+          "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id, from_gen) VALUES (?, ?, ?, ?, ?)",
           manifest,
           parts.parent,
           parts.name,
           row.node_id,
+          this.snapGen(),
         );
-        if (this.liveHasTombstonesCache !== false) {
-          this.sql.exec(
-            "DELETE FROM world_tombstones WHERE manifest_id = ? AND path = ?",
-            manifest,
-            nextPath,
-          );
-        }
         if (row.kind === "file") {
-          this.adjustLiveStoredBytes(forkId, row.size);
+          this.adjustLiveStoredBytes(nextPath, row.size);
         }
-        this.setLiveTuple(manifest, {
-          path: nextPath,
-          kind: row.kind,
-          mode: row.mode,
-          size: row.size,
-          sha256: row.blob_sha256,
-          target: row.target,
-        });
         this.noteChange(forkId, nextPath, "upsert");
       }
       for (const row of [...entries].sort(
@@ -2206,7 +2275,7 @@ export class WorldSqlStore implements WorldToolFileApi {
     return (
       this.sql
         .exec<ManifestRow>(
-          "SELECT manifest_id, parent_manifest_id, fork_id, revision, sealed, scrubbed FROM world_manifests WHERE manifest_id = ?",
+          "SELECT manifest_id, parent_manifest_id, fork_id, revision, sealed, scrubbed, snap_gen, snap_revision FROM world_manifests WHERE manifest_id = ?",
           manifestId,
         )
         .toArray()[0] ?? null
@@ -2219,6 +2288,70 @@ export class WorldSqlStore implements WorldToolFileApi {
     limit: number,
   ): EntryRow[] {
     return this.indexedRangeRows(manifestId, cursor, null, limit);
+  }
+
+  /**
+   * One page of a schema-6 snapshot in path order: the live rows written before it merged with the history rows it
+   * saw. Each path has at most one version visible to a generation, so the two never repeat a path.
+   */
+  private snapshotRows<T extends EntryRow>(
+    snapshot: ManifestRow,
+    cursor: string,
+    before: string | null,
+    limit: number,
+    includeCursor: boolean,
+    withBlob: boolean,
+  ): T[] {
+    if (snapshot.snap_gen === null) throw new Error("Manifest is not a generation snapshot.");
+    const live = this.forkRow(snapshot.fork_id).head_manifest_id;
+    const gen = snapshot.snap_gen;
+    const after = includeCursor ? ">=" : ">";
+    const blobColumns = withBlob ? ", b.storage AS blob_storage, b.r2_key AS blob_r2_key" : "";
+    const blobJoin = withBlob ? "LEFT JOIN world_blobs b ON b.sha256 = n.blob_sha256" : "";
+    const liveRows = this.sql
+      .exec<T>(
+        `SELECT ${DIRENT_PATH_EXPR} AS path,
+                n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target${blobColumns}
+           FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id ${blobJoin}
+          WHERE d.manifest_id = ?
+            AND (${DIRENT_PATH_EXPR}) ${after} ?
+            ${before === null ? "" : `AND (${DIRENT_PATH_EXPR}) < ?`}
+            AND d.from_gen <= ?
+          ORDER BY ${DIRENT_PATH_EXPR}
+          LIMIT ?`,
+        ...(before === null ? [live, cursor, gen, limit] : [live, cursor, before, gen, limit]),
+      )
+      .toArray();
+    const historyRows = this.sql
+      .exec<T>(
+        `SELECT h.path AS path,
+                n.node_id, n.kind, n.mode, n.mtime, n.size, n.blob_sha256, n.target${blobColumns}
+           FROM world_history h JOIN world_nodes n ON n.node_id = h.node_id ${blobJoin}
+          WHERE h.path ${after} ?
+            ${before === null ? "" : "AND h.path < ?"}
+            AND h.from_gen <= ? AND h.to_gen > ?
+          ORDER BY h.path
+          LIMIT ?`,
+        ...(before === null ? [cursor, gen, gen, limit] : [cursor, before, gen, gen, limit]),
+      )
+      .toArray();
+    if (historyRows.length === 0) return liveRows;
+    const merged: T[] = [];
+    let left = 0;
+    let right = 0;
+    while (merged.length < limit && (left < liveRows.length || right < historyRows.length)) {
+      if (
+        right >= historyRows.length ||
+        (left < liveRows.length && compareStoredPaths(liveRows[left]!.path, historyRows[right]!.path) < 0)
+      ) {
+        merged.push(liveRows[left]!);
+        left += 1;
+      } else {
+        merged.push(historyRows[right]!);
+        right += 1;
+      }
+    }
+    return merged;
   }
 
   viewTarRanges(view: WorldView): Array<{ from: string; to: string | null }> {
@@ -2318,7 +2451,7 @@ export class WorldSqlStore implements WorldToolFileApi {
       const parentId = cleanRaw.slice(expectedPrefix.length);
       if (parentId) {
         const updated = this.sql.exec(
-          "UPDATE world_manifests SET history_cursor = ?, fork_id = ?, revision = COALESCE(revision, ?) WHERE manifest_id = ? AND sealed = 1 AND scrubbed = 0",
+          "UPDATE world_manifests SET history_cursor = ?, fork_id = ?, revision = CASE WHEN snap_gen IS NULL THEN COALESCE(revision, ?) ELSE revision END WHERE manifest_id = ? AND sealed = 1 AND scrubbed = 0",
           options.historyCursor,
           forkId,
           revision,
@@ -2329,148 +2462,41 @@ export class WorldSqlStore implements WorldToolFileApi {
         }
       }
     }
-
-    let manifestJson: string;
-    if (this.liveManifestTuples && this.liveManifestTuples.liveId === live) {
-      const sortedPaths = [...this.liveManifestTuples.entries.keys()].sort(
-        (left, right) => (left < right ? -1 : left > right ? 1 : 0),
-      );
-      const tupleStrings = sortedPaths.map(
-        (p) => this.liveManifestTuples!.entries.get(p)!,
-      );
-      manifestJson = `[${JSON.stringify(forkId)},[${tupleStrings.join(",")}]]`;
-    } else {
-      const rows = this.sql
-        .exec<{
-          path: string;
-          kind: "file" | "dir" | "symlink";
-          mode: number;
-          size: number;
-          blob_sha256: string | null;
-          target: string | null;
-        }>(
-          `SELECT ${DIRENT_PATH_EXPR} AS path,
-                  n.kind, n.mode, n.size, n.blob_sha256, n.target
-             FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
-            WHERE d.manifest_id = ?
-            ORDER BY ${DIRENT_PATH_EXPR}`,
-          live,
-        )
-        .toArray();
-      const cacheEntries = rows.length <= 25_000 ? new Map<string, string>() : null;
-      const tupleStrings: string[] = [];
-      for (const entry of rows) {
-        const formatted = this.formatManifestTuple({
-          path: entry.path,
-          kind: entry.kind,
-          mode: entry.mode,
-          size: entry.size,
-          sha256: entry.blob_sha256,
-          target: entry.target,
-        });
-        tupleStrings.push(formatted);
-        cacheEntries?.set(entry.path, formatted);
-      }
-      if (cacheEntries) {
-        this.liveManifestTuples = { liveId: live, entries: cacheEntries };
-      }
-      manifestJson = `[${JSON.stringify(forkId)},[${tupleStrings.join(",")}]]`;
-    }
-    const baseManifestId = sha256StringHexSync(manifestJson);
+    // A snapshot is a generation, not a copy: it sees the live rows written before it, and every row a later change
+    // replaces or deletes moves to world_history (see retireLiveRow). Its revision stays NULL so that world code from
+    // before schema 6, which cannot read it, refuses to export it rather than sending an empty tree.
+    const gen = this.snapGen();
     const currentParentId = this.getLiveParentId(live);
-    const existing = this.sql
-      .exec<{
-        manifest_id: string;
-        scrubbed: number;
-      }>(
-        "SELECT manifest_id, scrubbed FROM world_manifests WHERE manifest_id = ? AND sealed = 1",
-        baseManifestId,
-      )
-      .toArray()[0];
-
-    let manifestId = baseManifestId;
-    if (
-      existing &&
-      existing.scrubbed === 0 &&
-      existing.manifest_id === currentParentId
-    ) {
-      this.sql.exec(
-        "DELETE FROM world_dirents WHERE manifest_id = ?",
-        manifestId,
-      );
-      this.sql.exec(
-        "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id) SELECT ?, parent_path, name, node_id FROM world_dirents WHERE manifest_id = ?",
-        manifestId,
-        live,
-      );
-      if (this.liveHasTombstonesCache !== false) {
-        this.sql.exec(
-          "DELETE FROM world_tombstones WHERE manifest_id = ?",
-          live,
-        );
-        this.liveHasTombstonesCache = false;
-      }
-      this.sql.exec(
-        "UPDATE world_manifests SET history_cursor = ?, fork_id = ?, revision = COALESCE(revision, ?) WHERE manifest_id = ?",
-        options.historyCursor,
-        forkId,
-        revision,
-        manifestId,
-      );
-      this.sql.exec(
-        "UPDATE world_manifests SET revision = ? WHERE manifest_id = ?",
-        revision,
-        live,
-      );
-      this.markGcDirty();
-    } else {
-      if (existing) {
-        manifestId = sha256StringHexSync(
-          JSON.stringify([forkId, "rev", revision, currentParentId, baseManifestId]),
-        );
-        while (this.manifestRow(manifestId)) {
-          manifestId = sha256StringHexSync(
-            JSON.stringify([manifestId, crypto.randomUUID()]),
-          );
-        }
-      }
-      this.sql.exec(
-        "INSERT INTO world_manifests(manifest_id, parent_manifest_id, fork_id, history_cursor, created_at, revision, sealed, scrubbed) VALUES (?, ?, ?, ?, ?, ?, 1, 0)",
-        manifestId,
-        currentParentId,
-        forkId,
-        options.historyCursor,
-        this.now(),
-        revision,
-      );
-      this.sql.exec(
-        "INSERT INTO world_dirents(manifest_id, parent_path, name, node_id) SELECT ?, parent_path, name, node_id FROM world_dirents WHERE manifest_id = ?",
-        manifestId,
-        live,
-      );
-      if (this.liveHasTombstonesCache !== false) {
-        this.sql.exec(
-          "UPDATE world_tombstones SET manifest_id = ? WHERE manifest_id = ?",
-          manifestId,
-          live,
-        );
-        this.liveHasTombstonesCache = false;
-      }
-      this.sql.exec(
-        "UPDATE world_manifests SET parent_manifest_id = ?, revision = ? WHERE manifest_id = ?",
-        manifestId,
-        revision,
-        live,
-      );
+    let manifestId = sha256StringHexSync(JSON.stringify([forkId, "snapshot", live, gen, revision]));
+    while (this.manifestRow(manifestId)) {
+      manifestId = sha256StringHexSync(JSON.stringify([manifestId, crypto.randomUUID()]));
     }
+    this.sql.exec(
+      "INSERT INTO world_manifests(manifest_id, parent_manifest_id, fork_id, history_cursor, created_at, revision, sealed, scrubbed, snap_gen, snap_revision) VALUES (?, ?, ?, ?, ?, NULL, 1, 0, ?, ?)",
+      manifestId,
+      currentParentId,
+      forkId,
+      options.historyCursor,
+      this.now(),
+      gen,
+      revision,
+    );
+    this.sql.exec(
+      "UPDATE world_manifests SET parent_manifest_id = ?, revision = ? WHERE manifest_id = ?",
+      manifestId,
+      revision,
+      live,
+    );
+    this.sql.exec(
+      "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      SNAP_GEN_META,
+      String(gen + 1),
+    );
+    this.snapGenCache = gen + 1;
     this.liveParentIdCache = { liveId: live, parentId: manifestId };
     this.setCleanParent(forkId, live, revision, manifestId);
-    if (this.isGcDirty() || this.nodeGcDirty) {
-      await this.collectGarbage(100);
-    }
     return { manifestId, forkId };
   }
-
   private fencedConflictPaths(
     forkId: string,
     baseRevision: number,
@@ -2543,11 +2569,16 @@ export class WorldSqlStore implements WorldToolFileApi {
   purgeHistory(inputs: readonly string[]): number {
     const forkId = this.forkRow().fork_id;
     const live = this.liveManifest(forkId);
+    const gen = this.snapGen();
     let dropped = 0;
+    const released = new Set<number>();
+    /** Generations [from, to) whose snapshots saw something purged; they are marked scrubbed. */
+    const hidden: Array<[number, number]> = [];
     for (const input of inputs) {
       const path = normalizeWorldPath(input);
       const parts = direntParts(path);
       const under = `${path}/`;
+      // Snapshots sealed before schema 6 hold full copies.
       const affected = this.sql
         .exec<{ manifest_id: string }>(
           `SELECT DISTINCT manifest_id FROM world_dirents
@@ -2574,31 +2605,78 @@ export class WorldSqlStore implements WorldToolFileApi {
             ...batch,
           );
         }
+        for (const row of this.sql
+          .exec<{ node_id: number }>(
+            `DELETE FROM world_dirents
+              WHERE manifest_id <> ?
+                AND ((parent_path = ? AND name = ?) OR parent_path = ?
+                  OR substr(parent_path, 1, ?) = ?)
+              RETURNING node_id`,
+            live,
+            parts.parent,
+            parts.name,
+            path,
+            under.length,
+            under,
+          )
+          .toArray()) {
+          dropped += 1;
+          released.add(row.node_id);
+        }
       }
-      dropped += this.sql.exec(
-        `DELETE FROM world_dirents
-          WHERE manifest_id <> ?
-            AND ((parent_path = ? AND name = ?) OR parent_path = ?
-              OR substr(parent_path, 1, ?) = ?)`,
-        live,
-        parts.parent,
-        parts.name,
-        path,
-        under.length,
-        under,
-      ).rowsWritten;
-      this.sql.exec(
-        "DELETE FROM world_tombstones WHERE path = ? OR substr(path, 1, ?) = ?",
-        path,
-        under.length,
-        under,
-      );
+      // Earlier versions kept for schema-6 snapshots.
+      for (const [query, ...bindings] of [
+        ["DELETE FROM world_history WHERE path = ? RETURNING from_gen, to_gen, node_id", path],
+        [
+          "DELETE FROM world_history WHERE path > ? AND path < ? RETURNING from_gen, to_gen, node_id",
+          under,
+          `${path}0`,
+        ],
+      ] as const) {
+        for (const row of this.sql
+          .exec<{ from_gen: number; to_gen: number; node_id: number }>(query, ...bindings)
+          .toArray()) {
+          dropped += 1;
+          hidden.push([row.from_gen, row.to_gen]);
+          released.add(row.node_id);
+        }
+      }
+      // A live row stays, but snapshots taken while it existed stop seeing it.
+      for (const row of this.subtreeRows(path, live)) {
+        const fromGen = row.from_gen ?? 0;
+        if (fromGen >= gen) continue;
+        const rowParts = direntParts(row.path);
+        this.sql.exec(
+          "UPDATE world_dirents SET from_gen = ? WHERE manifest_id = ? AND parent_path = ? AND name = ?",
+          gen,
+          live,
+          rowParts.parent,
+          rowParts.name,
+        );
+        hidden.push([fromGen, gen]);
+      }
     }
+    hidden.sort((left, right) => left[0] - right[0]);
+    let span: [number, number] | null = null;
+    const scrubSpan = ([from, to]: [number, number]): void => {
+      this.sql.exec(
+        "UPDATE world_manifests SET scrubbed = 1 WHERE snap_gen >= ? AND snap_gen < ? AND scrubbed = 0",
+        from,
+        to,
+      );
+    };
+    for (const [from, to] of hidden) {
+      if (span && from <= span[1]) span[1] = Math.max(span[1], to);
+      else {
+        if (span) scrubSpan(span);
+        span = [from, to];
+      }
+    }
+    if (span) scrubSpan(span);
+    for (const nodeId of released) this.dropNodeIfUnused(nodeId);
     this.clearCleanParent(forkId);
-    this.markGcDirty();
     return dropped;
   }
-
   async manifest(
     manifestId: string,
     options: { cursor?: string; limit?: number } = {},
@@ -2609,7 +2687,10 @@ export class WorldSqlStore implements WorldToolFileApi {
       1,
       Math.min(10_000, Math.floor(options.limit ?? 1_000)),
     );
-    const rows = this.manifestEntries(manifestId, options.cursor ?? "", limit + 1);
+    const rows =
+      meta.snap_gen !== null
+        ? this.snapshotRows<EntryRow>(meta, options.cursor ?? "", null, limit + 1, false, false)
+        : this.manifestEntries(manifestId, options.cursor ?? "", limit + 1);
     const entries = rows.slice(0, limit).map(rowEntry);
     const next = rows.length > limit ? entries.at(-1)?.path : undefined;
     return { entries, ...(next ? { cursor: next } : {}) };
@@ -2757,8 +2838,8 @@ export class WorldSqlStore implements WorldToolFileApi {
       }
       if (
         (saveDelta > 0 &&
-          this.subtreeStoredBytes(savePrefix(view!.key), manifest) + saveDelta > WORLD_SAVE_QUOTA_BYTES) ||
-        (worldDelta > 0 && this.nonSaveStoredBytes(forkId) + worldDelta > WORLD_QUOTA_BYTES)
+          this.storedBytes(`save:${view!.key}`) + saveDelta > WORLD_SAVE_QUOTA_BYTES) ||
+        (worldDelta > 0 && this.nonSaveStoredBytes() + worldDelta > WORLD_QUOTA_BYTES)
       )
         throw new Error("world_quota_exceeded");
     }
@@ -2867,11 +2948,8 @@ export class WorldSqlStore implements WorldToolFileApi {
         .map((row) => [row.key.slice(SAVE_ACCESS_META.length), Number(row.value)]),
     );
     const rows = this.sql
-      .exec<{ name: string; bytes: number | null }>(
-        `SELECT d.name AS name,
-                (SELECT COALESCE(SUM(n2.size), 0) FROM world_dirents d2 JOIN world_nodes n2 ON n2.node_id = d2.node_id
-                  WHERE d2.manifest_id = d.manifest_id AND n2.kind = 'file'
-                    AND (d2.parent_path = '${WORLD_SAVES_DIR}/' || d.name OR substr(d2.parent_path, 1, length('${WORLD_SAVES_DIR}/' || d.name) + 1) = '${WORLD_SAVES_DIR}/' || d.name || '/')) AS bytes
+      .exec<{ name: string }>(
+        `SELECT d.name AS name
            FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
           WHERE d.manifest_id = ? AND d.parent_path = '${WORLD_SAVES_DIR}' AND n.kind = 'dir'
           ORDER BY d.name`,
@@ -2885,8 +2963,21 @@ export class WorldSqlStore implements WorldToolFileApi {
         this.touchSave(row.name);
         accessedAt = this.now();
       }
-      return { key: row.name, accessedAt, bytes: row.bytes ?? 0 };
+      return { key: row.name, accessedAt, bytes: this.storedBytes(`save:${row.name}`) };
     });
+  }
+
+  /** Whether any save exists, without counting their bytes. */
+  hasSaves(): boolean {
+    return (
+      this.sql
+        .exec<{ found: number }>(
+          `SELECT 1 AS found FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
+            WHERE d.manifest_id = ? AND d.parent_path = '${WORLD_SAVES_DIR}' AND n.kind = 'dir' LIMIT 1`,
+          this.liveManifest(),
+        )
+        .toArray().length > 0
+    );
   }
 
   async expireSaves(maxAgeMs: number): Promise<string[]> {
@@ -2901,6 +2992,8 @@ export class WorldSqlStore implements WorldToolFileApi {
         continue;
       }
       this.sql.exec("DELETE FROM world_meta WHERE key = ?", `${SAVE_ACCESS_META}${save.key}`);
+      this.sql.exec("DELETE FROM world_meta WHERE key = ?", `${STORED_BYTES_META}save:${save.key}`);
+      this.storedBytesCache.delete(`save:${save.key}`);
       this.saveAccessCache.delete(save.key);
       removed.push(save.key);
     }
@@ -2912,15 +3005,19 @@ export class WorldSqlStore implements WorldToolFileApi {
       .exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", LEGACY_SAVE_META)
       .toArray()[0];
     const manifest = this.liveManifest();
-    const roots = this.sql
-      .exec<{ path: string }>(
-        `SELECT ${DIRENT_PATH_EXPR} AS path FROM world_dirents d
-          WHERE d.manifest_id = ? AND (d.parent_path = '' OR d.parent_path = '.stella')
-          ORDER BY path`,
-        manifest,
+    // One primary-key range per parent: an OR over both, ordered by path, made SQLite walk the whole live tree.
+    const roots = (["", ".stella"] as const)
+      .flatMap((parent) =>
+        this.sql
+          .exec<{ name: string }>(
+            "SELECT name FROM world_dirents WHERE manifest_id = ? AND parent_path = ?",
+            manifest,
+            parent,
+          )
+          .toArray()
+          .map((row) => (parent ? `${parent}/${row.name}` : row.name)),
       )
-      .toArray()
-      .map((row) => row.path)
+      .sort(compareStoredPaths)
       .filter(
         (path) =>
           path !== ".stella" &&
@@ -3044,7 +3141,7 @@ export class WorldSqlStore implements WorldToolFileApi {
         deltaBytes += entry.size;
       }
     }
-    if (this.nonSaveStoredBytes(forkId) + deltaBytes > WORLD_QUOTA_BYTES)
+    if (this.nonSaveStoredBytes() + deltaBytes > WORLD_QUOTA_BYTES)
       throw new Error("world_quota_exceeded");
     const mutation = await this.mutate(forkId, async () => {
       const live = this.liveManifest(forkId);
@@ -3090,12 +3187,14 @@ export class WorldSqlStore implements WorldToolFileApi {
       .exec<{
         files: number | null;
         stored_bytes: number | null;
+        save_bytes: number | null;
         drive_entries: number | null;
         drive_bytes: number | null;
       }>(
         `SELECT
            SUM(CASE WHEN ${NON_DRIVE_DIRENT_SQL} AND n.kind = 'file' THEN 1 ELSE 0 END) AS files,
            SUM(CASE WHEN ${NON_DRIVE_DIRENT_SQL} AND n.kind = 'file' THEN n.size ELSE 0 END) AS stored_bytes,
+           SUM(CASE WHEN ${SAVES_DIRENT_SQL} AND n.kind = 'file' THEN n.size ELSE 0 END) AS save_bytes,
            SUM(CASE WHEN ${IS_DRIVE_DIRENT_SQL} THEN 1 ELSE 0 END) AS drive_entries,
            SUM(CASE WHEN ${IS_DRIVE_DIRENT_SQL} AND n.kind = 'file' THEN n.size ELSE 0 END) AS drive_bytes
          FROM world_dirents d JOIN world_nodes n ON n.node_id = d.node_id
@@ -3104,7 +3203,14 @@ export class WorldSqlStore implements WorldToolFileApi {
       )
       .one();
     const stored = row.stored_bytes ?? 0;
-    this.liveStoredBytesCache.set(fork.fork_id, stored);
+    // A full count anyway: the counter of bytes outside saves takes it.
+    const worldBytes = stored - (row.save_bytes ?? 0);
+    this.sql.exec(
+      "INSERT INTO world_meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      `${STORED_BYTES_META}world`,
+      String(worldBytes),
+    );
+    this.storedBytesCache.set("world", worldBytes);
     return {
       revision: fork.revision,
       files: row.files ?? 0,
@@ -3389,11 +3495,12 @@ export class WorldSqlStore implements WorldToolFileApi {
     if (manifest.fork_id !== forkId) {
       throw new Error("World manifest does not belong to the requested fork.");
     }
-    if (manifest.revision === null) {
+    const revision = manifest.revision ?? manifest.snap_revision;
+    if (revision === null) {
       throw new Error("World manifest has no recorded revision.");
     }
     const live = manifest.sealed !== 1;
-    const revision = manifest.revision;
+    const snapshot = manifest.snap_gen !== null ? manifest : null;
     if (
       live &&
       (fork.head_manifest_id !== exportedManifestId ||
@@ -3585,7 +3692,9 @@ export class WorldSqlStore implements WorldToolFileApi {
         let cursor = range.from;
         let includeCursor = true;
         for (;;) {
-          const rows = store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
+          const rows = snapshot
+            ? store.snapshotRows<TarEntryRow>(snapshot, cursor, range.to, 512, includeCursor, true)
+            : store.tarPageRows(exportedManifestId, cursor, 512, range.to, includeCursor);
           if (rows.length === 0) break;
           cursor = rows.at(-1)!.path;
           includeCursor = false;
@@ -3652,92 +3761,248 @@ export class WorldSqlStore implements WorldToolFileApi {
     return this.streamingExports.size > 0;
   }
 
+  /**
+   * Collection looks only at what changes released: blobs whose last node went (world_gc_blobs), blobs whose upload pin
+   * expired, and manifests whose child was collected. Nodes go as soon as nothing points at them (dropNodeIfUnused).
+   * A world upgraded from schema 5 is swept in full once, a phase per call, for what the old full scans would have found.
+   */
   async collectGarbage(limit: number): Promise<boolean> {
     if (this.exportsStreaming()) {
       this.markGcDirty();
       return false;
     }
-    if (this.earliestPinExpiry() !== null) {
-      this.sql.exec(
-        "DELETE FROM world_blob_pins WHERE expires_at <= ?",
-        this.now(),
-      );
+    if (this.earliestPinExpiry() !== null && this.earliestPinExpiry()! <= this.now()) {
+      for (const row of this.sql
+        .exec<{ sha256: string }>(
+          "DELETE FROM world_blob_pins WHERE expires_at <= ? RETURNING sha256",
+          this.now(),
+        )
+        .toArray()) {
+        this.sql.exec("INSERT OR IGNORE INTO world_gc_blobs(sha256) VALUES (?)", row.sha256);
+      }
       this.earliestPinExpiryCache = undefined;
       this.earliestPinExpiry();
     }
-    const manifests: string[] = [];
-    while (manifests.length < limit) {
-      const manifest = this.sql
-        .exec<{ manifest_id: string }>(
-          `SELECT m.manifest_id FROM world_manifests m
-            WHERE NOT EXISTS (
-              SELECT 1 FROM world_forks f
-               WHERE f.head_manifest_id = m.manifest_id OR f.base_manifest_id = m.manifest_id
-            )
-              AND NOT EXISTS (
-                SELECT 1 FROM world_manifests child
-                 WHERE child.parent_manifest_id = m.manifest_id
-              )
-            LIMIT 1`,
+    let more = false;
+    // A collected manifest releases its parent, so a chain is followed within one call (up to the limit).
+    for (let examined = 0; ; ) {
+      const released = this.sql
+        .exec<{ key: string }>(
+          "SELECT key FROM world_meta WHERE key > ? AND key < ? LIMIT ?",
+          GC_MANIFEST_META,
+          `${GC_MANIFEST_META.slice(0, -1)};`,
+          limit - examined,
         )
-        .toArray()[0];
-      if (!manifest) break;
-      manifests.push(manifest.manifest_id);
-      this.sql.exec(
-        "DELETE FROM world_dirents WHERE manifest_id = ?",
-        manifest.manifest_id,
-      );
-      this.sql.exec(
-        "DELETE FROM world_tombstones WHERE manifest_id = ?",
-        manifest.manifest_id,
-      );
-      this.sql.exec(
-        "DELETE FROM world_manifests WHERE manifest_id = ?",
-        manifest.manifest_id,
-      );
-    }
-    const blobs = this.sql
-      .exec<BlobRow>(
-        `SELECT b.sha256, b.size, b.storage, b.r2_key FROM world_blobs b
-        WHERE NOT EXISTS (
-          SELECT 1 FROM world_nodes n JOIN world_dirents d ON d.node_id = n.node_id
-           WHERE n.blob_sha256 = b.sha256
-        ) AND NOT EXISTS (
-          SELECT 1 FROM world_blob_pins p WHERE p.sha256 = b.sha256
-        ) LIMIT ?`,
-        limit,
-      )
-      .toArray();
-    const scopePrefix = this.scopedR2Prefix();
-    for (const blob of blobs) {
-      if (blob.storage === "r2" && blob.r2_key !== null && blob.r2_key.startsWith(scopePrefix)) {
-        this.sql.exec("INSERT OR IGNORE INTO world_r2_garbage(r2_key) VALUES (?)", blob.r2_key);
+        .toArray();
+      if (released.length === 0) break;
+      for (const { key } of released) {
+        this.sql.exec("DELETE FROM world_meta WHERE key = ?", key);
+        const manifest = this.manifestRow(key.slice(GC_MANIFEST_META.length));
+        if (manifest && this.manifestUnreferenced(manifest.manifest_id)) this.dropManifest(manifest);
       }
-      this.sql.exec(
-        "DELETE FROM world_blob_chunks WHERE blob_sha256 = ?",
-        blob.sha256,
-      );
-      this.sql.exec("DELETE FROM world_blobs WHERE sha256 = ? AND r2_key IS ?", blob.sha256, blob.r2_key);
+      examined += released.length;
+      if (examined >= limit) {
+        more = true;
+        break;
+      }
     }
+    const sweep = this.sql
+      .exec<MetaRow>("SELECT value FROM world_meta WHERE key = ?", GC_FULL_META)
+      .toArray()[0];
+    if (sweep && this.sweepStep(sweep.value, limit)) more = true;
+    const candidates = this.sql
+      .exec<{ sha256: string }>("SELECT sha256 FROM world_gc_blobs LIMIT ?", limit)
+      .toArray();
+    for (const { sha256 } of candidates) {
+      this.sql.exec("DELETE FROM world_gc_blobs WHERE sha256 = ?", sha256);
+      if (!this.blobReferenced(sha256)) this.dropBlob(sha256);
+    }
+    if (candidates.length === limit) more = true;
     await this.deleteR2Garbage(limit);
-    if (blobs.length > 0 || !this.chunkGcChecked) {
-      this.sql.exec(
-        "DELETE FROM world_chunks WHERE NOT EXISTS (SELECT 1 FROM world_blob_chunks bc WHERE bc.chunk_sha256 = world_chunks.sha256)",
-      );
-      this.chunkGcChecked = true;
-    }
-    if (manifests.length > 0 || blobs.length > 0 || this.nodeGcDirty || this.isGcDirty()) {
-      this.sql.exec(
-        "DELETE FROM world_nodes WHERE NOT EXISTS (SELECT 1 FROM world_dirents d WHERE d.node_id = world_nodes.node_id)",
-      );
-      this.nodeGcDirty = false;
-    }
-    const more = manifests.length === limit || blobs.length === limit;
     if (more) {
       this.markGcDirty();
     } else {
       this.clearGcDirty();
     }
     return more;
+  }
+
+  private manifestUnreferenced(manifestId: string): boolean {
+    return (
+      this.sql
+        .exec<{ found: number }>(
+          `SELECT 1 AS found FROM world_forks WHERE head_manifest_id = ? OR base_manifest_id = ?
+           UNION ALL
+           SELECT 1 AS found FROM world_manifests WHERE parent_manifest_id = ?
+           LIMIT 1`,
+          manifestId,
+          manifestId,
+          manifestId,
+        )
+        .toArray().length === 0
+    );
+  }
+
+  /** Removes a manifest nothing refers to and the rows only it could see; its parent may be next. */
+  private dropManifest(manifest: ManifestRow): void {
+    const released = new Set<number>();
+    if (manifest.snap_gen === null) {
+      for (const row of this.sql
+        .exec<{ node_id: number }>(
+          "DELETE FROM world_dirents WHERE manifest_id = ? RETURNING node_id",
+          manifest.manifest_id,
+        )
+        .toArray()) {
+        released.add(row.node_id);
+      }
+      this.sql.exec("DELETE FROM world_tombstones WHERE manifest_id = ?", manifest.manifest_id);
+    } else {
+      const gen = manifest.snap_gen;
+      const seen = this.sql
+        .exec<{ path: string; to_gen: number; from_gen: number; node_id: number }>(
+          "SELECT path, to_gen, from_gen, node_id FROM world_history WHERE from_gen <= ? AND to_gen > ?",
+          gen,
+          gen,
+        )
+        .toArray();
+      for (const row of seen) {
+        const stillSeen =
+          this.sql
+            .exec<{ found: number }>(
+              "SELECT 1 AS found FROM world_manifests WHERE snap_gen >= ? AND snap_gen < ? AND manifest_id <> ? LIMIT 1",
+              row.from_gen,
+              row.to_gen,
+              manifest.manifest_id,
+            )
+            .toArray().length > 0;
+        if (stillSeen) continue;
+        this.sql.exec("DELETE FROM world_history WHERE path = ? AND to_gen = ?", row.path, row.to_gen);
+        released.add(row.node_id);
+      }
+    }
+    this.sql.exec("DELETE FROM world_manifests WHERE manifest_id = ?", manifest.manifest_id);
+    for (const nodeId of released) this.dropNodeIfUnused(nodeId);
+    if (manifest.parent_manifest_id) {
+      this.sql.exec(
+        "INSERT OR IGNORE INTO world_meta(key, value) VALUES (?, '')",
+        `${GC_MANIFEST_META}${manifest.parent_manifest_id}`,
+      );
+      this.markGcDirty();
+    }
+  }
+
+  private blobReferenced(sha256: string): boolean {
+    return (
+      this.sql
+        .exec<{ found: number }>(
+          `SELECT 1 AS found FROM world_blob_pins WHERE sha256 = ?
+           UNION ALL
+           SELECT 1 AS found FROM world_nodes n
+            WHERE n.blob_sha256 = ?
+              AND (EXISTS (SELECT 1 FROM world_dirents d WHERE d.node_id = n.node_id)
+                OR EXISTS (SELECT 1 FROM world_history h WHERE h.node_id = n.node_id))
+           LIMIT 1`,
+          sha256,
+          sha256,
+        )
+        .toArray().length > 0
+    );
+  }
+
+  private dropBlob(sha256: string): void {
+    const blob = this.blobRow(sha256);
+    if (!blob) return;
+    if (blob.storage === "r2" && blob.r2_key !== null && blob.r2_key.startsWith(this.scopedR2Prefix())) {
+      this.sql.exec("INSERT OR IGNORE INTO world_r2_garbage(r2_key) VALUES (?)", blob.r2_key);
+    }
+    const chunks = this.sql
+      .exec<{ chunk_sha256: string }>(
+        "DELETE FROM world_blob_chunks WHERE blob_sha256 = ? RETURNING chunk_sha256",
+        sha256,
+      )
+      .toArray();
+    for (const { chunk_sha256: chunk } of chunks) {
+      this.sql.exec(
+        "DELETE FROM world_chunks WHERE sha256 = ? AND NOT EXISTS (SELECT 1 FROM world_blob_chunks WHERE chunk_sha256 = ?)",
+        chunk,
+        chunk,
+      );
+    }
+    this.sql.exec("DELETE FROM world_blobs WHERE sha256 = ? AND r2_key IS ?", sha256, blob.r2_key);
+  }
+
+  /**
+   * One step of the sweep a world upgraded from schema 5 gets once: unreferenced manifests, then nodes, then blobs (in
+   * sha order, resuming where the last step stopped), then chunks. Returns whether steps remain.
+   */
+  private sweepStep(state: string, limit: number): boolean {
+    const [phase = "manifests", cursor = ""] = state === "" ? [] : state.split("|");
+    const next = (value: string): true => {
+      this.sql.exec("UPDATE world_meta SET value = ? WHERE key = ?", value, GC_FULL_META);
+      return true;
+    };
+    if (phase === "manifests") {
+      let dropped = 0;
+      while (dropped < limit) {
+        const manifest = this.sql
+          .exec<{ manifest_id: string }>(
+            `SELECT m.manifest_id FROM world_manifests m
+              WHERE NOT EXISTS (
+                SELECT 1 FROM world_forks f
+                 WHERE f.head_manifest_id = m.manifest_id OR f.base_manifest_id = m.manifest_id
+              )
+                AND NOT EXISTS (
+                  SELECT 1 FROM world_manifests child
+                   WHERE child.parent_manifest_id = m.manifest_id
+                )
+              LIMIT 1`,
+          )
+          .toArray()[0];
+        if (!manifest) break;
+        const row = this.manifestRow(manifest.manifest_id);
+        if (row) this.dropManifest(row);
+        dropped += 1;
+      }
+      return dropped === limit ? true : next("nodes|");
+    }
+    if (phase === "nodes") {
+      for (const row of this.sql
+        .exec<{ blob_sha256: string | null }>(
+          `DELETE FROM world_nodes
+            WHERE NOT EXISTS (SELECT 1 FROM world_dirents d WHERE d.node_id = world_nodes.node_id)
+              AND NOT EXISTS (SELECT 1 FROM world_history h WHERE h.node_id = world_nodes.node_id)
+            RETURNING blob_sha256`,
+        )
+        .toArray()) {
+        if (row.blob_sha256) this.sql.exec("INSERT OR IGNORE INTO world_gc_blobs(sha256) VALUES (?)", row.blob_sha256);
+      }
+      return next("blobs|");
+    }
+    if (phase === "blobs") {
+      const found = this.sql
+        .exec<{ sha256: string }>(
+          `SELECT b.sha256 FROM world_blobs b
+            WHERE b.sha256 > ?
+              AND NOT EXISTS (SELECT 1 FROM world_blob_pins p WHERE p.sha256 = b.sha256)
+              AND NOT EXISTS (
+                SELECT 1 FROM world_nodes n
+                 WHERE n.blob_sha256 = b.sha256
+                   AND (EXISTS (SELECT 1 FROM world_dirents d WHERE d.node_id = n.node_id)
+                     OR EXISTS (SELECT 1 FROM world_history h WHERE h.node_id = n.node_id))
+              )
+            ORDER BY b.sha256
+            LIMIT ?`,
+          cursor,
+          limit,
+        )
+        .toArray();
+      for (const { sha256 } of found) this.dropBlob(sha256);
+      return found.length === limit ? next(`blobs|${found.at(-1)!.sha256}`) : next("chunks|");
+    }
+    this.sql.exec(
+      "DELETE FROM world_chunks WHERE NOT EXISTS (SELECT 1 FROM world_blob_chunks bc WHERE bc.chunk_sha256 = world_chunks.sha256)",
+    );
+    this.sql.exec("DELETE FROM world_meta WHERE key = ?", GC_FULL_META);
+    return false;
   }
 }

@@ -359,7 +359,7 @@ export class WorldStore extends DurableObject<Env> {
     }
     await this.world.collectGarbage(100);
     await this.scheduleGcAlarm(this.world.nextGcAlarmAt());
-    if (this.world.saves().length > 0 || this.world.hasBlobParts() || this.world.hasR2Uploads() || this.world.hasR2Garbage() || this.#containerStateKeys().length > 0) {
+    if (this.world.hasSaves() || this.world.hasBlobParts() || this.world.hasR2Uploads() || this.world.hasR2Garbage() || this.#containerStateKeys().length > 0) {
       await this.scheduleGcAlarm(now + SAVES_SWEEP_EVERY_MS);
     }
   }
