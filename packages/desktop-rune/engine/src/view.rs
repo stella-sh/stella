@@ -410,13 +410,20 @@ fn build_kind(s: &Win, eng: &Engine, id: u32, n: &Node, p: &Props) -> El {
         Kind::Webview => crate::webview::slot(s, id, p),
         #[cfg(not(any(feature = "webview", target_os = "ios", target_os = "android")))]
         Kind::Webview => el(),
-        Kind::List => list(id, n),
+        Kind::List => list(eng, id, n),
     }
 }
 
-fn list(id: u32, n: &Node) -> El {
+fn list(eng: &Engine, id: u32, n: &Node) -> El {
     let count = n.children.len();
     let est = n.props.estimate.unwrap_or(64.0);
+    let children: std::rc::Rc<[u32]> = n.children.as_slice().into();
+    let keys: std::rc::Rc<[String]> = n
+        .children
+        .iter()
+        .map(|&child| eng.tree.get(child).map(|c| rune_key(child, &c.props)).unwrap_or_else(|| format!("n{child}")))
+        .collect::<Vec<_>>()
+        .into();
     let mut e = col();
     match &n.props.growth {
         Some(crate::props::GrowthP::On(false)) => e = e.growth(GrowthSpec { spring: crate::style::spring(0.0, 0.0), edge: rune::edge::NO_MASK }),
@@ -427,17 +434,11 @@ fn list(id: u32, n: &Node) -> El {
         count,
         est,
         move |_s: &Win, i| -> Cow<'_, str> {
-            crate::engine::read(|eng| {
-                let child = eng.tree.get(id).and_then(|l| l.children.get(i).copied()).unwrap_or(0);
-                let key = eng.tree.get(child).map(|c| rune_key(child, &c.props)).unwrap_or_else(|| format!("n{child}"));
-                Cow::Owned(key)
-            })
+            keys.get(i).map_or(Cow::Borrowed(""), |k| Cow::Owned(k.clone()))
         },
         move |s: &Win, i| {
-            crate::engine::read(|eng| {
-                let child = eng.tree.get(id).and_then(|l| l.children.get(i).copied()).unwrap_or(0);
-                build(s, eng, child)
-            })
+            let child = children.get(i).copied().unwrap_or(0);
+            crate::engine::read(|eng| build(s, eng, child))
         },
     );
     if let Some((o, edge)) = n.props.overscan {

@@ -1,6 +1,6 @@
 import { LookEmptyChat } from "../looks/LookRuntime";
 import { reportCloudReadiness } from "@/features/cloud/cloud-readiness-timing";
-import { createContext, memo, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ChatVariantContext, type ChatVariant } from "./chat-text";
 import type { ChatListBinding } from "./use-chat-scroll-management";
 import { useChatScrollFlag, type ChatScrollFlagStore } from "@/features/chat/chat-scroll-flags";
@@ -9,7 +9,7 @@ import { buildChatTimelineItems, type ChatTimelineItem } from "@/features/chat/l
 import { eventRowEqual } from "@/features/chat/lib/row-equality";
 import { timestampHeaders } from "@/features/chat/lib/message-time-labels";
 import type { EventRowViewModel } from "@/features/chat/conversation-row-types";
-import { eventRowRendersContent, shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
+import { shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
 import { extractFileLinkTargets } from "@stella/contracts/local-file-links";
 import { replyAttachmentPlacement } from "@stella/contracts/reply-attachments";
 import { useConversationUserAskRecords } from "@/features/user-ask/user-ask-store";
@@ -24,7 +24,17 @@ import { UserAskRecordCard } from "./UserAskRecordCard";
 import { panelSurface } from "./surfaces";
 import { isViewFile } from "../views/ViewTabContent";
 import { viewLiveKey } from "@stella/views/paths";
-import { ChatColumnWidthContext, ChatRowIdContext, ChatRowLastContext, ChatRowVisibilityContext, createColumnWidthStore, createRowVisibilityStore } from "./row-visibility";
+import {
+  ChatColumnWidthContext,
+  ChatRowHydrationContext,
+  ChatRowIdContext,
+  ChatRowLastContext,
+  ChatRowVisibilityContext,
+  createColumnWidthStore,
+  createRowHydrationStore,
+  createRowVisibilityStore,
+  useChatRowHydrated,
+} from "./row-visibility";
 import { hasPendingContextMenu } from "./context-menu";
 import { minimizedTray } from "../shell/dock/minimized-tray-store";
 import { CHAT_GLIDE } from "./glide";
@@ -246,8 +256,23 @@ const sameItem = (a: TimelineListItem, b: TimelineListItem) => {
   return true;
 };
 
+const INITIAL_HYDRATE_ROWS = 16;
+const HYDRATE_OVERSCAN_ROWS = 8;
+
+const estimatedRowHeight = (item: TimelineListItem): number => {
+  if (item.type !== "message") return 64 + item.gapAfter;
+  const chars = item.row.text.length;
+  const lines = Math.max(1, Math.min(24, Math.ceil(chars / 72)));
+  return 36 + lines * 22 + item.gapAfter;
+};
+
 const TimelineRow = memo(
   function TimelineRow({ item, conversationId, latestMedia, liveViews, indicator, onVacated, followStop, onPlaced }: TimelineRowProps) {
+    const eager = item.type !== "message" || followStop !== undefined || onPlaced !== undefined;
+    const hydrated = useChatRowHydrated(item.id, eager);
+    if (!hydrated) {
+      return <box id={`chat-row:${item.id}`} w="full" h={estimatedRowHeight(item)} />;
+    }
     const leaving = item.type === "message" && item.row.kind === "user" && item.row.voice === "leaving";
     return (
       <col
@@ -289,135 +314,8 @@ const TimelineRow = memo(
     sameItem(a.item, b.item),
 );
 
-const FIRST_DRAW_ROWS = 8;
-const FIRST_DRAW_MIN_CHARS = 1200;
-const FIRST_DRAW_MAX_CHARS = 3000;
-const FIRST_DRAW_BUDGET_MS = 6;
-const REVEAL_MAX_ROWS = 6;
-const REVEAL_MIN_CHARS = 1500;
-const REVEAL_BUDGET_MS = 2;
-const ROW_BASE_CHARS = 200;
-let revealCharsPerMs = 400;
-
-const firstDrawChars = () => Math.min(FIRST_DRAW_MAX_CHARS, Math.max(FIRST_DRAW_MIN_CHARS, revealCharsPerMs * FIRST_DRAW_BUDGET_MS));
-
-const rowCost = (row: EventRowViewModel) => (eventRowRendersContent(row) ? row.text.length + ROW_BASE_CHARS : -1);
-
-const rowsBefore = (rows: readonly EventRowViewModel[], end: number, maxRows: number, maxChars: number) => {
-  let chars = 0;
-  let painted = 0;
-  let start = end;
-  while (start > 0 && painted < maxRows && chars < maxChars) {
-    start -= 1;
-    const cost = rowCost(rows[start]!);
-    if (cost < 0) continue;
-    painted += 1;
-    chars += cost;
-  }
-  return { at: start, chars };
-};
-
-const rowsAfter = (rows: readonly EventRowViewModel[], from: number, maxRows: number, maxChars: number) => {
-  let chars = 0;
-  let painted = 0;
-  let end = from;
-  while (end < rows.length && painted < maxRows && chars < maxChars) {
-    const cost = rowCost(rows[end]!);
-    end += 1;
-    if (cost < 0) continue;
-    painted += 1;
-    chars += cost;
-  }
-  return { at: end, chars };
-};
-
-const indexById = (rows: readonly EventRowViewModel[]) => {
-  const at = new Map<string, number>();
-  for (let index = 0; index < rows.length; index += 1) at.set(rows[index]!.id, index);
-  return at;
-};
-
-const keptRange = (rows: readonly EventRowViewModel[], shown: readonly EventRowViewModel[], shownFrom: number) => {
-  if (shown.length === 0 || rows.length === 0) return null;
-  const firstShown = shown[0]!.id;
-  const lastShown = shown[shown.length - 1]!.id;
-  const lastGuess = shownFrom + shown.length - 1;
-  if (rows[shownFrom]?.id === firstShown && rows[lastGuess]?.id === lastShown) return { first: shownFrom, last: lastGuess, headTrimmed: false };
-  const at = indexById(rows);
-  let first = -1;
-  for (const row of shown) {
-    const index = at.get(row.id);
-    if (index !== undefined) {
-      first = index;
-      break;
-    }
-  }
-  if (first < 0) return null;
-  let last = first;
-  for (let index = shown.length - 1; index >= 0; index -= 1) {
-    const found = at.get(shown[index]!.id);
-    if (found !== undefined) {
-      last = Math.max(first, found);
-      break;
-    }
-  }
-  return { first, last, headTrimmed: !at.has(firstShown) };
-};
-
-type ShownRows = {
-  conversationId: string | null | undefined;
-  rows: readonly EventRowViewModel[];
-  from: number;
-  filling: boolean;
-  newerHeld: boolean;
-};
-
-function useShownRows(rows: EventRowViewModel[], conversationId: string | null | undefined) {
-  const shown = useRef<ShownRows>({ conversationId, rows: [], from: 0, filling: false, newerHeld: false });
-  const revealing = useRef<{ at: number; chars: number } | null>(null);
-  const [, reveal] = useState(0);
-  const previous = shown.current;
-  const kept = previous.conversationId === conversationId ? keptRange(rows, previous.rows, previous.from) : null;
-  let from = 0;
-  let end = rows.length;
-  if (rows.length > 0 && !kept) {
-    from = rowsBefore(rows, rows.length, FIRST_DRAW_ROWS, firstDrawChars()).at;
-  } else if (kept) {
-    from = kept.first;
-    const arrived = rows.length - 1 - kept.last;
-    if (previous.newerHeld || (kept.headTrimmed && arrived > REVEAL_MAX_ROWS)) end = kept.last + 1;
-  }
-  const filling = from > 0 && (!kept || previous.filling);
-  const newerHeld = end < rows.length;
-  const newerRevealing = newerHeld || (kept !== null && previous.newerHeld);
-  const firstId = rows[from]?.id ?? null;
-  const lastId = end > from ? rows[end - 1]!.id : null;
-  const visible = useMemo(() => (from === 0 && end === rows.length ? rows : rows.slice(from, end)), [end, from, rows]);
-  useEffect(() => {
-    const measured = revealing.current;
-    if (measured) {
-      revealing.current = null;
-      const ms = performance.now() - measured.at;
-      if (ms > 0.25) revealCharsPerMs = Math.min(4000, Math.max(50, (revealCharsPerMs + measured.chars / ms) / 2));
-    }
-    shown.current = { conversationId, rows: visible, from, filling, newerHeld };
-    if ((from === 0 && !newerHeld) || firstId === null) return;
-    const handle = setTimeout(() => {
-      const current = shown.current;
-      if (current.conversationId !== conversationId || current.rows !== visible) return;
-      const budget = Math.max(REVEAL_MIN_CHARS, revealCharsPerMs * REVEAL_BUDGET_MS);
-      const next = newerHeld ? rowsAfter(rows, end, REVEAL_MAX_ROWS, budget) : rowsBefore(rows, from, REVEAL_MAX_ROWS, budget);
-      const nextFrom = newerHeld ? from : next.at;
-      const nextEnd = newerHeld ? next.at : end;
-      revealing.current = { at: performance.now(), chars: next.chars };
-      startTransition(() => {
-        shown.current = { conversationId, rows: rows.slice(nextFrom, nextEnd), from: nextFrom, filling, newerHeld: nextEnd < rows.length };
-        reveal((n) => n + 1);
-      });
-    }, 0);
-    return () => clearTimeout(handle);
-  }, [conversationId, end, filling, firstId, from, lastId, newerHeld, rows, visible]);
-  return { rows: visible, pending: from > 0, olderPending: from > 0 && !filling, newerPending: newerHeld, newerRevealing };
+function useShownRows(rows: EventRowViewModel[], _conversationId: string | null | undefined) {
+  return { rows, pending: false, olderPending: false, newerPending: false, newerRevealing: false };
 }
 export const ChatTimeline = memo(function ChatTimeline({
   rows: incomingRows,
@@ -663,7 +561,10 @@ export const ChatTimeline = memo(function ChatTimeline({
   );
 
   const rowVisibility = useMemo(() => createRowVisibilityStore(), []);
+  const rowHydration = useMemo(() => createRowHydrationStore(), []);
   const shownIds = useMemo(() => shownItems.map((item) => item.id), [shownItems]);
+  const initialHydrateIds = useMemo(() => shownIds.slice(-INITIAL_HYDRATE_ROWS), [shownIds]);
+  rowHydration.reset(conversationId, initialHydrateIds);
   const shownIdsRef = useRef(shownIds);
   useLayoutEffect(() => {
     shownIdsRef.current = shownIds;
@@ -671,9 +572,13 @@ export const ChatTimeline = memo(function ChatTimeline({
   const columnWidthStore = useMemo(() => createColumnWidthStore(), []);
   const onVisibleRows = useCallback(
     (r: { first: number; last: number; end: number }) => {
-      if (r.end > r.first) rowVisibility.update(r.first, r.last, shownIdsRef.current);
+      if (r.end > r.first) {
+        const ids = shownIdsRef.current;
+        rowVisibility.update(r.first, r.last, ids);
+        rowHydration.hydrateRange(r.first - HYDRATE_OVERSCAN_ROWS, r.last + HYDRATE_OVERSCAN_ROWS, ids);
+      }
     },
-    [rowVisibility],
+    [rowHydration, rowVisibility],
   );
 
   const onTailSize = useCallback((r: { h: number }) => setTailFilled(r.h > 0), []);
@@ -799,8 +704,9 @@ export const ChatTimeline = memo(function ChatTimeline({
 
   const timeline = (
     <ReplyHandoffContext.Provider value={replyHandoffController}>
-      <ChatRowVisibilityContext.Provider value={rowVisibility}>
-        <ChatColumnWidthContext.Provider value={columnWidthStore}>
+      <ChatRowHydrationContext.Provider value={rowHydration}>
+        <ChatRowVisibilityContext.Provider value={rowVisibility}>
+          <ChatColumnWidthContext.Provider value={columnWidthStore}>
           {viewport(
             <>
               {(isLoadingOlder && hasOlderEvents) || olderPending ? (
@@ -840,8 +746,9 @@ export const ChatTimeline = memo(function ChatTimeline({
               </list>
             </>,
           )}
-        </ChatColumnWidthContext.Provider>
-      </ChatRowVisibilityContext.Provider>
+          </ChatColumnWidthContext.Provider>
+        </ChatRowVisibilityContext.Provider>
+      </ChatRowHydrationContext.Provider>
     </ReplyHandoffContext.Provider>
   );
   return variant ? <ChatVariantContext.Provider value={variant}>{timeline}</ChatVariantContext.Provider> : timeline;

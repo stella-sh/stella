@@ -126,19 +126,32 @@ fn fit(p: &Props) -> SurfaceFit {
 
 const DECODE_SCALE: f32 = if cfg!(any(target_os = "ios", target_os = "android")) { 3.0 } else { 2.0 };
 
+fn blob_image_id(blob_id: u32, bucket: f32) -> rune::image::ImageId {
+    let mut id = [0u8; 32];
+    id[..16].copy_from_slice(b"stella-blob-key\0");
+    id[16..20].copy_from_slice(&blob_id.to_le_bytes());
+    id[20..24].copy_from_slice(&bucket.to_bits().to_le_bytes());
+    id
+}
+
 pub fn load(eng: &Engine, src: &str, size: f32) -> Option<rune::image::Image> {
     let size = size.max(16.0);
     let bucket = (size / 32.0).ceil() * 32.0;
-    let key = if src.starts_with("blob:") { src.to_owned() } else { format!("{src}\u{1}{bucket}") };
+    let key = format!("{src}\u{1}{bucket}");
     if let Some(img) = IMAGES.with(|m| m.borrow_mut().get(&key)) {
         return Some(img);
     }
     let img = CACHE.with(|c| {
         let c = c.borrow();
         let cache = c.as_ref()?;
-        if let Some(id) = src.strip_prefix("blob:") {
-            let bytes: Arc<[u8]> = eng.blobs.get(&id.parse().ok()?)?.clone();
-            return Some(cache.load(bytes));
+        if let Some(id_str) = src.strip_prefix("blob:") {
+            let blob_id: u32 = id_str.parse().ok()?;
+            let bytes: Arc<[u8]> = eng.blobs.get(&blob_id)?.clone();
+            if static_photo(&bytes) {
+                let scale = DECODE_SCALE.min((2048.0 / bucket).max(1.0));
+                return Some(cache.load_scaled(bytes, bucket, scale));
+            }
+            return Some(cache.load_keyed(blob_image_id(blob_id, bucket), bytes));
         }
         let path = src.strip_prefix("file://").unwrap_or(src);
         Some(cache.file(path, bucket, DECODE_SCALE.min((2048.0 / bucket).max(1.0))))
@@ -284,12 +297,28 @@ pub fn image(eng: &Engine, n: u32, p: &Props) -> El {
         Some(crate::props::Size::Pt(v)) => Some(*v),
         _ => None,
     };
+    let ancestor_pt = |mut cur: u32| -> Option<f32> {
+        for _ in 0..4 {
+            let parent = eng.tree.get(cur)?.parent;
+            if parent == 0 {
+                return None;
+            }
+            let pn = eng.tree.get(parent)?;
+            match (side(&pn.props.w), side(&pn.props.h)) {
+                (Some(w), Some(h)) => return Some(w.max(h)),
+                (Some(w), None) => return Some(w),
+                (None, Some(h)) => return Some(h),
+                (None, None) => cur = parent,
+            }
+        }
+        None
+    };
     let size = match (side(&p.w), side(&p.h)) {
         (Some(w), Some(h)) if !matches!(p.fit.as_deref(), Some("contain") | Some("stretch")) => w.max(h) * 1.5,
         (Some(w), Some(h)) => w.max(h),
         (Some(w), None) => w,
         (None, Some(h)) => h,
-        (None, None) => 64.0,
+        (None, None) => ancestor_pt(n).unwrap_or(320.0),
     };
     let img = p.max_raster_pt.filter(|pt| pt.is_finite() && *pt > 0.0)
         .and_then(|pt| load_photo(eng, src, pt))
@@ -584,6 +613,9 @@ pub fn redraw_vector(n: u32, p: &Props) -> bool {
     true
 }
 
+const FIRST_INLINE_SVG_MAX_PX: u32 = 96;
+const FIRST_INLINE_SVG_MAX_BYTES: usize = 4096;
+
 fn vector_svg(n: u32, svg: &str, p: &Props) -> El {
     let (px, h) = vector_raster_key(svg, p);
     let pixels = RASTERS.with(|m| {
@@ -592,7 +624,8 @@ fn vector_svg(n: u32, svg: &str, p: &Props) -> El {
         let entry = m.entry(n).or_insert_with(|| (0, rune::Pixels::new()));
         if entry.0 != h {
             entry.0 = h;
-            if first || (p.svg_key.is_some() && px <= INLINE_RASTER_PX) {
+            let small_icon = px <= FIRST_INLINE_SVG_MAX_PX && svg.len() <= FIRST_INLINE_SVG_MAX_BYTES;
+            if (first && small_icon) || (p.svg_key.is_some() && px <= INLINE_RASTER_PX) {
                 raster_kept(n, svg, px, h, &entry.1);
             } else {
                 raster_later(n, svg.to_owned(), px, h, entry.1.clone());

@@ -69,8 +69,83 @@ export const ChatRowIdContext = createContext<string | null>(null);
 export const ChatRowLastContext = createContext(false);
 export const ChatColumnWidthContext = createContext<ColumnWidthStore>(DEFAULT_COLUMN_WIDTH_STORE);
 
+export type RowHydrationStore = {
+  reset(key: string | null | undefined, initialIds: readonly string[]): void;
+  hydrateRange(first: number, last: number, rowIds: readonly string[]): void;
+  hydrateId(rowId: string): void;
+  isHydrated(rowId: string): boolean;
+  subscribe(rowId: string, listener: () => void): () => void;
+};
+
+export function createRowHydrationStore(): RowHydrationStore {
+  let currentKey: string | null | undefined = undefined;
+  let hydrated = new Set<string>();
+  const listeners = new Map<string, Set<() => void>>();
+
+  const notify = (id: string) => {
+    const set = listeners.get(id);
+    if (!set) return;
+    for (const listener of set) listener();
+  };
+
+  return {
+    reset(key, initialIds) {
+      if (key !== currentKey) {
+        currentKey = key;
+        hydrated = new Set(initialIds);
+        return;
+      }
+      for (let i = 0; i < initialIds.length; i += 1) {
+        const id = initialIds[i]!;
+        if (!hydrated.has(id)) {
+          hydrated.add(id);
+          notify(id);
+        }
+      }
+    },
+    hydrateRange(first, last, rowIds) {
+      const start = Math.max(0, first);
+      const end = Math.min(rowIds.length - 1, last);
+      for (let i = start; i <= end; i += 1) {
+        const id = rowIds[i]!;
+        if (!hydrated.has(id)) {
+          hydrated.add(id);
+          notify(id);
+        }
+      }
+    },
+    hydrateId(rowId) {
+      if (hydrated.has(rowId)) return;
+      hydrated.add(rowId);
+      notify(rowId);
+    },
+    isHydrated(rowId) {
+      return hydrated.has(rowId);
+    },
+    subscribe(rowId, listener) {
+      let set = listeners.get(rowId);
+      if (!set) listeners.set(rowId, (set = new Set()));
+      set.add(listener);
+      return () => {
+        set!.delete(listener);
+        if (set!.size === 0) listeners.delete(rowId);
+      };
+    },
+  };
+}
+
+export const ChatRowHydrationContext = createContext<RowHydrationStore | null>(null);
+
 const NOOP_SUBSCRIBE = () => () => {};
 const ALWAYS_TRUE = () => true;
+
+export function useChatRowHydrated(rowId: string, eager: boolean): boolean {
+  const store = useContext(ChatRowHydrationContext);
+  return useSyncExternalStore(
+    !eager && store ? (cb) => store.subscribe(rowId, cb) : NOOP_SUBSCRIBE,
+    eager || !store ? ALWAYS_TRUE : () => store.isHydrated(rowId),
+  );
+}
 
 export function useChatRowVisible(): boolean {
   const store = useContext(ChatRowVisibilityContext);
