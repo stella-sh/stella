@@ -31,7 +31,6 @@ const KEY_FLOOR: Duration = Duration::from_millis(30);
 const FOCUS_WAIT: Duration = Duration::from_millis(1500);
 const MAX_EVENTS: usize = 256;
 const MAX_TEXT_BYTES: usize = 4096;
-const PLACE_TOLERANCE: f32 = 16.0;
 const CATCHER_KEY: &str = "stella-held-input";
 const FRAME_KEYS: [&str; 4] = [CATCHER_KEY, "stella-root", "stella-frame", "stella-band"];
 
@@ -610,10 +609,6 @@ fn text_of(eng: &Engine, node: u32, out: &mut String, seen: &mut usize) {
     }
 }
 
-fn same_place(a: [f32; 4], b: [f32; 4]) -> bool {
-    (a[0] - b[0]).abs() <= PLACE_TOLERANCE && (a[1] - b[1]).abs() <= PLACE_TOLERANCE && (a[2] - b[2]).abs() <= PLACE_TOLERANCE
-}
-
 /// Called from every window's poll on the window thread: moves the session along and dispatches the next held event
 /// when it belongs to this window.
 pub fn poll(w: &mut Win, tx: &mut Tx) {
@@ -792,13 +787,8 @@ fn dispatch(epoch: u64, w: &mut Win, tx: &mut Tx, live: Live) {
             let Some(head) = s.events.front() else { return };
             let (seq, at, window_key) = (head.seq, head.at, head.window.clone());
             let Gesture::Press { button, x, y } = head.gesture else { return };
-            let ok = match (&head.aim, &live) {
-                (Aim::Press(want), Some(now_t)) => want.ident == now_t.ident && same_place(want.rect, now_t.rect),
-                _ => false,
-            };
-            if !ok {
-                s.drop_event("its control is not where it was");
-                tx.wake_after(Duration::from_millis(1));
+            if !matches!((&head.aim, &live), (Aim::Press(want), Some(now_t)) if want.ident == now_t.ident) {
+                tx.wake_after(Duration::from_millis(16));
                 return;
             }
             let target = live;
@@ -830,14 +820,12 @@ fn dispatch(epoch: u64, w: &mut Win, tx: &mut Tx, live: Live) {
                 Some(Aim::AfterPress(p)) => s.pressed.get(p).cloned().flatten().map(|t| (t, None)),
                 _ => None,
             };
-            let refused: Option<&'static str> = match (&want, &live) {
-                (None, _) => Some("the press before it focused no field"),
-                (_, None) => Some("no field is focused now"),
-                (Some((want, _)), Some((now_t, _))) if want.ident != now_t.ident || want.secure != now_t.secure => Some("a different field is focused now"),
-                (Some((want, _)), Some((now_t, _))) if !same_place(want.rect, now_t.rect) => Some("the field it was typed into moved"),
-                (Some((_, Some(st))), Some((_, now_state))) if st != now_state => Some("the field it was typed into changed"),
-                _ => None,
-            };
+            let refused = want.is_none().then_some("the press before it focused no field");
+            let focused_now = matches!((&want, &live), (Some((want, st)), Some((now_t, now_state))) if want.ident == now_t.ident && want.secure == now_t.secure && st.as_ref().is_none_or(|st| st == now_state));
+            if refused.is_none() && !focused_now {
+                tx.wake_after(Duration::from_millis(16));
+                return;
+            }
             let head_aim_key = |e: &Held| match &e.aim {
                 Aim::Focus { target, .. } => Some(target.ident.clone()),
                 Aim::AfterPress(p) => Some(format!("after:{p}")),
@@ -848,10 +836,6 @@ fn dispatch(epoch: u64, w: &mut Win, tx: &mut Tx, live: Live) {
                 Some(Aim::AfterPress(p)) => s.focusing.as_ref().is_some_and(|(_, seq, at)| seq == p && now.duration_since(*at) < FOCUS_WAIT),
                 _ => false,
             };
-            if refused.is_some() && awaited {
-                tx.wake_after(Duration::from_millis(16));
-                return;
-            }
             if refused.is_none() && awaited {
                 s.focusing = None;
             }
