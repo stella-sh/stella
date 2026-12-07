@@ -11,6 +11,11 @@ import {
   warmUpScopeConnection,
   type ScopeProperty,
 } from "./systemd-user-scopes.js";
+import {
+  claimLinuxLaunchSlot,
+  fillLinuxLaunchSlots,
+  type LinuxLaunchSlotHooks,
+} from "./linux-launch-slot.js";
 
 export type TaskContainmentLabel = "shell" | "claude-code" | "antigravity";
 
@@ -139,6 +144,7 @@ const linuxScopeHost = () => {
     linuxHost = detectLinuxScopeHost();
     if (linuxHost) {
       warmUpScopeConnection(linuxHost.runtimeDir);
+      fillLinuxLaunchSlots(linuxHost, linuxSlotHooks);
       fillReadyScopes(linuxHost);
     }
   }
@@ -377,10 +383,18 @@ const isExecutableFile = (file: string) => {
   }
 };
 
-const resolvesToExecutable = (command: string, env: NodeJS.ProcessEnv) => {
-  if (command.includes("/")) return path.isAbsolute(command) && isExecutableFile(command);
-  return (env.PATH ?? "").split(path.delimiter).some((dir) => dir && isExecutableFile(path.join(dir, command)));
+const resolveExecutablePath = (command: string, env: NodeJS.ProcessEnv): string | null => {
+  if (command.includes("/")) return path.isAbsolute(command) && isExecutableFile(command) ? command : null;
+  for (const dir of (env.PATH ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, command);
+    if (isExecutableFile(candidate)) return candidate;
+  }
+  return null;
 };
+
+const resolvesToExecutable = (command: string, env: NodeJS.ProcessEnv) =>
+  resolveExecutablePath(command, env) !== null;
 
 let gateDirReady: string | null = null;
 const gateDirectory = (runtimeDir: string): string | null => {
@@ -425,6 +439,14 @@ const scopePopulated = (cgroupDir: string): boolean | null => {
  */
 const collectIfEmpty = (host: LinuxScopeHost, unit: string) => {
   if (scopePopulated(`/sys/fs/cgroup${host.sliceCgroup}/${unit}`) === false) void stopScope(host.runtimeDir, unit);
+};
+
+const linuxSlotHooks: LinuxLaunchSlotHooks = {
+  readCgroup,
+  raiseOomScore,
+  nextScopeUnit,
+  scopeProperties,
+  collectIfEmpty,
 };
 
 const scopeMembers = (cgroupDir: string): number[] => {
@@ -602,6 +624,41 @@ export const createTaskContainment = (label: TaskContainmentLabel): TaskContainm
   return { kind: "linux-scope", label, unit, host, cgroupDir: `/sys/fs/cgroup${host.sliceCgroup}/${unit}` };
 };
 
+export const claimLinuxShellSlot = (
+  containment: TaskContainment,
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+): { child: ChildProcess; containment: TaskContainment } | null => {
+  if (process.platform !== "linux" || containment.kind !== "linux-scope") return null;
+  try {
+    if (!statSync(cwd).isDirectory()) return null;
+  } catch {
+    return null;
+  }
+  const executablePath = resolveExecutablePath(command, env);
+  if (!executablePath) return null;
+  const claimed = claimLinuxLaunchSlot(containment.host, linuxSlotHooks, {
+    cwd,
+    executablePath,
+    argv: [command, ...args],
+    env,
+  });
+  if (!claimed) return null;
+  return {
+    child: claimed.child,
+    containment: {
+      kind: "linux-scope",
+      label: "shell",
+      unit: claimed.unit,
+      cgroupDir: claimed.cgroupDir,
+      host: containment.host,
+      moved: Promise.resolve(true),
+    },
+  };
+};
+
 export const gatedLaunch = (
   containment: TaskContainment,
   command: string,
@@ -635,7 +692,10 @@ export const gatedLaunch = (
 export const adoptContainedProcess = (containment: TaskContainment, pid: number | undefined): void => {
   if (!pid || pid <= 0) {
     if (containment.kind === "linux-scope" && containment.gate) removeGate(containment.gate);
-    if (containment.kind === "linux-scope" && containment.holder) {
+    if (containment.kind === "linux-scope" && containment.moved) {
+    return;
+  }
+  if (containment.kind === "linux-scope" && containment.holder) {
       // The spawn never happened: the claimed scope goes back to the pool (tracked again, within the cap)
       // or is let go, never left holding.
       const holder = containment.holder;
@@ -651,6 +711,9 @@ export const adoptContainedProcess = (containment: TaskContainment, pid: number 
   }
   if (containment.kind === "linux-oom-score") {
     raiseOomScore(pid);
+    return;
+  }
+  if (containment.kind === "linux-scope" && containment.moved) {
     return;
   }
   if (containment.kind === "linux-scope" && containment.holder) {
@@ -704,7 +767,11 @@ export const endContainedProcesses = async (containment: TaskContainment, reason
  * earlier would end those processes).
  */
 export const releaseContainment = (containment: TaskContainment): void => {
-  if (containment.kind === "linux-scope" && containment.gate) removeGate(containment.gate);
+  if (containment.kind === "linux-scope") {
+    if (containment.gate) removeGate(containment.gate);
+    collectIfEmpty(containment.host, containment.unit);
+    return;
+  }
   if (containment.kind !== "windows-job" || !containment.job || containment.job.closed) return;
   const job = containment.job;
   const check = () => {

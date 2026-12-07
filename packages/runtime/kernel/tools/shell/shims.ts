@@ -1,5 +1,23 @@
 import path from "path";
-import { accessSync, chmodSync, closeSync, constants as fsConstants, existsSync, mkdirSync, openSync, readSync, rmSync, statSync, writeFileSync } from "fs";
+import os from "os";
+import { createHash, randomBytes } from "crypto";
+import { spawnSync } from "child_process";
+import {
+  accessSync,
+  chmodSync,
+  closeSync,
+  constants as fsConstants,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "fs";
 import { windowsHiddenSpawnPreloadSource } from "@stella/node-shared/shared/windows-hidden-spawns.js";
 import { buildUnixSecurityShimScript } from "../keychain-guard.js";
 import { buildUnixKeyringDaemonShimScript, KEYRING_DAEMON_COMMANDS } from "../keyring-guard.js";
@@ -116,6 +134,7 @@ const buildUnixCliShimScript = (envVar: string): string =>
 
 const SHIM_SIGNATURES = ["STELLA_REAL_GIT_BIN", "STELLA_NODE_BIN", "STELLA_PYTHON_BIN", "STELLA_REAL_BUN_BIN"];
 const SHIM_READ_SCRATCH = Buffer.allocUnsafe(2048);
+const NATIVE_SHIM_MAX_BYTES = 131072;
 const SHIM_FILE_CACHE_MAX = 256;
 const SHIM_DIR_CACHE_MAX = 128;
 const shimFileCache = new Map<string, { mtimeMs: number; size: number; isShim: boolean }>();
@@ -133,11 +152,28 @@ export const isStellaShellShim = (file: string): boolean => {
   if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
     return cached.isShim;
   }
+  if (stat.size > NATIVE_SHIM_MAX_BYTES) {
+    if (shimFileCache.size >= SHIM_FILE_CACHE_MAX) shimFileCache.clear();
+    shimFileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, isShim: false });
+    return false;
+  }
   let fd: number | undefined;
   try {
     fd = openSync(file, "r");
-    const read = readSync(fd, SHIM_READ_SCRATCH, 0, SHIM_READ_SCRATCH.length, 0);
-    const text = SHIM_READ_SCRATCH.subarray(0, read).toString("latin1");
+    let text: string;
+    if (stat.size <= SHIM_READ_SCRATCH.length) {
+      const read = readSync(fd, SHIM_READ_SCRATCH, 0, SHIM_READ_SCRATCH.length, 0);
+      text = SHIM_READ_SCRATCH.subarray(0, read).toString("latin1");
+    } else {
+      const buf = Buffer.allocUnsafe(stat.size);
+      let offset = 0;
+      while (offset < stat.size) {
+        const n = readSync(fd, buf, offset, stat.size - offset, offset);
+        if (n <= 0) break;
+        offset += n;
+      }
+      text = buf.subarray(0, offset).toString("latin1");
+    }
     const isShim = SHIM_SIGNATURES.some((signature) => text.includes(signature));
     if (shimFileCache.size >= SHIM_FILE_CACHE_MAX) shimFileCache.clear();
     shimFileCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, isShim });
@@ -351,6 +387,328 @@ const bunDraftGuardSource = (): string =>
     "",
   ].join("\n");
 
+const NATIVE_SHIM_COMMON_C = String.raw`
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+static int resolve_self_path(const char *argv0, char *out, size_t out_size) {
+#ifdef __APPLE__
+  uint32_t sz = (uint32_t)out_size;
+  if (_NSGetExecutablePath(out, &sz) == 0) return 1;
+#elif defined(__linux__)
+  ssize_t n = readlink("/proc/self/exe", out, out_size - 1);
+  if (n > 0 && (size_t)n < out_size) {
+    out[n] = '\0';
+    return 1;
+  }
+#endif
+  if (argv0 && strlen(argv0) < out_size) {
+    strcpy(out, argv0);
+    return 1;
+  }
+  return 0;
+}
+
+static void build_fallback_script_path(const char *self_path, const char *script_name, char *out, size_t out_size) {
+  const char *slash = strrchr(self_path, '/');
+  if (slash) {
+    size_t dir_len = (size_t)(slash - self_path);
+    if (dir_len + 1 + strlen(script_name) + 1 <= out_size) {
+      memcpy(out, self_path, dir_len);
+      out[dir_len] = '/';
+      strcpy(out + dir_len + 1, script_name);
+      return;
+    }
+  }
+  snprintf(out, out_size, "%s", script_name);
+}
+
+static void delegate_to_sh(const char *sh_path, int argc, char **argv) {
+  char **next_argv = (char **)malloc(((size_t)argc + 2) * sizeof(char *));
+  if (!next_argv) _exit(127);
+  next_argv[0] = (char *)"/bin/sh";
+  next_argv[1] = (char *)sh_path;
+  for (int i = 1; i < argc; i++) next_argv[i + 1] = argv[i];
+  next_argv[argc + 1] = NULL;
+  execv("/bin/sh", next_argv);
+  _exit(127);
+}
+
+static int ends_with(const char *str, const char *suffix) {
+  size_t s_len = strlen(str);
+  size_t suf_len = strlen(suffix);
+  return s_len >= suf_len && memcmp(str + s_len - suf_len, suffix, suf_len) == 0;
+}
+`;
+
+const NATIVE_GIT_SHIM_C =
+  NATIVE_SHIM_COMMON_C +
+  String.raw`
+int main(int argc, char **argv) {
+  char self_path[PATH_MAX];
+  char sh_path[PATH_MAX];
+  int have_self = resolve_self_path(argc > 0 ? argv[0] : NULL, self_path, sizeof(self_path));
+  build_fallback_script_path(have_self ? self_path : "", "git.sh", sh_path, sizeof(sh_path));
+
+  const char *target = getenv("STELLA_GIT_BIN");
+  if (!target || !target[0]) target = getenv("STELLA_REAL_GIT_BIN");
+  if (!target || !target[0]) delegate_to_sh(sh_path, argc, argv);
+
+  int is_recursion = ends_with(target, "/shell-shims/git");
+  if (!is_recursion && have_self) {
+    struct stat st_self, st_target;
+    if (stat(self_path, &st_self) == 0 && stat(target, &st_target) == 0 &&
+        st_self.st_dev == st_target.st_dev && st_self.st_ino == st_target.st_ino) {
+      is_recursion = 1;
+    }
+  }
+  if (is_recursion) {
+    fprintf(stderr,
+      "Stella's git shim points at a shim (%s), not at git. Restart Stella, or set STELLA_GIT_BIN to git.\n",
+      target);
+    _exit(127);
+  }
+
+  if (argc >= 2 && strcmp(argv[1], "commit") == 0) {
+    for (int i = 1; i < argc; i++) {
+      if (strstr(argv[i], "[feature:") != NULL) {
+        delegate_to_sh(sh_path, argc, argv);
+      }
+    }
+  }
+
+  execv(target, argv);
+  delegate_to_sh(sh_path, argc, argv);
+  return 127;
+}
+`;
+
+const NATIVE_BUN_SHIM_C =
+  NATIVE_SHIM_COMMON_C +
+  String.raw`
+static int is_guarded_bun_subcommand(const char *arg) {
+  static const char *const guarded[] = {
+    "install", "i", "add", "a", "remove", "rm", "update", "ci", "link", "unlink", "patch"
+  };
+  for (size_t i = 0; i < sizeof(guarded) / sizeof(guarded[0]); i++) {
+    if (strcmp(arg, guarded[i]) == 0) return 1;
+  }
+  return 0;
+}
+
+int main(int argc, char **argv) {
+  char self_path[PATH_MAX];
+  char sh_path[PATH_MAX];
+  int have_self = resolve_self_path(argc > 0 ? argv[0] : NULL, self_path, sizeof(self_path));
+  build_fallback_script_path(have_self ? self_path : "", "bun.sh", sh_path, sizeof(sh_path));
+
+  if (argc >= 2 && is_guarded_bun_subcommand(argv[1])) {
+    const char *app_dir = getenv("STELLA_APP_DIR");
+    if (app_dir && app_dir[0]) delegate_to_sh(sh_path, argc, argv);
+  }
+
+  struct stat st_self;
+  int have_self_stat = have_self && stat(self_path, &st_self) == 0;
+
+  char candidate[PATH_MAX];
+  const char *target = NULL;
+  const char *real_bun = getenv("STELLA_REAL_BUN_BIN");
+  if (real_bun && real_bun[0]) {
+    struct stat st_cand;
+    if (!have_self_stat || stat(real_bun, &st_cand) != 0 ||
+        st_cand.st_dev != st_self.st_dev || st_cand.st_ino != st_self.st_ino) {
+      target = real_bun;
+    }
+  }
+
+  if (!target) {
+    const char *path_env = getenv("PATH");
+    if (path_env && path_env[0]) {
+      const char *p = path_env;
+      while (*p) {
+        const char *colon = strchr(p, ':');
+        size_t len = colon ? (size_t)(colon - p) : strlen(p);
+        if (len > 0 && len + 5 < sizeof(candidate)) {
+          char dir[PATH_MAX];
+          memcpy(dir, p, len);
+          dir[len] = '\0';
+          if (strcmp(dir, "shell-shims") != 0 && !ends_with(dir, "/shell-shims")) {
+            snprintf(candidate, sizeof(candidate), "%s/bun", dir);
+            if (access(candidate, X_OK) == 0) {
+              struct stat st_cand;
+              if (stat(candidate, &st_cand) == 0 && S_ISREG(st_cand.st_mode) &&
+                  (!have_self_stat || st_cand.st_dev != st_self.st_dev || st_cand.st_ino != st_self.st_ino)) {
+                target = candidate;
+                break;
+              }
+            }
+          }
+        }
+        if (!colon) break;
+        p = colon + 1;
+      }
+    }
+  }
+
+  if (!target) {
+    const char *bun_path = getenv("STELLA_BUN_PATH");
+    if (bun_path && bun_path[0]) {
+      struct stat st_cand;
+      if (!have_self_stat || stat(bun_path, &st_cand) != 0 ||
+          st_cand.st_dev != st_self.st_dev || st_cand.st_ino != st_self.st_ino) {
+        target = bun_path;
+      }
+    }
+  }
+
+  if (!target) delegate_to_sh(sh_path, argc, argv);
+
+  execv(target, argv);
+  delegate_to_sh(sh_path, argc, argv);
+  return 127;
+}
+`;
+
+const NATIVE_GIT_HASH = createHash("sha256").update(NATIVE_GIT_SHIM_C).digest("hex").slice(0, 16);
+const NATIVE_BUN_HASH = createHash("sha256").update(NATIVE_BUN_SHIM_C).digest("hex").slice(0, 16);
+const NATIVE_COMPILER_CANDIDATES = ["/usr/bin/cc", "/usr/bin/clang", "/usr/bin/gcc"];
+const nativeBinaryCache = new Map<string, string | null>();
+const installedNativeShims = new Set<string>();
+
+const findNativeCompiler = (): string | null => {
+  for (const candidate of NATIVE_COMPILER_CANDIDATES) {
+    try {
+      accessSync(candidate, fsConstants.X_OK);
+      if (statSync(candidate).isFile()) return candidate;
+    } catch {}
+  }
+  return null;
+};
+
+const ensureNativeShimBinary = (
+  name: "git" | "bun",
+  source: string,
+  hash: string,
+): string | null => {
+  const key = `${name}-${hash}`;
+  const cached = nativeBinaryCache.get(key);
+  if (cached !== undefined) {
+    if (cached === null) return null;
+    try {
+      accessSync(cached, fsConstants.X_OK);
+      return cached;
+    } catch {
+      nativeBinaryCache.delete(key);
+    }
+  }
+  const uid = process.getuid?.();
+  const cacheDir = path.join(os.tmpdir(), `stella-native-shims-${uid ?? "u"}`);
+  try {
+    mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    const st = lstatSync(cacheDir);
+    if (!st.isDirectory() || st.isSymbolicLink() || (uid !== undefined && st.uid !== uid)) {
+      nativeBinaryCache.set(key, null);
+      return null;
+    }
+    chmodSync(cacheDir, 0o700);
+  } catch {
+    nativeBinaryCache.set(key, null);
+    return null;
+  }
+  const dest = path.join(cacheDir, key);
+  try {
+    accessSync(dest, fsConstants.X_OK);
+    if (statSync(dest).isFile()) {
+      nativeBinaryCache.set(key, dest);
+      return dest;
+    }
+  } catch {}
+
+  const compiler = findNativeCompiler();
+  if (!compiler) {
+    nativeBinaryCache.set(key, null);
+    return null;
+  }
+
+  const tmp = path.join(cacheDir, `${key}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`);
+  try {
+    const result = spawnSync(compiler, ["-O2", "-Wall", "-x", "c", "-", "-o", tmp], {
+      input: source,
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin" },
+      stdio: ["pipe", "ignore", "ignore"],
+      timeout: 10_000,
+    });
+    if (result.status !== 0) {
+      rmSync(tmp, { force: true });
+      nativeBinaryCache.set(key, null);
+      return null;
+    }
+    chmodSync(tmp, 0o700);
+    if (process.platform === "darwin") {
+      try {
+        spawnSync("codesign", ["--force", "--sign", "-", tmp], {
+          stdio: "ignore",
+          timeout: 5_000,
+        });
+      } catch {}
+    }
+    renameSync(tmp, dest);
+    nativeBinaryCache.set(key, dest);
+    return dest;
+  } catch {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {}
+    nativeBinaryCache.set(key, null);
+    return null;
+  }
+};
+
+const installUnixFastShim = (
+  shimDir: string,
+  name: "git" | "bun",
+  scriptSource: string,
+  cSource: string,
+  hash: string,
+): void => {
+  const scriptPath = path.join(shimDir, `${name}.sh`);
+  writeFileSync(scriptPath, scriptSource, "utf-8");
+  chmodSync(scriptPath, 0o700);
+
+  const destPath = path.join(shimDir, name);
+  const installKey = `${destPath}:${hash}`;
+  if (installedNativeShims.has(installKey) && existsSync(destPath)) {
+    return;
+  }
+
+  const nativeBin = ensureNativeShimBinary(name, cSource, hash);
+  if (nativeBin) {
+    const staged = path.join(shimDir, `.${name}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`);
+    try {
+      copyFileSync(nativeBin, staged);
+      chmodSync(staged, 0o700);
+      renameSync(staged, destPath);
+      installedNativeShims.add(installKey);
+      return;
+    } catch {
+      try {
+        rmSync(staged, { force: true });
+      } catch {}
+    }
+  }
+
+  writeFileSync(destPath, scriptSource, "utf-8");
+  chmodSync(destPath, 0o700);
+};
+
 const isOnPathOutside = (command: string, shimDir: string): boolean =>
   [...(process.env.PATH ?? "").split(path.delimiter), "/usr/bin", "/usr/local/bin"].some((dir) => {
     if (!dir || path.resolve(dir) === path.resolve(shimDir) || path.basename(dir) === "shell-shims") return false;
@@ -404,12 +762,8 @@ export const ensureNodeShim = (
     }
     if (process.platform !== "win32") {
       const unixShimPaths = [shimPath];
-      const gitShimPath = path.join(shimDir, "git");
-      writeFileSync(gitShimPath, buildUnixGitShimScript(), "utf-8");
-      unixShimPaths.push(gitShimPath);
-      const bunShimPath = path.join(shimDir, "bun");
-      writeFileSync(bunShimPath, buildUnixBunShimScript(), "utf-8");
-      unixShimPaths.push(bunShimPath);
+      installUnixFastShim(shimDir, "git", buildUnixGitShimScript(), NATIVE_GIT_SHIM_C, NATIVE_GIT_HASH);
+      installUnixFastShim(shimDir, "bun", buildUnixBunShimScript(), NATIVE_BUN_SHIM_C, NATIVE_BUN_HASH);
       if (process.platform === "darwin") {
         const securityShimPath = path.join(shimDir, "security");
         writeFileSync(securityShimPath, buildUnixSecurityShimScript(), "utf-8");

@@ -4,6 +4,7 @@ import { terminateProcessTree } from "@stella/node-shared/shared/process-tree.js
 import { isolateToolProcessLaunch } from "../process-isolation.js";
 import {
   adoptContainedProcess,
+  claimLinuxShellSlot,
   createTaskContainment,
   endContainedProcesses,
   gatedLaunch,
@@ -52,7 +53,23 @@ export const spawnShellProcess = (
   windowsVerbatimArguments = false,
   processIdentity?: ToolProcessIdentity,
 ) => {
-  const contained = prepareShellContainment(shell, args, env, processIdentity);
+  let preContainment: TaskContainment | undefined;
+  if (
+    process.platform === "linux" &&
+    !processIdentity &&
+    !windowsVerbatimArguments
+  ) {
+    preContainment = createTaskContainment("shell");
+    const claimed = claimLinuxShellSlot(preContainment, shell, args, cwd, env);
+    if (claimed) {
+      adoptShell(claimed.child, claimed.child.pid, claimed.containment);
+      claimed.child.once("exit", () => releaseContainment(claimed.containment));
+      return claimed.child;
+    }
+  }
+  const contained = preContainment
+    ? { containment: preContainment, ...gatedLaunch(preContainment, shell, args, env) }
+    : prepareShellContainment(shell, args, env, processIdentity);
   const launch = isolateToolProcessLaunch({
     command: contained.command,
     commandArgs: contained.args,

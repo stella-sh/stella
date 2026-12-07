@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 
 /**
  * A login shell's starting state, captured once and replayed into a plain `bash -c`, so a `code` cell's
@@ -33,11 +34,30 @@ const snapshots = new Map<string, Entry>();
 const probing = new Set<string>();
 
 // Variables that differ between any two runs of the same shell, or by how it was started.
-const VOLATILE_VARIABLES = [
+const BASH_VOLATILE_VARIABLES = [
   "BASHPID", "RANDOM", "SRANDOM", "SECONDS", "EPOCHREALTIME", "EPOCHSECONDS", "LINENO", "BASH_LINENO",
   "BASH_COMMAND", "BASH_EXECUTION_STRING", "BASHOPTS", "_", "PIPESTATUS", "BASH_ARGC", "BASH_ARGV",
   "BASH_ARGV0", "BASH_SOURCE", "FUNCNAME", "BASH_SUBSHELL", "HISTCMD", "COMP_WORDBREAKS", "BASH_REMATCH",
 ];
+
+const ZSH_VOLATILE_VARIABLES = [
+  "RANDOM", "SECONDS", "EPOCHREALTIME", "EPOCHSECONDS", "LINENO", "HISTCMD", "_",
+  "ZSH_EVAL_CONTEXT", "ZSH_SUBSHELL", "SHLVL", "TTY", "ZSH_ARGZERO", "ERRNO",
+  "ARGC", "argv", "status", "pipestatus", "funcfiletrace", "funcsourcetrace", "funcstack", "functrace",
+  "TRY_BLOCK_ERROR", "TRY_BLOCK_INTERRUPT", "MATCH", "MBEGIN", "MEND", "match", "mbegin", "mend",
+  "REPLY", "reply", "signals", "sysparams", "commands", "functions", "functions_source", "builtins",
+  "reswords", "aliases", "galiases", "saliases", "dis_aliases", "dis_builtins", "dis_functions",
+  "dis_galiases", "dis_patchars", "dis_reswords", "dis_saliases", "dirstack", "history", "historywords",
+  "jobdirs", "jobstates", "jobtexts", "nameddirs", "options", "parameters", "userdirs", "usergroups",
+  "widgets", "modules", "patchars", "keymaps", "termcap", "terminfo",
+];
+
+type SupportedShell = "bash" | "zsh";
+
+const supportedShellKind = (shell: string): SupportedShell | null => {
+  const base = path.posix.basename(shell);
+  return base === "bash" || base === "zsh" ? base : null;
+};
 
 const envExecutable = (() => {
   let resolved: string | null | undefined;
@@ -58,7 +78,7 @@ const envExecutable = (() => {
 
 // Writes the shell's state as NUL-separated frames, each ended by the nonce. Only builtins run, apart from
 // env at its absolute path; nothing is passed as an argument, so $0 is what a real launch sees.
-const dumpScript = (env: string, nonce: string): string =>
+const bashDumpScript = (env: string, nonce: string): string =>
   [
     `__stella_probe_n=${nonce}`,
     `printf '%s\\0' "$__stella_probe_n"`,
@@ -66,11 +86,28 @@ const dumpScript = (env: string, nonce: string): string =>
     `printf '%s\\0' "$__stella_probe_n"`,
     `for __stella_probe_f in $(compgen -A function); do printf '%s\\0' "$__stella_probe_f"; declare -f "$__stella_probe_f"; printf '\\0'; done`,
     `printf '%s\\0' "$__stella_probe_n"`,
-    `for __stella_probe_v in $(compgen -v); do case $__stella_probe_v in __stella_probe_*|${VOLATILE_VARIABLES.join("|")}) continue;; esac; printf '%s\\0' "$__stella_probe_v"; declare -p "$__stella_probe_v" 2>/dev/null; printf '\\0%s\\0' "\${!__stella_probe_v}"; done`,
+    `for __stella_probe_v in $(compgen -v); do case $__stella_probe_v in __stella_probe_*|${BASH_VOLATILE_VARIABLES.join("|")}) continue;; esac; printf '%s\\0' "$__stella_probe_v"; declare -p "$__stella_probe_v" 2>/dev/null; printf '\\0%s\\0' "\${!__stella_probe_v}"; done`,
     `printf '%s\\0' "$__stella_probe_n"`,
     `printf '%s\\n' "$$"; shopt -p; set +o; umask; trap -p; pwd -P; alias -p; printf '%s\\n' "$-"`,
     `printf '\\0%s\\0' "$__stella_probe_n"`,
   ].join("\n");
+
+const zshDumpScript = (env: string, nonce: string): string =>
+  [
+    `__stella_probe_n=${nonce}`,
+    `printf '%s\\0' "$__stella_probe_n"`,
+    `${env} -0 || exit 97`,
+    `printf '%s\\0' "$__stella_probe_n"`,
+    `for __stella_probe_f in \${(ko)functions}; do printf '%s\\0' "$__stella_probe_f"; typeset -f -- "$__stella_probe_f"; printf '\\0'; done`,
+    `printf '%s\\0' "$__stella_probe_n"`,
+    `for __stella_probe_v in \${(ko)parameters}; do case $__stella_probe_v in __stella_probe_*|${ZSH_VOLATILE_VARIABLES.join("|")}) continue;; esac; [[ $__stella_probe_v == [A-Za-z_][A-Za-z0-9_]* ]] || continue; printf '%s\\0' "$__stella_probe_v"; typeset -p -- "$__stella_probe_v" 2>/dev/null; printf '\\0%s\\0' "\${(P)__stella_probe_v}"; done`,
+    `printf '%s\\0' "$__stella_probe_n"`,
+    `printf '%s\\n' "$$"; setopt; printf -- '---\\n'; unsetopt; printf -- '---\\n'; umask; trap; pwd -P; alias -L; printf '%s\\n' "$-"`,
+    `printf '\\0%s\\0' "$__stella_probe_n"`,
+  ].join("\n");
+
+const dumpScriptFor = (kind: SupportedShell, env: string, nonce: string): string =>
+  kind === "zsh" ? zshDumpScript(env, nonce) : bashDumpScript(env, nonce);
 
 type ShellState = {
   env: Map<string, string>;
@@ -81,15 +118,28 @@ type ShellState = {
 
 // Two things a replay can't and needn't match: whether the shell calls itself a login shell, and its own
 // PID inside a trap set at startup (Stella's task-process ledger writes `<pid>.end` on exit).
-const normalizeMisc = (misc: string): string => {
+const normalizeMisc = (misc: string, kind: SupportedShell): string => {
   const [pid = "", ...lines] = misc.split("\n");
+  if (kind === "zsh") {
+    const normalized = lines
+      .filter((line) => line !== "login" && line !== "nologin")
+      .map((line) => (pid && line.startsWith("trap -- ") ? line.split(pid).join("$$") : line));
+    // The final non-empty line is `$-`, which includes `l` in a login shell.
+    for (let i = normalized.length - 1; i >= 0; i--) {
+      if (normalized[i]!.length > 0) {
+        normalized[i] = normalized[i]!.replace(/l/g, "");
+        break;
+      }
+    }
+    return normalized.join("\n");
+  }
   return lines
     .filter((line) => line !== "shopt -s login_shell" && line !== "shopt -u login_shell")
     .map((line) => (pid && line.startsWith("trap -- ") ? line.split(pid).join("$$") : line))
     .join("\n");
 };
 
-const parseDump = (stdout: string, nonce: string): ShellState | null => {
+const parseDump = (stdout: string, nonce: string, kind: SupportedShell): ShellState | null => {
   const tokens = stdout.split("\0");
   let index = 0;
   const next = () => (index < tokens.length ? tokens[index++]! : null);
@@ -120,7 +170,7 @@ const parseDump = (stdout: string, nonce: string): ShellState | null => {
     env,
     functions,
     variables,
-    misc: normalizeMisc(misc),
+    misc: normalizeMisc(misc, kind),
   };
 };
 
@@ -129,14 +179,16 @@ const runDump = (
   args: (nonce: string) => string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
+  kind: SupportedShell,
 ): Promise<ShellState | null> =>
   new Promise((resolve) => {
     const nonce = randomBytes(16).toString("hex");
     let settled = false;
+    let cancelTimer: (() => void) | undefined;
     const done = (state: ShellState | null) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      cancelTimer?.();
       resolve(state);
     };
     let child: ReturnType<typeof spawn>;
@@ -151,13 +203,12 @@ const runDump = (
       done(null);
       return;
     }
-    const timer = setTimeout(() => {
+    cancelTimer = forkDelayed(PROBE_TIMEOUT_MS, () => {
       try {
         child.kill("SIGKILL");
       } catch {}
       done(null);
-    }, PROBE_TIMEOUT_MS);
-    timer.unref?.();
+    });
     const stdout: Buffer[] = [];
     let bytes = 0;
     let stderr = false;
@@ -181,7 +232,7 @@ const runDump = (
         done(null);
         return;
       }
-      done(parseDump(Buffer.concat(stdout).toString("utf8"), nonce));
+      done(parseDump(Buffer.concat(stdout).toString("utf8"), nonce, kind));
     });
   });
 
@@ -208,8 +259,12 @@ const sameState = (left: ShellState, right: ShellState): boolean => {
   );
 };
 
-/** What a plain `bash -c` needs on top of the base environment to start where `bash -lc` does, or null. */
-const replayOf = (login: ShellState, plain: ShellState): LoginShellSnapshot | null => {
+/** What a plain `<shell> -c` needs on top of the base environment to start where `<shell> -lc` does, or null. */
+const replayOf = (
+  login: ShellState,
+  plain: ShellState,
+  kind: SupportedShell,
+): LoginShellSnapshot | null => {
   const set: Record<string, string> = {};
   const unset: string[] = [];
   for (const [key, value] of login.env) {
@@ -217,6 +272,23 @@ const replayOf = (login: ShellState, plain: ShellState): LoginShellSnapshot | nu
   }
   for (const key of plain.env.keys()) {
     if (key !== "_" && !login.env.has(key)) unset.push(key);
+  }
+  if (kind === "zsh") {
+    if (!sameMap(login.functions, plain.functions, (a, b) => a === b)) return null;
+    const unexported: string[] = [];
+    for (const [name, variable] of login.variables) {
+      const before = plain.variables.get(name);
+      if (before && before.declaration === variable.declaration && before.value === variable.value) continue;
+      if (variable.declaration.startsWith("export ") || variable.declaration.startsWith("typeset -x ")) continue;
+      const isPlainScalar =
+        variable.declaration.startsWith(`typeset ${name}=`) ||
+        variable.declaration.startsWith(`typeset -- ${name}=`);
+      if (!isPlainScalar || !NAME_RE.test(name) || name in set) return null;
+      set[name] = variable.value;
+      unexported.push(name);
+    }
+    const prefix = unexported.length > 0 ? `typeset +x ${unexported.join(" ")}; ` : "";
+    return { set, unset, prefix };
   }
   const unexported: string[] = [];
   for (const [name, variable] of login.variables) {
@@ -253,38 +325,55 @@ export const applyLoginShellSnapshot = (
 
 const probe = async (
   shell: string,
+  kind: SupportedShell,
   cwd: string,
   env: NodeJS.ProcessEnv,
 ): Promise<LoginShellSnapshot | null> => {
   const envPath = envExecutable();
   if (!envPath) return null;
   const [login, plain] = await Promise.all([
-    runDump(shell, (nonce) => ["-lc", dumpScript(envPath, nonce)], cwd, env),
-    runDump(shell, (nonce) => ["-c", dumpScript(envPath, nonce)], cwd, env),
+    runDump(shell, (nonce) => ["-lc", dumpScriptFor(kind, envPath, nonce)], cwd, env, kind),
+    runDump(shell, (nonce) => ["-c", dumpScriptFor(kind, envPath, nonce)], cwd, env, kind),
   ]);
   if (!login || !plain) return null;
-  const replay = replayOf(login, plain);
+  const replay = replayOf(login, plain, kind);
   if (!replay) return null;
   // The proof runs the replay the way a contained launch does, through /bin/sh's exec, so an environment
   // entry a wrapper would drop fails it here.
   const replayed = await runDump(
     "/bin/sh",
-    (nonce) => ["-c", 'exec "$@"', "sh", shell, "-c", `${replay.prefix}${dumpScript(envPath, nonce)}`],
+    (nonce) => ["-c", 'exec "$@"', "sh", shell, "-c", `${replay.prefix}${dumpScriptFor(kind, envPath, nonce)}`],
     cwd,
     applyLoginShellSnapshot(env, replay),
+    kind,
   );
   return replayed && sameState(login, replayed) ? replay : null;
 };
 
-const startupFiles = (home: string | undefined, bashEnv: string | undefined): string[] => [
-  "/etc/profile",
-  "/etc/bash.bashrc",
-  "/etc/bashrc",
-  ...(home
-    ? [".bash_profile", ".bash_login", ".profile", ".bashrc"].map((name) => path.join(home, name))
-    : []),
-  ...(bashEnv ? [bashEnv] : []),
-];
+const startupFiles = (kind: SupportedShell, env: NodeJS.ProcessEnv): string[] => {
+  if (kind === "zsh") {
+    const zdotdir = env.ZDOTDIR?.trim() || env.HOME;
+    return [
+      "/etc/zshenv",
+      "/etc/zprofile",
+      "/etc/zshrc",
+      "/etc/zlogin",
+      "/etc/profile",
+      ...(zdotdir
+        ? [".zshenv", ".zprofile", ".zshrc", ".zlogin"].map((name) => path.join(zdotdir, name))
+        : []),
+    ];
+  }
+  return [
+    "/etc/profile",
+    "/etc/bash.bashrc",
+    "/etc/bashrc",
+    ...(env.HOME
+      ? [".bash_profile", ".bash_login", ".profile", ".bashrc"].map((name) => path.join(env.HOME!, name))
+      : []),
+    ...(env.BASH_ENV ? [env.BASH_ENV] : []),
+  ];
+};
 
 const statSignature = (file: string): string => {
   try {
@@ -295,8 +384,8 @@ const statSignature = (file: string): string => {
   }
 };
 
-const startupFingerprint = (env: NodeJS.ProcessEnv): string => {
-  const parts = startupFiles(env.HOME, env.BASH_ENV).map(statSignature);
+const startupFingerprint = (kind: SupportedShell, env: NodeJS.ProcessEnv): string => {
+  const parts = startupFiles(kind, env).map(statSignature);
   parts.push(statSignature("/etc/profile.d"));
   try {
     for (const name of readdirSync("/etc/profile.d").sort()) {
@@ -325,11 +414,12 @@ export const lookupLoginShellSnapshot = (
   cwd: string,
   env: NodeJS.ProcessEnv,
 ): LoginShellSnapshot | undefined => {
-  if (process.platform === "win32" || path.posix.basename(shell) !== "bash" || !path.isAbsolute(shell)) {
+  const kind = process.platform === "win32" || !path.isAbsolute(shell) ? null : supportedShellKind(shell);
+  if (!kind) {
     return undefined;
   }
   const key = snapshotKey(shell, cwd, env);
-  const fingerprint = startupFingerprint(env);
+  const fingerprint = startupFingerprint(kind, env);
   const entry = snapshots.get(key);
   const now = Date.now();
   if (entry && entry.fingerprint === fingerprint && now - entry.at < SNAPSHOT_TTL_MS) {
@@ -339,12 +429,12 @@ export const lookupLoginShellSnapshot = (
   }
   if (!probing.has(key) && probing.size < MAX_CONCURRENT_PROBES) {
     probing.add(key);
-    void probe(shell, cwd, env)
+    void probe(shell, kind, cwd, env)
       .catch(() => null)
       .then((snapshot) => {
         probing.delete(key);
         // A startup file that changed while probing makes this result stale before it is stored.
-        if (startupFingerprint(env) !== fingerprint) return;
+        if (startupFingerprint(kind, env) !== fingerprint) return;
         snapshots.delete(key);
         snapshots.set(key, { fingerprint, at: Date.now(), snapshot });
         while (snapshots.size > MAX_SNAPSHOTS) {
