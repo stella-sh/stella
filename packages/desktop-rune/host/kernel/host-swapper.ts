@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type { Subprocess } from "bun";
+import { nonInteractiveGitEnv } from "@stella/node-shared/app-source/git-env";
 import type { HostSwapBuildReply, HostSwapBuildRequest } from "../services/host-swap-child";
 import type { HostRuntimeStartOptions, HostRuntimeStarted } from "../services/host-runtime";
 import { bridgeListenerCounts } from "./bridge-io";
@@ -179,6 +180,15 @@ function hostSwapChildScript(): string {
   return path.join(appRoot(), "packages", "desktop-rune", "host", "services", "host-swap-child.ts");
 }
 
+/** Git for the checkout moves here, with the app's own never-prompting git config (no credential helper or askpass window). */
+const checkoutGit =
+  (cwd: string): CheckoutGit =>
+  (args, options) =>
+    runKernelCmd("git", args, {
+      cwd,
+      ...options,
+      env: { ...options?.env, ...nonInteractiveGitEnv({ ...process.env, ...options?.env }) },
+    });
 async function runKernelCmd(
   cmd: string,
   args: string[],
@@ -228,7 +238,7 @@ async function rollbackCheckoutAndDeps(
     `[host-swap] kernel rollback: putting the checkout back from ${to.slice(0, 12)} to ${from.slice(0, 12)}` +
       `${installedDeps ? " (and its packages)" : ""} because ${why}`,
   );
-  const git: CheckoutGit = (args, options) => runKernelCmd("git", args, { cwd, ...options });
+  const git = checkoutGit(cwd);
   const install = async () => {
     const bun = process.env.STELLA_BUN_PATH?.trim() || "bun";
     let depErr = "";
@@ -690,7 +700,7 @@ async function recoverLastGood(
 
 async function refuseSwappedMove(spec: KernelRollbackSpec | null | undefined, why: string): Promise<void> {
   if (!spec) return;
-  const git: CheckoutGit = (args, options) => runKernelCmd("git", args, { cwd: spec.cwd, ...options });
+  const git = checkoutGit(spec.cwd);
   try {
     await refuseMove(await commonGitDir(git), spec.from, spec.to, why);
   } catch (error) {

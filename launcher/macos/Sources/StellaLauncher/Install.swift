@@ -23,7 +23,22 @@ struct GitTool {
             env[key] = value
         }
         env["GIT_TERMINAL_PROMPT"] = "0"
-        // An app folder without .git (a first install's app bundle, before
+        // GIT_TERMINAL_PROMPT only stops the terminal prompt: a credential helper (osxkeychain from
+        // Apple's git, Git Credential Manager) or GIT_ASKPASS/SSH_ASKPASS could still open a window on a
+        // 401 and wait on it. No credential helper, no askpass, GCM never interactive: the token goes in
+        // http.extraHeader, and a 401 fails with git's own error. Same as the app's git
+        // (packages/node-shared/app-source/git-env.ts).
+        env["GIT_ASKPASS"] = ""
+        env["SSH_ASKPASS"] = ""
+        env["SSH_ASKPASS_REQUIRE"] = "never"
+        env["GCM_INTERACTIVE"] = "never"
+        let ours = "'credential.helper=' 'credential.interactive=never' 'core.askPass='"
+        if let inherited = env["GIT_CONFIG_PARAMETERS"],
+           !inherited.trimmingCharacters(in: .whitespaces).isEmpty {
+            env["GIT_CONFIG_PARAMETERS"] = inherited + " " + ours
+        } else {
+            env["GIT_CONFIG_PARAMETERS"] = ours
+        }        // An app folder without .git (a first install's app bundle, before
         // hydration) must not find a repository above it.
         if let ceiling { env["GIT_CEILING_DIRECTORIES"] = ceiling }
         for (key, value) in extraEnv { env[key] = value }

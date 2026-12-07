@@ -1801,7 +1801,24 @@ struct GitTool {
             if (kv.first != L"STELLA_GIT_BIN" && kv.first != L"LOCAL_GIT_DIRECTORY" && kv.first != L"STELLA_GIT_BASH")
                 env[kv.first] = kv.second;
         env[L"GIT_TERMINAL_PROMPT"] = L"0";
-        // An app folder without .git (a first install's app bundle, before
+        // GIT_TERMINAL_PROMPT only stops the terminal prompt. PortableGit's own system config names
+        // credential.helper=helper-selector, which opens a "CredentialHelperSelector" window for every
+        // lookup, and Git Bash exports GIT_ASKPASS/SSH_ASKPASS (git-askpass.exe), so a token that gets a
+        // 401 would open a window and wait on it. No credential helper, no askpass, GCM never interactive:
+        // the token goes in http.extraHeader, and a 401 fails with git's own error. Same as the app's git
+        // (packages/node-shared/app-source/git-env.ts).
+        env[L"GIT_ASKPASS"] = L"";
+        env[L"SSH_ASKPASS"] = L"";
+        env[L"SSH_ASKPASS_REQUIRE"] = L"never";
+        env[L"GCM_INTERACTIVE"] = L"never";
+        {
+            const wstring ours = L"'credential.helper=' 'credential.interactive=never' 'core.askPass='";
+            auto inherited = env.find(L"GIT_CONFIG_PARAMETERS");
+            env[L"GIT_CONFIG_PARAMETERS"] =
+                inherited != env.end() && inherited->second.find_first_not_of(L" \t") != wstring::npos
+                    ? inherited->second + L" " + ours
+                    : ours;
+        }        // An app folder without .git (a first install's app bundle, before
         // hydration) must not find a repository above it.
         env[L"GIT_CEILING_DIRECTORIES"] = P.root;
         for (auto &kv : extra) env[kv.first] = kv.second;
