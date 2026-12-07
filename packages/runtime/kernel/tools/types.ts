@@ -37,7 +37,21 @@ export const TOOL_RESULT_AUTHORIZED_IMAGES = Symbol(
   "stella.tool-result.authorized-images",
 );
 
+/**
+ * What a `code` cell's `sh` asks of its nested Bash call, on the call's context (never in a tool
+ * schema): `channels` returns stdout and stderr apart (TOOL_RESULT_SHELL_CHANNELS) instead of
+ * merged; `loginSnapshot` lets a command with no explicit `login` start from a proven replay of
+ * the login shell's state rather than sourcing the profile again (shell/login-snapshot.ts).
+ */
+export const TOOL_CONTEXT_CODE_SHELL = Symbol("stella.tool-context.code-shell");
+export type CodeShellRequest = Readonly<{ channels: boolean; loginSnapshot: boolean }>;
+
+/** A foreground command's sanitized stdout and stderr, kept apart; present only when asked for. */
+export const TOOL_RESULT_SHELL_CHANNELS = Symbol("stella.tool-result.shell-channels");
+export type ShellChannels = Readonly<{ stdout: string; stderr: string }>;
+
 export type ToolContext = {
+  [TOOL_CONTEXT_CODE_SHELL]?: CodeShellRequest;
   executionHost: "device" | "sandbox";
   conversationId: string;
   deviceId: string;
@@ -83,6 +97,7 @@ export type ToolResult = {
   modelOutputTokens?: number;
   [TOOL_RESULT_AUTHORIZED_IMAGES]?: readonly AuthorizedToolImage[];
   [TOOL_RESULT_MEMORY_READ]?: (deliveredText: string) => void;
+  [TOOL_RESULT_SHELL_CHANNELS]?: ShellChannels;
 };
 
 export type ToolUpdateCallback = (update: ToolResult) => void;

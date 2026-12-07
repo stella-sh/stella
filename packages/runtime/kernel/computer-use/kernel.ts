@@ -32,7 +32,9 @@ import {
 } from "@stella/contracts/map-artifact";
 import {
   nestedToolCallId,
+  TOOL_CONTEXT_CODE_SHELL,
   TOOL_RESULT_AUTHORIZED_IMAGES,
+  TOOL_RESULT_SHELL_CHANNELS,
   type AuthorizedToolImage,
   type CloudBrowserBridge,
   type ToolContext,
@@ -329,6 +331,8 @@ export type NodeReplKernelManagerOptions = {
     onUpdate?: ToolUpdateCallback,
   ) => Promise<ToolResult>;
   toolHoldsCell?: (toolName: string) => boolean;
+  /** executeTool's Bash keeps stdout and stderr apart when a `code` cell's `sh` asks (TOOL_CONTEXT_CODE_SHELL). */
+  nativeShellChannels?: boolean;
   connectClient?: ReplConnectClient;
   cloudBrowser?: CloudBrowserBridge;
   searchTools?: (
@@ -1018,6 +1022,7 @@ class NodeReplKernel {
   private readonly ownerBrowser: OwnerBrowser;
   readonly codeMode: boolean;
   private readonly codeShell?: CodeShell;
+  private readonly nativeShellChannels: boolean;
   readonly browserSessionId: string;
   private browserBackend: BrowserBackend = "in-app";
   private readonly requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
@@ -1081,6 +1086,7 @@ class NodeReplKernel {
       authorizeApp?: AuthorizeApp;
       browser: OwnerBrowser;
       codeShell?: CodeShell;
+      nativeShellChannels?: boolean;
       requestBrowserExtensionConnect?: BrowserExtensionConnectRequester;
       executeTool?: NodeReplKernelManagerOptions["executeTool"];
       toolHoldsCell?: NodeReplKernelManagerOptions["toolHoldsCell"];
@@ -1137,6 +1143,7 @@ class NodeReplKernel {
     };
     this.ownerBrowser = options.browser;
     this.codeShell = options.codeShell;
+    this.nativeShellChannels = options.nativeShellChannels === true;
     this.codeMode = options.codeShell !== undefined;
     const workerData: NodeReplWorkerData = {
       cwd,
@@ -3061,8 +3068,11 @@ class NodeReplKernel {
       const command = typeof args.command === "string" ? args.command : "";
       if (!command.trim()) throw new Error("sh needs a command.");
       const background = args.background === true;
+      // A host that keeps stdout and stderr apart is asked to (internal context request); otherwise
+      // stderr lines are tagged in the shell and split back out here.
+      const nativeChannels = this.nativeShellChannels && !background && Boolean(shell.stderrSplit);
       const marker =
-        background || !shell.stderrSplit
+        background || !shell.stderrSplit || nativeChannels
           ? undefined
           : `[stderr ${randomUUID().slice(0, 4)}] `;
       const sequence = active.nestedCalls.get("Bash") ?? 0;
@@ -3071,6 +3081,14 @@ class NodeReplKernel {
         ...active.context,
         nestedCallId: nestedToolCallId(active.context.requestId, "Bash", sequence),
       };
+      if (this.nativeShellChannels) {
+        Object.defineProperty(nestedContext, TOOL_CONTEXT_CODE_SHELL, {
+          configurable: true,
+          enumerable: false,
+          value: { channels: nativeChannels, loginSnapshot: shell.quoting === "posix" },
+          writable: false,
+        });
+      }
       const result = await this.executeTool(
         "Bash",
         {
@@ -3081,6 +3099,7 @@ class NodeReplKernel {
             ? { timeout_ms: Math.floor(args.timeout) }
             : {}),
           ...(background ? { run_in_background: true } : {}),
+          ...(typeof args.login === "boolean" ? { login: args.login } : {}),
           max_output_tokens: CODE_SHELL_DEFAULT_OUTPUT_TOKENS,
         },
         nestedContext,
@@ -3095,12 +3114,20 @@ class NodeReplKernel {
         result.details && typeof result.details === "object" && !Array.isArray(result.details)
           ? (result.details as Record<string, unknown>)
           : {};
-      const text = typeof result.result === "string" ? result.result : "";
-      const outputAt = text.indexOf("\nOutput:\n");
-      let output = outputAt >= 0 ? text.slice(outputAt + "\nOutput:\n".length) : "";
-      const hint = typeof details.hint === "string" ? `\nHint: ${details.hint}` : undefined;
-      if (hint && output.endsWith(hint)) output = output.slice(0, -hint.length);
-      const { stdout, stderr } = splitCodeShellOutput(output, marker);
+      const channels = nativeChannels ? result[TOOL_RESULT_SHELL_CHANNELS] : undefined;
+      let stdout: string;
+      let stderr: string;
+      if (channels) {
+        stdout = channels.stdout;
+        stderr = channels.stderr.replace(/\n+$/, "");
+      } else {
+        const text = typeof result.result === "string" ? result.result : "";
+        const outputAt = text.indexOf("\nOutput:\n");
+        let output = outputAt >= 0 ? text.slice(outputAt + "\nOutput:\n".length) : "";
+        const hint = typeof details.hint === "string" ? `\nHint: ${details.hint}` : undefined;
+        if (hint && output.endsWith(hint)) output = output.slice(0, -hint.length);
+        ({ stdout, stderr } = splitCodeShellOutput(output, marker));
+      }
       const running = details.running === true;
       const exitCode =
         !running && typeof details.exit_code === "number" ? details.exit_code : null;
@@ -4309,6 +4336,7 @@ export class NodeReplKernelRegistry {
           requestBrowserExtensionConnect:
             this.options.requestBrowserExtensionConnect,
           executeTool: this.options.executeTool,
+          ...(this.options.nativeShellChannels ? { nativeShellChannels: true } : {}),
           toolHoldsCell: this.options.toolHoldsCell,
           searchTools: this.options.searchTools,
           describeTool: this.options.describeTool,

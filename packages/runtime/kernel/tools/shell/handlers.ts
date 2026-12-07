@@ -1,6 +1,13 @@
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import type { ToolContext, ToolResult, ToolUpdateCallback } from "../types.js";
+import {
+  TOOL_CONTEXT_CODE_SHELL,
+  TOOL_RESULT_SHELL_CHANNELS,
+  type ShellChannels,
+  type ToolContext,
+  type ToolResult,
+  type ToolUpdateCallback,
+} from "../types.js";
 import { truncate } from "../utils.js";
 import { getTerminalRecoveryHint } from "../terminal-hints.js";
 import {
@@ -11,7 +18,15 @@ import { runToolEffect } from "../effect-runtime.js";
 import { isDangerousCommand } from "../command-safety.js";
 import { keychainSettingsChangeMessage } from "../keychain-guard.js";
 import { sanitizeToolVisibleText } from "../safety.js";
-import { resolveManagedShellCommand } from "./launch.js";
+import {
+  buildShellEnv,
+  resolveDefaultShell,
+  resolveManagedShellCommand,
+} from "./launch.js";
+import {
+  lookupLoginShellSnapshot,
+  type LoginShellSnapshot,
+} from "./login-snapshot.js";
 import { DEFAULT_COMMAND_OUTPUT_TOKENS } from "../command-output-budget.js";
 import { getStellaAppDir } from "../../shared/runtime-paths.js";
 import {
@@ -380,6 +395,30 @@ export const handleExecCommand = async (
       cursorStart = cursorEnd;
     }
   };
+  // A `code` cell's `sh` (internal request on its context) gets stdout and stderr apart for a
+  // foreground pipe command, and, with no explicit `login`, a proven login-shell replay when one is
+  // ready for this exact launch (local POSIX bash, no sandbox or other identity).
+  const codeShell = context?.[TOOL_CONTEXT_CODE_SHELL];
+  const tty = prepared.launchOptions.tty === true;
+  const captureChannels = codeShell?.channels === true && !runInBackground && !tty;
+  let launchEnv: NodeJS.ProcessEnv | undefined;
+  let loginSnapshot: LoginShellSnapshot | undefined;
+  if (
+    codeShell?.loginSnapshot === true &&
+    args.login === undefined &&
+    !tty &&
+    !prepared.processIdentity &&
+    context?.executionHost !== "sandbox" &&
+    process.platform !== "win32"
+  ) {
+    launchEnv = buildShellEnv(prepared.envOverrides, state, false);
+    loginSnapshot = lookupLoginShellSnapshot(
+      prepared.launchOptions.shell ??
+        resolveDefaultShell(process.platform, process.env),
+      prepared.cwd,
+      launchEnv,
+    );
+  }
   const record = startShell(
     state,
     prepared.command,
@@ -389,6 +428,11 @@ export const handleExecCommand = async (
     emitUpdate,
     prepared.launchOptions,
     prepared.processIdentity,
+    {
+      ...(captureChannels ? { channels: true } : {}),
+      ...(launchEnv ? { env: launchEnv } : {}),
+      ...(loginSnapshot ? { loginSnapshot } : {}),
+    },
   );
   setShellOwner(record, context);
   if (record.running && context?.agentId) noteTaskShellsChanged(state);
@@ -431,12 +475,29 @@ export const handleExecCommand = async (
     const drained = drainUnreadOutput(record);
     const payload = buildExecToolPayload(state, record, drained, callStartedAt);
     record.untold = payload.running;
-    return {
+    const result: ToolResult = {
       result: formatExecToolResult(state, payload, drained),
       details: buildExecToolDetails(payload, drained),
       modelOutputTokens,
     };
+    const channels = record.channels;
+    if (channels) {
+      // Taken once, for this call: a command still running later reports through its session, merged.
+      record.channels = undefined;
+      const separated: ShellChannels = {
+        stdout: sanitizeToolVisibleText(channels.text("stdout")),
+        stderr: sanitizeToolVisibleText(channels.text("stderr")),
+      };
+      Object.defineProperty(result, TOOL_RESULT_SHELL_CHANNELS, {
+        configurable: true,
+        enumerable: false,
+        value: separated,
+        writable: false,
+      });
+    }
+    return result;
   } finally {
+    record.channels = undefined;
     interaction.release();
   }
 };

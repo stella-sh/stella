@@ -17,6 +17,11 @@ import { runToolEffect } from "../effect-runtime.js";
 import { acquireAbortLatch } from "../../agent-core/abort-bridge.js";
 import { watchChildStdio } from "../../shared/child-stdio.js";
 import { sanitizeToolVisibleText } from "../safety.js";
+import { ShellChannelCapture, type ShellChannel } from "./channel-capture.js";
+import {
+  applyLoginShellSnapshot,
+  type LoginShellSnapshot,
+} from "./login-snapshot.js";
 import {
   buildShellEnv,
   describeShellSpawnFailure,
@@ -109,6 +114,18 @@ export type ManagedShellRecord = ShellRecord & {
   untold?: boolean;
   claimed?: boolean;
   stoppedWithTask?: boolean;
+  /** stdout and stderr kept apart for the call that started it (pipe launches that asked for them). */
+  channels?: ShellChannelCapture;
+};
+
+/** How a trusted caller (a `code` cell's `sh`) shapes one launch; never from tool arguments. */
+export type ShellStartInternals = {
+  /** Keep stdout and stderr apart in `record.channels` (pipe launches only). */
+  channels?: boolean;
+  /** The environment buildShellEnv already produced for this launch. */
+  env?: NodeJS.ProcessEnv;
+  /** Start from this proven login-shell replay with a plain `-c` instead of sourcing the profile. */
+  loginSnapshot?: LoginShellSnapshot;
 };
 
 type PrunedShellSession = {
@@ -703,10 +720,17 @@ export const startShell = (
   onActivity?: (record: ManagedShellRecord, delta?: ShellOutputDelta) => void,
   launchOptions: ShellLaunchOptions = {},
   processIdentity?: ToolProcessIdentity,
+  internals: ShellStartInternals = {},
 ) => {
   maybeSweepDeferredDeletes(state);
   const id = crypto.randomUUID();
-  const launch = resolveStateShellLaunch(command, state, launchOptions);
+  const loginSnapshot = launchOptions.tty ? undefined : internals.loginSnapshot;
+  const launch = loginSnapshot
+    ? resolveStateShellLaunch(`${loginSnapshot.prefix}${command}`, state, {
+        ...launchOptions,
+        login: false,
+      })
+    : resolveStateShellLaunch(command, state, launchOptions);
 
   const failedRecord = (message: string, exitCode: number) => {
     const safeLaunchError = sanitizeToolVisibleText(message);
@@ -778,13 +802,15 @@ export const startShell = (
     acceptedWriteIds: new Map(),
   };
 
-  const append = (chunk: string, sanitizeImmediately: boolean) => {
+  const append = (
+    chunk: string,
+    sanitizeImmediately: boolean,
+    channel?: ShellChannel,
+  ) => {
     if (!chunk) return;
-    const delta = appendShellOutput(
-      record,
-      sanitizeImmediately ? sanitizeToolVisibleText(chunk) : chunk,
-      sanitizeImmediately,
-    );
+    const text = sanitizeImmediately ? sanitizeToolVisibleText(chunk) : chunk;
+    if (channel) record.channels?.push(channel, text);
+    const delta = appendShellOutput(record, text, sanitizeImmediately);
     if (!delta) return;
     notifyShellActivity(record);
     onActivity?.(record, delta);
@@ -806,11 +832,12 @@ export const startShell = (
     if (record.owner?.agentId) noteTaskShellsChanged(state);
   };
 
-  const shellEnv = buildShellEnv(
-    envOverrides,
-    state,
-    launchOptions.tty === true,
-  );
+  const baseEnv =
+    internals.env ??
+    buildShellEnv(envOverrides, state, launchOptions.tty === true);
+  const shellEnv = loginSnapshot
+    ? applyLoginShellSnapshot(baseEnv, loginSnapshot)
+    : baseEnv;
   if (launchOptions.tty) {
     let pendingExit: { exitCode: number | null; error?: Error } | undefined;
     let settleDeadlineAt = 0;
@@ -916,15 +943,18 @@ export const startShell = (
     record.child = child;
     record.stdinOpen = Boolean(child.stdin);
     record.kill = () => terminateShellProcess(child);
+    if (internals.channels) record.channels = new ShellChannelCapture();
 
     const stdoutDecoder = new StringDecoder("utf8");
     const stderrDecoder = new StringDecoder("utf8");
-    const appendPipe = (decoder: StringDecoder, data: Buffer) =>
-      append(decoder.write(data), true);
-    child.stdout?.on("data", (data: Buffer) => appendPipe(stdoutDecoder, data));
-    child.stderr?.on("data", (data: Buffer) => appendPipe(stderrDecoder, data));
-    child.stdout?.on("end", () => append(stdoutDecoder.end(), true));
-    child.stderr?.on("end", () => append(stderrDecoder.end(), true));
+    child.stdout?.on("data", (data: Buffer) =>
+      append(stdoutDecoder.write(data), true, "stdout"),
+    );
+    child.stderr?.on("data", (data: Buffer) =>
+      append(stderrDecoder.write(data), true, "stderr"),
+    );
+    child.stdout?.on("end", () => append(stdoutDecoder.end(), true, "stdout"));
+    child.stderr?.on("end", () => append(stderrDecoder.end(), true, "stderr"));
     child.stdin?.on("close", () => {
       record.stdinOpen = false;
       notifyShellActivity(record);
@@ -936,6 +966,7 @@ export const startShell = (
       append(
         describeShellSpawnFailure(error, launch, cwd, launchOptions),
         true,
+        "stderr",
       );
       finish(record.exitCode ?? 1);
     });

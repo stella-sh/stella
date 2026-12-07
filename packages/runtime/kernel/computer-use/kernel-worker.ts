@@ -1267,7 +1267,7 @@ const nodeReplWorkerMain = async (
         return `'${text.replace(/'/g, `'\\''`)}'`;
     }
   };
-  type ShOptions = { cwd?: string; timeout?: number; background?: boolean; check?: boolean };
+  type ShOptions = { cwd?: string; timeout?: number; background?: boolean; check?: boolean; login?: boolean };
   type ShValue = {
     stdout: string;
     stderr: string;
@@ -1283,6 +1283,7 @@ const nodeReplWorkerMain = async (
       ...(options.cwd ? { cwd: options.cwd } : {}),
       ...(options.timeout ? { timeout: options.timeout } : {}),
       ...(options.background ? { background: true } : {}),
+      ...(typeof options.login === "boolean" ? { login: options.login } : {}),
     })) as ShValue;
     const result = { ...value, ok: value.exitCode === 0 };
     Object.defineProperty(result, "toString", { value: () => value.stdout, enumerable: false });
@@ -1306,6 +1307,7 @@ const nodeReplWorkerMain = async (
       ...(typeof timeout === "number" ? { timeout } : {}),
       ...(typeof background === "boolean" ? { background } : {}),
       ...(typeof fields.check === "boolean" ? { check: fields.check } : {}),
+      ...(typeof fields.login === "boolean" ? { login: fields.login } : {}),
     };
   };
   // An argv as one command line. PowerShell runs a quoted name only through `&`; cmd.exe expands %VAR% even inside

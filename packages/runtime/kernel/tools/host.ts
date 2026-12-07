@@ -17,6 +17,7 @@ import {
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
   TOOL_RESULT_MEMORY_READ,
+  TOOL_RESULT_SHELL_CHANNELS,
   type ToolContext,
   type ToolHandler,
   type ToolHandlerExtras,
@@ -492,6 +493,8 @@ export const createToolHost = ({
           }
         },
         executeTool: executeNestedToolCall,
+        // Bash here is this host's own handler, which keeps stdout and stderr apart on request.
+        nativeShellChannels: true,
         toolHoldsCell: (toolName) =>
           toolCatalog.get(toolName)?.awaitsUser === true ||
           CHAT_SHOWN_TOOLS.has(toolName),
@@ -788,7 +791,21 @@ export const createToolHost = ({
       const rawResult = await handler(toolArgs, context, extras);
       const authorizedImages = rawResult[TOOL_RESULT_AUTHORIZED_IMAGES];
       const memoryRead = rawResult[TOOL_RESULT_MEMORY_READ];
+      const rawChannels = rawResult[TOOL_RESULT_SHELL_CHANNELS];
       const result = await redactSecureValues(sanitizeToolResult(rawResult));
+      if (rawChannels && Object.isExtensible(result)) {
+        // stdout and stderr kept apart get every redaction the result text gets.
+        const [stdout, stderr] = await Promise.all([
+          redactSecureValuesInText(sanitizeToolVisibleText(rawChannels.stdout)),
+          redactSecureValuesInText(sanitizeToolVisibleText(rawChannels.stderr)),
+        ]);
+        Object.defineProperty(result, TOOL_RESULT_SHELL_CHANNELS, {
+          configurable: true,
+          enumerable: false,
+          value: { stdout, stderr },
+          writable: false,
+        });
+      }
       if (Object.isExtensible(result)) {
         Object.defineProperty(result, TOOL_RESULT_SANITIZED, {
           configurable: true,
