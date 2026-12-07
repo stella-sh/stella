@@ -4,6 +4,7 @@
 // (an agent's edit) swaps in place: the old run hands over its hook state and the new one starts
 // from it, so the view keeps what the user did.
 import { compileView, describeError, withPosition, type CompiledView } from "./compile";
+import { hostZone } from "./zone";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
 import { GESTURE_MS, INLINE_VIEW_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, inlineViewRefusal } from "./call-policy";
@@ -377,6 +378,9 @@ export type ViewSessionOptions = {
 };
 
 const LOG_LIMIT = 200;
+/** How long a started run may stay silent (no screen, no error, no exit) before the view says it stopped; a first screen takes milliseconds. */
+const SILENT_RUN_MS = 8_000;
+const SILENT_RUN_MESSAGE = "This view stopped before it showed anything.";
 
 export class ViewSession {
   readonly id: string;
@@ -586,6 +590,7 @@ export class ViewSession {
     this.latestCanvasRev = 0;
     this.cancelCanvasSettle();
     if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
+    const zone = hostZone();
     const input: ViewInput = {
       protocol: VIEW_PROTOCOL,
       viewport: this.viewport,
@@ -594,8 +599,17 @@ export class ViewSession {
       data: this.data,
       ...(restore ? { restore } : {}),
       ...(this.options.features?.length ? { features: this.options.features } : {}),
+      ...(zone ? { zone } : {}),
     };
     let firstTree = true;
+    // A run that is up but never says anything (no screen, no error, no exit) died where nothing could
+    // report it: say so after a while, with Try again, rather than leave the view blank for good.
+    let heard = false;
+    const silent = setTimeout(() => {
+      if (heard || token !== this.runToken || this.disposed || this.snapshot.problem) return;
+      this.log("error", "run: the view stopped before it showed anything");
+      this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: { phase: "run", message: SILENT_RUN_MESSAGE } });
+    }, SILENT_RUN_MS);
     try {
       const run = await this.options.vm.start(
         view.program,
@@ -603,12 +617,18 @@ export class ViewSession {
         {
           posts: (posts) => {
             if (token !== this.runToken) return;
+            if (!heard) {
+              heard = true;
+              clearTimeout(silent);
+            }
             for (const post of posts) {
               this.onPost(post, view, firstTree);
               if (post.t === "render") firstTree = false;
             }
           },
           exit: (exit) => {
+            heard = true;
+            clearTimeout(silent);
             if (token !== this.runToken) return;
             this.run = null;
             if (exit.kind === "failed" && firstTree && this.retryFresh()) return;
@@ -638,6 +658,7 @@ export class ViewSession {
       // Likewise its data: live data that came while it was starting had no run to reach.
       if (this.data !== input.data) run.deliver([{ t: "data", data: this.data }]);
     } catch (caught) {
+      clearTimeout(silent);
       if (token !== this.runToken) return;
       const message = caught instanceof Error ? caught.message : String(caught);
       this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: problemOf("compile", message, undefined, view) });
