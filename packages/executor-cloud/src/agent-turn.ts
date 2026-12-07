@@ -300,7 +300,7 @@ export const runAgentTurn = (
         body: unknown,
       ): Promise<Response> => await broker.postJson(route, body);
 
-      const liveSteps = liveThreadSteps(postJson, input.threadId);
+      const liveSteps = liveThreadSteps(postJson, input.threadId, input.turnId);
 
       let eventChain: Promise<unknown> = Promise.resolve();
       const emitEvent = (kind: string, payload: unknown): void => {

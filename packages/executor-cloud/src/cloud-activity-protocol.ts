@@ -41,5 +41,6 @@ export const stepHash = (text: string): string => {
 
 export type CloudStepsRequest = {
   conversationId: string;
+  turnId: string;
   messages: Array<{ ordinal: number; role: string; payloadJson: string }>;
 };
