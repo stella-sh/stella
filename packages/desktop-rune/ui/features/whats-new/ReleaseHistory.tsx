@@ -10,6 +10,7 @@ import {
   releaseDemoUrl,
   releaseKey,
   releaseLayout,
+  localizeRelease,
   stellaReleases,
   withPublishTimes,
   type StellaRelease,
@@ -56,11 +57,12 @@ const cachedShortDayLabel = (day: StellaReleaseDay, locale: string): string => {
 };
 
 const dayTitlesCache = new Map<string, string>();
-const cachedDayTitles = (day: StellaReleaseDay): string => {
-  let titles = dayTitlesCache.get(day.key);
+const cachedDayTitles = (day: StellaReleaseDay, locale: string): string => {
+  const cacheKey = `${locale}\0${day.key}`;
+  let titles = dayTitlesCache.get(cacheKey);
   if (titles === undefined) {
-    titles = day.releases.map(releaseHeadline).join(" · ");
-    dayTitlesCache.set(day.key, titles);
+    titles = day.releases.map((release) => releaseHeadline(localizeRelease(release, locale))).join(" · ");
+    dayTitlesCache.set(cacheKey, titles);
   }
   return titles;
 };
@@ -315,16 +317,17 @@ const ReleaseEntry = memo(function ReleaseEntry({
   selfHosted: boolean;
 }) {
   const s = useWhatsNew();
+  const shown = useMemo(() => localizeRelease(release, locale), [release, locale]);
   const { gallery, features, highlights, more } = useMemo(
-    () => releaseLayout(release, { demos: !selfHosted && DEMO_FRAMES_SAFE }),
-    [release, selfHosted],
+    () => releaseLayout(shown, { demos: !selfHosted && DEMO_FRAMES_SAFE }),
+    [shown, selfHosted],
   );
   const dateline = useMemo(() => releaseDateLabel(release, locale), [release, locale]);
   return (
     <col id={itemId(releaseKey(release))} w="full" {...s.whatsNewRelease}>
       <col w="full" {...s.whatsNewReleaseHead}>
         <text w="full" {...s.whatsNewReleaseTime}>{dateline}</text>
-        <text w="full" {...s.whatsNewReleaseTitle}>{releaseHeadline(release)}</text>
+        <text w="full" {...s.whatsNewReleaseTitle}>{releaseHeadline(shown)}</text>
       </col>
       {gallery.length > 0 ? <DemoGallery demos={gallery} /> : null}
       {features.length > 0 ? (
@@ -351,7 +354,7 @@ const DayRailRow = memo(function DayRailRow({
 }) {
   const s = useWhatsNew();
   const date = cachedShortDayLabel(day, locale);
-  const titles = cachedDayTitles(day);
+  const titles = cachedDayTitles(day, locale);
   const handlePress = useCallback(() => whatsNewDialog.select(day.key), [day.key]);
   return (
     <row

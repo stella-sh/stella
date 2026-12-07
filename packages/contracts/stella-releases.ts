@@ -1,3 +1,5 @@
+import type { Locale } from "./locales.js";
+
 export type StellaReleaseProduct = "Launcher" | "Mobile" | "Backend";
 
 export type StellaReleaseNote =
@@ -7,6 +9,13 @@ export type StellaReleaseNote =
 export type StellaReleaseDemo = {
   id: string;
   label: string;
+};
+
+export type StellaReleaseTranslation = {
+  title?: string;
+  summary?: string;
+  highlights?: StellaReleaseNote[];
+  more?: StellaReleaseNote[];
 };
 
 export type StellaRelease = {
@@ -21,6 +30,7 @@ export type StellaRelease = {
   demos?: StellaReleaseDemo[];
   highlights?: StellaReleaseNote[];
   more?: StellaReleaseNote[];
+  translations?: Partial<Record<Exclude<Locale, "en">, StellaReleaseTranslation>>;
 };
 
 export const releaseDemoUrl = (
@@ -46,6 +56,18 @@ export const withPublishTimes = (
     return { ...release, at };
   });
   return changed ? filled : releases;
+};
+
+export const localizeRelease = (release: StellaRelease, locale: string): StellaRelease => {
+  const translation = release.translations?.[locale as Exclude<Locale, "en">];
+  if (!translation) return release;
+  return {
+    ...release,
+    title: translation.title ?? release.title,
+    summary: translation.summary ?? release.summary,
+    highlights: translation.highlights ?? release.highlights,
+    more: translation.more ?? release.more,
+  };
 };
 
 export const releaseKey = (release: StellaRelease): string =>
@@ -193,6 +215,348 @@ export const releaseTimeLabel = (
 };
 
 export const stellaReleases: readonly StellaRelease[] = [
+  {
+    date: "2026-12-06",
+    release: 91,
+    at: "2026-12-07T05:09:46.034Z",
+    title: "Faster, lighter, and Apps that open instantly",
+    summary: "Stella uses far less memory and responds faster, Apps open instantly over your chat, folders show previews, and search finds what you describe.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Faster and lighter", text: "Stella uses far less memory when it's sitting idle, and responds faster." },
+      { title: "Apps open instantly", text: "Open an App and it's right there over your chat, ready to use. Send Stella a message and it steps aside so you can see the answer." },
+      { title: "See your folders", text: "Folders open as a grid of previews: photos, the first page of each PDF, and videos marked with a play badge. Open any file without leaving Stella." },
+      { title: "Search that understands you", text: "Find past conversations and files by describing them, not just by the exact words." },
+      { title: "Send feedback anonymously", text: "A new option in Send feedback leaves your name and email off." },
+      "Bug fixes and reliability improvements.",
+    ],
+    translations: {
+      ar: {
+        title: "أسرع وأخف، وتطبيقات تفتح فورًا",
+        summary: "تستخدم Stella ذاكرة أقل بكثير وتستجيب أسرع، وتفتح التطبيقات فورًا فوق محادثتك، وتعرض المجلدات معاينات، ويجد البحث ما تصفه.",
+        highlights: [
+          { title: "أسرع وأخف", text: "تستخدم Stella ذاكرة أقل بكثير وهي في وضع الخمول، وتستجيب أسرع." },
+          { title: "تطبيقات تفتح فورًا", text: "افتح تطبيقًا وستجده فوق محادثتك مباشرةً، جاهزًا للاستخدام. أرسل رسالة إلى Stella وسيتنحى التطبيق جانبًا لترى الإجابة." },
+          { title: "شاهد مجلداتك", text: "تُفتح المجلدات كشبكة من المعاينات: الصور، والصفحة الأولى من كل ملف PDF، ومقاطع الفيديو مع شارة تشغيل. افتح أي ملف دون مغادرة Stella." },
+          { title: "بحث يفهمك", text: "اعثر على المحادثات والملفات السابقة بوصفها، لا بالكلمات المطابقة فقط." },
+          { title: "ملاحظات دون الكشف عن الهوية", text: "خيار جديد في «أرسل ملاحظات» يرسلها دون اسمك وبريدك الإلكتروني." },
+          "إصلاحات للأخطاء وتحسينات في الموثوقية.",
+        ],
+      },
+      cs: {
+        title: "Rychlejší, lehčí a aplikace, které se otevřou hned",
+        summary: "Stella využívá mnohem méně paměti a odpovídá rychleji, aplikace se otevírají hned nad chatem, složky ukazují náhledy a vyhledávání najde, co popíšeš.",
+        highlights: [
+          { title: "Rychlejší a lehčí", text: "Stella v nečinnosti využívá mnohem méně paměti a odpovídá rychleji." },
+          { title: "Aplikace hned", text: "Otevři aplikaci a je hned nad tvým chatem, připravená k použití. Pošli Stelle zprávu a aplikace ustoupí stranou, aby byla vidět odpověď." },
+          { title: "Náhledy složek", text: "Složky se otevírají jako mřížka náhledů: fotky, první stránka každého PDF a videa označená ikonou přehrávání. Jakýkoli soubor otevřeš přímo ve Stelle." },
+          { title: "Vyhledávání, které ti rozumí", text: "Najdi dřívější konverzace a soubory tím, že je popíšeš, ne jen podle přesných slov." },
+          { title: "Anonymní zpětná vazba", text: "Nová možnost v „Odeslat zpětnou vazbu“ vynechá tvé jméno a e-mail." },
+          "Opravy chyb a vyšší spolehlivost.",
+        ],
+      },
+      da: {
+        title: "Hurtigere, lettere og apps, der åbner med det samme",
+        summary: "Stella bruger langt mindre hukommelse og svarer hurtigere, apps åbner med det samme oven på din chat, mapper viser forhåndsvisninger, og søgningen finder det, du beskriver.",
+        highlights: [
+          { title: "Hurtigere og lettere", text: "Stella bruger langt mindre hukommelse i tomgang og svarer hurtigere." },
+          { title: "Apps åbner med det samme", text: "Åbn en app, og den ligger lige oven på din chat, klar til brug. Send Stella en besked, og appen træder til side, så du kan se svaret." },
+          { title: "Se dine mapper", text: "Mapper åbner som et gitter af forhåndsvisninger: fotos, første side af hver PDF og videoer markeret med et afspilningsmærke. Åbn enhver fil uden at forlade Stella." },
+          { title: "Søgning, der forstår dig", text: "Find tidligere samtaler og filer ved at beskrive dem, ikke kun med de præcise ord." },
+          { title: "Send feedback anonymt", text: "En ny mulighed i \"Send feedback\" udelader dit navn og din e-mail." },
+          "Fejlrettelser og forbedret pålidelighed.",
+        ],
+      },
+      de: {
+        title: "Schneller, leichter und Apps, die sofort öffnen",
+        summary: "Stella braucht viel weniger Speicher und antwortet schneller, Apps öffnen sich sofort über deinem Chat, Ordner zeigen Vorschauen, und die Suche findet, was du beschreibst.",
+        highlights: [
+          { title: "Schneller und leichter", text: "Stella braucht im Leerlauf viel weniger Arbeitsspeicher und antwortet schneller." },
+          { title: "Apps öffnen sofort", text: "Öffne eine App, und sie ist sofort über deinem Chat da, bereit zur Nutzung. Schreib Stella eine Nachricht, und die App tritt beiseite, damit du die Antwort siehst." },
+          { title: "Deine Ordner im Blick", text: "Ordner öffnen sich als Raster mit Vorschauen: Fotos, die erste Seite jeder PDF und Videos mit einem Play-Symbol. Öffne jede Datei, ohne Stella zu verlassen." },
+          { title: "Eine Suche, die dich versteht", text: "Finde frühere Unterhaltungen und Dateien, indem du sie beschreibst, nicht nur über die genauen Wörter." },
+          { title: "Anonymes Feedback", text: "Eine neue Option unter „Feedback senden“ lässt deinen Namen und deine E-Mail-Adresse weg." },
+          "Fehlerbehebungen und Verbesserungen der Zuverlässigkeit.",
+        ],
+      },
+      el: {
+        title: "Πιο γρήγορη, πιο ελαφριά και Εφαρμογές που ανοίγουν αμέσως",
+        summary: "Η Stella χρησιμοποιεί πολύ λιγότερη μνήμη και απαντά πιο γρήγορα, οι Εφαρμογές ανοίγουν αμέσως πάνω από τη συνομιλία σου, οι φάκελοι δείχνουν προεπισκοπήσεις και η αναζήτηση βρίσκει ό,τι περιγράφεις.",
+        highlights: [
+          { title: "Πιο γρήγορη και πιο ελαφριά", text: "Η Stella χρησιμοποιεί πολύ λιγότερη μνήμη όταν είναι σε αδράνεια και απαντά πιο γρήγορα." },
+          { title: "Εφαρμογές αμέσως", text: "Άνοιξε μια Εφαρμογή και είναι αμέσως εκεί, πάνω από τη συνομιλία σου, έτοιμη για χρήση. Στείλε ένα μήνυμα στη Stella και η Εφαρμογή παραμερίζει για να δεις την απάντηση." },
+          { title: "Δες τους φακέλους σου", text: "Οι φάκελοι ανοίγουν ως πλέγμα προεπισκοπήσεων: φωτογραφίες, η πρώτη σελίδα κάθε PDF και βίντεο με σήμα αναπαραγωγής. Άνοιξε οποιοδήποτε αρχείο χωρίς να φύγεις από τη Stella." },
+          { title: "Αναζήτηση που σε καταλαβαίνει", text: "Βρες παλιές συνομιλίες και αρχεία περιγράφοντάς τα, όχι μόνο με τις ακριβείς λέξεις." },
+          { title: "Ανώνυμα σχόλια", text: "Μια νέα επιλογή στην «Αποστολή σχολίων» παραλείπει το όνομα και το email σου." },
+          "Διορθώσεις σφαλμάτων και βελτιώσεις αξιοπιστίας.",
+        ],
+      },
+      es: {
+        title: "Más rápida, más ligera y Apps que se abren al instante",
+        summary: "Stella usa mucha menos memoria y responde más rápido, las Apps se abren al instante sobre tu chat, las carpetas muestran vistas previas y la búsqueda encuentra lo que describes.",
+        highlights: [
+          { title: "Más rápida y ligera", text: "Stella usa mucha menos memoria cuando está en reposo y responde más rápido." },
+          { title: "Apps al instante", text: "Abre una App y aparece sobre tu chat, lista para usar. Envía un mensaje a Stella y la App se aparta para que veas la respuesta." },
+          { title: "Tus carpetas a la vista", text: "Las carpetas se abren como una cuadrícula de vistas previas: fotos, la primera página de cada PDF y vídeos marcados con un icono de reproducción. Abre cualquier archivo sin salir de Stella." },
+          { title: "Una búsqueda que te entiende", text: "Encuentra conversaciones y archivos anteriores describiéndolos, no solo con las palabras exactas." },
+          { title: "Comentarios anónimos", text: "Una nueva opción en «Enviar comentarios» deja fuera tu nombre y tu correo electrónico." },
+          "Correcciones de errores y mejoras de fiabilidad.",
+        ],
+      },
+      fi: {
+        title: "Nopeampi, kevyempi ja heti aukeavat sovellukset",
+        summary: "Stella käyttää paljon vähemmän muistia ja vastaa nopeammin, sovellukset aukeavat heti keskustelusi päälle, kansiot näyttävät esikatselut ja haku löytää sen, mitä kuvailet.",
+        highlights: [
+          { title: "Nopeampi ja kevyempi", text: "Stella käyttää joutokäynnillä paljon vähemmän muistia ja vastaa nopeammin." },
+          { title: "Sovellukset aukeavat heti", text: "Avaa sovellus, ja se on heti keskustelusi päällä käyttövalmiina. Lähetä Stellalle viesti, niin sovellus siirtyy sivuun ja näet vastauksen." },
+          { title: "Näe kansiosi", text: "Kansiot aukeavat esikatseluruudukkona: valokuvat, jokaisen PDF:n ensimmäinen sivu ja videot toistomerkillä. Avaa mikä tahansa tiedosto poistumatta Stellasta." },
+          { title: "Haku, joka ymmärtää sinua", text: "Löydä aiemmat keskustelut ja tiedostot kuvailemalla niitä, ei vain tarkoilla sanoilla." },
+          { title: "Palautetta nimettömänä", text: "Uusi vaihtoehto kohdassa ”Lähetä palautetta” jättää nimesi ja sähköpostiosoitteesi pois." },
+          "Virhekorjauksia ja parempaa luotettavuutta.",
+        ],
+      },
+      fr: {
+        title: "Plus rapide, plus léger, et des Apps qui s'ouvrent instantanément",
+        summary: "Stella utilise beaucoup moins de mémoire et répond plus vite, les Apps s'ouvrent instantanément par-dessus ta conversation, les dossiers affichent des aperçus et la recherche trouve ce que tu décris.",
+        highlights: [
+          { title: "Plus rapide et plus léger", text: "Stella utilise beaucoup moins de mémoire au repos et répond plus vite." },
+          { title: "Des Apps instantanées", text: "Ouvre une App et elle est là, par-dessus ta conversation, prête à l'emploi. Envoie un message à Stella et l'App s'écarte pour que tu voies la réponse." },
+          { title: "Tes dossiers en aperçu", text: "Les dossiers s'ouvrent en grille d'aperçus : photos, première page de chaque PDF et vidéos marquées d'un badge de lecture. Ouvre n'importe quel fichier sans quitter Stella." },
+          { title: "Une recherche qui te comprend", text: "Retrouve tes anciennes conversations et tes fichiers en les décrivant, pas seulement avec les mots exacts." },
+          { title: "Avis anonyme", text: "Une nouvelle option dans « Envoyer un avis » laisse de côté ton nom et ton adresse e-mail." },
+          "Corrections de bugs et fiabilité améliorée.",
+        ],
+      },
+      he: {
+        title: "מהירה יותר, קלה יותר, ואפליקציות שנפתחות מיד",
+        summary: "Stella צורכת הרבה פחות זיכרון ומגיבה מהר יותר, אפליקציות נפתחות מיד מעל הצ'אט, תיקיות מציגות תצוגות מקדימות, והחיפוש מוצא את מה שמתארים לו.",
+        highlights: [
+          { title: "מהירה וקלה יותר", text: "Stella צורכת הרבה פחות זיכרון כשהיא במצב המתנה, ומגיבה מהר יותר." },
+          { title: "אפליקציות שנפתחות מיד", text: "פותחים אפליקציה והיא מופיעה מיד מעל הצ'אט, מוכנה לשימוש. שולחים הודעה ל-Stella והאפליקציה זזה הצידה כדי שאפשר יהיה לראות את התשובה." },
+          { title: "לראות את התיקיות", text: "תיקיות נפתחות כרשת של תצוגות מקדימות: תמונות, העמוד הראשון של כל PDF וסרטונים עם סימן הפעלה. אפשר לפתוח כל קובץ בלי לצאת מ-Stella." },
+          { title: "חיפוש שמבין אותך", text: "מוצאים שיחות וקבצים קודמים לפי תיאור, ולא רק לפי המילים המדויקות." },
+          { title: "משוב אנונימי", text: "אפשרות חדשה ב\"שלח משוב\" משמיטה את השם ואת כתובת האימייל שלך." },
+          "תיקוני באגים ושיפורי אמינות.",
+        ],
+      },
+      hi: {
+        title: "ज़्यादा तेज़, ज़्यादा हल्की, और तुरंत खुलने वाले ऐप्स",
+        summary: "Stella अब बहुत कम मेमोरी इस्तेमाल करती है और तेज़ी से जवाब देती है, ऐप्स आपकी चैट के ऊपर तुरंत खुलते हैं, फ़ोल्डर प्रीव्यू दिखाते हैं, और सर्च वह ढूँढ लेता है जिसका आप वर्णन करते हैं।",
+        highlights: [
+          { title: "ज़्यादा तेज़ और हल्की", text: "खाली बैठे होने पर Stella अब बहुत कम मेमोरी इस्तेमाल करती है और तेज़ी से जवाब देती है।" },
+          { title: "ऐप्स तुरंत खुलते हैं", text: "कोई ऐप खोलें और वह तुरंत आपकी चैट के ऊपर इस्तेमाल के लिए तैयार मिलेगा। Stella को मैसेज भेजें, तो ऐप किनारे हो जाता है ताकि आप जवाब देख सकें।" },
+          { title: "अपने फ़ोल्डर देखें", text: "फ़ोल्डर प्रीव्यू के ग्रिड के रूप में खुलते हैं: फ़ोटो, हर PDF का पहला पेज, और प्ले बैज वाले वीडियो। Stella छोड़े बिना कोई भी फ़ाइल खोलें।" },
+          { title: "आपको समझने वाला सर्च", text: "पुरानी बातचीत और फ़ाइलें सिर्फ़ सटीक शब्दों से नहीं, बल्कि उनका वर्णन करके ढूँढें।" },
+          { title: "गुमनाम रूप से फ़ीडबैक भेजें", text: "\"प्रतिक्रिया भेजें\" में एक नया विकल्प आपका नाम और ईमेल शामिल नहीं करता।" },
+          "बग फ़िक्स और विश्वसनीयता में सुधार।",
+        ],
+      },
+      hu: {
+        title: "Gyorsabb, könnyebb, és azonnal nyíló alkalmazások",
+        summary: "A Stella sokkal kevesebb memóriát használ és gyorsabban válaszol, az alkalmazások azonnal megnyílnak a csevegésed fölött, a mappák előnézeteket mutatnak, a keresés pedig megtalálja, amit leírsz.",
+        highlights: [
+          { title: "Gyorsabb és könnyebb", text: "A Stella üresjáratban sokkal kevesebb memóriát használ, és gyorsabban válaszol." },
+          { title: "Azonnal nyíló alkalmazások", text: "Nyiss meg egy alkalmazást, és máris ott van a csevegésed fölött, használatra készen. Küldj üzenetet a Stellának, és az alkalmazás félreáll, hogy lásd a választ." },
+          { title: "Lásd a mappáidat", text: "A mappák előnézetek rácsaként nyílnak meg: fotók, minden PDF első oldala és lejátszásjelzéssel ellátott videók. Bármelyik fájlt megnyithatod a Stella elhagyása nélkül." },
+          { title: "Keresés, amely megért", text: "Korábbi beszélgetéseket és fájlokat úgy is megtalálsz, hogy leírod őket, nem csak a pontos szavakkal." },
+          { title: "Névtelen visszajelzés", text: "A „Visszajelzés küldése” új lehetősége kihagyja a neved és az e-mail-címed." },
+          "Hibajavítások és megbízhatósági fejlesztések.",
+        ],
+      },
+      id: {
+        title: "Lebih cepat, lebih ringan, dan Aplikasi yang langsung terbuka",
+        summary: "Stella memakai jauh lebih sedikit memori dan merespons lebih cepat, Aplikasi langsung terbuka di atas chatmu, folder menampilkan pratinjau, dan pencarian menemukan apa yang kamu gambarkan.",
+        highlights: [
+          { title: "Lebih cepat dan ringan", text: "Stella memakai jauh lebih sedikit memori saat menganggur dan merespons lebih cepat." },
+          { title: "Aplikasi langsung terbuka", text: "Buka Aplikasi dan langsung muncul di atas chatmu, siap dipakai. Kirim pesan ke Stella dan Aplikasi akan menyingkir agar kamu bisa melihat jawabannya." },
+          { title: "Lihat foldermu", text: "Folder terbuka sebagai kisi pratinjau: foto, halaman pertama setiap PDF, dan video bertanda lencana putar. Buka file apa pun tanpa meninggalkan Stella." },
+          { title: "Pencarian yang memahamimu", text: "Temukan percakapan dan file lama dengan menggambarkannya, bukan hanya dengan kata yang persis." },
+          { title: "Kirim masukan secara anonim", text: "Opsi baru di \"Kirim masukan\" tidak menyertakan nama dan emailmu." },
+          "Perbaikan bug dan peningkatan keandalan.",
+        ],
+      },
+      it: {
+        title: "Più veloce, più leggera e App che si aprono all'istante",
+        summary: "Stella usa molta meno memoria e risponde più in fretta, le App si aprono all'istante sopra la chat, le cartelle mostrano le anteprime e la ricerca trova ciò che descrivi.",
+        highlights: [
+          { title: "Più veloce e leggera", text: "Stella usa molta meno memoria quando è inattiva e risponde più in fretta." },
+          { title: "App all'istante", text: "Apri un'App ed è subito lì sopra la chat, pronta all'uso. Invia un messaggio a Stella e l'App si sposta di lato per farti vedere la risposta." },
+          { title: "Le tue cartelle in anteprima", text: "Le cartelle si aprono come una griglia di anteprime: foto, la prima pagina di ogni PDF e video segnati con un'icona di riproduzione. Apri qualsiasi file senza uscire da Stella." },
+          { title: "Una ricerca che ti capisce", text: "Trova conversazioni e file passati descrivendoli, non solo con le parole esatte." },
+          { title: "Feedback anonimo", text: "Una nuova opzione in «Invia feedback» omette il tuo nome e la tua email." },
+          "Correzioni di bug e maggiore affidabilità.",
+        ],
+      },
+      ja: {
+        title: "より速く、より軽く、アプリはすぐに開く",
+        summary: "Stella はメモリの使用量が大幅に減り、応答も速くなりました。アプリはチャットの上にすぐ開き、フォルダはプレビューで表示され、検索は説明するだけで見つかります。",
+        highlights: [
+          { title: "より速く、より軽く", text: "待機中の Stella のメモリ使用量が大幅に減り、応答も速くなりました。" },
+          { title: "アプリがすぐに開く", text: "アプリを開くと、チャットの上にすぐ表示され、そのまま使えます。Stella にメッセージを送ると、返信が見えるようにアプリが脇に寄ります。" },
+          { title: "フォルダをひと目で", text: "フォルダはプレビューのグリッドで開きます。写真、各 PDF の最初のページ、再生バッジ付きの動画が並びます。Stella から離れずにどのファイルも開けます。" },
+          { title: "意味がわかる検索", text: "過去の会話やファイルを、正確な言葉だけでなく、内容を説明して探せます。" },
+          { title: "匿名でフィードバック", text: "「フィードバックを送る」の新しいオプションで、名前とメールアドレスを含めずに送れます。" },
+          "バグの修正と信頼性の向上。",
+        ],
+      },
+      ko: {
+        title: "더 빠르고 가벼워졌고, 앱이 바로 열려요",
+        summary: "Stella가 메모리를 훨씬 적게 쓰고 더 빠르게 응답해요. 앱은 채팅 위에 바로 열리고, 폴더는 미리보기로 보이며, 검색은 설명만으로 찾아 줘요.",
+        highlights: [
+          { title: "더 빠르고 가볍게", text: "쉬고 있을 때 Stella가 쓰는 메모리가 훨씬 줄었고, 응답도 더 빨라졌어요." },
+          { title: "앱이 바로 열려요", text: "앱을 열면 채팅 위에 바로 나타나 곧바로 쓸 수 있어요. Stella에게 메시지를 보내면 답변이 보이도록 앱이 옆으로 비켜나요." },
+          { title: "폴더를 한눈에", text: "폴더가 미리보기 격자로 열려요. 사진, 각 PDF의 첫 페이지, 재생 배지가 붙은 동영상이 보여요. Stella를 떠나지 않고 어떤 파일이든 열 수 있어요." },
+          { title: "나를 이해하는 검색", text: "정확한 단어가 아니어도, 설명만으로 지난 대화와 파일을 찾을 수 있어요." },
+          { title: "익명으로 피드백 보내기", text: "'피드백 보내기'의 새 옵션을 쓰면 이름과 이메일 없이 보낼 수 있어요." },
+          "버그 수정 및 안정성 개선.",
+        ],
+      },
+      nb: {
+        title: "Raskere, lettere og apper som åpnes med en gang",
+        summary: "Stella bruker langt mindre minne og svarer raskere, apper åpnes med en gang over chatten, mapper viser forhåndsvisninger, og søket finner det du beskriver.",
+        highlights: [
+          { title: "Raskere og lettere", text: "Stella bruker langt mindre minne i hvilemodus og svarer raskere." },
+          { title: "Apper åpnes med en gang", text: "Åpne en app, og den ligger rett over chatten, klar til bruk. Send Stella en melding, så flytter appen seg til side slik at du ser svaret." },
+          { title: "Se mappene dine", text: "Mapper åpnes som et rutenett med forhåndsvisninger: bilder, første side av hver PDF og videoer merket med et avspillingsmerke. Åpne hvilken som helst fil uten å forlate Stella." },
+          { title: "Søk som forstår deg", text: "Finn tidligere samtaler og filer ved å beskrive dem, ikke bare med de nøyaktige ordene." },
+          { title: "Send tilbakemelding anonymt", text: "Et nytt valg i «Send tilbakemelding» utelater navnet og e-postadressen din." },
+          "Feilrettinger og bedre pålitelighet.",
+        ],
+      },
+      nl: {
+        title: "Sneller, lichter en Apps die meteen openen",
+        summary: "Stella gebruikt veel minder geheugen en reageert sneller, Apps openen meteen boven je chat, mappen tonen voorbeelden en zoeken vindt wat je beschrijft.",
+        highlights: [
+          { title: "Sneller en lichter", text: "Stella gebruikt veel minder geheugen als ze niets doet, en reageert sneller." },
+          { title: "Apps openen meteen", text: "Open een App en hij staat meteen boven je chat, klaar voor gebruik. Stuur Stella een bericht en de App gaat opzij zodat je het antwoord ziet." },
+          { title: "Zie je mappen", text: "Mappen openen als een raster met voorbeelden: foto's, de eerste pagina van elke pdf en video's met een afspeelsymbool. Open elk bestand zonder Stella te verlaten." },
+          { title: "Zoeken dat je begrijpt", text: "Vind eerdere gesprekken en bestanden door ze te beschrijven, niet alleen met de exacte woorden." },
+          { title: "Anoniem feedback sturen", text: "Een nieuwe optie in 'Feedback sturen' laat je naam en e-mailadres weg." },
+          "Bugfixes en betere betrouwbaarheid.",
+        ],
+      },
+      pl: {
+        title: "Szybciej, lżej i aplikacje, które otwierają się od razu",
+        summary: "Stella zużywa znacznie mniej pamięci i odpowiada szybciej, aplikacje otwierają się od razu nad czatem, foldery pokazują podglądy, a wyszukiwanie znajduje to, co opiszesz.",
+        highlights: [
+          { title: "Szybciej i lżej", text: "Stella zużywa znacznie mniej pamięci w bezczynności i odpowiada szybciej." },
+          { title: "Aplikacje od razu", text: "Otwórz aplikację, a pojawi się od razu nad Twoim czatem, gotowa do użycia. Wyślij Stelli wiadomość, a aplikacja odsunie się na bok i pokaże odpowiedź." },
+          { title: "Podgląd folderów", text: "Foldery otwierają się jako siatka podglądów: zdjęcia, pierwsza strona każdego PDF-a i filmy oznaczone ikoną odtwarzania. Otwórz dowolny plik bez wychodzenia ze Stelli." },
+          { title: "Wyszukiwanie, które Cię rozumie", text: "Znajduj wcześniejsze rozmowy i pliki, opisując je, a nie tylko wpisując dokładne słowa." },
+          { title: "Anonimowa opinia", text: "Nowa opcja w „Wyślij opinię” pomija Twoje imię i adres e-mail." },
+          "Poprawki błędów i większa niezawodność.",
+        ],
+      },
+      pt: {
+        title: "Mais rápida, mais leve e Apps que abrem na hora",
+        summary: "A Stella usa muito menos memória e responde mais rápido, os Apps abrem na hora sobre o seu chat, as pastas mostram prévias e a busca encontra o que você descreve.",
+        highlights: [
+          { title: "Mais rápida e mais leve", text: "A Stella usa muito menos memória quando está ociosa e responde mais rápido." },
+          { title: "Apps na hora", text: "Abra um App e ele aparece sobre o seu chat, pronto para usar. Envie uma mensagem para a Stella e o App sai da frente para você ver a resposta." },
+          { title: "Veja suas pastas", text: "As pastas abrem como uma grade de prévias: fotos, a primeira página de cada PDF e vídeos marcados com um selo de reprodução. Abra qualquer arquivo sem sair da Stella." },
+          { title: "Uma busca que entende você", text: "Encontre conversas e arquivos anteriores descrevendo-os, não só pelas palavras exatas." },
+          { title: "Comentário anônimo", text: "Uma nova opção em \"Enviar comentário\" deixa de fora seu nome e seu e-mail." },
+          "Correções de bugs e melhorias de confiabilidade.",
+        ],
+      },
+      ro: {
+        title: "Mai rapidă, mai ușoară și aplicații care se deschid instant",
+        summary: "Stella folosește mult mai puțină memorie și răspunde mai repede, aplicațiile se deschid instant peste chat, folderele arată previzualizări, iar căutarea găsește ce descrii.",
+        highlights: [
+          { title: "Mai rapidă și mai ușoară", text: "Stella folosește mult mai puțină memorie când stă inactivă și răspunde mai repede." },
+          { title: "Aplicații instant", text: "Deschide o aplicație și e chiar acolo, peste chat, gata de folosit. Trimite-i un mesaj Stellei și aplicația se dă la o parte ca să vezi răspunsul." },
+          { title: "Vezi-ți folderele", text: "Folderele se deschid ca o grilă de previzualizări: fotografii, prima pagină a fiecărui PDF și videoclipuri marcate cu o insignă de redare. Deschide orice fișier fără să părăsești Stella." },
+          { title: "O căutare care te înțelege", text: "Găsește conversații și fișiere mai vechi descriindu-le, nu doar după cuvintele exacte." },
+          { title: "Feedback anonim", text: "O nouă opțiune în „Trimite feedback” îți omite numele și adresa de e-mail." },
+          "Remedieri de erori și fiabilitate îmbunătățită.",
+        ],
+      },
+      ru: {
+        title: "Быстрее, легче и приложения, которые открываются мгновенно",
+        summary: "Stella расходует гораздо меньше памяти и отвечает быстрее, приложения мгновенно открываются поверх чата, папки показывают превью, а поиск находит то, что вы описываете.",
+        highlights: [
+          { title: "Быстрее и легче", text: "В режиме ожидания Stella расходует гораздо меньше памяти и отвечает быстрее." },
+          { title: "Приложения открываются мгновенно", text: "Откройте приложение, и оно сразу появится поверх чата, готовое к работе. Отправьте Stella сообщение, и приложение отойдёт в сторону, чтобы вы увидели ответ." },
+          { title: "Папки с превью", text: "Папки открываются сеткой превью: фотографии, первая страница каждого PDF и видео со значком воспроизведения. Открывайте любой файл, не выходя из Stella." },
+          { title: "Поиск, который вас понимает", text: "Находите прошлые разговоры и файлы, описывая их, а не только по точным словам." },
+          { title: "Анонимный отзыв", text: "Новый вариант в «Отправить отзыв» не передаёт ваше имя и адрес электронной почты." },
+          "Исправления ошибок и повышение надёжности.",
+        ],
+      },
+      sv: {
+        title: "Snabbare, lättare och appar som öppnas direkt",
+        summary: "Stella använder mycket mindre minne och svarar snabbare, appar öppnas direkt ovanpå chatten, mappar visar förhandsvisningar och sökningen hittar det du beskriver.",
+        highlights: [
+          { title: "Snabbare och lättare", text: "Stella använder mycket mindre minne i viloläge och svarar snabbare." },
+          { title: "Appar öppnas direkt", text: "Öppna en app så ligger den direkt ovanpå chatten, redo att användas. Skicka ett meddelande till Stella så flyttar sig appen åt sidan så att du ser svaret." },
+          { title: "Se dina mappar", text: "Mappar öppnas som ett rutnät av förhandsvisningar: foton, första sidan i varje PDF och videor märkta med en uppspelningsikon. Öppna vilken fil som helst utan att lämna Stella." },
+          { title: "Sökning som förstår dig", text: "Hitta tidigare konversationer och filer genom att beskriva dem, inte bara med de exakta orden." },
+          { title: "Skicka feedback anonymt", text: "Ett nytt alternativ i ”Skicka feedback” utelämnar ditt namn och din e-postadress." },
+          "Buggfixar och förbättrad tillförlitlighet.",
+        ],
+      },
+      th: {
+        title: "เร็วขึ้น เบาขึ้น และแอปที่เปิดได้ทันที",
+        summary: "Stella ใช้หน่วยความจำน้อยลงมากและตอบเร็วขึ้น แอปเปิดขึ้นทันทีเหนือแชทของคุณ โฟลเดอร์แสดงภาพตัวอย่าง และการค้นหาเจอสิ่งที่คุณอธิบาย",
+        highlights: [
+          { title: "เร็วขึ้นและเบาขึ้น", text: "Stella ใช้หน่วยความจำน้อยลงมากขณะไม่ได้ทำงาน และตอบได้เร็วขึ้น" },
+          { title: "แอปเปิดได้ทันที", text: "เปิดแอปแล้วแอปจะขึ้นมาเหนือแชทของคุณทันที พร้อมใช้งาน ส่งข้อความถึง Stella แล้วแอปจะหลบไปด้านข้างให้คุณเห็นคำตอบ" },
+          { title: "ดูโฟลเดอร์ของคุณ", text: "โฟลเดอร์เปิดเป็นตารางภาพตัวอย่าง: รูปภาพ หน้าแรกของ PDF แต่ละไฟล์ และวิดีโอที่มีป้ายปุ่มเล่น เปิดไฟล์ใดก็ได้โดยไม่ต้องออกจาก Stella" },
+          { title: "การค้นหาที่เข้าใจคุณ", text: "ค้นหาบทสนทนาและไฟล์เก่าๆ ได้ด้วยการอธิบาย ไม่ใช่แค่คำที่ตรงกันเท่านั้น" },
+          { title: "ส่งความคิดเห็นโดยไม่ระบุตัวตน", text: "ตัวเลือกใหม่ใน \"ส่งความคิดเห็น\" จะไม่แนบชื่อและอีเมลของคุณ" },
+          "แก้ไขข้อบกพร่องและปรับปรุงความเสถียร",
+        ],
+      },
+      tr: {
+        title: "Daha hızlı, daha hafif ve anında açılan uygulamalar",
+        summary: "Stella çok daha az bellek kullanıyor ve daha hızlı yanıt veriyor; uygulamalar sohbetinin üzerinde anında açılıyor, klasörler önizleme gösteriyor ve arama tarif ettiğin şeyi buluyor.",
+        highlights: [
+          { title: "Daha hızlı ve daha hafif", text: "Stella boşta beklerken çok daha az bellek kullanıyor ve daha hızlı yanıt veriyor." },
+          { title: "Anında açılan uygulamalar", text: "Bir uygulama aç, hemen sohbetinin üzerinde kullanıma hazır olsun. Stella'ya bir mesaj gönder, yanıtı görebilmen için uygulama kenara çekilsin." },
+          { title: "Klasörlerini gör", text: "Klasörler önizleme ızgarası olarak açılır: fotoğraflar, her PDF'in ilk sayfası ve oynatma rozetiyle işaretlenmiş videolar. Stella'dan çıkmadan istediğin dosyayı aç." },
+          { title: "Seni anlayan arama", text: "Geçmiş sohbetleri ve dosyaları yalnızca tam kelimelerle değil, tarif ederek bul." },
+          { title: "Anonim geri bildirim", text: "\"Geri bildirim gönder\" içindeki yeni bir seçenek adını ve e-posta adresini dışarıda bırakır." },
+          "Hata düzeltmeleri ve güvenilirlik iyileştirmeleri.",
+        ],
+      },
+      vi: {
+        title: "Nhanh hơn, nhẹ hơn và Ứng dụng mở tức thì",
+        summary: "Stella dùng ít bộ nhớ hơn nhiều và phản hồi nhanh hơn, Ứng dụng mở tức thì ngay trên cuộc trò chuyện, thư mục hiển thị bản xem trước và tìm kiếm tìm ra thứ bạn mô tả.",
+        highlights: [
+          { title: "Nhanh hơn, nhẹ hơn", text: "Stella dùng ít bộ nhớ hơn nhiều khi đang rảnh và phản hồi nhanh hơn." },
+          { title: "Ứng dụng mở tức thì", text: "Mở một Ứng dụng và nó hiện ngay trên cuộc trò chuyện, sẵn sàng để dùng. Gửi tin nhắn cho Stella và Ứng dụng sẽ tránh sang một bên để bạn thấy câu trả lời." },
+          { title: "Xem thư mục của bạn", text: "Thư mục mở ra dưới dạng lưới bản xem trước: ảnh, trang đầu của mỗi tệp PDF và video có huy hiệu phát. Mở bất kỳ tệp nào mà không cần rời Stella." },
+          { title: "Tìm kiếm hiểu bạn", text: "Tìm lại các cuộc trò chuyện và tệp trước đây bằng cách mô tả chúng, không chỉ bằng đúng từ ngữ." },
+          { title: "Gửi phản hồi ẩn danh", text: "Một tùy chọn mới trong \"Gửi phản hồi\" sẽ bỏ tên và email của bạn." },
+          "Sửa lỗi và cải thiện độ ổn định.",
+        ],
+      },
+      "zh-Hans": {
+        title: "更快、更轻，应用即开即用",
+        summary: "Stella 占用的内存大幅减少，响应更快；应用在聊天上方即时打开，文件夹显示预览，搜索能按你的描述找到内容。",
+        highlights: [
+          { title: "更快、更轻", text: "Stella 闲置时占用的内存大幅减少，响应也更快。" },
+          { title: "应用即开即用", text: "打开一个应用，它会立即出现在聊天上方，随时可用。给 Stella 发消息时，应用会让到一旁，方便你看到回复。" },
+          { title: "一眼看清文件夹", text: "文件夹以预览网格打开：照片、每个 PDF 的第一页，以及带播放标记的视频。无需离开 Stella 即可打开任何文件。" },
+          { title: "懂你的搜索", text: "通过描述来找到过去的对话和文件，而不只靠精确的字词。" },
+          { title: "匿名发送反馈", text: "“发送反馈”中的新选项不会附上你的姓名和邮箱。" },
+          "错误修复和可靠性改进。",
+        ],
+      },
+      "zh-Hant": {
+        title: "更快、更輕巧，應用程式即開即用",
+        summary: "Stella 使用的記憶體大幅減少，回應更快；應用程式在聊天上方即時開啟，資料夾顯示預覽，搜尋能依你的描述找到內容。",
+        highlights: [
+          { title: "更快、更輕巧", text: "Stella 閒置時使用的記憶體大幅減少，回應也更快。" },
+          { title: "應用程式即開即用", text: "開啟應用程式，它會立即出現在聊天上方，隨時可用。傳訊息給 Stella 時，應用程式會讓到一旁，方便你看到回覆。" },
+          { title: "一眼看清資料夾", text: "資料夾以預覽網格開啟：照片、每個 PDF 的第一頁，以及帶有播放標記的影片。不必離開 Stella 就能開啟任何檔案。" },
+          { title: "懂你的搜尋", text: "透過描述找到過去的對話和檔案，而不只靠精確的字詞。" },
+          { title: "匿名傳送回饋", text: "「傳送回饋」中的新選項不會附上你的姓名和電子郵件。" },
+          "錯誤修正與可靠性改善。",
+        ],
+      },
+    },
+  },
   {
     date: "2026-12-06",
     release: 90.2,
