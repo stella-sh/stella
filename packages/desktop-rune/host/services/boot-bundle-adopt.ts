@@ -29,7 +29,7 @@ export function recordBuildInputs(dir: string): boolean {
   const inputs: BuildInputs = {};
   for (const [key, stamp] of Object.entries(manifest.stamps)) {
     const file = pathOf(key);
-    if (stamp.startsWith("d:")) {
+    if (stamp.startsWith("d:") || stamp.startsWith("dm:")) {
       const names = stampedNamesSync(file);
       if (!names) return false;
       inputs[key] = { names };
