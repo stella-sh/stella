@@ -1,0 +1,66 @@
+import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from "react";
+import type { AccountPromptId } from "@stella/contracts/account-prompts";
+import { uiState } from "@/platform/ui-state";
+import { useAccountPrompt } from "@/platform/account-prompts/account-prompts";
+import { useAuthState } from "@/global/auth/BackendAuthProvider";
+import { useAlwaysOn } from "@/features/always-on/use-always-on";
+import { useUpkeepChoice } from "@/features/upkeep/use-upkeep-choice";
+import { useWhatsNewOpen } from "@/features/whats-new/whats-new-store";
+
+// One tip per app run: the first to open keeps the run, so two tips never follow each other.
+let claimed: string | null = null;
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const readClaim = () => claimed;
+
+export type OneTimeTip = { open: boolean; dismiss: () => void };
+
+/**
+ * A tip shown once, after setup, when `wanted` has held for `settleMs`: never while What's New, the Always-on or upkeep
+ * question is asking, and never in the same run as another tip. Seen is kept on the account (every device) and on this
+ * computer (signed out, or before the account answers).
+ */
+export function useOneTimeTip({ id, seenKey, wanted, settleMs = 1200 }: { id: AccountPromptId; seenKey: string; wanted: boolean; settleMs?: number }): OneTimeTip {
+  const { isAuthenticated } = useAuthState();
+  const prompt = useAccountPrompt(id);
+  const { owner, record } = prompt;
+  const answerOnAccount = prompt.answer;
+  const [, reread] = useReducer((n: number) => n + 1, 0);
+  const seenHere = Boolean(uiState.getItem(seenKey)) || (owner ? Boolean(uiState.getItem(`${seenKey}:${owner}`)) : false);
+  const seen = seenHere || record != null || (isAuthenticated && record === undefined);
+
+  const alwaysOn = useAlwaysOn().status;
+  const upkeep = useUpkeepChoice();
+  const whatsNewOpen = useWhatsNewOpen();
+  const claim = useSyncExternalStore(subscribe, readClaim, readClaim);
+  const othersAsking =
+    Boolean(alwaysOn?.eligible && alwaysOn.choice === null) || upkeep.loading || upkeep.choice === "ask" || whatsNewOpen || (claim !== null && claim !== id);
+  const ready = wanted && !seen && !othersAsking;
+
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => {
+      if (claimed !== null && claimed !== id) return;
+      claimed = id;
+      for (const listener of listeners) listener();
+      setOpen(true);
+    }, settleMs);
+    return () => clearTimeout(timer);
+  }, [id, ready, settleMs]);
+
+  const dismiss = useCallback(() => {
+    setOpen(false);
+    uiState.setItem(owner ? `${seenKey}:${owner}` : seenKey, "1");
+    reread();
+    if (owner) void answerOnAccount("seen").catch(() => undefined);
+  }, [answerOnAccount, owner, seenKey]);
+
+  // Answered on another device while open here: it closes.
+  return { open: open && !(record != null && !seenHere), dismiss };
+}

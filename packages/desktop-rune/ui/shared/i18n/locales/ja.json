@@ -1230,13 +1230,37 @@
         "ask": "そのまま頼む",
         "mention": "@ を入力"
       },
-      "gotIt": "OK",
       "demo": {
         "ask": "{list}をお願い",
         "claude": "Claude Opusは旅行の計画",
         "gemini": "Gemini Neonはホテル探し",
         "chatgpt": "Solは予算づくり",
         "mentionTask": "メモをスライドにして"
+      }
+    },
+    "selfModTip": {
+      "title": "Stellaを好きなように変える",
+      "body": "見た目は始まりにすぎません。Stella自身のどこでも、制限なく変えるよう頼めます。",
+      "sizes": {
+        "small": "小",
+        "moderate": "中",
+        "large": "大"
+      },
+      "demo": {
+        "small": "絵文字を本当に動かして",
+        "moderate": "これをスワイプできるカードにして",
+        "large": "タスクをこの上に発車標みたいに表示して",
+        "booked": "土曜日のCasa Alfamaを予約しました",
+        "places": "土曜日の宿泊先3件：",
+        "perNight": "{price}/泊",
+        "board": {
+          "stay": "リスボン宿泊",
+          "dinner": "夕食6名",
+          "flights": "航空券",
+          "shortlisted": "候補",
+          "booked": "予約済",
+          "watching": "監視中"
+        }
       }
     }
   },

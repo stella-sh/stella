@@ -5,6 +5,7 @@ import type { OnboardingChatHandoff } from "@/global/onboarding/chat/use-onboard
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { beginFirstRun } from "@/features/welcome/first-run";
 import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
+import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
 import { platformCapabilities } from "@/platform/capabilities";
 import { reportFirstAppPaint } from "@/shell/app-paint";
 import { LookBackdrop, LookDock, LookOverlay, LookSideDock } from "../looks/LookRuntime";
@@ -137,6 +138,7 @@ const DesktopFullShell = () => {
         <>
           <HostedChatSurface />
           <MultiPlanTipDialog />
+          <SelfModTipDialog />
         </>
       ) : needsOnboarding && !skipSetup && onboardingReady ? (
         <OnboardingExperience onEnteredApp={() => setHasEnteredApp(true)} />

@@ -1230,13 +1230,37 @@
         "ask": "แค่ขอ",
         "mention": "พิมพ์ @"
       },
-      "gotIt": "เข้าใจแล้ว",
       "demo": {
         "ask": "ให้ {list}",
         "claude": "Claude Opus วางแผนทริป",
         "gemini": "Gemini Neon หาโรงแรม",
         "chatgpt": "Sol ทำงบประมาณ",
         "mentionTask": "เปลี่ยนโน้ตของฉันเป็นสไลด์"
+      }
+    },
+    "selfModTip": {
+      "title": "เปลี่ยน Stella ได้ทุกแบบ",
+      "body": "ธีมเป็นแค่จุดเริ่มต้น ขอให้ Stella เปลี่ยนอะไรก็ได้ในตัวเธอ ไม่มีขีดจำกัด",
+      "sizes": {
+        "small": "เล็ก",
+        "moderate": "กลาง",
+        "large": "ใหญ่"
+      },
+      "demo": {
+        "small": "ทำให้อีโมจิขยับได้จริง",
+        "moderate": "เปลี่ยนเป็นการ์ดที่ปัดได้",
+        "large": "แสดงงานของฉันตรงนี้ด้านบนเหมือนป้ายเที่ยวบินออก",
+        "booked": "จอง Casa Alfama สำหรับวันเสาร์แล้ว",
+        "places": "ที่พักสามแห่งสำหรับวันเสาร์:",
+        "perNight": "{price}/คืน",
+        "board": {
+          "stay": "Lisbon stay",
+          "dinner": "Dinner for 6",
+          "flights": "Flights",
+          "shortlisted": "Shortlisted",
+          "booked": "Booked",
+          "watching": "Watching"
+        }
       }
     }
   },

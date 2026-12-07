@@ -23,6 +23,8 @@ export const ACCOUNT_PROMPT_IDS = [
   "claude-cloud-login-heads-up",
   /** The one-time "use your plans together" tip once two or more AI subscriptions are connected: "seen". */
   "multi-plan-tip",
+  /** The one-time "Change Stella in any way" tip after someone first tries a look: "seen". */
+  "self-mod-tip",
 ] as const;
 
 export type AccountPromptId = (typeof ACCOUNT_PROMPT_IDS)[number];

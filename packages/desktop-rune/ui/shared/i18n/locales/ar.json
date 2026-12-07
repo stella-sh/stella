@@ -1280,13 +1280,37 @@
         "ask": "اطلب فقط",
         "mention": "اكتب @"
       },
-      "gotIt": "فهمت",
       "demo": {
         "ask": "اجعل {list}",
         "claude": "Claude Opus يخطط للرحلة",
         "gemini": "Gemini Neon يجد الفنادق",
         "chatgpt": "Sol يعدّ الميزانية",
         "mentionTask": "حوّل ملاحظاتي إلى شرائح"
+      }
+    },
+    "selfModTip": {
+      "title": "غيّر Stella كما تشاء",
+      "body": "المظاهر مجرد بداية. اطلب من Stella أن تغيّر أي شيء في نفسها، بلا حدود.",
+      "sizes": {
+        "small": "صغير",
+        "moderate": "متوسط",
+        "large": "كبير"
+      },
+      "demo": {
+        "small": "اجعل الرمز التعبيري يتحرك فعلًا",
+        "moderate": "حوّلها إلى بطاقات يمكنني سحبها",
+        "large": "اعرض مهامي هنا في الأعلى مثل لوحة المغادرة",
+        "booked": "تم حجز Casa Alfama ليوم السبت",
+        "places": "ثلاثة أماكن ليوم السبت:",
+        "perNight": "{price}/ليلة",
+        "board": {
+          "stay": "Lisbon stay",
+          "dinner": "Dinner for 6",
+          "flights": "Flights",
+          "shortlisted": "Shortlisted",
+          "booked": "Booked",
+          "watching": "Watching"
+        }
       }
     }
   },

@@ -1250,13 +1250,37 @@
         "ask": "É só pedir",
         "mention": "Digite @"
       },
-      "gotIt": "Entendi",
       "demo": {
         "ask": "Peça para {list}",
         "claude": "o Claude Opus planejar a viagem",
         "gemini": "o Gemini Neon achar hotéis",
         "chatgpt": "o Sol montar o orçamento",
         "mentionTask": "transforme minhas notas em slides"
+      }
+    },
+    "selfModTip": {
+      "title": "Mude a Stella do jeito que quiser",
+      "body": "Os visuais são só o começo. Peça à Stella para mudar qualquer coisa nela, sem limites.",
+      "sizes": {
+        "small": "Pequena",
+        "moderate": "Moderada",
+        "large": "Grande"
+      },
+      "demo": {
+        "small": "faça o emoji se mexer de verdade",
+        "moderate": "transforme isso em cards para deslizar",
+        "large": "mostre minhas tarefas aqui em cima como um painel de partidas",
+        "booked": "Casa Alfama reservada para sábado",
+        "places": "Três lugares para sábado:",
+        "perNight": "{price}/noite",
+        "board": {
+          "stay": "Lisboa",
+          "dinner": "Jantar p/ 6",
+          "flights": "Voos",
+          "shortlisted": "Pré-seleção",
+          "booked": "Reservado",
+          "watching": "Monitorando"
+        }
       }
     }
   },

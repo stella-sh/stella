@@ -1260,13 +1260,37 @@
         "ask": "Po prostu poproś",
         "mention": "Wpisz @"
       },
-      "gotIt": "Rozumiem",
       "demo": {
         "ask": "Niech {list}",
         "claude": "Claude Opus zaplanuje podróż",
         "gemini": "Gemini Neon znajdzie hotele",
         "chatgpt": "Sol przygotuje budżet",
         "mentionTask": "zrób slajdy z moich notatek"
+      }
+    },
+    "selfModTip": {
+      "title": "Zmień Stellę, jak chcesz",
+      "body": "Wygląd to dopiero początek. Poproś Stellę, by zmieniła w sobie cokolwiek, bez ograniczeń.",
+      "sizes": {
+        "small": "Mała",
+        "moderate": "Średnia",
+        "large": "Duża"
+      },
+      "demo": {
+        "small": "spraw, żeby emoji naprawdę się ruszało",
+        "moderate": "zrób z tego karty do przesuwania",
+        "large": "pokaż moje zadania tu na górze jak tablicę odlotów",
+        "booked": "Zarezerwowano Casa Alfama na sobotę",
+        "places": "Trzy noclegi na sobotę:",
+        "perNight": "{price}/noc",
+        "board": {
+          "stay": "Lizbona",
+          "dinner": "Kolacja x6",
+          "flights": "Loty",
+          "shortlisted": "Wybrane",
+          "booked": "Zarezerw.",
+          "watching": "Obserwuję"
+        }
       }
     }
   },

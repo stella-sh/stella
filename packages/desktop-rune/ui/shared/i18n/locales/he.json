@@ -1250,13 +1250,37 @@
         "ask": "פשוט לבקש",
         "mention": "להקליד @"
       },
-      "gotIt": "הבנתי",
       "demo": {
         "ask": "{list}",
         "claude": "Claude Opus יתכנן את הטיול",
         "gemini": "Gemini Neon ימצא מלונות",
         "chatgpt": "Sol יכין את התקציב",
         "mentionTask": "תהפוך את הסיכומים שלי למצגת"
+      }
+    },
+    "selfModTip": {
+      "title": "שנו את Stella איך שתרצו",
+      "body": "המראות הם רק ההתחלה. בקשו מ-Stella לשנות בעצמה כל דבר, בלי גבולות.",
+      "sizes": {
+        "small": "קטן",
+        "moderate": "בינוני",
+        "large": "גדול"
+      },
+      "demo": {
+        "small": "תגרום לאימוג'י באמת לזוז",
+        "moderate": "תהפוך את זה לכרטיסים שאפשר להחליק",
+        "large": "תציג את המשימות שלי כאן למעלה כמו לוח המראות",
+        "booked": "הזמנתי את Casa Alfama לשבת",
+        "places": "שלושה מקומות לשבת:",
+        "perNight": "{price}/לילה",
+        "board": {
+          "stay": "Lisbon stay",
+          "dinner": "Dinner for 6",
+          "flights": "Flights",
+          "shortlisted": "Shortlisted",
+          "booked": "Booked",
+          "watching": "Watching"
+        }
       }
     }
   },

@@ -1240,13 +1240,37 @@
         "ask": "Just ask",
         "mention": "Type @"
       },
-      "gotIt": "Got it",
       "demo": {
         "ask": "Have {list}",
         "claude": "Claude Opus plan the trip",
         "gemini": "Gemini Neon find hotels",
         "chatgpt": "Sol work out the budget",
         "mentionTask": "turn my notes into slides"
+      }
+    },
+    "selfModTip": {
+      "title": "Change Stella in any way",
+      "body": "Looks are only the start. Ask Stella to change anything about herself, no limits.",
+      "sizes": {
+        "small": "Small",
+        "moderate": "Moderate",
+        "large": "Large"
+      },
+      "demo": {
+        "small": "make the emoji actually move",
+        "moderate": "turn these into cards I can swipe",
+        "large": "show my tasks up here like a departures board",
+        "booked": "Booked Casa Alfama for Saturday",
+        "places": "Three places for Saturday:",
+        "perNight": "{price}/night",
+        "board": {
+          "stay": "Lisbon stay",
+          "dinner": "Dinner for 6",
+          "flights": "Flights",
+          "shortlisted": "Shortlisted",
+          "booked": "Booked",
+          "watching": "Watching"
+        }
       }
     }
   },

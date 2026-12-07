@@ -1260,13 +1260,37 @@
         "ask": "Prostě požádejte",
         "mention": "Napište @"
       },
-      "gotIt": "Rozumím",
       "demo": {
         "ask": "Ať {list}",
         "claude": "Claude Opus naplánuje cestu",
         "gemini": "Gemini Neon najde hotely",
         "chatgpt": "Sol sestaví rozpočet",
         "mentionTask": "udělej z mých poznámek slajdy"
+      }
+    },
+    "selfModTip": {
+      "title": "Změňte Stellu, jak chcete",
+      "body": "Vzhledy jsou jen začátek. Požádejte Stellu, ať na sobě změní cokoli, bez omezení.",
+      "sizes": {
+        "small": "Malá",
+        "moderate": "Střední",
+        "large": "Velká"
+      },
+      "demo": {
+        "small": "ať se emoji opravdu hýbe",
+        "moderate": "udělej z toho karty, které můžu přetahovat",
+        "large": "ukaž moje úkoly tady nahoře jako odletovou tabuli",
+        "booked": "Casa Alfama rezervováno na sobotu",
+        "places": "Tři ubytování na sobotu:",
+        "perNight": "{price}/noc",
+        "board": {
+          "stay": "Lisabon",
+          "dinner": "Večeře pro 6",
+          "flights": "Lety",
+          "shortlisted": "Vybráno",
+          "booked": "Rezervováno",
+          "watching": "Sleduji"
+        }
       }
     }
   },

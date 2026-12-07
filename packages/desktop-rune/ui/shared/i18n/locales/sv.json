@@ -1240,13 +1240,37 @@
         "ask": "Fråga bara",
         "mention": "Skriv @"
       },
-      "gotIt": "Uppfattat",
       "demo": {
         "ask": "Låt {list}",
         "claude": "Claude Opus planera resan",
         "gemini": "Gemini Neon hitta hotell",
         "chatgpt": "Sol göra budgeten",
         "mentionTask": "gör bilder av mina anteckningar"
+      }
+    },
+    "selfModTip": {
+      "title": "Ändra Stella hur du vill",
+      "body": "Utseenden är bara början. Be Stella ändra vad som helst hos sig själv, utan gränser.",
+      "sizes": {
+        "small": "Liten",
+        "moderate": "Mellan",
+        "large": "Stor"
+      },
+      "demo": {
+        "small": "få emojin att faktiskt röra sig",
+        "moderate": "gör om dem till kort jag kan svepa",
+        "large": "visa mina uppgifter här uppe som en avgångstavla",
+        "booked": "Casa Alfama bokat till lördag",
+        "places": "Tre boenden till lördag:",
+        "perNight": "{price}/natt",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Middag för 6",
+          "flights": "Flyg",
+          "shortlisted": "Utvalda",
+          "booked": "Bokat",
+          "watching": "Bevakas"
+        }
       }
     }
   },

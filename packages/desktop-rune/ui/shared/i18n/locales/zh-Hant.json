@@ -1230,13 +1230,37 @@
         "ask": "直接說",
         "mention": "輸入 @"
       },
-      "gotIt": "知道了",
       "demo": {
         "ask": "讓{list}",
         "claude": "Claude Opus 規劃行程",
         "gemini": "Gemini Neon 找飯店",
         "chatgpt": "Sol 做預算",
         "mentionTask": "把我的筆記做成投影片"
+      }
+    },
+    "selfModTip": {
+      "title": "隨心改變 Stella",
+      "body": "外觀只是開始。讓 Stella 改變自己的任何部分，沒有限制。",
+      "sizes": {
+        "small": "小",
+        "moderate": "中",
+        "large": "大"
+      },
+      "demo": {
+        "small": "讓這個表情符號真的動起來",
+        "moderate": "把這些變成可以滑動的卡片",
+        "large": "把我的任務像出發資訊看板一樣顯示在上面",
+        "booked": "已預訂週六的 Casa Alfama",
+        "places": "週六的三個住處：",
+        "perNight": "{price}/晚",
+        "board": {
+          "stay": "里斯本住宿",
+          "dinner": "晚餐6人",
+          "flights": "航班",
+          "shortlisted": "已入圍",
+          "booked": "已預訂",
+          "watching": "關注中"
+        }
       }
     }
   },

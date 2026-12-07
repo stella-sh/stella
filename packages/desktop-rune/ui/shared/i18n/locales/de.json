@@ -1240,13 +1240,37 @@
         "ask": "Einfach fragen",
         "mention": "@ tippen"
       },
-      "gotIt": "Verstanden",
       "demo": {
         "ask": "Lass {list}",
         "claude": "Claude Opus die Reise planen",
         "gemini": "Gemini Neon Hotels finden",
         "chatgpt": "Sol das Budget aufstellen",
         "mentionTask": "mach aus meinen Notizen Folien"
+      }
+    },
+    "selfModTip": {
+      "title": "Ändere Stella, wie du willst",
+      "body": "Looks sind erst der Anfang. Bitte Stella, alles an sich zu ändern, ohne Grenzen.",
+      "sizes": {
+        "small": "Klein",
+        "moderate": "Mittel",
+        "large": "Groß"
+      },
+      "demo": {
+        "small": "lass das Emoji sich wirklich bewegen",
+        "moderate": "mach daraus Karten zum Wischen",
+        "large": "zeig meine Aufgaben hier oben wie eine Abflugtafel",
+        "booked": "Casa Alfama für Samstag gebucht",
+        "places": "Drei Unterkünfte für Samstag:",
+        "perNight": "{price}/Nacht",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Essen für 6",
+          "flights": "Flüge",
+          "shortlisted": "Vorauswahl",
+          "booked": "Gebucht",
+          "watching": "Beobachtet"
+        }
       }
     }
   },

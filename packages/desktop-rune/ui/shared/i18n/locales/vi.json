@@ -1230,13 +1230,37 @@
         "ask": "Cứ hỏi thôi",
         "mention": "Gõ @"
       },
-      "gotIt": "Đã hiểu",
       "demo": {
         "ask": "Nhờ {list}",
         "claude": "Claude Opus lên kế hoạch chuyến đi",
         "gemini": "Gemini Neon tìm khách sạn",
         "chatgpt": "Sol lập ngân sách",
         "mentionTask": "biến ghi chú của tôi thành slide"
+      }
+    },
+    "selfModTip": {
+      "title": "Thay đổi Stella theo ý bạn",
+      "body": "Giao diện chỉ là khởi đầu. Hãy bảo Stella thay đổi bất cứ điều gì về chính cô ấy, không giới hạn.",
+      "sizes": {
+        "small": "Nhỏ",
+        "moderate": "Vừa",
+        "large": "Lớn"
+      },
+      "demo": {
+        "small": "làm emoji chuyển động thật đi",
+        "moderate": "biến chúng thành thẻ để tôi vuốt",
+        "large": "hiện việc của tôi ở trên này như bảng giờ khởi hành",
+        "booked": "Đã đặt Casa Alfama cho thứ Bảy",
+        "places": "Ba chỗ ở cho thứ Bảy:",
+        "perNight": "{price}/đêm",
+        "board": {
+          "stay": "Lisbon",
+          "dinner": "Ăn tối 6 ng",
+          "flights": "Chuyến bay",
+          "shortlisted": "Đã chọn",
+          "booked": "Đã đặt",
+          "watching": "Đang theo"
+        }
       }
     }
   },

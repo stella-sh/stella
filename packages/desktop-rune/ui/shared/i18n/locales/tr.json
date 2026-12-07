@@ -1240,13 +1240,37 @@
         "ask": "Sadece iste",
         "mention": "@ yaz"
       },
-      "gotIt": "Anladım",
       "demo": {
         "ask": "{list}",
         "claude": "Claude Opus geziyi planlasın",
         "gemini": "Gemini Neon otel bulsun",
         "chatgpt": "Sol bütçeyi çıkarsın",
         "mentionTask": "notlarımı slayta dönüştür"
+      }
+    },
+    "selfModTip": {
+      "title": "Stella'yı istediğin gibi değiştir",
+      "body": "Görünümler sadece başlangıç. Stella'dan kendisinde her şeyi değiştirmesini iste, sınır yok.",
+      "sizes": {
+        "small": "Küçük",
+        "moderate": "Orta",
+        "large": "Büyük"
+      },
+      "demo": {
+        "small": "emoji gerçekten hareket etsin",
+        "moderate": "bunları kaydırabileceğim kartlara çevir",
+        "large": "görevlerimi burada üstte kalkış tablosu gibi göster",
+        "booked": "Casa Alfama cumartesi için ayrıldı",
+        "places": "Cumartesi için üç yer:",
+        "perNight": "{price}/gece",
+        "board": {
+          "stay": "Lizbon",
+          "dinner": "6 kişi yemek",
+          "flights": "Uçuşlar",
+          "shortlisted": "Seçildi",
+          "booked": "Ayrıldı",
+          "watching": "İzleniyor"
+        }
       }
     }
   },

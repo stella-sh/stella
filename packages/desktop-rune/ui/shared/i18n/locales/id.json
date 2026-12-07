@@ -1230,13 +1230,37 @@
         "ask": "Tinggal minta",
         "mention": "Ketik @"
       },
-      "gotIt": "Mengerti",
       "demo": {
         "ask": "Minta {list}",
         "claude": "Claude Opus merencanakan perjalanan",
         "gemini": "Gemini Neon mencari hotel",
         "chatgpt": "Sol menyusun anggaran",
         "mentionTask": "ubah catatanku jadi slide"
+      }
+    },
+    "selfModTip": {
+      "title": "Ubah Stella sesukamu",
+      "body": "Tampilan baru permulaan. Minta Stella mengubah apa saja tentang dirinya, tanpa batas.",
+      "sizes": {
+        "small": "Kecil",
+        "moderate": "Sedang",
+        "large": "Besar"
+      },
+      "demo": {
+        "small": "bikin emojinya benar-benar bergerak",
+        "moderate": "ubah jadi kartu yang bisa kugeser",
+        "large": "tampilkan tugasku di atas sini seperti papan keberangkatan",
+        "booked": "Casa Alfama sudah dipesan untuk Sabtu",
+        "places": "Tiga tempat untuk Sabtu:",
+        "perNight": "{price}/malam",
+        "board": {
+          "stay": "Lisbon",
+          "dinner": "Makan mlm 6",
+          "flights": "Penerbangan",
+          "shortlisted": "Terpilih",
+          "booked": "Dipesan",
+          "watching": "Dipantau"
+        }
       }
     }
   },

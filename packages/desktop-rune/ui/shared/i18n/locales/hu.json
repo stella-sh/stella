@@ -1240,13 +1240,37 @@
         "ask": "Csak kérd",
         "mention": "Írj @-ot"
       },
-      "gotIt": "Értem",
       "demo": {
         "ask": "{list}",
         "claude": "Claude Opus tervezze meg az utat",
         "gemini": "Gemini Neon keressen szállodákat",
         "chatgpt": "Sol készítse el a költségvetést",
         "mentionTask": "csinálj diákat a jegyzeteimből"
+      }
+    },
+    "selfModTip": {
+      "title": "Változtasd meg Stellát, ahogy akarod",
+      "body": "A kinézetek csak a kezdet. Kérd meg Stellát, hogy bármit megváltoztasson magán, korlátok nélkül.",
+      "sizes": {
+        "small": "Kicsi",
+        "moderate": "Közepes",
+        "large": "Nagy"
+      },
+      "demo": {
+        "small": "mozogjon tényleg az emoji",
+        "moderate": "csinálj ezekből húzható kártyákat",
+        "large": "mutasd a feladataimat itt fent, mint egy indulási táblát",
+        "booked": "Lefoglaltam a Casa Alfamát szombatra",
+        "places": "Három szállás szombatra:",
+        "perNight": "{price}/éj",
+        "board": {
+          "stay": "Lisszabon",
+          "dinner": "Vacsora 6",
+          "flights": "Járatok",
+          "shortlisted": "Kiválasztva",
+          "booked": "Foglalva",
+          "watching": "Figyelve"
+        }
       }
     }
   },

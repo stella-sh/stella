@@ -1250,13 +1250,37 @@
         "ask": "Demandez simplement",
         "mention": "Tapez @"
       },
-      "gotIt": "Compris",
       "demo": {
         "ask": "Demande à {list}",
         "claude": "Claude Opus de planifier le voyage",
         "gemini": "Gemini Neon de trouver des hôtels",
         "chatgpt": "Sol d'établir le budget",
         "mentionTask": "transforme mes notes en diapositives"
+      }
+    },
+    "selfModTip": {
+      "title": "Changez Stella comme vous voulez",
+      "body": "Les looks ne sont qu'un début. Demandez à Stella de changer tout ce qui la concerne, sans limites.",
+      "sizes": {
+        "small": "Petit",
+        "moderate": "Moyen",
+        "large": "Grand"
+      },
+      "demo": {
+        "small": "fais vraiment bouger l'emoji",
+        "moderate": "transforme ça en cartes à faire glisser",
+        "large": "affiche mes tâches ici comme un tableau des départs",
+        "booked": "Casa Alfama réservée pour samedi",
+        "places": "Trois logements pour samedi :",
+        "perNight": "{price}/nuit",
+        "board": {
+          "stay": "Lisbonne",
+          "dinner": "Dîner pour 6",
+          "flights": "Vols",
+          "shortlisted": "Retenu",
+          "booked": "Réservé",
+          "watching": "Surveillé"
+        }
       }
     }
   },

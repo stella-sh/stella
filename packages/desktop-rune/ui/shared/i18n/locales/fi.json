@@ -1240,13 +1240,37 @@
         "ask": "Pyydä vain",
         "mention": "Kirjoita @"
       },
-      "gotIt": "Selvä",
       "demo": {
         "ask": "Anna {list}",
         "claude": "Claude Opuksen suunnitella matka",
         "gemini": "Gemini Neonin etsiä hotellit",
         "chatgpt": "Solin laatia budjetti",
         "mentionTask": "tee muistiinpanoistani diat"
+      }
+    },
+    "selfModTip": {
+      "title": "Muuta Stellaa miten haluat",
+      "body": "Ulkoasut ovat vasta alkua. Pyydä Stellaa muuttamaan itsessään mitä tahansa, ilman rajoja.",
+      "sizes": {
+        "small": "Pieni",
+        "moderate": "Keskisuuri",
+        "large": "Suuri"
+      },
+      "demo": {
+        "small": "saa emoji oikeasti liikkumaan",
+        "moderate": "tee näistä pyyhkäistäviä kortteja",
+        "large": "näytä tehtäväni täällä ylhäällä kuin lähtötaulu",
+        "booked": "Casa Alfama varattu lauantaiksi",
+        "places": "Kolme majoitusta lauantaiksi:",
+        "perNight": "{price}/yö",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Illallinen 6",
+          "flights": "Lennot",
+          "shortlisted": "Valittu",
+          "booked": "Varattu",
+          "watching": "Seurataan"
+        }
       }
     }
   },

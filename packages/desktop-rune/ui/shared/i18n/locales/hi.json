@@ -1240,13 +1240,37 @@
         "ask": "बस कहें",
         "mention": "@ टाइप करें"
       },
-      "gotIt": "समझ गया",
       "demo": {
         "ask": "{list}",
         "claude": "Claude Opus यात्रा की योजना बनाए",
         "gemini": "Gemini Neon होटल ढूंढे",
         "chatgpt": "Sol बजट तैयार करे",
         "mentionTask": "मेरे नोट्स से स्लाइड बनाओ"
+      }
+    },
+    "selfModTip": {
+      "title": "Stella को जैसे चाहें बदलें",
+      "body": "लुक तो बस शुरुआत है। Stella से अपने बारे में कुछ भी बदलने को कहें, बिना किसी सीमा के।",
+      "sizes": {
+        "small": "छोटा",
+        "moderate": "मध्यम",
+        "large": "बड़ा"
+      },
+      "demo": {
+        "small": "इमोजी को सच में हिलाओ",
+        "moderate": "इन्हें स्वाइप करने वाले कार्ड बना दो",
+        "large": "मेरे काम यहाँ ऊपर डिपार्चर बोर्ड की तरह दिखाओ",
+        "booked": "शनिवार के लिए Casa Alfama बुक हो गया",
+        "places": "शनिवार के लिए तीन जगहें:",
+        "perNight": "{price}/रात",
+        "board": {
+          "stay": "Lisbon stay",
+          "dinner": "Dinner for 6",
+          "flights": "Flights",
+          "shortlisted": "Shortlisted",
+          "booked": "Booked",
+          "watching": "Watching"
+        }
       }
     }
   },

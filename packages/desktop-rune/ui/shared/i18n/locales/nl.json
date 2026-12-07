@@ -1240,13 +1240,37 @@
         "ask": "Gewoon vragen",
         "mention": "Typ @"
       },
-      "gotIt": "Begrepen",
       "demo": {
         "ask": "Laat {list}",
         "claude": "Claude Opus de reis plannen",
         "gemini": "Gemini Neon hotels zoeken",
         "chatgpt": "Sol het budget opstellen",
         "mentionTask": "maak dia's van mijn aantekeningen"
+      }
+    },
+    "selfModTip": {
+      "title": "Verander Stella zoals je wilt",
+      "body": "Looks zijn pas het begin. Vraag Stella om alles aan zichzelf te veranderen, zonder grenzen.",
+      "sizes": {
+        "small": "Klein",
+        "moderate": "Gemiddeld",
+        "large": "Groot"
+      },
+      "demo": {
+        "small": "laat de emoji echt bewegen",
+        "moderate": "maak hier kaarten van die ik kan swipen",
+        "large": "toon mijn taken hierboven als een vertrekbord",
+        "booked": "Casa Alfama geboekt voor zaterdag",
+        "places": "Drie plekken voor zaterdag:",
+        "perNight": "{price}/nacht",
+        "board": {
+          "stay": "Lissabon",
+          "dinner": "Diner voor 6",
+          "flights": "Vluchten",
+          "shortlisted": "Shortlist",
+          "booked": "Geboekt",
+          "watching": "Volgen"
+        }
       }
     }
   },

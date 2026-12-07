@@ -1240,13 +1240,37 @@
         "ask": "Bare spør",
         "mention": "Skriv @"
       },
-      "gotIt": "Skjønner",
       "demo": {
         "ask": "La {list}",
         "claude": "Claude Opus planlegge turen",
         "gemini": "Gemini Neon finne hoteller",
         "chatgpt": "Sol sette opp budsjettet",
         "mentionTask": "gjør notatene mine om til lysbilder"
+      }
+    },
+    "selfModTip": {
+      "title": "Endre Stella slik du vil",
+      "body": "Utseender er bare starten. Be Stella endre hva som helst ved seg selv, uten grenser.",
+      "sizes": {
+        "small": "Liten",
+        "moderate": "Middels",
+        "large": "Stor"
+      },
+      "demo": {
+        "small": "få emojien til å bevege seg",
+        "moderate": "gjør dem om til kort jeg kan sveipe",
+        "large": "vis oppgavene mine her oppe som en avgangstavle",
+        "booked": "Casa Alfama booket til lørdag",
+        "places": "Tre steder til lørdag:",
+        "perNight": "{price}/natt",
+        "board": {
+          "stay": "Lisboa",
+          "dinner": "Middag for 6",
+          "flights": "Fly",
+          "shortlisted": "Utvalgt",
+          "booked": "Booket",
+          "watching": "Følges"
+        }
       }
     }
   },

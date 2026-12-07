@@ -1250,13 +1250,37 @@
         "ask": "Chiedi e basta",
         "mention": "Digita @"
       },
-      "gotIt": "Ho capito",
       "demo": {
         "ask": "Chiedi a {list}",
         "claude": "Claude Opus di pianificare il viaggio",
         "gemini": "Gemini Neon di trovare gli hotel",
         "chatgpt": "Sol di fare il budget",
         "mentionTask": "trasforma i miei appunti in slide"
+      }
+    },
+    "selfModTip": {
+      "title": "Cambia Stella come vuoi",
+      "body": "Gli stili sono solo l'inizio. Chiedi a Stella di cambiare qualsiasi cosa di sé, senza limiti.",
+      "sizes": {
+        "small": "Piccola",
+        "moderate": "Media",
+        "large": "Grande"
+      },
+      "demo": {
+        "small": "fai muovere davvero l'emoji",
+        "moderate": "trasformali in schede da scorrere",
+        "large": "mostra le mie attività qui in alto come un tabellone delle partenze",
+        "booked": "Casa Alfama prenotata per sabato",
+        "places": "Tre alloggi per sabato:",
+        "perNight": "{price}/notte",
+        "board": {
+          "stay": "Lisbona",
+          "dinner": "Cena per 6",
+          "flights": "Voli",
+          "shortlisted": "Selezionati",
+          "booked": "Prenotato",
+          "watching": "In attesa"
+        }
       }
     }
   },
