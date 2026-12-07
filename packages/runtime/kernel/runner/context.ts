@@ -472,7 +472,6 @@ export const createRunnerContext = ({
     linkedFilePublisher,
     loadExecutionContext: async () => {
       const {
-        loadAlwaysOn,
         loadDeviceExecutionContext,
         loadEmailAccess,
         loadEmoteAccess,
