@@ -187,7 +187,26 @@ export function noteIndexedViewOpened(view: IndexedView): void {
     .catch(() => undefined);
 }
 
+export function prefetchIndexedView(view: IndexedView): void {
+  const epoch = readBackendAccountEpoch();
+  const entry = ensureFollow(view.id, epoch);
+  if (entry.latest) offer(entry.latest);
+}
+
 export async function openIndexedView(view: IndexedView): Promise<void> {
+  // Optimistic frame-1 open when filePath is already known; followIndexedView streams any newer source in the background.
+  if (view.filePath) {
+    openDisplayPayloadTab({ kind: "canvas-html", filePath: view.filePath, title: view.title, createdAt: view.createdAt });
+    noteIndexedViewOpened(view);
+    void followIndexedView(view)
+      .then((latest) => {
+        if (latest.filePath && latest.filePath !== view.filePath) {
+          openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
+        }
+      })
+      .catch(() => undefined);
+    return;
+  }
   const latest = await followIndexedView(view);
   openDisplayPayloadTab({ kind: "canvas-html", filePath: latest.filePath, title: latest.title, createdAt: latest.createdAt });
   noteIndexedViewOpened(view);

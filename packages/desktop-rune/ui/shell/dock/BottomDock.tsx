@@ -18,7 +18,8 @@ import { useCatalogLaunch } from "../catalog/catalog-launch";
 import { translateNow, useT } from "@/shared/i18n";
 import { contextMenu } from "@/platform/context-menu";
 import type { IndexedView } from "@stella/contracts/backend/view-index";
-import { openIndexedView } from "../../apps/open-indexed-view";
+import { openIndexedView, prefetchIndexedView } from "../../apps/open-indexed-view";
+import { preloadEmailSection } from "../topbar/nav-surface-preloads";
 import { hideIndexedView, setViewKind, useIndexedViews, viewKindOf } from "../../apps/view-kind";
 import { useViewIcon } from "../../views/ViewRenderer";
 import { Button, EmptyState, Icons, PopoverHeader, TextField, showToast, type IconData } from "../../kit";
@@ -101,6 +102,7 @@ function PopoverItem({
   title,
   meta,
   active,
+  onHover,
   onPress,
 }: {
   id: string;
@@ -109,6 +111,7 @@ function PopoverItem({
   title: string;
   meta?: string;
   active?: boolean;
+  onHover?: (inside: boolean) => void;
   onPress: () => void;
 }) {
   const t = useTokens();
@@ -127,6 +130,7 @@ function PopoverItem({
       hover={l.hover}
       hoverGroup
       focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }}
+      onHover={onHover}
       onPress={onPress}
     >
       <box w={16} h={16} center shrink={false}>
@@ -256,6 +260,7 @@ function IndexedViewPopoverRow({
       title={view.title}
       meta={status}
       active={status === "Open"}
+      onHover={(inside) => { if (inside) prefetchIndexedView(view); }}
       onPress={onPick}
     />
   );
@@ -563,6 +568,7 @@ export const LookPlaces = memo(function LookPlaces() {
               focusable: true,
               noWindowDrag: true,
               cursor: "pointer",
+              ...(item.id === "email" ? { onHover: (inside: boolean) => { if (inside) preloadEmailSection(); } } : {}),
               onPress: () => handlePress(item.id),
             },
           };

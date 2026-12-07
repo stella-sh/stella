@@ -12,22 +12,22 @@ import { lazyScreen, useLazyReady } from "../../kit/lazy";
 
 const EmailWorkspace = lazyScreen(() => import("./EmailWorkspace"), (module) => module.EmailWorkspace);
 
+export const preloadEmailWorkspace = () => void EmailWorkspace.preload();
+
 export function EmailSection({ active: selected }: { active: boolean }) {
   const panelOpen = useDisplayPanelOpen();
   const active = selected && panelOpen;
   const { t } = useI18n();
   const [seen, setSeen] = useState(active);
+  if (active && !seen) setSeen(true);
+  const ready = seen || active;
   const [connecting, setConnecting] = useState(false);
   const [connectFailed, setConnectFailed] = useState(false);
   const [turnOnFailed, setTurnOnFailed] = useState(false);
   const [turningOn, setTurningOn] = useState(false);
   const { hasConnectedAccount } = useAuthSessionState();
-  const feed = useBackendView("email.page", seen && hasConnectedAccount ? {} : "skip");
-  const workspaceReady = useLazyReady(seen && hasConnectedAccount, EmailWorkspace);
-
-  useEffect(() => {
-    if (active) setSeen(true);
-  }, [active]);
+  const feed = useBackendView("email.page", ready && hasConnectedAccount ? {} : "skip");
+  const workspaceReady = useLazyReady(ready && hasConnectedAccount, EmailWorkspace);
 
   const connect = useCallback(async () => {
     setConnecting(true);

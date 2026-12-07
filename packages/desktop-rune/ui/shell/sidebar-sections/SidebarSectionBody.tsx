@@ -1,4 +1,4 @@
-import { memo, type ComponentType, type ReactNode } from "react";
+import { memo, useCallback, type ComponentType, type ReactNode } from "react";
 import { isDocumentTab, useActiveSidebarSection, useSidebarActiveTabId, useSidebarOpenTabs } from "@/features/workspace-display/sidebar-sections";
 import { FileSidebarTabExistenceReconciler } from "@/shell/sidebar-sections/FileSidebarTabExistenceReconciler";
 import { RetainedSurface } from "../../kit";
@@ -40,6 +40,26 @@ export const SidebarSectionBody = memo(function SidebarSectionBody() {
   const tabs = useSidebarOpenTabs();
   const activeTabId = useSidebarActiveTabId();
   const activeSection = useActiveSidebarSection();
+  const emailActive = activeSection === "email";
+  const musicActive = activeSection === "music";
+  const scheduleActive = activeSection === "schedule";
+  const renderEmailSection = useCallback(
+    () => (
+      <BelowGlass>
+        <EmailSection active={emailActive} />
+      </BelowGlass>
+    ),
+    [emailActive],
+  );
+  const renderMusicSection = useCallback(
+    () => (
+      <BelowGlass>
+        <MusicSection active={musicActive} />
+      </BelowGlass>
+    ),
+    [musicActive],
+  );
+  const renderScheduleSection = useCallback(() => <ScheduleSection active={scheduleActive} />, [scheduleActive]);
   return (
     <>
       <FileSidebarTabExistenceReconciler />
@@ -48,45 +68,33 @@ export const SidebarSectionBody = memo(function SidebarSectionBody() {
         if (!Body || isDocumentTab(tab)) return null;
         const active = tab.id === activeTabId;
         return (
-          <RetainedSurface key={tab.id} id={`sidebar-section-${tab.id}`} active={active} layered>
+          <RetainedSurface key={tab.id} id={`sidebar-section-${tab.id}`} active={active} layered freeze={tab.kind === "files"}>
             <BelowGlass>
               <Body location={tab.location} active={active} />
             </BelowGlass>
           </RetainedSurface>
         );
       })}
-      <RetainedSurface id="sidebar-section-apps" active={activeSection === "apps"} layered>
+      <RetainedSurface id="sidebar-section-apps" active={activeSection === "apps"} layered freeze>
         <DeferredDisplayContent render={renderAppsSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-browser" active={activeSection === "browser"} layered>
         <DeferredDisplayContent render={renderBrowserSection} />
       </RetainedSurface>
-      <RetainedSurface id="sidebar-section-updates" active={activeSection === "updates"} layered>
+      <RetainedSurface id="sidebar-section-updates" active={activeSection === "updates"} layered freeze>
         <DeferredDisplayContent render={renderUpdatesSection} />
       </RetainedSurface>
-      <RetainedSurface id="sidebar-section-email" active={activeSection === "email"} layered>
-        <DeferredDisplayContent
-          render={() => (
-            <BelowGlass>
-              <EmailSection active={activeSection === "email"} />
-            </BelowGlass>
-          )}
-        />
+      <RetainedSurface id="sidebar-section-email" active={emailActive} layered freeze>
+        <DeferredDisplayContent render={renderEmailSection} />
       </RetainedSurface>
-      <RetainedSurface id="sidebar-section-music" active={activeSection === "music"} layered>
-        <DeferredDisplayContent
-          render={() => (
-            <BelowGlass>
-              <MusicSection active={activeSection === "music"} />
-            </BelowGlass>
-          )}
-        />
+      <RetainedSurface id="sidebar-section-music" active={musicActive} layered>
+        <DeferredDisplayContent render={renderMusicSection} />
       </RetainedSurface>
       <RetainedSurface id="sidebar-section-meetings" active={activeSection === "meetings"} layered>
         <DeferredDisplayContent render={renderMeetingsSection} />
       </RetainedSurface>
-      <RetainedSurface id="sidebar-section-schedule" active={activeSection === "schedule"} layered>
-        <DeferredDisplayContent render={() => <ScheduleSection active={activeSection === "schedule"} />} />
+      <RetainedSurface id="sidebar-section-schedule" active={scheduleActive} layered freeze>
+        <DeferredDisplayContent render={renderScheduleSection} />
       </RetainedSurface>
     </>
   );

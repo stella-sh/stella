@@ -8,7 +8,7 @@ import { useAppsText } from "./apps-text.styles";
 import { useAppsSection } from "../global/shared/apps-section.styles";
 import { iconNamed, useViewIcon } from "../views/ViewRenderer";
 import { LibraryRows } from "./LibraryRows";
-import { openIndexedView } from "./open-indexed-view";
+import { openIndexedView, prefetchIndexedView } from "./open-indexed-view";
 import { hideIndexedView, setViewKind, viewKindOf } from "./view-kind";
 
 const open = (view: IndexedView) => {
@@ -57,8 +57,15 @@ const ViewCard = memo(function ViewCard({
       ]) as unknown as (at: { x: number; y: number }) => void,
     [view, isApp, moveLabel],
   );
+  const handleHover = useCallback(
+    (inside: boolean) => {
+      setHovered(inside);
+      if (inside) prefetchIndexedView(view);
+    },
+    [view],
+  );
   return (
-    <row {...s.appsSectionCard} onHover={setHovered} onContextMenu={onContextMenu}>
+    <row {...s.appsSectionCard} onHover={handleHover} onContextMenu={onContextMenu}>
       <row id={`apps-view-${key}`} role="button" focusable focusRing={focusRing} {...s.appsSectionCardOpen} label={view.title} title={view.conversationTitle ?? undefined} onPress={handleOpen}>
         <Icon icon={icon} size={16} strokeWidth={1.7} color={s.appsSectionCardIcon.color} />
         <text {...labelText}>{view.title}</text>

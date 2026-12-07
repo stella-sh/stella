@@ -1,7 +1,7 @@
 import "./services/stdio";
 import "./services/bun-guard";
 import { randomBytes } from "node:crypto";
-import { closeSync, constants as fsConstants, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, constants as fsConstants, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -16,20 +16,7 @@ function statEntry(target: string): string {
   }
 }
 
-function stampDirAndChildren(dir: string): string {
-  const dirStat = statEntry(dir);
-  if (dirStat === "-") return "-";
-  try {
-    const names = readdirSync(dir).sort();
-    const parts = [dirStat];
-    for (const name of names) {
-      parts.push(`${name}=${statEntry(path.join(dir, name))}`);
-    }
-    return parts.join(";");
-  } catch {
-    return dirStat;
-  }
-}
+
 
 function linuxFontConfigStamp(): string {
   const home = os.homedir();
@@ -61,7 +48,7 @@ function linuxFontConfigStamp(): string {
     ...extraDirs,
   ];
   const filePart = files.map(statEntry).join(",");
-  const dirPart = dirs.map(stampDirAndChildren).join("|");
+  const dirPart = dirs.map(statEntry).join("|");
   return `${envPart}#${filePart}#${dirPart}`;
 }
 

@@ -663,7 +663,7 @@ fn main() {
     }
     metrics::mark_process_start();
     windows::seed_appearance();
-    let last_frame = (cfg!(any(windows, target_os = "linux"))
+    let last_frame = (cfg!(any(windows, target_os = "linux", target_os = "macos"))
         && windows::quiet_relaunch().is_none()
         && std::env::var_os("RUNE_UNSEEN").is_none()
         && std::env::var("STELLA_RUNE_WINDOW").map_or(true, |j| !j.contains("\"visible\"")))

@@ -2,6 +2,7 @@ type PreloadKey =
   | "auth"
   | "billing"
   | "connect"
+  | "email"
   | "models-picker"
   | "settings";
 
@@ -38,6 +39,13 @@ export const preloadModelsPicker = () =>
 
 export const preloadSettingsScreen = () => {
   runOnce("settings", () => import("@/settings/SettingsView"));
+};
+
+export const preloadEmailSection = () => {
+  runOnce("email", async () => {
+    const mod = await import("@/shell/sidebar-sections/EmailSection");
+    mod.preloadEmailWorkspace();
+  });
 };
 
 export const preloadNavSurfaceRoute = (appId: string) => {

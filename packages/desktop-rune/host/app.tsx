@@ -94,7 +94,8 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
 
   const opensOnContent =
     process.platform === "win32" ||
-    (process.platform === "linux" && (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
+    ((process.platform === "linux" || process.platform === "darwin") &&
+      (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
   if (opensOnContent && process.env.STELLA_RUNE_LAUNCH_FRAME !== "1" && (await ui.hasBootBundle())) {
     const monaSans = join(import.meta.dir, "../ui/theme/fonts/mona-sans.ttf");
     void engine.fonts({ files: [monaSans] }).catch(() => {});

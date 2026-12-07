@@ -92,7 +92,7 @@ fn disabled() -> bool {
 }
 
 pub fn enabled() -> bool {
-    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| cfg!(any(windows, target_os = "linux")) && std::env::var_os("STELLA_LAST_FRAME").is_none_or(|v| v != "0"));
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| cfg!(any(windows, target_os = "linux", target_os = "macos")) && std::env::var_os("STELLA_LAST_FRAME").is_none_or(|v| v != "0"));
     *ON
 }
 

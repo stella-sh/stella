@@ -25,19 +25,36 @@ export function invalidateBootVerifiedHead(): void {
 }
 
 const VERIFIED_SIDECAR = "verified-head.json";
-type VerifiedSidecar = { file: string; key: string; gitHead: string };
+type VerifiedSidecar = { file: string; key: string; gitHead: string; indexStamp?: string };
 
 const isHexSha = (s: string) => (s.length === 40 || s.length === 64) && /^[0-9a-f]+$/i.test(s);
 
+const resolveGitDirSync = (): string | null => {
+  try {
+    const gitDir = path.join(REPO_ROOT, ".git");
+    if (statSync(gitDir).isDirectory()) return gitDir;
+    const line = readFileSync(gitDir, "utf8").trim();
+    if (!line.startsWith("gitdir:")) return null;
+    const target = line.slice(7).trim();
+    return path.isAbsolute(target) ? target : path.resolve(REPO_ROOT, target);
+  } catch {
+    return null;
+  }
+};
+
+const readGitIndexStampSync = (gitDir: string): string | null => {
+  try {
+    const s = statSync(path.join(gitDir, "index"));
+    return `${s.mtimeMs}:${s.size}`;
+  } catch {
+    return null;
+  }
+};
+
 const readCurrentGitHeadSync = (): string | null => {
   try {
-    let gitDir = path.join(REPO_ROOT, ".git");
-    if (!statSync(gitDir).isDirectory()) {
-      const line = readFileSync(gitDir, "utf8").trim();
-      if (!line.startsWith("gitdir:")) return null;
-      const target = line.slice(7).trim();
-      gitDir = path.isAbsolute(target) ? target : path.resolve(REPO_ROOT, target);
-    }
+    const gitDir = resolveGitDirSync();
+    if (!gitDir) return null;
     const head = readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
     if (isHexSha(head)) return head;
     if (!head.startsWith("ref:")) return null;
@@ -77,7 +94,7 @@ export const stampOfSync = (file: string): string | null => {
     const s = statSync(file);
     if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}`;
     const names = readdirSync(file).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
-    return hashNames(names);
+    return `dm:${s.mtimeMs}:${hashNames(names)}`;
   } catch {
     return null;
   }
@@ -88,9 +105,23 @@ export const stampOf = async (file: string): Promise<string | null> => {
     const s = await stat(file);
     if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}`;
     const names = (await readdir(file)).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
-    return hashNames(names);
+    return `dm:${s.mtimeMs}:${hashNames(names)}`;
   } catch {
     return null;
+  }
+};
+
+const stampMatches = async (file: string, expected: string): Promise<boolean> => {
+  try {
+    const s = await stat(file);
+    if (!s.isDirectory()) return `${s.mtimeMs}:${s.size}` === expected;
+    // Directory mtime updates on every entry create/unlink/rename; skip readdir + SHA-256 when unchanged.
+    if (expected.startsWith(`dm:${s.mtimeMs}:`)) return true;
+    const names = (await readdir(file)).filter((name) => !UNSTAMPED_ENTRIES.has(name)).sort();
+    const h = hashNames(names);
+    return expected === h || expected.endsWith(`:${h}`);
+  } catch {
+    return false;
   }
 };
 
@@ -148,24 +179,46 @@ export async function currentBuild(dir: string): Promise<BuildManifest | null> {
   }
   const verifiedHead = readBootVerifiedHead();
   const sidecarPath = path.join(dir, VERIFIED_SIDECAR);
-  if (verifiedHead && readCurrentGitHeadSync() === verifiedHead) {
+  const gitDir = verifiedHead ? resolveGitDirSync() : null;
+  const currentHead = gitDir ? readCurrentGitHeadSync() : null;
+  const indexStamp = gitDir ? readGitIndexStampSync(gitDir) : null;
+  if (verifiedHead && currentHead === verifiedHead) {
     try {
       const sidecar = JSON.parse(readFileSync(sidecarPath, "utf8")) as Partial<VerifiedSidecar>;
-      if (sidecar.gitHead === verifiedHead && sidecar.file === manifest.file && sidecar.key === manifest.key) {
+      if (
+        sidecar.gitHead === verifiedHead &&
+        sidecar.file === manifest.file &&
+        sidecar.key === manifest.key &&
+        (!sidecar.indexStamp || !indexStamp || sidecar.indexStamp === indexStamp)
+      ) {
         return { ...manifest, file: path.join(dir, manifest.file) };
       }
     } catch {}
   }
   const keys = Object.keys(manifest.stamps);
   if (keys.length === 0) return null;
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i]!;
-    const expected = manifest.stamps[key];
-    if (typeof expected !== "string" || expected.length === 0) return null;
-    if (stampOfSync(pathOf(key)) !== expected) return null;
+  const BATCH = 128;
+  for (let offset = 0; offset < keys.length; offset += BATCH) {
+    const end = Math.min(keys.length, offset + BATCH);
+    const checks: Array<Promise<boolean>> = new Array(end - offset);
+    for (let i = offset; i < end; i++) {
+      const key = keys[i]!;
+      const expected = manifest.stamps[key];
+      if (typeof expected !== "string" || expected.length === 0) return null;
+      checks[i - offset] = stampMatches(pathOf(key), expected);
+    }
+    const results = await Promise.all(checks);
+    for (let i = 0; i < results.length; i++) {
+      if (!results[i]) return null;
+    }
   }
-  if (verifiedHead && readCurrentGitHeadSync() === verifiedHead) {
-    const sidecar: VerifiedSidecar = { file: manifest.file, key: manifest.key, gitHead: verifiedHead };
+  if (verifiedHead && currentHead === verifiedHead) {
+    const sidecar: VerifiedSidecar = {
+      file: manifest.file,
+      key: manifest.key,
+      gitHead: verifiedHead,
+      ...(indexStamp ? { indexStamp } : {}),
+    };
     const temp = `${sidecarPath}.${process.pid}.tmp`;
     void writeFile(temp, JSON.stringify(sidecar)).then(() => rename(temp, sidecarPath)).catch(() => {});
   }

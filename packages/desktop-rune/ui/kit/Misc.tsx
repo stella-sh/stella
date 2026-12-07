@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { Activity, createContext, useContext, useMemo, type ReactNode } from "react";
 import { sampleWorkingDots, WORKING_DOTS_CYCLE_MS, WORKING_DOTS_STAGGER, workingDotsReducedOpacity } from "@stella/contracts/working-dots-bounce";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { useReducedMotion } from "@/shared/lib/interface-preferences";
@@ -141,11 +141,12 @@ export const useRetainedSurfaceActive = () => useContext(RetainedActive);
 
 const LAYERED_ABS = { left: 0, top: 0, right: 0, bottom: 0 } as const;
 
-export function RetainedSurface({ id, active, children, grow, layered, instant }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean }) {
+export function RetainedSurface({ id, active, children, grow, layered, instant, freeze = false }: { id?: string; active: boolean; children: ReactNode; grow?: number; layered?: boolean; instant?: boolean; freeze?: boolean }) {
   const shown = useRetainedSurfaceActive() && active;
+  const content = <RetainedActive.Provider value={shown}>{children}</RetainedActive.Provider>;
   return (
     <col id={id} hidden={!active} instant={instant} enter={instant ? "none" : undefined} grow={grow} w="full" minH={0} absolute={layered ? LAYERED_ABS : undefined}>
-      <RetainedActive.Provider value={shown}>{children}</RetainedActive.Provider>
+      {freeze ? <Activity mode={shown ? "visible" : "hidden"}>{content}</Activity> : content}
     </col>
   );
 }

@@ -1,4 +1,4 @@
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT, translateNow } from "@/shared/i18n";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
@@ -356,8 +356,8 @@ function WorkListBody({
 }) {
   const tk = useTokens();
   const [draggingMedia, setDraggingMedia] = useState(false);
-  const [visibleItemCount, setVisibleItemCount] = useState(WORK_PAGE_SIZE);
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
+  const [windowRange, setWindowRange] = useState<{ first: number; last: number }>(() => ({ first: 0, last: WORK_PAGE_SIZE }));
 
   const toggleGroup = useCallback((id: string) => {
     setExpandedGroupIds((prev) => {
@@ -373,27 +373,32 @@ function WorkListBody({
   }, [conversationId]);
 
   useEffect(() => {
-    setVisibleItemCount(WORK_PAGE_SIZE);
+    setWindowRange({ first: 0, last: WORK_PAGE_SIZE });
   }, [resetKey]);
 
-  const visibleItems = useMemo(() => items.slice(0, visibleItemCount), [items, visibleItemCount]);
-  const hasOlderItems = visibleItemCount < items.length;
   const bucketNowMs = Math.floor(Date.now() / 60000) * 60000;
-  const itemGroups = useMemo<{ id: string; items: WorkItem[] }[]>(
-    () => (groupOf ? groupConsecutive(visibleItems, groupOf) : bucketByRecency(visibleItems, (item) => item.timestamp, bucketNowMs)),
-    [bucketNowMs, groupOf, visibleItems],
-  );
+  const flatRows = useMemo<Array<{ kind: "heading"; key: string; label: string; gapTop: boolean } | { kind: "item"; key: string; item: WorkItem }>>(() => {
+    const groups = groupOf ? groupConsecutive(items, groupOf) : bucketByRecency(items, (item) => item.timestamp, bucketNowMs);
+    const out: Array<{ kind: "heading"; key: string; label: string; gapTop: boolean } | { kind: "item"; key: string; item: WorkItem }> = [];
+    for (let g = 0; g < groups.length; g++) {
+      const group = groups[g]!;
+      out.push({
+        kind: "heading",
+        key: `h:${group.id}`,
+        label: RECENCY_LABELS[group.id] ?? SEARCH_GROUP_LABELS[group.id as SearchGroupId] ?? group.id,
+        gapTop: g > 0,
+      });
+      for (const item of group.items) out.push({ kind: "item", key: item.id, item });
+    }
+    return out;
+  }, [bucketNowMs, groupOf, items]);
 
-  const revealOlderItems = useCallback(() => {
-    startTransition(() => setVisibleItemCount((current) => Math.min(items.length, current + WORK_PAGE_SIZE)));
-  }, [items.length]);
-
-  const onScroll = useCallback(
-    (pos: { y: number; maxY: number }) => {
-      if (hasOlderItems && pos.maxY - pos.y <= WORK_PAGE_END_THRESHOLD_PX) revealOlderItems();
-    },
-    [hasOlderItems, revealOlderItems],
-  );
+  const onVisibleRows = useCallback((visible: { first: number; last: number }) => {
+    const first = Math.max(0, visible.first - 10);
+    const last = visible.last + 14;
+    setWindowRange((prev) => (prev.first === first && prev.last === last ? prev : { first, last }));
+  }, []);
+  const virtualized = flatRows.length > WORK_PAGE_SIZE;
 
   const embeddedSearch = embedded && showSearch;
   const dismissLayer = useDismissLayer();
@@ -464,27 +469,35 @@ function WorkListBody({
           <EmptyState id="files-list-empty" motif="files" size={embedded ? "compact" : "regular"} title="No files yet" body="Files from Stella show up here." />
         )
       ) : (
-        <col id={`files-list-scroll-${section}`} grow={1} minH={0} maxH={embedded ? 380 : undefined} scrollY pt={embedded ? 4 : 8} px={embedded ? 4 : 10} pb={embedded ? 4 : 14} onScroll={onScroll}>
-          <col role="list" gap={10}>
-            {itemGroups.map((group) => (
-              <col key={group.id} gap={1}>
-                <text role="heading" {...look(fontSize.xs, 500, { em: 0.04 })} textCase="upper" px={6} py={4} color={tk.c.textWeak}>
-                  {RECENCY_LABELS[group.id] ?? SEARCH_GROUP_LABELS[group.id as SearchGroupId] ?? group.id}
-                </text>
-                <col role="list" gap={1}>
-                  {group.items.map((item) =>
-                    item.kind === "agentGroup" ? (
-                      <AgentGroupRow key={item.id} id={item.id} hierarchy={item.hierarchy} conversationId={conversationId} expanded={query ? true : expandedGroupIds.has(item.id)} onToggleId={toggleGroup} onPick={onPick} />
-                    ) : item.kind === "agent" ? (
-                      <AgentThreadRow key={item.id} task={item.task} conversationId={conversationId} onPick={onPick} />
-                    ) : (
-                      <FileItemRow key={item.id} entry={item.entry} onPick={onPick} />
-                    ),
+        <col id={`files-list-scroll-${section}`} grow={1} minH={0} maxH={embedded ? 380 : undefined} scrollY pt={embedded ? 4 : 8} px={embedded ? 4 : 10} pb={embedded ? 4 : 14}>
+          <list role="list" w="full" estimate={32} overscan={[8, 12]} growth={false} {...(virtualized ? { onVisibleRows } : {})}>
+            {flatRows.map((row, idx) => {
+              if (virtualized && (idx < windowRange.first || idx > windowRange.last)) {
+                return <box key={row.key} w="full" h={row.kind === "heading" ? 24 : 32} />;
+              }
+              if (row.kind === "heading") {
+                return (
+                  <col key={row.key} w="full" pt={row.gapTop ? 10 : 0} pb={1}>
+                    <text role="heading" {...look(fontSize.xs, 500, { em: 0.04 })} textCase="upper" px={6} py={4} color={tk.c.textWeak}>
+                      {row.label}
+                    </text>
+                  </col>
+                );
+              }
+              const { item } = row;
+              return (
+                <col key={row.key} w="full" pb={1}>
+                  {item.kind === "agentGroup" ? (
+                    <AgentGroupRow id={item.id} hierarchy={item.hierarchy} conversationId={conversationId} expanded={query ? true : expandedGroupIds.has(item.id)} onToggleId={toggleGroup} onPick={onPick} />
+                  ) : item.kind === "agent" ? (
+                    <AgentThreadRow task={item.task} conversationId={conversationId} onPick={onPick} />
+                  ) : (
+                    <FileItemRow entry={item.entry} onPick={onPick} />
                   )}
                 </col>
-              </col>
-            ))}
-          </col>
+              );
+            })}
+          </list>
         </col>
       )}
     </col>
