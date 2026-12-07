@@ -22,6 +22,10 @@ export type FileSearchDoc = {
   name: string;
   /** Drive path or computer path, when there is one. */
   path?: string | null;
+  /** The folder holding it, for a list that keeps folder and name apart (used when there is no `path`). */
+  folder?: string | null;
+  /** Its extension, for a list whose names leave it out. */
+  extension?: string | null;
   contentType?: string | null;
   /** The display kind (image, pdf, office-spreadsheet, …). */
   kind?: string | null;
@@ -140,9 +144,7 @@ const TYPE_BY_KIND: Record<string, string> = {
   "source-diff": "code",
 };
 
-const typeOf = (name: string, contentType: string | null | undefined, kind: string | null | undefined): string | null => {
-  const dot = name.lastIndexOf(".");
-  const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+const typeOf = (ext: string, contentType: string | null | undefined, kind: string | null | undefined): string | null => {
   if (ext && TYPE_BY_EXTENSION[ext]) return TYPE_BY_EXTENSION[ext]!;
   const ct = (contentType ?? "").toLowerCase();
   if (ct.startsWith("image/")) return "image";
@@ -282,10 +284,10 @@ phrase("boarding pass", "boarding ticket flight", 0.9);
 
 const HOME_PREFIX = /^(?:\/(?:home|Users)\/[^/]+|[A-Za-z]:[\\/]Users[\\/][^\\/]+)[\\/]?/;
 
-const folderSegments = (path: string): string[] => {
+const folderSegments = (path: string, isFolder: boolean): string[] => {
   const clean = path.replace(HOME_PREFIX, "").replaceAll("\\", "/");
   const segments = clean.split("/").filter(Boolean);
-  segments.pop();
+  if (!isFolder) segments.pop();
   return segments.slice(-MAX_FOLDER_SEGMENTS);
 };
 
@@ -335,15 +337,16 @@ export function buildFileSearchIndex(docs: readonly FileSearchDoc[]): FileSearch
     const doc = docs[d]!;
     const name = doc.name ?? "";
     const path = doc.path ?? "";
-    haystacks[d] = `${name} ${path}`.toLowerCase();
+    const folder = path ? "" : (doc.folder ?? "");
+    haystacks[d] = `${name} ${path || folder}`.toLowerCase();
     names[d] = name.toLowerCase();
     bases[d] = baseName(name).toLowerCase();
     const counts = new Map<string, number>();
     addWords(counts, baseName(name), NAME_WEIGHT);
-    const ext = extensionOf(name);
+    const ext = doc.extension?.toLowerCase() || extensionOf(name) || extensionOf(path);
     if (ext) addTerm(counts, `.${ext}`, TYPE_WEIGHT);
-    if (path) for (const segment of folderSegments(path)) addWords(counts, segment, FOLDER_WEIGHT);
-    const type = typeOf(name || path, doc.contentType, doc.kind);
+    if (path || folder) for (const segment of folderSegments(path || folder, !path)) addWords(counts, segment, FOLDER_WEIGHT);
+    const type = typeOf(ext, doc.contentType, doc.kind);
     if (type) addTerm(counts, typeTerm(type), TYPE_WEIGHT);
     let len = 0;
     const terms: string[] = [];
