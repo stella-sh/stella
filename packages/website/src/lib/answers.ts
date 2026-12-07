@@ -5,9 +5,10 @@ import type { RunResultId } from "@/lib/run-results";
 import { GUIDE_CLIPS, RUN_CLIPS, TASK_CLIPS, appClip, type TaskClip } from "@/lib/task-clips";
 import type { MatrixApp } from "@/lib/plan-matrix";
 import { PAID_BILLING_PLANS, PLAN_CATALOG, formatPlanPrice } from "@/lib/plans";
+import { common } from "@/i18n/messages/en/common";
 export type Answer = { q: string; a: string };
 
-export const PRICE_LINE = "Free with the ChatGPT, Claude or Gemini plan you already have.";
+export const PRICE_LINE = common.priceLine;
 export const TRIAL_LINE = "New accounts also get a small free trial of Stella’s own models.";
 const PAID_PRICES = PAID_BILLING_PLANS.map(
   (id) => `${PLAN_CATALOG[id].label} ${formatPlanPrice(PLAN_CATALOG[id].monthlyPriceCents)}`,
@@ -1231,20 +1232,33 @@ export function compareCheckedIso(c: Pick<Comparison, "checked">): string | unde
   return month ? `${m[3]}-${String(month).padStart(2, "0")}-${m[1].padStart(2, "0")}` : undefined;
 }
 
-export function answerJsonLd(page: AnswerPage, site: URL) {
-  const url = new URL(`/ai/${page.slug}`, site).href;
-  const index = new URL("/ai", site).href;
+/** For a translated page: its own URLs, words and language; dates always come from the English page. */
+export type AnswerJsonLdOptions = {
+  path?: string;
+  indexPath?: string;
+  answersName?: string;
+  inLanguage?: string;
+  english?: AnswerPage;
+  offerDescription?: string;
+};
+
+export function answerJsonLd(page: AnswerPage, site: URL, opts: AnswerJsonLdOptions = {}) {
+  const url = new URL(opts.path ?? `/ai/${page.slug}`, site).href;
+  const index = new URL(opts.indexPath ?? "/ai", site).href;
+  const answersName = opts.answersName ?? "Stella answers";
+  const lang = opts.inLanguage ? { inLanguage: opts.inLanguage } : {};
+  const dated = opts.english ?? page;
   const breadcrumb = {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Stella", item: site.origin },
-      { "@type": "ListItem", position: 2, name: "Stella answers", item: index },
+      { "@type": "ListItem", position: 2, name: answersName, item: index },
       { "@type": "ListItem", position: 3, name: page.eyebrow, item: url },
     ],
   };
   if (page.kind === "compare" && page.compare) {
-    const modified = compareCheckedIso(page.compare);
+    const modified = dated.compare ? compareCheckedIso(dated.compare) : undefined;
     return [
       breadcrumb,
       {
@@ -1258,10 +1272,11 @@ export function answerJsonLd(page: AnswerPage, site: URL) {
         ...(modified ? { dateModified: modified } : {}),
         author: { "@id": `${site.origin}/#organization` },
         publisher: { "@id": `${site.origin}/#organization` },
+        ...lang,
       },
     ];
   }
-  const checked = page.checked ? compareCheckedIso({ checked: page.checked }) : undefined;
+  const checked = dated.checked ? compareCheckedIso({ checked: dated.checked }) : undefined;
   const article = checked
     ? [
         {
@@ -1275,26 +1290,19 @@ export function answerJsonLd(page: AnswerPage, site: URL) {
           dateModified: checked,
           author: { "@id": `${site.origin}/#organization` },
           publisher: { "@id": `${site.origin}/#organization` },
+          ...lang,
         },
       ]
     : [];
   return [
     ...article,
-    faqJsonLd(page.questions, url),
-    {
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      itemListElement: [
-        { "@type": "ListItem", position: 1, name: "Stella", item: site.origin },
-        { "@type": "ListItem", position: 2, name: "Stella answers", item: index },
-        { "@type": "ListItem", position: 3, name: page.eyebrow, item: url },
-      ],
-    },
-    softwareApplicationJsonLd(site, page.metaDescription),
+    { ...faqJsonLd(page.questions, url), ...lang },
+    breadcrumb,
+    { ...softwareApplicationJsonLd(site, page.metaDescription, opts.offerDescription), ...lang },
   ];
 }
 
-export function softwareApplicationJsonLd(site: URL, description: string) {
+export function softwareApplicationJsonLd(site: URL, description: string, offerDescription = `${PRICE_LINE} ${TRIAL_LINE}`) {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -1311,7 +1319,7 @@ export function softwareApplicationJsonLd(site: URL, description: string) {
       "@type": "Offer",
       price: "0",
       priceCurrency: "USD",
-      description: `${PRICE_LINE} ${TRIAL_LINE}`,
+      description: offerDescription,
     },
     publisher: { "@id": `${site.origin}/#organization` },
   };

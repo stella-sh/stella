@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useMessages } from "@/i18n/client";
+import { rich } from "@/i18n/format";
 import s from "./after-download.module.css";
 
 export const AFTER_DOWNLOAD_EVENT = "stella:installer-download";
@@ -12,25 +14,18 @@ export const showAfterDownload = (os: InstallerOs, href: string) => {
   window.dispatchEvent(new CustomEvent(AFTER_DOWNLOAD_EVENT, { detail: { os, href } }));
 };
 
-const STEPS: Record<InstallerOs, ReactNode[]> = {
-  windows: [
-    <>
-      Open <b>Stella.exe</b> from your downloads.
-    </>,
-    <>Stella sets itself up and opens. No admin password needed.</>,
-  ],
-  mac: [
-    <>
-      Open <b>Stella-macos.dmg</b> from your downloads.
-    </>,
-    <>Drag Stella into Applications.</>,
-    <>
-      Open Stella from Applications and click <b>Open</b> when your Mac asks.
-    </>,
-  ],
-};
+function useSteps(): Record<InstallerOs, ReactNode[]> {
+  const a = useMessages("common").afterDownload;
+  const b = { b: (chunks: ReactNode, key: string) => <b key={key}>{chunks}</b> };
+  return {
+    windows: [rich(a.windowsOpen, b), a.windowsSetup],
+    mac: [rich(a.macOpen, b), a.macDrag, rich(a.macFirstOpen, b)],
+  };
+}
 
 export function AfterDownloadHost() {
+  const a = useMessages("common").afterDownload;
+  const STEPS = useSteps();
   const [shown, setShown] = useState<{ os: InstallerOs; href: string } | null>(null);
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -72,9 +67,9 @@ export function AfterDownloadHost() {
     <div ref={panel} className={s.panel} role="dialog" aria-labelledby="after-download-title" data-testid="after-download">
       <div className={s.head}>
         <p id="after-download-title" className={s.title}>
-          Stella is downloading
+          {a.title}
         </p>
-        <button ref={close} type="button" className={s.close} onClick={dismiss} aria-label="Close">
+        <button ref={close} type="button" className={s.close} onClick={dismiss} aria-label={a.close}>
           <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
             <path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
@@ -88,7 +83,7 @@ export function AfterDownloadHost() {
         ))}
       </ol>
       <p className={s.again}>
-        Didn&apos;t start? <a href={shown.href}>Download again</a>
+        {rich(a.didntStart, { link: (chunks, key) => <a key={key} href={shown.href}>{chunks}</a> })}
       </p>
     </div>,
     document.body,

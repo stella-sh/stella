@@ -1,3 +1,4 @@
+import { NATIVE_NAMES, PREFIXED_LOCALES, localizeHref } from "@/i18n/config";
 import {
   noteProduct,
   noteText,
@@ -617,6 +618,11 @@ export function renderLlmsTxt(): string {
     "",
     "## Run your own server",
     `- [Self-host Stella](${abs("/self-host.md")}): For agents: set up a Stella server on the user's own Cloudflare account with one command, then connect the phone and desktop by QR code.`,
+  );
+  lines.push(
+    "",
+    "## Other languages",
+    `The home, pricing, download, engines, voice, one-chat, learn-more and comparison pages are also translated, under /<language>/ (hreflang on every page): ${PREFIXED_LOCALES.map((locale) => `[${NATIVE_NAMES[locale]}](${abs(localizeHref(locale, "/"))})`).join(", ")}.`,
   );
   for (const group of ANSWER_GROUPS) {
     lines.push("", `## ${group.title}`);

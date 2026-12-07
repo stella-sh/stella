@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { siteEvent } from "@/components/download-button";
-import { clipPath, type TaskClip } from "@/lib/task-clips";
+import { fmt } from "@/i18n/format";
+import { TASK_CLIP_LABELS, clipPath, type TaskClip, type TaskClipLabels } from "@/lib/task-clips";
 import c from "./task-clip.module.css";
 
 const noop = () => () => {};
@@ -19,7 +20,15 @@ const quiet = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
   Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
 
-export function TaskClips({ clips, className }: { clips: TaskClip[]; className?: string }) {
+export function TaskClips({
+  clips,
+  className,
+  labels = TASK_CLIP_LABELS,
+}: {
+  clips: TaskClip[];
+  className?: string;
+  labels?: TaskClipLabels;
+}) {
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [index, setIndex] = useState(0);
@@ -67,7 +76,7 @@ export function TaskClips({ clips, className }: { clips: TaskClip[]; className?:
           playsInline
           loop={clips.length === 1}
           preload="none"
-          aria-label={`Screen recording: ${clip.caption}`}
+          aria-label={fmt(labels.recording, { caption: clip.caption })}
           onEnded={() => setIndex((i) => (i + 1) % clips.length)}
         >
           {clip.phone ? <source src={clipPath(clip, "clip-phone.mp4")} type="video/mp4" media="(max-width: 640px)" /> : null}
@@ -78,7 +87,7 @@ export function TaskClips({ clips, className }: { clips: TaskClip[]; className?:
           <button
             type="button"
             className={c.play}
-            aria-label="Play the recording"
+            aria-label={labels.play}
             onClick={() => {
               setStarted(true);
               siteEvent("clip-play");

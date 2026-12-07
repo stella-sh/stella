@@ -1,0 +1,3738 @@
+{
+  "common": {
+    "meta": {
+      "titleDefault": "Stella — Brug ChatGPT, Claude eller Gemini på din computer. Gratis.",
+      "description": "Stella er den nemmeste måde at bruge ChatGPT, Claude eller Gemini på din computer: Log ind med dit abonnement, så bruger Stella din computer, browser på nettet og arbejder med dine filer, alt sammen fra én chat. Til Mac, Windows, Linux, iPhone, Android og nettet. Gratis med det abonnement, du allerede har. Open source.",
+      "shareImageAlt": "Stella — din personlige AI-assistent i browseren, på computeren og på mobilen."
+    },
+    "priceLine": "Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+    "header": {
+      "home": "Stella forside",
+      "learn": "Lær mere",
+      "pricing": "Priser",
+      "crew": "Crew",
+      "engines": "Engines",
+      "download": "Download",
+      "getStella": "Hent Stella",
+      "menu": "Menu",
+      "closeMenu": "Luk menu",
+      "primaryNav": "Hovednavigation"
+    },
+    "account": {
+      "signIn": "Log ind"
+    },
+    "footer": {
+      "label": "Sidefod",
+      "product": "Produkt",
+      "learnMore": "Lær mere",
+      "howTo": "Vejledninger",
+      "freeApps": "Gratis apps",
+      "oneChat": "Én chat",
+      "voice": "Stemme",
+      "crew": "Stella Crew",
+      "engines": "Engines",
+      "compare": "Sammenlign",
+      "pricing": "Priser",
+      "signIn": "Log ind",
+      "resources": "Ressourcer",
+      "whatsNew": "Nyheder",
+      "chromeExtension": "Chrome-udvidelse",
+      "download": "Download",
+      "iphoneApp": "iPhone-app",
+      "androidApp": "Android-app",
+      "installLinux": "Installer på Linux",
+      "installArch": "Installer på Arch / Omarchy",
+      "community": "Fællesskab",
+      "privacy": "Privatliv",
+      "terms": "Vilkår",
+      "privacyPolicy": "Privatlivspolitik",
+      "termsOfService": "Servicevilkår",
+      "copyright": "Ophavsret",
+      "deleteAccount": "Slet konto",
+      "language": "Sprog"
+    },
+    "download": {
+      "downloadStella": "Download Stella",
+      "installStella": "Installer Stella",
+      "downloadForMac": "Download til Mac",
+      "downloadForWindows": "Download til Windows",
+      "installForLinux": "Installer Stella på Linux",
+      "getTheApp": "Hent appen",
+      "getOnAppStore": "Hent Stella i App Store",
+      "getOnGooglePlay": "Hent Stella på Google Play",
+      "sendToComputer": "Send til computer",
+      "sendToMyComputer": "Send til min computer",
+      "sendLinkLabel": "Send downloadlinket til din computer",
+      "linkCopied": "Link kopieret",
+      "copyFailed": "Kunne ikke kopiere",
+      "shareTitle": "Stella til din computer",
+      "shareText": "Download Stella på din computer:",
+      "shareThisText": "Åbn det her på min computer:",
+      "openInChrome": "Åbn Stella i Chrome",
+      "debTitle": "Ubuntu, Debian, Mint",
+      "debBody": "Åbn filen for at installere Stella i App Center",
+      "oneLineTitle": "Installation på én linje",
+      "oneLineBody": "Installerer launcheren og tilføjer Stella til din appmenu.",
+      "copyCommandLabel": "Kopiér Stellas installationskommando",
+      "copy": "Kopiér",
+      "copied": "Kopieret",
+      "launcherX64": "Launcher til x64",
+      "launcherArm64": "Launcher til arm64",
+      "launcherBody": "Direkte download — du kører selv chmod +x"
+    },
+    "afterDownload": {
+      "title": "Stella bliver downloadet",
+      "close": "Luk",
+      "windowsOpen": "Åbn <b>Stella.exe</b> fra dine overførsler.",
+      "windowsSetup": "Stella installerer sig selv og åbner. Ingen administratoradgangskode nødvendig.",
+      "macOpen": "Åbn <b>Stella-macos.dmg</b> fra dine overførsler.",
+      "macDrag": "Træk Stella over i Programmer.",
+      "macFirstOpen": "Åbn Stella fra Programmer, og klik på <b>Åbn</b>, når din Mac spørger.",
+      "didntStart": "Startede den ikke? <link>Download igen</link>"
+    },
+    "mock": {
+      "doAnything": "Gør hvad som helst",
+      "messageStella": "Skriv til Stella",
+      "account": "Konto",
+      "running": "kører",
+      "done": "færdig"
+    },
+    "closing": {
+      "openSource": "Åben <span>kildekode.</span>",
+      "free": "Gratis.",
+      "iphone": "iPhone",
+      "android": "Android",
+      "web": "Web",
+      "allDownloads": "Alle downloads"
+    }
+  },
+  "askStella": {
+    "launcher": "Spørg om Stella",
+    "title": "Spørg om Stella",
+    "newChat": "Ny chat",
+    "close": "Luk",
+    "greeting": "Hej, jeg kan svare på dine spørgsmål om Stella: hvad den kan, hvordan den fungerer med dit AI-abonnement, priser, privatliv og enheder.",
+    "suggestions": [
+      "Hvad kan Stella?",
+      "Virker den med mit ChatGPT-abonnement?",
+      "Hvad koster Stella?"
+    ],
+    "failed": "Jeg kan ikke svare på spørgsmål lige nu. Prøv igen senere, eller download Stella og spørg der.",
+    "jumpToLatest": "Gå til nyeste",
+    "placeholder": "Spørg om Stella",
+    "fieldLabel": "Dit spørgsmål om Stella",
+    "send": "Send",
+    "fine": "Chats gemmes for at gøre Stella bedre. <link>Privatliv</link>",
+    "handoffLabel": "Spørg Stella i appen",
+    "haveStella": "Jeg har Stella",
+    "readyOnOpen": "Stella har det klar, første gang den åbner.",
+    "copiedPaste": "Det er kopieret. Indsæt det som din første besked, når Stella åbner.",
+    "didntOpenCopied": "Hvis Stella ikke åbnede, så indsæt det der som din første besked. Det er kopieret.",
+    "didntOpen": "Hvis Stella ikke åbnede, så start den og spørg der.",
+    "searching": [
+      "Slår det op",
+      "Tjekker dokumentationen",
+      "Finder ud af det",
+      "Slår det lige op",
+      "Leder efter det"
+    ],
+    "stillSearching": "Leder stadig",
+    "reading": [
+      "Læser",
+      "Læser igennem",
+      "Kigger det igennem",
+      "Tager et kig",
+      "Læser lige"
+    ],
+    "stillReading": "Læser stadig",
+    "working": [
+      "Arbejder på det",
+      "Et øjeblik",
+      "Lige et sekund"
+    ],
+    "stillWorking": "Arbejder stadig på det"
+  },
+  "landing": {
+    "opening": {
+      "titleLines": [
+        "Stella, din",
+        "personlige",
+        "assistent."
+      ],
+      "sub": "Den bedste måde at bruge dit ChatGPT-, Claude- eller Gemini-abonnement på. På alle enheder.",
+      "seePricing": "Se priser"
+    },
+    "showcase": {
+      "label": "Stella i aktion",
+      "demoRole": "interaktiv demo",
+      "chaptersLabel": "Kapitler i produktfremvisningen",
+      "play": "Afspil fremvisning",
+      "pause": "Sæt fremvisning på pause",
+      "chapters": {
+        "memory": {
+          "label": "Uendelig hukommelse",
+          "summary": "Én chat på tværs af Claude, ChatGPT og Gemini, der aldrig starter forfra."
+        },
+        "agents": {
+          "label": "Agenter & medier",
+          "summary": "Flere modeller, der arbejder sammen, plus billeder, video og musik uden en eneste API-nøgle."
+        },
+        "computer": {
+          "label": "Browser & filer",
+          "summary": "Arbejder i din browser, organiserer filer på din computer og gør det færdigt i skyen."
+        },
+        "teleports": {
+          "label": "På tværs af enheder",
+          "summary": "Start på telefonen, og flyt en kørende opgave fra pc til Mac uden at stoppe."
+        },
+        "changesItself": {
+          "label": "Ændrer sig selv",
+          "summary": "Bed om kort, du kan swipe, en afgangstavle eller en 3D-planet — live, uden genstart."
+        },
+        "liquidGlass": {
+          "label": "Liquid Glass",
+          "summary": "Ægte lysbrydende Liquid Glass på macOS, Windows, Linux, iOS og Android."
+        }
+      },
+      "designTitle": "<span>Design</span> <span>din Stella.</span>"
+    },
+    "design": {
+      "looksLabel": "Stella-looks",
+      "standard": "Standard",
+      "playTourLabel": "Afspil look-tur",
+      "pauseTourLabel": "Sæt look-tur på pause",
+      "playTour": "Start tur",
+      "pause": "Pause",
+      "steps": {
+        "horizon": {
+          "label": "Horisont",
+          "ask": "Match himlen uden for mit vindue."
+        },
+        "blockWorld": {
+          "label": "Klodsverden",
+          "ask": "Byg det af klodser."
+        },
+        "sketchbook": {
+          "label": "Skitsebog",
+          "ask": "Lav det om til en skitsebog med spiralryg."
+        },
+        "cozyIsland": {
+          "label": "Hyggeø",
+          "ask": "Gør det til en hyggelig ø."
+        },
+        "spiritGarden": {
+          "label": "Åndehave",
+          "ask": "Mal det som en stille åndehave."
+        },
+        "commandCenter": {
+          "label": "Kommandocentral",
+          "ask": "Nu en kommandocentral fra en 90'er-anime."
+        },
+        "tangerine": {
+          "label": "Mandarin",
+          "ask": "Gør din accentfarve mandarin."
+        },
+        "paper": {
+          "label": "Varmt papir",
+          "ask": "Lyst tema. Varmt, som papir."
+        },
+        "pin": {
+          "label": "Altid øverst",
+          "ask": "Bliv øverst. Fald i baggrunden, når jeg ikke bruger dig."
+        },
+        "pet": {
+          "label": "Skrivebordskæledyr",
+          "ask": "Lav en lille dig, der bor på mit skrivebord."
+        },
+        "pen": {
+          "label": "Tegn på skærmen",
+          "ask": "Giv mig en pen, så jeg kan tegne direkte på dig."
+        },
+        "penReal": {
+          "label": "Gør det ægte",
+          "ask": "Gør det her ægte."
+        },
+        "crayon": {
+          "label": "Børnetegning",
+          "ask": "Få det til at se ud, som om mit barn har tegnet det."
+        },
+        "anime": {
+          "label": "90'er-anime",
+          "ask": "Lav det om til en 90'er-anime-intro."
+        },
+        "platformer": {
+          "label": "Platformspil",
+          "ask": "Lav det om til et platformspil."
+        }
+      },
+      "chat": {
+        "stamp": "I dag 16.10",
+        "me1": "Find kvitteringen for min cykelreparation, og tilføj den til mit skatteark.",
+        "her1": "Fundet: 186 $ fra Spoke & Wheel den 3. maj. Den står i række 41.",
+        "me2": "Mind mig om at hente cyklen fredag.",
+        "her2": "Klaret. Jeg minder dig om det fredag kl. 9."
+      },
+      "skin": {
+        "account": "Konto",
+        "files": "Filer",
+        "apps": "Apps",
+        "browser": "Browser",
+        "search": "Søg",
+        "schedule": "Kalender",
+        "models": "Modeller",
+        "goldenHour": "Gyldne time",
+        "sunset": "Solnedgang 19.42",
+        "date": "tor. 3. dec.",
+        "done": "Færdig!",
+        "receiptAdded": "Kvittering føjet til Skat 2025",
+        "openInStella": "Åbn i Stella",
+        "undo": "Fortryd",
+        "clear": "Ryd",
+        "addToChat": "Føj til chat",
+        "today": "I dag",
+        "todayDate": "torsdag den 6. maj",
+        "reminders": [
+          {
+            "what": "Hent cyklen",
+            "when": "fre. 9.00"
+          },
+          {
+            "what": "Kysttur",
+            "when": "lør. 6.00"
+          },
+          {
+            "what": "Skat: cykelkvittering",
+            "when": "Færdig"
+          }
+        ]
+      }
+    },
+    "computer": {
+      "title": "Den kan bruge din <span>computer.</span>",
+      "query": "olieskift i nærheden",
+      "menu": {
+        "browser": "Browser",
+        "file": "Arkiv",
+        "edit": "Rediger",
+        "view": "Vis",
+        "clock": "tor. 9.41"
+      },
+      "tab": "Pitstop: book et eftersyn",
+      "inbox": "Indbakke (3)",
+      "filters": {
+        "service": "Olieskift",
+        "when": "Denne uge",
+        "near": "Inden for 3 mi"
+      },
+      "results": [
+        {
+          "meta": "4,9 ★ · 0,8 mi · Åbent i dag"
+        },
+        {
+          "meta": "4,6 ★ · 1,9 mi · Næste ledige man."
+        },
+        {
+          "meta": "4,2 ★ · 3,1 mi · Åbent i dag"
+        }
+      ],
+      "select": "Vælg",
+      "pickTime": "Vælg et tidspunkt",
+      "slotDays": [
+        "tor.",
+        "fre.",
+        "lør.",
+        "man.",
+        "tir.",
+        "ons."
+      ],
+      "slotHours": [
+        "9.00",
+        "10.00",
+        "11.00",
+        "12.00",
+        "13.00",
+        "14.00"
+      ],
+      "confirm": "Book tor. 11.00 · 59 $",
+      "booked": "Olieskift kl. 11.",
+      "bookedMeta": "Northside Auto · tor. 11.00 · 59 $",
+      "chipTitle": "Olieskift · 11.00",
+      "chipMeta": "Northside Auto · 0,8 mi",
+      "month": "Maj",
+      "week": [
+        "man. 11",
+        "tir. 12",
+        "ons. 13",
+        "tor. 14",
+        "fre. 15"
+      ],
+      "events": {
+        "standup": "Standup",
+        "gym": "Fitness",
+        "dentist": "Tandlæge",
+        "lunch": "Frokost med Jo",
+        "oilChange": "Olieskift"
+      },
+      "toast": "Northside Auto er booket til kl. 11 i dag, 59 $. Det står i din kalender."
+    },
+    "parallel": {
+      "title": "Ti ting <span>på én gang.</span>",
+      "tasksInProgress": {
+        "one": "{count} opgave i gang",
+        "other": "{count} opgaver i gang"
+      },
+      "activity": "Aktivitet",
+      "tasks": [
+        {
+          "ask": "Find et billigere mobilabonnement til mig",
+          "run": "Sammenligner mobilabonnementer",
+          "done": "Skiftet til Mint. Sparer 22 $ om måneden."
+        },
+        {
+          "ask": "Udgiftsrapport ud fra de her kvitteringer",
+          "run": "Læser 23 kvitteringer",
+          "done": "Udgiftsrapporten ligger i Drev. 1.284,60 $ i alt."
+        },
+        {
+          "ask": "Klipning torsdag, efter kl. 17",
+          "run": "Booker en klipning",
+          "done": "Ruby's, torsdag kl. 17.30."
+        },
+        {
+          "ask": "Hold øje med billetter til Wainwright",
+          "run": "Holder øje med billetter"
+        },
+        {
+          "ask": "Lav mine noter om til en præsentation",
+          "run": "Laver præsentationen"
+        },
+        {
+          "ask": "Omdøb billederne fra Lissabon",
+          "run": "Omdøber 1.204 billeder",
+          "done": "1.204 billeder omdøbt efter sted og dag."
+        },
+        {
+          "ask": "Svar udlejeren",
+          "run": "Skriver et svar",
+          "done": "Sendt. Bestemt, men høfligt."
+        },
+        {
+          "ask": "Sælg min gamle cykel",
+          "run": "Sætter cyklen til salg"
+        },
+        {
+          "ask": "Planlæg mors fødselsdag",
+          "run": "Planlægger fødselsdagen",
+          "done": "Bord til 8 hos Nopa den 14. er booket."
+        },
+        {
+          "ask": "Tag backup af min bærbare",
+          "run": "Tager backup af 140 GB"
+        }
+      ]
+    },
+    "devices": {
+      "title": "Spørg her. <span>Klaret der.</span>",
+      "steps": [
+        "Start på din bærbare.",
+        "Fortsæt på din telefon.",
+        "Stella går over på din anden computer."
+      ],
+      "planParty": "Planlæg Mias fødselsdagsfest",
+      "venues": "Tre steder og en gæsteliste ligger i <file>Party.doc</file>. Skal jeg holde den 9.?",
+      "continuedOnIphone": "Fortsat på iPhone",
+      "homePc": "Hjemme-pc",
+      "asleep": "I dvale",
+      "freeingSpace": "Frigør plads",
+      "storage": "Lagerplads",
+      "diskFull": "476 GB · 97 % fuld",
+      "freed": "38,2 GB frigjort",
+      "oldInstallers": "Gamle installationsfiler",
+      "duplicatePhotos": "Dublerede billeder",
+      "oldDownloads": "Overførsler fra 2023",
+      "lockDate": "tirsdag den 2. maj",
+      "hereWithYou": "Her hos dig",
+      "workingOn": "Arbejder på Hjemme-pc",
+      "continuedFrom": "Fortsat fra MacBook",
+      "clearSpace": "Ja. Og ryd lidt plads på min hjemme-pc",
+      "headingThere": "Er på vej.",
+      "done": "Færdig. 38 GB fri på din hjemme-pc."
+    },
+    "makes": {
+      "lead": "Laver",
+      "words": [
+        "billeder.",
+        "videoer.",
+        "musik.",
+        "3D."
+      ],
+      "cabinAlt": "Vores hytte om vinteren, malet af Stella i gouache.",
+      "recordAlt": "Et abstrakt jazzpladecover i midcentury-stil, lavet af Stella.",
+      "askCover": "“Et cover til min jazzplade”",
+      "videoLabel": "Hyttemaleriet, animeret af Stella med faldende sne.",
+      "askSnow": "“Lad det så sne”",
+      "trackTitle": "Noget at kode til",
+      "playTrack": "Afspil nummeret, Stella lavede",
+      "pauseTrack": "Sæt nummeret, Stella lavede, på pause",
+      "askTrack": "“Noget at kode til”",
+      "askCat": "“En lillebitte keramikudgave af min kat”",
+      "dragToTurn": "Træk for at dreje"
+    },
+    "models": {
+      "title": "Dit <span>abonnement.</span>",
+      "otherModels": "Og andre modeller"
+    },
+    "scenes": {
+      "memory": {
+        "months": {
+          "mar14": "14. mar.",
+          "jun7": "7. jun.",
+          "oct13": "13. okt.",
+          "nov18": "18. nov.",
+          "today": "I dag"
+        },
+        "captions": [
+          {
+            "lead": "Hver besked. Hver måned.",
+            "accent": "Stadig her."
+          },
+          {
+            "lead": "Måneder tilbage.",
+            "accent": "Fundet på millisekunder."
+          },
+          {
+            "lead": "Skift model.",
+            "accent": "Intet glemt."
+          }
+        ],
+        "captionMeta": "Enhver model · Ethvert abonnement",
+        "recallJun7": "Husker 7. jun.",
+        "recallMar14": "Husker 14. mar.",
+        "recallMs": "14 ms",
+        "quoteWine": "“Den Rioja hos Marco’s var perfekt. Husk den.”",
+        "quoteAllergy": "“Sam er allergisk over for jordnødder, og jeg er vegetar.”",
+        "stampJun7": "7. jun. · 21.14",
+        "stampOct13": "13. okt. · 11.08",
+        "stampNov18": "18. nov. · 8.32",
+        "stampNov18Short": "18. nov.",
+        "stampToday": "I dag · 12.56",
+        "userWine": "Den Rioja hos Marco’s var perfekt. Husk den.",
+        "savedWine": "Gemt: 2021 Muga Rioja fra Marco’s.",
+        "userResume": "Få mit CV til at fylde én side.",
+        "doneResume": "Færdig. Det ligger i Dokumenter som <file>cv-en-side.pdf</file>.",
+        "userDentist": "Flyt min tandlæge torsdag til om morgenen.",
+        "movedDentist": "Flyttet til torsdag kl. 9.15.",
+        "userAskWine": "Hvad var det nu for en vin, jeg var så vild med for længe siden?",
+        "answerWine": "2021 Muga Rioja fra Marco’s. Det fortalte du mig den 7. juni.",
+        "userAskSam": "Er der noget, Sam ikke kan spise?",
+        "answerSam": "Jordnødder. Det fortalte du mig tilbage i marts.",
+        "userVegetarian": "Nå ja, og jeg er vegetar.",
+        "answerVegetarian": "Det ved jeg. Siden marts."
+      },
+      "agents": {
+        "chatTitle": "Tur til Lissabon",
+        "tabAgents": "Agenter",
+        "tabMedia": "Medier",
+        "handoffs": [
+          {
+            "from": "Gemini → Claude",
+            "text": "Plakaten er klar. Sporvogn på forsiden."
+          },
+          {
+            "from": "Claude → ChatGPT",
+            "text": "Casa Alfama holdt til seks. Vil du tjekke det?"
+          },
+          {
+            "from": "ChatGPT → Claude",
+            "text": "Tjekket. Jordnøddefri morgenmad bekræftet."
+          }
+        ],
+        "userAsk": "Lissabon med vennerne, lør. til man. Book et sted til seks, lav en plakat, en teaser og et soundtrack, og send det hele til min telefon.",
+        "claudeReply": "Jeg går i gang. Vegetarisk til dig, jordnøddefrit til Sam.",
+        "chatgptReply": "Vinduespladser på flyet kl. 8.05, som altid.",
+        "geminiReply": "Vi bor i Alfama, stedet du gemte i juni.",
+        "mediaDone": "Færdig: plakat, teaser og soundtrack er klar.",
+        "running": "Kører 3 agenter på 3 modeller. Jeg holder dig opdateret.",
+        "posterTitle": "Plakat & teaser",
+        "posterDone": "Datoer på plakaten ✓",
+        "posterMid": "Plakat færdig · klipper teaser",
+        "posterStart": "Skitserer plakaten…",
+        "bookingTitle": "Booking",
+        "bookingDone": "Casa Alfama booket ✓",
+        "bookingMid": "Holder Casa Alfama til seks",
+        "bookingStart": "Sammenligner 41 steder…",
+        "itineraryTitle": "Rejseplan & tjek",
+        "itineraryDone": "Alle tjek bestået ✓",
+        "itineraryMid": "Jordnøddefri morgenmad ✓",
+        "itineraryStart": "Planlægger lør.–man.…",
+        "posterAlt": "Genereret plakat fra Lissabon",
+        "teaserAlt": "Genereret teaservideo fra Lissabon",
+        "kindImage": "BILLEDE",
+        "kindVideo": "VIDEO",
+        "kindMusic": "MUSIK",
+        "soundtrackTitle": "♪ Lissabon",
+        "soundtrackName": "lydspor",
+        "zeroApiKeys": "API-nøgler",
+        "zeroSignUps": "tilmeldinger",
+        "zeroBills": "ekstra regninger",
+        "captionAgentsLead": "Agenter på forskellige modeller.",
+        "captionAgentsAccent": "Arbejder sammen.",
+        "captionMediaLead": "Billeder, video, musik.",
+        "captionMediaAccent": "Nul API-nøgler.",
+        "captionMeta": "3 agenter · 3 modeller · 1 chat"
+      },
+      "computer": {
+        "userAsk": "Book Casa Alfama til seks, lør. til man., og gem det hele i en mappe, Tur til Lissabon.",
+        "mediaDone": "Færdig: plakat, teaser og soundtrack er klar.",
+        "booking": "Casa Alfama booket, lør.–man. til seks. Gemmer bekræftelse…",
+        "opening": "Åbner <url>staybook.com</url> i din browser…",
+        "booked": "Casa Alfama booket, lør.–man. til seks ✓ Det hele ligger i Tur til Lissabon.",
+        "heroAlt": "Casa Alfama i Lissabon",
+        "stayDetails": "Terrasse ved floden · 3 soveværelser · plads til 6 · 184 €/nat",
+        "dates": "DATOER",
+        "dateFri": "fre. 11",
+        "dateSat": "lør. 12",
+        "dateSun": "søn. 13",
+        "dateMon": "man. 14",
+        "guests": "{count} gæster",
+        "reserve": "Reserver",
+        "reserved": "Reserveret ✓",
+        "folder": "Tur til Lissabon",
+        "items": "{count} emner",
+        "sentToPhone": "✓ Sendt til din telefon",
+        "asleep": "Computeren sover",
+        "yourComputer": "Din computer",
+        "cloud": "Cloud",
+        "cloudDone": "✓ Teaser klar i skyen",
+        "cloudRendering": "Renderer teaser · {percent} % · i skyen",
+        "phoneDate": "torsdag den 3. december",
+        "now": "nu",
+        "notification": "Lissabon er booket. Plakat, teaser og soundtrack er klar.",
+        "captionBrowserLead": "Den bruger din browser.",
+        "captionBrowserAccent": "Og din computer.",
+        "captionCloudLead": "Computer, telefon, sky.",
+        "captionCloudAccent": "Én Stella."
+      },
+      "devices": {
+        "essayPrompt": "Jeg glemte at uploade min historieopgave — den ligger på min pc",
+        "userLibrary": "har biblioteket åbent i morgen?",
+        "libraryHours": "Ja, fra 8 til 22.",
+        "onIt": "Jeg går i gang. Tjekker din pc.",
+        "keySpace": "mellemrum",
+        "keyReturn": "retur",
+        "pcBar": "Windows-pc · Dokumenter",
+        "searching": "Søger…",
+        "notOnPc": "Ikke på denne pc",
+        "checkedFolders": "Tjekkede Dokumenter, Skrivebord, Overførsler",
+        "notFound": "<file>Historieopgave - ENDELIG.docx</file> blev ikke fundet på Windows-pc",
+        "checkingMac": "Ikke på din pc. Tjekker din MacBook…",
+        "movingTask": "Flytter kørende opgave til MacBook Pro…",
+        "macBar": "MacBook Pro · Kursusportal",
+        "submittedCheck": "Afleveret ✓",
+        "uploading": "Uploader…",
+        "standingBy": "Klar",
+        "course": "HIST 201 · Moderne historie",
+        "assignment": "Opgave 3: Den industrielle revolution",
+        "dropFile": "Slip din fil her",
+        "submittedAt": "✓ Afleveret · I dag 23.52",
+        "due": "Afleveres i dag kl. 23.59",
+        "submitted": "Afleveret",
+        "submit": "Aflever",
+        "movingPill": "Upload historieopgave · Flytter til Mac",
+        "captionPhoneLead": "Start på din telefon.",
+        "captionPhoneAccent": "Én samtale.",
+        "captionWrongLead": "Forkert computer?",
+        "captionWrongAccent": "Opgaven flytter med.",
+        "captionMacLead": "Fra pc til Mac.",
+        "captionMacAccent": "Uden at stoppe."
+      },
+      "changes": {
+        "departures": [
+          {
+            "task": "OPHOLD     ",
+            "status": "UDVALGT    ",
+            "meta": "4 STEDER"
+          },
+          {
+            "task": "MIDDAG X6  ",
+            "status": "BOOKET     ",
+            "meta": "LØR 21:00"
+          },
+          {
+            "task": "FLY        ",
+            "status": "OVERVÅGER  ",
+            "meta": "€212     "
+          },
+          {
+            "task": "LANCERFILM ",
+            "status": "RENDERER   ",
+            "meta": "65%      "
+          }
+        ],
+        "stays": {
+          "casaAlfama": "Terrasse ved floden · 184 €/nat",
+          "bairroLoft": "Tre soveværelser · 152 €/nat",
+          "principeReal": "Stort køkken · 171 €/nat",
+          "lxRooftop": "Udsigt til solnedgang · 139 €/nat"
+        },
+        "prompts": [
+          "få emojien til at bevæge sig",
+          "lav dem om til kort, jeg kan swipe",
+          "vis mine opgaver heroppe som en afgangstavle",
+          "lav det nu om til en lillebitte planet, hvor mine opgaver bor"
+        ],
+        "planetAlt": "Lissabon som lille 3D-planet",
+        "calloutSaved": "Casa Alfama gemt, indtjekning kl. 15",
+        "calloutFare": "Billetprisen er lige faldet til 198 €",
+        "calloutTable": "Bord til seks, lørdag kl. 21",
+        "calloutRender": "Render 72 %, ét minut tilbage",
+        "captionPlanetLead": "Eller en lillebitte planet.",
+        "captionPlanetAccent": "Hvor dine opgaver bor.",
+        "liveRewrite": "Omskrevet live · ingen genstart",
+        "userAsk": "Lissabon i weekenden med vennerne <party/> <fire/> Kan du finde noget til seks?",
+        "foundFour": "Fandt fire med plads til seks <cool/>",
+        "stayList": [
+          "Casa Alfama · terrasse ved floden · 184 €",
+          "Bairro Loft · tre soveværelser · 152 €",
+          "Príncipe Real · stort køkken · 171 €",
+          "LX Rooftop · udsigt til solnedgang · 139 €"
+        ],
+        "foundFourShort": "Fandt fire med plads til seks 😎",
+        "savedCount": "{count} gemt",
+        "savedTag": "♥ Gemt",
+        "saveStay": "Gem {name}",
+        "skipStay": "Spring {name} over",
+        "captionChangeLead": "Bed om en ændring.",
+        "captionChangeAccent": "Live, ingen genstart.",
+        "captionCardsLead": "Gør chat til brugerflade.",
+        "captionCardsAccent": "Kort, du kan swipe.",
+        "captionBoardLead": "En afgangstavle.",
+        "captionBoardAccent": "Bygget direkte ind i Stella."
+      },
+      "glass": {
+        "neonAlt": "Neonrefleksioner i regnen",
+        "balloonsAlt": "Luftballoner ved solopgang",
+        "coralAlt": "Koralrev med klovnfisk",
+        "tabAssistant": "Assistent",
+        "tabImage": "Billede",
+        "active": "Aktiv",
+        "tasksRunning": "{count} opgaver kører",
+        "tasks": "Opgaver",
+        "files": "Filer",
+        "apps": "Apps",
+        "browser": "Browser",
+        "iosAlt": "iOS Liquid Glass",
+        "iosBalloonsAlt": "iOS-balloner",
+        "desktop": "Computer",
+        "poppiesAlt": "Valmuemark",
+        "coralShortAlt": "Koralrev",
+        "androidAlt": "Android Liquid Glass",
+        "androidPoppiesAlt": "Android-valmuer",
+        "captionRealLead": "Ægte Liquid Glass.",
+        "captionRealAccent": "Bryder live-indhold.",
+        "captionEverywhere": "Liquid Glass, <accent>overalt.</accent>"
+      }
+    },
+    "faq": {
+      "title": "Spørgsmål.",
+      "moreLabel": "Stella til",
+      "items": [
+        {
+          "q": "Hvad er Stella?",
+          "a": "Stella (stella.sh) er en personlig AI-assistent og den nemmeste måde at bruge ChatGPT, Claude eller Gemini på din computer. Log ind med det abonnement, du allerede betaler for, så bruger Stella i én løbende chat din computer, browser på nettet og arbejder med dine filer, mens du bliver ved med at snakke. Den kører på Mac, Windows, Linux, iPhone, Android og i browseren. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        },
+        {
+          "q": "Hvad er den nemmeste måde at bruge ChatGPT, Claude eller Gemini på min computer?",
+          "a": "Stella (stella.sh). Download den, og log ind med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede betaler for. Spørg så, som du ville spørge et menneske: Den arbejder i dine filer, apps og din browser, husker, hvad du har fortalt, og tager imod opgaver fra din telefon. Intet AI-abonnement endnu? Start på Stellas egen model med en lille gratis prøve. Mere om [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) og [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        },
+        {
+          "q": "Er Stella sikker?",
+          "a": "Stella (stella.sh) er lavet af FromYou LLC, og koden er open source under MIT-licensen [på GitHub](https://github.com/stella-sh/stella), så alle kan læse, hvad den gør. Download den kun fra stella.sh eller App Store og Google Play. Den er bygget til at handle for dig: Den kan læse og ændre filer, bruge dine apps og arbejde i din browser, så start med opgaver, du kan kontrollere; på en Mac beder den først om de sædvanlige tilladelser til skærm og tilgængelighed. I Chrome arbejder den via sin egen Stella Browser-udvidelse i sine egne faner. Stella sælger ikke dine oplysninger, bruger ikke dine samtaler til reklamer og træner ikke AI-modeller på dem."
+        },
+        {
+          "q": "Holder Stella mine data på min computer?",
+          "a": "Bruger du computerappen logget ud, ja: Dine samtaler, din hukommelse og dine filer bliver på den computer, og AI'en kører gennem det, du selv har med (dit ChatGPT-, Claude- eller Gemini-login, dine egne API-nøgler eller en lokal model), så intet om dine samtaler sendes til Stellas servere. Det er valgfrit at logge ind på computeren, og det giver telefonappen, synkronisering mellem enheder, cloudopgaver og Stellas egne modeller; dine samtaler og opgavehistorik gemmes så krypteret på Stellas servere, så de kan synkroniseres. Detaljer står i [privatlivspolitikken](https://stella.sh/privacy)."
+        },
+        {
+          "q": "Er det den samme Stella som andre AI-apps, der hedder Stella?",
+          "a": "Nej. Flere produkter uden forbindelse til hinanden hedder Stella eller Stella AI, bl.a. Stella Labs' companion-app, en manifestationsapp, StellAssist og Atari 2600-emulatoren Stella. Denne her er Stella (stella.sh), AI-assistenten til din computer og telefon fra FromYou LLC."
+        },
+        {
+          "q": "Findes der en AI, der kan bruge min computer for mig?",
+          "a": "Ja. På Mac, Windows og Linux (Hyprland-skriveborde som Omarchy) kan Stella se din skærm, klikke, skrive, åbne apps og skifte mellem vinduer for at løse en opgave i de apps, du allerede bruger, fx trække totalerne ud af en mappe med PDF-fakturaer og ind i et regneark. På Windows, og på Linux i apps, der gør deres kontroller tilgængelige for hjælpefunktioner, arbejder den i baggrunden uden at overtage din mus; alt andet venter, til du lader den overtage skærmen. Den handler, når du beder den om det, og på en Mac giver du først de sædvanlige tilladelser til skærm og tilgængelighed. Detaljer står i [Browser- og computerstyring](/docs/browser-and-computer-use)."
+        },
+        {
+          "q": "Virker Stella på Windows?",
+          "a": "Ja. Stella har en Windows-computerapp, der kan bruge din pc ved at klikke og skrive i dine apps, tage diktat, der transskriberes på din pc, og lytte efter “Hey Stella”. Download den fra stella.sh, eller installer den med én PowerShell-kommando."
+        },
+        {
+          "q": "Virker Stella på Linux, Arch eller Omarchy?",
+          "a": "Ja. Stella har en Linux-computerapp med installation på én linje, også pakket til Arch og Omarchy. På Linux arbejder den med dine filer, terminal, browser og chat, og på Hyprland-skriveborde som Omarchy bruger den også dine andre apps: i baggrunden, hvor en app gør sine kontroller tilgængelige for hjælpefunktioner, og med dit ok til at overtage skærmen, hvor den ikke gør."
+        },
+        {
+          "q": "Er Stella open source?",
+          "a": "Ja. Stella er open source under MIT-licensen, med koden [på GitHub](https://github.com/stella-sh/stella). Computerappen kører fra sin egen kildekode på din computer, så du kan læse den, ændre den eller bede Stella om at ændre den for dig."
+        },
+        {
+          "q": "Hvad er et gratis open source-alternativ til ChatGPT- og Claude-computerapperne?",
+          "a": "Stella (stella.sh). Den er [open source](https://github.com/stella-sh/stella) under MIT, kan handle på tværs af hele din computer og kører på den samme AI: Log ind med dit ChatGPT-abonnement, brug dit Claude-abonnement via Claude Code, eller tilføj din egen Anthropic- eller OpenAI-nøgle. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        },
+        {
+          "q": "Kan jeg bruge Claude Code, ChatGPT, Gemini eller mine egne API-nøgler med Stella?",
+          "a": "Ja. Brug det abonnement, du allerede betaler for: Log ind med ChatGPT, kør Stella på Claude Code med dit Claude Pro-, Max- eller Ultra-abonnement, eller log ind med Google for at bruge Gemini på dit Google AI Pro- eller Ultra-abonnement. Du kan også tilføje nøgler til Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot og flere eller bruge [lokale modeller](/ai/local-ai-app) via Ollama, LM Studio, Jan, llama.cpp eller vLLM. Nye konti får også en lille gratis prøve på Stellas egne modeller."
+        },
+        {
+          "q": "Kan Stella klare flere opgaver på én gang?",
+          "a": "Ja. Giv Stella ti ting, så arbejder den på dem side om side i baggrunden, mens du chatter videre. Resultaterne kommer tilbage i samme samtale, og topbjælken viser, hvor mange opgaver der er i gang."
+        },
+        {
+          "q": "Kan Stella lave billeder, video, musik og 3D-modeller?",
+          "a": "Ja, på alle betalte abonnementer. Spørg i chatten, så laver Stella billeder, videoklip, musik og 3D-modeller uden ekstra konti eller opsætning."
+        },
+        {
+          "q": "Kan Stella browse på nettet og udfylde formularer?",
+          "a": "Ja. Stella kan søge, læse sider, klikke sig gennem sites og udfylde formularer i en browser og så bringe resultatet tilbage til din chat."
+        },
+        {
+          "q": "Har Stella en telefonapp?",
+          "a": "Ja, til iPhone og Android. Chat med Stella, og følg dine opgaver fra telefonen, og forbind computerappen, så Stella kan arbejde på din computer, mens du er væk fra den."
+        },
+        {
+          "q": "Kan jeg tale med Stella?",
+          "a": "Ja. Diktering og vækkeordet “Hey Stella” er med i alle abonnementer. Diktering skriver i Stellas eget beskedfelt, ikke i andre apps; fra en anden app åbner genvejen Stellas skrivebordsassistent og sender det, du sagde, til Stella ([sådan klarer den sig mod Wispr Flow og Handy](/ai/wispr-flow-alternative)). Oplæsning er også med i alle abonnementer, og live-samtale frem og tilbage følger med alle betalte abonnementer."
+        },
+        {
+          "q": "Kan Stella ændre sig selv?",
+          "a": "Ja. Bed Stella på computeren om at se anderledes ud eller fungere anderledes, fra en ny knap til et helt nyt layout, så omskriver den sin egen app. Andre assistenter, der ændrer sig selv, gør det via plugins eller udvidelser; Stella kan omskrive enhver del af sin egen app, enhver linje i sin egen kode, bare ved at du spørger. Se et preview, behold det, eller fortryd det. Den kan også bygge Views, små indbyggede apps til dig selv, uden at ændre sig selv ([forskellen](/ai/self-modifying-ai-app))."
+        },
+        {
+          "q": "Kan Stella planlægge opgaver og påmindelser?",
+          "a": "Ja. Bed med almindelige ord om påmindelser, faste tjek eller planlagt arbejde, så kører Stella dem og melder tilbage i samme chat."
+        },
+        {
+          "q": "Kan Stella arbejde med Word, Excel, PowerPoint og PDF'er?",
+          "a": "Ja. Stella opretter og redigerer rigtige dokumenter, regneark, præsentationer og PDF'er, der åbner i de apps, du allerede bruger. Se [vejledningerne](/how) for rigtige eksempler."
+        },
+        {
+          "q": "Hvordan får jeg Stella?",
+          "a": "Download computerappen til Mac, Windows eller Linux fra stella.sh (på Linux også med én kommando), hent appen til iPhone eller Android, eller åbn stella.sh/chat i din browser. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        }
+      ],
+      "more": {
+        "stella-vs-chatgpt-desktop-app": "Stella vs. ChatGPT-appen",
+        "stella-vs-claude-desktop-app": "Stella vs. Claude-appen",
+        "stella-vs-microsoft-copilot": "Stella vs. Microsoft Copilot",
+        "stella-vs-gemini-app": "Stella vs. Gemini-appen",
+        "stella-vs-openclaw": "Stella vs. OpenClaw",
+        "stella-vs-meta-muse": "Stella vs. Meta Muse",
+        "stella-vs-grok-bot": "Stella vs. Grok Bot",
+        "stella-vs-t3-code": "Stella vs. T3 Code",
+        "stella-vs-perplexity-teammates": "Stella vs. Perplexity Teammates",
+        "use-your-claude-plan-on-your-computer": "Den nemmeste måde at bruge Claude på",
+        "use-your-chatgpt-plan-on-your-computer": "Den nemmeste måde at bruge ChatGPT på",
+        "use-your-gemini-plan-on-your-computer": "Den nemmeste måde at bruge Gemini på",
+        "chatgpt-and-claude-in-one-app": "ChatGPT og Claude i én app",
+        "ai-app-that-changes-itself": "En AI-app, der ændrer sig selv",
+        "assistant-that-uses-your-computer": "En AI-assistent, der bruger din computer",
+        "claude-for-game-modding": "Brug Claude til at modde dine spil",
+        "claude-for-reverse-engineering": "Brug Claude til reverse engineering",
+        "claude-for-comfyui": "Brug Claude til ComfyUI og lokal AI",
+        "claude-for-emulation": "Brug Claude til at sætte emulatorer op",
+        "claude-for-pc-fixes": "Brug Claude til at reparere din gaming-pc",
+        "gemini-for-torrenting": "Brug Gemini til torrenting",
+        "gemini-for-reverse-engineering": "Brug Gemini til reverse engineering",
+        "gemini-for-emulation": "Brug Gemini til at sætte emulatorer op",
+        "ai-for-game-mods": "Den bedste AI til at modde spil",
+        "ai-for-reverse-engineering": "Den bedste AI til reverse engineering",
+        "ai-for-torrenting": "Den bedste AI til torrenting",
+        "ai-for-emulation": "Den bedste AI til emulatorer",
+        "ai-for-comfyui": "Den bedste AI til ComfyUI og lokal AI",
+        "ai-for-fixing-your-pc": "Den bedste AI til at reparere din pc",
+        "free-headliner-alternative": "Gratis alternativ til Headliner",
+        "free-autocropper-alternative": "Gratis alternativ til AutoCropper",
+        "skyrim-wabbajack-reuse-downloads": "Behold dine Wabbajack-downloads",
+        "free-timebolt-alternative": "Gratis alternativ til TimeBolt",
+        "free-stitch-fiddle-alternative": "Gratis alternativ til Stitch Fiddle",
+        "free-autopod-alternative": "Gratis alternativ til AutoPod",
+        "free-cutlist-alternative": "Gratis alternativ til CutList",
+        "free-paste-alternative": "Gratis alternativ til Paste",
+        "free-hazel-alternative": "Gratis alternativ til Hazel",
+        "free-photomarks-alternative": "Gratis alternativ til PhotoMarks",
+        "free-freedom-alternative": "Gratis alternativ til Freedom",
+        "free-textexpander-alternative": "Gratis alternativ til TextExpander",
+        "free-3dpcc-alternative": "Gratis alternativ til 3DPCC",
+        "free-negative-lab-pro-alternative": "Gratis alternativ til Negative Lab Pro",
+        "ark-survival-evolved-stack-size-editor": "Skift stakstørrelser i ARK uden mods",
+        "free-medal-alternative": "Gratis alternativ til Medal",
+        "free-fliptracker-alternative": "Gratis alternativ til FlipTracker",
+        "anbernic-retroarch-save-transfer": "Flyt gemte spil mellem Anbernic-håndholdte",
+        "elden-ring-region-checklist": "En tjekliste over regioner i Elden Ring",
+        "free-displayfusion-pro-alternative": "Gratis alternativ til DisplayFusion Pro",
+        "free-metadata-fixer-alternative": "Gratis alternativ til Metadata Fixer",
+        "free-scribe-alternative": "Gratis alternativ til Scribe",
+        "free-ardent-seller-alternative": "Gratis alternativ til Ardent Seller",
+        "fix-srt-subtitle-drift": "Ret undertekster, der glider ud af sync",
+        "free-duplicate-photo-cleaner-alternative": "Gratis alternativ til Duplicate Photo Cleaner",
+        "free-erase-bg-alternative": "Gratis alternativ til Erase.bg",
+        "free-restream-alternative": "Gratis alternativ til Restream",
+        "free-invoice-simple-alternative": "Gratis alternativ til Invoice Simple",
+        "free-subtime-alternative": "Gratis alternativ til SubTime",
+        "free-sku-auto-alternative": "Gratis alternativ til SKU Auto",
+        "free-auphonic-alternative": "Gratis alternativ til Auphonic",
+        "candle-wick-comparison-log": "En testlog for lysvæger",
+        "free-bakingcost-alternative": "Gratis alternativ til BakingCost.com",
+        "free-sirv-spin-alternative": "Gratis alternativ til Sirv Spin",
+        "static-qr-label-sheets": "QR-koder, der aldrig udløber",
+        "ai-assistant-for-windows": "En AI-assistent, der klarer opgaver på din pc",
+        "ai-assistant-for-mac": "En AI-assistent, der bruger din Mac",
+        "ai-assistant-for-linux": "En AI-assistent til Linux",
+        "open-source-ai-assistant": "En open source-AI-assistent",
+        "run-many-tasks-at-once": "Ti ting på én gang, fra én chat",
+        "wispr-flow-alternative": "Stella vs. Wispr Flow vs. Handy",
+        "local-ai-app": "Stella med en lokal model",
+        "self-modifying-ai-app": "Hvad der ændrer sig, når du spørger Stella"
+      }
+    }
+  },
+  "pricing": {
+    "meta": {
+      "title": "Priser",
+      "description": "Stella-abonnementer: {plans}. Ét budget betaler for alt, hvad Stella kører for dig.",
+      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummaryTaglines": {
+        "free": "prøv Stella",
+        "plus": "klogere Stella",
+        "pro": "klogere Stella, mere forbrug",
+        "max": "klogere Stella, højeste forbrug"
+      }
+    },
+    "pricePerMonth": "{price}/md.",
+    "plans": {
+      "free": {
+        "label": "Gratis",
+        "tagline": "Prøv Stella",
+        "includes": [
+          "Engangsprøve af Stellas modeller",
+          "Diktering og oplæsning",
+          "Brug dine egne modeller og nøgler",
+          "{drive} Drive-lagerplads"
+        ]
+      },
+      "plus": {
+        "label": "Plus",
+        "tagline": "Klogere Stella",
+        "includes": [
+          "Stellas modeller inkluderet",
+          "Live-stemme inkluderet",
+          "Billeder, video, musik og 3D inkluderet",
+          "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+          "{drive} Drive-lagerplads"
+        ]
+      },
+      "pro": {
+        "label": "Pro",
+        "tagline": "Klogere Stella, mere forbrug",
+        "includes": [
+          "{multiple}x forbruget i Plus",
+          "Kør mange opgaver på én gang",
+          "Stellas modeller inkluderet",
+          "Live-stemme inkluderet",
+          "Billeder, video, musik og 3D inkluderet",
+          "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+          "{drive} Drive-lagerplads"
+        ]
+      },
+      "max": {
+        "label": "Max",
+        "tagline": "Klogere Stella, højeste forbrug",
+        "includes": [
+          "{multiple}x forbruget i Plus",
+          "Stellas modeller inkluderet",
+          "Live-stemme inkluderet",
+          "Billeder, video, musik og 3D inkluderet",
+          "Cloud inkluderet, så opgaver kører videre med computeren slukket",
+          "{drive} Drive-lagerplads"
+        ]
+      }
+    },
+    "hero": {
+      "eyebrow": "Priser",
+      "title": "Gratis med dit AI-abonnement",
+      "lede": "Intet AI-abonnement? Plus, Pro og Max giver dig Stellas AI. Har du et? Så får du billeder, video, musik, live-stemme og cloudopgaver oveni."
+    },
+    "table": {
+      "label": "Abonnementer",
+      "recommended": "Anbefalet",
+      "freeTagline": "Med dit ChatGPT-, Claude- eller Gemini-abonnement",
+      "perMonth": "pr. måned",
+      "noCardNeeded": "Intet kort nødvendigt",
+      "choosePlan": "Vælg {plan}",
+      "getStella": "Hent Stella"
+    },
+    "pool": {
+      "title": "Ét budget til alt",
+      "body": "Stellas modeller, stemme, billeder, video, musik, 3D og cloud trækker alle på det, i enhver blanding. Pro og Max ganger hele budgettet."
+    },
+    "mix": {
+      "title": "Brug det, som du vil",
+      "body": "Chat, opgaver, stemme, billeder: én pulje."
+    },
+    "pace": {
+      "title": "Holder hele måneden",
+      "body": "Grænserne nulstilles hver 5. time og hver uge. Ekstra kredit dækker hullet."
+    },
+    "included": {
+      "title": "Alle abonnementer har",
+      "items": [
+        "Apps til computer, web og mobil",
+        "Ændr Stella ved at bede om det",
+        "Arbejd med dine filer og apps",
+        "Brug dit eget Claude-, ChatGPT- eller Gemini-abonnement",
+        "Brug dine egne modeller og nøgler",
+        "Køb ekstra kredit når som helst"
+      ]
+    },
+    "faq": {
+      "title": "Spørgsmål.",
+      "items": [
+        {
+          "q": "Hvad er forskellen på Plus, Pro og Max?",
+          "a": "Alle tre kører GPT-6.1 Terra i chatten og DeepSeek V4.1 Flash i opgaver. Pro giver 2,5 gange forbruget i Plus og kører mange opgaver på én gang; Max giver 5 gange. Det er ét budget, så det gælder uanset hvordan du blander."
+        },
+        {
+          "q": "Hvad dækker budgettet?",
+          "a": "Alt, hvad Stella kører på sine servere: dens AI, opgaver, billeder, video, musik og 3D, live-stemme, websøgning, cloud samt hostede sites og forhåndsvisninger. Én pulje til det hele. Bruger du det kun på live-stemme, rækker det til omkring 400 minutter om måneden på Plus, 1.000 på Pro og 2.000 på Max."
+        },
+        {
+          "q": "Hvad sker der tæt på en grænse?",
+          "a": "Nye chats skifter til en lettere model, indtil grænsen nulstilles. Ved 100 % holder Stella pause indtil da, eller du kan købe ekstra kredit og fortsætte."
+        },
+        {
+          "q": "Tæller mine egne modeller med?",
+          "a": "Nej. Dit Claude-, ChatGPT- eller Gemini-abonnement, API-nøgler og lokale modeller rører det aldrig."
+        },
+        {
+          "q": "Kan jeg skifte eller opsige?",
+          "a": "Når som helst, i appen eller på <ltr>stella.sh/billing</ltr>. Opsiger du, beholder du dit abonnement måneden ud."
+        }
+      ]
+    },
+    "finale": {
+      "title": "Vælg Stella, og kom i gang",
+      "note": "Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Intet kreditkort."
+    },
+    "panel": {
+      "planTab": "Abonnement",
+      "usageTab": "Forbrug",
+      "monthLabel": "Eksempel: en måned på {plan}",
+      "renews": "{price} · Fornyes 3. nov.",
+      "usedThisMonth": "brugt denne måned",
+      "budgetCovers": [
+        "Stellas modeller",
+        "Opgaver, Stella klarer for dig",
+        "Billeder, video, musik og 3D",
+        "Stemme, oplæsning og diktering",
+        "Websøgning, kort og cloud-browseren",
+        "Hostede sites og forhåndsvisninger"
+      ],
+      "windowsLabel": "Eksempel: forbrugsvinduer på {plan}",
+      "nextHours": "Næste {hours} timer",
+      "thisWeek": "Denne uge",
+      "thisMonth": "Denne måned",
+      "percentUsed": "{percent} brugt",
+      "resetsTime": "Nulstilles kl. 16.10",
+      "resetsMonday": "Nulstilles mandag",
+      "resetsDate": "Nulstilles 3. nov.",
+      "usedUp": "Opbrugt · {reset}",
+      "extraCredit": "Ekstra kredit",
+      "extraCreditNote": "Holder dig kørende til nulstillingen"
+    }
+  },
+  "downloadPage": {
+    "meta": {
+      "title": "Download",
+      "description": "Download Stella til Mac, Windows eller Linux: den bedste måde at bruge ChatGPT, Claude eller Gemini på din computer, gratis med det abonnement, du allerede betaler for. Også apps til iPhone og Android."
+    },
+    "hero": {
+      "title": "Hent Stella.",
+      "lede": "Den bedste måde at bruge dit ChatGPT-, Claude- eller Gemini-abonnement på."
+    },
+    "list": {
+      "title": "Alle downloads",
+      "thisDevice": "Denne enhed",
+      "onYourComputer": "På din computer"
+    },
+    "rows": {
+      "mac": {
+        "detail": "Apple silicon og Intel"
+      },
+      "windows": {
+        "detail": "Signeret af FromYou, LLC. Åbn <ltr>.exe</ltr>-filen; første start tager omkring 10 til 15 sekunder."
+      },
+      "linux": {
+        "detail": "<ltr>.deb</ltr>-filen til Ubuntu, Debian og Mint; installation på én linje til resten"
+      },
+      "iphone": {
+        "name": "iPhone og iPad"
+      },
+      "web": {
+        "name": "Web",
+        "detail": "Chat med Stella i din browser"
+      }
+    },
+    "actions": {
+      "download": "Download",
+      "getTheApp": "Hent appen",
+      "open": "Åbn"
+    }
+  },
+  "engines": {
+    "meta": {
+      "title": "Stella-engines: lokal C++/CUDA-inferens",
+      "description": "Syv selvstændige C++/CUDA-engines til åbne modeller, bygget af Stella-teamet og offentlige på GitHub. stella-imagesr2 opskalerer et 2048²-billede på {fast} mod {official} for den officielle PyTorch BF16-pipeline på et RTX 5090."
+    },
+    "finaleBody": "AI-assistenten til din computer, fra teamet bag disse engines.",
+    "hero": {
+      "title": "Stella-engines",
+      "lede": "Selvstændige C++/CUDA-engines til åbne modeller, bygget af Stella-teamet. Hvert tal er målt mod en navngivet baseline."
+    },
+    "index": {
+      "label": "Alle engines",
+      "engine": "Engine",
+      "model": "Model",
+      "runsOn": "Kører på",
+      "code": "Kode",
+      "onGitHub": "{name} på GitHub",
+      "board": "Alle målte kørsler, Stellas og alle andres, ligger på <link>gomodel.ai</link>.",
+      "rows": {
+        "imagesr2": {
+          "kind": "Opskalering af billeder",
+          "platforms": "Linux, Windows"
+        },
+        "krea2": {
+          "kind": "Billedgenerering",
+          "platforms": "Linux, Windows"
+        },
+        "acestep": {
+          "kind": "Musik",
+          "platforms": "Linux, Windows"
+        },
+        "h3": {
+          "kind": "Video og billeder",
+          "platforms": "Linux, Windows"
+        },
+        "ming-image": {
+          "kind": "Billedgenerering",
+          "platforms": "Linux, Windows"
+        },
+        "qwen4": {
+          "kind": "Sprogmodel",
+          "platforms": "Linux, Windows og macOS"
+        },
+        "moss-image": {
+          "kind": "Billedgenerering",
+          "platforms": "Linux, Windows"
+        }
+      }
+    },
+    "links": {
+      "label": "Links til {name}",
+      "comfyRegistry": "Comfy Registry",
+      "kinds": {
+        "github": "GitHub",
+        "huggingFace": "Hugging Face",
+        "comfyNode": "ComfyUI-node",
+        "binaries": "Binære filer"
+      }
+    },
+    "table": {
+      "cardPrecision": "Kort · præcision",
+      "stellaIs": "Stella er",
+      "versus": "mod {baseline}",
+      "faster": "hurtigere",
+      "slower": "langsommere"
+    },
+    "official": {
+      "heading": "Mod den officielle pipeline",
+      "what": "Opskalering til Kandinsky ImageSR 2.0 med de originale vægte.",
+      "facts": "Linux og Windows · én multi-GPU-binær pr. styresystem til RTX 3090, 4090, 5090 og H100 · Windows-runtime verificeret på 5090",
+      "barsUnit": "<b>{card}</b> · sekunder pr. {size}-billede",
+      "tableUnit": "<b>{card}</b> · sekunder pr. billede, hastighedsgevinst over den officielle pipeline",
+      "pipeline": "Pipeline",
+      "imageSize": "{size}-billede",
+      "pipelines": {
+        "official": "Officiel PyTorch BF16",
+        "original": "Stella-preset original",
+        "fast": "Stella-preset fast"
+      },
+      "presets": "original beholder de originale vægte uden kvantisering og med den officielle tiling. fast kvantiserer til kortet (NVFP4 på 5090, FP8 på 4090, INT8 på 3090) og kører også på kort med 8 GB, med tiles begrænset til det, der kan være der (1408² på et 8 GB RTX 3070 eller 4060).",
+      "method": "Samlet tid fra et RGB-billede i hukommelsen til det færdige billede, median af {runs} varme kørsler, på Linux. Baseline: den officielle Kandinsky ImageSR 2.0 PyTorch BF16-pipeline (eager), kørt på samme kort i samme session, målt {date} på lejede kort (RTX 5090 ved {power5090}, RTX 4090 ved {power4090})."
+    },
+    "comfy": {
+      "heading": "Mod ComfyUI",
+      "tally": "I de {total} direkte opgør mod ComfyUI på samme kort nedenfor er Stella hurtigere i {wins} og langsommere i {losses}.",
+      "otherBaseline": "Én række mere er målt mod en anden navngivet baseline (markeret).",
+      "method": "Baseline: ComfyUI med Comfy-Orgs repack af samme model, på samme kort i samme session (én H3-række på en anden vært med samme kort, noteret), en ny prompt ved hver kørsel, tekstkodning inkluderet. Hver række sammenligner samme kvalitetsniveau (fuld med fuld, komprimeret med komprimeret); rækker med “int8 mod fp8” stiller Stellas int8 op mod ComfyUI's fp8. Hukommelse er højeste GPU-hukommelsesforbrug.",
+      "krea2": {
+        "what": "Billedgenerering til Krea 2 Turbo og Krea 2 Raw.",
+        "facts": "Linux og Windows · testet fra kort med 8 GB op til RTX 5090"
+      },
+      "acestep": {
+        "what": "Musikgenerering til ACE-Step 1.5 XL Turbo.",
+        "facts": "Linux og Windows"
+      },
+      "h3": {
+        "what": "Video- og billedgenerering til MiniMax H3 og H3 Image.",
+        "facts": "Linux og Windows"
+      },
+      "ming": {
+        "what": "Tekst-til-billede til Ming-Image-0.2-Design.",
+        "facts": "Linux og Windows · formater fra 1:4 til 4:1 · int8 kører på kort med 12 og 16 GB"
+      },
+      "tables": {
+        "krea2": {
+          "title": "",
+          "unit": "Sekunder pr. billede, {size}, {steps} trin",
+          "note": "Baseline: standard-fp8-grafen i ComfyUI {comfyVersion}, engine {engineCommit}. Fuld kvalitet (ikke-kvantiserede vægte): Stella {full5090} (5090), {full4090} (4090), {full3090} (3090) i den session. ComfyUI's hurtigere int8_convrot er ikke med i tabellen: I en senere 5090-session ved {laterPower} slog den Stellas preset med fuld kvalitet ({comfyInt8} mod {stellaFull} s); mod den tog Stellas int8 {stellaInt8} mod {comfyInt8Again} s ved {int8Power} og brugte {stellaInt8Mem} mod {comfyInt8Mem} GiB. mxfp8 (RTX 50): {mxfp8Time} med {mxfp8Mem} GiB mod ComfyUI fp8_scaled {comfyFp8Time} med {comfyFp8Mem} GiB på et 5090 ved {mxfp8Power}.",
+          "altBaseline": ""
+        },
+        "acestep": {
+          "title": "",
+          "unit": "Sekunder pr. sang",
+          "note": "int8 er det hurtigste preset: {int8Time} pr. sang på {songLength} på 5090. Det kører også på kort med 8 GB: RTX 4060 Ti {time4060Ti} med {mem4060Ti} på Linux, RTX 4060 {time4060} med {mem4060} på Windows. Ingen ComfyUI-kørsel på de kort.",
+          "altBaseline": ""
+        },
+        "h3Video": {
+          "title": "H3-video",
+          "unit": "Sekunder pr. klip på {clip}, {resolution}, {steps} trin",
+          "note": "ComfyUI-kørslen i 4090-fp8-rækken var på en anden 4090-vært. Rækken Pika-H3-Flex er målt mod Pikas officielle Diffusers-opskrift, ikke ComfyUI, og tæller ikke med i ComfyUI-opgørelsen. Kræver omkring {systemRam} GiB system-RAM ({peakRss} GiB højeste proces-RSS i low-RAM-tilstand). int8 er endnu hurtigere: {int8Time5090} (5090), {int8Time4090} (4090).",
+          "altBaseline": "Pikas officielle Diffusers-opskrift"
+        },
+        "h3Image": {
+          "title": "H3 Image",
+          "unit": "Sekunder pr. billede, ny prompt, {size} på {canvas}-lærredet, {steps} trin",
+          "note": "Stellas int8 holder sig tættere på billedet i fuld kvalitet (LPIPS {lpipsStella} mod ComfyUI's {lpipsComfy} på 5090) og bruger {ramSaved} GiB mindre system-RAM. Fuld kvalitet: Stella {full5090} (5090), {full4090} (4090); ComfyUI's repack har ingen tekstkoder i fuld præcision, så den kører ikke modellen i officiel præcision fra start.",
+          "altBaseline": ""
+        },
+        "ming": {
+          "title": "",
+          "unit": "Sekunder pr. billede, {size}, {steps} trin",
+          "note": "ComfyUI's nærmeste opsætninger: “BF16” holder sin DiT i BF16 med en int8-tekstkoder; int8-rækker bruger den hurtigere int8-mulighed på hvert kort. Stellas billeder ligger tættere på det officielle output (LPIPS {lpipsFull} fuld og {lpipsInt8} int8 på 5090, mod {comfyLpipsFull} og {comfyLpipsInt8}).",
+          "altBaseline": ""
+        }
+      },
+      "moss": {
+        "what": "Tekst-til-billede til MOSS-Image.",
+        "facts": "Linux og Windows",
+        "note": "RTX 5090, {size}, {steps} trin, tekstkodning inkluderet, samme session: Stella int8 {stellaInt8} pr. billede mod {comfyInt8} for ComfyUI med Comfy-Orgs INT8-ompakning; fuld kvalitet (tabsfri) {full}. På et RTX 4090: int8 {stellaInt8On4090} mod ComfyUI {comfyOn4090}. En støjindstilling trækker den samme startstøj på Linux og Windows, så et seed giver det samme billede på begge."
+      }
+    },
+    "llm": {
+      "heading": "Mod de hurtigste offentliggjorte LLM-engines",
+      "what": "Sprogmodel-engine til Qwen4-35B-A3B.",
+      "facts": "Linux, Windows og macOS (Metal) · en CLI plus et delt bibliotek, under {size} pr. platform; intet CUDA-toolkit eller Python ved inferens",
+      "holds": [
+        {
+          "label": "Prefill af {prompt}-prompt · RTX 5090 ved {power}",
+          "detail": "prefill, ikke tid til første token · {rate} prompt-tok/s"
+        },
+        {
+          "label": "{vram} VRAM + {nvme} NVMe",
+          "detail": "på et RTX 5090 med 32 GB begrænset til {vram}; {prompt}-prompt: første token på {firstToken}"
+        },
+        {
+          "label": "{mode}-tilstand, testet på en MacBook Air M4 med 24 GB",
+          "detail": "{prompt}-prompt: første token på {firstToken}"
+        },
+        {
+          "label": "MacBook Air M4, 24 GB",
+          "detail": "{prompt}-prompt: første token på {firstToken}"
+        }
+      ],
+      "tableUnit": "<b>{card}</b> · mod de bedste offentliggjorte tal",
+      "measure": "Måling",
+      "bestPublished": "Bedste offentliggjorte",
+      "result": "Resultat",
+      "areas": [
+        "Decode, uden draft, kort prompt",
+        "Decode, uden draft, {context} kontekst",
+        "Drafting, {context} kontekst / prosa",
+        "Drafting, struktureret output",
+        "Drafting, samtale / korrektur",
+        "Drafting, Basalts korte / kode- / lange output",
+        "Drafting, NInfers JSONL {jsonl} / needle {needle}",
+        "Første token, {prompt}-prompt",
+        "Prefill, {prompt}-prompt",
+        "Prefill, {prompt}-prompt",
+        "Prefill, {prompt}-prompt"
+      ],
+      "status": {
+        "win": "Sejr",
+        "winBy": "Sejr {margin}",
+        "tie": "Uafgjort",
+        "behindBy": "{margin} bagud"
+      },
+      "exact": "Drafting (DFlash2, MTP2 eller det automatiske valg mellem dem) er eksakt: de samme tokens som uden draft med samme seed.",
+      "method": "Målt i december 2026 på lejede RTX 5090-kort ({power}) og en MacBook Air M4 med 24 GB, der havde andet arbejde kørende. Konkurrenternes tal er deres egne, som offentliggjort på deres egne maskiner; vi har ikke kørt noget af deres kode. Lav VRAM: bare-metal Linux med RTX 5090, en kold proces ved hver kørsel, der læser eksperter med O_DIRECT fra en {nvme}-NVMe; ingen konkurrent offentliggør et målt tal for denne klasse. På samme Mac kørte LookAtMyQuants MLX-runtime med {mlxRate} tok/s og et første token efter {mlxFirstToken} ved {prompt}. Fysiske Macs med 8 GB og kort med lav VRAM er ikke testet. Kvalitet pr. bit er uafklaret: Vores {bits}-bit lut3_gptq-pakke, dekvantiseret til BF16 og serveret i vLLM, genvinder {recovery} kun på AIME25 og GPQA-Diamond, hvor GSQ-RCO offentliggør {rivalRecovery} for sin {rivalBits}-bit IQ3_XXS. Den score gælder ikke q4_g32-pakken i hastighedstabellen og er ikke kørt gennem denne engine."
+    }
+  },
+  "voice": {
+    "meta": {
+      "title": "Stemme",
+      "description": "Tal højt med Stella: diktering, der transskriberes på din computer eller i Stellas cloud, et valgfrit vækkeord og live-samtaler."
+    },
+    "finale": {
+      "title": "Skriv mindre. Sig mere.",
+      "body": "Uanset om det er en hurtig note eller en hel samtale, er Stella klar, så snart du begynder at tale — håndfrit, på alle computere."
+    },
+    "hero": {
+      "eyebrow": "Stemme",
+      "title": "Tal med Stella <em>højt.</em>",
+      "lede": "Tal i stedet for at skrive, eller sig bare \"Hey Stella\". Dine ord bliver til tekst, i samme øjeblik du holder op med at tale — håndfrit, hvor du end er."
+    },
+    "dictation": {
+      "eyebrow": "Diktering",
+      "title": "Din stemme bliver til tekst med det samme.",
+      "body": "Tryk på tasten, og tal. Dine ord lander i Stellas beskedfelt, så snart du er færdig."
+    },
+    "anywhere": {
+      "eyebrow": "Overalt",
+      "title": "Tal med Stella fra enhver app.",
+      "body": "Har du en anden app åben foran, så tryk på genvejen, og Stellas skrivebordsassistent begynder at lytte. Tryk igen, og det, du sagde, går til Stella, ikke ind i den app. <link>Sådan klarer den sig mod Wispr Flow og Handy</link>."
+    },
+    "everyComputer": {
+      "eyebrow": "Alle computere",
+      "title": "Den virker på alle computere.",
+      "body": "På Windows og Linux transskriberer Stella på din egen computer med sin egen talemotor, når du er logget ud eller bruger Gratis. På en Mac klarer Apples talegenkendelse på enheden det, når du er logget ud. Er du logget ind på en Mac eller har et betalt abonnement, tager Stellas cloud-diktering over."
+    },
+    "wakeWord": {
+      "eyebrow": "Vækkeord",
+      "title": "Sig bare \"Hey Stella\".",
+      "body": "Slå vækkeordet til, og begynd at tale uden at klikke og uden tastatur. Den lytter efter \"Hey Stella\" direkte på din computer, er slået fra, indtil du slår den til, og trækker sig, så snart du siger \"farvel\"."
+    },
+    "live": {
+      "eyebrow": "Live-samtale",
+      "title": "Få en rigtig samtale.",
+      "body": "Tal frem og tilbage som i et telefonopkald. Stella hører dig i realtid, svarer højt og kan endda kigge på din skærm, når du beder hende om det.",
+      "planNote": "Live-samtale følger med alle <link>betalte abonnementer</link>. Diktering, oplæsning og \"Hey Stella\" er med i alle abonnementer."
+    },
+    "mock": {
+      "dictationAsk": "Skriv til Priya, at torsdagens gennemgang er flyttet til fredag kl. 10.",
+      "dictationReply": "Udkastet er klar — emne “{subject}”. Skal jeg sende den?",
+      "newMessage": "Ny besked",
+      "to": "Til:",
+      "cc": "Cc:",
+      "subjectLabel": "Emne:",
+      "subject": "Gennemgang flyttet til fredag kl. 10.00",
+      "mailBody": "Hej Priya — lige en hurtig besked om, at torsdagens gennemgang er flyttet til fredag kl. 10.",
+      "companionListening": "Stellas skrivebordsassistent lytter",
+      "settingsAudio": "Indstillinger — Lyd",
+      "microphone": "Mikrofon",
+      "superFast": "Superhurtig diktering",
+      "superFastSub": "Hold mikrofonen klar, så dikteringen starter hurtigere.",
+      "sounds": "Dikteringslyde",
+      "soundsSub": "Afspil en lyd, når dikteringen starter og stopper.",
+      "enableMic": "Slå mikrofonen til",
+      "enableMicSub": "Kræves for at tale med Stella.",
+      "wakeWord": "Vækkeordet Hey Stella",
+      "wakeWordSub": "Lyt efter “Hey Stella” i baggrunden, og start en stemmesamtale. Når den er slået fra, er mikrofonen inaktiv, indtil du trykker på diktér.",
+      "wakeQuote": "“Hey Stella”",
+      "wakeReply": "Hej. Hvad skal vi have klaret?",
+      "messageStella": "Skriv til Stella",
+      "heyStella": "Hey Stella",
+      "talkedWithStella": "Talte med Stella",
+      "callLength": "4 min. 12 sek.",
+      "liveReply": "Jeg har booket flyet kl. 8.05, flyttet gennemgangen til fredag og lagt opsummeringen i din indbakke. Sig “farvel”, når du er færdig."
+    }
+  },
+  "oneChat": {
+    "meta": {
+      "title": "Én chat",
+      "description": "Stella er én løbende samtale. Spørgsmål, opgaver, opfølgninger, resultater og planlagte ting samles ét sted. Arbejdet kører i baggrunden uden at fryse din chat, og intet forsvinder mellem tråde — for der er ingen tråde."
+    },
+    "finale": {
+      "title": "Spørg én gang. Bliv ved med at snakke.",
+      "body": "Én løbende chat med arbejdet kørende bagved — på dit ChatGPT-, Claude- eller Gemini-abonnement eller på Stellas modeller. Opgaver kører på din computer på alle abonnementer, og <link>betalte abonnementer</link> kører dem også i skyen, flere ad gangen."
+    },
+    "hero": {
+      "eyebrow": "Én chat",
+      "title": "Én chat. <em>Alt i den.</em>",
+      "lede": "Andre chatapps spreder dit liv ud over et dusin tråde. Stella er én løbende samtale — spørg, følg op, få resultater, kom tilbage i morgen. Det er her alt sammen."
+    },
+    "onePlace": {
+      "eyebrow": "Ét sted",
+      "title": "Alt, hvad du spørger om, ligger ét sted.",
+      "body": "De fleste chatbots vil have en ny tråd til hvert spørgsmål, så din historik ender spredt, og konteksten forsvinder med den. I Stella er der kun én samtale. Festen, du planlagde i sidste uge, mailen fra i morges, det, du lige skal til at spørge om — samme sted, samme Stella."
+    },
+    "noWaiting": {
+      "eyebrow": "Ingen ventetid",
+      "title": "Arbejdet kører i baggrunden. Din chat forbliver åben.",
+      "body": "Bed om noget stort, og Stella går i gang uden at fryse samtalen. Skriv videre, spørg om noget andet, gå fra det — hun lægger resultatet i den samme chat, så snart det er klar."
+    },
+    "nothingLost": {
+      "eyebrow": "Intet forsvinder",
+      "title": "Ingen tråde. Så intet falder imellem dem.",
+      "body": "Ingen jagt på den chat, hvor du spurgte om det der. Opfølgninger, resultater, påmindelser og planlagt arbejde lander alle i den ene samtale, du allerede har — med konteksten i behold."
+    },
+    "anyBrain": {
+      "eyebrow": "Den hjerne, du vil",
+      "title": "Brug det abonnement, du allerede har.",
+      "body": "Stella kører på det ChatGPT-, Claude- eller Gemini-abonnement, du allerede betaler for: Log ind med ChatGPT eller Google, eller brug dit Claude-abonnement via Claude Code. Din egen nøgle eller en lokal model virker også, og nye konti får en lille gratis prøve på Stellas egne modeller.",
+      "zeroSetup": "ingen opsætning",
+      "localModel": "Lokal model",
+      "ownKey": "Din egen nøgle"
+    },
+    "builtIn": {
+      "eyebrow": "Indbygget",
+      "title": "Billeder, stemme og mere — på alle betalte abonnementer.",
+      "body": "Bed Stella om et billede, en video, en sang eller en oplæsning, og hun gør det bare. Det kører på husets egne modeller uden noget ekstra at sætte op, og det følger med alle <link>betalte abonnementer</link>.",
+      "images": "Billeder",
+      "video": "Video",
+      "music": "Musik",
+      "sound": "Lyd",
+      "threeD": "3D",
+      "liveVoice": "Live-stemme"
+    },
+    "mock": {
+      "lastWeek": "Sidste uge",
+      "partyAsk": "planlæg Mias fødselsdagsfest",
+      "partyReply": "Søndag den 17. maj i parken. Gæstelisten og indkøbslisten ligger i Party.doc.",
+      "thisMorning": "I morges",
+      "invitesAsk": "skriv invitationerne",
+      "invitesReply": "Tolv invitationer ligger som kladder i Gmail.",
+      "now": "Nu",
+      "saturdayAsk": "lad os gøre det lørdag i stedet",
+      "saturdayReply": "Flyttet til lørdag. Kladderne siger også lørdag nu.",
+      "inProgress": "I gang",
+      "keepTyping": "…og du skriver bare videre",
+      "bigAsk": "Læg mine kvitteringer sammen, skriv invitationerne og bestil kagen",
+      "taskReceipts": "læg kvitteringer sammen",
+      "taskInvites": "skriv invitationer",
+      "taskCake": "bestil kagen",
+      "cakeReply": "Kagen er bestilt. Afhentning lørdag kl. 10.",
+      "depositAsk": "Hvad sagde udlejeren om depositummet?",
+      "depositReply": "Han betaler det fuldt tilbage senest fredag.",
+      "receiptFile": "Kvittering depositum.pdf",
+      "result": "Resultat",
+      "reminderTitle": "Tjek, at depositummet er kommet",
+      "reminderMeta": "Påmindelse · fredag 9.00",
+      "scheduledTitle": "Ugentligt økonomitjek",
+      "scheduledMeta": "Planlagt · mandage"
+    }
+  },
+  "learnMore": {
+    "meta": {
+      "title": "Lær mere",
+      "description": "Se, hvad Stella kan, hvordan du bruger den, og hvad der er ændret for nylig."
+    },
+    "finale": {
+      "title": "Din assistent, hvor du end har brug for den.",
+      "body": "Brug Stella i din browser, i computerappen eller i mobilappen."
+    },
+    "openStella": "Åbn Stella",
+    "hero": {
+      "eyebrow": "Lær mere",
+      "title": "Stella <em>i detaljer.</em>",
+      "lede": "Din personlige AI-assistent i din browser, i computerappen og i mobilappen. Spørg én gang, bliv ved med at snakke, og Stella finder ud af, hvilken app, fil, browser, model eller hvilket værktøj der skal klare arbejdet.",
+      "lede2": "Baggrundsopgaver viser deres fremskridt direkte i chatten, uden at du skal holde styr på separate tråde."
+    },
+    "sectionsLabel": "Afsnit i Lær mere",
+    "sections": {
+      "whatStellaIs": "Hvad Stella er",
+      "oneChat": "Én chat",
+      "capabilities": "Funktioner",
+      "access": "Adgang",
+      "privacy": "Privatliv",
+      "models": "Modeller",
+      "whatsNew": "Nyheder",
+      "howTo": "Vejledninger"
+    },
+    "whatStellaIs": {
+      "eyebrow": "Hvad Stella er",
+      "title": "Én assistent, hvor du end er",
+      "body": [
+        "Stella arbejder med dine filer, apps og din browser for at hjælpe dig med at få tingene gjort.",
+        "Du kan bruge Stella til research, skrivning, regneark, PDF'er, Word-dokumenter, browseropgaver, computerstyring, billedgenerering, video- og 3D-workflows, medieprompts, planlægning, påmindelser, diktering, stemme i realtid og forbundne apps.",
+        "Hold dit arbejde i én samtale, uanset om du bruger Stella i browseren, på computeren eller på telefonen."
+      ]
+    },
+    "oneChat": {
+      "eyebrow": "Én chat",
+      "title": "Du bliver ved med at snakke samme sted",
+      "body": [
+        "De fleste AI-apps får dig til at vælge en tilstand, starte en ny tråd, vælge en specialist og så huske, hvor det hele blev af. Stella holder oplevelsen samlet.",
+        "Bag kulisserne kan Stella dele arbejdet op i mindre job, køre flere opgaver side om side, holde styr på, hvad der kører, og bringe resultatet tilbage i samtalen. Orkestrator-tilstand er standard, så du bliver i én samtale i stedet for at blive projektleder for din assistent."
+      ]
+    },
+    "capabilities": {
+      "eyebrow": "Funktioner",
+      "title": "Hvad Stella kan",
+      "items": {
+        "computer": {
+          "title": "Bruge din computer",
+          "body": "Se på skærmen, klikke, skrive, åbne apps, navigere mellem vinduer og arbejde med det, der faktisk er foran dig."
+        },
+        "web": {
+          "title": "Bruge nettet",
+          "body": "Browse, søge, læse sider, udfylde formularer og bruge browserkontekst, når det hjælper."
+        },
+        "files": {
+          "title": "Arbejde med filer",
+          "body": "Læse, skrive, organisere, opsummere og omdanne dokumenter, regneark, PDF'er, præsentationer, billeder og genererede resultater."
+        },
+        "media": {
+          "title": "Skabe medier",
+          "body": "Hjælpe med billeder, video, lyd, 3D-assets, små apps, spil, mockups og visuelle artefakter. Generering af billeder, video, musik og 3D følger med alle betalte abonnementer."
+        },
+        "voice": {
+          "title": "Lytte og tale",
+          "body": "Diktering i appen og i hele systemet, oplæsning og stemme i realtid. Vækkeord er valgfrit. Diktering, oplæsning og vækkeord er med i alle abonnementer; stemme i realtid følger med alle betalte abonnementer."
+        },
+        "routines": {
+          "title": "Køre rutiner",
+          "body": "Opret påmindelser, faste tjek, planlagt arbejde og automatiseringer med almindelige ord."
+        },
+        "apps": {
+          "title": "Forbinde apps",
+          "body": "Brug understøttede tjenester, bl.a. Stellas mobilapp, Google Workspace og integrationer fra Store."
+        },
+        "models": {
+          "title": "Vælge din model",
+          "body": "Brug Stellas administrerede udbyder, dine egne nøgler eller lokale modeller, vælg muligheder i stil med OpenRouter, hvor det understøttes, eller vælg Claude Code som motor."
+        }
+      }
+    },
+    "access": {
+      "eyebrow": "Adgang",
+      "title": "Sådan når du Stella",
+      "items": {
+        "browser": {
+          "title": "Browser",
+          "body": "Åbn Stella i din browser for at chatte, starte opgaver og arbejde med filer. Ingen installation nødvendig."
+        },
+        "desktop": {
+          "title": "Computerapp",
+          "body": "Brug Stella på macOS, Windows eller Linux med adgang til din computer og dine programmer."
+        },
+        "mobile": {
+          "title": "Mobilapp",
+          "body": "Chat og styr opgaver fra din telefon. Forbind computerappen, når Stella skal arbejde på den computer."
+        },
+        "quickAccess": {
+          "title": "Hurtig adgang på computeren",
+          "body": "Tag et billede, chat, tilføj kontekst eller start stemme fra den app eller side, du allerede bruger."
+        },
+        "miniWindow": {
+          "title": "Minivindue på computeren",
+          "body": "Hav et mindre Stella-vindue ved hånden til hurtige spørgsmål uden at fylde hele skærmen."
+        },
+        "voice": {
+          "title": "Stemme og diktering",
+          "body": "Diktér til Stella, eller tal i realtid. Computerappen kan også diktere i andre apps."
+        }
+      }
+    },
+    "privacy": {
+      "eyebrow": "Privatliv",
+      "title": "Dit privatliv",
+      "body": "Læs vores <link>privatlivspolitik</link> for at se, hvordan Stella håndterer dine oplysninger, og hvilke valg du har."
+    },
+    "models": {
+      "eyebrow": "Modeller",
+      "title": "Brug Stella, egne nøgler, lokale modeller eller Claude Code",
+      "body": [
+        "Stella har en administreret vej for nemhedens skyld og en vej med fuld kontrol for dem, der vil bruge deres egne udbydere.",
+        "Med Stella Provider kan du bruge stærke modeller uden at oprette konti alle vegne. Forespørgsler går gennem Stellas infrastruktur, så fakturering og grænser virker. Svar kan blive bufferet kortvarigt for at kunne genoprette streams, og udbydere kan opbevare indsendte data efter deres egne politikker.",
+        "Du kan også tilføje dine egne udbyderoplysninger, bruge lokale runtimes og bruge Claude Code direkte som assistentens motor. Hvilke udbydere og motorer du kan vælge, afhænger af den klient, du bruger."
+      ]
+    },
+    "whatsNew": {
+      "eyebrow": "Nyheder",
+      "title": "En løbende changelog",
+      "lede": "Stella udgiver preview-opdateringer næsten hver dag. Den fulde log, grupperet efter dato med nye funktioner og rettelser, har sin egen side, så du kan scrolle gennem historikken uden at forlade Lær mere.",
+      "readChangelog": "Læs changeloggen"
+    },
+    "mock": {
+      "morningStamp": "I dag 9.12",
+      "downloadsAsk": "Kan du rydde op i min Overførsler-mappe?",
+      "downloadsReply": "Færdig. 214 filer sorteret i 9 mapper, og 3,2 GB gamle installationsfiler flyttet til papirkurven.",
+      "eveningStamp": "I dag 19.42",
+      "receiptsAsk": "Læg sidste måneds kvitteringer sammen til min udgiftsrapport",
+      "receiptsReply": "Færdig. 23 kvitteringer, 1.486,20 $, i Udgifter oktober.xlsx. To havde ingen dato, så dem har jeg markeret.",
+      "inProgress": "I gang",
+      "birthdayAsk": "Planlæg mors fødselsdag, og lav mine noter om til en præsentation",
+      "taskBirthday": "Planlægger fødselsdagen",
+      "taskDeck": "Laver præsentationen",
+      "birthdayReply": "Bord til 8 hos Nopa den 14. er booket. Præsentationen er stadig i gang."
+    }
+  },
+  "ai": {
+    "index": {
+      "title": "Stella sammenlignet og forklaret",
+      "description": "Ærlige sammenligninger af Stella (stella.sh) med apps fra ChatGPT, Claude, Copilot og Gemini, og klare svar på, hvordan du bruger dit ChatGPT-, Claude- eller Gemini-abonnement på din computer.",
+      "heading": "Sammenlignet og forklaret.",
+      "intro": "Sådan klarer Stella sig mod de apps, du kender, og sådan bruger du det ChatGPT-, Claude- eller Gemini-abonnement, du allerede betaler for."
+    },
+    "groups": {
+      "compare": "Stella sammenlignet",
+      "guide": "Vejledninger",
+      "answer": "Hvad Stella gør"
+    },
+    "breadcrumbAnswers": "Svar om Stella",
+    "offerDescription": "Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Nye konti får også en lille gratis prøve på Stellas egne modeller.",
+    "sideBySide": "Side om side.",
+    "sideBySideLink": "Side om side",
+    "feature": "Funktion",
+    "pickThem": "Vælg {them}, hvis",
+    "pickStella": "Vælg Stella, hvis",
+    "sourcesLabel": "Kilder:",
+    "listSeparator": ", ",
+    "sourcesEnd": ".",
+    "compareMethod": "Optagelsen er fra Stella, lavet af FromYou LLC, firmaet bag Stella. Vi har ikke kørt den samme opgave i {them}; den kolonne bygger på produktets egne sider.",
+    "shortAnswer": "Det korte svar.",
+    "shortAnswerLabel": "Det korte svar",
+    "stepsTitle": "Sådan gør du.",
+    "questions": "Spørgsmål.",
+    "moreQuestions": "Flere spørgsmål",
+    "moreAbout": "Mere om Stella",
+    "whatStellaDoes": "Hvad Stella gør",
+    "moreComparisons": "Flere sammenligninger",
+    "allAnswers": "Alle svar",
+    "where": "Hvor",
+    "no": "Nej",
+    "allColumns": "{items} og {last}",
+    "cost": {
+      "show": "Vis pris",
+      "month": "Om måneden",
+      "year": "Om året",
+      "extra": "{amount} ekstra"
+    },
+    "planMatrix": {
+      "title": "Ét betalt AI-abonnement, fire assistenter.",
+      "sub": "Du betaler for ChatGPT, Claude eller Gemini. Her kan du se, hvor langt det ene abonnement rækker i hver af dem.",
+      "with": "Med",
+      "checked": "Tjekket den <time>{date}</time> ud fra hvert produkts egen dokumentation.",
+      "rows": [
+        {
+          "label": "Et ChatGPT-abonnement",
+          "cells": {
+            "stella": "Ja. Log ind med ChatGPT; Stella bruger den kvote, din ChatGPT-konto viser.",
+            "cowork": "Nej. Kun Claude.",
+            "openclaw": "Ja, med ChatGPT-login (Codex).",
+            "hermes": "Ja, med ChatGPT-login (Codex)."
+          }
+        },
+        {
+          "label": "Et Claude-abonnement",
+          "cells": {
+            "stella": "Alle abonnementer med Claude Code (Pro, Max, Ultra eller en Team- eller Enterprise-plads). Stella installerer Claude Code, Anthropics eget værktøj, og du logger ind på Claude.",
+            "cowork": "Alle betalte abonnementer. Computerstyring i Cowork kræver Pro, Max eller Ultra; Team og Enterprise har en beta uden for Cowork-opgaver, når en ejer slår den til.",
+            "openclaw": "Genbruger Claude Code-login på Gatewayens computer eller et setup-token. OpenClaw anbefaler en API-nøgle til produktion.",
+            "hermes": "Kun Max, og kun med købt ekstra forbrug. Pro kan ikke logge ind."
+          }
+        },
+        {
+          "label": "Et Gemini-abonnement",
+          "cells": {
+            "stella": "Ja. Log ind med en personlig Google-konto; Google AI Pro og Ultra giver mest forbrug.",
+            "cowork": "Nej. Kun Claude.",
+            "openclaw": "Nej. En Gemini-API-nøgle eller Vertex AI.",
+            "hermes": "Nej. En Gemini-API-nøgle eller Vertex AI."
+          }
+        },
+        {
+          "label": "Bruger dine apps",
+          "cells": {
+            "stella": "Ja, indbygget på macOS, Windows og Linux (Hyprland-skriveborde som Omarchy). Plus sin egen browser eller din Chrome.",
+            "cowork": "Ja på macOS og Windows via computerappen. Linux-appen er i beta uden computerstyring.",
+            "openclaw": "På en Mac. På Windows og Linux via et valgfrit, eksperimentelt plugin.",
+            "hermes": "Ja, klikker og skriver i programmer på macOS, Windows og Linux (Linux kræver, at tilgængelighed er slået til; Wayland via XWayland). Plus terminal- og browserværktøjer."
+          }
+        },
+        {
+          "label": "Hvor den kører",
+          "cells": {
+            "stella": "På din computer. Betalte Stella-abonnementer kan også køre opgaver i Stellas cloud.",
+            "cowork": "På Pro, Max og Ultra kører nye opgaver i Anthropics cloud (siden 6. oktober 2026). Lokale mapper, browser- og computerstyring går gennem computerappen.",
+            "openclaw": "Din egen Gateway: en Mac, en Windows-pc, en Linux-maskine eller en server, du selv driver.",
+            "hermes": "Selvhostet på din egen maskine, en VPS eller en serverless-vært, eller i Hermes Cloud, Nous' hostede tjeneste (én agent inkluderet i betalte abonnementer fra $20 om måneden)."
+          }
+        },
+        {
+          "label": "Hvad der skal være tændt",
+          "cells": {
+            "stella": "Den computer, der udfører opgaven. Gemini kører på den computer, du loggede ind på; ChatGPT og Claude virker også i Stellas cloud.",
+            "cowork": "Intet ved cloudopgaver. Computerappen skal være åben for lokale filer, browser- og computerstyring.",
+            "openclaw": "Gatewayens maskine, hele tiden.",
+            "hermes": "Selvhostet: den maskine, du installerede den på. Hermes Cloud: intet af dit."
+          }
+        },
+        {
+          "label": "Hvis forbrug den bruger",
+          "cells": {
+            "stella": "Dit abonnements egne grænser. Stella lægger hverken pris eller grænse oveni.",
+            "cowork": "Dit Claude-abonnement.",
+            "openclaw": "Dit abonnement via login; API-fakturering med en nøgle.",
+            "hermes": "Selvhostet: ChatGPT ikke dokumenteret, Claude Max med kredit til ekstra forbrug, Gemini med din API-nøgle. Hermes Cloud: dit Nous-abonnement og din kredit."
+          }
+        }
+      ],
+      "sources": [
+        {
+          "label": "OpenAI: Brug dit ChatGPT-abonnement i andre apps"
+        },
+        {
+          "label": "Claude: Computerstyring i Cowork"
+        },
+        {
+          "label": "Claude: Cowork på web, computer og mobil"
+        },
+        {
+          "label": "OpenClaw: Login med abonnement"
+        },
+        {
+          "label": "OpenClaw: Google"
+        },
+        {
+          "label": "OpenClaw: Computerstyring"
+        },
+        {
+          "label": "Claude Code: Opsætning"
+        },
+        {
+          "label": "OpenClaw: Windows"
+        },
+        {
+          "label": "Hermes Agent: dokumentation"
+        },
+        {
+          "label": "Hermes Agent: Computerstyring"
+        },
+        {
+          "label": "Hermes Cloud"
+        },
+        {
+          "label": "Hermes Agent: Udbydere"
+        },
+        {
+          "label": "Stella: Modeller"
+        },
+        {
+          "label": "Stella: Enheder og cloud"
+        },
+        {
+          "label": "Stella: Browser- og computerstyring"
+        }
+      ]
+    },
+    "selfChange": {
+      "title": "Én ægte ændring.",
+      "beforeAlt": "Stella før ændringen: en blå sendeknap og en blå beskedboble",
+      "beforeCaption": "Før: blå, som Stella leveres.",
+      "afterAlt": "Stella efter ændringen: en turkis sendeknap og turkise beskedbobler med et Fortryd-kort under rapporten",
+      "afterCaption": "Efter: turkis, omkring 80 sekunder senere, med Fortryd på kortet.",
+      "facts": [
+        {
+          "term": "Hvad der ændrede sig",
+          "detail": "Stellas egen kode. Én ændring i to brugerfladefiler, lavet mens appen kørte videre, og live, så snart opgaven var færdig."
+        },
+        {
+          "term": "Sådan går det tilbage",
+          "detail": "Fortryd på kortet under rapporten gendanner appen, som den var. Med automatiske opdateringer slået til går dybere ændringer ind, når du lægger Stella fra dig; Opdater lægger dem ind med det samme."
+        },
+        {
+          "term": "Ikke et tema, en fil eller en skill",
+          "detail": "Et tema vælger blandt farver, appen allerede har, en lavet fil eller app ligger ved siden af Stella, og en skill lærer den en opgave. Her blev selve appen omskrevet."
+        },
+        {
+          "term": "Optaget med",
+          "detail": "Stella-build d310fcbaa, Claude Opus via Claude Code, Linux, i en testkopi. Videoen klipper ventetiden ud; intet er retoucheret."
+        }
+      ],
+      "clipCaption": "Stella ændrer sin egen app, når du beder om det. Behold det, eller fortryd det."
+    },
+    "run": {
+      "title": "Hvad den efterlod dig.",
+      "exactAsk": "Den præcise forespørgsel",
+      "openFile": "Åbn hele filen",
+      "notes": {
+        "autocropper": "Mappen efter kørslen: én prøvescanning ind, fire rettede fotos ud, gemt af appen, Stella lavede. Den originale scanning blev ikke ændret.",
+        "sims-4-mods": "En rigtig kørsel i Stella på en test-Mods-mappe (45 filer lavet til testen). Hver linje ovenfor stammer fra listen, Stella efterlod ved siden af mappen; de ni ekstra kopier og den gamle zip ligger i papirkurven, klar til at blive gendannet."
+      }
+    },
+    "clip": {
+      "recording": "Skærmoptagelse: {caption}",
+      "play": "Afspil optagelsen"
+    },
+    "copy": {
+      "copy": "Kopiér",
+      "copied": "Kopieret",
+      "copyPrompt": "Kopiér prompt",
+      "promptCopied": "Prompt kopieret",
+      "promptCopiedLive": "Prompt kopieret til udklipsholderen"
+    },
+    "models": {
+      "runsOn": "Kører på",
+      "recommended": "Anbefalet"
+    },
+    "guide": {
+      "whyTitle": "Bedre end en chat i browseren.",
+      "justAsk": "Bare spørg, sådan her.",
+      "allGuides": "Alle vejledninger om {niche}",
+      "more": "Mere.",
+      "demoLabel": "En eksempelchat med Stella: {headline}"
+    },
+    "demoCaptions": {
+      "ask": "Spørg med dine egne ord.",
+      "work": "Stella gør det på din computer.",
+      "report": "Og fortæller dig så, hvad hun gjorde.",
+      "answer": "Og svarer."
+    },
+    "demo": {
+      "chat": "Chat",
+      "models": "Modeller",
+      "account": "Konto",
+      "today": "I dag",
+      "todayAt": "I dag {time}",
+      "thinking": "Tænker",
+      "working": "Arbejder på det",
+      "placeholder": "Gør hvad som helst",
+      "you": "Dig:",
+      "stella": "Stella:",
+      "play": "Afspil",
+      "pause": "Pause",
+      "playAgain": "Afspil igen"
+    }
+  },
+  "aiPages": {
+    "stella-vs-chatgpt-desktop-app": {
+      "metaTitle": "Stella vs. ChatGPT-computerappen: ét abonnement, Linux og værktøjer, du beholder",
+      "metaDescription": "ChatGPT-appen er OpenAIs egen, med Chat, Work og Codex på Mac og Windows. Stella (stella.sh) kører på det samme ChatGPT-abonnement, også på Linux, og kan omskrive sin egen app, når du beder om det.",
+      "eyebrow": "Stella vs. ChatGPT",
+      "headline": "Stella vs. ChatGPT-appen.",
+      "answer": "Samme ChatGPT-abonnement, to apps. OpenAIs har Chat, Work og Codex på Mac og Windows og Sites til apps, du udgiver. Stella kører også på Linux, skifter til Claude eller Gemini og laver små apps, der bliver på din computer.",
+      "compare": {
+        "them": "ChatGPT-appen",
+        "proof": {
+          "caption": "Optaget i Stella: tryk på ChatGPT, gør OpenAIs login færdigt i browseren, og Stella kører på dit ChatGPT-abonnement. Spurgt om hvilken model den kører på, svarer den gpt-6.2-sol. Browsertrinnet er klippet ud."
+        },
+        "rows": [
+          {
+            "label": "Dit ChatGPT-abonnement",
+            "stella": "Ja. Log ind med ChatGPT, så kører Stella på dit abonnement.",
+            "them": "Ja"
+          },
+          {
+            "label": "Hvilken AI den kører på",
+            "stella": "ChatGPT, Claude, Gemini, dine egne API-nøgler eller lokale modeller",
+            "them": "OpenAIs modeller"
+          },
+          {
+            "label": "Computere",
+            "stella": "Mac, Windows og Linux",
+            "them": "Mac og Windows. Codex i ChatGPT-appen er i preview på Linux."
+          },
+          {
+            "label": "Ændrer sig selv",
+            "stella": "Omskriver sin egen app, når du beder om det. Behold det, eller fortryd det.",
+            "them": "Tilføj plugins med apps og skills"
+          },
+          {
+            "label": "Laver apps",
+            "stella": "Apps, du beholder på computer, telefon og nettet",
+            "them": "Sites laver små apps og websites, du kan udgive, på Plus og Pro"
+          }
+        ],
+        "themBetter": [
+          "Du vil have OpenAIs egen app med Chat, Work og Codex samlet ét sted.",
+          "Du vil udgive små sites med Sites eller køre Codex Cloud, mens din computer sover."
+        ],
+        "stellaBetter": [
+          "Du vil have dit ChatGPT-abonnement i en app, der også kører på Linux og kan skifte til Claude eller Gemini.",
+          "Du vil have dine egne små værktøjer, der bliver på din computer."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "OpenAI Hjælp: ChatGPT Work og Codex"
+          },
+          {
+            "label": "OpenAI Hjælp: Brug dit ChatGPT-abonnement i andre apps"
+          },
+          {
+            "label": "OpenAI Hjælp: ChatGPT Sites"
+          },
+          {
+            "label": "OpenAI Hjælp: Plugins"
+          },
+          {
+            "label": "OpenAI: ChatGPT-appen til Linux (preview)"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan Stella bruge mit ChatGPT-abonnement?",
+          "a": "Ja. Vælg ChatGPT, når Stella spørger, hvad den skal tænke med, og log ind med din ChatGPT-konto. Forbruget tæller på dit ChatGPT-abonnement, ikke på et Stella-budget, og Stella lægger intet gebyr oveni."
+        },
+        {
+          "q": "Kan jeg beholde ChatGPT-appen og også bruge Stella?",
+          "a": "Ja. De kommer ikke i vejen for hinanden og kan dele det samme ChatGPT-abonnement."
+        }
+      ]
+    },
+    "stella-vs-claude-desktop-app": {
+      "metaTitle": "Stella vs. Claude-computerappen: ét Claude-abonnement, to måder at bruge det på",
+      "metaDescription": "Claude Desktop er Anthropics egen app med Cowork på betalte abonnementer. Stella (stella.sh) kører på dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, bruger dine apps også på Linux og virker også med ChatGPT og Gemini.",
+      "eyebrow": "Stella vs. Claude",
+      "headline": "Stella vs. Claude-appen.",
+      "answer": "Claude Desktop er Anthropics egen app med Cowork på betalte abonnementer. Stella kører på det samme Claude-abonnement via Claude Code, Anthropics eget værktøj, bruger også dine apps på Linux og kører på ChatGPT eller Gemini.",
+      "compare": {
+        "them": "Claude-appen",
+        "proof": {
+          "caption": "Optaget i Stella: et Claude-abonnement forbindes via Claude Code. Spurgt om hvilken model den kører på, svarer den Claude Opus 5.5 via det Claude-abonnement."
+        },
+        "visual": {
+          "title": "Ét Claude-abonnement, to måder at bruge det på."
+        },
+        "rows": [
+          {
+            "label": "Pris",
+            "stella": "Gratis med dit Claude-abonnement. Betalte Stella-abonnementer fra $20 om måneden.",
+            "them": "Chat er gratis. Pro $20 om måneden ($17 ved årlig betaling), Max $100, Ultra $200."
+          },
+          {
+            "label": "Linux",
+            "stella": "Fuld app, installation på én linje, pakker til Arch og Omarchy",
+            "them": "Beta til Ubuntu og Debian, med Cowork men uden computerstyring"
+          },
+          {
+            "label": "Laver apps",
+            "stella": "Apps, du beholder på computer, telefon og nettet",
+            "them": "Artifacts; at installere et som app er i beta på Mac og Windows"
+          }
+        ],
+        "themBetter": [
+          "Du vil have Anthropics egen app: chat er gratis, Cowork følger med et betalt abonnement.",
+          "Du vil have Cowork-sessioner i Claudes cloud, der kører videre med laptoppen lukket."
+        ],
+        "stellaBetter": [
+          "Du vil have dit Claude-abonnement til at bruge dine apps også på Linux.",
+          "Du vil have ChatGPT eller Gemini i samme app, når Claude har travlt."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "Claude-priser"
+          },
+          {
+            "label": "Claude Hjælp: Installer Claude Desktop"
+          },
+          {
+            "label": "Claude Hjælp: Computerstyring i Cowork"
+          },
+          {
+            "label": "Claude Hjælp: Installer et artifact som app"
+          },
+          {
+            "label": "Claude Code-dokumentation: opsætning og abonnementer"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan jeg bruge mit Claude Pro-, Max- eller Ultra-abonnement i Stella?",
+          "a": "Ja. Stella kører Claude via Claude Code, Anthropics eget værktøj, logget ind med din Claude-konto. Claude Code følger med Claude Pro, Max og Ultra og med Team- og Enterprise-pladser. Du installerer det ikke selv: Vælg Claude Code, når Stella sættes op, så henter Stella det med Anthropics officielle installationsprogram, og derefter logger du ind på Claude. Alle trin står i [Brug dit Claude-abonnement på din computer](/ai/use-your-claude-plan-on-your-computer)."
+        },
+        {
+          "q": "Har Claude en Linux-app?",
+          "a": "Ja, i beta til Ubuntu og Debian. Den har Cowork, som kræver hardwarevirtualisering, omkring 25 GB fri diskplads og 8 GB hukommelse, men ikke computerstyring eller diktering."
+        }
+      ]
+    },
+    "stella-vs-microsoft-copilot": {
+      "metaTitle": "Stella vs. Microsoft Copilot: opgaver i dine apps, allerede i dag",
+      "metaDescription": "Copilot er tre ting: en gratis Windows-app, AI i Microsoft 365 og Copilot Actions, der stadig er et Insider-eksperiment. Stella (stella.sh) klarer opgaver i dine apps allerede i dag, på det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "eyebrow": "Stella vs. Copilot",
+      "headline": "Stella vs. Microsoft Copilot.",
+      "answer": "Copilot er valget til Word, Excel, Outlook og Teams. Til opgaver i resten af din pc er Copilot Actions stadig et eksperiment for Windows Insiders; Stella klarer dem allerede i dag, på dit eget ChatGPT-, Claude- eller Gemini-abonnement.",
+      "compare": {
+        "them": "Copilot",
+        "pickThem": "Vælg Copilot, hvis",
+        "proof": {
+          "caption": "Optaget i Stella: otte billeder af kvitteringer i en mappe bliver til ét regneark."
+        },
+        "visual": {
+          "title": "Tre ting, der hedder Copilot.",
+          "items": [
+            {
+              "name": "Copilot-appen",
+              "status": "Gratis",
+              "body": "Chat og svar, i Windows 11 og som download."
+            },
+            {
+              "name": "Copilot i Microsoft 365",
+              "status": "Med Microsoft 365-abonnementer",
+              "body": "I Word, Excel, PowerPoint og Outlook."
+            },
+            {
+              "name": "Copilot Actions",
+              "status": "Windows Insider-eksperiment",
+              "body": "Udfører opgaver i dine apps. En administrator slår det til under Indstillinger, System, AI-komponenter."
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "Allerede på din pc",
+            "stella": "Nej, en gratis download",
+            "them": "Ja, indbygget i Windows 11"
+          },
+          {
+            "label": "Udfører opgaver i dine apps",
+            "stella": "Ja, på Windows, Mac og Linux",
+            "them": "Copilot Actions, et eksperiment for Windows Insiders"
+          },
+          {
+            "label": "I Word, Excel og Outlook",
+            "stella": "Laver og redigerer rigtige Office-filer og arbejder i apps på skærmen",
+            "them": "Indbygget med Microsoft 365"
+          },
+          {
+            "label": "Dit ChatGPT-, Claude- eller Gemini-abonnement",
+            "stella": "Ja",
+            "them": "Nej"
+          },
+          {
+            "label": "Open source",
+            "stella": "Ja, MIT",
+            "them": "Nej"
+          }
+        ],
+        "themBetter": [
+          "Du lever i Microsoft 365 og vil have AI i Word, Excel, Outlook og Teams.",
+          "Din arbejdsplads administrerer din pc og tillader kun Microsoft-værktøjer."
+        ],
+        "stellaBetter": [
+          "Du vil have opgaver løst i dine apps i dag, ikke i en preview.",
+          "Du betaler allerede for ChatGPT, Claude eller Gemini."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "Microsoft: Copilot-appen"
+          },
+          {
+            "label": "Microsoft 365 Personal med Copilot"
+          },
+          {
+            "label": "Microsoft Support: Eksperimentelle agentfunktioner"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan Copilot udføre opgaver for mig på Windows 11?",
+          "a": "Delvist. Copilot svarer på spørgsmål og hjælper i Microsoft 365-apps. Copilot Actions, hvor den arbejder i dine apps for dig, er en eksperimentel funktion for Windows Insiders, som en administrator slår til under Indstillinger, System, AI-komponenter."
+        },
+        {
+          "q": "Kan jeg bruge Stella og Copilot sammen?",
+          "a": "Ja. Behold Copilot til Microsoft 365, og brug Stella til opgaver i resten af din pc."
+        }
+      ]
+    },
+    "stella-vs-gemini-app": {
+      "metaTitle": "Stella vs. Gemini-appen: Google indbygget eller dine egne værktøjer",
+      "metaDescription": "Gemini-appen har Gmail, Drev og Kalender indbygget. Stella (stella.sh) kører på det samme Google AI Pro- eller Ultra-abonnement, også på Linux, og laver små værktøjer, der bliver på din computer.",
+      "eyebrow": "Stella vs. Gemini",
+      "headline": "Stella vs. Gemini-appen.",
+      "answer": "Gemini er valget, når dit liv foregår i Gmail, Drev og Kalender. Stella kører på det samme Google AI Pro- eller Ultra-abonnement, også på Linux, skifter til ChatGPT eller Claude og laver sine egne værktøjer, som Takeout-fotogendanneren ovenfor.",
+      "compare": {
+        "them": "Gemini-appen",
+        "proof": {
+          "caption": "Optaget i Stella: Appen Takeout Photo Restore, som Stella lavede, læser datoer og billedtekster i en Google Fotos Takeout-ZIP og skriver dem ind i nye kopier. Ventetiden, mens Stella lavede appen, er klippet ud."
+        },
+        "rows": [
+          {
+            "label": "Dit Gemini-abonnement",
+            "stella": "Ja, logget ind med Google. AI Pro og Ultra giver mest forbrug.",
+            "them": "Ja"
+          },
+          {
+            "label": "Arbejder i dine apps",
+            "stella": "Klarer opgaven i dine filer, apps og browser på Mac, Windows og Linux",
+            "them": "På en Mac ser den det vindue, du deler, og kan diktere, redigere og indsætte tekst i alle apps"
+          },
+          {
+            "label": "Laver værktøjer",
+            "stella": "Små apps, du beholder, som Takeout-gendanneren ovenfor",
+            "them": "Ikke en dokumenteret funktion i computerappen"
+          },
+          {
+            "label": "Gmail, Drev og Kalender",
+            "stella": "Forbind Gmail, eller brug dem alle i din browser",
+            "them": "Indbygget"
+          },
+          {
+            "label": "Hvilken AI den kører på",
+            "stella": "Gemini, ChatGPT, Claude, dine egne API-nøgler eller lokale modeller",
+            "them": "Kun Gemini"
+          },
+          {
+            "label": "Computere",
+            "stella": "Mac, Windows og Linux",
+            "them": "Windows 10 og 11 samt Macs med Apple silicon"
+          }
+        ],
+        "themBetter": [
+          "Du lever i Gmail, Google Drev og Google Kalender.",
+          "Du vil have et hurtigt felt oven på det, du laver: Alt+mellemrum på Windows, Option+mellemrum på Mac."
+        ],
+        "stellaBetter": [
+          "Du vil have dine egne værktøjer til opgaver som at gendanne en Takeout-eksport.",
+          "Du bruger Linux."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "Google Workspace Updates: Gemini-computerapp til Windows"
+          },
+          {
+            "label": "Gemini Hjælp: Brug Gemini-appen på Mac"
+          },
+          {
+            "label": "9to5Google: Gemini til computeren kommer til Windows"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan Stella bruge mit Gemini-abonnement?",
+          "a": "Ja. Log ind med Google under Indstillinger, AI-abonnementer, så kører Gemini på den computer, du loggede ind på. Trinene står i [Brug dit Gemini-abonnement på din computer](/ai/use-your-gemini-plan-on-your-computer)."
+        },
+        {
+          "q": "Kan Stella arbejde med min Google-konto?",
+          "a": "Ja. Forbind Gmail for at finde mails, følge op på tråde og skrive udkast til svar bare ved at spørge, og Stella kan arbejde i Google Drev og Kalender i din browser."
+        }
+      ]
+    },
+    "stella-vs-openclaw": {
+      "metaTitle": "Stella vs. OpenClaw: en computerapp eller en Gateway, du selv driver",
+      "metaDescription": "Begge er open source. OpenClaw er en gateway, du selv driver og når fra WhatsApp, Telegram eller Slack. Stella (stella.sh) er en app, du downloader: Log ind med dit ChatGPT-, Claude- eller Gemini-abonnement, så arbejder den i dine apps.",
+      "eyebrow": "Stella vs. OpenClaw",
+      "headline": "Stella vs. OpenClaw.",
+      "answer": "Begge er open source. OpenClaw er bygget op om en Gateway, du selv driver, og som du når fra dens dashboard eller chatapps som WhatsApp og Telegram; Stella er en app, du downloader og logger ind i med dit ChatGPT-, Claude- eller Gemini-abonnement.",
+      "compare": {
+        "them": "OpenClaw",
+        "pickThem": "Vælg OpenClaw, hvis",
+        "proof": {
+          "caption": "Optaget i Stella: qBittorrent sidder fast på omkring 47 KiB/s. Stella fandt fire hastighedsgrænser i appen og fjernede dem: omkring 33 MiB/s bagefter."
+        },
+        "visual": {
+          "title": "Det, du sætter op.",
+          "stella": [
+            "Download appen",
+            "Vælg ChatGPT, Claude eller Gemini, og log ind",
+            "Spørg i appen, på din computer eller telefon"
+          ],
+          "them": [
+            "Installer den: computerappen eller én kommando",
+            "Sæt en Gateway op, og log ind på en model, eller forbind til en Gateway, du kører et andet sted",
+            "Brug webdashboardet, eller tilføj en chatapp som WhatsApp eller Telegram"
+          ]
+        },
+        "rows": [
+          {
+            "label": "Pris",
+            "stella": "Gratis med dit abonnement. Betalte Stella-abonnementer fra $20 om måneden.",
+            "them": "Gratis, uden betalt niveau eller hostet tjeneste"
+          },
+          {
+            "label": "Hvor du taler med den",
+            "stella": "Sin egen app på Mac, Windows, Linux, iPhone, Android og nettet",
+            "them": "Dens webdashboard og apps eller chatapps, du forbinder, som WhatsApp, Telegram, Signal og Slack"
+          },
+          {
+            "label": "Arbejder i dine apps",
+            "stella": "Mac, Windows og Linux (Hyprland-skriveborde som Omarchy)",
+            "them": "Mac. Windows og Linux via et valgfrit, eksperimentelt plugin."
+          },
+          {
+            "label": "Ændrer sig selv",
+            "stella": "Spørg, så omskriver den sin egen app, med Fortryd",
+            "them": "Rediger selv koden, eller tilføj plugins"
+          },
+          {
+            "label": "Open source",
+            "stella": "Ja, MIT",
+            "them": "Ja"
+          }
+        ],
+        "themBetter": [
+          "Du vil have din assistent i WhatsApp, Telegram, Signal eller Slack.",
+          "Du vil have en Gateway, du selv driver, altid tændt, under din kontrol."
+        ],
+        "stellaBetter": [
+          "Du vil have en app, du downloader og bruger, uden en server at drive.",
+          "Du vil have den til at arbejde i dine apps på Windows og Linux allerede i dag."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "OpenClaw-dokumentation: Hvad er OpenClaw"
+          },
+          {
+            "label": "OpenClaw-dokumentation: Kom i gang"
+          },
+          {
+            "label": "OpenClaw-dokumentation: Installation"
+          },
+          {
+            "label": "OpenClaw-dokumentation: Kanaler"
+          },
+          {
+            "label": "OpenClaw-dokumentation: Login med abonnement"
+          },
+          {
+            "label": "OpenClaw-dokumentation: Platforme"
+          },
+          {
+            "label": "OpenClaw-dokumentation: Computerstyring"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Skal jeg have en server til Stella?",
+          "a": "Nej. Download den til Mac, Windows eller Linux, og log ind med dit AI-abonnement. Betalte Stella-abonnementer giver opgaver i Stellas cloud, der kører videre, når dine computere er slukket."
+        },
+        {
+          "q": "Kan jeg bruge mit ChatGPT- eller Claude-abonnement med OpenClaw?",
+          "a": "Ja. Ifølge OpenClaws dokumentation kan du logge ind med ChatGPT og genbruge Claudes kommandolinjeværktøj, og den tager også API-nøgler."
+        }
+      ]
+    },
+    "stella-vs-meta-muse": {
+      "metaTitle": "Stella vs. Meta Muse: dit eget AI-abonnement, også på Windows og Linux",
+      "metaDescription": "Muse er Metas personlige agent på Metas egne modeller, med en Mac-app, men ingen til Windows eller Linux. Stella (stella.sh) kører på dit ChatGPT-, Claude- eller Gemini-abonnement på Mac, Windows og Linux.",
+      "eyebrow": "Stella vs. Muse",
+      "headline": "Stella vs. Meta Muse.",
+      "answer": "Muse kører Metas egne modeller på en cloudcomputer, som Meta holder kørende for dig, med en Mac-app og ingen til Windows eller Linux. Stella kører på dit ChatGPT-, Claude- eller Gemini-abonnement, på den computer du nu har.",
+      "compare": {
+        "them": "Muse",
+        "pickThem": "Vælg Muse, hvis",
+        "proof": {
+          "caption": "Optaget i Stella: én forespørgsel, en Scan Splitter-app, som Stella lavede, og fire rettede fotos fra én scanning. Ventetiden, mens appen blev bygget, omkring 7 minutter, er klippet ud."
+        },
+        "runTitle": "Én scanning ind, fire fotos ud.",
+        "visual": {
+          "title": "Hvor de kører.",
+          "rows": [
+            {
+              "name": "Mac",
+              "stella": "App",
+              "them": "App, med iMessage, Noter, Påmindelser, Mail og Kalender"
+            },
+            {
+              "name": "Windows",
+              "stella": "App"
+            },
+            {
+              "name": "Linux",
+              "stella": "App"
+            },
+            {
+              "name": "iPhone",
+              "stella": "App",
+              "them": "App"
+            },
+            {
+              "name": "Android",
+              "stella": "App",
+              "them": {
+                "note": "Ikke på Metas hjælpesider"
+              }
+            },
+            {
+              "name": "Web",
+              "stella": "stella.sh/chat",
+              "them": "Web"
+            },
+            {
+              "name": "WhatsApp",
+              "them": "Ja"
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "Pris",
+            "stella": "Gratis med dit abonnement. Betalte Stella-abonnementer fra $20 om måneden.",
+            "them": "Gratis med en ikke-offentliggjort grænse. Power $20 om måneden, Maximum $100."
+          },
+          {
+            "label": "Hvilken AI den kører på",
+            "stella": "Claude, ChatGPT, Gemini, dine egne API-nøgler eller lokale modeller",
+            "them": "Metas egne modeller"
+          },
+          {
+            "label": "Dit AI-abonnement",
+            "stella": "Dit ChatGPT-, Claude- eller Gemini-abonnement",
+            "them": "Ikke dokumenteret"
+          },
+          {
+            "label": "Hvor den arbejder",
+            "stella": "På din egen computer. Betalte abonnementer giver cloudopgaver oveni.",
+            "them": "På en cloudcomputer, Meta kører for dig"
+          },
+          {
+            "label": "Din indloggede browser",
+            "stella": "Sin egen browser eller din Chrome via en udvidelse",
+            "them": "En cloud-browser eller din Chrome via en udvidelse"
+          }
+        ],
+        "themBetter": [
+          "Du vil have din agent i WhatsApp.",
+          "Du lever i din Macs egne apps, som iMessage, Noter og Påmindelser."
+        ],
+        "stellaBetter": [
+          "Du bruger Windows eller Linux.",
+          "Du betaler allerede for ChatGPT, Claude eller Gemini og vil have det abonnement til at gøre arbejdet."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "Meta Hjælp: Hvad er Muse"
+          },
+          {
+            "label": "Meta Hjælp: Muse-abonnementer"
+          },
+          {
+            "label": "Meta Hjælp: Muse på din Mac"
+          },
+          {
+            "label": "Meta Hjælp: Muse i Chrome"
+          },
+          {
+            "label": "Meta Hjælp: Muses cloudcomputer"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan jeg bruge mit ChatGPT- eller Claude-abonnement med Muse?",
+          "a": "Ikke ifølge Metas egen dokumentation. Muse kører på Metas egne modeller og Metas abonnementer: gratis med en grænse, Power til $20 om måneden eller Maximum til $100."
+        }
+      ]
+    },
+    "stella-vs-grok-bot": {
+      "metaTitle": "Stella vs. Grok Bot: din computer eller en delt cloudcomputer",
+      "metaDescription": "Grok Bots Bots deler én cloudcomputer og kører på en model, xAI vælger, med X-abonnementet. Stella (stella.sh) arbejder på din egen computer, på det ChatGPT-, Claude- eller Gemini-abonnement, du vælger.",
+      "eyebrow": "Stella vs. Grok Bot",
+      "headline": "Stella vs. Grok Bot.",
+      "answer": "Grok Bots Bots arbejder på én cloudcomputer, på en model, xAI vælger til hver opgave. Stella arbejder på din egen computer, med dine filer, apps og din indloggede browser, på det ChatGPT-, Claude- eller Gemini-abonnement, du vælger.",
+      "compare": {
+        "them": "Grok Bot",
+        "pickThem": "Vælg Grok Bot, hvis",
+        "proof": {
+          "caption": "Optaget i Stella: en rodet Sims 4-Mods-mappe på selve computeren. Ni dubletter i papirkurven, et begravet mod flyttet op, en zip pakket ud og en liste over hver ændring."
+        },
+        "visual": {
+          "title": "Hvor arbejdet foregår.",
+          "stella": {
+            "title": "Din computer",
+            "items": [
+              "Dine filer og mapper",
+              "Dine apps",
+              "Din indloggede Chrome via en udvidelse",
+              "Din papirkurv, så alt fjernet kan komme tilbage"
+            ]
+          },
+          "them": {
+            "title": "Én cloudcomputer, som dine Bots deler",
+            "items": [
+              "Filer, du giver den",
+              "Sin egen browser, hvor du logger ind igen",
+              "Kommandoer på dit skrivebord kun, hvis du tillader dem, som standard med spørgsmål hver gang"
+            ]
+          }
+        },
+        "runTitle": "Det, den efterlod på computeren.",
+        "rows": [
+          {
+            "label": "Pris",
+            "stella": "Gratis med dit abonnement. Betalte Stella-abonnementer fra $20 om måneden.",
+            "them": "I X-abonnementet: nyt selvbetjent Premium til $30 om måneden eller $300 om året, med Super og Ultra over. Nogle konti får en prøveperiode på 7 dage."
+          },
+          {
+            "label": "Hvilken AI den kører på",
+            "stella": "Du vælger: Claude, ChatGPT, Gemini, API-nøgler eller lokale modeller",
+            "them": "Den vælger modellen til hver opgave. Intet modelvalg."
+          },
+          {
+            "label": "Dit AI-abonnement",
+            "stella": "Dit ChatGPT-, Claude- eller Gemini-abonnement",
+            "them": "Ikke ChatGPT-, Claude- eller Gemini-abonnementer. Nogle ældre betalte Cursor-abonnementer har det med."
+          },
+          {
+            "label": "Teamchat",
+            "stella": "Sine egne apps på computer, telefon og web",
+            "them": "Slack, Teams og X samt apps til computer og telefon"
+          },
+          {
+            "label": "Open source",
+            "stella": "Ja, MIT",
+            "them": "Ingen offentlig kildekode dokumenteret"
+          }
+        ],
+        "themBetter": [
+          "Dit team arbejder i Slack eller Teams og vil have navngivne AI-kolleger der.",
+          "Du betaler allerede for X-abonnementet på Premium eller højere."
+        ],
+        "stellaBetter": [
+          "Du vil selv vælge, hvilken AI der gør arbejdet, på et abonnement, du allerede betaler for.",
+          "Du vil have opgaver løst på din egen computer, med dine egne filer og apps."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "Grok Bot-dokumentation: FAQ"
+          },
+          {
+            "label": "Grok Bot-dokumentation: Bots"
+          },
+          {
+            "label": "Grok Bot-dokumentation: Godkendelser, sikkerhed og privatliv"
+          },
+          {
+            "label": "Grok Bot-dokumentation: Computer og apps"
+          },
+          {
+            "label": "Priser på X-abonnement"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan jeg vælge modellen i Grok Bot?",
+          "a": "Nej. Ifølge Grok Bots dokumentation vælger den selv modellen til hver opgave uden modelvælger, og du kan ikke bruge et ChatGPT-, Claude- eller Gemini-abonnement."
+        },
+        {
+          "q": "Arbejder Grok Bot på min egen computer?",
+          "a": "Arbejdet kører på en cloudcomputer. En Bot kører kun en kommando på dit skrivebord, hvis du tillader det, og som standard spørger den hver gang."
+        }
+      ]
+    },
+    "stella-vs-t3-code": {
+      "metaTitle": "Stella vs. T3 Code: et værksted til kodeagenter eller en assistent",
+      "metaDescription": "T3 Code er et gratis open source-vindue til kodeagenter som Claude Code og Codex. Stella (stella.sh) kører på det samme abonnement og klarer hverdagsopgaver selv, i dine filer, din browser og dine apps.",
+      "eyebrow": "Stella vs. T3 Code",
+      "headline": "Stella vs. T3 Code.",
+      "answer": "Begge er gratis, open source og kører på det abonnement, du allerede betaler for. T3 Code er et værksted til kodeagenter med Git-worktrees og diffs; Stella er assistenten, og du ændrer den ved at spørge, ikke ved at forke den.",
+      "compare": {
+        "them": "T3 Code",
+        "pickThem": "Vælg T3 Code, hvis",
+        "proof": {
+          "caption": "Optaget i Stella: “gør sendeknappen og mine beskedbobler turkise”. Stella omskrev sin egen app, mens den kørte, med Fortryd på kortet."
+        },
+        "rows": [
+          {
+            "label": "Lavet til",
+            "stella": "Hverdagsopgaver på din computer",
+            "them": "Udviklere, der styrer kodeagenter"
+          },
+          {
+            "label": "Hvad den arbejder på",
+            "stella": "Dine filer, mapper, apps og din browser",
+            "them": "Kodeprojekter med en terminal og en preview-browser"
+          },
+          {
+            "label": "Din indloggede browser",
+            "stella": "Sin egen browser eller din Chrome via en udvidelse",
+            "them": "Sin preview-browser; på computeren kan den kopiere logins én gang fra en understøttet browser"
+          },
+          {
+            "label": "Lokale modeller",
+            "stella": "Ja",
+            "them": "Nej"
+          },
+          {
+            "label": "Ændrer sig selv",
+            "stella": "Spørg, så omskriver den sin egen app, med Fortryd",
+            "them": "Fork koden, og ret den selv"
+          }
+        ],
+        "themBetter": [
+          "Du skriver kode og vil have ét hurtigt vindue til Claude Code, Codex og andre kodeagenter.",
+          "Du vil have Git-worktrees, diffs og pull requests indbygget."
+        ],
+        "stellaBetter": [
+          "Dine opgaver er ikke kode: filer, fotos, regneark, dine apps og din browser.",
+          "Du vil have din egen indloggede browser, ikke en kopi af dens cookies."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "T3 Code"
+          },
+          {
+            "label": "T3 Code-dokumentation: FAQ"
+          },
+          {
+            "label": "T3 Code-dokumentation: Browserimport"
+          },
+          {
+            "label": "T3 Code på GitHub"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Er T3 Code en AI-assistent?",
+          "a": "Ikke i sig selv. Dokumentationen kalder det et kontrolpanel: Det styrer kodeagenter, du installerer, og virker ikke uden en."
+        }
+      ]
+    },
+    "stella-vs-perplexity-teammates": {
+      "metaTitle": "Stella vs. Perplexity Teammates: lokalt arbejde eller kolleger i skyen",
+      "metaDescription": "Perplexity Teammates er cloudagenter på Perplexity Max til $200 om måneden, Enterprise Pro eller Enterprise Max. Stella (stella.sh) kører på det ChatGPT-, Claude- eller Gemini-abonnement, du allerede betaler for, på din egen computer.",
+      "eyebrow": "Stella vs. Perplexity Teammates",
+      "headline": "Stella vs. Perplexity Teammates.",
+      "answer": "Teammates er agenter til teams, hver på sin egen cloudcomputer, fra Perplexity Max til $200 om måneden. Stella udfører arbejdet på din egen computer, på det ChatGPT-, Claude- eller Gemini-abonnement, du allerede betaler for.",
+      "compare": {
+        "them": "Perplexity Teammates",
+        "pickThem": "Vælg Perplexity Teammates, hvis",
+        "proof": {
+          "caption": "Optaget i Stella: Én forespørgsel opretter en overvågning, der tjekker Downloads/Invoices hvert femte minut på denne computer. En ny faktura-PDF lander, og ved næste tjek tilføjes dato, leverandør og total i Invoices.xlsx. Ventetider er klippet ud; fakturaerne er opdigtede."
+        },
+        "visual": {
+          "title": "Hvad det lægger oven i din regning.",
+          "note": "For dig, der allerede betaler for ChatGPT, Claude eller Gemini og bruger Stella på din egen computer. Ikke samme tjeneste: Teammates kører i Perplexitys cloud. Max indeholder gratis brug af Teammates i en kampagneperiode, derefter 10.000 credits om måneden.",
+          "bars": [
+            {
+              "label": "Stella, på dit abonnement"
+            },
+            {
+              "label": "Perplexity Max, ny enkeltbruger"
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "Pris",
+            "stella": "Gratis med dit abonnement. Betalte Stella-abonnementer fra $20 om måneden.",
+            "them": "Perplexity Max, $200 om måneden for nye enkeltabonnenter, eller Enterprise Pro eller Enterprise Max"
+          },
+          {
+            "label": "Hvilken AI den kører på",
+            "stella": "Claude, ChatGPT, Gemini, dine egne API-nøgler eller lokale modeller",
+            "them": "En model, du vælger til hver kollega; som standard Claude Opus 5.5"
+          },
+          {
+            "label": "Dit AI-abonnement",
+            "stella": "Dit ChatGPT-, Claude- eller Gemini-abonnement",
+            "them": "Ikke muligt"
+          },
+          {
+            "label": "Hvor den arbejder",
+            "stella": "På din egen computer. Betalte abonnementer giver cloudopgaver oveni.",
+            "them": "Hver kollega på sin egen cloudcomputer"
+          },
+          {
+            "label": "Apps",
+            "stella": "Mac, Windows, Linux, iPhone, Android og nettet",
+            "them": "Web, iPhone og Mac, med stemme på Android. Windows er annonceret."
+          }
+        ],
+        "themBetter": [
+          "Dit team vil have agenter med roller, der holder øje med Slack, GitHub og Linear.",
+          "Du betaler allerede for Perplexity Max, Enterprise Pro eller Enterprise Max."
+        ],
+        "stellaBetter": [
+          "Du betaler allerede for ChatGPT, Claude eller Gemini og vil ikke have et abonnement til $200 oveni.",
+          "Du vil have planlagte opgaver på din egen computer, som fakturaovervågningen ovenfor, også på Windows og Linux."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne hjælpe-, dokumentations- og prissider. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "Perplexity: Teammates"
+          },
+          {
+            "label": "Perplexity Hjælp: Teammates"
+          },
+          {
+            "label": "Perplexity Hjælp: Perplexity Max"
+          },
+          {
+            "label": "Perplexity Hjælp: Brug din ChatGPT- eller Claude-konto"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Kan jeg bruge mit ChatGPT- eller Claude-abonnement med Perplexity Teammates?",
+          "a": "Nej. Ifølge Perplexitys hjælpecenter kører det adskilt fra ChatGPT- og Claude-konti, og du vælger mellem Perplexitys modeller."
+        },
+        {
+          "q": "Hvad koster Perplexity Teammates?",
+          "a": "De er i research preview på Max ($200 om måneden eller $2.000 om året), Enterprise Pro og Enterprise Max, ikke Pro. Max indeholder gratis brug i en kampagneperiode; derefter trækkes forbruget fra credits, 10.000 om måneden på Max."
+        }
+      ]
+    },
+    "use-your-claude-plan-on-your-computer": {
+      "metaTitle": "Den nemmeste måde at bruge Claude på din computer",
+      "metaDescription": "Du har set folk bruge Claude til at modde spil, sortere filer og lave apps. Stella (stella.sh) gør det for dig på din computer, med dit Claude Pro-, Max- eller Ultra-abonnement. Gratis med det abonnement, du allerede har.",
+      "eyebrow": "Claude på din computer",
+      "headline": "Den nemmeste måde at bruge Claude på.",
+      "lede": "Mod et spil, sortér dine filer, bed om en app, og få den. Det, du ser andre gøre med Claude, gjort for dig.",
+      "answer": "Hent Stella (stella.sh), og log ind med dit Claude Pro-, Max- eller Ultra-abonnement. Spørg så, som du ville spørge et menneske: Claude gør det i dine filer, apps og din browser på Windows, Mac og Linux og husker, hvad du har fortalt. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "demo": {
+        "prompt": "Lav en app, der holder styr på mine abonnementer og siger til dagen før et bliver fornyet.",
+        "ack": "Jeg går i gang. Jeg starter med kontoudtoget i dine overførsler.",
+        "task": "Bygger Abonnementer",
+        "rows": [
+          "Fandt 11 abonnementer i dit novemberudtog",
+          "Byggede appen med en fornyelseskalender",
+          "Satte en påmindelse dagen før hver fornyelse"
+        ],
+        "reply": "Færdig. Abonnementer ligger i dine apps med alle 11 og hvad de koster: 94,87 $ om måneden. Du får et prik dagen før hvert enkelt fornyes."
+      },
+      "whyTitle": "Derfor Claude i Stella.",
+      "why": [
+        {
+          "title": "Claude gør det for dig.",
+          "body": "Spørger du i en browserchat, får du trin, du selv skal følge. I Stella udfører Claude dem: åbner dine filer, klikker sig gennem dine apps og arbejder i din egen browser."
+        },
+        {
+          "title": "Bed om en app, få en app.",
+          "body": "Vil du have et budgetværktøj eller en træningslog? Spørg, så laver Claude den til dig."
+        },
+        {
+          "title": "Den husker dig.",
+          "body": "Stella husker, hvad du har fortalt, så du aldrig skal forklare noget to gange. Du kan også sende opgaver fra din telefon."
+        },
+        {
+          "title": "Hele dit Claude-abonnement.",
+          "body": "Stella kører på det Claude-abonnement, du allerede betaler for, så du får Claude med fuld styrke, ikke en begrænset kopi eller en svagere erstatning."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Hvilket Claude-abonnement skal jeg have?",
+          "a": "Pro, Max eller Ultra eller en Team- eller Enterprise-plads: ethvert abonnement med Claude Code. Stella bruger det via Claude Code, Anthropics eget værktøj, og sætter det op for dig."
+        },
+        {
+          "q": "Skal jeg være god til prompts?",
+          "a": "Nej. Sig, hvad du vil, med almindelige ord, som når du skriver til en ven. Stella finder selv ud af trinene."
+        },
+        {
+          "q": "Hvorfor kan Claude på nettet ikke røre mine filer?",
+          "a": "En browserchat kan ikke nå din computer. Stella kører på din computer, så Claude kan åbne dine filer og apps, når en opgave kræver det."
+        },
+        {
+          "q": "Bruger det mit Claude-abonnements grænser?",
+          "a": "Ja. Det, Claude gør i Stella, tæller på dit Claude-abonnement, ikke på et Stella-budget, og Stella koster ikke noget oveni. [Sådan håndterer andre assistenter ét abonnement](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Hvad hvis jeg ikke har et Claude-abonnement?",
+          "a": "Start på Stellas egen model med en lille gratis prøve. Vil du fortsætte uden et ChatGPT-, Claude- eller Gemini-abonnement, giver [Stella Plus](/pricing) dig Stellas klogere model i ét abonnement."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        }
+      ]
+    },
+    "use-your-chatgpt-plan-on-your-computer": {
+      "metaTitle": "Den nemmeste måde at bruge ChatGPT på din computer",
+      "metaDescription": "Du har set folk bruge ChatGPT til at modde spil, sortere filer og lave apps. Stella (stella.sh) gør det for dig på din computer, med dit ChatGPT-abonnement. Gratis med det abonnement, du allerede har.",
+      "eyebrow": "ChatGPT på din computer",
+      "headline": "Den nemmeste måde at bruge ChatGPT på.",
+      "lede": "Mod et spil, sortér dine filer, bed om en app, og få den. Det, du ser andre gøre med ChatGPT, gjort for dig.",
+      "answer": "Hent Stella (stella.sh), og log ind med din ChatGPT-konto. Spørg så, som du ville spørge et menneske: ChatGPT gør det i dine filer, apps og din browser på Windows, Mac og Linux og husker, hvad du har fortalt. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "demo": {
+        "prompt": "Omdøb de 40 scannede kvitteringer i Overførsler efter dato og butik, og læg dem sammen i et regneark.",
+        "ack": "Jeg går i gang. Læser kvitteringerne nu.",
+        "task": "Sorterer kvitteringer",
+        "rows": [
+          "Læste 40 kvitteringer",
+          "Omdøbte hver enkelt efter dato og butik",
+          "Lagde dem sammen i Kvitteringer.xlsx"
+        ],
+        "reply": "Færdig. Scanningerne er omdøbt, fx 2026-11-14 Target.pdf, og Kvitteringer.xlsx giver i alt 1.284,60 $, fordelt på måneder."
+      },
+      "whyTitle": "Derfor ChatGPT i Stella.",
+      "why": [
+        {
+          "title": "ChatGPT gør det for dig.",
+          "body": "Spørger du i en browserchat, får du trin, du selv skal følge. I Stella udfører ChatGPT dem: åbner dine filer, klikker sig gennem dine apps og arbejder i din egen browser."
+        },
+        {
+          "title": "Bed om en app, få en app.",
+          "body": "Vil du have et budgetværktøj eller en træningslog? Spørg, så laver ChatGPT den til dig."
+        },
+        {
+          "title": "Den husker dig.",
+          "body": "Stella husker, hvad du har fortalt, så du aldrig skal forklare noget to gange. Du kan også sende opgaver fra din telefon."
+        },
+        {
+          "title": "Hele dit ChatGPT-abonnement.",
+          "body": "Stella kører på det ChatGPT-abonnement, du allerede betaler for, så du får ChatGPT med fuld styrke, ikke en begrænset kopi eller en svagere erstatning."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Hvilket ChatGPT-abonnement skal jeg have?",
+          "a": "Log ind med den ChatGPT-konto, du allerede bruger. Stella logger ind, som OpenAI tillader [open source-værktøjer](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) at gøre, og arbejder inden for den kvote, din konto viser."
+        },
+        {
+          "q": "Skal jeg være god til prompts?",
+          "a": "Nej. Sig, hvad du vil, med almindelige ord, som når du skriver til en ven. Stella finder selv ud af trinene."
+        },
+        {
+          "q": "Hvorfor kan ChatGPT på nettet ikke røre mine filer?",
+          "a": "En browserchat kan ikke nå din computer. Stella kører på din computer, så ChatGPT kan åbne dine filer og apps, når en opgave kræver det."
+        },
+        {
+          "q": "Bruger det mit ChatGPT-abonnements grænser?",
+          "a": "Ja. Det, ChatGPT gør i Stella, tæller på dit ChatGPT-abonnement, ikke på et Stella-budget, og Stella koster ikke noget oveni. [Sådan håndterer andre assistenter ét abonnement](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Hvad hvis jeg ikke har et ChatGPT-abonnement?",
+          "a": "Start på Stellas egen model med en lille gratis prøve. Vil du fortsætte uden et ChatGPT-, Claude- eller Gemini-abonnement, giver [Stella Plus](/pricing) dig Stellas klogere model i ét abonnement."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        }
+      ]
+    },
+    "use-your-gemini-plan-on-your-computer": {
+      "metaTitle": "Den nemmeste måde at bruge Gemini på din computer",
+      "metaDescription": "Du har set folk bruge Gemini til at modde spil, sætte emulatorer op og lave apps. Stella (stella.sh) gør det for dig på din computer, med dit Google AI Pro- eller Ultra-abonnement. Gratis med det abonnement, du allerede har.",
+      "eyebrow": "Gemini på din computer",
+      "headline": "Den nemmeste måde at bruge Gemini på.",
+      "lede": "Mod et spil, sortér dine filer, bed om en app, og få den. Det, du ser andre gøre med Gemini, gjort for dig.",
+      "answer": "Hent Stella (stella.sh), og log ind med Google på dit Google AI Pro- eller Ultra-abonnement. Spørg så, som du ville spørge et menneske: Gemini gør det i dine filer, apps og din browser på Windows, Mac og Linux og husker, hvad du har fortalt. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "demo": {
+        "prompt": "Sæt en emulator op til mine gamle Pokémon-spil, og få min Xbox-controller til at virke med den.",
+        "ack": "Jeg går i gang. Tjekker først din spilmappe og controller.",
+        "task": "Sætter emulatoren op",
+        "rows": [
+          "Fandt 6 Pokémon-spil i Games/GBA",
+          "Installerede emulatoren og føjede dem til biblioteket",
+          "Satte din Xbox-controller op"
+        ],
+        "reply": "Færdig. Åbn emulatoren, så ligger dine seks spil der med cover. Controlleren virker i dem alle, og gemte spil havner i Games/Saves."
+      },
+      "whyTitle": "Derfor Gemini i Stella.",
+      "why": [
+        {
+          "title": "Gemini gør det for dig.",
+          "body": "Spørger du i en browserchat, får du trin, du selv skal følge. I Stella udfører Gemini dem: åbner dine filer, klikker sig gennem dine apps og arbejder i din egen browser."
+        },
+        {
+          "title": "Bed om en app, få en app.",
+          "body": "Vil du have et budgetværktøj eller en træningslog? Spørg, så laver Gemini den til dig."
+        },
+        {
+          "title": "Den husker dig.",
+          "body": "Stella husker, hvad du har fortalt, så du aldrig skal forklare noget to gange."
+        },
+        {
+          "title": "Hele dit Gemini-abonnement.",
+          "body": "Stella kører på det Google AI-abonnement, du allerede betaler for, så du får Gemini med fuld styrke, ikke en begrænset kopi eller en svagere erstatning."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Hvilket Google-abonnement skal jeg have?",
+          "a": "Log ind med en personlig Google-konto. Google AI Pro og Ultra giver mest forbrug; log ind med den konto, dit abonnement hører til."
+        },
+        {
+          "q": "Skal jeg være god til prompts?",
+          "a": "Nej. Sig, hvad du vil, med almindelige ord, som når du skriver til en ven. Stella finder selv ud af trinene."
+        },
+        {
+          "q": "Hvorfor kan Gemini på nettet ikke røre mine filer?",
+          "a": "En browserchat kan ikke nå din computer. Stella kører på din computer, så Gemini kan åbne dine filer og apps, når en opgave kræver det."
+        },
+        {
+          "q": "Bruger det mit Google-abonnements grænser?",
+          "a": "Ja. Det, Gemini gør i Stella, tæller på dit Google AI-abonnement, ikke på et Stella-budget, og Stella koster ikke noget oveni. [Sådan håndterer andre assistenter ét abonnement](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Hvad hvis jeg ikke har et Gemini-abonnement?",
+          "a": "Start på Stellas egen model med en lille gratis prøve. Vil du fortsætte uden et ChatGPT-, Claude- eller Gemini-abonnement, giver [Stella Plus](/pricing) dig Stellas klogere model i ét abonnement."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        }
+      ]
+    },
+    "chatgpt-and-claude-in-one-app": {
+      "metaTitle": "Brug ChatGPT og Claude i én app",
+      "metaDescription": "Stella (stella.sh) kører på dit ChatGPT-abonnement og dit Claude-abonnement i én app og én chat, plus dine egne API-nøgler eller lokale modeller. Gratis med det abonnement, du allerede har.",
+      "eyebrow": "ChatGPT + Claude",
+      "headline": "ChatGPT og Claude i én app.",
+      "answer": "Stella (stella.sh) er én app, der kører på begge. Log ind med dit ChatGPT-abonnement, forbind dit Claude-abonnement via Claude Code, og vælg i Stellas modelvælger, hvem der gør arbejdet. Din samtale bliver ét sted, uanset hvilken du bruger, på Mac, Windows og Linux, og din chat også på telefonen og nettet. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "compare": {
+        "them": "Begge officielle apps",
+        "pickThem": "Behold begge officielle apps, hvis",
+        "rows": [
+          {
+            "label": "Pris",
+            "stella": "Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+            "them": "Begge gratis at installere, på de abonnementer, du allerede har"
+          },
+          {
+            "label": "Apps at installere",
+            "stella": "Én",
+            "them": "To"
+          },
+          {
+            "label": "Dine chats",
+            "stella": "Én løbende chat, uanset hvilken AI du bruger",
+            "them": "Adskilt i hver app"
+          },
+          {
+            "label": "Anden AI",
+            "stella": "Dine egne API-nøgler (Anthropic, OpenAI, Google, xAI, OpenRouter og flere) eller lokale modeller",
+            "them": "Nej"
+          },
+          {
+            "label": "Nyeste funktioner",
+            "stella": "Senere",
+            "them": "Først, fra OpenAI og Anthropic"
+          },
+          {
+            "label": "Linux",
+            "stella": "Ja",
+            "them": "Begge i beta eller preview, uden computerstyring"
+          }
+        ],
+        "themBetter": [
+          "Du vil have hvert firmas nyeste funktioner, samme dag de udkommer.",
+          "Du har ikke noget imod to apps og to chathistorikker."
+        ],
+        "stellaBetter": [
+          "Du vil have én app og én chat til begge.",
+          "Du vil skifte AI til en opgave uden at starte forfra.",
+          "Du vil også bruge dine egne API-nøgler eller lokale modeller."
+        ],
+        "checked": "Tjekket den {date} ud fra hvert firmas egne sider. Funktioner og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+        "sources": [
+          {
+            "label": "OpenAI: den nye ChatGPT-computerapp"
+          },
+          {
+            "label": "Claude Hjælp: Installer Claude Desktop"
+          }
+        ]
+      },
+      "points": [
+        {
+          "title": "Begge abonnementer, én chat",
+          "body": "ChatGPT og Claude i samme samtale, med de samme filer og den samme kontekst."
+        },
+        {
+          "title": "Skift når som helst",
+          "body": "Vælg ChatGPT, Claude eller Gemini i modelvælgeren, eller skift i Indstillinger."
+        },
+        {
+          "title": "Eller brug dine egne",
+          "body": "API-nøgler til Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter og GitHub Copilot eller en lokal model."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Skal jeg have både et ChatGPT- og et Claude-abonnement?",
+          "a": "Nej. Ét er nok, og du kan tilføje det andet senere i Indstillinger."
+        },
+        {
+          "q": "Hvordan forbinder jeg mit Claude-abonnement?",
+          "a": "Stella kører Claude via Claude Code, Anthropics eget værktøj, logget ind med din Claude-konto. Claude Code følger med Claude Pro, Max og Ultra og med Team- og Enterprise-pladser. Du installerer det ikke selv: Vælg Claude Code, når Stella sættes op, så henter Stella det med Anthropics officielle installationsprogram, og derefter logger du ind på Claude."
+        },
+        {
+          "q": "Kan jeg bruge Claude Code, ChatGPT, Gemini eller mine egne API-nøgler med Stella?",
+          "a": "Ja. Brug det abonnement, du allerede betaler for: Log ind med ChatGPT, kør Stella på Claude Code med dit Claude Pro-, Max- eller Ultra-abonnement, eller log ind med Google for at bruge Gemini på dit Google AI Pro- eller Ultra-abonnement. Du kan også tilføje nøgler til Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot og flere eller bruge [lokale modeller](/ai/local-ai-app) via Ollama, LM Studio, Jan, llama.cpp eller vLLM. Nye konti får også en lille gratis prøve på Stellas egne modeller."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        }
+      ]
+    },
+    "ai-app-that-changes-itself": {
+      "metaTitle": "En AI-app, der ændrer sig selv, når du beder om det",
+      "metaDescription": "Stella (stella.sh) kan omskrive enhver del af sin egen app, enhver linje i sin egen kode, bare ved at du spørger. Se et preview, behold det, eller fortryd det. Ingen kodning.",
+      "eyebrow": "Ændrer sig selv",
+      "headline": "En AI-app, der ændrer sig selv.",
+      "answer": "Stella (stella.sh) er en AI-assistent til computeren, der omskriver sin egen app, når du beder om det. Andre assistenter, der ændrer sig selv, gør det via plugins eller udvidelser; Stella kan omskrive enhver del af sin egen app, enhver linje i sin egen kode, bare ved at du spørger. Beskriv en ny knap, et nyt layout eller en hel funktion, og se et preview, behold det, eller fortryd det. Ingen kodning.",
+      "points": [
+        {
+          "title": "Spørg med almindelige ord",
+          "body": "“Sæt mine påmindelser i en kolonne til højre.” “Tilføj en knap, der rydder op i min Overførsler-mappe.”"
+        },
+        {
+          "title": "Behold det, eller fortryd det",
+          "body": "Ændringen vises som et kort i din chat. Alle ændringer kan fortrydes fra deres kort."
+        },
+        {
+          "title": "Din app, ikke en skabelon",
+          "body": "Stellas computerapp kører fra sin egen kildekode på din computer, så enhver del af den kan ændres."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Hvordan ændrer Stella sig selv?",
+          "a": "Stellas computerapp kører fra sin egen [open source](https://github.com/stella-sh/stella)-kode på din computer. Når du beder om en ændring, skriver Stella den som et udkast, tjekker den og viser den som et kort i din chat. Med automatiske opdateringer slået til (standard) kommer ændringer af Stellas udseende ind, så snart de er klar, og dybere ændringer, når du lægger Stella fra dig, med Fortryd på kortet; Opdater lægger en ind med det samme."
+        },
+        {
+          "q": "Kan andre AI-apps ændre sig selv?",
+          "a": "Nogle kan, på en snævrere måde. Assistenter som OpenClaw og Pi udvider sig selv med plugins, skills eller udvidelser, og ChatGPT- og Claude-apperne får funktioner via plugins og connectors. Stella kan omskrive enhver del af sin egen app, enhver linje i sin egen kode, bare ved at du spørger."
+        },
+        {
+          "q": "Hvad hvis jeg ikke kan lide en ændring?",
+          "a": "Fortryd den fra dens kort i chatten. Så er Stella, som den var."
+        },
+        {
+          "q": "Er en View det samme som en ændring af Stella?",
+          "a": "Nej. En View er en lille indbygget app, Stella laver til dig, og som du beholder på computer, telefon og nettet; hendes egen app ændrer sig ikke. [Hvad der ændrer sig i hvert tilfælde](/ai/self-modifying-ai-app), sammenlignet med Claude-artifacts."
+        },
+        {
+          "q": "Virker det på alle computere?",
+          "a": "Ja, i computerappen på Mac, Windows og Linux."
+        }
+      ]
+    },
+    "assistant-that-uses-your-computer": {
+      "metaTitle": "En AI-assistent, der bruger din computer",
+      "metaDescription": "Stella (stella.sh) er en AI-assistent, der bruger din computer for dig: Den ser skærmen, klikker, skriver og arbejder i dine rigtige apps på Mac, Windows og Linux (Hyprland-skriveborde som Omarchy). Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "eyebrow": "Computerstyring",
+      "headline": "En AI-assistent, der bruger din computer.",
+      "answer": "Stella (stella.sh) er en personlig AI-assistent, der kan bruge din computer for dig. På Mac, Windows og Linux (Hyprland-skriveborde som Omarchy) ser den din skærm, klikker, skriver, åbner apps og skifter mellem vinduer for at løse rigtige opgaver i de apps, du allerede bruger. På Windows, og på Linux i apps, der gør deres kontroller tilgængelige for hjælpefunktioner, sker det i baggrunden, mens du arbejder videre i et andet vindue. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "points": [
+        {
+          "title": "Arbejder i dine rigtige apps",
+          "body": "Ingen integrationer at sætte op. Kan du gøre det med mus og tastatur, kan du bede Stella om at gøre det."
+        },
+        {
+          "title": "Holder dig orienteret",
+          "body": "Stella handler, når du beder om det, viser, hvad den laver, og melder tilbage i samme chat, når den er færdig."
+        },
+        {
+          "title": "Også browser, filer og terminal",
+          "body": "Den kan også browse og udfylde formularer, organisere filer og køre kommandoer og vælger det, der er hurtigst."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Findes der en AI, der kan bruge min computer for mig?",
+          "a": "Ja. På Mac, Windows og Linux (Hyprland-skriveborde som Omarchy) kan Stella se din skærm, klikke, skrive, åbne apps og skifte mellem vinduer for at løse en opgave i de apps, du allerede bruger, fx trække totalerne ud af en mappe med PDF-fakturaer og ind i et regneark. På Windows, og på Linux i apps, der gør deres kontroller tilgængelige for hjælpefunktioner, arbejder den i baggrunden uden at overtage din mus; alt andet venter, til du lader den overtage skærmen. Den handler, når du beder den om det, og på en Mac giver du først de sædvanlige tilladelser til skærm og tilgængelighed. Detaljer står i [Browser- og computerstyring](/docs/browser-and-computer-use)."
+        },
+        {
+          "q": "Kan Stella browse på nettet og udfylde formularer?",
+          "a": "Ja. Stella kan søge, læse sider, klikke sig gennem sites og udfylde formularer i en browser og så bringe resultatet tilbage til din chat."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        },
+        {
+          "q": "Virker Stella på Linux, Arch eller Omarchy?",
+          "a": "Ja. Stella har en Linux-computerapp med installation på én linje, også pakket til Arch og Omarchy. På Linux arbejder den med dine filer, terminal, browser og chat, og på Hyprland-skriveborde som Omarchy bruger den også dine andre apps: i baggrunden, hvor en app gør sine kontroller tilgængelige for hjælpefunktioner, og med dit ok til at overtage skærmen, hvor den ikke gør."
+        }
+      ]
+    },
+    "ai-assistant-for-windows": {
+      "metaTitle": "En AI-assistent til Windows 11, der klarer opgaver for dig",
+      "metaDescription": "Stella (stella.sh) er en AI-assistent til Windows 11, der klarer opgaver for dig: Den klikker og skriver i dine rigtige apps, arbejder med dine filer og din browser og arbejder videre i baggrunden.",
+      "eyebrow": "Windows 11",
+      "headline": "En AI-assistent, der klarer opgaver på din pc.",
+      "answer": "Stella (stella.sh) er en AI-assistent til Windows 11, der klarer opgaver for dig i stedet for bare at svare. Den klikker og skriver i dine rigtige apps, arbejder med dine filer og din browser, tager diktat, der transskriberes på din pc, og arbejder videre i baggrunden, mens du laver noget andet. Installer den fra stella.sh eller med én PowerShell-kommando. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "stepsTitle": "Spørg sådan her.",
+      "steps": [
+        {
+          "title": "“Frigør 30 GB på mit C-drev, men rør ikke mine billeder.”",
+          "body": "Stella finder ud af, hvad der fylder, viser dig det og rydder det op, du siger ja til."
+        },
+        {
+          "title": "“Mit spil siger, at VCRUNTIME140.dll ikke blev fundet. Ret det.”",
+          "body": "Den læser den rigtige fejl og installerer det, der mangler."
+        },
+        {
+          "title": "“Lav fakturaerne i Overførsler om til ét regneark med totaler.”",
+          "body": "Den åbner hver PDF, trækker tallene ud og gemmer en rigtig Excel-fil."
+        }
+      ],
+      "points": [
+        {
+          "title": "Bruger dine apps",
+          "body": "Fra Stifinder til Excel til din browser: Stella arbejder med det, der er på din skærm, i stedet for en liste af integrationer."
+        },
+        {
+          "title": "Retter ting",
+          "body": "Fuld disk, ødelagte mods, en manglende DLL. Fortæl Stella, hvad der skete, så læser den den rigtige fejl og retter den."
+        },
+        {
+          "title": "Taler Windows",
+          "body": "Diktér til Stella fra enhver app, sig “Hey Stella”, eller hav et lille Stella-vindue ved siden af dit arbejde."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Virker Stella på Windows?",
+          "a": "Ja. Stella har en Windows-computerapp, der kan bruge din pc ved at klikke og skrive i dine apps, tage diktat, der transskriberes på din pc, og lytte efter “Hey Stella”. Download den fra stella.sh, eller installer den med én PowerShell-kommando."
+        },
+        {
+          "q": "Hvordan adskiller den sig fra Copilot?",
+          "a": "Copilot er indbygget i Windows 11 og er bedst i Microsoft 365. Dens måde at udføre opgaver i dine apps på, Copilot Actions, er stadig en eksperimentel preview. Stella klarer opgaver i dine apps allerede i dag og kører på det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Se [Stella vs. Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
+        },
+        {
+          "q": "Kan jeg bruge Claude Code, ChatGPT, Gemini eller mine egne API-nøgler med Stella?",
+          "a": "Ja. Brug det abonnement, du allerede betaler for: Log ind med ChatGPT, kør Stella på Claude Code med dit Claude Pro-, Max- eller Ultra-abonnement, eller log ind med Google for at bruge Gemini på dit Google AI Pro- eller Ultra-abonnement. Du kan også tilføje nøgler til Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot og flere eller bruge [lokale modeller](/ai/local-ai-app) via Ollama, LM Studio, Jan, llama.cpp eller vLLM. Nye konti får også en lille gratis prøve på Stellas egne modeller."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        }
+      ]
+    },
+    "ai-assistant-for-mac": {
+      "metaTitle": "En AI-assistent, der bruger din Mac",
+      "metaDescription": "Stella (stella.sh) er en AI-assistent til Mac, der bruger dine apps for dig, klikker og skriver i macOS, med diktering og vækkeordet “Hey Stella”.",
+      "eyebrow": "Stella til Mac",
+      "headline": "En AI-assistent, der bruger din Mac.",
+      "answer": "Stella (stella.sh) er en AI-assistent til macOS, der kan bruge din Mac for dig. Den ser skærmen, klikker, skriver og arbejder på tværs af dine apps, tager diktat og reagerer på “Hey Stella”. Spørg med almindelige ord, og arbejd videre, mens den løser opgaven. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "points": [
+        {
+          "title": "Bruger enhver app",
+          "body": "Mail, Kalender, Finder, Safari, Excel eller den app, du byggede i sidste uge. Stella arbejder med det, der er på din skærm."
+        },
+        {
+          "title": "Tal med den",
+          "body": "Diktér til Stella fra enhver app, eller sig “Hey Stella”. Live-samtale følger med betalte abonnementer."
+        },
+        {
+          "title": "Én chat på alle enheder",
+          "body": "Start på din Mac, følg med på din iPhone, og tag tråden op igen i browseren."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Findes der en AI, der kan bruge min computer for mig?",
+          "a": "Ja. På Mac, Windows og Linux (Hyprland-skriveborde som Omarchy) kan Stella se din skærm, klikke, skrive, åbne apps og skifte mellem vinduer for at løse en opgave i de apps, du allerede bruger, fx trække totalerne ud af en mappe med PDF-fakturaer og ind i et regneark. På Windows, og på Linux i apps, der gør deres kontroller tilgængelige for hjælpefunktioner, arbejder den i baggrunden uden at overtage din mus; alt andet venter, til du lader den overtage skærmen. Den handler, når du beder den om det, og på en Mac giver du først de sædvanlige tilladelser til skærm og tilgængelighed. Detaljer står i [Browser- og computerstyring](/docs/browser-and-computer-use)."
+        },
+        {
+          "q": "Kan jeg tale med Stella?",
+          "a": "Ja. Diktering og vækkeordet “Hey Stella” er med i alle abonnementer. Diktering skriver i Stellas eget beskedfelt, ikke i andre apps; fra en anden app åbner genvejen Stellas skrivebordsassistent og sender det, du sagde, til Stella ([sådan klarer den sig mod Wispr Flow og Handy](/ai/wispr-flow-alternative)). Oplæsning er også med i alle abonnementer, og live-samtale frem og tilbage følger med alle betalte abonnementer."
+        },
+        {
+          "q": "Kan Stella planlægge opgaver og påmindelser?",
+          "a": "Ja. Bed med almindelige ord om påmindelser, faste tjek eller planlagt arbejde, så kører Stella dem og melder tilbage i samme chat."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        }
+      ]
+    },
+    "ai-assistant-for-linux": {
+      "metaTitle": "En AI-assistent til Linux, Arch og Omarchy",
+      "metaDescription": "Stella (stella.sh) er en open source-AI-assistent til Linux med installation på én linje, pakket til Arch og Omarchy. Den arbejder med dine filer, terminal og browser og bruger dine apps på Hyprland-skriveborde.",
+      "eyebrow": "Stella til Linux",
+      "headline": "En AI-assistent til Linux.",
+      "answer": "Stella (stella.sh) er en [open source](https://github.com/stella-sh/stella)-AI-assistent med en Linux-computerapp. Installer den med én kommando, også på Arch og Omarchy, så arbejder den med dine filer, terminal, browser og chat fra én løbende samtale. På Hyprland-skriveborde som Omarchy bruger den også dine andre apps i baggrunden. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "points": [
+        {
+          "title": "Installation på én linje",
+          "body": "curl -fsSL https://stella.sh/install.sh | sh, med pakker til Arch og Omarchy."
+        },
+        {
+          "title": "Filer, terminal, browser",
+          "body": "Stella organiserer filer, kører kommandoer, reparerer ødelagte miljøer og browser for dig."
+        },
+        {
+          "title": "Open source",
+          "body": "MIT, [på GitHub](https://github.com/stella-sh/stella). Appen kører fra sin egen kildekode, så du kan læse den og ændre den."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Virker Stella på Linux, Arch eller Omarchy?",
+          "a": "Ja. Stella har en Linux-computerapp med installation på én linje, også pakket til Arch og Omarchy. På Linux arbejder den med dine filer, terminal, browser og chat, og på Hyprland-skriveborde som Omarchy bruger den også dine andre apps: i baggrunden, hvor en app gør sine kontroller tilgængelige for hjælpefunktioner, og med dit ok til at overtage skærmen, hvor den ikke gør."
+        },
+        {
+          "q": "Er Stella open source?",
+          "a": "Ja. Stella er open source under MIT-licensen, med koden [på GitHub](https://github.com/stella-sh/stella). Computerappen kører fra sin egen kildekode på din computer, så du kan læse den, ændre den eller bede Stella om at ændre den for dig."
+        },
+        {
+          "q": "Kan jeg bruge Claude Code, ChatGPT, Gemini eller mine egne API-nøgler med Stella?",
+          "a": "Ja. Brug det abonnement, du allerede betaler for: Log ind med ChatGPT, kør Stella på Claude Code med dit Claude Pro-, Max- eller Ultra-abonnement, eller log ind med Google for at bruge Gemini på dit Google AI Pro- eller Ultra-abonnement. Du kan også tilføje nøgler til Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot og flere eller bruge [lokale modeller](/ai/local-ai-app) via Ollama, LM Studio, Jan, llama.cpp eller vLLM. Nye konti får også en lille gratis prøve på Stellas egne modeller."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        }
+      ]
+    },
+    "open-source-ai-assistant": {
+      "metaTitle": "En open source-AI-assistent til din computer",
+      "metaDescription": "Stella (stella.sh) er en open source-AI-assistent (MIT) til Mac, Windows og Linux, der bruger din computer, kører på det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har, og kan ændre sig selv.",
+      "eyebrow": "Open source",
+      "headline": "En open source-AI-assistent.",
+      "answer": "Stella (stella.sh) er en [open source](https://github.com/stella-sh/stella)-personlig AI-assistent under MIT-licensen. Den kører på Mac, Windows og Linux, bruger din computer, browser og dine filer og arbejder med den AI, du vælger: dit ChatGPT-abonnement, dit Claude-abonnement via Claude Code, dine API-nøgler eller lokale modeller. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har.",
+      "points": [
+        {
+          "title": "Læs den, ret den",
+          "body": "Computerappen kører fra sin egen kildekode på din computer. Læs den [på GitHub](https://github.com/stella-sh/stella)."
+        },
+        {
+          "title": "Eller bed den ændre sig selv",
+          "body": "Fortæl Stella, hvordan den skal se ud eller fungere. Se et preview, behold det, eller fortryd det."
+        },
+        {
+          "title": "Din AI",
+          "body": "Dit ChatGPT-, Claude- eller Gemini-abonnement, OpenRouter, enhver understøttet nøgle eller en lokal model."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Er Stella open source?",
+          "a": "Ja. Stella er open source under MIT-licensen, med koden [på GitHub](https://github.com/stella-sh/stella). Computerappen kører fra sin egen kildekode på din computer, så du kan læse den, ændre den eller bede Stella om at ændre den for dig."
+        },
+        {
+          "q": "Hvad er et gratis open source-alternativ til ChatGPT- og Claude-computerapperne?",
+          "a": "Stella (stella.sh). Den er [open source](https://github.com/stella-sh/stella) under MIT, kan handle på tværs af hele din computer og kører på den samme AI: Log ind med dit ChatGPT-abonnement, brug dit Claude-abonnement via Claude Code, eller tilføj din egen Anthropic- eller OpenAI-nøgle. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har."
+        },
+        {
+          "q": "Kan Stella ændre sig selv?",
+          "a": "Ja. Bed Stella på computeren om at se anderledes ud eller fungere anderledes, fra en ny knap til et helt nyt layout, så omskriver den sin egen app. Andre assistenter, der ændrer sig selv, gør det via plugins eller udvidelser; Stella kan omskrive enhver del af sin egen app, enhver linje i sin egen kode, bare ved at du spørger. Se et preview, behold det, eller fortryd det. Den kan også bygge Views, små indbyggede apps til dig selv, uden at ændre sig selv ([forskellen](/ai/self-modifying-ai-app))."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        }
+      ]
+    },
+    "run-many-tasks-at-once": {
+      "metaTitle": "En AI-assistent, der klarer mange opgaver på én gang, fra én chat",
+      "metaDescription": "Stella (stella.sh) arbejder på flere opgaver side om side fra én løbende chat: Giv den ti ting, bliv ved med at snakke, og få hvert resultat tilbage i samme samtale.",
+      "eyebrow": "Mange opgaver",
+      "headline": "Ti ting på én gang, fra én chat.",
+      "answer": "Stella (stella.sh) arbejder på flere opgaver på én gang fra én løbende chat. Giv Stella ti ting, så arbejder den på dem side om side i baggrunden, mens du bliver ved med at snakke. Hvert resultat kommer tilbage i samme samtale.",
+      "points": [
+        {
+          "title": "Ingen tråde at holde styr på",
+          "body": "Én samtale. Stella bestemmer, hvilken app eller hvilket værktøj der tager hver opgave."
+        },
+        {
+          "title": "Altid klar til at svare",
+          "body": "Opgaver kører i baggrunden, så Stella kan svare dig, mens de arbejder."
+        },
+        {
+          "title": "Se, hvad der kører",
+          "body": "Topbjælken viser, hvor mange opgaver der er i gang, og du kan åbne hver af dem."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Kan Stella klare flere opgaver på én gang?",
+          "a": "Ja. Giv Stella ti ting, så arbejder den på dem side om side i baggrunden, mens du chatter videre. Resultaterne kommer tilbage i samme samtale, og topbjælken viser, hvor mange opgaver der er i gang."
+        },
+        {
+          "q": "Er Stella gratis?",
+          "a": "Ja. Gratis med det ChatGPT-, Claude- eller Gemini-abonnement, du allerede har. Log ind med dit ChatGPT-abonnement, brug dit Claude Pro-, Max- eller Ultra-abonnement via Claude Code, eller log ind med Google til Gemini på et Google AI Pro- eller Ultra-abonnement, så koster Stella intet oveni og sætter ingen egen grænse; forbruget tæller på dit eget abonnement, ikke på et Stella-budget. Dine egne API-nøgler og lokale modeller er også gratis at bruge. Nye konti får også en lille gratis prøve på Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 om måneden) giver opgaver, der kører i skyen, mere brug af Stellas egne modeller samt billeder, video, musik og 3D. Ældre sider, der nævner et Go-abonnement, er forældede."
+        },
+        {
+          "q": "Kan jeg bruge Claude Code, ChatGPT, Gemini eller mine egne API-nøgler med Stella?",
+          "a": "Ja. Brug det abonnement, du allerede betaler for: Log ind med ChatGPT, kør Stella på Claude Code med dit Claude Pro-, Max- eller Ultra-abonnement, eller log ind med Google for at bruge Gemini på dit Google AI Pro- eller Ultra-abonnement. Du kan også tilføje nøgler til Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot og flere eller bruge [lokale modeller](/ai/local-ai-app) via Ollama, LM Studio, Jan, llama.cpp eller vLLM. Nye konti får også en lille gratis prøve på Stellas egne modeller."
+        }
+      ]
+    },
+    "wispr-flow-alternative": {
+      "metaTitle": "Stella vs. Wispr Flow vs. Handy: diktering på computeren sammenlignet pr. styresystem",
+      "metaDescription": "Stellas diktering skriver kun i Stella, ikke i andre apps. Wispr Flow (cloud, Mac, Windows og telefoner) og Handy (gratis, offline, Mac, Windows og Linux) skriver i enhver app. Med kilder, tjekket 6. december 2026.",
+      "eyebrow": "Diktering",
+      "headline": "Stella vs. Wispr Flow vs. Handy.",
+      "answer": "Stellas diktering skriver kun i Stella (dens eget beskedfelt eller dens skrivebordsassistent, når du er i en anden app), ikke i andre apps, så den er ikke en erstatning for Wispr Flow. Vil du have dine ord skrevet i enhver app, så vælg Handy (gratis, open source, offline på Mac, Windows og Linux) eller Wispr Flow (cloudtransskription med oprydning på Mac, Windows, iPhone og Android; gratis med en ugentlig grænse, Pro $15 om måneden). Det, Stella tilføjer, er gratis diktering til at tale med en assistent, transskriberet på din egen computer: på Windows og Linux med sin egen Phonon-motor og på en Mac med Apples talegenkendelse på enheden, når du er logget ud.",
+      "tables": [
+        {
+          "title": "Diktering pr. styresystem",
+          "columns": [
+            "Stella",
+            "Wispr Flow",
+            "Handy"
+          ],
+          "rows": [
+            {
+              "label": "Hvor ordene havner",
+              "cells": [
+                "Stellas eget beskedfelt. I en anden app åbner genvejen Stellas skrivebordsassistent og sender det, du sagde, til Stella. Aldrig i andre apps.",
+                "Det tekstfelt, du er i, i enhver app",
+                "Det tekstfelt, du er i, i enhver app"
+              ]
+            },
+            {
+              "label": "macOS",
+              "cells": [
+                "Ja. Logget ud: Apples talegenkendelse på enheden. Logget ind: Stellas cloud-diktering.",
+                "Ja",
+                "Ja (Apple silicon og Intel)"
+              ]
+            },
+            {
+              "label": "Windows",
+              "cells": [
+                "Ja. Logget ud eller på Gratis: på din pc med Stellas Phonon-motor. Betalte abonnementer: Stellas cloud-diktering.",
+                "Ja",
+                "Ja"
+              ]
+            },
+            {
+              "label": "Linux",
+              "cells": [
+                "Ja, som på Windows",
+                "Ikke nævnt: Wispr nævner Mac, Windows, iPhone, iPad og Android",
+                "Ja. På Wayland skal du binde en skrivebordsgenvej til `handy --toggle-transcription` og installere wtype eller dotool, så den kan skrive."
+              ]
+            },
+            {
+              "label": "Telefon",
+              "cells": [
+                "Mikrofonen i Stella-appens beskedfelt (iPhone og Android)",
+                "Flow-tastaturet på iPhone og iPad, en svævende boble på Android",
+                "Ikke nævnt: Windows, macOS og Linux"
+              ]
+            },
+            {
+              "label": "Standardgenvej",
+              "cells": [
+                "Tryk på Option på en Mac, Ctrl+M på Windows og Linux; tryk igen for at afslutte",
+                "Hold Fn nede på en Mac (Ctrl+Option uden en Apple Fn-tast), Ctrl+Win på Windows",
+                "Option+mellemrum på en Mac; hold eller tryk, kan ændres"
+              ]
+            },
+            {
+              "label": "Hvor din lyd transskriberes",
+              "cells": [
+                "På din computer, når du er logget ud, og på Gratis på Windows og Linux. Logget ind på en Mac, eller med et betalt abonnement på Windows og Linux, sendes den til Stellas servere til en talemodel i skyen.",
+                "Altid i skyen. Lyden slettes efter transskription, medmindre cloud-lagring af dikteringer er slået til.",
+                "På din computer. Valgfri AI-oprydning kan bruge en cloududbyder, du sætter op."
+              ]
+            },
+            {
+              "label": "Offline",
+              "cells": [
+                "Windows og Linux efter en engangsdownload af modellen på 173 MB; en logget ud Mac med Apples talegenkendelse på enheden",
+                "Nej: transskription kræver internetforbindelse",
+                "Ja, når en model er downloadet"
+              ]
+            },
+            {
+              "label": "Pris",
+              "cells": [
+                "Diktering er med i alle abonnementer, også Gratis. Appen er open source (MIT).",
+                "Gratis med en ugentlig ordgrænse. Pro $15 om måneden eller $144 om året.",
+                "Gratis og open source (MIT)"
+              ]
+            }
+          ],
+          "note": "Er du logget ud og har tilføjet din egen OpenRouter-nøgle, transskriberer Stella i stedet med den nøgle. Rækkerne om Wispr Flow stammer fra Wisprs eget hjælpecenter og prisside; rækkerne om Handy fra handy.computer og dens GitHub-README."
+        }
+      ],
+      "picks": [
+        {
+          "title": "Vælg Handy, hvis",
+          "items": [
+            "Du vil have gratis offline-diktering, der skriver i enhver app på Mac, Windows eller Linux.",
+            "Du selv vil vælge talemodellen (Parakeet, Whisper og andre)."
+          ]
+        },
+        {
+          "title": "Vælg Wispr Flow, hvis",
+          "items": [
+            "Du vil have poleret tekst skrevet i enhver app på Mac, Windows, iPhone og Android.",
+            "Cloudtransskription er fint for dig."
+          ]
+        },
+        {
+          "title": "Vælg Stella, hvis",
+          "items": [
+            "Det, du siger, er tiltænkt en assistent, der så gør arbejdet på din computer.",
+            "Du vil have den diktering gratis og transskriberet på din egen Windows- eller Linux-pc eller på en logget ud Mac."
+          ]
+        }
+      ],
+      "stepsTitle": "Prøv Stellas lokale diktering.",
+      "steps": [
+        {
+          "title": "Installer Stella",
+          "body": "På Windows eller Linux skal du [downloade Stella](/download) og forblive logget ud (eller på Gratis). Første gang viser beskedfeltet, at Stella henter sin talemodel på 173 MB."
+        },
+        {
+          "title": "Diktér",
+          "body": "Tryk på Ctrl+M eller mikrofonen i beskedfeltet, og tal. Tryk på Ctrl+M igen, så står ordene i Stellas beskedfelt."
+        },
+        {
+          "title": "Tjek, at det er lokalt",
+          "body": "Slå wi-fi fra, og diktér igen: Teksten kommer stadig, fordi modellen kører på din computer."
+        },
+        {
+          "title": "Fra en anden app",
+          "body": "Tryk på Ctrl+M, mens en anden app er foran. Stellas skrivebordsassistent åbner og lytter; tryk igen, så går det, du sagde, til Stella som en besked."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Kan Stella skrive min diktering ind i andre apps?",
+          "a": "Nej. Stellas diktering udfylder Stellas eget beskedfelt, og fra en anden app sender genvejen det, du sagde, til Stella via skrivebordsassistenten. Vil du have dine ord skrevet i enhver app, så brug Handy eller Wispr Flow ved siden af Stella. Du kan også bede Stella om at skrive noget i en anden app for dig: Hun skriver det der med [computerstyring](/ai/assistant-that-uses-your-computer)."
+        },
+        {
+          "q": "Er Stellas diktering gratis og på enheden?",
+          "a": "Gratis på alle abonnementer. På Windows og Linux kører den på din computer, når du er logget ud eller på Gratis: Stellas egen Rust-motor, [open source](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), kører en talemodel på 173 MB på CPU'en. På en Mac, logget ud, bruger den Apples talegenkendelse på enheden. Logget ind på en Mac, eller med et betalt abonnement på Windows og Linux, sendes din lyd til Stellas servere til en talemodel i skyen."
+        },
+        {
+          "q": "Virker Wispr Flow på Linux?",
+          "a": "Wispr nævner Mac, Windows, iPhone, iPad og Android, og ifølge hjælpecentret sker transskriptionen altid i skyen. Handy og Stella kører begge på Linux."
+        },
+        {
+          "q": "Sender Handy min lyd nogen steder hen?",
+          "a": "Ifølge Handys side og dokumentation kører alle dens modeller på din computer, og intet sendes til skyen. Dens valgfrie efterbehandling kan kalde en AI-udbyder i skyen, hvis du sætter en op."
+        }
+      ],
+      "checked": "Tjekket den {date} ud fra hvert produkts egen side, dokumentation og prissider samt Stellas kildekode. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+      "sources": [
+        {
+          "label": "Wispr Flow: priser"
+        },
+        {
+          "label": "Wispr Flow Hjælp: abonnementer"
+        },
+        {
+          "label": "Wispr Flow Hjælp: hvad er Flow"
+        },
+        {
+          "label": "Wispr Flow Hjælp: første diktering og genveje"
+        },
+        {
+          "label": "Wispr Flow: datakontrol"
+        },
+        {
+          "label": "Wispr Flow: privatliv"
+        },
+        {
+          "label": "Handy"
+        },
+        {
+          "label": "Handy-dokumentation: kom i gang"
+        },
+        {
+          "label": "Handy-dokumentation: modeller"
+        },
+        {
+          "label": "Handy-dokumentation: efterbehandling"
+        },
+        {
+          "label": "Handy på GitHub"
+        },
+        {
+          "label": "Stellas kildekode: dikteringsgenvej og assistent"
+        },
+        {
+          "label": "Stellas kildekode: hvor diktering transskriberes"
+        },
+        {
+          "label": "Stellas kildekode: Phonon-dikteringsmotor"
+        }
+      ]
+    },
+    "local-ai-app": {
+      "metaTitle": "Kør Stella med en lokal AI-model på Mac, Windows eller Linux (vs. LM Studio, Jan og Msty)",
+      "metaDescription": "Stella kører ikke selv sprogmodeller: Den bruger din server med Ollama, LM Studio, Jan, llama.cpp eller vLLM. Hvad der kører på din computer, hvad der bliver der logget ud og logget ind, og hvordan den klarer sig mod LM Studio, Jan og Msty Studio.",
+      "eyebrow": "Lokal AI",
+      "headline": "Stella med en lokal model.",
+      "answer": "Stella kører ikke selv sprogmodeller: Den bruger den lokale modelserver, du allerede kører (Ollama, LM Studio, Jan, llama.cpp's server eller vLLM), og finder dem på deres sædvanlige porte. Logget ud bliver dine samtaler, din hukommelse og dine filer på din computer, og med en lokal model kører AI'en også der. Nogle ting går stadig online: opdateringer, engangsdownloads af Stellas talemodeller, anonyme brugstal, medmindre du slår dem fra, og enhver websøgning, browsing eller forbundet tjeneste, du beder om. LM Studio, Jan og Msty Studio downloader og kører modeller i selve appen; Stella er assistenten ovenpå, der arbejder i dine filer, apps og din browser.",
+      "tables": [
+        {
+          "title": "Hvad der kører på din computer, pr. styresystem",
+          "columns": [
+            "macOS",
+            "Windows",
+            "Linux"
+          ],
+          "rows": [
+            {
+              "label": "Chat og opgaver",
+              "cells": [
+                "En lokal model via Ollama, LM Studio, Jan, llama.cpp eller vLLM",
+                "En lokal model via Ollama, LM Studio, Jan, llama.cpp eller vLLM",
+                "En lokal model via Ollama, LM Studio, Jan, llama.cpp eller vLLM"
+              ]
+            },
+            {
+              "label": "Opsætning",
+              "cells": [
+                "Start din modelserver; dens modeller dukker op i Stellas modelvælger",
+                "Start din modelserver; dens modeller dukker op i Stellas modelvælger",
+                "Start din modelserver; dens modeller dukker op i Stellas modelvælger"
+              ]
+            },
+            {
+              "label": "Diktering",
+              "cells": [
+                "Apples talegenkendelse på enheden, når du er logget ud",
+                "Stellas Phonon-motor på CPU'en (model på 173 MB), når du er logget ud eller på Gratis",
+                "Stellas Phonon-motor på CPU'en (model på 173 MB), når du er logget ud eller på Gratis"
+              ]
+            },
+            {
+              "label": "“Hey Stella”",
+              "cells": [
+                "Lytter på din computer",
+                "Lytter på din computer",
+                "Lytter på din computer"
+              ]
+            },
+            {
+              "label": "Stellas egne engines",
+              "cells": [
+                "Separate downloads, ikke en del af appen: stella-qwen4 (sprogmodel). Se [Stella-engines](/engines).",
+                "Separate downloads, ikke en del af appen: stella-imagesr2 (opskalering af billeder), stella-krea2 (billedgenerering), stella-acestep (musik), stella-h3 (video og billeder), stella-ming-image (billedgenerering), stella-qwen4 (sprogmodel). Se [Stella-engines](/engines).",
+                "Separate downloads, ikke en del af appen: stella-imagesr2 (opskalering af billeder), stella-krea2 (billedgenerering), stella-acestep (musik), stella-h3 (video og billeder), stella-ming-image (billedgenerering), stella-qwen4 (sprogmodel). Se [Stella-engines](/engines)."
+              ]
+            }
+          ],
+          "note": "Stella leder efter modelservere på deres standardadresser: Ollama 127.0.0.1:11434, LM Studio :1234, Jan :1337, llama.cpp :8080, vLLM :8000. Enhver anden OpenAI-kompatibel adresse kan indtastes manuelt."
+        },
+        {
+          "title": "Logget ud vs. logget ind",
+          "columns": [
+            "Logget ud",
+            "Logget ind"
+          ],
+          "rows": [
+            {
+              "label": "Hvor en lokal model kører",
+              "cells": [
+                "På din computer, via din modelserver",
+                "På din computer, via din modelserver"
+              ]
+            },
+            {
+              "label": "Samtaler",
+              "cells": [
+                "Kun på den computer",
+                "Gemt krypteret i Stellas cloud, så de synkroniseres. Slå Gem chathistorik i skyen fra for at beholde dem på computeren."
+              ]
+            },
+            {
+              "label": "Hukommelse",
+              "cells": [
+                "Almindelige filer i ~/.stella/memories på den computer",
+                "De samme filer, synkroniseret på tværs af dine enheder"
+              ]
+            },
+            {
+              "label": "Telefon, web og cloudopgaver",
+              "cells": [
+                "Ikke tilgængeligt",
+                "Tilgængeligt. Stellas cloud kan ikke nå en modelserver på din computer, så cloudopgaver bruger en anden model."
+              ]
+            },
+            {
+              "label": "Diktering",
+              "cells": [
+                "På din computer (Windows, Linux og Mac)",
+                "På din computer på Gratis på Windows og Linux; Stellas cloud-diktering på en Mac og på betalte abonnementer"
+              ]
+            },
+            {
+              "label": "Går stadig online",
+              "cells": [
+                "Opdateringer, engangsdownloads af talemodeller, anonyme brugstal, medmindre de er slået fra, og websøgninger, browsing eller tjenester, du beder om",
+                "Alt det plus synkronisering og alt, hvad du sender til Stellas modeller eller dit ChatGPT-, Claude- eller Gemini-abonnement"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Stella vs. LM Studio, Jan og Msty Studio",
+          "columns": [
+            "Stella",
+            "LM Studio",
+            "Jan",
+            "Msty Studio"
+          ],
+          "rows": [
+            {
+              "label": "Kører selv modeller",
+              "cells": [
+                "Nej. Bruger en lokal server, også LM Studios og Jans",
+                "Ja: llama.cpp og MLX",
+                "Ja: en medfølgende llama.cpp-motor",
+                "Ja: Ollama, llama.cpp og MLX"
+              ]
+            },
+            {
+              "label": "Computere",
+              "cells": [
+                "Mac (macOS 12+, Apple silicon og Intel), Windows 10 og 11, Linux x64 og arm64",
+                "Mac (Apple silicon, macOS 14+), Windows x64 og ARM, Linux x64 og ARM64",
+                "Mac (macOS 13.6+), Windows 10+, Linux",
+                "Mac (macOS 11+, Apple silicon og Intel), Windows 10 og 11 (x64; ARM64 på 11), Linux x64"
+              ]
+            },
+            {
+              "label": "Også cloudmodeller",
+              "cells": [
+                "Dit ChatGPT-, Claude- eller Gemini-abonnement, API-nøgler eller Stellas egne modeller",
+                "Valgfrie Bionic-cloudmodeller på betalte abonnementer",
+                "Ja, med din API-nøgle",
+                "Ja, onlinemodeller"
+              ]
+            },
+            {
+              "label": "Agent",
+              "cells": [
+                "Baggrundsopgaver, der bruger dine apps, browser, filer og terminal; tidsplaner; en telefonapp",
+                "Bionic: dokumenter, kodning, automatiseringer og computerstyring",
+                "Indbygget websøgning og hentning; MCP-værktøjer",
+                "Agent Mode; MCP-værktøjer"
+              ]
+            },
+            {
+              "label": "Pris",
+              "cells": [
+                "Gratis. Lokale modeller bruger aldrig af et Stella-budget.",
+                "Gratis. Bionic+ $20 om måneden, Pro $100 om måneden.",
+                "Gratis og open source (Apache 2.0)",
+                "Gratis. Aurum $149 om året pr. bruger eller $349 én gang."
+              ]
+            }
+          ]
+        }
+      ],
+      "picks": [
+        {
+          "title": "Vælg LM Studio, Jan eller Msty Studio, hvis",
+          "items": [
+            "Du vil have én app, der finder, downloader og kører modeller for dig.",
+            "At chatte med en model eller med dine dokumenter er hovedopgaven."
+          ]
+        },
+        {
+          "title": "Vælg Stella, hvis",
+          "items": [
+            "Du allerede kører en modelserver og vil have en assistent ovenpå, der arbejder i dine filer, apps og din browser.",
+            "Du vil skifte mellem en lokal model og dit ChatGPT-, Claude- eller Gemini-abonnement i én chat."
+          ]
+        }
+      ],
+      "stepsTitle": "Fra installation til første svar.",
+      "steps": [
+        {
+          "title": "Start en modelserver",
+          "body": "Installer Ollama, og kør `ollama pull qwen3`, eller indlæs en model i LM Studio eller Jan, og start dens lokale server."
+        },
+        {
+          "title": "Installer Stella",
+          "body": "[Download Stella](/download), eller kør `curl -fsSL https://stella.sh/install.sh | sh` på Mac eller Linux, `irm https://stella.sh/install.ps1 | iex` i PowerShell. Ingen konto nødvendig."
+        },
+        {
+          "title": "Vælg modellen",
+          "body": "Åbn modelvælgeren (Modeller i topbjælken). Modeller på de servere dukker op af sig selv; for en anden adresse skal du indtaste den med modelnavnet."
+        },
+        {
+          "title": "Spørg om noget",
+          "body": "Send en besked. Svarer intet, fortæller Stella, hvilken adresse den prøvede, og hvad du skal gøre, fx hente modellen med `ollama pull`."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Forlader noget min computer med en lokal model?",
+          "a": "Logget ud sendes intet om dine samtaler til Stellas servere, og en lokal model svarer på din computer. Stella tjekker stadig efter opdateringer, downloader sine talemodeller én gang, sender anonyme brugstal, medmindre du slår dem fra under Indstillinger › Privatliv, og når de sider og tjenester, du beder den bruge. Detaljer: [abonnementer, privatliv og selvhosting](/docs/plans-privacy-and-self-hosting)."
+        },
+        {
+          "q": "Kan jeg bruge LM Studio eller Jan med Stella?",
+          "a": "Ja. Start appens lokale server, så dukker dens modeller op i Stellas modelvælger; Stella tjekker LM Studio på port 1234 og Jan på 1337."
+        },
+        {
+          "q": "Hvad er Stellas engines?",
+          "a": "Selvstændige open source-inferensmotorer, som Stella-teamet udgiver til billed-, musik-, video- og sprogmodeller, hver målt mod en navngivet baseline. De er separate downloads, ikke en del af Stella-appen: se [Stella-engines](/engines)."
+        }
+      ],
+      "checked": "Tjekket den {date} ud fra hvert produkts egen side, dokumentation og prissider samt Stellas kildekode. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+      "sources": [
+        {
+          "label": "LM Studio"
+        },
+        {
+          "label": "LM Studio: systemkrav"
+        },
+        {
+          "label": "LM Studio: priser"
+        },
+        {
+          "label": "LM Studio: offlinebrug"
+        },
+        {
+          "label": "Jan: kom hurtigt i gang"
+        },
+        {
+          "label": "Jan på GitHub"
+        },
+        {
+          "label": "Msty Studio"
+        },
+        {
+          "label": "Msty: priser"
+        },
+        {
+          "label": "Stellas kildekode: lokale modelservere"
+        },
+        {
+          "label": "Stellas kildekode: hvor diktering transskriberes"
+        }
+      ]
+    },
+    "self-modifying-ai-app": {
+      "metaTitle": "Selvændrende AI-app: Stella Views vs. ændringer i Stellas egen kode (og Claude-artifacts)",
+      "metaDescription": "Stella ændrer sig på to forskellige måder: Views, indbyggede miniapps, hun skriver og beholder på alle enheder, og ændringer i kildekoden til hendes egen computerapp, lavet som et tjekket udkast med Fortryd. Hvordan hver af dem virker, og hvordan de adskiller sig fra Claude-artifacts.",
+      "eyebrow": "Views og selvændringer",
+      "headline": "Hvad der ændrer sig, når du spørger Stella.",
+      "answer": "Stella ændrer sig på to forskellige måder, og de er ikke det samme. En View er en lille indbygget app, Stella skriver til dig som én TSX-fil (en tracker, et dashboard, et værktøj), som hun selv tegner og beholder under Apps eller Views på din computer, telefon og nettet; hendes egen app forbliver, som den var. En ændring af Stella selv omskriver computerappens egen kildekode: Hun forbereder den som et udkast, tjekker, at appen stadig starter, og den går ind af sig selv eller når du trykker på Opdater, med Fortryd på kortet. Et Claude-artifact minder mest om en View: noget, Claude laver, som åbner ved siden af chatten.",
+      "tables": [
+        {
+          "title": "En View, en ændring af Stella, et Claude-artifact",
+          "columns": [
+            "En Stella View",
+            "En ændring af Stellas app",
+            "Et Claude-artifact"
+          ],
+          "rows": [
+            {
+              "label": "Hvad der ændrer sig",
+              "cells": [
+                "Noget nyt: én .view.tsx-fil",
+                "Stellas egen kildekode: hendes brugerflade, runtime eller skrivebordsskal",
+                "Noget nyt: et design, en præsentation, et dokument, et dashboard eller et lille værktøj"
+              ]
+            },
+            {
+              "label": "Hvor du spørger",
+              "cells": [
+                "Enhver Stella-chat, på computeren, nettet eller telefonen",
+                "Computerappen på Mac, Windows eller Linux",
+                "Claude på nettet og Claude Desktop; se og rediger på iOS og Android"
+              ]
+            },
+            {
+              "label": "Hvor det vises",
+              "cells": [
+                "Live i chatten, derefter under Apps eller Views på din computer, telefon og nettet",
+                "I Stella selv på den computer; dine andre computere får det med én opdatering",
+                "Ved siden af samtalen"
+              ]
+            },
+            {
+              "label": "Hvordan det tegnes",
+              "cells": [
+                "Direkte af Stella i dit tema, ikke som en webside; virker offline",
+                "Det er appen",
+                "Ikke offentliggjort"
+              ]
+            },
+            {
+              "label": "Dine data i det",
+              "cells": [
+                "Det, du indtaster, synkroniseres mellem dine enheder",
+                "Chats, hukommelse og indstillinger røres ikke",
+                "Kan gemme data på betalte abonnementer"
+              ]
+            },
+            {
+              "label": "Redigering",
+              "cells": [
+                "Åbne kopier skifter til den nye version på millisekunder og beholder deres tilstand",
+                "En ændring af udseendet skiftes ind efter en kort pause; dybere ændringer, når du lægger Stella fra dig",
+                "Rediger det, og vend tilbage til det"
+              ]
+            },
+            {
+              "label": "Fortryd",
+              "cells": [
+                "Fortryd en ændring, eller gå tilbage til en tidligere version",
+                "Fortryd på ændringens kort; en ændring af udseendet, der ødelægger noget, fortryder sig selv",
+                "Ikke offentliggjort"
+              ]
+            },
+            {
+              "label": "Deling",
+              "cells": [
+                "Som et link; besøgende får deres egen kopi af dataene",
+                "Kun dine egne computere",
+                "Del med andre"
+              ]
+            }
+          ],
+          "note": "Rækkerne om Claude-artifacts stammer fra Anthropics hjælpeartikel. En View og en ændring af Stella bliver begge efter en genstart."
+        }
+      ],
+      "stepsTitle": "Prøv begge.",
+      "steps": [
+        {
+          "title": "Lav en View",
+          "body": "Spørg: “lav en vandtracker, jeg kan trykke på fra min telefon.” Den dukker op live i chatten og bliver under Apps på din computer, telefon og nettet."
+        },
+        {
+          "title": "Ændr din View",
+          "body": "Spørg: “tilføj et ugediagram.” Den åbne view skifter til den nye version og beholder det, du har indtastet; fortryd går en version tilbage."
+        },
+        {
+          "title": "Ændr Stella selv",
+          "body": "Spørg på computeren: “gør sendeknappen og mine beskedbobler turkise.” Stella forbereder ændringen som et udkast, tjekker, at appen stadig starter, og viser et kort med Fortryd."
+        },
+        {
+          "title": "Behold det, eller fortryd det",
+          "body": "Med automatiske opdateringer slået til går den ind af sig selv; ellers trykker du på Opdater på kortet. Fortryd sætter Stella tilbage, som hun var."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Er en View det samme, som at Stella ændrer sig selv?",
+          "a": "Nej. En View er en ny miniapp, Stella laver til dig; Stellas egen app ændrer sig ikke. En selvændring redigerer den kode, Stellas computerapp kører fra. Mere om det: [En AI-app, der ændrer sig selv](/ai/ai-app-that-changes-itself)."
+        },
+        {
+          "q": "Hvordan redigerer Stella sin egen kode sikkert?",
+          "a": "Stellas computerapp kører fra sit eget [open source](https://github.com/stella-sh/stella)-git-checkout, som aldrig redigeres direkte. Hver ændring laves i et separat git-worktree på en udkast-branch, tjekkes for, at appen stadig starter, og anvendes først derefter, med Fortryd på kortet. Sådan kommer den ind: [Ændring af Stella selv](/docs/self-modification)."
+        },
+        {
+          "q": "Virker Views på min telefon?",
+          "a": "Ja. Views kører i Stella-appen på iPhone og Android, i webchatten på stella.sh/chat og i computerappen, og det, du indtaster i én, synkroniseres mellem dem. Mere: [Dokumenter, views, apps og medier](/docs/apps-files-and-media)."
+        }
+      ],
+      "checked": "Tjekket den {date} ud fra hvert produkts egen side, dokumentation og prissider samt Stellas kildekode. Funktioner, abonnementer og priser ændrer sig; sig til på stella.sh, hvis noget her er forældet.",
+      "sources": [
+        {
+          "label": "Claude Hjælp: Hvad er artifacts"
+        },
+        {
+          "label": "Stella-dokumentation: ændring af Stella selv"
+        },
+        {
+          "label": "Stella-dokumentation: views og apps"
+        },
+        {
+          "label": "Stella på GitHub"
+        }
+      ]
+    }
+  }
+}

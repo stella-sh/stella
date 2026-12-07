@@ -1,0 +1,32 @@
+/** /download. */
+export const downloadPage = {
+  meta: {
+    title: "Download",
+    description:
+      "Download Stella for Mac, Windows or Linux: the best way to use ChatGPT, Claude or Gemini on your computer, free with the plan you already pay for. iPhone and Android apps too.",
+  },
+  hero: {
+    title: "Get Stella.",
+    lede: "The best way to use your ChatGPT, Claude or Gemini plan.",
+  },
+  list: {
+    title: "Every download",
+    thisDevice: "This device",
+    onYourComputer: "On your computer",
+  },
+  /** One row per platform; Mac, Windows, Linux and Android keep their names. */
+  rows: {
+    mac: { detail: "Apple silicon and Intel" },
+    windows: {
+      detail: "Signed by FromYou, LLC. Open the <ltr>.exe</ltr>; the first launch takes about 10 to 15 seconds.",
+    },
+    linux: { detail: "The <ltr>.deb</ltr> for Ubuntu, Debian and Mint; the one-line install for the rest" },
+    iphone: { name: "iPhone and iPad" },
+    web: { name: "Web", detail: "Chat with Stella in your browser" },
+  },
+  actions: {
+    download: "Download",
+    getTheApp: "Get the app",
+    open: "Open",
+  },
+};

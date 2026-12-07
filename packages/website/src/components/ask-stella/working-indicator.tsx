@@ -10,6 +10,7 @@ import {
 } from "@stella/contracts/working-status";
 import { StellaCharacter, type StellaCharacterState } from "@/components/landing/stella-character";
 import { APP_TIMING } from "@/components/stella-demo/app-timing.generated";
+import { useMessages } from "@/i18n/client";
 
 const SHOW_DELAY_MS = APP_TIMING.indicatorShowDelayMs;
 const MIN_VISIBLE_MS = APP_TIMING.indicatorMinVisibleMs;
@@ -20,11 +21,18 @@ const SWAP_MS = 240;
 const MARK_SIZE = APP_TIMING.indicatorMarkSize;
 const SHIMMER_WINDOW = 0.44;
 
-const TOOL_WORDS: Record<string, { now: readonly string[]; still: string }> = {
-  [SITE_GUIDE_TOOLS.search]: { now: ["Looking it up", "Checking the docs", "Finding out", "Looking that up", "Hunting it down"], still: "Still looking" },
-  [SITE_GUIDE_TOOLS.read]: { now: ["Reading", "Reading through", "Looking it over", "Taking a look", "Having a read"], still: "Still reading" },
-};
-const FALLBACK_WORDS = { now: ["Working on it", "One moment", "Just a sec"], still: "Still working on it" } as const;
+type Words = { now: readonly string[]; still: string };
+
+function useToolWords(): { tools: Record<string, Words>; fallback: Words } {
+  const t = useMessages("askStella");
+  return {
+    tools: {
+      [SITE_GUIDE_TOOLS.search]: { now: t.searching, still: t.stillSearching },
+      [SITE_GUIDE_TOOLS.read]: { now: t.reading, still: t.stillReading },
+    },
+    fallback: { now: t.working, still: t.stillWorking },
+  };
+}
 
 type Pose = Extract<StellaCharacterState, "working" | "writing" | "searching" | "reading">;
 const TOOL_POSES: readonly Pose[] = ["working", "writing", "searching", "reading"];
@@ -152,6 +160,7 @@ type Shown = { status: string; pose: StellaCharacterState };
 const sameShown = (a: Shown, b: Shown) => a.status === b.status && a.pose === b.pose;
 
 function WorkingBubble({ tool, live }: { tool: { name: string; id: string } | undefined; live: boolean }) {
+  const words = useToolWords();
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {
     if (!live) return;
@@ -166,8 +175,8 @@ function WorkingBubble({ tool, live }: { tool: { name: string; id: string } | un
   const pickShown = (previousPose: StellaCharacterState | undefined): Shown => {
     const poseSeed = `${tool?.id ?? seed}:${epoch}`;
     if (tool) {
-      const words = TOOL_WORDS[tool.name] ?? FALLBACK_WORDS;
-      return { status: longTool ? words.still : pick(words.now, tool.id), pose: pickPose(poseSeed, previousPose) };
+      const said = words.tools[tool.name] ?? words.fallback;
+      return { status: longTool ? said.still : pick(said.now, tool.id), pose: pickPose(poseSeed, previousPose) };
     }
     return { status: thinkingText, pose: thinkingText ? pickPose(poseSeed, previousPose) : "thinking" };
   };

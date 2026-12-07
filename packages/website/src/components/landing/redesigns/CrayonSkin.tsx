@@ -1,5 +1,5 @@
 import React from "react";
-import { CHAT, type SkinProps } from "./content";
+import { useChat, type SkinProps } from "./content";
 import { F, STAR, hash, ovalLines } from "./kit";
 
 const PAPER = "#86bde6";
@@ -157,6 +157,7 @@ const Sun: React.FC<{ cx: number; cy: number; r: number; seed: number }> = ({ cx
 );
 
 export const CrayonSkin: React.FC<SkinProps> = ({ t, w, h }) => {
+  const CHAT = useChat();
   const tall = h > w;
   const boil = Math.floor(t * 8) % 3;
   const sd = (n: number) => n + boil * 101;

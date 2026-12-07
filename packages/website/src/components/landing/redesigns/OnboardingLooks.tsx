@@ -37,7 +37,7 @@ import { FAR_H, FAR_W, gardenArt } from "@stella/looks/spirit-garden/art";
 import { BANK, BRANCH, CANOPY, FLOWER as SG_FLOWER, LANTERN, SPRAY, TUFT } from "@stella/looks/spirit-garden/near";
 import { PAPER_DAY as SG_PAPER_DAY } from "@stella/looks/spirit-garden/palette";
 import { StellaCharacter } from "../stella-character";
-import { CHAT, type SkinProps } from "./content";
+import { useChat, useSkinText, type SkinProps } from "./content";
 import { F } from "./kit";
 
 type VPath = {
@@ -109,6 +109,8 @@ const HORIZON_GOLDEN_MS = Date.UTC(2026, 5, 21, 3, 18, 0);
 const HORIZON_PLACE = { lat: 37.77, lon: -122.42 };
 
 export const HorizonLookSkin = memo(function HorizonLookSkin({ t, w, h }: SkinProps) {
+  const CHAT = useChat();
+  const T = useSkinText();
   const tall = h > w;
   const u = tall ? 1.32 : 1.08;
   const sky = useMemo(() => skyAt(HORIZON_GOLDEN_MS, HORIZON_PLACE, false), []);
@@ -227,7 +229,7 @@ export const HorizonLookSkin = memo(function HorizonLookSkin({ t, w, h }: SkinPr
       >
         <span>7:18 PM</span>
         <span style={{ opacity: 0.45 }}>·</span>
-        <span>Golden hour</span>
+        <span>{T.goldenHour}</span>
       </div>
 
       {/* Chat column on frosted horizon glass */}
@@ -339,13 +341,13 @@ export const HorizonLookSkin = memo(function HorizonLookSkin({ t, w, h }: SkinPr
       >
         <div style={{ display: "flex", alignItems: "center", gap: 18 * u }}>
           <StellaCharacter size={Math.round(20 * u)} />
-          <span>Files</span>
-          <span>Apps</span>
-          <span>Browser</span>
-          <span>Search</span>
+          <span>{T.files}</span>
+          <span>{T.apps}</span>
+          <span>{T.browser}</span>
+          <span>{T.search}</span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 * u, opacity: 0.78 }}>
-          <span>Sunset 7:42 PM</span>
+          <span>{T.sunset}</span>
           {!tall ? <span>· 37.8° N</span> : null}
         </div>
       </div>
@@ -398,6 +400,7 @@ function bwBox(m: typeof BW_MATS.paper, u: number): CSSProperties {
 }
 
 export const BlockWorldLookSkin = memo(function BlockWorldLookSkin({ t, w, h }: SkinProps) {
+  const CHAT = useChat();
   const tall = h > w;
   const u = tall ? 1.2 : 1.0;
   const scene = useMemo(() => getBlockScene(), []);
@@ -603,6 +606,8 @@ function makeRoughCardSvg(w: number, h: number, seed: number, fill: string, stro
 }
 
 export const SketchbookLookSkin = memo(function SketchbookLookSkin({ w, h }: SkinProps) {
+  const CHAT = useChat();
+  const T = useSkinText();
   const tall = h > w;
   const u = tall ? 1.24 : 1.05;
   const bindW = tall ? 46 : 58;
@@ -698,11 +703,11 @@ export const SketchbookLookSkin = memo(function SketchbookLookSkin({ w, h }: Ski
         }}
       >
         {[
-          { label: "THU, DEC 3", bg: "#f6d8cc", ink: "#9e3d30" },
-          { label: "Files", bg: SKETCH_DAY.tape, ink: SKETCH_DAY.ink },
-          { label: "Apps", bg: SKETCH_DAY.tape, ink: SKETCH_DAY.ink },
+          { label: T.date.toUpperCase(), bg: "#f6d8cc", ink: "#9e3d30" },
+          { label: T.files, bg: SKETCH_DAY.tape, ink: SKETCH_DAY.ink },
+          { label: T.apps, bg: SKETCH_DAY.tape, ink: SKETCH_DAY.ink },
           { label: "Stella", bg: SKETCH_DAY.note, ink: SKETCH_DAY.ink },
-          { label: "Search", bg: SKETCH_DAY.tape, ink: SKETCH_DAY.ink },
+          { label: T.search, bg: SKETCH_DAY.tape, ink: SKETCH_DAY.ink },
         ].map((tab, i) => (
           <div
             key={tab.label}
@@ -837,6 +842,8 @@ export const SketchbookLookSkin = memo(function SketchbookLookSkin({ w, h }: Ski
 });
 
 export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: SkinProps) {
+  const CHAT = useChat();
+  const T = useSkinText();
   const tall = h > w;
   const u = tall ? 1.16 : 1.0;
   const s = COZY_SCENE.light;
@@ -873,13 +880,13 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
 
   const appTiles: { label: string; bg: string; lip: string; icon: ReactNode }[] = [
     {
-      label: "Files",
+      label: T.files,
       bg: p.tiles[0]!,
       lip: p.tileLips[0]!,
       icon: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
     },
     {
-      label: "Apps",
+      label: T.apps,
       bg: p.tiles[1]!,
       lip: p.tileLips[1]!,
       icon: (
@@ -898,7 +905,7 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
       icon: <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" />,
     },
     {
-      label: "Search",
+      label: T.search,
       bg: p.tiles[3]!,
       lip: p.tileLips[3]!,
       icon: (
@@ -909,7 +916,7 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
       ),
     },
     {
-      label: "Schedule",
+      label: T.schedule,
       bg: p.tiles[4]!,
       lip: p.tileLips[4]!,
       icon: (
@@ -920,7 +927,7 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
       ),
     },
     {
-      label: "Models",
+      label: T.models,
       bg: p.tiles[5]!,
       lip: p.tileLips[5]!,
       icon: <path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5" />,
@@ -987,7 +994,7 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
         >
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 14, padding: "2px 4px" }}>
             <span style={{ fontSize: 30, fontWeight: 800, letterSpacing: "-0.02em", color: p.ink }}>2:09</span>
-            <span style={{ fontSize: 12.5, fontWeight: 700, color: p.inkSoft }}>Thu, Dec 3</span>
+            <span style={{ fontSize: 12.5, fontWeight: 700, color: p.inkSoft }}>{T.date}</span>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
             {appTiles.map((tile) => (
@@ -1129,6 +1136,7 @@ export const CozyIslandLookSkin = memo(function CozyIslandLookSkin({ t, w, h }: 
 });
 
 export const SpiritGardenLookSkin = memo(function SpiritGardenLookSkin({ t, w, h }: SkinProps) {
+  const CHAT = useChat();
   const tall = h > w;
   const u = tall ? 1.2 : 1.02;
   const art = useMemo(() => gardenArt(false), []);
@@ -1329,6 +1337,7 @@ export const SpiritGardenLookSkin = memo(function SpiritGardenLookSkin({ t, w, h
 });
 
 export const CommandCenterLookSkin = memo(function CommandCenterLookSkin({ t, w, h }: SkinProps) {
+  const CHAT = useChat();
   const tall = h > w;
   const u = tall ? 1.12 : 1.0;
 

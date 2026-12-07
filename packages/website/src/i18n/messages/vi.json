@@ -1,0 +1,3731 @@
+{
+  "common": {
+    "meta": {
+      "titleDefault": "Stella — Dùng ChatGPT, Claude hoặc Gemini ngay trên máy tính. Miễn phí.",
+      "description": "Stella là cách dễ nhất để dùng ChatGPT, Claude hoặc Gemini trên máy tính: đăng nhập bằng gói của bạn, và Stella sẽ dùng máy tính của bạn, duyệt web và làm việc với tệp của bạn, tất cả trong một cuộc trò chuyện. Có cho Mac, Windows, Linux, iPhone, Android và web. Miễn phí với gói bạn đang có. Mã nguồn mở.",
+      "shareImageAlt": "Stella — trợ lý AI cá nhân của bạn trên trình duyệt, máy tính và điện thoại."
+    },
+    "priceLine": "Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+    "header": {
+      "home": "Trang chủ Stella",
+      "learn": "Tìm hiểu",
+      "pricing": "Bảng giá",
+      "crew": "Crew",
+      "engines": "Engine",
+      "download": "Tải xuống",
+      "getStella": "Tải Stella",
+      "menu": "Menu",
+      "closeMenu": "Đóng menu",
+      "primaryNav": "Điều hướng chính"
+    },
+    "account": {
+      "signIn": "Đăng nhập"
+    },
+    "footer": {
+      "label": "Chân trang",
+      "product": "Sản phẩm",
+      "learnMore": "Tìm hiểu thêm",
+      "howTo": "Hướng dẫn",
+      "freeApps": "Ứng dụng miễn phí",
+      "oneChat": "Một cuộc trò chuyện",
+      "voice": "Giọng nói",
+      "crew": "Stella Crew",
+      "engines": "Engine",
+      "compare": "So sánh",
+      "pricing": "Bảng giá",
+      "signIn": "Đăng nhập",
+      "resources": "Tài nguyên",
+      "whatsNew": "Có gì mới",
+      "chromeExtension": "Tiện ích Chrome",
+      "download": "Tải xuống",
+      "iphoneApp": "Ứng dụng iPhone",
+      "androidApp": "Ứng dụng Android",
+      "installLinux": "Cài cho Linux",
+      "installArch": "Cài cho Arch / Omarchy",
+      "community": "Cộng đồng",
+      "privacy": "Quyền riêng tư",
+      "terms": "Điều khoản",
+      "privacyPolicy": "Chính sách quyền riêng tư",
+      "termsOfService": "Điều khoản dịch vụ",
+      "copyright": "Bản quyền",
+      "deleteAccount": "Xóa tài khoản",
+      "language": "Ngôn ngữ"
+    },
+    "download": {
+      "downloadStella": "Tải Stella",
+      "installStella": "Cài Stella",
+      "downloadForMac": "Tải cho Mac",
+      "downloadForWindows": "Tải cho Windows",
+      "installForLinux": "Cài Stella cho Linux",
+      "getTheApp": "Tải ứng dụng",
+      "getOnAppStore": "Tải Stella trên App Store",
+      "getOnGooglePlay": "Tải Stella trên Google Play",
+      "sendToComputer": "Gửi sang máy tính",
+      "sendToMyComputer": "Gửi sang máy tính của tôi",
+      "sendLinkLabel": "Gửi liên kết tải xuống sang máy tính của bạn",
+      "linkCopied": "Đã sao chép liên kết",
+      "copyFailed": "Không sao chép được",
+      "shareTitle": "Stella cho máy tính của bạn",
+      "shareText": "Tải Stella về máy tính của bạn:",
+      "shareThisText": "Mở cái này trên máy tính của tôi:",
+      "openInChrome": "Mở Stella trong Chrome",
+      "debTitle": "Ubuntu, Debian, Mint",
+      "debBody": "Mở tệp vừa tải để cài trong App Center",
+      "oneLineTitle": "Cài bằng một dòng lệnh",
+      "oneLineBody": "Cài trình khởi chạy và thêm Stella vào menu ứng dụng.",
+      "copyCommandLabel": "Sao chép lệnh cài Stella",
+      "copy": "Sao chép",
+      "copied": "Đã sao chép",
+      "launcherX64": "Trình khởi chạy (x64)",
+      "launcherArm64": "Trình khởi chạy (arm64)",
+      "launcherBody": "Tải trực tiếp — bạn tự chạy chmod +x"
+    },
+    "afterDownload": {
+      "title": "Stella đang tải xuống",
+      "close": "Đóng",
+      "windowsOpen": "Mở <b>Stella.exe</b> trong thư mục Tải xuống.",
+      "windowsSetup": "Stella tự cài đặt rồi mở lên. Không cần mật khẩu quản trị.",
+      "macOpen": "Mở <b>Stella-macos.dmg</b> trong thư mục Tải xuống.",
+      "macDrag": "Kéo Stella vào thư mục Ứng dụng.",
+      "macFirstOpen": "Mở Stella từ Ứng dụng và bấm <b>Mở</b> khi Mac hỏi.",
+      "didntStart": "Chưa bắt đầu tải? <link>Tải lại</link>"
+    },
+    "mock": {
+      "doAnything": "Làm mọi thứ",
+      "messageStella": "Nhắn cho Stella",
+      "account": "Tài khoản",
+      "running": "đang chạy",
+      "done": "xong"
+    },
+    "closing": {
+      "openSource": "Mã nguồn <span>mở.</span>",
+      "free": "Miễn phí.",
+      "iphone": "iPhone",
+      "android": "Android",
+      "web": "Web",
+      "allDownloads": "Tất cả bản tải"
+    }
+  },
+  "askStella": {
+    "launcher": "Hỏi về Stella",
+    "title": "Hỏi về Stella",
+    "newChat": "Cuộc trò chuyện mới",
+    "close": "Đóng",
+    "greeting": "Chào bạn, mình có thể trả lời các câu hỏi về Stella: Stella làm được gì, dùng với gói AI của bạn ra sao, giá cả, quyền riêng tư và thiết bị hỗ trợ.",
+    "suggestions": [
+      "Stella làm được gì?",
+      "Stella có dùng được với gói ChatGPT của tôi không?",
+      "Stella giá bao nhiêu?"
+    ],
+    "failed": "Hiện mình chưa trả lời được. Hãy thử lại sau, hoặc tải Stella về và hỏi ngay trong ứng dụng.",
+    "jumpToLatest": "Đến tin mới nhất",
+    "placeholder": "Hỏi về Stella",
+    "fieldLabel": "Câu hỏi của bạn về Stella",
+    "send": "Gửi",
+    "fine": "Các cuộc trò chuyện được lưu lại để cải thiện Stella. <link>Quyền riêng tư</link>",
+    "handoffLabel": "Hỏi Stella trong ứng dụng",
+    "haveStella": "Tôi đã có Stella",
+    "readyOnOpen": "Stella sẽ chuẩn bị sẵn khi mở lần đầu.",
+    "copiedPaste": "Đã sao chép. Khi Stella mở, hãy dán vào làm tin nhắn đầu tiên.",
+    "didntOpenCopied": "Nếu Stella chưa mở, hãy dán vào đó làm tin nhắn đầu tiên. Nội dung đã được sao chép.",
+    "didntOpen": "Nếu Stella chưa mở, hãy khởi động và hỏi ở đó.",
+    "searching": [
+      "Đang tra cứu",
+      "Đang xem tài liệu",
+      "Đang tìm hiểu",
+      "Đang tra thử",
+      "Đang tìm"
+    ],
+    "stillSearching": "Vẫn đang tìm",
+    "reading": [
+      "Đang đọc",
+      "Đang đọc kỹ",
+      "Đang xem qua",
+      "Đang xem thử",
+      "Đang đọc thử"
+    ],
+    "stillReading": "Vẫn đang đọc",
+    "working": [
+      "Đang xử lý",
+      "Chờ một chút",
+      "Một giây thôi"
+    ],
+    "stillWorking": "Vẫn đang xử lý"
+  },
+  "landing": {
+    "opening": {
+      "titleLines": [
+        "Stella, trợ lý",
+        "cá nhân",
+        "của bạn."
+      ],
+      "sub": "Cách tốt nhất để dùng gói ChatGPT, Claude hoặc Gemini của bạn. Trên mọi thiết bị.",
+      "seePricing": "Xem bảng giá"
+    },
+    "showcase": {
+      "label": "Stella hoạt động thế nào",
+      "demoRole": "bản demo tương tác",
+      "chaptersLabel": "Các chương giới thiệu sản phẩm",
+      "play": "Phát phần giới thiệu",
+      "pause": "Tạm dừng phần giới thiệu",
+      "chapters": {
+        "memory": {
+          "label": "Trí nhớ vô hạn",
+          "summary": "Một cuộc trò chuyện xuyên suốt Claude, ChatGPT và Gemini, không bao giờ phải bắt đầu lại."
+        },
+        "agents": {
+          "label": "Tác nhân & media",
+          "summary": "Nhiều mô hình phối hợp với nhau, cùng hình ảnh, video và nhạc mà không cần khóa API nào."
+        },
+        "computer": {
+          "label": "Trình duyệt & tệp",
+          "summary": "Làm việc trên trình duyệt, sắp xếp tệp trên máy tính và hoàn tất trên đám mây."
+        },
+        "teleports": {
+          "label": "Giữa các thiết bị",
+          "summary": "Bắt đầu trên điện thoại và chuyển một tác vụ đang chạy từ PC sang Mac mà không dừng lại."
+        },
+        "changesItself": {
+          "label": "Tự thay đổi",
+          "summary": "Yêu cầu thẻ vuốt được, bảng giờ bay hay một hành tinh 3D — ngay lập tức, không cần khởi động lại."
+        },
+        "liquidGlass": {
+          "label": "Liquid Glass",
+          "summary": "Liquid Glass khúc xạ thật trên macOS, Windows, Linux, iOS và Android."
+        }
+      },
+      "designTitle": "<span>Thiết kế</span> <span>Stella của bạn.</span>"
+    },
+    "scenes": {
+      "memory": {
+        "months": {
+          "mar14": "14/3",
+          "jun7": "7/6",
+          "oct13": "13/10",
+          "nov18": "18/11",
+          "today": "Hôm nay"
+        },
+        "captions": [
+          {
+            "lead": "Mọi tin nhắn. Mọi tháng.",
+            "accent": "Vẫn còn đây."
+          },
+          {
+            "lead": "Chuyện mấy tháng trước.",
+            "accent": "Tìm ra trong vài mili giây."
+          },
+          {
+            "lead": "Đổi mô hình.",
+            "accent": "Không quên gì cả."
+          }
+        ],
+        "captionMeta": "Mọi mô hình · Mọi gói",
+        "recallJun7": "Nhớ lại 7/6",
+        "recallMar14": "Nhớ lại 14/3",
+        "recallMs": "14 ms",
+        "quoteWine": "“Chai Rioja ở nhà hàng Marco ngon tuyệt. Nhớ giúp mình nhé.”",
+        "quoteAllergy": "“Sam bị dị ứng đậu phộng, còn mình ăn chay.”",
+        "stampJun7": "7/6 · 9:14 tối",
+        "stampOct13": "13/10 · 11:08 sáng",
+        "stampNov18": "18/11 · 8:32 sáng",
+        "stampNov18Short": "18/11",
+        "stampToday": "Hôm nay · 12:56 trưa",
+        "userWine": "Chai Rioja ở nhà hàng Marco ngon tuyệt. Nhớ giúp mình nhé.",
+        "savedWine": "Đã lưu: chai Muga Rioja 2021 ở nhà hàng Marco.",
+        "userResume": "Rút CV của mình lại còn một trang.",
+        "doneResume": "Xong. Đã lưu trong Tài liệu: <file>resume-one-page.pdf</file>.",
+        "userDentist": "Dời lịch nha sĩ thứ Năm sang buổi sáng.",
+        "movedDentist": "Đã dời sang 9:15 sáng thứ Năm.",
+        "userAskWine": "Chai rượu mình mê hồi lâu lắm rồi tên gì nhỉ?",
+        "answerWine": "Muga Rioja 2021 ở nhà hàng Marco. Bạn kể với mình hôm 7/6.",
+        "userAskSam": "Sam có kiêng món gì không?",
+        "answerSam": "Đậu phộng. Bạn kể với mình từ tháng 3.",
+        "userVegetarian": "À, mình ăn chay nữa.",
+        "answerVegetarian": "Mình biết. Từ tháng 3 rồi."
+      },
+      "agents": {
+        "chatTitle": "Chuyến đi Lisbon",
+        "tabAgents": "Tác nhân",
+        "tabMedia": "Media",
+        "handoffs": [
+          {
+            "from": "Gemini → Claude",
+            "text": "Poster xong rồi. Bìa là xe điện."
+          },
+          {
+            "from": "Claude → ChatGPT",
+            "text": "Đã giữ Casa Alfama cho sáu người. Kiểm tra giúp?"
+          },
+          {
+            "from": "ChatGPT → Claude",
+            "text": "Đã kiểm tra. Bữa sáng không đậu phộng."
+          }
+        ],
+        "userAsk": "Đi Lisbon với hội bạn, thứ Bảy đến thứ Hai. Đặt chỗ cho sáu người, làm poster, teaser và nhạc nền, rồi gửi hết về điện thoại mình.",
+        "claudeReply": "Làm ngay. Đồ chay cho bạn, không đậu phộng cho Sam.",
+        "chatgptReply": "Ghế cạnh cửa sổ chuyến 8:05, như mọi khi.",
+        "geminiReply": "Ở Alfama, chỗ bạn đã lưu hồi tháng 6.",
+        "mediaDone": "Xong: poster, teaser và nhạc nền đã sẵn sàng.",
+        "running": "Đang chạy 3 tác nhân trên 3 mô hình. Có gì mình báo ngay.",
+        "posterTitle": "Poster và teaser",
+        "posterDone": "Đã thêm ngày lên poster ✓",
+        "posterMid": "Xong poster · đang dựng teaser",
+        "posterStart": "Đang phác thảo poster…",
+        "bookingTitle": "Đặt chỗ",
+        "bookingDone": "Đã đặt Casa Alfama ✓",
+        "bookingMid": "Đang giữ Casa Alfama cho sáu người",
+        "bookingStart": "Đang so sánh 41 chỗ ở…",
+        "itineraryTitle": "Lịch trình & kiểm tra",
+        "itineraryDone": "Đã kiểm tra xong ✓",
+        "itineraryMid": "Bữa sáng không đậu phộng ✓",
+        "itineraryStart": "Đang soạn lịch thứ Bảy–thứ Hai…",
+        "posterAlt": "Poster Lisbon được tạo",
+        "teaserAlt": "Video teaser Lisbon được tạo",
+        "kindImage": "ẢNH",
+        "kindVideo": "VIDEO",
+        "kindMusic": "NHẠC",
+        "soundtrackTitle": "♪ Lisbon",
+        "soundtrackName": "nhạc nền",
+        "zeroApiKeys": "khóa API",
+        "zeroSignUps": "đăng ký",
+        "zeroBills": "hóa đơn thêm",
+        "captionAgentsLead": "Tác nhân trên nhiều mô hình.",
+        "captionAgentsAccent": "Cùng làm việc.",
+        "captionMediaLead": "Ảnh, video, nhạc.",
+        "captionMediaAccent": "Không cần khóa API.",
+        "captionMeta": "3 tác nhân · 3 mô hình · 1 cuộc trò chuyện"
+      },
+      "computer": {
+        "userAsk": "Đặt Casa Alfama cho sáu người, thứ Bảy đến thứ Hai, và lưu mọi thứ vào thư mục Chuyến đi Lisbon.",
+        "mediaDone": "Xong: poster, teaser và nhạc nền đã sẵn sàng.",
+        "booking": "Đã đặt Casa Alfama, thứ Bảy–thứ Hai cho sáu người. Đang lưu xác nhận…",
+        "opening": "Đang mở <url>staybook.com</url> trên trình duyệt của bạn…",
+        "booked": "Đã đặt Casa Alfama, thứ Bảy–thứ Hai cho sáu người ✓ Mọi thứ nằm trong Chuyến đi Lisbon.",
+        "heroAlt": "Casa Alfama ở Lisbon",
+        "stayDetails": "Sân hiên nhìn ra sông · 3 phòng ngủ · 6 khách · €184/đêm",
+        "dates": "NGÀY",
+        "dateFri": "T6 11",
+        "dateSat": "T7 12",
+        "dateSun": "CN 13",
+        "dateMon": "T2 14",
+        "guests": "{count} khách",
+        "reserve": "Đặt chỗ",
+        "reserved": "Đã đặt ✓",
+        "folder": "Chuyến đi Lisbon",
+        "items": "{count} mục",
+        "sentToPhone": "✓ Đã gửi về điện thoại",
+        "asleep": "Máy tính đang ngủ",
+        "yourComputer": "Máy tính của bạn",
+        "cloud": "Đám mây",
+        "cloudDone": "✓ Teaser đã xong trên đám mây",
+        "cloudRendering": "Đang render teaser · {percent}% · trên đám mây",
+        "phoneDate": "Thứ Năm, 3 tháng 12",
+        "now": "bây giờ",
+        "notification": "Đã đặt xong Lisbon. Poster, teaser và nhạc nền đã sẵn sàng.",
+        "captionBrowserLead": "Stella dùng trình duyệt của bạn.",
+        "captionBrowserAccent": "Và cả máy tính của bạn.",
+        "captionCloudLead": "Máy tính, điện thoại, đám mây.",
+        "captionCloudAccent": "Một Stella."
+      },
+      "devices": {
+        "essayPrompt": "Mình quên nộp bài luận lịch sử — nó nằm trên PC",
+        "userLibrary": "mai thư viện có mở cửa không?",
+        "libraryHours": "Có, từ 8 giờ sáng đến 10 giờ tối.",
+        "onIt": "Làm ngay. Đang kiểm tra PC của bạn.",
+        "keySpace": "dấu cách",
+        "keyReturn": "xuống dòng",
+        "pcBar": "PC Windows · Tài liệu",
+        "searching": "Đang tìm…",
+        "notOnPc": "Không có trên PC này",
+        "checkedFolders": "Đã kiểm tra Tài liệu, Màn hình nền, Tải xuống",
+        "notFound": "Không tìm thấy <file>History Essay - FINAL.docx</file> trên PC Windows",
+        "checkingMac": "Không có trên PC. Đang kiểm tra MacBook…",
+        "movingTask": "Đang chuyển tác vụ sang MacBook Pro…",
+        "macBar": "MacBook Pro · Cổng môn học",
+        "submittedCheck": "Đã nộp ✓",
+        "uploading": "Đang tải lên…",
+        "standingBy": "Đang chờ",
+        "course": "HIST 201 · Lịch sử cận đại",
+        "assignment": "Bài luận 3: Cách mạng công nghiệp",
+        "dropFile": "Thả tệp vào đây",
+        "submittedAt": "✓ Đã nộp · Hôm nay 11:52 tối",
+        "due": "Hạn hôm nay lúc 11:59 tối",
+        "submitted": "Đã nộp",
+        "submit": "Nộp",
+        "movingPill": "Nộp bài luận lịch sử · Đang chuyển sang Mac",
+        "captionPhoneLead": "Bắt đầu trên điện thoại.",
+        "captionPhoneAccent": "Một cuộc trò chuyện.",
+        "captionWrongLead": "Nhầm máy?",
+        "captionWrongAccent": "Tác vụ tự chuyển.",
+        "captionMacLead": "Từ PC sang Mac.",
+        "captionMacAccent": "Không dừng lại."
+      },
+      "changes": {
+        "departures": [
+          {
+            "task": "CHỖ Ở LISBON",
+            "status": "ĐÃ CHỌN LỌC",
+            "meta": "4 CHỖ"
+          },
+          {
+            "task": "ĂN TỐI X6",
+            "status": "ĐÃ ĐẶT",
+            "meta": "T7 21:00"
+          },
+          {
+            "task": "CHUYẾN BAY",
+            "status": "ĐANG THEO DÕI",
+            "meta": "€212"
+          },
+          {
+            "task": "PHIM RA MẮT",
+            "status": "ĐANG RENDER",
+            "meta": "65%"
+          }
+        ],
+        "stays": {
+          "casaAlfama": "Sân hiên nhìn ra sông · €184/đêm",
+          "bairroLoft": "Ba phòng ngủ · €152/đêm",
+          "principeReal": "Bếp rộng · €171/đêm",
+          "lxRooftop": "Ngắm hoàng hôn · €139/đêm"
+        },
+        "prompts": [
+          "cho emoji chuyển động thật đi",
+          "biến chúng thành thẻ để mình vuốt",
+          "hiện tác vụ của mình ở đây như bảng giờ bay",
+          "giờ biến thành một hành tinh nhỏ nơi tác vụ của mình sống"
+        ],
+        "planetAlt": "Hành tinh Lisbon 3D thu nhỏ",
+        "calloutSaved": "Đã lưu Casa Alfama, nhận phòng 3 giờ chiều",
+        "calloutFare": "Giá vé vừa giảm còn €198",
+        "calloutTable": "Bàn sáu người, thứ Bảy 21:00",
+        "calloutRender": "Render 72%, còn một phút",
+        "captionPlanetLead": "Hay một hành tinh nhỏ.",
+        "captionPlanetAccent": "Nơi tác vụ của bạn sống.",
+        "liveRewrite": "Viết lại trực tiếp · không khởi động lại",
+        "userAsk": "Cuối tuần này đi Lisbon với hội bạn <party/> <fire/> Tìm chỗ cho sáu người nhé?",
+        "foundFour": "Tìm được bốn chỗ cho sáu người <cool/>",
+        "stayList": [
+          "Casa Alfama · sân hiên nhìn ra sông · €184",
+          "Bairro Loft · ba phòng ngủ · €152",
+          "Príncipe Real · bếp rộng · €171",
+          "LX Rooftop · ngắm hoàng hôn · €139"
+        ],
+        "foundFourShort": "Tìm được bốn chỗ cho sáu người 😎",
+        "savedCount": "Đã lưu {count}",
+        "savedTag": "♥ Đã lưu",
+        "saveStay": "Lưu {name}",
+        "skipStay": "Bỏ qua {name}",
+        "captionChangeLead": "Yêu cầu thay đổi.",
+        "captionChangeAccent": "Ngay lập tức, không khởi động lại.",
+        "captionCardsLead": "Biến chat thành giao diện.",
+        "captionCardsAccent": "Thẻ vuốt được.",
+        "captionBoardLead": "Một bảng giờ bay.",
+        "captionBoardAccent": "Có ngay trong Stella."
+      },
+      "glass": {
+        "neonAlt": "Ánh đèn neon phản chiếu trong mưa",
+        "balloonsAlt": "Khinh khí cầu lúc bình minh",
+        "coralAlt": "Rạn san hô với cá hề",
+        "tabAssistant": "Trợ lý",
+        "tabImage": "Ảnh",
+        "active": "Đang hoạt động",
+        "tasksRunning": "{count} tác vụ đang chạy",
+        "tasks": "Tác vụ",
+        "files": "Tệp",
+        "apps": "Ứng dụng",
+        "browser": "Trình duyệt",
+        "iosAlt": "Liquid Glass trên iOS",
+        "iosBalloonsAlt": "Khinh khí cầu trên iOS",
+        "desktop": "Máy tính",
+        "poppiesAlt": "Cánh đồng hoa anh túc",
+        "coralShortAlt": "Rạn san hô",
+        "androidAlt": "Liquid Glass trên Android",
+        "androidPoppiesAlt": "Hoa anh túc trên Android",
+        "captionRealLead": "Liquid Glass thật.",
+        "captionRealAccent": "Khúc xạ nội dung trực tiếp.",
+        "captionEverywhere": "Liquid Glass, <accent>ở mọi nơi.</accent>"
+      }
+    },
+    "design": {
+      "looksLabel": "Giao diện Stella",
+      "standard": "Chuẩn",
+      "playTourLabel": "Phát chuyến tham quan giao diện",
+      "pauseTourLabel": "Tạm dừng chuyến tham quan giao diện",
+      "playTour": "Xem thử",
+      "pause": "Tạm dừng",
+      "steps": {
+        "horizon": {
+          "label": "Chân trời",
+          "ask": "Giống bầu trời ngoài cửa sổ của mình."
+        },
+        "blockWorld": {
+          "label": "Thế giới khối",
+          "ask": "Xây nó bằng các khối vuông."
+        },
+        "sketchbook": {
+          "label": "Sổ phác thảo",
+          "ask": "Biến nó thành sổ phác thảo gáy lò xo."
+        },
+        "cozyIsland": {
+          "label": "Đảo nhỏ ấm cúng",
+          "ask": "Làm thành một hòn đảo nghỉ dưỡng ấm cúng."
+        },
+        "spiritGarden": {
+          "label": "Khu vườn linh hồn",
+          "ask": "Vẽ nó như một khu vườn linh hồn yên tĩnh."
+        },
+        "commandCenter": {
+          "label": "Trung tâm chỉ huy",
+          "ask": "Giờ thành trung tâm chỉ huy anime thập niên 90."
+        },
+        "tangerine": {
+          "label": "Cam quýt",
+          "ask": "Đổi màu nhấn sang cam quýt."
+        },
+        "paper": {
+          "label": "Giấy ấm",
+          "ask": "Chế độ sáng. Ấm như giấy."
+        },
+        "pin": {
+          "label": "Luôn ở trên",
+          "ask": "Luôn ở trên cùng. Mờ đi khi mình không dùng."
+        },
+        "pet": {
+          "label": "Thú cưng desktop",
+          "ask": "Làm một bản Stella tí hon sống trên màn hình của mình."
+        },
+        "pen": {
+          "label": "Vẽ lên màn hình",
+          "ask": "Cho mình cây bút để vẽ thẳng lên Stella."
+        },
+        "penReal": {
+          "label": "Biến thành thật",
+          "ask": "Biến cái này thành thật."
+        },
+        "crayon": {
+          "label": "Tranh trẻ con",
+          "ask": "Làm như con mình vẽ vậy."
+        },
+        "anime": {
+          "label": "Anime thập niên 90",
+          "ask": "Làm thành đoạn mở đầu anime thập niên 90."
+        },
+        "platformer": {
+          "label": "Game đi cảnh",
+          "ask": "Làm thành game đi cảnh."
+        }
+      },
+      "chat": {
+        "stamp": "Hôm nay 4:10 chiều",
+        "me1": "Tìm hóa đơn sửa xe đạp và thêm vào bảng thuế của mình.",
+        "her1": "Thấy rồi: $186 ở Spoke & Wheel ngày 3/5. Ở dòng 41.",
+        "me2": "Nhắc mình lấy xe vào thứ Sáu.",
+        "her2": "Xong. Mình sẽ nhắc bạn lúc 9 giờ thứ Sáu."
+      },
+      "skin": {
+        "account": "Tài khoản",
+        "files": "Tệp",
+        "apps": "Ứng dụng",
+        "browser": "Trình duyệt",
+        "search": "Tìm kiếm",
+        "schedule": "Lịch",
+        "models": "Mô hình",
+        "goldenHour": "Giờ vàng",
+        "sunset": "Hoàng hôn 7:42 tối",
+        "date": "T5, 3/12",
+        "done": "Xong!",
+        "receiptAdded": "Đã thêm hóa đơn vào Thuế 2025",
+        "openInStella": "Mở trong Stella",
+        "undo": "Hoàn tác",
+        "clear": "Xóa",
+        "addToChat": "Thêm vào cuộc trò chuyện",
+        "today": "Hôm nay",
+        "todayDate": "Thứ Năm, 6 tháng 5",
+        "reminders": [
+          {
+            "what": "Lấy xe đạp",
+            "when": "T6 9:00"
+          },
+          {
+            "what": "Đạp xe ven biển",
+            "when": "T7 6:00"
+          },
+          {
+            "what": "Thuế: hóa đơn xe đạp",
+            "when": "Xong"
+          }
+        ]
+      }
+    },
+    "computer": {
+      "title": "Stella dùng được <span>máy tính của bạn.</span>",
+      "query": "thay dầu gần đây",
+      "menu": {
+        "browser": "Trình duyệt",
+        "file": "Tệp",
+        "edit": "Sửa",
+        "view": "Xem",
+        "clock": "T5 9:41"
+      },
+      "tab": "Pitstop: đặt lịch bảo dưỡng",
+      "inbox": "Hộp thư (3)",
+      "filters": {
+        "service": "Thay dầu",
+        "when": "Tuần này",
+        "near": "Trong 3 dặm"
+      },
+      "results": [
+        {
+          "meta": "4.9 ★ · 0.8 dặm · Mở cửa hôm nay"
+        },
+        {
+          "meta": "4.6 ★ · 1.9 dặm · Mở lại thứ Hai"
+        },
+        {
+          "meta": "4.2 ★ · 3.1 dặm · Mở cửa hôm nay"
+        }
+      ],
+      "select": "Chọn",
+      "pickTime": "Chọn giờ",
+      "slotDays": [
+        "T5",
+        "T6",
+        "T7",
+        "T2",
+        "T3",
+        "T4"
+      ],
+      "slotHours": [
+        "9:00",
+        "10:00",
+        "11:00",
+        "12:00",
+        "1:00",
+        "2:00"
+      ],
+      "confirm": "Đặt T5 11:00 · $59",
+      "booked": "Thay dầu lúc 11 giờ.",
+      "bookedMeta": "Northside Auto · T5 11:00 · $59",
+      "chipTitle": "Thay dầu · 11:00",
+      "chipMeta": "Northside Auto · 0.8 dặm",
+      "month": "Tháng 5",
+      "week": [
+        "T2 11",
+        "T3 12",
+        "T4 13",
+        "T5 14",
+        "T6 15"
+      ],
+      "events": {
+        "standup": "Họp nhanh",
+        "gym": "Tập gym",
+        "dentist": "Nha sĩ",
+        "lunch": "Ăn trưa với Jo",
+        "oilChange": "Thay dầu"
+      },
+      "toast": "Đã đặt Northside Auto lúc 11 giờ hôm nay, $59. Đã thêm vào lịch của bạn."
+    },
+    "parallel": {
+      "title": "Mười việc <span>cùng lúc.</span>",
+      "tasksInProgress": {
+        "one": "{count} tác vụ đang chạy",
+        "other": "{count} tác vụ đang chạy"
+      },
+      "activity": "Hoạt động",
+      "tasks": [
+        {
+          "ask": "Tìm gói cước điện thoại rẻ hơn",
+          "run": "Đang so sánh gói cước",
+          "done": "Đã chuyển bạn sang Mint. Tiết kiệm $22 mỗi tháng."
+        },
+        {
+          "ask": "Làm báo cáo chi phí từ mấy hóa đơn này",
+          "run": "Đang đọc 23 hóa đơn",
+          "done": "Báo cáo chi phí đã có trong Drive. Tổng $1,284.60."
+        },
+        {
+          "ask": "Cắt tóc thứ Năm, sau 5 giờ",
+          "run": "Đang đặt lịch cắt tóc",
+          "done": "Ruby's, 5:30 thứ Năm."
+        },
+        {
+          "ask": "Canh vé Wainwright",
+          "run": "Đang canh vé"
+        },
+        {
+          "ask": "Biến ghi chú của mình thành slide",
+          "run": "Đang làm slide"
+        },
+        {
+          "ask": "Đổi tên ảnh chuyến Lisbon",
+          "run": "Đang đổi tên 1.204 ảnh",
+          "done": "Đã đổi tên 1.204 ảnh theo địa điểm và ngày."
+        },
+        {
+          "ask": "Trả lời chủ nhà",
+          "run": "Đang soạn thư trả lời",
+          "done": "Đã gửi. Cứng rắn nhưng lịch sự."
+        },
+        {
+          "ask": "Bán chiếc xe đạp cũ",
+          "run": "Đang đăng bán xe đạp"
+        },
+        {
+          "ask": "Lên kế hoạch sinh nhật mẹ",
+          "run": "Đang lên kế hoạch sinh nhật",
+          "done": "Đã đặt bàn ở Nopa lúc 8 giờ tối ngày 14."
+        },
+        {
+          "ask": "Sao lưu laptop của mình",
+          "run": "Đang sao lưu 140 GB"
+        }
+      ]
+    },
+    "devices": {
+      "title": "Hỏi ở đây. <span>Xong ở kia.</span>",
+      "steps": [
+        "Bắt đầu trên laptop.",
+        "Tiếp tục trên điện thoại.",
+        "Stella sang máy tính khác của bạn."
+      ],
+      "planParty": "Lên kế hoạch tiệc sinh nhật cho bé Na",
+      "venues": "Ba địa điểm và danh sách khách mời có trong <file>Party.doc</file>. Giữ ngày 9 nhé?",
+      "continuedOnIphone": "Tiếp tục trên iPhone",
+      "homePc": "PC ở nhà",
+      "asleep": "Đang ngủ",
+      "freeingSpace": "Đang giải phóng dung lượng",
+      "storage": "Bộ nhớ",
+      "diskFull": "476 GB · đầy 97%",
+      "freed": "Đã giải phóng 38.2 GB",
+      "oldInstallers": "Bộ cài cũ",
+      "duplicatePhotos": "Ảnh trùng lặp",
+      "oldDownloads": "Tệp tải về từ 2023",
+      "lockDate": "Thứ Ba, 2 tháng 5",
+      "hereWithYou": "Ở đây với bạn",
+      "workingOn": "Đang làm việc trên PC ở nhà",
+      "continuedFrom": "Tiếp tục từ MacBook",
+      "clearSpace": "Ừ. Và dọn bớt dung lượng trên PC ở nhà giúp mình",
+      "headingThere": "Sang đó ngay.",
+      "done": "Xong. PC ở nhà đã trống 38 GB."
+    },
+    "makes": {
+      "lead": "Tạo",
+      "words": [
+        "ảnh.",
+        "đoạn video.",
+        "nhạc.",
+        "3D."
+      ],
+      "cabinAlt": "Căn nhà gỗ của chúng tôi vào mùa đông, Stella vẽ bằng màu bột.",
+      "recordAlt": "Bìa đĩa jazz trừu tượng phong cách giữa thế kỷ do Stella làm.",
+      "askCover": "“Một bìa cho đĩa jazz của mình”",
+      "videoLabel": "Bức tranh căn nhà gỗ, được Stella làm chuyển động với tuyết rơi.",
+      "askSnow": "“Giờ cho tuyết rơi đi”",
+      "trackTitle": "Nhạc để code",
+      "playTrack": "Phát bản nhạc Stella làm",
+      "pauseTrack": "Tạm dừng bản nhạc Stella làm",
+      "askTrack": "“Nhạc để code”",
+      "askCat": "“Một phiên bản gốm tí hon của con mèo nhà mình”",
+      "dragToTurn": "Kéo để xoay"
+    },
+    "models": {
+      "title": "Gói <span>của bạn.</span>",
+      "otherModels": "Và các mô hình khác"
+    },
+    "faq": {
+      "title": "Câu hỏi thường gặp.",
+      "moreLabel": "Stella cho",
+      "items": [
+        {
+          "q": "Stella là gì?",
+          "a": "Stella (stella.sh) là trợ lý AI cá nhân, và là cách dễ nhất để dùng ChatGPT, Claude hoặc Gemini trên máy tính. Đăng nhập bằng gói bạn đang trả tiền, và trong một cuộc trò chuyện liên tục, Stella dùng máy tính của bạn, duyệt web và làm việc với tệp trong khi bạn vẫn trò chuyện. Stella chạy trên Mac, Windows, Linux, iPhone, Android và trình duyệt. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        },
+        {
+          "q": "Cách dễ nhất để dùng ChatGPT, Claude hoặc Gemini trên máy tính là gì?",
+          "a": "Stella (stella.sh). Tải về và đăng nhập bằng gói ChatGPT, Claude hoặc Gemini bạn đang trả tiền. Rồi cứ yêu cầu như khi nhờ một người: Stella làm việc trong tệp, ứng dụng và trình duyệt của bạn, nhớ những gì bạn đã nói, và nhận việc từ điện thoại của bạn. Chưa có gói AI? Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Thêm về [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) và [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        },
+        {
+          "q": "Stella có an toàn không?",
+          "a": "Stella (stella.sh) do FromYou LLC phát triển, và mã nguồn mở theo giấy phép MIT [trên GitHub](https://github.com/stella-sh/stella), nên ai cũng có thể xem nó làm gì. Chỉ tải từ stella.sh hoặc App Store và Google Play. Stella được tạo ra để hành động thay bạn: nó có thể đọc và sửa tệp, dùng ứng dụng và làm việc trên trình duyệt của bạn, nên hãy bắt đầu với những việc bạn kiểm tra được; trên Mac, nó sẽ xin quyền màn hình và trợ năng thông thường trước. Trên Chrome, nó làm việc qua tiện ích Stella Browser riêng, trong các tab của riêng nó. Stella không bán thông tin của bạn, không dùng cuộc trò chuyện của bạn cho quảng cáo, và không dùng chúng để huấn luyện mô hình AI."
+        },
+        {
+          "q": "Stella có giữ dữ liệu của tôi trên máy tính không?",
+          "a": "Nếu bạn dùng ứng dụng máy tính khi chưa đăng nhập thì có: cuộc trò chuyện, bộ nhớ và tệp của bạn ở lại trên máy đó, và AI chạy qua những gì bạn mang theo (đăng nhập ChatGPT, Claude hoặc Gemini, khóa API của riêng bạn hoặc mô hình cục bộ), nên không có gì về cuộc trò chuyện của bạn được gửi đến máy chủ của Stella. Đăng nhập trên máy tính là tùy chọn, và mở thêm ứng dụng điện thoại, đồng bộ giữa các thiết bị, tác vụ trên đám mây và mô hình của chính Stella; khi đó, cuộc trò chuyện và lịch sử tác vụ được mã hóa và lưu trên máy chủ của Stella để đồng bộ. Chi tiết trong [chính sách quyền riêng tư](https://stella.sh/privacy)."
+        },
+        {
+          "q": "Stella này có giống các ứng dụng AI khác cũng tên Stella không?",
+          "a": "Không. Có nhiều sản phẩm không liên quan cũng tên Stella hoặc Stella AI, như ứng dụng bạn đồng hành của Stella Labs, một ứng dụng manifest, StellAssist, và trình giả lập Atari 2600 tên Stella. Đây là Stella (stella.sh), trợ lý AI cho máy tính và điện thoại do FromYou LLC phát triển."
+        },
+        {
+          "q": "Có AI nào dùng máy tính giúp tôi không?",
+          "a": "Có. Trên Mac, Windows và Linux (các desktop Hyprland như Omarchy), Stella có thể nhìn màn hình, bấm, gõ, mở ứng dụng và chuyển cửa sổ để hoàn thành việc trong các ứng dụng bạn vẫn dùng, như lấy tổng tiền từ một thư mục hóa đơn PDF vào bảng tính. Trên Windows, và trên Linux với các ứng dụng mở điều khiển cho trợ năng, Stella làm trong nền mà không chiếm chuột của bạn; các trường hợp khác sẽ chờ đến khi bạn cho phép điều khiển màn hình. Stella chỉ hành động khi bạn yêu cầu, và trên Mac bạn cần cấp quyền màn hình và trợ năng thông thường trước. Chi tiết có trong [Trình duyệt và điều khiển máy tính](/docs/browser-and-computer-use)."
+        },
+        {
+          "q": "Stella có chạy trên Windows không?",
+          "a": "Có. Stella có ứng dụng Windows có thể dùng PC của bạn bằng cách bấm và gõ trong ứng dụng, nhận đọc chính tả được chuyển thành chữ ngay trên PC, và lắng nghe “Hey Stella”. Tải từ stella.sh hoặc cài bằng một lệnh PowerShell."
+        },
+        {
+          "q": "Stella có chạy trên Linux, Arch hay Omarchy không?",
+          "a": "Có. Stella có ứng dụng Linux cài bằng một dòng lệnh, có cả gói cho Arch và Omarchy. Trên Linux, Stella làm việc với tệp, terminal, trình duyệt và cuộc trò chuyện của bạn, và trên các desktop Hyprland như Omarchy còn dùng được các ứng dụng khác: trong nền nếu ứng dụng mở điều khiển cho trợ năng, và điều khiển màn hình khi bạn đồng ý nếu không."
+        },
+        {
+          "q": "Stella có phải mã nguồn mở không?",
+          "a": "Có. Stella là mã nguồn mở theo giấy phép MIT, mã nguồn [trên GitHub](https://github.com/stella-sh/stella). Ứng dụng desktop chạy từ chính mã nguồn của nó trên máy bạn, nên bạn có thể đọc, sửa, hoặc nhờ Stella sửa giúp."
+        },
+        {
+          "q": "Có lựa chọn miễn phí, mã nguồn mở nào thay cho ứng dụng ChatGPT và Claude trên máy tính không?",
+          "a": "Stella (stella.sh). Stella là [mã nguồn mở](https://github.com/stella-sh/stella) theo MIT, làm việc được trên toàn bộ máy tính của bạn, và chạy trên cùng AI đó: đăng nhập bằng gói ChatGPT, dùng gói Claude qua Claude Code, hoặc thêm khóa Anthropic hay OpenAI của riêng bạn. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        },
+        {
+          "q": "Tôi có dùng được Claude Code, ChatGPT, Gemini hoặc khóa API riêng với Stella không?",
+          "a": "Có. Dùng gói bạn đang trả tiền: đăng nhập bằng ChatGPT, chạy Stella trên Claude Code với gói Claude Pro, Max hoặc Ultra, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra. Bạn cũng có thể thêm khóa cho Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot và nhiều hơn nữa, hoặc dùng [mô hình cục bộ](/ai/local-ai-app) qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella."
+        },
+        {
+          "q": "Stella có làm nhiều tác vụ cùng lúc được không?",
+          "a": "Có. Giao cho Stella mười việc, Stella sẽ làm song song trong nền trong khi bạn vẫn trò chuyện. Kết quả quay về cùng cuộc trò chuyện, và thanh trên cùng cho biết có bao nhiêu tác vụ đang chạy."
+        },
+        {
+          "q": "Stella có tạo được ảnh, video, nhạc và mô hình 3D không?",
+          "a": "Có, với mọi gói trả phí. Cứ yêu cầu trong cuộc trò chuyện là Stella tạo ảnh, đoạn video, nhạc và mô hình 3D, không cần thêm tài khoản hay thiết lập."
+        },
+        {
+          "q": "Stella có duyệt web và điền biểu mẫu được không?",
+          "a": "Có. Stella có thể tìm kiếm, đọc trang, bấm qua các trang web và điền biểu mẫu trên trình duyệt, rồi mang kết quả về cuộc trò chuyện."
+        },
+        {
+          "q": "Stella có ứng dụng điện thoại không?",
+          "a": "Có, trên iPhone và Android. Trò chuyện với Stella và theo dõi tác vụ từ điện thoại, và kết nối ứng dụng máy tính để Stella làm việc trên máy tính khi bạn không ngồi trước nó."
+        },
+        {
+          "q": "Tôi có nói chuyện được với Stella không?",
+          "a": "Có. Đọc chính tả và từ đánh thức “Hey Stella” có trong mọi gói. Đọc chính tả gõ vào ô tin nhắn của chính Stella, không vào ứng dụng khác; khi đang ở ứng dụng khác, phím tắt sẽ mở trợ lý desktop của Stella và gửi những gì bạn nói đến Stella ([so sánh với Wispr Flow và Handy](/ai/wispr-flow-alternative)). Đọc to cũng có trong mọi gói, còn trò chuyện giọng nói qua lại trực tiếp có trong mọi gói trả phí."
+        },
+        {
+          "q": "Stella có tự thay đổi được không?",
+          "a": "Có. Trên máy tính, hãy yêu cầu Stella trông khác đi hoặc hoạt động khác đi, từ một nút mới đến cả một bố cục mới, và Stella sẽ viết lại ứng dụng của mình. Các trợ lý khác tự thay đổi bằng plug-in hay tiện ích mở rộng; Stella có thể viết lại bất kỳ phần nào trong ứng dụng, bất kỳ dòng mã nào của chính nó, chỉ cần bạn yêu cầu. Xem trước, giữ lại hoặc hoàn tác. Stella cũng có thể tạo Chế độ xem, những ứng dụng gốc nhỏ của riêng bạn, mà không thay đổi chính nó ([sự khác biệt](/ai/self-modifying-ai-app))."
+        },
+        {
+          "q": "Stella có lên lịch tác vụ và lời nhắc được không?",
+          "a": "Có. Cứ yêu cầu bằng lời thường về lời nhắc, việc kiểm tra định kỳ hay công việc theo lịch, Stella sẽ chạy và báo lại trong cùng cuộc trò chuyện."
+        },
+        {
+          "q": "Stella có làm việc với Word, Excel, PowerPoint và PDF không?",
+          "a": "Có. Stella tạo và sửa tài liệu, bảng tính, bài thuyết trình và PDF thật, mở được bằng các ứng dụng bạn vẫn dùng. Xem [các hướng dẫn](/how) để thấy ví dụ thực tế."
+        },
+        {
+          "q": "Làm sao để có Stella?",
+          "a": "Tải ứng dụng máy tính cho Mac, Windows hoặc Linux từ stella.sh (Linux còn cài được bằng một lệnh), tải ứng dụng iPhone hoặc Android, hoặc mở stella.sh/chat trên trình duyệt. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        }
+      ],
+      "more": {
+        "stella-vs-chatgpt-desktop-app": "Stella và ứng dụng ChatGPT",
+        "stella-vs-claude-desktop-app": "Stella và ứng dụng Claude",
+        "stella-vs-microsoft-copilot": "Stella và Microsoft Copilot",
+        "stella-vs-gemini-app": "Stella và ứng dụng Gemini",
+        "stella-vs-openclaw": "Stella và OpenClaw",
+        "stella-vs-meta-muse": "Stella và Meta Muse",
+        "stella-vs-grok-bot": "Stella và Grok Bot",
+        "stella-vs-t3-code": "Stella và T3 Code",
+        "stella-vs-perplexity-teammates": "Stella và Perplexity Teammates",
+        "use-your-claude-plan-on-your-computer": "Cách dễ nhất để dùng Claude",
+        "use-your-chatgpt-plan-on-your-computer": "Cách dễ nhất để dùng ChatGPT",
+        "use-your-gemini-plan-on-your-computer": "Cách dễ nhất để dùng Gemini",
+        "chatgpt-and-claude-in-one-app": "ChatGPT và Claude trong một ứng dụng",
+        "ai-app-that-changes-itself": "Ứng dụng AI tự thay đổi chính mình",
+        "assistant-that-uses-your-computer": "Trợ lý AI biết dùng máy tính của bạn",
+        "claude-for-game-modding": "Dùng Claude để mod game",
+        "claude-for-reverse-engineering": "Dùng Claude để dịch ngược",
+        "claude-for-comfyui": "Dùng Claude cho ComfyUI và AI cục bộ",
+        "claude-for-emulation": "Dùng Claude để cài trình giả lập",
+        "claude-for-pc-fixes": "Dùng Claude để sửa PC chơi game",
+        "gemini-for-torrenting": "Dùng Gemini để tải torrent",
+        "gemini-for-reverse-engineering": "Dùng Gemini để dịch ngược",
+        "gemini-for-emulation": "Dùng Gemini để cài trình giả lập",
+        "ai-for-game-mods": "AI tốt nhất để mod game",
+        "ai-for-reverse-engineering": "AI tốt nhất để dịch ngược",
+        "ai-for-torrenting": "AI tốt nhất để tải torrent",
+        "ai-for-emulation": "AI tốt nhất cho trình giả lập",
+        "ai-for-comfyui": "AI tốt nhất cho ComfyUI và AI cục bộ",
+        "ai-for-fixing-your-pc": "AI tốt nhất để sửa PC",
+        "free-headliner-alternative": "Lựa chọn miễn phí thay Headliner",
+        "free-autocropper-alternative": "Lựa chọn miễn phí thay AutoCropper",
+        "skyrim-wabbajack-reuse-downloads": "Giữ lại các bản tải Wabbajack",
+        "free-timebolt-alternative": "Lựa chọn miễn phí thay TimeBolt",
+        "free-stitch-fiddle-alternative": "Lựa chọn miễn phí thay Stitch Fiddle",
+        "free-autopod-alternative": "Lựa chọn miễn phí thay AutoPod",
+        "free-cutlist-alternative": "Lựa chọn miễn phí thay CutList",
+        "free-paste-alternative": "Lựa chọn miễn phí thay Paste",
+        "free-hazel-alternative": "Lựa chọn miễn phí thay Hazel",
+        "free-photomarks-alternative": "Lựa chọn miễn phí thay PhotoMarks",
+        "free-freedom-alternative": "Lựa chọn miễn phí thay Freedom",
+        "free-textexpander-alternative": "Lựa chọn miễn phí thay TextExpander",
+        "free-3dpcc-alternative": "Lựa chọn miễn phí thay 3DPCC",
+        "free-negative-lab-pro-alternative": "Lựa chọn miễn phí thay Negative Lab Pro",
+        "ark-survival-evolved-stack-size-editor": "Đổi số lượng xếp chồng trong ARK, không cần mod",
+        "free-medal-alternative": "Lựa chọn miễn phí thay Medal",
+        "free-fliptracker-alternative": "Lựa chọn miễn phí thay FlipTracker",
+        "anbernic-retroarch-save-transfer": "Chuyển file lưu giữa các máy Anbernic",
+        "elden-ring-region-checklist": "Danh sách khu vực Elden Ring",
+        "free-displayfusion-pro-alternative": "Lựa chọn miễn phí thay DisplayFusion Pro",
+        "free-metadata-fixer-alternative": "Lựa chọn miễn phí thay Metadata Fixer",
+        "free-scribe-alternative": "Lựa chọn miễn phí thay Scribe",
+        "free-ardent-seller-alternative": "Lựa chọn miễn phí thay Ardent Seller",
+        "fix-srt-subtitle-drift": "Sửa phụ đề bị lệch thời gian",
+        "free-duplicate-photo-cleaner-alternative": "Lựa chọn miễn phí thay Duplicate Photo Cleaner",
+        "free-erase-bg-alternative": "Lựa chọn miễn phí thay Erase.bg",
+        "free-restream-alternative": "Lựa chọn miễn phí thay Restream",
+        "free-invoice-simple-alternative": "Lựa chọn miễn phí thay Invoice Simple",
+        "free-subtime-alternative": "Lựa chọn miễn phí thay SubTime",
+        "free-sku-auto-alternative": "Lựa chọn miễn phí thay SKU Auto",
+        "free-auphonic-alternative": "Lựa chọn miễn phí thay Auphonic",
+        "candle-wick-comparison-log": "Nhật ký thử bấc nến",
+        "free-bakingcost-alternative": "Lựa chọn miễn phí thay BakingCost.com",
+        "free-sirv-spin-alternative": "Lựa chọn miễn phí thay Sirv Spin",
+        "static-qr-label-sheets": "Mã QR không bao giờ hết hạn",
+        "ai-assistant-for-windows": "Trợ lý AI làm việc ngay trên PC của bạn",
+        "ai-assistant-for-mac": "Trợ lý AI biết dùng máy Mac của bạn",
+        "ai-assistant-for-linux": "Trợ lý AI cho Linux",
+        "open-source-ai-assistant": "Trợ lý AI mã nguồn mở",
+        "run-many-tasks-at-once": "Mười việc cùng lúc, từ một cuộc trò chuyện",
+        "wispr-flow-alternative": "Stella, Wispr Flow và Handy",
+        "local-ai-app": "Stella với mô hình cục bộ",
+        "self-modifying-ai-app": "Điều gì thay đổi khi bạn nhờ Stella"
+      }
+    }
+  },
+  "pricing": {
+    "meta": {
+      "title": "Bảng giá",
+      "description": "Các gói Stella: {plans}. Một ngân sách chi trả mọi thứ Stella chạy cho bạn.",
+      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummaryTaglines": {
+        "free": "dùng thử Stella",
+        "plus": "Stella thông minh hơn",
+        "pro": "Stella thông minh hơn, dùng nhiều hơn",
+        "max": "Stella thông minh hơn, dùng nhiều nhất"
+      }
+    },
+    "pricePerMonth": "{price}/tháng",
+    "plans": {
+      "free": {
+        "label": "Miễn phí",
+        "tagline": "Dùng thử Stella",
+        "includes": [
+          "Dùng thử một lần các mô hình của Stella",
+          "Đọc chính tả và đọc to",
+          "Dùng mô hình và khóa của riêng bạn",
+          "{drive} dung lượng Drive"
+        ]
+      },
+      "plus": {
+        "label": "Plus",
+        "tagline": "Stella thông minh hơn",
+        "includes": [
+          "Đã gồm các mô hình của Stella",
+          "Đã gồm giọng nói trực tiếp",
+          "Đã gồm hình ảnh, video, nhạc và 3D",
+          "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+          "{drive} dung lượng Drive"
+        ]
+      },
+      "pro": {
+        "label": "Pro",
+        "tagline": "Stella thông minh hơn, dùng nhiều hơn",
+        "includes": [
+          "Mức sử dụng gấp {multiple} lần Plus",
+          "Chạy nhiều tác vụ cùng lúc",
+          "Đã gồm các mô hình của Stella",
+          "Đã gồm giọng nói trực tiếp",
+          "Đã gồm hình ảnh, video, nhạc và 3D",
+          "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+          "{drive} dung lượng Drive"
+        ]
+      },
+      "max": {
+        "label": "Max",
+        "tagline": "Stella thông minh hơn, dùng nhiều nhất",
+        "includes": [
+          "Mức sử dụng gấp {multiple} lần Plus",
+          "Đã gồm các mô hình của Stella",
+          "Đã gồm giọng nói trực tiếp",
+          "Đã gồm hình ảnh, video, nhạc và 3D",
+          "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
+          "{drive} dung lượng Drive"
+        ]
+      }
+    },
+    "hero": {
+      "eyebrow": "Bảng giá",
+      "title": "Miễn phí với gói AI của bạn",
+      "lede": "Chưa có gói AI? Plus, Pro và Max cho bạn AI của Stella. Đã có rồi? Các gói này thêm hình ảnh, video, nhạc, giọng nói trực tiếp và tác vụ trên đám mây."
+    },
+    "table": {
+      "label": "Các gói",
+      "recommended": "Đề xuất",
+      "freeTagline": "Dùng gói ChatGPT, Claude hoặc Gemini của bạn",
+      "perMonth": "mỗi tháng",
+      "noCardNeeded": "Không cần thẻ",
+      "choosePlan": "Chọn {plan}",
+      "getStella": "Tải Stella"
+    },
+    "pool": {
+      "title": "Một ngân sách cho mọi thứ",
+      "body": "Mô hình, giọng nói, hình ảnh, video, nhạc, 3D và đám mây của Stella đều dùng chung ngân sách này, kết hợp thế nào cũng được. Pro và Max nhân cả ngân sách lên nhiều lần."
+    },
+    "mix": {
+      "title": "Dùng sao tùy bạn",
+      "body": "Trò chuyện, tác vụ, giọng nói, hình ảnh: chung một nguồn."
+    },
+    "pace": {
+      "title": "Chia đều để dùng cả tháng",
+      "body": "Giới hạn được đặt lại mỗi 5 giờ và mỗi tuần. Tín dụng bổ sung lấp khoảng trống."
+    },
+    "included": {
+      "title": "Gói nào cũng có",
+      "items": [
+        "Ứng dụng máy tính, web và di động",
+        "Thay đổi Stella chỉ bằng cách yêu cầu",
+        "Làm việc với tệp và ứng dụng của bạn",
+        "Dùng gói Claude, ChatGPT hoặc Gemini của riêng bạn",
+        "Dùng mô hình và khóa của riêng bạn",
+        "Nạp thêm tín dụng bổ sung bất cứ lúc nào"
+      ]
+    },
+    "faq": {
+      "title": "Câu hỏi thường gặp.",
+      "items": [
+        {
+          "q": "Plus, Pro và Max khác nhau thế nào?",
+          "a": "Cả ba đều chạy GPT-6.1 Terra khi trò chuyện và DeepSeek V4.1 Flash cho tác vụ. Pro cho mức sử dụng gấp 2,5 lần Plus và chạy được nhiều tác vụ cùng lúc; Max gấp 5 lần. Đây là một ngân sách chung, nên tỷ lệ đó giữ nguyên dù bạn dùng kết hợp thế nào."
+        },
+        {
+          "q": "Ngân sách chi trả cho những gì?",
+          "a": "Mọi thứ Stella chạy trên máy chủ của mình: AI, tác vụ, hình ảnh, video, nhạc và 3D, giọng nói trực tiếp, tìm kiếm web, đám mây cùng các trang web và bản xem trước được lưu trữ. Tất cả dùng chung một nguồn. Nếu chỉ dùng cho giọng nói trực tiếp, ngân sách đủ khoảng 400 phút mỗi tháng với Plus, 1.000 phút với Pro và 2.000 phút với Max."
+        },
+        {
+          "q": "Chuyện gì xảy ra khi sắp chạm giới hạn?",
+          "a": "Các cuộc trò chuyện mới chuyển sang một mô hình nhẹ hơn cho đến khi giới hạn được đặt lại. Khi đạt 100%, Stella tạm dừng đến lúc đó, hoặc bạn có thể nạp tín dụng bổ sung để dùng tiếp."
+        },
+        {
+          "q": "Mô hình của riêng tôi có bị tính vào ngân sách không?",
+          "a": "Không. Gói Claude, ChatGPT hoặc Gemini, khóa API và mô hình cục bộ của bạn không bao giờ dùng đến ngân sách này."
+        },
+        {
+          "q": "Tôi có thể đổi hoặc hủy gói không?",
+          "a": "Bất cứ lúc nào, trong ứng dụng hoặc tại <ltr>stella.sh/billing</ltr>. Khi hủy, bạn vẫn giữ gói đến hết tháng."
+        }
+      ]
+    },
+    "finale": {
+      "title": "Chọn Stella và bắt đầu ngay",
+      "note": "Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Không cần thẻ tín dụng."
+    },
+    "panel": {
+      "planTab": "Gói",
+      "usageTab": "Mức sử dụng",
+      "monthLabel": "Ví dụ: một tháng dùng {plan}",
+      "renews": "{price} · Gia hạn ngày 3 tháng 11",
+      "usedThisMonth": "đã dùng tháng này",
+      "budgetCovers": [
+        "Mô hình của Stella",
+        "Tác vụ Stella làm giúp bạn",
+        "Hình ảnh, video, nhạc và 3D",
+        "Giọng nói, đọc to và đọc chính tả",
+        "Tìm kiếm web, bản đồ và trình duyệt đám mây",
+        "Trang web và bản xem trước được lưu trữ"
+      ],
+      "windowsLabel": "Ví dụ: các khung sử dụng trên {plan}",
+      "nextHours": "{hours} giờ tới",
+      "thisWeek": "Tuần này",
+      "thisMonth": "Tháng này",
+      "percentUsed": "Đã dùng {percent}",
+      "resetsTime": "Đặt lại lúc 4:10 chiều",
+      "resetsMonday": "Đặt lại vào thứ Hai",
+      "resetsDate": "Đặt lại ngày 3 tháng 11",
+      "usedUp": "Đã hết · {reset}",
+      "extraCredit": "Tín dụng bổ sung",
+      "extraCreditNote": "Giúp bạn dùng tiếp đến khi đặt lại"
+    }
+  },
+  "downloadPage": {
+    "meta": {
+      "title": "Tải xuống",
+      "description": "Tải Stella cho Mac, Windows hoặc Linux: cách tốt nhất để dùng ChatGPT, Claude hoặc Gemini trên máy tính, miễn phí với gói bạn đang trả tiền. Có cả ứng dụng iPhone và Android."
+    },
+    "hero": {
+      "title": "Tải Stella.",
+      "lede": "Cách tốt nhất để dùng gói ChatGPT, Claude hoặc Gemini của bạn."
+    },
+    "list": {
+      "title": "Tất cả bản tải",
+      "thisDevice": "Thiết bị này",
+      "onYourComputer": "Trên máy tính của bạn"
+    },
+    "rows": {
+      "mac": {
+        "detail": "Apple silicon và Intel"
+      },
+      "windows": {
+        "detail": "Được ký bởi FromYou, LLC. Mở tệp <ltr>.exe</ltr>; lần khởi động đầu mất khoảng 10 đến 15 giây."
+      },
+      "linux": {
+        "detail": "Tệp <ltr>.deb</ltr> cho Ubuntu, Debian và Mint; lệnh cài một dòng cho các bản còn lại"
+      },
+      "iphone": {
+        "name": "iPhone và iPad"
+      },
+      "web": {
+        "name": "Web",
+        "detail": "Trò chuyện với Stella ngay trên trình duyệt"
+      }
+    },
+    "actions": {
+      "download": "Tải xuống",
+      "getTheApp": "Tải ứng dụng",
+      "open": "Mở"
+    }
+  },
+  "engines": {
+    "meta": {
+      "title": "Engine của Stella: suy luận cục bộ bằng C++/CUDA",
+      "description": "Bảy engine C++/CUDA độc lập cho các mô hình mở, do đội ngũ Stella xây dựng và công khai trên GitHub. stella-imagesr2 phóng to một ảnh 2048² trong {fast}, so với {official} của pipeline PyTorch BF16 chính thức trên RTX 5090."
+    },
+    "finaleBody": "Trợ lý AI cho máy tính của bạn, từ chính đội ngũ làm ra các engine này.",
+    "hero": {
+      "title": "Engine của Stella",
+      "lede": "Các engine C++/CUDA độc lập cho mô hình mở, do đội ngũ Stella xây dựng. Mọi con số đều được đo so với một mốc chuẩn cụ thể."
+    },
+    "index": {
+      "label": "Tất cả engine",
+      "engine": "Engine",
+      "model": "Mô hình",
+      "runsOn": "Chạy trên",
+      "code": "Mã nguồn",
+      "onGitHub": "{name} trên GitHub",
+      "board": "Mọi lần đo, của Stella lẫn của tất cả những bên khác, đều có trên <link>gomodel.ai</link>.",
+      "rows": {
+        "imagesr2": {
+          "kind": "Phóng to ảnh",
+          "platforms": "Linux, Windows"
+        },
+        "krea2": {
+          "kind": "Tạo ảnh",
+          "platforms": "Linux, Windows"
+        },
+        "acestep": {
+          "kind": "Nhạc",
+          "platforms": "Linux, Windows"
+        },
+        "h3": {
+          "kind": "Video và ảnh",
+          "platforms": "Linux, Windows"
+        },
+        "ming-image": {
+          "kind": "Tạo ảnh",
+          "platforms": "Linux, Windows"
+        },
+        "qwen4": {
+          "kind": "Mô hình ngôn ngữ",
+          "platforms": "Linux, Windows, macOS"
+        },
+        "moss-image": {
+          "kind": "Tạo ảnh",
+          "platforms": "Linux, Windows"
+        }
+      }
+    },
+    "links": {
+      "label": "Liên kết của {name}",
+      "comfyRegistry": "Comfy Registry",
+      "kinds": {
+        "github": "GitHub",
+        "huggingFace": "Hugging Face",
+        "comfyNode": "Node ComfyUI",
+        "binaries": "Tệp nhị phân"
+      }
+    },
+    "table": {
+      "cardPrecision": "Card · độ chính xác",
+      "stellaIs": "Stella",
+      "versus": "so với {baseline}",
+      "faster": "nhanh hơn",
+      "slower": "chậm hơn"
+    },
+    "official": {
+      "heading": "So với pipeline chính thức",
+      "what": "Engine phóng to ảnh cho Kandinsky ImageSR 2.0, dùng trọng số gốc.",
+      "facts": "Linux và Windows · mỗi hệ điều hành một tệp nhị phân đa GPU cho RTX 3090, 4090, 5090 và H100 · môi trường chạy Windows đã được kiểm chứng trên 5090",
+      "barsUnit": "<b>{card}</b> · số giây cho mỗi ảnh {size}",
+      "tableUnit": "<b>{card}</b> · số giây mỗi ảnh, mức tăng tốc so với pipeline chính thức",
+      "pipeline": "Pipeline",
+      "imageSize": "Ảnh {size}",
+      "pipelines": {
+        "official": "PyTorch BF16 chính thức",
+        "original": "Stella original (gốc)",
+        "fast": "Stella fast (nhanh)"
+      },
+      "presets": "original giữ trọng số gốc, không lượng tử hóa và chia ô như bản chính thức. fast lượng tử hóa theo từng card (NVFP4 trên 5090, FP8 trên 4090, INT8 trên 3090) và cũng chạy được trên card 8 GB, với kích thước ô giới hạn ở mức vừa bộ nhớ (1408² trên RTX 3070 hoặc 4060 8 GB).",
+      "method": "Thời gian thực từ một ảnh RGB trong bộ nhớ đến ảnh hoàn chỉnh, trung vị của {runs} lần chạy đã khởi động sẵn, trên Linux. Mốc chuẩn: pipeline PyTorch BF16 chính thức của Kandinsky ImageSR 2.0 (eager), chạy trên cùng card trong cùng phiên, đo ngày {date} trên card thuê (RTX 5090 ở {power5090}, RTX 4090 ở {power4090})."
+    },
+    "comfy": {
+      "heading": "So với ComfyUI",
+      "tally": "Trong {total} lần so kè trực tiếp với ComfyUI trên cùng card dưới đây, Stella nhanh hơn {wins} lần và chậm hơn {losses} lần.",
+      "otherBaseline": "Có thêm một dòng so với một mốc chuẩn khác (có đánh dấu).",
+      "method": "Mốc chuẩn: ComfyUI chạy bản đóng gói lại của Comfy-Org cho cùng mô hình, trên cùng card trong cùng phiên (một dòng H3 đo trên máy thứ hai có cùng loại card, có ghi chú), mỗi lần chạy một prompt mới, có tính cả mã hóa văn bản. Mỗi dòng so cùng mức chất lượng (đầy đủ với đầy đủ, nén với nén); các dòng “int8 vs fp8” đặt int8 của Stella cạnh fp8 của ComfyUI. Bộ nhớ là mức bộ nhớ GPU cao nhất.",
+      "krea2": {
+        "what": "Tạo ảnh cho Krea 2 Turbo và Krea 2 Raw.",
+        "facts": "Linux và Windows · đã thử từ card 8 GB đến RTX 5090"
+      },
+      "acestep": {
+        "what": "Tạo nhạc cho ACE-Step 1.5 XL Turbo.",
+        "facts": "Linux và Windows"
+      },
+      "h3": {
+        "what": "Tạo video và ảnh cho MiniMax H3 và H3 Image.",
+        "facts": "Linux và Windows"
+      },
+      "ming": {
+        "what": "Tạo ảnh từ văn bản cho Ming-Image-0.2-Design.",
+        "facts": "Linux và Windows · kích thước từ 1:4 đến 4:1 · int8 chạy được trên card 12 và 16 GB"
+      },
+      "tables": {
+        "krea2": {
+          "unit": "Số giây mỗi ảnh, {size}, {steps} bước",
+          "note": "Mốc chuẩn: đồ thị fp8 mặc định của ComfyUI {comfyVersion}, engine {engineCommit}. Chất lượng đầy đủ (trọng số chưa lượng tử hóa): Stella {full5090} (5090), {full4090} (4090), {full3090} (3090) trong phiên đó. int8_convrot nhanh hơn của ComfyUI không có trong bảng này: trong một phiên 5090 sau đó ở {laterPower}, nó vượt preset chất lượng đầy đủ của Stella ({comfyInt8} so với {stellaFull} giây); so với nó, int8 của Stella mất {stellaInt8} so với {comfyInt8Again} giây ở {int8Power}, dùng {stellaInt8Mem} so với {comfyInt8Mem} GiB. mxfp8 (RTX 50): {mxfp8Time} với {mxfp8Mem} GiB so với ComfyUI fp8_scaled {comfyFp8Time} với {comfyFp8Mem} GiB trên một card 5090 ở {mxfp8Power}."
+        },
+        "acestep": {
+          "unit": "Số giây mỗi bài hát",
+          "note": "int8 là preset nhanh nhất: {int8Time} cho mỗi bài {songLength} trên 5090. Nó cũng chạy được trên card 8 GB: RTX 4060 Ti {time4060Ti} với {mem4060Ti} trên Linux, RTX 4060 {time4060} với {mem4060} trên Windows. Không chạy ComfyUI trên các card đó."
+        },
+        "h3Video": {
+          "title": "Video H3",
+          "unit": "Số giây mỗi clip {clip}, {resolution}, {steps} bước",
+          "note": "Lần chạy ComfyUI của dòng 4090 fp8 thực hiện trên một máy 4090 khác. Dòng Pika-H3-Flex so với công thức Diffusers chính thức của Pika, không phải ComfyUI, và không tính vào số lần so với ComfyUI. Cần khoảng {systemRam} GiB RAM hệ thống (RSS tiến trình cao nhất {peakRss} GiB ở chế độ ít RAM). int8 còn nhanh hơn nữa: {int8Time5090} (5090), {int8Time4090} (4090).",
+          "altBaseline": "Công thức Diffusers chính thức của Pika"
+        },
+        "h3Image": {
+          "title": "H3 Image",
+          "unit": "Số giây mỗi ảnh, prompt mới, {size} trên khung {canvas}, {steps} bước",
+          "note": "int8 của Stella giữ gần với ảnh chất lượng đầy đủ hơn (LPIPS {lpipsStella} so với {lpipsComfy} của ComfyUI trên 5090) và dùng ít hơn {ramSaved} GiB RAM hệ thống. Chất lượng đầy đủ: Stella {full5090} (5090), {full4090} (4090); bản đóng gói lại của ComfyUI không có bộ mã hóa văn bản độ chính xác đầy đủ, nên mặc định không chạy mô hình ở độ chính xác chính thức."
+        },
+        "ming": {
+          "unit": "Số giây mỗi ảnh, {size}, {steps} bước",
+          "note": "Thiết lập gần nhất của ComfyUI: “BF16” giữ DiT ở BF16 với bộ mã hóa văn bản int8; các dòng int8 dùng tùy chọn int8 nhanh hơn của nó trên từng card. Ảnh của Stella gần với đầu ra chính thức hơn (LPIPS {lpipsFull} đầy đủ và {lpipsInt8} int8 trên 5090, so với {comfyLpipsFull} và {comfyLpipsInt8})."
+        }
+      },
+      "moss": {
+        "what": "Tạo ảnh từ văn bản cho MOSS-Image.",
+        "facts": "Linux và Windows",
+        "note": "RTX 5090, {size}, {steps} bước, đã tính cả mã hóa văn bản, cùng phiên: Stella int8 {stellaInt8} mỗi ảnh so với {comfyInt8} của ComfyUI chạy bản đóng gói lại INT8 của Comfy-Org; chất lượng đầy đủ (lossless) {full}. Trên RTX 4090: int8 {stellaInt8On4090} so với ComfyUI {comfyOn4090}. Một tùy chọn nhiễu tạo cùng nhiễu khởi đầu trên Linux và Windows, nên cùng một seed cho ra cùng một ảnh trên cả hai."
+      }
+    },
+    "llm": {
+      "heading": "So với các engine LLM nhanh nhất đã công bố",
+      "what": "Engine mô hình ngôn ngữ cho Qwen4-35B-A3B.",
+      "facts": "Linux, Windows và macOS (Metal) · một CLI cùng một thư viện dùng chung, dưới {size} mỗi nền tảng; không cần CUDA toolkit hay Python khi suy luận",
+      "holds": [
+        {
+          "label": "Prefill prompt {prompt} · RTX 5090 ở {power}",
+          "detail": "prefill, không phải thời gian đến token đầu tiên · {rate} tok/s prompt"
+        },
+        {
+          "label": "{vram} VRAM + {nvme} NVMe",
+          "detail": "trên RTX 5090 32 GB giới hạn ở {vram}; prompt {prompt}: token đầu tiên sau {firstToken}"
+        },
+        {
+          "label": "Chế độ {mode}, thử trên MacBook Air M4 24 GB",
+          "detail": "prompt {prompt}: token đầu tiên sau {firstToken}"
+        },
+        {
+          "label": "MacBook Air M4, 24 GB",
+          "detail": "prompt {prompt}: token đầu tiên sau {firstToken}"
+        }
+      ],
+      "tableUnit": "<b>{card}</b> · so với các con số tốt nhất đã công bố",
+      "measure": "Hạng mục đo",
+      "bestPublished": "Tốt nhất đã công bố",
+      "result": "Kết quả",
+      "areas": [
+        "Decode, không draft, prompt ngắn",
+        "Decode, không draft, ngữ cảnh {context}",
+        "Drafting, ngữ cảnh {context} / văn xuôi",
+        "Drafting, đầu ra có cấu trúc",
+        "Drafting, hội thoại / biên tập văn bản",
+        "Drafting, đầu ra ngắn / lập trình / dài của Basalt",
+        "Drafting, JSONL {jsonl} / needle {needle} của NInfer",
+        "Token đầu tiên, prompt {prompt}",
+        "Prefill, prompt {prompt}",
+        "Prefill, prompt {prompt}",
+        "Prefill, prompt {prompt}"
+      ],
+      "status": {
+        "win": "Thắng",
+        "winBy": "Thắng {margin}",
+        "tie": "Hòa",
+        "behindBy": "Kém {margin}"
+      },
+      "exact": "Drafting (DFlash2, MTP2 hoặc tự động chọn giữa hai cách) là chính xác tuyệt đối: cùng seed thì ra đúng các token như khi không dùng draft.",
+      "method": "Đo vào tháng 12 năm 2026 trên các RTX 5090 thuê ({power}) và một MacBook Air M4 24 GB đang chạy việc khác. Số liệu của đối thủ là của họ, như họ công bố trên máy của chính họ; chúng tôi không chạy mã nào của họ. VRAM thấp: RTX 5090 chạy Linux trên máy vật lý, mỗi lần chạy là một tiến trình khởi động nguội đọc expert bằng O_DIRECT từ NVMe {nvme}; chưa đối thủ nào công bố số đo cho mức này. Trên cùng chiếc Mac đó, runtime MLX của LookAtMyQuant đạt {mlxRate} tok/s với token đầu tiên sau {mlxFirstToken} cho prompt {prompt}. Chưa thử trên Mac 8 GB thật và card VRAM thấp. Chất lượng trên mỗi bit vẫn chưa ngã ngũ: gói lut3_gptq {bits}-bit của chúng tôi, giải lượng tử về BF16 và chạy trên vLLM, chỉ khôi phục {recovery} trên AIME25 và GPQA-Diamond, trong khi GSQ-RCO công bố {rivalRecovery} cho IQ3_XXS {rivalBits}-bit của họ. Điểm đó không phải cho gói q4_g32 trong bảng tốc độ, và không chạy qua engine này."
+    }
+  },
+  "voice": {
+    "meta": {
+      "title": "Giọng nói",
+      "description": "Nói chuyện với Stella thành tiếng: đọc chính tả được chuyển thành chữ ngay trên máy tính hoặc trên đám mây của Stella, từ đánh thức tùy chọn, và trò chuyện bằng giọng nói trực tiếp."
+    },
+    "finale": {
+      "title": "Gõ ít hơn. Nói nhiều hơn.",
+      "body": "Dù là một ghi chú nhanh hay cả một cuộc trò chuyện, Stella sẵn sàng ngay khi bạn cất lời — rảnh tay, trên mọi máy tính."
+    },
+    "hero": {
+      "eyebrow": "Giọng nói",
+      "title": "Nói chuyện với Stella <em>thành tiếng.</em>",
+      "lede": "Nói thay vì gõ, hoặc chỉ cần nói \"Hey Stella\". Lời bạn nói thành chữ ngay khi bạn dừng — rảnh tay, ở bất cứ đâu."
+    },
+    "dictation": {
+      "eyebrow": "Đọc chính tả",
+      "title": "Giọng nói thành chữ ngay lập tức.",
+      "body": "Nhấn phím và nói. Lời bạn nói hiện trong ô tin nhắn của Stella ngay khi bạn nói xong."
+    },
+    "anywhere": {
+      "eyebrow": "Ở mọi nơi",
+      "title": "Nói với Stella từ bất kỳ ứng dụng nào.",
+      "body": "Khi đang mở ứng dụng khác, nhấn phím tắt là trợ lý desktop của Stella bắt đầu lắng nghe. Nhấn lần nữa và những gì bạn nói sẽ đến Stella, chứ không vào ứng dụng kia. <link>So sánh với Wispr Flow và Handy</link>."
+    },
+    "everyComputer": {
+      "eyebrow": "Mọi máy tính",
+      "title": "Chạy trên mọi máy tính.",
+      "body": "Trên Windows và Linux, khi bạn chưa đăng nhập hoặc dùng gói Miễn phí, Stella chuyển giọng nói thành chữ ngay trên máy của bạn bằng công cụ nhận dạng giọng nói riêng. Trên Mac khi chưa đăng nhập, tính năng nhận dạng giọng nói trên thiết bị của Apple sẽ đảm nhận. Khi đã đăng nhập trên Mac, hoặc dùng gói trả phí, tính năng đọc chính tả trên đám mây của Stella sẽ thay thế."
+    },
+    "wakeWord": {
+      "eyebrow": "Từ đánh thức",
+      "title": "Chỉ cần nói \"Hey Stella\".",
+      "body": "Bật từ đánh thức và bắt đầu nói, không cần bấm chuột hay bàn phím. Stella lắng nghe \"Hey Stella\" ngay trên máy tính của bạn, luôn tắt cho đến khi bạn bật lên, và lui ra ngay khi bạn nói \"bye\"."
+    },
+    "live": {
+      "eyebrow": "Trò chuyện trực tiếp",
+      "title": "Trò chuyện thật sự.",
+      "body": "Nói qua nói lại như gọi điện thoại. Stella nghe bạn theo thời gian thực, trả lời thành tiếng, và còn có thể xem màn hình của bạn khi bạn nhờ.",
+      "planNote": "Trò chuyện trực tiếp có trong mọi <link>gói trả phí</link>. Đọc chính tả, đọc to và \"Hey Stella\" có trong mọi gói."
+    },
+    "mock": {
+      "dictationAsk": "Viết cho Linh một tin nhắn là buổi review thứ Năm dời sang 10 giờ thứ Sáu.",
+      "dictationReply": "Đã soạn xong — tiêu đề “{subject}”. Bạn muốn mình gửi luôn không?",
+      "newMessage": "Thư mới",
+      "to": "Đến:",
+      "cc": "Cc:",
+      "subjectLabel": "Tiêu đề:",
+      "subject": "Buổi review dời sang 10:00 thứ Sáu",
+      "mailBody": "Chào Linh — báo nhanh là buổi review thứ Năm đã dời sang 10 giờ thứ Sáu nhé.",
+      "companionListening": "Trợ lý desktop của Stella đang lắng nghe",
+      "settingsAudio": "Cài đặt — Âm thanh",
+      "microphone": "Micrô",
+      "superFast": "Đọc chính tả siêu nhanh",
+      "superFastSub": "Giữ micrô luôn sẵn sàng để đọc chính tả bắt đầu nhanh hơn.",
+      "sounds": "Âm báo đọc chính tả",
+      "soundsSub": "Phát âm báo khi đọc chính tả bắt đầu và kết thúc.",
+      "enableMic": "Bật micrô",
+      "enableMicSub": "Cần để nói chuyện với Stella.",
+      "wakeWord": "Từ đánh thức \"Hey Stella\"",
+      "wakeWordSub": "Lắng nghe “Hey Stella” trong nền và bắt đầu trò chuyện bằng giọng nói. Khi tắt, micrô không hoạt động cho đến khi bạn nhấn đọc chính tả.",
+      "wakeQuote": "“Hey Stella”",
+      "wakeReply": "Chào bạn. Hôm nay mình làm gì đây?",
+      "messageStella": "Nhắn cho Stella",
+      "heyStella": "Hey Stella",
+      "talkedWithStella": "Đã nói chuyện với Stella",
+      "callLength": "4 phút 12 giây",
+      "liveReply": "Đã đặt chuyến bay 8:05, dời buổi review sang thứ Sáu và gửi bản tóm tắt vào hộp thư của bạn. Xong việc thì cứ nói “bye” nhé."
+    }
+  },
+  "oneChat": {
+    "meta": {
+      "title": "Một cuộc trò chuyện",
+      "description": "Stella là một cuộc trò chuyện liên tục. Câu hỏi, tác vụ, việc tiếp theo, kết quả và lịch hẹn đều nằm ở một chỗ. Công việc chạy trong nền mà không làm đứng cuộc trò chuyện, và không có gì bị lạc giữa các luồng — vì chẳng có luồng nào cả."
+    },
+    "finale": {
+      "title": "Hỏi một lần. Cứ thế trò chuyện.",
+      "body": "Một cuộc trò chuyện liên tục, công việc diễn ra phía sau — bằng gói ChatGPT, Claude hoặc Gemini của bạn, hoặc mô hình của Stella. Mọi gói đều chạy tác vụ trên máy tính của bạn, và <link>gói trả phí</link> còn chạy được trên đám mây, nhiều tác vụ cùng lúc."
+    },
+    "hero": {
+      "eyebrow": "Một cuộc trò chuyện",
+      "title": "Một cuộc trò chuyện. <em>Có tất cả.</em>",
+      "lede": "Các ứng dụng chat khác chia cuộc sống của bạn ra hàng chục luồng. Stella là một cuộc trò chuyện liên tục — hỏi, hỏi tiếp, nhận kết quả, mai quay lại. Mọi thứ đều ở ngay đây."
+    },
+    "onePlace": {
+      "eyebrow": "Một chỗ",
+      "title": "Mọi điều bạn hỏi đều ở một chỗ.",
+      "body": "Hầu hết chatbot bắt bạn mở luồng mới cho mỗi câu hỏi, nên lịch sử bị phân tán và ngữ cảnh cũng mất theo. Với Stella chỉ có một cuộc trò chuyện. Bữa tiệc bạn lên kế hoạch tuần trước, email sáng nay, điều bạn sắp hỏi — cùng một chỗ, cùng một Stella."
+    },
+    "noWaiting": {
+      "eyebrow": "Không phải chờ",
+      "title": "Công việc chạy trong nền. Cuộc trò chuyện vẫn mở.",
+      "body": "Giao việc lớn và Stella bắt tay vào làm mà không làm đứng cuộc trò chuyện. Cứ gõ tiếp, hỏi việc khác, hay đi đâu đó — Stella sẽ mang kết quả về đúng cuộc trò chuyện đó ngay khi xong."
+    },
+    "nothingLost": {
+      "eyebrow": "Không thất lạc",
+      "title": "Không có luồng. Nên chẳng gì lọt giữa các luồng.",
+      "body": "Không còn phải lục tìm xem mình đã hỏi chuyện đó ở cuộc trò chuyện nào. Việc tiếp theo, kết quả, lời nhắc và việc đã lên lịch đều về chung một cuộc trò chuyện bạn đang có — ngữ cảnh vẫn còn nguyên."
+    },
+    "anyBrain": {
+      "eyebrow": "Bộ não nào cũng được",
+      "title": "Dùng gói bạn đang có.",
+      "body": "Stella chạy trên gói ChatGPT, Claude hoặc Gemini bạn đang trả tiền: đăng nhập bằng ChatGPT hoặc Google, hoặc dùng gói Claude qua Claude Code. Khóa riêng hay mô hình cục bộ cũng được, và tài khoản mới được dùng thử miễn phí một chút các mô hình của chính Stella.",
+      "zeroSetup": "không cần thiết lập",
+      "localModel": "Mô hình cục bộ",
+      "ownKey": "Khóa của riêng bạn"
+    },
+    "builtIn": {
+      "eyebrow": "Có sẵn",
+      "title": "Hình ảnh, giọng nói và hơn thế — trong mọi gói trả phí.",
+      "body": "Nhờ Stella tạo một bức ảnh, một video, một bài hát hay một bản đọc, và Stella làm ngay. Mọi thứ chạy trên các mô hình có sẵn, không cần kết nối gì thêm, và có trong mọi <link>gói trả phí</link>.",
+      "images": "Hình ảnh",
+      "video": "Video",
+      "music": "Nhạc",
+      "sound": "Âm thanh",
+      "threeD": "3D",
+      "liveVoice": "Giọng nói trực tiếp"
+    },
+    "mock": {
+      "lastWeek": "Tuần trước",
+      "partyAsk": "lên kế hoạch tiệc sinh nhật cho bé Na",
+      "partyReply": "Chủ nhật 17/5 ở công viên. Danh sách khách mời và danh sách đồ cần mua nằm trong Party.doc.",
+      "thisMorning": "Sáng nay",
+      "invitesAsk": "soạn thiệp mời",
+      "invitesReply": "Đã soạn 12 thiệp mời trong Gmail.",
+      "now": "Bây giờ",
+      "saturdayAsk": "à, đổi sang thứ Bảy nhé",
+      "saturdayReply": "Đã đổi sang thứ Bảy. Các bản nháp cũng ghi thứ Bảy rồi.",
+      "inProgress": "Đang làm",
+      "keepTyping": "…và bạn vẫn gõ tiếp",
+      "bigAsk": "Cộng tổng hóa đơn, soạn thiệp mời và đặt bánh kem giúp mình",
+      "taskReceipts": "cộng tổng hóa đơn",
+      "taskInvites": "soạn thiệp mời",
+      "taskCake": "đặt bánh kem",
+      "cakeReply": "Đã đặt bánh. Lấy lúc 10 giờ thứ Bảy.",
+      "depositAsk": "Chủ nhà nói gì về tiền cọc?",
+      "depositReply": "Chủ nhà sẽ trả lại đủ trước thứ Sáu.",
+      "receiptFile": "Biên nhận tiền cọc.pdf",
+      "result": "Kết quả",
+      "reminderTitle": "Kiểm tra tiền cọc đã về chưa",
+      "reminderMeta": "Lời nhắc · Thứ Sáu 9:00",
+      "scheduledTitle": "Xem lại chi tiêu hằng tuần",
+      "scheduledMeta": "Đã lên lịch · Thứ Hai hằng tuần"
+    }
+  },
+  "learnMore": {
+    "meta": {
+      "title": "Tìm hiểu thêm",
+      "description": "Tìm hiểu Stella làm được gì, cách dùng và những gì mới thay đổi."
+    },
+    "finale": {
+      "title": "Trợ lý của bạn, ở bất cứ đâu bạn cần.",
+      "body": "Dùng Stella trên trình duyệt, ứng dụng máy tính hoặc ứng dụng di động."
+    },
+    "openStella": "Mở Stella",
+    "hero": {
+      "eyebrow": "Tìm hiểu thêm",
+      "title": "Stella, <em>chi tiết.</em>",
+      "lede": "Trợ lý AI cá nhân của bạn, có trên trình duyệt, ứng dụng máy tính và ứng dụng di động. Hỏi một lần, cứ thế trò chuyện, và Stella tự biết nên dùng ứng dụng, tệp, trình duyệt, mô hình hay công cụ nào cho việc đó.",
+      "lede2": "Tác vụ chạy nền báo tiến độ ngay trong cuộc trò chuyện, bạn không phải quản lý từng luồng riêng."
+    },
+    "sectionsLabel": "Các mục Tìm hiểu thêm",
+    "sections": {
+      "whatStellaIs": "Stella là gì",
+      "oneChat": "Một cuộc trò chuyện",
+      "capabilities": "Khả năng",
+      "access": "Cách truy cập",
+      "privacy": "Quyền riêng tư",
+      "models": "Mô hình",
+      "whatsNew": "Có gì mới",
+      "howTo": "Hướng dẫn"
+    },
+    "whatStellaIs": {
+      "eyebrow": "Stella là gì",
+      "title": "Một trợ lý, dù bạn ở đâu",
+      "body": [
+        "Stella làm việc với tệp, ứng dụng và trình duyệt của bạn để giúp bạn hoàn thành công việc.",
+        "Bạn có thể dùng Stella để nghiên cứu, viết lách, xử lý bảng tính, PDF, tài liệu Word, tác vụ trên trình duyệt, điều khiển máy tính, tạo ảnh, làm video và 3D, viết prompt cho media, lên lịch, đặt lời nhắc, đọc chính tả, trò chuyện giọng nói thời gian thực và dùng các ứng dụng đã kết nối.",
+        "Mọi việc nằm trong một cuộc trò chuyện, dù bạn dùng Stella trên trình duyệt, máy tính hay điện thoại."
+      ]
+    },
+    "oneChat": {
+      "eyebrow": "Một cuộc trò chuyện",
+      "title": "Bạn cứ trò chuyện ở cùng một chỗ",
+      "body": [
+        "Hầu hết ứng dụng AI bắt bạn chọn chế độ, mở luồng mới, chọn trợ lý chuyên biệt, rồi phải nhớ mọi thứ nằm ở đâu. Stella giữ trải nghiệm chính luôn liền mạch.",
+        "Phía sau, Stella có thể chia việc thành các phần nhỏ, chạy song song nhiều tác vụ, theo dõi những gì đang chạy và đưa kết quả trở lại cuộc trò chuyện. Chế độ điều phối là mặc định, nên bạn ở yên trong một cuộc trò chuyện thay vì phải làm quản lý dự án cho trợ lý của mình."
+      ]
+    },
+    "capabilities": {
+      "eyebrow": "Khả năng",
+      "title": "Stella làm được gì",
+      "items": {
+        "computer": {
+          "title": "Dùng máy tính của bạn",
+          "body": "Xem màn hình, bấm, gõ, mở ứng dụng, chuyển cửa sổ và làm việc với đúng những gì đang hiện trước mặt bạn."
+        },
+        "web": {
+          "title": "Dùng web",
+          "body": "Duyệt web, tìm kiếm, đọc trang, điền biểu mẫu và tận dụng ngữ cảnh trình duyệt khi cần."
+        },
+        "files": {
+          "title": "Làm việc với tệp",
+          "body": "Đọc, viết, sắp xếp, tóm tắt và chuyển đổi tài liệu, bảng tính, PDF, bài thuyết trình, hình ảnh và các kết quả được tạo ra."
+        },
+        "media": {
+          "title": "Tạo nội dung media",
+          "body": "Giúp làm hình ảnh, video, âm thanh, tài nguyên 3D, ứng dụng nhỏ, trò chơi, bản mockup và các sản phẩm trực quan. Tạo hình ảnh, video, nhạc và 3D có trong mọi gói trả phí."
+        },
+        "voice": {
+          "title": "Nghe và nói",
+          "body": "Đọc chính tả trong ứng dụng, đọc chính tả toàn hệ thống, đọc to và giọng nói thời gian thực. Kích hoạt bằng từ đánh thức là tùy chọn. Đọc chính tả, đọc to và từ đánh thức có trong mọi gói; giọng nói thời gian thực có trong mọi gói trả phí."
+        },
+        "routines": {
+          "title": "Chạy việc định kỳ",
+          "body": "Tạo lời nhắc, việc kiểm tra định kỳ, công việc theo lịch và tự động hóa chỉ bằng lời nói thường ngày."
+        },
+        "apps": {
+          "title": "Kết nối ứng dụng",
+          "body": "Dùng các dịch vụ được hỗ trợ, gồm ứng dụng di động Stella, Google Workspace và các tích hợp từ Store."
+        },
+        "models": {
+          "title": "Chọn mô hình",
+          "body": "Dùng nhà cung cấp do Stella quản lý, dùng khóa riêng, dùng mô hình cục bộ, chọn các tùy chọn kiểu OpenRouter ở nơi được hỗ trợ, hoặc chọn Claude Code làm engine."
+        }
+      }
+    },
+    "access": {
+      "eyebrow": "Cách truy cập",
+      "title": "Các cách dùng Stella",
+      "items": {
+        "browser": {
+          "title": "Trình duyệt",
+          "body": "Mở Stella trên trình duyệt để trò chuyện, bắt đầu tác vụ và làm việc với tệp. Không cần cài đặt."
+        },
+        "desktop": {
+          "title": "Ứng dụng máy tính",
+          "body": "Dùng Stella trên macOS, Windows hoặc Linux, với quyền truy cập máy tính và các ứng dụng trên máy."
+        },
+        "mobile": {
+          "title": "Ứng dụng di động",
+          "body": "Trò chuyện và quản lý tác vụ từ điện thoại. Kết nối ứng dụng máy tính khi bạn muốn Stella làm việc trên máy đó."
+        },
+        "quickAccess": {
+          "title": "Truy cập nhanh trên máy tính",
+          "body": "Chụp màn hình, trò chuyện, thêm ngữ cảnh hoặc bật giọng nói ngay từ ứng dụng hay trang bạn đang dùng."
+        },
+        "miniWindow": {
+          "title": "Cửa sổ thu nhỏ trên máy tính",
+          "body": "Để một cửa sổ Stella nhỏ gọn bên cạnh để hỏi nhanh mà không chiếm cả màn hình."
+        },
+        "voice": {
+          "title": "Giọng nói và đọc chính tả",
+          "body": "Đọc chính tả vào Stella hoặc nói chuyện theo thời gian thực. Ứng dụng máy tính còn hỗ trợ đọc chính tả vào các ứng dụng khác."
+        }
+      }
+    },
+    "privacy": {
+      "eyebrow": "Quyền riêng tư",
+      "title": "Quyền riêng tư của bạn",
+      "body": "Đọc <link>Chính sách quyền riêng tư</link> để biết chi tiết cách Stella xử lý thông tin của bạn và những lựa chọn bạn có."
+    },
+    "models": {
+      "eyebrow": "Mô hình",
+      "title": "Dùng Stella, khóa riêng (BYOK), mô hình cục bộ hoặc Claude Code",
+      "body": [
+        "Stella có lựa chọn được quản lý sẵn cho tiện, và lựa chọn tự kiểm soát nhà cung cấp cho ai muốn dùng nhà cung cấp của riêng mình.",
+        "Stella Provider giúp bạn bắt đầu dùng các mô hình mạnh mà không phải tạo tài khoản khắp nơi. Yêu cầu đi qua hạ tầng của Stella để việc tính phí và giới hạn hoạt động. Phản hồi có thể được lưu đệm trong thời gian ngắn để khôi phục luồng dữ liệu, và nhà cung cấp có thể lưu giữ dữ liệu được gửi theo chính sách của họ.",
+        "Bạn cũng có thể thêm thông tin xác thực nhà cung cấp của riêng mình, dùng môi trường chạy cục bộ và dùng trực tiếp Claude Code làm engine cho trợ lý. Các tùy chọn nhà cung cấp và engine tùy thuộc vào ứng dụng bạn dùng."
+      ]
+    },
+    "whatsNew": {
+      "eyebrow": "Có gì mới",
+      "title": "Nhật ký thay đổi liên tục",
+      "lede": "Stella phát hành bản cập nhật xem trước gần như mỗi ngày. Nhật ký đầy đủ, nhóm theo ngày với tính năng mới và bản sửa lỗi, nằm ở một trang riêng để bạn xem lại lịch sử mà không rời Tìm hiểu thêm.",
+      "readChangelog": "Đọc nhật ký thay đổi"
+    },
+    "mock": {
+      "morningStamp": "Hôm nay 9:12 sáng",
+      "downloadsAsk": "Dọn giúp mình thư mục Tải xuống nhé?",
+      "downloadsReply": "Xong. 214 tệp đã được xếp vào 9 thư mục, và 3,2 GB bộ cài cũ đã chuyển vào Thùng rác.",
+      "eveningStamp": "Hôm nay 7:42 tối",
+      "receiptsAsk": "Cộng tổng hóa đơn tháng trước cho báo cáo chi phí của mình",
+      "receiptsReply": "Xong. 23 hóa đơn, $1,486.20, trong Chi phí tháng 10.xlsx. Có hai hóa đơn không ghi ngày nên mình đã đánh dấu lại.",
+      "inProgress": "Đang làm",
+      "birthdayAsk": "Lên kế hoạch sinh nhật mẹ và biến ghi chú của mình thành slide",
+      "taskBirthday": "Đang lên kế hoạch sinh nhật",
+      "taskDeck": "Đang làm slide",
+      "birthdayReply": "Đã đặt bàn ở Nopa lúc 8 giờ tối ngày 14. Slide vẫn đang làm."
+    }
+  },
+  "ai": {
+    "index": {
+      "title": "Stella: so sánh và giải đáp",
+      "description": "So sánh thẳng thắn Stella (stella.sh) với các ứng dụng ChatGPT, Claude, Copilot và Gemini, cùng những giải đáp dễ hiểu về cách dùng gói ChatGPT, Claude hoặc Gemini trên máy tính.",
+      "heading": "So sánh và giải đáp.",
+      "intro": "Stella so với các ứng dụng bạn đã biết thì thế nào, và cách dùng gói ChatGPT, Claude hoặc Gemini bạn đang trả tiền."
+    },
+    "groups": {
+      "compare": "So sánh Stella",
+      "guide": "Hướng dẫn",
+      "answer": "Stella làm được gì"
+    },
+    "breadcrumbAnswers": "Giải đáp về Stella",
+    "offerDescription": "Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella.",
+    "sideBySide": "So sánh song song.",
+    "sideBySideLink": "So sánh song song",
+    "feature": "Tính năng",
+    "pickThem": "Chọn {them} nếu",
+    "pickStella": "Chọn Stella nếu",
+    "sourcesLabel": "Nguồn:",
+    "listSeparator": ", ",
+    "sourcesEnd": ".",
+    "compareMethod": "Bản ghi màn hình là của Stella, do FromYou LLC, công ty đứng sau Stella, thực hiện. Chúng tôi không chạy cùng tác vụ đó trong {them}; cột của sản phẩm này lấy từ chính các trang của họ.",
+    "shortAnswer": "Trả lời ngắn gọn.",
+    "shortAnswerLabel": "Trả lời ngắn gọn",
+    "stepsTitle": "Cách làm.",
+    "questions": "Câu hỏi thường gặp.",
+    "moreQuestions": "Câu hỏi khác",
+    "moreAbout": "Thêm về Stella",
+    "whatStellaDoes": "Stella làm được gì",
+    "moreComparisons": "So sánh khác",
+    "allAnswers": "Tất cả giải đáp",
+    "where": "Ở đâu",
+    "no": "Không",
+    "allColumns": "{items} và {last}",
+    "cost": {
+      "show": "Xem chi phí",
+      "month": "Một tháng",
+      "year": "Một năm",
+      "extra": "thêm {amount}"
+    },
+    "planMatrix": {
+      "title": "Một gói AI trả phí, bốn trợ lý.",
+      "sub": "Bạn trả tiền cho ChatGPT, Claude hoặc Gemini. Đây là mức mà một gói đó dùng được trong từng trợ lý.",
+      "with": "Với",
+      "checked": "Đã kiểm tra vào <time>{date}</time> theo tài liệu chính thức của từng sản phẩm.",
+      "rows": [
+        {
+          "label": "Gói ChatGPT",
+          "cells": {
+            "stella": "Có. Đăng nhập bằng ChatGPT; hạn mức hiển thị trong tài khoản ChatGPT của bạn chính là hạn mức Stella dùng.",
+            "cowork": "Không. Chỉ Claude.",
+            "openclaw": "Có, khi đăng nhập bằng ChatGPT (Codex).",
+            "hermes": "Có, khi đăng nhập bằng ChatGPT (Codex)."
+          }
+        },
+        {
+          "label": "Gói Claude",
+          "cells": {
+            "stella": "Mọi gói có Claude Code (Pro, Max, Ultra, hoặc một suất Team hay Enterprise). Stella cài Claude Code, công cụ của chính Anthropic, và bạn đăng nhập vào Claude.",
+            "cowork": "Mọi gói trả phí. Điều khiển máy tính trong Cowork cần Pro, Max hoặc Ultra; Team và Enterprise có bản beta bên ngoài các tác vụ Cowork khi chủ sở hữu bật lên.",
+            "openclaw": "Dùng lại phiên đăng nhập Claude Code trên máy chạy Gateway, hoặc một setup token. OpenClaw khuyên dùng khóa API cho môi trường production.",
+            "hermes": "Chỉ Max, và chỉ khi đã mua thêm mức sử dụng. Pro không đăng nhập được."
+          }
+        },
+        {
+          "label": "Gói Gemini",
+          "cells": {
+            "stella": "Có. Đăng nhập bằng tài khoản Google cá nhân; Google AI Pro và Ultra cho mức dùng nhiều nhất.",
+            "cowork": "Không. Chỉ Claude.",
+            "openclaw": "Không. Cần khóa API Gemini hoặc Vertex AI.",
+            "hermes": "Không. Cần khóa API Gemini hoặc Vertex AI."
+          }
+        },
+        {
+          "label": "Dùng ứng dụng của bạn",
+          "cells": {
+            "stella": "Có, chạy gốc trên macOS, Windows và Linux (các desktop Hyprland như Omarchy). Kèm trình duyệt riêng hoặc Chrome của bạn.",
+            "cowork": "Có trên macOS và Windows, qua ứng dụng máy tính. Ứng dụng Linux đang beta và chưa điều khiển được máy tính.",
+            "openclaw": "Trên Mac. Trên Windows và Linux qua một plug-in tùy chọn, đang thử nghiệm.",
+            "hermes": "Có, bấm và gõ trong ứng dụng desktop trên macOS, Windows và Linux (Linux cần bật trợ năng; Wayland qua XWayland). Kèm công cụ terminal và trình duyệt."
+          }
+        },
+        {
+          "label": "Chạy ở đâu",
+          "cells": {
+            "stella": "Trên máy tính của bạn. Các gói Stella trả phí còn chạy được tác vụ trên đám mây của Stella.",
+            "cowork": "Trên Pro, Max và Ultra, tác vụ mới chạy trên đám mây của Anthropic (từ ngày 6 tháng 10 năm 2026). Thư mục cục bộ, dùng trình duyệt và điều khiển máy tính đi qua ứng dụng máy tính.",
+            "openclaw": "Gateway của riêng bạn: một máy Mac, một PC Windows, một máy Linux hoặc một máy chủ bạn tự vận hành.",
+            "hermes": "Tự lưu trữ trên máy của bạn, VPS hoặc nền tảng serverless, hoặc trên Hermes Cloud, dịch vụ lưu trữ của Nous (gồm một tác nhân trong các gói trả phí từ $20 mỗi tháng)."
+          }
+        },
+        {
+          "label": "Cái gì phải luôn bật",
+          "cells": {
+            "stella": "Máy tính đang làm tác vụ. Gemini chạy trên máy tính bạn đã đăng nhập; ChatGPT và Claude còn chạy được trên đám mây của Stella.",
+            "cowork": "Không cần gì với tác vụ trên đám mây. Ứng dụng máy tính phải mở khi dùng tệp cục bộ, trình duyệt và điều khiển máy tính.",
+            "openclaw": "Máy chạy Gateway, mọi lúc.",
+            "hermes": "Tự lưu trữ: máy bạn đã cài. Hermes Cloud: không cần gì của bạn."
+          }
+        },
+        {
+          "label": "Dùng mức sử dụng của ai",
+          "cells": {
+            "stella": "Hạn mức của chính gói bạn. Stella không thu thêm phí và không thêm giới hạn nào.",
+            "cowork": "Gói Claude của bạn.",
+            "openclaw": "Gói của bạn khi đăng nhập; tính phí API khi dùng khóa.",
+            "hermes": "Tự lưu trữ: ChatGPT chưa có tài liệu, Claude dùng tín dụng mức sử dụng bổ sung của Max, Gemini dùng khóa API của bạn. Hermes Cloud: gói và tín dụng Nous của bạn."
+          }
+        }
+      ],
+      "sources": [
+        {
+          "label": "OpenAI: Dùng gói ChatGPT trong ứng dụng khác"
+        },
+        {
+          "label": "Claude: Điều khiển máy tính trong Cowork"
+        },
+        {
+          "label": "Claude: Cowork trên web, máy tính và di động"
+        },
+        {
+          "label": "OpenClaw: Đăng nhập bằng gói đăng ký"
+        },
+        {
+          "label": "OpenClaw: Google"
+        },
+        {
+          "label": "OpenClaw: Điều khiển máy tính"
+        },
+        {
+          "label": "Claude Code: Cài đặt"
+        },
+        {
+          "label": "OpenClaw: Windows"
+        },
+        {
+          "label": "Tài liệu Hermes Agent"
+        },
+        {
+          "label": "Hermes Agent: Điều khiển máy tính"
+        },
+        {
+          "label": "Hermes Cloud"
+        },
+        {
+          "label": "Hermes Agent: Nhà cung cấp"
+        },
+        {
+          "label": "Stella: Mô hình"
+        },
+        {
+          "label": "Stella: Thiết bị và đám mây"
+        },
+        {
+          "label": "Stella: Trình duyệt và điều khiển máy tính"
+        }
+      ]
+    },
+    "selfChange": {
+      "title": "Một thay đổi có thật.",
+      "beforeAlt": "Stella trước khi thay đổi: nút gửi màu xanh dương và bong bóng tin nhắn màu xanh dương",
+      "beforeCaption": "Trước: màu xanh dương, như bản Stella gốc.",
+      "afterAlt": "Stella sau khi thay đổi: nút gửi màu xanh mòng két và bong bóng tin nhắn màu xanh mòng két, với thẻ Hoàn tác bên dưới báo cáo",
+      "afterCaption": "Sau: màu xanh mòng két, khoảng 80 giây sau, có nút Hoàn tác trên thẻ.",
+      "facts": [
+        {
+          "term": "Thay đổi gì",
+          "detail": "Mã nguồn của chính Stella. Một thay đổi trên hai tệp giao diện, thực hiện trong lúc ứng dụng vẫn chạy, và có hiệu lực ngay khi tác vụ xong."
+        },
+        {
+          "term": "Cách quay lại",
+          "detail": "Nút Hoàn tác trên thẻ bên dưới báo cáo khôi phục ứng dụng như cũ. Khi bật Tự động cập nhật, các thay đổi sâu hơn sẽ được áp dụng khi bạn rời khỏi Stella; nút Cập nhật áp dụng ngay lập tức."
+        },
+        {
+          "term": "Không phải giao diện, tệp hay kỹ năng",
+          "detail": "Một giao diện chỉ chọn từ những màu ứng dụng đã có, một tệp hay ứng dụng được tạo ra nằm bên cạnh Stella, và một kỹ năng dạy Stella một tác vụ. Ở đây, chính ứng dụng đã được viết lại."
+        },
+        {
+          "term": "Ghi lại trên",
+          "detail": "Stella bản build d310fcbaa, Claude Opus qua Claude Code, Linux, trong một bản thử nghiệm. Video cắt bớt phần chờ; không chỉnh sửa gì."
+        }
+      ],
+      "clipCaption": "Stella tự thay đổi ứng dụng của mình khi bạn yêu cầu. Giữ lại hay hoàn tác tùy bạn."
+    },
+    "run": {
+      "title": "Những gì Stella để lại cho bạn.",
+      "exactAsk": "Yêu cầu nguyên văn",
+      "openFile": "Mở toàn bộ tệp",
+      "notes": {
+        "autocropper": "Thư mục sau khi chạy: một bản quét mẫu đưa vào, bốn bức ảnh đã được căn thẳng đưa ra, do ứng dụng Stella tạo lưu lại. Bản quét gốc vẫn giữ nguyên.",
+        "sims-4-mods": "Một lần chạy thật trong Stella trên thư mục Mods thử nghiệm (45 tệp tạo cho bài thử). Mỗi dòng ở trên đều lấy từ danh sách Stella để lại cạnh thư mục; chín bản sao thừa và tệp zip cũ nằm trong Thùng rác, sẵn sàng khôi phục."
+      }
+    },
+    "clip": {
+      "recording": "Bản ghi màn hình: {caption}",
+      "play": "Phát bản ghi"
+    },
+    "copy": {
+      "copy": "Sao chép",
+      "copied": "Đã sao chép",
+      "copyPrompt": "Sao chép prompt",
+      "promptCopied": "Đã sao chép prompt",
+      "promptCopiedLive": "Đã sao chép prompt vào bộ nhớ tạm"
+    },
+    "models": {
+      "runsOn": "Chạy trên",
+      "recommended": "Đề xuất"
+    },
+    "guide": {
+      "whyTitle": "Tốt hơn chat trên trình duyệt.",
+      "justAsk": "Cứ hỏi như thế này.",
+      "allGuides": "Tất cả hướng dẫn về {niche}",
+      "more": "Thêm nữa.",
+      "demoLabel": "Một cuộc trò chuyện mẫu với Stella: {headline}"
+    },
+    "demoCaptions": {
+      "ask": "Hỏi bằng lời của bạn.",
+      "work": "Stella làm ngay trên máy tính của bạn.",
+      "report": "Rồi cho bạn biết đã làm gì.",
+      "answer": "Và trả lời."
+    },
+    "demo": {
+      "chat": "Trò chuyện",
+      "models": "Mô hình",
+      "account": "Tài khoản",
+      "today": "Hôm nay",
+      "todayAt": "Hôm nay {time}",
+      "thinking": "Đang suy nghĩ",
+      "working": "Đang xử lý",
+      "placeholder": "Làm mọi thứ",
+      "you": "Bạn:",
+      "stella": "Stella:",
+      "play": "Phát",
+      "pause": "Tạm dừng",
+      "playAgain": "Phát lại"
+    }
+  },
+  "aiPages": {
+    "stella-vs-chatgpt-desktop-app": {
+      "metaTitle": "Stella và ứng dụng ChatGPT trên máy tính: một gói, có Linux và công cụ của riêng bạn",
+      "metaDescription": "Ứng dụng ChatGPT là của chính OpenAI, có Chat, Work và Codex trên Mac và Windows. Stella (stella.sh) chạy trên chính gói ChatGPT đó, có cả trên Linux, và có thể tự viết lại ứng dụng của mình khi bạn yêu cầu.",
+      "eyebrow": "Stella và ChatGPT",
+      "headline": "Stella và ứng dụng ChatGPT.",
+      "answer": "Cùng một gói ChatGPT, hai ứng dụng. Ứng dụng của OpenAI có Chat, Work và Codex trên Mac và Windows, cùng Sites để xuất bản ứng dụng. Stella chạy được cả trên Linux, chuyển sang Claude hoặc Gemini được, và tạo các ứng dụng nhỏ nằm ngay trên máy tính của bạn.",
+      "compare": {
+        "them": "ứng dụng ChatGPT",
+        "proof": {
+          "caption": "Ghi lại trong Stella: chạm vào ChatGPT, hoàn tất đăng nhập OpenAI trên trình duyệt, và Stella chạy trên gói ChatGPT của bạn. Khi được hỏi đang dùng mô hình nào, Stella trả lời gpt-6.2-sol. Bước trên trình duyệt đã được cắt bớt."
+        },
+        "rows": [
+          {
+            "label": "Gói ChatGPT của bạn",
+            "stella": "Có. Đăng nhập bằng ChatGPT là Stella chạy trên gói của bạn.",
+            "them": "Có"
+          },
+          {
+            "label": "Chạy trên AI nào",
+            "stella": "ChatGPT, Claude, Gemini, khóa API của riêng bạn hoặc mô hình cục bộ",
+            "them": "Các mô hình của OpenAI"
+          },
+          {
+            "label": "Máy tính",
+            "stella": "Mac, Windows và Linux",
+            "them": "Mac và Windows. Codex trong ứng dụng ChatGPT đang ở bản xem trước trên Linux."
+          },
+          {
+            "label": "Tự thay đổi",
+            "stella": "Tự viết lại ứng dụng của mình khi bạn yêu cầu. Giữ lại hay hoàn tác tùy bạn.",
+            "them": "Thêm plug-in bằng ứng dụng và kỹ năng"
+          },
+          {
+            "label": "Tạo ứng dụng",
+            "stella": "Ứng dụng bạn giữ trên máy tính, điện thoại và web",
+            "them": "Sites tạo ứng dụng nhỏ và trang web để xuất bản, trên gói Plus và Pro"
+          }
+        ],
+        "themBetter": [
+          "Bạn muốn ứng dụng của chính OpenAI, có Chat, Work và Codex ở một chỗ.",
+          "Bạn muốn xuất bản trang web nhỏ bằng Sites, hoặc chạy Codex Cloud khi máy tính đang ngủ."
+        ],
+        "stellaBetter": [
+          "Bạn muốn dùng gói ChatGPT trong một ứng dụng chạy được cả trên Linux và chuyển được sang Claude hoặc Gemini.",
+          "Bạn muốn có công cụ nhỏ của riêng mình, lưu ngay trên máy tính."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Trợ giúp OpenAI: ChatGPT Work và Codex"
+          },
+          {
+            "label": "Trợ giúp OpenAI: Dùng gói ChatGPT trong ứng dụng khác"
+          },
+          {
+            "label": "Trợ giúp OpenAI: ChatGPT Sites"
+          },
+          {
+            "label": "Trợ giúp OpenAI: Plug-in"
+          },
+          {
+            "label": "OpenAI: ứng dụng ChatGPT cho Linux (bản xem trước)"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Stella có dùng được gói ChatGPT của tôi không?",
+          "a": "Có. Chọn ChatGPT khi Stella hỏi nên dùng gì để suy nghĩ, rồi đăng nhập bằng tài khoản ChatGPT của bạn. Mức sử dụng đó tính vào gói ChatGPT của bạn, không phải ngân sách Stella, và Stella không thu thêm phí."
+        },
+        {
+          "q": "Tôi có thể giữ ứng dụng ChatGPT và dùng cả Stella không?",
+          "a": "Có. Hai ứng dụng không cản trở nhau, và có thể dùng chung một gói ChatGPT."
+        }
+      ]
+    },
+    "stella-vs-claude-desktop-app": {
+      "metaTitle": "Stella và ứng dụng Claude trên máy tính: một gói Claude, hai cách dùng",
+      "metaDescription": "Claude Desktop là ứng dụng của chính Anthropic, có Cowork trong các gói trả phí. Stella (stella.sh) chạy trên gói Claude Pro, Max hoặc Ultra của bạn qua Claude Code, dùng được ứng dụng của bạn cả trên Linux, và chạy được với ChatGPT và Gemini nữa.",
+      "eyebrow": "Stella và Claude",
+      "headline": "Stella và ứng dụng Claude.",
+      "answer": "Claude Desktop là ứng dụng của chính Anthropic, có Cowork trong các gói trả phí. Stella chạy trên chính gói Claude đó qua Claude Code, công cụ của chính Anthropic, đồng thời dùng được ứng dụng của bạn trên Linux và chạy được trên ChatGPT hoặc Gemini.",
+      "compare": {
+        "them": "ứng dụng Claude",
+        "proof": {
+          "caption": "Ghi lại trong Stella: kết nối gói Claude qua Claude Code. Khi được hỏi đang dùng mô hình nào, Stella trả lời Claude Opus 5.5, qua chính gói Claude đó."
+        },
+        "visual": {
+          "title": "Một gói Claude, hai cách dùng."
+        },
+        "rows": [
+          {
+            "label": "Giá",
+            "stella": "Miễn phí với gói Claude của bạn. Gói Stella trả phí từ $20 mỗi tháng.",
+            "them": "Chat miễn phí. Pro $20 mỗi tháng ($17 nếu trả theo năm), Max $100, Ultra $200."
+          },
+          {
+            "label": "Linux",
+            "stella": "Ứng dụng đầy đủ, cài bằng một dòng lệnh, có gói cho Arch và Omarchy",
+            "them": "Bản beta cho Ubuntu và Debian, có Cowork nhưng không điều khiển được máy tính"
+          },
+          {
+            "label": "Tạo ứng dụng",
+            "stella": "Ứng dụng bạn giữ trên máy tính, điện thoại và web",
+            "them": "Artifacts; cài Artifact thành ứng dụng đang beta trên Mac và Windows"
+          }
+        ],
+        "themBetter": [
+          "Bạn muốn ứng dụng của chính Anthropic: chat miễn phí, Cowork đi kèm gói trả phí.",
+          "Bạn muốn các phiên Cowork chạy trên đám mây của Claude, vẫn tiếp tục khi gập laptop."
+        ],
+        "stellaBetter": [
+          "Bạn muốn gói Claude của mình dùng được ứng dụng của bạn cả trên Linux.",
+          "Bạn muốn có ChatGPT hoặc Gemini trong cùng ứng dụng khi Claude đang quá tải."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Bảng giá Claude"
+          },
+          {
+            "label": "Trợ giúp Claude: Cài Claude Desktop"
+          },
+          {
+            "label": "Trợ giúp Claude: Điều khiển máy tính trong Cowork"
+          },
+          {
+            "label": "Trợ giúp Claude: Cài Artifact thành ứng dụng"
+          },
+          {
+            "label": "Tài liệu Claude Code: cài đặt và các gói"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Tôi có dùng được gói Claude Pro, Max hoặc Ultra trong Stella không?",
+          "a": "Có. Stella chạy Claude qua Claude Code, công cụ của chính Anthropic, đăng nhập bằng tài khoản Claude của bạn. Claude Code đi kèm Claude Pro, Max và Ultra, cùng các suất Team và Enterprise. Bạn không cần tự cài: chọn Claude Code khi thiết lập Stella, Stella sẽ tải nó bằng trình cài đặt chính thức của Anthropic, rồi bạn đăng nhập vào Claude. Các bước đầy đủ có trong [Dùng gói Claude trên máy tính](/ai/use-your-claude-plan-on-your-computer)."
+        },
+        {
+          "q": "Claude có ứng dụng cho Linux không?",
+          "a": "Có, bản beta cho Ubuntu và Debian. Ứng dụng có Cowork (cần ảo hóa phần cứng, khoảng 25 GB dung lượng trống và 8 GB bộ nhớ), nhưng không có điều khiển máy tính hay đọc chính tả."
+        }
+      ]
+    },
+    "stella-vs-microsoft-copilot": {
+      "metaTitle": "Stella và Microsoft Copilot: làm việc trong ứng dụng của bạn, ngay hôm nay",
+      "metaDescription": "Copilot thật ra là ba thứ: ứng dụng Windows miễn phí, AI bên trong Microsoft 365, và Copilot Actions, vẫn là thử nghiệm cho Insider. Stella (stella.sh) làm việc trong ứng dụng của bạn ngay hôm nay, trên gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "eyebrow": "Stella và Copilot",
+      "headline": "Stella và Microsoft Copilot.",
+      "answer": "Copilot là lựa chọn cho Word, Excel, Outlook và Teams. Còn để làm việc ở những chỗ khác trên PC, Copilot Actions vẫn chỉ là thử nghiệm cho Windows Insider; Stella làm được ngay hôm nay, trên gói ChatGPT, Claude hoặc Gemini của chính bạn.",
+      "compare": {
+        "them": "Copilot",
+        "pickThem": "Chọn Copilot nếu",
+        "proof": {
+          "caption": "Ghi lại trong Stella: tám ảnh chụp hóa đơn trong một thư mục, gộp thành một bảng tính."
+        },
+        "visual": {
+          "title": "Ba thứ cùng tên Copilot.",
+          "items": [
+            {
+              "name": "Ứng dụng Copilot",
+              "status": "Miễn phí",
+              "body": "Trò chuyện và giải đáp, có sẵn trên Windows 11 và có bản tải về."
+            },
+            {
+              "name": "Copilot trong Microsoft 365",
+              "status": "Đi kèm các gói Microsoft 365",
+              "body": "Bên trong Word, Excel, PowerPoint và Outlook."
+            },
+            {
+              "name": "Copilot Actions",
+              "status": "Thử nghiệm cho Windows Insider",
+              "body": "Làm việc trong ứng dụng của bạn. Quản trị viên bật trong Cài đặt, Hệ thống, Thành phần AI."
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "Có sẵn trên PC",
+            "stella": "Không, tải về miễn phí",
+            "them": "Có, tích hợp trong Windows 11"
+          },
+          {
+            "label": "Làm việc trong ứng dụng của bạn",
+            "stella": "Có, trên Windows, Mac và Linux",
+            "them": "Copilot Actions, thử nghiệm cho Windows Insider"
+          },
+          {
+            "label": "Trong Word, Excel và Outlook",
+            "stella": "Tạo và sửa tệp Office thật, và làm việc trong các ứng dụng trên màn hình",
+            "them": "Tích hợp sẵn với Microsoft 365"
+          },
+          {
+            "label": "Gói ChatGPT, Claude hoặc Gemini của bạn",
+            "stella": "Có",
+            "them": "Không"
+          },
+          {
+            "label": "Mã nguồn mở",
+            "stella": "Có, MIT",
+            "them": "Không"
+          }
+        ],
+        "themBetter": [
+          "Bạn làm việc chủ yếu trong Microsoft 365 và muốn AI ngay trong Word, Excel, Outlook và Teams.",
+          "PC của bạn do công ty quản lý và chỉ cho dùng công cụ của Microsoft."
+        ],
+        "stellaBetter": [
+          "Bạn muốn việc được làm xong trong ứng dụng ngay hôm nay, không phải ở bản xem trước.",
+          "Bạn đã trả tiền cho ChatGPT, Claude hoặc Gemini."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Microsoft: ứng dụng Copilot"
+          },
+          {
+            "label": "Microsoft 365 Personal với Copilot"
+          },
+          {
+            "label": "Hỗ trợ Microsoft: Tính năng tác nhân thử nghiệm"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Copilot có làm việc giúp tôi trên Windows 11 không?",
+          "a": "Một phần. Copilot trả lời câu hỏi và hỗ trợ bên trong các ứng dụng Microsoft 365. Copilot Actions, tính năng làm việc thay bạn trong ứng dụng, là tính năng thử nghiệm cho Windows Insider mà quản trị viên bật trong Cài đặt, Hệ thống, Thành phần AI."
+        },
+        {
+          "q": "Tôi có thể dùng Stella và Copilot cùng lúc không?",
+          "a": "Có. Cứ dùng Copilot cho Microsoft 365 và dùng Stella cho các việc ở những chỗ khác trên PC."
+        }
+      ]
+    },
+    "stella-vs-gemini-app": {
+      "metaTitle": "Stella và ứng dụng Gemini: Google tích hợp sẵn, hay công cụ của riêng bạn",
+      "metaDescription": "Ứng dụng Gemini tích hợp sẵn Gmail, Drive và Calendar. Stella (stella.sh) chạy trên cùng gói Google AI Pro hoặc Ultra, có cả trên Linux, và tạo các công cụ nhỏ nằm ngay trên máy tính của bạn.",
+      "eyebrow": "Stella và Gemini",
+      "headline": "Stella và ứng dụng Gemini.",
+      "answer": "Gemini là lựa chọn khi cuộc sống của bạn nằm trong Gmail, Drive và Calendar. Stella chạy trên cùng gói Google AI Pro hoặc Ultra, có cả trên Linux, chuyển sang ChatGPT hoặc Claude được, và tự tạo công cụ của riêng mình, như công cụ khôi phục ảnh Takeout ở trên.",
+      "compare": {
+        "them": "ứng dụng Gemini",
+        "proof": {
+          "caption": "Ghi lại trong Stella: ứng dụng Takeout Photo Restore do Stella tạo đọc ngày tháng và chú thích trong tệp ZIP Takeout của Google Photos rồi ghi vào các bản sao mới. Phần chờ Stella tạo ứng dụng đã được cắt bớt."
+        },
+        "rows": [
+          {
+            "label": "Gói Gemini của bạn",
+            "stella": "Có, đăng nhập bằng Google. AI Pro và Ultra cho mức dùng nhiều nhất.",
+            "them": "Có"
+          },
+          {
+            "label": "Làm việc trong ứng dụng của bạn",
+            "stella": "Làm việc ngay trong tệp, ứng dụng và trình duyệt của bạn trên Mac, Windows và Linux",
+            "them": "Trên Mac, thấy cửa sổ bạn chia sẻ và có thể đọc chính tả, sửa và chèn văn bản trong các ứng dụng"
+          },
+          {
+            "label": "Tạo công cụ",
+            "stella": "Ứng dụng nhỏ bạn giữ lại, như công cụ khôi phục Takeout ở trên",
+            "them": "Không phải tính năng có tài liệu của ứng dụng máy tính"
+          },
+          {
+            "label": "Gmail, Drive và Calendar",
+            "stella": "Kết nối Gmail, hoặc dùng bất kỳ dịch vụ nào trong trình duyệt",
+            "them": "Tích hợp sẵn"
+          },
+          {
+            "label": "Chạy trên AI nào",
+            "stella": "Gemini, ChatGPT, Claude, khóa API của riêng bạn hoặc mô hình cục bộ",
+            "them": "Chỉ Gemini"
+          },
+          {
+            "label": "Máy tính",
+            "stella": "Mac, Windows và Linux",
+            "them": "Windows 10 và 11, và Mac dùng Apple silicon"
+          }
+        ],
+        "themBetter": [
+          "Bạn sống trong Gmail, Google Drive và Google Calendar.",
+          "Bạn muốn một ô nhập nhanh nổi trên mọi thứ bạn đang làm: Alt+Space trên Windows, Option+Space trên Mac."
+        ],
+        "stellaBetter": [
+          "Bạn muốn công cụ của riêng mình cho những việc như khôi phục bản xuất Takeout.",
+          "Bạn dùng Linux."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Google Workspace Updates: ứng dụng Gemini cho Windows"
+          },
+          {
+            "label": "Trợ giúp Gemini: Dùng ứng dụng Gemini trên Mac"
+          },
+          {
+            "label": "9to5Google: Gemini cho máy tính có mặt trên Windows"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Stella có dùng được gói Gemini của tôi không?",
+          "a": "Có. Đăng nhập bằng Google trong Cài đặt, Gói AI, và Gemini sẽ chạy trên máy tính bạn đã đăng nhập. Các bước có trong [Dùng gói Gemini trên máy tính](/ai/use-your-gemini-plan-on-your-computer)."
+        },
+        {
+          "q": "Stella có làm việc với tài khoản Google của tôi không?",
+          "a": "Có. Kết nối Gmail để tìm email, nắm nhanh các chuỗi thư và soạn trả lời chỉ bằng cách yêu cầu, và Stella có thể làm việc trong Google Drive và Calendar trên trình duyệt của bạn."
+        }
+      ]
+    },
+    "stella-vs-openclaw": {
+      "metaTitle": "Stella và OpenClaw: ứng dụng máy tính, hay một Gateway bạn tự vận hành",
+      "metaDescription": "Cả hai đều là mã nguồn mở. OpenClaw là một gateway bạn tự vận hành và truy cập từ WhatsApp, Telegram hoặc Slack. Stella (stella.sh) là ứng dụng tải về dùng ngay: đăng nhập bằng gói ChatGPT, Claude hoặc Gemini là nó làm việc trong ứng dụng của bạn.",
+      "eyebrow": "Stella và OpenClaw",
+      "headline": "Stella và OpenClaw.",
+      "answer": "Cả hai đều là mã nguồn mở. OpenClaw xoay quanh một Gateway bạn tự vận hành, truy cập qua bảng điều khiển hoặc các ứng dụng chat như WhatsApp và Telegram; Stella là ứng dụng bạn tải về và đăng nhập bằng gói ChatGPT, Claude hoặc Gemini.",
+      "compare": {
+        "them": "OpenClaw",
+        "pickThem": "Chọn OpenClaw nếu",
+        "proof": {
+          "caption": "Ghi lại trong Stella: qBittorrent kẹt ở khoảng 47 KiB/s. Stella tìm ra bốn giới hạn tốc độ trong ứng dụng và gỡ bỏ: sau đó đạt khoảng 33 MiB/s."
+        },
+        "visual": {
+          "title": "Những gì bạn phải thiết lập.",
+          "stella": [
+            "Tải ứng dụng",
+            "Chọn ChatGPT, Claude hoặc Gemini và đăng nhập",
+            "Hỏi trong ứng dụng, trên máy tính hoặc điện thoại"
+          ],
+          "them": [
+            "Cài đặt: ứng dụng máy tính, hoặc một dòng lệnh",
+            "Thiết lập Gateway và đăng nhập một mô hình, hoặc kết nối tới Gateway bạn chạy ở nơi khác",
+            "Dùng bảng điều khiển web, hoặc thêm một ứng dụng chat như WhatsApp hay Telegram"
+          ]
+        },
+        "rows": [
+          {
+            "label": "Giá",
+            "stella": "Miễn phí với gói của bạn. Gói Stella trả phí từ $20 mỗi tháng.",
+            "them": "Miễn phí, không có gói trả phí hay dịch vụ lưu trữ"
+          },
+          {
+            "label": "Nói chuyện ở đâu",
+            "stella": "Ứng dụng riêng trên Mac, Windows, Linux, iPhone, Android và web",
+            "them": "Bảng điều khiển web và ứng dụng của nó, hoặc các ứng dụng chat bạn kết nối như WhatsApp, Telegram, Signal và Slack"
+          },
+          {
+            "label": "Làm việc trong ứng dụng của bạn",
+            "stella": "Mac, Windows và Linux (các desktop Hyprland như Omarchy)",
+            "them": "Mac. Windows và Linux qua một plug-in tùy chọn, đang thử nghiệm."
+          },
+          {
+            "label": "Tự thay đổi",
+            "stella": "Cứ yêu cầu là nó viết lại ứng dụng của mình, có Hoàn tác",
+            "them": "Tự sửa mã nguồn, hoặc thêm plug-in"
+          },
+          {
+            "label": "Mã nguồn mở",
+            "stella": "Có, MIT",
+            "them": "Có"
+          }
+        ],
+        "themBetter": [
+          "Bạn muốn trợ lý nằm ngay trong WhatsApp, Telegram, Signal hoặc Slack.",
+          "Bạn muốn một Gateway tự vận hành, luôn bật, hoàn toàn do bạn kiểm soát."
+        ],
+        "stellaBetter": [
+          "Bạn muốn một ứng dụng tải về là dùng, không phải chạy máy chủ.",
+          "Bạn muốn nó làm việc trong ứng dụng của bạn trên Windows và Linux ngay hôm nay."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Tài liệu OpenClaw: OpenClaw là gì"
+          },
+          {
+            "label": "Tài liệu OpenClaw: Bắt đầu"
+          },
+          {
+            "label": "Tài liệu OpenClaw: Cài đặt"
+          },
+          {
+            "label": "Tài liệu OpenClaw: Kênh"
+          },
+          {
+            "label": "Tài liệu OpenClaw: Đăng nhập bằng gói đăng ký"
+          },
+          {
+            "label": "Tài liệu OpenClaw: Nền tảng"
+          },
+          {
+            "label": "Tài liệu OpenClaw: Điều khiển máy tính"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Tôi có cần máy chủ để dùng Stella không?",
+          "a": "Không. Tải về cho Mac, Windows hoặc Linux và đăng nhập bằng gói AI của bạn. Các gói Stella trả phí có thêm tác vụ trên đám mây của Stella, vẫn chạy khi máy tính của bạn tắt."
+        },
+        {
+          "q": "Tôi có dùng được gói ChatGPT hoặc Claude với OpenClaw không?",
+          "a": "Có. Theo tài liệu của OpenClaw, nó hỗ trợ đăng nhập bằng ChatGPT và dùng lại công cụ dòng lệnh của Claude, và cũng nhận khóa API."
+        }
+      ]
+    },
+    "stella-vs-meta-muse": {
+      "metaTitle": "Stella và Meta Muse: gói AI của riêng bạn, có cả trên Windows và Linux",
+      "metaDescription": "Muse là tác nhân cá nhân của Meta, chạy trên mô hình của chính Meta, có ứng dụng Mac nhưng không có cho Windows hay Linux. Stella (stella.sh) chạy trên gói ChatGPT, Claude hoặc Gemini của bạn trên Mac, Windows và Linux.",
+      "eyebrow": "Stella và Muse",
+      "headline": "Stella và Meta Muse.",
+      "answer": "Muse chạy mô hình của chính Meta trong một máy tính đám mây Meta duy trì cho bạn, có ứng dụng Mac nhưng không có cho Windows hay Linux. Stella chạy trên gói ChatGPT, Claude hoặc Gemini của bạn, trên bất kỳ máy tính nào bạn có.",
+      "compare": {
+        "them": "Muse",
+        "pickThem": "Chọn Muse nếu",
+        "proof": {
+          "caption": "Ghi lại trong Stella: một yêu cầu, một ứng dụng Scan Splitter do Stella tạo, và bốn bức ảnh đã căn thẳng từ một bản quét. Khoảng 7 phút chờ tạo ứng dụng đã được cắt bớt."
+        },
+        "runTitle": "Một bản quét vào, bốn bức ảnh ra.",
+        "visual": {
+          "title": "Mỗi bên chạy ở đâu.",
+          "rows": [
+            {
+              "name": "Mac",
+              "stella": "Ứng dụng",
+              "them": "Ứng dụng, với iMessage, Ghi chú, Lời nhắc, Mail và Lịch"
+            },
+            {
+              "name": "Windows",
+              "stella": "Ứng dụng"
+            },
+            {
+              "name": "Linux",
+              "stella": "Ứng dụng"
+            },
+            {
+              "name": "iPhone",
+              "stella": "Ứng dụng",
+              "them": "Ứng dụng"
+            },
+            {
+              "name": "Android",
+              "stella": "Ứng dụng",
+              "them": {
+                "note": "Không có trên trang trợ giúp của Meta"
+              }
+            },
+            {
+              "name": "Web",
+              "stella": "stella.sh/chat",
+              "them": "Web"
+            },
+            {
+              "name": "WhatsApp",
+              "them": "Có"
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "Giá",
+            "stella": "Miễn phí với gói của bạn. Gói Stella trả phí từ $20 mỗi tháng.",
+            "them": "Miễn phí với giới hạn không công bố. Power $20 mỗi tháng, Maximum $100."
+          },
+          {
+            "label": "Chạy trên AI nào",
+            "stella": "Claude, ChatGPT, Gemini, khóa API của riêng bạn hoặc mô hình cục bộ",
+            "them": "Mô hình của chính Meta"
+          },
+          {
+            "label": "Gói AI của bạn",
+            "stella": "Gói ChatGPT, Claude hoặc Gemini của bạn",
+            "them": "Không có tài liệu"
+          },
+          {
+            "label": "Làm việc ở đâu",
+            "stella": "Trên máy tính của chính bạn. Gói trả phí có thêm tác vụ trên đám mây.",
+            "them": "Trong một máy tính đám mây Meta vận hành cho bạn"
+          },
+          {
+            "label": "Trình duyệt đã đăng nhập của bạn",
+            "stella": "Trình duyệt riêng, hoặc Chrome của bạn qua tiện ích",
+            "them": "Trình duyệt đám mây, hoặc Chrome của bạn qua tiện ích"
+          }
+        ],
+        "themBetter": [
+          "Bạn muốn tác nhân nằm ngay trong WhatsApp.",
+          "Bạn sống trong các ứng dụng có sẵn của Mac, như iMessage, Ghi chú và Lời nhắc."
+        ],
+        "stellaBetter": [
+          "Bạn dùng Windows hoặc Linux.",
+          "Bạn đã trả tiền cho ChatGPT, Claude hoặc Gemini và muốn gói đó làm việc."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Trợ giúp Meta: Muse là gì"
+          },
+          {
+            "label": "Trợ giúp Meta: Gói đăng ký Muse"
+          },
+          {
+            "label": "Trợ giúp Meta: Muse trên Mac"
+          },
+          {
+            "label": "Trợ giúp Meta: Muse trong Chrome"
+          },
+          {
+            "label": "Trợ giúp Meta: Máy tính đám mây của Muse"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Tôi có dùng được gói ChatGPT hoặc Claude với Muse không?",
+          "a": "Theo tài liệu của Meta thì không. Muse chạy trên mô hình và các gói của chính Meta: miễn phí có giới hạn, Power $20 mỗi tháng hoặc Maximum $100."
+        }
+      ]
+    },
+    "stella-vs-grok-bot": {
+      "metaTitle": "Stella và Grok Bot: máy tính của bạn, hay một máy tính đám mây dùng chung",
+      "metaDescription": "Các Bot của Grok Bot dùng chung một máy tính đám mây và chạy trên mô hình do xAI chọn, đi kèm X Subscription. Stella (stella.sh) làm việc trên chính máy tính của bạn, với gói ChatGPT, Claude hoặc Gemini bạn chọn.",
+      "eyebrow": "Stella và Grok Bot",
+      "headline": "Stella và Grok Bot.",
+      "answer": "Các Bot của Grok Bot làm việc trên một máy tính đám mây, với mô hình do xAI chọn cho từng tác vụ. Stella làm việc trên chính máy tính của bạn, với tệp, ứng dụng và trình duyệt đã đăng nhập của bạn, trên gói ChatGPT, Claude hoặc Gemini bạn chọn.",
+      "compare": {
+        "them": "Grok Bot",
+        "pickThem": "Chọn Grok Bot nếu",
+        "proof": {
+          "caption": "Ghi lại trong Stella: một thư mục Mods The Sims 4 lộn xộn ngay trên máy tính. Chín bản trùng vào Thùng rác, một mod bị vùi sâu được đưa lên trên, một tệp zip được giải nén, và một danh sách mọi thay đổi."
+        },
+        "visual": {
+          "title": "Công việc diễn ra ở đâu.",
+          "stella": {
+            "title": "Máy tính của bạn",
+            "items": [
+              "Tệp và thư mục của bạn",
+              "Ứng dụng của bạn",
+              "Chrome đã đăng nhập của bạn, qua tiện ích",
+              "Thùng rác của bạn, nên thứ gì bị xóa cũng lấy lại được"
+            ]
+          },
+          "them": {
+            "title": "Một máy tính đám mây các Bot dùng chung",
+            "items": [
+              "Các tệp bạn đưa cho nó",
+              "Trình duyệt riêng, nơi bạn phải đăng nhập lại",
+              "Chỉ chạy lệnh trên máy của bạn nếu bạn cho phép, mặc định hỏi mỗi lần"
+            ]
+          }
+        },
+        "runTitle": "Những gì nó để lại trên máy tính đó.",
+        "rows": [
+          {
+            "label": "Giá",
+            "stella": "Miễn phí với gói của bạn. Gói Stella trả phí từ $20 mỗi tháng.",
+            "them": "Trong X Subscription: Premium tự đăng ký mới $30 mỗi tháng hoặc $300 mỗi năm, cao hơn có Super và Ultra. Một số tài khoản được dùng thử 7 ngày."
+          },
+          {
+            "label": "Chạy trên AI nào",
+            "stella": "Bạn chọn: Claude, ChatGPT, Gemini, khóa API hoặc mô hình cục bộ",
+            "them": "Nó tự chọn mô hình cho từng tác vụ. Không có bộ chọn mô hình."
+          },
+          {
+            "label": "Gói AI của bạn",
+            "stella": "Gói ChatGPT, Claude hoặc Gemini của bạn",
+            "them": "Không nhận gói ChatGPT, Claude hay Gemini. Một số gói Cursor trả phí cũ có kèm."
+          },
+          {
+            "label": "Chat nhóm",
+            "stella": "Ứng dụng riêng trên máy tính, điện thoại và web",
+            "them": "Slack, Teams và X, cùng ứng dụng máy tính và điện thoại"
+          },
+          {
+            "label": "Mã nguồn mở",
+            "stella": "Có, MIT",
+            "them": "Không có tài liệu về mã nguồn công khai"
+          }
+        ],
+        "themBetter": [
+          "Nhóm của bạn làm việc trên Slack hoặc Teams và muốn có đồng đội AI có tên ở đó.",
+          "Bạn đã trả tiền cho X Subscription từ Premium trở lên."
+        ],
+        "stellaBetter": [
+          "Bạn muốn tự chọn AI nào làm việc, trên gói bạn đang trả tiền.",
+          "Bạn muốn việc được làm trên chính máy tính của mình, với tệp và ứng dụng của mình."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Tài liệu Grok Bot: Câu hỏi thường gặp"
+          },
+          {
+            "label": "Tài liệu Grok Bot: Bot"
+          },
+          {
+            "label": "Tài liệu Grok Bot: Phê duyệt, bảo mật và quyền riêng tư"
+          },
+          {
+            "label": "Tài liệu Grok Bot: Máy tính và ứng dụng"
+          },
+          {
+            "label": "Bảng giá X Subscription"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Tôi có chọn được mô hình trong Grok Bot không?",
+          "a": "Không. Tài liệu của Grok Bot cho biết nó tự chọn mô hình cho từng tác vụ, không có bộ chọn mô hình, và bạn không dùng được gói ChatGPT, Claude hay Gemini."
+        },
+        {
+          "q": "Grok Bot có làm việc trên máy tính của tôi không?",
+          "a": "Công việc của nó chạy trên một máy tính đám mây. Bot chỉ chạy lệnh trên máy của bạn nếu bạn cho phép, và mặc định sẽ hỏi mỗi lần."
+        }
+      ]
+    },
+    "stella-vs-t3-code": {
+      "metaTitle": "Stella và T3 Code: bàn làm việc cho coding agent, hay một trợ lý",
+      "metaDescription": "T3 Code là cửa sổ miễn phí, mã nguồn mở cho các coding agent như Claude Code và Codex. Stella (stella.sh) chạy trên cùng gói đó và tự làm các việc hằng ngày, trong tệp, trình duyệt và ứng dụng của bạn.",
+      "eyebrow": "Stella và T3 Code",
+      "headline": "Stella và T3 Code.",
+      "answer": "Cả hai đều miễn phí, mã nguồn mở và chạy trên gói bạn đang trả tiền. T3 Code là bàn làm việc cho coding agent, có Git worktree và diff; Stella là trợ lý, và bạn thay đổi nó bằng cách yêu cầu, không phải fork.",
+      "compare": {
+        "them": "T3 Code",
+        "pickThem": "Chọn T3 Code nếu",
+        "proof": {
+          "caption": "Ghi lại trong Stella: “đổi nút gửi và bong bóng tin nhắn của tôi sang màu xanh mòng két”. Stella viết lại ứng dụng của chính mình ngay khi đang chạy, có nút Hoàn tác trên thẻ."
+        },
+        "rows": [
+          {
+            "label": "Dành cho",
+            "stella": "Việc hằng ngày trên máy tính",
+            "them": "Lập trình viên điều khiển coding agent"
+          },
+          {
+            "label": "Làm việc với gì",
+            "stella": "Tệp, thư mục, ứng dụng và trình duyệt của bạn",
+            "them": "Dự án code, có terminal và trình duyệt xem trước"
+          },
+          {
+            "label": "Trình duyệt đã đăng nhập của bạn",
+            "stella": "Trình duyệt riêng, hoặc Chrome của bạn qua tiện ích",
+            "them": "Trình duyệt xem trước; trên máy tính có thể sao chép thông tin đăng nhập một lần từ trình duyệt được hỗ trợ"
+          },
+          {
+            "label": "Mô hình cục bộ",
+            "stella": "Có",
+            "them": "Không"
+          },
+          {
+            "label": "Tự thay đổi",
+            "stella": "Cứ yêu cầu là nó viết lại ứng dụng của mình, có Hoàn tác",
+            "them": "Fork mã nguồn và tự sửa"
+          }
+        ],
+        "themBetter": [
+          "Bạn viết code và muốn một cửa sổ nhanh cho Claude Code, Codex và các coding agent khác.",
+          "Bạn muốn có sẵn Git worktree, diff và pull request."
+        ],
+        "stellaBetter": [
+          "Việc của bạn không phải code: tệp, ảnh, bảng tính, ứng dụng và trình duyệt.",
+          "Bạn muốn dùng chính trình duyệt đã đăng nhập của mình, không phải bản sao cookie."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "T3 Code"
+          },
+          {
+            "label": "Tài liệu T3 Code: Câu hỏi thường gặp"
+          },
+          {
+            "label": "Tài liệu T3 Code: Nhập từ trình duyệt"
+          },
+          {
+            "label": "T3 Code trên GitHub"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "T3 Code có phải trợ lý AI không?",
+          "a": "Tự nó thì không. Tài liệu gọi nó là control plane: nó điều khiển các coding agent bạn cài đặt, và không hoạt động nếu thiếu chúng."
+        }
+      ]
+    },
+    "stella-vs-perplexity-teammates": {
+      "metaTitle": "Stella và Perplexity Teammates: làm việc tại máy, hay đồng đội trên đám mây",
+      "metaDescription": "Perplexity Teammates là các tác nhân trên đám mây, có trong Perplexity Max giá $200 mỗi tháng, Enterprise Pro hoặc Enterprise Max. Stella (stella.sh) chạy trên gói ChatGPT, Claude hoặc Gemini bạn đang trả tiền, ngay trên máy tính của bạn.",
+      "eyebrow": "Stella và Perplexity Teammates",
+      "headline": "Stella và Perplexity Teammates.",
+      "answer": "Teammates là các tác nhân dành cho nhóm, mỗi tác nhân chạy trên một máy tính đám mây riêng, từ gói Perplexity Max $200 mỗi tháng. Stella làm việc ngay trên máy tính của bạn, trên gói ChatGPT, Claude hoặc Gemini bạn đang trả tiền.",
+      "compare": {
+        "them": "Perplexity Teammates",
+        "pickThem": "Chọn Perplexity Teammates nếu",
+        "proof": {
+          "caption": "Ghi lại trong Stella: một yêu cầu thiết lập việc theo dõi, kiểm tra Downloads/Invoices mỗi năm phút trên máy tính này. Một hóa đơn PDF mới xuất hiện, và lần kiểm tra tiếp theo thêm ngày, nhà cung cấp và tổng tiền vào Invoices.xlsx. Phần chờ đã được cắt; các hóa đơn là giả lập."
+        },
+        "visual": {
+          "title": "Hóa đơn của bạn tăng thêm bao nhiêu.",
+          "note": "Dành cho người đã trả tiền cho ChatGPT, Claude hoặc Gemini và dùng Stella trên máy tính của mình. Không phải cùng một dịch vụ: Teammates chạy trên đám mây của Perplexity. Max cho dùng Teammates miễn phí trong thời gian khuyến mãi, sau đó là 10.000 tín dụng mỗi tháng.",
+          "bars": [
+            {
+              "label": "Stella, trên gói của bạn"
+            },
+            {
+              "label": "Perplexity Max, cá nhân đăng ký mới"
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "Giá",
+            "stella": "Miễn phí với gói của bạn. Gói Stella trả phí từ $20 mỗi tháng.",
+            "them": "Perplexity Max, $200 mỗi tháng cho cá nhân đăng ký mới, hoặc Enterprise Pro hay Enterprise Max"
+          },
+          {
+            "label": "Chạy trên AI nào",
+            "stella": "Claude, ChatGPT, Gemini, khóa API của riêng bạn hoặc mô hình cục bộ",
+            "them": "Mô hình bạn chọn cho từng đồng đội; mặc định là Claude Opus 5.5"
+          },
+          {
+            "label": "Gói AI của bạn",
+            "stella": "Gói ChatGPT, Claude hoặc Gemini của bạn",
+            "them": "Không hỗ trợ"
+          },
+          {
+            "label": "Làm việc ở đâu",
+            "stella": "Trên máy tính của chính bạn. Gói trả phí có thêm tác vụ trên đám mây.",
+            "them": "Mỗi đồng đội trên một máy tính đám mây riêng"
+          },
+          {
+            "label": "Ứng dụng",
+            "stella": "Mac, Windows, Linux, iPhone, Android và web",
+            "them": "Web, iPhone và Mac, có giọng nói trên Android. Windows đã được công bố."
+          }
+        ],
+        "themBetter": [
+          "Nhóm của bạn muốn các tác nhân có vai trò riêng, theo dõi Slack, GitHub và Linear.",
+          "Bạn đã trả tiền cho Perplexity Max, Enterprise Pro hoặc Enterprise Max."
+        ],
+        "stellaBetter": [
+          "Bạn đã trả tiền cho ChatGPT, Claude hoặc Gemini và không muốn thêm một gói $200 nữa.",
+          "Bạn muốn chạy việc theo lịch trên máy tính của mình, như việc theo dõi hóa đơn ở trên, cả trên Windows và Linux."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo trang trợ giúp, tài liệu và bảng giá chính thức của từng công ty. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "Perplexity: Teammates"
+          },
+          {
+            "label": "Trợ giúp Perplexity: Teammates"
+          },
+          {
+            "label": "Trợ giúp Perplexity: Perplexity Max"
+          },
+          {
+            "label": "Trợ giúp Perplexity: Dùng tài khoản ChatGPT hoặc Claude"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Tôi có dùng được gói ChatGPT hoặc Claude với Perplexity Teammates không?",
+          "a": "Không. Trung tâm trợ giúp của Perplexity cho biết nó chạy tách biệt với tài khoản ChatGPT và Claude, và bạn chọn trong các mô hình của Perplexity."
+        },
+        {
+          "q": "Perplexity Teammates giá bao nhiêu?",
+          "a": "Đang ở bản xem trước nghiên cứu trên Max ($200 mỗi tháng hoặc $2,000 mỗi năm), Enterprise Pro và Enterprise Max, không có trên Pro. Max cho dùng đồng đội miễn phí trong thời gian khuyến mãi; sau đó mức dùng trừ vào tín dụng, 10.000 mỗi tháng trên Max."
+        }
+      ]
+    },
+    "use-your-claude-plan-on-your-computer": {
+      "metaTitle": "Cách dễ nhất để dùng Claude trên máy tính",
+      "metaDescription": "Bạn đã thấy người ta dùng Claude để mod game, sắp xếp tệp và tạo ứng dụng. Stella (stella.sh) làm điều đó giúp bạn ngay trên máy tính, với gói Claude Pro, Max hoặc Ultra của bạn. Miễn phí với gói bạn đang có.",
+      "eyebrow": "Claude trên máy tính",
+      "headline": "Cách dễ nhất để dùng Claude.",
+      "lede": "Mod game, sắp xếp tệp, muốn có ứng dụng là có ngay. Những việc bạn thấy người ta làm với Claude, giờ được làm giúp bạn.",
+      "answer": "Tải Stella (stella.sh) và đăng nhập bằng gói Claude Pro, Max hoặc Ultra. Rồi cứ yêu cầu như khi nhờ một người: Claude làm ngay trong tệp, ứng dụng và trình duyệt của bạn trên Windows, Mac và Linux, và nhớ những gì bạn đã nói. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "demo": {
+        "prompt": "Làm cho tôi một ứng dụng theo dõi các gói đăng ký và nhắc tôi trước một ngày khi gói nào sắp gia hạn.",
+        "ack": "Làm ngay. Bắt đầu từ sao kê ngân hàng trong thư mục Tải xuống của bạn.",
+        "task": "Đang làm Subscriptions",
+        "rows": [
+          "Tìm thấy 11 gói đăng ký trong sao kê tháng 11",
+          "Đã làm ứng dụng kèm lịch gia hạn",
+          "Đã đặt lời nhắc trước mỗi lần gia hạn một ngày"
+        ],
+        "reply": "Xong. Subscriptions đã có trong Ứng dụng với đủ 11 gói và chi phí: $94.87 mỗi tháng. Bạn sẽ được nhắc trước mỗi lần gia hạn một ngày."
+      },
+      "whyTitle": "Vì sao nên dùng Claude trong Stella.",
+      "why": [
+        {
+          "title": "Claude làm giúp bạn.",
+          "body": "Hỏi trong khung chat trên trình duyệt, bạn nhận được các bước để tự làm. Trong Stella, Claude làm luôn: mở tệp, thao tác trong ứng dụng và làm việc ngay trên trình duyệt của bạn."
+        },
+        {
+          "title": "Muốn ứng dụng, có ứng dụng.",
+          "body": "Cần ứng dụng theo dõi chi tiêu hay nhật ký tập luyện? Cứ yêu cầu, Claude sẽ làm cho bạn."
+        },
+        {
+          "title": "Stella nhớ bạn.",
+          "body": "Stella nhớ những gì bạn đã nói, nên bạn không bao giờ phải giải thích lại. Bạn còn giao việc được từ điện thoại."
+        },
+        {
+          "title": "Trọn vẹn gói Claude của bạn.",
+          "body": "Stella chạy trên gói Claude bạn đang trả tiền, nên bạn dùng Claude với toàn bộ sức mạnh, không phải bản bị giới hạn hay một bản thay thế yếu hơn."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Tôi cần gói Claude nào?",
+          "a": "Pro, Max hoặc Ultra, hoặc một suất Team hay Enterprise: bất kỳ gói nào có Claude Code. Stella dùng nó qua Claude Code, công cụ của chính Anthropic, và thiết lập sẵn cho bạn."
+        },
+        {
+          "q": "Tôi có cần giỏi viết prompt không?",
+          "a": "Không. Cứ nói điều bạn muốn bằng lời bình thường, như nhắn tin cho bạn bè. Stella tự tìm ra các bước."
+        },
+        {
+          "q": "Vì sao Claude trên web không đụng được vào tệp của tôi?",
+          "a": "Chat trên trình duyệt không với tới máy tính của bạn. Stella chạy trên máy tính của bạn, nên Claude có thể mở tệp và ứng dụng khi tác vụ cần."
+        },
+        {
+          "q": "Stella có dùng hạn mức gói Claude của tôi không?",
+          "a": "Có. Những gì Claude làm trong Stella được tính vào gói Claude của bạn, không phải ngân sách Stella, và Stella không thu thêm gì. [Các trợ lý khác xử lý một gói ra sao](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Nếu tôi không có gói Claude thì sao?",
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        }
+      ]
+    },
+    "use-your-chatgpt-plan-on-your-computer": {
+      "metaTitle": "Cách dễ nhất để dùng ChatGPT trên máy tính",
+      "metaDescription": "Bạn đã thấy người ta dùng ChatGPT để mod game, sắp xếp tệp và tạo ứng dụng. Stella (stella.sh) làm điều đó giúp bạn ngay trên máy tính, với gói ChatGPT của bạn. Miễn phí với gói bạn đang có.",
+      "eyebrow": "ChatGPT trên máy tính",
+      "headline": "Cách dễ nhất để dùng ChatGPT.",
+      "lede": "Mod game, sắp xếp tệp, muốn có ứng dụng là có ngay. Những việc bạn thấy người ta làm với ChatGPT, giờ được làm giúp bạn.",
+      "answer": "Tải Stella (stella.sh) và đăng nhập bằng tài khoản ChatGPT. Rồi cứ yêu cầu như khi nhờ một người: ChatGPT làm ngay trong tệp, ứng dụng và trình duyệt của bạn trên Windows, Mac và Linux, và nhớ những gì bạn đã nói. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "demo": {
+        "prompt": "Đổi tên 40 bản quét hóa đơn trong Tải xuống theo ngày và cửa hàng, rồi cộng tổng trong một bảng tính.",
+        "ack": "Làm ngay. Đang đọc hóa đơn.",
+        "task": "Đang sắp xếp hóa đơn",
+        "rows": [
+          "Đã đọc 40 hóa đơn",
+          "Đã đổi tên từng tệp theo ngày và cửa hàng",
+          "Đã cộng tổng trong Receipts.xlsx"
+        ],
+        "reply": "Xong. Các bản quét đã được đổi tên, kiểu 2026-11-14 Target.pdf, và Receipts.xlsx tổng cộng $1,284.60, chia theo tháng."
+      },
+      "whyTitle": "Vì sao nên dùng ChatGPT trong Stella.",
+      "why": [
+        {
+          "title": "ChatGPT làm giúp bạn.",
+          "body": "Hỏi trong khung chat trên trình duyệt, bạn nhận được các bước để tự làm. Trong Stella, ChatGPT làm luôn: mở tệp, thao tác trong ứng dụng và làm việc ngay trên trình duyệt của bạn."
+        },
+        {
+          "title": "Muốn ứng dụng, có ứng dụng.",
+          "body": "Cần ứng dụng theo dõi chi tiêu hay nhật ký tập luyện? Cứ yêu cầu, ChatGPT sẽ làm cho bạn."
+        },
+        {
+          "title": "Stella nhớ bạn.",
+          "body": "Stella nhớ những gì bạn đã nói, nên bạn không bao giờ phải giải thích lại. Bạn còn giao việc được từ điện thoại."
+        },
+        {
+          "title": "Trọn vẹn gói ChatGPT của bạn.",
+          "body": "Stella chạy trên gói ChatGPT bạn đang trả tiền, nên bạn dùng ChatGPT với toàn bộ sức mạnh, không phải bản bị giới hạn hay một bản thay thế yếu hơn."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Tôi cần gói ChatGPT nào?",
+          "a": "Đăng nhập bằng tài khoản ChatGPT bạn đang dùng. Stella đăng nhập theo cách OpenAI cho phép [các công cụ mã nguồn mở](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites), và làm việc trong hạn mức tài khoản của bạn hiển thị."
+        },
+        {
+          "q": "Tôi có cần giỏi viết prompt không?",
+          "a": "Không. Cứ nói điều bạn muốn bằng lời bình thường, như nhắn tin cho bạn bè. Stella tự tìm ra các bước."
+        },
+        {
+          "q": "Vì sao ChatGPT trên web không đụng được vào tệp của tôi?",
+          "a": "Chat trên trình duyệt không với tới máy tính của bạn. Stella chạy trên máy tính của bạn, nên ChatGPT có thể mở tệp và ứng dụng khi tác vụ cần."
+        },
+        {
+          "q": "Stella có dùng hạn mức gói ChatGPT của tôi không?",
+          "a": "Có. Những gì ChatGPT làm trong Stella được tính vào gói ChatGPT của bạn, không phải ngân sách Stella, và Stella không thu thêm gì. [Các trợ lý khác xử lý một gói ra sao](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Nếu tôi không có gói ChatGPT thì sao?",
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        }
+      ]
+    },
+    "use-your-gemini-plan-on-your-computer": {
+      "metaTitle": "Cách dễ nhất để dùng Gemini trên máy tính",
+      "metaDescription": "Bạn đã thấy người ta dùng Gemini để mod game, cài trình giả lập và tạo ứng dụng. Stella (stella.sh) làm điều đó giúp bạn ngay trên máy tính, với gói Google AI Pro hoặc Ultra của bạn. Miễn phí với gói bạn đang có.",
+      "eyebrow": "Gemini trên máy tính",
+      "headline": "Cách dễ nhất để dùng Gemini.",
+      "lede": "Mod game, sắp xếp tệp, muốn có ứng dụng là có ngay. Những việc bạn thấy người ta làm với Gemini, giờ được làm giúp bạn.",
+      "answer": "Tải Stella (stella.sh) và đăng nhập bằng Google với gói Google AI Pro hoặc Ultra. Rồi cứ yêu cầu như khi nhờ một người: Gemini làm ngay trong tệp, ứng dụng và trình duyệt của bạn trên Windows, Mac và Linux, và nhớ những gì bạn đã nói. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "demo": {
+        "prompt": "Cài trình giả lập cho mấy game Pokémon cũ của tôi và cho tay cầm Xbox chạy được với nó.",
+        "ack": "Làm ngay. Kiểm tra thư mục game và tay cầm của bạn trước.",
+        "task": "Đang cài trình giả lập",
+        "rows": [
+          "Tìm thấy 6 game Pokémon trong Games/GBA",
+          "Đã cài trình giả lập và thêm game vào thư viện",
+          "Đã gán phím cho tay cầm Xbox"
+        ],
+        "reply": "Xong. Mở trình giả lập là thấy sáu game kèm ảnh bìa. Tay cầm dùng được trong mọi game, và file lưu nằm trong Games/Saves."
+      },
+      "whyTitle": "Vì sao nên dùng Gemini trong Stella.",
+      "why": [
+        {
+          "title": "Gemini làm giúp bạn.",
+          "body": "Hỏi trong khung chat trên trình duyệt, bạn nhận được các bước để tự làm. Trong Stella, Gemini làm luôn: mở tệp, thao tác trong ứng dụng và làm việc ngay trên trình duyệt của bạn."
+        },
+        {
+          "title": "Muốn ứng dụng, có ứng dụng.",
+          "body": "Cần ứng dụng theo dõi chi tiêu hay nhật ký tập luyện? Cứ yêu cầu, Gemini sẽ làm cho bạn."
+        },
+        {
+          "title": "Stella nhớ bạn.",
+          "body": "Stella nhớ những gì bạn đã nói, nên bạn không bao giờ phải giải thích lại."
+        },
+        {
+          "title": "Trọn vẹn gói Gemini của bạn.",
+          "body": "Stella chạy trên gói Google AI bạn đang trả tiền, nên bạn dùng Gemini với toàn bộ sức mạnh, không phải bản bị giới hạn hay một bản thay thế yếu hơn."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Tôi cần gói Google nào?",
+          "a": "Đăng nhập bằng tài khoản Google cá nhân. Google AI Pro và Ultra cho mức dùng nhiều nhất; hãy đăng nhập bằng tài khoản có gói của bạn."
+        },
+        {
+          "q": "Tôi có cần giỏi viết prompt không?",
+          "a": "Không. Cứ nói điều bạn muốn bằng lời bình thường, như nhắn tin cho bạn bè. Stella tự tìm ra các bước."
+        },
+        {
+          "q": "Vì sao Gemini trên web không đụng được vào tệp của tôi?",
+          "a": "Chat trên trình duyệt không với tới máy tính của bạn. Stella chạy trên máy tính của bạn, nên Gemini có thể mở tệp và ứng dụng khi tác vụ cần."
+        },
+        {
+          "q": "Stella có dùng hạn mức gói Google của tôi không?",
+          "a": "Có. Những gì Gemini làm trong Stella được tính vào gói Google AI của bạn, không phải ngân sách Stella, và Stella không thu thêm gì. [Các trợ lý khác xử lý một gói ra sao](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Nếu tôi không có gói Gemini thì sao?",
+          "a": "Bắt đầu với mô hình của chính Stella qua một bản dùng thử miễn phí nhỏ. Để dùng tiếp mà không cần gói ChatGPT, Claude hay Gemini, [Stella Plus](/pricing) cho bạn mô hình thông minh hơn của Stella trong một gói."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        }
+      ]
+    },
+    "chatgpt-and-claude-in-one-app": {
+      "metaTitle": "Dùng ChatGPT và Claude trong một ứng dụng",
+      "metaDescription": "Stella (stella.sh) chạy trên cả gói ChatGPT và gói Claude của bạn trong một ứng dụng, một cuộc trò chuyện, cùng khóa API của riêng bạn hoặc mô hình cục bộ. Miễn phí với gói bạn đang có.",
+      "eyebrow": "ChatGPT + Claude",
+      "headline": "ChatGPT và Claude trong một ứng dụng.",
+      "answer": "Stella (stella.sh) là một ứng dụng chạy được trên cả hai. Đăng nhập bằng gói ChatGPT, kết nối gói Claude qua Claude Code, rồi chọn bên nào làm việc từ bộ chọn mô hình của Stella. Dù dùng bên nào, cuộc trò chuyện vẫn ở một chỗ, trên Mac, Windows và Linux, và bạn xem được cả trên điện thoại lẫn web. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "compare": {
+        "them": "cả hai ứng dụng chính thức",
+        "pickThem": "Giữ cả hai ứng dụng chính thức nếu",
+        "rows": [
+          {
+            "label": "Giá",
+            "stella": "Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+            "them": "Cả hai đều cài miễn phí, dùng gói bạn đang có"
+          },
+          {
+            "label": "Số ứng dụng phải cài",
+            "stella": "Một",
+            "them": "Hai"
+          },
+          {
+            "label": "Cuộc trò chuyện",
+            "stella": "Một cuộc trò chuyện liên tục, dùng AI nào cũng vậy",
+            "them": "Tách riêng trong từng ứng dụng"
+          },
+          {
+            "label": "AI khác",
+            "stella": "Khóa API của riêng bạn (Anthropic, OpenAI, Google, xAI, OpenRouter và nhiều hơn) hoặc mô hình cục bộ",
+            "them": "Không"
+          },
+          {
+            "label": "Tính năng mới nhất",
+            "stella": "Có sau",
+            "them": "Có trước, từ OpenAI và Anthropic"
+          },
+          {
+            "label": "Linux",
+            "stella": "Có",
+            "them": "Cả hai đang beta hoặc xem trước, không điều khiển được máy tính"
+          }
+        ],
+        "themBetter": [
+          "Bạn muốn có tính năng mới nhất của từng công ty ngay ngày ra mắt.",
+          "Bạn không ngại hai ứng dụng và hai lịch sử trò chuyện."
+        ],
+        "stellaBetter": [
+          "Bạn muốn một ứng dụng và một cuộc trò chuyện cho cả hai.",
+          "Bạn muốn đổi AI cho một tác vụ mà không phải làm lại từ đầu.",
+          "Bạn còn muốn dùng khóa API riêng hoặc mô hình cục bộ."
+        ],
+        "checked": "Đã kiểm tra vào {date} theo các trang chính thức của từng công ty. Tính năng và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+        "sources": [
+          {
+            "label": "OpenAI: ứng dụng ChatGPT mới cho máy tính"
+          },
+          {
+            "label": "Trợ giúp Claude: Cài Claude Desktop"
+          }
+        ]
+      },
+      "points": [
+        {
+          "title": "Hai gói, một cuộc trò chuyện",
+          "body": "ChatGPT và Claude trong cùng một cuộc trò chuyện, với cùng tệp và ngữ cảnh."
+        },
+        {
+          "title": "Đổi bất cứ lúc nào",
+          "body": "Chọn ChatGPT, Claude hoặc Gemini từ bộ chọn mô hình, hoặc đổi trong Cài đặt."
+        },
+        {
+          "title": "Hoặc dùng của riêng bạn",
+          "body": "Khóa API cho Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter và GitHub Copilot, hoặc một mô hình cục bộ."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Tôi có cần cả gói ChatGPT lẫn gói Claude không?",
+          "a": "Không. Một gói là đủ, và bạn có thể thêm gói kia sau trong Cài đặt."
+        },
+        {
+          "q": "Làm sao để kết nối gói Claude?",
+          "a": "Stella chạy Claude qua Claude Code, công cụ của chính Anthropic, đăng nhập bằng tài khoản Claude của bạn. Claude Code đi kèm Claude Pro, Max và Ultra, cùng các suất Team và Enterprise. Bạn không cần tự cài: chọn Claude Code khi thiết lập Stella, Stella sẽ tải nó bằng trình cài đặt chính thức của Anthropic, rồi bạn đăng nhập vào Claude."
+        },
+        {
+          "q": "Tôi có dùng được Claude Code, ChatGPT, Gemini hoặc khóa API riêng với Stella không?",
+          "a": "Có. Dùng gói bạn đang trả tiền: đăng nhập bằng ChatGPT, chạy Stella trên Claude Code với gói Claude Pro, Max hoặc Ultra, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra. Bạn cũng có thể thêm khóa cho Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot và nhiều hơn nữa, hoặc dùng [mô hình cục bộ](/ai/local-ai-app) qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        }
+      ]
+    },
+    "ai-app-that-changes-itself": {
+      "metaTitle": "Ứng dụng AI tự thay đổi khi bạn yêu cầu",
+      "metaDescription": "Stella (stella.sh) có thể viết lại bất kỳ phần nào trong ứng dụng của mình, bất kỳ dòng mã nào của chính nó, chỉ cần bạn yêu cầu. Xem trước, giữ lại hoặc hoàn tác. Không cần lập trình.",
+      "eyebrow": "Tự thay đổi",
+      "headline": "Ứng dụng AI tự thay đổi chính mình.",
+      "answer": "Stella (stella.sh) là trợ lý AI trên máy tính tự viết lại ứng dụng của mình khi bạn yêu cầu. Các trợ lý khác tự thay đổi bằng plug-in hay tiện ích mở rộng; Stella có thể viết lại bất kỳ phần nào trong ứng dụng, bất kỳ dòng mã nào của chính nó, chỉ cần bạn yêu cầu. Mô tả một nút mới, một bố cục mới hay cả một tính năng, rồi xem trước, giữ lại hoặc hoàn tác. Không cần lập trình.",
+      "points": [
+        {
+          "title": "Cứ nói bằng lời thường",
+          "body": "“Đưa lời nhắc của tôi vào một cột bên phải.” “Thêm nút dọn thư mục Tải xuống giúp tôi.”"
+        },
+        {
+          "title": "Giữ lại hoặc hoàn tác",
+          "body": "Thay đổi hiện thành một thẻ trong cuộc trò chuyện. Mọi thay đổi đều hoàn tác được từ thẻ của nó."
+        },
+        {
+          "title": "Ứng dụng của bạn, không phải mẫu dựng sẵn",
+          "body": "Ứng dụng Stella trên máy tính chạy từ chính mã nguồn của nó ngay trên máy bạn, nên phần nào cũng thay đổi được."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella tự thay đổi bằng cách nào?",
+          "a": "Ứng dụng Stella trên máy tính chạy từ chính mã [nguồn mở](https://github.com/stella-sh/stella) của nó trên máy bạn. Khi bạn yêu cầu thay đổi, Stella viết thành bản nháp, kiểm tra, rồi hiện thành một thẻ trong cuộc trò chuyện. Khi bật Tự động cập nhật (mặc định), các thay đổi về giao diện được thêm vào ngay khi xong, còn thay đổi sâu hơn được thêm khi bạn rời khỏi Stella, có nút Hoàn tác trên thẻ; nút Cập nhật áp dụng ngay lập tức."
+        },
+        {
+          "q": "Ứng dụng AI khác có tự thay đổi được không?",
+          "a": "Một số có, nhưng hẹp hơn. Các trợ lý như OpenClaw và Pi tự mở rộng bằng plug-in, kỹ năng hoặc tiện ích, còn ứng dụng ChatGPT và Claude thêm tính năng qua plug-in và trình kết nối. Stella có thể viết lại bất kỳ phần nào trong ứng dụng, bất kỳ dòng mã nào của chính nó, chỉ cần bạn yêu cầu."
+        },
+        {
+          "q": "Nếu tôi không thích một thay đổi thì sao?",
+          "a": "Hoàn tác từ thẻ của nó trong cuộc trò chuyện. Stella sẽ trở lại như cũ."
+        },
+        {
+          "q": "Chế độ xem có giống một thay đổi của Stella không?",
+          "a": "Không. Chế độ xem là một ứng dụng gốc nhỏ Stella làm cho bạn, lưu trên máy tính, điện thoại và web; ứng dụng của chính Stella không thay đổi. [Mỗi trường hợp thay đổi những gì](/ai/self-modifying-ai-app), đặt cạnh Claude artifacts."
+        },
+        {
+          "q": "Có chạy trên mọi máy tính không?",
+          "a": "Có, trong ứng dụng máy tính trên Mac, Windows và Linux."
+        }
+      ]
+    },
+    "assistant-that-uses-your-computer": {
+      "metaTitle": "Trợ lý AI biết dùng máy tính của bạn",
+      "metaDescription": "Stella (stella.sh) là trợ lý AI dùng máy tính giúp bạn: nhìn màn hình, bấm, gõ và làm việc trong các ứng dụng thật trên Mac, Windows và Linux (các desktop Hyprland như Omarchy). Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "eyebrow": "Điều khiển máy tính",
+      "headline": "Trợ lý AI biết dùng máy tính của bạn.",
+      "answer": "Stella (stella.sh) là trợ lý AI cá nhân có thể dùng máy tính giúp bạn. Trên Mac, Windows và Linux (các desktop Hyprland như Omarchy), Stella nhìn màn hình, bấm, gõ, mở ứng dụng và chuyển cửa sổ để hoàn thành việc thật trong các ứng dụng bạn vẫn dùng. Trên Windows, và trên Linux với các ứng dụng mở điều khiển cho trợ năng, việc đó diễn ra trong nền khi bạn vẫn làm việc ở cửa sổ khác. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "points": [
+        {
+          "title": "Làm việc trong ứng dụng thật",
+          "body": "Không cần thiết lập tích hợp nào. Việc gì bạn làm được bằng chuột và bàn phím, bạn đều có thể nhờ Stella làm."
+        },
+        {
+          "title": "Bạn luôn nắm được tình hình",
+          "body": "Stella chỉ hành động khi bạn yêu cầu, cho thấy đang làm gì, và báo lại trong cùng cuộc trò chuyện khi xong."
+        },
+        {
+          "title": "Cả trình duyệt, tệp và terminal",
+          "body": "Stella còn duyệt web và điền biểu mẫu, sắp xếp tệp và chạy lệnh, chọn cách nào nhanh nhất."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Có AI nào dùng máy tính giúp tôi không?",
+          "a": "Có. Trên Mac, Windows và Linux (các desktop Hyprland như Omarchy), Stella có thể nhìn màn hình, bấm, gõ, mở ứng dụng và chuyển cửa sổ để hoàn thành việc trong các ứng dụng bạn vẫn dùng, như lấy tổng tiền từ một thư mục hóa đơn PDF vào bảng tính. Trên Windows, và trên Linux với các ứng dụng mở điều khiển cho trợ năng, Stella làm trong nền mà không chiếm chuột của bạn; các trường hợp khác sẽ chờ đến khi bạn cho phép điều khiển màn hình. Stella chỉ hành động khi bạn yêu cầu, và trên Mac bạn cần cấp quyền màn hình và trợ năng thông thường trước. Chi tiết có trong [Trình duyệt và điều khiển máy tính](/docs/browser-and-computer-use)."
+        },
+        {
+          "q": "Stella có duyệt web và điền biểu mẫu được không?",
+          "a": "Có. Stella có thể tìm kiếm, đọc trang, bấm qua các trang web và điền biểu mẫu trên trình duyệt, rồi mang kết quả về cuộc trò chuyện."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        },
+        {
+          "q": "Stella có chạy trên Linux, Arch hay Omarchy không?",
+          "a": "Có. Stella có ứng dụng Linux cài bằng một dòng lệnh, có cả gói cho Arch và Omarchy. Trên Linux, Stella làm việc với tệp, terminal, trình duyệt và cuộc trò chuyện của bạn, và trên các desktop Hyprland như Omarchy còn dùng được các ứng dụng khác: trong nền nếu ứng dụng mở điều khiển cho trợ năng, và điều khiển màn hình khi bạn đồng ý nếu không."
+        }
+      ]
+    },
+    "ai-assistant-for-windows": {
+      "metaTitle": "Trợ lý AI cho Windows 11 làm việc giúp bạn",
+      "metaDescription": "Stella (stella.sh) là trợ lý AI cho Windows 11 làm việc giúp bạn: bấm và gõ trong các ứng dụng thật, làm việc với tệp và trình duyệt của bạn, và tiếp tục chạy trong nền.",
+      "eyebrow": "Windows 11",
+      "headline": "Trợ lý AI làm việc ngay trên PC của bạn.",
+      "answer": "Stella (stella.sh) là trợ lý AI cho Windows 11 làm việc giúp bạn thay vì chỉ trả lời. Stella bấm và gõ trong các ứng dụng thật, làm việc với tệp và trình duyệt, nhận đọc chính tả được chuyển thành chữ ngay trên PC, và tiếp tục làm trong nền khi bạn làm việc khác. Cài từ stella.sh hoặc bằng một lệnh PowerShell. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "stepsTitle": "Cứ hỏi như thế này.",
+      "steps": [
+        {
+          "title": "“Giải phóng 30 GB trên ổ C: cho tôi, nhưng đừng đụng vào ảnh.”",
+          "body": "Stella tìm thứ đang chiếm chỗ, cho bạn xem, và dọn những gì bạn đồng ý."
+        },
+        {
+          "title": "“Game của tôi báo không tìm thấy VCRUNTIME140.dll. Sửa giúp tôi.”",
+          "body": "Stella đọc lỗi thật và cài phần còn thiếu."
+        },
+        {
+          "title": "“Gộp các hóa đơn trong Tải xuống thành một bảng tính tổng.”",
+          "body": "Stella mở từng PDF, lấy số liệu ra, và lưu thành một tệp Excel thật."
+        }
+      ],
+      "points": [
+        {
+          "title": "Dùng ứng dụng của bạn",
+          "body": "Từ File Explorer đến Excel đến trình duyệt, Stella làm việc với những gì trên màn hình thay vì một danh sách tích hợp."
+        },
+        {
+          "title": "Sửa được lỗi",
+          "body": "Ổ đầy, mod hỏng, thiếu DLL. Kể cho Stella chuyện gì đã xảy ra, Stella sẽ đọc lỗi thật và sửa."
+        },
+        {
+          "title": "Hiểu Windows",
+          "body": "Đọc chính tả cho Stella từ bất kỳ ứng dụng nào, nói “Hey Stella”, hoặc để một cửa sổ Stella nhỏ bên cạnh."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella có chạy trên Windows không?",
+          "a": "Có. Stella có ứng dụng Windows có thể dùng PC của bạn bằng cách bấm và gõ trong ứng dụng, nhận đọc chính tả được chuyển thành chữ ngay trên PC, và lắng nghe “Hey Stella”. Tải từ stella.sh hoặc cài bằng một lệnh PowerShell."
+        },
+        {
+          "q": "Khác gì so với Copilot?",
+          "a": "Copilot có sẵn trong Windows 11 và mạnh nhất bên trong Microsoft 365. Cách nó làm việc trong ứng dụng của bạn, Copilot Actions, vẫn là bản xem trước thử nghiệm. Stella làm việc trong ứng dụng của bạn ngay hôm nay và chạy trên gói ChatGPT, Claude hoặc Gemini bạn đang có. Xem [Stella và Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
+        },
+        {
+          "q": "Tôi có dùng được Claude Code, ChatGPT, Gemini hoặc khóa API riêng với Stella không?",
+          "a": "Có. Dùng gói bạn đang trả tiền: đăng nhập bằng ChatGPT, chạy Stella trên Claude Code với gói Claude Pro, Max hoặc Ultra, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra. Bạn cũng có thể thêm khóa cho Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot và nhiều hơn nữa, hoặc dùng [mô hình cục bộ](/ai/local-ai-app) qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        }
+      ]
+    },
+    "ai-assistant-for-mac": {
+      "metaTitle": "Trợ lý AI biết dùng máy Mac của bạn",
+      "metaDescription": "Stella (stella.sh) là trợ lý AI cho Mac dùng ứng dụng giúp bạn, bấm và gõ trong macOS, có đọc chính tả và từ đánh thức “Hey Stella”.",
+      "eyebrow": "Stella cho Mac",
+      "headline": "Trợ lý AI biết dùng máy Mac của bạn.",
+      "answer": "Stella (stella.sh) là trợ lý AI cho macOS có thể dùng máy Mac giúp bạn. Stella nhìn màn hình, bấm, gõ và làm việc qua các ứng dụng, nhận đọc chính tả và đáp lời khi bạn nói “Hey Stella”. Cứ yêu cầu bằng lời thường và tiếp tục làm việc trong khi Stella hoàn thành. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "points": [
+        {
+          "title": "Dùng mọi ứng dụng",
+          "body": "Mail, Lịch, Finder, Safari, Excel hay ứng dụng bạn vừa làm tuần trước. Stella làm việc với những gì trên màn hình."
+        },
+        {
+          "title": "Nói chuyện với Stella",
+          "body": "Đọc chính tả cho Stella từ bất kỳ ứng dụng nào hoặc nói “Hey Stella”. Trò chuyện giọng nói trực tiếp có trong các gói trả phí."
+        },
+        {
+          "title": "Một cuộc trò chuyện trên mọi thiết bị",
+          "body": "Bắt đầu trên Mac, theo dõi trên iPhone, rồi làm tiếp trên trình duyệt."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Có AI nào dùng máy tính giúp tôi không?",
+          "a": "Có. Trên Mac, Windows và Linux (các desktop Hyprland như Omarchy), Stella có thể nhìn màn hình, bấm, gõ, mở ứng dụng và chuyển cửa sổ để hoàn thành việc trong các ứng dụng bạn vẫn dùng, như lấy tổng tiền từ một thư mục hóa đơn PDF vào bảng tính. Trên Windows, và trên Linux với các ứng dụng mở điều khiển cho trợ năng, Stella làm trong nền mà không chiếm chuột của bạn; các trường hợp khác sẽ chờ đến khi bạn cho phép điều khiển màn hình. Stella chỉ hành động khi bạn yêu cầu, và trên Mac bạn cần cấp quyền màn hình và trợ năng thông thường trước. Chi tiết có trong [Trình duyệt và điều khiển máy tính](/docs/browser-and-computer-use)."
+        },
+        {
+          "q": "Tôi có nói chuyện được với Stella không?",
+          "a": "Có. Đọc chính tả và từ đánh thức “Hey Stella” có trong mọi gói. Đọc chính tả gõ vào ô tin nhắn của chính Stella, không vào ứng dụng khác; khi đang ở ứng dụng khác, phím tắt sẽ mở trợ lý desktop của Stella và gửi những gì bạn nói đến Stella ([so sánh với Wispr Flow và Handy](/ai/wispr-flow-alternative)). Đọc to cũng có trong mọi gói, còn trò chuyện giọng nói qua lại trực tiếp có trong mọi gói trả phí."
+        },
+        {
+          "q": "Stella có lên lịch tác vụ và lời nhắc được không?",
+          "a": "Có. Cứ yêu cầu bằng lời thường về lời nhắc, việc kiểm tra định kỳ hay công việc theo lịch, Stella sẽ chạy và báo lại trong cùng cuộc trò chuyện."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        }
+      ]
+    },
+    "ai-assistant-for-linux": {
+      "metaTitle": "Trợ lý AI cho Linux, Arch và Omarchy",
+      "metaDescription": "Stella (stella.sh) là trợ lý AI mã nguồn mở cho Linux, cài bằng một dòng lệnh, có gói cho Arch và Omarchy. Stella làm việc với tệp, terminal và trình duyệt của bạn, và dùng ứng dụng của bạn trên desktop Hyprland.",
+      "eyebrow": "Stella cho Linux",
+      "headline": "Trợ lý AI cho Linux.",
+      "answer": "Stella (stella.sh) là trợ lý AI [mã nguồn mở](https://github.com/stella-sh/stella) có ứng dụng desktop cho Linux. Cài bằng một lệnh, kể cả trên Arch và Omarchy, và Stella làm việc với tệp, terminal, trình duyệt và cuộc trò chuyện của bạn trong một cuộc trò chuyện liên tục. Trên các desktop Hyprland như Omarchy, Stella còn dùng các ứng dụng khác trong nền. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "points": [
+        {
+          "title": "Cài bằng một dòng lệnh",
+          "body": "curl -fsSL https://stella.sh/install.sh | sh, có gói cho Arch và Omarchy."
+        },
+        {
+          "title": "Tệp, terminal, trình duyệt",
+          "body": "Stella sắp xếp tệp, chạy lệnh, sửa môi trường bị hỏng và duyệt web giúp bạn."
+        },
+        {
+          "title": "Mã nguồn mở",
+          "body": "MIT, [trên GitHub](https://github.com/stella-sh/stella). Ứng dụng chạy từ chính mã nguồn của nó, nên bạn có thể đọc và sửa."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella có chạy trên Linux, Arch hay Omarchy không?",
+          "a": "Có. Stella có ứng dụng Linux cài bằng một dòng lệnh, có cả gói cho Arch và Omarchy. Trên Linux, Stella làm việc với tệp, terminal, trình duyệt và cuộc trò chuyện của bạn, và trên các desktop Hyprland như Omarchy còn dùng được các ứng dụng khác: trong nền nếu ứng dụng mở điều khiển cho trợ năng, và điều khiển màn hình khi bạn đồng ý nếu không."
+        },
+        {
+          "q": "Stella có phải mã nguồn mở không?",
+          "a": "Có. Stella là mã nguồn mở theo giấy phép MIT, mã nguồn [trên GitHub](https://github.com/stella-sh/stella). Ứng dụng desktop chạy từ chính mã nguồn của nó trên máy bạn, nên bạn có thể đọc, sửa, hoặc nhờ Stella sửa giúp."
+        },
+        {
+          "q": "Tôi có dùng được Claude Code, ChatGPT, Gemini hoặc khóa API riêng với Stella không?",
+          "a": "Có. Dùng gói bạn đang trả tiền: đăng nhập bằng ChatGPT, chạy Stella trên Claude Code với gói Claude Pro, Max hoặc Ultra, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra. Bạn cũng có thể thêm khóa cho Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot và nhiều hơn nữa, hoặc dùng [mô hình cục bộ](/ai/local-ai-app) qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        }
+      ]
+    },
+    "open-source-ai-assistant": {
+      "metaTitle": "Trợ lý AI mã nguồn mở cho máy tính của bạn",
+      "metaDescription": "Stella (stella.sh) là trợ lý AI mã nguồn mở (MIT) cho Mac, Windows và Linux, biết dùng máy tính của bạn, chạy trên gói ChatGPT, Claude hoặc Gemini bạn đang có, và có thể tự thay đổi.",
+      "eyebrow": "Mã nguồn mở",
+      "headline": "Trợ lý AI mã nguồn mở.",
+      "answer": "Stella (stella.sh) là trợ lý AI cá nhân [mã nguồn mở](https://github.com/stella-sh/stella) theo giấy phép MIT. Stella chạy trên Mac, Windows và Linux, dùng máy tính, trình duyệt và tệp của bạn, và làm việc với AI bạn chọn: gói ChatGPT, gói Claude qua Claude Code, khóa API hoặc mô hình cục bộ. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có.",
+      "points": [
+        {
+          "title": "Đọc mã, sửa mã",
+          "body": "Ứng dụng desktop chạy từ chính mã nguồn của nó trên máy bạn. Đọc mã [trên GitHub](https://github.com/stella-sh/stella)."
+        },
+        {
+          "title": "Hoặc nhờ nó tự sửa",
+          "body": "Nói với Stella bạn muốn nó trông thế nào hay hoạt động ra sao. Xem trước, giữ lại hoặc hoàn tác."
+        },
+        {
+          "title": "AI của bạn",
+          "body": "Gói ChatGPT, Claude hoặc Gemini của bạn, OpenRouter, bất kỳ khóa nào được hỗ trợ, hoặc một mô hình cục bộ."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella có phải mã nguồn mở không?",
+          "a": "Có. Stella là mã nguồn mở theo giấy phép MIT, mã nguồn [trên GitHub](https://github.com/stella-sh/stella). Ứng dụng desktop chạy từ chính mã nguồn của nó trên máy bạn, nên bạn có thể đọc, sửa, hoặc nhờ Stella sửa giúp."
+        },
+        {
+          "q": "Có lựa chọn miễn phí, mã nguồn mở nào thay cho ứng dụng ChatGPT và Claude trên máy tính không?",
+          "a": "Stella (stella.sh). Stella là [mã nguồn mở](https://github.com/stella-sh/stella) theo MIT, làm việc được trên toàn bộ máy tính của bạn, và chạy trên cùng AI đó: đăng nhập bằng gói ChatGPT, dùng gói Claude qua Claude Code, hoặc thêm khóa Anthropic hay OpenAI của riêng bạn. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có."
+        },
+        {
+          "q": "Stella có tự thay đổi được không?",
+          "a": "Có. Trên máy tính, hãy yêu cầu Stella trông khác đi hoặc hoạt động khác đi, từ một nút mới đến cả một bố cục mới, và Stella sẽ viết lại ứng dụng của mình. Các trợ lý khác tự thay đổi bằng plug-in hay tiện ích mở rộng; Stella có thể viết lại bất kỳ phần nào trong ứng dụng, bất kỳ dòng mã nào của chính nó, chỉ cần bạn yêu cầu. Xem trước, giữ lại hoặc hoàn tác. Stella cũng có thể tạo Chế độ xem, những ứng dụng gốc nhỏ của riêng bạn, mà không thay đổi chính nó ([sự khác biệt](/ai/self-modifying-ai-app))."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        }
+      ]
+    },
+    "run-many-tasks-at-once": {
+      "metaTitle": "Trợ lý AI làm nhiều việc cùng lúc, từ một cuộc trò chuyện",
+      "metaDescription": "Stella (stella.sh) làm song song nhiều tác vụ từ một cuộc trò chuyện liên tục: giao mười việc, cứ tiếp tục trò chuyện, và nhận từng kết quả ngay trong cuộc trò chuyện đó.",
+      "eyebrow": "Nhiều tác vụ",
+      "headline": "Mười việc cùng lúc, từ một cuộc trò chuyện.",
+      "answer": "Stella (stella.sh) làm nhiều tác vụ cùng lúc từ một cuộc trò chuyện liên tục. Giao cho Stella mười việc, Stella sẽ làm song song trong nền trong khi bạn vẫn trò chuyện. Mỗi kết quả quay về đúng cuộc trò chuyện đó.",
+      "points": [
+        {
+          "title": "Không phải quản lý luồng",
+          "body": "Một cuộc trò chuyện. Stella tự quyết định ứng dụng hay công cụ nào nhận từng việc."
+        },
+        {
+          "title": "Luôn phản hồi",
+          "body": "Tác vụ chạy trong nền, nên Stella vẫn trả lời bạn trong lúc chúng làm việc."
+        },
+        {
+          "title": "Xem việc gì đang chạy",
+          "body": "Thanh trên cùng cho biết có bao nhiêu tác vụ đang chạy, và bạn có thể mở bất kỳ tác vụ nào."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella có làm nhiều tác vụ cùng lúc được không?",
+          "a": "Có. Giao cho Stella mười việc, Stella sẽ làm song song trong nền trong khi bạn vẫn trò chuyện. Kết quả quay về cùng cuộc trò chuyện, và thanh trên cùng cho biết có bao nhiêu tác vụ đang chạy."
+        },
+        {
+          "q": "Stella có miễn phí không?",
+          "a": "Có. Miễn phí với gói ChatGPT, Claude hoặc Gemini bạn đang có. Đăng nhập bằng gói ChatGPT, dùng gói Claude Pro, Max hoặc Ultra qua Claude Code, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra, Stella không thu thêm gì và không đặt giới hạn riêng; mức sử dụng đó tính vào gói của chính bạn, không phải ngân sách Stella. Khóa API của riêng bạn và mô hình cục bộ cũng dùng miễn phí. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella. Các gói Stella trả phí (Plus $20, Pro $50, Max $100 mỗi tháng) có thêm tác vụ chạy trên đám mây, dùng nhiều hơn các mô hình của Stella, cùng hình ảnh, video, nhạc và 3D. Những trang cũ có ghi gói Go đã lỗi thời."
+        },
+        {
+          "q": "Tôi có dùng được Claude Code, ChatGPT, Gemini hoặc khóa API riêng với Stella không?",
+          "a": "Có. Dùng gói bạn đang trả tiền: đăng nhập bằng ChatGPT, chạy Stella trên Claude Code với gói Claude Pro, Max hoặc Ultra, hoặc đăng nhập bằng Google để dùng Gemini trên gói Google AI Pro hoặc Ultra. Bạn cũng có thể thêm khóa cho Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot và nhiều hơn nữa, hoặc dùng [mô hình cục bộ](/ai/local-ai-app) qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM. Tài khoản mới còn được dùng thử miễn phí một chút các mô hình của chính Stella."
+        }
+      ]
+    },
+    "wispr-flow-alternative": {
+      "metaTitle": "Stella, Wispr Flow và Handy: so sánh đọc chính tả trên máy tính theo hệ điều hành",
+      "metaDescription": "Đọc chính tả của Stella chỉ gõ vào Stella, không vào ứng dụng khác. Wispr Flow (đám mây, Mac, Windows và điện thoại) và Handy (miễn phí, ngoại tuyến, Mac, Windows và Linux) gõ vào mọi ứng dụng. Có nguồn, kiểm tra ngày 6 tháng 12 năm 2026.",
+      "eyebrow": "Đọc chính tả",
+      "headline": "Stella, Wispr Flow và Handy.",
+      "answer": "Đọc chính tả của Stella chỉ gõ vào Stella (ô tin nhắn của nó, hoặc trợ lý desktop khi bạn đang ở ứng dụng khác), không vào ứng dụng khác, nên nó không thay thế được Wispr Flow. Để lời nói được gõ vào bất kỳ ứng dụng nào, hãy chọn Handy (miễn phí, mã nguồn mở, ngoại tuyến trên Mac, Windows và Linux) hoặc Wispr Flow (chuyển thành chữ trên đám mây kèm chỉnh sửa, trên Mac, Windows, iPhone và Android; miễn phí có giới hạn hằng tuần, Pro $15 mỗi tháng). Điều Stella mang lại thêm là đọc chính tả miễn phí để nói chuyện với trợ lý, chuyển thành chữ ngay trên máy của bạn: trên Windows và Linux bằng engine Phonon của riêng nó, và trên Mac bằng nhận dạng giọng nói trên thiết bị của Apple khi bạn chưa đăng nhập.",
+      "tables": [
+        {
+          "title": "Đọc chính tả theo hệ điều hành",
+          "columns": [
+            "Stella",
+            "Wispr Flow",
+            "Handy"
+          ],
+          "rows": [
+            {
+              "label": "Chữ đi vào đâu",
+              "cells": [
+                "Ô tin nhắn của chính Stella. Ở ứng dụng khác, phím tắt mở trợ lý desktop của Stella và gửi những gì bạn nói đến Stella. Không bao giờ vào ứng dụng khác.",
+                "Ô văn bản bạn đang ở, trong mọi ứng dụng",
+                "Ô văn bản bạn đang ở, trong mọi ứng dụng"
+              ]
+            },
+            {
+              "label": "macOS",
+              "cells": [
+                "Có. Chưa đăng nhập: nhận dạng giọng nói trên thiết bị của Apple. Đã đăng nhập: đọc chính tả trên đám mây của Stella.",
+                "Có",
+                "Có (Apple silicon và Intel)"
+              ]
+            },
+            {
+              "label": "Windows",
+              "cells": [
+                "Có. Chưa đăng nhập hoặc gói Miễn phí: ngay trên PC, bằng engine Phonon của Stella. Gói trả phí: đọc chính tả trên đám mây của Stella.",
+                "Có",
+                "Có"
+              ]
+            },
+            {
+              "label": "Linux",
+              "cells": [
+                "Có, như trên Windows",
+                "Không có trong danh sách: Wispr liệt kê Mac, Windows, iPhone, iPad và Android",
+                "Có. Trên Wayland, gán một phím tắt desktop cho `handy --toggle-transcription`, và cài wtype hoặc dotool để nó gõ được."
+              ]
+            },
+            {
+              "label": "Điện thoại",
+              "cells": [
+                "Micrô trong ô tin nhắn của ứng dụng Stella (iPhone và Android)",
+                "Bàn phím Flow trên iPhone và iPad, bong bóng nổi trên Android",
+                "Không có trong danh sách: Windows, macOS và Linux"
+              ]
+            },
+            {
+              "label": "Phím tắt mặc định",
+              "cells": [
+                "Nhấn Option trên Mac, Ctrl+M trên Windows và Linux; nhấn lần nữa để kết thúc",
+                "Giữ Fn trên Mac (Ctrl+Option nếu không có phím Fn của Apple), Ctrl+Win trên Windows",
+                "Option+Space trên Mac; giữ hoặc nhấn, có thể đổi"
+              ]
+            },
+            {
+              "label": "Âm thanh được chuyển thành chữ ở đâu",
+              "cells": [
+                "Trên máy của bạn khi chưa đăng nhập, và với gói Miễn phí trên Windows và Linux. Đã đăng nhập trên Mac, hoặc gói trả phí trên Windows và Linux, âm thanh được gửi đến máy chủ của Stella để dùng mô hình giọng nói trên đám mây.",
+                "Luôn trên đám mây. Âm thanh bị xóa sau khi chuyển thành chữ, trừ khi bật lưu trữ đọc chính tả trên đám mây.",
+                "Trên máy của bạn. Bước chỉnh sửa bằng AI tùy chọn có thể dùng nhà cung cấp đám mây bạn thiết lập."
+              ]
+            },
+            {
+              "label": "Ngoại tuyến",
+              "cells": [
+                "Windows và Linux sau khi tải mô hình 173 MB một lần; Mac chưa đăng nhập dùng nhận dạng trên thiết bị của Apple",
+                "Không: chuyển thành chữ cần kết nối internet",
+                "Có, sau khi tải mô hình"
+              ]
+            },
+            {
+              "label": "Giá",
+              "cells": [
+                "Đọc chính tả có trong mọi gói, kể cả Miễn phí. Ứng dụng là mã nguồn mở (MIT).",
+                "Miễn phí với giới hạn số từ hằng tuần. Pro $15 mỗi tháng, hoặc $144 mỗi năm.",
+                "Miễn phí và mã nguồn mở (MIT)"
+              ]
+            }
+          ],
+          "note": "Khi chưa đăng nhập nhưng đã thêm khóa OpenRouter của riêng bạn, Stella sẽ chuyển thành chữ bằng khóa đó. Các dòng về Wispr Flow lấy từ trung tâm trợ giúp và trang giá của chính Wispr; các dòng về Handy lấy từ handy.computer và README trên GitHub của nó."
+        }
+      ],
+      "picks": [
+        {
+          "title": "Chọn Handy nếu",
+          "items": [
+            "Bạn muốn đọc chính tả miễn phí, ngoại tuyến, gõ vào mọi ứng dụng trên Mac, Windows hoặc Linux.",
+            "Bạn muốn tự chọn mô hình giọng nói (Parakeet, Whisper và các mô hình khác)."
+          ]
+        },
+        {
+          "title": "Chọn Wispr Flow nếu",
+          "items": [
+            "Bạn muốn văn bản được trau chuốt gõ vào mọi ứng dụng trên Mac, Windows, iPhone và Android.",
+            "Bạn không ngại chuyển thành chữ trên đám mây."
+          ]
+        },
+        {
+          "title": "Chọn Stella nếu",
+          "items": [
+            "Những gì bạn nói là dành cho một trợ lý sẽ làm việc tiếp trên máy tính của bạn.",
+            "Bạn muốn đọc chính tả đó miễn phí và được chuyển thành chữ ngay trên PC Windows hoặc Linux của bạn, hoặc trên Mac chưa đăng nhập."
+          ]
+        }
+      ],
+      "stepsTitle": "Thử đọc chính tả cục bộ của Stella.",
+      "steps": [
+        {
+          "title": "Cài Stella",
+          "body": "Trên Windows hoặc Linux, [tải Stella](/download) và đừng đăng nhập (hoặc dùng gói Miễn phí). Lần đầu, ô tin nhắn sẽ hiện Stella đang tải mô hình giọng nói 173 MB."
+        },
+        {
+          "title": "Đọc chính tả",
+          "body": "Nhấn Ctrl+M, hoặc micrô trong ô tin nhắn, rồi nói. Nhấn Ctrl+M lần nữa là chữ đã nằm trong ô tin nhắn của Stella."
+        },
+        {
+          "title": "Kiểm tra là cục bộ",
+          "body": "Tắt Wi-Fi và đọc chính tả lại: bản chữ vẫn hiện ra, vì mô hình chạy trên máy tính của bạn."
+        },
+        {
+          "title": "Từ ứng dụng khác",
+          "body": "Nhấn Ctrl+M khi đang mở ứng dụng khác. Trợ lý desktop của Stella mở ra và lắng nghe; nhấn lần nữa là những gì bạn nói được gửi đến Stella thành một tin nhắn."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella có gõ phần đọc chính tả của tôi vào ứng dụng khác không?",
+          "a": "Không. Đọc chính tả của Stella điền vào ô tin nhắn của chính Stella, và từ ứng dụng khác thì phím tắt gửi những gì bạn nói đến Stella qua trợ lý desktop. Để lời nói được gõ vào bất kỳ ứng dụng nào, hãy dùng Handy hoặc Wispr Flow bên cạnh Stella. Bạn cũng có thể nhờ Stella viết gì đó vào ứng dụng khác: Stella sẽ gõ vào đó bằng [điều khiển máy tính](/ai/assistant-that-uses-your-computer)."
+        },
+        {
+          "q": "Đọc chính tả của Stella có miễn phí và chạy trên thiết bị không?",
+          "a": "Miễn phí trong mọi gói. Trên Windows và Linux, nó chạy trên máy của bạn khi chưa đăng nhập hoặc dùng gói Miễn phí: engine Rust riêng của Stella, [mã nguồn mở](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), chạy mô hình giọng nói 173 MB trên CPU. Trên Mac khi chưa đăng nhập, nó dùng nhận dạng giọng nói trên thiết bị của Apple. Đã đăng nhập trên Mac, hoặc dùng gói trả phí trên Windows và Linux, âm thanh của bạn được gửi đến máy chủ của Stella để dùng mô hình giọng nói trên đám mây."
+        },
+        {
+          "q": "Wispr Flow có chạy trên Linux không?",
+          "a": "Wispr liệt kê Mac, Windows, iPhone, iPad và Android, và trung tâm trợ giúp của họ nói việc chuyển thành chữ luôn diễn ra trên đám mây. Handy và Stella đều chạy trên Linux."
+        },
+        {
+          "q": "Handy có gửi âm thanh của tôi đi đâu không?",
+          "a": "Trang web và tài liệu của Handy nói mọi mô hình đều chạy trên máy của bạn và không có gì được gửi lên đám mây. Bước hậu xử lý tùy chọn có thể gọi nhà cung cấp AI đám mây nếu bạn thiết lập."
+        }
+      ],
+      "checked": "Đã kiểm tra vào {date} theo trang web, tài liệu và bảng giá chính thức của từng sản phẩm, cùng mã nguồn của Stella. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+      "sources": [
+        {
+          "label": "Bảng giá Wispr Flow"
+        },
+        {
+          "label": "Trợ giúp Wispr Flow: các gói"
+        },
+        {
+          "label": "Trợ giúp Wispr Flow: Flow là gì"
+        },
+        {
+          "label": "Trợ giúp Wispr Flow: lần đọc chính tả đầu tiên và phím tắt"
+        },
+        {
+          "label": "Kiểm soát dữ liệu Wispr Flow"
+        },
+        {
+          "label": "Quyền riêng tư Wispr Flow"
+        },
+        {
+          "label": "Handy"
+        },
+        {
+          "label": "Tài liệu Handy: bắt đầu"
+        },
+        {
+          "label": "Tài liệu Handy: mô hình"
+        },
+        {
+          "label": "Tài liệu Handy: hậu xử lý"
+        },
+        {
+          "label": "Handy trên GitHub"
+        },
+        {
+          "label": "Mã nguồn Stella: phím tắt đọc chính tả và trợ lý desktop"
+        },
+        {
+          "label": "Mã nguồn Stella: nơi chuyển giọng nói thành chữ"
+        },
+        {
+          "label": "Mã nguồn Stella: engine đọc chính tả Phonon"
+        }
+      ]
+    },
+    "local-ai-app": {
+      "metaTitle": "Chạy Stella với mô hình AI cục bộ trên Mac, Windows hoặc Linux (so với LM Studio, Jan và Msty)",
+      "metaDescription": "Stella không tự chạy mô hình ngôn ngữ: nó dùng máy chủ Ollama, LM Studio, Jan, llama.cpp hoặc vLLM của bạn. Những gì chạy trên máy tính của bạn, những gì ở lại máy khi chưa đăng nhập và khi đã đăng nhập, và so sánh với LM Studio, Jan và Msty Studio.",
+      "eyebrow": "AI cục bộ",
+      "headline": "Stella với mô hình cục bộ.",
+      "answer": "Stella không tự chạy mô hình ngôn ngữ: nó dùng máy chủ mô hình cục bộ bạn đang chạy (Ollama, LM Studio, Jan, máy chủ của llama.cpp hoặc vLLM) và tự tìm chúng ở các cổng quen thuộc. Khi chưa đăng nhập, cuộc trò chuyện, bộ nhớ và tệp của bạn ở lại trên máy, và với mô hình cục bộ thì AI cũng chạy ở đó. Một số thứ vẫn cần mạng: cập nhật, tải mô hình giọng nói của Stella một lần, số liệu sử dụng ẩn danh trừ khi bạn tắt, và mọi tìm kiếm web, duyệt web hay dịch vụ kết nối bạn yêu cầu. LM Studio, Jan và Msty Studio tải và chạy mô hình bên trong ứng dụng; Stella là trợ lý chạy phía trên, làm việc trong tệp, ứng dụng và trình duyệt của bạn.",
+      "tables": [
+        {
+          "title": "Những gì chạy trên máy tính của bạn, theo hệ điều hành",
+          "columns": [
+            "macOS",
+            "Windows",
+            "Linux"
+          ],
+          "rows": [
+            {
+              "label": "Trò chuyện và tác vụ",
+              "cells": [
+                "Mô hình cục bộ qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM",
+                "Mô hình cục bộ qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM",
+                "Mô hình cục bộ qua Ollama, LM Studio, Jan, llama.cpp hoặc vLLM"
+              ]
+            },
+            {
+              "label": "Thiết lập",
+              "cells": [
+                "Khởi động máy chủ mô hình; các mô hình của nó hiện trong bộ chọn mô hình của Stella",
+                "Khởi động máy chủ mô hình; các mô hình của nó hiện trong bộ chọn mô hình của Stella",
+                "Khởi động máy chủ mô hình; các mô hình của nó hiện trong bộ chọn mô hình của Stella"
+              ]
+            },
+            {
+              "label": "Đọc chính tả",
+              "cells": [
+                "Nhận dạng giọng nói trên thiết bị của Apple, khi chưa đăng nhập",
+                "Engine Phonon của Stella trên CPU (mô hình 173 MB), khi chưa đăng nhập hoặc dùng gói Miễn phí",
+                "Engine Phonon của Stella trên CPU (mô hình 173 MB), khi chưa đăng nhập hoặc dùng gói Miễn phí"
+              ]
+            },
+            {
+              "label": "“Hey Stella”",
+              "cells": [
+                "Lắng nghe ngay trên máy tính của bạn",
+                "Lắng nghe ngay trên máy tính của bạn",
+                "Lắng nghe ngay trên máy tính của bạn"
+              ]
+            },
+            {
+              "label": "Engine riêng của Stella",
+              "cells": [
+                "Tải riêng, không nằm trong ứng dụng: stella-qwen4 (mô hình ngôn ngữ). Xem [Engine của Stella](/engines).",
+                "Tải riêng, không nằm trong ứng dụng: stella-imagesr2 (phóng to ảnh), stella-krea2 (tạo ảnh), stella-acestep (nhạc), stella-h3 (video và ảnh), stella-ming-image (tạo ảnh), stella-qwen4 (mô hình ngôn ngữ). Xem [Engine của Stella](/engines).",
+                "Tải riêng, không nằm trong ứng dụng: stella-imagesr2 (phóng to ảnh), stella-krea2 (tạo ảnh), stella-acestep (nhạc), stella-h3 (video và ảnh), stella-ming-image (tạo ảnh), stella-qwen4 (mô hình ngôn ngữ). Xem [Engine của Stella](/engines)."
+              ]
+            }
+          ],
+          "note": "Stella tìm máy chủ mô hình ở địa chỉ mặc định: Ollama 127.0.0.1:11434, LM Studio :1234, Jan :1337, llama.cpp :8080, vLLM :8000. Có thể nhập tay bất kỳ địa chỉ tương thích OpenAI nào khác."
+        },
+        {
+          "title": "Chưa đăng nhập và đã đăng nhập",
+          "columns": [
+            "Chưa đăng nhập",
+            "Đã đăng nhập"
+          ],
+          "rows": [
+            {
+              "label": "Mô hình cục bộ chạy ở đâu",
+              "cells": [
+                "Trên máy tính của bạn, qua máy chủ mô hình",
+                "Trên máy tính của bạn, qua máy chủ mô hình"
+              ]
+            },
+            {
+              "label": "Cuộc trò chuyện",
+              "cells": [
+                "Chỉ trên máy tính đó",
+                "Được mã hóa và lưu trên đám mây của Stella để đồng bộ. Tắt Lưu lịch sử trò chuyện trên đám mây để giữ chúng trên máy."
+              ]
+            },
+            {
+              "label": "Bộ nhớ",
+              "cells": [
+                "Các tệp văn bản thường trong ~/.stella/memories trên máy tính đó",
+                "Cùng các tệp đó, đồng bộ giữa các thiết bị"
+              ]
+            },
+            {
+              "label": "Tác vụ trên điện thoại, web và đám mây",
+              "cells": [
+                "Không có",
+                "Có. Đám mây của Stella không kết nối được máy chủ mô hình trên máy bạn, nên tác vụ trên đám mây dùng mô hình khác."
+              ]
+            },
+            {
+              "label": "Đọc chính tả",
+              "cells": [
+                "Trên máy tính của bạn (Windows, Linux và Mac)",
+                "Trên máy tính của bạn với gói Miễn phí trên Windows và Linux; đọc chính tả trên đám mây của Stella trên Mac và với gói trả phí"
+              ]
+            },
+            {
+              "label": "Vẫn cần mạng",
+              "cells": [
+                "Cập nhật, tải mô hình giọng nói một lần, số liệu sử dụng ẩn danh trừ khi tắt, và tìm kiếm web, duyệt web hay dịch vụ bạn yêu cầu",
+                "Tất cả những thứ đó, cộng với đồng bộ và mọi thứ bạn gửi cho mô hình của Stella hoặc gói ChatGPT, Claude hay Gemini của bạn"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Stella so với LM Studio, Jan và Msty Studio",
+          "columns": [
+            "Stella",
+            "LM Studio",
+            "Jan",
+            "Msty Studio"
+          ],
+          "rows": [
+            {
+              "label": "Tự chạy mô hình",
+              "cells": [
+                "Không. Dùng máy chủ cục bộ, kể cả của LM Studio và Jan",
+                "Có: llama.cpp và MLX",
+                "Có: engine llama.cpp đi kèm",
+                "Có: Ollama, llama.cpp và MLX"
+              ]
+            },
+            {
+              "label": "Máy tính",
+              "cells": [
+                "Mac (macOS 12+, Apple silicon và Intel), Windows 10 và 11, Linux x64 và arm64",
+                "Mac (Apple silicon, macOS 14+), Windows x64 và ARM, Linux x64 và ARM64",
+                "Mac (macOS 13.6+), Windows 10+, Linux",
+                "Mac (macOS 11+, Apple silicon và Intel), Windows 10 và 11 (x64; ARM64 trên 11), Linux x64"
+              ]
+            },
+            {
+              "label": "Có cả mô hình đám mây",
+              "cells": [
+                "Gói ChatGPT, Claude hoặc Gemini của bạn, khóa API, hoặc mô hình của chính Stella",
+                "Mô hình đám mây Bionic tùy chọn trong gói trả phí",
+                "Có, với khóa API của bạn",
+                "Có, mô hình trực tuyến"
+              ]
+            },
+            {
+              "label": "Tác nhân",
+              "cells": [
+                "Tác vụ nền dùng ứng dụng, trình duyệt, tệp và terminal của bạn; lịch hẹn; ứng dụng điện thoại",
+                "Bionic: tài liệu, lập trình, tự động hóa và điều khiển máy tính",
+                "Tìm kiếm và tải web có sẵn; công cụ MCP",
+                "Agent Mode; công cụ MCP"
+              ]
+            },
+            {
+              "label": "Giá",
+              "cells": [
+                "Miễn phí. Mô hình cục bộ không bao giờ dùng ngân sách Stella.",
+                "Miễn phí. Bionic+ $20 mỗi tháng, Pro $100 mỗi tháng.",
+                "Miễn phí và mã nguồn mở (Apache 2.0)",
+                "Miễn phí. Aurum $149 mỗi năm cho mỗi người dùng, hoặc $349 một lần."
+              ]
+            }
+          ]
+        }
+      ],
+      "picks": [
+        {
+          "title": "Chọn LM Studio, Jan hoặc Msty Studio nếu",
+          "items": [
+            "Bạn muốn một ứng dụng tự tìm, tải và chạy mô hình cho bạn.",
+            "Việc chính là trò chuyện với mô hình, hoặc với tài liệu của bạn."
+          ]
+        },
+        {
+          "title": "Chọn Stella nếu",
+          "items": [
+            "Bạn đã chạy sẵn máy chủ mô hình và muốn một trợ lý phía trên làm việc trong tệp, ứng dụng và trình duyệt của bạn.",
+            "Bạn muốn chuyển giữa mô hình cục bộ và gói ChatGPT, Claude hoặc Gemini trong một cuộc trò chuyện."
+          ]
+        }
+      ],
+      "stepsTitle": "Từ lúc cài đến câu trả lời đầu tiên.",
+      "steps": [
+        {
+          "title": "Khởi động máy chủ mô hình",
+          "body": "Cài Ollama và chạy `ollama pull qwen3`, hoặc tải một mô hình trong LM Studio hay Jan rồi khởi động máy chủ cục bộ của nó."
+        },
+        {
+          "title": "Cài Stella",
+          "body": "[Tải Stella](/download), hoặc chạy `curl -fsSL https://stella.sh/install.sh | sh` trên Mac hay Linux, `irm https://stella.sh/install.ps1 | iex` trong PowerShell. Không cần tài khoản."
+        },
+        {
+          "title": "Chọn mô hình",
+          "body": "Mở bộ chọn mô hình (Mô hình ở thanh trên cùng). Mô hình trên các máy chủ đó tự hiện ra; với địa chỉ khác, hãy nhập địa chỉ kèm tên mô hình."
+        },
+        {
+          "title": "Hỏi thử",
+          "body": "Gửi một tin nhắn. Nếu không có phản hồi, Stella sẽ cho biết đã thử địa chỉ nào và cần làm gì, ví dụ `ollama pull` mô hình đó."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Dùng mô hình cục bộ thì có gì rời khỏi máy tính của tôi không?",
+          "a": "Khi chưa đăng nhập, không có gì về cuộc trò chuyện của bạn được gửi đến máy chủ của Stella, và mô hình cục bộ trả lời ngay trên máy bạn. Stella vẫn kiểm tra cập nhật, tải mô hình giọng nói một lần, gửi số liệu sử dụng ẩn danh trừ khi bạn tắt trong Cài đặt › Quyền riêng tư, và truy cập các trang web, dịch vụ bạn yêu cầu. Chi tiết: [gói, quyền riêng tư và tự lưu trữ](/docs/plans-privacy-and-self-hosting)."
+        },
+        {
+          "q": "Tôi có dùng LM Studio hoặc Jan với Stella được không?",
+          "a": "Có. Khởi động máy chủ cục bộ của ứng dụng là các mô hình hiện trong bộ chọn mô hình của Stella; Stella kiểm tra LM Studio ở cổng 1234 và Jan ở cổng 1337."
+        },
+        {
+          "q": "Engine của Stella là gì?",
+          "a": "Các engine suy luận độc lập, mã nguồn mở do đội ngũ Stella phát hành cho mô hình ảnh, nhạc, video và ngôn ngữ, mỗi engine đều được đo so với một mốc chuẩn cụ thể. Chúng được tải riêng, không nằm trong ứng dụng Stella: xem [Engine của Stella](/engines)."
+        }
+      ],
+      "checked": "Đã kiểm tra vào {date} theo trang web, tài liệu và bảng giá chính thức của từng sản phẩm, cùng mã nguồn của Stella. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+      "sources": [
+        {
+          "label": "LM Studio"
+        },
+        {
+          "label": "Yêu cầu hệ thống của LM Studio"
+        },
+        {
+          "label": "Bảng giá LM Studio"
+        },
+        {
+          "label": "LM Studio khi ngoại tuyến"
+        },
+        {
+          "label": "Bắt đầu nhanh với Jan"
+        },
+        {
+          "label": "Jan trên GitHub"
+        },
+        {
+          "label": "Msty Studio"
+        },
+        {
+          "label": "Bảng giá Msty"
+        },
+        {
+          "label": "Mã nguồn Stella: máy chủ mô hình cục bộ"
+        },
+        {
+          "label": "Mã nguồn Stella: nơi chuyển giọng nói thành chữ"
+        }
+      ]
+    },
+    "self-modifying-ai-app": {
+      "metaTitle": "Ứng dụng AI tự sửa đổi: Chế độ xem của Stella và thay đổi mã nguồn của chính Stella (cùng Claude artifacts)",
+      "metaDescription": "Stella thay đổi theo hai cách khác nhau: Chế độ xem, những ứng dụng gốc nhỏ Stella viết và giữ trên mọi thiết bị, và thay đổi mã nguồn ứng dụng desktop của chính Stella, thực hiện dưới dạng bản nháp đã kiểm tra, có Hoàn tác. Cách từng loại hoạt động, và khác Claude artifacts ra sao.",
+      "eyebrow": "Chế độ xem và tự thay đổi",
+      "headline": "Điều gì thay đổi khi bạn nhờ Stella.",
+      "answer": "Stella thay đổi theo hai cách khác nhau, và chúng không giống nhau. Chế độ xem là một ứng dụng gốc nhỏ Stella viết cho bạn trong một tệp TSX (một công cụ theo dõi, một bảng điều khiển, một tiện ích), do Stella tự vẽ và giữ trong Ứng dụng hoặc Chế độ xem trên máy tính, điện thoại và web; ứng dụng của chính Stella vẫn như cũ. Thay đổi chính Stella là viết lại mã nguồn của ứng dụng desktop: Stella chuẩn bị thành bản nháp, kiểm tra ứng dụng vẫn khởi động được, rồi áp dụng tự động hoặc khi bạn nhấn Cập nhật, có nút Hoàn tác trên thẻ. Claude artifact gần với Chế độ xem nhất: thứ Claude tạo ra và mở cạnh cuộc trò chuyện.",
+      "tables": [
+        {
+          "title": "Chế độ xem, thay đổi Stella, Claude artifact",
+          "columns": [
+            "Chế độ xem của Stella",
+            "Thay đổi ứng dụng Stella",
+            "Claude artifact"
+          ],
+          "rows": [
+            {
+              "label": "Cái gì thay đổi",
+              "cells": [
+                "Thứ mới: một tệp .view.tsx",
+                "Mã nguồn của chính Stella: giao diện, runtime hoặc vỏ desktop",
+                "Thứ mới: một thiết kế, slide, tài liệu, bảng điều khiển hoặc công cụ nhỏ"
+              ]
+            },
+            {
+              "label": "Yêu cầu ở đâu",
+              "cells": [
+                "Bất kỳ cuộc trò chuyện Stella nào, trên máy tính, web hay điện thoại",
+                "Ứng dụng desktop trên Mac, Windows hoặc Linux",
+                "Claude trên web và Claude Desktop; xem và sửa trên iOS và Android"
+              ]
+            },
+            {
+              "label": "Hiện ở đâu",
+              "cells": [
+                "Trực tiếp trong cuộc trò chuyện, rồi trong Ứng dụng hoặc Chế độ xem trên máy tính, điện thoại và web",
+                "Trong chính Stella trên máy tính đó; các máy khác của bạn nhận được chỉ với một lần Cập nhật",
+                "Cạnh cuộc trò chuyện"
+              ]
+            },
+            {
+              "label": "Cách hiển thị",
+              "cells": [
+                "Stella vẽ gốc theo giao diện của bạn, không phải trang web; dùng được ngoại tuyến",
+                "Chính là ứng dụng",
+                "Không công bố"
+              ]
+            },
+            {
+              "label": "Dữ liệu bên trong",
+              "cells": [
+                "Những gì bạn nhập được đồng bộ giữa các thiết bị",
+                "Cuộc trò chuyện, bộ nhớ và cài đặt không bị đụng tới",
+                "Có thể lưu dữ liệu, với gói trả phí"
+              ]
+            },
+            {
+              "label": "Chỉnh sửa",
+              "cells": [
+                "Các bản đang mở chuyển sang phiên bản mới trong vài mili giây và giữ nguyên trạng thái",
+                "Thay đổi giao diện được áp dụng sau một lúc ngắn; thay đổi sâu hơn khi bạn rời khỏi Stella",
+                "Sửa và quay lại sau"
+              ]
+            },
+            {
+              "label": "Hoàn tác",
+              "cells": [
+                "Hoàn tác một thay đổi hoặc quay về phiên bản trước",
+                "Hoàn tác trên thẻ của thay đổi; thay đổi giao diện gây lỗi sẽ tự hoàn tác",
+                "Không công bố"
+              ]
+            },
+            {
+              "label": "Chia sẻ",
+              "cells": [
+                "Qua liên kết; người xem có bản dữ liệu riêng",
+                "Chỉ các máy tính của bạn",
+                "Chia sẻ với người khác"
+              ]
+            }
+          ],
+          "note": "Các dòng về Claude artifact lấy từ bài trợ giúp của Anthropic. Cả Chế độ xem lẫn thay đổi Stella đều giữ nguyên sau khi khởi động lại."
+        }
+      ],
+      "stepsTitle": "Thử cả hai.",
+      "steps": [
+        {
+          "title": "Tạo một Chế độ xem",
+          "body": "Hãy hỏi: “làm cho tôi một công cụ theo dõi uống nước, chạm được từ điện thoại.” Nó hiện trực tiếp trong cuộc trò chuyện và ở lại trong Ứng dụng trên máy tính, điện thoại và web."
+        },
+        {
+          "title": "Thay đổi Chế độ xem",
+          "body": "Hãy hỏi: “thêm biểu đồ theo tuần.” Chế độ xem đang mở chuyển sang phiên bản mới và giữ những gì bạn đã nhập; hoàn tác sẽ quay lại một phiên bản."
+        },
+        {
+          "title": "Thay đổi chính Stella",
+          "body": "Trên máy tính, hãy hỏi: “đổi nút gửi và bong bóng tin nhắn của tôi sang màu xanh mòng két.” Stella chuẩn bị thay đổi thành bản nháp, kiểm tra ứng dụng vẫn khởi động được, và hiện một thẻ có Hoàn tác."
+        },
+        {
+          "title": "Giữ lại hoặc hoàn tác",
+          "body": "Khi bật Tự động cập nhật, thay đổi tự được áp dụng; nếu không, nhấn Cập nhật trên thẻ. Hoàn tác đưa Stella về như cũ."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Chế độ xem có giống việc Stella tự thay đổi không?",
+          "a": "Không. Chế độ xem là một ứng dụng nhỏ mới Stella làm cho bạn; ứng dụng của chính Stella không thay đổi. Tự thay đổi là sửa mã mà ứng dụng desktop của Stella chạy từ đó. Thêm về điều này: [Ứng dụng AI tự thay đổi chính mình](/ai/ai-app-that-changes-itself)."
+        },
+        {
+          "q": "Stella sửa mã của chính mình an toàn bằng cách nào?",
+          "a": "Ứng dụng desktop của Stella chạy từ bản git checkout [mã nguồn mở](https://github.com/stella-sh/stella) của chính nó, bản này không bao giờ bị sửa trực tiếp. Mỗi thay đổi được thực hiện trong một git worktree riêng trên nhánh nháp, kiểm tra ứng dụng vẫn khởi động được, rồi mới áp dụng, có Hoàn tác trên thẻ. Cách áp dụng: [Thay đổi chính Stella](/docs/self-modification)."
+        },
+        {
+          "q": "Chế độ xem có chạy trên điện thoại không?",
+          "a": "Có. Chế độ xem chạy trong ứng dụng Stella trên iPhone và Android, trong chat web tại stella.sh/chat và trong ứng dụng desktop, và những gì bạn nhập ở một nơi được đồng bộ sang các nơi khác. Thêm: [Tài liệu, chế độ xem, ứng dụng và media](/docs/apps-files-and-media)."
+        }
+      ],
+      "checked": "Đã kiểm tra vào {date} theo trang web, tài liệu và bảng giá chính thức của từng sản phẩm, cùng mã nguồn của Stella. Tính năng, gói và giá có thể thay đổi; nếu có gì đã cũ, hãy báo cho chúng tôi tại stella.sh.",
+      "sources": [
+        {
+          "label": "Trợ giúp Claude: Artifacts là gì"
+        },
+        {
+          "label": "Tài liệu Stella: thay đổi chính Stella"
+        },
+        {
+          "label": "Tài liệu Stella: chế độ xem và ứng dụng"
+        },
+        {
+          "label": "Stella trên GitHub"
+        }
+      ]
+    }
+  }
+}

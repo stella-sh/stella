@@ -5,16 +5,19 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { SiteHeaderAccount } from "@/components/auth/site-header-account";
 import { StellaMark } from "@/components/stella-mark";
+import { useLocalizeHref, useMessages } from "@/i18n/client";
 import h from "./landing-header.module.css";
 
 const LINKS = [
-  { href: "/learn-more", label: "Learn" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "/crew", label: "Crew" },
-  { href: "/engines", label: "Engines" },
+  { href: "/learn-more", label: "learn" },
+  { href: "/pricing", label: "pricing" },
+  { href: "/crew", label: "crew" },
+  { href: "/engines", label: "engines" },
 ] as const;
 
 function MobileMenu() {
+  const m = useMessages("common").header;
+  const localize = useLocalizeHref();
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -54,7 +57,7 @@ function MobileMenu() {
         className={h.menuButton}
         aria-expanded={open}
         aria-controls="site-menu"
-        aria-label={open ? "Close menu" : "Menu"}
+        aria-label={open ? m.closeMenu : m.menu}
         onClick={() => {
           setOpenedAt(pathname);
           setOpen((v) => !v);
@@ -62,14 +65,14 @@ function MobileMenu() {
       >
         <span aria-hidden="true" data-open={open ? "1" : "0"} />
       </button>
-      <nav id="site-menu" className={h.menu} data-open={open ? "1" : "0"} aria-label="Menu" hidden={!open}>
+      <nav id="site-menu" className={h.menu} data-open={open ? "1" : "0"} aria-label={m.menu} hidden={!open}>
         {LINKS.map((link) => (
-          <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>
-            {link.label}
+          <Link key={link.href} href={localize(link.href)} onClick={() => setOpen(false)}>
+            {m[link.label]}
           </Link>
         ))}
-        <Link href="/download" onClick={() => setOpen(false)}>
-          Download
+        <Link href={localize("/download")} onClick={() => setOpen(false)}>
+          {m.download}
         </Link>
       </nav>
     </div>
@@ -78,6 +81,8 @@ function MobileMenu() {
 
 export function LandingHeader({ getHref = "#get" }: { getHref?: string }) {
   const ref = useRef<HTMLElement>(null);
+  const m = useMessages("common").header;
+  const localize = useLocalizeHref();
 
   useEffect(() => {
     const header = ref.current;
@@ -152,23 +157,23 @@ export function LandingHeader({ getHref = "#get" }: { getHref?: string }) {
 
   return (
     <header ref={ref} className={h.header} data-tone="light">
-      <Link href="/" className={h.brand} aria-label="Stella home">
+      <Link href={localize("/")} className={h.brand} aria-label={m.home}>
         <span className={h.mark}>
           <StellaMark size={30} />
         </span>
         <span className={h.word}>Stella</span>
       </Link>
-      <nav className={h.nav} aria-label="Primary">
+      <nav className={h.nav} aria-label={m.primaryNav}>
         {LINKS.map((link) => (
-          <Link key={link.href} href={link.href}>
-            {link.label}
+          <Link key={link.href} href={localize(link.href)}>
+            {m[link.label]}
           </Link>
         ))}
         <span className={h.account}>
           <SiteHeaderAccount />
         </span>
-        <a href={getHref} className={h.get}>
-          Get Stella
+        <a href={localize(getHref)} className={h.get}>
+          {m.getStella}
         </a>
         <MobileMenu />
       </nav>

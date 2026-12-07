@@ -71,6 +71,11 @@
   box-shadow: 0 24px 50px -16px rgba(82, 67, 255, 0.7);
 }
 
+/* Full-width CJK glyphs: one unbreakable word at 15vw would run off a phone screen. */
+:global(html:is([lang="ja"], [lang="ko"], [lang="zh-Hans"], [lang="zh-Hant"])) .sourceTitle {
+  font-size: clamp(44px, 11vw, 220px);
+}
+
 .sourceTitle {
   position: relative;
   margin: 0;

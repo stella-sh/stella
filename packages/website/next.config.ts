@@ -59,6 +59,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   experimental: {
     cssChunking: "strict",
+    // Two root layouts (app/(site) in English, app/[locale]); unknown URLs render app/global-not-found.tsx.
+    globalNotFound: true,
   },
   env: {
     ...(stellaBackendUrl

@@ -1,6 +1,7 @@
 "use client";
 
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useMessages } from "@/i18n/client";
 import { prefersReducedMotion } from "./motion";
 import k from "./makes-act.module.css";
 
@@ -8,12 +9,11 @@ const CatViewer = lazy(() => import("./cat-viewer").then((m) => ({ default: m.Ca
 
 const PEAKS = [0.097,0.118,0.183,0.099,0.068,0.12,0.066,0.17,0.951,0.743,0.856,0.98,0.976,0.5,0.447,0.957,0.661,0.398,0.305,0.23,0.689,0.962,0.454,0.339,0.998,0.805,0.66,0.463,0.453,0.577,0.979,0.539,0.808,0.303,0.283,0.734,0.299,0.378,0.493,0.978,0.708,0.399,0.515,0.969,0.871,0.532,0.964,0.683,0.951,0.967,0.428,0.416,0.963,0.729,0.383,0.388,0.535,0.605,0.964,0.419,0.403,0.962,0.792,0.738,0.511,0.398,0.708,1,0.705,0.95,0.389,0.319,0.825,0.266,0.314,0.47,0.985,0.955,0.378,0.575,0.937,0.732,0.387,0.289,0.287,0.225,0.607,0.274,0.201,0.383,0.246,0.097,0.064,0.058,0.046,0.041];
 
-const WORDS = ["images.", "video.", "music.", "3D."];
-
 function MusicCard({ active, onPlaying }: { active: boolean; onPlaying: (playing: boolean) => void }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
+  const m = useMessages("landing").makes;
 
   useEffect(() => {
     if (!active && audioRef.current && !audioRef.current.paused) audioRef.current.pause();
@@ -42,7 +42,7 @@ function MusicCard({ active, onPlaying }: { active: boolean; onPlaying: (playing
     <div className={k.music}>
       <img className={k.musicArt} src="/landing/record.webp" alt="" loading="lazy" decoding="async" />
       <div className={k.musicMeta}>
-        <b>Something to code to</b>
+        <b>{m.trackTitle}</b>
         <span>Stella · 0:27</span>
       </div>
       <div className={k.wave}>
@@ -63,7 +63,7 @@ function MusicCard({ active, onPlaying }: { active: boolean; onPlaying: (playing
         type="button"
         className={k.play}
         data-playing={playing ? "1" : "0"}
-        aria-label={playing ? "Pause the track Stella made" : "Play the track Stella made"}
+        aria-label={playing ? m.pauseTrack : m.playTrack}
         onClick={() => {
           const a = audioRef.current;
           if (!a) return;
@@ -100,6 +100,7 @@ export function MakesAct() {
   const [hold, setHold] = useState(false);
   const [tick, setTick] = useState(0);
   const onPlaying = useCallback((p: boolean) => setHold(p), []);
+  const m = useMessages("landing").makes;
 
   useEffect(() => {
     const el = sectionRef.current;
@@ -167,10 +168,10 @@ export function MakesAct() {
     <section ref={sectionRef} className={k.act} data-tone="light" data-bg="#ffffff" aria-labelledby="makes-title">
       <div className={k.side}>
         <h2 id="makes-title" className={k.words}>
-          <span className={k.lead}>Makes</span>
-          {WORDS.map((w, i) => (
+          <span className={k.lead}>{m.lead}</span>
+          {m.words.map((w, i) => (
             <button
-              key={w}
+              key={i}
               type="button"
               className={k.word}
               data-active={!out && i <= active ? (i === active ? "1" : "2") : "0"}
@@ -186,9 +187,9 @@ export function MakesAct() {
       <div className={k.stage}>
         <div className={`${k.card} ${k.images}`} data-pos={pos(0)} data-depth={depth(0)}>
           <div className={k.frame}>
-            <img className={k.cabin} src="/landing/cabin.webp" alt="Our cabin in winter, painted by Stella in gouache." loading="lazy" decoding="async" />
-            <img className={k.record} src="/landing/record.webp" alt="An abstract mid-century jazz record cover made by Stella." loading="lazy" decoding="async" />
-            <p className={k.ask}>“A cover for my jazz record”</p>
+            <img className={k.cabin} src="/landing/cabin.webp" alt={m.cabinAlt} loading="lazy" decoding="async" />
+            <img className={k.record} src="/landing/record.webp" alt={m.recordAlt} loading="lazy" decoding="async" />
+            <p className={k.ask}>{m.askCover}</p>
           </div>
         </div>
         <div className={`${k.card} ${k.video}`} data-pos={pos(1)} data-depth={depth(1)}>
@@ -202,9 +203,9 @@ export function MakesAct() {
               loop
               playsInline
               preload="none"
-              aria-label="The cabin painting, animated by Stella with falling snow."
+              aria-label={m.videoLabel}
             />
-            <p className={k.ask}>“Now make it snow”</p>
+            <p className={k.ask}>{m.askSnow}</p>
           </div>
         </div>
         <div
@@ -214,7 +215,7 @@ export function MakesAct() {
         >
           <div className={k.frame}>
             <MusicCard active={active === 2} onPlaying={onPlaying} />
-            <p className={k.ask}>“Something to code to”</p>
+            <p className={k.ask}>{m.askTrack}</p>
           </div>
         </div>
         <div
@@ -229,8 +230,8 @@ export function MakesAct() {
                 <CatViewer active={active === 3} className={k.catCanvas} />
               </Suspense>
             ) : null}
-            <p className={k.ask}>“A tiny ceramic version of my cat”</p>
-            <span className={k.drag}>Drag to turn</span>
+            <p className={k.ask}>{m.askCat}</p>
+            <span className={k.drag}>{m.dragToTurn}</span>
           </div>
         </div>
       </div>

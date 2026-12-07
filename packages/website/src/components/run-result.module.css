@@ -71,6 +71,10 @@
   color: rgba(10, 10, 13, 0.4);
 }
 
+:global([dir="rtl"]) .arrow {
+  scale: -1 1;
+}
+
 .outs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -188,7 +192,7 @@
   .arrow {
     transform: rotate(90deg);
     align-self: flex-start;
-    margin-left: 18%;
+    margin-inline-start: 18%;
   }
 
   .file pre {

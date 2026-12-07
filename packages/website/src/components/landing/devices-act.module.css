@@ -620,7 +620,7 @@
   font-size: 15px;
   font-weight: 650;
   letter-spacing: -0.01em;
-  text-align: right;
+  text-align: end;
 }
 
 .diskHead b > span {
@@ -1288,4 +1288,8 @@
   100% {
     opacity: 0;
   }
+}
+
+:global([dir="rtl"]) .steps li::after {
+  transform-origin: 100% 50%;
 }

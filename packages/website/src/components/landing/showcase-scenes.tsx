@@ -1,6 +1,8 @@
 "use client";
 
-import { useId, useState, type MouseEvent } from "react";
+import { Fragment, useId, useState, type MouseEvent, type ReactNode } from "react";
+import { useMessages } from "@/i18n/client";
+import { fmt, rich } from "@/i18n/format";
 import s from "./showcase-scenes.module.css";
 
 export type SceneProps = {
@@ -105,17 +107,24 @@ function stopClick(e: MouseEvent) {
   e.stopPropagation();
 }
 
+function fileName(c: ReactNode, k: string) {
+  return (
+    <span key={k} className="ltr">
+      {c}
+    </span>
+  );
+}
+
+const MONTHS = ["mar14", "jun7", "oct13", "nov18", "today"] as const;
+
 export function MemoryScene({ time, onSeek }: SceneProps) {
+  const m = useMessages("landing").scenes.memory;
+  const mock = useMessages("common").mock;
   const beat = time < 3.0 ? 0 : time < 6.0 ? 1 : 2;
   const activeModel = time < 6.2 ? "claude" : time < 8.1 ? "chatgpt" : "gemini";
-  const activeMonth = time < 1.6 ? "Jun 7" : time < 2.8 ? "Nov 18" : "Today";
+  const activeMonth = time < 1.6 ? "jun7" : time < 2.8 ? "nov18" : "today";
 
-  const caption =
-    beat === 0
-      ? { lead: "Every message. Every month.", accent: "Still here." }
-      : beat === 1
-        ? { lead: "Months back.", accent: "Found in milliseconds." }
-        : { lead: "Switch models.", accent: "Nothing forgotten." };
+  const caption = m.captions[beat]!;
 
   const selectModel = (model: "claude" | "chatgpt" | "gemini", e: MouseEvent) => {
     e.stopPropagation();
@@ -130,27 +139,25 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
         <div className={s.memoryLayout}>
           <div className={s.memoryRail}>
             <div className={s.memoryMonths}>
-              {(["Mar 14", "Jun 7", "Oct 13", "Nov 18", "Today"] as const).map((m) => (
+              {MONTHS.map((month) => (
                 <div
-                  key={m}
+                  key={month}
                   className={s.memoryMonthItem}
-                  data-active={activeMonth === m || (beat === 1 && m === "Jun 7") || (beat === 2 && m === "Mar 14") ? "1" : "0"}
+                  data-active={activeMonth === month || (beat === 1 && month === "jun7") || (beat === 2 && month === "mar14") ? "1" : "0"}
                 >
                   <span className={s.memoryMonthDot} />
-                  <span>{m}</span>
+                  <span>{m.months[month]}</span>
                 </div>
               ))}
             </div>
 
             <div className={s.memoryRecallCard} data-show={beat >= 1 ? "1" : "0"}>
               <div className={s.memoryRecallMeta}>
-                <span>{beat === 1 ? "Jun 7 recall" : "Mar 14 recall"}</span>
-                <span>14 ms</span>
+                <span>{beat === 1 ? m.recallJun7 : m.recallMar14}</span>
+                <span>{m.recallMs}</span>
               </div>
               <div className={s.memoryRecallQuote}>
-                {beat === 1
-                  ? "“That Rioja at Marco’s was perfect. Remember it.”"
-                  : "“Sam is allergic to peanuts, and I’m vegetarian.”"}
+                {beat === 1 ? m.quoteWine : m.quoteAllergy}
               </div>
             </div>
           </div>
@@ -195,41 +202,41 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
             <div className={s.memoryFeed}>
               {beat === 0 ? (
                 <>
-                  <div className={s.msgStamp}>Jun 7 · 9:14 PM</div>
+                  <div className={s.msgStamp}>{m.stampJun7}</div>
                   <div className={s.msgRowUser}>
-                    <div className={s.bubbleUser}>That Rioja at Marco’s was perfect. Remember it.</div>
+                    <div className={s.bubbleUser}>{m.userWine}</div>
                   </div>
                   <div className={s.msgRowAssistant}>
-                    <div className={s.bubbleAssistant}>Saved: the 2021 Muga Rioja from Marco’s.</div>
+                    <div className={s.bubbleAssistant}>{m.savedWine}</div>
                   </div>
-                  <div className={s.msgStamp}>Oct 13 · 11:08 AM</div>
+                  <div className={s.msgStamp}>{m.stampOct13}</div>
                   <div className={s.msgRowUser}>
-                    <div className={s.bubbleUser}>Make my resume fit on one page.</div>
+                    <div className={s.bubbleUser}>{m.userResume}</div>
                   </div>
                   <div className={s.msgRowAssistant}>
-                    <div className={s.bubbleAssistant}>Done. It’s in Documents as resume-one-page.pdf.</div>
+                    <div className={s.bubbleAssistant}>{rich(m.doneResume, { file: fileName })}</div>
                   </div>
                   {time >= 1.5 ? (
                     <>
-                      <div className={s.msgStamp}>Nov 18 · 8:32 AM</div>
+                      <div className={s.msgStamp}>{m.stampNov18}</div>
                       <div className={s.msgRowUser}>
-                        <div className={s.bubbleUser}>Move my Thursday dentist to the morning.</div>
+                        <div className={s.bubbleUser}>{m.userDentist}</div>
                       </div>
                       <div className={s.msgRowAssistant}>
-                        <div className={s.bubbleAssistant}>Moved to Thursday at 9:15 AM.</div>
+                        <div className={s.bubbleAssistant}>{m.movedDentist}</div>
                       </div>
                     </>
                   ) : null}
                 </>
               ) : beat === 1 ? (
                 <>
-                  <div className={s.msgStamp}>Nov 18</div>
+                  <div className={s.msgStamp}>{m.stampNov18Short}</div>
                   <div className={s.msgRowAssistant}>
-                    <div className={s.bubbleAssistant}>Moved to Thursday at 9:15 AM.</div>
+                    <div className={s.bubbleAssistant}>{m.movedDentist}</div>
                   </div>
-                  <div className={s.msgStamp}>Today · 12:56 PM</div>
+                  <div className={s.msgStamp}>{m.stampToday}</div>
                   <div className={s.msgRowUser}>
-                    <div className={s.bubbleUser}>What was that wine I loved, ages ago?</div>
+                    <div className={s.bubbleUser}>{m.userAskWine}</div>
                   </div>
                   <div className={s.msgRowAssistant}>
                     <div className={s.modelAttribution}>
@@ -237,39 +244,39 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
                       <span>Claude</span>
                     </div>
                     <div className={`${s.bubbleAssistant} ${s.memoryHighlight}`}>
-                      The 2021 Muga Rioja from Marco’s. You told me on June 7.
+                      {m.answerWine}
                     </div>
                   </div>
                 </>
               ) : (
                 <>
                   <div className={s.msgRowUser}>
-                    <div className={s.bubbleUser}>What was that wine I loved, ages ago?</div>
+                    <div className={s.bubbleUser}>{m.userAskWine}</div>
                   </div>
                   <div className={s.msgRowAssistant}>
-                    <div className={s.bubbleAssistant}>The 2021 Muga Rioja from Marco’s. You told me on June 7.</div>
+                    <div className={s.bubbleAssistant}>{m.answerWine}</div>
                   </div>
                   <div className={s.msgRowUser}>
-                    <div className={s.bubbleUser}>Anything Sam can’t eat?</div>
+                    <div className={s.bubbleUser}>{m.userAskSam}</div>
                   </div>
                   <div className={s.msgRowAssistant}>
                     <div className={s.modelAttribution}>
                       <ChatGPTIcon size={11} />
                       <span>ChatGPT</span>
                     </div>
-                    <div className={s.bubbleAssistant}>Peanuts. You told me back in March.</div>
+                    <div className={s.bubbleAssistant}>{m.answerSam}</div>
                   </div>
                   {activeModel === "gemini" ? (
                     <>
                       <div className={s.msgRowUser}>
-                        <div className={s.bubbleUser}>Oh, and I’m vegetarian.</div>
+                        <div className={s.bubbleUser}>{m.userVegetarian}</div>
                       </div>
                       <div className={s.msgRowAssistant}>
                         <div className={s.modelAttribution}>
                           <GeminiIcon size={11} />
                           <span>Gemini</span>
                         </div>
-                        <div className={`${s.bubbleAssistant} ${s.memoryHighlight}`}>I know. Since March.</div>
+                        <div className={`${s.bubbleAssistant} ${s.memoryHighlight}`}>{m.answerVegetarian}</div>
                       </div>
                     </>
                   ) : null}
@@ -279,7 +286,7 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
 
             <div className={s.appComposer}>
               <span className={s.composerPlus}>+</span>
-              <span className={s.composerPlaceholder}>Do anything</span>
+              <span className={s.composerPlaceholder}>{mock.doAnything}</span>
               <span className={s.composerSend}>
                 <ArrowUpIcon size={12} />
               </span>
@@ -292,7 +299,7 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
         <div className={s.caption}>
           {caption.lead} <span className={s.captionAccent}>{caption.accent}</span>
         </div>
-        <div className={s.captionMeta}>Any model · Any plan</div>
+        <div className={s.captionMeta}>{m.captionMeta}</div>
       </div>
     </div>
   );
@@ -301,17 +308,14 @@ export function MemoryScene({ time, onSeek }: SceneProps) {
 const WAVE_HEIGHTS = [24, 52, 38, 68, 86, 44, 72, 95, 60, 48, 88, 76, 36, 66, 92, 54, 42, 78, 84, 50, 34, 62, 46, 28];
 
 export function AgentsScene({ time, onSeek }: SceneProps) {
+  const m = useMessages("landing").scenes.agents;
+  const mock = useMessages("common").mock;
   const showMedia = time >= 5.2;
   const p1 = Math.min(100, Math.round(32 + (time / 4.5) * 68));
   const p2 = Math.min(100, Math.round(24 + (time / 4.8) * 76));
   const p3 = Math.min(100, Math.round(18 + (time / 4.2) * 82));
 
-  const handoffText =
-    time < 2.2
-      ? { from: "Gemini → Claude", text: "Poster’s done. Tram on the cover." }
-      : time < 3.8
-        ? { from: "Claude → ChatGPT", text: "Casa Alfama held for six. Check it?" }
-        : { from: "ChatGPT → Claude", text: "Checked. Peanut-free breakfast confirmed." };
+  const handoffText = m.handoffs[time < 2.2 ? 0 : time < 3.8 ? 1 : 2]!;
 
   const teaserPct = Math.min(92, Math.max(18, ((time - 5.2) / 5.3) * 86));
 
@@ -323,7 +327,7 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
             <div className={s.appHeader}>
               <div className={s.appHeaderLeft}>
                 <StellaStarIcon size={17} />
-                <span style={{ fontSize: 12.5, fontWeight: 600, color: "rgba(255,255,255,0.88)" }}>Lisbon trip</span>
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: "rgba(255,255,255,0.88)" }}>{m.chatTitle}</span>
               </div>
               <div className={s.modelSwitchBar} onClick={stopClick}>
                 <button
@@ -335,7 +339,7 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                     onSeek(2.6);
                   }}
                 >
-                  Agents
+                  {m.tabAgents}
                 </button>
                 <button
                   type="button"
@@ -346,7 +350,7 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                     onSeek(7.4);
                   }}
                 >
-                  Media
+                  {m.tabMedia}
                 </button>
               </div>
             </div>
@@ -354,7 +358,7 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
             <div className={s.appBody}>
               <div className={s.msgRowUser}>
                 <div className={s.bubbleUser}>
-                  Lisbon with the crew, Sat to Mon. Book a place for six, make a poster, a teaser and a soundtrack, and send it all to my phone.
+                  {m.userAsk}
                 </div>
               </div>
               <div className={s.msgRowAssistant}>
@@ -362,32 +366,32 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                   <ClaudeIcon size={11} />
                   <span>Claude</span>
                 </div>
-                <div className={s.bubbleAssistant}>On it. Vegetarian for you, peanut-free for Sam.</div>
+                <div className={s.bubbleAssistant}>{m.claudeReply}</div>
               </div>
               <div className={s.msgRowAssistant}>
                 <div className={s.modelAttribution}>
                   <ChatGPTIcon size={11} />
                   <span>ChatGPT</span>
                 </div>
-                <div className={s.bubbleAssistant}>Window seats on the 8:05, like always.</div>
+                <div className={s.bubbleAssistant}>{m.chatgptReply}</div>
               </div>
               <div className={s.msgRowAssistant}>
                 <div className={s.modelAttribution}>
                   <GeminiIcon size={11} />
                   <span>Gemini</span>
                 </div>
-                <div className={s.bubbleAssistant}>Staying in Alfama, the spot you saved in June.</div>
+                <div className={s.bubbleAssistant}>{m.geminiReply}</div>
               </div>
               <div className={s.msgRowAssistant}>
                 <div className={s.bubbleAssistant}>
-                  {showMedia ? "Done: poster, teaser and soundtrack are ready." : "Running 3 agents on 3 models. I’ll keep you posted."}
+                  {showMedia ? m.mediaDone : m.running}
                 </div>
               </div>
             </div>
 
             <div className={s.appComposer}>
               <span className={s.composerPlus}>+</span>
-              <span className={s.composerPlaceholder}>Do anything</span>
+              <span className={s.composerPlaceholder}>{mock.doAnything}</span>
               <span className={s.composerSend}>
                 <ArrowUpIcon size={12} />
               </span>
@@ -404,12 +408,12 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                         <GeminiIcon size={15} />
                       </span>
                       <div>
-                        <div className={s.agentCardTitle}>Poster &amp; teaser</div>
+                        <div className={s.agentCardTitle}>{m.posterTitle}</div>
                         <div className={s.agentCardModel}>Gemini</div>
                       </div>
                     </div>
                     <div className={`${s.agentCardStatus} ${p1 >= 100 ? s.agentCardStatusDone : ""}`}>
-                      {p1 >= 100 ? "Dates on the poster ✓" : time > 2.2 ? "Poster done · cutting teaser" : "Sketching the poster…"}
+                      {p1 >= 100 ? m.posterDone : time > 2.2 ? m.posterMid : m.posterStart}
                     </div>
                   </div>
                   <div className={s.agentProgressTrack}>
@@ -424,12 +428,12 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                         <ClaudeIcon size={15} />
                       </span>
                       <div>
-                        <div className={s.agentCardTitle}>Booking</div>
+                        <div className={s.agentCardTitle}>{m.bookingTitle}</div>
                         <div className={s.agentCardModel}>Claude</div>
                       </div>
                     </div>
                     <div className={`${s.agentCardStatus} ${p2 >= 100 ? s.agentCardStatusDone : ""}`}>
-                      {p2 >= 100 ? "Casa Alfama booked ✓" : time > 2.0 ? "Holding Casa Alfama for six" : "Comparing 41 places…"}
+                      {p2 >= 100 ? m.bookingDone : time > 2.0 ? m.bookingMid : m.bookingStart}
                     </div>
                   </div>
                   <div className={s.agentProgressTrack}>
@@ -444,12 +448,12 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                         <ChatGPTIcon size={15} />
                       </span>
                       <div>
-                        <div className={s.agentCardTitle}>Itinerary &amp; checks</div>
+                        <div className={s.agentCardTitle}>{m.itineraryTitle}</div>
                         <div className={s.agentCardModel}>ChatGPT</div>
                       </div>
                     </div>
                     <div className={`${s.agentCardStatus} ${p3 >= 100 ? s.agentCardStatusDone : ""}`}>
-                      {p3 >= 100 ? "All checks passed ✓" : time > 2.8 ? "Peanut-free breakfast ✓" : "Drafting Sat–Mon…"}
+                      {p3 >= 100 ? m.itineraryDone : time > 2.8 ? m.itineraryMid : m.itineraryStart}
                     </div>
                   </div>
                   <div className={s.agentProgressTrack}>
@@ -467,11 +471,11 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                 <div className={s.mediaCardsGrid}>
                   <div className={s.mediaCard}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src="/landing/showcase/lisbon-tram.webp" alt="Generated Lisbon poster" className={s.mediaCardImg} />
+                    <img src="/landing/showcase/lisbon-tram.webp" alt={m.posterAlt} className={s.mediaCardImg} />
                     <div className={s.mediaCardScrim} />
                     <div className={s.mediaCardFooter}>
                       <span className={s.mediaCardName}>poster.png</span>
-                      <span className={s.mediaCardKind}>IMAGE</span>
+                      <span className={s.mediaCardKind}>{m.kindImage}</span>
                     </div>
                   </div>
 
@@ -479,7 +483,7 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src="/landing/showcase/lisbon-tram.webp"
-                      alt="Generated Lisbon teaser video"
+                      alt={m.teaserAlt}
                       className={`${s.mediaCardImg} ${s.mediaCardImgPan}`}
                     />
                     <div className={s.mediaCardScrim} />
@@ -488,13 +492,13 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                     </div>
                     <div className={s.mediaCardFooter}>
                       <span className={s.mediaCardName}>teaser.mp4</span>
-                      <span className={s.mediaCardKind}>VIDEO</span>
+                      <span className={s.mediaCardKind}>{m.kindVideo}</span>
                     </div>
                   </div>
 
                   <div className={`${s.mediaCard} ${s.soundtrackCard}`}>
                     <div className={s.soundtrackHeader}>
-                      <span className={s.soundtrackTitle}>♪ Lisbon</span>
+                      <span className={s.soundtrackTitle}>{m.soundtrackTitle}</span>
                       <span className={s.soundtrackMeta}>120 BPM · 1:20</span>
                     </div>
                     <div className={s.waveform} aria-hidden="true">
@@ -510,8 +514,8 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                       ))}
                     </div>
                     <div className={s.mediaCardFooter}>
-                      <span className={s.mediaCardName}>soundtrack</span>
-                      <span className={s.mediaCardKind}>MUSIC</span>
+                      <span className={s.mediaCardName}>{m.soundtrackName}</span>
+                      <span className={s.mediaCardKind}>{m.kindMusic}</span>
                     </div>
                   </div>
                 </div>
@@ -519,15 +523,15 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
                 <div className={s.zeroBar}>
                   <div className={s.zeroCell}>
                     <span className={s.zeroNum}>0</span>
-                    <span className={s.zeroLabel}>API keys</span>
+                    <span className={s.zeroLabel}>{m.zeroApiKeys}</span>
                   </div>
                   <div className={s.zeroCell}>
                     <span className={s.zeroNum}>0</span>
-                    <span className={s.zeroLabel}>sign-ups</span>
+                    <span className={s.zeroLabel}>{m.zeroSignUps}</span>
                   </div>
                   <div className={s.zeroCell}>
                     <span className={s.zeroNum}>0</span>
-                    <span className={s.zeroLabel}>extra bills</span>
+                    <span className={s.zeroLabel}>{m.zeroBills}</span>
                   </div>
                 </div>
               </div>
@@ -539,14 +543,14 @@ export function AgentsScene({ time, onSeek }: SceneProps) {
       <div className={s.captionBar}>
         {!showMedia ? (
           <div className={s.caption}>
-            Agents on different models. <span className={s.captionAccent}>Working together.</span>
+            {m.captionAgentsLead} <span className={s.captionAccent}>{m.captionAgentsAccent}</span>
           </div>
         ) : (
           <div className={s.caption}>
-            Images, video, music. <span className={s.captionAccent}>Zero API keys.</span>
+            {m.captionMediaLead} <span className={s.captionAccent}>{m.captionMediaAccent}</span>
           </div>
         )}
-        <div className={s.captionMeta}>3 agents · 3 models · 1 chat</div>
+        <div className={s.captionMeta}>{m.captionMeta}</div>
       </div>
     </div>
   );
@@ -561,6 +565,8 @@ const TRIP_FILES = [
 ];
 
 export function ComputerScene({ time }: SceneProps) {
+  const m = useMessages("landing").scenes.computer;
+  const mock = useMessages("common").mock;
   const beat = time < 4.2 ? 0 : time < 7.2 ? 1 : 2;
   const datesPicked = time >= 1.1;
   const guestsCount = time < 1.8 ? 2 : time < 2.4 ? 4 : 6;
@@ -591,24 +597,20 @@ export function ComputerScene({ time }: SceneProps) {
               </div>
               <div className={s.appBody}>
                 <div className={s.msgRowUser}>
-                  <div className={s.bubbleUser}>Book Casa Alfama for six, Sat to Mon, and save everything in a Lisbon trip folder.</div>
+                  <div className={s.bubbleUser}>{m.userAsk}</div>
                 </div>
                 <div className={s.msgRowAssistant}>
-                  <div className={s.bubbleAssistant}>Done: poster, teaser and soundtrack are ready.</div>
+                  <div className={s.bubbleAssistant}>{m.mediaDone}</div>
                 </div>
                 <div className={s.msgRowAssistant}>
                   <div className={s.bubbleAssistant}>
-                    {beat === 0
-                      ? booked
-                        ? "Booked Casa Alfama, Sat–Mon for six. Saving confirmation…"
-                        : "Opening staybook.com in your browser…"
-                      : "Booked Casa Alfama, Sat–Mon for six ✓ Everything’s in Lisbon trip."}
+                    {beat === 0 ? (booked ? m.booking : rich(m.opening, { url: fileName })) : m.booked}
                   </div>
                 </div>
               </div>
               <div className={s.appComposer}>
                 <span className={s.composerPlus}>+</span>
-                <span className={s.composerPlaceholder}>Do anything</span>
+                <span className={s.composerPlaceholder}>{mock.doAnything}</span>
                 <span className={s.composerSend}>
                   <ArrowUpIcon size={12} />
                 </span>
@@ -623,31 +625,31 @@ export function ComputerScene({ time }: SceneProps) {
                     <span className={s.windowDot} style={{ background: "#febc2e" }} />
                     <span className={s.windowDot} style={{ background: "#28c840" }} />
                   </div>
-                  <div className={s.browserUrl}>staybook.com/lisbon/casa-alfama</div>
+                  <div className={`${s.browserUrl} ltr`}>staybook.com/lisbon/casa-alfama</div>
                 </div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/casa-alfama.webp" alt="Casa Alfama in Lisbon" className={s.browserHero} />
+                <img src="/landing/showcase/casa-alfama.webp" alt={m.heroAlt} className={s.browserHero} />
                 <div className={s.browserBody}>
                   <div>
                     <div className={s.browserTitle}>Casa Alfama</div>
-                    <div className={s.browserSub}>River terrace · 3 bedrooms · sleeps 6 · €184/night</div>
+                    <div className={s.browserSub}>{m.stayDetails}</div>
                   </div>
                   <div>
-                    <div className={s.browserFieldLabel}>DATES</div>
+                    <div className={s.browserFieldLabel}>{m.dates}</div>
                     <div className={s.dateRow}>
-                      <div className={s.dateChip} data-selected="0">Fri 11</div>
-                      <div className={s.dateChip} data-selected={datesPicked ? "1" : "0"}>Sat 12</div>
-                      <div className={s.dateChip} data-selected={datesPicked ? "1" : "0"}>Sun 13</div>
-                      <div className={s.dateChip} data-selected={datesPicked ? "1" : "0"}>Mon 14</div>
+                      <div className={s.dateChip} data-selected="0">{m.dateFri}</div>
+                      <div className={s.dateChip} data-selected={datesPicked ? "1" : "0"}>{m.dateSat}</div>
+                      <div className={s.dateChip} data-selected={datesPicked ? "1" : "0"}>{m.dateSun}</div>
+                      <div className={s.dateChip} data-selected={datesPicked ? "1" : "0"}>{m.dateMon}</div>
                     </div>
                   </div>
                   <div className={s.browserBottom}>
                     <div className={s.guestsControl}>
-                      <span>{guestsCount} guests</span>
+                      <span>{fmt(m.guests, { count: guestsCount })}</span>
                       <span className={s.guestsPlus}>+</span>
                     </div>
                     <div className={s.reserveBtn} data-booked={booked ? "1" : "0"}>
-                      {booked ? "Reserved ✓" : "Reserve"}
+                      {booked ? m.reserved : m.reserve}
                     </div>
                   </div>
                 </div>
@@ -668,9 +670,9 @@ export function ComputerScene({ time }: SceneProps) {
                       <span className={s.windowDot} />
                       <span className={s.windowDot} />
                     </div>
-                    <span style={{ fontSize: 12.5, fontWeight: 600, color: "rgba(255,255,255,0.85)" }}>Lisbon trip</span>
+                    <span style={{ fontSize: 12.5, fontWeight: 600, color: "rgba(255,255,255,0.85)" }}>{m.folder}</span>
                   </div>
-                  <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.42)" }}>{visibleFiles} items</span>
+                  <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.42)" }}>{fmt(m.items, { count: visibleFiles })}</span>
                 </div>
                 <div className={s.filesList}>
                   {TRIP_FILES.map((file, idx) => {
@@ -689,7 +691,7 @@ export function ComputerScene({ time }: SceneProps) {
                           <span className={s.fileExt} style={{ background: file.color }}>
                             {file.tag}
                           </span>
-                          <span>{file.name}</span>
+                          <span className="ltr">{file.name}</span>
                         </div>
                         <span className={s.fileSize}>{file.size}</span>
                       </div>
@@ -703,7 +705,7 @@ export function ComputerScene({ time }: SceneProps) {
                     transform: visibleFiles >= TRIP_FILES.length ? "translateY(0)" : "translateY(6px)",
                   }}
                 >
-                  ✓ Sent to your phone
+                  {m.sentToPhone}
                 </div>
               </div>
             )}
@@ -712,25 +714,25 @@ export function ComputerScene({ time }: SceneProps) {
           <div className={s.cloudTriad}>
             <div className={s.laptopShell}>
               <div className={s.laptopScreen}>
-                <span className={s.laptopAsleepText}>Computer asleep</span>
+                <span className={s.laptopAsleepText}>{m.asleep}</span>
               </div>
               <div className={s.laptopBase} />
-              <span className={s.deviceSubLabel}>Your computer</span>
+              <span className={s.deviceSubLabel}>{m.yourComputer}</span>
             </div>
 
             <div className={s.cloudNode}>
               <div className={s.cloudOrb}>
                 <CloudIcon size={30} />
               </div>
-              <span className={s.deviceSubLabel}>Cloud</span>
+              <span className={s.deviceSubLabel}>{m.cloud}</span>
               <div className={s.cloudStatus} data-done={cloudDone ? "1" : "0"}>
-                {cloudDone ? "✓ Teaser ready in the cloud" : `Rendering teaser · ${cloudPct}% · in the cloud`}
+                {cloudDone ? m.cloudDone : fmt(m.cloudRendering, { percent: cloudPct })}
               </div>
             </div>
 
             <div className={s.miniPhone}>
               <div className={s.miniPhoneIsland} />
-              <div className={s.miniPhoneDate}>Thursday, December 3</div>
+              <div className={s.miniPhoneDate}>{m.phoneDate}</div>
               <div className={s.miniPhoneTime}>9:41</div>
               <div
                 className={s.phoneNotification}
@@ -744,10 +746,10 @@ export function ComputerScene({ time }: SceneProps) {
                     <StellaStarIcon size={13} />
                     Stella
                   </span>
-                  <span style={{ fontSize: 10, color: "#6b7280", fontWeight: 500 }}>now</span>
+                  <span style={{ fontSize: 10, color: "#6b7280", fontWeight: 500 }}>{m.now}</span>
                 </div>
                 <div className={s.phoneNotifBody}>
-                  Lisbon is booked. Poster, teaser and soundtrack are ready.
+                  {m.notification}
                 </div>
               </div>
             </div>
@@ -758,11 +760,11 @@ export function ComputerScene({ time }: SceneProps) {
       <div className={s.captionBar}>
         {beat < 2 ? (
           <div className={s.caption}>
-            It uses your browser. <span className={s.captionAccent}>And your computer.</span>
+            {m.captionBrowserLead} <span className={s.captionAccent}>{m.captionBrowserAccent}</span>
           </div>
         ) : (
           <div className={s.caption}>
-            Desktop, phone, cloud. <span className={s.captionAccent}>One Stella.</span>
+            {m.captionCloudLead} <span className={s.captionAccent}>{m.captionCloudAccent}</span>
           </div>
         )}
       </div>
@@ -773,9 +775,11 @@ export function ComputerScene({ time }: SceneProps) {
 const KB_ROW1 = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"];
 const KB_ROW2 = ["a", "s", "d", "f", "g", "h", "j", "k", "l"];
 const KB_ROW3 = ["z", "x", "c", "v", "b", "n", "m"];
-const ESSAY_PROMPT = "I forgot to upload my history essay — it’s on my PC";
 
 export function DevicesScene({ time }: SceneProps) {
+  const m = useMessages("landing").scenes.devices;
+  const mock = useMessages("common").mock;
+  const ESSAY_PROMPT = m.essayPrompt;
   const beat = time < 3.6 ? 0 : time < 7.2 ? 1 : 2;
 
   const sentOnPhone = time >= 2.1;
@@ -800,12 +804,12 @@ export function DevicesScene({ time }: SceneProps) {
               </div>
 
               <div className={s.iphoneChatArea}>
-                <div className={s.iphoneBubbleUser}>is the library open tomorrow?</div>
-                <div className={s.iphoneBubbleStella}>Yes, 8 AM to 10 PM.</div>
+                <div className={s.iphoneBubbleUser}>{m.userLibrary}</div>
+                <div className={s.iphoneBubbleStella}>{m.libraryHours}</div>
                 {sentOnPhone ? (
                   <>
                     <div className={s.iphoneBubbleUser}>{ESSAY_PROMPT}</div>
-                    <div className={s.iphoneBubbleStella}>On it. Checking your PC.</div>
+                    <div className={s.iphoneBubbleStella}>{m.onIt}</div>
                   </>
                 ) : null}
               </div>
@@ -813,7 +817,7 @@ export function DevicesScene({ time }: SceneProps) {
               <div className={s.iphoneComposer}>
                 <span className={s.composerPlus}>+</span>
                 <span className={`${s.iphoneComposerText} ${sentOnPhone ? s.iphoneComposerMuted : ""}`}>
-                  {sentOnPhone ? "Message Stella" : typedText}
+                  {sentOnPhone ? mock.messageStella : typedText}
                   {!sentOnPhone ? <span className={s.caret} /> : null}
                 </span>
                 <span className={s.composerSend}>
@@ -848,9 +852,9 @@ export function DevicesScene({ time }: SceneProps) {
                 <div className={s.kbRow}>
                   <span className={`${s.kbKey} ${s.kbKeyWide}`}>123</span>
                   <span className={`${s.kbKey} ${s.kbKeySpace}`} data-pressed={activeKey === " " ? "1" : "0"}>
-                    space
+                    {m.keySpace}
                   </span>
-                  <span className={`${s.kbKey} ${s.kbKeyReturn}`}>return</span>
+                  <span className={`${s.kbKey} ${s.kbKeyReturn}`}>{m.keyReturn}</span>
                 </div>
               </div>
             </div>
@@ -860,19 +864,19 @@ export function DevicesScene({ time }: SceneProps) {
             <div className={`${s.machineCard} ${onMac ? s.machineCardHideMobile : ""}`}>
               <div className={s.machineScreen} data-active={!onMac ? "1" : "0"} data-dim={onMac ? "1" : "0"}>
                 <div className={s.machineTopBar}>
-                  <span>Windows PC · Documents</span>
+                  <span>{m.pcBar}</span>
                   <span style={{ color: !onMac ? "#f59e0b" : "rgba(255,255,255,0.4)" }}>
-                    {time < 4.5 ? "Searching…" : "Not on this PC"}
+                    {time < 4.5 ? m.searching : m.notOnPc}
                   </span>
                 </div>
                 <div className={s.machineBody}>
                   <div className={s.pcNotice}>
-                    <div className={s.pcNoticeTitle}>Checked Documents, Desktop, Downloads</div>
-                    <div className={s.pcNoticeSub}>History Essay - FINAL.docx not found on Windows PC</div>
+                    <div className={s.pcNoticeTitle}>{m.checkedFolders}</div>
+                    <div className={s.pcNoticeSub}>{rich(m.notFound, { file: fileName })}</div>
                   </div>
                   <div className={s.msgRowAssistant}>
                     <div className={s.bubbleAssistant} style={{ maxWidth: "100%", fontSize: 12 }}>
-                      {time < 4.9 ? "Not on your PC. Checking your MacBook…" : "Moving live task to MacBook Pro…"}
+                      {time < 4.9 ? m.checkingMac : m.movingTask}
                     </div>
                   </div>
                 </div>
@@ -885,27 +889,27 @@ export function DevicesScene({ time }: SceneProps) {
             <div className={`${s.machineCard} ${!onMac ? s.machineCardHideMobile : ""}`}>
               <div className={s.machineScreen} data-active={onMac ? "1" : "0"} data-dim={!onMac ? "1" : "0"}>
                 <div className={s.machineTopBar}>
-                  <span>MacBook Pro · Course Portal</span>
+                  <span>{m.macBar}</span>
                   <span style={{ color: submitted ? "#4ade80" : onMac ? "#60a5fa" : "rgba(255,255,255,0.35)" }}>
-                    {submitted ? "Submitted ✓" : onMac ? "Uploading…" : "Standing by"}
+                    {submitted ? m.submittedCheck : onMac ? m.uploading : m.standingBy}
                   </span>
                 </div>
                 <div className={s.machineBody}>
                   <div className={s.portalCard}>
                     <div>
-                      <div style={{ fontSize: 10, fontWeight: 620, color: "#64748b", marginBottom: 2 }}>HIST 201 · Modern History</div>
-                      <div className={s.portalTitle}>Essay 3: The Industrial Revolution</div>
+                      <div style={{ fontSize: 10, fontWeight: 620, color: "#64748b", marginBottom: 2 }}>{m.course}</div>
+                      <div className={s.portalTitle}>{m.assignment}</div>
                     </div>
                     <div className={s.portalFileBox}>
-                      <span>{onMac ? "History Essay - FINAL.docx" : "Drop your file here"}</span>
+                      <span>{onMac ? <span className="ltr">History Essay - FINAL.docx</span> : m.dropFile}</span>
                       <span style={{ color: "#64748b", fontWeight: 500 }}>{onMac ? "418 KB" : ""}</span>
                     </div>
                     <div className={s.portalFooter}>
                       <span className={s.portalSubmitted}>
-                        {submitted ? "✓ Submitted · Today 11:52 PM" : "Due today at 11:59 PM"}
+                        {submitted ? m.submittedAt : m.due}
                       </span>
                       <span className={s.portalSubmitBtn} data-done={submitted ? "1" : "0"}>
-                        {submitted ? "Submitted" : "Submit"}
+                        {submitted ? m.submitted : m.submit}
                       </span>
                     </div>
                   </div>
@@ -925,7 +929,7 @@ export function DevicesScene({ time }: SceneProps) {
               }}
             >
               <StellaStarIcon size={15} />
-              <span>Upload history essay · Moving to Mac</span>
+              <span>{m.movingPill}</span>
             </div>
           </div>
         )}
@@ -934,15 +938,15 @@ export function DevicesScene({ time }: SceneProps) {
       <div className={s.captionBar}>
         {beat === 0 ? (
           <div className={s.caption}>
-            Start on your phone. <span className={s.captionAccent}>One conversation.</span>
+            {m.captionPhoneLead} <span className={s.captionAccent}>{m.captionPhoneAccent}</span>
           </div>
         ) : beat === 1 ? (
           <div className={s.caption}>
-            Wrong computer? <span className={s.captionAccent}>The task moves.</span>
+            {m.captionWrongLead} <span className={s.captionAccent}>{m.captionWrongAccent}</span>
           </div>
         ) : (
           <div className={s.caption}>
-            PC to Mac. <span className={s.captionAccent}>Without stopping.</span>
+            {m.captionMacLead} <span className={s.captionAccent}>{m.captionMacAccent}</span>
           </div>
         )}
       </div>
@@ -950,17 +954,20 @@ export function DevicesScene({ time }: SceneProps) {
   );
 }
 
-const DEPARTURES = [
-  { task: "LISBON STAY", status: "SHORTLISTED", meta: "4 PLACES", amber: true },
-  { task: "DINNER X6  ", status: "BOOKED     ", meta: "SAT 21:00", amber: true },
-  { task: "FLIGHTS    ", status: "WATCHING   ", meta: "€212     ", amber: true },
-  { task: "LAUNCH FILM", status: "RENDERING  ", meta: "65%      ", amber: true },
-];
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Scripts whose letters join; split into tiles they would fall apart, so they get one tile per word. */
+const JOINED_SCRIPT = /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/;
+
+/** One flap tile per visible character (a Hindi or Thai syllable stays whole; Arabic goes word by word). */
 function FlapWord({ text, amber = false }: { text: string; amber?: boolean }) {
+  const tiles = JOINED_SCRIPT.test(text)
+    ? text.split(/(\s+)/).filter(Boolean).map((part) => (/^\s+$/.test(part) ? " " : part))
+    : Array.from(graphemes.segment(text), (part) => part.segment);
   return (
     <span className={s.flapGroup}>
-      {text.split("").map((ch, idx) => (
+      {tiles.map((ch, idx) => (
         <span key={idx} className={`${s.flapTile} ${amber ? s.flapTileAmber : ""}`}>
           {ch === " " ? "\u00A0" : ch}
         </span>
@@ -972,18 +979,20 @@ function FlapWord({ text, amber = false }: { text: string; amber?: boolean }) {
 type StayCard = {
   id: string;
   name: string;
-  detail: string;
+  detail: "casaAlfama" | "bairroLoft" | "principeReal" | "lxRooftop";
   img: string;
 };
 
 const STAY_CARDS: readonly StayCard[] = [
-  { id: "casa-alfama", name: "Casa Alfama", detail: "River terrace · €184/night", img: "/landing/showcase/casa-alfama.webp" },
-  { id: "bairro-loft", name: "Bairro Loft", detail: "Three bedrooms · €152/night", img: "/landing/showcase/lisbon-tram.webp" },
-  { id: "principe-real", name: "Príncipe Real", detail: "Big kitchen · €171/night", img: "/landing/showcase/casa-alfama.webp" },
-  { id: "lx-rooftop", name: "LX Rooftop", detail: "Sunset views · €139/night", img: "/landing/showcase/lisbon-tram.webp" },
+  { id: "casa-alfama", name: "Casa Alfama", detail: "casaAlfama", img: "/landing/showcase/casa-alfama.webp" },
+  { id: "bairro-loft", name: "Bairro Loft", detail: "bairroLoft", img: "/landing/showcase/lisbon-tram.webp" },
+  { id: "principe-real", name: "Príncipe Real", detail: "principeReal", img: "/landing/showcase/casa-alfama.webp" },
+  { id: "lx-rooftop", name: "LX Rooftop", detail: "lxRooftop", img: "/landing/showcase/lisbon-tram.webp" },
 ];
 
 export function ChangesScene({ time }: SceneProps) {
+  const m = useMessages("landing").scenes.changes;
+  const mock = useMessages("common").mock;
   const [cardIndex, setCardIndex] = useState(0);
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
   const [hasSwiped, setHasSwiped] = useState(false);
@@ -994,14 +1003,7 @@ export function ChangesScene({ time }: SceneProps) {
     (time > 5.45 && time < 5.78) ||
     (time > 8.25 && time < 8.58);
 
-  const promptText =
-    beat === 0
-      ? "make the emoji actually move"
-      : beat === 1
-        ? "turn these into cards I can swipe"
-        : beat === 2
-          ? "show my tasks up here like a departures board"
-          : "now turn into a tiny planet where my tasks live";
+  const promptText = m.prompts[beat]!;
 
   const showPrompt =
     (time >= 0.3 && time < 2.1) ||
@@ -1041,25 +1043,25 @@ export function ChangesScene({ time }: SceneProps) {
               <StellaStarIcon size={28} />
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/landing/showcase/tiny-planet.webp" alt="Miniature 3D Lisbon planet" className={s.planetImg} />
+            <img src="/landing/showcase/tiny-planet.webp" alt={m.planetAlt} className={s.planetImg} />
 
             <div className={`${s.planetCallout} ${s.planetCalloutTL}`}>
-              Saved Casa Alfama, check-in 3pm
+              {m.calloutSaved}
             </div>
             <div className={`${s.planetCallout} ${s.planetCalloutTR}`}>
-              Fare just dropped to €198
+              {m.calloutFare}
             </div>
             <div className={`${s.planetCallout} ${s.planetCalloutBL}`}>
-              Table for six, Saturday 21:00
+              {m.calloutTable}
             </div>
             <div className={`${s.planetCallout} ${s.planetCalloutBR}`}>
-              Render 72%, one minute left
+              {m.calloutRender}
             </div>
           </div>
 
           <div className={s.captionBarOverlay}>
             <div className={s.caption}>
-              Or a tiny planet. <span className={s.captionAccent}>Where your tasks live.</span>
+              {m.captionPlanetLead} <span className={s.captionAccent}>{m.captionPlanetAccent}</span>
             </div>
           </div>
         </div>
@@ -1085,15 +1087,15 @@ export function ChangesScene({ time }: SceneProps) {
                     <StellaStarIcon size={17} />
                     <span style={{ fontSize: 12.5, fontWeight: 600, color: "rgba(255,255,255,0.88)" }}>Stella</span>
                   </div>
-                  <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.45)" }}>Live rewrite · no restart</span>
+                  <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.45)" }}>{m.liveRewrite}</span>
                 </div>
 
                 {beat === 2 ? (
                   <div className={s.departuresBoard}>
-                    {DEPARTURES.map((row) => (
-                      <div key={row.task} className={s.departuresRow}>
+                    {m.departures.map((row, i) => (
+                      <div key={i} className={s.departuresRow}>
                         <FlapWord text={row.task} />
-                        <FlapWord text={row.status} amber={row.amber} />
+                        <FlapWord text={row.status} amber />
                         <span className={s.departuresCol3}>
                           <FlapWord text={row.meta} />
                         </span>
@@ -1105,12 +1107,18 @@ export function ChangesScene({ time }: SceneProps) {
                 <div className={s.appBody}>
                   <div className={s.msgRowUser}>
                     <div className={s.bubbleUser}>
-                      Lisbon this weekend with the crew{" "}
-                      <span className={beat >= 0 && time >= 1.2 ? s.liveEmoji : undefined}>🎉</span>{" "}
-                      <span className={beat >= 0 && time >= 1.2 ? s.liveEmoji : undefined} style={{ animationDelay: "160ms" }}>
-                        🔥
-                      </span>{" "}
-                      Find us somewhere for six?
+                      {rich(m.userAsk, {
+                        party: (_, k) => (
+                          <span key={k} className={beat >= 0 && time >= 1.2 ? s.liveEmoji : undefined}>
+                            🎉
+                          </span>
+                        ),
+                        fire: (_, k) => (
+                          <span key={k} className={beat >= 0 && time >= 1.2 ? s.liveEmoji : undefined} style={{ animationDelay: "160ms" }}>
+                            🔥
+                          </span>
+                        ),
+                      })}
                     </div>
                   </div>
 
@@ -1118,22 +1126,27 @@ export function ChangesScene({ time }: SceneProps) {
                     {beat === 0 ? (
                       <div className={s.bubbleAssistant}>
                         <div style={{ marginBottom: 4 }}>
-                          Found four that sleep six{" "}
-                          <span className={time >= 1.2 ? s.liveEmoji : undefined} style={{ animationDelay: "260ms" }}>
-                            😎
-                          </span>
+                          {rich(m.foundFour, {
+                            cool: (_, k) => (
+                              <span key={k} className={time >= 1.2 ? s.liveEmoji : undefined} style={{ animationDelay: "260ms" }}>
+                                😎
+                              </span>
+                            ),
+                          })}
                         </div>
                         <div style={{ color: "rgba(255,255,255,0.72)", fontSize: 12, lineHeight: 1.5 }}>
-                          • Casa Alfama · river terrace · €184
-                          <br />• Bairro Loft · three bedrooms · €152
-                          <br />• Príncipe Real · big kitchen · €171
-                          <br />• LX Rooftop · sunset views · €139
+                          {m.stayList.map((line, i) => (
+                            <Fragment key={i}>
+                              {i > 0 ? <br /> : null}• {line}
+                            </Fragment>
+                          ))}
                         </div>
                       </div>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                         <div style={{ fontSize: 12, fontWeight: 540, color: "rgba(255,255,255,0.72)" }}>
-                          Found four that sleep six 😎{savedCount > 0 ? ` · ${savedCount} saved` : ""}
+                          {m.foundFourShort}
+                          {savedCount > 0 ? ` · ${fmt(m.savedCount, { count: savedCount })}` : ""}
                         </div>
                         <div className={s.swipeDeck} onClick={stopClick}>
                           <div
@@ -1148,7 +1161,7 @@ export function ChangesScene({ time }: SceneProps) {
                             <img src={backCard.img} alt={backCard.name} className={s.swipeCardImg} />
                             <div className={s.swipeCardOverlay}>
                               <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>{backCard.name}</div>
-                              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.72)" }}>{backCard.detail}</div>
+                              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.72)" }}>{m.stays[backCard.detail]}</div>
                             </div>
                           </div>
 
@@ -1163,16 +1176,16 @@ export function ChangesScene({ time }: SceneProps) {
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img src={frontCard.img} alt={frontCard.name} className={s.swipeCardImg} />
                             <div className={s.swipeCardOverlay}>
-                              {isFrontSaved ? <span className={s.swipeSavedTag}>♥ Saved</span> : null}
+                              {isFrontSaved ? <span className={s.swipeSavedTag}>{m.savedTag}</span> : null}
                               <div style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>{frontCard.name}</div>
-                              <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.78)" }}>{frontCard.detail}</div>
+                              <div style={{ fontSize: 11.5, color: "rgba(255,255,255,0.78)" }}>{m.stays[frontCard.detail]}</div>
                             </div>
                           </div>
 
                           <div className={s.swipeControls}>
                             <button
                               type="button"
-                              aria-label={`Save ${frontCard.name}`}
+                              aria-label={fmt(m.saveStay, { name: frontCard.name })}
                               className={`${s.swipeActionBtn} ${s.swipeActionLike}`}
                               onClick={handleSaveCard}
                             >
@@ -1180,7 +1193,7 @@ export function ChangesScene({ time }: SceneProps) {
                             </button>
                             <button
                               type="button"
-                              aria-label={`Skip ${frontCard.name}`}
+                              aria-label={fmt(m.skipStay, { name: frontCard.name })}
                               className={s.swipeActionBtn}
                               onClick={handleNextCard}
                             >
@@ -1195,7 +1208,7 @@ export function ChangesScene({ time }: SceneProps) {
 
                 <div className={s.appComposer}>
                   <span className={s.composerPlus}>+</span>
-                  <span className={s.composerPlaceholder}>Do anything</span>
+                  <span className={s.composerPlaceholder}>{mock.doAnything}</span>
                   <span className={s.composerSend}>
                     <ArrowUpIcon size={12} />
                   </span>
@@ -1207,15 +1220,15 @@ export function ChangesScene({ time }: SceneProps) {
           <div className={s.captionBar}>
             {beat === 0 ? (
               <div className={s.caption}>
-                Ask for a change. <span className={s.captionAccent}>Live, no restart.</span>
+                {m.captionChangeLead} <span className={s.captionAccent}>{m.captionChangeAccent}</span>
               </div>
             ) : beat === 1 ? (
               <div className={s.caption}>
-                Turn chat into UI. <span className={s.captionAccent}>Swipeable cards.</span>
+                {m.captionCardsLead} <span className={s.captionAccent}>{m.captionCardsAccent}</span>
               </div>
             ) : (
               <div className={s.caption}>
-                A departures board. <span className={s.captionAccent}>Built right into Stella.</span>
+                {m.captionBoardLead} <span className={s.captionAccent}>{m.captionBoardAccent}</span>
               </div>
             )}
           </div>
@@ -1227,6 +1240,8 @@ export function ChangesScene({ time }: SceneProps) {
 
 
 export function LiquidGlassScene({ time }: SceneProps) {
+  const m = useMessages("landing").scenes.glass;
+  const mock = useMessages("common").mock;
   const [modelsOpenManual, setModelsOpenManual] = useState<boolean | null>(null);
   const showFamily = time >= 5.8;
 
@@ -1243,15 +1258,15 @@ export function LiquidGlassScene({ time }: SceneProps) {
             <div className={s.glassFeedScroll} style={{ transform: `translate3d(0, -${scrollOffset.toFixed(1)}px, 0)` }}>
               <div className={s.glassPhotoCard}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-neon.webp" alt="Neon reflections in rain" />
+                <img src="/landing/showcase/lg-neon.webp" alt={m.neonAlt} />
               </div>
               <div className={s.glassPhotoCard}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-balloons.webp" alt="Hot air balloons at sunrise" />
+                <img src="/landing/showcase/lg-balloons.webp" alt={m.balloonsAlt} />
               </div>
               <div className={s.glassPhotoCard}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-coral.webp" alt="Coral reef with clownfish" />
+                <img src="/landing/showcase/lg-coral.webp" alt={m.coralAlt} />
               </div>
             </div>
 
@@ -1266,10 +1281,10 @@ export function LiquidGlassScene({ time }: SceneProps) {
             >
               <div className={s.glassPopoverTabs}>
                 <div className={s.glassPopoverTab} data-active="1">
-                  Assistant
+                  {m.tabAssistant}
                 </div>
                 <div className={s.glassPopoverTab} data-active="0">
-                  Image
+                  {m.tabImage}
                 </div>
               </div>
 
@@ -1282,7 +1297,7 @@ export function LiquidGlassScene({ time }: SceneProps) {
               </div>
               <div className={s.glassPopoverRow} style={{ background: "rgba(255,255,255,0.1)" }}>
                 <span>GPT-6.1 Terra</span>
-                <span style={{ color: "#6eb0ff", fontSize: 11 }}>Active</span>
+                <span style={{ color: "#6eb0ff", fontSize: 11 }}>{m.active}</span>
               </div>
               <div className={s.glassPopoverRowMuted}>
                 <ClaudeIcon size={12} />
@@ -1307,20 +1322,20 @@ export function LiquidGlassScene({ time }: SceneProps) {
                   onClick={() => setModelsOpenManual((v) => !(v ?? autoModelsOpen))}
                 >
                   <StellaStarIcon size={15} />
-                  <span>{tasksExpanded ? "6 tasks running" : "Tasks"}</span>
+                  <span>{tasksExpanded ? fmt(m.tasksRunning, { count: 6 }) : m.tasks}</span>
                 </button>
 
                 <div className={`${s.liquidGlass} ${s.glassPlacesCapsule}`}>
-                  <span style={{ fontSize: 11.5, fontWeight: 540 }}>Files</span>
-                  <span style={{ fontSize: 11.5, fontWeight: 540 }}>Apps</span>
-                  <span style={{ fontSize: 11.5, fontWeight: 540 }}>Browser</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 540 }}>{m.files}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 540 }}>{m.apps}</span>
+                  <span style={{ fontSize: 11.5, fontWeight: 540 }}>{m.browser}</span>
                 </div>
               </div>
 
               <div className={s.glassComposerRow}>
                 <div className={`${s.liquidGlass} ${s.glassPlusOrb}`}>+</div>
                 <div className={`${s.liquidGlass} ${s.glassComposerBar}`}>
-                  <span>Do anything</span>
+                  <span>{mock.doAnything}</span>
                   <span className={s.composerSend}>
                     <ArrowUpIcon size={12} />
                   </span>
@@ -1333,11 +1348,11 @@ export function LiquidGlassScene({ time }: SceneProps) {
             <div className={s.glassFamily}>
               <div className={s.glassDevicePhone}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-neon.webp" alt="iOS Liquid Glass" className={s.glassDeviceImg} />
+                <img src="/landing/showcase/lg-neon.webp" alt={m.iosAlt} className={s.glassDeviceImg} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-balloons.webp" alt="iOS balloons" className={s.glassDeviceImg} />
+                <img src="/landing/showcase/lg-balloons.webp" alt={m.iosBalloonsAlt} className={s.glassDeviceImg} />
                 <div className={`${s.liquidGlass} ${s.glassMiniBar}`}>
-                  <span>Message Stella</span>
+                  <span>{mock.messageStella}</span>
                   <span>iOS</span>
                 </div>
               </div>
@@ -1346,29 +1361,29 @@ export function LiquidGlassScene({ time }: SceneProps) {
                 <div className={s.appHeader}>
                   <div className={s.appHeaderLeft}>
                     <StellaStarIcon size={16} />
-                    <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.85)" }}>Desktop</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.85)" }}>{m.desktop}</span>
                   </div>
                   <span style={{ fontSize: 11, color: "rgba(255,255,255,0.48)" }}>macOS · Windows · Linux</span>
                 </div>
                 <div style={{ flex: "1 1 0", padding: 10, display: "flex", flexDirection: "column", gap: 8, position: "relative" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/landing/showcase/lg-poppies.webp" alt="Poppies field" className={s.glassDeviceImg} />
+                  <img src="/landing/showcase/lg-poppies.webp" alt={m.poppiesAlt} className={s.glassDeviceImg} />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/landing/showcase/lg-coral.webp" alt="Coral reef" className={s.glassDeviceImg} />
+                  <img src="/landing/showcase/lg-coral.webp" alt={m.coralShortAlt} className={s.glassDeviceImg} />
                   <div className={`${s.liquidGlass} ${s.glassMiniBar}`} style={{ height: 34, left: 18, right: 18, bottom: 16 }}>
-                    <span>Do anything</span>
-                    <span style={{ color: "#6eb0ff" }}>6 tasks running</span>
+                    <span>{mock.doAnything}</span>
+                    <span style={{ color: "#6eb0ff" }}>{fmt(m.tasksRunning, { count: 6 })}</span>
                   </div>
                 </div>
               </div>
 
               <div className={s.glassDevicePhone}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-balloons.webp" alt="Android Liquid Glass" className={s.glassDeviceImg} />
+                <img src="/landing/showcase/lg-balloons.webp" alt={m.androidAlt} className={s.glassDeviceImg} />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/landing/showcase/lg-poppies.webp" alt="Android poppies" className={s.glassDeviceImg} />
+                <img src="/landing/showcase/lg-poppies.webp" alt={m.androidPoppiesAlt} className={s.glassDeviceImg} />
                 <div className={`${s.liquidGlass} ${s.glassMiniBar}`}>
-                  <span>Message Stella</span>
+                  <span>{mock.messageStella}</span>
                   <span>Android</span>
                 </div>
               </div>
@@ -1379,11 +1394,11 @@ export function LiquidGlassScene({ time }: SceneProps) {
         <div className={s.captionBarOverlay}>
           {!showFamily ? (
             <div className={s.caption}>
-              Real Liquid Glass. <span className={s.captionAccent}>Refracting live content.</span>
+              {m.captionRealLead} <span className={s.captionAccent}>{m.captionRealAccent}</span>
             </div>
           ) : (
             <div className={s.caption}>
-              Liquid Glass, <span className={s.captionAccent}>everywhere.</span>
+              {rich(m.captionEverywhere, { accent: (c, k) => <span key={k} className={s.captionAccent}>{c}</span> })}
             </div>
           )}
         </div>

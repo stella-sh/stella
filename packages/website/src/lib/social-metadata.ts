@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OG_LOCALES, localizeHref, type Locale } from "@/i18n/config";
 
 type OpenGraph = NonNullable<Metadata["openGraph"]>;
 
@@ -23,11 +24,16 @@ export const SHARED_SHARE_IMAGE = {
  * Open Graph for ordinary pages: shared branding, website type, this page's own
  * URL and the shared image. Routes with generated or custom artwork don't use it.
  */
-export function websiteOpenGraph(path: string, overrides: Partial<Pick<OpenGraph, "title" | "description">> = {}): OpenGraph {
+export function websiteOpenGraph(
+  path: string,
+  overrides: Partial<Pick<OpenGraph, "title" | "description">> = {},
+  locale: Locale = "en",
+): OpenGraph {
   return {
     ...OG_BASE,
+    locale: OG_LOCALES[locale],
     type: "website",
-    url: path,
+    url: localizeHref(locale, path),
     images: [SHARED_SHARE_IMAGE],
     ...overrides,
   };

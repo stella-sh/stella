@@ -713,3 +713,12 @@
   opacity: 1;
   transform: none;
 }
+
+/* The scene is choreographed in fixed coordinates (cursor path, drag target), so it keeps its
+   left-to-right geometry on right-to-left pages; each piece of text still runs in its own direction. */
+:global([dir="rtl"]) .view {
+  direction: ltr;
+}
+:global([dir="rtl"]) .view * {
+  unicode-bidi: plaintext;
+}

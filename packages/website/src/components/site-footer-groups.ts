@@ -1,55 +1,58 @@
 import { APPS_INDEX_PATH, CATALOG_APPS_LIVE } from "@/lib/catalog-apps";
+import type { Messages } from "@/i18n/messages/en";
+
+type FooterLabel = keyof Messages["common"]["footer"];
 
 export type FooterLink = {
-  label: string;
+  label: FooterLabel;
   href: string;
   external?: boolean;
 };
 
 export type FooterGroup = {
-  title: string;
+  title: FooterLabel;
   items: FooterLink[];
 };
 
 export const chromeExtensionLink: FooterLink = {
-  label: "Chrome Extension",
+  label: "chromeExtension",
   href: "https://chromewebstore.google.com/detail/stella-browser/kfnchfpocpmdblhfgcnpfaaebaioojnl",
   external: true,
 };
 
 export const homeFooterGroups: FooterGroup[] = [
   {
-    title: "Product",
+    title: "product",
     items: [
-      { label: "Learn More", href: "/learn-more" },
-      { label: "How-to guides", href: "/how" },
-      ...(CATALOG_APPS_LIVE ? [{ label: "Free apps", href: APPS_INDEX_PATH }] : []),
-      { label: "One chat", href: "/one-chat" },
-      { label: "Voice", href: "/voice" },
-      { label: "Stella Crew", href: "/crew" },
-      { label: "Engines", href: "/engines" },
-      { label: "Compare", href: "/ai" },
-      { label: "Pricing", href: "/pricing" },
-      { label: "Sign In", href: "/sign-in" },
+      { label: "learnMore", href: "/learn-more" },
+      { label: "howTo", href: "/how" },
+      ...(CATALOG_APPS_LIVE ? [{ label: "freeApps" as const, href: APPS_INDEX_PATH }] : []),
+      { label: "oneChat", href: "/one-chat" },
+      { label: "voice", href: "/voice" },
+      { label: "crew", href: "/crew" },
+      { label: "engines", href: "/engines" },
+      { label: "compare", href: "/ai" },
+      { label: "pricing", href: "/pricing" },
+      { label: "signIn", href: "/sign-in" },
     ],
   },
   {
-    title: "Resources",
+    title: "resources",
     items: [
-      { label: "What's New", href: "/learn-more/whats-new" },
+      { label: "whatsNew", href: "/learn-more/whats-new" },
       chromeExtensionLink,
-      { label: "Download", href: "/download" },
-      { label: "iPhone app", href: "https://apps.apple.com/us/app/stella-your-ai/id6761148311", external: true },
-      { label: "Android app", href: "https://play.google.com/store/apps/details?id=com.fromyou.stella", external: true },
-      { label: "Install for Linux", href: "/download#linux" },
-      { label: "Install for Arch / Omarchy", href: "/download#linux" },
+      { label: "download", href: "/download" },
+      { label: "iphoneApp", href: "https://apps.apple.com/us/app/stella-your-ai/id6761148311", external: true },
+      { label: "androidApp", href: "https://play.google.com/store/apps/details?id=com.fromyou.stella", external: true },
+      { label: "installLinux", href: "/download#linux" },
+      { label: "installArch", href: "/download#linux" },
     ],
   },
   {
-    title: "Community",
+    title: "community",
     items: [
-      { label: "Privacy", href: "/privacy" },
-      { label: "Terms", href: "/terms" },
+      { label: "privacy", href: "/privacy" },
+      { label: "terms", href: "/terms" },
     ],
   },
 ];

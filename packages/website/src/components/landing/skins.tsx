@@ -1,11 +1,13 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { useMessages } from "@/i18n/client";
 import { StellaCharacter } from "./stella-character";
 import { ThemeGradient, windowThemeStyle, type WindowThemeKey } from "./window-theme";
 import s from "./skins.module.css";
 
 export function WindowBar({ status, compact = false }: { status?: ReactNode; compact?: boolean }) {
+  const mock = useMessages("common").mock;
   return (
     <div className={s.bar} data-compact={compact ? "1" : "0"}>
       <span className={s.lights}>
@@ -18,7 +20,7 @@ export function WindowBar({ status, compact = false }: { status?: ReactNode; com
         {status ? <span className={s.status}>{status}</span> : null}
       </span>
       <span className={s.account}>
-        Account <small>Pro</small>
+        {mock.account} <small>Pro</small>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="12" cy="12" r="3" />
           <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
@@ -32,7 +34,8 @@ export function WindowBar({ status, compact = false }: { status?: ReactNode; com
   );
 }
 
-export function Composer({ placeholder = "Do anything" }: { placeholder?: string }) {
+export function Composer({ placeholder }: { placeholder?: string }) {
+  const mock = useMessages("common").mock;
   return (
     <div className={s.composer}>
       <span className={s.plus}>
@@ -40,7 +43,7 @@ export function Composer({ placeholder = "Do anything" }: { placeholder?: string
           <path d="M12 5v14M5 12h14" />
         </svg>
       </span>
-      <span className={s.placeholder}>{placeholder}</span>
+      <span className={s.placeholder}>{placeholder ?? mock.doAnything}</span>
       <svg className={s.mic} viewBox="0 0 24 24" aria-hidden="true">
         <rect x="9" y="3" width="6" height="11" rx="3" />
         <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />

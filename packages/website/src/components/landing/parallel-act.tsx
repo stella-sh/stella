@@ -1,22 +1,25 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useLocale, useMessages } from "@/i18n/client";
+import { fmt, rich } from "@/i18n/format";
 import { usePlayOnce } from "./motion";
 import { Composer, WindowBar } from "./skins";
 import { windowThemeStyle } from "./window-theme";
 import p from "./parallel-act.module.css";
 
+/** When each task finishes (seconds into the play); 0 = still running at the end. Copy: landing.parallel.tasks, same order. */
 const TASKS = [
-  { ask: "Find me a cheaper phone plan", run: "Comparing phone plans", done: "Switched you to Mint. Saves $22 a month.", at: 5.4 },
-  { ask: "Expense report from these receipts", run: "Reading 23 receipts", done: "Expense report is in Drive. $1,284.60 total.", at: 6.9 },
-  { ask: "Haircut Thursday, after 5", run: "Booking a haircut", done: "Ruby's, Thursday at 5:30.", at: 4.9 },
-  { ask: "Watch for Wainwright tickets", run: "Watching for tickets", done: null, at: 0 },
-  { ask: "Turn my notes into a deck", run: "Building the deck", done: null, at: 0 },
-  { ask: "Rename the Lisbon photos", run: "Renaming 1,204 photos", done: "Renamed 1,204 photos by place and day.", at: 6.2 },
-  { ask: "Reply to the landlord", run: "Drafting a reply", done: "Sent. Firm, but polite.", at: 5.8 },
-  { ask: "Sell my old bike", run: "Listing the bike", done: null, at: 0 },
-  { ask: "Plan Mum's birthday", run: "Planning the birthday", done: "Booked Nopa for 8 on the 14th.", at: 7.4 },
-  { ask: "Back up my laptop", run: "Backing up 140 GB", done: null, at: 0 },
+  { done: true, at: 5.4 },
+  { done: true, at: 6.9 },
+  { done: true, at: 4.9 },
+  { done: false, at: 0 },
+  { done: false, at: 0 },
+  { done: true, at: 6.2 },
+  { done: true, at: 5.8 },
+  { done: false, at: 0 },
+  { done: true, at: 7.4 },
+  { done: false, at: 0 },
 ];
 
 const SPAWN0 = 0.35;
@@ -30,6 +33,8 @@ const REPLIES = TASKS.map((task, i) => ({ ...task, i }))
   .map((task, rank) => ({ ...task, show: MENU_OUT + 0.15 + rank * 0.34 }));
 
 export function ParallelAct() {
+  const m = useMessages("landing").parallel;
+  const locale = useLocale();
   const sectionRef = useRef<HTMLElement>(null);
   const winRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -50,7 +55,7 @@ export function ParallelAct() {
       const menuRow = menuRowRefs.current[i];
       const askOn = t >= s;
       const rowOn = t >= s + 0.16;
-      const done = task.done !== null && t >= task.at;
+      const done = task.done && t >= task.at;
       if (ask) ask.dataset.on = askOn ? "1" : "0";
       if (row) {
         row.dataset.on = rowOn ? "1" : "0";
@@ -74,13 +79,14 @@ export function ParallelAct() {
     }
   });
 
-  const status = count > 0 ? `${count} ${count === 1 ? "task" : "tasks"} in progress` : null;
+  const plural = new Intl.PluralRules(locale).select(count) === "one" ? m.tasksInProgress.one : m.tasksInProgress.other;
+  const status = count > 0 ? fmt(plural, { count }) : null;
 
   return (
     <section ref={sectionRef} className={p.act} data-tone="light" data-bg="#f1f1f4" aria-labelledby="parallel-title">
       <div className={p.inner}>
         <h2 id="parallel-title" className={p.title}>
-          Ten things <span>at once.</span>
+          {rich(m.title, { span: (c, k) => <span key={k}>{c}</span> })}
         </h2>
         <div ref={winRef} className={p.stage} aria-hidden="true">
           <div className={p.window} style={windowThemeStyle({ id: "default", dark: true })}>
@@ -88,8 +94,8 @@ export function ParallelAct() {
             <div className={p.column}>
               <div className={p.scroll}>
                 <div className={p.list}>
-                  {TASKS.map((task, i) => (
-                    <div key={task.ask} className={p.pair}>
+                  {m.tasks.map((task, i) => (
+                    <div key={i} className={p.pair}>
                       <p
                         ref={(el) => {
                           askRefs.current[i] = el;
@@ -135,7 +141,7 @@ export function ParallelAct() {
                       className={p.her}
                       data-on="0"
                     >
-                      {r.done}
+                      {m.tasks[r.i]?.done}
                     </p>
                   ))}
                 </div>
@@ -143,10 +149,10 @@ export function ParallelAct() {
               <Composer />
             </div>
             <div ref={menuRef} className={p.menu} data-on="0">
-              <p className={p.menuHead}>Activity</p>
-              {TASKS.map((task, i) => (
+              <p className={p.menuHead}>{m.activity}</p>
+              {m.tasks.map((task, i) => (
                 <div
-                  key={task.run}
+                  key={i}
                   ref={(el) => {
                     menuRowRefs.current[i] = el;
                   }}

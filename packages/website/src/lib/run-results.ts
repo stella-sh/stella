@@ -9,6 +9,15 @@ export type RunResult = {
   links?: { label: string; href: string }[];
 };
 
+/** Words around a real run; translated pages pass their own. */
+export const RUN_RESULT_LABELS = {
+  title: "What it left you.",
+  exactAsk: "The exact ask",
+  openFile: "Open the whole file",
+};
+
+export type RunResultLabels = typeof RUN_RESULT_LABELS;
+
 export const RUN_RESULTS = {
   autocropper: {
     prompt:

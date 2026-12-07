@@ -94,18 +94,18 @@
 @media (min-width: 1100px) {
   .hero[data-mascot] {
     --mascot: clamp(300px, 29vw, 470px);
-    padding-right: calc(var(--l-margin) + var(--mascot) + 24px);
+    padding-inline-end: calc(var(--l-margin) + var(--mascot) + 24px);
   }
 
   .hero[data-clip] {
     --clip-w: clamp(400px, 36vw, 640px);
-    padding-right: calc(var(--l-margin) + var(--clip-w) + 40px);
+    padding-inline-end: calc(var(--l-margin) + var(--clip-w) + 40px);
   }
 
   .hero .heroClip,
   .hero .heroDemo {
     position: absolute;
-    right: var(--l-margin);
+    inset-inline-end: var(--l-margin);
     top: calc(clamp(112px, 17svh, 190px) + 36px);
     width: var(--clip-w);
     margin: 0;
@@ -114,7 +114,7 @@
   .heroMascot {
     display: block;
     position: absolute;
-    right: calc(var(--l-margin) + 1vw);
+    inset-inline-end: calc(var(--l-margin) + 1vw);
     top: calc(clamp(112px, 17svh, 190px) - 24px);
     width: var(--mascot);
     aspect-ratio: 1;

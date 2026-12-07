@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef } from "react";
-import { CHAT, type SkinProps } from "./content";
+import { useChat, type SkinProps } from "./content";
 import { F, hash } from "./kit";
 
 const P = 4;
@@ -200,22 +200,22 @@ const SNAIL_MAP: Record<string, Col> = { k: "ink", S: "shell", s: "shellLt", K: 
 const GEAR = ["..k.k..", ".kkkkk.", "kkk.kkk", ".k...k.", "kkk.kkk", ".kkkkk.", "..k.k.."];
 const PANEL = ["kkkkkkk", "k...k.k", "k...k.k", "k...k.k", "k...k.k", "kkkkkkk"];
 
-type Plat = { text: string; me: boolean; x: number; y: number; w: number; h: number; lines: number };
+type Plat = { text: "me1" | "her1" | "me2" | "her2"; me: boolean; x: number; y: number; w: number; h: number; lines: number };
 
 function layout(W: number, H: number, tall: boolean) {
   const hud = 15;
   const ground = H - (tall ? 32 : 30);
   const plats: Plat[] = [];
   if (!tall) {
-    plats.push({ text: CHAT.me1, me: true, x: 172, y: 34, w: 146, h: 22, lines: 2 });
-    plats.push({ text: CHAT.her1, me: false, x: 52, y: 66, w: 140, h: 22, lines: 2 });
-    plats.push({ text: CHAT.me2, me: true, x: 184, y: 100, w: 134, h: 16, lines: 1 });
-    plats.push({ text: CHAT.her2, me: false, x: 52, y: 128, w: 118, h: 16, lines: 1 });
+    plats.push({ text: "me1", me: true, x: 172, y: 34, w: 146, h: 22, lines: 2 });
+    plats.push({ text: "her1", me: false, x: 52, y: 66, w: 140, h: 22, lines: 2 });
+    plats.push({ text: "me2", me: true, x: 184, y: 100, w: 134, h: 16, lines: 1 });
+    plats.push({ text: "her2", me: false, x: 52, y: 128, w: 118, h: 16, lines: 1 });
   } else {
-    plats.push({ text: CHAT.me1, me: true, x: 36, y: 36, w: 166, h: 26, lines: 2 });
-    plats.push({ text: CHAT.her1, me: false, x: 8, y: 76, w: 160, h: 26, lines: 2 });
-    plats.push({ text: CHAT.me2, me: true, x: 66, y: 116, w: 136, h: 26, lines: 2 });
-    plats.push({ text: CHAT.her2, me: false, x: 8, y: 156, w: 128, h: 26, lines: 2 });
+    plats.push({ text: "me1", me: true, x: 36, y: 36, w: 166, h: 26, lines: 2 });
+    plats.push({ text: "her1", me: false, x: 8, y: 76, w: 160, h: 26, lines: 2 });
+    plats.push({ text: "me2", me: true, x: 66, y: 116, w: 136, h: 26, lines: 2 });
+    plats.push({ text: "her2", me: false, x: 8, y: 156, w: 128, h: 26, lines: 2 });
   }
   return { hud, ground, plats };
 }
@@ -497,6 +497,7 @@ const PixSvg: React.FC<{ rows: string[]; map: Record<string, string>; s: number;
 const HERO_ICON = ["....hhh....", "....hhh....", "hh.hhhhh.hh", "hhhhhhhhhhh", ".hhhwhwhhh.", "..hhwhwhh..", ".hhhhhhhhh.", "hhhhhhhhhhh", "hh.hhhhh.hh", "....hhh....", "....hhh...."];
 
 export const PlatformerSkin: React.FC<SkinProps> = ({ t, w, h }) => {
+  const CHAT = useChat();
   const tall = h > w;
   const W = Math.ceil(w / P);
   const H = Math.ceil(h / P);
@@ -572,7 +573,7 @@ export const PlatformerSkin: React.FC<SkinProps> = ({ t, w, h }) => {
             textShadow: `0 ${P / 2}px 0 ${p.me ? HEX.stoneDk : HEX.ink}`,
           }}
         >
-          {p.text}
+          {CHAT[p.text]}
         </div>
       ))}
 

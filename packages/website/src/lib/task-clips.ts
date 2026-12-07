@@ -7,6 +7,14 @@ export type TaskClip = {
   poster?: string;
 };
 
+/** Words around a recording; translated pages pass their own. */
+export const TASK_CLIP_LABELS = {
+  recording: "Screen recording: {caption}",
+  play: "Play the recording",
+};
+
+export type TaskClipLabels = typeof TASK_CLIP_LABELS;
+
 export const TASK_CLIPS = {
   files: {
     id: "receipts-to-spreadsheet",

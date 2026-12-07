@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type ComponentType, type MouseEvent } from "react";
+import { useMessages } from "@/i18n/client";
+import type { Messages } from "@/i18n/messages/en";
 import { prefersReducedMotion } from "./motion";
 import {
   AgentsScene,
@@ -15,8 +17,7 @@ import s from "./product-showcase.module.css";
 
 type Chapter = {
   id: string;
-  label: string;
-  summary: string;
+  key: keyof Messages["landing"]["showcase"]["chapters"];
   duration: number;
   heroTime: number;
   Component: ComponentType<SceneProps>;
@@ -25,48 +26,42 @@ type Chapter = {
 const CHAPTERS: readonly Chapter[] = [
   {
     id: "memory",
-    label: "Infinite memory",
-    summary: "One chat across Claude, ChatGPT and Gemini that never starts over.",
+    key: "memory",
     duration: 9.5,
     heroTime: 4.4,
     Component: MemoryScene,
   },
   {
     id: "agents",
-    label: "Agents & media",
-    summary: "Multiple models teaming up, plus images, video and music with zero API keys.",
+    key: "agents",
     duration: 10.5,
     heroTime: 7.4,
     Component: AgentsScene,
   },
   {
     id: "computer",
-    label: "Browser & files",
-    summary: "Works in your browser, organizes files on your computer, and finishes in the cloud.",
+    key: "computer",
     duration: 10.5,
     heroTime: 2.2,
     Component: ComputerScene,
   },
   {
     id: "teleports",
-    label: "Across devices",
-    summary: "Start on your phone and move a live task from PC to Mac without stopping.",
+    key: "teleports",
     duration: 10.5,
     heroTime: 1.5,
     Component: DevicesScene,
   },
   {
     id: "changes-itself",
-    label: "Changes itself",
-    summary: "Ask for swipeable cards, a departures board or a 3D planet — live, no restart.",
+    key: "changesItself",
     duration: 11.0,
     heroTime: 6.4,
     Component: ChangesScene,
   },
   {
     id: "liquid-glass",
-    label: "Liquid Glass",
-    summary: "Real refracting Liquid Glass on macOS, Windows, Linux, iOS and Android.",
+    key: "liquidGlass",
     duration: 10.5,
     heroTime: 3.4,
     Component: LiquidGlassScene,
@@ -92,6 +87,7 @@ export function ProductShowcase() {
   const fillRef = useRef<HTMLSpanElement>(null);
   const elapsedRef = useRef(0);
   const summaryId = useId();
+  const m = useMessages("landing").showcase;
 
   const reduced = useSyncExternalStore(
     subscribeReducedMotion,
@@ -107,6 +103,7 @@ export function ProductShowcase() {
 
   const chapter = CHAPTERS[index]!;
   const ActiveScene = chapter.Component;
+  const copy = m.chapters[chapter.key];
   const paused = userPaused ?? reduced;
   const displayTime = paused && userPaused === null && sceneTime === 0 ? chapter.heroTime : sceneTime;
 
@@ -204,18 +201,18 @@ export function ProductShowcase() {
   );
 
   return (
-    <div ref={rootRef} className={s.showcase} aria-label="Stella in action">
+    <div ref={rootRef} className={s.showcase} aria-label={m.label}>
       <div className={s.stage}>
         <p id={summaryId} className={s.srOnly}>
-          {chapter.summary}
+          {copy.summary}
         </p>
         <div
           className={s.frame}
           data-chapter={chapter.id}
           data-playing={shouldPlay ? "1" : "0"}
           role="region"
-          aria-roledescription="interactive demo"
-          aria-label={chapter.label}
+          aria-roledescription={m.demoRole}
+          aria-label={copy.label}
           aria-describedby={summaryId}
           onClick={handleFrameClick}
           onFocusCapture={() => setFocusWithin(true)}
@@ -244,7 +241,7 @@ export function ProductShowcase() {
         </div>
 
         <div className={s.bar}>
-          <div className={s.chapters} role="tablist" aria-label="Product showcase chapters">
+          <div className={s.chapters} role="tablist" aria-label={m.chaptersLabel}>
             {CHAPTERS.map((item, i) => {
               const active = i === index;
               const done = i < index;
@@ -262,7 +259,7 @@ export function ProductShowcase() {
                   <span className={s.track} aria-hidden="true">
                     {active ? <span ref={fillRef} className={s.fill} /> : null}
                   </span>
-                  <span className={s.label}>{item.label}</span>
+                  <span className={s.label}>{m.chapters[item.key].label}</span>
                 </button>
               );
             })}
@@ -273,7 +270,7 @@ export function ProductShowcase() {
             className={s.pause}
             onClick={togglePlay}
             aria-pressed={paused}
-            aria-label={paused ? "Play showcase" : "Pause showcase"}
+            aria-label={paused ? m.play : m.pause}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true">
               {paused ? <path d="M5 3.5v9l7.5-4.5z" /> : <path d="M5 3.5v9M11 3.5v9" />}

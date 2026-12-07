@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useMessages } from "@/i18n/client";
+import { rich } from "@/i18n/format";
 import { useTimeline } from "./motion";
 import { StellaCharacter } from "./stella-character";
 import { ThemeGradient, windowThemeStyle, type WindowThemeKey } from "./window-theme";
@@ -30,11 +32,8 @@ const CUES = {
 const LOOP = 13.9;
 const REDUCED_AT = 12;
 
-const STEPS = [
-  { at: 0, label: "Start on your laptop." },
-  { at: CUES.hand, label: "Pick up on your phone." },
-  { at: CUES.dive, label: "Stella goes to your other computer." },
-];
+/** When each step lights up; its text is landing.devices.steps, same order. */
+const STEPS = [{ at: 0 }, { at: CUES.hand }, { at: CUES.dive }];
 
 type Layout = "wide" | "narrow";
 
@@ -78,6 +77,13 @@ export function DevicesAct() {
   const stageRef = useRef<HTMLDivElement>(null);
   const stepRefs = useRef<(HTMLLIElement | null)[]>([]);
   const [layout, setLayout] = useState<Layout>("wide");
+  const m = useMessages("landing").devices;
+  const mock = useMessages("common").mock;
+  const file = (c: ReactNode, k: string) => (
+    <span key={k} className="ltr">
+      {c}
+    </span>
+  );
 
   useEffect(() => {
     const view = viewRef.current;
@@ -124,18 +130,18 @@ export function DevicesAct() {
     <section ref={sectionRef} className={d.act} data-tone="dark" data-bg="#060609" aria-labelledby="devices-title">
       <div className={d.head}>
         <h2 id="devices-title" className={d.title}>
-          Ask here. <span>Done there.</span>
+          {rich(m.title, { span: (c, k) => <span key={k}>{c}</span> })}
         </h2>
         <ol className={d.steps}>
-          {STEPS.map((s, i) => (
+          {m.steps.map((label, i) => (
             <li
-              key={s.label}
+              key={i}
               ref={(el) => {
                 stepRefs.current[i] = el;
               }}
               data-on={i === 0 ? "1" : "0"}
             >
-              {s.label}
+              {label}
             </li>
           ))}
         </ol>
@@ -161,17 +167,17 @@ export function DevicesAct() {
                   </div>
                   <div className={d.thread}>
                     <Bubble me cue="m1">
-                      Plan Mia&apos;s birthday party
+                      {m.planParty}
                     </Bubble>
                     <p className={d.typing} data-cue="type">
                       <i />
                       <i />
                       <i />
                     </p>
-                    <Bubble cue="m2">Three venues and a guest list are in Party.doc. Hold the 9th?</Bubble>
+                    <Bubble cue="m2">{rich(m.venues, { file })}</Bubble>
                   </div>
                   <div className={d.compose}>
-                    <span>Do anything</span>
+                    <span>{mock.doAnything}</span>
                     <i />
                   </div>
                 </div>
@@ -181,7 +187,7 @@ export function DevicesAct() {
                       <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
                       <path d="M11 18.5h2" />
                     </svg>
-                    Continued on iPhone
+                    {m.continuedOnIphone}
                   </span>
                 </div>
               </div>
@@ -197,23 +203,23 @@ export function DevicesAct() {
                   <ThemeGradient theme={THEME} width={200} height={120} />
                 </div>
                 <div className={d.sleep}>
-                  <b>Home PC</b>
-                  <span>Asleep</span>
+                  <b>{m.homePc}</b>
+                  <span>{m.asleep}</span>
                 </div>
                 <div className={d.work}>
                   <div className={d.appBar}>
                     <Lights />
                     <span className={d.workTitle}>
                       <StellaCharacter size={16} eyeColor="var(--w-bg)" state="working" />
-                      Freeing up space
+                      {m.freeingSpace}
                     </span>
                   </div>
                   <div className={d.disk}>
                     <div className={d.diskHead}>
-                      <span>Storage</span>
+                      <span>{m.storage}</span>
                       <b>
-                        <span className={d.freedOld}>476 GB · 97% full</span>
-                        <span className={d.freedNew}>38.2 GB freed</span>
+                        <span className={d.freedOld}>{m.diskFull}</span>
+                        <span className={d.freedNew}>{m.freed}</span>
                       </b>
                     </div>
                     <div className={d.meter}>
@@ -223,17 +229,17 @@ export function DevicesAct() {
                   <ul className={d.rows}>
                     <li data-cue="r1">
                       <em />
-                      <span>Old installers</span>
+                      <span>{m.oldInstallers}</span>
                       <b>18.2 GB</b>
                     </li>
                     <li data-cue="r2">
                       <em />
-                      <span>Duplicate photos</span>
+                      <span>{m.duplicatePhotos}</span>
                       <b>9.6 GB</b>
                     </li>
                     <li data-cue="r3">
                       <em />
-                      <span>Downloads from 2023</span>
+                      <span>{m.oldDownloads}</span>
                       <b>10.4 GB</b>
                     </li>
                   </ul>
@@ -248,7 +254,7 @@ export function DevicesAct() {
             </div>
             <div className={d.neck} />
             <div className={d.foot} />
-            <p className={d.label}>Home PC</p>
+            <p className={d.label}>{m.homePc}</p>
           </div>
 
           <div className={d.phone}>
@@ -264,7 +270,7 @@ export function DevicesAct() {
                 </div>
                 <div className={d.lock}>
                   <b>9:41</b>
-                  <span>Tuesday, May 2</span>
+                  <span>{m.lockDate}</span>
                 </div>
                 <div className={d.phoneApp}>
                   <div className={d.phoneHead}>
@@ -277,26 +283,26 @@ export function DevicesAct() {
                     <span className={d.headText}>
                       <b>Stella</b>
                       <small>
-                        <span className={d.here}>Here with you</span>
+                        <span className={d.here}>{m.hereWithYou}</span>
                         <span className={d.there}>
                           <i />
-                          Working on Home PC
+                          {m.workingOn}
                         </span>
                       </small>
                     </span>
                   </div>
                   <div className={d.phoneThread}>
-                    <span className={d.pill}>Continued from MacBook</span>
-                    <p className={d.me}>Plan Mia&apos;s birthday party</p>
-                    <p className={d.her}>Three venues and a guest list are in Party.doc. Hold the 9th?</p>
+                    <span className={d.pill}>{m.continuedFrom}</span>
+                    <p className={d.me}>{m.planParty}</p>
+                    <p className={d.her}>{rich(m.venues, { file })}</p>
                     <Bubble me cue="m3">
-                      Yes. And clear some space on my home PC
+                      {m.clearSpace}
                     </Bubble>
-                    <Bubble cue="m4">Heading there now.</Bubble>
-                    <Bubble cue="m5">Done. 38 GB free on your Home PC.</Bubble>
+                    <Bubble cue="m4">{m.headingThere}</Bubble>
+                    <Bubble cue="m5">{m.done}</Bubble>
                   </div>
                   <div className={d.phoneCompose}>
-                    <span>Do anything</span>
+                    <span>{mock.doAnything}</span>
                     <i />
                   </div>
                 </div>

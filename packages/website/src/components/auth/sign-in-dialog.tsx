@@ -14,7 +14,7 @@ import { clearCachedToken } from "@/lib/auth-token";
 import { useAuthKey } from "@/lib/desktop-bridge-auth";
 import { useMagicLinkAuth } from "@/lib/use-magic-link-auth";
 import { isBackendConfigured } from "@/lib/backend-url";
-import formStyles from "@/app/sign-in/sign-in.module.css";
+import formStyles from "@/app/(site)/sign-in/sign-in.module.css";
 import { SocialSignInButtons } from "./social-sign-in-buttons";
 import {
   openSignInDialog,

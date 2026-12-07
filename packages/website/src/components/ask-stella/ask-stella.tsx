@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { StellaMark } from "@/components/stella-mark";
+import { useMessages } from "@/i18n/client";
 import styles from "./ask-stella.module.css";
 
 const Panel = dynamic(() => import("./ask-stella-panel"), { ssr: false });
@@ -40,6 +41,7 @@ const subscribeOpen = (listener: () => void) => {
 };
 
 export function AskStella() {
+  const launcher = useMessages("askStella").launcher;
   const pathname = usePathname() ?? "/";
   const open = useSyncExternalStore(subscribeOpen, () => readOpen() || memoryOpen, () => false);
 
@@ -75,7 +77,7 @@ export function AskStella() {
           onFocus={warm}
         >
           <StellaMark size={20} />
-          <span>Ask about Stella</span>
+          <span>{launcher}</span>
         </button>
       )}
     </div>

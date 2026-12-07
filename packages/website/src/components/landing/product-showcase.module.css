@@ -89,7 +89,7 @@
   background: transparent;
   color: rgba(255, 255, 255, 0.54);
   font-family: var(--l-sans), system-ui, sans-serif;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: color 180ms ease;
 }
@@ -172,7 +172,20 @@
   color: #ffffff;
 }
 
+:global([dir="rtl"]) .fill {
+  transform-origin: 100% 50%;
+}
+
 @media (max-width: 860px) {
+  /* Narrow tabs: a long chapter name takes two lines instead of an ellipsis. */
+  .label {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
   .chapters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px 12px;

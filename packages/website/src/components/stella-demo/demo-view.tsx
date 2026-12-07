@@ -1,9 +1,9 @@
 import localFont from "next/font/local";
 import type { CSSProperties, ReactNode } from "react";
 import { fileDisplayName } from "@stella/contracts/file-display-name";
-import { chatItems, parseBlocks, parseInline, type ChatItem, type DemoCard, type DemoInline, type DemoStep } from "@/lib/demo";
+import { DEMO_UI, chatItems, parseBlocks, parseInline, type ChatItem, type DemoCard, type DemoInline, type DemoStep, type DemoUi } from "@/lib/demo";
 import { APP_ICONS, type AppIconName } from "./app-icons.generated";
-import { APP_COLUMN, APP_COMPOSER_PLACEHOLDER, APP_TIMING } from "./app-timing.generated";
+import { APP_COLUMN, APP_TIMING } from "./app-timing.generated";
 import "./app.generated.css";
 import "./stella-demo.css";
 
@@ -120,7 +120,17 @@ function Card({ card }: { card: DemoCard }) {
   );
 }
 
-export function ChatRow({ item, gap, rowRef }: { item: ChatItem; gap: number; rowRef?: (el: HTMLDivElement | null) => void }) {
+export function ChatRow({
+  item,
+  gap,
+  rowRef,
+  ui = DEMO_UI,
+}: {
+  item: ChatItem;
+  gap: number;
+  rowRef?: (el: HTMLDivElement | null) => void;
+  ui?: DemoUi;
+}) {
   const style = { marginTop: gap } as CSSProperties;
   if (item.kind === "user") {
     return (
@@ -128,7 +138,7 @@ export function ChatRow({ item, gap, rowRef }: { item: ChatItem; gap: number; ro
         <div className="event-item user">
           <div className="event-user-body">
             <div className="event-body chat-bubble-text">
-              <span className="sd-sr">You: </span>
+              <span className="sd-sr">{`${ui.you} `}</span>
               {item.text}
             </div>
           </div>
@@ -150,7 +160,7 @@ export function ChatRow({ item, gap, rowRef }: { item: ChatItem; gap: number; ro
       <div className="event-item assistant">
         <div className="message-line message-line--assistant">
           <div className="assistant-message-text chat-bubble-text">
-            <span className="sd-sr">Stella: </span>
+            <span className="sd-sr">{`${ui.stella} `}</span>
             <Rich text={item.text} />
             {item.files?.length ? <FilePills files={item.files} /> : null}
           </div>
@@ -174,7 +184,9 @@ export function ComposerView({
   formRef,
   submitRef,
   slot,
+  placeholder = DEMO_UI.placeholder,
 }: {
+  placeholder?: string;
   fieldRef?: (el: HTMLDivElement | null) => void;
   formRef?: (el: HTMLDivElement | null) => void;
   submitRef?: (el: HTMLButtonElement | null) => void;
@@ -190,7 +202,7 @@ export function ComposerView({
             </button>
             <div className="composer-model-mention-field">
               <div ref={fieldRef} className="composer-input chat-composer-field chat-composer-textarea" data-empty="">
-                {slot ?? <span className="sd-placeholder">{APP_COMPOSER_PLACEHOLDER}</span>}
+                {slot ?? <span className="sd-placeholder">{placeholder}</span>}
               </div>
             </div>
             <div className="composer-toolbar">

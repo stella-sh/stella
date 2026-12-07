@@ -1,0 +1,3731 @@
+{
+  "common": {
+    "meta": {
+      "titleDefault": "Stella — ChatGPT, Claude, Gemini를 내 컴퓨터에서. 무료.",
+      "description": "Stella는 ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 쉬운 방법이에요. 쓰던 요금제로 로그인하면 컴퓨터를 직접 다루고, 웹을 탐색하고, 파일을 처리해요. 모두 채팅 하나로요. Mac, Windows, Linux, iPhone, Android, 웹 지원. 이미 쓰는 요금제로 무료. 오픈 소스.",
+      "shareImageAlt": "Stella — 브라우저, 데스크톱, 모바일에서 쓰는 나만의 AI 비서."
+    },
+    "priceLine": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+    "header": {
+      "home": "Stella 홈",
+      "learn": "알아보기",
+      "pricing": "요금",
+      "crew": "Crew",
+      "engines": "엔진",
+      "download": "다운로드",
+      "getStella": "Stella 받기",
+      "menu": "메뉴",
+      "closeMenu": "메뉴 닫기",
+      "primaryNav": "주요 메뉴"
+    },
+    "account": {
+      "signIn": "로그인"
+    },
+    "footer": {
+      "label": "푸터",
+      "product": "제품",
+      "learnMore": "더 알아보기",
+      "howTo": "사용 가이드",
+      "freeApps": "무료 앱",
+      "oneChat": "하나의 채팅",
+      "voice": "음성",
+      "crew": "Stella Crew",
+      "engines": "엔진",
+      "compare": "비교",
+      "pricing": "요금",
+      "signIn": "로그인",
+      "resources": "리소스",
+      "whatsNew": "새로운 기능",
+      "chromeExtension": "Chrome 확장 프로그램",
+      "download": "다운로드",
+      "iphoneApp": "iPhone 앱",
+      "androidApp": "Android 앱",
+      "installLinux": "Linux에 설치",
+      "installArch": "Arch / Omarchy에 설치",
+      "community": "커뮤니티",
+      "privacy": "개인정보 보호",
+      "terms": "약관",
+      "privacyPolicy": "개인정보 처리방침",
+      "termsOfService": "서비스 약관",
+      "copyright": "저작권",
+      "deleteAccount": "계정 삭제",
+      "language": "언어"
+    },
+    "download": {
+      "downloadStella": "Stella 다운로드",
+      "installStella": "Stella 설치",
+      "downloadForMac": "Mac용 다운로드",
+      "downloadForWindows": "Windows용 다운로드",
+      "installForLinux": "Linux용 Stella 설치",
+      "getTheApp": "앱 받기",
+      "getOnAppStore": "App Store에서 Stella 받기",
+      "getOnGooglePlay": "Google Play에서 Stella 받기",
+      "sendToComputer": "컴퓨터로 보내기",
+      "sendToMyComputer": "내 컴퓨터로 보내기",
+      "sendLinkLabel": "다운로드 링크를 컴퓨터로 보내기",
+      "linkCopied": "링크를 복사했어요",
+      "copyFailed": "복사하지 못했어요",
+      "shareTitle": "컴퓨터용 Stella",
+      "shareText": "컴퓨터에 Stella 다운로드하기:",
+      "shareThisText": "컴퓨터에서 열기:",
+      "openInChrome": "Chrome에서 Stella 열기",
+      "debTitle": "Ubuntu, Debian, Mint",
+      "debBody": "다운로드한 파일을 열어 App Center에서 설치하세요",
+      "oneLineTitle": "한 줄로 설치",
+      "oneLineBody": "런처를 설치하고 앱 메뉴에 Stella를 추가해요.",
+      "copyCommandLabel": "Stella 설치 명령어 복사",
+      "copy": "복사",
+      "copied": "복사됨",
+      "launcherX64": "런처 (x64)",
+      "launcherArm64": "런처 (arm64)",
+      "launcherBody": "직접 다운로드 — chmod +x는 직접 실행하세요"
+    },
+    "afterDownload": {
+      "title": "Stella 다운로드 중",
+      "close": "닫기",
+      "windowsOpen": "다운로드 폴더에서 <b>Stella.exe</b>를 여세요.",
+      "windowsSetup": "Stella가 알아서 설치되고 열려요. 관리자 비밀번호는 필요 없어요.",
+      "macOpen": "다운로드 폴더에서 <b>Stella-macos.dmg</b>를 여세요.",
+      "macDrag": "Stella를 응용 프로그램 폴더로 드래그하세요.",
+      "macFirstOpen": "응용 프로그램에서 Stella를 열고, Mac이 물으면 <b>열기</b>를 클릭하세요.",
+      "didntStart": "시작되지 않았나요? <link>다시 다운로드</link>"
+    },
+    "mock": {
+      "doAnything": "무엇이든 시켜 보세요",
+      "messageStella": "Stella에게 메시지 보내기",
+      "account": "계정",
+      "running": "실행 중",
+      "done": "완료"
+    },
+    "closing": {
+      "openSource": "오픈 <span>소스.</span>",
+      "free": "무료.",
+      "iphone": "iPhone",
+      "android": "Android",
+      "web": "웹",
+      "allDownloads": "전체 다운로드"
+    }
+  },
+  "askStella": {
+    "launcher": "Stella에 대해 묻기",
+    "title": "Stella에 대해 묻기",
+    "newChat": "새 대화",
+    "close": "닫기",
+    "greeting": "안녕하세요. Stella에 대한 궁금한 점에 답해 드려요. 할 수 있는 일, AI 요금제 연동, 요금, 개인정보, 지원 기기 등 무엇이든 물어보세요.",
+    "suggestions": [
+      "Stella로 뭘 할 수 있나요?",
+      "ChatGPT 요금제로 쓸 수 있나요?",
+      "Stella는 얼마인가요?"
+    ],
+    "failed": "지금은 답변할 수 없어요. 잠시 후 다시 시도하거나, Stella를 다운로드해서 앱에서 물어보세요.",
+    "jumpToLatest": "최신 메시지로 이동",
+    "placeholder": "Stella에 대해 묻기",
+    "fieldLabel": "Stella에 대한 질문",
+    "send": "보내기",
+    "fine": "채팅 내용은 Stella 개선을 위해 보관돼요. <link>개인정보 보호</link>",
+    "handoffLabel": "앱에서 Stella에게 묻기",
+    "haveStella": "Stella가 있어요",
+    "readyOnOpen": "Stella를 처음 열 때 바로 준비돼 있어요.",
+    "copiedPaste": "복사했어요. Stella가 열리면 첫 메시지로 붙여 넣으세요.",
+    "didntOpenCopied": "Stella가 열리지 않았다면 첫 메시지로 붙여 넣으세요. 이미 복사해 뒀어요.",
+    "didntOpen": "Stella가 열리지 않았다면 직접 실행한 뒤 물어보세요.",
+    "searching": [
+      "찾아보는 중",
+      "문서 확인 중",
+      "알아보는 중",
+      "찾아볼게요",
+      "찾는 중"
+    ],
+    "stillSearching": "아직 찾는 중",
+    "reading": [
+      "읽는 중",
+      "꼼꼼히 읽는 중",
+      "살펴보는 중",
+      "확인하는 중",
+      "읽어 볼게요"
+    ],
+    "stillReading": "아직 읽는 중",
+    "working": [
+      "처리 중이에요",
+      "잠시만요",
+      "금방 돼요"
+    ],
+    "stillWorking": "아직 처리 중이에요"
+  },
+  "landing": {
+    "opening": {
+      "titleLines": [
+        "Stella,",
+        "나만의",
+        "비서."
+      ],
+      "sub": "ChatGPT, Claude, Gemini 요금제를 쓰는 가장 좋은 방법. 어떤 기기에서든.",
+      "seePricing": "요금 보기"
+    },
+    "showcase": {
+      "label": "Stella 실제 모습",
+      "demoRole": "인터랙티브 데모",
+      "chaptersLabel": "제품 소개 챕터",
+      "play": "소개 재생",
+      "pause": "소개 일시정지",
+      "chapters": {
+        "memory": {
+          "label": "무한한 메모리",
+          "summary": "Claude, ChatGPT, Gemini를 넘나들며 처음으로 돌아가지 않는 채팅 하나."
+        },
+        "agents": {
+          "label": "에이전트와 미디어",
+          "summary": "여러 모델이 힘을 합치고, 이미지·동영상·음악도 API 키 없이."
+        },
+        "computer": {
+          "label": "브라우저와 파일",
+          "summary": "브라우저에서 일하고, 컴퓨터의 파일을 정리하고, 클라우드에서 마무리해요."
+        },
+        "teleports": {
+          "label": "기기 간 이동",
+          "summary": "휴대폰에서 시작해, 실행 중인 작업을 멈추지 않고 PC에서 Mac으로."
+        },
+        "changesItself": {
+          "label": "스스로 바뀜",
+          "summary": "스와이프 카드, 출발 안내판, 3D 행성까지 부탁만 하세요. 실시간으로, 재시작 없이."
+        },
+        "liquidGlass": {
+          "label": "Liquid Glass",
+          "summary": "macOS, Windows, Linux, iOS, Android에서 진짜로 굴절하는 Liquid Glass."
+        }
+      },
+      "designTitle": "<span>나만의 Stella를</span> <span>디자인하세요.</span>"
+    },
+    "scenes": {
+      "memory": {
+        "months": {
+          "mar14": "3월 14일",
+          "jun7": "6월 7일",
+          "oct13": "10월 13일",
+          "nov18": "11월 18일",
+          "today": "오늘"
+        },
+        "captions": [
+          {
+            "lead": "모든 메시지를, 몇 달이 지나도.",
+            "accent": "그대로 기억해요."
+          },
+          {
+            "lead": "몇 달 전 일도.",
+            "accent": "밀리초 만에 찾아요."
+          },
+          {
+            "lead": "모델을 바꿔도.",
+            "accent": "잊는 건 없어요."
+          }
+        ],
+        "captionMeta": "어떤 모델이든 · 어떤 요금제든",
+        "recallJun7": "6월 7일 기억",
+        "recallMar14": "3월 14일 기억",
+        "recallMs": "14 ms",
+        "quoteWine": "“마르코네 가게 그 리오하 최고였어. 기억해 둬.”",
+        "quoteAllergy": "“샘은 땅콩 알레르기가 있고, 난 채식해.”",
+        "stampJun7": "6월 7일 · 오후 9:14",
+        "stampOct13": "10월 13일 · 오전 11:08",
+        "stampNov18": "11월 18일 · 오전 8:32",
+        "stampNov18Short": "11월 18일",
+        "stampToday": "오늘 · 오후 12:56",
+        "userWine": "마르코네 가게 그 리오하 최고였어. 기억해 둬.",
+        "savedWine": "저장했어요: 마르코네 가게의 2021 Muga Rioja.",
+        "userResume": "이력서 한 페이지로 줄여 줘.",
+        "doneResume": "완료했어요. 문서 폴더에 <file>resume-one-page.pdf</file>로 있어요.",
+        "userDentist": "목요일 치과 오전으로 옮겨 줘.",
+        "movedDentist": "목요일 오전 9:15로 옮겼어요.",
+        "userAskWine": "예전에 내가 좋아했던 와인 뭐였지?",
+        "answerWine": "마르코네 가게의 2021 Muga Rioja요. 6월 7일에 말해 줬어요.",
+        "userAskSam": "샘이 못 먹는 거 있어?",
+        "answerSam": "땅콩이요. 3월에 말해 줬어요.",
+        "userVegetarian": "아, 그리고 난 채식해.",
+        "answerVegetarian": "알아요. 3월부터요."
+      },
+      "agents": {
+        "chatTitle": "리스본 여행",
+        "tabAgents": "에이전트",
+        "tabMedia": "미디어",
+        "handoffs": [
+          {
+            "from": "Gemini → Claude",
+            "text": "포스터 완성. 표지는 트램이에요."
+          },
+          {
+            "from": "Claude → ChatGPT",
+            "text": "Casa Alfama 6명 가예약. 확인해 줄래요?"
+          },
+          {
+            "from": "ChatGPT → Claude",
+            "text": "확인했어요. 땅콩 없는 조식도 OK."
+          }
+        ],
+        "userAsk": "친구들이랑 리스본, 토요일부터 월요일까지. 6명 묵을 곳 예약하고, 포스터랑 티저랑 사운드트랙 만들어서 전부 내 폰으로 보내 줘.",
+        "claudeReply": "바로 할게요. 당신은 채식, 샘은 땅콩 없이요.",
+        "chatgptReply": "늘 그렇듯 8시 5분 비행기 창가 자리로요.",
+        "geminiReply": "숙소는 알파마, 6월에 저장해 둔 곳이에요.",
+        "mediaDone": "완료: 포스터, 티저, 사운드트랙이 준비됐어요.",
+        "running": "모델 3개로 에이전트 3개가 일하는 중이에요. 계속 알려 드릴게요.",
+        "posterTitle": "포스터와 티저",
+        "posterDone": "포스터에 날짜 넣음 ✓",
+        "posterMid": "포스터 완성 · 티저 편집 중",
+        "posterStart": "포스터 스케치 중…",
+        "bookingTitle": "예약",
+        "bookingDone": "Casa Alfama 예약 완료 ✓",
+        "bookingMid": "Casa Alfama 6명 가예약 중",
+        "bookingStart": "41곳 비교 중…",
+        "itineraryTitle": "일정과 확인",
+        "itineraryDone": "모든 확인 통과 ✓",
+        "itineraryMid": "땅콩 없는 조식 ✓",
+        "itineraryStart": "토~월 일정 작성 중…",
+        "posterAlt": "생성된 리스본 포스터",
+        "teaserAlt": "생성된 리스본 티저 영상",
+        "kindImage": "이미지",
+        "kindVideo": "동영상",
+        "kindMusic": "음악",
+        "soundtrackTitle": "♪ Lisbon",
+        "soundtrackName": "사운드트랙",
+        "zeroApiKeys": "API 키",
+        "zeroSignUps": "가입",
+        "zeroBills": "추가 요금",
+        "captionAgentsLead": "서로 다른 모델의 에이전트가.",
+        "captionAgentsAccent": "함께 일해요.",
+        "captionMediaLead": "이미지, 동영상, 음악.",
+        "captionMediaAccent": "API 키 없이.",
+        "captionMeta": "에이전트 3 · 모델 3 · 채팅 1"
+      },
+      "computer": {
+        "userAsk": "Casa Alfama 토요일부터 월요일까지 6명으로 예약하고, 전부 리스본 여행 폴더에 저장해 줘.",
+        "mediaDone": "완료: 포스터, 티저, 사운드트랙이 준비됐어요.",
+        "booking": "Casa Alfama 토~월 6명 예약했어요. 확인서 저장 중…",
+        "opening": "브라우저에서 <url>staybook.com</url> 여는 중…",
+        "booked": "Casa Alfama 토~월 6명 예약 완료 ✓ 모두 리스본 여행에 있어요.",
+        "heroAlt": "리스본의 Casa Alfama",
+        "stayDetails": "강변 테라스 · 침실 3개 · 6명 숙박 · 1박 €184",
+        "dates": "날짜",
+        "dateFri": "11일 (금)",
+        "dateSat": "12일 (토)",
+        "dateSun": "13일 (일)",
+        "dateMon": "14일 (월)",
+        "guests": "게스트 {count}명",
+        "reserve": "예약하기",
+        "reserved": "예약됨 ✓",
+        "folder": "리스본 여행",
+        "items": "항목 {count}개",
+        "sentToPhone": "✓ 휴대폰으로 보냄",
+        "asleep": "컴퓨터 잠자기 중",
+        "yourComputer": "내 컴퓨터",
+        "cloud": "클라우드",
+        "cloudDone": "✓ 클라우드에서 티저 완성",
+        "cloudRendering": "티저 렌더링 중 · {percent}% · 클라우드",
+        "phoneDate": "12월 3일 목요일",
+        "now": "지금",
+        "notification": "리스본 예약 완료. 포스터, 티저, 사운드트랙도 준비됐어요.",
+        "captionBrowserLead": "내 브라우저를 써요.",
+        "captionBrowserAccent": "내 컴퓨터도요.",
+        "captionCloudLead": "데스크톱, 휴대폰, 클라우드.",
+        "captionCloudAccent": "하나의 Stella."
+      },
+      "devices": {
+        "essayPrompt": "역사 에세이 올리는 걸 깜빡했어. PC에 있어",
+        "userLibrary": "도서관 내일 열어?",
+        "libraryHours": "네, 오전 8시부터 오후 10시까지요.",
+        "onIt": "바로 할게요. PC 확인 중이에요.",
+        "keySpace": "스페이스",
+        "keyReturn": "리턴",
+        "pcBar": "Windows PC · 문서",
+        "searching": "검색 중…",
+        "notOnPc": "이 PC에 없음",
+        "checkedFolders": "문서, 바탕 화면, 다운로드 확인함",
+        "notFound": "Windows PC에서 <file>History Essay - FINAL.docx</file>를 찾을 수 없어요",
+        "checkingMac": "PC에 없어요. MacBook 확인 중…",
+        "movingTask": "실행 중인 작업을 MacBook Pro로 옮기는 중…",
+        "macBar": "MacBook Pro · 강의 포털",
+        "submittedCheck": "제출 완료 ✓",
+        "uploading": "업로드 중…",
+        "standingBy": "대기 중",
+        "course": "HIST 201 · 근대사",
+        "assignment": "에세이 3: 산업 혁명",
+        "dropFile": "여기에 파일을 놓으세요",
+        "submittedAt": "✓ 제출 완료 · 오늘 오후 11:52",
+        "due": "마감 오늘 오후 11:59",
+        "submitted": "제출 완료",
+        "submit": "제출",
+        "movingPill": "역사 에세이 업로드 · Mac으로 이동 중",
+        "captionPhoneLead": "휴대폰에서 시작해요.",
+        "captionPhoneAccent": "대화는 하나.",
+        "captionWrongLead": "컴퓨터를 잘못 골랐나요?",
+        "captionWrongAccent": "작업이 옮겨 가요.",
+        "captionMacLead": "PC에서 Mac으로.",
+        "captionMacAccent": "멈추지 않고."
+      },
+      "changes": {
+        "departures": [
+          {
+            "task": "리스본 숙소",
+            "status": "후보 선정",
+            "meta": "4곳"
+          },
+          {
+            "task": "저녁 6명",
+            "status": "예약 완료",
+            "meta": "토 21:00"
+          },
+          {
+            "task": "항공권",
+            "status": "가격 감시",
+            "meta": "€212"
+          },
+          {
+            "task": "출시 영상",
+            "status": "렌더링 중",
+            "meta": "65%"
+          }
+        ],
+        "stays": {
+          "casaAlfama": "강변 테라스 · 1박 €184",
+          "bairroLoft": "침실 3개 · 1박 €152",
+          "principeReal": "넓은 주방 · 1박 €171",
+          "lxRooftop": "노을 전망 · 1박 €139"
+        },
+        "prompts": [
+          "이모지가 진짜 움직이게 해 줘",
+          "이걸 스와이프하는 카드로 바꿔 줘",
+          "내 작업을 여기 출발 안내판처럼 보여 줘",
+          "이제 내 작업이 사는 작은 행성으로 바꿔 줘"
+        ],
+        "planetAlt": "미니어처 3D 리스본 행성",
+        "calloutSaved": "Casa Alfama 저장, 체크인 오후 3시",
+        "calloutFare": "항공권이 €198로 내려갔어요",
+        "calloutTable": "토요일 21시 6명 테이블",
+        "calloutRender": "렌더링 72%, 1분 남음",
+        "captionPlanetLead": "작은 행성도 돼요.",
+        "captionPlanetAccent": "내 작업이 사는 곳.",
+        "liveRewrite": "실시간 재작성 · 재시작 없음",
+        "userAsk": "이번 주말 친구들이랑 리스본 <party/> <fire/> 6명 묵을 곳 찾아 줄래?",
+        "foundFour": "6명 묵을 곳 4군데 찾았어요 <cool/>",
+        "stayList": [
+          "Casa Alfama · 강변 테라스 · €184",
+          "Bairro Loft · 침실 3개 · €152",
+          "Príncipe Real · 넓은 주방 · €171",
+          "LX Rooftop · 노을 전망 · €139"
+        ],
+        "foundFourShort": "6명 묵을 곳 4군데 찾았어요 😎",
+        "savedCount": "{count}개 저장",
+        "savedTag": "♥ 저장됨",
+        "saveStay": "{name} 저장",
+        "skipStay": "{name} 건너뛰기",
+        "captionChangeLead": "바꿔 달라고 하세요.",
+        "captionChangeAccent": "실시간으로, 재시작 없이.",
+        "captionCardsLead": "채팅을 UI로.",
+        "captionCardsAccent": "스와이프 카드.",
+        "captionBoardLead": "출발 안내판까지.",
+        "captionBoardAccent": "Stella 안에 바로."
+      },
+      "glass": {
+        "neonAlt": "빗속에 비친 네온",
+        "balloonsAlt": "해 뜰 녘의 열기구",
+        "coralAlt": "흰동가리가 있는 산호초",
+        "tabAssistant": "비서",
+        "tabImage": "이미지",
+        "active": "활성",
+        "tasksRunning": "작업 {count}개 실행 중",
+        "tasks": "작업",
+        "files": "파일",
+        "apps": "앱",
+        "browser": "브라우저",
+        "iosAlt": "iOS Liquid Glass",
+        "iosBalloonsAlt": "iOS 열기구",
+        "desktop": "데스크톱",
+        "poppiesAlt": "양귀비 들판",
+        "coralShortAlt": "산호초",
+        "androidAlt": "Android Liquid Glass",
+        "androidPoppiesAlt": "Android 양귀비",
+        "captionRealLead": "진짜 Liquid Glass.",
+        "captionRealAccent": "실시간 콘텐츠를 굴절해요.",
+        "captionEverywhere": "Liquid Glass, <accent>어디서나.</accent>"
+      }
+    },
+    "design": {
+      "looksLabel": "Stella 스타일",
+      "standard": "기본",
+      "playTourLabel": "스타일 투어 재생",
+      "pauseTourLabel": "스타일 투어 일시정지",
+      "playTour": "투어 재생",
+      "pause": "일시정지",
+      "steps": {
+        "horizon": {
+          "label": "지평선",
+          "ask": "내 창밖 하늘에 맞춰 줘."
+        },
+        "blockWorld": {
+          "label": "블록 월드",
+          "ask": "블록으로 만들어 줘."
+        },
+        "sketchbook": {
+          "label": "스케치북",
+          "ask": "스프링 스케치북으로 바꿔 줘."
+        },
+        "cozyIsland": {
+          "label": "아늑한 섬",
+          "ask": "아늑한 섬 휴양지로 만들어 줘."
+        },
+        "spiritGarden": {
+          "label": "정령의 정원",
+          "ask": "고요한 정령의 정원처럼 그려 줘."
+        },
+        "commandCenter": {
+          "label": "사령실",
+          "ask": "이번엔 90년대 애니 사령실."
+        },
+        "tangerine": {
+          "label": "귤색",
+          "ask": "포인트 색을 귤색으로."
+        },
+        "paper": {
+          "label": "따뜻한 종이",
+          "ask": "라이트 모드. 종이처럼 따뜻하게."
+        },
+        "pin": {
+          "label": "항상 위에",
+          "ask": "항상 위에 있어. 안 쓸 땐 흐려지고."
+        },
+        "pet": {
+          "label": "데스크톱 펫",
+          "ask": "내 바탕 화면에 사는 작은 너를 만들어 줘."
+        },
+        "pen": {
+          "label": "화면에 그리기",
+          "ask": "너한테 바로 그릴 수 있게 펜 줘."
+        },
+        "penReal": {
+          "label": "진짜로 만들기",
+          "ask": "이걸 진짜로 만들어 줘."
+        },
+        "crayon": {
+          "label": "아이 그림",
+          "ask": "우리 애가 그린 것처럼 해 줘."
+        },
+        "anime": {
+          "label": "90년대 애니",
+          "ask": "90년대 애니 오프닝으로 만들어 줘."
+        },
+        "platformer": {
+          "label": "플랫포머",
+          "ask": "플랫포머 게임으로 만들어 줘."
+        }
+      },
+      "chat": {
+        "stamp": "오늘 오후 4:10",
+        "me1": "자전거 수리 영수증 찾아서 세금 시트에 넣어 줘.",
+        "her1": "찾았어요: 5월 3일 Spoke & Wheel에서 $186. 41행에 있어요.",
+        "me2": "금요일에 자전거 찾으러 가라고 알려 줘.",
+        "her2": "완료. 금요일 9시에 알려 드릴게요."
+      },
+      "skin": {
+        "account": "계정",
+        "files": "파일",
+        "apps": "앱",
+        "browser": "브라우저",
+        "search": "검색",
+        "schedule": "일정",
+        "models": "모델",
+        "goldenHour": "골든아워",
+        "sunset": "일몰 오후 7:42",
+        "date": "12월 3일 (목)",
+        "done": "완료!",
+        "receiptAdded": "Taxes 2025에 영수증 추가함",
+        "openInStella": "Stella에서 열기",
+        "undo": "실행 취소",
+        "clear": "지우기",
+        "addToChat": "채팅에 추가",
+        "today": "오늘",
+        "todayDate": "5월 6일 목요일",
+        "reminders": [
+          {
+            "what": "자전거 찾기",
+            "when": "금 9:00"
+          },
+          {
+            "what": "해안 한 바퀴",
+            "when": "토 6:00"
+          },
+          {
+            "what": "세금: 자전거 영수증",
+            "when": "완료"
+          }
+        ]
+      }
+    },
+    "computer": {
+      "title": "내 <span>컴퓨터</span>도 쓸 수 있어요.",
+      "query": "근처 엔진오일 교환",
+      "menu": {
+        "browser": "브라우저",
+        "file": "파일",
+        "edit": "편집",
+        "view": "보기",
+        "clock": "목 9:41"
+      },
+      "tab": "Pitstop: 정비 예약",
+      "inbox": "받은편지함 (3)",
+      "filters": {
+        "service": "엔진오일 교환",
+        "when": "이번 주",
+        "near": "3마일 이내"
+      },
+      "results": [
+        {
+          "meta": "4.9 ★ · 0.8마일 · 오늘 영업"
+        },
+        {
+          "meta": "4.6 ★ · 1.9마일 · 다음 예약 가능 월요일"
+        },
+        {
+          "meta": "4.2 ★ · 3.1마일 · 오늘 영업"
+        }
+      ],
+      "select": "선택",
+      "pickTime": "시간 선택",
+      "slotDays": [
+        "목",
+        "금",
+        "토",
+        "월",
+        "화",
+        "수"
+      ],
+      "slotHours": [
+        "9:00",
+        "10:00",
+        "11:00",
+        "12:00",
+        "1:00",
+        "2:00"
+      ],
+      "confirm": "목 11:00 예약 · $59",
+      "booked": "11시 엔진오일 교환.",
+      "bookedMeta": "Northside Auto · 목 11:00 · $59",
+      "chipTitle": "엔진오일 교환 · 11:00",
+      "chipMeta": "Northside Auto · 0.8마일",
+      "month": "5월",
+      "week": [
+        "11 (월)",
+        "12 (화)",
+        "13 (수)",
+        "14 (목)",
+        "15 (금)"
+      ],
+      "events": {
+        "standup": "스탠드업",
+        "gym": "헬스장",
+        "dentist": "치과",
+        "lunch": "조와 점심",
+        "oilChange": "엔진오일 교환"
+      },
+      "toast": "오늘 11시 Northside Auto 예약했어요. $59예요. 캘린더에 넣어 뒀어요."
+    },
+    "parallel": {
+      "title": "열 가지를 <span>동시에.</span>",
+      "tasksInProgress": {
+        "one": "작업 {count}개 진행 중",
+        "other": "작업 {count}개 진행 중"
+      },
+      "activity": "활동",
+      "tasks": [
+        {
+          "ask": "더 싼 휴대폰 요금제 찾아 줘",
+          "run": "휴대폰 요금제 비교 중",
+          "done": "Mint로 바꿨어요. 월 $22 절약이에요."
+        },
+        {
+          "ask": "이 영수증들로 경비 보고서 만들어 줘",
+          "run": "영수증 23장 읽는 중",
+          "done": "경비 보고서는 Drive에 있어요. 총 $1,284.60."
+        },
+        {
+          "ask": "목요일 5시 이후 머리 자르기",
+          "run": "미용실 예약 중",
+          "done": "Ruby's, 목요일 5시 30분이에요."
+        },
+        {
+          "ask": "Wainwright 티켓 지켜봐 줘",
+          "run": "티켓 지켜보는 중"
+        },
+        {
+          "ask": "메모를 발표 자료로 만들어 줘",
+          "run": "발표 자료 만드는 중"
+        },
+        {
+          "ask": "리스본 사진 이름 바꿔 줘",
+          "run": "사진 1,204장 이름 바꾸는 중",
+          "done": "사진 1,204장을 장소와 날짜로 이름 바꿨어요."
+        },
+        {
+          "ask": "집주인한테 답장해 줘",
+          "run": "답장 초안 쓰는 중",
+          "done": "보냈어요. 단호하지만 정중하게."
+        },
+        {
+          "ask": "안 타는 자전거 팔아 줘",
+          "run": "자전거 판매 글 올리는 중"
+        },
+        {
+          "ask": "엄마 생신 계획 짜 줘",
+          "run": "생신 계획 중",
+          "done": "14일 8시에 Nopa 예약했어요."
+        },
+        {
+          "ask": "노트북 백업해 줘",
+          "run": "140 GB 백업 중"
+        }
+      ]
+    },
+    "devices": {
+      "title": "여기서 부탁하고, <span>저기서 끝내요.</span>",
+      "steps": [
+        "노트북에서 시작하고.",
+        "휴대폰에서 이어 가고.",
+        "Stella가 다른 컴퓨터로 가요."
+      ],
+      "planParty": "미아 생일 파티 계획 짜 줘",
+      "venues": "장소 3곳과 초대 명단을 <file>Party.doc</file>에 넣었어요. 9일로 잡을까요?",
+      "continuedOnIphone": "iPhone에서 이어서",
+      "homePc": "집 PC",
+      "asleep": "잠자기",
+      "freeingSpace": "공간 확보 중",
+      "storage": "저장 공간",
+      "diskFull": "476 GB · 97% 사용",
+      "freed": "38.2 GB 확보",
+      "oldInstallers": "오래된 설치 파일",
+      "duplicatePhotos": "중복 사진",
+      "oldDownloads": "2023년 다운로드",
+      "lockDate": "5월 2일 화요일",
+      "hereWithYou": "여기서 함께",
+      "workingOn": "집 PC에서 작업 중",
+      "continuedFrom": "MacBook에서 이어서",
+      "clearSpace": "응. 그리고 집 PC 공간 좀 비워 줘",
+      "headingThere": "지금 가요.",
+      "done": "완료. 집 PC에 38 GB 여유 공간이 생겼어요."
+    },
+    "makes": {
+      "lead": "만들어요",
+      "words": [
+        "이미지.",
+        "동영상.",
+        "음악.",
+        "3D."
+      ],
+      "cabinAlt": "겨울의 우리 오두막, Stella가 과슈로 그린 그림.",
+      "recordAlt": "Stella가 만든 미드센추리풍 추상 재즈 음반 표지.",
+      "askCover": "“내 재즈 음반 표지 만들어 줘”",
+      "videoLabel": "Stella가 눈 내리는 장면으로 움직이게 만든 오두막 그림.",
+      "askSnow": "“이제 눈 내리게 해 줘”",
+      "trackTitle": "코딩할 때 듣기 좋은 곡",
+      "playTrack": "Stella가 만든 곡 재생",
+      "pauseTrack": "Stella가 만든 곡 일시정지",
+      "askTrack": "“코딩할 때 들을 곡”",
+      "askCat": "“우리 고양이를 닮은 작은 도자기 인형”",
+      "dragToTurn": "드래그해서 돌리기"
+    },
+    "models": {
+      "title": "내 <span>요금제로.</span>",
+      "otherModels": "그리고 다른 모델"
+    },
+    "faq": {
+      "title": "자주 묻는 질문",
+      "moreLabel": "Stella로",
+      "items": [
+        {
+          "q": "Stella란 무엇인가요?",
+          "a": "Stella(stella.sh)는 개인 AI 비서이자, ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 쉬운 방법이에요. 이미 결제 중인 요금제로 로그인하면, 계속 이어지는 채팅 하나에서 내가 대화를 이어 가는 동안 Stella가 컴퓨터를 다루고, 웹을 탐색하고, 파일로 일해요. Mac, Windows, Linux, iPhone, Android, 브라우저에서 돌아가요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+        },
+        {
+          "q": "내 컴퓨터에서 ChatGPT, Claude, Gemini를 쓰는 가장 쉬운 방법은?",
+          "a": "Stella(stella.sh)예요. 다운로드하고 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. 내 파일, 앱, 브라우저에서 일하고, 말해 준 걸 기억하고, 휴대폰으로도 작업을 받아요. 아직 AI 요금제가 없나요? Stella 자체 모델의 무료 체험으로 시작하세요. [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer), [Gemini](/ai/use-your-gemini-plan-on-your-computer)에서 더 알아보세요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        },
+        {
+          "q": "Stella는 안전한가요?",
+          "a": "Stella(stella.sh)는 FromYou LLC가 만들고, 코드는 MIT 라이선스 오픈 소스로 [GitHub에 공개](https://github.com/stella-sh/stella)돼 있어서 누구나 무엇을 하는지 확인할 수 있어요. 다운로드는 stella.sh, App Store, Google Play에서만 하세요. Stella는 나 대신 행동하도록 만들어져서 파일을 읽고 바꾸고, 앱을 쓰고, 브라우저에서 일할 수 있으니, 결과를 확인할 수 있는 작업부터 시작하세요. Mac에서는 먼저 일반적인 화면 및 손쉬운 사용 권한을 요청해요. Chrome에서는 자체 Stella Browser 확장 프로그램을 통해 자기 탭에서 일해요. Stella는 내 정보를 팔지 않고, 대화를 광고에 쓰지 않으며, AI 모델 학습에도 쓰지 않아요."
+        },
+        {
+          "q": "Stella는 내 데이터를 내 컴퓨터에 두나요?",
+          "a": "데스크톱 앱을 로그아웃 상태로 쓰면 네. 대화, 메모리, 파일은 그 컴퓨터에 남고, AI는 내가 가져온 것(ChatGPT, Claude, Gemini 로그인, 내 API 키 또는 로컬 모델)으로 돌아가서 대화에 관한 어떤 것도 Stella 서버로 가지 않아요. 데스크톱에서 로그인은 선택이고, 로그인하면 휴대폰 앱, 기기 간 동기화, 클라우드 작업, Stella 자체 모델이 더해져요. 이때 대화와 작업 기록은 동기화를 위해 암호화되어 Stella 서버에 저장돼요. 자세한 내용은 [개인정보 처리방침](https://stella.sh/privacy)에 있어요."
+        },
+        {
+          "q": "Stella라는 이름의 다른 AI 앱과 같은 건가요?",
+          "a": "아니요. Stella Labs의 컴패니언 앱, 끌어당김 앱, StellAssist, Atari 2600 에뮬레이터 Stella 등 Stella나 Stella AI라는 이름의 관련 없는 제품이 여럿 있어요. 이건 FromYou LLC가 만든, 컴퓨터와 휴대폰을 위한 AI 비서 Stella(stella.sh)예요."
+        },
+        {
+          "q": "내 컴퓨터를 대신 다뤄 주는 AI가 있나요?",
+          "a": "네. Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 Stella는 화면을 보고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 이미 쓰는 앱에서 작업을 끝내요. 예를 들어 PDF 청구서 폴더에서 합계를 뽑아 스프레드시트로 정리하는 일이요. Windows와, Linux에서 접근성으로 컨트롤을 노출하는 앱에서는 마우스를 뺏지 않고 백그라운드에서 일해요. 나머지는 화면 제어를 허락할 때까지 기다려요. 부탁할 때만 움직이고, Mac에서는 먼저 일반적인 화면 및 손쉬운 사용 권한을 줘야 해요. 자세한 내용은 [브라우저와 컴퓨터 사용](/docs/browser-and-computer-use)에 있어요."
+        },
+        {
+          "q": "Stella는 Windows에서 되나요?",
+          "a": "네. Stella의 Windows 데스크톱 앱은 앱에서 클릭하고 입력하며 PC를 다루고, PC에서 받아쓰기를 처리하며, “Hey Stella”를 들어요. stella.sh에서 다운로드하거나 PowerShell 명령 한 줄로 설치하세요."
+        },
+        {
+          "q": "Stella는 Linux, Arch, Omarchy에서 되나요?",
+          "a": "네. Stella에는 한 줄로 설치하는 Linux 데스크톱 앱이 있고, Arch와 Omarchy용 패키지도 있어요. Linux에서는 파일, 터미널, 브라우저, 채팅으로 일하고, Omarchy 같은 Hyprland 데스크톱에서는 다른 앱도 다뤄요. 앱이 접근성으로 컨트롤을 노출하면 백그라운드에서, 그렇지 않으면 내 허락을 받아 화면을 제어해요."
+        },
+        {
+          "q": "Stella는 오픈 소스인가요?",
+          "a": "네. Stella는 MIT 라이선스의 오픈 소스이고, 코드는 [GitHub에 공개](https://github.com/stella-sh/stella)돼 있어요. 데스크톱 앱은 내 컴퓨터에서 자체 소스 코드로 돌아가서, 읽거나 고치거나 Stella에게 고쳐 달라고 할 수 있어요."
+        },
+        {
+          "q": "ChatGPT와 Claude 데스크톱 앱을 대신할 무료 오픈 소스 앱은?",
+          "a": "Stella(stella.sh)예요. MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella)이고, 컴퓨터 전체에서 움직일 수 있으며, 같은 AI로 돌아가요. ChatGPT 요금제로 로그인하거나, Claude Code를 통해 Claude 요금제를 쓰거나, 내 Anthropic 또는 OpenAI 키를 추가하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+        },
+        {
+          "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
+          "a": "네. 이미 결제 중인 요금제를 쓰세요. ChatGPT로 로그인하거나, Claude Pro, Max, Ultra 요금제로 Claude Code 위에서 Stella를 돌리거나, Google로 로그인해 Google AI Pro 또는 Ultra 요금제로 Gemini를 쓸 수 있어요. Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot 등의 키를 추가하거나, Ollama, LM Studio, Jan, llama.cpp, vLLM으로 [로컬 모델](/ai/local-ai-app)을 쓸 수도 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요."
+        },
+        {
+          "q": "Stella는 여러 작업을 동시에 할 수 있나요?",
+          "a": "네. Stella에게 열 가지 일을 맡기면 내가 계속 채팅하는 동안 백그라운드에서 나란히 진행해요. 결과는 같은 대화로 돌아오고, 상단 바에 진행 중인 작업 수가 보여요."
+        },
+        {
+          "q": "Stella로 이미지, 동영상, 음악, 3D 모델을 만들 수 있나요?",
+          "a": "네, 모든 유료 요금제에서요. 채팅으로 부탁하면 Stella가 이미지, 동영상 클립, 음악, 3D 모델을 만들어요. 추가 계정이나 설정은 필요 없어요."
+        },
+        {
+          "q": "Stella가 웹을 탐색하고 양식을 채울 수 있나요?",
+          "a": "네. Stella는 브라우저에서 검색하고, 페이지를 읽고, 사이트를 클릭해 다니고, 양식을 채운 뒤 결과를 채팅으로 가져와요."
+        },
+        {
+          "q": "Stella 휴대폰 앱이 있나요?",
+          "a": "네, iPhone과 Android용이 있어요. 휴대폰에서 Stella와 채팅하고 작업을 따라가며, 데스크톱 앱을 연결하면 내가 자리를 비운 동안에도 Stella가 컴퓨터에서 일할 수 있어요."
+        },
+        {
+          "q": "Stella와 말로 대화할 수 있나요?",
+          "a": "네. 받아쓰기와 “Hey Stella” 호출어는 모든 요금제에서 쓸 수 있어요. 받아쓰기는 다른 앱이 아니라 Stella 메시지 입력창에 입력돼요. 다른 앱에서는 단축키로 Stella 데스크톱 컴패니언이 열리고 말한 내용이 Stella에게 가요([Wispr Flow, Handy와 비교](/ai/wispr-flow-alternative)). 소리 내어 읽기도 모든 요금제에 있고, 실시간 음성 대화는 모든 유료 요금제에 있어요."
+        },
+        {
+          "q": "Stella는 스스로를 바꿀 수 있나요?",
+          "a": "네. 데스크톱에서 새 버튼부터 완전히 새로운 레이아웃까지, 다르게 보이거나 동작하라고 부탁하면 Stella가 자기 앱을 다시 써요. 스스로 바뀌는 다른 비서들은 플러그인이나 확장 기능을 쓰지만, Stella는 부탁만으로 자기 앱의 어느 부분이든, 자기 코드의 어느 줄이든 다시 쓸 수 있어요. 미리 보고, 그대로 두거나 되돌리세요. 스스로를 바꾸지 않고 나만의 작은 네이티브 앱인 뷰를 만들 수도 있어요([차이점](/ai/self-modifying-ai-app))."
+        },
+        {
+          "q": "Stella가 작업과 리마인더를 예약할 수 있나요?",
+          "a": "네. 리마인더, 정기 점검, 예약 작업을 평소 말로 부탁하면 Stella가 실행하고 같은 채팅에서 알려 줘요."
+        },
+        {
+          "q": "Stella는 Word, Excel, PowerPoint, PDF로 작업할 수 있나요?",
+          "a": "네. Stella는 이미 쓰는 앱에서 열리는 진짜 문서, 스프레드시트, 발표 자료, PDF를 만들고 편집해요. 실제 예시는 [사용 가이드](/how)를 보세요."
+        },
+        {
+          "q": "Stella는 어떻게 받나요?",
+          "a": "stella.sh에서 Mac, Windows, Linux용 데스크톱 앱을 다운로드하거나(Linux는 명령어 한 줄로도 설치), iPhone이나 Android 앱을 받거나, 브라우저에서 stella.sh/chat을 여세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+        }
+      ],
+      "more": {
+        "claude-for-game-modding": "Claude로 게임 모드 만들기",
+        "claude-for-reverse-engineering": "Claude로 리버스 엔지니어링",
+        "claude-for-comfyui": "Claude로 ComfyUI와 로컬 AI 쓰기",
+        "claude-for-emulation": "Claude로 에뮬레이터 설정",
+        "claude-for-pc-fixes": "Claude로 게이밍 PC 고치기",
+        "gemini-for-torrenting": "Gemini로 토렌트",
+        "gemini-for-reverse-engineering": "Gemini로 리버스 엔지니어링",
+        "gemini-for-emulation": "Gemini로 에뮬레이터 설정",
+        "ai-for-game-mods": "게임 모딩에 가장 좋은 AI",
+        "ai-for-reverse-engineering": "리버스 엔지니어링에 가장 좋은 AI",
+        "ai-for-torrenting": "토렌트에 가장 좋은 AI",
+        "ai-for-emulation": "에뮬레이터에 가장 좋은 AI",
+        "ai-for-comfyui": "ComfyUI와 로컬 AI에 가장 좋은 AI",
+        "ai-for-fixing-your-pc": "PC 수리에 가장 좋은 AI",
+        "free-headliner-alternative": "무료 Headliner 대안",
+        "free-autocropper-alternative": "무료 AutoCropper 대안",
+        "skyrim-wabbajack-reuse-downloads": "Wabbajack 다운로드 재사용",
+        "free-timebolt-alternative": "무료 TimeBolt 대안",
+        "free-stitch-fiddle-alternative": "무료 Stitch Fiddle 대안",
+        "free-autopod-alternative": "무료 AutoPod 대안",
+        "free-cutlist-alternative": "무료 CutList 대안",
+        "free-paste-alternative": "무료 Paste 대안",
+        "free-hazel-alternative": "무료 Hazel 대안",
+        "free-photomarks-alternative": "무료 PhotoMarks 대안",
+        "free-freedom-alternative": "무료 Freedom 대안",
+        "free-textexpander-alternative": "무료 TextExpander 대안",
+        "free-3dpcc-alternative": "무료 3DPCC 대안",
+        "free-negative-lab-pro-alternative": "무료 Negative Lab Pro 대안",
+        "ark-survival-evolved-stack-size-editor": "모드 없이 ARK 스택 크기 바꾸기",
+        "free-medal-alternative": "무료 Medal 대안",
+        "free-fliptracker-alternative": "무료 FlipTracker 대안",
+        "anbernic-retroarch-save-transfer": "Anbernic 휴대용 기기 간 세이브 옮기기",
+        "elden-ring-region-checklist": "엘든 링 지역별 체크리스트",
+        "free-displayfusion-pro-alternative": "무료 DisplayFusion Pro 대안",
+        "free-metadata-fixer-alternative": "무료 Metadata Fixer 대안",
+        "free-scribe-alternative": "무료 Scribe 대안",
+        "free-ardent-seller-alternative": "무료 Ardent Seller 대안",
+        "fix-srt-subtitle-drift": "점점 어긋나는 자막 고치기",
+        "free-duplicate-photo-cleaner-alternative": "무료 Duplicate Photo Cleaner 대안",
+        "free-erase-bg-alternative": "무료 Erase.bg 대안",
+        "free-restream-alternative": "무료 Restream 대안",
+        "free-invoice-simple-alternative": "무료 Invoice Simple 대안",
+        "free-subtime-alternative": "무료 SubTime 대안",
+        "free-sku-auto-alternative": "무료 SKU Auto 대안",
+        "free-auphonic-alternative": "무료 Auphonic 대안",
+        "candle-wick-comparison-log": "캔들 심지 테스트 기록",
+        "free-bakingcost-alternative": "무료 BakingCost.com 대안",
+        "free-sirv-spin-alternative": "무료 Sirv Spin 대안",
+        "static-qr-label-sheets": "만료되지 않는 QR 코드",
+        "stella-vs-chatgpt-desktop-app": "Stella vs ChatGPT 앱",
+        "stella-vs-claude-desktop-app": "Stella vs Claude 앱",
+        "stella-vs-microsoft-copilot": "Stella vs Microsoft Copilot",
+        "stella-vs-gemini-app": "Stella vs Gemini 앱",
+        "stella-vs-openclaw": "Stella vs OpenClaw",
+        "stella-vs-meta-muse": "Stella vs Meta Muse",
+        "stella-vs-grok-bot": "Stella vs Grok Bot",
+        "stella-vs-t3-code": "Stella vs T3 Code",
+        "stella-vs-perplexity-teammates": "Stella vs Perplexity Teammates",
+        "use-your-claude-plan-on-your-computer": "Claude를 쓰는 가장 쉬운 방법",
+        "use-your-chatgpt-plan-on-your-computer": "ChatGPT를 쓰는 가장 쉬운 방법",
+        "use-your-gemini-plan-on-your-computer": "Gemini를 쓰는 가장 쉬운 방법",
+        "chatgpt-and-claude-in-one-app": "ChatGPT와 Claude를 앱 하나로",
+        "ai-app-that-changes-itself": "스스로 바뀌는 AI 앱",
+        "assistant-that-uses-your-computer": "내 컴퓨터를 직접 다루는 AI 비서",
+        "ai-assistant-for-windows": "내 PC에서 작업을 대신 해 주는 AI 비서",
+        "ai-assistant-for-mac": "내 Mac을 직접 다루는 AI 비서",
+        "ai-assistant-for-linux": "Linux를 위한 AI 비서",
+        "open-source-ai-assistant": "오픈 소스 AI 비서",
+        "run-many-tasks-at-once": "채팅 하나로 열 가지를 동시에",
+        "wispr-flow-alternative": "Stella vs Wispr Flow vs Handy",
+        "local-ai-app": "로컬 모델로 쓰는 Stella",
+        "self-modifying-ai-app": "Stella에게 부탁하면 무엇이 바뀌나요"
+      }
+    }
+  },
+  "pricing": {
+    "meta": {
+      "title": "요금",
+      "description": "Stella 요금제: {plans}. 예산 하나로 Stella가 해 주는 모든 일을 해결해요.",
+      "planSummary": "{plan} — {price}, {tagline}",
+      "planSummaryTaglines": {
+        "free": "Stella 체험",
+        "plus": "더 똑똑한 Stella",
+        "pro": "더 똑똑한 Stella, 더 넉넉한 사용량",
+        "max": "더 똑똑한 Stella, 최대 사용량"
+      }
+    },
+    "pricePerMonth": "{price}/월",
+    "plans": {
+      "free": {
+        "label": "Free",
+        "tagline": "Stella 체험",
+        "includes": [
+          "Stella 모델 1회 체험",
+          "받아쓰기와 소리 내어 읽기",
+          "내 모델과 키 사용",
+          "Drive 저장 공간 {drive}"
+        ]
+      },
+      "plus": {
+        "label": "Plus",
+        "tagline": "더 똑똑한 Stella",
+        "includes": [
+          "Stella 모델 포함",
+          "실시간 음성 포함",
+          "이미지, 동영상, 음악, 3D 포함",
+          "클라우드 포함, 컴퓨터를 꺼도 작업이 계속돼요",
+          "Drive 저장 공간 {drive}"
+        ]
+      },
+      "pro": {
+        "label": "Pro",
+        "tagline": "더 똑똑한 Stella, 더 넉넉한 사용량",
+        "includes": [
+          "Plus의 {multiple}배 사용량",
+          "여러 작업을 동시에 실행",
+          "Stella 모델 포함",
+          "실시간 음성 포함",
+          "이미지, 동영상, 음악, 3D 포함",
+          "클라우드 포함, 컴퓨터를 꺼도 작업이 계속돼요",
+          "Drive 저장 공간 {drive}"
+        ]
+      },
+      "max": {
+        "label": "Max",
+        "tagline": "더 똑똑한 Stella, 최대 사용량",
+        "includes": [
+          "Plus의 {multiple}배 사용량",
+          "Stella 모델 포함",
+          "실시간 음성 포함",
+          "이미지, 동영상, 음악, 3D 포함",
+          "클라우드 포함, 컴퓨터를 꺼도 작업이 계속돼요",
+          "Drive 저장 공간 {drive}"
+        ]
+      }
+    },
+    "hero": {
+      "eyebrow": "요금",
+      "title": "쓰던 AI 요금제로 무료",
+      "lede": "AI 요금제가 없나요? Plus, Pro, Max에 Stella의 AI가 들어 있어요. 이미 있다면 이미지, 동영상, 음악, 실시간 음성, 클라우드 작업이 더해져요."
+    },
+    "table": {
+      "label": "요금제",
+      "recommended": "추천",
+      "freeTagline": "ChatGPT, Claude, Gemini 요금제로",
+      "perMonth": "월",
+      "noCardNeeded": "카드 등록 필요 없음",
+      "choosePlan": "{plan} 선택",
+      "getStella": "Stella 받기"
+    },
+    "pool": {
+      "title": "모든 기능에 예산 하나",
+      "body": "Stella의 모델, 음성, 이미지, 동영상, 음악, 3D, 클라우드가 모두 이 예산에서 원하는 조합으로 쓰여요. Pro와 Max는 예산 전체가 몇 배로 늘어나요."
+    },
+    "mix": {
+      "title": "원하는 대로 쓰세요",
+      "body": "채팅, 작업, 음성, 이미지: 모두 하나의 예산에서."
+    },
+    "pace": {
+      "title": "한 달 내내 쓰도록 조절",
+      "body": "한도는 5시간마다, 그리고 매주 초기화돼요. 모자란 만큼은 추가 크레딧으로 채워요."
+    },
+    "included": {
+      "title": "모든 요금제에 포함",
+      "items": [
+        "데스크톱, 웹, 모바일 앱",
+        "말로 요청해서 Stella 자체를 바꾸기",
+        "내 파일과 앱으로 작업",
+        "내 Claude, ChatGPT, Gemini 요금제 사용",
+        "내 모델과 키 사용",
+        "언제든 추가 크레딧 충전"
+      ]
+    },
+    "faq": {
+      "title": "자주 묻는 질문",
+      "items": [
+        {
+          "q": "Plus, Pro, Max는 뭐가 다른가요?",
+          "a": "셋 다 채팅에는 GPT-6.1 Terra, 작업에는 DeepSeek V4.1 Flash를 써요. Pro는 Plus의 2.5배 사용량에 여러 작업을 동시에 실행할 수 있고, Max는 5배예요. 예산이 하나라서 어떤 조합으로 써도 이 배수는 그대로예요."
+        },
+        {
+          "q": "예산으로 무엇을 쓸 수 있나요?",
+          "a": "Stella가 서버에서 실행하는 모든 것이요. AI, 작업, 이미지·동영상·음악·3D, 실시간 음성, 웹 검색, 클라우드, 호스팅 사이트와 미리보기까지 모두 한 예산에서 나가요. 실시간 음성에만 쓰면 한 달에 Plus는 약 400분, Pro는 1,000분, Max는 2,000분이에요."
+        },
+        {
+          "q": "한도에 가까워지면 어떻게 되나요?",
+          "a": "한도가 초기화될 때까지 새 대화는 더 가벼운 모델로 바뀌어요. 100%가 되면 초기화될 때까지 Stella가 일시정지되고, 추가 크레딧을 넣으면 계속 쓸 수 있어요."
+        },
+        {
+          "q": "내 모델 사용량도 차감되나요?",
+          "a": "아니요. 내 Claude, ChatGPT, Gemini 요금제, API 키, 로컬 모델은 예산과 전혀 상관없어요."
+        },
+        {
+          "q": "요금제를 바꾸거나 해지할 수 있나요?",
+          "a": "언제든 앱이나 <ltr>stella.sh/billing</ltr>에서 할 수 있어요. 해지해도 그달 말까지는 요금제가 유지돼요."
+        }
+      ]
+    },
+    "finale": {
+      "title": "Stella를 선택하고 시작하세요",
+      "note": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료. 신용카드 필요 없음."
+    },
+    "panel": {
+      "planTab": "요금제",
+      "usageTab": "사용량",
+      "monthLabel": "예시: {plan}의 한 달",
+      "renews": "{price} · 11월 3일 갱신",
+      "usedThisMonth": "이번 달 사용량",
+      "budgetCovers": [
+        "Stella의 모델",
+        "Stella에게 맡긴 작업",
+        "이미지, 동영상, 음악, 3D",
+        "음성, 소리 내어 읽기, 받아쓰기",
+        "웹 검색, 지도, 클라우드 브라우저",
+        "호스팅 사이트와 미리보기"
+      ],
+      "windowsLabel": "예시: {plan}의 사용 한도",
+      "nextHours": "앞으로 {hours}시간",
+      "thisWeek": "이번 주",
+      "thisMonth": "이번 달",
+      "percentUsed": "{percent} 사용",
+      "resetsTime": "오후 4:10 초기화",
+      "resetsMonday": "월요일 초기화",
+      "resetsDate": "11월 3일 초기화",
+      "usedUp": "모두 사용 · {reset}",
+      "extraCredit": "추가 크레딧",
+      "extraCreditNote": "초기화될 때까지 계속 쓸 수 있어요"
+    }
+  },
+  "downloadPage": {
+    "meta": {
+      "title": "다운로드",
+      "description": "Mac, Windows, Linux용 Stella를 다운로드하세요. ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 좋은 방법으로, 이미 결제 중인 요금제로 무료예요. iPhone, Android 앱도 있어요."
+    },
+    "hero": {
+      "title": "Stella를 받으세요.",
+      "lede": "ChatGPT, Claude, Gemini 요금제를 쓰는 가장 좋은 방법."
+    },
+    "list": {
+      "title": "전체 다운로드",
+      "thisDevice": "이 기기",
+      "onYourComputer": "컴퓨터에서"
+    },
+    "rows": {
+      "mac": {
+        "detail": "Apple 실리콘 및 Intel"
+      },
+      "windows": {
+        "detail": "FromYou, LLC 서명. <ltr>.exe</ltr>를 여세요. 처음 실행할 때 10~15초 정도 걸려요."
+      },
+      "linux": {
+        "detail": "Ubuntu, Debian, Mint는 <ltr>.deb</ltr>, 그 밖의 배포판은 한 줄 설치"
+      },
+      "iphone": {
+        "name": "iPhone 및 iPad"
+      },
+      "web": {
+        "name": "웹",
+        "detail": "브라우저에서 Stella와 채팅"
+      }
+    },
+    "actions": {
+      "download": "다운로드",
+      "getTheApp": "앱 받기",
+      "open": "열기"
+    }
+  },
+  "engines": {
+    "meta": {
+      "title": "Stella 엔진: 로컬 C++/CUDA 추론",
+      "description": "Stella 팀이 만들어 GitHub에 공개한, 오픈 모델용 독립형 C++/CUDA 엔진 7종. stella-imagesr2는 RTX 5090에서 2048² 이미지를 {fast} 만에 업스케일해요. 공식 PyTorch BF16 파이프라인은 {official} 걸려요."
+    },
+    "finaleBody": "이 엔진들을 만든 팀이 만드는, 내 컴퓨터를 위한 AI 비서.",
+    "hero": {
+      "title": "Stella 엔진",
+      "lede": "Stella 팀이 만든 오픈 모델용 독립형 C++/CUDA 엔진. 모든 수치는 명시된 기준과 비교해 측정했어요."
+    },
+    "index": {
+      "label": "전체 엔진",
+      "engine": "엔진",
+      "model": "모델",
+      "runsOn": "지원 OS",
+      "code": "코드",
+      "onGitHub": "GitHub의 {name}",
+      "board": "Stella와 다른 모든 엔진의 측정 결과는 <link>gomodel.ai</link>에 있어요.",
+      "rows": {
+        "imagesr2": {
+          "kind": "이미지 업스케일",
+          "platforms": "Linux, Windows"
+        },
+        "krea2": {
+          "kind": "이미지 생성",
+          "platforms": "Linux, Windows"
+        },
+        "acestep": {
+          "kind": "음악",
+          "platforms": "Linux, Windows"
+        },
+        "h3": {
+          "kind": "동영상 및 이미지",
+          "platforms": "Linux, Windows"
+        },
+        "ming-image": {
+          "kind": "이미지 생성",
+          "platforms": "Linux, Windows"
+        },
+        "qwen4": {
+          "kind": "언어 모델",
+          "platforms": "Linux, Windows, macOS"
+        },
+        "moss-image": {
+          "kind": "이미지 생성",
+          "platforms": "Linux, Windows"
+        }
+      }
+    },
+    "links": {
+      "label": "{name} 링크",
+      "comfyRegistry": "Comfy Registry",
+      "kinds": {
+        "github": "GitHub",
+        "huggingFace": "Hugging Face",
+        "comfyNode": "ComfyUI 노드",
+        "binaries": "바이너리"
+      }
+    },
+    "table": {
+      "cardPrecision": "GPU · 정밀도",
+      "stellaIs": "Stella가",
+      "versus": "{baseline} 대비",
+      "faster": "더 빠름",
+      "slower": "더 느림"
+    },
+    "official": {
+      "heading": "공식 파이프라인과 비교",
+      "what": "Kandinsky ImageSR 2.0용 업스케일러, 기본 가중치 사용.",
+      "facts": "Linux 및 Windows · RTX 3090, 4090, 5090, H100을 지원하는 멀티 GPU 바이너리를 OS별로 하나씩 · Windows 런타임은 5090에서 검증",
+      "barsUnit": "<b>{card}</b> · {size} 이미지 1장당 초",
+      "tableUnit": "<b>{card}</b> · 이미지 1장당 초, 공식 파이프라인 대비 속도 향상",
+      "pipeline": "파이프라인",
+      "imageSize": "{size} 이미지",
+      "pipelines": {
+        "official": "공식 PyTorch BF16",
+        "original": "Stella 오리지널",
+        "fast": "Stella 고속"
+      },
+      "presets": "오리지널은 기본 가중치를 양자화 없이 쓰고 공식 타일링도 그대로 유지해요. 고속은 GPU에 맞춰 양자화하고(5090은 NVFP4, 4090은 FP8, 3090은 INT8) 8 GB GPU에서도 실행되며, 타일 크기는 메모리에 들어가는 만큼으로 제한돼요(8 GB RTX 3070 또는 4060에서 1408²).",
+      "method": "메모리의 RGB 이미지에서 완성 이미지까지 걸린 실제 시간, Linux에서 워밍업 후 {runs}회 실행의 중앙값. 기준: 공식 Kandinsky ImageSR 2.0 PyTorch BF16 파이프라인(eager)을 같은 GPU, 같은 세션에서 실행했고, {date}에 임대 GPU에서 측정했어요(RTX 5090은 {power5090}, RTX 4090은 {power4090})."
+    },
+    "comfy": {
+      "heading": "ComfyUI와 비교",
+      "tally": "아래 같은 GPU에서 ComfyUI와 맞붙은 {total}건 중 Stella가 {wins}건에서 더 빠르고 {losses}건에서 더 느렸어요.",
+      "otherBaseline": "한 행은 다른 명시된 기준과 비교한 결과예요(표시됨).",
+      "method": "기준: Comfy-Org가 같은 모델을 다시 패키징한 버전을 ComfyUI로 실행. 같은 GPU, 같은 세션에서(H3 한 행은 같은 GPU의 다른 호스트, 별도 표기) 매번 새 프롬프트로, 텍스트 인코딩까지 포함해 측정했어요. 각 행은 같은 품질 수준끼리 비교해요(풀 품질은 풀 품질과, 압축은 압축과). “int8 vs fp8” 행은 Stella의 int8과 ComfyUI의 fp8을 비교해요. 메모리는 GPU 메모리 최대치예요.",
+      "krea2": {
+        "what": "Krea 2 Turbo 및 Krea 2 Raw 이미지 생성.",
+        "facts": "Linux 및 Windows · 8 GB GPU부터 RTX 5090까지 테스트"
+      },
+      "acestep": {
+        "what": "ACE-Step 1.5 XL Turbo 음악 생성.",
+        "facts": "Linux 및 Windows"
+      },
+      "h3": {
+        "what": "MiniMax H3 및 H3 Image 동영상·이미지 생성.",
+        "facts": "Linux 및 Windows"
+      },
+      "ming": {
+        "what": "Ming-Image-0.2-Design 텍스트-이미지 생성.",
+        "facts": "Linux 및 Windows · 1:4~4:1 크기 · int8은 12 GB, 16 GB GPU에서 실행"
+      },
+      "tables": {
+        "krea2": {
+          "unit": "이미지 1장당 초, {size}, {steps}스텝",
+          "note": "기준: ComfyUI {comfyVersion}의 기본 fp8 그래프, 엔진 {engineCommit}. 풀 품질(양자화하지 않은 가중치): 해당 세션에서 Stella {full5090}(5090), {full4090}(4090), {full3090}(3090). 더 빠른 ComfyUI의 int8_convrot은 이 표에 없어요. 이후 {laterPower}의 5090 세션에서 Stella의 풀 품질 프리셋을 앞섰고({comfyInt8} 대 {stellaFull}초), 이에 맞선 Stella의 int8은 {int8Power}에서 {stellaInt8} 대 {comfyInt8Again}초, 메모리는 {stellaInt8Mem} 대 {comfyInt8Mem} GiB였어요. mxfp8(RTX 50): {mxfp8Power}의 5090에서 {mxfp8Time}, {mxfp8Mem} GiB 대 ComfyUI fp8_scaled {comfyFp8Time}, {comfyFp8Mem} GiB."
+        },
+        "acestep": {
+          "unit": "곡당 초",
+          "note": "가장 빠른 프리셋은 int8로, 5090에서 {songLength} 곡 하나에 {int8Time}이 걸려요. 8 GB GPU에서도 실행돼요: Linux의 RTX 4060 Ti에서 {time4060Ti}({mem4060Ti}), Windows의 RTX 4060에서 {time4060}({mem4060}). 이 GPU들에서는 ComfyUI를 실행하지 않았어요."
+        },
+        "h3Video": {
+          "title": "H3 동영상",
+          "unit": "{clip} 클립 1개당 초, {resolution}, {steps}스텝",
+          "note": "4090 fp8 행의 ComfyUI는 다른 4090 호스트에서 실행했어요. Pika-H3-Flex 행은 ComfyUI가 아니라 Pika 공식 Diffusers 레시피와 비교한 것으로, ComfyUI 집계에는 들어가지 않아요. 시스템 RAM이 약 {systemRam} GiB 필요해요(저RAM 모드에서 프로세스 RSS 최대 {peakRss} GiB). int8은 더 빨라요: {int8Time5090}(5090), {int8Time4090}(4090).",
+          "altBaseline": "Pika 공식 Diffusers 레시피"
+        },
+        "h3Image": {
+          "title": "H3 Image",
+          "unit": "이미지 1장당 초, 새 프롬프트, {canvas} 캔버스의 {size}, {steps}스텝",
+          "note": "Stella의 int8은 풀 품질 이미지에 더 가깝고(5090에서 LPIPS {lpipsStella}, ComfyUI는 {lpipsComfy}) 시스템 RAM도 {ramSaved} GiB 덜 써요. 풀 품질: Stella {full5090}(5090), {full4090}(4090). ComfyUI의 재패키징 버전에는 풀 정밀도 텍스트 인코더가 없어서 기본 상태로는 모델을 공식 정밀도로 실행하지 못해요."
+        },
+        "ming": {
+          "unit": "이미지 1장당 초, {size}, {steps}스텝",
+          "note": "ComfyUI에서 가장 가까운 구성: “BF16”은 DiT를 BF16으로 두고 텍스트 인코더는 int8로 실행해요. int8 행은 GPU마다 ComfyUI의 더 빠른 int8 옵션을 써요. Stella의 이미지가 공식 출력에 더 가까워요(5090에서 LPIPS 풀 {lpipsFull}, int8 {lpipsInt8}, ComfyUI는 {comfyLpipsFull}, {comfyLpipsInt8})."
+        }
+      },
+      "moss": {
+        "what": "MOSS-Image 텍스트-이미지 생성.",
+        "facts": "Linux 및 Windows",
+        "note": "RTX 5090, {size}, {steps}스텝, 텍스트 인코딩 포함, 같은 세션: Stella int8은 이미지당 {stellaInt8}, Comfy-Org의 INT8 리팩을 쓰는 ComfyUI는 {comfyInt8}, 풀 품질(무손실)은 {full}. RTX 4090에서는 int8 {stellaInt8On4090} 대 ComfyUI {comfyOn4090}. 노이즈 옵션으로 Linux와 Windows에서 같은 초기 노이즈를 만들어, 같은 시드면 양쪽에서 같은 이미지가 나와요."
+      }
+    },
+    "llm": {
+      "heading": "공개된 가장 빠른 LLM 엔진과 비교",
+      "what": "Qwen4-35B-A3B용 언어 모델 엔진.",
+      "facts": "Linux, Windows, macOS(Metal) · CLI와 공유 라이브러리, 플랫폼별 {size} 미만 · 추론 시 CUDA 툴킷이나 Python 불필요",
+      "holds": [
+        {
+          "label": "{prompt} 프롬프트 프리필 · {power}의 RTX 5090",
+          "detail": "첫 토큰까지의 시간이 아닌 프리필 · 프롬프트 초당 {rate} 토큰"
+        },
+        {
+          "label": "VRAM {vram} + NVMe {nvme}",
+          "detail": "32 GB RTX 5090을 {vram}로 제한 · {prompt} 프롬프트: 첫 토큰까지 {firstToken}"
+        },
+        {
+          "label": "{mode} 모드, 24 GB MacBook Air M4에서 테스트",
+          "detail": "{prompt} 프롬프트: 첫 토큰까지 {firstToken}"
+        },
+        {
+          "label": "MacBook Air M4, 24 GB",
+          "detail": "{prompt} 프롬프트: 첫 토큰까지 {firstToken}"
+        }
+      ],
+      "tableUnit": "<b>{card}</b> · 공개된 최고 수치와 비교",
+      "measure": "측정 항목",
+      "bestPublished": "공개 최고치",
+      "result": "결과",
+      "areas": [
+        "디코드, 드래프트 없음, 짧은 프롬프트",
+        "디코드, 드래프트 없음, {context} 컨텍스트",
+        "드래프트, {context} 컨텍스트 / 산문",
+        "드래프트, 구조화된 출력",
+        "드래프트, 대화 / 교정",
+        "드래프트, Basalt의 짧은 / 코딩 / 긴 출력",
+        "드래프트, NInfer의 JSONL {jsonl} / needle {needle}",
+        "첫 토큰, {prompt} 프롬프트",
+        "프리필, {prompt} 프롬프트",
+        "프리필, {prompt} 프롬프트",
+        "프리필, {prompt} 프롬프트"
+      ],
+      "status": {
+        "win": "우세",
+        "winBy": "{margin} 우세",
+        "tie": "동률",
+        "behindBy": "{margin} 뒤처짐"
+      },
+      "exact": "드래프트(DFlash2, MTP2 또는 둘 중 자동 선택)는 정확해요. 같은 시드에서 드래프트 없이 실행할 때와 똑같은 토큰을 내요.",
+      "method": "2026년 12월, 임대한 RTX 5090({power})과 다른 작업이 돌아가던 24 GB MacBook Air M4에서 측정했어요. 경쟁 엔진 수치는 각자 자기 장비에서 공개한 값이며, 그들의 코드는 전혀 실행하지 않았어요. 저VRAM: 베어메탈 Linux RTX 5090, 매번 콜드 프로세스로 {nvme} NVMe에서 O_DIRECT로 전문가를 읽어요. 이 구간에서 측정치를 공개한 경쟁 엔진은 없어요. 같은 Mac에서 LookAtMyQuant의 MLX 런타임은 초당 {mlxRate} 토큰, {prompt} 프롬프트 첫 토큰 {mlxFirstToken}이었어요. 실제 8 GB Mac과 저VRAM GPU는 테스트하지 않았어요. 비트당 품질은 아직 결론이 나지 않았어요: 우리의 {bits}비트 lut3_gptq 팩을 BF16으로 역양자화해 vLLM에서 서빙하면 AIME25와 GPQA-Diamond에서만 {recovery}를 회복하고, GSQ-RCO는 {rivalBits}비트 IQ3_XXS로 {rivalRecovery}를 공개했어요. 이 점수는 속도 표의 q4_g32 팩 결과가 아니며, 이 엔진으로 실행한 것도 아니에요."
+    }
+  },
+  "voice": {
+    "meta": {
+      "title": "음성",
+      "description": "Stella에게 소리 내어 말해 보세요. 내 컴퓨터나 Stella 클라우드에서 받아쓰는 음성 입력, 선택해서 쓰는 호출어, 실시간 음성 대화까지."
+    },
+    "finale": {
+      "title": "덜 치고, 더 말하세요.",
+      "body": "짧은 메모든 긴 대화든, 말을 시작하는 순간 Stella가 준비돼 있어요. 손 하나 까딱하지 않고, 어떤 컴퓨터에서든."
+    },
+    "hero": {
+      "eyebrow": "음성",
+      "title": "Stella에게 <em>소리 내어 말하세요.</em>",
+      "lede": "타이핑 대신 말하거나, 그냥 \"Hey Stella\"라고 불러 보세요. 말을 멈추는 순간 바로 텍스트가 돼요. 어디서든 손을 쓰지 않고요."
+    },
+    "dictation": {
+      "eyebrow": "받아쓰기",
+      "title": "목소리가 바로 텍스트로.",
+      "body": "키를 누르고 말하세요. 말이 끝나는 순간 Stella 메시지 입력창에 글자가 들어가요."
+    },
+    "anywhere": {
+      "eyebrow": "어디서나",
+      "title": "어떤 앱에서든 Stella에게 말하세요.",
+      "body": "다른 앱을 보고 있을 때 단축키를 누르면 Stella 데스크톱 컴패니언이 듣기 시작해요. 한 번 더 누르면 말한 내용이 그 앱이 아니라 Stella에게 가요. <link>Wispr Flow, Handy와 비교해 보기</link>."
+    },
+    "everyComputer": {
+      "eyebrow": "모든 컴퓨터",
+      "title": "어떤 컴퓨터에서든 돼요.",
+      "body": "Windows와 Linux에서 로그아웃 상태이거나 Free 요금제라면, Stella가 자체 음성 엔진으로 내 컴퓨터에서 직접 받아써요. Mac에서 로그아웃 상태라면 Apple의 기기 내 음성 인식이 처리해요. Mac에서 로그인했거나 유료 요금제라면 Stella 클라우드 받아쓰기가 맡아요."
+    },
+    "wakeWord": {
+      "eyebrow": "호출어",
+      "title": "\"Hey Stella\"라고만 하세요.",
+      "body": "호출어를 켜면 클릭도 키보드도 없이 바로 말을 걸 수 있어요. \"Hey Stella\"는 내 컴퓨터에서 직접 감지하고, 켜기 전까지는 꺼져 있으며, \"잘 가\"라고 말하면 바로 물러나요."
+    },
+    "live": {
+      "eyebrow": "실시간 대화",
+      "title": "진짜 대화를 나누세요.",
+      "body": "전화 통화처럼 주고받으세요. Stella가 실시간으로 듣고 소리 내어 답하며, 부탁하면 화면도 봐 줘요.",
+      "planNote": "실시간 대화는 모든 <link>유료 요금제</link>에 포함돼요. 받아쓰기, 소리 내어 읽기, \"Hey Stella\"는 모든 요금제에서 쓸 수 있어요."
+    },
+    "mock": {
+      "dictationAsk": "프리야한테 목요일 리뷰가 금요일 10시로 바뀌었다고 메일 써 줘.",
+      "dictationReply": "초안 작성했어요. 제목은 “{subject}”예요. 보낼까요?",
+      "newMessage": "새 메시지",
+      "to": "받는 사람:",
+      "cc": "참조:",
+      "subjectLabel": "제목:",
+      "subject": "리뷰 일정 금요일 10:00로 변경",
+      "mailBody": "프리야 님, 목요일 리뷰가 금요일 10시로 변경되어 알려 드려요.",
+      "companionListening": "듣고 있는 Stella 데스크톱 컴패니언",
+      "settingsAudio": "설정 — 오디오",
+      "microphone": "마이크",
+      "superFast": "초고속 받아쓰기",
+      "superFastSub": "마이크를 대기 상태로 유지해 받아쓰기가 더 빨리 시작돼요.",
+      "sounds": "받아쓰기 효과음",
+      "soundsSub": "받아쓰기를 시작하고 멈출 때 소리를 내요.",
+      "enableMic": "마이크 사용",
+      "enableMicSub": "Stella와 대화하려면 필요해요.",
+      "wakeWord": "Hey Stella 호출어",
+      "wakeWordSub": "백그라운드에서 “Hey Stella”를 듣고 음성 대화를 시작해요. 끄면 받아쓰기를 누르기 전까지 마이크가 대기 상태로 있어요.",
+      "wakeQuote": "“Hey Stella”",
+      "wakeReply": "안녕하세요. 뭘 처리해 볼까요?",
+      "messageStella": "Stella에게 메시지 보내기",
+      "heyStella": "Hey Stella",
+      "talkedWithStella": "Stella와 통화함",
+      "callLength": "4분 12초",
+      "liveReply": "8시 5분 항공편 예약했고, 리뷰는 금요일로 옮겼고, 요약은 받은편지함에 넣어 뒀어요. 다 끝나면 “잘 가”라고 해 주세요."
+    }
+  },
+  "oneChat": {
+    "meta": {
+      "title": "하나의 채팅",
+      "description": "Stella는 계속 이어지는 하나의 대화예요. 질문, 작업, 후속 요청, 결과, 예약된 일까지 모두 한곳에 있어요. 작업은 백그라운드에서 진행돼 채팅이 멈추지 않고, 스레드 사이에서 잃어버리는 것도 없어요. 애초에 스레드가 없으니까요."
+    },
+    "finale": {
+      "title": "한 번 부탁하고, 계속 대화하세요.",
+      "body": "계속 이어지는 하나의 채팅, 그 뒤에서 작업이 진행돼요. ChatGPT, Claude, Gemini 요금제로도, Stella의 모델로도요. 작업은 모든 요금제에서 내 컴퓨터로 실행되고, <link>유료 요금제</link>에서는 클라우드에서도 여러 개를 동시에 실행해요."
+    },
+    "hero": {
+      "eyebrow": "하나의 채팅",
+      "title": "채팅은 하나. <em>모든 게 그 안에.</em>",
+      "lede": "다른 채팅 앱은 일상을 수십 개 스레드에 흩어 놓아요. Stella는 계속 이어지는 하나의 대화예요. 묻고, 이어서 묻고, 결과를 받고, 내일 다시 와도 모두 여기 있어요."
+    },
+    "onePlace": {
+      "eyebrow": "한곳에",
+      "title": "부탁한 모든 게 한곳에.",
+      "body": "대부분의 챗봇은 질문할 때마다 새 스레드를 원해서, 기록은 흩어지고 맥락도 함께 사라져요. Stella에는 대화가 딱 하나뿐이에요. 지난주에 계획한 파티도, 오늘 아침 메일도, 지금 물어보려는 것도 같은 곳, 같은 Stella에 있어요."
+    },
+    "noWaiting": {
+      "eyebrow": "기다릴 필요 없이",
+      "title": "작업은 백그라운드에서. 채팅은 그대로.",
+      "body": "큰일을 부탁해도 Stella는 대화를 멈추지 않고 바로 시작해요. 계속 입력하든, 다른 걸 묻든, 자리를 비우든 괜찮아요. 결과가 나오면 바로 같은 채팅으로 가져와요."
+    },
+    "nothingLost": {
+      "eyebrow": "잃어버리는 것 없이",
+      "title": "스레드가 없으니 놓치는 것도 없어요.",
+      "body": "그걸 물어봤던 채팅을 찾아 헤맬 필요가 없어요. 후속 요청, 결과, 리마인더, 예약된 작업이 모두 이미 있는 하나의 대화로 들어오고, 맥락도 그대로 남아 있어요."
+    },
+    "anyBrain": {
+      "eyebrow": "원하는 AI로",
+      "title": "이미 있는 요금제를 쓰세요.",
+      "body": "Stella는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 돌아가요. ChatGPT나 Google로 로그인하거나, Claude 요금제는 Claude Code를 통해 쓰면 돼요. 내 키나 로컬 모델도 되고, 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요.",
+      "zeroSetup": "설정 필요 없음",
+      "localModel": "로컬 모델",
+      "ownKey": "내 키"
+    },
+    "builtIn": {
+      "eyebrow": "기본 내장",
+      "title": "사진, 음성 그 이상 — 모든 유료 요금제에.",
+      "body": "이미지, 동영상, 노래, 낭독을 부탁하면 Stella가 바로 만들어요. 따로 연결할 것 없이 Stella 모델로 돌아가고, 모든 <link>유료 요금제</link>에 포함돼요.",
+      "images": "이미지",
+      "video": "동영상",
+      "music": "음악",
+      "sound": "사운드",
+      "threeD": "3D",
+      "liveVoice": "실시간 음성"
+    },
+    "mock": {
+      "lastWeek": "지난주",
+      "partyAsk": "미아 생일 파티 계획 좀 짜 줘",
+      "partyReply": "5월 17일 일요일, 공원에서요. 초대 명단과 장보기 목록은 Party.doc에 있어요.",
+      "thisMorning": "오늘 아침",
+      "invitesAsk": "초대장 초안 써 줘",
+      "invitesReply": "Gmail에 초대장 12개 초안을 작성했어요.",
+      "now": "지금",
+      "saturdayAsk": "아, 토요일로 바꿔 줘",
+      "saturdayReply": "토요일로 옮겼어요. 초안도 토요일로 고쳤어요.",
+      "inProgress": "진행 중",
+      "keepTyping": "…그동안 계속 입력하세요",
+      "bigAsk": "영수증 합계 내고, 초대장 초안 쓰고, 케이크 주문해 줘",
+      "taskReceipts": "영수증 합계",
+      "taskInvites": "초대장 초안",
+      "taskCake": "케이크 주문",
+      "cakeReply": "케이크 주문했어요. 토요일 10시에 픽업이에요.",
+      "depositAsk": "집주인이 보증금 얘기 뭐라고 했어?",
+      "depositReply": "금요일까지 전액 돌려준대요.",
+      "receiptFile": "보증금 영수증.pdf",
+      "result": "결과",
+      "reminderTitle": "보증금 입금 확인",
+      "reminderMeta": "리마인더 · 금요일 9:00",
+      "scheduledTitle": "주간 지출 점검",
+      "scheduledMeta": "예약됨 · 매주 월요일"
+    }
+  },
+  "learnMore": {
+    "meta": {
+      "title": "더 알아보기",
+      "description": "Stella로 할 수 있는 일, 사용법, 최근 바뀐 점을 알아보세요."
+    },
+    "finale": {
+      "title": "필요한 곳 어디서나, 나만의 비서.",
+      "body": "브라우저, 데스크톱 앱, 모바일 앱에서 Stella를 쓰세요."
+    },
+    "openStella": "Stella 열기",
+    "hero": {
+      "eyebrow": "더 알아보기",
+      "title": "Stella <em>자세히 보기.</em>",
+      "lede": "브라우저, 데스크톱 앱, 모바일 앱에서 쓰는 나만의 AI 비서. 한 번 부탁하고 계속 대화하면, 어떤 앱·파일·브라우저·모델·도구로 일할지는 Stella가 알아서 정해요.",
+      "lede2": "백그라운드 작업은 대화 안에서 진행 상황을 알려 줘서, 스레드를 따로 관리할 필요가 없어요."
+    },
+    "sectionsLabel": "더 알아보기 섹션",
+    "sections": {
+      "whatStellaIs": "Stella란",
+      "oneChat": "하나의 채팅",
+      "capabilities": "기능",
+      "access": "이용 방법",
+      "privacy": "개인정보 보호",
+      "models": "모델",
+      "whatsNew": "새로운 기능",
+      "howTo": "사용 가이드"
+    },
+    "whatStellaIs": {
+      "eyebrow": "Stella란",
+      "title": "어디서나 하나의 비서",
+      "body": [
+        "Stella는 내 파일, 앱, 브라우저와 함께 일하며 할 일을 끝내도록 도와줘요.",
+        "리서치, 글쓰기, 스프레드시트, PDF, Word 문서, 브라우저 작업, 컴퓨터 제어, 이미지 생성, 동영상·3D 워크플로, 미디어 프롬프트, 일정 관리, 리마인더, 받아쓰기, 실시간 음성, 연결된 앱까지 Stella로 할 수 있어요.",
+        "브라우저에서든, 데스크톱에서든, 휴대폰에서든 Stella에서 하는 작업은 하나의 대화로 이어져요."
+      ]
+    },
+    "oneChat": {
+      "eyebrow": "하나의 채팅",
+      "title": "늘 같은 곳에서 대화를 이어 가세요",
+      "body": [
+        "대부분의 AI 앱은 모드를 고르고, 새 스레드를 열고, 전문 비서를 고른 다음, 모든 게 어디 있는지 기억하게 만들어요. Stella는 전체 경험을 끊김 없이 이어 줘요.",
+        "뒤에서는 Stella가 일을 작은 작업으로 나누고, 여러 작업을 나란히 실행하고, 진행 중인 일을 챙기고, 결과를 대화로 가져와요. 오케스트레이터 모드가 기본이라 비서의 프로젝트 매니저가 될 필요 없이 하나의 대화에 머물 수 있어요."
+      ]
+    },
+    "capabilities": {
+      "eyebrow": "기능",
+      "title": "Stella가 할 수 있는 일",
+      "items": {
+        "computer": {
+          "title": "컴퓨터 사용",
+          "body": "화면을 살피고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 지금 눈앞에 있는 것으로 일해요."
+        },
+        "web": {
+          "title": "웹 사용",
+          "body": "탐색하고, 검색하고, 페이지를 읽고, 양식을 채우고, 도움이 될 땐 브라우저 맥락도 활용해요."
+        },
+        "files": {
+          "title": "파일 작업",
+          "body": "문서, 스프레드시트, PDF, 프레젠테이션, 이미지, 생성한 결과물을 읽고 쓰고 정리하고 요약하고 변환해요."
+        },
+        "media": {
+          "title": "미디어 제작",
+          "body": "이미지, 동영상, 오디오, 3D 에셋, 작은 앱, 게임, 목업, 시각 자료를 만드는 걸 도와줘요. 이미지·동영상·음악·3D 생성은 모든 유료 요금제에 포함돼요."
+        },
+        "voice": {
+          "title": "듣고 말하기",
+          "body": "앱 내 받아쓰기, OS 전체 받아쓰기, 소리 내어 읽기, 실시간 음성을 쓸 수 있어요. 호출어 활성화는 선택 사항이에요. 받아쓰기, 소리 내어 읽기, 호출어는 모든 요금제에서, 실시간 음성은 모든 유료 요금제에서 쓸 수 있어요."
+        },
+        "routines": {
+          "title": "루틴 실행",
+          "body": "리마인더, 정기 점검, 예약 작업, 자동화를 평소 말투 그대로 만들어요."
+        },
+        "apps": {
+          "title": "앱 연결",
+          "body": "Stella 모바일 앱, Google Workspace, 스토어 기반 연동 등 지원되는 서비스를 쓸 수 있어요."
+        },
+        "models": {
+          "title": "모델 선택",
+          "body": "Stella 관리형 제공자를 쓰거나, 내 키를 가져오거나, 로컬 모델을 쓰거나, 지원되는 곳에서는 OpenRouter 방식 옵션을 고르거나, 엔진으로 Claude Code를 선택할 수 있어요."
+        }
+      }
+    },
+    "access": {
+      "eyebrow": "이용 방법",
+      "title": "Stella를 만나는 방법",
+      "items": {
+        "browser": {
+          "title": "브라우저",
+          "body": "브라우저에서 Stella를 열어 채팅하고, 작업을 시작하고, 파일로 일하세요. 설치할 필요 없어요."
+        },
+        "desktop": {
+          "title": "데스크톱 앱",
+          "body": "macOS, Windows, Linux에서 내 컴퓨터와 데스크톱 앱에 접근하며 Stella를 쓰세요."
+        },
+        "mobile": {
+          "title": "모바일 앱",
+          "body": "휴대폰에서 채팅하고 작업을 관리하세요. 그 컴퓨터에서 Stella가 일하게 하려면 데스크톱 앱과 연결하세요."
+        },
+        "quickAccess": {
+          "title": "데스크톱 빠른 실행",
+          "body": "지금 쓰고 있는 앱이나 페이지에서 바로 캡처, 채팅, 맥락 추가, 음성 시작을 할 수 있어요."
+        },
+        "miniWindow": {
+          "title": "데스크톱 미니 창",
+          "body": "작은 Stella 창을 곁에 두고, 화면을 가리지 않으면서 빠르게 부탁하세요."
+        },
+        "voice": {
+          "title": "음성과 받아쓰기",
+          "body": "Stella에 받아쓰기로 입력하거나 실시간으로 대화하세요. 데스크톱 앱에서는 다른 앱에 받아쓰기도 할 수 있어요."
+        }
+      }
+    },
+    "privacy": {
+      "eyebrow": "개인정보 보호",
+      "title": "내 개인정보",
+      "body": "Stella가 정보를 어떻게 처리하는지, 어떤 선택지가 있는지는 <link>개인정보 처리방침</link>에서 자세히 확인하세요."
+    },
+    "models": {
+      "eyebrow": "모델",
+      "title": "Stella, BYOK, 로컬 모델, Claude Code",
+      "body": [
+        "Stella에는 편하게 쓰는 관리형 방식과, 직접 제공자를 쓰고 싶은 사람을 위한 제공자 직접 관리 방식이 있어요.",
+        "Stella Provider를 쓰면 여기저기 계정을 만들지 않고도 강력한 모델을 바로 쓸 수 있어요. 결제와 한도가 작동하도록 요청은 Stella 인프라를 거쳐요. 스트림 복구를 위해 응답을 잠깐 버퍼링할 수 있고, 제공자는 자체 정책에 따라 제출된 데이터를 보관할 수 있어요.",
+        "내 제공자 인증 정보를 추가하거나, 로컬 런타임을 쓰거나, 비서 엔진으로 Claude Code를 바로 쓸 수도 있어요. 제공자와 엔진 옵션은 사용하는 클라이언트에 따라 달라요."
+      ]
+    },
+    "whatsNew": {
+      "eyebrow": "새로운 기능",
+      "title": "계속 업데이트되는 변경 내역",
+      "lede": "Stella는 거의 매일 미리보기 업데이트를 내놓아요. 날짜별로 새 기능과 수정 사항을 정리한 전체 내역은 별도 페이지에 있어서, 더 알아보기를 떠나지 않고도 기록을 훑어볼 수 있어요.",
+      "readChangelog": "변경 내역 보기"
+    },
+    "mock": {
+      "morningStamp": "오늘 오전 9:12",
+      "downloadsAsk": "다운로드 폴더 정리해 줄래?",
+      "downloadsReply": "완료했어요. 파일 214개를 폴더 9개로 분류했고, 오래된 설치 파일 3.2 GB는 휴지통으로 옮겼어요.",
+      "eveningStamp": "오늘 오후 7:42",
+      "receiptsAsk": "경비 보고서용으로 지난달 영수증 합계 내 줘",
+      "receiptsReply": "완료했어요. 영수증 23장, 총 $1,486.20을 Expenses October.xlsx에 정리했어요. 날짜가 없는 2장은 따로 표시해 뒀어요.",
+      "inProgress": "진행 중",
+      "birthdayAsk": "엄마 생신 계획 세우고 메모를 발표 자료로 만들어 줘",
+      "taskBirthday": "생신 계획 중",
+      "taskDeck": "발표 자료 만드는 중",
+      "birthdayReply": "14일 8시에 Nopa 예약했어요. 발표 자료는 아직 만드는 중이에요."
+    }
+  },
+  "ai": {
+    "index": {
+      "title": "Stella 비교와 설명",
+      "description": "Stella(stella.sh)와 ChatGPT, Claude, Copilot, Gemini 앱의 솔직한 비교, 그리고 ChatGPT·Claude·Gemini 요금제를 컴퓨터에서 쓰는 방법에 대한 쉬운 답변.",
+      "heading": "비교하고, 설명합니다.",
+      "intro": "익숙한 앱들과 비교해 Stella는 어떤지, 이미 결제 중인 ChatGPT, Claude, Gemini 요금제를 어떻게 쓰는지 알아보세요."
+    },
+    "groups": {
+      "compare": "Stella 비교",
+      "guide": "사용법",
+      "answer": "Stella가 하는 일"
+    },
+    "breadcrumbAnswers": "Stella 답변",
+    "offerDescription": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요.",
+    "sideBySide": "나란히 비교.",
+    "sideBySideLink": "나란히 비교",
+    "feature": "기능",
+    "pickThem": "{them}이(가) 맞는 경우",
+    "pickStella": "Stella가 맞는 경우",
+    "sourcesLabel": "출처:",
+    "listSeparator": ", ",
+    "sourcesEnd": ".",
+    "compareMethod": "녹화 영상은 Stella를 만든 회사 FromYou LLC가 Stella로 만든 거예요. {them}에서는 같은 작업을 실행하지 않았고, 해당 열은 공식 페이지를 바탕으로 했어요.",
+    "shortAnswer": "짧게 답하면.",
+    "shortAnswerLabel": "짧은 답",
+    "stepsTitle": "이렇게 하세요.",
+    "questions": "자주 묻는 질문",
+    "moreQuestions": "더 많은 질문",
+    "moreAbout": "Stella 더 알아보기",
+    "whatStellaDoes": "Stella가 하는 일",
+    "moreComparisons": "다른 비교",
+    "allAnswers": "전체 답변",
+    "where": "위치",
+    "no": "아니요",
+    "allColumns": "{items} 및 {last}",
+    "cost": {
+      "show": "비용 보기",
+      "month": "한 달",
+      "year": "1년",
+      "extra": "추가 {amount}"
+    },
+    "planMatrix": {
+      "title": "유료 AI 요금제 하나, 비서 넷.",
+      "sub": "ChatGPT, Claude, Gemini 중 하나에 돈을 내고 있다면, 그 요금제 하나로 각 비서에서 어디까지 되는지 정리했어요.",
+      "with": "함께 쓰는 것",
+      "checked": "<time>{date}</time>에 각 제품의 공식 문서로 확인했어요.",
+      "rows": [
+        {
+          "label": "ChatGPT 요금제",
+          "cells": {
+            "stella": "가능. ChatGPT로 로그인하면 ChatGPT 계정에 표시되는 사용 한도를 Stella가 써요.",
+            "cowork": "불가. Claude 전용.",
+            "openclaw": "가능, ChatGPT(Codex) 로그인으로.",
+            "hermes": "가능, ChatGPT(Codex) 로그인으로."
+          }
+        },
+        {
+          "label": "Claude 요금제",
+          "cells": {
+            "stella": "Claude Code가 포함된 요금제라면 모두(Pro, Max, Ultra, Team 또는 Enterprise 시트). Stella가 Anthropic의 공식 도구인 Claude Code를 설치하고, Claude에 로그인하면 돼요.",
+            "cowork": "모든 유료 요금제. Cowork에서 컴퓨터를 사용하려면 Pro, Max, Ultra가 필요해요. Team과 Enterprise는 소유자가 켜면 Cowork 작업 밖에서 베타를 쓸 수 있어요.",
+            "openclaw": "Gateway 컴퓨터의 Claude Code 로그인이나 설정 토큰을 재사용해요. 운영 환경에는 OpenClaw가 API 키를 권장해요.",
+            "hermes": "Max만, 그것도 추가 사용량을 구매한 경우에만. Pro는 로그인할 수 없어요."
+          }
+        },
+        {
+          "label": "Gemini 요금제",
+          "cells": {
+            "stella": "가능. 개인 Google 계정으로 로그인하세요. Google AI Pro와 Ultra가 가장 많이 쓸 수 있어요.",
+            "cowork": "불가. Claude 전용.",
+            "openclaw": "불가. Gemini API 키 또는 Vertex AI.",
+            "hermes": "불가. Gemini API 키 또는 Vertex AI."
+          }
+        },
+        {
+          "label": "내 앱 사용",
+          "cells": {
+            "stella": "가능. macOS, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 네이티브로. 자체 브라우저나 내 Chrome도 써요.",
+            "cowork": "macOS와 Windows에서 데스크톱 앱을 통해 가능. Linux 앱은 베타이며 컴퓨터 사용은 안 돼요.",
+            "openclaw": "Mac에서 가능. Windows와 Linux는 선택형 실험적 플러그인을 통해서.",
+            "hermes": "가능. macOS, Windows, Linux의 데스크톱 앱에서 클릭하고 입력해요(Linux는 접근성 설정을 켜야 하고, Wayland는 XWayland를 통해). 터미널과 브라우저 도구도 있어요."
+          }
+        },
+        {
+          "label": "실행 위치",
+          "cells": {
+            "stella": "내 컴퓨터. 유료 Stella 요금제는 Stella 클라우드에서도 작업을 실행할 수 있어요.",
+            "cowork": "Pro, Max, Ultra에서는 새 작업이 Anthropic 클라우드에서 실행돼요(2026년 10월 6일부터). 로컬 폴더, 브라우저 사용, 컴퓨터 사용은 데스크톱 앱을 거쳐요.",
+            "openclaw": "직접 운영하는 Gateway: Mac, Windows PC, Linux 컴퓨터 또는 서버.",
+            "hermes": "내 컴퓨터, VPS, 서버리스 호스트에 직접 호스팅하거나, Nous의 호스팅 서비스인 Hermes Cloud(월 $20부터인 유료 요금제에 에이전트 1개 포함)."
+          }
+        },
+        {
+          "label": "켜 둬야 하는 것",
+          "cells": {
+            "stella": "작업하는 컴퓨터. Gemini는 로그인한 컴퓨터에서 돌아가고, ChatGPT와 Claude는 Stella 클라우드에서도 돼요.",
+            "cowork": "클라우드 작업은 없음. 로컬 파일, 브라우저 사용, 컴퓨터 사용에는 데스크톱 앱이 열려 있어야 해요.",
+            "openclaw": "Gateway 컴퓨터를 항상.",
+            "hermes": "직접 호스팅: 설치한 컴퓨터. Hermes Cloud: 내 것은 필요 없음."
+          }
+        },
+        {
+          "label": "누구의 사용량을 쓰나",
+          "cells": {
+            "stella": "내 요금제 자체 한도. Stella가 따로 붙이는 요금이나 한도는 없어요.",
+            "cowork": "내 Claude 요금제.",
+            "openclaw": "로그인하면 내 요금제, 키를 쓰면 API 과금.",
+            "hermes": "직접 호스팅: ChatGPT는 문서 없음, Claude는 Max 추가 사용량 크레딧, Gemini는 내 API 키. Hermes Cloud: Nous 요금제와 크레딧."
+          }
+        }
+      ],
+      "sources": [
+        {
+          "label": "OpenAI: 다른 앱에서 ChatGPT 요금제 사용하기"
+        },
+        {
+          "label": "Claude: Cowork의 컴퓨터 사용"
+        },
+        {
+          "label": "Claude: 웹, 데스크톱, 모바일의 Cowork"
+        },
+        {
+          "label": "OpenClaw: 구독 로그인"
+        },
+        {
+          "label": "OpenClaw: Google"
+        },
+        {
+          "label": "OpenClaw: 컴퓨터 사용"
+        },
+        {
+          "label": "Claude Code: 설정"
+        },
+        {
+          "label": "OpenClaw: Windows"
+        },
+        {
+          "label": "Hermes Agent 문서"
+        },
+        {
+          "label": "Hermes Agent: 컴퓨터 사용"
+        },
+        {
+          "label": "Hermes Cloud"
+        },
+        {
+          "label": "Hermes Agent: 제공자"
+        },
+        {
+          "label": "Stella: 모델"
+        },
+        {
+          "label": "Stella: 기기와 클라우드"
+        },
+        {
+          "label": "Stella: 브라우저와 컴퓨터 사용"
+        }
+      ]
+    },
+    "selfChange": {
+      "title": "실제 변경 하나.",
+      "beforeAlt": "변경 전 Stella: 파란색 보내기 버튼과 파란색 메시지 말풍선",
+      "beforeCaption": "변경 전: Stella 기본 파란색.",
+      "afterAlt": "변경 후 Stella: 청록색 보내기 버튼과 청록색 메시지 말풍선, 보고 아래 실행 취소 카드",
+      "afterCaption": "변경 후: 약 80초 뒤 청록색으로, 카드에 실행 취소 포함.",
+      "facts": [
+        {
+          "term": "바뀐 것",
+          "detail": "Stella 자체 코드. 인터페이스 파일 두 개에 대한 변경 하나를, 앱이 계속 실행되는 동안 적용했고 작업이 끝나자마자 반영됐어요."
+        },
+        {
+          "term": "되돌리는 방법",
+          "detail": "보고 아래 카드의 실행 취소를 누르면 앱이 원래대로 돌아가요. 자동 업데이트가 켜져 있으면 더 깊은 변경은 Stella에서 잠시 벗어났을 때 적용되고, 업데이트를 누르면 바로 적용돼요."
+        },
+        {
+          "term": "테마도, 파일도, 스킬도 아님",
+          "detail": "테마는 앱에 이미 있는 색 중에서 고르는 것이고, 만든 파일이나 앱은 Stella 옆에 따로 있으며, 스킬은 작업을 가르치는 거예요. 여기서는 앱 자체가 다시 쓰였어요."
+        },
+        {
+          "term": "녹화 환경",
+          "detail": "Stella 빌드 d310fcbaa, Claude Code를 통한 Claude Opus, Linux, 테스트 사본. 영상은 대기 시간만 잘랐고 수정한 부분은 없어요."
+        }
+      ],
+      "clipCaption": "부탁하면 Stella가 자기 앱을 바꿔요. 그대로 두거나 되돌리세요."
+    },
+    "run": {
+      "title": "남겨 준 결과.",
+      "exactAsk": "실제로 한 요청",
+      "openFile": "전체 파일 열기",
+      "notes": {
+        "autocropper": "실행 후 폴더: 샘플 스캔 1장을 넣으면, Stella가 만든 앱이 반듯하게 펴진 사진 4장을 저장해요. 원본 스캔은 그대로 남아 있어요.",
+        "sims-4-mods": "테스트용 Mods 폴더(테스트를 위해 만든 파일 45개)로 Stella에서 실제로 실행한 결과예요. 위의 모든 줄은 Stella가 폴더 옆에 남긴 목록에서 가져왔어요. 남는 사본 9개와 오래된 zip은 휴지통에 있어 언제든 복원할 수 있어요."
+      }
+    },
+    "clip": {
+      "recording": "화면 녹화: {caption}",
+      "play": "녹화 재생"
+    },
+    "copy": {
+      "copy": "복사",
+      "copied": "복사됨",
+      "copyPrompt": "프롬프트 복사",
+      "promptCopied": "프롬프트 복사됨",
+      "promptCopiedLive": "프롬프트를 클립보드에 복사했어요"
+    },
+    "models": {
+      "runsOn": "실행 환경",
+      "recommended": "추천"
+    },
+    "guide": {
+      "whyTitle": "브라우저 채팅보다 나은 이유.",
+      "justAsk": "이렇게 부탁하면 돼요.",
+      "allGuides": "{niche} 가이드 전체",
+      "more": "더 보기.",
+      "demoLabel": "Stella와의 채팅 예시: {headline}"
+    },
+    "demoCaptions": {
+      "ask": "내 말로 부탁하고.",
+      "work": "Stella가 내 컴퓨터에서 처리하고.",
+      "report": "한 일을 알려 줘요.",
+      "answer": "그리고 답해요."
+    },
+    "demo": {
+      "chat": "채팅",
+      "models": "모델",
+      "account": "계정",
+      "today": "오늘",
+      "todayAt": "오늘 {time}",
+      "thinking": "생각 중",
+      "working": "처리 중",
+      "placeholder": "무엇이든 시켜 보세요",
+      "you": "나:",
+      "stella": "Stella:",
+      "play": "재생",
+      "pause": "일시정지",
+      "playAgain": "다시 재생"
+    }
+  },
+  "aiPages": {
+    "stella-vs-chatgpt-desktop-app": {
+      "metaTitle": "Stella vs ChatGPT 데스크톱 앱: 요금제 하나로, Linux까지, 남는 도구까지",
+      "metaDescription": "ChatGPT 앱은 OpenAI 공식 앱으로 Mac과 Windows에서 Chat, Work, Codex를 쓸 수 있어요. Stella(stella.sh)는 같은 ChatGPT 요금제로 돌아가고, Linux에서도 되며, 부탁하면 자기 앱을 다시 쓸 수도 있어요.",
+      "eyebrow": "Stella vs ChatGPT",
+      "headline": "Stella vs ChatGPT 앱.",
+      "answer": "같은 ChatGPT 요금제, 앱은 둘. OpenAI 앱은 Mac과 Windows에서 Chat, Work, Codex를 쓰고 Sites로 앱을 게시할 수 있어요. Stella는 Linux에서도 돌아가고, Claude나 Gemini로 바꿀 수 있으며, 내 컴퓨터에 남는 작은 앱을 만들어요.",
+      "compare": {
+        "them": "ChatGPT 앱",
+        "proof": {
+          "caption": "Stella에서 녹화: ChatGPT를 누르고 브라우저에서 OpenAI 로그인을 마치면 Stella가 내 ChatGPT 요금제로 돌아가요. 어떤 모델이냐고 물으면 gpt-6.2-sol이라고 답해요. 브라우저 단계는 잘랐어요."
+        },
+        "rows": [
+          {
+            "label": "내 ChatGPT 요금제",
+            "stella": "가능. ChatGPT로 로그인하면 Stella가 내 요금제로 돌아가요.",
+            "them": "가능"
+          },
+          {
+            "label": "쓰는 AI",
+            "stella": "ChatGPT, Claude, Gemini, 내 API 키 또는 로컬 모델",
+            "them": "OpenAI 모델"
+          },
+          {
+            "label": "지원 컴퓨터",
+            "stella": "Mac, Windows, Linux",
+            "them": "Mac과 Windows. ChatGPT 앱의 Codex는 Linux에서 미리보기 중."
+          },
+          {
+            "label": "스스로 바뀜",
+            "stella": "부탁하면 자기 앱을 다시 써요. 그대로 두거나 되돌리세요.",
+            "them": "앱과 스킬로 플러그인 추가"
+          },
+          {
+            "label": "앱 만들기",
+            "stella": "컴퓨터, 휴대폰, 웹에서 계속 쓰는 앱",
+            "them": "Sites로 게시할 수 있는 작은 앱과 웹사이트 제작(Plus, Pro)"
+          }
+        ],
+        "themBetter": [
+          "Chat, Work, Codex가 한곳에 모인 OpenAI 공식 앱을 원한다면.",
+          "Sites로 작은 사이트를 게시하거나, 컴퓨터가 잠자는 동안 Codex Cloud를 돌리고 싶다면."
+        ],
+        "stellaBetter": [
+          "Linux에서도 되고 Claude나 Gemini로 바꿀 수 있는 앱에서 ChatGPT 요금제를 쓰고 싶다면.",
+          "내 컴퓨터에 두고 쓰는 나만의 작은 도구를 원한다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "OpenAI 도움말: ChatGPT Work와 Codex"
+          },
+          {
+            "label": "OpenAI 도움말: 다른 앱에서 ChatGPT 요금제 사용하기"
+          },
+          {
+            "label": "OpenAI 도움말: ChatGPT Sites"
+          },
+          {
+            "label": "OpenAI 도움말: 플러그인"
+          },
+          {
+            "label": "OpenAI: Linux용 ChatGPT 앱(미리보기)"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Stella에서 내 ChatGPT 요금제를 쓸 수 있나요?",
+          "a": "네. Stella가 어떤 방식으로 생각할지 물으면 ChatGPT를 고르고 ChatGPT 계정으로 로그인하세요. 사용량은 Stella 예산이 아니라 ChatGPT 요금제에서 차감되고, Stella는 수수료를 붙이지 않아요."
+        },
+        {
+          "q": "ChatGPT 앱을 그대로 두고 Stella도 쓸 수 있나요?",
+          "a": "네. 서로 방해하지 않고, 같은 ChatGPT 요금제를 함께 쓸 수 있어요."
+        }
+      ]
+    },
+    "stella-vs-claude-desktop-app": {
+      "metaTitle": "Stella vs Claude 데스크톱 앱: Claude 요금제 하나, 쓰는 방법은 둘",
+      "metaDescription": "Claude Desktop은 Anthropic 공식 앱으로, 유료 요금제에서 Cowork를 쓸 수 있어요. Stella(stella.sh)는 Claude Code를 통해 Claude Pro, Max, Ultra 요금제로 돌아가고, Linux에서도 내 앱을 다루며, ChatGPT와 Gemini도 함께 써요.",
+      "eyebrow": "Stella vs Claude",
+      "headline": "Stella vs Claude 앱.",
+      "answer": "Claude Desktop은 Anthropic 공식 앱으로, 유료 요금제에서 Cowork를 쓸 수 있어요. Stella는 Anthropic 공식 도구인 Claude Code를 통해 같은 Claude 요금제로 돌아가고, Linux에서도 내 앱을 다루며, ChatGPT나 Gemini로도 돌아가요.",
+      "compare": {
+        "them": "Claude 앱",
+        "proof": {
+          "caption": "Stella에서 녹화: Claude Code를 통해 Claude 요금제 연결. 어떤 모델이냐고 물으면 그 Claude 요금제로 돌아가는 Claude Opus 5.5라고 답해요."
+        },
+        "visual": {
+          "title": "Claude 요금제 하나, 쓰는 방법은 둘."
+        },
+        "rows": [
+          {
+            "label": "가격",
+            "stella": "Claude 요금제가 있으면 무료. 유료 Stella 요금제는 월 $20부터.",
+            "them": "채팅은 무료. Pro 월 $20(연간 결제 시 $17), Max $100, Ultra $200."
+          },
+          {
+            "label": "Linux",
+            "stella": "전체 기능 앱, 한 줄 설치, Arch 및 Omarchy 패키지",
+            "them": "Ubuntu와 Debian용 베타, Cowork는 있지만 컴퓨터 사용은 없음"
+          },
+          {
+            "label": "앱 만들기",
+            "stella": "컴퓨터, 휴대폰, 웹에서 계속 쓰는 앱",
+            "them": "아티팩트. 앱으로 설치하는 기능은 Mac과 Windows에서 베타"
+          }
+        ],
+        "themBetter": [
+          "Anthropic 공식 앱을 원한다면: 채팅은 무료, Cowork는 유료 요금제에.",
+          "노트북을 닫아도 계속되는 Claude 클라우드의 Cowork 세션을 원한다면."
+        ],
+        "stellaBetter": [
+          "Linux에서도 Claude 요금제로 내 앱을 다루고 싶다면.",
+          "Claude가 붐빌 때 같은 앱에서 ChatGPT나 Gemini를 쓰고 싶다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "Claude 요금"
+          },
+          {
+            "label": "Claude 도움말: Claude Desktop 설치"
+          },
+          {
+            "label": "Claude 도움말: Cowork의 컴퓨터 사용"
+          },
+          {
+            "label": "Claude 도움말: 아티팩트를 앱으로 설치"
+          },
+          {
+            "label": "Claude Code 문서: 설정과 요금제"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Stella에서 Claude Pro, Max, Ultra 요금제를 쓸 수 있나요?",
+          "a": "네. Stella는 Anthropic 공식 도구인 Claude Code로, 내 Claude 계정에 로그인한 상태에서 Claude를 실행해요. Claude Code는 Claude Pro, Max, Ultra와 Team, Enterprise 시트에 포함돼요. 직접 설치할 필요도 없어요. Stella를 설정할 때 Claude Code를 고르면 Stella가 Anthropic 공식 설치 프로그램으로 내려받고, Claude에 로그인하기만 하면 돼요. 자세한 단계는 [내 컴퓨터에서 Claude 요금제 쓰기](/ai/use-your-claude-plan-on-your-computer)에 있어요."
+        },
+        {
+          "q": "Claude에 Linux 앱이 있나요?",
+          "a": "네, Ubuntu와 Debian용 베타가 있어요. Cowork가 포함되며(하드웨어 가상화, 여유 디스크 약 25 GB, 메모리 8 GB 필요), 컴퓨터 사용과 받아쓰기는 없어요."
+        }
+      ]
+    },
+    "stella-vs-microsoft-copilot": {
+      "metaTitle": "Stella vs Microsoft Copilot: 내 앱에서 하는 작업, 지금 바로",
+      "metaDescription": "Copilot은 세 가지예요. 무료 Windows 앱, Microsoft 365 안의 AI, 그리고 아직 Insider 실험 기능인 Copilot Actions. Stella(stella.sh)는 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 지금 바로 내 앱에서 작업해요.",
+      "eyebrow": "Stella vs Copilot",
+      "headline": "Stella vs Microsoft Copilot.",
+      "answer": "Word, Excel, Outlook, Teams라면 Copilot이 제격이에요. 하지만 PC의 나머지 곳에서 일을 처리하는 Copilot Actions는 아직 Windows Insider용 실험 기능이에요. Stella는 내 ChatGPT, Claude, Gemini 요금제로 지금 바로 해요.",
+      "compare": {
+        "them": "Copilot",
+        "pickThem": "Copilot이 맞는 경우",
+        "proof": {
+          "caption": "Stella에서 녹화: 폴더에 있는 영수증 사진 8장을 스프레드시트 하나로 정리했어요."
+        },
+        "visual": {
+          "title": "Copilot이라 불리는 세 가지.",
+          "items": [
+            {
+              "name": "Copilot 앱",
+              "status": "무료",
+              "body": "채팅과 답변. Windows 11에 기본 탑재, 다운로드도 가능."
+            },
+            {
+              "name": "Microsoft 365의 Copilot",
+              "status": "Microsoft 365 요금제에 포함",
+              "body": "Word, Excel, PowerPoint, Outlook 안에서."
+            },
+            {
+              "name": "Copilot Actions",
+              "status": "Windows Insider 실험 기능",
+              "body": "내 앱에서 작업 수행. 관리자가 설정 > 시스템 > AI 구성 요소에서 켜요."
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "PC에 이미 설치됨",
+            "stella": "아니요, 무료 다운로드",
+            "them": "네, Windows 11에 내장"
+          },
+          {
+            "label": "내 앱에서 작업 수행",
+            "stella": "네, Windows, Mac, Linux에서",
+            "them": "Copilot Actions, Windows Insider용 실험 기능"
+          },
+          {
+            "label": "Word, Excel, Outlook 안에서",
+            "stella": "실제 Office 파일을 만들고 편집하며, 화면의 앱에서도 작업",
+            "them": "Microsoft 365에 내장"
+          },
+          {
+            "label": "내 ChatGPT, Claude, Gemini 요금제",
+            "stella": "가능",
+            "them": "불가"
+          },
+          {
+            "label": "오픈 소스",
+            "stella": "네, MIT",
+            "them": "아니요"
+          }
+        ],
+        "themBetter": [
+          "Microsoft 365를 주로 쓰고 Word, Excel, Outlook, Teams 안에서 AI를 원한다면.",
+          "회사가 PC를 관리하고 Microsoft 도구만 허용한다면."
+        ],
+        "stellaBetter": [
+          "미리보기가 아니라 지금 바로 내 앱에서 일을 끝내고 싶다면.",
+          "이미 ChatGPT, Claude, Gemini에 돈을 내고 있다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "Microsoft: Copilot 앱"
+          },
+          {
+            "label": "Microsoft 365 Personal(Copilot 포함)"
+          },
+          {
+            "label": "Microsoft 지원: 실험적 에이전트 기능"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Windows 11에서 Copilot이 작업을 대신해 줄 수 있나요?",
+          "a": "일부는요. Copilot은 질문에 답하고 Microsoft 365 앱 안에서 도와줘요. 내 앱에서 대신 일하는 Copilot Actions는 Windows Insider용 실험 기능이며, 관리자가 설정 > 시스템 > AI 구성 요소에서 켜야 해요."
+        },
+        {
+          "q": "Stella와 Copilot을 함께 쓸 수 있나요?",
+          "a": "네. Microsoft 365에는 Copilot을, PC의 나머지 작업에는 Stella를 쓰세요."
+        }
+      ]
+    },
+    "stella-vs-gemini-app": {
+      "metaTitle": "Stella vs Gemini 앱: Google이 내장된 앱, 아니면 나만의 도구",
+      "metaDescription": "Gemini 앱에는 Gmail, Drive, Calendar가 내장돼 있어요. Stella(stella.sh)는 같은 Google AI Pro 또는 Ultra 요금제로 돌아가고, Linux에서도 되며, 내 컴퓨터에 남는 작은 도구를 만들어요.",
+      "eyebrow": "Stella vs Gemini",
+      "headline": "Stella vs Gemini 앱.",
+      "answer": "일상이 Gmail, Drive, Calendar에 있다면 Gemini가 제격이에요. Stella는 같은 Google AI Pro 또는 Ultra 요금제로 돌아가고, Linux에서도 되며, ChatGPT나 Claude로 바꿀 수 있고, 위의 Takeout 사진 복원 도구처럼 자기만의 도구를 만들어요.",
+      "compare": {
+        "them": "Gemini 앱",
+        "proof": {
+          "caption": "Stella에서 녹화: Stella가 만든 Takeout Photo Restore 앱이 Google 포토 Takeout ZIP의 날짜와 설명을 읽어 새 사본에 써 넣어요. Stella가 앱을 만드는 동안의 대기 시간은 잘랐어요."
+        },
+        "rows": [
+          {
+            "label": "내 Gemini 요금제",
+            "stella": "가능, Google로 로그인. AI Pro와 Ultra가 가장 많이 쓸 수 있어요.",
+            "them": "가능"
+          },
+          {
+            "label": "내 앱에서 작업",
+            "stella": "Mac, Windows, Linux에서 내 파일, 앱, 브라우저로 일을 처리",
+            "them": "Mac에서 공유한 창을 보고, 앱을 넘나들며 받아쓰기, 편집, 텍스트 삽입 가능"
+          },
+          {
+            "label": "도구 만들기",
+            "stella": "위의 Takeout 복원 도구처럼 계속 쓰는 작은 앱",
+            "them": "데스크톱 앱의 공식 기능 아님"
+          },
+          {
+            "label": "Gmail, Drive, Calendar",
+            "stella": "Gmail을 연결하거나, 브라우저에서 무엇이든 사용",
+            "them": "내장"
+          },
+          {
+            "label": "쓰는 AI",
+            "stella": "Gemini, ChatGPT, Claude, 내 API 키 또는 로컬 모델",
+            "them": "Gemini만"
+          },
+          {
+            "label": "지원 컴퓨터",
+            "stella": "Mac, Windows, Linux",
+            "them": "Windows 10과 11, Apple 실리콘 Mac"
+          }
+        ],
+        "themBetter": [
+          "Gmail, Google Drive, Google Calendar를 주로 쓴다면.",
+          "무엇을 하든 그 위에 바로 뜨는 입력창을 원한다면: Windows는 Alt+Space, Mac은 Option+Space."
+        ],
+        "stellaBetter": [
+          "Takeout 내보내기 복원 같은 일을 위한 나만의 도구를 원한다면.",
+          "Linux를 쓴다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "Google Workspace Updates: Windows용 Gemini 데스크톱 앱"
+          },
+          {
+            "label": "Gemini 도움말: Mac에서 Gemini 앱 사용하기"
+          },
+          {
+            "label": "9to5Google: 데스크톱용 Gemini, Windows 출시"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Stella에서 내 Gemini 요금제를 쓸 수 있나요?",
+          "a": "네. 설정 > AI 요금제에서 Google로 로그인하면, 로그인한 컴퓨터에서 Gemini가 돌아가요. 단계는 [내 컴퓨터에서 Gemini 요금제 쓰기](/ai/use-your-gemini-plan-on-your-computer)에 있어요."
+        },
+        {
+          "q": "Stella가 내 Google 계정과 함께 일할 수 있나요?",
+          "a": "네. Gmail을 연결하면 부탁만으로 메일을 찾고, 스레드를 따라잡고, 답장 초안을 쓸 수 있어요. Stella는 브라우저에서 Google Drive와 Calendar로도 일할 수 있어요."
+        }
+      ]
+    },
+    "stella-vs-openclaw": {
+      "metaTitle": "Stella vs OpenClaw: 데스크톱 앱, 아니면 직접 운영하는 Gateway",
+      "metaDescription": "둘 다 오픈 소스예요. OpenClaw는 직접 운영하며 WhatsApp, Telegram, Slack으로 접속하는 게이트웨이예요. Stella(stella.sh)는 다운로드하는 앱으로, ChatGPT, Claude, Gemini 요금제로 로그인하면 내 앱에서 일해요.",
+      "eyebrow": "Stella vs OpenClaw",
+      "headline": "Stella vs OpenClaw.",
+      "answer": "둘 다 오픈 소스예요. OpenClaw는 직접 운영하는 Gateway가 중심이고, 대시보드나 WhatsApp, Telegram 같은 채팅 앱으로 접속해요. Stella는 다운로드해서 ChatGPT, Claude, Gemini 요금제로 로그인하는 앱이에요.",
+      "compare": {
+        "them": "OpenClaw",
+        "pickThem": "OpenClaw가 맞는 경우",
+        "proof": {
+          "caption": "Stella에서 녹화: 약 47 KiB/s에 멈춰 있던 qBittorrent. Stella가 앱 안에서 속도 제한 4개를 찾아 풀었고, 이후 약 33 MiB/s가 됐어요."
+        },
+        "visual": {
+          "title": "설정해야 하는 것.",
+          "stella": [
+            "앱 다운로드",
+            "ChatGPT, Claude, Gemini 중 골라 로그인",
+            "컴퓨터나 휴대폰의 앱에서 부탁"
+          ],
+          "them": [
+            "설치: 데스크톱 앱 또는 명령어 한 줄",
+            "Gateway를 설정하고 모델에 로그인하거나, 다른 곳에서 운영하는 Gateway에 연결",
+            "웹 대시보드를 쓰거나 WhatsApp, Telegram 같은 채팅 앱 추가"
+          ]
+        },
+        "rows": [
+          {
+            "label": "가격",
+            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "them": "무료, 유료 요금제나 호스팅 서비스 없음"
+          },
+          {
+            "label": "대화하는 곳",
+            "stella": "Mac, Windows, Linux, iPhone, Android, 웹의 자체 앱",
+            "them": "웹 대시보드와 앱, 또는 연결한 WhatsApp, Telegram, Signal, Slack 같은 채팅 앱"
+          },
+          {
+            "label": "내 앱에서 작업",
+            "stella": "Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)",
+            "them": "Mac. Windows와 Linux는 선택형 실험적 플러그인을 통해서."
+          },
+          {
+            "label": "스스로 바뀜",
+            "stella": "부탁하면 자기 앱을 다시 쓰고, 실행 취소도 가능",
+            "them": "코드를 직접 고치거나 플러그인 추가"
+          },
+          {
+            "label": "오픈 소스",
+            "stella": "네, MIT",
+            "them": "네"
+          }
+        ],
+        "themBetter": [
+          "WhatsApp, Telegram, Signal, Slack 안에서 비서를 쓰고 싶다면.",
+          "직접 운영하고 항상 켜져 있으며 내가 통제하는 Gateway를 원한다면."
+        ],
+        "stellaBetter": [
+          "서버 없이 다운로드해서 바로 쓰는 앱을 원한다면.",
+          "지금 바로 Windows와 Linux의 앱에서 일하길 원한다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "OpenClaw 문서: OpenClaw란"
+          },
+          {
+            "label": "OpenClaw 문서: 시작하기"
+          },
+          {
+            "label": "OpenClaw 문서: 설치"
+          },
+          {
+            "label": "OpenClaw 문서: 채널"
+          },
+          {
+            "label": "OpenClaw 문서: 구독 로그인"
+          },
+          {
+            "label": "OpenClaw 문서: 플랫폼"
+          },
+          {
+            "label": "OpenClaw 문서: 컴퓨터 사용"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Stella를 쓰려면 서버가 필요한가요?",
+          "a": "아니요. Mac, Windows, Linux용으로 다운로드하고 AI 요금제로 로그인하면 돼요. 유료 Stella 요금제에는 컴퓨터가 꺼져도 계속되는 Stella 클라우드 작업이 더해져요."
+        },
+        {
+          "q": "OpenClaw에서 ChatGPT나 Claude 요금제를 쓸 수 있나요?",
+          "a": "네. OpenClaw 문서에 따르면 ChatGPT 로그인과 Claude 명령줄 도구 재사용을 지원하고, API 키도 쓸 수 있어요."
+        }
+      ]
+    },
+    "stella-vs-meta-muse": {
+      "metaTitle": "Stella vs Meta Muse: 내 AI 요금제로, Windows와 Linux에서도",
+      "metaDescription": "Muse는 Meta 자체 모델로 돌아가는 Meta의 개인 에이전트로, Mac 앱은 있지만 Windows와 Linux 앱은 없어요. Stella(stella.sh)는 ChatGPT, Claude, Gemini 요금제로 Mac, Windows, Linux에서 돌아가요.",
+      "eyebrow": "Stella vs Muse",
+      "headline": "Stella vs Meta Muse.",
+      "answer": "Muse는 Meta가 관리하는 클라우드 컴퓨터에서 Meta 자체 모델을 돌려요. Mac 앱은 있지만 Windows와 Linux 앱은 없어요. Stella는 ChatGPT, Claude, Gemini 요금제로, 어떤 컴퓨터에서든 돌아가요.",
+      "compare": {
+        "them": "Muse",
+        "pickThem": "Muse가 맞는 경우",
+        "proof": {
+          "caption": "Stella에서 녹화: 한 번의 부탁으로 Stella가 Scan Splitter 앱을 만들고, 스캔 한 장에서 반듯하게 펴진 사진 4장이 나왔어요. 앱을 만드는 약 7분의 대기 시간은 잘랐어요."
+        },
+        "runTitle": "스캔 한 장으로 사진 네 장.",
+        "visual": {
+          "title": "각각 돌아가는 곳.",
+          "rows": [
+            {
+              "name": "Mac",
+              "stella": "앱",
+              "them": "앱, iMessage, 메모, 미리 알림, Mail, 캘린더 연동"
+            },
+            {
+              "name": "Windows",
+              "stella": "앱"
+            },
+            {
+              "name": "Linux",
+              "stella": "앱"
+            },
+            {
+              "name": "iPhone",
+              "stella": "앱",
+              "them": "앱"
+            },
+            {
+              "name": "Android",
+              "stella": "앱",
+              "them": {
+                "note": "Meta 도움말 페이지에 없음"
+              }
+            },
+            {
+              "name": "웹",
+              "stella": "stella.sh/chat",
+              "them": "웹"
+            },
+            {
+              "name": "WhatsApp",
+              "them": "지원"
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "가격",
+            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "them": "무료(한도 비공개). Power 월 $20, Maximum $100."
+          },
+          {
+            "label": "쓰는 AI",
+            "stella": "Claude, ChatGPT, Gemini, 내 API 키 또는 로컬 모델",
+            "them": "Meta 자체 모델"
+          },
+          {
+            "label": "내 AI 요금제",
+            "stella": "내 ChatGPT, Claude, Gemini 요금제",
+            "them": "문서 없음"
+          },
+          {
+            "label": "일하는 곳",
+            "stella": "내 컴퓨터에서. 유료 요금제는 클라우드 작업 추가.",
+            "them": "Meta가 대신 운영하는 클라우드 컴퓨터에서"
+          },
+          {
+            "label": "로그인된 내 브라우저",
+            "stella": "자체 브라우저 또는 확장 프로그램을 통한 내 Chrome",
+            "them": "클라우드 브라우저 또는 확장 프로그램을 통한 내 Chrome"
+          }
+        ],
+        "themBetter": [
+          "WhatsApp 안에서 에이전트를 쓰고 싶다면.",
+          "iMessage, 메모, 미리 알림 같은 Mac 기본 앱을 주로 쓴다면."
+        ],
+        "stellaBetter": [
+          "Windows나 Linux를 쓴다면.",
+          "이미 ChatGPT, Claude, Gemini에 돈을 내고 있고 그 요금제로 일을 시키고 싶다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "Meta 도움말: Muse란"
+          },
+          {
+            "label": "Meta 도움말: Muse 구독"
+          },
+          {
+            "label": "Meta 도움말: Mac에서 Muse 사용"
+          },
+          {
+            "label": "Meta 도움말: Chrome에서 Muse 사용"
+          },
+          {
+            "label": "Meta 도움말: Muse의 클라우드 컴퓨터"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Muse에서 ChatGPT나 Claude 요금제를 쓸 수 있나요?",
+          "a": "Meta 문서에 따르면 안 돼요. Muse는 Meta 자체 모델로, Meta 요금제(한도가 있는 무료, 월 $20의 Power, $100의 Maximum)에서 돌아가요."
+        }
+      ]
+    },
+    "stella-vs-grok-bot": {
+      "metaTitle": "Stella vs Grok Bot: 내 컴퓨터, 아니면 공유 클라우드 컴퓨터",
+      "metaDescription": "Grok Bot의 Bot들은 클라우드 컴퓨터 한 대를 함께 쓰고, X Subscription으로 xAI가 고른 모델에서 돌아가요. Stella(stella.sh)는 내가 고른 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 일해요.",
+      "eyebrow": "Stella vs Grok Bot",
+      "headline": "Stella vs Grok Bot.",
+      "answer": "Grok Bot의 Bot들은 클라우드 컴퓨터 한 대에서, 작업마다 xAI가 고른 모델로 일해요. Stella는 내가 고른 ChatGPT, Claude, Gemini 요금제로, 내 컴퓨터에서 내 파일, 앱, 로그인된 브라우저로 일해요.",
+      "compare": {
+        "them": "Grok Bot",
+        "pickThem": "Grok Bot이 맞는 경우",
+        "proof": {
+          "caption": "Stella에서 녹화: 컴퓨터에 있는 엉망인 Sims 4 Mods 폴더. 중복 9개는 휴지통으로, 깊이 묻힌 모드는 위로 옮기고, zip은 풀고, 바뀐 내용을 모두 목록으로 남겼어요."
+        },
+        "visual": {
+          "title": "일이 이뤄지는 곳.",
+          "stella": {
+            "title": "내 컴퓨터",
+            "items": [
+              "내 파일과 폴더",
+              "내 앱",
+              "확장 프로그램을 통한, 로그인된 내 Chrome",
+              "내 휴지통을 쓰니 지운 것도 되살릴 수 있어요"
+            ]
+          },
+          "them": {
+            "title": "Bot들이 함께 쓰는 클라우드 컴퓨터 한 대",
+            "items": [
+              "내가 넘겨준 파일",
+              "자체 브라우저, 다시 로그인 필요",
+              "데스크톱 명령은 허용할 때만, 기본값은 매번 확인"
+            ]
+          }
+        },
+        "runTitle": "그 컴퓨터에 남긴 것.",
+        "rows": [
+          {
+            "label": "가격",
+            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "them": "X Subscription에 포함: 신규 셀프 가입 Premium 월 $30 또는 연 $300, 그 위로 Super와 Ultra. 일부 계정은 7일 체험."
+          },
+          {
+            "label": "쓰는 AI",
+            "stella": "직접 선택: Claude, ChatGPT, Gemini, API 키 또는 로컬 모델",
+            "them": "작업마다 모델을 알아서 고름. 모델 선택 기능 없음."
+          },
+          {
+            "label": "내 AI 요금제",
+            "stella": "내 ChatGPT, Claude, Gemini 요금제",
+            "them": "ChatGPT, Claude, Gemini 요금제는 불가. 일부 예전 유료 Cursor 요금제에 포함."
+          },
+          {
+            "label": "팀 채팅",
+            "stella": "컴퓨터, 휴대폰, 웹의 자체 앱",
+            "them": "Slack, Teams, X, 그리고 데스크톱·휴대폰 앱"
+          },
+          {
+            "label": "오픈 소스",
+            "stella": "네, MIT",
+            "them": "공개 소스 코드에 대한 문서 없음"
+          }
+        ],
+        "themBetter": [
+          "팀이 Slack이나 Teams에서 일하고, 그 안에 이름 붙은 AI 팀원을 두고 싶다면.",
+          "이미 Premium 이상의 X Subscription에 돈을 내고 있다면."
+        ],
+        "stellaBetter": [
+          "이미 결제 중인 요금제로, 일할 AI를 직접 고르고 싶다면.",
+          "내 파일과 앱으로 내 컴퓨터에서 일을 끝내고 싶다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "Grok Bot 문서: 자주 묻는 질문"
+          },
+          {
+            "label": "Grok Bot 문서: Bot"
+          },
+          {
+            "label": "Grok Bot 문서: 승인, 보안, 개인정보"
+          },
+          {
+            "label": "Grok Bot 문서: 컴퓨터와 앱"
+          },
+          {
+            "label": "X Subscription 요금"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Grok Bot에서 모델을 고를 수 있나요?",
+          "a": "아니요. Grok Bot 문서에 따르면 작업마다 모델을 알아서 고르고 모델 선택 기능은 없으며, ChatGPT, Claude, Gemini 요금제를 가져올 수도 없어요."
+        },
+        {
+          "q": "Grok Bot은 내 컴퓨터에서 일하나요?",
+          "a": "작업은 클라우드 컴퓨터에서 돌아가요. Bot은 허용할 때만 내 데스크톱에서 명령을 실행하고, 기본값은 매번 확인하는 거예요."
+        }
+      ]
+    },
+    "stella-vs-t3-code": {
+      "metaTitle": "Stella vs T3 Code: 코딩 에이전트 작업대, 아니면 비서",
+      "metaDescription": "T3 Code는 Claude Code, Codex 같은 코딩 에이전트를 위한 무료 오픈 소스 창이에요. Stella(stella.sh)는 같은 요금제로 돌아가며, 내 파일, 브라우저, 앱에서 일상적인 일을 직접 처리해요.",
+      "eyebrow": "Stella vs T3 Code",
+      "headline": "Stella vs T3 Code.",
+      "answer": "둘 다 무료 오픈 소스이고 이미 결제 중인 요금제로 돌아가요. T3 Code는 Git worktree와 diff를 갖춘 코딩 에이전트 작업대이고, Stella는 비서 그 자체예요. 포크하지 않고 부탁만으로 바꿀 수 있어요.",
+      "compare": {
+        "them": "T3 Code",
+        "pickThem": "T3 Code가 맞는 경우",
+        "proof": {
+          "caption": "Stella에서 녹화: “보내기 버튼이랑 내 메시지 말풍선을 청록색으로 바꿔 줘”. Stella가 실행 중에 자기 앱을 다시 썼고, 카드에 실행 취소가 있어요."
+        },
+        "rows": [
+          {
+            "label": "대상",
+            "stella": "컴퓨터로 하는 일상적인 일",
+            "them": "코딩 에이전트를 다루는 개발자"
+          },
+          {
+            "label": "작업 대상",
+            "stella": "내 파일, 폴더, 앱, 브라우저",
+            "them": "코드 프로젝트, 터미널과 미리보기 브라우저 포함"
+          },
+          {
+            "label": "로그인된 내 브라우저",
+            "stella": "자체 브라우저 또는 확장 프로그램을 통한 내 Chrome",
+            "them": "미리보기 브라우저. 데스크톱에서는 지원 브라우저에서 로그인 정보를 한 번 복사 가능"
+          },
+          {
+            "label": "로컬 모델",
+            "stella": "지원",
+            "them": "미지원"
+          },
+          {
+            "label": "스스로 바뀜",
+            "stella": "부탁하면 자기 앱을 다시 쓰고, 실행 취소도 가능",
+            "them": "코드를 포크해서 직접 수정"
+          }
+        ],
+        "themBetter": [
+          "코드를 짜고, Claude Code, Codex 등 코딩 에이전트를 빠른 창 하나에서 쓰고 싶다면.",
+          "Git worktree, diff, 풀 리퀘스트가 내장돼 있길 원한다면."
+        ],
+        "stellaBetter": [
+          "하는 일이 코드가 아니라면: 파일, 사진, 스프레드시트, 내 앱과 브라우저.",
+          "쿠키 사본이 아니라 로그인된 내 브라우저를 쓰고 싶다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "T3 Code"
+          },
+          {
+            "label": "T3 Code 문서: 자주 묻는 질문"
+          },
+          {
+            "label": "T3 Code 문서: 브라우저 가져오기"
+          },
+          {
+            "label": "GitHub의 T3 Code"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "T3 Code는 AI 비서인가요?",
+          "a": "그 자체로는 아니에요. 문서에서는 컨트롤 플레인이라고 불러요. 설치한 코딩 에이전트를 조종하는 도구라서 에이전트 없이는 동작하지 않아요."
+        }
+      ]
+    },
+    "stella-vs-perplexity-teammates": {
+      "metaTitle": "Stella vs Perplexity Teammates: 로컬 작업, 아니면 클라우드 팀원",
+      "metaDescription": "Perplexity Teammates는 월 $200의 Perplexity Max, Enterprise Pro, Enterprise Max에서 쓰는 클라우드 에이전트예요. Stella(stella.sh)는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 돌아가요.",
+      "eyebrow": "Stella vs Perplexity Teammates",
+      "headline": "Stella vs Perplexity Teammates.",
+      "answer": "Teammates는 팀을 위한 에이전트로, 각자 자기 클라우드 컴퓨터에서 돌아가며 월 $200의 Perplexity Max부터 쓸 수 있어요. Stella는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 일해요.",
+      "compare": {
+        "them": "Perplexity Teammates",
+        "pickThem": "Perplexity Teammates가 맞는 경우",
+        "proof": {
+          "caption": "Stella에서 녹화: 한 번의 부탁으로 이 컴퓨터의 Downloads/Invoices를 5분마다 확인하는 감시를 설정해요. 새 청구서 PDF가 들어오면 다음 확인 때 날짜, 거래처, 합계가 Invoices.xlsx에 추가돼요. 대기 시간은 잘랐고, 청구서는 가상으로 만든 거예요."
+        },
+        "visual": {
+          "title": "청구서에 더해지는 금액.",
+          "note": "이미 ChatGPT, Claude, Gemini에 돈을 내고 내 컴퓨터에서 Stella를 쓰는 사람 기준이에요. 같은 서비스는 아니에요: Teammates는 Perplexity 클라우드에서 돌아가요. Max에는 프로모션 기간 동안 Teammates 무료 사용이 포함되고, 그 뒤에는 월 10,000 크레딧이에요.",
+          "bars": [
+            {
+              "label": "Stella, 내 요금제로"
+            },
+            {
+              "label": "Perplexity Max, 신규 개인"
+            }
+          ]
+        },
+        "rows": [
+          {
+            "label": "가격",
+            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "them": "Perplexity Max(신규 개인 구독자 월 $200), 또는 Enterprise Pro, Enterprise Max"
+          },
+          {
+            "label": "쓰는 AI",
+            "stella": "Claude, ChatGPT, Gemini, 내 API 키 또는 로컬 모델",
+            "them": "팀원마다 고르는 모델, 기본값은 Claude Opus 5.5"
+          },
+          {
+            "label": "내 AI 요금제",
+            "stella": "내 ChatGPT, Claude, Gemini 요금제",
+            "them": "지원 안 함"
+          },
+          {
+            "label": "일하는 곳",
+            "stella": "내 컴퓨터에서. 유료 요금제는 클라우드 작업 추가.",
+            "them": "팀원마다 각자의 클라우드 컴퓨터"
+          },
+          {
+            "label": "앱",
+            "stella": "Mac, Windows, Linux, iPhone, Android, 웹",
+            "them": "웹, iPhone, Mac, Android는 음성만. Windows는 발표됨."
+          }
+        ],
+        "themBetter": [
+          "팀에 Slack, GitHub, Linear를 지켜보는 역할별 에이전트가 필요하다면.",
+          "이미 Perplexity Max, Enterprise Pro, Enterprise Max에 돈을 내고 있다면."
+        ],
+        "stellaBetter": [
+          "이미 ChatGPT, Claude, Gemini에 돈을 내고 있고 $200 요금제를 더하고 싶지 않다면.",
+          "위의 청구서 감시처럼 예약 작업을 Windows와 Linux를 포함한 내 컴퓨터에서 돌리고 싶다면."
+        ],
+        "checked": "{date}에 각 회사의 도움말, 문서, 요금 페이지로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "Perplexity: Teammates"
+          },
+          {
+            "label": "Perplexity 도움말: Teammates"
+          },
+          {
+            "label": "Perplexity 도움말: Perplexity Max"
+          },
+          {
+            "label": "Perplexity 도움말: ChatGPT 또는 Claude 계정 사용하기"
+          }
+        ]
+      },
+      "questions": [
+        {
+          "q": "Perplexity Teammates에서 ChatGPT나 Claude 요금제를 쓸 수 있나요?",
+          "a": "아니요. Perplexity 도움말 센터에 따르면 ChatGPT, Claude 계정과 별개로 돌아가고, Perplexity의 모델 중에서 골라요."
+        },
+        {
+          "q": "Perplexity Teammates는 얼마인가요?",
+          "a": "Max(월 $200 또는 연 $2,000), Enterprise Pro, Enterprise Max에서 리서치 미리보기로 제공되고, Pro에서는 안 돼요. Max에는 프로모션 기간 동안 팀원 무료 사용이 포함되고, 그 뒤에는 크레딧에서 차감돼요(Max는 월 10,000)."
+        }
+      ]
+    },
+    "use-your-claude-plan-on-your-computer": {
+      "metaTitle": "내 컴퓨터에서 Claude를 쓰는 가장 쉬운 방법",
+      "metaDescription": "Claude로 게임 모드를 만들고, 파일을 정리하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 Claude Pro, Max, Ultra 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. 이미 쓰는 요금제로 무료.",
+      "eyebrow": "내 컴퓨터에서 Claude",
+      "headline": "Claude를 쓰는 가장 쉬운 방법.",
+      "lede": "게임 모드, 파일 정리, 앱까지 부탁만 하면 돼요. 사람들이 Claude로 하는 걸 대신 해 드려요.",
+      "answer": "Stella(stella.sh)를 받고 Claude Pro, Max, Ultra 요금제로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 Claude가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "demo": {
+        "prompt": "내 구독 서비스를 관리하고 갱신 하루 전에 알려 주는 앱 만들어 줘.",
+        "ack": "바로 할게요. 다운로드 폴더의 은행 명세서부터 볼게요.",
+        "task": "Subscriptions 만드는 중",
+        "rows": [
+          "11월 명세서에서 구독 11개 발견",
+          "갱신 캘린더가 있는 앱 제작",
+          "갱신 하루 전마다 리마인더 설정"
+        ],
+        "reply": "완료했어요. 앱에 Subscriptions가 생겼고, 구독 11개와 비용(월 $94.87)이 모두 들어 있어요. 갱신 하루 전마다 알려 드릴게요."
+      },
+      "whyTitle": "Stella에서 Claude를 쓰는 이유.",
+      "why": [
+        {
+          "title": "Claude가 대신 해 줘요.",
+          "body": "브라우저 채팅에서 물으면 따라 할 단계만 알려 줘요. Stella에서는 Claude가 직접 해요. 파일을 열고, 앱을 클릭하며, 내 브라우저에서 일해요."
+        },
+        {
+          "title": "앱을 부탁하면 앱이 나와요.",
+          "body": "가계부나 운동 기록 앱이 필요하세요? 부탁하면 Claude가 만들어 줘요."
+        },
+        {
+          "title": "나를 기억해요.",
+          "body": "Stella는 말해 준 것을 기억해서 두 번 설명할 필요가 없어요. 휴대폰에서 작업을 보낼 수도 있어요."
+        },
+        {
+          "title": "Claude 요금제를 온전히.",
+          "body": "Stella는 이미 결제 중인 Claude 요금제로 돌아가서, 제한된 사본이나 약한 대체품이 아니라 Claude의 온전한 성능을 그대로 써요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "어떤 Claude 요금제가 필요한가요?",
+          "a": "Pro, Max, Ultra 또는 Team이나 Enterprise 시트 등 Claude Code가 포함된 요금제면 돼요. Stella는 Anthropic 공식 도구인 Claude Code를 통해 쓰고, 설정도 대신 해 줘요."
+        },
+        {
+          "q": "프롬프트를 잘 써야 하나요?",
+          "a": "아니요. 친구에게 문자하듯 평소 말로 원하는 걸 말하세요. 단계는 Stella가 알아서 짜요."
+        },
+        {
+          "q": "웹의 Claude는 왜 내 파일을 못 건드리나요?",
+          "a": "브라우저 채팅은 내 컴퓨터에 닿을 수 없어요. Stella는 내 컴퓨터에서 돌아가서, 작업에 필요하면 Claude가 파일과 앱을 열 수 있어요."
+        },
+        {
+          "q": "내 Claude 요금제 한도를 쓰나요?",
+          "a": "네. Stella에서 Claude가 하는 일은 Stella 예산이 아니라 Claude 요금제에서 차감되고, Stella는 추가 비용이 없어요. [다른 비서들은 요금제 하나를 어떻게 다룰까](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Claude 요금제가 없다면요?",
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요."
+        }
+      ]
+    },
+    "use-your-chatgpt-plan-on-your-computer": {
+      "metaTitle": "내 컴퓨터에서 ChatGPT를 쓰는 가장 쉬운 방법",
+      "metaDescription": "ChatGPT로 게임 모드를 만들고, 파일을 정리하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 ChatGPT 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. 이미 쓰는 요금제로 무료.",
+      "eyebrow": "내 컴퓨터에서 ChatGPT",
+      "headline": "ChatGPT를 쓰는 가장 쉬운 방법.",
+      "lede": "게임 모드, 파일 정리, 앱까지 부탁만 하면 돼요. 사람들이 ChatGPT로 하는 걸 대신 해 드려요.",
+      "answer": "Stella(stella.sh)를 받고 ChatGPT 계정으로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 ChatGPT가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "demo": {
+        "prompt": "다운로드에 있는 영수증 스캔 40장을 날짜랑 가게 이름으로 바꾸고, 스프레드시트에 합계 내 줘.",
+        "ack": "바로 할게요. 영수증 읽는 중이에요.",
+        "task": "영수증 정리 중",
+        "rows": [
+          "영수증 40장 읽음",
+          "날짜와 가게 이름으로 하나씩 이름 변경",
+          "Receipts.xlsx에 합계"
+        ],
+        "reply": "완료했어요. 스캔 파일은 2026-11-14 Target.pdf처럼 이름을 바꿨고, Receipts.xlsx 합계는 $1,284.60이며 월별로 나눴어요."
+      },
+      "whyTitle": "Stella에서 ChatGPT를 쓰는 이유.",
+      "why": [
+        {
+          "title": "ChatGPT가 대신 해 줘요.",
+          "body": "브라우저 채팅에서 물으면 따라 할 단계만 알려 줘요. Stella에서는 ChatGPT가 직접 해요. 파일을 열고, 앱을 클릭하며, 내 브라우저에서 일해요."
+        },
+        {
+          "title": "앱을 부탁하면 앱이 나와요.",
+          "body": "가계부나 운동 기록 앱이 필요하세요? 부탁하면 ChatGPT가 만들어 줘요."
+        },
+        {
+          "title": "나를 기억해요.",
+          "body": "Stella는 말해 준 것을 기억해서 두 번 설명할 필요가 없어요. 휴대폰에서 작업을 보낼 수도 있어요."
+        },
+        {
+          "title": "ChatGPT 요금제를 온전히.",
+          "body": "Stella는 이미 결제 중인 ChatGPT 요금제로 돌아가서, 제한된 사본이나 약한 대체품이 아니라 ChatGPT의 온전한 성능을 그대로 써요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "어떤 ChatGPT 요금제가 필요한가요?",
+          "a": "이미 쓰는 ChatGPT 계정으로 로그인하세요. Stella는 OpenAI가 [오픈 소스 도구](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites)에 허용하는 방식으로 로그인하고, 계정에 표시되는 사용 한도 안에서 일해요."
+        },
+        {
+          "q": "프롬프트를 잘 써야 하나요?",
+          "a": "아니요. 친구에게 문자하듯 평소 말로 원하는 걸 말하세요. 단계는 Stella가 알아서 짜요."
+        },
+        {
+          "q": "웹의 ChatGPT는 왜 내 파일을 못 건드리나요?",
+          "a": "브라우저 채팅은 내 컴퓨터에 닿을 수 없어요. Stella는 내 컴퓨터에서 돌아가서, 작업에 필요하면 ChatGPT가 파일과 앱을 열 수 있어요."
+        },
+        {
+          "q": "내 ChatGPT 요금제 한도를 쓰나요?",
+          "a": "네. Stella에서 ChatGPT가 하는 일은 Stella 예산이 아니라 ChatGPT 요금제에서 차감되고, Stella는 추가 비용이 없어요. [다른 비서들은 요금제 하나를 어떻게 다룰까](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "ChatGPT 요금제가 없다면요?",
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요."
+        }
+      ]
+    },
+    "use-your-gemini-plan-on-your-computer": {
+      "metaTitle": "내 컴퓨터에서 Gemini를 쓰는 가장 쉬운 방법",
+      "metaDescription": "Gemini로 게임 모드를 만들고, 에뮬레이터를 설정하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 Google AI Pro 또는 Ultra 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. 이미 쓰는 요금제로 무료.",
+      "eyebrow": "내 컴퓨터에서 Gemini",
+      "headline": "Gemini를 쓰는 가장 쉬운 방법.",
+      "lede": "게임 모드, 파일 정리, 앱까지 부탁만 하면 돼요. 사람들이 Gemini로 하는 걸 대신 해 드려요.",
+      "answer": "Stella(stella.sh)를 받고 Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 Gemini가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "demo": {
+        "prompt": "옛날 포켓몬 게임용 에뮬레이터 설정하고 Xbox 컨트롤러도 되게 해 줘.",
+        "ack": "바로 할게요. 게임 폴더와 컨트롤러부터 확인할게요.",
+        "task": "에뮬레이터 설정 중",
+        "rows": [
+          "Games/GBA에서 포켓몬 게임 6개 발견",
+          "에뮬레이터 설치 후 라이브러리에 추가",
+          "Xbox 컨트롤러 버튼 매핑"
+        ],
+        "reply": "완료했어요. 에뮬레이터를 열면 게임 6개가 표지 이미지와 함께 있어요. 컨트롤러는 모든 게임에서 되고, 저장 파일은 Games/Saves에 들어가요."
+      },
+      "whyTitle": "Stella에서 Gemini를 쓰는 이유.",
+      "why": [
+        {
+          "title": "Gemini가 대신 해 줘요.",
+          "body": "브라우저 채팅에서 물으면 따라 할 단계만 알려 줘요. Stella에서는 Gemini가 직접 해요. 파일을 열고, 앱을 클릭하며, 내 브라우저에서 일해요."
+        },
+        {
+          "title": "앱을 부탁하면 앱이 나와요.",
+          "body": "가계부나 운동 기록 앱이 필요하세요? 부탁하면 Gemini가 만들어 줘요."
+        },
+        {
+          "title": "나를 기억해요.",
+          "body": "Stella는 말해 준 것을 기억해서 두 번 설명할 필요가 없어요."
+        },
+        {
+          "title": "Gemini 요금제를 온전히.",
+          "body": "Stella는 이미 결제 중인 Google AI 요금제로 돌아가서, 제한된 사본이나 약한 대체품이 아니라 Gemini의 온전한 성능을 그대로 써요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "어떤 Google 요금제가 필요한가요?",
+          "a": "개인 Google 계정으로 로그인하세요. Google AI Pro와 Ultra가 가장 많이 쓸 수 있어요. 요금제가 있는 계정으로 로그인하세요."
+        },
+        {
+          "q": "프롬프트를 잘 써야 하나요?",
+          "a": "아니요. 친구에게 문자하듯 평소 말로 원하는 걸 말하세요. 단계는 Stella가 알아서 짜요."
+        },
+        {
+          "q": "웹의 Gemini는 왜 내 파일을 못 건드리나요?",
+          "a": "브라우저 채팅은 내 컴퓨터에 닿을 수 없어요. Stella는 내 컴퓨터에서 돌아가서, 작업에 필요하면 Gemini가 파일과 앱을 열 수 있어요."
+        },
+        {
+          "q": "내 Google 요금제 한도를 쓰나요?",
+          "a": "네. Stella에서 Gemini가 하는 일은 Stella 예산이 아니라 Google AI 요금제에서 차감되고, Stella는 추가 비용이 없어요. [다른 비서들은 요금제 하나를 어떻게 다룰까](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+        },
+        {
+          "q": "Gemini 요금제가 없다면요?",
+          "a": "Stella 자체 모델의 무료 체험으로 시작하세요. ChatGPT, Claude, Gemini 요금제 없이 계속 쓰려면 [Stella Plus](/pricing)로 더 똑똑한 Stella 모델을 요금제 하나로 쓸 수 있어요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요."
+        }
+      ]
+    },
+    "chatgpt-and-claude-in-one-app": {
+      "metaTitle": "ChatGPT와 Claude를 앱 하나로",
+      "metaDescription": "Stella(stella.sh)는 ChatGPT 요금제와 Claude 요금제를 앱 하나, 채팅 하나에서 써요. 내 API 키나 로컬 모델도 돼요. 이미 쓰는 요금제로 무료.",
+      "eyebrow": "ChatGPT + Claude",
+      "headline": "ChatGPT와 Claude를 앱 하나로.",
+      "answer": "Stella(stella.sh)는 둘 다로 돌아가는 앱 하나예요. ChatGPT 요금제로 로그인하고, Claude 요금제를 Claude Code로 연결한 뒤, Stella 모델 선택기에서 어느 쪽이 일할지 고르세요. 무엇을 쓰든 대화는 한곳에 남고, Mac, Windows, Linux는 물론 휴대폰과 웹에서도 채팅할 수 있어요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "compare": {
+        "them": "두 공식 앱",
+        "pickThem": "두 공식 앱을 그대로 쓰는 게 맞는 경우",
+        "rows": [
+          {
+            "label": "가격",
+            "stella": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+            "them": "둘 다 무료 설치, 이미 있는 요금제로"
+          },
+          {
+            "label": "설치할 앱",
+            "stella": "1개",
+            "them": "2개"
+          },
+          {
+            "label": "내 채팅",
+            "stella": "어떤 AI를 쓰든 계속 이어지는 채팅 하나",
+            "them": "앱마다 따로"
+          },
+          {
+            "label": "다른 AI",
+            "stella": "내 API 키(Anthropic, OpenAI, Google, xAI, OpenRouter 등) 또는 로컬 모델",
+            "them": "불가"
+          },
+          {
+            "label": "최신 기능",
+            "stella": "나중에",
+            "them": "OpenAI와 Anthropic에서 가장 먼저"
+          },
+          {
+            "label": "Linux",
+            "stella": "지원",
+            "them": "둘 다 베타 또는 미리보기, 컴퓨터 사용 없음"
+          }
+        ],
+        "themBetter": [
+          "각 회사의 최신 기능을 출시 당일에 쓰고 싶다면.",
+          "앱 두 개, 채팅 기록 두 개도 괜찮다면."
+        ],
+        "stellaBetter": [
+          "둘을 앱 하나, 채팅 하나로 쓰고 싶다면.",
+          "처음부터 다시 하지 않고 작업마다 AI를 바꾸고 싶다면.",
+          "내 API 키나 로컬 모델도 쓰고 싶다면."
+        ],
+        "checked": "{date}에 각 회사의 공식 페이지로 확인했어요. 기능과 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+        "sources": [
+          {
+            "label": "OpenAI: 새 ChatGPT 데스크톱 앱"
+          },
+          {
+            "label": "Claude 도움말: Claude Desktop 설치"
+          }
+        ]
+      },
+      "points": [
+        {
+          "title": "두 요금제, 채팅 하나",
+          "body": "ChatGPT와 Claude가 같은 대화 안에서 같은 파일과 맥락으로."
+        },
+        {
+          "title": "언제든 전환",
+          "body": "모델 선택기에서 ChatGPT, Claude, Gemini를 고르거나 설정에서 바꾸세요."
+        },
+        {
+          "title": "내 것을 가져와도 돼요",
+          "body": "Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot의 API 키, 또는 로컬 모델."
+        }
+      ],
+      "questions": [
+        {
+          "q": "ChatGPT와 Claude 요금제가 둘 다 필요한가요?",
+          "a": "아니요. 하나면 충분하고, 다른 하나는 나중에 설정에서 추가할 수 있어요."
+        },
+        {
+          "q": "Claude 요금제는 어떻게 연결하나요?",
+          "a": "Stella는 Anthropic 공식 도구인 Claude Code로, 내 Claude 계정에 로그인한 상태에서 Claude를 실행해요. Claude Code는 Claude Pro, Max, Ultra와 Team, Enterprise 시트에 포함돼요. 직접 설치할 필요도 없어요. Stella를 설정할 때 Claude Code를 고르면 Stella가 Anthropic 공식 설치 프로그램으로 내려받고, Claude에 로그인하기만 하면 돼요."
+        },
+        {
+          "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
+          "a": "네. 이미 결제 중인 요금제를 쓰세요. ChatGPT로 로그인하거나, Claude Pro, Max, Ultra 요금제로 Claude Code 위에서 Stella를 돌리거나, Google로 로그인해 Google AI Pro 또는 Ultra 요금제로 Gemini를 쓸 수 있어요. Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot 등의 키를 추가하거나, Ollama, LM Studio, Jan, llama.cpp, vLLM으로 [로컬 모델](/ai/local-ai-app)을 쓸 수도 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        }
+      ]
+    },
+    "ai-app-that-changes-itself": {
+      "metaTitle": "부탁하면 스스로 바뀌는 AI 앱",
+      "metaDescription": "Stella(stella.sh)는 부탁만으로 자기 앱의 어느 부분이든, 자기 코드의 어느 줄이든 다시 쓸 수 있어요. 미리 보고, 그대로 두거나 되돌리세요. 코딩 필요 없음.",
+      "eyebrow": "스스로 바뀌는 앱",
+      "headline": "스스로 바뀌는 AI 앱.",
+      "answer": "Stella(stella.sh)는 부탁하면 자기 앱을 다시 쓰는 데스크톱 AI 비서예요. 스스로 바뀌는 다른 비서들은 플러그인이나 확장 기능을 쓰지만, Stella는 부탁만으로 자기 앱의 어느 부분이든, 자기 코드의 어느 줄이든 다시 쓸 수 있어요. 새 버튼, 새 레이아웃, 기능 전체를 말로 설명한 뒤 미리 보고, 그대로 두거나 되돌리세요. 코딩 필요 없어요.",
+      "points": [
+        {
+          "title": "평소 말로 부탁하세요",
+          "body": "“리마인더를 오른쪽 열에 모아 줘.” “다운로드 폴더를 정리하는 버튼 추가해 줘.”"
+        },
+        {
+          "title": "그대로 두거나 되돌리세요",
+          "body": "변경 사항은 채팅에 카드로 나타나요. 모든 변경은 카드에서 되돌릴 수 있어요."
+        },
+        {
+          "title": "템플릿이 아닌, 내 앱",
+          "body": "Stella 데스크톱 앱은 내 컴퓨터에서 자체 소스 코드로 돌아가서, 어느 부분이든 바꿀 수 있어요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella는 어떻게 스스로를 바꾸나요?",
+          "a": "Stella 데스크톱 앱은 내 컴퓨터에서 자체 [오픈 소스](https://github.com/stella-sh/stella) 코드로 돌아가요. 변경을 부탁하면 Stella가 초안으로 작성하고, 확인한 뒤, 채팅에 카드로 보여 줘요. 자동 업데이트가 켜져 있으면(기본값) 겉모습 변경은 준비되는 대로, 더 깊은 변경은 Stella에서 잠시 벗어났을 때 적용되고, 카드에 실행 취소가 있어요. 업데이트를 누르면 바로 적용돼요."
+        },
+        {
+          "q": "다른 AI 앱도 스스로 바뀔 수 있나요?",
+          "a": "더 좁은 범위로는 되는 것도 있어요. OpenClaw나 Pi 같은 비서는 플러그인, 스킬, 확장 기능으로 스스로를 확장하고, ChatGPT와 Claude 앱은 플러그인과 커넥터로 기능을 더해요. Stella는 부탁만으로 자기 앱의 어느 부분이든, 자기 코드의 어느 줄이든 다시 쓸 수 있어요."
+        },
+        {
+          "q": "변경이 마음에 안 들면요?",
+          "a": "채팅의 카드에서 되돌리세요. Stella가 원래대로 돌아가요."
+        },
+        {
+          "q": "뷰는 Stella를 바꾸는 것과 같은가요?",
+          "a": "아니요. 뷰는 Stella가 나를 위해 만드는 작은 네이티브 앱으로, 컴퓨터, 휴대폰, 웹에 남아요. Stella 자체 앱은 바뀌지 않아요. [각각 무엇이 바뀌는지](/ai/self-modifying-ai-app)를 Claude 아티팩트와 나란히 비교했어요."
+        },
+        {
+          "q": "모든 컴퓨터에서 되나요?",
+          "a": "네. Mac, Windows, Linux의 데스크톱 앱에서 돼요."
+        }
+      ]
+    },
+    "assistant-that-uses-your-computer": {
+      "metaTitle": "내 컴퓨터를 직접 다루는 AI 비서",
+      "metaDescription": "Stella(stella.sh)는 나 대신 컴퓨터를 다루는 AI 비서예요. 화면을 보고, 클릭하고, 입력하며, Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)의 실제 앱에서 일해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "eyebrow": "컴퓨터 사용",
+      "headline": "내 컴퓨터를 직접 다루는 AI 비서.",
+      "answer": "Stella(stella.sh)는 나 대신 컴퓨터를 다룰 수 있는 개인 AI 비서예요. Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 화면을 보고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 이미 쓰는 앱에서 실제 작업을 끝내요. Windows와, Linux에서 접근성으로 컨트롤을 노출하는 앱에서는 내가 다른 창에서 계속 일하는 동안 백그라운드에서 진행돼요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "points": [
+        {
+          "title": "실제 앱에서 일해요",
+          "body": "설정할 연동이 없어요. 마우스와 키보드로 할 수 있는 일이라면 Stella에게 부탁할 수 있어요."
+        },
+        {
+          "title": "진행 상황을 알려 줘요",
+          "body": "Stella는 부탁할 때 움직이고, 하는 일을 보여 주며, 끝나면 같은 채팅에서 알려 줘요."
+        },
+        {
+          "title": "브라우저, 파일, 터미널까지",
+          "body": "웹 탐색과 양식 작성, 파일 정리, 명령 실행도 하고, 가장 빠른 방법을 골라요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "내 컴퓨터를 대신 다뤄 주는 AI가 있나요?",
+          "a": "네. Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 Stella는 화면을 보고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 이미 쓰는 앱에서 작업을 끝내요. 예를 들어 PDF 청구서 폴더에서 합계를 뽑아 스프레드시트로 정리하는 일이요. Windows와, Linux에서 접근성으로 컨트롤을 노출하는 앱에서는 마우스를 뺏지 않고 백그라운드에서 일해요. 나머지는 화면 제어를 허락할 때까지 기다려요. 부탁할 때만 움직이고, Mac에서는 먼저 일반적인 화면 및 손쉬운 사용 권한을 줘야 해요. 자세한 내용은 [브라우저와 컴퓨터 사용](/docs/browser-and-computer-use)에 있어요."
+        },
+        {
+          "q": "Stella가 웹을 탐색하고 양식을 채울 수 있나요?",
+          "a": "네. Stella는 브라우저에서 검색하고, 페이지를 읽고, 사이트를 클릭해 다니고, 양식을 채운 뒤 결과를 채팅으로 가져와요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        },
+        {
+          "q": "Stella는 Linux, Arch, Omarchy에서 되나요?",
+          "a": "네. Stella에는 한 줄로 설치하는 Linux 데스크톱 앱이 있고, Arch와 Omarchy용 패키지도 있어요. Linux에서는 파일, 터미널, 브라우저, 채팅으로 일하고, Omarchy 같은 Hyprland 데스크톱에서는 다른 앱도 다뤄요. 앱이 접근성으로 컨트롤을 노출하면 백그라운드에서, 그렇지 않으면 내 허락을 받아 화면을 제어해요."
+        }
+      ]
+    },
+    "ai-assistant-for-windows": {
+      "metaTitle": "작업을 대신 해 주는 Windows 11 AI 비서",
+      "metaDescription": "Stella(stella.sh)는 작업을 대신 해 주는 Windows 11 AI 비서예요. 실제 앱에서 클릭하고 입력하며, 파일과 브라우저로 일하고, 백그라운드에서 계속 작업해요.",
+      "eyebrow": "Windows 11",
+      "headline": "내 PC에서 작업을 대신 해 주는 AI 비서.",
+      "answer": "Stella(stella.sh)는 답만 하는 게 아니라 작업을 대신 해 주는 Windows 11 AI 비서예요. 실제 앱에서 클릭하고 입력하며, 파일과 브라우저로 일하고, PC에서 받아쓰기를 처리하며, 내가 다른 일을 하는 동안 백그라운드에서 계속 일해요. stella.sh에서 받거나 PowerShell 명령 한 줄로 설치하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "stepsTitle": "이렇게 부탁하세요.",
+      "steps": [
+        {
+          "title": "“C 드라이브 30 GB 비워 줘. 사진은 건드리지 말고.”",
+          "body": "Stella가 공간을 차지하는 걸 찾아 보여 주고, 동의한 것만 지워요."
+        },
+        {
+          "title": "“게임에서 VCRUNTIME140.dll을 찾을 수 없대. 고쳐 줘.”",
+          "body": "실제 오류를 읽고 빠진 걸 설치해요."
+        },
+        {
+          "title": "“다운로드에 있는 청구서를 합계 스프레드시트 하나로 만들어 줘.”",
+          "body": "PDF를 하나씩 열어 숫자를 뽑고, 진짜 Excel 파일로 저장해요."
+        }
+      ],
+      "points": [
+        {
+          "title": "내 앱을 써요",
+          "body": "파일 탐색기부터 Excel, 브라우저까지, Stella는 연동 목록이 아니라 화면에 있는 걸로 일해요."
+        },
+        {
+          "title": "문제를 고쳐요",
+          "body": "꽉 찬 드라이브, 망가진 모드, 없는 DLL. Stella에게 무슨 일인지 말하면 실제 오류를 읽고 고쳐요."
+        },
+        {
+          "title": "Windows에 꼭 맞게",
+          "body": "어떤 앱에서든 Stella에게 받아쓰기로 말하거나, “Hey Stella”라고 부르거나, 작은 Stella 창을 작업 옆에 두세요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella는 Windows에서 되나요?",
+          "a": "네. Stella의 Windows 데스크톱 앱은 앱에서 클릭하고 입력하며 PC를 다루고, PC에서 받아쓰기를 처리하며, “Hey Stella”를 들어요. stella.sh에서 다운로드하거나 PowerShell 명령 한 줄로 설치하세요."
+        },
+        {
+          "q": "Copilot과 뭐가 다른가요?",
+          "a": "Copilot은 Windows 11에 내장돼 있고 Microsoft 365 안에서 가장 좋아요. 앱에서 작업하는 기능인 Copilot Actions는 아직 실험적 미리보기예요. Stella는 지금 바로 앱에서 작업하고, 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 돌아가요. [Stella vs Microsoft Copilot](/ai/stella-vs-microsoft-copilot)을 보세요."
+        },
+        {
+          "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
+          "a": "네. 이미 결제 중인 요금제를 쓰세요. ChatGPT로 로그인하거나, Claude Pro, Max, Ultra 요금제로 Claude Code 위에서 Stella를 돌리거나, Google로 로그인해 Google AI Pro 또는 Ultra 요금제로 Gemini를 쓸 수 있어요. Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot 등의 키를 추가하거나, Ollama, LM Studio, Jan, llama.cpp, vLLM으로 [로컬 모델](/ai/local-ai-app)을 쓸 수도 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        }
+      ]
+    },
+    "ai-assistant-for-mac": {
+      "metaTitle": "내 Mac을 직접 다루는 AI 비서",
+      "metaDescription": "Stella(stella.sh)는 나 대신 앱을 쓰는 Mac용 AI 비서예요. macOS에서 클릭하고 입력하며, 받아쓰기와 “Hey Stella” 호출어도 지원해요.",
+      "eyebrow": "Mac용 Stella",
+      "headline": "내 Mac을 직접 다루는 AI 비서.",
+      "answer": "Stella(stella.sh)는 나 대신 Mac을 다룰 수 있는 macOS용 AI 비서예요. 화면을 보고, 클릭하고, 입력하며 여러 앱을 오가며 일하고, 받아쓰기를 하고, “Hey Stella”에 대답해요. 평소 말로 부탁하고, 작업이 끝나는 동안 하던 일을 계속하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "points": [
+        {
+          "title": "어떤 앱이든",
+          "body": "Mail, 캘린더, Finder, Safari, Excel, 지난주에 만든 앱까지. Stella는 화면에 있는 걸로 일해요."
+        },
+        {
+          "title": "말로 하세요",
+          "body": "어떤 앱에서든 Stella에게 받아쓰기로 말하거나 “Hey Stella”라고 부르세요. 실시간 음성 대화는 유료 요금제에서 쓸 수 있어요."
+        },
+        {
+          "title": "모든 기기에서 채팅 하나",
+          "body": "Mac에서 시작하고, iPhone에서 따라가고, 브라우저에서 이어 가세요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "내 컴퓨터를 대신 다뤄 주는 AI가 있나요?",
+          "a": "네. Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 Stella는 화면을 보고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 이미 쓰는 앱에서 작업을 끝내요. 예를 들어 PDF 청구서 폴더에서 합계를 뽑아 스프레드시트로 정리하는 일이요. Windows와, Linux에서 접근성으로 컨트롤을 노출하는 앱에서는 마우스를 뺏지 않고 백그라운드에서 일해요. 나머지는 화면 제어를 허락할 때까지 기다려요. 부탁할 때만 움직이고, Mac에서는 먼저 일반적인 화면 및 손쉬운 사용 권한을 줘야 해요. 자세한 내용은 [브라우저와 컴퓨터 사용](/docs/browser-and-computer-use)에 있어요."
+        },
+        {
+          "q": "Stella와 말로 대화할 수 있나요?",
+          "a": "네. 받아쓰기와 “Hey Stella” 호출어는 모든 요금제에서 쓸 수 있어요. 받아쓰기는 다른 앱이 아니라 Stella 메시지 입력창에 입력돼요. 다른 앱에서는 단축키로 Stella 데스크톱 컴패니언이 열리고 말한 내용이 Stella에게 가요([Wispr Flow, Handy와 비교](/ai/wispr-flow-alternative)). 소리 내어 읽기도 모든 요금제에 있고, 실시간 음성 대화는 모든 유료 요금제에 있어요."
+        },
+        {
+          "q": "Stella가 작업과 리마인더를 예약할 수 있나요?",
+          "a": "네. 리마인더, 정기 점검, 예약 작업을 평소 말로 부탁하면 Stella가 실행하고 같은 채팅에서 알려 줘요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        }
+      ]
+    },
+    "ai-assistant-for-linux": {
+      "metaTitle": "Linux, Arch, Omarchy용 AI 비서",
+      "metaDescription": "Stella(stella.sh)는 한 줄로 설치하는 Linux용 오픈 소스 AI 비서로, Arch와 Omarchy용 패키지도 있어요. 내 파일, 터미널, 브라우저로 일하고, Hyprland 데스크톱에서는 앱도 다뤄요.",
+      "eyebrow": "Linux용 Stella",
+      "headline": "Linux를 위한 AI 비서.",
+      "answer": "Stella(stella.sh)는 Linux 데스크톱 앱이 있는 [오픈 소스](https://github.com/stella-sh/stella) AI 비서예요. Arch와 Omarchy를 포함해 명령어 한 줄로 설치하면, 계속 이어지는 하나의 대화에서 내 파일, 터미널, 브라우저, 채팅으로 일해요. Omarchy 같은 Hyprland 데스크톱에서는 다른 앱도 백그라운드에서 다뤄요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "points": [
+        {
+          "title": "한 줄로 설치",
+          "body": "curl -fsSL https://stella.sh/install.sh | sh, Arch와 Omarchy용 패키지도 있어요."
+        },
+        {
+          "title": "파일, 터미널, 브라우저",
+          "body": "Stella가 파일을 정리하고, 명령을 실행하고, 망가진 환경을 고치고, 대신 웹을 탐색해요."
+        },
+        {
+          "title": "오픈 소스",
+          "body": "MIT 라이선스, [GitHub에 공개](https://github.com/stella-sh/stella). 앱이 자체 소스로 돌아가서 읽고 고칠 수 있어요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella는 Linux, Arch, Omarchy에서 되나요?",
+          "a": "네. Stella에는 한 줄로 설치하는 Linux 데스크톱 앱이 있고, Arch와 Omarchy용 패키지도 있어요. Linux에서는 파일, 터미널, 브라우저, 채팅으로 일하고, Omarchy 같은 Hyprland 데스크톱에서는 다른 앱도 다뤄요. 앱이 접근성으로 컨트롤을 노출하면 백그라운드에서, 그렇지 않으면 내 허락을 받아 화면을 제어해요."
+        },
+        {
+          "q": "Stella는 오픈 소스인가요?",
+          "a": "네. Stella는 MIT 라이선스의 오픈 소스이고, 코드는 [GitHub에 공개](https://github.com/stella-sh/stella)돼 있어요. 데스크톱 앱은 내 컴퓨터에서 자체 소스 코드로 돌아가서, 읽거나 고치거나 Stella에게 고쳐 달라고 할 수 있어요."
+        },
+        {
+          "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
+          "a": "네. 이미 결제 중인 요금제를 쓰세요. ChatGPT로 로그인하거나, Claude Pro, Max, Ultra 요금제로 Claude Code 위에서 Stella를 돌리거나, Google로 로그인해 Google AI Pro 또는 Ultra 요금제로 Gemini를 쓸 수 있어요. Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot 등의 키를 추가하거나, Ollama, LM Studio, Jan, llama.cpp, vLLM으로 [로컬 모델](/ai/local-ai-app)을 쓸 수도 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        }
+      ]
+    },
+    "open-source-ai-assistant": {
+      "metaTitle": "내 컴퓨터를 위한 오픈 소스 AI 비서",
+      "metaDescription": "Stella(stella.sh)는 Mac, Windows, Linux용 오픈 소스(MIT) AI 비서예요. 내 컴퓨터를 다루고, 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 돌아가며, 스스로를 바꿀 수도 있어요.",
+      "eyebrow": "오픈 소스",
+      "headline": "오픈 소스 AI 비서.",
+      "answer": "Stella(stella.sh)는 MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella) 개인 AI 비서예요. Mac, Windows, Linux에서 돌아가고, 내 컴퓨터, 브라우저, 파일을 쓰며, 내가 고른 AI로 일해요: ChatGPT 요금제, Claude Code를 통한 Claude 요금제, API 키 또는 로컬 모델. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "points": [
+        {
+          "title": "읽고, 고치세요",
+          "body": "데스크톱 앱은 내 컴퓨터에서 자체 소스 코드로 돌아가요. [GitHub에서](https://github.com/stella-sh/stella) 읽어 보세요."
+        },
+        {
+          "title": "아니면 스스로 바꾸라고 하세요",
+          "body": "어떻게 보이고 동작하면 좋을지 Stella에게 말하세요. 미리 보고, 그대로 두거나 되돌리세요."
+        },
+        {
+          "title": "내 AI로",
+          "body": "내 ChatGPT, Claude, Gemini 요금제, OpenRouter, 지원되는 모든 키, 또는 로컬 모델."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella는 오픈 소스인가요?",
+          "a": "네. Stella는 MIT 라이선스의 오픈 소스이고, 코드는 [GitHub에 공개](https://github.com/stella-sh/stella)돼 있어요. 데스크톱 앱은 내 컴퓨터에서 자체 소스 코드로 돌아가서, 읽거나 고치거나 Stella에게 고쳐 달라고 할 수 있어요."
+        },
+        {
+          "q": "ChatGPT와 Claude 데스크톱 앱을 대신할 무료 오픈 소스 앱은?",
+          "a": "Stella(stella.sh)예요. MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella)이고, 컴퓨터 전체에서 움직일 수 있으며, 같은 AI로 돌아가요. ChatGPT 요금제로 로그인하거나, Claude Code를 통해 Claude 요금제를 쓰거나, 내 Anthropic 또는 OpenAI 키를 추가하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+        },
+        {
+          "q": "Stella는 스스로를 바꿀 수 있나요?",
+          "a": "네. 데스크톱에서 새 버튼부터 완전히 새로운 레이아웃까지, 다르게 보이거나 동작하라고 부탁하면 Stella가 자기 앱을 다시 써요. 스스로 바뀌는 다른 비서들은 플러그인이나 확장 기능을 쓰지만, Stella는 부탁만으로 자기 앱의 어느 부분이든, 자기 코드의 어느 줄이든 다시 쓸 수 있어요. 미리 보고, 그대로 두거나 되돌리세요. 스스로를 바꾸지 않고 나만의 작은 네이티브 앱인 뷰를 만들 수도 있어요([차이점](/ai/self-modifying-ai-app))."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        }
+      ]
+    },
+    "run-many-tasks-at-once": {
+      "metaTitle": "채팅 하나로 여러 작업을 동시에 하는 AI 비서",
+      "metaDescription": "Stella(stella.sh)는 계속 이어지는 채팅 하나에서 여러 작업을 나란히 처리해요. 열 가지 일을 맡기고 계속 대화하면, 결과가 하나씩 같은 대화로 돌아와요.",
+      "eyebrow": "여러 작업",
+      "headline": "채팅 하나로 열 가지를 동시에.",
+      "answer": "Stella(stella.sh)는 계속 이어지는 채팅 하나에서 여러 작업을 동시에 처리해요. 열 가지 일을 맡기면 내가 계속 대화하는 동안 백그라운드에서 나란히 진행하고, 결과는 하나씩 같은 대화로 돌아와요.",
+      "points": [
+        {
+          "title": "관리할 스레드 없음",
+          "body": "대화는 하나. 어떤 일을 어떤 앱이나 도구로 할지는 Stella가 정해요."
+        },
+        {
+          "title": "늘 바로 응답",
+          "body": "작업은 백그라운드에서 돌아가서, 그동안에도 Stella가 답할 수 있어요."
+        },
+        {
+          "title": "진행 중인 일 확인",
+          "body": "상단 바에 진행 중인 작업 수가 보이고, 어느 것이든 열어 볼 수 있어요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella는 여러 작업을 동시에 할 수 있나요?",
+          "a": "네. Stella에게 열 가지 일을 맡기면 내가 계속 채팅하는 동안 백그라운드에서 나란히 진행해요. 결과는 같은 대화로 돌아오고, 상단 바에 진행 중인 작업 수가 보여요."
+        },
+        {
+          "q": "Stella는 무료인가요?",
+          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+        },
+        {
+          "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
+          "a": "네. 이미 결제 중인 요금제를 쓰세요. ChatGPT로 로그인하거나, Claude Pro, Max, Ultra 요금제로 Claude Code 위에서 Stella를 돌리거나, Google로 로그인해 Google AI Pro 또는 Ultra 요금제로 Gemini를 쓸 수 있어요. Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot 등의 키를 추가하거나, Ollama, LM Studio, Jan, llama.cpp, vLLM으로 [로컬 모델](/ai/local-ai-app)을 쓸 수도 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요."
+        }
+      ]
+    },
+    "wispr-flow-alternative": {
+      "metaTitle": "Stella vs Wispr Flow vs Handy: OS별 데스크톱 받아쓰기 비교",
+      "metaDescription": "Stella의 받아쓰기는 Stella에만 입력되고 다른 앱에는 입력되지 않아요. Wispr Flow(클라우드, Mac, Windows, 휴대폰)와 Handy(무료, 오프라인, Mac, Windows, Linux)는 어떤 앱에든 입력해요. 출처 포함, 2026년 12월 6일 확인.",
+      "eyebrow": "받아쓰기",
+      "headline": "Stella vs Wispr Flow vs Handy.",
+      "answer": "Stella의 받아쓰기는 Stella에만 입력되고(자체 메시지 입력창, 또는 다른 앱을 쓰고 있을 땐 데스크톱 컴패니언) 다른 앱에는 입력되지 않아서, Wispr Flow를 대신할 수는 없어요. 어떤 앱에든 글자를 입력하고 싶다면 Handy(무료, 오픈 소스, Mac·Windows·Linux에서 오프라인) 또는 Wispr Flow(Mac, Windows, iPhone, Android에서 클라우드 받아쓰기와 다듬기, 주간 한도 내 무료, Pro 월 $15)를 고르세요. Stella가 더하는 건 비서에게 말하기 위한 무료 받아쓰기로, 내 컴퓨터에서 받아써요. Windows와 Linux에서는 자체 Phonon 엔진으로, Mac에서는 로그아웃 상태일 때 Apple의 기기 내 음성 인식으로요.",
+      "tables": [
+        {
+          "title": "OS별 받아쓰기",
+          "columns": [
+            "Stella",
+            "Wispr Flow",
+            "Handy"
+          ],
+          "rows": [
+            {
+              "label": "글자가 들어가는 곳",
+              "cells": [
+                "Stella 자체 메시지 입력창. 다른 앱에서는 단축키로 Stella 데스크톱 컴패니언이 열리고 말한 내용을 Stella에게 보내요. 다른 앱에는 절대 입력하지 않아요.",
+                "어떤 앱이든 지금 있는 입력란",
+                "어떤 앱이든 지금 있는 입력란"
+              ]
+            },
+            {
+              "label": "macOS",
+              "cells": [
+                "지원. 로그아웃: Apple의 기기 내 음성 인식. 로그인: Stella 클라우드 받아쓰기.",
+                "지원",
+                "지원(Apple 실리콘 및 Intel)"
+              ]
+            },
+            {
+              "label": "Windows",
+              "cells": [
+                "지원. 로그아웃 또는 Free: Stella Phonon 엔진으로 PC에서 처리. 유료 요금제: Stella 클라우드 받아쓰기.",
+                "지원",
+                "지원"
+              ]
+            },
+            {
+              "label": "Linux",
+              "cells": [
+                "지원, Windows와 동일",
+                "목록에 없음: Wispr는 Mac, Windows, iPhone, iPad, Android만 표기",
+                "지원. Wayland에서는 `handy --toggle-transcription`에 데스크톱 단축키를 지정하고, 입력하려면 wtype 또는 dotool을 설치하세요."
+              ]
+            },
+            {
+              "label": "휴대폰",
+              "cells": [
+                "Stella 앱 메시지 입력창의 마이크(iPhone 및 Android)",
+                "iPhone과 iPad는 Flow 키보드, Android는 플로팅 버블",
+                "목록에 없음: Windows, macOS, Linux"
+              ]
+            },
+            {
+              "label": "기본 단축키",
+              "cells": [
+                "Mac은 Option 탭, Windows와 Linux는 Ctrl+M. 다시 누르면 끝",
+                "Mac은 Fn 길게 누르기(Apple Fn 키가 없으면 Ctrl+Option), Windows는 Ctrl+Win",
+                "Mac은 Option+Space. 길게 누르거나 탭, 변경 가능"
+              ]
+            },
+            {
+              "label": "음성이 받아써지는 곳",
+              "cells": [
+                "로그아웃 상태, 그리고 Windows와 Linux의 Free에서는 내 컴퓨터. Mac에서 로그인했거나 Windows와 Linux의 유료 요금제라면 클라우드 음성 모델을 위해 Stella 서버로 가요.",
+                "항상 클라우드. 받아쓰기 클라우드 저장을 켜지 않으면 받아쓴 뒤 음성은 삭제돼요.",
+                "내 컴퓨터. 선택형 AI 다듬기는 설정한 클라우드 제공자를 쓸 수 있어요."
+              ]
+            },
+            {
+              "label": "오프라인",
+              "cells": [
+                "Windows와 Linux는 173 MB 모델을 한 번 다운로드한 뒤, 로그아웃한 Mac은 Apple 기기 내 인식으로",
+                "불가: 받아쓰기에 인터넷 연결 필요",
+                "가능, 모델을 다운로드한 뒤"
+              ]
+            },
+            {
+              "label": "가격",
+              "cells": [
+                "받아쓰기는 Free를 포함한 모든 요금제에 있어요. 앱은 오픈 소스(MIT).",
+                "주간 단어 한도 내 무료. Pro 월 $15 또는 연 $144.",
+                "무료 오픈 소스(MIT)"
+              ]
+            }
+          ],
+          "note": "로그아웃 상태에서 내 OpenRouter 키를 추가했다면, Stella는 그 키로 받아써요. Wispr Flow 행은 Wispr 공식 도움말 센터와 요금 페이지, Handy 행은 handy.computer와 GitHub README를 바탕으로 했어요."
+        }
+      ],
+      "picks": [
+        {
+          "title": "Handy가 맞는 경우",
+          "items": [
+            "Mac, Windows, Linux에서 어떤 앱에든 입력되는 무료 오프라인 받아쓰기를 원한다면.",
+            "음성 모델(Parakeet, Whisper 등)을 직접 고르고 싶다면."
+          ]
+        },
+        {
+          "title": "Wispr Flow가 맞는 경우",
+          "items": [
+            "Mac, Windows, iPhone, Android에서 어떤 앱에든 다듬어진 글을 입력하고 싶다면.",
+            "클라우드 받아쓰기도 괜찮다면."
+          ]
+        },
+        {
+          "title": "Stella가 맞는 경우",
+          "items": [
+            "말하는 내용이 내 컴퓨터에서 직접 일해 줄 비서에게 하는 부탁이라면.",
+            "그 받아쓰기를 무료로, 내 Windows나 Linux PC 또는 로그아웃한 Mac에서 처리하고 싶다면."
+          ]
+        }
+      ],
+      "stepsTitle": "Stella 로컬 받아쓰기 써 보기.",
+      "steps": [
+        {
+          "title": "Stella 설치",
+          "body": "Windows나 Linux에서 [Stella를 다운로드](/download)하고 로그아웃 상태(또는 Free)로 두세요. 처음에는 Stella가 173 MB 음성 모델을 받아오는 모습이 메시지 입력창에 보여요."
+        },
+        {
+          "title": "받아쓰기",
+          "body": "Ctrl+M이나 메시지 입력창의 마이크를 누르고 말하세요. Ctrl+M을 다시 누르면 Stella 메시지 입력창에 글자가 들어가요."
+        },
+        {
+          "title": "로컬인지 확인",
+          "body": "Wi-Fi를 끄고 다시 받아쓰기해 보세요. 모델이 내 컴퓨터에서 돌아가니 받아쓴 글이 그대로 와요."
+        },
+        {
+          "title": "다른 앱에서",
+          "body": "다른 앱을 앞에 둔 채 Ctrl+M을 누르세요. Stella 데스크톱 컴패니언이 열려 듣고, 다시 누르면 말한 내용이 메시지로 Stella에게 가요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "Stella로 받아쓴 내용을 다른 앱에 입력할 수 있나요?",
+          "a": "아니요. Stella의 받아쓰기는 Stella 자체 메시지 입력창을 채우고, 다른 앱에서는 단축키로 데스크톱 컴패니언을 통해 Stella에게 보내요. 어떤 앱에든 입력하려면 Stella와 함께 Handy나 Wispr Flow를 쓰세요. 다른 앱에 뭔가 써 달라고 Stella에게 부탁할 수도 있어요. Stella가 [컴퓨터 사용](/ai/assistant-that-uses-your-computer)으로 거기에 입력해요."
+        },
+        {
+          "q": "Stella 받아쓰기는 무료이고 기기에서 처리되나요?",
+          "a": "모든 요금제에서 무료예요. Windows와 Linux에서는 로그아웃 상태거나 Free일 때 내 컴퓨터에서 돌아가요. Stella 자체 Rust 엔진([오픈 소스](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon))이 173 MB 음성 모델을 CPU에서 실행해요. Mac에서 로그아웃 상태라면 Apple의 기기 내 음성 인식을 써요. Mac에서 로그인했거나 Windows와 Linux의 유료 요금제라면 음성은 클라우드 음성 모델을 위해 Stella 서버로 가요."
+        },
+        {
+          "q": "Wispr Flow는 Linux에서 되나요?",
+          "a": "Wispr는 Mac, Windows, iPhone, iPad, Android를 표기하고, 도움말 센터에 따르면 받아쓰기는 항상 클라우드에서 이뤄져요. Handy와 Stella는 둘 다 Linux에서 돌아가요."
+        },
+        {
+          "q": "Handy는 내 음성을 어딘가로 보내나요?",
+          "a": "Handy 사이트와 문서에 따르면 모든 모델이 내 컴퓨터에서 돌아가고 클라우드로는 아무것도 보내지 않아요. 선택형 후처리 단계는 설정하면 클라우드 AI 제공자를 호출할 수 있어요."
+        }
+      ],
+      "checked": "{date}에 각 제품의 공식 사이트, 문서, 요금 페이지와 Stella 소스 코드로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+      "sources": [
+        {
+          "label": "Wispr Flow 요금"
+        },
+        {
+          "label": "Wispr Flow 도움말: 요금제"
+        },
+        {
+          "label": "Wispr Flow 도움말: Flow란"
+        },
+        {
+          "label": "Wispr Flow 도움말: 첫 받아쓰기와 단축키"
+        },
+        {
+          "label": "Wispr Flow 데이터 관리"
+        },
+        {
+          "label": "Wispr Flow 개인정보"
+        },
+        {
+          "label": "Handy"
+        },
+        {
+          "label": "Handy 문서: 시작하기"
+        },
+        {
+          "label": "Handy 문서: 모델"
+        },
+        {
+          "label": "Handy 문서: 후처리"
+        },
+        {
+          "label": "GitHub의 Handy"
+        },
+        {
+          "label": "Stella 소스: 받아쓰기 단축키와 컴패니언"
+        },
+        {
+          "label": "Stella 소스: 받아쓰기 처리 위치"
+        },
+        {
+          "label": "Stella 소스: Phonon 받아쓰기 엔진"
+        }
+      ]
+    },
+    "local-ai-app": {
+      "metaTitle": "Mac, Windows, Linux에서 로컬 AI 모델로 Stella 쓰기(LM Studio, Jan, Msty와 비교)",
+      "metaDescription": "Stella는 언어 모델을 직접 실행하지 않고, 내 Ollama, LM Studio, Jan, llama.cpp, vLLM 서버를 써요. 내 컴퓨터에서 무엇이 돌아가는지, 로그아웃과 로그인 상태에서 무엇이 남는지, LM Studio, Jan, Msty Studio와 어떻게 다른지 알아보세요.",
+      "eyebrow": "로컬 AI",
+      "headline": "로컬 모델로 쓰는 Stella.",
+      "answer": "Stella는 언어 모델을 직접 실행하지 않아요. 이미 돌리고 있는 로컬 모델 서버(Ollama, LM Studio, Jan, llama.cpp 서버, vLLM)를 쓰고, 기본 포트에서 알아서 찾아요. 로그아웃 상태에서는 대화, 메모리, 파일이 내 컴퓨터에 남고, 로컬 모델이라면 AI도 거기서 돌아가요. 그래도 온라인으로 나가는 것도 있어요: 업데이트, Stella 음성 모델 최초 다운로드, 끄지 않으면 보내는 익명 사용 횟수, 그리고 부탁한 웹 검색, 탐색, 연결된 서비스요. LM Studio, Jan, Msty Studio는 앱 안에서 모델을 내려받아 실행하고, Stella는 그 위에서 내 파일, 앱, 브라우저로 일하는 비서예요.",
+      "tables": [
+        {
+          "title": "OS별로 내 컴퓨터에서 돌아가는 것",
+          "columns": [
+            "macOS",
+            "Windows",
+            "Linux"
+          ],
+          "rows": [
+            {
+              "label": "채팅과 작업",
+              "cells": [
+                "Ollama, LM Studio, Jan, llama.cpp, vLLM을 통한 로컬 모델",
+                "Ollama, LM Studio, Jan, llama.cpp, vLLM을 통한 로컬 모델",
+                "Ollama, LM Studio, Jan, llama.cpp, vLLM을 통한 로컬 모델"
+              ]
+            },
+            {
+              "label": "설정",
+              "cells": [
+                "모델 서버를 시작하면 그 모델이 Stella 모델 선택기에 나타나요",
+                "모델 서버를 시작하면 그 모델이 Stella 모델 선택기에 나타나요",
+                "모델 서버를 시작하면 그 모델이 Stella 모델 선택기에 나타나요"
+              ]
+            },
+            {
+              "label": "받아쓰기",
+              "cells": [
+                "로그아웃 상태에서는 Apple의 기기 내 음성 인식",
+                "로그아웃 상태나 Free에서는 CPU에서 도는 Stella Phonon 엔진(173 MB 모델)",
+                "로그아웃 상태나 Free에서는 CPU에서 도는 Stella Phonon 엔진(173 MB 모델)"
+              ]
+            },
+            {
+              "label": "“Hey Stella”",
+              "cells": [
+                "내 컴퓨터에서 감지",
+                "내 컴퓨터에서 감지",
+                "내 컴퓨터에서 감지"
+              ]
+            },
+            {
+              "label": "Stella 자체 엔진",
+              "cells": [
+                "앱에 포함되지 않은 별도 다운로드: stella-qwen4(언어 모델). [Stella 엔진](/engines)을 보세요.",
+                "앱에 포함되지 않은 별도 다운로드: stella-imagesr2(이미지 업스케일), stella-krea2(이미지 생성), stella-acestep(음악), stella-h3(동영상 및 이미지), stella-ming-image(이미지 생성), stella-qwen4(언어 모델). [Stella 엔진](/engines)을 보세요.",
+                "앱에 포함되지 않은 별도 다운로드: stella-imagesr2(이미지 업스케일), stella-krea2(이미지 생성), stella-acestep(음악), stella-h3(동영상 및 이미지), stella-ming-image(이미지 생성), stella-qwen4(언어 모델). [Stella 엔진](/engines)을 보세요."
+              ]
+            }
+          ],
+          "note": "Stella는 모델 서버를 기본 주소에서 찾아요: Ollama 127.0.0.1:11434, LM Studio :1234, Jan :1337, llama.cpp :8080, vLLM :8000. 그 밖의 OpenAI 호환 주소는 직접 입력할 수 있어요."
+        },
+        {
+          "title": "로그아웃 vs 로그인",
+          "columns": [
+            "로그아웃",
+            "로그인"
+          ],
+          "rows": [
+            {
+              "label": "로컬 모델이 돌아가는 곳",
+              "cells": [
+                "내 컴퓨터, 모델 서버를 통해",
+                "내 컴퓨터, 모델 서버를 통해"
+              ]
+            },
+            {
+              "label": "대화",
+              "cells": [
+                "그 컴퓨터에만",
+                "동기화를 위해 Stella 클라우드에 암호화해 저장. 채팅 기록 클라우드 저장을 끄면 컴퓨터에만 둘 수 있어요."
+              ]
+            },
+            {
+              "label": "메모리",
+              "cells": [
+                "그 컴퓨터의 ~/.stella/memories에 있는 일반 파일",
+                "같은 파일을 내 기기 간에 동기화"
+              ]
+            },
+            {
+              "label": "휴대폰, 웹, 클라우드 작업",
+              "cells": [
+                "사용 불가",
+                "사용 가능. Stella 클라우드는 내 컴퓨터의 모델 서버에 닿을 수 없어서, 클라우드 작업은 다른 모델을 써요."
+              ]
+            },
+            {
+              "label": "받아쓰기",
+              "cells": [
+                "내 컴퓨터에서(Windows, Linux, Mac)",
+                "Windows와 Linux의 Free에서는 내 컴퓨터, Mac과 유료 요금제에서는 Stella 클라우드 받아쓰기"
+              ]
+            },
+            {
+              "label": "그래도 온라인으로 가는 것",
+              "cells": [
+                "업데이트, 음성 모델 최초 다운로드, 끄지 않으면 보내는 익명 사용 횟수, 부탁한 웹 검색·탐색·서비스",
+                "그 모두에 더해 동기화, 그리고 Stella 모델이나 내 ChatGPT, Claude, Gemini 요금제로 보내는 모든 것"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Stella vs LM Studio, Jan, Msty Studio",
+          "columns": [
+            "Stella",
+            "LM Studio",
+            "Jan",
+            "Msty Studio"
+          ],
+          "rows": [
+            {
+              "label": "모델을 직접 실행",
+              "cells": [
+                "아니요. LM Studio와 Jan을 포함한 로컬 서버를 써요",
+                "네: llama.cpp와 MLX",
+                "네: 내장 llama.cpp 엔진",
+                "네: Ollama, llama.cpp, MLX"
+              ]
+            },
+            {
+              "label": "지원 컴퓨터",
+              "cells": [
+                "Mac(macOS 12 이상, Apple 실리콘 및 Intel), Windows 10 및 11, Linux x64 및 arm64",
+                "Mac(Apple 실리콘, macOS 14 이상), Windows x64 및 ARM, Linux x64 및 ARM64",
+                "Mac(macOS 13.6 이상), Windows 10 이상, Linux",
+                "Mac(macOS 11 이상, Apple 실리콘 및 Intel), Windows 10 및 11(x64, 11은 ARM64도), Linux x64"
+              ]
+            },
+            {
+              "label": "클라우드 모델도",
+              "cells": [
+                "내 ChatGPT, Claude, Gemini 요금제, API 키 또는 Stella 자체 모델",
+                "유료 요금제에서 선택형 Bionic 클라우드 모델",
+                "네, 내 API 키로",
+                "네, 온라인 모델"
+              ]
+            },
+            {
+              "label": "에이전트",
+              "cells": [
+                "내 앱, 브라우저, 파일, 터미널을 쓰는 백그라운드 작업, 일정, 휴대폰 앱",
+                "Bionic: 문서, 코딩, 자동화, 컴퓨터 제어",
+                "웹 검색과 가져오기 내장, MCP 도구",
+                "Agent Mode, MCP 도구"
+              ]
+            },
+            {
+              "label": "가격",
+              "cells": [
+                "무료. 로컬 모델은 Stella 예산을 쓰지 않아요.",
+                "무료. Bionic+ 월 $20, Pro 월 $100.",
+                "무료 오픈 소스(Apache 2.0)",
+                "무료. Aurum 사용자당 연 $149 또는 1회 $349."
+              ]
+            }
+          ]
+        }
+      ],
+      "picks": [
+        {
+          "title": "LM Studio, Jan, Msty Studio가 맞는 경우",
+          "items": [
+            "모델을 찾고, 내려받고, 실행하는 걸 앱 하나로 끝내고 싶다면.",
+            "모델이나 문서와 채팅하는 게 주된 용도라면."
+          ]
+        },
+        {
+          "title": "Stella가 맞는 경우",
+          "items": [
+            "이미 모델 서버를 돌리고 있고, 그 위에서 내 파일, 앱, 브라우저로 일하는 비서를 원한다면.",
+            "채팅 하나에서 로컬 모델과 ChatGPT, Claude, Gemini 요금제를 오가고 싶다면."
+          ]
+        }
+      ],
+      "stepsTitle": "설치부터 첫 답변까지.",
+      "steps": [
+        {
+          "title": "모델 서버 시작",
+          "body": "Ollama를 설치하고 `ollama pull qwen3`를 실행하거나, LM Studio나 Jan에서 모델을 불러와 로컬 서버를 시작하세요."
+        },
+        {
+          "title": "Stella 설치",
+          "body": "[Stella를 다운로드](/download)하거나, Mac이나 Linux에서는 `curl -fsSL https://stella.sh/install.sh | sh`, PowerShell에서는 `irm https://stella.sh/install.ps1 | iex`를 실행하세요. 계정은 필요 없어요."
+        },
+        {
+          "title": "모델 고르기",
+          "body": "모델 선택기(상단 바의 모델)를 여세요. 그 서버들의 모델은 알아서 나타나요. 다른 주소는 모델 이름과 함께 입력하세요."
+        },
+        {
+          "title": "질문하기",
+          "body": "메시지를 보내세요. 응답이 없으면 Stella가 어떤 주소를 시도했는지, 무엇을 하면 되는지(예: 모델을 `ollama pull`) 알려 줘요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "로컬 모델을 쓰면 내 컴퓨터 밖으로 나가는 게 있나요?",
+          "a": "로그아웃 상태에서는 대화에 관한 어떤 것도 Stella 서버로 가지 않고, 로컬 모델이 내 컴퓨터에서 답해요. 그래도 Stella는 업데이트를 확인하고, 음성 모델을 한 번 내려받고, 설정 › 개인정보 보호에서 끄지 않으면 익명 사용 횟수를 보내며, 부탁한 사이트와 서비스에 접속해요. 자세한 내용: [요금제, 개인정보, 셀프 호스팅](/docs/plans-privacy-and-self-hosting)."
+        },
+        {
+          "q": "LM Studio나 Jan을 Stella와 함께 쓸 수 있나요?",
+          "a": "네. 앱의 로컬 서버를 시작하면 그 모델이 Stella 모델 선택기에 나타나요. Stella는 LM Studio를 1234번 포트, Jan을 1337번에서 확인해요."
+        },
+        {
+          "q": "Stella 엔진이란?",
+          "a": "Stella 팀이 이미지, 음악, 동영상, 언어 모델용으로 공개하는 독립형 오픈 소스 추론 엔진으로, 각각 명시된 기준과 비교해 측정했어요. Stella 앱에 포함되지 않은 별도 다운로드예요: [Stella 엔진](/engines)을 보세요."
+        }
+      ],
+      "checked": "{date}에 각 제품의 공식 사이트, 문서, 요금 페이지와 Stella 소스 코드로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+      "sources": [
+        {
+          "label": "LM Studio"
+        },
+        {
+          "label": "LM Studio 시스템 요구 사항"
+        },
+        {
+          "label": "LM Studio 요금"
+        },
+        {
+          "label": "LM Studio 오프라인 작동"
+        },
+        {
+          "label": "Jan 빠른 시작"
+        },
+        {
+          "label": "GitHub의 Jan"
+        },
+        {
+          "label": "Msty Studio"
+        },
+        {
+          "label": "Msty 요금"
+        },
+        {
+          "label": "Stella 소스: 로컬 모델 서버"
+        },
+        {
+          "label": "Stella 소스: 받아쓰기 처리 위치"
+        }
+      ]
+    },
+    "self-modifying-ai-app": {
+      "metaTitle": "스스로 바뀌는 AI 앱: Stella 뷰 vs Stella 자체 코드 변경(그리고 Claude 아티팩트)",
+      "metaDescription": "Stella는 두 가지 방식으로 바뀌어요. Stella가 써서 모든 기기에 남기는 네이티브 미니 앱인 뷰, 그리고 확인을 거친 초안으로 실행 취소와 함께 이뤄지는 데스크톱 앱 자체 소스 코드 변경이요. 각각 어떻게 작동하고 Claude 아티팩트와 어떻게 다른지 알아보세요.",
+      "eyebrow": "뷰와 자체 변경",
+      "headline": "Stella에게 부탁하면 무엇이 바뀌나요.",
+      "answer": "Stella는 두 가지 방식으로 바뀌고, 둘은 서로 달라요. 뷰는 Stella가 TSX 파일 하나로 써 주는 작은 네이티브 앱(트래커, 대시보드, 도구)으로, Stella가 직접 그리고 컴퓨터, 휴대폰, 웹의 앱이나 뷰에 보관해요. Stella 자체 앱은 그대로예요. Stella 자체 변경은 데스크톱 앱의 소스 코드를 다시 써요. Stella가 초안으로 준비하고, 앱이 여전히 실행되는지 확인한 뒤, 알아서 또는 업데이트를 누르면 적용되며, 카드에 실행 취소가 있어요. Claude 아티팩트는 뷰에 가장 가까워요. Claude가 만들어 채팅 옆에 여는 것이죠.",
+      "tables": [
+        {
+          "title": "뷰, Stella 변경, Claude 아티팩트",
+          "columns": [
+            "Stella 뷰",
+            "Stella 앱 변경",
+            "Claude 아티팩트"
+          ],
+          "rows": [
+            {
+              "label": "바뀌는 것",
+              "cells": [
+                "새로운 것: .view.tsx 파일 하나",
+                "Stella 자체 소스 코드: 인터페이스, 런타임, 데스크톱 셸",
+                "새로운 것: 디자인, 발표 자료, 문서, 대시보드, 작은 도구"
+              ]
+            },
+            {
+              "label": "부탁하는 곳",
+              "cells": [
+                "컴퓨터, 웹, 휴대폰의 어떤 Stella 채팅이든",
+                "Mac, Windows, Linux의 데스크톱 앱",
+                "웹의 Claude와 Claude Desktop, iOS와 Android에서는 보기와 편집"
+              ]
+            },
+            {
+              "label": "보이는 곳",
+              "cells": [
+                "채팅에 실시간으로, 그다음 컴퓨터, 휴대폰, 웹의 앱이나 뷰에",
+                "그 컴퓨터의 Stella 자체에, 다른 컴퓨터는 업데이트 한 번으로",
+                "대화 옆"
+              ]
+            },
+            {
+              "label": "그려지는 방식",
+              "cells": [
+                "웹 페이지가 아니라 Stella가 내 테마로 네이티브하게, 오프라인에서도 작동",
+                "앱 그 자체",
+                "공개되지 않음"
+              ]
+            },
+            {
+              "label": "안의 데이터",
+              "cells": [
+                "입력한 내용이 기기 간에 동기화",
+                "채팅, 메모리, 설정은 그대로",
+                "유료 요금제에서 데이터 저장 가능"
+              ]
+            },
+            {
+              "label": "편집",
+              "cells": [
+                "열린 사본이 몇 밀리초 만에 새 버전으로 바뀌고 상태도 유지",
+                "겉모습 변경은 잠깐 뒤에, 더 깊은 변경은 Stella에서 잠시 벗어났을 때",
+                "편집하고 다시 돌아올 수 있음"
+              ]
+            },
+            {
+              "label": "실행 취소",
+              "cells": [
+                "변경을 취소하거나 이전 버전으로 돌아가기",
+                "변경 카드에서 실행 취소, 뭔가를 망가뜨린 겉모습 변경은 스스로 취소됨",
+                "공개되지 않음"
+              ]
+            },
+            {
+              "label": "공유",
+              "cells": [
+                "링크로, 방문자는 각자 데이터 사본을 받음",
+                "내 컴퓨터끼리만",
+                "다른 사람과 공유"
+              ]
+            }
+          ],
+          "note": "Claude 아티팩트 행은 Anthropic 도움말 문서를 바탕으로 했어요. 뷰와 Stella 변경은 둘 다 다시 시작한 뒤에도 남아요."
+        }
+      ],
+      "stepsTitle": "둘 다 써 보세요.",
+      "steps": [
+        {
+          "title": "뷰 만들기",
+          "body": "“휴대폰에서 탭할 수 있는 물 마시기 트래커 만들어 줘.”라고 부탁하세요. 채팅에 실시간으로 나타나고, 컴퓨터, 휴대폰, 웹의 앱에 남아요."
+        },
+        {
+          "title": "뷰 바꾸기",
+          "body": "“주간 차트 추가해 줘.”라고 부탁하세요. 열린 뷰가 입력한 내용을 유지한 채 새 버전으로 바뀌고, 실행 취소하면 한 버전 전으로 돌아가요."
+        },
+        {
+          "title": "Stella 자체 바꾸기",
+          "body": "데스크톱에서 “보내기 버튼이랑 내 메시지 말풍선을 청록색으로 바꿔 줘.”라고 부탁하세요. Stella가 변경을 초안으로 준비하고, 앱이 여전히 실행되는지 확인한 뒤, 실행 취소가 있는 카드를 보여 줘요."
+        },
+        {
+          "title": "그대로 두거나 되돌리기",
+          "body": "자동 업데이트가 켜져 있으면 알아서 적용되고, 아니면 카드의 업데이트를 누르세요. 실행 취소하면 Stella가 원래대로 돌아가요."
+        }
+      ],
+      "questions": [
+        {
+          "q": "뷰는 Stella가 스스로 바뀌는 것과 같은가요?",
+          "a": "아니요. 뷰는 Stella가 나를 위해 만드는 새 미니 앱이고, Stella 자체 앱은 바뀌지 않아요. 자체 변경은 Stella 데스크톱 앱이 실행되는 코드를 고쳐요. 더 알아보기: [스스로 바뀌는 AI 앱](/ai/ai-app-that-changes-itself)."
+        },
+        {
+          "q": "Stella는 어떻게 자기 코드를 안전하게 고치나요?",
+          "a": "Stella 데스크톱 앱은 자체 [오픈 소스](https://github.com/stella-sh/stella) git 체크아웃에서 실행되고, 이 체크아웃은 절대 그 자리에서 수정되지 않아요. 변경은 각각 초안 브랜치의 별도 git worktree에서 이뤄지고, 앱이 여전히 실행되는지 확인한 뒤에야 적용되며, 카드에 실행 취소가 있어요. 적용 방식: [Stella 자체 바꾸기](/docs/self-modification)."
+        },
+        {
+          "q": "뷰는 휴대폰에서도 되나요?",
+          "a": "네. 뷰는 iPhone과 Android의 Stella 앱, stella.sh/chat 웹 채팅, 데스크톱 앱에서 돌아가고, 한 곳에서 입력한 내용이 서로 동기화돼요. 더 알아보기: [문서, 뷰, 앱, 미디어](/docs/apps-files-and-media)."
+        }
+      ],
+      "checked": "{date}에 각 제품의 공식 사이트, 문서, 요금 페이지와 Stella 소스 코드로 확인했어요. 기능, 요금제, 가격은 바뀔 수 있어요. 오래된 내용이 있으면 stella.sh로 알려 주세요.",
+      "sources": [
+        {
+          "label": "Claude 도움말: 아티팩트란"
+        },
+        {
+          "label": "Stella 문서: Stella 자체 바꾸기"
+        },
+        {
+          "label": "Stella 문서: 뷰와 앱"
+        },
+        {
+          "label": "GitHub의 Stella"
+        }
+      ]
+    }
+  }
+}

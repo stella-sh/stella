@@ -7,6 +7,7 @@ import { cleanAskText, isInstallGuideId } from "@stella/contracts/install-source
 import { showAfterDownload } from "@/components/after-download";
 import { installCommand } from "@/lib/downloads";
 import { detectPlatform, isPhonePlatform, type PhonePlatform, type Platform } from "@/lib/platform";
+import { useLocalizeHref, useMessages } from "@/i18n/client";
 
 function AppleIcon({ size = 18 }: { size?: number }) {
   return (
@@ -80,11 +81,10 @@ export const APP_STORE_URL = "https://apps.apple.com/us/app/stella-your-ai/id676
 export const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=com.fromyou.stella";
 const DOWNLOAD_PAGE_PATH = "/download";
 
-const ariaLabels: Record<"mac" | "windows" | "linux", string> = {
-  mac: "Download for Mac",
-  windows: "Download for Windows",
-  linux: "Install Stella for Linux",
-};
+function useAriaLabels(): Record<"mac" | "windows" | "linux", string> {
+  const d = useMessages("common").download;
+  return { mac: d.downloadForMac, windows: d.downloadForWindows, linux: d.installForLinux };
+}
 
 function subscribeNoop() {
   return () => {};
@@ -160,8 +160,10 @@ export function useDownloadHref(href: string, explicitGuide?: string): string {
 }
 
 export function SendToComputer({ className, guide, ask, app }: { className?: string; guide?: string; ask?: string; app?: string }) {
+  const d = useMessages("common").download;
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const downloadPath = withGuide(DOWNLOAD_PAGE_PATH, usePageGuide(guide), usePageAsk(ask), usePageApp(app));
+  const localize = useLocalizeHref();
+  const downloadPath = withGuide(localize(DOWNLOAD_PAGE_PATH), usePageGuide(guide), usePageAsk(ask), usePageApp(app));
 
   async function send() {
     const url = `${window.location.origin}${downloadPath}`;
@@ -169,8 +171,8 @@ export function SendToComputer({ className, guide, ask, app }: { className?: str
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: "Stella for your computer",
-          text: "Download Stella on your computer:",
+          title: d.shareTitle,
+          text: d.shareText,
           url,
         });
         return;
@@ -192,14 +194,15 @@ export function SendToComputer({ className, guide, ask, app }: { className?: str
       type="button"
       className={["button button--quiet download-send", className].filter(Boolean).join(" ")}
       onClick={send}
-      aria-label="Send the download link to your computer"
+      aria-label={d.sendLinkLabel}
     >
-      {state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Send to computer"}
+      {state === "copied" ? d.linkCopied : state === "failed" ? d.copyFailed : d.sendToComputer}
     </button>
   );
 }
 
 function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; app?: string }) {
+  const d = useMessages("common").download;
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   // A page that names its own App sends itself (its downloads carry the App); an App that only came
   // in on the address (?app=) goes along on the download page's link.
@@ -211,7 +214,7 @@ function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; ap
     if (typeof navigator.share === "function") {
       siteEvent("send-link", guide);
       try {
-        await navigator.share({ title: document.title, text: "Open this on my computer:", url });
+        await navigator.share({ title: document.title, text: d.shareThisText, url });
         return;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
@@ -230,7 +233,7 @@ function GuideToComputer({ guide, ask, app }: { guide?: string; ask?: string; ap
   return (
     <div className="download-pair download-pair--one">
       <button type="button" className="button button--primary button--download" onClick={send} data-guide={guide}>
-        {state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Send to my computer"}
+        {state === "copied" ? d.linkCopied : state === "failed" ? d.copyFailed : d.sendToMyComputer}
       </button>
     </div>
   );
@@ -257,6 +260,7 @@ export function LinuxInstallOptions({
   ask?: string;
   app?: string;
 }) {
+  const d = useMessages("common").download;
   const [copied, setCopied] = useState(false);
   const command = installCommand(guide, app);
 
@@ -278,22 +282,22 @@ export function LinuxInstallOptions({
           className="download-menu__option"
           href={deb}
         >
-          <strong>Ubuntu, Debian, Mint</strong>
-          <span>Open the download to install it in App Center</span>
+          <strong>{d.debTitle}</strong>
+          <span>{d.debBody}</span>
         </a>
       )}
 
       <div className="download-menu__install">
-        <strong>One-line install</strong>
-        <span>Installs the launcher and adds Stella to your app menu.</span>
+        <strong>{d.oneLineTitle}</strong>
+        <span>{d.oneLineBody}</span>
         <code data-testid="linux-install-command">{command}</code>
         <button
           type="button"
           className="button button--compact"
           onClick={copyCommand}
-          aria-label="Copy the Stella install command"
+          aria-label={d.copyCommandLabel}
         >
-          {copied ? "Copied" : "Copy"}
+          {copied ? d.copied : d.copy}
         </button>
       </div>
 
@@ -301,15 +305,15 @@ export function LinuxInstallOptions({
         className="download-menu__option"
         href={withGuide(DOWNLOADS.linux, guide, ask, app)}
       >
-        <strong>Launcher (x64)</strong>
-        <span>Direct download — you run chmod +x yourself</span>
+        <strong>{d.launcherX64}</strong>
+        <span>{d.launcherBody}</span>
       </a>
       <a
         className="download-menu__option"
         href={withGuide(DOWNLOADS.linuxArm64, guide, ask, app)}
       >
-        <strong>Launcher (arm64)</strong>
-        <span>Direct download — you run chmod +x yourself</span>
+        <strong>{d.launcherArm64}</strong>
+        <span>{d.launcherBody}</span>
       </a>
     </>
   );
@@ -318,6 +322,8 @@ export function LinuxInstallOptions({
 function LinuxMenu({ children }: { children: React.ReactNode }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const [open, setOpen] = useState(false);
+  const d = useMessages("common").download;
+  const ariaLabels = useAriaLabels();
 
   useEffect(() => {
     if (!open) return;
@@ -352,7 +358,7 @@ function LinuxMenu({ children }: { children: React.ReactNode }) {
   return (
     <details ref={ref} className="download-menu" onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className="button button--primary button--download" aria-label={ariaLabels.linux} title={ariaLabels.linux}>
-        Install Stella
+        {d.installStella}
         <LinuxIcon size={18} />
       </summary>
       {children}
@@ -362,6 +368,7 @@ function LinuxMenu({ children }: { children: React.ReactNode }) {
 
 export function PhoneStoreLink({ platform }: { platform: PhonePlatform }) {
   const ios = platform === "ios";
+  const d = useMessages("common").download;
   return (
     <a
       className="button button--primary button--download"
@@ -369,9 +376,9 @@ export function PhoneStoreLink({ platform }: { platform: PhonePlatform }) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={() => siteEvent(ios ? "app-store" : "play-store")}
-      aria-label={ios ? "Get Stella on the App Store" : "Get Stella on Google Play"}
+      aria-label={ios ? d.getOnAppStore : d.getOnGooglePlay}
     >
-      Get the app
+      {d.getTheApp}
       {ios ? <AppleIcon size={18} /> : <PlayIcon size={18} />}
     </a>
   );
@@ -388,6 +395,9 @@ export function DownloadButton({
   const ask = usePageAsk(explicitAsk);
   const app = usePageApp(explicitApp);
   const carried = { ...(guide ? { guide } : {}), ...(ask ? { ask } : {}), ...(app ? { app } : {}) };
+  const d = useMessages("common").download;
+  const ariaLabels = useAriaLabels();
+  const localize = useLocalizeHref();
 
   if (isPhonePlatform(platform)) {
     if (explicitGuide || desktopOnly) return <GuideToComputer {...carried} />;
@@ -401,8 +411,8 @@ export function DownloadButton({
 
   if (platform === "unknown") {
     return (
-      <a className="button button--primary button--download" href={withGuide(DOWNLOAD_PAGE_PATH, guide, ask, app)}>
-        Download Stella
+      <a className="button button--primary button--download" href={withGuide(localize(DOWNLOAD_PAGE_PATH), guide, ask, app)}>
+        {d.downloadStella}
       </a>
     );
   }
@@ -412,7 +422,7 @@ export function DownloadButton({
     return (
       <div className="download-pair">
         <a className="button button--primary button--download" href="/chat">
-          Open Stella in Chrome
+          {d.openInChrome}
         </a>
         <SendToComputer {...carried} />
       </div>
@@ -440,15 +450,16 @@ export function DownloadButton({
       aria-label={ariaLabels[platform]}
       title={ariaLabels[platform]}
     >
-      Download Stella
+      {d.downloadStella}
       <PlatformIcon size={18} />
     </a>
   );
 }
 
 export function HeroAlso({ href, children }: { href: string; children: ReactNode }) {
+  const localize = useLocalizeHref();
   return (
-    <a className="button button--quiet hero-also" href={href}>
+    <a className="button button--quiet hero-also" href={localize(href)}>
       {children}
     </a>
   );

@@ -27,12 +27,12 @@ export async function check(root) {
     problems.push("scripts/indexnow.ts: IndexNow needs KEY served from public/<KEY>.txt");
   }
 
-  const frame = read("src/app/chat/chat-frame-source.ts");
+  const frame = read("src/app/(site)/chat/chat-frame-source.ts");
   const body = capture(frame, /^export function adoptChatFrameSource\([^)]*\): void \{\n([\s\S]*?)^\}/m);
   const outer = [...frame.matchAll(/^(?:export )?(?:const|let|var|function|class) (\w+)/gm)].map((match) => match[1]);
   const used = outer.filter((name) => body && new RegExp(`\\b${name}\\b`).test(body));
   if (!body || used.length > 0 || /^import /m.test(frame)) {
-    problems.push(`src/app/chat/chat-frame-source.ts: adoptChatFrameSource runs as an inline script, so it can't use imports or module names (${used.join(", ")})`);
+    problems.push(`src/app/(site)/chat/chat-frame-source.ts: adoptChatFrameSource runs as an inline script, so it can't use imports or module names (${used.join(", ")})`);
   }
 
   const dark = read("src/components/stella-demo/app.generated.css")

@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { authClient } from "@/lib/auth-client";
-import formStyles from "@/app/sign-in/sign-in.module.css";
+import formStyles from "@/app/(site)/sign-in/sign-in.module.css";
 
 type SocialProvider = "apple" | "google";
 

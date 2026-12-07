@@ -12,10 +12,10 @@ import type { AskEngine, AskItem, AskState } from "./engine";
 import { InlineWorkingIndicator, useIndicatorPhase } from "./working-indicator";
 import { useFollowScroll } from "./use-follow-scroll";
 import { useComposerShell } from "./use-composer-shell";
+import { useMessages } from "@/i18n/client";
+import { rich } from "@/i18n/format";
 import styles from "./ask-stella.module.css";
 
-const SUGGESTIONS = ["What can Stella do?", "Does it work with my ChatGPT plan?", "How much does Stella cost?"];
-const GREETING = "Hi, I can answer your questions about Stella: what it can do, how it works with your AI plan, pricing, privacy and devices.";
 
 declare global {
   interface Window {
@@ -73,6 +73,7 @@ function HandOff({ ask }: { ask: string }) {
   const platform = usePlatform();
   const phone = isPhonePlatform(platform);
   const [note, setNote] = useState<string | null>(null);
+  const t = useMessages("askStella");
   const download = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       const link = (event.target as HTMLElement).closest("a");
@@ -80,29 +81,29 @@ function HandOff({ ask }: { ask: string }) {
       void keepRequest(ask).then((copied) =>
         setNote(
           platform !== "linux"
-            ? "Stella will have it ready when it first opens."
+            ? t.readyOnOpen
             : copied
-              ? "It's copied. Paste it as your first message when Stella opens."
+              ? t.copiedPaste
               : null,
         ),
       );
     },
-    [ask, phone, platform],
+    [ask, phone, platform, t],
   );
   const open = useCallback(() => {
     void keepRequest(ask).then((copied) =>
-      setNote(copied ? "If Stella didn't open, paste it there as your first message. It's copied." : "If Stella didn't open, start it and ask there."),
+      setNote(copied ? t.didntOpenCopied : t.didntOpen),
     );
-  }, [ask]);
+  }, [ask, t]);
   return (
     <div className={styles.handoff}>
-      <p className={styles.handoffLabel}>Ask Stella in the app</p>
+      <p className={styles.handoffLabel}>{t.handoffLabel}</p>
       <p className={styles.handoffAsk}>{ask}</p>
       <div className={styles.handoffActions} onClickCapture={download}>
         <DownloadButton desktopOnly ask={ask} />
         {phone ? null : (
           <a className={styles.openLink} href={`stella://ask?text=${encodeURIComponent(ask)}`} onClick={open}>
-            I have Stella
+            {t.haveStella}
           </a>
         )}
       </div>
@@ -176,7 +177,6 @@ const Row = memo(function Row({ item, gap, fresh, onPopped }: { item: Shown; gap
   );
 });
 
-const GREETING_ITEM: Shown = { kind: "assistant", id: "greeting", key: "greeting", text: GREETING };
 
 const KEYBOARD_KEY = "ask-stella:keyboard";
 const KEYBOARD_MIN = 120;
@@ -355,6 +355,8 @@ function usePhoneSheet() {
   return panel;
 }
 export default function AskStellaPanel({ onClose, closing = false }: { onClose: () => void; closing?: boolean }) {
+  const t = useMessages("askStella");
+  const greetingItem = useMemo<Shown>(() => ({ kind: "assistant", id: "greeting", key: "greeting", text: t.greeting }), [t.greeting]);
   const { engine, state, failed } = useEngine();
   const [draft, setDraft] = useState("");
   const [pending, setPending] = useState<Pending[]>([]);
@@ -462,17 +464,17 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
   const empty = rows.length === 0;
   const lastKind = last?.kind ?? "assistant";
   return (
-    <div ref={panel} className={styles.panel} role="dialog" aria-label="Ask about Stella" data-closing={closing ? "" : undefined}>
+    <div ref={panel} className={styles.panel} role="dialog" aria-label={t.title} data-closing={closing ? "" : undefined}>
       <header className={styles.header}>
         <StellaMark size={22} />
-        <span className={styles.title}>Ask about Stella</span>
-        <button type="button" className={styles.iconButton} onClick={reset} disabled={!engine || empty} aria-label="New chat" title="New chat">
+        <span className={styles.title}>{t.title}</span>
+        <button type="button" className={styles.iconButton} onClick={reset} disabled={!engine || empty} aria-label={t.newChat} title={t.newChat}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 20h9" />
             <path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
           </svg>
         </button>
-        <button type="button" className={styles.iconButton} onClick={onClose} aria-label="Close" title="Close">
+        <button type="button" className={styles.iconButton} onClick={onClose} aria-label={t.close} title={t.close}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
@@ -483,10 +485,10 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
         <div className={`chat-viewport-region ${styles.region}`}>
           <div ref={scroller} className={`session-content ${styles.scroll}`}>
             <div ref={column} className={styles.column} aria-live="polite" aria-relevant="additions">
-              <Row item={GREETING_ITEM} gap={0} fresh={false} onPopped={onPopped} />
+              <Row item={greetingItem} gap={0} fresh={false} onPopped={onPopped} />
               {empty ? (
                 <ul className={styles.suggestions}>
-                  {SUGGESTIONS.map((text) => (
+                  {t.suggestions.map((text) => (
                     <li key={text}>
                       <button type="button" onClick={() => send(text)} disabled={!engine}>
                         {text}
@@ -500,7 +502,7 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
               ))}
               {failed ? (
                 <Row
-                  item={{ kind: "error", id: "failed", key: "failed", text: "I can't answer questions right now. Try again later, or download Stella and ask it there." }}
+                  item={{ kind: "error", id: "failed", key: "failed", text: t.failed }}
                   gap={gapBefore(lastKind, "assistant")}
                   fresh={false}
                   onPopped={onPopped}
@@ -516,7 +518,7 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
             onClick={scroll.jumpToEnd}
             tabIndex={scroll.showJump ? 0 : -1}
             aria-hidden={!scroll.showJump}
-            aria-label="Jump to latest"
+            aria-label={t.jumpToLatest}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 5v14M5 12l7 7 7-7" />
@@ -540,11 +542,11 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
                     className={`composer-input chat-composer-field chat-composer-textarea ${styles.field}`}
                     rows={1}
                     maxLength={2000}
-                    placeholder="Ask about Stella"
+                    placeholder={t.placeholder}
                     value={draft}
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={onKeyDown}
-                    aria-label="Your question about Stella"
+                    aria-label={t.fieldLabel}
                     enterKeyHint="send"
                   />
                 </div>
@@ -555,7 +557,7 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
                       type="submit"
                       className={`chat-composer-icon-button chat-composer-icon-button--submit composer-submit ${styles.submit}`}
                       disabled={!engine || !draft.trim()}
-                      aria-label="Send"
+                      aria-label={t.send}
                     >
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                         <path d="M12 19V5M5 12l7-7 7 7" />
@@ -568,7 +570,7 @@ export default function AskStellaPanel({ onClose, closing = false }: { onClose: 
           </div>
         </form>
         <p className={styles.fine}>
-          Chats are kept to improve Stella. <a href="/privacy">Privacy</a>
+          {rich(t.fine, { link: (chunks, key) => <a key={key} href="/privacy">{chunks}</a> })}
         </p>
       </div>
     </div>
