@@ -243,7 +243,7 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
     location: (timeoutMs?: number) => request<{ latitude: number; longitude: number; accuracy: number; source: string }>("location.get", timeoutMs ? { timeoutMs } : {}),
     /** Stella Views' programs, each a PsychoScript live run on its own engine thread (engine/src/views.rs); `views` events carry their posts. */
     views: {
-      start: (o: { id: string; program: string; input: unknown; sliceMs?: number; heapBytes?: number }) => request<{ gen: number }>("views.start", o),
+      start: (o: { id: string; program: string; input: unknown; sliceMs?: number; heapBytes?: number; preludeBytes?: number; maxProgramBytes?: number }) => request<{ gen: number }>("views.start", o),
       deliver: (id: string, messages: unknown[]) => command({ cmd: "views.deliver", id, messages }),
       stop: (id: string) => command({ cmd: "views.stop", id }),
       pause: (id: string) => request<boolean>("views.pause", { id }),

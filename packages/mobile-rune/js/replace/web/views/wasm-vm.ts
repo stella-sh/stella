@@ -23,7 +23,9 @@ export function createWasmVm(): ViewVm {
         }
       });
       try {
-        await engine.views.start({ id, program, input, sliceMs: limits.sliceMs, heapBytes: limits.heapBytes });
+        // The runtime's bytes and the 2 MB limit after them: engines with Program::with_prelude (after
+        // 1.1.9) count only the view; 1.1.9 and older ignore both and count the runtime against 256 KiB.
+        await engine.views.start({ id, program, input, sliceMs: limits.sliceMs, heapBytes: limits.heapBytes, preludeBytes: limits.preludeBytes, maxProgramBytes: limits.maxProgramBytes });
       } catch (error) {
         off();
         throw error;

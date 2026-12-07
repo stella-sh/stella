@@ -138,4 +138,6 @@ export const VIEW_LIMITS = {
   maxHeapBytes: 64 * 1024 * 1024,
   /** Biggest view source the hosts accept. */
   maxSourceBytes: 1024 * 1024,
+  /** Biggest compiled view after the runtime, on engines that compile with `Program::with_prelude`. */
+  maxProgramBytes: 2 * 1024 * 1024,
 } as const;

@@ -3,8 +3,9 @@
 //! a program and renders the node trees it posts; this module only runs programs and carries
 //! their messages.
 //!
-//! - `views.start {id, program, input, sliceMs?, heapBytes?}` compiles and starts a run (replies
-//!   once it is running; a syntax error is the reply's error). Starting an id that runs replaces it.
+//! - `views.start {id, program, input, sliceMs?, heapBytes?, preludeBytes?, maxProgramBytes?}` compiles and
+//!   starts a run (replies once it is running; a syntax error is the reply's error). The program's first
+//!   `preludeBytes` are the host's runtime, outside its size limit (`maxProgramBytes`, else 256 KiB). Starting an id that runs replaces it.
 //!   Compiling takes milliseconds of CPU, so it happens on a thread of its own rather than the UI
 //!   thread that hands the command over, and a program started before (a view opened again) reuses
 //!   what it compiled to (`Compiled`).
@@ -259,9 +260,19 @@ struct Start {
     rid: Option<u64>,
     id: String,
     program: String,
+    size: Size,
     input: String,
     options: LiveOptions,
     generation: u64,
+}
+
+/// What of a program counts against its size limit: `preludeBytes` (UTF-8) at its start are the host's own
+/// runtime and don't, and `maxProgramBytes` is the limit for the rest (PsychoScript's 256 KiB when not
+/// given). A start with neither compiles as before, the runtime counting against 256 KiB.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+struct Size {
+    prelude: u64,
+    max: Option<u64>,
 }
 
 /// The newest `views.start` by id that hasn't started yet; `views.stop` takes it out.
@@ -280,6 +291,10 @@ fn start_request(v: &Value) -> Result<Start, String> {
     let id = id_of(v)?;
     let program = v.get("program").and_then(|x| x.as_str()).ok_or("views.start: missing program")?.to_owned();
     let input = v.get("input").cloned().unwrap_or(Value::Null).to_string();
+    let size = Size {
+        prelude: v.get("preludeBytes").and_then(|x| x.as_u64()).unwrap_or(0),
+        max: v.get("maxProgramBytes").and_then(|x| x.as_u64()).filter(|&n| n > 0),
+    };
     let options = LiveOptions {
         slice_budget_ms: v.get("sliceMs").and_then(|x| x.as_u64()).unwrap_or(100),
         https_hosts: None,
@@ -289,7 +304,7 @@ fn start_request(v: &Value) -> Result<Start, String> {
     };
     let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     with_starting(|starting| starting.insert(id.clone(), generation));
-    Ok(Start { rid: None, id, program, input, options, generation })
+    Ok(Start { rid: None, id, program, size, input, options, generation })
 }
 
 /// Bounded compile/start worker pool so concurrent view opens compile in parallel while `STARTING`
@@ -373,14 +388,14 @@ fn starter(start: Start) {
 }
 
 fn finish_start(start: Start) {
-    let Start { rid, id, program, input, options, generation } = start;
+    let Start { rid, id, program, size, input, options, generation } = start;
     // Skip compilation completely if a newer start or stop already superseded this generation.
     let still_current = with_starting(|starting| starting.get(&id) == Some(&generation));
     if !still_current {
         reply_now(rid, Ok(json!({ "gen": generation })));
         return;
     }
-    let result = compiled(program).and_then(|compiled| {
+    let result = compiled(program, size).and_then(|compiled| {
         // Re-check before spawning a VM thread if superseded while compiling.
         if !with_starting(|starting| starting.get(&id) == Some(&generation)) {
             return Ok((json!({ "gen": generation }), Arc::new(Mutex::new(None))));
@@ -429,7 +444,7 @@ fn finish_start(start: Start) {
 /// Programs compiled lately, newest last: opening a view again starts from what its program
 /// compiled to. Pre-hashed by `(len, hash)` to avoid scanning 180 KB strings on lookup, and
 /// verified by exact text equality.
-static COMPILED: Mutex<Vec<(u64, String, Arc<Program>)>> = Mutex::new(Vec::new());
+static COMPILED: Mutex<Vec<(u64, Size, String, Arc<Program>)>> = Mutex::new(Vec::new());
 const COMPILED_KEPT: usize = 32;
 const COMPILED_KEPT_BYTES: usize = 16 * 1024 * 1024;
 
@@ -447,21 +462,21 @@ struct InFlightCompile {
     cv: Condvar,
 }
 
-static IN_FLIGHT: Mutex<Option<HashMap<(u64, String), Arc<InFlightCompile>>>> = Mutex::new(None);
+static IN_FLIGHT: Mutex<Option<HashMap<(u64, Size, String), Arc<InFlightCompile>>>> = Mutex::new(None);
 
-fn lookup_compiled(kept: &mut Vec<(u64, String, Arc<Program>)>, h: u64, program: &str) -> Option<Arc<Program>> {
-    let at = kept.iter().position(|(kh, text, _)| *kh == h && text.len() == program.len() && text == program)?;
+fn lookup_compiled(kept: &mut Vec<(u64, Size, String, Arc<Program>)>, h: u64, size: Size, program: &str) -> Option<Arc<Program>> {
+    let at = kept.iter().position(|(kh, ks, text, _)| *kh == h && *ks == size && text.len() == program.len() && text == program)?;
     let hit = kept.remove(at);
-    let compiled = hit.2.clone();
+    let compiled = hit.3.clone();
     kept.push(hit);
     Some(compiled)
 }
 
-fn compiled(program: String) -> Result<Arc<Program>, String> {
+fn compiled(program: String, size: Size) -> Result<Arc<Program>, String> {
     let h = hash_str(&program);
     {
         let mut kept = COMPILED.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(hit) = lookup_compiled(&mut kept, h, &program) {
+        if let Some(hit) = lookup_compiled(&mut kept, h, size, &program) {
             return Ok(hit);
         }
     }
@@ -469,13 +484,13 @@ fn compiled(program: String) -> Result<Arc<Program>, String> {
         Leader(Arc<InFlightCompile>),
         Waiter(Arc<InFlightCompile>),
     }
-    let key = (h, program.clone());
+    let key = (h, size, program.clone());
     let role = {
         let mut map_guard = IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner());
         // Re-check `COMPILED` under `IN_FLIGHT` so a just-finished leader cannot be missed.
         {
             let mut kept = COMPILED.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(hit) = lookup_compiled(&mut kept, h, &program) {
+            if let Some(hit) = lookup_compiled(&mut kept, h, size, &program) {
                 return Ok(hit);
             }
         }
@@ -500,7 +515,7 @@ fn compiled(program: String) -> Result<Arc<Program>, String> {
         }
         Role::Leader(slot) => {
             struct Guard {
-                key: Option<(u64, String)>,
+                key: Option<(u64, Size, String)>,
                 slot: Arc<InFlightCompile>,
             }
             impl Drop for Guard {
@@ -519,19 +534,22 @@ fn compiled(program: String) -> Result<Arc<Program>, String> {
                 }
             }
             let mut guard = Guard { key: Some(key), slot: slot.clone() };
-            let outcome = Program::new(program.clone(), "__input".to_owned())
-                .map(Arc::new)
-                .map_err(|e| message(&e));
+            let outcome = match size {
+                Size { prelude: 0, max: None } => Program::new(program.clone(), "__input".to_owned()),
+                Size { prelude, max } => Program::with_prelude(program.clone(), prelude, max, "__input".to_owned()),
+            }
+            .map(Arc::new)
+            .map_err(|e| message(&e));
             let published = match outcome {
                 Ok(compiled) => {
                     let mut kept = COMPILED.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(existing) = lookup_compiled(&mut kept, h, &program) {
+                    if let Some(existing) = lookup_compiled(&mut kept, h, size, &program) {
                         Ok(existing)
                     } else {
-                        kept.push((h, program, compiled.clone()));
-                        let mut bytes: usize = kept.iter().map(|(_, text, _)| text.len()).sum();
+                        kept.push((h, size, program, compiled.clone()));
+                        let mut bytes: usize = kept.iter().map(|(_, _, text, _)| text.len()).sum();
                         while kept.len() > COMPILED_KEPT || (bytes > COMPILED_KEPT_BYTES && kept.len() > 1) {
-                            bytes -= kept.remove(0).1.len();
+                            bytes -= kept.remove(0).2.len();
                         }
                         Ok(compiled)
                     }
