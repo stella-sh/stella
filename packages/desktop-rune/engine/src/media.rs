@@ -579,8 +579,8 @@ fn vector_raster_key(svg: &str, p: &Props) -> (u32, u64) {
     let h = {
         use std::hash::{Hash, Hasher};
         let mut s = std::collections::hash_map::DefaultHasher::new();
-        if p.svg_text != 0 {
-            (u8::MAX, p.svg_text).hash(&mut s);
+        if p.svg_digest != 0 {
+            (u8::MAX, p.svg_digest).hash(&mut s);
         } else {
             svg.hash(&mut s);
         }

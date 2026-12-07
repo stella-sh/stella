@@ -143,10 +143,10 @@ fn decode_props(id: u32, j: &[u8]) -> serde_json::Result<Props> {
     }
     let mut v: serde_json::Value = serde_json::from_slice(j)?;
     let Some(o) = v.as_object_mut() else { return serde_json::from_value(v) };
-    let mut svg_text = 0;
+    let mut svg_digest = 0;
     let mut svg = o.remove("svg").and_then(|s| match shared_text(&s) {
-        Some((id, text)) => {
-            svg_text = id;
+        Some((_, text)) => {
+            svg_digest = xxhash_rust::xxh3::xxh3_64(text.as_bytes()).max(1);
             Some(serde_json::Value::String(text.to_string()))
         }
         None if s.is_object() => None,
@@ -184,7 +184,7 @@ fn decode_props(id: u32, j: &[u8]) -> serde_json::Result<Props> {
     if let Some(rest) = rest {
         props.drawing_rest = rest;
     }
-    props.svg_text = svg_text;
+    props.svg_digest = svg_digest;
     Ok(props)
 }
 
