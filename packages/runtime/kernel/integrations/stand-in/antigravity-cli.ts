@@ -14,6 +14,7 @@ import {
   type StandInTool,
 } from "@stella/contracts/stand-in";
 import { STAND_IN_AGY_VERSION } from "./antigravity-cli-launch.js";
+import { APP_INSTRUCTIONS_PATTERN } from "../antigravity-instructions.js";
 
 const CONTEXT_SIZE = 1_048_576;
 const CONTINUED = "\n[This message continues in the next one.]";
@@ -68,6 +69,29 @@ if (args.includes("--login")) {
 
 const geminiDir = path.resolve(flag("--gemini-dir") ?? process.env.GEMINI_HOME ?? process.cwd());
 const agentName = flag("--agent");
+/** The tools agy 1.5.25's own agent declares (seen in a real conversation's first step). */
+const DEFAULT_AGENT_TOOLS = [
+  "read_file",
+  "run_command",
+  "manage_task",
+  "update_steps",
+  "send_message",
+  "schedule",
+  "invoke_subagent",
+  "define_subagent",
+  "manage_subagents",
+  "write_file",
+  "edit_file",
+  "search_web",
+  "run_workflow",
+  "swarm_manage",
+  "swarm_post_message",
+  "swarm_read_board",
+  "swarm_wait",
+  "ask_question",
+];
+/** The app's instructions open a user message (not the system prompt); the model reads them from its history. */
+const STELLA_INSTRUCTIONS = APP_INSTRUCTIONS_PATTERN;
 const skipPermissions = args.includes("--dangerously-skip-permissions");
 
 const scriptPath = (): string => {
@@ -94,7 +118,7 @@ const readJson = (file: string): Json | undefined => {
 };
 
 const profileTools = (): string[] => {
-  if (!agentName) return [];
+  if (!agentName) return DEFAULT_AGENT_TOOLS;
   let text = "";
   try {
     text = readFileSync(path.join(geminiDir, "config", "agents", `${agentName}.md`), "utf8");
@@ -314,7 +338,7 @@ const { Database } = createRequire(import.meta.url)("bun:sqlite") as {
 
 type Store = { save(model: string, used: number, cwd: string): void; note(kind: string, text: string): void; close(): void };
 
-const openStore = (id: string, create: boolean): { store: Store; row?: { model?: string; used?: number; cwd?: string } } | null => {
+const openStore = (id: string, create: boolean): { store: Store; instructions: string; row?: { model?: string; used?: number; cwd?: string } } | null => {
   const file = conversationFile(id);
   if (!create && !existsSync(file)) return null;
   mkdirSync(conversationsDir, { recursive: true, mode: 0o700 });
@@ -335,7 +359,9 @@ const openStore = (id: string, create: boolean): { store: Store; row?: { model?:
   const save = db.prepare("UPDATE conversation SET model = ?, used = ?, cwd = ?, updated_at = ? WHERE id = ?");
   const note = db.prepare("INSERT INTO steps (kind, text, at) VALUES (?, ?, ?)");
   let open = true;
+  const given = db.prepare("SELECT text FROM steps WHERE kind = 'user' AND text LIKE '%<app_instructions>%' ORDER BY idx DESC LIMIT 1").get() as { text?: string } | null;
   return {
+    instructions: STELLA_INSTRUCTIONS.exec(given?.text ?? "")?.[1] ?? "",
     store: {
       save: (model, used, cwd) => {
         if (open) save.run(model, used, cwd, new Date().toISOString(), id);
@@ -358,6 +384,7 @@ type Session = {
   id: string;
   cwd: string;
   systemPrompt: string;
+  instructions: string;
   model: string;
   inbox: Inbound[];
   running: boolean;
@@ -389,6 +416,7 @@ const openSession = (id: string, params: Json, create: boolean): Session | null 
       id,
       cwd: typeof params?.cwd === "string" ? params.cwd : (kept.row?.cwd ?? process.cwd()),
       systemPrompt: systemPromptOf(params),
+      instructions: kept.instructions,
       model: availableModels().some((model) => model.modelId === kept.row?.model) ? kept.row!.model! : (availableModels()[0]?.modelId ?? ""),
       inbox: [],
       running: false,
@@ -552,12 +580,16 @@ const run = async (session: Session) => {
       open = taken.map((message) => message.id);
       for (const id of open.slice(0, -1)) reply(id, { stopReason: "end_turn", usage: ZERO_USAGE });
       open = open.slice(-1);
-      const trigger = taken.map((message) => (message.text.endsWith(CONTINUED) ? message.text.slice(0, -CONTINUED.length) : `${message.text}\n`)).join("").trimEnd();
-      session.used += Math.ceil(trigger.length / 4);
-      session.store.note("user", trigger);
+      const received = taken.map((message) => (message.text.endsWith(CONTINUED) ? message.text.slice(0, -CONTINUED.length) : `${message.text}\n`)).join("").trimEnd();
+      session.used += Math.ceil(received.length / 4);
+      session.store.note("user", received);
+      const given = STELLA_INSTRUCTIONS.exec(received);
+      if (given) session.instructions = given[1]!;
+      const trigger = given ? received.replace(given[0], "") : received;
+      const system = [session.systemPrompt, session.instructions].filter(Boolean).join("\n\n");
       let result = "";
       for (let step = 0; !signal.aborted; step += 1) {
-        const answer = standInAnswer({ script: readScript(), trigger, system: session.systemPrompt, stepIndex: step, result });
+        const answer = standInAnswer({ script: readScript(), trigger, system, stepIndex: step, result });
         const tools = answer.step.tools ?? [];
         log(
           `${STAND_IN_LOG_PREFIX} engine=antigravity model=${session.model} rule=${answer.rule ?? "fallback"} step=${step} tools=${tools.map((tool) => tool.name).join(",") || "-"} session=${session.id}`,

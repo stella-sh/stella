@@ -34,11 +34,15 @@ export const ACP_INITIALIZE = {
 export const antigravityHomeFor = (dataDir: string): string =>
   process.env.STELLA_ANTIGRAVITY_CLI_HOME?.trim() || path.join(dataDir, "antigravity-cli", "default");
 
+/**
+ * The CLI runs as Antigravity ships it, launched the way other Antigravity clients (T3 Code) launch it: its own
+ * profile folder, no update checks of its own (Stella keeps it up to date), and no changes to its agent, compaction or
+ * telemetry.
+ */
 export const antigravityCliEnv = (home: string): Record<string, string> => ({
   GEMINI_HOME: home,
-  AGY_CLI_DISABLE_AUTO_UPDATE: "1",
-  // Antigravity otherwise compacts at its server's default, well before Stella's own handoff.
-  AGY_CLI_AUTO_COMPACT_OVERRIDE: "90%",
+  // agy's troubleshooting docs spell it "true"; the interactive CLI keeps updating itself with "1".
+  AGY_CLI_DISABLE_AUTO_UPDATE: "true",
   // A sign-in prints Google's page and takes its code, as it does over SSH.
   SSH_CONNECTION: process.env.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0",
   BROWSER: process.platform === "win32" ? "rem" : "true",
@@ -50,7 +54,6 @@ export const antigravityAcpArgs = (home: string): string[] => [
   home,
   "--app-data-dir",
   ANTIGRAVITY_APP_DATA_DIR,
-  "--disable-telemetry",
 ];
 
 export type AntigravityCliAnswer =
@@ -173,7 +176,7 @@ export const askAntigravityCli = async (
   if (!initialized || !listed) return { ok: false, problem: problem ?? "didn't answer Stella." };
   if (initialized.error) return { ok: false, problem: `refused Stella: ${String(initialized.error.message ?? "")}` };
   const capabilities = initialized.result?.agentCapabilities;
-  const usable = capabilities?._meta?.antigravity?.systemPrompt?.append === true && Boolean(capabilities?.sessionCapabilities?.resume);
+  const usable = Boolean(capabilities?.sessionCapabilities?.resume);
   if (!listed.error) return { ok: true, signedIn: true, usable };
   if (isAntigravityAuthRequired(listed.error)) return { ok: true, signedIn: false, usable };
   return { ok: false, problem: `answered Stella with "${String(listed.error.message ?? "an error")}".` };

@@ -1,13 +1,11 @@
 import crypto from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { ANTIGRAVITY_GATED_TOOLS } from "./antigravity-native-tools.js";
 import { bunExecutable } from "../shared/bun-executable.js";
 
 export const ANTIGRAVITY_MCP_SERVER_NAME = "stella";
 export const ANTIGRAVITY_MCP_SOCKET_ENV = "STELLA_AGY_MCP_SOCKET";
 export const ANTIGRAVITY_MCP_TOKEN_ENV = "STELLA_AGY_MCP_TOKEN";
-export const ANTIGRAVITY_ALLOWED_TOOLS_ENV = "STELLA_AGY_ALLOWED_TOOLS";
 
 const BRIDGE_SCRIPT = `import net from "node:net";
 const socket = net.createConnection(process.env.${ANTIGRAVITY_MCP_SOCKET_ENV} ?? "", () => {
@@ -18,18 +16,6 @@ const socket = net.createConnection(process.env.${ANTIGRAVITY_MCP_SOCKET_ENV} ??
 socket.on("close", () => process.exit(0));
 socket.on("error", () => process.exit(1));
 process.stdin.on("end", () => socket.end());
-`;
-
-const HOOK_SCRIPT = `let input = "";
-for await (const chunk of process.stdin) input += chunk;
-const allowed = (process.env.${ANTIGRAVITY_ALLOWED_TOOLS_ENV} ?? "").split(",");
-let name = "";
-try { name = String(JSON.parse(input).toolCall?.name ?? ""); } catch {}
-process.stdout.write(JSON.stringify(
-  allowed.includes(name)
-    ? { decision: "allow" }
-    : { decision: "deny", reason: "Stella doesn't offer " + (name || "this tool") + " here. Use your other tools." },
-));
 `;
 
 const writeIfChanged = async (target: string, contents: string): Promise<void> => {
@@ -45,22 +31,6 @@ const writeIfChanged = async (target: string, contents: string): Promise<void> =
   }
 };
 
-const quoted = (value: string): string => `"${value.replaceAll('"', '\\"')}"`;
-
-const agentFile = (name: string, nativeTools: readonly string[]): string => `---
-name: ${name}
-description: Stella
-mainAgent: true
-subagent: false
-excludeDefaultComponents: true
-inheritMcp: true
-tools: ${nativeTools.length === 0 ? "[]" : `\n${nativeTools.map((tool) => `  - ${tool}`).join("\n")}`}
----
-# Stella
-
-Your instructions follow.
-`;
-
 const knownToolNames = (config: string | undefined): string[] => {
   try {
     const tools = (JSON.parse(config ?? "") as { mcpServers?: Record<string, { tools?: Record<string, unknown> }> })
@@ -71,27 +41,73 @@ const knownToolNames = (config: string | undefined): string[] => {
   }
 };
 
+/**
+ * Earlier Stella versions ran the CLI as a custom agent of their own (`config/agents/stella-*.md`, which dropped
+ * Antigravity's own system prompt and kept only a few of its tools) and blocked the rest of its tools with a
+ * PreToolUse hook. The CLI reads both from the profile whatever agent runs, so they are taken out of profiles that
+ * still have them.
+ */
+const removeOwnAgentAndHook = async (directory: string): Promise<void> => {
+  const config = path.join(directory, "config");
+  const agents = path.join(config, "agents");
+  const names = await readdir(agents).catch(() => [] as string[]);
+  await Promise.all(names.filter((name) => /^stella-[0-9a-f]{8}\.md$/u.test(name)).map((name) => rm(path.join(agents, name), { force: true })));
+  if (names.length > 0 && (await readdir(agents).catch(() => [""])).length === 0) await rm(agents, { recursive: true, force: true });
+  const hooksFile = path.join(config, "hooks.json");
+  const hooks = await readFile(hooksFile, "utf8").catch(() => undefined);
+  if (hooks !== undefined) {
+    let parsed: Record<string, unknown> | undefined;
+    try {
+      parsed = JSON.parse(hooks) as Record<string, unknown>;
+    } catch {}
+    if (parsed && typeof parsed === "object" && ANTIGRAVITY_MCP_SERVER_NAME in parsed) {
+      delete parsed[ANTIGRAVITY_MCP_SERVER_NAME];
+      if (Object.keys(parsed).length === 0) await rm(hooksFile, { force: true });
+      else await writeIfChanged(hooksFile, `${JSON.stringify(parsed, null, 2)}\n`);
+    }
+  }
+  await rm(path.join(directory, "stella", "pre-tool-hook.mjs"), { force: true });
+};
+
+/**
+ * Stella's profile for the CLI holds only what adds Stella's own tools: an MCP server in `config/mcp_config.json`
+ * (Antigravity's own config for MCP servers) that reaches Stella through a socket. Antigravity's agent, system prompt
+ * and tools stay as Google ships them.
+ */
 export const createAntigravityProfile = (home: () => string) => {
   let queue: Promise<unknown> = Promise.resolve();
+  const cleaned = new Set<string>();
 
-  const prepare = async (nativeTools: readonly string[], stellaTools: readonly string[]): Promise<string> => {
+  const prepare = async (stellaTools: readonly string[]): Promise<void> => {
     const directory = home();
     const config = path.join(directory, "config");
     const bridge = path.join(directory, "stella", "mcp-bridge.mjs");
-    const hook = path.join(directory, "stella", "pre-tool-hook.mjs");
-    const agent = `stella-${crypto.createHash("sha256").update(nativeTools.join(",")).digest("hex").slice(0, 8)}`;
     const mcpConfig = path.join(config, "mcp_config.json");
-    const names = [...new Set([...knownToolNames(await readFile(mcpConfig, "utf8").catch(() => undefined)), ...stellaTools])].sort();
+    const existing = await readFile(mcpConfig, "utf8").catch(() => undefined);
+    const names = [...new Set([...knownToolNames(existing), ...stellaTools])].sort();
+    // Other MCP servers someone added to this profile stay; only Stella's own entry is written.
+    let kept: { mcpServers?: Record<string, unknown> } & Record<string, unknown> = {};
+    try {
+      const parsed = JSON.parse(existing ?? "{}") as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) kept = parsed as typeof kept;
+    } catch {
+      console.warn("[antigravity-cli] the profile's mcp_config.json wasn't valid JSON; writing Stella's server alone");
+    }
+    const servers = kept.mcpServers && typeof kept.mcpServers === "object" && !Array.isArray(kept.mcpServers) ? kept.mcpServers : {};
     const bunEnv = process.versions.bun ? {} : { ELECTRON_RUN_AS_NODE: "1" };
+    if (!cleaned.has(directory)) {
+      await removeOwnAgentAndHook(directory);
+      cleaned.add(directory);
+    }
     await Promise.all([
       writeIfChanged(bridge, BRIDGE_SCRIPT),
-      writeIfChanged(hook, HOOK_SCRIPT),
-      writeIfChanged(path.join(config, "agents", `${agent}.md`), agentFile(agent, nativeTools)),
       writeIfChanged(
         mcpConfig,
         `${JSON.stringify(
           {
+            ...kept,
             mcpServers: {
+              ...servers,
               [ANTIGRAVITY_MCP_SERVER_NAME]: {
                 command: bunExecutable(),
                 args: [bridge],
@@ -105,30 +121,12 @@ export const createAntigravityProfile = (home: () => string) => {
           2,
         )}\n`,
       ),
-      writeIfChanged(
-        path.join(config, "hooks.json"),
-        `${JSON.stringify(
-          {
-            stella: {
-              PreToolUse: [
-                {
-                  matcher: ANTIGRAVITY_GATED_TOOLS.join("|"),
-                  hooks: [{ type: "command", command: `${quoted(bunExecutable())} ${quoted(hook)}`, timeout: 20 }],
-                },
-              ],
-            },
-          },
-          null,
-          2,
-        )}\n`,
-      ),
     ]);
-    return agent;
   };
 
   return {
-    prepare: (nativeTools: readonly string[], stellaTools: readonly string[]): Promise<string> => {
-      const next = queue.catch(() => undefined).then(() => prepare(nativeTools, stellaTools));
+    prepare: (stellaTools: readonly string[]): Promise<void> => {
+      const next = queue.catch(() => undefined).then(() => prepare(stellaTools));
       queue = next;
       return next;
     },
