@@ -222,6 +222,8 @@ export class ConversationSocket {
   private windowStartSeq = 0;
   private floorSeq = 0;
   private openingResetHandled = false;
+  /** The opening's window starts past the records held, which this connection fills in rather than dropping them. */
+  private openingBridged = false;
   private readonly ahead = new Map<number, JournalRecord>();
   private gapPending = false;
   private noProgressBackfills = 0;
@@ -746,7 +748,9 @@ export class ConversationSocket {
 
   private handleFrame(frame: ServerFrame): void {
     const openingResetHandled = this.openingResetHandled;
+    const openingBridged = this.openingBridged;
     this.openingResetHandled = false;
+    this.openingBridged = false;
     switch (frame.type) {
       case "ready":
         this.handleReady(frame);
@@ -770,8 +774,12 @@ export class ConversationSocket {
         return;
       case "reset":
         // The opening reset immediately follows ready. If ready already invalidated
-        // the cursor, clearing again discards the newly adopted journal metadata.
-        if (!openingResetHandled) this.resetStream(frame.reason);
+        // the cursor, clearing again discards the newly adopted journal metadata. A window reset
+        // ready chose to bridge (the hole before the server's window is being filled in) keeps
+        // the records held.
+        if (!openingResetHandled && !(openingBridged && frame.reason === "window")) {
+          this.resetStream(frame.reason);
+        }
         return;
       case "tool":
       case "agents":
@@ -803,6 +811,7 @@ export class ConversationSocket {
     this.authRetryUsed = false;
     this.reauthInFlight = false;
     this.headSeq = ready.headSeq;
+    const heldWindowStartSeq = this.windowStartSeq;
     this.windowStartSeq = ready.windowStartSeq;
     this.floorSeq = ready.floorSeq;
     this.budget.configure(ready.backfillPerMin);
@@ -815,16 +824,33 @@ export class ConversationSocket {
 
     const epochChanged = this.epoch !== null && this.epoch !== ready.epoch;
     const rewound = this.lastSeq > ready.headSeq;
-    const unbridgeable =
+    const beyondWindow =
       this.lastSeq >= 0 && ready.windowStartSeq > this.lastSeq + 1;
+    // Back after long enough that more happened than a resume replays (a phone asleep overnight
+    // while background turns kept writing), the server opens on its newest window and says the
+    // records held no longer join it. They are still this conversation's history (same epoch,
+    // above the floor), so the hole between them and that window is filled in with backfill pages
+    // instead: dropping them blanked the chat and left only the newest records, often nothing but
+    // background turns with no visible message. Only past what one resume may hold is the held
+    // window dropped for the server's.
+    const bridgeable =
+      beyondWindow &&
+      !epochChanged &&
+      !rewound &&
+      this.lastSeq + 1 >= ready.floorSeq &&
+      ready.headSeq - this.lastSeq <= MAX_RESUME_RECORDS;
     this.epoch = ready.epoch;
-    if (epochChanged || rewound || unbridgeable) {
+    if (epochChanged || rewound || (beyondWindow && !bridgeable)) {
       this.resetStream(epochChanged || rewound ? "epoch" : "window");
       this.openingResetHandled = true;
+    } else if (bridgeable) {
+      this.openingBridged = true;
+      this.windowStartSeq = heldWindowStartSeq;
     }
 
     if (
       this.lastSeq >= 0 &&
+      !bridgeable &&
       ready.headSeq - this.lastSeq > MAX_CATCHUP_RESUME_RECORDS
     ) {
       this.resetStream("window");
