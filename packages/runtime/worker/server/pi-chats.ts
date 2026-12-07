@@ -213,6 +213,8 @@ const piLocalLog = (
   return {
     read: async (afterSeq, limit) =>
       session.storage.chatStore.readLegacyLocalLogMessages(conversationId, afterSeq, limit, PI_LOG_ROW, PI_WRITER),
+    readTail: async (afterSeq, limit) =>
+      session.storage.chatStore.readLegacyLocalLogTail(conversationId, afterSeq, limit, PI_LOG_ROW, PI_WRITER),
     hide: async ({ keys, clientMsgIds }) => {
       const hidden = session.storage.chatStore.chat.hideEvents(
         conversationId,

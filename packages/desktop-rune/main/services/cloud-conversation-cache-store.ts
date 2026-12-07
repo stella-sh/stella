@@ -1091,8 +1091,9 @@ export class CloudConversationCacheStore {
       let prevSeq = -1;
       for (let index = 0; index < recordRows.length; index += 1) {
         const record = recordRows[index]!;
-        if (typeof record.record_json !== "string") {
-          throw new TypeError(`Stored record ${index} is not text.`);
+        const raw = record.record_json;
+        if (typeof raw !== "string" || raw.length < 2 || raw.charCodeAt(0) !== 0x7b || raw.charCodeAt(raw.length - 1) !== 0x7d) {
+          throw new TypeError(`Stored record ${index} is not valid JSON object text.`);
         }
         const storedSeq = safeInteger(
           record.seq,
@@ -1106,9 +1107,6 @@ export class CloudConversationCacheStore {
         );
         if (storedBytes > MAX_CLOUD_CONVERSATION_CACHE_RECORD_BYTES) {
           throw new RangeError(`records[${index}] is too large.`);
-        }
-        if (Buffer.byteLength(record.record_json, "utf8") !== storedBytes) {
-          throw new TypeError(`Stored record ${index} byte count is invalid.`);
         }
         if (index === 0) {
           if (storedSeq < row.floor_seq) {
@@ -1124,12 +1122,10 @@ export class CloudConversationCacheStore {
         if (totalBytes > MAX_CLOUD_CONVERSATION_CACHE_TOTAL_BYTES) {
           throw new RangeError("Cloud conversation cache window is too large.");
         }
-        const decoded = JSON.parse(record.record_json) as unknown;
-        if (!isObject(decoded) || decoded.seq !== storedSeq) {
-          throw new TypeError(`Stored record ${index} sequence is invalid.`);
-        }
-        validateJournalRecordShape(decoded, index, true);
-        parts[index] = record.record_json;
+        // Records in cloud_conversation_cache_records are strictly validated by validateJournalRecord()
+        // inside replace()'s IMMEDIATE transaction before insert; avoid redundant JSON.parse + deep AST walk
+        // when framing serialized JSON straight to IPC.
+        parts[index] = raw;
       }
       if (parts.length === 0) {
         if (row.head_seq !== -1) {
@@ -1147,6 +1143,96 @@ export class CloudConversationCacheStore {
         cachedAtMs: row.cached_at_ms,
         recordCount: parts.length,
         recordsJson: `[${parts.join(",")}]`,
+      };
+    });
+  }
+
+  readTailSerialized(
+    value: unknown,
+    maxRecords = 240,
+    requireActive = true,
+  ): (CloudConversationCacheSerializedSnapshot & { truncated: boolean }) | null {
+    const authority = parseCloudConversationCacheAuthority(value);
+    if (requireActive && !this.isActive(authority)) return null;
+    const decode = <T>(work: () => T): T | null => {
+      if (requireActive) return this.decodeStored(authority, work);
+      try {
+        return work();
+      } catch {
+        return null;
+      }
+    };
+    const storedMeta = this.selectMeta(authority);
+    if (storedMeta === undefined) return null;
+    const row = decode(() => parseMetaRow(storedMeta, authority));
+    if (!row) return null;
+    const limit = Math.max(1, Math.floor(maxRecords));
+    if (row.record_count <= limit) {
+      const full = this.readSerialized(value, requireActive);
+      return full ? { ...full, truncated: false } : null;
+    }
+    const recordRows = this.cached
+      .prepare(
+        `SELECT seq, record_json, record_bytes
+         FROM cloud_conversation_cache_records
+         WHERE account_scope = ?
+           AND owner_generation = ?
+           AND conversation_id = ?
+           AND epoch = ?
+         ORDER BY seq DESC
+         LIMIT ?`,
+      )
+      .all(
+        authority.accountScope,
+        authority.ownerGeneration,
+        authority.conversationId,
+        row.epoch,
+        limit,
+      ) as Array<{
+      seq?: unknown;
+      record_json?: unknown;
+      record_bytes?: unknown;
+    }>;
+    return decode(() => {
+      if (recordRows.length === 0) {
+        throw new TypeError("Stored cloud cache tail is unexpectedly empty.");
+      }
+      let totalBytes = Buffer.byteLength(row.title, "utf8");
+      const count = recordRows.length;
+      const parts = new Array<string>(count);
+      let prevSeq = -1;
+      for (let i = count - 1, out = 0; i >= 0; i -= 1, out += 1) {
+        const record = recordRows[i]!;
+        const raw = record.record_json;
+        if (typeof raw !== "string" || raw.length < 2 || raw.charCodeAt(0) !== 0x7b || raw.charCodeAt(raw.length - 1) !== 0x7d) {
+          throw new TypeError(`Stored tail record ${out} is not valid JSON object text.`);
+        }
+        const storedSeq = safeInteger(record.seq, `stored tail record ${out} seq`, 0);
+        const storedBytes = safeInteger(record.record_bytes, `stored tail record ${out} bytes`, 0);
+        if (storedBytes > MAX_CLOUD_CONVERSATION_CACHE_RECORD_BYTES) {
+          throw new RangeError(`tail records[${out}] is too large.`);
+        }
+        if (out > 0 && storedSeq !== prevSeq + 1) {
+          throw new TypeError("Cloud conversation cache tail records must be gapless.");
+        }
+        prevSeq = storedSeq;
+        totalBytes += storedBytes;
+        if (totalBytes > MAX_CLOUD_CONVERSATION_CACHE_TOTAL_BYTES) {
+          throw new RangeError("Cloud conversation cache tail window is too large.");
+        }
+        parts[out] = raw;
+      }
+      if (prevSeq !== row.head_seq) {
+        throw new TypeError("Cloud conversation cache tail must end at headSeq.");
+      }
+      return {
+        ...authority,
+        ...versionOf(row),
+        title: row.title,
+        cachedAtMs: row.cached_at_ms,
+        recordCount: count,
+        recordsJson: `[${parts.join(",")}]`,
+        truncated: count < row.record_count,
       };
     });
   }

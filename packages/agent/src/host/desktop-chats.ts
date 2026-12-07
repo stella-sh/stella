@@ -459,6 +459,7 @@ type Chat = {
   localLog?: LocalLogMirror;
   execution: DesktopExecution;
   stream?: ConversationEvents;
+  attachDeferred?: () => Promise<void>;
   safeguardStream: { stop(): Promise<unknown> };
   watchers: number;
   admissionPins: number;
@@ -2550,7 +2551,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             .catch((error: unknown) => options.report(error));
         }
         const journal = (await otherAccountsChat(conversationId)) ? undefined : options.journal?.(conversationId);
-        if (journal?.appendHistory && journal.takeFresh?.()) {
+        if (journal?.appendHistory && !localLog?.hasPendingImport?.() && journal.takeFresh?.()) {
           await historyRecords({ harness, root })
             .then((records) => appendHistory(journal, `history:${conversationId}`, records))
             .catch((error: unknown) => options.report(error));
@@ -2897,9 +2898,46 @@ export function desktopChats(options: DesktopChatsOptions) {
   const watch = async (conversationId: string): Promise<PiChatWatchResult> => {
     const chat = await open(conversationId);
     chat.lastUsedAt = steadyNow();
-    await chat.localLog?.importNow().catch((error: unknown) => options.report(error));
+    const tailPending = chat.localLog?.hasPendingImport?.() === true;
+    if (!tailPending) {
+      await chat.localLog?.importNow().catch((error: unknown) => options.report(error));
+    }
     chat.watchers += 1;
     try {
+      if (tailPending) {
+        const preview = chat.localLog?.readTailPreview?.(HISTORY_PAGE);
+        const capped = preview ? piEntriesForClients(preview.entries, CLIENT_PAGE_BYTES) : { entries: [], trimmed: false };
+        const held = usageLimitEvent(conversationId);
+        if (held) options.emit({ conversationId, events: [held] });
+        const waiting = loginHoldEvent(conversationId);
+        if (waiting) options.emit({ conversationId, events: [waiting] });
+        emitSafeguard(conversationId, await readSafeguardFold(chat.harness, chat.root.id, context));
+        const attachAfterImport = async () => {
+          chat.attachDeferred = undefined;
+          if (chat.watchers > 0 && !chat.stream && chats.has(conversationId)) {
+            const stream = await attach(conversationId, chat, { min: 8, max: 24 });
+            const { entries } = await history(chat);
+            options.emit({
+              conversationId,
+              events: eventsForClients([{ ...stream.snapshot, entries: mergePiEntries(entries, stream.snapshot.entries) }]),
+            });
+          }
+        };
+        chat.attachDeferred = attachAfterImport;
+        const timer = setTimeout(() => {
+          if (!chats.has(conversationId)) return;
+          void chat.localLog
+            ?.importNow()
+            .then(() => chat.attachDeferred?.())
+            .catch((error: unknown) => options.report(error));
+        }, 25);
+        timer.unref?.();
+        return {
+          snapshot: { type: "snapshot", entries: capped.entries, tools: [], inbox: [] },
+          hasOlder: (preview?.hasOlder ?? true) || capped.trimmed,
+          remote: chat.mirror?.remoteTurns() ?? [],
+        };
+      }
       const stream = await attach(conversationId, chat, { min: 8, max: 24 });
       const { entries, hasOlder } = await history(chat);
       const [snapshot] = eventsForClients([stream.snapshot]) as [PiChatWatchResult["snapshot"]];
@@ -3065,6 +3103,9 @@ export function desktopChats(options: DesktopChatsOptions) {
       whole = false;
       options.report(error);
     });
+    if (chat.attachDeferred) {
+      await chat.attachDeferred().catch((error: unknown) => options.report(error));
+    }
     if (!chat.mirror || !chat.sharedJournal) return whole;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const imported = await Promise.race([

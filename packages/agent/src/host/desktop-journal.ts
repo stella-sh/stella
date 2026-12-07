@@ -981,7 +981,8 @@ export async function journalMirror(args: {
           if (isSummaryMarker(entry)) markCheckpointDirty();
           const message = entry.model?.[0];
           const localOnly = (entry.data as { localOnly?: unknown } | undefined)?.localOnly === true;
-          if (message && !localOnly && journalSeqOf(entry) === undefined) {
+          const fromLocalLog = typeof (entry.data as { localLog?: unknown } | undefined)?.localLog === "string";
+          if (message && !localOnly && !fromLocalLog && journalSeqOf(entry) === undefined) {
             const said = message as Message & { source?: string; stella?: { hidden?: true } };
             if (said.source === "voice" && (message.role === "user" || message.role === "assistant")) {
               const journaled = message.role === "user" ? piJournalUserMessage(message as PiUserMessage) : undefined;

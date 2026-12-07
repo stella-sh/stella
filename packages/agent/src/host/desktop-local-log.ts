@@ -21,6 +21,7 @@ import {
   piTerminalNotice,
   piUserHidden,
   piUserView,
+  type PiEntry,
   type PiUserDisplay,
   type PiUserMessage,
 } from "@stella/contracts/pi-chat";
@@ -50,6 +51,10 @@ export type LocalLogMessage = { id: string; seq: number; role: "user" | "assista
 
 export type DesktopLocalLog = {
   read(afterSeq: number, limit: number): Promise<{ messages: LocalLogMessage[]; throughSeq: number; complete: boolean }>;
+  readTail?(
+    afterSeq: number,
+    limit: number,
+  ): Promise<{ messages: LocalLogMessage[]; throughSeq: number; hasOlder: boolean }>;
   write(message: LocalLogWrite): Promise<{ id: string; seq?: number }>;
   writeBatch?(messages: readonly LocalLogWrite[]): Promise<Array<{ id: string; seq?: number }>>;
   hide(rows: { keys: string[]; clientMsgIds: string[] }): Promise<void>;
@@ -112,6 +117,8 @@ export type LocalLogWrite =
 
 export type LocalLogMirror = {
   importNow(): Promise<void>;
+  hasPendingImport?(): boolean;
+  readTailPreview?(limit: number): { entries: PiEntry[]; hasOlder: boolean } | null;
   stop(): Promise<void>;
 };
 
@@ -290,16 +297,33 @@ export async function localLogMirror(args: {
       }
       if (read.complete || read.throughSeq <= after) break;
       after = read.throughSeq;
+      if (backgroundImporting) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        if (stopped) break;
+      }
     }
-    if (!mirroredInitialized) {
+    if (!mirroredInitialized && !stopped) {
       upToDate = await advance(-1, true);
     }
     return upToDate;
   };
-  const importNowWithStatus = () =>
-    (importing ??= importOnce().finally(() => {
+  let backgroundImporting = false;
+  let backgroundTimer: ReturnType<typeof setTimeout> | undefined;
+  let pendingTail: { messages: LocalLogMessage[]; hasOlder: boolean } | undefined;
+  const clearBackgroundTimer = () => {
+    if (backgroundTimer !== undefined) {
+      clearTimeout(backgroundTimer);
+      backgroundTimer = undefined;
+    }
+  };
+  const importNowWithStatus = () => {
+    clearBackgroundTimer();
+    return (importing ??= importOnce().finally(() => {
       importing = undefined;
+      backgroundImporting = false;
+      pendingTail = undefined;
     }));
+  };
   const importNow = async () => {
     await importNowWithStatus();
   };
@@ -664,10 +688,44 @@ export async function localLogMirror(args: {
     runTimer.unref?.();
   };
 
-  const importUpToDate = await importNowWithStatus().catch((error) => {
-    report(error);
-    return false;
-  });
+  const TAIL_FAST_LIMIT = 128;
+  let importUpToDate = true;
+  if (log.readTail) {
+    try {
+      const initial = await doc();
+      const tail = await log.readTail(initial.importedSeq ?? -1, TAIL_FAST_LIMIT);
+      if (tail.hasOlder) {
+        pendingTail = { messages: tail.messages, hasOlder: true };
+        backgroundImporting = true;
+        backgroundTimer = setTimeout(() => {
+          backgroundTimer = undefined;
+          if (stopped) return;
+          void importNowWithStatus()
+            .then((upToDate) => {
+              if (!upToDate && !stopped) sync();
+            })
+            .catch(report);
+        }, 25);
+        backgroundTimer.unref?.();
+      } else {
+        importUpToDate = await importNowWithStatus().catch((error) => {
+          report(error);
+          return false;
+        });
+      }
+    } catch (error) {
+      report(error);
+      importUpToDate = await importNowWithStatus().catch((inner) => {
+        report(inner);
+        return false;
+      });
+    }
+  } else {
+    importUpToDate = await importNowWithStatus().catch((error) => {
+      report(error);
+      return false;
+    });
+  }
 
   const stream = await onConversationChange(root, context, (before, after) => {
     const prevRun = (before.docs["pi.live"] as { run?: { inputs?: readonly number[] } } | undefined)?.run;
@@ -680,13 +738,33 @@ export async function localLogMirror(args: {
       scheduleMidRunSync();
     }
   });
-  if (!importUpToDate) sync();
+  if (!importUpToDate && !backgroundImporting) sync();
 
   return {
     importNow,
+    hasPendingImport: () => backgroundImporting || pendingTail !== undefined,
+    readTailPreview: (limit: number) => {
+      if (!pendingTail) return null;
+      const slice = pendingTail.messages.slice(-Math.max(1, limit));
+      const entries: PiEntry[] = [];
+      for (const message of slice) {
+        const text = message.text.trim();
+        if (!text) continue;
+        const draft = entryOf({ message, text });
+        entries.push({
+          id: message.seq,
+          conversationId: root.id,
+          kind: draft.kind,
+          ...(draft.model ? { model: draft.model } : {}),
+          ...(draft.data ? { data: draft.data } : {}),
+        } as unknown as PiEntry);
+      }
+      return { entries, hasOlder: pendingTail.hasOlder || pendingTail.messages.length > slice.length };
+    },
     async stop() {
       const hadPending = runTimer !== undefined;
       clearRunTimer();
+      clearBackgroundTimer();
       stopped = true;
       await stream.stop().catch(() => undefined);
       if (hadPending && !running) {
