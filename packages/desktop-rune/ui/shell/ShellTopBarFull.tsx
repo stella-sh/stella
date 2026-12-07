@@ -19,6 +19,9 @@ import type { BoxProps } from "../../host/rune-jsx/props";
 const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;
 const CAPSULE_PAD = 3;
+// The end pill's two ghost Buttons sit ~30px apart glyph to glyph (14px padding each side + 2px gap); the start pill's
+// 28px icon circles carry only 6px each, so its gap makes up the rest and the Bell–Clock spacing matches.
+const START_CAPSULE_GAP = 14;
 
 function Capsule({ children, variant, ...props }: BoxProps & { children: ReactNode; variant: "start" | "end" }) {
   const m = chromeGlass(useTokens()).controls;
@@ -34,7 +37,7 @@ const TopBarLeftControls = memo(function TopBarLeftControls({ isMac }: { isMac: 
   return (
     <row gap={8} align="center" h="full">
       {isMac && HAS_WINDOW_CONTROLS ? <WindowControls align="start" /> : null}
-      <Capsule variant="start" px={CAPSULE_PAD} gap={2}>
+      <Capsule variant="start" px={CAPSULE_PAD} gap={START_CAPSULE_GAP}>
         <NotificationBell align="start" />
         <TopBarScheduleControl align="start" />
       </Capsule>
