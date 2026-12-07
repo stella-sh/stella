@@ -217,6 +217,291 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-07",
+    release: 94,
+    at: "2026-12-07T23:09:12.000Z",
+    title: "No input lag on Mac, and steadier everywhere",
+    summary: "On a Mac, what you type and click shows up with no added delay, chat text holds still on scaled screens, Views use less memory, and two Windows problems are fixed.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "No input lag on Mac", text: "Typing, clicks and scrolling on a Mac show up on the very next frame, without the wait of up to 33 ms that used to sit in between." },
+      { title: "Steadier chat text", text: "On screens with display scaling, chat text stays still while a reply comes in instead of shifting slightly." },
+      { title: "Lighter Views", text: "Views give back most of the memory they used after a busy moment, and keep much smaller snapshots." },
+      { title: "Windows fixes", text: "Stella no longer crashes on some Windows 11 graphics setups, and no sign-in window pops up when Stella syncs in the background." },
+    ],
+    translations: {
+      ar: {
+        title: "بلا تأخير في الإدخال على Mac، وثبات أكبر في كل مكان",
+        summary: "على Mac يظهر ما تكتبه وتنقره دون أي تأخير إضافي، ويبقى نص المحادثة ثابتًا على الشاشات المكبَّرة، وتستهلك العروض ذاكرة أقل، وأُصلحت مشكلتان في Windows.",
+        highlights: [
+          { title: "بلا تأخير في الإدخال على Mac", text: "تظهر الكتابة والنقرات والتمرير على Mac في الإطار التالي مباشرةً، دون الانتظار الذي كان يصل إلى 33 مللي ثانية." },
+          { title: "نص محادثة أكثر ثباتًا", text: "على الشاشات التي تستخدم تكبير العرض، يبقى نص المحادثة ثابتًا أثناء وصول الرد بدل أن يتحرك قليلًا." },
+          { title: "عروض أخف", text: "تعيد العروض معظم الذاكرة التي استخدمتها بعد لحظات الضغط، وتحتفظ بلقطات أصغر بكثير." },
+          { title: "إصلاحات Windows", text: "لم تعد Stella تتعطل مع بعض إعدادات الرسوميات في Windows 11، ولم تعد نافذة تسجيل دخول تظهر فجأة حين تجري Stella المزامنة في الخلفية." },
+        ],
+      },
+      cs: {
+        title: "Žádné zpoždění vstupu na Macu a víc stability všude",
+        summary: "Na Macu se to, co píšete a na co klikáte, ukáže bez přidaného zpoždění, text chatu na škálovaných obrazovkách drží na místě, Zobrazení berou méně paměti a dvě potíže ve Windows jsou opravené.",
+        highlights: [
+          { title: "Žádné zpoždění vstupu na Macu", text: "Psaní, kliknutí a posouvání se na Macu ukážou hned v dalším snímku, bez čekání až 33 ms, které tam dřív bylo." },
+          { title: "Klidnější text chatu", text: "Na obrazovkách se škálováním zůstává text chatu při přicházející odpovědi na místě a neposouvá se." },
+          { title: "Lehčí Zobrazení", text: "Zobrazení po náročnější chvíli vrátí většinu paměti, kterou použila, a ukládají mnohem menší snímky." },
+          { title: "Opravy pro Windows", text: "Stella už nepadá na některých grafických sestavách ve Windows 11 a při synchronizaci na pozadí už nevyskakuje okno pro přihlášení." },
+        ],
+      },
+      da: {
+        title: "Ingen inputforsinkelse på Mac og mere stabilt overalt",
+        summary: "På en Mac vises det, du skriver og klikker på, uden ekstra forsinkelse, chattekst står stille på skalerede skærme, Visninger bruger mindre hukommelse, og to problemer i Windows er rettet.",
+        highlights: [
+          { title: "Ingen inputforsinkelse på Mac", text: "Skrivning, klik og rulning på en Mac vises allerede i næste billede, uden den ventetid på op til 33 ms, der før lå imellem." },
+          { title: "Roligere chattekst", text: "På skærme med skalering står chatteksten stille, mens et svar kommer ind, i stedet for at flytte sig en smule." },
+          { title: "Lettere Visninger", text: "Visninger giver det meste af den hukommelse tilbage, de brugte i et travlt øjeblik, og gemmer meget mindre øjebliksbilleder." },
+          { title: "Rettelser til Windows", text: "Stella går ikke længere ned på visse grafikopsætninger i Windows 11, og der dukker ikke længere et login-vindue op, når Stella synkroniserer i baggrunden." },
+        ],
+      },
+      de: {
+        title: "Keine Eingabeverzögerung auf dem Mac, und überall stabiler",
+        summary: "Auf dem Mac erscheint, was du tippst und klickst, ohne zusätzliche Verzögerung, Chattext bleibt auf skalierten Bildschirmen ruhig, Ansichten brauchen weniger Speicher, und zwei Windows-Probleme sind behoben.",
+        highlights: [
+          { title: "Keine Eingabeverzögerung auf dem Mac", text: "Tippen, Klicks und Scrollen erscheinen auf dem Mac schon im nächsten Bild, ohne die Wartezeit von bis zu 33 ms, die früher dazwischen lag." },
+          { title: "Ruhigerer Chattext", text: "Auf Bildschirmen mit Skalierung bleibt der Chattext stehen, während eine Antwort eintrifft, statt leicht zu verrutschen." },
+          { title: "Leichtere Ansichten", text: "Ansichten geben nach einem arbeitsreichen Moment den Großteil ihres Speichers zurück und halten viel kleinere Schnappschüsse." },
+          { title: "Korrekturen für Windows", text: "Stella stürzt bei manchen Grafik-Konfigurationen unter Windows 11 nicht mehr ab, und beim Synchronisieren im Hintergrund springt kein Anmeldefenster mehr auf." },
+        ],
+      },
+      el: {
+        title: "Χωρίς καθυστέρηση εισόδου στο Mac, και πιο σταθερά παντού",
+        summary: "Στο Mac ό,τι πληκτρολογείτε και πατάτε εμφανίζεται χωρίς πρόσθετη καθυστέρηση, το κείμενο της συνομιλίας μένει σταθερό σε οθόνες με κλιμάκωση, οι Προβολές χρησιμοποιούν λιγότερη μνήμη και διορθώθηκαν δύο προβλήματα στα Windows.",
+        highlights: [
+          { title: "Χωρίς καθυστέρηση εισόδου στο Mac", text: "Η πληκτρολόγηση, τα κλικ και η κύλιση στο Mac εμφανίζονται ήδη στο επόμενο καρέ, χωρίς την αναμονή έως 33 ms που υπήρχε πριν." },
+          { title: "Πιο σταθερό κείμενο συνομιλίας", text: "Σε οθόνες με κλιμάκωση, το κείμενο της συνομιλίας μένει ακίνητο όσο έρχεται μια απάντηση, αντί να μετακινείται ελαφρά." },
+          { title: "Πιο ελαφριές Προβολές", text: "Οι Προβολές επιστρέφουν το μεγαλύτερο μέρος της μνήμης που χρησιμοποίησαν μετά από μια απαιτητική στιγμή και κρατούν πολύ μικρότερα στιγμιότυπα." },
+          { title: "Διορθώσεις για Windows", text: "Η Stella δεν κλείνει πια απρόσμενα σε ορισμένες ρυθμίσεις γραφικών των Windows 11, και δεν εμφανίζεται πια παράθυρο σύνδεσης όταν η Stella συγχρονίζει στο παρασκήνιο." },
+        ],
+      },
+      es: {
+        title: "Sin retraso al escribir en Mac, y más estable en todas partes",
+        summary: "En un Mac, lo que escribes y pulsas aparece sin retraso añadido, el texto del chat se queda quieto en pantallas escaladas, las Vistas usan menos memoria y se corrigen dos problemas de Windows.",
+        highlights: [
+          { title: "Sin retraso al escribir en Mac", text: "Escribir, hacer clic y desplazarte en un Mac se ve ya en el siguiente fotograma, sin la espera de hasta 33 ms que había antes." },
+          { title: "Texto del chat más estable", text: "En pantallas con escalado, el texto del chat se queda quieto mientras llega una respuesta en lugar de moverse un poco." },
+          { title: "Vistas más ligeras", text: "Las Vistas devuelven casi toda la memoria que usaron tras un momento de mucho trabajo y guardan instantáneas mucho más pequeñas." },
+          { title: "Correcciones en Windows", text: "Stella ya no se cierra con algunas configuraciones gráficas de Windows 11, y ya no aparece una ventana de inicio de sesión cuando Stella sincroniza en segundo plano." },
+        ],
+      },
+      fi: {
+        title: "Ei syöttöviivettä Macilla, ja vakaampaa kaikkialla",
+        summary: "Macilla kirjoittamasi ja klikkaamasi näkyy ilman lisäviivettä, keskusteluteksti pysyy paikallaan skaalatuilla näytöillä, Näkymät käyttävät vähemmän muistia ja kaksi Windows-ongelmaa on korjattu.",
+        highlights: [
+          { title: "Ei syöttöviivettä Macilla", text: "Kirjoitus, klikkaukset ja vieritys näkyvät Macilla jo seuraavassa ruudussa ilman aiempaa enintään 33 ms:n odotusta." },
+          { title: "Rauhallisempi keskusteluteksti", text: "Skaalausta käyttävillä näytöillä keskusteluteksti pysyy paikallaan vastauksen saapuessa eikä siirry hieman." },
+          { title: "Kevyemmät Näkymät", text: "Näkymät palauttavat suurimman osan käyttämästään muistista kiireisen hetken jälkeen ja säilyttävät paljon pienempiä tilannevedoksia." },
+          { title: "Korjauksia Windowsiin", text: "Stella ei enää kaadu joillakin Windows 11:n grafiikka-asetuksilla, eikä kirjautumisikkuna enää ponnahda esiin, kun Stella synkronoi taustalla." },
+        ],
+      },
+      fr: {
+        title: "Plus aucun délai de saisie sur Mac, et plus stable partout",
+        summary: "Sur Mac, ce que vous tapez et cliquez s'affiche sans délai ajouté, le texte des conversations reste immobile sur les écrans mis à l'échelle, les Vues utilisent moins de mémoire et deux problèmes sous Windows sont corrigés.",
+        highlights: [
+          { title: "Plus aucun délai de saisie sur Mac", text: "La saisie, les clics et le défilement sur Mac s'affichent dès l'image suivante, sans l'attente de jusqu'à 33 ms qu'il y avait avant." },
+          { title: "Un texte de conversation plus stable", text: "Sur les écrans mis à l'échelle, le texte de la conversation reste immobile pendant qu'une réponse arrive au lieu de bouger légèrement." },
+          { title: "Des Vues plus légères", text: "Les Vues rendent l'essentiel de la mémoire utilisée après un moment chargé et conservent des instantanés bien plus petits." },
+          { title: "Corrections pour Windows", text: "Stella ne plante plus avec certaines configurations graphiques de Windows 11, et aucune fenêtre de connexion ne s'ouvre plus quand Stella synchronise en arrière-plan." },
+        ],
+      },
+      he: {
+        title: "בלי השהיית קלט ב-Mac, ויציבות רבה יותר בכל מקום",
+        summary: "ב-Mac מה שמקלידים ולוחצים מופיע בלי השהיה נוספת, טקסט השיחה נשאר יציב במסכים עם הגדלה, תצוגות צורכות פחות זיכרון, ושתי בעיות ב-Windows תוקנו.",
+        highlights: [
+          { title: "בלי השהיית קלט ב-Mac", text: "הקלדה, לחיצות וגלילה ב-Mac מופיעות כבר בפריים הבא, בלי ההמתנה של עד 33 אלפיות שנייה שהייתה קודם." },
+          { title: "טקסט שיחה יציב יותר", text: "במסכים עם הגדלת תצוגה, טקסט השיחה נשאר במקומו בזמן שתשובה מגיעה, במקום לזוז מעט." },
+          { title: "תצוגות קלות יותר", text: "תצוגות מחזירות את רוב הזיכרון שהשתמשו בו אחרי רגע עמוס, ושומרות תמונות מצב קטנות בהרבה." },
+          { title: "תיקונים ל-Windows", text: "Stella כבר לא קורסת בחלק מהגדרות הגרפיקה של Windows 11, וחלון התחברות כבר לא קופץ כש-Stella מסנכרנת ברקע." },
+        ],
+      },
+      hi: {
+        title: "Mac पर इनपुट में कोई देरी नहीं, और हर जगह ज़्यादा स्थिर",
+        summary: "Mac पर आप जो टाइप और क्लिक करते हैं वह बिना अतिरिक्त देरी के दिखता है, स्केल की गई स्क्रीन पर चैट का टेक्स्ट स्थिर रहता है, व्यू कम मेमोरी लेते हैं, और Windows की दो समस्याएँ ठीक हो गई हैं।",
+        highlights: [
+          { title: "Mac पर इनपुट में कोई देरी नहीं", text: "Mac पर टाइप करना, क्लिक और स्क्रॉल अब अगले ही फ़्रेम में दिखते हैं, पहले वाले 33 ms तक के इंतज़ार के बिना।" },
+          { title: "ज़्यादा स्थिर चैट टेक्स्ट", text: "डिस्प्ले स्केलिंग वाली स्क्रीन पर जवाब आते समय चैट का टेक्स्ट हल्का-सा खिसकने के बजाय अपनी जगह पर रहता है।" },
+          { title: "हल्के व्यू", text: "व्यू व्यस्त पल के बाद इस्तेमाल की गई ज़्यादातर मेमोरी लौटा देते हैं, और कहीं छोटे स्नैपशॉट रखते हैं।" },
+          { title: "Windows के लिए सुधार", text: "Windows 11 की कुछ ग्राफ़िक्स सेटिंग्स पर Stella अब क्रैश नहीं होती, और Stella के बैकग्राउंड में सिंक करते समय अब कोई साइन-इन विंडो नहीं खुलती।" },
+        ],
+      },
+      hu: {
+        title: "Nincs bemeneti késés Macen, és minden stabilabb",
+        summary: "Macen, amit begépelsz és amire kattintasz, plusz késés nélkül jelenik meg, a csevegés szövege nyugton marad a skálázott kijelzőkön, a Nézetek kevesebb memóriát használnak, és két Windows-hiba is javítva lett.",
+        highlights: [
+          { title: "Nincs bemeneti késés Macen", text: "A gépelés, a kattintás és a görgetés Macen már a következő képkockában megjelenik, a korábbi legfeljebb 33 ms-os várakozás nélkül." },
+          { title: "Nyugodtabb csevegésszöveg", text: "Skálázást használó kijelzőkön a csevegés szövege a helyén marad, amíg megérkezik a válasz, ahelyett hogy kicsit elmozdulna." },
+          { title: "Könnyebb Nézetek", text: "A Nézetek egy megterhelő pillanat után visszaadják a használt memória nagy részét, és sokkal kisebb pillanatképeket tárolnak." },
+          { title: "Javítások Windowsra", text: "A Stella már nem omlik össze egyes Windows 11-es grafikus beállításokon, és nem ugrik fel bejelentkezési ablak, amikor a Stella a háttérben szinkronizál." },
+        ],
+      },
+      id: {
+        title: "Tanpa jeda input di Mac, dan lebih stabil di mana saja",
+        summary: "Di Mac, yang Anda ketik dan klik muncul tanpa jeda tambahan, teks obrolan tetap diam di layar berskala, Tampilan memakai lebih sedikit memori, dan dua masalah di Windows sudah diperbaiki.",
+        highlights: [
+          { title: "Tanpa jeda input di Mac", text: "Mengetik, klik, dan menggulir di Mac langsung muncul di bingkai berikutnya, tanpa jeda hingga 33 ms seperti sebelumnya." },
+          { title: "Teks obrolan lebih stabil", text: "Di layar dengan penskalaan tampilan, teks obrolan tetap di tempatnya saat balasan masuk, tidak sedikit bergeser." },
+          { title: "Tampilan lebih ringan", text: "Tampilan mengembalikan sebagian besar memori yang dipakai setelah momen sibuk, dan menyimpan cuplikan yang jauh lebih kecil." },
+          { title: "Perbaikan Windows", text: "Stella tidak lagi mogok pada beberapa pengaturan grafis Windows 11, dan jendela masuk tidak lagi muncul saat Stella menyinkronkan di latar belakang." },
+        ],
+      },
+      it: {
+        title: "Nessun ritardo di input su Mac, e più stabilità ovunque",
+        summary: "Su Mac ciò che scrivi e clicchi appare senza ritardi aggiuntivi, il testo della chat resta fermo sugli schermi scalati, le Viste usano meno memoria e due problemi di Windows sono stati risolti.",
+        highlights: [
+          { title: "Nessun ritardo di input su Mac", text: "Digitazione, clic e scorrimento su Mac appaiono già al fotogramma successivo, senza l'attesa fino a 33 ms che c'era prima." },
+          { title: "Testo della chat più stabile", text: "Sugli schermi con ridimensionamento, il testo della chat resta fermo mentre arriva una risposta invece di spostarsi leggermente." },
+          { title: "Viste più leggere", text: "Le Viste restituiscono gran parte della memoria usata dopo un momento intenso e conservano istantanee molto più piccole." },
+          { title: "Correzioni per Windows", text: "Stella non si chiude più in modo anomalo con alcune configurazioni grafiche di Windows 11, e non compare più una finestra di accesso quando Stella sincronizza in background." },
+        ],
+      },
+      ja: {
+        title: "Mac で入力の遅れがゼロに、そしてどこでもより安定",
+        summary: "Mac では入力やクリックが余計な遅れなく表示され、拡大縮小された画面でもチャットの文字が揺れず、ビューのメモリ使用量が減り、Windows の問題が 2 つ修正されました。",
+        highlights: [
+          { title: "Mac で入力の遅れがゼロに", text: "Mac での入力、クリック、スクロールが次のフレームですぐに表示され、以前あった最大 33 ms の待ち時間がなくなりました。" },
+          { title: "より安定したチャットの文字", text: "表示の拡大縮小を使っている画面でも、返信が届く間にチャットの文字が少しずれることがなくなりました。" },
+          { title: "より軽いビュー", text: "ビューは負荷の高い場面のあとに使ったメモリのほとんどを返し、スナップショットもずっと小さくなりました。" },
+          { title: "Windows の修正", text: "Windows 11 の一部のグラフィックス構成で Stella がクラッシュしなくなり、Stella がバックグラウンドで同期するときにサインイン画面が表示されることもなくなりました。" },
+        ],
+      },
+      ko: {
+        title: "Mac에서 입력 지연 없음, 어디서나 더 안정적으로",
+        summary: "Mac에서 입력하고 클릭한 내용이 추가 지연 없이 표시되고, 배율이 적용된 화면에서도 채팅 텍스트가 흔들리지 않으며, 뷰의 메모리 사용량이 줄고, Windows 문제 두 가지가 해결되었습니다.",
+        highlights: [
+          { title: "Mac에서 입력 지연 없음", text: "Mac에서 입력, 클릭, 스크롤이 바로 다음 프레임에 표시되며, 예전에 있던 최대 33ms의 대기가 사라졌습니다." },
+          { title: "더 안정적인 채팅 텍스트", text: "디스플레이 배율을 쓰는 화면에서도 답장이 들어오는 동안 채팅 텍스트가 살짝 움직이지 않고 제자리에 있습니다." },
+          { title: "더 가벼운 뷰", text: "뷰는 바쁜 순간이 지나면 사용한 메모리 대부분을 돌려주고, 훨씬 작은 스냅숏을 보관합니다." },
+          { title: "Windows 수정", text: "일부 Windows 11 그래픽 환경에서 Stella가 더 이상 비정상 종료되지 않으며, Stella가 백그라운드에서 동기화할 때 로그인 창이 뜨지 않습니다." },
+        ],
+      },
+      nb: {
+        title: "Ingen inndataforsinkelse på Mac, og stødigere overalt",
+        summary: "På en Mac vises det du skriver og klikker på uten ekstra forsinkelse, chatteksten står stille på skalerte skjermer, Visninger bruker mindre minne, og to problemer i Windows er rettet.",
+        highlights: [
+          { title: "Ingen inndataforsinkelse på Mac", text: "Skriving, klikk og rulling på en Mac vises allerede i neste bilde, uten ventetiden på opptil 33 ms som lå imellom før." },
+          { title: "Roligere chattekst", text: "På skjermer med skalering står chatteksten stille mens et svar kommer inn, i stedet for å flytte seg litt." },
+          { title: "Lettere Visninger", text: "Visninger gir tilbake det meste av minnet de brukte etter et travelt øyeblikk, og tar vare på mye mindre øyeblikksbilder." },
+          { title: "Rettelser for Windows", text: "Stella krasjer ikke lenger på enkelte grafikkoppsett i Windows 11, og det spretter ikke lenger opp et påloggingsvindu når Stella synkroniserer i bakgrunnen." },
+        ],
+      },
+      nl: {
+        title: "Geen invoervertraging op de Mac, en overal stabieler",
+        summary: "Op een Mac verschijnt wat je typt en klikt zonder extra vertraging, chattekst blijft stil op geschaalde schermen, Weergaven gebruiken minder geheugen en twee problemen in Windows zijn opgelost.",
+        highlights: [
+          { title: "Geen invoervertraging op de Mac", text: "Typen, klikken en scrollen op een Mac verschijnen al in het volgende beeld, zonder de wachttijd van tot 33 ms die er eerst tussen zat." },
+          { title: "Rustigere chattekst", text: "Op schermen met schaling blijft de chattekst stilstaan terwijl er een antwoord binnenkomt, in plaats van een beetje te verschuiven." },
+          { title: "Lichtere Weergaven", text: "Weergaven geven na een druk moment het meeste geheugen terug dat ze gebruikten en bewaren veel kleinere momentopnamen." },
+          { title: "Oplossingen voor Windows", text: "Stella crasht niet meer bij sommige grafische instellingen in Windows 11, en er springt geen aanmeldvenster meer open wanneer Stella op de achtergrond synchroniseert." },
+        ],
+      },
+      pl: {
+        title: "Bez opóźnień wprowadzania na Macu i stabilniej wszędzie",
+        summary: "Na Macu to, co piszesz i klikasz, pojawia się bez dodatkowego opóźnienia, tekst czatu stoi w miejscu na skalowanych ekranach, Widoki zużywają mniej pamięci, a dwa problemy w systemie Windows zostały naprawione.",
+        highlights: [
+          { title: "Bez opóźnień wprowadzania na Macu", text: "Pisanie, kliknięcia i przewijanie na Macu pojawiają się już w następnej klatce, bez dawnego czekania do 33 ms." },
+          { title: "Stabilniejszy tekst czatu", text: "Na ekranach ze skalowaniem tekst czatu pozostaje w miejscu, gdy napływa odpowiedź, zamiast lekko się przesuwać." },
+          { title: "Lżejsze Widoki", text: "Widoki po intensywnej chwili oddają większość użytej pamięci i przechowują znacznie mniejsze migawki." },
+          { title: "Poprawki dla Windows", text: "Stella nie zawiesza się już przy niektórych konfiguracjach graficznych Windows 11 i nie wyskakuje już okno logowania, gdy Stella synchronizuje w tle." },
+        ],
+      },
+      pt: {
+        title: "Sem atraso ao digitar no Mac, e mais estável em todo lugar",
+        summary: "No Mac, o que você digita e clica aparece sem atraso extra, o texto do chat fica parado em telas com escala, as Visualizações usam menos memória e dois problemas do Windows foram corrigidos.",
+        highlights: [
+          { title: "Sem atraso ao digitar no Mac", text: "Digitação, cliques e rolagem no Mac aparecem já no quadro seguinte, sem a espera de até 33 ms que havia antes." },
+          { title: "Texto do chat mais estável", text: "Em telas com escala de exibição, o texto do chat fica parado enquanto uma resposta chega, em vez de se mexer um pouco." },
+          { title: "Visualizações mais leves", text: "As Visualizações devolvem a maior parte da memória que usaram depois de um momento intenso e guardam instantâneos bem menores." },
+          { title: "Correções para Windows", text: "A Stella não trava mais em algumas configurações gráficas do Windows 11, e nenhuma janela de login aparece quando a Stella sincroniza em segundo plano." },
+        ],
+      },
+      ro: {
+        title: "Fără întârziere la introducere pe Mac și mai stabil peste tot",
+        summary: "Pe Mac, ce tastezi și pe ce dai clic apare fără întârziere în plus, textul conversației stă pe loc pe ecranele scalate, Vizualizările folosesc mai puțină memorie, iar două probleme din Windows sunt rezolvate.",
+        highlights: [
+          { title: "Fără întârziere la introducere pe Mac", text: "Tastarea, clicurile și derularea pe Mac apar chiar în cadrul următor, fără așteptarea de până la 33 ms de dinainte." },
+          { title: "Text de conversație mai stabil", text: "Pe ecranele cu scalare, textul conversației rămâne pe loc cât timp sosește un răspuns, în loc să se miște puțin." },
+          { title: "Vizualizări mai ușoare", text: "Vizualizările dau înapoi cea mai mare parte din memoria folosită după un moment aglomerat și păstrează instantanee mult mai mici." },
+          { title: "Remedieri pentru Windows", text: "Stella nu se mai blochează pe unele configurații grafice din Windows 11, iar o fereastră de conectare nu mai apare când Stella sincronizează în fundal." },
+        ],
+      },
+      ru: {
+        title: "Без задержки ввода на Mac и стабильнее везде",
+        summary: "На Mac всё, что вы печатаете и нажимаете, появляется без лишней задержки, текст чата не дрожит на экранах с масштабированием, представления расходуют меньше памяти, а две проблемы в Windows исправлены.",
+        highlights: [
+          { title: "Без задержки ввода на Mac", text: "Набор текста, нажатия и прокрутка на Mac появляются уже в следующем кадре, без прежнего ожидания до 33 мс." },
+          { title: "Более стабильный текст чата", text: "На экранах с масштабированием текст чата остаётся на месте, пока приходит ответ, и больше не смещается." },
+          { title: "Более лёгкие представления", text: "После напряжённого момента представления возвращают бо́льшую часть использованной памяти и хранят гораздо меньшие снимки." },
+          { title: "Исправления для Windows", text: "Stella больше не падает при некоторых графических настройках Windows 11, и при фоновой синхронизации больше не всплывает окно входа." },
+        ],
+      },
+      sv: {
+        title: "Ingen inmatningsfördröjning på Mac, och stabilare överallt",
+        summary: "På en Mac syns det du skriver och klickar på utan extra fördröjning, chattexten står still på skalade skärmar, Vyer använder mindre minne och två problem i Windows är åtgärdade.",
+        highlights: [
+          { title: "Ingen inmatningsfördröjning på Mac", text: "Skrivande, klick och rullning på en Mac syns redan i nästa bildruta, utan den väntan på upp till 33 ms som fanns tidigare." },
+          { title: "Lugnare chattext", text: "På skärmar med skalning står chattexten still medan ett svar kommer in, i stället för att flytta sig lite." },
+          { title: "Lättare Vyer", text: "Vyer lämnar tillbaka det mesta av minnet de använde efter en intensiv stund och sparar mycket mindre ögonblicksbilder." },
+          { title: "Korrigeringar för Windows", text: "Stella kraschar inte längre med vissa grafikinställningar i Windows 11, och inget inloggningsfönster dyker upp när Stella synkroniserar i bakgrunden." },
+        ],
+      },
+      th: {
+        title: "ไม่มีความหน่วงในการป้อนข้อมูลบน Mac และเสถียรขึ้นทุกที่",
+        summary: "บน Mac สิ่งที่คุณพิมพ์และคลิกจะแสดงผลโดยไม่มีความหน่วงเพิ่ม ข้อความแชตนิ่งบนหน้าจอที่ปรับสเกล มุมมองใช้หน่วยความจำน้อยลง และแก้ปัญหาบน Windows สองข้อแล้ว",
+        highlights: [
+          { title: "ไม่มีความหน่วงในการป้อนข้อมูลบน Mac", text: "การพิมพ์ การคลิก และการเลื่อนบน Mac แสดงผลในเฟรมถัดไปทันที โดยไม่ต้องรอถึง 33 มิลลิวินาทีเหมือนเดิม" },
+          { title: "ข้อความแชตนิ่งขึ้น", text: "บนหน้าจอที่ปรับสเกลการแสดงผล ข้อความแชตจะอยู่นิ่งระหว่างที่คำตอบเข้ามา แทนที่จะขยับเล็กน้อย" },
+          { title: "มุมมองที่เบาลง", text: "มุมมองคืนหน่วยความจำส่วนใหญ่ที่ใช้ไปหลังช่วงที่ทำงานหนัก และเก็บสแนปช็อตที่เล็กลงมาก" },
+          { title: "การแก้ไขสำหรับ Windows", text: "Stella ไม่ขัดข้องอีกต่อไปบนการตั้งค่ากราฟิกบางแบบของ Windows 11 และจะไม่มีหน้าต่างลงชื่อเข้าใช้เด้งขึ้นมาเมื่อ Stella ซิงค์อยู่เบื้องหลัง" },
+        ],
+      },
+      tr: {
+        title: "Mac'te giriş gecikmesi yok, her yerde daha kararlı",
+        summary: "Mac'te yazdıklarınız ve tıkladıklarınız ek gecikme olmadan görünür, ölçeklenmiş ekranlarda sohbet metni yerinde durur, Görünümler daha az bellek kullanır ve Windows'taki iki sorun düzeltildi.",
+        highlights: [
+          { title: "Mac'te giriş gecikmesi yok", text: "Mac'te yazma, tıklama ve kaydırma hemen bir sonraki karede görünür; eskiden araya giren 33 ms'ye kadar bekleme artık yok." },
+          { title: "Daha sakin sohbet metni", text: "Ekran ölçeklendirmesi kullanan ekranlarda, yanıt gelirken sohbet metni hafifçe kaymak yerine yerinde kalır." },
+          { title: "Daha hafif Görünümler", text: "Görünümler yoğun bir anın ardından kullandıkları belleğin çoğunu geri verir ve çok daha küçük anlık görüntüler tutar." },
+          { title: "Windows düzeltmeleri", text: "Stella bazı Windows 11 grafik yapılandırmalarında artık çökmüyor ve Stella arka planda eşitleme yaparken artık bir oturum açma penceresi açılmıyor." },
+        ],
+      },
+      vi: {
+        title: "Không còn độ trễ nhập liệu trên Mac, ổn định hơn ở mọi nơi",
+        summary: "Trên Mac, những gì bạn gõ và nhấp hiện ra mà không có độ trễ thêm, chữ trong cuộc trò chuyện đứng yên trên màn hình có tỉ lệ thu phóng, Chế độ xem dùng ít bộ nhớ hơn và hai sự cố trên Windows đã được khắc phục.",
+        highlights: [
+          { title: "Không còn độ trễ nhập liệu trên Mac", text: "Gõ phím, nhấp chuột và cuộn trên Mac hiện ra ngay ở khung hình kế tiếp, không còn phải chờ tới 33 ms như trước." },
+          { title: "Chữ trò chuyện ổn định hơn", text: "Trên màn hình có tỉ lệ thu phóng, chữ trong cuộc trò chuyện đứng yên trong lúc câu trả lời đến thay vì xê dịch nhẹ." },
+          { title: "Chế độ xem nhẹ hơn", text: "Chế độ xem trả lại phần lớn bộ nhớ đã dùng sau những lúc bận rộn và giữ ảnh chụp nhanh nhỏ hơn nhiều." },
+          { title: "Sửa lỗi trên Windows", text: "Stella không còn bị dừng đột ngột trên một số cấu hình đồ họa của Windows 11, và cửa sổ đăng nhập không còn bật lên khi Stella đồng bộ ở chế độ nền." },
+        ],
+      },
+      "zh-Hans": {
+        title: "Mac 上输入零延迟，处处更稳定",
+        summary: "在 Mac 上，你输入和点击的内容会立即显示，没有额外延迟；在缩放的屏幕上聊天文字保持稳定；视图占用更少内存；还修复了 Windows 上的两个问题。",
+        highlights: [
+          { title: "Mac 上输入零延迟", text: "在 Mac 上打字、点击和滚动会在下一帧立即显示，不再有过去最多 33 毫秒的等待。" },
+          { title: "更稳定的聊天文字", text: "在使用显示缩放的屏幕上，回复传入时聊天文字会保持不动，不再轻微移动。" },
+          { title: "更轻量的视图", text: "视图在繁忙过后会归还大部分用过的内存，保存的快照也小得多。" },
+          { title: "Windows 修复", text: "Stella 在某些 Windows 11 图形配置上不再崩溃，后台同步时也不会再弹出登录窗口。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "Mac 上輸入零延遲，處處更穩定",
+        summary: "在 Mac 上，你輸入和點按的內容會立即顯示，沒有額外延遲；在縮放的螢幕上聊天文字保持穩定；檢視佔用更少記憶體；並修正了 Windows 上的兩個問題。",
+        highlights: [
+          { title: "Mac 上輸入零延遲", text: "在 Mac 上打字、點按和捲動會在下一個畫格立即顯示，不再有過去最多 33 毫秒的等待。" },
+          { title: "更穩定的聊天文字", text: "在使用顯示縮放的螢幕上，回覆傳入時聊天文字會保持不動，不再輕微移動。" },
+          { title: "更輕巧的檢視", text: "檢視在忙碌過後會歸還大部分用過的記憶體，儲存的快照也小得多。" },
+          { title: "Windows 修正", text: "Stella 在某些 Windows 11 圖形設定上不再當機，背景同步時也不會再跳出登入視窗。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-07",
     release: 93,
     at: "2026-12-07T21:38:00.000Z",
     title: "Steadier chats and calmer Views",
