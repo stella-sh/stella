@@ -1238,6 +1238,7 @@
         "loadFailed": "無法載入你的檔案。",
         "moreActionsLabel": "{name} 的更多動作",
         "recentlyDeleted": "最近刪除",
+        "related": "相關",
         "restore": "還原",
         "restoreFailed": "無法還原",
         "restoreItemLabel": "還原 {name}",

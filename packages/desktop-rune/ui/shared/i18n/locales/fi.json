@@ -1248,6 +1248,7 @@
         "loadFailed": "Tiedostojasi ei voitu ladata.",
         "moreActionsLabel": "Lisää toimintoja kohteelle {name}",
         "recentlyDeleted": "Äskettäin poistetut",
+        "related": "Liittyvät",
         "restore": "Palauta",
         "restoreFailed": "Palauttaminen epäonnistui",
         "restoreItemLabel": "Palauta {name}",

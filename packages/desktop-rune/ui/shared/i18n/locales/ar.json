@@ -1288,6 +1288,7 @@
         "loadFailed": "تعذر تحميل ملفاتك.",
         "moreActionsLabel": "مزيد من الإجراءات لـ {name}",
         "recentlyDeleted": "المحذوفة مؤخرًا",
+        "related": "ذات صلة",
         "restore": "استعادة",
         "restoreFailed": "تعذرت الاستعادة",
         "restoreItemLabel": "استعادة {name}",

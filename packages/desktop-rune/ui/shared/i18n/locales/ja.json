@@ -1238,6 +1238,7 @@
         "loadFailed": "ファイルを読み込めませんでした。",
         "moreActionsLabel": "{name}のその他の操作",
         "recentlyDeleted": "最近削除した項目",
+        "related": "関連",
         "restore": "復元",
         "restoreFailed": "復元できませんでした",
         "restoreItemLabel": "{name}を復元",

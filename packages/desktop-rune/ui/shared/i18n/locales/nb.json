@@ -1248,6 +1248,7 @@
         "loadFailed": "Kunne ikke laste inn filene dine.",
         "moreActionsLabel": "Flere handlinger for {name}",
         "recentlyDeleted": "Nylig slettet",
+        "related": "Relaterte",
         "restore": "Gjenopprett",
         "restoreFailed": "Kunne ikke gjenopprette",
         "restoreItemLabel": "Gjenopprett {name}",

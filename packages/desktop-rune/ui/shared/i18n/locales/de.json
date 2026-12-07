@@ -1248,6 +1248,7 @@
         "loadFailed": "Deine Dateien konnten nicht geladen werden.",
         "moreActionsLabel": "Weitere Aktionen für {name}",
         "recentlyDeleted": "Zuletzt gelöscht",
+        "related": "Ähnlich",
         "restore": "Wiederherstellen",
         "restoreFailed": "Wiederherstellung fehlgeschlagen",
         "restoreItemLabel": "{name} wiederherstellen",

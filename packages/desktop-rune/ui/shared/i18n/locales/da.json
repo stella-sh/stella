@@ -1248,6 +1248,7 @@
         "loadFailed": "Kunne ikke indlæse dine filer.",
         "moreActionsLabel": "Flere handlinger for {name}",
         "recentlyDeleted": "Senest slettet",
+        "related": "Relaterede",
         "restore": "Gendan",
         "restoreFailed": "Kunne ikke gendanne",
         "restoreItemLabel": "Gendan {name}",

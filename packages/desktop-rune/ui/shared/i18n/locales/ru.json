@@ -1268,6 +1268,7 @@
         "loadFailed": "Не удалось загрузить ваши файлы.",
         "moreActionsLabel": "Другие действия для {name}",
         "recentlyDeleted": "Недавно удалённые",
+        "related": "Похожие",
         "restore": "Восстановить",
         "restoreFailed": "Не удалось восстановить",
         "restoreItemLabel": "Восстановить {name}",

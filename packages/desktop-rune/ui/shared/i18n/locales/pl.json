@@ -1268,6 +1268,7 @@
         "loadFailed": "Nie udało się wczytać Twoich plików.",
         "moreActionsLabel": "Więcej działań dla {name}",
         "recentlyDeleted": "Ostatnio usunięte",
+        "related": "Powiązane",
         "restore": "Przywróć",
         "restoreFailed": "Nie udało się przywrócić",
         "restoreItemLabel": "Przywróć {name}",

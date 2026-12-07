@@ -1248,6 +1248,7 @@
         "loadFailed": "Kunde inte läsa in dina filer.",
         "moreActionsLabel": "Fler åtgärder för {name}",
         "recentlyDeleted": "Senast raderade",
+        "related": "Relaterade",
         "restore": "Återställ",
         "restoreFailed": "Kunde inte återställa",
         "restoreItemLabel": "Återställ {name}",

@@ -5,6 +5,8 @@ import { readBackendAccountEpoch, readBackendAccountSubject } from "@/platform/b
 import { useBackendAccountEpoch, useBackendView } from "@/platform/backend/use-backend-view";
 import { forgetArtifactFileEntry, useFileEntries } from "@/features/workspace-display/files-index";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
+import { buildFileSearchIndex, searchFileIndex, type FileSearchIndex } from "@/features/workspace-display/file-search";
+import { useSearchDriveFiles } from "@/features/workspace-display/work-files";
 import { openInList } from "@/shell/workspace-stage/viewer-siblings";
 import { deleteFromDrive, driveFilePath, driveFolderPath } from "@/features/cloud/drive-trash";
 import { removeCanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
@@ -54,6 +56,17 @@ const TILE_DETAIL = rt(14, 500, 0, 18);
 const EMPTY_FILTERED = rt(15, 500, 0, 21);
 const TRASH_LINK_TITLE = rt(15, 600, -0.2, 20);
 const TRASH_LINK_COUNT = rt(14, 500, 0, 18);
+
+const PHONE_KIND: Partial<Record<FileType, string>> = { images: "image", videos: "video", audio: "audio", pages: "canvas", views: "canvas", code: "source-diff" };
+const searchIndexes = new WeakMap<readonly FileRow[], FileSearchIndex>();
+const fileSearchIndexOf = (rows: readonly FileRow[]): FileSearchIndex => {
+  const cached = searchIndexes.get(rows);
+  if (cached) return cached;
+  // The name and folder text is the same the plain filter matched (`title inFolder`).
+  const index = buildFileSearchIndex(rows.map((row) => ({ name: row.title, folder: row.inFolder ?? "", extension: row.extension, kind: PHONE_KIND[row.type] ?? null })));
+  searchIndexes.set(rows, index);
+  return index;
+};
 
 const safeId = (key: string): string => key.replace(/[^\w.-]+/gu, "_").slice(-80);
 
@@ -359,7 +372,10 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
 
   const driveState = useBackendView("drive.files", session.isCloudConversationReady ? DRIVE_VIEW_ARGS : "skip");
   const trashState = useBackendView("drive.trash", session.isCloudConversationReady ? TRASH_VIEW_ARGS : "skip");
-  const drive = (driveState.value as DriveListing[] | undefined) ?? NO_DRIVE;
+  const [query, setQuery] = useState("");
+  const recentDrive = (driveState.value as DriveListing[] | undefined) ?? NO_DRIVE;
+  // While searching, the whole Drive (the view holds only its newest files).
+  const drive = useSearchDriveFiles(recentDrive, query.trim() !== "");
   const driveReady = session.isCloudConversationReady && driveState.status === "ready";
   const driveWritable = driveReady && online;
   const liveDriveRef = useRef({ writable: driveWritable, drive });
@@ -377,7 +393,6 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   const contentWidth = measured ?? windowWidth - GUTTER * 2;
   const [folder, setFolder] = useState("");
   const [trashOpen, setTrashOpen] = useState(false);
-  const [query, setQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
@@ -496,19 +511,38 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
   // their type, inside their folder and in search.
   const landing = folder === "" && needle === "" && activeType === "all";
   const holdsBack = useMemo(() => rows.some((row) => !row.everyday), [rows]);
-  const shown = useMemo(() => {
-    const filtered = rows.filter(
-      (row) =>
-        (!landing || row.everyday) &&
-        (!folder || row.inFolder === folder || (needle !== "" && `${row.inFolder ?? ""}/`.startsWith(`${folder}/`))) &&
-        (sourceFilter === "all" || row.bucket === sourceFilter) &&
-        (activeType === "all" || row.type === activeType) &&
-        (!needle || `${row.title} ${row.inFolder ?? ""}`.toLowerCase().includes(needle)),
-    );
-    if (sortOrder === "oldest") return filtered.sort((a, b) => a.createdAt - b.createdAt);
-    if (sortOrder === "name") return filtered.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
-    return filtered.sort((a, b) => b.createdAt - a.createdAt);
-  }, [activeType, folder, landing, needle, rows, sortOrder, sourceFilter]);
+  const searching = needle !== "";
+  // What the filters other than search leave; search ranks within it.
+  const candidates = useMemo(
+    () =>
+      rows
+        .filter(
+        (row) =>
+          (!landing || row.everyday) &&
+          (!folder || row.inFolder === folder || (searching && `${row.inFolder ?? ""}/`.startsWith(`${folder}/`))) &&
+          (sourceFilter === "all" || row.bucket === sourceFilter) &&
+          (activeType === "all" || row.type === activeType),
+        )
+        .sort((a, b) => b.createdAt - a.createdAt),
+    [activeType, folder, landing, rows, searching, sourceFilter],
+  );
+  // Search: every file whose name and folder hold the query first (as before), best placed first,
+  // then files whose words all match, then related files (other words, the same kind of file).
+  const searchIndex = useMemo(() => (searching ? fileSearchIndexOf(candidates) : null), [candidates, searching]);
+  const { shown, relatedFrom } = useMemo(() => {
+    const order = (list: FileRow[]) => {
+      if (sortOrder === "oldest") return list.sort((a, b) => a.createdAt - b.createdAt);
+      if (sortOrder === "name") return list.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+      return list.sort((a, b) => b.createdAt - a.createdAt);
+    };
+    if (!searchIndex) return { shown: order(candidates.slice()), relatedFrom: -1 };
+    const matched: FileRow[] = [];
+    const related: FileRow[] = [];
+    for (const hit of searchFileIndex(searchIndex, needle)) (hit.tier > 0 ? matched : related).push(candidates[hit.index]!);
+    // Newest (the default) keeps the ranking; a sort you picked orders each group.
+    const ranked = sortOrder === "newest" ? [matched, related] : [order(matched), order(related)];
+    return { shown: [...ranked[0]!, ...ranked[1]!], relatedFrom: related.length > 0 ? matched.length : -1 };
+  }, [candidates, needle, searchIndex, sortOrder]);
   useEffect(() => {
     shownRows = shown;
   }, [shown]);
@@ -558,6 +592,14 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
         out.push({ kind: "tiles", key: `tiles:${cells[0]!.key}`, rows: cells, details: cells.map((row) => [row.extension.toUpperCase(), fileTime(row.createdAt, at)].filter(Boolean).join(" · ")) });
       }
     };
+    if (searching) {
+      add(relatedFrom < 0 ? shown : shown.slice(0, relatedFrom));
+      if (relatedFrom >= 0) {
+        out.push({ kind: "section", key: "section:related", label: t("mobile.activityHub.files.related"), first: out.length === 0 });
+        add(shown.slice(relatedFrom));
+      }
+      return out;
+    }
     if (sortOrder === "name") {
       add(shown);
       return out;
@@ -576,7 +618,7 @@ export function FilesPage({ active, bottom }: { active: boolean; bottom: number 
     }
     add(group);
     return out;
-  }, [columns, folder, folders, mode, shown, sortOrder, t]);
+  }, [columns, folder, folders, mode, relatedFrom, searching, shown, sortOrder, t]);
 
   const openFolder = useCallback((path: string) => setFolder(path), []);
   useEffect(

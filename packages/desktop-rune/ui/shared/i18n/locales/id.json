@@ -1238,6 +1238,7 @@
         "loadFailed": "Tidak dapat memuat file Anda.",
         "moreActionsLabel": "Tindakan lainnya untuk {name}",
         "recentlyDeleted": "Baru saja dihapus",
+        "related": "Terkait",
         "restore": "Pulihkan",
         "restoreFailed": "Tidak dapat memulihkan",
         "restoreItemLabel": "Pulihkan {name}",

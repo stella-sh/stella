@@ -36,6 +36,7 @@ export type DriveWorkEntry = {
   title: string;
   filePath: string;
   folder: string;
+  contentType: string;
   createdAt: number;
   payload: DisplayTabPayload;
 };
@@ -65,6 +66,7 @@ const driveWorkEntries = (files: readonly DriveFile[]): DriveWorkEntry[] => {
       title: file.name,
       filePath: file.path,
       folder: driveFolderOf(file.path),
+      contentType: file.contentType,
       createdAt: file.updatedAt,
       payload,
     };
@@ -128,11 +130,12 @@ const SEARCH_LIST_MAX_PAGES = 40;
 // re-emits on every Drive change). Newest first, like drive.files.
 let searchListing: { key: readonly DriveFile[]; files: Promise<DriveFile[]> } | null = null;
 
+// An `after` (even "") lists by path, so pages follow on from the last path.
 const listWholeDrive = async (): Promise<DriveFile[]> => {
   const files: DriveFile[] = [];
   let after: string | undefined;
   for (let page = 0; page < SEARCH_LIST_MAX_PAGES; page += 1) {
-    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { order: "path", limit: SEARCH_LIST_PAGE, ...(after !== undefined ? { after } : {}) });
+    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { limit: SEARCH_LIST_PAGE, after: after ?? "" });
     files.push(...read.files);
     const last = read.files.at(-1)?.path;
     if (!read.more || !last) break;

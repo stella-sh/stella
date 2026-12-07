@@ -1248,6 +1248,7 @@
         "loadFailed": "Je bestanden konden niet worden geladen.",
         "moreActionsLabel": "Meer acties voor {name}",
         "recentlyDeleted": "Recent verwijderd",
+        "related": "Gerelateerd",
         "restore": "Herstellen",
         "restoreFailed": "Herstellen mislukt",
         "restoreItemLabel": "{name} herstellen",

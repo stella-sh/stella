@@ -1258,6 +1258,7 @@
         "loadFailed": "No se pudieron cargar tus archivos.",
         "moreActionsLabel": "Más acciones para {name}",
         "recentlyDeleted": "Eliminados recientemente",
+        "related": "Relacionados",
         "restore": "Restaurar",
         "restoreFailed": "No se pudo restaurar",
         "restoreItemLabel": "Restaurar {name}",

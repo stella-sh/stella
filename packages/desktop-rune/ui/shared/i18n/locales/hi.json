@@ -1248,6 +1248,7 @@
         "loadFailed": "आपकी फ़ाइलें लोड नहीं हो सकीं।",
         "moreActionsLabel": "{name} के लिए और विकल्प",
         "recentlyDeleted": "हाल ही में हटाए गए",
+        "related": "संबंधित",
         "restore": "वापस लाएँ",
         "restoreFailed": "वापस नहीं लाया जा सका",
         "restoreItemLabel": "{name} वापस लाएँ",

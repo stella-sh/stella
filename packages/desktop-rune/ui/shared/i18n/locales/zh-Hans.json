@@ -1238,6 +1238,7 @@
         "loadFailed": "无法加载你的文件。",
         "moreActionsLabel": "{name} 的更多操作",
         "recentlyDeleted": "最近删除",
+        "related": "相关",
         "restore": "恢复",
         "restoreFailed": "无法恢复",
         "restoreItemLabel": "恢复 {name}",

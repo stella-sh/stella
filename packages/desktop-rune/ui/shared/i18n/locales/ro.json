@@ -1258,6 +1258,7 @@
         "loadFailed": "Nu s-au putut încărca fișierele tale.",
         "moreActionsLabel": "Mai multe acțiuni pentru {name}",
         "recentlyDeleted": "Șterse recent",
+        "related": "Asociate",
         "restore": "Restaurează",
         "restoreFailed": "Nu s-a putut restaura",
         "restoreItemLabel": "Restaurează {name}",

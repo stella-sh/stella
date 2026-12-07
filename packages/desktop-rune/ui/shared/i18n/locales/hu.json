@@ -1248,6 +1248,7 @@
         "loadFailed": "Nem sikerült betölteni a fájlokat.",
         "moreActionsLabel": "További műveletek: {name}",
         "recentlyDeleted": "Nemrég töröltek",
+        "related": "Kapcsolódó",
         "restore": "Visszaállítás",
         "restoreFailed": "Nem sikerült visszaállítani",
         "restoreItemLabel": "{name} visszaállítása",

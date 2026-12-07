@@ -1238,6 +1238,7 @@
         "loadFailed": "Không thể tải tệp của bạn.",
         "moreActionsLabel": "Thêm thao tác cho {name}",
         "recentlyDeleted": "Đã xóa gần đây",
+        "related": "Liên quan",
         "restore": "Khôi phục",
         "restoreFailed": "Không thể khôi phục",
         "restoreItemLabel": "Khôi phục {name}",

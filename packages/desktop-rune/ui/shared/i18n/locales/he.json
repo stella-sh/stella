@@ -1258,6 +1258,7 @@
         "loadFailed": "לא ניתן היה לטעון את הקבצים שלך.",
         "moreActionsLabel": "פעולות נוספות עבור {name}",
         "recentlyDeleted": "נמחקו לאחרונה",
+        "related": "קשורים",
         "restore": "שחזר",
         "restoreFailed": "השחזור נכשל",
         "restoreItemLabel": "שחזר את {name}",

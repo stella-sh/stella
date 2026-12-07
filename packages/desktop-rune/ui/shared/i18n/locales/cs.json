@@ -1268,6 +1268,7 @@
         "loadFailed": "Soubory se nepodařilo načíst.",
         "moreActionsLabel": "Další akce pro {name}",
         "recentlyDeleted": "Nedávno smazané",
+        "related": "Související",
         "restore": "Obnovit",
         "restoreFailed": "Obnovení se nezdařilo",
         "restoreItemLabel": "Obnovit {name}",

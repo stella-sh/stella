@@ -1248,6 +1248,7 @@
         "loadFailed": "Dosyalarınız yüklenemedi.",
         "moreActionsLabel": "{name} için diğer işlemler",
         "recentlyDeleted": "Son Silinenler",
+        "related": "İlgili",
         "restore": "Geri yükle",
         "restoreFailed": "Geri yüklenemedi",
         "restoreItemLabel": "{name} öğesini geri yükle",

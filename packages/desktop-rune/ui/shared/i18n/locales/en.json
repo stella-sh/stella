@@ -1253,6 +1253,7 @@
         "loadFailed": "Couldn't load your files.",
         "moreActionsLabel": "More actions for {name}",
         "recentlyDeleted": "Recently deleted",
+        "related": "Related",
         "restore": "Restore",
         "restoreFailed": "Couldn't restore",
         "restoreItemLabel": "Restore {name}",

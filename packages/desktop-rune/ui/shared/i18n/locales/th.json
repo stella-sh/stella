@@ -1238,6 +1238,7 @@
         "loadFailed": "ไม่สามารถโหลดไฟล์ของคุณได้",
         "moreActionsLabel": "การดำเนินการเพิ่มเติมสำหรับ {name}",
         "recentlyDeleted": "ที่ลบล่าสุด",
+        "related": "ที่เกี่ยวข้อง",
         "restore": "กู้คืน",
         "restoreFailed": "ไม่สามารถกู้คืนได้",
         "restoreItemLabel": "กู้คืน {name}",

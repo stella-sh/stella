@@ -1248,6 +1248,7 @@
         "loadFailed": "Δεν ήταν δυνατή η φόρτωση των αρχείων σας.",
         "moreActionsLabel": "Περισσότερες ενέργειες για {name}",
         "recentlyDeleted": "Πρόσφατα διαγραμμένα",
+        "related": "Σχετικά",
         "restore": "Επαναφορά",
         "restoreFailed": "Αποτυχία επαναφοράς",
         "restoreItemLabel": "Επαναφορά {name}",

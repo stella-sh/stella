@@ -1238,6 +1238,7 @@
         "loadFailed": "파일을 불러오지 못했습니다.",
         "moreActionsLabel": "{name} 추가 작업",
         "recentlyDeleted": "최근 삭제된 항목",
+        "related": "관련 항목",
         "restore": "복원",
         "restoreFailed": "복원하지 못했습니다",
         "restoreItemLabel": "{name} 복원",

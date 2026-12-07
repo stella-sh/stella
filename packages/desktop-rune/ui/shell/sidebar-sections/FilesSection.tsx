@@ -553,7 +553,8 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   }, [activity.hasOlder, activity.isLoadingOlder, activity.loadOlder, query]);
 
   const searchingOlderActivity = Boolean(query && (activity.hasOlder || activity.isLoadingOlder));
-  const { indexed: indexedFiles, allItems } = usePreindexedFiles(searchEntries);
+  const { indexed: indexedFiles } = usePreindexedFiles(searchEntries);
+  const { allItems } = usePreindexedFiles(entries);
 
   const hasQuery = query.length > 0;
   const tasks = hasQuery ? chat.conversation.tasks : EMPTY_TASKS;

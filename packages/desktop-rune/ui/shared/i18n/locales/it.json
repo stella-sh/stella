@@ -1258,6 +1258,7 @@
         "loadFailed": "Impossibile caricare i tuoi file.",
         "moreActionsLabel": "Altre azioni per {name}",
         "recentlyDeleted": "Eliminati di recente",
+        "related": "Correlati",
         "restore": "Ripristina",
         "restoreFailed": "Impossibile ripristinare",
         "restoreItemLabel": "Ripristina {name}",
