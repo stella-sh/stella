@@ -176,15 +176,7 @@ export async function followIndexedView(view: IndexedView): Promise<IndexedViewS
   return latest;
 }
 
-export function noteIndexedViewOpened(view: IndexedView): void {
-  if (indexedViewKind(view) !== "app") return;
-  void backendClient
-    .read("alwaysOn.status", {}, { timeoutMs: 10_000 })
-    .then(async (status) => {
-      if (alwaysOnIsActive(status)) await backendClient.call("alwaysOn.noteOutcome", { event: "appOpened", id: view.id });
-    })
-    .catch(() => undefined);
-}
+export function noteIndexedViewOpened(_view: IndexedView): void {}
 
 export function prefetchIndexedView(view: IndexedView): void {
   const epoch = readBackendAccountEpoch();
