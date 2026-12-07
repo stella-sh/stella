@@ -66,8 +66,8 @@ import {
   type TokenPriceConfig,
 } from "@stella/model-catalog/pricing";
 import {
+  hasStoredImageRef,
   inlineStoredImages,
-  mayCarryStoredImages,
   providerFetchesImageUrls,
 } from "./stored-images.js";
 import {
@@ -76,7 +76,7 @@ import {
   type TokenEstimate,
 } from "@stella/model-catalog/request-estimate";
 import {
-  bodyForUpstream,
+  bodyForUpstreamWithMeta,
   cloneForwardHeaders,
   toProviderNativeModel,
   upstreamUrl,
@@ -515,6 +515,7 @@ export type ShapedUpstreamRequest = {
   headers: Headers;
   body: string;
   maxOutputTokens: number | null;
+  reasoningEffort: string;
 };
 
 const outputTokenCap = (args: {
@@ -658,7 +659,7 @@ export const shapeUpstreamRequest = (args: {
     modelCeiling: args.outputCeiling ?? args.route.config.maxOutputTokens,
   });
   const maxOutputTokens = declaredMaxOutputTokens(clamped);
-  const body = bodyForUpstream(
+  const { body, reasoningEffort } = bodyForUpstreamWithMeta(
     {
       requestJson: streamingRequestJson(clamped, args.protocol),
       resolvedModel: args.route.resolvedModel,
@@ -687,7 +688,7 @@ export const shapeUpstreamRequest = (args: {
     !args.ownerMode,
   );
   headers.set("accept", "text/event-stream");
-  return { url, headers, body, maxOutputTokens };
+  return { url, headers, body, maxOutputTokens, reasoningEffort };
 };
 
 const usageTokens = (
@@ -914,6 +915,8 @@ type ManagedRelayArgs = {
   deps: GatewayDeps;
   traceId: string;
   auth: AuthenticatedCapability;
+  dpopPreverified?: boolean;
+  verifiedDeviceKeyHash?: string;
   protocol: GatewayProtocol;
   timing: RelayTiming;
   ownerAccounting?: OwnerRelayAccounting;
@@ -931,13 +934,15 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
   const startedAt = deps.now();
   const pathname = new URL(request.url).pathname;
   const { requestId } = requestIdFrom(request);
-  const deviceKeyHash = await timing.measure("dpopMs", () =>
-    verifySessionDpop({
-      request,
-      auth: args.auth,
-      now: deps.now(),
-    }),
-  );
+  const deviceKeyHash = args.dpopPreverified
+    ? args.verifiedDeviceKeyHash
+    : await timing.measure("dpopMs", () =>
+        verifySessionDpop({
+          request,
+          auth: args.auth,
+          now: deps.now(),
+        }),
+      );
   const configWork = timing
     .measure("pricingConfigMs", () =>
       getGatewayConfig(
@@ -1345,7 +1350,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     ): Promise<Record<string, unknown>> => {
       if (
         providerFetchesImageUrls(provider) ||
-        !mayCarryStoredImages(JSON.stringify(cappedRequestJson))
+        !hasStoredImageRef(cappedRequestJson, env.STELLA_BACKEND_URL)
       ) {
         return Promise.resolve(cappedRequestJson);
       }
@@ -1387,7 +1392,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             }
           : {}),
       });
-      sentEfforts.set(upstream, sentReasoningEffort(shapedRequest.body));
+      sentEfforts.set(upstream, shapedRequest.reasoningEffort);
       if (protocol !== "openai-completions") return shapedRequest;
       if (upstream.provider === "meta") {
         return { ...shapedRequest, body: await shapeForMetaDirect(shapedRequest.body) };

@@ -36,6 +36,7 @@ import {
   authenticateCapability,
   bearerToken,
   verifySessionDpop,
+  type AuthenticatedCapability,
 } from "./capability.js";
 import { getGatewayConfig, type GatewayConfigStorage } from "./config-cache.js";
 import {
@@ -71,11 +72,17 @@ import {
 import { assertAgentTypeAllowed, resolveManagedRoute } from "./resolve.js";
 import { sharedGatewayConfigStore } from "./shared-config.js";
 
+export type VerifiedRelayContext = {
+  auth: AuthenticatedCapability;
+  deviceKeyHash: string | undefined;
+};
+
 export type LocalOwnerRelay = {
   matchesOwner(ownerId: string): boolean;
   accounting: OwnerRelayAccounting;
   instanceId?: string;
   configStorage?: GatewayConfigStorage;
+  preverified?: VerifiedRelayContext;
   ownerEnforcement?: (
     ownerId: string,
     now: number,
@@ -307,12 +314,17 @@ const handleSessionCapability = async (
     issuedAudience = result.body.audience;
     return jsonResponse(200, result.body, traceId);
   } finally {
-    await ownerGate
+    const settlePromise = ownerGate
       .settleMint({
         admissionId: ownerAdmission.admissionId,
         ...(issuedAudience !== undefined ? { issuedAudience } : {}),
       })
       .catch(() => undefined);
+    if (issuedAudience !== undefined) {
+      deps.waitUntil(settlePromise);
+    } else {
+      await settlePromise;
+    }
   }
 };
 
@@ -387,10 +399,12 @@ const handleRelay = async (
   let usageLimit: StellaUsageLimitReason | undefined;
   let usageCause: StellaUsageLimitCause | undefined;
   try {
-    const auth = await authenticateCapability(request, env, {
-      now: deps.now(),
-      allowProbe: true,
-    });
+    const auth = localOwner?.preverified
+      ? localOwner.preverified.auth
+      : await authenticateCapability(request, env, {
+          now: deps.now(),
+          allowProbe: true,
+        });
     timing.mark("authenticated");
     usageLimit = auth.claims.usageLimit;
     usageCause = auth.claims.usageCause;
@@ -459,11 +473,26 @@ const handleRelay = async (
       !auth.claims.credential &&
       auth.claims.ledgerScope === "owner-relay-v2"
     ) {
-      await verifySessionDpop({ request, auth, now: deps.now() });
+      const deviceKeyHash = await verifySessionDpop({
+        request,
+        auth,
+        now: deps.now(),
+      });
       forwarded = true;
-      const response = await env.OWNER_RELAY_GATE.get(
+      const stub = env.OWNER_RELAY_GATE.get(
         env.OWNER_RELAY_GATE.idFromName(auth.claims.sub),
-      ).fetch(request);
+      );
+      const body =
+        request.method === "GET" || request.method === "HEAD"
+          ? null
+          : await request.arrayBuffer();
+      const response = await stub.relayVerified({
+        url: request.url,
+        method: request.method,
+        headers: [...request.headers.entries()],
+        body,
+        verified: { auth, deviceKeyHash },
+      });
       status = response.status;
       return response;
     }
@@ -488,6 +517,9 @@ const handleRelay = async (
       deps,
       traceId,
       auth,
+      ...(localOwner?.preverified !== undefined
+        ? { verifiedDeviceKeyHash: localOwner.preverified.deviceKeyHash, dpopPreverified: true }
+        : {}),
       protocol,
       timing,
       ownerAccounting: localOwner?.accounting,

@@ -677,13 +677,28 @@ const dropForeignReasoning = (
   });
 };
 
-export const bodyForUpstream = (
+const extractReasoningEffort = (json: Record<string, unknown>): string => {
+  const nested = (key: string): unknown => {
+    const value = json[key];
+    return value && typeof value === "object"
+      ? (value as Record<string, unknown>).effort
+      : undefined;
+  };
+  const effort =
+    json.reasoning_effort ?? nested("reasoning") ?? nested("output_config");
+  return typeof effort === "string" && effort ? effort : "none";
+};
+
+export const bodyForUpstreamWithMeta = (
   authorized: RelayRequestShape,
   provider: ManagedGatewayProvider,
   request: Request,
-): string => {
+): { body: string; reasoningEffort: string } => {
   if (authorized.userCredential) {
-    return nativeCredentialBody(authorized);
+    return {
+      body: nativeCredentialBody(authorized),
+      reasoningEffort: extractReasoningEffort(authorized.requestJson),
+    };
   }
   const requestJson = downgradeUnsupportedRequestImages(
     authorized.requestJson,
@@ -779,5 +794,14 @@ export const bodyForUpstream = (
     };
   }
 
-  return JSON.stringify(body);
+  return {
+    body: JSON.stringify(body),
+    reasoningEffort: extractReasoningEffort(body),
+  };
 };
+
+export const bodyForUpstream = (
+  authorized: RelayRequestShape,
+  provider: ManagedGatewayProvider,
+  request: Request,
+): string => bodyForUpstreamWithMeta(authorized, provider, request).body;

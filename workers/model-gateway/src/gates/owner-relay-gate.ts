@@ -1,6 +1,6 @@
 import { isGatewayError } from "../errors.js";
 import { DurableObject } from "cloudflare:workers";
-import { handleRequest } from "../router.js";
+import { handleRequest, type VerifiedRelayContext } from "../router.js";
 import { defaultDeps } from "../request-util.js";
 import {
   getGatewayConfig,
@@ -229,6 +229,32 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }
 
   override fetch(request: Request): Promise<Response> {
+    return this.dispatchRelayRequest(request);
+  }
+
+  /**
+   * Internal Worker-only DO RPC carrying claims & DPoP already verified at the Edge,
+   * eliminating duplicate ML-DSA-44 + Ed25519 verifications inside the single-threaded DO.
+   */
+  relayVerified(input: {
+    url: string;
+    method: string;
+    headers: Array<[string, string]>;
+    body: ArrayBuffer | null;
+    verified: VerifiedRelayContext;
+  }): Promise<Response> {
+    const request = new Request(input.url, {
+      method: input.method,
+      headers: input.headers,
+      ...(input.body !== null ? { body: input.body } : {}),
+    });
+    return this.dispatchRelayRequest(request, input.verified);
+  }
+
+  private dispatchRelayRequest(
+    request: Request,
+    preverified?: VerifiedRelayContext,
+  ): Promise<Response> {
     return handleRequest(
       request,
       this.env,
@@ -244,6 +270,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         accounting: this,
         instanceId: this.instanceId,
         configStorage: this.configStorage,
+        ...(preverified ? { preverified } : {}),
         ownerEnforcement: (ownerId, now) =>
           this.admitOwnerEnforcement(ownerId, now),
         cancellation: {
@@ -638,24 +665,90 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return settled;
   }
 
+  private readonly tierLeases = new Map<
+    string,
+    {
+      audience: string;
+      leaseHoldId: string;
+      minute: number;
+      reservedMicroCents: number;
+      spentMicroCents: number;
+      inFlightMicroCents: number;
+      expiresAtMs: number;
+      hourlyCeiling: number;
+      dailyCeiling: number;
+    }
+  >();
+  private readonly localTierHolds = new Map<
+    string,
+    {
+      audience: string;
+      leaseHoldId: string;
+      estimateMicroCents: number;
+    }
+  >();
+
   private tierBudget(audience: string): ReturnType<Env["TIER_BUDGET"]["get"]> {
     return this.env.TIER_BUDGET.get(this.env.TIER_BUDGET.idFromName(audience));
   }
 
-  async reserveTierHold(args: {
+  private quantumFor(args: {
+    estimateMicroCents: number;
+    hourlyCeiling: number;
+    dailyCeiling: number;
+  }): number {
+    const est = Math.max(0, Math.round(args.estimateMicroCents));
+    if (est <= 0) return 0;
+    let cap = est * 5;
+    if (args.hourlyCeiling > 0) {
+      cap = Math.min(cap, Math.floor(args.hourlyCeiling * 0.05));
+    }
+    if (args.dailyCeiling > 0) {
+      cap = Math.min(cap, Math.floor(args.dailyCeiling * 0.05));
+    }
+    return Math.max(est, cap);
+  }
+
+  private async settleTierLease(
+    lease: {
+      audience: string;
+      leaseHoldId: string;
+      spentMicroCents: number;
+    },
+  ): Promise<void> {
+    if (this.tierLeases.get(lease.audience)?.leaseHoldId === lease.leaseHoldId) {
+      this.tierLeases.delete(lease.audience);
+    }
+    await this.finishTierHoldDirect({
+      audience: lease.audience,
+      holdId: lease.leaseHoldId,
+      actualMicroCents: lease.spentMicroCents,
+    });
+  }
+
+  private async flushExpiredTierLeases(now: number): Promise<void> {
+    for (const lease of [...this.tierLeases.values()]) {
+      if (lease.expiresAtMs <= now && lease.inFlightMicroCents <= 0) {
+        await this.settleTierLease(lease);
+      }
+    }
+  }
+
+  private async reserveTierHoldDirect(args: {
     audience: string;
     holdId: string;
     estimateMicroCents: number;
     hourlyCeiling: number;
     dailyCeiling: number;
     now: number;
+    leaseTtlMs?: number;
   }): Promise<TierBudgetReserveResult> {
     const id = tierFollowupId(args.holdId);
     const now = Date.now();
     this.followups.put(
       id,
       { kind: "tier_cancel", audience: args.audience, holdId: args.holdId },
-      now + TIER_RESERVE_LEASE_MS,
+      now + (args.leaseTtlMs ?? TIER_RESERVE_LEASE_MS),
       now,
     );
     await this.armFollowupAlarm();
@@ -669,18 +762,95 @@ export class OwnerRelayGate extends DurableObject<Env> {
         now: args.now,
       });
     } catch (error) {
-      await this.finishTierHold({ audience: args.audience, holdId: args.holdId, actualMicroCents: null });
+      await this.finishTierHoldDirect({ audience: args.audience, holdId: args.holdId, actualMicroCents: null });
       throw error;
     }
     if (result.ok) {
-      this.followups.put(id, { kind: "tier_held", audience: args.audience, holdId: args.holdId }, null, now);
+      this.followups.put(
+        id,
+        args.leaseTtlMs !== undefined
+          ? { kind: "tier_cancel", audience: args.audience, holdId: args.holdId }
+          : { kind: "tier_held", audience: args.audience, holdId: args.holdId },
+        args.leaseTtlMs !== undefined ? now + args.leaseTtlMs : null,
+        now,
+      );
     } else if (this.followups.get(id)?.kind === "tier_cancel") {
       this.followups.done(id);
     }
     return result;
   }
 
-  async finishTierHold(args: {
+  async reserveTierHold(args: {
+    audience: string;
+    holdId: string;
+    estimateMicroCents: number;
+    hourlyCeiling: number;
+    dailyCeiling: number;
+    now: number;
+  }): Promise<TierBudgetReserveResult> {
+    const now = args.now;
+    const est = Math.max(0, Math.round(args.estimateMicroCents));
+    const existing = this.tierLeases.get(args.audience);
+    if (
+      existing &&
+      now < existing.expiresAtMs &&
+      existing.hourlyCeiling === args.hourlyCeiling &&
+      existing.dailyCeiling === args.dailyCeiling &&
+      existing.reservedMicroCents - existing.spentMicroCents - existing.inFlightMicroCents >= est
+    ) {
+      existing.inFlightMicroCents += est;
+      this.localTierHolds.set(args.holdId, {
+        audience: args.audience,
+        leaseHoldId: existing.leaseHoldId,
+        estimateMicroCents: est,
+      });
+      return { ok: true, minute: existing.minute };
+    }
+
+    if (existing && existing.inFlightMicroCents <= 0) {
+      this.ctx.waitUntil(this.settleTierLease(existing).catch(() => undefined));
+      this.tierLeases.delete(args.audience);
+    }
+
+    const quantum = this.quantumFor(args);
+    if (quantum > est) {
+      const leaseHoldId = `q:${crypto.randomUUID()}`;
+      const leaseWindowMs = 60_000;
+      const result = await this.reserveTierHoldDirect({
+        audience: args.audience,
+        holdId: leaseHoldId,
+        estimateMicroCents: quantum,
+        hourlyCeiling: args.hourlyCeiling,
+        dailyCeiling: args.dailyCeiling,
+        now,
+        leaseTtlMs: leaseWindowMs,
+      });
+      if (result.ok) {
+        this.tierLeases.set(args.audience, {
+          audience: args.audience,
+          leaseHoldId,
+          minute: result.minute,
+          reservedMicroCents: quantum,
+          spentMicroCents: 0,
+          inFlightMicroCents: est,
+          expiresAtMs: now + leaseWindowMs,
+          hourlyCeiling: args.hourlyCeiling,
+          dailyCeiling: args.dailyCeiling,
+        });
+        this.localTierHolds.set(args.holdId, {
+          audience: args.audience,
+          leaseHoldId,
+          estimateMicroCents: est,
+        });
+        return result;
+      }
+      // Quantum exceeded tight global headroom: fall through to exact 1x request reservation.
+    }
+
+    return await this.reserveTierHoldDirect(args);
+  }
+
+  private async finishTierHoldDirect(args: {
     audience: string;
     holdId: string;
     actualMicroCents: number | null;
@@ -703,6 +873,41 @@ export class OwnerRelayGate extends DurableObject<Env> {
     const work = this.followups.get(id);
     if (work && (await this.runFollowup(work))) this.followups.done(id);
     await this.armFollowupAlarm();
+  }
+
+  async finishTierHold(args: {
+    audience: string;
+    holdId: string;
+    actualMicroCents: number | null;
+  }): Promise<void> {
+    const local = this.localTierHolds.get(args.holdId);
+    if (local) {
+      this.localTierHolds.delete(args.holdId);
+      const lease = this.tierLeases.get(local.audience);
+      if (lease && lease.leaseHoldId === local.leaseHoldId) {
+        lease.inFlightMicroCents = Math.max(0, lease.inFlightMicroCents - local.estimateMicroCents);
+        const actual = args.actualMicroCents === null ? 0 : Math.max(0, Math.round(args.actualMicroCents));
+        lease.spentMicroCents += actual;
+        // Flush immediately only if actual exceeded the leased quantum or lease expired with nothing in-flight.
+        if (
+          (lease.spentMicroCents > lease.reservedMicroCents || Date.now() >= lease.expiresAtMs) &&
+          lease.inFlightMicroCents <= 0
+        ) {
+          await this.settleTierLease(lease);
+        }
+        return;
+      }
+      // Lease was already rotated while this hold was in flight; nothing extra to settle unless positive actual.
+      if (args.actualMicroCents !== null && args.actualMicroCents > 0) {
+        await this.finishTierHoldDirect({
+          audience: args.audience,
+          holdId: args.holdId,
+          actualMicroCents: args.actualMicroCents,
+        });
+      }
+      return;
+    }
+    await this.finishTierHoldDirect(args);
   }
 
   async queueLedgerSettlement(work: LedgerFollowup): Promise<void> {
@@ -796,6 +1001,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
   async alarm(): Promise<void> {
     this.ledger.expireSync();
     try {
+      await this.flushExpiredTierLeases(Date.now());
       await this.runDueFollowups();
       await flushUsageOutbox(this.ledger, billingControl(this.env));
     } finally {

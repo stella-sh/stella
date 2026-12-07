@@ -58,8 +58,22 @@ const capabilityExhausted = async (response: Response): Promise<boolean> => {
 const dpopInvalid = async (response: Response): Promise<boolean> =>
   (response.status === 400 || response.status === 401) && (await errorCode(response)) === "dpop_invalid";
 
+const KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES = 16_384;
+const STREAM_TRUE_PATTERN = /"stream"\s*:\s*true\b/;
+
 const wantsKeepalive = (request: Request, body: ArrayBuffer | undefined): boolean => {
   if (!body || request.method !== "POST" || !isKeepaliveRelayPath(new URL(request.url).pathname)) return false;
+  if (body.byteLength > KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES) {
+    // Avoid decoding and JSON.parsing multi-MB prompts just to check stream !== true.
+    const headLen = Math.min(2_048, body.byteLength);
+    const tailLen = Math.min(2_048, body.byteLength - headLen);
+    const decoder = new TextDecoder();
+    if (STREAM_TRUE_PATTERN.test(decoder.decode(new Uint8Array(body, 0, headLen)))) return false;
+    if (tailLen > 0 && STREAM_TRUE_PATTERN.test(decoder.decode(new Uint8Array(body, body.byteLength - tailLen, tailLen)))) {
+      return false;
+    }
+    return true;
+  }
   try {
     const parsed = JSON.parse(new TextDecoder().decode(body)) as { stream?: unknown } | null;
     return parsed?.stream !== true;
@@ -214,6 +228,9 @@ export function desktopGatewayAccess(options: DesktopGatewayOptions): StellaGate
   };
 }
 
+const MODEL_RESOLVE_CACHE_TTL_MS = 5 * 60_000;
+const modelResolveCache = new Map<string, { spec: StellaModelSpec; expiresAt: number }>();
+
 export async function resolveStellaModels(
   access: StellaGatewayAccess,
   gatewayOrigin: string,
@@ -221,11 +238,16 @@ export async function resolveStellaModels(
   agentTypes: readonly StellaAgentType[],
 ): Promise<StellaModelSpec[]> {
   if (standInActive()) return standInStellaSpecs(alias, agentTypes);
+  const origin = gatewayOrigin.replace(/\/+$/, "");
+  const now = Date.now();
   return Promise.all(
     agentTypes.map(async (agentType) => {
+      const cacheKey = `${origin}\0${alias}\0${agentType}`;
+      const cached = modelResolveCache.get(cacheKey);
+      if (cached && cached.expiresAt > now) return cached.spec;
       const response = await fetchWithDeadline(
         (url, init) => access.fetch(url, init),
-        `${gatewayOrigin.replace(/\/+$/, "")}${GATEWAY_RESOLVE_PATH}`,
+        `${origin}${GATEWAY_RESOLVE_PATH}`,
         {
           method: "POST",
           headers: { "content-type": "application/json", accept: "application/json" },
@@ -237,7 +259,7 @@ export async function resolveStellaModels(
         throw new Error(`Stella gateway could not resolve ${alias} for ${agentType}: ${response.status} ${await response.text()}`);
       }
       const resolution = (await response.json()) as GatewayModelResolution;
-      return {
+      const spec: StellaModelSpec = {
         agentType,
         alias,
         protocol: resolution.protocol,
@@ -245,7 +267,9 @@ export async function resolveStellaModels(
         supportsImages: resolution.supportsImages,
         ...(resolution.contextWindow !== undefined ? { contextWindow: resolution.contextWindow } : {}),
         ...(resolution.maxOutputTokens !== undefined ? { maxOutputTokens: resolution.maxOutputTokens } : {}),
-      } satisfies StellaModelSpec;
+      };
+      modelResolveCache.set(cacheKey, { spec, expiresAt: Date.now() + MODEL_RESOLVE_CACHE_TTL_MS });
+      return spec;
     }),
   );
 }
