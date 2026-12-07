@@ -5,7 +5,7 @@ import {
 } from "@stella/contracts/protocol";
 import { BootTimeline } from "../../../observability/boot-timing.js";
 import * as ModelCatalog from "../model-catalog.js";
-import { isPiChatsBusy, isPiChatsReplying } from "../sessions.js";
+import { isPiChatsAnswering, isPiChatsBusy, isPiChatsReplying } from "../sessions.js";
 import type { WorkerRpcHandlers } from "../rpc.js";
 import type { WorkerInitializationState } from "../types.js";
 
@@ -40,6 +40,7 @@ export const lifecycleHandlers: WorkerRpcHandlers = {
       deviceId: session?.config.deviceId ?? null,
       piBusy: session ? isPiChatsBusy(session) : false,
       piReplying: session ? await isPiChatsReplying(session) : false,
+      piAnswering: session ? await isPiChatsAnswering(session) : false,
     };
   },
 

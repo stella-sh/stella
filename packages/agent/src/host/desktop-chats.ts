@@ -4309,6 +4309,15 @@ export function desktopChats(options: DesktopChatsOptions) {
       }
       return false;
     },
+    /** A model answer is being generated now: narrower than `replying`, which also covers a turn's tool runs and waits. */
+    async answering(): Promise<boolean> {
+      for (const pending of chats.values()) {
+        const chat = await pending.catch(() => undefined);
+        const live = chat ? await chat.harness.snapshot(LiveDoc, chat.root.id, context).catch(() => undefined) : undefined;
+        if (live?.run && live.generation && !live.generation.retry) return true;
+      }
+      return false;
+    },
     async resumeActive(): Promise<ResumedChat[]> {
       const resumed: ResumedChat[] = [];
       const ids = [...(await activeSet())];

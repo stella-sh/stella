@@ -177,6 +177,8 @@ type AppSourceServiceOptions = {
   meetingCaptureActive?: () => Promise<boolean>;
   pendingDialogs?: () => boolean;
   replying?: () => Promise<boolean>;
+  /** A model answer is being generated now; an in-place interface swap waits only for this, not for a whole turn. */
+  answering?: () => Promise<boolean>;
   relaunch: (options?: { keepRuntime?: boolean }) => void;
   hasConnectedAccount: () => boolean;
   getBackendUrl: () => string | null;
@@ -3480,7 +3482,7 @@ export class AppSourceService {
   private async momentPassed(recheck: Recheck, disruptive: boolean): Promise<string | null> {
     const activity = await this.activeHostActivityReason();
     if (activity) return activity;
-    if (await this.options.replying?.().catch(() => true)) return "A reply is arriving.";
+    if (await this.replyArriving(disruptive)) return "A reply is arriving.";
     if (!this.stellaInFront()) return null;
     if (disruptive) {
       const alone = await this.leftAlone();
@@ -5357,6 +5359,16 @@ export class AppSourceService {
     return restart;
   }
 
+  /**
+   * A restart or reload waits out Stella's whole turn. An in-place interface swap keeps the page, stores and sockets,
+   * so it waits only while an answer is being generated, not through the turn's tool runs, waits and tasks (Dec 7: a
+   * draft from another computer waited 3 min on omarchy while Stella worked and the user kept talking to her).
+   */
+  private async replyArriving(disruptive: boolean): Promise<boolean> {
+    const check = disruptive ? this.options.replying : (this.options.answering ?? this.options.replying);
+    return (await check?.().catch(() => true)) === true;
+  }
+
   private stellaInFront() {
     return this.options.stellaFocused ? this.options.stellaFocused() : !this.options.isUserAway?.();
   }
@@ -5381,7 +5393,7 @@ export class AppSourceService {
   private async judgeMoment(restart: boolean): Promise<MomentJudgement> {
     const activity = await this.activeHostActivityReason();
     if (activity) return { moment: null, waitingOn: "activity", detail: activity };
-    if (await this.options.replying?.().catch(() => true)) {
+    if (await this.replyArriving(restart)) {
       return { moment: null, waitingOn: "reply", detail: "A reply is arriving." };
     }
     if (!this.stellaInFront()) return { moment: this.options.isUserAway?.() ? "away" : "unfocused" };

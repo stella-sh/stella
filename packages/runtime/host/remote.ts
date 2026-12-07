@@ -497,7 +497,7 @@ export class RemoteRuntimeHost {
     switch (method) {
       case "health":
         return this.sleepRecord.health
-          ? { value: { ...this.sleepRecord.health, workerPid: null, workerRunning: false, busy: false, replying: false } }
+          ? { value: { ...this.sleepRecord.health, workerPid: null, workerRunning: false, busy: false, replying: false, answering: false } }
           : null;
       case "healthCheck":
         return this.sleepRecord.healthCheck ? { value: this.sleepRecord.healthCheck } : null;

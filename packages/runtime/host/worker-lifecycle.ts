@@ -46,6 +46,7 @@ export type WorkerHealthSnapshot = {
   pendingVoiceRequestCount?: number;
   piBusy?: boolean;
   piReplying?: boolean;
+  piAnswering?: boolean;
 };
 
 const waitForWorkerProcessExitEffect = (

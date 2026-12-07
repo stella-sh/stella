@@ -170,6 +170,13 @@ export class RuntimeHostAdapter {
         const health = await this.host.health().catch(() => null);
         return health?.replying === true;
     }
+    async answering() {
+        if (!this.started) {
+            return false;
+        }
+        const health = await this.host.health().catch(() => null);
+        return health?.answering === true;
+    }
     queueRuntimeConfigPatch(patch) {
         this.pendingConfig = {
             ...this.pendingConfig,

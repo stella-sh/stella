@@ -84,6 +84,9 @@ export const isPiChatsBusy = (session: OpenSession): boolean =>
 export const isPiChatsReplying = async (session: OpenSession): Promise<boolean> =>
   piChatsLoaded ? await piChatsLoaded.piChatsReplying(session) : false;
 
+export const isPiChatsAnswering = async (session: OpenSession): Promise<boolean> =>
+  piChatsLoaded ? await piChatsLoaded.piChatsAnswering(session) : false;
+
 const hasNonEmptyJsonArray = (file: string): boolean => {
   try {
     if (!existsSync(file)) return false;

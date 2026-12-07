@@ -369,6 +369,9 @@ export const piChatsBusy = (session: OpenSession): boolean => loadedBySession.ge
 export const piChatsReplying = async (session: OpenSession): Promise<boolean> =>
   (await loadedBySession.get(session)?.replying().catch(() => false)) ?? false;
 
+export const piChatsAnswering = async (session: OpenSession): Promise<boolean> =>
+  (await loadedBySession.get(session)?.answering().catch(() => false)) ?? false;
+
 export const closePiChats = async (session: OpenSession): Promise<void> => {
   stopStellaUpdateWatch(session);
   const chats = chatsBySession.get(session);

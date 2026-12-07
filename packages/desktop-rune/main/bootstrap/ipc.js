@@ -525,6 +525,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
             meetingCaptureActive: isMeetingCaptureActive,
             pendingDialogs: () => hostDialogs.pending.size > 0,
             replying: async () => (await state.stellaHostRunner?.replying?.()) === true,
+            answering: async () => (await state.stellaHostRunner?.answering?.()) === true,
             stellaFocused: () => Boolean(state.showStella?.isActive()) || stellaWindowFocused(),
             isUserAway: () => {
                 if (state.showStella?.isActive()) return false;

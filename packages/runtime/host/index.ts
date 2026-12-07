@@ -3148,6 +3148,7 @@ export class StellaRuntimeHost {
         : {}),
       busy: workerHealth?.piBusy === true,
       replying: workerHealth?.piReplying === true,
+      answering: workerHealth?.piAnswering === true,
     };
   }
   fenceWorkerPeer(peer: JsonRpcPeer): WorkerPeerRegistrar {
