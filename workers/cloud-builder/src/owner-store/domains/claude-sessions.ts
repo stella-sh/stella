@@ -2,6 +2,7 @@ import {
   CLAUDE_SESSION_APPEND_MAX_BODY_BYTES,
   CLAUDE_SESSION_CHAIN_GENESIS,
   CLAUDE_SESSION_CHUNK_MAX_BYTES,
+  CLAUDE_SESSION_CHUNK_PATH,
   CLAUDE_SESSION_CONFLICT_REASON,
   CLAUDE_SESSION_ENGINES,
   CLAUDE_SESSION_MAX_FILES,
@@ -12,15 +13,123 @@ import {
   isClaudeSessionId,
   type ClaudeSessionAppendArgs,
   type ClaudeSessionCalls,
+  type ClaudeSessionChunkRef,
   type ClaudeSessionFileHead,
   type ClaudeSessionManifest,
   type ClaudeSessionSyncTag,
 } from "@stella/contracts/backend/claude-sessions";
-import { array, literal, number, object, optional, string } from "../args.js";
+import { array, boolean, literal, number, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { OwnerContext, OwnerDb, OwnerDomain } from "../registry.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
+import { builderServiceSecret } from "../../secret-rotation.js";
+
+const CHUNK_URL_TTL_MS = 5 * 60_000;
+const CHUNK_TOKEN_DOMAIN = "stella.claude-session-chunk.v1";
+const chunkHmacKeyCache = new Map<string, Promise<CryptoKey>>();
+
+const chunkHmacKey = async (secret: string, usage: "sign" | "verify"): Promise<CryptoKey> => {
+  const key = `${usage}:${secret}`;
+  const cached = chunkHmacKeyCache.get(key);
+  if (cached) return cached;
+  const imported = crypto.subtle
+    .importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [usage])
+    .catch((err) => {
+      chunkHmacKeyCache.delete(key);
+      throw err;
+    });
+  if (chunkHmacKeyCache.size >= 16) chunkHmacKeyCache.clear();
+  chunkHmacKeyCache.set(key, imported);
+  return imported;
+};
+
+const toBase64Url = (bytes: Uint8Array): string => {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/u, "");
+};
+
+const fromBase64Url = (value: string): Uint8Array | null => {
+  if (!/^[A-Za-z0-9_-]+$/u.test(value)) return null;
+  try {
+    const padded = value.replaceAll("-", "+").replaceAll("_", "/").padEnd(Math.ceil(value.length / 4) * 4, "=");
+    const bin = atob(padded);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch {
+    return null;
+  }
+};
+
+export const signClaudeSessionChunkToken = async (args: {
+  secret: string;
+  ownerId: string;
+  objectKey: string;
+  encoding: "gzip" | "identity";
+  now: number;
+}): Promise<string> => {
+  const payload = toBase64Url(
+    new TextEncoder().encode(
+      JSON.stringify({
+        o: args.ownerId,
+        k: args.objectKey,
+        e: args.encoding,
+        x: args.now + CHUNK_URL_TTL_MS,
+      }),
+    ),
+  );
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    await chunkHmacKey(args.secret, "sign"),
+    new TextEncoder().encode(`${CHUNK_TOKEN_DOMAIN}.${payload}`),
+  );
+  return `${payload}.${toBase64Url(new Uint8Array(sig))}`;
+};
+
+export const verifyClaudeSessionChunkToken = async (args: {
+  secrets: readonly string[];
+  token: string;
+  now: number;
+}): Promise<{ ownerId: string; objectKey: string; encoding: "gzip" | "identity" } | null> => {
+  const [payload, sig, extra] = args.token.split(".");
+  if (!payload || !sig || extra) return null;
+  const sigBytes = fromBase64Url(sig);
+  const payloadBytes = fromBase64Url(payload);
+  if (!sigBytes || !payloadBytes || sigBytes.byteLength !== 32) return null;
+  const msg = new TextEncoder().encode(`${CHUNK_TOKEN_DOMAIN}.${payload}`);
+  let ok = false;
+  for (const secret of args.secrets) {
+    if (!secret) continue;
+    if (await crypto.subtle.verify("HMAC", await chunkHmacKey(secret, "verify"), sigBytes, msg)) {
+      ok = true;
+      break;
+    }
+  }
+  if (!ok) return null;
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(payloadBytes)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (
+    typeof parsed.o !== "string" ||
+    !parsed.o ||
+    typeof parsed.k !== "string" ||
+    !parsed.k ||
+    (parsed.e !== "gzip" && parsed.e !== "identity") ||
+    typeof parsed.x !== "number" ||
+    !Number.isFinite(parsed.x) ||
+    parsed.x <= args.now
+  ) {
+    return null;
+  }
+  return { ownerId: parsed.o, objectKey: parsed.k, encoding: parsed.e };
+};
 
 export const CLAUDE_SESSIONS_MIGRATION = {
   id: "claude-sessions.1-init",
@@ -591,10 +700,10 @@ const supersedeSessions = (
   return null;
 };
 
-const latestSession = (
+const latestSession = async (
   ctx: OwnerContext,
-  args: { threadId: string },
-): ClaudeSessionManifest | null => {
+  args: { threadId: string; includeChunkUrls?: boolean },
+): Promise<ClaudeSessionManifest | null> => {
   const session = ctx.db.one<SessionRow>(
     `SELECT thread_id, session_id, conversation_id, device_id, cli_version, engine,
             origin_cwd, journal_cursor, journal_seq, lease_epoch, updated_at
@@ -621,9 +730,24 @@ const latestSession = (
     session.thread_id,
     session.session_id,
   );
-  const chunksByFileGen = new Map<string, Array<{ index: number; offset: number; length: number; sha256: string; chain: string }>>();
+  const publicBase =
+    args.includeChunkUrls === true
+      ? (ctx.env.CLOUD_BUILDER_PUBLIC_URL ?? "").trim().replace(/\/+$/u, "")
+      : "";
+  const signingSecret =
+    publicBase
+      ? (() => {
+          try {
+            return builderServiceSecret(ctx.env);
+          } catch {
+            return "";
+          }
+        })()
+      : "";
+  const canSignUrls = Boolean(publicBase && signingSecret);
+  const chunksByFileGen = new Map<string, ClaudeSessionChunkRef[]>();
   if (files.length > 0) {
-    for (const chunk of ctx.db.all<{
+    const rawChunks = ctx.db.all<{
       path: string;
       generation: number;
       chunk_index: number;
@@ -631,13 +755,36 @@ const latestSession = (
       length: number;
       sha256: string;
       chain: string;
+      object_key: string;
+      encoding: string | null;
     }>(
-      `SELECT path, generation, chunk_index, offset, length, sha256, chain FROM claude_session_chunks
+      `SELECT path, generation, chunk_index, offset, length, sha256, chain, object_key, encoding FROM claude_session_chunks
         WHERE thread_id = ? AND session_id = ?
         ORDER BY path, generation, chunk_index`,
       session.thread_id,
       session.session_id,
-    )) {
+    );
+    const signedUrls = canSignUrls
+      ? await Promise.all(
+          rawChunks.map(async (chunk) => {
+            const encoding: "gzip" | "identity" = chunk.encoding === "gzip" ? "gzip" : "identity";
+            const token = await signClaudeSessionChunkToken({
+              secret: signingSecret,
+              ownerId: ctx.ownerId,
+              objectKey: chunk.object_key,
+              encoding,
+              now: ctx.now,
+            });
+            return {
+              url: `${publicBase}${CLAUDE_SESSION_CHUNK_PATH}?t=${encodeURIComponent(token)}`,
+              encoding,
+            };
+          }),
+        )
+      : null;
+    for (let i = 0; i < rawChunks.length; i += 1) {
+      const chunk = rawChunks[i]!;
+      const signed = signedUrls?.[i];
       const k = `${chunk.path}\u0000${chunk.generation}`;
       let list = chunksByFileGen.get(k);
       if (!list) {
@@ -650,6 +797,7 @@ const latestSession = (
         length: chunk.length,
         sha256: chunk.sha256,
         chain: chunk.chain,
+        ...(signed ? { url: signed.url, encoding: signed.encoding } : {}),
       });
     }
   }
@@ -760,7 +908,7 @@ export const claudeSessionsDomain = {
     },
     "claudeSessions.latest": {
       scope: "owner",
-      parse: object({ threadId: threadIdArg }),
+      parse: object({ threadId: threadIdArg, includeChunkUrls: optional(boolean()) }),
       handler: latestSession,
     },
     "claudeSessions.readChunk": {

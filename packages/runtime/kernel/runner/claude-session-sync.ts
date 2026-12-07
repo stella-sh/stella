@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import { promises as fs } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
+import zlib from "node:zlib";
+import { promisify } from "node:util";
+
+const gunzipAsync = promisify(zlib.gunzip);
+const CHUNK_DOWNLOAD_CONCURRENCY = 16;
 import { BackendRequestError } from "@stella/contracts/backend/client";
 import { backoff } from "@stella/contracts/backoff";
 import { deliveryVerdict } from "@stella/contracts/delivery-verdict";
@@ -60,7 +65,7 @@ export type ClaudeSessionSyncBackend = {
   append(args: ClaudeSessionAppendArgs): Promise<ClaudeSessionFileHead>;
   tag(args: ClaudeSessionSyncTag): Promise<unknown>;
   supersede?(args: ClaudeSessionCalls["claudeSessions.supersede"]["args"]): Promise<unknown>;
-  latest(args: { threadId: string }): Promise<ClaudeSessionManifest | null>;
+  latest(args: ClaudeSessionCalls["claudeSessions.latest"]["args"]): Promise<ClaudeSessionManifest | null>;
   readChunk(
     args: ClaudeSessionCalls["claudeSessions.readChunk"]["args"],
   ): Promise<ClaudeSessionCalls["claudeSessions.readChunk"]["result"]>;
@@ -886,43 +891,105 @@ export const createClaudeSessionSync = (options: {
     }
   };
 
-  const downloadFile = async (
+  const fetchChunkBytes = async (
     backend: ClaudeSessionSyncBackend,
     manifest: ClaudeSessionManifest,
     file: ClaudeSessionManifest["files"][number],
+    chunk: ClaudeSessionManifest["files"][number]["chunks"][number],
   ): Promise<Uint8Array> => {
-    const parts: Uint8Array[] = [];
-    let chain = CLAUDE_SESSION_CHAIN_GENESIS;
-    let offset = 0;
-    for (const chunk of file.chunks) {
-      if (chunk.offset !== offset) {
-        throw new Error(`Session file ${file.path} has a gap at ${offset}.`);
+    if (chunk.url) {
+      try {
+        const response = await withTimeout(fetch(chunk.url));
+        if (response.ok) {
+          const raw = new Uint8Array(await response.arrayBuffer());
+          const enc = chunk.encoding ?? response.headers.get("x-stella-chunk-encoding");
+          const bytes = enc === "gzip" ? new Uint8Array(await gunzipAsync(raw)) : raw;
+          const sha256 = sha256Hex(bytes);
+          if (sha256 === chunk.sha256 && bytes.length === chunk.length) {
+            return bytes;
+          }
+          throw new Error(`Session file ${file.path} failed its integrity check.`);
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message.includes("integrity check")) throw error;
+        // Fall back to DO readChunk if direct URL expired or unavailable.
       }
-      const read = await withTimeout(
-        backend.readChunk({
-          threadId: manifest.threadId,
-          sessionId: manifest.sessionId,
-          path: file.path,
-          generation: file.generation,
-          index: chunk.index,
-        }),
-      );
-      const bytes = new Uint8Array(Buffer.from(read.data, "base64"));
-      const sha256 = sha256Hex(bytes);
-      if (sha256 !== chunk.sha256 || bytes.length !== chunk.length) {
-        throw new Error(`Session file ${file.path} failed its integrity check.`);
-      }
-      chain = sha256Hex(claudeSessionChainInput(chain, sha256));
-      if (chain !== chunk.chain) {
-        throw new Error(`Session file ${file.path} broke its hash chain.`);
-      }
-      parts.push(bytes);
-      offset += bytes.length;
     }
-    if (offset !== file.length || chain !== file.chain) {
-      throw new Error(`Session file ${file.path} is incomplete in the cloud.`);
+    const read = await withTimeout(
+      backend.readChunk({
+        threadId: manifest.threadId,
+        sessionId: manifest.sessionId,
+        path: file.path,
+        generation: file.generation,
+        index: chunk.index,
+      }),
+    );
+    const bytes = new Uint8Array(Buffer.from(read.data, "base64"));
+    const sha256 = sha256Hex(bytes);
+    if (sha256 !== chunk.sha256 || bytes.length !== chunk.length) {
+      throw new Error(`Session file ${file.path} failed its integrity check.`);
     }
-    return new Uint8Array(Buffer.concat(parts));
+    return bytes;
+  };
+
+  const downloadFilesParallel = async (
+    backend: ClaudeSessionSyncBackend,
+    manifest: ClaudeSessionManifest,
+    filesToFetch: ClaudeSessionManifest["files"],
+  ): Promise<Map<string, Uint8Array>> => {
+    type Task = {
+      file: ClaudeSessionManifest["files"][number];
+      chunkIdx: number;
+      chunk: ClaudeSessionManifest["files"][number]["chunks"][number];
+    };
+    const fileParts = new Map<string, Uint8Array[]>();
+    const tasks: Task[] = [];
+    for (const file of filesToFetch) {
+      let expectedOffset = 0;
+      for (let i = 0; i < file.chunks.length; i += 1) {
+        const chunk = file.chunks[i]!;
+        if (chunk.offset !== expectedOffset) {
+          throw new Error(`Session file ${file.path} has a gap at ${expectedOffset}.`);
+        }
+        expectedOffset += chunk.length;
+        tasks.push({ file, chunkIdx: i, chunk });
+      }
+      fileParts.set(file.path, new Array<Uint8Array>(file.chunks.length));
+    }
+
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < tasks.length) {
+        const idx = cursor++;
+        const task = tasks[idx]!;
+        const bytes = await fetchChunkBytes(backend, manifest, task.file, task.chunk);
+        fileParts.get(task.file.path)![task.chunkIdx] = bytes;
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(CHUNK_DOWNLOAD_CONCURRENCY, tasks.length) }, worker),
+    );
+
+    const assembled = new Map<string, Uint8Array>();
+    for (const file of filesToFetch) {
+      const parts = fileParts.get(file.path)!;
+      let chain = CLAUDE_SESSION_CHAIN_GENESIS;
+      let offset = 0;
+      for (let i = 0; i < file.chunks.length; i += 1) {
+        const chunk = file.chunks[i]!;
+        const bytes = parts[i]!;
+        chain = sha256Hex(claudeSessionChainInput(chain, chunk.sha256));
+        if (chain !== chunk.chain) {
+          throw new Error(`Session file ${file.path} broke its hash chain.`);
+        }
+        offset += bytes.length;
+      }
+      if (offset !== file.length || chain !== file.chain) {
+        throw new Error(`Session file ${file.path} is incomplete in the cloud.`);
+      }
+      assembled.set(file.path, new Uint8Array(Buffer.concat(parts)));
+    }
+    return assembled;
   };
 
   const localCoversCloud = async (
@@ -956,7 +1023,9 @@ export const createClaudeSessionSync = (options: {
     if (repo.otherThreadOwner(args.threadId, scope) !== null) {
       throw new Error("This Claude Code session belongs to another Stella account on this computer.");
     }
-    const manifest = await withTimeout(backend.latest({ threadId: args.threadId }));
+    const manifest = await withTimeout(
+      backend.latest({ threadId: args.threadId, includeChunkUrls: true }),
+    );
     if (!manifest) return null;
     if (!isClaudeSessionId(manifest.sessionId)) {
       throw new Error("The synced session id is malformed.");
@@ -1031,10 +1100,13 @@ export const createClaudeSessionSync = (options: {
     let keptLocalFiles = 0;
     let mainText = "";
     const seeded: Array<{ path: string; state: FileState }> = [];
+    const filesToDownload: ClaudeSessionManifest["files"] = [];
+    const keptFiles = new Set<string>();
     for (const file of ordered) {
       const absolute = claudeSessionFileAbsolutePath(projectDir, file.path);
       const mode = claudeSessionFileMode(file.path);
       if (mode === "append" && (await localCoversCloud(absolute, file))) {
+        keptFiles.add(file.path);
         keptLocalFiles += 1;
         if (file.path === mainPath) mainText = await fs.readFile(absolute, "utf8");
         seeded.push({
@@ -1048,9 +1120,19 @@ export const createClaudeSessionSync = (options: {
             fileId: await fileIdAt(absolute),
           },
         });
-        continue;
+      } else {
+        filesToDownload.push(file);
       }
-      const content = await downloadFile(backend, manifest, file);
+    }
+    const downloaded =
+      filesToDownload.length > 0
+        ? await downloadFilesParallel(backend, manifest, filesToDownload)
+        : new Map<string, Uint8Array>();
+    for (const file of ordered) {
+      if (keptFiles.has(file.path)) continue;
+      const absolute = claudeSessionFileAbsolutePath(projectDir, file.path);
+      const mode = claudeSessionFileMode(file.path);
+      const content = downloaded.get(file.path)!;
       try {
         await fs.rename(absolute, claudeRestoreBackupPath(absolute, Date.now()));
       } catch {}

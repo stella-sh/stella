@@ -3,6 +3,7 @@ export const CLAUDE_SESSION_APPEND_MAX_BODY_BYTES = 1024 * 1024;
 export const CLAUDE_SESSION_CHAIN_GENESIS = "0".repeat(64);
 export const CLAUDE_SESSION_MAX_FILES = 512;
 export const CLAUDE_SESSION_SUPERSEDES_MAX = 16;
+export const CLAUDE_SESSION_CHUNK_PATH = "/api/claude-sessions/chunk";
 
 export type ClaudeSessionEngine =
   | "claude_code_local"
@@ -39,6 +40,8 @@ export type ClaudeSessionChunkRef = {
   length: number;
   sha256: string;
   chain: string;
+  url?: string;
+  encoding?: "gzip" | "identity";
 };
 
 export type ClaudeSessionManifest = ClaudeSessionSyncTag & {
@@ -70,7 +73,7 @@ export type ClaudeSessionCalls = {
     result: null;
   };
   "claudeSessions.latest": {
-    args: { threadId: string };
+    args: { threadId: string; includeChunkUrls?: boolean };
     result: ClaudeSessionManifest | null;
   };
   "claudeSessions.readChunk": {

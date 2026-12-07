@@ -93,8 +93,41 @@ export const listClaudeSessionFiles = async (
 
 type SelectedCli = Pick<ClaudeCliLaunch, "executable" | "identity" | "version">;
 
-const selectedCli = async (): Promise<SelectedCli | null> =>
-  await selectClaudeCli({ repair: "none" }).catch(() => null);
+const SELECTED_CLI_CACHE_TTL_MS = 60_000;
+let selectedCliCache: { value: SelectedCli | null; expiresAt: number; mtimeMs?: number } | null = null;
+let selectedCliInflight: Promise<SelectedCli | null> | null = null;
+
+const selectedCli = async (): Promise<SelectedCli | null> => {
+  const now = Date.now();
+  if (selectedCliCache && selectedCliCache.expiresAt > now) {
+    if (!selectedCliCache.value) return null;
+    try {
+      const stat = await fs.stat(selectedCliCache.value.executable);
+      if (selectedCliCache.mtimeMs === undefined || stat.mtimeMs === selectedCliCache.mtimeMs) {
+        return selectedCliCache.value;
+      }
+    } catch {
+      // Binary disappeared; re-probe below.
+    }
+  }
+  if (selectedCliInflight) return await selectedCliInflight;
+  selectedCliInflight = selectClaudeCli({ repair: "none" })
+    .then(async (found) => {
+      let mtimeMs: number | undefined;
+      if (found) {
+        try {
+          mtimeMs = (await fs.stat(found.executable)).mtimeMs;
+        } catch {}
+      }
+      selectedCliCache = { value: found, expiresAt: Date.now() + SELECTED_CLI_CACHE_TTL_MS, mtimeMs };
+      return found;
+    })
+    .catch(() => null)
+    .finally(() => {
+      selectedCliInflight = null;
+    });
+  return await selectedCliInflight;
+};
 
 const perCliBinary = <T>(read: (executable: string) => Promise<T>, missing: T) => {
   let cached: { identity: string; value: Promise<T> } | null = null;

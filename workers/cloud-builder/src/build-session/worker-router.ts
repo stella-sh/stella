@@ -113,6 +113,8 @@ import {
   issueSocketTicket,
   verifySocketTicket,
 } from "../socket-ticket.js";
+import { CLAUDE_SESSION_CHUNK_PATH } from "@stella/contracts/backend/claude-sessions";
+import { verifyClaudeSessionChunkToken } from "../owner-store/domains/claude-sessions.js";
 import { ownerGateStub } from "../rpc-release.js";
 
 const SOCKET_HANDOFF_TIMEOUT_MS = 15_000;
@@ -1342,6 +1344,37 @@ app.post(SOCKET_TICKET_PATH, userAuth({ freshRevocations: true }), jsonBody(4096
   );
 });
 app.all(SOCKET_TICKET_PATH, methodNotAllowed());
+
+app.get(CLAUDE_SESSION_CHUNK_PATH, async (c) => {
+  const token = c.req.query("t") ?? "";
+  if (!token || token.length > 2_048) {
+    return json({ error: "Invalid chunk token." }, 401);
+  }
+  const verified = await verifyClaudeSessionChunkToken({
+    secrets: builderServiceSecrets(c.env),
+    token,
+    now: Date.now(),
+  });
+  if (!verified) {
+    return json({ error: "Chunk token expired or invalid." }, 401);
+  }
+  const bucket = c.env.CONVERSATION_ARCHIVE;
+  if (!bucket) {
+    return json({ error: "Session archive unavailable." }, 503);
+  }
+  const object = await bucket.get(verified.objectKey);
+  if (!object) {
+    return json({ error: "Session chunk not found." }, 404);
+  }
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "content-type": "application/octet-stream",
+      "x-stella-chunk-encoding": verified.encoding,
+      "cache-control": "private, max-age=300",
+    },
+  });
+});
 
 app.all("/conversations/:id/socket", socketOnly, userAuth({ socket: "conversation" }), async (c) => {
   const conversationId = c.req.param("id");
