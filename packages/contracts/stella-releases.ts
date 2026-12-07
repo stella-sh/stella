@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-07",
     release: 92,
+    at: "2026-12-07T09:33:41.000Z",
     title: "Post-quantum security, and faster everywhere",
     summary: "Stella's encryption now protects you against future quantum computers, syncing, search, typing and scrolling are faster, and your Apps and Views sit in one clean bar under the message box.",
     tags: ["New", "Improvements", "Fixes"],
