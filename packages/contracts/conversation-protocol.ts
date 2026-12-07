@@ -196,6 +196,7 @@ export type ServerFrame =
       complete: boolean;
       records: JournalRecord[];
     }
+  | { type: "opening.end"; lastPushedSeq: number; headSeq: number }
   | { type: "gap"; fromSeq: number; toSeq: number; reason: string }
   | { type: "reset"; reason: "epoch" | "window" }
   | {
@@ -453,6 +454,12 @@ export const decodeServerFrame = (data: string): ServerFrame | null => {
         records,
       };
     }
+    case "opening.end":
+      return {
+        type: "opening.end",
+        lastPushedSeq: num(raw.lastPushedSeq) ?? -1,
+        headSeq: num(raw.headSeq) ?? -1,
+      };
     case "gap":
       return {
         type: "gap",

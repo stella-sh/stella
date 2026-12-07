@@ -1268,31 +1268,78 @@ app.all(`${DISPATCH_SUBMIT_PATH}/keys/:key{${DISPATCH_ID}}/withdraw`, methodNotA
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}`, methodNotAllowed());
 app.all(`${DISPATCH_SUBMIT_PATH}/:dispatchId{${DISPATCH_ID}}/cancel`, methodNotAllowed());
 
-app.post(SOCKET_TICKET_PATH, userAuth({ freshRevocations: true }), jsonBody(1024), async (c) => {
+const SOCKET_TICKET_BATCH_MAX = 6;
+const validSocketTicketSpec = (
+  purpose: unknown,
+  resource: unknown,
+): { purpose: SocketTicketPurpose; resource: string } | null => {
+  const res = resource ?? "";
+  if (
+    !isSocketTicketPurpose(purpose) ||
+    !isSocketTicketResource(res, purpose) ||
+    ((purpose === "conversation" || purpose === "presence") && !res) ||
+    ((purpose === "live" || purpose === "dictation") && res)
+  ) {
+    return null;
+  }
+  return { purpose, resource: res };
+};
+
+app.post(SOCKET_TICKET_PATH, userAuth({ freshRevocations: true }), jsonBody(4096), async (c) => {
   const body = (await c.req.raw.json().catch(() => null)) as {
     purpose?: unknown;
     resource?: unknown;
+    batch?: unknown;
   } | null;
-  const purpose = body?.purpose;
-  const resource = body?.resource ?? "";
-  if (
-    !isSocketTicketPurpose(purpose) ||
-    !isSocketTicketResource(resource) ||
-    ((purpose === "conversation" || purpose === "presence") && !resource) ||
-    ((purpose === "live" || purpose === "dictation") && resource)
-  ) {
+  const primary = validSocketTicketSpec(body?.purpose, body?.resource);
+  if (!primary) {
     return json({ error: "Invalid socket ticket request." }, 400);
   }
-  const issued = await issueSocketTicket({
-    secret: builderServiceSecret(c.env),
-    token: c.var.caller,
-    purpose,
-    resource,
-    now: Date.now(),
-  });
-  return new Response(JSON.stringify(issued), {
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
-  });
+  const secret = builderServiceSecret(c.env);
+  const now = Date.now();
+  const batchSpecs: Array<{ purpose: SocketTicketPurpose; resource: string }> = [];
+  if (Array.isArray(body?.batch)) {
+    for (const item of body.batch.slice(0, SOCKET_TICKET_BATCH_MAX)) {
+      if (!item || typeof item !== "object") continue;
+      const spec = validSocketTicketSpec(
+        (item as { purpose?: unknown }).purpose,
+        (item as { resource?: unknown }).resource,
+      );
+      if (spec) batchSpecs.push(spec);
+    }
+  }
+  const [issued, ...batchIssued] = await Promise.all([
+    issueSocketTicket({
+      secret,
+      token: c.var.caller,
+      purpose: primary.purpose,
+      resource: primary.resource,
+      now,
+    }),
+    ...batchSpecs.map((spec) =>
+      issueSocketTicket({
+        secret,
+        token: c.var.caller,
+        purpose: spec.purpose,
+        resource: spec.resource,
+        now,
+      }),
+    ),
+  ]);
+  const tickets: Record<string, { ticket: string; expiresAtMs: number }> = {};
+  for (let i = 0; i < batchSpecs.length; i += 1) {
+    const spec = batchSpecs[i]!;
+    const entry = batchIssued[i];
+    if (entry) tickets[`${spec.purpose}:${spec.resource}`] = entry;
+  }
+  return new Response(
+    JSON.stringify(
+      batchSpecs.length > 0 ? { ...issued, tickets } : issued,
+    ),
+    {
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    },
+  );
 });
 app.all(SOCKET_TICKET_PATH, methodNotAllowed());
 

@@ -62,6 +62,9 @@ const JOB_BATCH = 32;
 const RUNNING_JOB_RECHECK_MS = 30_000;
 const JOB_MAX_PASSES = 16;
 const FLUSH_COALESCE_MS = 250;
+const FAST_FLUSH_COALESCE_MS = 50;
+const IMMEDIATE_FLUSH_TABLES = new Set(["agent_report_outbox"]);
+const FAST_FLUSH_TABLES = new Set(["drive_files", "drive_deletions"]);
 const CLOCK_VIEW_REFRESH_MS = 30_000;
 const FLUSH_LOG_ROWS = 1_000;
 const QUERY_TABLES_CACHE_MAX = 4_096;
@@ -1518,10 +1521,25 @@ export class OwnerStore {
     return false;
   }
 
+  private flushCoalesceMs(): number {
+    if (this.dirtyTables === null) return FLUSH_COALESCE_MS;
+    let coalesce = FLUSH_COALESCE_MS;
+    for (const table of this.dirtyTables) {
+      if (IMMEDIATE_FLUSH_TABLES.has(table)) return 0;
+      if (FAST_FLUSH_TABLES.has(table)) coalesce = Math.min(coalesce, FAST_FLUSH_COALESCE_MS);
+    }
+    return coalesce;
+  }
+
   flush(): void {
     if (!this.dirty) return;
-    const wait = this.lastFlushAt + FLUSH_COALESCE_MS - Date.now();
+    const coalesceMs = this.flushCoalesceMs();
+    const wait = coalesceMs === 0 ? 0 : this.lastFlushAt + coalesceMs - Date.now();
     if (wait <= 0) {
+      if (this.cancelFlush) {
+        this.cancelFlush();
+        this.cancelFlush = null;
+      }
       this.flushNow();
       return;
     }

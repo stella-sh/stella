@@ -656,6 +656,14 @@ export class ConversationSocket {
       case "backfill":
         this.handleBackfill(frame);
         return;
+      case "opening.end":
+        if (frame.headSeq > this.headSeq) this.headSeq = frame.headSeq;
+        if (this.resumeTimer) {
+          clearTimeout(this.resumeTimer);
+          this.resumeTimer = null;
+        }
+        this.triggerResumeBackfill();
+        return;
       case "gap":
         this.options.onEvent({
           type: "gap",
@@ -759,30 +767,34 @@ export class ConversationSocket {
     }
   }
 
+  private triggerResumeBackfill(): void {
+    if (this.headSeq < 0 || this.lastSeq >= this.headSeq) return;
+    if (this.gapPending) return;
+    const fromSeq =
+      this.lastSeq >= 0
+        ? this.lastSeq + 1
+        : Math.max(this.floorSeq, this.headSeq - INITIAL_WINDOW_RECORDS + 1);
+    const toSeq = Math.min(this.headSeq, fromSeq + MAX_RESUME_RECORDS - 1);
+    if (toSeq < fromSeq) return;
+    if (!this.budget.take(0)) {
+      this.armResumeGrace();
+      return;
+    }
+    this.gapPending = true;
+    this.send({
+      type: "backfill",
+      requestId: this.nextRequestId("g"),
+      fromSeq,
+      toSeq,
+    });
+  }
+
   private armResumeGrace(): void {
     if (this.resumeTimer) clearTimeout(this.resumeTimer);
     if (this.headSeq < 0 || this.lastSeq >= this.headSeq) return;
     this.resumeTimer = setTimeout(() => {
       this.resumeTimer = null;
-      if (this.lastSeq >= this.headSeq) return;
-      if (this.gapPending) return;
-      const fromSeq =
-        this.lastSeq >= 0
-          ? this.lastSeq + 1
-          : Math.max(this.floorSeq, this.headSeq - INITIAL_WINDOW_RECORDS + 1);
-      const toSeq = Math.min(this.headSeq, fromSeq + MAX_RESUME_RECORDS - 1);
-      if (toSeq < fromSeq) return;
-      if (!this.budget.take(0)) {
-        this.armResumeGrace();
-        return;
-      }
-      this.gapPending = true;
-      this.send({
-        type: "backfill",
-        requestId: this.nextRequestId("g"),
-        fromSeq,
-        toSeq,
-      });
+      this.triggerResumeBackfill();
     }, RESUME_GRACE_MS);
   }
 
