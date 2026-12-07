@@ -7,6 +7,7 @@ import {
   deviceFileCopyDigestInput,
 } from "@stella/contracts/device-files";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
+import { backendClient } from "@/platform/backend/backend-client";
 import { useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { getDeviceIdOrNull } from "@/platform/desktop/device-id";
 import { cloudDriveEntry } from "./derive-conversation-files";
@@ -124,21 +125,88 @@ const useOwnCopyFolders = (localEntries: readonly FileEntry[], needed: boolean):
   return pathsKey ? (known ?? folders) : NO_FOLDERS;
 };
 
-export function useWorkFileEntries(): readonly WorkFileEntry[] {
+const SEARCH_LIST_PAGE = 500;
+const SEARCH_LIST_MAX_PAGES = 40;
+
+// The whole Drive's file list for search, read once per change of the recent-files view (which
+// re-emits on every Drive change). Newest first, like drive.files.
+let searchListing: { key: readonly DriveFile[]; files: Promise<DriveFile[]> } | null = null;
+
+const listWholeDrive = async (): Promise<DriveFile[]> => {
+  const files: DriveFile[] = [];
+  let after: string | undefined;
+  for (let page = 0; page < SEARCH_LIST_MAX_PAGES; page += 1) {
+    const read: { files: DriveFile[]; more?: boolean } = await backendClient.call("drive.list", { order: "path", limit: SEARCH_LIST_PAGE, ...(after !== undefined ? { after } : {}) });
+    files.push(...read.files);
+    const last = read.files.at(-1)?.path;
+    if (!read.more || !last) break;
+    after = last;
+  }
+  return files.sort((a, b) => b.updatedAt - a.updatedAt || a.path.localeCompare(b.path));
+};
+
+const wholeDriveFor = (key: readonly DriveFile[]): Promise<DriveFile[]> => {
+  if (searchListing?.key === key) return searchListing.files;
+  const files = listWholeDrive();
+  searchListing = { key, files };
+  files.catch(() => {
+    if (searchListing?.files === files) searchListing = null;
+  });
+  return files;
+};
+
+/** The whole Drive's files while `active` (for search); the recent ones until it has loaded or when it can't. */
+const useSearchDriveFiles = (recent: DriveFile[], active: boolean): DriveFile[] => {
+  const [loaded, setLoaded] = useState<{ key: readonly DriveFile[]; files: DriveFile[] } | null>(null);
+  const wanted = active && recent.length >= DRIVE_LIST_LIMIT;
+  useEffect(() => {
+    if (!wanted || loaded?.key === recent) return;
+    let live = true;
+    wholeDriveFor(recent).then(
+      (files) => {
+        if (live) setLoaded({ key: recent, files });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, recent, loaded]);
+  if (!wanted) return recent;
+  return loaded && loaded.key === recent ? loaded.files : (loaded?.files ?? recent);
+};
+
+const mergeEntries = (localEntries: readonly FileEntry[], driveFiles: readonly DriveFile[], ownCopyFolders: ReadonlySet<string>): readonly WorkFileEntry[] => {
+  if (driveFiles.length === 0) return localEntries;
+  const drive = driveWorkEntries(driveFiles).filter((entry) => {
+    const folder = deviceFileCopyDigestFolderOf(entry.filePath);
+    return !(folder && ownCopyFolders.has(folder));
+  });
+  const inDrive = new Set(drive.map((entry) => entry.filePath));
+  return [...localEntries.filter((entry) => !(entry.payload?.cloudDrivePath && inDrive.has(entry.payload.cloudDrivePath))), ...drive];
+};
+
+/**
+ * The files list: this computer's recent files and the newest Drive files. With `searching`, also
+ * `searchEntries`: the same with every Drive file, once the whole Drive has been listed.
+ */
+export function useWorkFileEntriesForSearch(searching: boolean): { entries: readonly WorkFileEntry[]; searchEntries: readonly WorkFileEntry[] } {
   const { isCloudConversationReady } = useCloudConversationSession();
   const localOwner = useLocalOwnerMode();
   const localEntries = useFileEntries();
   const driveFiles = (useBackendValue("drive.files", isCloudConversationReady || localOwner ? DRIVE_VIEW_ARGS : "skip") as DriveFile[] | undefined) ?? NO_DRIVE_FILES;
-  const hasDeviceCopies = useMemo(() => driveFiles.some((file) => deviceFileCopyDigestFolderOf(file.path) !== null), [driveFiles]);
+  const searchDriveFiles = useSearchDriveFiles(driveFiles, searching);
+  const hasDeviceCopies = useMemo(() => searchDriveFiles.some((file) => deviceFileCopyDigestFolderOf(file.path) !== null), [searchDriveFiles]);
   const ownCopyFolders = useOwnCopyFolders(localEntries, hasDeviceCopies);
 
-  return useMemo<readonly WorkFileEntry[]>(() => {
-    if (driveFiles.length === 0) return localEntries;
-    const drive = driveWorkEntries(driveFiles).filter((entry) => {
-      const folder = deviceFileCopyDigestFolderOf(entry.filePath);
-      return !(folder && ownCopyFolders.has(folder));
-    });
-    const inDrive = new Set(drive.map((entry) => entry.filePath));
-    return [...localEntries.filter((entry) => !(entry.payload?.cloudDrivePath && inDrive.has(entry.payload.cloudDrivePath))), ...drive];
-  }, [driveFiles, localEntries, ownCopyFolders]);
+  const entries = useMemo(() => mergeEntries(localEntries, driveFiles, ownCopyFolders), [driveFiles, localEntries, ownCopyFolders]);
+  const searchEntries = useMemo(
+    () => (searchDriveFiles === driveFiles ? entries : mergeEntries(localEntries, searchDriveFiles, ownCopyFolders)),
+    [driveFiles, entries, localEntries, ownCopyFolders, searchDriveFiles],
+  );
+  return { entries, searchEntries };
+}
+
+export function useWorkFileEntries(): readonly WorkFileEntry[] {
+  return useWorkFileEntriesForSearch(false).entries;
 }

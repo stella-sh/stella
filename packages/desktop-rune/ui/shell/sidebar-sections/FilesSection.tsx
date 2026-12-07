@@ -5,7 +5,8 @@ import { useUiState } from "@/context/ui-state";
 import { flattenActivityTasks, getActivityRowSearchText, groupActivityTasks, summarizeCompactActivity, type TaskItem } from "@/features/chat/lib/event-transforms";
 import { displaySearchStore, useDisplaySearchFocusRequest, useDisplaySearchOpen, useDisplaySearchQuery } from "@/features/workspace-display/display-search-store";
 import { forgetArtifactFileEntry } from "@/features/workspace-display/files-index";
-import { useWorkFileEntries, type WorkFileEntry } from "@/features/workspace-display/work-files";
+import { useWorkFileEntries, useWorkFileEntriesForSearch, type WorkFileEntry } from "@/features/workspace-display/work-files";
+import { buildFileSearchIndex, searchFileIndex, type FileSearchIndex } from "@/features/workspace-display/file-search";
 import { splitWorkFiles } from "@/features/workspace-display/file-kinds";
 import { useViewState } from "@/platform/view-state/view-state";
 import { importLocalMedia, isSupportedMediaFile } from "@/features/workspace-display/media-files";
@@ -47,22 +48,6 @@ type IndexedWorkItem = { item: WorkItem; searchLower: string };
 const compareWorkItems = (a: WorkItem, b: WorkItem): number =>
   b.timestamp - a.timestamp || a.id.localeCompare(b.id);
 
-const mergeSortedWorkItems = (a: readonly WorkItem[], b: readonly WorkItem[]): WorkItem[] => {
-  if (a.length === 0) return b as WorkItem[];
-  if (b.length === 0) return a as WorkItem[];
-  const merged = new Array<WorkItem>(a.length + b.length);
-  let i = 0;
-  let j = 0;
-  let k = 0;
-  while (i < a.length && j < b.length) {
-    if (compareWorkItems(a[i]!, b[j]!) <= 0) merged[k++] = a[i++]!;
-    else merged[k++] = b[j++]!;
-  }
-  while (i < a.length) merged[k++] = a[i++]!;
-  while (j < b.length) merged[k++] = b[j++]!;
-  return merged;
-};
-
 const filesLook = (t: Tokens) =>
   derive(t, "files-section", (k) => ({
     rowHover: mixOklch(k.c.foreground, 5, "transparent"),
@@ -87,6 +72,22 @@ const forgetEntry = (entry: WorkEntry) => {
 const taskTimestamp = (task: TaskItem) => task.lastUpdatedAtMs || task.completedAtMs || task.startedAtMs;
 
 const RECENCY_LABELS: Record<string, string> = { today: "Today", yesterday: "Yesterday", thisWeek: "This week", thisMonth: "This month", older: "Older" };
+
+/** While searching, results are grouped by how they match instead of by date. */
+type SearchGroupId = "files" | "tasks" | "related";
+const SEARCH_GROUP_LABELS: Record<SearchGroupId, string> = { files: "Files", tasks: "Tasks", related: "Related" };
+type SearchResults = { items: readonly WorkItem[]; groupOf: ReadonlyMap<string, SearchGroupId> };
+
+const groupConsecutive = (items: readonly WorkItem[], groupOf: ReadonlyMap<string, SearchGroupId>) => {
+  const groups: { id: string; items: WorkItem[] }[] = [];
+  for (const item of items) {
+    const id = groupOf.get(item.id) ?? "files";
+    const last = groups[groups.length - 1];
+    if (last?.id === id) last.items.push(item);
+    else groups.push({ id, items: [item] });
+  }
+  return groups;
+};
 
 const ROW_TEXT = look(fontSize.base, 400);
 const META_TEXT = look(fontSize.xs, 400);
@@ -284,6 +285,22 @@ const getPreindexedFiles = (entries: readonly WorkEntry[]) => {
 const usePreindexedFiles = (entries: readonly WorkEntry[]) =>
   useMemo(() => getPreindexedFiles(entries), [entries]);
 
+const fileSearchIndexCache = new WeakMap<readonly IndexedWorkItem[], FileSearchIndex>();
+
+/** The ranked-search index over a preindexed file list, built on its first search. */
+const fileSearchIndexFor = (indexed: readonly IndexedWorkItem[]): FileSearchIndex => {
+  const cached = fileSearchIndexCache.get(indexed);
+  if (cached) return cached;
+  const index = buildFileSearchIndex(
+    indexed.map(({ item }) => {
+      const entry = (item as Extract<WorkItem, { kind: "file" }>).entry;
+      return { name: entry.title, path: entry.filePath, contentType: entry.source === "drive" ? entry.contentType : null, kind: entry.kind };
+    }),
+  );
+  fileSearchIndexCache.set(indexed, index);
+  return index;
+};
+
 const importDroppedMediaFiles = async (paths: string[]) => {
   const files = paths.map(fileFromPath);
   const supported = files.filter(isSupportedMediaFile);
@@ -319,6 +336,7 @@ function WorkListBody({
   searchingOlderActivity,
   conversationId,
   items,
+  groupOf,
   resetKey,
 }: {
   section: string;
@@ -333,6 +351,7 @@ function WorkListBody({
   searchingOlderActivity: boolean;
   conversationId: string | null;
   items: readonly WorkItem[];
+  groupOf?: ReadonlyMap<string, SearchGroupId>;
   resetKey: string;
 }) {
   const tk = useTokens();
@@ -360,7 +379,10 @@ function WorkListBody({
   const visibleItems = useMemo(() => items.slice(0, visibleItemCount), [items, visibleItemCount]);
   const hasOlderItems = visibleItemCount < items.length;
   const bucketNowMs = Math.floor(Date.now() / 60000) * 60000;
-  const itemGroups = useMemo(() => bucketByRecency(visibleItems, (item) => item.timestamp, bucketNowMs), [bucketNowMs, visibleItems]);
+  const itemGroups = useMemo<{ id: string; items: WorkItem[] }[]>(
+    () => (groupOf ? groupConsecutive(visibleItems, groupOf) : bucketByRecency(visibleItems, (item) => item.timestamp, bucketNowMs)),
+    [bucketNowMs, groupOf, visibleItems],
+  );
 
   const revealOlderItems = useCallback(() => {
     startTransition(() => setVisibleItemCount((current) => Math.min(items.length, current + WORK_PAGE_SIZE)));
@@ -447,7 +469,7 @@ function WorkListBody({
             {itemGroups.map((group) => (
               <col key={group.id} gap={1}>
                 <text role="heading" {...look(fontSize.xs, 500, { em: 0.04 })} textCase="upper" px={6} py={4} color={tk.c.textWeak}>
-                  {RECENCY_LABELS[group.id] ?? group.id}
+                  {RECENCY_LABELS[group.id] ?? SEARCH_GROUP_LABELS[group.id as SearchGroupId] ?? group.id}
                 </text>
                 <col role="list" gap={1}>
                   {group.items.map((item) =>
@@ -496,10 +518,10 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   const activity = chat.conversation.activity;
   const { accountScope } = useCloudConversationSession();
   const { state } = useUiState();
-  const entries = useWorkFileEntries();
   const panelOpen = useDisplayPanelOpen();
   const activeSection = useActiveSidebarSection();
   const searchOpen = useDisplaySearchOpen();
+  const { entries, searchEntries } = useWorkFileEntriesForSearch(searchOpen);
   const storedQuery = useDisplaySearchQuery();
   const focusRequest = useDisplaySearchFocusRequest();
   const [inputValue, setInputValue] = useState(storedQuery);
@@ -540,7 +562,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
   }, [activity.hasOlder, activity.isLoadingOlder, activity.loadOlder, query]);
 
   const searchingOlderActivity = Boolean(query && (activity.hasOlder || activity.isLoadingOlder));
-  const { indexed: indexedFiles } = usePreindexedFiles(entries);
+  const { indexed: indexedFiles } = usePreindexedFiles(searchEntries);
   const { allItems } = usePreindexedFiles(splitWorkFiles(entries).everyday);
 
   const hasQuery = query.length > 0;
@@ -561,21 +583,33 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
     return out;
   }, [hasQuery, tasks]);
 
-  const items = useMemo<readonly WorkItem[]>(() => {
-    if (!query) return allItems;
-    const matchedFiles: WorkItem[] = [];
-    for (let i = 0; i < indexedFiles.length; i += 1) {
-      const entry = indexedFiles[i]!;
-      if (entry.searchLower.includes(query)) matchedFiles.push(entry.item);
+  // Files rank by relevance: exact name and path matches first (every file the plain substring
+  // filter found, best placed first), then files whose words all match, then related files.
+  // Matching tasks sit between matching files and related ones, newest first.
+  const results = useMemo<SearchResults | null>(() => {
+    if (!query) return null;
+    const hits = searchFileIndex(fileSearchIndexFor(indexedFiles), query);
+    const groupOf = new Map<string, SearchGroupId>();
+    const matched: WorkItem[] = [];
+    const related: WorkItem[] = [];
+    for (const hit of hits) {
+      const item = indexedFiles[hit.index]!.item;
+      if (hit.tier > 0) matched.push(item);
+      else {
+        related.push(item);
+        groupOf.set(item.id, "related");
+      }
     }
-    if (indexedAgents.length === 0) return matchedFiles;
-    const matchedAgents: WorkItem[] = [];
+    const tasks: WorkItem[] = [];
     for (let i = 0; i < indexedAgents.length; i += 1) {
       const entry = indexedAgents[i]!;
-      if (entry.searchLower.includes(query)) matchedAgents.push(entry.item);
+      if (!entry.searchLower.includes(query)) continue;
+      tasks.push(entry.item);
+      groupOf.set(entry.item.id, "tasks");
     }
-    return mergeSortedWorkItems(matchedAgents, matchedFiles);
-  }, [allItems, indexedAgents, indexedFiles, query]);
+    return { items: [...matched, ...tasks, ...related], groupOf };
+  }, [indexedAgents, indexedFiles, query]);
+  const items = results?.items ?? allItems;
 
   return (
     <WorkListBody
@@ -591,6 +625,7 @@ function WorkListSearchable({ section, idleContent, embedded, onPick }: { sectio
       searchingOlderActivity={searchingOlderActivity}
       conversationId={state.conversationId}
       items={items}
+      groupOf={results?.groupOf}
       resetKey={`${accountScope}\0${deferredQuery}\0${searchOpen ? 1 : 0}\0${state.conversationId ?? ""}`}
     />
   );
