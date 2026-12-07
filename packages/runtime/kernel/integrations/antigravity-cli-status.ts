@@ -371,6 +371,12 @@ export const refreshAntigravitySignIn = (home: string, executable: () => Promise
 
 export const currentAntigravitySignIn = async (home: string, executable: () => Promise<string | undefined>): Promise<boolean> => {
   const record = readRecord(home);
-  if (record && savedAgeMs(record.at) < (record.signedIn ? SIGNED_IN_FRESH_MS : SIGNED_OUT_FRESH_MS)) return record.signedIn;
+  if (record?.signedIn) {
+    if (savedAgeMs(record.at) >= SIGNED_IN_FRESH_MS) {
+      void refreshAntigravitySignIn(home, executable).catch(() => undefined);
+    }
+    return true;
+  }
+  if (record && savedAgeMs(record.at) < SIGNED_OUT_FRESH_MS) return false;
   return await refreshAntigravitySignIn(home, executable);
 };

@@ -62,19 +62,30 @@ export const effectiveClaudeConfigDir = (
   env: NodeJS.ProcessEnv = process.env,
 ): string | null => configDir || env.CLAUDE_CONFIG_DIR || null;
 
+const oauthAccountCache = new Map<
+  string,
+  { mtimeMs: number; size: number; value: { email?: string; seatTier?: string } }
+>();
+
 /** The account Claude Code recorded beside the login: its email and, on Team and Enterprise, the seat's tier. */
 export const readClaudeOAuthAccount = (dir: string | null): { email?: string; seatTier?: string } => {
   try {
-    const parsed = JSON.parse(
-      fs.readFileSync(
-        path.join(effectiveClaudeConfigDir(dir) ?? os.homedir(), ".claude.json"),
-        "utf8",
-      ),
-    ) as { oauthAccount?: { emailAddress?: unknown; seatTier?: unknown } };
+    const file = path.join(effectiveClaudeConfigDir(dir) ?? os.homedir(), ".claude.json");
+    const st = fs.statSync(file);
+    const cached = oauthAccountCache.get(file);
+    if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+      return { ...cached.value };
+    }
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as {
+      oauthAccount?: { emailAddress?: unknown; seatTier?: unknown };
+    };
     const text = (value: unknown) => typeof value === "string" ? value.trim() || undefined : undefined;
     const email = text(parsed.oauthAccount?.emailAddress);
     const seatTier = text(parsed.oauthAccount?.seatTier);
-    return { ...(email ? { email } : {}), ...(seatTier ? { seatTier } : {}) };
+    const value = { ...(email ? { email } : {}), ...(seatTier ? { seatTier } : {}) };
+    if (oauthAccountCache.size >= 32) oauthAccountCache.clear();
+    oauthAccountCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, value });
+    return { ...value };
   } catch {
     return {};
   }

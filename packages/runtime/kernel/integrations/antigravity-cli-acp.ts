@@ -172,12 +172,27 @@ const stableJson = (value: unknown): string => {
   if (value && typeof value === "object") {
     return `{${Object.entries(value as Record<string, unknown>)
       .filter(([, entry]) => entry !== undefined)
-      .sort(([left], [right]) => left.localeCompare(right))
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
       .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
       .join(",")}}`;
   }
   return JSON.stringify(value) ?? "null";
 };
+
+const stableParametersCache = new WeakMap<object, string>();
+const stableParametersJson = (parameters: unknown): string => {
+  if (parameters && typeof parameters === "object") {
+    const cached = stableParametersCache.get(parameters);
+    if (cached !== undefined) return cached;
+    const serialized = stableJson(parameters);
+    stableParametersCache.set(parameters, serialized);
+    return serialized;
+  }
+  return stableJson(parameters);
+};
+
+const catalogKeyOf = (tools: readonly { name: string; description: string; parameters: unknown }[]): string =>
+  hash(`[${tools.map((tool) => `[${JSON.stringify(tool.name)},${JSON.stringify(tool.description)},${stableParametersJson(tool.parameters)}]`).join(",")}]`);
 
 const withoutDisplayArgs = (args: unknown): Record<string, unknown> => {
   if (!args || typeof args !== "object" || Array.isArray(args)) return {};
@@ -775,7 +790,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       server.once("error", reject);
       server.listen(socketPath, () => resolve());
     });
-    return { host, catalogKey: hash(stableJson(tools.map((tool) => [tool.name, tool.description, tool.parameters]))), socketPath, token, server };
+    return { host, catalogKey: catalogKeyOf(tools), socketPath, token, server };
   };
 
   const spawnProc = async (request: AntigravityTurnRequest, launch: CliLaunch, quotaLimits: ReturnType<typeof createQuotaLimits>, fork?: string): Promise<Proc> => {
@@ -1104,7 +1119,7 @@ export const createAntigravityCliRuntime = (config: AntigravityCliConfig) => {
       kill(proc, NETWORK_LOST);
       proc = undefined;
     }
-    if (proc && proc.mcp.catalogKey !== hash(stableJson(request.tools.map((tool) => [tool.name, tool.description, tool.parameters])))) {
+    if (proc && proc.mcp.catalogKey !== catalogKeyOf(request.tools)) {
       kill(proc, "Stella's tools changed.");
       proc = undefined;
     }

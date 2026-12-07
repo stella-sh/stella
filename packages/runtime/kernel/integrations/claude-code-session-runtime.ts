@@ -1,6 +1,6 @@
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import { forkTimeoutFiber } from "../cli/effect-runtime.js";
-import { spawn } from "child_process";
+import { spawn, spawnSync } from "child_process";
 import { claudeCodeQuitting, claudeCodeResumed, markClaudeCodeQuitting } from "./claude-code-quitting.js";
 import { signalOwnChild } from "@stella/node-shared/shared/process-identity.js";
 import { ensurePrivateDirSync } from "@stella/node-shared/shared/private-fs.js";
@@ -955,7 +955,82 @@ export const claudeCodeNativeToolMatcher = (stellaToolNames: readonly string[]) 
   stellaToolNames.length > 0
     ? `^(?!mcp__|(?:${stellaToolNames.map(escapeRegExp).join("|")})$).*`
     : "^(?!mcp__).*";
-const DENY_TOOLS_HOOK_COMMAND = `"${bunExecutable()}" -e "process.stderr.write('No tools run in this side request; answer with text only.');process.exit(2)"`;
+const DENY_TOOLS_FALLBACK_COMMAND = `"${bunExecutable()}" -e "process.stderr.write('No tools run in this side request; answer with text only.');process.exit(2)"`;
+const DENY_TOOLS_NATIVE_C = `#include <unistd.h>
+int main(void) {
+  static const char msg[] = "No tools run in this side request; answer with text only.";
+  ssize_t unused = write(2, msg, sizeof(msg) - 1);
+  (void)unused;
+  return 2;
+}
+`;
+const DENY_TOOLS_NATIVE_HASH = crypto
+  .createHash("sha256")
+  .update(DENY_TOOLS_NATIVE_C)
+  .digest("hex")
+  .slice(0, 12);
+
+let cachedDenyToolsHookCommand: string | undefined;
+const getDenyToolsHookCommand = (): string => {
+  if (cachedDenyToolsHookCommand !== undefined) return cachedDenyToolsHookCommand;
+  if (process.platform === "win32") {
+    cachedDenyToolsHookCommand = DENY_TOOLS_FALLBACK_COMMAND;
+    return cachedDenyToolsHookCommand;
+  }
+  const dataDir = process.env.STELLA_DATA_DIR?.trim() || path.join(os.homedir(), ".stella");
+  const binDir = path.join(dataDir, "cache", "native-hooks");
+  const dest = path.join(binDir, `stella-deny-hook-${DENY_TOOLS_NATIVE_HASH}`);
+  try {
+    if (fs.statSync(dest).isFile()) {
+      cachedDenyToolsHookCommand = `"${dest}"`;
+      return cachedDenyToolsHookCommand;
+    }
+  } catch {}
+
+  let compiler: string | null = null;
+  for (const candidate of ["/usr/bin/cc", "/usr/bin/clang", "/usr/bin/gcc"]) {
+    try {
+      if (fs.statSync(candidate).isFile()) {
+        compiler = candidate;
+        break;
+      }
+    } catch {}
+  }
+  if (!compiler) {
+    cachedDenyToolsHookCommand = DENY_TOOLS_FALLBACK_COMMAND;
+    return cachedDenyToolsHookCommand;
+  }
+
+  const tmp = `${dest}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    fs.mkdirSync(binDir, { recursive: true });
+    const res = spawnSync(compiler, ["-O2", "-Wall", "-x", "c", "-", "-o", tmp], {
+      cwd: "/",
+      env: { PATH: "/usr/bin:/bin" },
+      input: DENY_TOOLS_NATIVE_C,
+      stdio: ["pipe", "ignore", "ignore"],
+      timeout: 5_000,
+    });
+    if (res.status === 0) {
+      fs.chmodSync(tmp, 0o700);
+      fs.renameSync(tmp, dest);
+      cachedDenyToolsHookCommand = `"${dest}"`;
+      return cachedDenyToolsHookCommand;
+    }
+  } catch {}
+  try {
+    fs.rmSync(tmp, { force: true });
+  } catch {}
+  try {
+    if (fs.statSync(dest).isFile()) {
+      cachedDenyToolsHookCommand = `"${dest}"`;
+      return cachedDenyToolsHookCommand;
+    }
+  } catch {}
+  cachedDenyToolsHookCommand = DENY_TOOLS_FALLBACK_COMMAND;
+  return cachedDenyToolsHookCommand;
+};
+
 const buildClaudeCodeRedactingSettings = (
   hook: ClaudeCodeToolMcpHost["postToolUseHook"],
   stellaToolNames: readonly string[],
@@ -964,7 +1039,7 @@ const buildClaudeCodeRedactingSettings = (
   const settings = buildClaudeCodeHookSettingsObject();
   if (denyTools) {
     settings.hooks.PreToolUse = [
-      { matcher: ".*", hooks: [{ type: "command", command: DENY_TOOLS_HOOK_COMMAND }] },
+      { matcher: ".*", hooks: [{ type: "command", command: getDenyToolsHookCommand() }] },
     ];
   } else {
     settings.hooks.PreToolUse = [

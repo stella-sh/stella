@@ -16,6 +16,7 @@
 // Stella's sign-in handling) still apply.
 
 import crypto from "node:crypto";
+import { statSync } from "node:fs";
 import type { Writable } from "node:stream";
 import {
   readClaudeLogin,
@@ -32,10 +33,22 @@ const RECHECK_MS = 60_000;
 const REFUSED_RECHECK_MS = 15_000;
 const REFUSED_WAIT_MS = 60_000;
 const READ_CACHE_MS = 10_000;
+const NEGATIVE_CACHE_MS = 60_000;
+const KEYCHAIN_SWR_MS = 5 * 60_000;
+const KEYCHAIN_MAX_CACHE_MS = 15 * 60_000;
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
+type CachedRead = {
+  at: number;
+  promise: Promise<ClaudeStoredLogin | null>;
+  resolved?: ClaudeStoredLogin | null;
+  hasResolved?: boolean;
+  fileMtimeMs?: number;
+  refreshing?: Promise<void>;
+};
+
 type Account = {
-  read?: { at: number; promise: Promise<ClaudeStoredLogin | null> };
+  read?: CachedRead;
   renewing?: Promise<ClaudeStoredLogin | null>;
   unsaved?: { login: ClaudeStoredLogin; spentRefreshToken: string };
 };
@@ -68,25 +81,115 @@ const usable = (login: ClaudeStoredLogin, now = Date.now()): boolean => {
   return hasRefreshToken(login) || expiresAt === undefined || expiresAt > now;
 };
 
+const fileMtimeOf = (login: ClaudeStoredLogin | null): number | undefined => {
+  if (!login || login.source.kind !== "file") return undefined;
+  try {
+    return statSync(login.source.file).mtimeMs;
+  } catch {
+    return undefined;
+  }
+};
+
+const fetchStoredLogin = async (
+  account: Account,
+  configDir: string | null,
+): Promise<ClaudeStoredLogin | null> => {
+  const stored = await readClaudeLogin(configDir).catch(() => null);
+  const unsaved = account.unsaved;
+  if (!unsaved) return stored;
+  if (stored && stored.oauth.refreshToken === unsaved.spentRefreshToken) {
+    try {
+      await writeClaudeLogin({ ...unsaved.login, source: stored.source });
+      account.unsaved = undefined;
+    } catch {}
+    return unsaved.login;
+  }
+  account.unsaved = undefined;
+  return stored;
+};
+
+const cacheReadEntry = (
+  account: Account,
+  at: number,
+  promise: Promise<ClaudeStoredLogin | null>,
+): CachedRead => {
+  const entry: CachedRead = { at, promise };
+  void promise.then((resolved) => {
+    entry.resolved = resolved;
+    entry.hasResolved = true;
+    entry.fileMtimeMs = fileMtimeOf(resolved);
+  });
+  account.read = entry;
+  return entry;
+};
+
+const scheduleSwrRefresh = (
+  account: Account,
+  cached: CachedRead,
+  configDir: string | null,
+): void => {
+  if (cached.refreshing) return;
+  let resolveRefresh!: () => void;
+  cached.refreshing = new Promise<void>((resolve) => {
+    resolveRefresh = resolve;
+  });
+  const timer = setTimeout(() => {
+    void fetchStoredLogin(account, configDir)
+      .then((refreshed) => {
+        if (account.read === cached) {
+          account.read = {
+            at: Date.now(),
+            promise: Promise.resolve(refreshed),
+            resolved: refreshed,
+            hasResolved: true,
+            fileMtimeMs: fileMtimeOf(refreshed),
+          };
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        cached.refreshing = undefined;
+        resolveRefresh();
+      });
+  }, 0);
+  timer.unref?.();
+};
+
 const readStored = async (configDir: string | null, fresh: boolean): Promise<ClaudeStoredLogin | null> => {
   const account = accountFor(configDir);
   const now = Date.now();
-  if (!fresh && account.read && now - account.read.at < READ_CACHE_MS) return await account.read.promise;
-  const promise = (async () => {
-    const stored = await readClaudeLogin(configDir).catch(() => null);
-    const unsaved = account.unsaved;
-    if (!unsaved) return stored;
-    if (stored && stored.oauth.refreshToken === unsaved.spentRefreshToken) {
-      try {
-        await writeClaudeLogin({ ...unsaved.login, source: stored.source });
-        account.unsaved = undefined;
-      } catch {}
-      return unsaved.login;
+  const cached = account.read;
+  if (!fresh && cached) {
+    const age = now - cached.at;
+    if (age < READ_CACHE_MS) return await cached.promise;
+    if (cached.hasResolved) {
+      if (!cached.resolved) {
+        if (age < NEGATIVE_CACHE_MS) {
+          scheduleSwrRefresh(account, cached, configDir);
+          return null;
+        }
+      } else if (usable(cached.resolved, now)) {
+        const login = cached.resolved;
+        const expiresAt = expiresAtOf(login);
+        const hasHeadroom = expiresAt === undefined || expiresAt - now > RENEW_BEFORE_END_MS + 60_000;
+        if (hasHeadroom) {
+          if (login.source.kind === "file") {
+            const currentMtime = fileMtimeOf(login);
+            if (currentMtime !== undefined && currentMtime === cached.fileMtimeMs) {
+              return login;
+            }
+          } else if (login.source.kind === "keychain" && age < KEYCHAIN_MAX_CACHE_MS) {
+            if (age >= KEYCHAIN_SWR_MS) {
+              scheduleSwrRefresh(account, cached, configDir);
+            }
+            return login;
+          }
+        }
+      }
     }
-    account.unsaved = undefined;
-    return stored;
-  })();
-  account.read = { at: now, promise };
+  }
+  const promise = fetchStoredLogin(account, configDir);
+  cacheReadEntry(account, now, promise);
   return await promise;
 };
 
@@ -108,7 +211,13 @@ const renew = (configDir: string | null, heldAccessToken: string | null): Promis
       console.warn(`[claude-login] the renewed Claude login for ${label(configDir)} couldn't be saved; keeping it in memory`);
       account.unsaved = { login: outcome.login, spentRefreshToken: stored.oauth.refreshToken! };
     }
-    account.read = { at: Date.now(), promise: Promise.resolve(outcome.login) };
+    account.read = {
+      at: Date.now(),
+      promise: Promise.resolve(outcome.login),
+      resolved: outcome.login,
+      hasResolved: true,
+      fileMtimeMs: fileMtimeOf(outcome.login),
+    };
     return outcome.login;
   })().finally(() => {
     if (account.renewing === run) account.renewing = undefined;

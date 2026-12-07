@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
-import { promises as fs } from "node:fs";
+import { mkdirSync, promises as fs, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -8,6 +8,7 @@ import {
   claudeProjectSlot,
   isClaudeSessionFilePath,
 } from "@stella/contracts/backend/claude-sessions";
+import { isStandInActive } from "@stella/contracts/stand-in";
 import { selectClaudeCli, type ClaudeCliLaunch } from "./claude-cli-launch.js";
 import { claudeCliCommand } from "./stand-in/claude-cli-launch.js";
 
@@ -93,6 +94,90 @@ export const listClaudeSessionFiles = async (
 
 type SelectedCli = Pick<ClaudeCliLaunch, "executable" | "identity" | "version">;
 
+type DiskCliFlagsEntry = {
+  executable: string;
+  realPath: string;
+  mtimeMs: number;
+  size: number;
+  version: string;
+  identity: string;
+  options: string[];
+  takesSystemPromptFile: boolean;
+};
+
+type DiskCliFlagsCache = {
+  version: 1;
+  lastExecutable?: string;
+  lastPathEnv?: string;
+  entries: Record<string, DiskCliFlagsEntry>;
+};
+
+const cliFlagsCacheFile = (): string => {
+  const dataDir = process.env.STELLA_DATA_DIR?.trim() || path.join(os.homedir(), ".stella");
+  return path.join(dataDir, "cache", "claude-cli", "cli-flags-v1.json");
+};
+
+let diskFlagsCache: { file: string; data: DiskCliFlagsCache } | null = null;
+
+const readDiskFlagsCache = (): DiskCliFlagsCache => {
+  const file = cliFlagsCacheFile();
+  if (diskFlagsCache && diskFlagsCache.file === file) return diskFlagsCache.data;
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as Partial<DiskCliFlagsCache>;
+    if (raw && raw.version === 1 && raw.entries && typeof raw.entries === "object") {
+      const data: DiskCliFlagsCache = {
+        version: 1,
+        ...(typeof raw.lastExecutable === "string" ? { lastExecutable: raw.lastExecutable } : {}),
+        ...(typeof raw.lastPathEnv === "string" ? { lastPathEnv: raw.lastPathEnv } : {}),
+        entries: raw.entries,
+      };
+      diskFlagsCache = { file, data };
+      return data;
+    }
+  } catch {}
+  const empty: DiskCliFlagsCache = { version: 1, entries: {} };
+  diskFlagsCache = { file, data: empty };
+  return empty;
+};
+
+const writeDiskFlagsCache = (data: DiskCliFlagsCache): void => {
+  const file = cliFlagsCacheFile();
+  diskFlagsCache = { file, data };
+  const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
+  try {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+    renameSync(tmp, file);
+  } catch {
+    try {
+      rmSync(tmp, { force: true });
+    } catch {}
+  }
+};
+
+const statCliBinarySync = (executable: string): { realPath: string; mtimeMs: number; size: number } | null => {
+  try {
+    const realPath = realpathSync(executable);
+    const st = statSync(realPath);
+    if (!st.isFile()) return null;
+    return { realPath, mtimeMs: st.mtimeMs, size: st.size };
+  } catch {
+    return null;
+  }
+};
+
+const matchDiskEntry = (executable: string): DiskCliFlagsEntry | null => {
+  if (isStandInActive(process.env)) return null;
+  const cache = readDiskFlagsCache();
+  const entry = cache.entries[executable];
+  if (!entry) return null;
+  const st = statCliBinarySync(executable);
+  if (!st || st.realPath !== entry.realPath || st.mtimeMs !== entry.mtimeMs || st.size !== entry.size) {
+    return null;
+  }
+  return entry;
+};
+
 const SELECTED_CLI_CACHE_TTL_MS = 60_000;
 let selectedCliCache: { value: SelectedCli | null; expiresAt: number; mtimeMs?: number } | null = null;
 let selectedCliInflight: Promise<SelectedCli | null> | null = null;
@@ -108,6 +193,28 @@ const selectedCli = async (): Promise<SelectedCli | null> => {
       }
     } catch {
       // Binary disappeared; re-probe below.
+    }
+  }
+  // Cold-worker fast path: validate last known claude binary via realpath + stat against disk cache
+  // so fresh workers don't block on `claude --version` when the binary and PATH haven't changed.
+  if (!isStandInActive(process.env)) {
+    const cache = readDiskFlagsCache();
+    const pathEnv = process.env.PATH ?? "";
+    if (cache.lastExecutable && cache.lastPathEnv === pathEnv) {
+      const entry = matchDiskEntry(cache.lastExecutable);
+      if (entry) {
+        const selected: SelectedCli = {
+          executable: entry.executable,
+          identity: entry.identity,
+          version: entry.version,
+        };
+        selectedCliCache = {
+          value: selected,
+          expiresAt: now + SELECTED_CLI_CACHE_TTL_MS,
+          mtimeMs: entry.mtimeMs,
+        };
+        return selected;
+      }
     }
   }
   if (selectedCliInflight) return await selectedCliInflight;
@@ -129,48 +236,92 @@ const selectedCli = async (): Promise<SelectedCli | null> => {
   return await selectedCliInflight;
 };
 
-const perCliBinary = <T>(read: (executable: string) => Promise<T>, missing: T) => {
-  let cached: { identity: string; value: Promise<T> } | null = null;
-  return async (given?: SelectedCli | null): Promise<T> => {
-    const selected = given ?? (await selectedCli());
-    if (!selected) return missing;
-    if (cached?.identity !== selected.identity) {
-      cached = { identity: selected.identity, value: read(selected.executable) };
+type ParsedCliFlags = {
+  options: Set<string>;
+  takesSystemPromptFile: boolean;
+};
+
+const parseHelpFlags = (help: string): ParsedCliFlags => {
+  const tokens = help.split(/[\s,]+/);
+  const options = new Set<string>();
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (token.startsWith("-")) options.add(token);
+  }
+  const takesSystemPromptFile =
+    help.includes("--system-prompt-file") || help.includes("--system-prompt[-file]");
+  return { options, takesSystemPromptFile };
+};
+
+let parsedFlagsCache: { identity: string; value: Promise<ParsedCliFlags> } | null = null;
+
+const readCliHelpText = (executable: string): Promise<string> =>
+  new Promise((resolve) => {
+    const command = claudeCliCommand(executable, ["--help"]);
+    execFile(
+      command.command,
+      command.args,
+      { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
+      (error, stdout) => resolve(error ? "" : String(stdout ?? "")),
+    );
+  });
+
+const claudeCliFlags = async (given?: SelectedCli | null): Promise<ParsedCliFlags> => {
+  const selected = given ?? (await selectedCli());
+  if (!selected) return { options: new Set(), takesSystemPromptFile: false };
+  if (parsedFlagsCache?.identity === selected.identity) {
+    return await parsedFlagsCache.value;
+  }
+  const diskEntry = matchDiskEntry(selected.executable);
+  if (diskEntry && diskEntry.identity === selected.identity) {
+    const parsed: ParsedCliFlags = {
+      options: new Set(diskEntry.options),
+      takesSystemPromptFile: diskEntry.takesSystemPromptFile,
+    };
+    parsedFlagsCache = { identity: selected.identity, value: Promise.resolve(parsed) };
+    return parsed;
+  }
+  const value = readCliHelpText(selected.executable).then((help) => {
+    const parsed = parseHelpFlags(help);
+    if (!isStandInActive(process.env) && help.length > 0) {
+      const st = statCliBinarySync(selected.executable);
+      if (st) {
+        const cache = readDiskFlagsCache();
+        cache.lastExecutable = selected.executable;
+        cache.lastPathEnv = process.env.PATH ?? "";
+        cache.entries[selected.executable] = {
+          executable: selected.executable,
+          realPath: st.realPath,
+          mtimeMs: st.mtimeMs,
+          size: st.size,
+          version: selected.version,
+          identity: selected.identity,
+          options: [...parsed.options],
+          takesSystemPromptFile: parsed.takesSystemPromptFile,
+        };
+        writeDiskFlagsCache(cache);
+      }
     }
-    return await cached.value;
-  };
+    return parsed;
+  });
+  parsedFlagsCache = { identity: selected.identity, value };
+  return await value;
 };
 
 export const claudeCliVersion = async (given?: SelectedCli | null): Promise<string> =>
   (given ?? (await selectedCli()))?.version ?? "unknown";
 
-const claudeCliHelp = perCliBinary<string>(
-  (executable) =>
-    new Promise((resolve) => {
-      const command = claudeCliCommand(executable, ["--help"]);
-      execFile(
-        command.command,
-        command.args,
-        { timeout: 15_000, maxBuffer: 4 * 1024 * 1024, windowsHide: true },
-        (error, stdout) => resolve(error ? "" : String(stdout ?? "")),
-      );
-    }),
-  "",
-);
-
 export const claudeCliHasOption = async (
   option: string,
   given?: SelectedCli | null,
-): Promise<boolean> => (await claudeCliHelp(given)).split(/[\s,]+/).includes(option);
+): Promise<boolean> => (await claudeCliFlags(given)).options.has(option);
 
 /**
  * `--system-prompt-file` is a print-mode option `--help` names only inside
  * another option's text ("--system-prompt[-file]").
  */
-export const claudeCliTakesSystemPromptFile = async (given?: SelectedCli | null): Promise<boolean> => {
-  const help = await claudeCliHelp(given);
-  return help.includes("--system-prompt-file") || help.includes("--system-prompt[-file]");
-};
+export const claudeCliTakesSystemPromptFile = async (given?: SelectedCli | null): Promise<boolean> =>
+  (await claudeCliFlags(given)).takesSystemPromptFile;
 
 export const compareClaudeCliVersions = (left: string, right: string): number => {
   const parse = (value: string) =>
