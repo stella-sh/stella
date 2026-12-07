@@ -27,6 +27,7 @@ const ADD_STOP = new Set(("a an the of in on at to from into out for with withou
   "is was were be been being are it its that this those these i my me we our us you your " +
   "he she they them their what which who when where why how did do does had have has " +
   "can could would should will about there then than please find remember").split(" "));
+const ADD_ASCII_WORDS = /[a-z0-9]+/g;
 const ADD_WORDS = /[\p{L}\p{N}]+/gu;
 const ADD_MARKS = /\p{M}+/gu;
 const ADD_POSSESSIVE = /['\u2019]s\b/g;
@@ -34,24 +35,111 @@ const ADD_NON_ASCII = /[^\x00-\x7f]/;
 const ADD_BOILER = /^(?:this session is being continued from a previous conversation that ran out of context\b|\[context handoff\]|\[wake:|\[computer restarted\]|\[your helper\b|\[not delivered\])/i;
 const ADD_ARCHIVE = /(?:^|[\s:[\\/])archive[\\/]|(?:^|[-_.\s/\\])superseded(?:$|[-_.\s/\\\]])/i;
 
-const addTokens = (text) => {
+const addTokensSlow = (text) => {
   let s = text.toLowerCase();
   if (ADD_NON_ASCII.test(s)) s = s.normalize("NFKD").replace(ADD_MARKS, "");
   if (s.indexOf("'") >= 0 || s.indexOf("\u2019") >= 0) s = s.replace(ADD_POSSESSIVE, "");
   return s.match(ADD_WORDS) || [];
 };
 
+const addTokensInto = (text, out) => {
+  out.length = 0;
+  const len = text.length;
+  let start = -1;
+  let hasUpper = false;
+  for (let i = 0; i < len; i += 1) {
+    const ch = text.charCodeAt(i);
+    if (ch >= 128 || ch === 39) {
+      const slow = addTokensSlow(text);
+      out.length = slow.length;
+      for (let j = 0; j < slow.length; j += 1) out[j] = slow[j];
+      return out;
+    }
+    const isLower = ch >= 97 && ch <= 122;
+    const isDigit = ch >= 48 && ch <= 57;
+    const isUpper = ch >= 65 && ch <= 90;
+    if (isLower || isDigit || isUpper) {
+      if (start === -1) {
+        start = i;
+        hasUpper = isUpper;
+      } else if (isUpper) {
+        hasUpper = true;
+      }
+    } else if (start !== -1) {
+      const tok = text.slice(start, i);
+      out.push(hasUpper ? tok.toLowerCase() : tok);
+      start = -1;
+    }
+  }
+  if (start !== -1) {
+    const tok = text.slice(start, len);
+    out.push(hasUpper ? tok.toLowerCase() : tok);
+  }
+  return out;
+};
+
+const addTokens = (text) => {
+  if (!ADD_NON_ASCII.test(text) && text.indexOf("'") < 0) {
+    return text.toLowerCase().match(ADD_ASCII_WORDS) || [];
+  }
+  return addTokensSlow(text);
+};
+
+const addIsDoubledStop = (ch) =>
+  ch === 98 || ch === 100 || ch === 103 || ch === 109 || ch === 110 || ch === 112 || ch === 114 || ch === 116;
+
 const addStem = (word) => {
+  const len0 = word.length;
+  if (len0 < 4) return word;
+  for (let i = 0; i < len0; i += 1) {
+    const c = word.charCodeAt(i);
+    if (c < 97 || c > 122) return word;
+  }
   let w = word;
-  if (!/^[a-z]{4,}$/.test(w)) return w;
-  if (/ies$/.test(w) && w.length > 4) w = w.slice(0, -3) + "y";
-  else if (/(ches|shes|sses|xes|zes)$/.test(w)) w = w.slice(0, -2);
-  else if (/s$/.test(w) && !/(ss|us|is)$/.test(w)) w = w.slice(0, -1);
-  if (/ically$/.test(w)) w = w.slice(0, -6) + "ic";
-  if (/ating$/.test(w)) w = w.slice(0, -3);
-  else if (w.length > 5 && /ing$/.test(w)) w = w.slice(0, -3).replace(/([bdgmnprt])\1$/, "$1");
-  else if (w.length > 4 && /ed$/.test(w)) w = w.slice(0, -2).replace(/([bdgmnprt])\1$/, "$1");
-  return w.replace(/(at)(?:or|ion|ic|e)$/, "$1");
+  const last0 = w.charCodeAt(len0 - 1);
+  if (last0 === 115) {
+    if (len0 > 4 && w.endsWith("ies")) w = w.slice(0, -3) + "y";
+    else if (
+      w.endsWith("ches") || w.endsWith("shes") || w.endsWith("sses") ||
+      w.endsWith("xes") || w.endsWith("zes")
+    ) {
+      w = w.slice(0, -2);
+    } else {
+      const prev = w.charCodeAt(len0 - 2);
+      if (prev !== 115 && prev !== 117 && prev !== 105) w = w.slice(0, -1);
+    }
+  }
+  if (w.length >= 6 && w.endsWith("ically")) w = w.slice(0, -6) + "ic";
+  const len1 = w.length;
+  const last1 = w.charCodeAt(len1 - 1);
+  if (last1 === 103 && w.endsWith("ing")) {
+    if (len1 >= 5 && w.endsWith("ating")) {
+      w = w.slice(0, -3);
+    } else if (len1 > 5) {
+      w = w.slice(0, -3);
+      const l = w.length;
+      if (l >= 2) {
+        const c = w.charCodeAt(l - 1);
+        if (c === w.charCodeAt(l - 2) && addIsDoubledStop(c)) w = w.slice(0, -1);
+      }
+    }
+  } else if (last1 === 100 && len1 > 4 && w.endsWith("ed")) {
+    w = w.slice(0, -2);
+    const l = w.length;
+    if (l >= 2) {
+      const c = w.charCodeAt(l - 1);
+      if (c === w.charCodeAt(l - 2) && addIsDoubledStop(c)) w = w.slice(0, -1);
+    }
+  }
+  const len2 = w.length;
+  if (len2 >= 3) {
+    const last2 = w.charCodeAt(len2 - 1);
+    if (last2 === 101 && w.endsWith("ate")) return w.slice(0, -1);
+    if (last2 === 114 && len2 >= 4 && w.endsWith("ator")) return w.slice(0, -2);
+    if (last2 === 99 && len2 >= 4 && w.endsWith("atic")) return w.slice(0, -2);
+    if (last2 === 110 && len2 >= 5 && w.endsWith("ation")) return w.slice(0, -3);
+  }
+  return w;
 };
 
 const ADD_STOP_STEMS = new Set([...ADD_STOP].map(addStem));
@@ -132,7 +220,13 @@ const addGrowU8 = (a, need) => {
 const addIdf = (n, df) => Math.log1p(Math.max(0, n - df + 0.5) / (df + 0.5));
 
 const addPrior = (text, kind) => {
-  const prefix = text.trimStart().slice(0, 260);
+  const len = text.length;
+  let i = 0;
+  while (i < len && text.charCodeAt(i) <= 32) i += 1;
+  if (i >= len) return 1;
+  const c = text.charCodeAt(i);
+  if (c < 128 && c !== 91 && c !== 116 && c !== 84) return 1;
+  const prefix = c < 128 ? text.slice(i, i + 260) : text.trimStart().slice(0, 260);
   if (ADD_BOILER.test(prefix)) return 0.22;
   if (/^\[memory:/i.test(prefix) && ADD_ARCHIVE.test(prefix)) return 0.35;
   return 1;
@@ -214,30 +308,49 @@ const addRefreshTerm = (A, t) => {
 const additiveBuild = (rows) => {
   const started = performance.now();
   const A = addEmpty();
-  let pairTerm = new Uint32Array(1 << 16), pairTf = new Uint16Array(1 << 16), pairs = 0;
-  let docPairOff = new Uint32Array(1 << 12);
-  let blockTerms = new Uint32Array(1 << 16), blockCount = 0;
-  let boff = new Uint32Array(1 << 12), blocks = 0;
+  const estDocs = Array.isArray(rows) ? rows.length : 0;
+  if (estDocs > 0) {
+    addEnsureDocs(A, estDocs);
+    A.head = new Uint32Array(Math.max(1024, estDocs * 24));
+    const estVocab = Math.min(65536, Math.max(1024, estDocs));
+    A.vCap = estVocab;
+    A.df = new Uint32Array(estVocab);
+    A.idf = new Float32Array(estVocab);
+    A.weight = new Float32Array(estVocab);
+    A.cg = new Int32Array(estVocab).fill(-1);
+    A.cw = new Float32Array(estVocab);
+    A.qvec = new Float64Array(estVocab);
+    A.seen = new Uint32Array(estVocab);
+    A.mark = new Int32Array(estVocab).fill(-1);
+    A.count = new Uint32Array(estVocab);
+  }
+  const initPairs = Math.max(1 << 16, estDocs * 24);
+  let pairTerm = new Uint32Array(initPairs), pairTf = new Uint16Array(initPairs), pairs = 0;
+  let docPairOff = new Uint32Array(Math.max(1 << 12, estDocs + 2));
+  let blockTerms = new Uint32Array(initPairs), blockCount = 0;
+  let boff = new Uint32Array(Math.max(1 << 12, estDocs * 2 + 2)), blocks = 0;
   const docTerms = [];
+  const tokenBuf = [];
   for (const row of rows) {
     const d = A.N;
-    addEnsureDocs(A, d + 1);
+    if (d + 1 > A.nCap) addEnsureDocs(A, d + 1);
     const text = String(row.text || "");
     A.ids[d] = row.seq;
     A.kinds[d] = ADD_KIND_CODES[row.kind] ?? 0;
     A.prior[d] = addPrior(text, row.kind);
     A.seqToDoc.set(row.seq, d);
-    const ts = addTokens(text);
-    A.lengths[d] = ts.length;
-    A.totalLen += ts.length;
-    const headNeed = A.headLen + Math.min(ADD_HEAD, ts.length);
+    const ts = addTokensInto(text, tokenBuf);
+    const tLen = ts.length;
+    A.lengths[d] = tLen;
+    A.totalLen += tLen;
+    const headNeed = A.headLen + (tLen < ADD_HEAD ? tLen : ADD_HEAD);
     if (headNeed > A.head.length) A.head = addGrowU32(A.head, headNeed);
-    if (blockCount + ts.length > blockTerms.length) blockTerms = addGrowU32(blockTerms, blockCount + ts.length);
-    const blockNeed = blocks + 2 + Math.ceil(ts.length / ADD_BLOCK);
+    if (blockCount + tLen > blockTerms.length) blockTerms = addGrowU32(blockTerms, blockCount + tLen);
+    const blockNeed = blocks + 2 + ((tLen + ADD_BLOCK - 1) >>> 6);
     if (blockNeed > boff.length) boff = addGrowU32(boff, blockNeed);
     docTerms.length = 0;
     let block = blocks;
-    for (let i = 0; i < ts.length; i += 1) {
+    for (let i = 0; i < tLen; i += 1) {
       const t = addIntern(A, ts[i]);
       if (A.mark[t] !== d) {
         A.mark[t] = d;
@@ -250,7 +363,7 @@ const additiveBuild = (rows) => {
         A.cg[t] = block;
         blockTerms[blockCount++] = t;
       }
-      if ((i + 1) % ADD_BLOCK === 0 || i + 1 === ts.length) {
+      if (((i + 1) & (ADD_BLOCK - 1)) === 0 || i + 1 === tLen) {
         boff[++blocks] = blockCount;
         block = blocks;
       }
@@ -265,7 +378,7 @@ const additiveBuild = (rows) => {
     for (let i = 0; i < docTerms.length; i += 1) {
       const t = docTerms[i];
       pairTerm[pairs] = t;
-      pairTf[pairs++] = Math.min(65535, A.count[t]);
+      pairTf[pairs++] = A.count[t] < 65535 ? A.count[t] : 65535;
       A.df[t] += 1;
     }
     if (d + 2 > docPairOff.length) docPairOff = addGrowU32(docPairOff, d + 2);
@@ -341,8 +454,23 @@ const additiveBuild = (rows) => {
     // offered to both terms' neighbour lists (the score is symmetric).
     const endAt = new Uint32Array(kept);
     for (let w = 0; w < W; w += 1) {
-      if (uoff[w + 1] - uoff[w] > 1) blockTerms.subarray(uoff[w], uoff[w + 1]).sort();
-      endAt.fill(uoff[w + 1], uoff[w], uoff[w + 1]);
+      const lo = uoff[w], hi = uoff[w + 1], len = hi - lo;
+      if (len > 1) {
+        if (len <= 32) {
+          for (let i = lo + 1; i < hi; i += 1) {
+            const v = blockTerms[i];
+            let j = i - 1;
+            while (j >= lo && blockTerms[j] > v) {
+              blockTerms[j + 1] = blockTerms[j];
+              j -= 1;
+            }
+            blockTerms[j + 1] = v;
+          }
+        } else {
+          blockTerms.subarray(lo, hi).sort();
+        }
+      }
+      for (let j = lo; j < hi; j += 1) endAt[j] = hi;
     }
     const inverted = new Uint32Array(kept), cur = starts.slice(0, V);
     for (let j = 0; j < kept; j += 1) inverted[cur[blockTerms[j]]++] = j;
@@ -360,7 +488,7 @@ const additiveBuild = (rows) => {
     };
     const hits = new Uint32Array(V), touched = [];
     for (let t = 0; t < V; t += 1) {
-      if (!counts[t]) continue;
+      if (counts[t] < 3) continue;
       for (let p = starts[t]; p < starts[t + 1]; p += 1) {
         for (let j = inverted[p] + 1, e = endAt[inverted[p]]; j < e; j += 1) {
           const u = blockTerms[j];

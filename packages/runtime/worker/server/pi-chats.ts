@@ -68,6 +68,7 @@ import {
   type CleanupHost,
   type TaskStatusHere,
 } from "../../kernel/upkeep/computer-cleanup.js";
+import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
 
@@ -83,14 +84,135 @@ const piLocalLog = (
 ): import("@stella/agent/host/desktop-local-log").DesktopLocalLog => {
   const rowId = (key: string) => `${PI_LOG_ROW}${conversationId}:${key}`;
   const userRowId = (replyTo: string) => (/^\d+:\d+$/.test(replyTo) ? rowId(replyTo) : replyTo);
+  const writer = { writer: PI_WRITER };
+
+  const writeOne = (
+    message: import("@stella/agent/host/desktop-local-log").LocalLogWrite,
+    notifications: LocalChatEventRecord[],
+  ): { id: string; seq?: number } => {
+    const written = (eventId: string, event?: LocalChatEventRecord) => {
+      if (message.role !== "user") return { id: eventId };
+      const seq =
+        event !== undefined
+          ? event.sequence
+          : session.storage.chatStore.chat.getEventCursor(conversationId, eventId)?.sequence;
+      return { id: eventId, ...(typeof seq === "number" ? { seq } : {}) };
+    };
+    const eventId =
+      message.role === "user" && message.clientMsgId && CLIENT_MSG_ID_PATTERN.test(message.clientMsgId)
+        ? message.clientMsgId
+        : rowId(message.key);
+    if (message.role === "reaction") {
+      const reacted = session.storage.chatStore.chat.reactToUserMessage({
+        conversationId,
+        ...(message.clientMsgId && CLIENT_MSG_ID_PATTERN.test(message.clientMsgId)
+          ? { eventId: message.clientMsgId }
+          : { sequence: message.sequence }),
+        emoji: message.emoji,
+        at: message.timestamp,
+      });
+      if (reacted) notifications.push(reacted);
+      return { id: reacted?._id ?? eventId };
+    }
+    if (session.storage.chatStore.chat.hasEvent(conversationId, eventId)) return written(eventId);
+    if (message.role === "lifecycle") {
+      const event = session.storage.chatStore.chat.appendEvent({
+        conversationId,
+        eventId,
+        type: message.type,
+        requestId: message.agentId,
+        timestamp: message.timestamp,
+        payload: { ...message.payload, metadata: writer },
+      });
+      notifications.push(event);
+      return written(eventId, event);
+    }
+    if (message.role === "tool_request" || message.role === "tool_result") {
+      const details =
+        message.role === "tool_result" && message.details && typeof message.details === "object"
+          ? (message.details as Record<string, unknown>)
+          : undefined;
+      const event = session.storage.chatStore.chat.appendEvent({
+        conversationId,
+        eventId,
+        type: message.role,
+        requestId: message.toolCallId,
+        timestamp: message.timestamp,
+        payload:
+          message.role === "tool_request"
+            ? { toolName: message.toolName, ...(message.args ? { args: message.args } : {}), metadata: writer }
+            : {
+                ...(details ?? {}),
+                toolName: message.toolName,
+                agentType: "orchestrator",
+                result: details ?? message.text,
+                resultPreview: message.text,
+                ...(message.isError ? { error: message.text || "Tool failed." } : {}),
+                metadata: writer,
+              },
+      });
+      notifications.push(event);
+      return written(eventId, event);
+    }
+    const type = message.role === "user" ? "user_message" : "assistant_message";
+    const userMessageId = message.role === "assistant" && message.replyTo ? userRowId(message.replyTo) : undefined;
+    const attachments =
+      message.role === "user"
+        ? (message.display?.attachments ?? []).map((attachment) => ({
+            ...(attachment.url ? { url: attachment.url } : {}),
+            ...(attachment.mimeType ? { mimeType: attachment.mimeType } : {}),
+            ...(attachment.name ? { name: attachment.name } : {}),
+            ...(attachment.path ? { path: attachment.path } : {}),
+            ...(typeof attachment.size === "number" ? { size: attachment.size } : {}),
+            kind: attachment.kind,
+          }))
+        : [];
+    const event = session.storage.chatStore.chat.appendEvent({
+      conversationId,
+      eventId,
+      type,
+      timestamp: message.timestamp,
+      ...(userMessageId ? { requestId: userMessageId } : {}),
+      payload: prepareStoredLocalChatPayload({
+        type,
+        payload: {
+          text: message.text,
+          ...(userMessageId ? { userMessageId } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
+          ...(message.role === "assistant" && message.notice ? { source: "pi-turn-notice" } : {}),
+          ...(message.role === "user" && message.continuesRun ? { continuesRun: true } : {}),
+          metadata:
+            message.role === "user"
+              ? {
+                  ...writer,
+                  ui: { visibility: "visible" },
+                  ...(message.display?.context ? { context: message.display.context } : {}),
+                }
+              : {
+                  ...writer,
+                  runtime: {
+                    streamStartedAtMs: message.timestamp,
+                    ...(message.followedByToolCall ? { followedByToolCall: true } : {}),
+                  },
+                  ...(message.welcome ? { welcome: message.welcome } : {}),
+                },
+        },
+        timestamp: message.timestamp,
+      }),
+    });
+    notifications.push(event);
+    return written(eventId, event);
+  };
+
+  const emitNotifications = (notifications: LocalChatEventRecord[]) => {
+    for (let i = 0; i < notifications.length; i += 1) {
+      session.storage.notifyLocalChatUpdated(conversationId, notifications[i]);
+    }
+  };
+
   return {
-    read: async (afterSeq, limit) => {
-      const page = session.storage.chatStore.chat.listMessagesAfterSeq(conversationId, afterSeq, limit);
-      return {
-        ...page,
-        messages: page.messages.filter((message) => !message.id.startsWith(PI_LOG_ROW) && message.writer !== PI_WRITER),
-      };
-    },
+    read: async (afterSeq, limit) =>
+      session.storage.chatStore.readLegacyLocalLogMessages(conversationId, afterSeq, limit, PI_LOG_ROW, PI_WRITER),
     hide: async ({ keys, clientMsgIds }) => {
       const hidden = session.storage.chatStore.chat.hideEvents(
         conversationId,
@@ -100,113 +222,23 @@ const piLocalLog = (
       if (hidden > 0) session.storage.notifyLocalChatUpdated(conversationId);
     },
     write: async (message) => {
-      const written = (eventId: string) => {
-        if (message.role !== "user") return { id: eventId };
-        const seq = session.storage.chatStore.chat.getEventCursor(conversationId, eventId)?.sequence;
-        return { id: eventId, ...(typeof seq === "number" ? { seq } : {}) };
-      };
-      const eventId =
-        message.role === "user" && message.clientMsgId && CLIENT_MSG_ID_PATTERN.test(message.clientMsgId)
-          ? message.clientMsgId
-          : rowId(message.key);
-      if (message.role === "reaction") {
-        const reacted = session.storage.chatStore.chat.reactToUserMessage({
-          conversationId,
-          ...(message.clientMsgId && CLIENT_MSG_ID_PATTERN.test(message.clientMsgId)
-            ? { eventId: message.clientMsgId }
-            : { sequence: message.sequence }),
-          emoji: message.emoji,
-          at: message.timestamp,
-        });
-        if (reacted) session.storage.notifyLocalChatUpdated(conversationId, reacted);
-        return { id: reacted?._id ?? eventId };
-      }
-      if (session.storage.chatStore.chat.hasEvent(conversationId, eventId)) return written(eventId);
-      const writer = { writer: PI_WRITER };
-      if (message.role === "lifecycle") {
-        session.storage.appendChatEventAndNotify({
-          conversationId,
-          eventId,
-          type: message.type,
-          requestId: message.agentId,
-          timestamp: message.timestamp,
-          payload: { ...message.payload, metadata: writer },
-        });
-        return written(eventId);
-      }
-      if (message.role === "tool_request" || message.role === "tool_result") {
-        const details =
-          message.role === "tool_result" && message.details && typeof message.details === "object"
-            ? (message.details as Record<string, unknown>)
-            : undefined;
-        session.storage.appendChatEventAndNotify({
-          conversationId,
-          eventId,
-          type: message.role,
-          requestId: message.toolCallId,
-          timestamp: message.timestamp,
-          payload:
-            message.role === "tool_request"
-              ? { toolName: message.toolName, ...(message.args ? { args: message.args } : {}), metadata: writer }
-              : {
-                  ...(details ?? {}),
-                  toolName: message.toolName,
-                  agentType: "orchestrator",
-                  result: details ?? message.text,
-                  resultPreview: message.text,
-                  ...(message.isError ? { error: message.text || "Tool failed." } : {}),
-                  metadata: writer,
-                },
-        });
-        return written(eventId);
-      }
-      const type = message.role === "user" ? "user_message" : "assistant_message";
-      const userMessageId = message.role === "assistant" && message.replyTo ? userRowId(message.replyTo) : undefined;
-      const attachments =
-        message.role === "user"
-          ? (message.display?.attachments ?? []).map((attachment) => ({
-              ...(attachment.url ? { url: attachment.url } : {}),
-              ...(attachment.mimeType ? { mimeType: attachment.mimeType } : {}),
-              ...(attachment.name ? { name: attachment.name } : {}),
-              ...(attachment.path ? { path: attachment.path } : {}),
-              ...(typeof attachment.size === "number" ? { size: attachment.size } : {}),
-              kind: attachment.kind,
-            }))
-          : [];
-      session.storage.appendChatEventAndNotify({
-        conversationId,
-        eventId,
-        type,
-        timestamp: message.timestamp,
-        ...(userMessageId ? { requestId: userMessageId } : {}),
-        payload: prepareStoredLocalChatPayload({
-          type,
-          payload: {
-            text: message.text,
-            ...(userMessageId ? { userMessageId } : {}),
-            ...(attachments.length > 0 ? { attachments } : {}),
-            ...(message.role === "assistant" && message.notice ? { source: "pi-turn-notice" } : {}),
-            ...(message.role === "user" && message.continuesRun ? { continuesRun: true } : {}),
-            metadata:
-              message.role === "user"
-                ? {
-                    ...writer,
-                    ui: { visibility: "visible" },
-                    ...(message.display?.context ? { context: message.display.context } : {}),
-                  }
-                : {
-                    ...writer,
-                    runtime: {
-                      streamStartedAtMs: message.timestamp,
-                      ...(message.followedByToolCall ? { followedByToolCall: true } : {}),
-                    },
-                    ...(message.welcome ? { welcome: message.welcome } : {}),
-                  },
-          },
-          timestamp: message.timestamp,
-        }),
+      const notifications: LocalChatEventRecord[] = [];
+      const result = session.storage.chatStore.withImmediateTransaction(() => writeOne(message, notifications));
+      emitNotifications(notifications);
+      return result;
+    },
+    writeBatch: async (messages) => {
+      if (messages.length === 0) return [];
+      const notifications: LocalChatEventRecord[] = [];
+      const results = session.storage.chatStore.withImmediateTransaction(() => {
+        const out = new Array<{ id: string; seq?: number }>(messages.length);
+        for (let i = 0; i < messages.length; i += 1) {
+          out[i] = writeOne(messages[i]!, notifications);
+        }
+        return out;
       });
-      return written(eventId);
+      emitNotifications(notifications);
+      return results;
     },
   };
 };
@@ -636,6 +668,7 @@ export const piChatsFor = (
   session: OpenSession,
   hostBus: HostBus.Interface,
 ): Promise<DesktopChats> => {
+  watchStellaUpdates(session, hostBus);
   let chats = chatsBySession.get(session);
   if (chats) return chats;
   let signer: ReturnType<typeof createRemoteDeviceSigner> | undefined;

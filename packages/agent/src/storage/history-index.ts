@@ -104,6 +104,17 @@ type WorkerSearchResult = {
   related?: number[];
 };
 
+const ASCII_WS = /\s+/g;
+const UNICODE_WS = /\s+/gu;
+const NON_ASCII = /[^\x00-\x7f]/;
+
+const normalizeSpaces = (raw: string): string => {
+  if (!NON_ASCII.test(raw)) {
+    return raw.replace(ASCII_WS, " ").trim();
+  }
+  return raw.replace(UNICODE_WS, " ").trim();
+};
+
 const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
   const out: ExtractedEntry[] = new Array(entries.length);
   for (let i = 0; i < entries.length; i += 1) {
@@ -118,7 +129,7 @@ const extractEntries = (entries: readonly EntryRecord[]): ExtractedEntry[] => {
     let text: string | undefined;
     let searchKind: HistorySearchKind | undefined;
     if (row.role !== "toolResult") {
-      const normalized = historyMessageText(row.payload).replace(/\s+/gu, " ").trim();
+      const normalized = normalizeSpaces(historyMessageText(row.payload));
       const kind = agentHistoryKind(row.role, normalized);
       if (kind && normalized) {
         text = normalized;
@@ -149,42 +160,70 @@ const { format, resultMaxBytes, emptyStem, maxOpenIndexes, idleCloseMs, schema, 
 ${HISTORY_ADDITIVE_SOURCE}
 
 const HISTORY_WORDS = /[\\p{L}\\p{N}]+/gu;
+const HISTORY_ASCII_WORDS = /[a-z0-9]+/g;
+const HISTORY_NON_ASCII = /[^\\x00-\\x7f]/;
 const COMBINING_MARKS = /\\p{M}/gu;
-const STEM_SUFFIXES = ["ations", "ation", "ingly", "ings", "ing", "edly", "ies", "ied", "ed", "es", "ly", "s"];
 
 const stem = (token) => {
-  if (token.length <= 3) return token;
-  for (let i = 0; i < STEM_SUFFIXES.length; i += 1) {
-    const suffix = STEM_SUFFIXES[i];
-    if (token.endsWith(suffix) && token.length - suffix.length >= 3) {
-      const base = token.slice(0, -suffix.length);
-      return suffix === "ies" || suffix === "ied" ? base + "y" : base;
-    }
+  const len = token.length;
+  if (len <= 3) return token;
+  const last = token.charCodeAt(len - 1);
+  if (last === 115) {
+    if (len >= 9 && token.endsWith("ations")) return token.slice(0, -6);
+    if (len >= 7 && token.endsWith("ings")) return token.slice(0, -4);
+    if (len >= 6 && token.endsWith("ies")) return token.slice(0, -3) + "y";
+    if (len >= 5 && token.endsWith("es")) return token.slice(0, -2);
+    return token.slice(0, -1);
+  }
+  if (last === 110) return len >= 8 && token.endsWith("ation") ? token.slice(0, -5) : token;
+  if (last === 121) {
+    if (len >= 8 && token.endsWith("ingly")) return token.slice(0, -5);
+    if (len >= 7 && token.endsWith("edly")) return token.slice(0, -4);
+    if (len >= 5 && token.endsWith("ly")) return token.slice(0, -2);
+    return token;
+  }
+  if (last === 103) return len >= 6 && token.endsWith("ing") ? token.slice(0, -3) : token;
+  if (last === 100) {
+    if (len >= 6 && token.endsWith("ied")) return token.slice(0, -3) + "y";
+    if (len >= 5 && token.endsWith("ed")) return token.slice(0, -2);
+    return token;
   }
   return token;
 };
 
 const historyWordStem = (word) => {
+  if (!HISTORY_NON_ASCII.test(word)) return stem(word.toLowerCase());
   const m = word.normalize("NFKD").replace(COMBINING_MARKS, "").toLowerCase().match(HISTORY_WORDS);
   return stem(m ? m[0] : "");
 };
 
 const makeStemCache = () => {
-  const cache = new Map();
+  const unicodeCache = new Map();
   return (text) => {
+    if (!HISTORY_NON_ASCII.test(text)) {
+      const matches = text.toLowerCase().match(HISTORY_ASCII_WORDS);
+      if (!matches) return { count: 0, joined: "" };
+      for (let i = 0; i < matches.length; i += 1) {
+        matches[i] = stem(matches[i]);
+      }
+      return { count: matches.length, joined: matches.join(" ") };
+    }
     const matches = text.match(HISTORY_WORDS);
-    if (!matches) return [];
-    const out = new Array(matches.length);
+    if (!matches) return { count: 0, joined: "" };
     for (let i = 0; i < matches.length; i += 1) {
       const word = matches[i];
-      let value = cache.get(word);
-      if (value === undefined) {
-        value = historyWordStem(word);
-        if (cache.size < 4096) cache.set(word, value);
+      if (!HISTORY_NON_ASCII.test(word)) {
+        matches[i] = stem(word.toLowerCase()) || emptyStem;
+      } else {
+        let value = unicodeCache.get(word);
+        if (value === undefined) {
+          value = historyWordStem(word);
+          if (unicodeCache.size < 4096) unicodeCache.set(word, value);
+        }
+        matches[i] = value || emptyStem;
       }
-      out[i] = value;
     }
-    return out;
+    return { count: matches.length, joined: matches.join(" ") };
   };
 };
 
@@ -258,7 +297,7 @@ const prepareHandle = (db, isStage) => {
       termOffsets: isStage ? null : db.query("SELECT v.doc AS seq, v.offset AS pos FROM word_positions v WHERE v.term = ?"),
       matchSeqs: isStage ? null : db.query("SELECT rowid AS seq FROM history_terms WHERE history_terms MATCH ?"),
       matchCount: isStage ? null : db.query("SELECT COUNT(*) AS n FROM history_terms WHERE history_terms MATCH ?"),
-      additiveRows: isStage ? null : db.query("SELECT r.seq AS seq, r.kind AS kind, f.text AS text FROM history_records r JOIN journal_fts f ON f.rowid = r.seq ORDER BY r.seq"),
+      additiveRows: isStage ? null : db.query("SELECT rowid AS seq, role AS kind, text FROM journal_fts ORDER BY rowid"),
     },
   };
 };
@@ -284,7 +323,7 @@ const ensureAdditive = (handle) => {
   let documents = 0;
   for (const bucket of handle.corpusByKind.values()) documents += bucket.documents;
   if (documents === 0 || documents > additiveMaxDocuments) return null;
-  handle.additive = additiveBuild(handle.stmts.additiveRows.iterate());
+  handle.additive = additiveBuild(handle.stmts.additiveRows.all());
   additiveHandles.add(handle);
   while (additiveHandles.size > maxAdditiveIndexes) {
     const oldest = additiveHandles.values().next().value;
@@ -384,16 +423,11 @@ const applyBatch = (handle, entries, inOuterTx) => {
       stmts.insertRow.run(row.seq, row.kind, row.turnId, row.createdAtMs, row.role, row.payloadJson);
       if (!row.searchKind || !row.text) continue;
       stmts.insertText.run(row.seq, row.text, row.turnId, row.searchKind, row.createdAtMs);
-      const tokens = stemsOf(row.text);
-      stmts.insertRecord.run(row.seq, row.searchKind, tokens.length);
-      adjustCorpus(handle, row.searchKind, 1, tokens.length);
+      const stemmed = stemsOf(row.text);
+      stmts.insertRecord.run(row.seq, row.searchKind, stemmed.count);
+      adjustCorpus(handle, row.searchKind, 1, stemmed.count);
       if (handle.additive && !additiveAppend(handle.additive, row.seq, row.searchKind, row.text)) dropAdditive(handle);
-      let joined = "";
-      for (let t = 0; t < tokens.length; t += 1) {
-        if (t > 0) joined += " ";
-        joined += tokens[t] || emptyStem;
-      }
-      stmts.insertStems.run(row.seq, joined);
+      stmts.insertStems.run(row.seq, stemmed.joined);
     }
     const lastId = entries[entries.length - 1].id;
     handle.after = lastId;
@@ -770,7 +804,9 @@ const handleRequest = (req) => {
     case "stageOpen": {
       const db = openDb(req.stage, true);
       try {
-        db.run("PRAGMA cache_size = -8192");
+        db.run("PRAGMA cache_size = -32768");
+        db.run("PRAGMA temp_store = MEMORY");
+        db.run("PRAGMA locking_mode = EXCLUSIVE");
         db.run("BEGIN");
         stageHandles.set(req.stage, prepareHandle(db, true));
       } catch (error) {
@@ -1121,7 +1157,7 @@ const buildFirstIndex = async (
   file: string,
   entriesAfter: HistoryEntriesAfter,
   worker: HistoryIndexWorkerClient | null,
-): Promise<void> => {
+): Promise<number | undefined> => {
   const stage = `${file}.building-${randomUUID()}.sqlite`;
   const probe = `${stage}.probe.sqlite`;
   const fd = await open(stage, "wx+", 0o600);
@@ -1129,10 +1165,11 @@ const buildFirstIndex = async (
     try {
       await link(stage, probe);
     } catch (error) {
-      if (linkUnavailable(error)) return;
+      if (linkUnavailable(error)) return undefined;
       throw error;
     }
     await rm(probe);
+    let lastStaged = 0;
     if (worker) {
       await worker.request<void>({ op: "stageOpen", stage });
       try {
@@ -1141,12 +1178,13 @@ const buildFirstIndex = async (
         for (;;) {
           const page = await entriesAfter(after);
           const extracted = extractEntries(page.entries);
+          if (page.entries.length > 0) lastStaged = Number(page.entries.at(-1)!.id);
           await inFlight;
           if (extracted.length > 0) {
             inFlight = worker.request<void>({ op: "stageBatch", stage, entries: extracted });
           }
           if (page.done) break;
-          after = Number(page.entries.at(-1)!.id);
+          after = lastStaged;
         }
         await inFlight;
         await worker.request<void>({ op: "stageCommit", stage });
@@ -1157,14 +1195,16 @@ const buildFirstIndex = async (
     } else {
       const db = openIndexSync(stage, true);
       try {
-        db.run("PRAGMA cache_size = -8192");
+        db.run("PRAGMA cache_size = -32768");
+        db.run("PRAGMA temp_store = MEMORY");
         db.run("BEGIN");
         let after = 0;
         for (;;) {
           const page = await entriesAfter(after);
           addEntriesSync(db, page.entries);
+          if (page.entries.length > 0) lastStaged = Number(page.entries.at(-1)!.id);
           if (page.done) break;
-          after = Number(page.entries.at(-1)!.id);
+          after = lastStaged;
         }
         db.run("COMMIT");
         db.run("PRAGMA journal_mode = WAL");
@@ -1175,8 +1215,10 @@ const buildFirstIndex = async (
     await fd.sync();
     try {
       await link(stage, file);
+      return lastStaged;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST" && !linkUnavailable(error)) throw error;
+      return undefined;
     }
   } finally {
     await fd.close();
@@ -1399,7 +1441,8 @@ export const historyIndexes = (directory: string): HistoryIndexes => {
     const worker = getIndexWorker();
     if (!exists) {
       knownAfter.delete(file);
-      await buildFirstIndex(file, entriesAfter, worker);
+      const stagedAfter = await buildFirstIndex(file, entriesAfter, worker);
+      if (stagedAfter !== undefined && stagedAfter > 0) knownAfter.set(file, stagedAfter);
     }
 
     if (worker) {
