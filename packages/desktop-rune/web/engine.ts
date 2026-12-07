@@ -281,6 +281,10 @@ export const webEngine: Engine = {
       el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - at;
     },
     keepOnScreen: async () => {},
+    state: async (id) => {
+      const el = scrollerOf(id);
+      return el ? { y: el.scrollTop, maxY: Math.max(0, el.scrollHeight - el.clientHeight), viewport: el.clientHeight } : null;
+    },
   },
   selection: {
     get: async () => selectionNow(),

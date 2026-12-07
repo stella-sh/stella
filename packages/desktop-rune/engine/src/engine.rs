@@ -114,6 +114,14 @@ pub fn read<R>(f: impl FnOnce(&Engine) -> R) -> R {
     ENGINE.with(|e| f(&e.borrow()))
 }
 
+pub fn try_touch(id: u32) {
+    ENGINE.with(|e| {
+        if let Ok(mut e) = e.try_borrow_mut() {
+            e.tree.touch(id);
+        }
+    });
+}
+
 pub fn set_out(w: Box<dyn Write + Send>) {
     crate::to_host::start(w);
 }
@@ -206,7 +214,11 @@ pub fn wake(node: u32) {
 }
 
 pub fn utf16_of(s: &str, byte: usize) -> usize {
-    s[..byte.min(s.len())].encode_utf16().count()
+    let end = byte.min(s.len());
+    if s.is_ascii() {
+        return end;
+    }
+    s[..end].encode_utf16().count()
 }
 
 pub fn byte_of(s: &str, u16: usize) -> usize {

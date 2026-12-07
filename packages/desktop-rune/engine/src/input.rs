@@ -1,41 +1,70 @@
-use std::collections::VecDeque;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
 
 use rune::{El, TextEdit, Tx, text_input};
 use serde_json::json;
 
-use crate::engine::{byte_of, element_event};
+use crate::engine::{byte_of, element_event, try_touch};
 use crate::keys::{Chords, mods_json, name};
 use crate::props::Props;
 use crate::view::{handlers, rune_key, selection16};
 use crate::windows::Win;
 use crate::{style, text};
 
+thread_local! {
+    static CHORD_CACHE: RefCell<HashMap<Vec<String>, Rc<Chords>>> = RefCell::new(HashMap::new());
+}
+
+fn cached_chords(keys: &[String]) -> Rc<Chords> {
+    if keys.is_empty() {
+        thread_local! {
+            static EMPTY: Rc<Chords> = Rc::new(Chords::default());
+        }
+        return EMPTY.with(Rc::clone);
+    }
+    CHORD_CACHE.with_borrow_mut(|cache| {
+        if let Some(hit) = cache.get(keys) {
+            return Rc::clone(hit);
+        }
+        if cache.len() >= 128 {
+            cache.clear();
+        }
+        let parsed = Rc::new(Chords::new(keys));
+        cache.insert(keys.to_vec(), Rc::clone(&parsed));
+        parsed
+    })
+}
+
 pub struct InputState {
     pub edit: TextEdit,
     pub sent: VecDeque<String>,
-    pub last_prop: Option<String>,
+    pub last_prop_ver: u64,
+    pub last_sel_sent: Option<(usize, usize)>,
 }
 
 impl InputState {
     pub fn new(value: &str) -> Self {
         let mut edit = TextEdit::new(value);
         edit.set_caret(value.len());
-        InputState { edit, sent: VecDeque::new(), last_prop: Some(value.to_owned()) }
+        InputState { edit, sent: VecDeque::new(), last_prop_ver: 0, last_sel_sent: None }
     }
 
-    pub fn control(&mut self, value: Option<&str>) {
-        let Some(v) = value else { return };
-        if self.last_prop.as_deref() == Some(v) {
-            return;
+    pub fn control(&mut self, value: Option<&str>, prop_ver: u64) -> bool {
+        if self.last_prop_ver == prop_ver {
+            return false;
         }
-        self.last_prop = Some(v.to_owned());
+        self.last_prop_ver = prop_ver;
+        let Some(v) = value else { return false };
         if let Some(i) = self.sent.iter().position(|s| s == v) {
             self.sent.drain(..=i);
-            return;
+            return false;
         }
         if self.edit.text != v {
             self.set(v, None);
+            return true;
         }
+        false
     }
 
     pub fn set(&mut self, v: &str, sel: Option<(usize, usize)>) {
@@ -48,6 +77,7 @@ impl InputState {
             None => self.edit.set_caret(v.len()),
         }
         self.sent.clear();
+        self.last_sel_sent = None;
     }
 
     pub fn paste(&mut self, text: &str) -> String {
@@ -96,18 +126,28 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
     };
     let mut e = text_input(edit, text::style_of(p))
         .key(rune_key(n, p))
-        .on_edit(move |s: &mut Win| &mut state(s, n).edit)
+        .on_edit(move |s: &mut Win| {
+            try_touch(n);
+            &mut state(s, n).edit
+        })
         .on_input_change(move |s: &mut Win, tx: &mut Tx| {
-            let v = state(s, n).report();
+            try_touch(n);
+            let st = state(s, n);
+            let v = st.report();
+            let (a, b) = selection16(&st.edit);
+            st.last_sel_sent = Some((a, b));
             crate::swap_view::typed(s.node, n, &v);
             crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).typing_input = tx.input_time().map(crate::metrics::epoch_of);
-            element_event(n, "input", json!({ "value": v }), Some(tx));
+            element_event(n, "input", json!({ "value": v, "start": a, "end": b }), Some(tx));
         });
     if p.listens("submit") {
         e = e.on_submit(move |s: &mut Win, tx: &mut Tx| {
-            let v = state(s, n).edit.text.clone();
+            let st = state(s, n);
+            let v = st.edit.text.clone();
+            st.sent.clear();
             if crate::last_frame::is_ours(n) {
-                state(s, n).restore("");
+                st.restore("");
+                try_touch(n);
                 crate::swap_view::typed(s.node, n, "");
             }
             element_event(n, "submit", json!({ "value": v }), Some(tx));
@@ -115,8 +155,13 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
     }
     if p.listens("selection") {
         e = e.on_input_selection(move |s: &mut Win, tx: &mut Tx| {
-            let (a, b) = selection16(&state(s, n).edit);
-            element_event(n, "selection", json!({ "start": a, "end": b }), Some(tx));
+            let st = state(s, n);
+            let sel = selection16(&st.edit);
+            if st.last_sel_sent == Some(sel) {
+                return;
+            }
+            st.last_sel_sent = Some(sel);
+            element_event(n, "selection", json!({ "start": sel.0, "end": sel.1 }), Some(tx));
         });
     }
     if p.listens("paste") {
@@ -136,7 +181,7 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
         });
     }
     if !p.keys.is_empty() || !p.keys_pass.is_empty() {
-        let (chords, pass) = (Chords::new(&p.keys), Chords::new(&p.keys_pass));
+        let (chords, pass) = (cached_chords(&p.keys), cached_chords(&p.keys_pass));
         e = e.on_input_key(move |s: &mut Win, ev: &rune::KeyEvent, tx: &mut Tx| {
             let (chord, takes) = match chords.matching(ev) {
                 Some(c) => (c, true),

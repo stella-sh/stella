@@ -748,8 +748,11 @@ export const ChatTimeline = memo(function ChatTimeline({
       scrollY
       selectionGroup
       scrollFade={scrollFade}
+      farFromBottom={list?.farFromBottom}
       onScroll={list?.onScroll}
+      onScrollEdge={list?.onScrollEdge}
       onAtBottom={list?.onAtBottom}
+      onFarFromBottom={list?.onFarFromBottom}
       onContextMenu={onEmptyCanvasContextMenu}
       onLayout={onViewportLayout}
       {...padding}

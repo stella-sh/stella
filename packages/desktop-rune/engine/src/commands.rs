@@ -484,6 +484,13 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
             "scrollPage" => tx.scroll_page(tkey.clone().ok_or("no target")?, f(&v, "pages").unwrap_or(1.0) as i32),
             "stopScroll" => tx.stop_scroll(tkey.clone().ok_or("no target")?),
             "scrollKeyTo" => tx.scroll_key_to(v.get("key").and_then(|k| k.as_str()).ok_or("scrollKeyTo: needs a key")?, f(&v, "at").unwrap_or(0.0)),
+            "scrollState" => {
+                let key = tkey.clone().ok_or("scrollState: no target")?;
+                return Ok(match crate::scroll_indicator::state(&key) {
+                    Some([y, max_y, viewport]) => json!({ "y": y, "maxY": max_y, "viewport": viewport }),
+                    None => Value::Null,
+                });
+            }
             "keepOnScreen" => tx.keep_on_screen(v.get("key").and_then(|k| k.as_str()).ok_or("keepOnScreen: needs a key")?),
             "focus" => match tkey.clone() {
                 Some(key) => {
@@ -514,9 +521,11 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 let window = window_node(st);
                 let state = st.inputs.get_mut(&n).ok_or("no such input")?;
                 let value = state.paste(s(&v, "text"));
-                crate::swap_view::typed(window, n, &value);
-                engine::element_event(n, "input", json!({ "value": value }), None);
+                engine::try_touch(n);
                 let (a, b) = crate::view::selection16(&state.edit);
+                state.last_sel_sent = Some((a, b));
+                crate::swap_view::typed(window, n, &value);
+                engine::element_event(n, "input", json!({ "value": value, "start": a, "end": b }), None);
                 return Ok(json!({ "value": state.edit.text, "start": a, "end": b }));
             }
             "input.set" | "input.select" | "input.get" => {
@@ -531,11 +540,13 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                         _ => None,
                     };
                     state.set(&value, sel);
+                    engine::try_touch(n);
                 } else if cmd == "input.select" {
                     let text = state.edit.text.clone();
                     let a = byte_of(&text, v.get("start").and_then(|x| x.as_u64()).unwrap_or(0) as usize);
                     let b = byte_of(&text, v.get("end").and_then(|x| x.as_u64()).map(|x| x as usize).unwrap_or(usize::MAX));
                     state.edit.set_selection(a, b);
+                    engine::try_touch(n);
                 }
                 let (a, b) = crate::view::selection16(&state.edit);
                 return Ok(json!({ "value": state.edit.text, "start": a, "end": b }));

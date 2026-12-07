@@ -283,7 +283,10 @@ pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
                 let st = s.inputs.entry(n).or_insert_with(|| crate::input::InputState::new(""));
                 if st.edit.text != field.value {
                     st.restore(&field.value);
-                    crate::engine::element_event(n, "input", json!({ "value": field.value }), Some(tx));
+                    crate::engine::try_touch(n);
+                    let (a, b) = crate::view::selection16(&st.edit);
+                    st.last_sel_sent = Some((a, b));
+                    crate::engine::element_event(n, "input", json!({ "value": field.value, "start": a, "end": b }), Some(tx));
                 }
                 placed.insert(n, field.value);
             }
@@ -298,6 +301,7 @@ pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
                     let at = |i: usize| (0..=i.min(text.len())).rev().find(|b| text.is_char_boundary(*b)).unwrap_or(0);
                     let (a, b) = (at(f.selection.0), at(f.selection.1));
                     st.edit.set_selection(a, b);
+                    crate::engine::try_touch(n);
                 }
                 if let Some(key) = engine::read(|e| e.tree.get(n).map(|node| crate::view::rune_key(n, &node.props))) {
                     tx.focus(key, f.ring);

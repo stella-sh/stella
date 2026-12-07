@@ -241,6 +241,7 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       follow: (target: string, o: { ease: number }) => request("scrollFollow", { target, ...o }),
       toKey: (target: string, key: string, at = 0) => request("scrollKeyTo", { target, key, at }),
       keepOnScreen: (key: string) => request("keepOnScreen", { target: key, key }),
+      state: (target: string) => request<{ y: number; maxY: number; viewport: number } | null>("scrollState", { target }),
     },
     selection: {
       get: (window?: string) => request<{ text: string; rect?: SelectionRect } | null>("selection.get", { window }),

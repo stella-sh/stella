@@ -1292,35 +1292,50 @@ fn apply_fonts(node: u32, tx: &mut Tx) {
 
 fn sync_inputs(s: &mut Win) {
     let node = s.node;
-    let fields: Vec<(u32, Option<Option<String>>)> = engine::read(|e| {
+    let fields: Vec<(u32, u64, Option<Option<String>>)> = engine::read(|e| {
         e.tree
-            .nodes
+            .inputs
             .iter()
-            .filter(|(_, n)| n.kind == Kind::Input)
-            .filter(|(id, _)| e.tree.window_of(**id) == Some(node))
-            .map(|(id, n)| {
+            .filter(|id| e.tree.window_of(**id) == Some(node))
+            .filter_map(|id| {
+                let n = e.tree.get(*id)?;
                 let value = match s.inputs.get(id) {
-                    Some(st) if n.props.value.as_deref() == st.last_prop.as_deref() => None,
+                    Some(st) if st.last_prop_ver == n.prop_ver => None,
                     _ => Some(n.props.value.clone()),
                 };
-                (*id, value)
+                Some((*id, n.prop_ver, value))
             })
             .collect()
     });
     if fields.len() <= 8 {
-        s.inputs.retain(|id, _| fields.iter().any(|(f, _)| f == id));
+        s.inputs.retain(|id, _| fields.iter().any(|(f, _, _)| f == id));
     } else {
-        let live: std::collections::HashSet<u32> = fields.iter().map(|(id, _)| *id).collect();
+        let live: std::collections::HashSet<u32> = fields.iter().map(|(id, _, _)| *id).collect();
         s.inputs.retain(|id, _| live.contains(id));
     }
-    for (id, value) in fields {
+    let mut touched = Vec::new();
+    for (id, prop_ver, value) in fields {
         let Some(value) = value else { continue };
         match s.inputs.get_mut(&id) {
-            Some(st) => st.control(value.as_deref()),
+            Some(st) => {
+                if st.control(value.as_deref(), prop_ver) {
+                    touched.push(id);
+                }
+            }
             None => {
-                s.inputs.insert(id, InputState::new(value.as_deref().unwrap_or("")));
+                let mut st = InputState::new(value.as_deref().unwrap_or(""));
+                st.last_prop_ver = prop_ver;
+                s.inputs.insert(id, st);
+                touched.push(id);
             }
         }
+    }
+    if !touched.is_empty() {
+        engine::with(|e| {
+            for id in touched {
+                e.tree.touch(id);
+            }
+        });
     }
 }
 
@@ -1464,11 +1479,10 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
 fn sync_webviews(node: u32) {
     let views: Vec<(u32, Props)> = engine::read(|e| {
         e.tree
-            .nodes
+            .webviews
             .iter()
-            .filter(|(_, n)| n.kind == Kind::Webview)
-            .filter(|(id, _)| e.tree.window_of(**id) == Some(node))
-            .map(|(id, n)| (*id, (*n.props).clone()))
+            .filter(|id| e.tree.window_of(**id) == Some(node))
+            .filter_map(|id| e.tree.get(*id).map(|n| (*id, (*n.props).clone())))
             .collect()
     });
     for (id, p) in &views {

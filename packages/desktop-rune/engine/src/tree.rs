@@ -36,6 +36,7 @@ pub struct Node {
     pub children: Vec<u32>,
     pub parent: u32,
     pub ver: u64,
+    pub prop_ver: u64,
 }
 
 #[derive(Default)]
@@ -51,6 +52,9 @@ pub struct Tree {
     pub clippers: IdSet,
     pub web_above: IdSet,
     pub fx: IdSet,
+    pub inputs: IdSet,
+    pub webviews: IdSet,
+    pub by_id: HashMap<String, Vec<u32>>,
     pub closing: IdMap<std::time::Instant>,
     pub morph_absorbed: IdSet,
     pub morph_releasing: IdMap<std::time::Instant>,
@@ -100,13 +104,17 @@ impl Tree {
     }
 
     pub fn find_key(&self, key: &str) -> Option<u32> {
+        let ids = self.by_id.get(key)?;
         let mut detached = None;
-        for (id, n) in &self.nodes {
-            if n.props.id.as_deref() == Some(key) && !crate::last_frame::is_ours(*id) {
-                match self.window_of(*id) {
-                    Some(w) if self.nodes.get(&w).is_some_and(|w| w.props.isolated) => {}
-                    Some(_) => return Some(*id),
-                    None => { detached.get_or_insert(*id); }
+        for &id in ids {
+            if crate::last_frame::is_ours(id) {
+                continue;
+            }
+            match self.window_of(id) {
+                Some(w) if self.nodes.get(&w).is_some_and(|w| w.props.isolated) => {}
+                Some(_) => return Some(id),
+                None => {
+                    detached.get_or_insert(id);
                 }
             }
         }
@@ -114,7 +122,24 @@ impl Tree {
     }
 
     pub fn find_key_in(&self, key: &str, window: u32) -> Option<u32> {
-        self.nodes.iter().find(|(id, n)| n.props.id.as_deref() == Some(key) && self.window_of(**id) == Some(window)).map(|(id, _)| *id)
+        let ids = self.by_id.get(key)?;
+        ids.iter().copied().find(|&id| self.window_of(id) == Some(window))
+    }
+
+    fn index_id(&mut self, id: u32, key: &str) {
+        let entry = self.by_id.entry(key.to_owned()).or_default();
+        if !entry.contains(&id) {
+            entry.push(id);
+        }
+    }
+
+    fn unindex_id(&mut self, id: u32, key: &str) {
+        if let Some(list) = self.by_id.get_mut(key) {
+            list.retain(|&x| x != id);
+            if list.is_empty() {
+                self.by_id.remove(key);
+            }
+        }
     }
 
     pub fn find_window(&self, key: &str) -> Option<u32> {
@@ -219,6 +244,9 @@ impl Tree {
 
     fn destroy(&mut self, id: u32) {
         if let Some(n) = self.nodes.remove(&id) {
+            if let Some(ref key) = n.props.id {
+                self.unindex_id(id, key);
+            }
             crate::view::forget_size(id);
             crate::scroll_indicator::forget(id);
             self.closing.remove(&id);
@@ -228,6 +256,8 @@ impl Tree {
             self.removed.push(id);
             self.lifted.remove(&id);
             self.fx.remove(&id);
+            self.inputs.remove(&id);
+            self.webviews.remove(&id);
             if self.live.remove(&id) {
                 self.live_moved = true;
             }
@@ -295,8 +325,13 @@ impl Tree {
     pub fn apply(&mut self, op: Op) {
         match op {
             Op::Create { id, kind } => {
-                if matches!(kind, Kind::Input | Kind::Video | Kind::Audio | Kind::Webview) {
+                if matches!(kind, Kind::Video | Kind::Audio | Kind::Webview) {
                     self.live.insert(id);
+                }
+                match kind {
+                    Kind::Input => { self.inputs.insert(id); }
+                    Kind::Webview => { self.webviews.insert(id); }
+                    _ => {}
                 }
                 self.nodes.insert(id, Node { kind, ..Default::default() });
                 self.fresh.push(id);
@@ -324,8 +359,19 @@ impl Tree {
                 } else {
                     self.lifted.remove(&id);
                 }
+                let old_id = self.nodes.get(&id).and_then(|n| n.props.id.clone());
+                let new_id = props.id.clone();
+                if old_id != new_id {
+                    if let Some(ref old) = old_id {
+                        self.unindex_id(id, old);
+                    }
+                    if let Some(ref new) = new_id {
+                        self.index_id(id, new);
+                    }
+                }
                 if let Some(n) = self.nodes.get_mut(&id) {
                     n.props = props;
+                    n.prop_ver = n.prop_ver.wrapping_add(1);
                 }
                 self.touch(id);
             }

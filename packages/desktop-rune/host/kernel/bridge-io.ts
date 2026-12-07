@@ -374,11 +374,19 @@ export function setElementDispatch(fn: (e: ElementEvent) => void) { elementDispa
 let batchRunner: (fn: () => void) => void = (fn) => fn();
 export function setBatchRunner(fn: (fn: () => void) => void) { batchRunner = fn; }
 
+let chunkRunner: (fn: () => void) => void = (fn) => fn();
+export function setChunkRunner(fn: (fn: () => void) => void) { chunkRunner = fn; }
+
 const isGeometryEvent = (e: EngineEvent): boolean =>
-  (e.t === "window" && e.kind === "resize") || (e.t === "ev" && (e.e === "layout" || e.e === "size"));
+  (e.t === "window" && e.kind === "resize") || (e.t === "ev" && (e.e === "layout" || e.e === "size" || e.e === "scroll" || e.e === "visibleRows"));
 
 function geometryCoalesceKey(e: EngineEvent): string {
-  if (e.t === "ev") return e.e === "layout" ? `l:${e.n}` : `s:${e.n}`;
+  if (e.t === "ev") {
+    if (e.e === "layout") return `l:${e.n}`;
+    if (e.e === "size") return `s:${e.n}`;
+    if (e.e === "scroll") return `sc:${e.n}`;
+    return `vr:${e.n}`;
+  }
   if (e.t === "window") return `w:${e.n}`;
   return "";
 }
@@ -474,12 +482,14 @@ export async function listen(extra?: (e: EngineEvent) => void) {
   };
 
   const emitLines = (text: string) => {
-    for (const line of text.split("\n")) {
-      if (!line) continue;
-      let e: EngineEvent;
-      try { e = JSON.parse(line); } catch (err) { console.error(`[bridge] an engine event of ${line.length} chars isn't JSON (${err instanceof Error ? err.name : typeof err})`); continue; }
-      emitOrdered(e);
-    }
+    chunkRunner(() => {
+      for (const line of text.split("\n")) {
+        if (!line) continue;
+        let e: EngineEvent;
+        try { e = JSON.parse(line); } catch (err) { console.error(`[bridge] an engine event of ${line.length} chars isn't JSON (${err instanceof Error ? err.name : typeof err})`); continue; }
+        emitOrdered(e);
+      }
+    });
   };
 
   let pending: Uint8Array[] = [];
@@ -509,7 +519,11 @@ export async function listen(extra?: (e: EngineEvent) => void) {
       return;
     }
     const res = parseChunk(data);
-    for (let i = 0; i < res.values.length; i++) emitOrdered(res.values[i]!);
+    if (res.values.length > 0) {
+      chunkRunner(() => {
+        for (let i = 0; i < res.values.length; i++) emitOrdered(res.values[i]!);
+      });
+    }
     if (res.error) emitLines(dec.decode(data.subarray(res.read)));
   };
 

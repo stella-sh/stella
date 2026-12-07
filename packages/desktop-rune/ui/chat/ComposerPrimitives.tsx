@@ -75,6 +75,7 @@ export type ComposerTextareaProps = {
   onKey?: (e: InputKeyEvent) => void;
   onFocus?: (focused: boolean, keyboard: boolean) => void;
   onLayout?: (r: { x: number; y: number; w: number; h: number }) => void;
+  onLines?: (e: { lines: number; height: number }) => void;
 };
 
 export function ComposerTextarea({ tone = "default", disabled, color, ...props }: ComposerTextareaProps) {

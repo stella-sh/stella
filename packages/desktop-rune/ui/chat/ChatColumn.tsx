@@ -1,5 +1,5 @@
 import { Surface, useLook } from "../looks/seams";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
 import { SafeguardChatCard } from "@/chat/cards/LimitCards";
 import { ComposerNotice } from "@/chat/ComposerNotice";
@@ -28,7 +28,7 @@ import { STARTER_CHIPS_AVAILABLE, StarterChips } from "@/features/welcome/Starte
 import { useLookState } from "../looks/store";
 import { TryOnRow } from "../looks/TryOnPill";
 import { Icon, Icons, withStroke } from "../kit";
-import { derive, mix, useTokens, radius } from "../theme";
+import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
@@ -38,8 +38,7 @@ import { COMPOSER_GAP, COMPOSER_NARROW_W, COMPOSER_PAD_TOP, composerShellMaxW } 
 import { reportComposerArea } from "../shell/workspace-stage/viewer-geometry";
 import { reportChatColumnEdges } from "../shell/chat-column-edges";
 import type { Layout } from "../../host/rune-jsx/props";
-import type { HostElement } from "../../host/reconciler";
-import type { ChatScrollThumb, ChatScrollThumbHandle } from "./use-chat-scroll-management";
+import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { LeftGlassRail } from "../shell/dock/BottomDock";
@@ -179,62 +178,42 @@ const PAUSED_BANNER_ABS = { left: 0, top: SHELL_TOPBAR_HEIGHT, right: 0 } as con
 const COMPOSER_STACK_ABS_FULL = { left: 0, right: 0, bottom: COMPOSER_BOTTOM } as const;
 const COMPOSER_STACK_ABS_START = { left: 0, right: undefined, bottom: COMPOSER_BOTTOM } as const;
 const SCROLLBAR_TRACK_ABS = { top: 0, right: 0, bottom: 0 } as const;
+const SCROLLBAR_INDICATOR_ABS = { top: 0, right: 2, bottom: 0 } as const;
 const SCROLLBAR_MOTION = { dur: 0.2, bounce: 0 } as const;
 
-const ChatScrollbar = memo(function ChatScrollbar({ bind, onDrag }: { bind: (handle: ChatScrollThumbHandle | null) => void; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
+const ChatScrollbar = memo(function ChatScrollbar({ scrollId, onDrag }: { scrollId: string; onDrag: (dy: number, phase: "start" | "move" | "end") => void }) {
   const tokens = useTokens();
-  const [shown, setShown] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const thumbEl = useRef<HostElement | null>(null);
-  const thumb = useRef<ChatScrollThumb>({ top: 0, height: 0, visible: false });
-  const shownRef = useRef(false);
-  const wideRef = useRef(false);
-  const place = useCallback(() => {
-    const t = thumb.current;
-    const wide = wideRef.current;
-    thumbEl.current?.set({ absolute: { top: t.top, right: wide ? 1 : 2 }, h: t.height, opacity: t.visible || wide ? 1 : 0 });
-  }, []);
-  useEffect(() => {
-    bind((next) => {
-      const prev = thumb.current;
-      if (prev.top === next.top && prev.height === next.height && prev.visible === next.visible) return;
-      thumb.current = next;
-      if (next.height > 0 && !shownRef.current) {
-        shownRef.current = true;
-        setShown(true);
-        return;
-      }
-      place();
-    });
-    return () => bind(null);
-  }, [bind, place]);
   const look = derive(tokens, "chat-scrollbar", (k) => ({ rest: mix(k.c.foreground, 28, "transparent"), active: mix(k.c.foreground, 35, "transparent") }));
-  const wide = hovered || dragging;
-  wideRef.current = wide;
-  useLayoutEffect(place, [place, wide, shown]);
-  const t = thumb.current;
+  const indicator = useMemo(
+    () => ({
+      of: scrollId,
+      top: 0,
+      bottom: 0,
+      width: 6,
+      min: 24,
+      squeezed: 10,
+      hold: 1.2,
+      fade: SCROLLBAR_MOTION,
+      fill: dragging ? look.active : look.rest,
+    }),
+    [scrollId, dragging, look.active, look.rest],
+  );
   return (
-    <box absolute={SCROLLBAR_TRACK_ABS} w={SCROLLBAR_W} raise={15} onHover={setHovered}>
-      {shown ? (
-        <box
-          ref={thumbEl}
-          absolute={{ top: t.top, right: wide ? 1 : 2 }}
-          w={wide ? 8 : 6}
-          h={t.height}
-          radius={radius.full}
-          fill={dragging ? look.active : look.rest}
-          opacity={t.visible || wide ? 1 : 0}
-          motion={SCROLLBAR_MOTION}
-          cursor={dragging ? "grabbing" : "grab"}
-          onDrag={(d) => {
-            if (d.phase === "start") setDragging(true);
-            if (d.phase === "end") setDragging(false);
-            onDrag(d.dy, d.phase);
-          }}
-        />
-      ) : null}
-    </box>
+    <>
+      <box absolute={SCROLLBAR_INDICATOR_ABS} w={6} raise={15} inert scrollIndicator={indicator} />
+      <box
+        absolute={SCROLLBAR_TRACK_ABS}
+        w={SCROLLBAR_W}
+        raise={16}
+        cursor={dragging ? "grabbing" : undefined}
+        onDrag={(d) => {
+          if (d.phase === "start") setDragging(true);
+          if (d.phase === "end") setDragging(false);
+          onDrag(d.dy, d.phase);
+        }}
+      />
+    </>
   );
 });
 
@@ -242,26 +221,36 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   useStaticHomeLook(useTokens());
   const focus = useConversationFocus(conversationId);
   const { noteManualScroll, scrollToBottom, list, flags } = scroll;
-  const bindThumb = scroll.thumbRef as unknown as (handle: ChatScrollThumbHandle | null) => void;
 
-  const dragStartRef = useRef<number | null>(null);
+  const dragStartRef = useRef<{ scroll: number; range: number; viewport: number } | null>(null);
   const handleThumbDrag = useCallback(
     (dy: number, phase: "start" | "move" | "end") => {
       const ref = list.ref.current;
       if (!ref) return;
-      const state = ref.getState();
-      if (phase === "start") dragStartRef.current = state.scroll;
+      if (phase === "start") {
+        const state = ref.getState();
+        dragStartRef.current = {
+          scroll: state.scroll,
+          range: Math.max(1, state.contentLength - state.scrollLength),
+          viewport: Math.max(1, state.scrollLength),
+        };
+        void engine().scroll.state(list.scrollId).then((live) => {
+          if (!live || !dragStartRef.current) return;
+          dragStartRef.current = { scroll: live.y, range: Math.max(1, live.maxY), viewport: Math.max(1, live.viewport) };
+        }).catch(() => {});
+        return;
+      }
       if (phase === "end") {
         dragStartRef.current = null;
         return;
       }
-      if (dragStartRef.current === null) return;
+      const start = dragStartRef.current;
+      if (!start) return;
       noteManualScroll();
-      const range = Math.max(1, state.contentLength - state.scrollLength);
-      const next = Math.max(0, Math.min(range, dragStartRef.current + (dy / Math.max(1, state.scrollLength)) * range));
+      const next = Math.max(0, Math.min(start.range, start.scroll + (dy / start.viewport) * start.range));
       void ref.scrollToOffset({ offset: next, animated: false });
     },
-    [list.ref, noteManualScroll],
+    [list.ref, list.scrollId, noteManualScroll],
   );
 
   const releaseOlder = conversation.history.releaseOlder;
@@ -464,7 +453,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             onPress={jumpToBottom}
           />
         </col>
-        <ChatScrollbar bind={bindThumb} onDrag={handleThumbDrag} />
+        <ChatScrollbar scrollId={list.scrollId} onDrag={handleThumbDrag} />
       </row>
       {railHidden ? null : <LeftGlassRail />}
     </row>

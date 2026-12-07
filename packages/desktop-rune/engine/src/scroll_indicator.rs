@@ -56,6 +56,11 @@ struct Indicator {
 
 thread_local! {
     static INDICATORS: RefCell<HashMap<String, Rc<Indicator>>> = RefCell::new(HashMap::new());
+    static LAST_AT: RefCell<HashMap<String, At>> = RefCell::new(HashMap::new());
+}
+
+pub fn state(key: &str) -> Option<[f32; 3]> {
+    LAST_AT.with_borrow(|m| m.get(key).map(|a| [a.y, a.max_y, a.viewport]))
 }
 
 pub fn attach(e: El, node: u32, p: &ScrollIndicatorP) -> El {
@@ -107,8 +112,15 @@ pub fn forget(node: u32) {
 }
 
 pub fn scrolled(key: &str, pos: &rune::ScrollPos, follow: bool) {
+    let at = At { y: pos.offset[1], max_y: pos.max[1], viewport: pos.viewport[1] };
+    LAST_AT.with_borrow_mut(|m| {
+        if m.len() >= 128 && !m.contains_key(key) {
+            m.clear();
+        }
+        m.insert(key.to_owned(), at);
+    });
     let Some(ind) = INDICATORS.with_borrow(|m| if m.is_empty() { None } else { m.get(key).cloned() }) else { return };
-    ind.scrolled(At { y: pos.offset[1], max_y: pos.max[1], viewport: pos.viewport[1] }, pos.source, follow);
+    ind.scrolled(at, pos.source, follow);
 }
 
 impl Indicator {

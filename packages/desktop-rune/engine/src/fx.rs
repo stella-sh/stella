@@ -161,12 +161,53 @@ impl FxSpec {
     }
 }
 
+fn hash_json(v: &J, h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    match v {
+        J::Null => 0u8.hash(h),
+        J::Bool(b) => { 1u8.hash(h); b.hash(h); }
+        J::Number(n) => {
+            2u8.hash(h);
+            if let Some(i) = n.as_i64() {
+                0u8.hash(h);
+                i.hash(h);
+            } else if let Some(u) = n.as_u64() {
+                1u8.hash(h);
+                u.hash(h);
+            } else if let Some(f) = n.as_f64() {
+                2u8.hash(h);
+                f.to_bits().hash(h);
+            }
+        }
+        J::String(s) => { 3u8.hash(h); s.hash(h); }
+        J::Array(a) => {
+            4u8.hash(h);
+            a.len().hash(h);
+            for item in a {
+                hash_json(item, h);
+            }
+        }
+        J::Object(m) => {
+            5u8.hash(h);
+            m.len().hash(h);
+            for (k, val) in m {
+                k.hash(h);
+                hash_json(val, h);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
-pub struct FxList(pub Vec<FxSpec>);
+pub struct FxList(pub Vec<FxSpec>, pub u64);
 
 impl<'de> Deserialize<'de> for FxList {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        use std::hash::Hasher;
         let v = J::deserialize(d)?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        hash_json(&v, &mut hasher);
+        let look_hash = hasher.finish();
         let items: Vec<&J> = match &v {
             J::Array(a) => a.iter().collect(),
             J::Null | J::Bool(false) => Vec::new(),
@@ -179,7 +220,7 @@ impl<'de> Deserialize<'de> for FxList {
                 Err(e) => eprintln!("stella-engine: fx: {e}"),
             }
         }
-        Ok(FxList(out))
+        Ok(FxList(out, look_hash))
     }
 }
 
@@ -1343,13 +1384,11 @@ impl Compositor<Win> for Comp {
     }
 
     fn slot_look(&self, mark: u32) -> Option<u64> {
-        use std::hash::{Hash, Hasher};
         crate::engine::read(|eng| {
             let p = &*eng.tree.get(mark)?.props;
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            format!("{:?}", p.fx).hash(&mut h);
-            self.presses.contains_key(&mark).hash(&mut h);
-            Some(h.finish())
+            let fx_hash = p.fx.as_ref().map_or(0u64, |l| l.1);
+            let pressed = if self.presses.contains_key(&mark) { 0x9e37_79b9_7f4a_7c15u64 } else { 0 };
+            Some(fx_hash ^ pressed)
         })
     }
 

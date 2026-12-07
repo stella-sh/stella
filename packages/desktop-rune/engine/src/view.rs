@@ -64,7 +64,7 @@ const ROWS_MIN: usize = 32;
 fn row_version(eng: &Engine, parent: &Node, c: u32) -> u64 {
     thread_local! { static LIVE: std::cell::Cell<u64> = const { std::cell::Cell::new(1 << 62) }; }
     let Some(x) = eng.tree.get(c) else { return 0 };
-    if eng.tree.live_above.contains(&c) || matches!(x.kind, Kind::Input | Kind::Video | Kind::Audio | Kind::Webview) {
+    if eng.tree.live_above.contains(&c) || matches!(x.kind, Kind::Video | Kind::Audio | Kind::Webview) {
         return LIVE.with(|l| {
             l.set(l.get() + 1);
             l.get()
@@ -90,7 +90,7 @@ fn memoized(n: &Node) -> bool {
 
 pub fn build(s: &Win, eng: &Engine, id: u32) -> El {
     let Some(n) = eng.tree.get(id) else { return el() };
-    if !OVER.with_borrow(|o| o.any()) && memoized(n) && !eng.tree.live_above.contains(&id) && !matches!(n.kind, Kind::Input | Kind::Video | Kind::Audio | Kind::Webview) {
+    if !OVER.with_borrow(|o| o.any()) && memoized(n) && !eng.tree.live_above.contains(&id) && !matches!(n.kind, Kind::Video | Kind::Audio | Kind::Webview) {
         let hash = (if WHOLE.get() { n.ver ^ (1 << 63) } else { n.ver }) ^ crate::motion::memo_bits();
         return match &n.props.id {
             Some(key) => rune::memo::memo_with_hash(key.clone(), hash, || build_node(s, eng, id, n)),
@@ -593,21 +593,77 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
     }
     if p.scroll_x || p.scroll_y {
         let listens = p.listens("scroll");
+        let listens_edge = p.listens("scrollEdge");
         let key = rune_key(n, p);
-        let last = std::cell::Cell::new([f32::NAN; 4]);
+        let last = std::cell::Cell::new([f32::NAN; 5]);
         let follow = p.stick_bottom;
+        let prev_edge = std::cell::Cell::new((f32::NAN, f32::NAN, f32::NAN, false, false, false));
+        let last_hand = std::cell::Cell::new(Option::<std::time::Instant>::None);
         e = e.on_scroll_offset(move |pos: rune::ScrollPos| {
             crate::scroll_indicator::scrolled(&key, &pos, follow);
-            let now = [pos.offset[0], pos.offset[1], pos.max[0], pos.max[1]];
+            let now = [pos.offset[0], pos.offset[1], pos.max[0], pos.max[1], pos.viewport[1]];
             if now == last.get() {
                 return;
             }
             last.set(now);
             let by_hand = matches!(pos.source, rune::ScrollSource::Direct);
-            crate::swap_view::scrolled(n, now, by_hand);
+            crate::swap_view::scrolled(n, [now[0], now[1], now[2], now[3]], by_hand);
             crate::control::note_scroll_max(&key, pos.max[1]);
             if listens {
                 element_event(n, "scroll", json!({ "x": pos.offset[0], "y": pos.offset[1], "maxX": pos.max[0], "maxY": pos.max[1], "viewport": pos.viewport, "byHand": by_hand }), None);
+            }
+            if listens_edge {
+                let (py, pmax, pvp, p_nt, p_nb, p_away) = prev_edge.get();
+                let (y, max_y, vp) = (pos.offset[1], pos.max[1], pos.viewport[1]);
+                let first = pvp.is_nan();
+                let dist_end = (max_y - y).max(0.0);
+                let threshold = (vp * 2.0).max(240.0);
+                let near_top = y <= threshold;
+                let near_bottom = dist_end <= threshold;
+                let dy = if first { 0.0 } else { y - py };
+                let dmax = if first { 0.0 } else { max_y - pmax };
+                let dvp = if first { 0.0 } else { vp - pvp };
+                let by_content = !first && (dy - dmax).abs() < 0.5 && dmax != 0.0;
+                let resized = !first && dvp.abs() > 0.5;
+                let moved_by_user = by_hand && !by_content && !resized && dy.abs() > 0.5;
+                let user_away = if dist_end <= 2.0 {
+                    false
+                } else if moved_by_user && dy < -0.5 && dist_end > 64.0 {
+                    true
+                } else {
+                    p_away
+                };
+                let now_inst = std::time::Instant::now();
+                let hand_start = by_hand && last_hand.get().is_none_or(|t| now_inst.duration_since(t) > std::time::Duration::from_millis(200));
+                if by_hand {
+                    last_hand.set(Some(now_inst));
+                }
+                let overscrolled_end = !first && dvp > 0.5 && y > max_y + 0.5 && !by_hand;
+                let entered_near_top = !first && near_top && !p_nt && by_hand && dy < -0.5;
+                let entered_near_bottom = !first && near_bottom && !p_nb && by_hand && dy > 0.5;
+                let away_flipped = user_away && !p_away;
+                prev_edge.set((y, max_y, vp, near_top, near_bottom, user_away));
+                if first || hand_start || away_flipped || entered_near_top || entered_near_bottom || overscrolled_end {
+                    element_event(
+                        n,
+                        "scrollEdge",
+                        json!({
+                            "x": pos.offset[0],
+                            "y": y,
+                            "maxX": pos.max[0],
+                            "maxY": max_y,
+                            "viewport": pos.viewport,
+                            "byHand": by_hand,
+                            "handStart": hand_start,
+                            "userAway": away_flipped,
+                            "nearTop": entered_near_top,
+                            "nearBottom": entered_near_bottom,
+                            "overscrolledEnd": overscrolled_end,
+                            "first": first
+                        }),
+                        None,
+                    );
+                }
             }
         });
     }
@@ -652,5 +708,7 @@ pub fn handlers(mut e: El, n: u32, p: &Props, is_input: bool) -> El {
 
 pub fn selection16(edit: &rune::TextEdit) -> (usize, usize) {
     let (a, b) = (edit.anchor.min(edit.focus), edit.anchor.max(edit.focus));
-    (utf16_of(&edit.text, a), utf16_of(&edit.text, b))
+    let u16_a = utf16_of(&edit.text, a);
+    let u16_b = if a == b { u16_a } else { utf16_of(&edit.text, b) };
+    (u16_a, u16_b)
 }

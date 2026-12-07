@@ -266,6 +266,7 @@ export type BoxProps = {
   /** The element's size, on its first layout and whenever it changes; unlike `onLayout`, never for moving (scrolling) alone. */
   onSize?: (s: { w: number; h: number }) => void;
   onScroll?: (p: ScrollPos) => void;
+  onScrollEdge?: (p: ScrollPos & { handStart?: boolean; userAway?: boolean; nearTop?: boolean; nearBottom?: boolean; overscrolledEnd?: boolean; first?: boolean }) => void;
   onAtBottom?: (atBottom: boolean) => void;
   /** What a `glass` element sees behind it: mean luminance and its contrast (standard deviation), 0..1, sent when either moves by 0.04, at most every 120 ms. */
   onBackdrop?: (b: Backdrop) => void;

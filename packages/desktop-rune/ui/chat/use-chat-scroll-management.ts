@@ -34,10 +34,26 @@ export type ChatListRef = {
   getScrollableNode: () => null;
 };
 
+export type ScrollEdgePos = ScrollPos & {
+  handStart?: boolean;
+  userAway?: boolean;
+  nearTop?: boolean;
+  nearBottom?: boolean;
+  overscrolledEnd?: boolean;
+  first?: boolean;
+};
+
+const HAS_SCROLL_EDGE =
+  typeof process !== "undefined" &&
+  (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("scroll-edge");
+
 export type ChatListBinding = {
   ref: { current: ChatListRef | null };
   dataKey: string | undefined;
-  onScroll: (pos?: ScrollPos) => void;
+  onScroll?: (pos?: ScrollPos) => void;
+  onScrollEdge?: (pos: ScrollEdgePos) => void;
+  onFarFromBottom?: (far: boolean) => void;
+  farFromBottom?: number;
   onReady: () => void;
   scrollId: string;
   flags: ChatScrollFlagStore;
@@ -436,9 +452,82 @@ export function useChatScrollManagement({
     };
   });
 
+  const farFromBottomRef = useRef(false);
+  const handleAtBottom = useCallback(
+    (isAt: boolean) => {
+      atBottom.set(isAt);
+      if (!HAS_SCROLL_EDGE) return;
+      if (isAt && !hasNewerEventsRef.current) setFollow(true);
+      const showButton = farFromBottomRef.current || (!followRef.current && !isAt);
+      showScrollButtonRef.current = showButton;
+      flags.set({ isAtBottom: isAt, isNearBottom: isAt || !farFromBottomRef.current, showScrollButton: showButton || hasNewerEventsRef.current });
+    },
+    [atBottom, flags, setFollow],
+  );
+  const handleFarFromBottom = useCallback(
+    (far: boolean) => {
+      farFromBottomRef.current = far;
+      const isAt = atBottom.get();
+      const showButton = far || (!followRef.current && !isAt);
+      showScrollButtonRef.current = showButton;
+      flags.set({ isNearBottom: isAt || !far, showScrollButton: showButton || hasNewerEventsRef.current });
+    },
+    [atBottom, flags],
+  );
+  const handleScrollEdge = useCallback(
+    (ev: ScrollEdgePos) => {
+      const next: Metrics = { y: ev.y, maxY: ev.maxY, viewport: ev.viewport[1] };
+      metricsRef.current = next;
+      const distFromEnd = Math.max(0, next.maxY - next.y);
+      const atEnd = distFromEnd <= AT_END_PX;
+      if (ev.byHand) releaseHold(atEnd && !hasNewerEventsRef.current);
+      if (ev.handStart) {
+        programmaticUntilRef.current = 0;
+        noteManualScroll();
+        jumpToLatestPendingRef.current = false;
+      }
+      if (ev.userAway) {
+        setFollow(false);
+        const showButton = true;
+        showScrollButtonRef.current = showButton;
+        flags.set({ isAtBottom: false, showScrollButton: true });
+      }
+      if (ev.nearTop) {
+        const id = ++actionIdRef.current;
+        attemptHistoryLoad(id, "up", "older");
+      }
+      if (ev.nearBottom) {
+        const id = ++actionIdRef.current;
+        attemptHistoryLoad(id, "down", "newer");
+      }
+      if (ev.overscrolledEnd && !isUserScrollingRef.current) {
+        setFollow(true);
+        glideToEnd();
+      }
+    },
+    [attemptHistoryLoad, flags, glideToEnd, noteManualScroll, releaseHold, setFollow],
+  );
+
   const list = useMemo<ChatListBinding>(
-    () => ({ ref: listRef, dataKey, onScroll: handleScroll, onReady: handleListReady, scrollId, flags, onViewport: handleScroll, unseenHeld: unseenHeldRef, rowsHidden, released, jumpingToLatest: jumpToLatestPendingRef, glideTo, restAtEnd, followEnd, onAtBottom: atBottom.set, atBottom }),
-    [atBottom, dataKey, flags, followEnd, glideTo, handleListReady, handleScroll, listRef, released, restAtEnd, rowsHidden, scrollId],
+    () => ({
+      ref: listRef,
+      dataKey,
+      ...(HAS_SCROLL_EDGE ? { onScrollEdge: handleScrollEdge, onFarFromBottom: handleFarFromBottom, farFromBottom: SCROLL_BUTTON_THRESHOLD } : { onScroll: handleScroll }),
+      onReady: handleListReady,
+      scrollId,
+      flags,
+      onViewport: handleScroll,
+      unseenHeld: unseenHeldRef,
+      rowsHidden,
+      released,
+      jumpingToLatest: jumpToLatestPendingRef,
+      glideTo,
+      restAtEnd,
+      followEnd,
+      onAtBottom: handleAtBottom,
+      atBottom,
+    }),
+    [atBottom, dataKey, flags, followEnd, glideTo, handleAtBottom, handleFarFromBottom, handleListReady, handleScroll, handleScrollEdge, listRef, released, restAtEnd, rowsHidden, scrollId],
   );
 
   const scrollToBottom = useCallback(

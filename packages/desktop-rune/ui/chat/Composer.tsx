@@ -78,9 +78,21 @@ const PRINTABLE_ASCII_UNITS = (() => {
 export function upperBoundPrintableAsciiLineWidth(text: string, size: number, start = 0, end = text.length): number | null {
   let units = 0;
   for (let i = start; i < end; i += 1) {
-    const unit = PRINTABLE_ASCII_UNITS[text.charCodeAt(i)];
-    if (!unit) return null;
-    units += unit;
+    const code = text.charCodeAt(i);
+    if (code < 128) {
+      const unit = PRINTABLE_ASCII_UNITS[code];
+      if (!unit) return null;
+      units += unit;
+    } else if (code >= 0x2000 && code <= 0x206f) {
+      // General punctuation (curly quotes, en/em dashes, ellipsis)
+      units += code === 0x2014 || code === 0x2026 ? 1.15 : 0.75;
+    } else if (code >= 0x00a0 && code <= 0x024f) {
+      // Latin-1 Supplement & Latin Extended
+      units += 0.95;
+    } else {
+      // CJK, emoji, other scripts: conservative wide upper bound
+      units += 1.25;
+    }
   }
   return units * size + (end - start) * Math.abs(APP_TRACKING);
 }
@@ -131,33 +143,24 @@ export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
 
 const PILL_EXPAND_EARLY = fontSize.md * 2;
 
-function usePillExpansion(message: string, forceExpanded: boolean, allowAsciiFastPath: boolean) {
+function usePillExpansion(message: string, forceExpanded: boolean, allowAsciiFastPath: boolean, nativeLines: number) {
   const fieldW = useRef(0);
   const [pillFieldW, setPillFieldW] = useState(0);
-  const [pillTextH, setPillTextH] = useState(0);
   const typing = message.length > 0;
   const typingRef = useRef(typing);
   typingRef.current = typing;
   if (typing && pillFieldW !== fieldW.current) setPillFieldW(fieldW.current);
   const measureW = Math.max(1, pillFieldW - PILL_INPUT_PAD_X * 2 - PILL_EXPAND_EARLY);
   const hasNewline = typing && message.includes("\n");
-  const plainlyMultiline = typing && (hasNewline || (pillFieldW > 0 && estimateTextWidth(message, fontSize.md) > measureW * 1.25));
+  const estimatedW = typing && !hasNewline && pillFieldW > 0 ? estimateTextWidth(message, fontSize.md) : 0;
   const asciiUpperW = typing && !hasNewline && allowAsciiFastPath && pillFieldW > 0 ? upperBoundPrintableAsciiLineWidth(message, fontSize.md) : null;
   const plainlyShort = asciiUpperW !== null && asciiUpperW < measureW;
-  if ((!typing || plainlyShort) && pillTextH !== 0) setPillTextH(0);
   const notePillFieldW = useCallback((w: number) => {
     fieldW.current = w;
     if (typingRef.current) setPillFieldW((prev) => (Math.abs(prev - w) < 0.5 ? prev : w));
   }, []);
-  const expanded = typing && pillFieldW > 0 && (plainlyMultiline || (!plainlyShort && pillTextH > LINE + 0.5));
-  const needsMeasure = !forceExpanded && pillFieldW > 0 && typing && !plainlyMultiline && !plainlyShort;
-  const onMeasureSize = useCallback((r: { h: number }) => setPillTextH((prev) => (Math.abs(prev - r.h) < 0.5 ? prev : r.h)), []);
-  const measure = needsMeasure ? (
-    <text absolute={{ left: 0, top: 0 }} w={measureW} size={fontSize.md} lineHeight={LINE} tracking={APP_TRACKING} hidden inert onSize={onMeasureSize}>
-      {message.endsWith("\n") ? `${message} ` : message}
-    </text>
-  ) : null;
-  return { expanded, measure, notePillFieldW };
+  const expanded = !forceExpanded && typing && pillFieldW > 0 && (hasNewline || nativeLines > 1 || (!plainlyShort && estimatedW >= measureW));
+  return { expanded, measure: null, notePillFieldW };
 }
 
 const WRAP_AHEAD = "MM";
@@ -168,50 +171,30 @@ const FIELD_PAD_BOTTOM = 2;
 const FIELD_MIN_H = 36;
 const MAX_LINES = Math.floor((INPUT_MAX_H - FIELD_PAD_TOP - FIELD_PAD_BOTTOM) / LINE);
 
-function analyzeExpandedLines(message: string, textW: number, allowAsciiFastPath: boolean): { lineCount: number; mightWrap: boolean } {
-  let lineCount = 1;
+function estimateExpandedLines(message: string, textW: number): number {
+  let lines = 0;
   let lineStart = 0;
-  let mightWrap = !allowAsciiFastPath;
-  for (let i = 0; i < message.length; i += 1) {
-    if (message.charCodeAt(i) !== 10) continue;
-    if (!mightWrap) {
-      const w = upperBoundPrintableAsciiLineWidth(message, fontSize.md, lineStart, i);
-      if (w === null || w >= textW) mightWrap = true;
-    }
-    lineCount += 1;
+  const wrapAdvance = WRAP_AHEAD_UPPER_W;
+  for (let i = 0; i <= message.length; i += 1) {
+    if (i < message.length && message.charCodeAt(i) !== 10) continue;
+    const seg = message.slice(lineStart, i);
+    const extra = i === message.length ? wrapAdvance : 0;
+    const est = estimateTextWidth(seg, fontSize.md) + extra;
+    lines += Math.max(1, Math.ceil(est / Math.max(1, textW)));
+    if (lines >= MAX_LINES) return MAX_LINES;
     lineStart = i + 1;
-    if (lineCount >= MAX_LINES) return { lineCount: MAX_LINES, mightWrap: false };
   }
-  if (!mightWrap) {
-    const w = upperBoundPrintableAsciiLineWidth(message, fontSize.md, lineStart, message.length);
-    if (w === null || w + WRAP_AHEAD_UPPER_W >= textW) mightWrap = true;
-  }
-  return { lineCount, mightWrap };
+  return Math.max(1, Math.min(MAX_LINES, lines));
 }
 
-function useWrapReserve(message: string, expanded: boolean, allowAsciiFastPath: boolean) {
+function useWrapReserve(message: string, expanded: boolean, nativeLines: number) {
   const [fieldW, setFieldW] = useState(0);
-  const [measuredLines, setMeasuredLines] = useState(1);
   const active = expanded && message.length > 0;
   const textW = fieldW - FIELD_PAD_X * 2;
-  const analysis = active && textW > 0 ? analyzeExpandedLines(message, textW, allowAsciiFastPath) : null;
-  const needsMeasure = Boolean(analysis && analysis.lineCount < MAX_LINES && analysis.mightWrap);
-  if (!needsMeasure && measuredLines !== 1) setMeasuredLines(1);
-  const onMeasureSize = useCallback(
-    (r: { h: number }) => {
-      const clamped = Math.max(1, Math.min(MAX_LINES, Math.round(r.h / LINE)));
-      setMeasuredLines((prev) => (prev === clamped ? prev : clamped));
-    },
-    [],
-  );
-  const measure = needsMeasure ? (
-    <text absolute={{ left: 0, top: 0 }} w={textW} size={fontSize.md} lineHeight={LINE} tracking={APP_TRACKING} hidden inert onSize={onMeasureSize}>
-      {`${message}${WRAP_AHEAD}`}
-    </text>
-  ) : null;
-  const minLines = !analysis ? 1 : needsMeasure ? Math.max(analysis.lineCount, measuredLines) : analysis.lineCount;
+  const estLines = active && textW > 0 ? estimateExpandedLines(message, textW) : 1;
+  const minLines = active ? Math.min(MAX_LINES, Math.max(1, estLines, nativeLines)) : 1;
   const noteFieldW = useCallback((w: number) => setFieldW((prev) => (Math.abs(prev - w) < 0.5 ? prev : w)), []);
-  return { measure, minLines, noteFieldW };
+  return { measure: null, minLines, noteFieldW };
 }
 
 type ModelPillState = { want: boolean; expanded: boolean; shown: boolean; waiting: boolean };
@@ -381,10 +364,13 @@ function ComposerImpl({
   const wornLook = useLook();
   const allowAsciiFastPath = !wornLook?.fonts;
   const boxed = wornLook?.layout?.chat?.composer === "box";
+  const [nativeLines, setNativeLines] = useState(1);
+  if (message.length === 0 && nativeLines !== 1) setNativeLines(1);
+  const onInputLines = useCallback((e: { lines: number }) => setNativeLines((prev) => (prev === e.lines ? prev : e.lines)), []);
   const forceExpanded = dictationBelow || transcribingShown || modelPinned || boxed;
-  const pill = usePillExpansion(message, forceExpanded, allowAsciiFastPath);
+  const pill = usePillExpansion(message, forceExpanded, allowAsciiFastPath, nativeLines);
   const isExpanded = pill.expanded || forceExpanded;
-  const wrap = useWrapReserve(message, isExpanded, allowAsciiFastPath);
+  const wrap = useWrapReserve(message, isExpanded, nativeLines);
   const modelPillShown = useModelPillShown(modelPinned || computerChat, isExpanded);
 
   useEffect(() => () => composerTabMemory.flush(), []);
@@ -572,6 +558,7 @@ function ComposerImpl({
         onSubmit={onInputSubmit}
         onPaste={onPaste}
         onFocus={onInputFocus}
+        onLines={onInputLines}
       />
     </box>
   );

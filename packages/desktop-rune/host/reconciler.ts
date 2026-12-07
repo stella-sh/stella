@@ -1,7 +1,7 @@
 import Reconciler from "react-reconciler";
 import { ConcurrentRoot, ContinuousEventPriority, DefaultEventPriority, DiscreteEventPriority } from "react-reconciler/constants";
 import { createContext, type ReactNode } from "react";
-import { blob, command, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
+import { blob, command, commitCtx, currentGeneration, ID_BASE, flushFrame, freeBlob, joinTask, ops, opsPending, scheduleDirectCommit, setBatchRunner, setChunkRunner, setElementDispatch, stats, type ElementEvent } from "./kernel/bridge-io";
 import { naturalImageSize } from "./platform/encoded-image-size";
 import { noteUiActivity } from "./dom/idle";
 import { TRACE, instrumentReact, traceCommitted, traceCreated, traceRenders, traceSpan, traceUpdate } from "./services/trace";
@@ -31,6 +31,10 @@ class Instance {
   layoutHandler?: (r: Rect) => void;
   reactId?: string;
   react: Record<string, any> = {};
+  /** Last value reported natively by `stella-engine` for a `Kind::Input` node, so controlled React echoes skip `OP.PROPS`. */
+  engineEchoValue?: string;
+  /** Set when `samePropsFast` elided sending `value`, so a subsequent programmatic reset to the old `inst.json` value still sends `OP.PROPS`. */
+  engineEchoStale?: boolean;
   /** Built by a render React hasn't committed yet: the engine and `instances` don't know it, so a
    *  render React throws away (an interrupted or restarted concurrent render) leaves nothing
    *  behind. Its children wait here until `place` sends the whole subtree. */
@@ -719,6 +723,23 @@ function callHandler(fn: (...args: unknown[]) => void, e: ElementEvent) {
   }
 }
 
+let inChunkDepth = 0;
+let chunkNeedsSyncFlush = false;
+let echoInputOnly = false;
+
+setChunkRunner((fn) => {
+  inChunkDepth++;
+  try {
+    batched(fn);
+  } finally {
+    inChunkDepth--;
+    if (inChunkDepth === 0 && chunkNeedsSyncFlush) {
+      chunkNeedsSyncFlush = false;
+      reconciler.flushSyncWork();
+    }
+  }
+});
+
 setElementDispatch(dispatchElement);
 function dispatchElement(e: ElementEvent) {
   let inst = instances.get(e.n);
@@ -728,23 +749,39 @@ function dispatchElement(e: ElementEvent) {
     noteLayout(inst, e);
     if (inst.sizeHandler && !inst.layoutHandler && inst.sized && inst.sized.w === e.w && inst.sized.h === e.h) return;
   }
+  if (inst && inst.type === "input" && e.e === "input" && typeof e.value === "string") {
+    inst.engineEchoValue = e.value;
+  }
   const fn = inst?.handlers[e.e];
-  if (!fn) return;
+  const selFn = e.e === "input" && typeof e.start === "number" && typeof e.end === "number" ? inst?.handlers.selection : undefined;
+  if (!fn && !selFn) return;
   const discrete = DISCRETE.has(e.e);
   if (discrete || CONTINUOUS.has(e.e)) noteUiActivity();
   const traceStart = TRACE ? performance.now() : 0;
   const previous = currentPriority;
   pressKeys = e.e === "press" && e.keys === true;
   currentPriority = discrete ? DiscreteEventPriority : CONTINUOUS.has(e.e) ? ContinuousEventPriority : DefaultEventPriority;
+  const isEchoEvent = e.e === "input" || e.e === "selection";
+  if (discrete) {
+    if (inChunkDepth > 0 && chunkNeedsSyncFlush) {
+      echoInputOnly = echoInputOnly && isEchoEvent;
+    } else {
+      echoInputOnly = isEchoEvent;
+    }
+  }
   try {
     batched(() => {
       if (discrete) {
         commitCtx.ack = e.seq;
         commitCtx.t0 = e.at;
       }
-      callHandler(fn, e);
+      if (fn) callHandler(fn, e);
+      if (selFn) selFn({ start: e.start, end: e.end });
     });
-    if (discrete) reconciler.flushSyncWork();
+    if (discrete) {
+      if (inChunkDepth > 0) chunkNeedsSyncFlush = true;
+      else reconciler.flushSyncWork();
+    }
   } finally {
     currentPriority = previous;
     pressKeys = false;
@@ -861,6 +898,7 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
   if (inst.type === "text" && textOf(prev.children) !== textOf(next.children)) return false;
   let prevCount = 0;
   let handlersChanged = false;
+  let elidedEchoValue = false;
   for (const k in prev) {
     const pv = prev[k];
     if (isIgnored(k, pv)) continue;
@@ -871,6 +909,10 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
       if (pv !== nv) handlersChanged = true;
       continue;
     }
+    if (k === "value" && inst.type === "input" && typeof nv === "string" && nv === inst.engineEchoValue) {
+      if (pv !== nv) elidedEchoValue = true;
+      continue;
+    }
     if (pv !== nv && !sameData(pv, nv)) return false;
   }
   let nextCount = 0;
@@ -879,6 +921,7 @@ function samePropsFast(inst: Instance, prev: Record<string, any>, next: Record<s
   }
   if (nextCount !== prevCount) return false;
   if (handlersChanged && inst.handlers === EMPTY_HANDLERS) return false;
+  if (elidedEchoValue) inst.engineEchoStale = true;
   inst.react = next;
   if (handlersChanged) {
     const hasSizeWrapper = inst.sizeHandler !== undefined;
@@ -944,11 +987,18 @@ const config: any = {
       if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, false);
       return;
     }
+    let forceSend = false;
+    if (inst.type === "input" && next.value !== inst.engineEchoValue) {
+      forceSend = inst.engineEchoStale === true;
+      inst.engineEchoValue = undefined;
+      inst.engineEchoStale = false;
+    }
     indexReactId(inst, typeof next.id === "string" ? next.id : undefined);
     noteModal(inst, next);
     const json = serialize(inst, next);
-    if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, json !== inst.json);
-    if (json !== inst.json) { inst.json = json; sendProps(inst, json); }
+    const changed = forceSend || json !== inst.json;
+    if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, changed);
+    if (changed) { inst.json = json; sendProps(inst, json); }
   },
   commitTextUpdate(inst: Instance, old: string, text: string) {
     if (old === text) return;
@@ -976,7 +1026,14 @@ const config: any = {
   resetAfterCommit: () => {
     stats.renders++;
     noteUiActivity();
-    const needCommit = opsPending() || commitCtx.ack !== 0 || commitCtx.kind !== 0 || currentGeneration() === 0;
+    const hasOps = opsPending();
+    const skipEchoAck = !hasOps && echoInputOnly && commitCtx.kind === 0 && currentGeneration() > 0;
+    echoInputOnly = false;
+    if (skipEchoAck) {
+      commitCtx.ack = 0;
+      commitCtx.t0 = 0;
+    }
+    const needCommit = hasOps || commitCtx.ack !== 0 || commitCtx.kind !== 0 || currentGeneration() === 0;
     if (needCommit) {
       joinTask();
       flushFrame(true);
