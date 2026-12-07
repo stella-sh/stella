@@ -668,6 +668,7 @@ export class PiConversationRuntime {
   readonly #ending = new Map<string, { runs: number; ended: Promise<void>; resolve: () => void }>();
   readonly #live = new Map<string, AgentLease>();
   #brokerClaims: Promise<unknown> = Promise.resolve();
+  readonly #brokerRecords = new Map<string, TurnBrokerRecord>();
   readonly #waiting = new Map<string, Set<() => void>>();
   #clientStream: ConversationEvents | undefined;
   #harnessRef: Harness | undefined;
@@ -2033,7 +2034,9 @@ export class PiConversationRuntime {
       .join("");
     const { owner } = held.lease.record;
     const claim = this.#brokerClaims.then(async () => {
-      const record = await this.#options.storage.get<TurnBrokerRecord>(recordKey);
+      const record =
+        this.#brokerRecords.get(recordKey) ??
+        (await this.#options.storage.get<TurnBrokerRecord>(recordKey));
       if (!record) return undefined;
       const claimed = await claimTurnBrokerRequest({
         record,
@@ -2052,7 +2055,13 @@ export class PiConversationRuntime {
         bodyBytes: body.byteLength,
         bodySha256,
       });
-      if (claimed.ok && claimed.disposition === "claim") await this.#options.storage.put(recordKey, claimed.record);
+      if (claimed.ok && claimed.disposition === "claim") {
+        if (this.#brokerRecords.size >= 64) this.#brokerRecords.clear();
+        this.#brokerRecords.set(recordKey, claimed.record);
+        await this.#options.storage.put(recordKey, claimed.record);
+      } else if (!claimed.ok && (claimed.status === 410 || claimed.status === 401)) {
+        this.#brokerRecords.delete(recordKey);
+      }
       return claimed;
     });
     this.#brokerClaims = claim.catch(() => undefined);

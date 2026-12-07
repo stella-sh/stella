@@ -27,6 +27,28 @@ import { sha256Hex } from "./hash.js";
 
 export const TURN_BROKER_MAX_TTL_MS = 30 * 60_000;
 export const TURN_BROKER_MAX_REQUESTS = 16_384;
+export const TURN_BROKER_REPLAY_WINDOW = 64;
+
+const SEEN_BITMAP_PATTERN = /^[0-9a-f]{1,16}$/;
+
+const parseSeenBitmap = (raw: string | undefined): bigint | null => {
+  if (raw === undefined) return 0n;
+  if (!SEEN_BITMAP_PATTERN.test(raw)) return null;
+  const value = BigInt(`0x${raw}`);
+  // Bit 0 represents nextSequence (which by definition is the lowest UNSEEN sequence).
+  if ((value & 1n) !== 0n) return null;
+  return value;
+};
+
+const popcountBigInt = (value: bigint): number => {
+  let count = 0;
+  let v = value;
+  while (v > 0n) {
+    v &= v - 1n;
+    count += 1;
+  }
+  return count;
+};
 
 const CAPABILITY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const UUID_PATTERN =
@@ -78,6 +100,7 @@ export type TurnBrokerRecord = TurnBrokerIdentity & {
   renewedAt?: number;
   expiresAt: number;
   nextSequence: number;
+  seenBitmap?: string;
   requestCount: number;
   windowRequestBase?: number;
   state: "active" | "revoked";
@@ -193,11 +216,16 @@ const validIdentity = (identity: TurnBrokerIdentity): boolean =>
   identity.attemptGeneration > 0;
 
 const validRecord = (record: TurnBrokerRecord): boolean => {
+  const bitmap = parseSeenBitmap(record.seenBitmap);
+  if (bitmap === null) return false;
+  const seenAhead = popcountBigInt(bitmap);
   const validLastClaim =
     record.requestCount === 0
       ? record.lastClaim === undefined
       : record.lastClaim !== undefined &&
-        record.lastClaim.sequence === record.nextSequence - 1 &&
+        Number.isSafeInteger(record.lastClaim.sequence) &&
+        record.lastClaim.sequence >= 1 &&
+        record.lastClaim.sequence < record.nextSequence + TURN_BROKER_REPLAY_WINDOW &&
         UUID_PATTERN.test(record.lastClaim.requestId) &&
         record.lastClaim.method === "POST" &&
         boundedIdentityPart(record.lastClaim.targetPath, 2_048) &&
@@ -219,7 +247,7 @@ const validRecord = (record: TurnBrokerRecord): boolean => {
     record.nextSequence > 0 &&
     Number.isSafeInteger(record.requestCount) &&
     record.requestCount >= 0 &&
-    record.nextSequence === record.requestCount + 1 &&
+    record.nextSequence - 1 + seenAhead === record.requestCount &&
     (record.windowRequestBase === undefined ||
       (Number.isSafeInteger(record.windowRequestBase) &&
         record.windowRequestBase >= 0 &&
@@ -653,12 +681,17 @@ export const preflightTurnBrokerRequest = async (args: {
     headers.get(TURN_BROKER_HEADERS.targetPath),
   );
   if (!target) return failure(403, "target_denied");
-  if (sequence > record.nextSequence) return sequenceFailure("out_of_order", record);
+  if (sequence >= record.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+    return sequenceFailure("out_of_order", record);
+  }
+  const bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
+  const alreadySeen =
+    sequence < record.nextSequence ||
+    ((bitmap >> BigInt(sequence - record.nextSequence)) & 1n) !== 0n;
   if (
-    sequence < record.nextSequence &&
+    alreadySeen &&
     !(
       target.kind === "builder-callback" &&
-      sequence === record.nextSequence - 1 &&
       record.lastClaim?.sequence === sequence &&
       record.lastClaim.requestId === requestId &&
       record.lastClaim.method === target.method &&
@@ -732,10 +765,15 @@ export const claimTurnBrokerRequest = async (args: {
   if (args.bodyBytes > target.maxBodyBytes) {
     return failure(413, "body_too_large");
   }
-  if (sequence < record.nextSequence) {
+  if (sequence >= record.nextSequence + TURN_BROKER_REPLAY_WINDOW) {
+    return sequenceFailure("out_of_order", record);
+  }
+  const bitmap = parseSeenBitmap(record.seenBitmap) ?? 0n;
+  const offset = sequence >= record.nextSequence ? BigInt(sequence - record.nextSequence) : -1n;
+  const alreadySeen = offset < 0n || ((bitmap >> offset) & 1n) !== 0n;
+  if (alreadySeen) {
     const exactReplay =
       target.kind === "builder-callback" &&
-      sequence === record.nextSequence - 1 &&
       record.lastClaim?.sequence === sequence &&
       record.lastClaim.requestId === requestId &&
       record.lastClaim.method === target.method &&
@@ -745,7 +783,6 @@ export const claimTurnBrokerRequest = async (args: {
       ? { ok: true, disposition: "replay", record, target }
       : sequenceFailure("replay", record);
   }
-  if (sequence > record.nextSequence) return sequenceFailure("out_of_order", record);
   if (
     record.requestCount - (record.windowRequestBase ?? 0) >=
     TURN_BROKER_MAX_REQUESTS
@@ -753,13 +790,21 @@ export const claimTurnBrokerRequest = async (args: {
     return failure(429, "limit_exceeded");
   }
 
+  let nextBitmap = bitmap | (1n << offset);
+  let nextSequence = record.nextSequence;
+  while ((nextBitmap & 1n) === 1n) {
+    nextBitmap >>= 1n;
+    nextSequence += 1;
+  }
+  const { seenBitmap: _oldBitmap, ...baseRecord } = record;
   return {
     ok: true,
     disposition: "claim",
     target,
     record: {
-      ...record,
-      nextSequence: record.nextSequence + 1,
+      ...baseRecord,
+      nextSequence,
+      ...(nextBitmap !== 0n ? { seenBitmap: nextBitmap.toString(16) } : {}),
       requestCount: record.requestCount + 1,
       lastClaim: {
         sequence,
