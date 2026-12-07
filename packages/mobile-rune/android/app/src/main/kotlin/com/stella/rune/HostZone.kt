@@ -35,7 +35,10 @@ object HostZone {
     if (inherited) return
     try {
       val value = tzValue(ZoneId.systemDefault())
-      if (Os.getenv("TZ") != value) Os.setenv("TZ", value, true)
+      if (Os.getenv("TZ") != value) {
+        Os.setenv("TZ", value, true)
+        AppLog.write("info", "time zone: TZ=$value")
+      }
     } catch (e: Exception) {
       AppLog.write("warn", "time zone: ${e.message}")
     }

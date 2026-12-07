@@ -30,6 +30,7 @@ enum HostZone {
       setenv("TZ", value, 1)
       tzset()
       NSTimeZone.resetSystemTimeZone()
+      AppLog.shared.write("info", "time zone: TZ=\(value)")
     }
     if !watching {
       watching = true
