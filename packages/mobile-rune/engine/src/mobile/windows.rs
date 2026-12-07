@@ -498,7 +498,7 @@ fn sync_inputs(s: &mut Win) {
         match s.inputs.get_mut(&id) {
             Some(st) => st.control(value.as_deref()),
             None => {
-                s.inputs.insert(id, InputState::new(value.as_deref().unwrap_or("")));
+                s.inputs.insert(id, InputState::new(id, value.as_deref().unwrap_or("")));
             }
         }
     }
@@ -517,9 +517,31 @@ pub fn push_inputs(s: &mut Win) {
 pub type Job = Box<dyn FnOnce(&mut Win, &mut Tx) + Send>;
 pub static JOBS: Mutex<Vec<Job>> = Mutex::new(Vec::new());
 
+/// A job came through `post`: the poll that runs it builds and draws the window.
+static JOBS_DRAW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+thread_local! {
+    /// A quiet job changed what the window draws (`redraw`).
+    static JOB_REDRAW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 pub fn post(job: Job) {
     JOBS.lock().unwrap_or_else(|e| e.into_inner()).push(job);
+    JOBS_DRAW.store(true, std::sync::atomic::Ordering::Release);
     wake_all();
+}
+
+/// Like `post`, for work that only tells TS something (a native field's typing and caret): the
+/// frame it runs in builds and draws nothing for it unless the work changes what shows (`redraw`).
+/// TS's answer, if it changes anything, comes as a commit that draws by itself.
+pub fn post_quiet(job: Job) {
+    JOBS.lock().unwrap_or_else(|e| e.into_inner()).push(job);
+    wake_all();
+}
+
+/// From a quiet job (`post_quiet`): what the window draws changed, so this frame draws.
+pub fn redraw() {
+    JOB_REDRAW.with(|r| r.set(true));
 }
 
 pub fn poll(s: &mut Win, now: f64, tx: &mut Tx) -> bool {
@@ -531,11 +553,13 @@ pub fn poll(s: &mut Win, now: f64, tx: &mut Tx) -> bool {
 
 fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     drain();
+    // Taken before the jobs: one posted meanwhile draws this frame or the next, never neither.
+    let loud = JOBS_DRAW.swap(false, std::sync::atomic::Ordering::Acquire);
     let jobs = std::mem::take(&mut *JOBS.lock().unwrap_or_else(|e| e.into_inner()));
-    let mut changed = !jobs.is_empty();
     for job in jobs {
         job(s, tx);
     }
+    let mut changed = loud || JOB_REDRAW.with(|r| r.replace(false));
     let closed = crate::fx::take_closed();
     let trigger_sync = crate::fx::take_trigger_sync();
     let lens_sync = crate::fx::take_lens_sync();

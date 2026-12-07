@@ -447,11 +447,18 @@ const PROBES: [[f32; 2]; 5] = [[0.5, 0.5], [0.08, 0.2], [0.92, 0.2], [0.08, 0.8]
 /// while it moves too (a drawer sliding the page aside), rather than frames later. Returns how
 /// soon (seconds) to check again when a field waits to show again and nothing else will draw.
 pub fn check_covers<S: 'static>(rt: &rune::Runtime<S>, drew: bool, animating: bool) -> Option<f64> {
-    let fields: Vec<(u32, u32, String, [f32; 4])> = DRAWN.with(|d| d.borrow().iter().map(|(n, (w, k, r))| (*n, *w, k.clone(), r.get())).collect());
+    finish_hides(rt);
+    // Nothing drawn and no field waiting to show again: every field is as the last frame found
+    // it (the frames a field's typing or caret costs, which draw nothing), so there is no field
+    // to look at, only hand-offs and hides to wait for.
+    let fields: Vec<(u32, u32, String, [f32; 4])> = if !drew && CLEARING.with(|c| c.borrow().is_empty()) {
+        Vec::new()
+    } else {
+        DRAWN.with(|d| d.borrow().iter().map(|(n, (w, k, r))| (*n, *w, k.clone(), r.get())).collect())
+    };
     let now = EPOCH.with(|e| e.elapsed().as_secs_f64());
     let mut wake: Option<f64> = None;
     let layer = |p: &rune::Picked| p.path().split('/').nth(1).unwrap_or("").to_owned();
-    finish_hides(rt);
     for (n, window, key, r) in fields {
         if !KEYS.with(|k| k.borrow().contains_key(&n)) {
             continue;

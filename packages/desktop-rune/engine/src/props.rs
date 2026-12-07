@@ -884,6 +884,10 @@ pub struct Props {
     /// window again (`view::live_props`). 0 when the props weren't an object.
     #[serde(skip)]
     pub transform_rest: u64,
+    /// A hash of every prop but `value`, made like `transform_rest`: two sets of a field with the
+    /// same one differ only in its text (`tree::Tree::apply` lets a field's echo of its own typing go).
+    #[serde(skip)]
+    pub value_rest: u64,
     pub name: Option<String>,
     pub view: Option<f32>,
     pub view_box: Option<[f32; 2]>,

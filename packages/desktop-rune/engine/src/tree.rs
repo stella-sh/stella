@@ -379,6 +379,18 @@ impl Tree {
                     n.props = props;
                     return;
                 }
+                // A phone's field whose text alone changed, to what its native view typed (TS echoing
+                // the field's own `input`), shows it already: nothing to build or draw.
+                #[cfg(any(target_os = "ios", target_os = "android"))]
+                if let Some(n) = self.nodes.get_mut(&id)
+                    && n.kind == Kind::Input
+                    && props.value_rest != 0
+                    && n.props.value_rest == props.value_rest
+                    && crate::input::echo(id, props.value.as_deref())
+                {
+                    n.props = props;
+                    return;
+                }
                 // One whose transform alone moved, and is bound live, draws it where it is without
                 // building its window again (`view::live_props`).
                 if let Some(n) = self.nodes.get(&id) {

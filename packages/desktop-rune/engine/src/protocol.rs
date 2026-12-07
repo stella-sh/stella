@@ -259,8 +259,9 @@ fn drawing_rest_hash(j: &[u8]) -> u64 {
 /// Hashes a props object's members but the ones a host moves frame by frame (`x`, `y`, `scale`,
 /// `opacity`, `motion`), in any order (each member hashed alone, the hashes summed: a set made
 /// by `HostElement.set` lists its keys in another order than React's), so two sets that differ
-/// only in those hash the same. 0 when `j` isn't an object.
-fn transform_rest_hash(j: &[u8]) -> u64 {
+/// only in those hash the same; and, the same way, every member but `value` (a field's text), so
+/// two sets of a field that differ only in its text hash the same. 0s when `j` isn't an object.
+fn rest_hashes(j: &[u8]) -> (u64, u64) {
     use std::hash::Hasher;
     const MOVED: [&[u8]; 5] = [b"\"x\"", b"\"y\"", b"\"scale\"", b"\"opacity\"", b"\"motion\""];
     let skip = |mut i: usize, also: u8| {
@@ -271,25 +272,30 @@ fn transform_rest_hash(j: &[u8]) -> u64 {
     };
     let mut i = skip(0, b' ');
     if j.get(i) != Some(&b'{') {
-        return 0;
+        return (0, 0);
     }
     i += 1;
-    let mut sum: u64 = 1;
+    let (mut moved, mut text): (u64, u64) = (1, 1);
     loop {
         i = skip(i, b',');
         match j.get(i) {
             Some(b'"') => {}
-            Some(b'}') => return sum.max(1),
-            _ => return 0,
+            Some(b'}') => return (moved.max(1), text.max(1)),
+            _ => return (0, 0),
         }
         let key = i;
-        let Some(key_end) = string_end(j, i + 1) else { return 0 };
+        let Some(key_end) = string_end(j, i + 1) else { return (0, 0) };
         i = skip(key_end + 1, b':');
-        let Some(end) = value_end(j, i) else { return 0 };
-        if !MOVED.contains(&&j[key..=key_end]) {
-            let mut h = std::collections::hash_map::DefaultHasher::new();
-            h.write(&j[key..end]);
-            sum = sum.wrapping_add(h.finish());
+        let Some(end) = value_end(j, i) else { return (0, 0) };
+        let name = &j[key..=key_end];
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        h.write(&j[key..end]);
+        let member = h.finish();
+        if !MOVED.contains(&name) {
+            moved = moved.wrapping_add(member);
+        }
+        if name != b"\"value\"" {
+            text = text.wrapping_add(member);
         }
         i = end;
     }
@@ -357,7 +363,7 @@ fn decode(frame: &[u8]) -> Vec<Op> {
                 if props.drawing_rest == 0 && (props.svg.is_some() || props.paths.is_some()) {
                     props.drawing_rest = drawing_rest_hash(j);
                 }
-                props.transform_rest = transform_rest_hash(splice_json(j).as_deref().unwrap_or(j));
+                (props.transform_rest, props.value_rest) = rest_hashes(splice_json(j).as_deref().unwrap_or(j));
                 Op::Props { id, props }
             }
             4 => {

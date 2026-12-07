@@ -10,7 +10,8 @@
 //! `key` element events a desktop field sends, and the text view's content height, which sizes
 //! a growing field's box (`native::height_of`).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use std::sync::Mutex;
 
 use rune::{El, TextEdit, el};
 
@@ -21,34 +22,79 @@ use crate::windows::Win;
 use crate::{native, style, text};
 
 pub struct InputState {
+    /// The field's node.
+    n: u32,
     pub edit: TextEdit,
-    /// Values reported to TS that it may still echo back through `value`.
-    pub sent: VecDeque<String>,
-    pub last_prop: Option<String>,
     /// The text changed here (TS `value`, `input.set`, a hot swap) and the native view must show it.
     pub push: bool,
 }
 
+/// What TS may still echo back through a field's `value`: the values the field reported, and the
+/// last `value` it set. Shared by the window, which reports typing (`InputState`), and the tree,
+/// which lets an echo go before it costs a build (`echo`).
+#[derive(Default)]
+struct Echoes {
+    sent: VecDeque<String>,
+    last_prop: Option<String>,
+}
+
+static ECHOES: Mutex<Option<HashMap<u32, Echoes>>> = Mutex::new(None);
+
+fn echoes<R>(n: u32, f: impl FnOnce(&mut Echoes) -> R) -> R {
+    let mut m = ECHOES.lock().unwrap_or_else(|e| e.into_inner());
+    f(m.get_or_insert_with(HashMap::new).entry(n).or_default())
+}
+
+/// Whether `value`, set on field `n`, is TS echoing text the field reported (or the value it
+/// already had): then it changes nothing, and is taken as the field's value without a build.
+/// Anything else is left to `InputState::control`, which the window's build runs.
+pub fn echo(n: u32, value: Option<&str>) -> bool {
+    let Some(v) = value else { return false };
+    let mut m = ECHOES.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(e) = m.as_mut().and_then(|m| m.get_mut(&n)) else { return false };
+    if e.last_prop.as_deref() == Some(v) {
+        return true;
+    }
+    let Some(i) = e.sent.iter().position(|s| s == v) else { return false };
+    e.sent.drain(..=i);
+    e.last_prop = Some(v.to_owned());
+    true
+}
+
+impl Drop for InputState {
+    fn drop(&mut self) {
+        if let Some(m) = ECHOES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+            m.remove(&self.n);
+        }
+    }
+}
+
 impl InputState {
-    pub fn new(value: &str) -> Self {
+    pub fn new(n: u32, value: &str) -> Self {
         let mut edit = TextEdit::new(value);
         edit.set_caret(value.len());
-        InputState { edit, sent: VecDeque::new(), last_prop: Some(value.to_owned()), push: false }
+        echoes(n, |e| *e = Echoes { sent: VecDeque::new(), last_prop: Some(value.to_owned()) });
+        InputState { n, edit, push: false }
     }
 
     /// Applies a `value` prop: a TS echo of a value the field sent changes nothing; anything
     /// else replaces the native text.
     pub fn control(&mut self, value: Option<&str>) {
         let Some(v) = value else { return };
-        if self.last_prop.as_deref() == Some(v) {
-            return;
-        }
-        self.last_prop = Some(v.to_owned());
-        if let Some(i) = self.sent.iter().position(|s| s == v) {
-            self.sent.drain(..=i);
-            return;
-        }
-        if self.edit.text != v {
+        let echoed = echoes(self.n, |e| {
+            if e.last_prop.as_deref() == Some(v) {
+                return true;
+            }
+            e.last_prop = Some(v.to_owned());
+            match e.sent.iter().position(|s| s == v) {
+                Some(i) => {
+                    e.sent.drain(..=i);
+                    true
+                }
+                None => false,
+            }
+        });
+        if !echoed && self.edit.text != v {
             self.set(v, None);
         }
     }
@@ -63,7 +109,7 @@ impl InputState {
             }
             None => self.edit.set_caret(v.len()),
         }
-        self.sent.clear();
+        echoes(self.n, |e| e.sent.clear());
         self.push = true;
     }
 
@@ -85,10 +131,12 @@ impl InputState {
 
     fn report(&mut self) -> String {
         let v = self.edit.text.clone();
-        self.sent.push_back(v.clone());
-        if self.sent.len() > 64 {
-            self.sent.pop_front();
-        }
+        echoes(self.n, |e| {
+            e.sent.push_back(v.clone());
+            if e.sent.len() > 64 {
+                e.sent.pop_front();
+            }
+        });
         v
     }
 }

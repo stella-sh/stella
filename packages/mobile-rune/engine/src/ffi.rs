@@ -483,11 +483,17 @@ pub unsafe extern "C" fn sme_field_event(node: u32, json: *const u8, len: usize)
     // SAFETY: the caller passes `len` readable bytes.
     let data = unsafe { std::slice::from_raw_parts(json, len) };
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(data) else { return };
-    windows::post(Box::new(move |s: &mut Win, tx: &mut rune::Tx| field_event(s, tx, node, v)));
+    windows::post_quiet(Box::new(move |s: &mut Win, tx: &mut rune::Tx| field_event(s, tx, node, v)));
 }
 
+/// Typing and the caret only go to TS (the text view shows them itself; TS's echo of the text
+/// changes nothing either, `input::echo`), so they draw nothing; the rest draws the frame they
+/// come in, as any posted job does.
 fn field_event(s: &mut Win, tx: &mut rune::Tx, n: u32, v: serde_json::Value) {
     let e = v.get("e").and_then(|x| x.as_str()).unwrap_or("");
+    if !matches!(e, "input" | "selection") {
+        windows::redraw();
+    }
     match e {
         "input" => {
             let value = v.get("value").and_then(|x| x.as_str()).unwrap_or("").to_owned();
@@ -495,7 +501,7 @@ fn field_event(s: &mut Win, tx: &mut rune::Tx, n: u32, v: serde_json::Value) {
                 (Some(a), Some(b)) => Some((a as usize, b as usize)),
                 _ => None,
             };
-            let st = s.inputs.entry(n).or_insert_with(|| crate::input::InputState::new(""));
+            let st = s.inputs.entry(n).or_insert_with(|| crate::input::InputState::new(n, ""));
             let reported = st.typed(&value, sel);
             crate::swap_view::typed(s.node, n, &reported);
             engine::element_event(n, "input", json!({ "value": reported }), Some(tx));

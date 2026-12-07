@@ -25,6 +25,13 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     /// The text's scroll offset as last reported, which Rune's stand-in for the field follows.
     var lastScroll: CGFloat = 0
     var lastEmittedSelection: NSRange?
+    /// The text as last reported or set: a caret move with other text in the view belongs to an
+    /// edit whose `input` (which carries the caret) is on its way.
+    var reportedText: String?
+    /// The text style its text was last restyled with (`configure`).
+    var styled: String?
+    /// What its height was last measured for: text, width, line height, font size, tracking.
+    var measured: (String, CGFloat, CGFloat, CGFloat, CGFloat)?
     var applying = false
     init(n: UInt32, view: UIView) { self.n = n; self.view = view }
     var textView: UITextView? { view as? UITextView }
@@ -94,6 +101,9 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
         f.applying = true
         f.text = v
         f.applying = false
+        f.reportedText = v
+        // Set as plain text: the next look restyles it.
+        f.styled = nil
         f.lastEmittedSelection = nil
         refreshPlaceholder(f)
         reportHeight(f)
@@ -194,6 +204,7 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
       byView[ObjectIdentifier(view)] = n
       container?.addSubview(view)
       if let v = m["value"] as? String { field.text = v }
+      field.reportedText = field.text
     }
     field.look = m
     let font = font(m)
@@ -209,12 +220,15 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     let tint = color(m["caret"]) ?? container?.tintColor
     if let tv = field.textView {
       tv.typingAttributes = attrs
-      if !tv.text.isEmpty && tv.markedTextRange == nil {
+      // Restyled only when the style changed: setting `attributedText` lays the whole text out again.
+      let style = "\(font.fontName) \(font.pointSize) \(fg) \(lineHeight) \((m["tracking"] as? NSNumber)?.doubleValue ?? 0)"
+      if !tv.text.isEmpty && tv.markedTextRange == nil && field.styled != style {
         let sel = tv.selectedRange
         field.applying = true
         tv.attributedText = NSAttributedString(string: tv.text, attributes: attrs)
         tv.selectedRange = sel
         field.applying = false
+        field.styled = style
       }
       tv.font = font
       tv.textColor = fg
@@ -334,14 +348,15 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     let inner = w - tv.textContainerInset.left - tv.textContainerInset.right
     let lh = CGFloat((f.look["lineHeight"] as? NSNumber)?.doubleValue ?? 20)
     let raw = tv.text ?? ""
+    let size = tv.font?.pointSize ?? 16
+    let tracking = CGFloat((f.look["tracking"] as? NSNumber)?.doubleValue ?? 0)
+    // Measured already for this text at this width and style: its height is what was sent.
+    if let m = f.measured, m == (raw, inner, lh, size, tracking) { return }
+    f.measured = (raw, inner, lh, size, tracking)
     var h: CGFloat
     if raw.isEmpty {
       h = lh
-    } else if let upper = Self.asciiSingleLineUpperWidth(
-      raw,
-      fontSize: tv.font?.pointSize ?? 16,
-      tracking: CGFloat((f.look["tracking"] as? NSNumber)?.doubleValue ?? 0)
-    ), upper < inner {
+    } else if let upper = Self.asciiSingleLineUpperWidth(raw, fontSize: size, tracking: tracking), upper < inner {
       h = lh
     } else {
       let size = tv.attributedText.length > 0
@@ -383,9 +398,13 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
       start = tf.offset(from: tf.beginningOfDocument, to: r.start)
       end = tf.offset(from: tf.beginningOfDocument, to: r.end)
     }
+    // The caret this edit left goes with its `input`: the selection change it also makes isn't sent again.
+    if let tv = f.textView { f.lastEmittedSelection = tv.selectedRange }
+    f.reportedText = f.text
     send(f.n, ["e": "input", "value": f.text, "start": start, "end": end])
     refreshPlaceholder(f)
     reportHeight(f)
+    App.shared.rune?.interactive()
   }
 
   /// Pictures and files pasted into a field that takes them (the composer) are staged as the add
@@ -423,6 +442,8 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
     guard let f = field(for: tv), !f.applying else { return }
     let r = tv.selectedRange
     if f.lastEmittedSelection == r { return }
+    // Mid-edit (the text changed, its `input` not sent yet): that `input` carries this caret.
+    if let reported = f.reportedText, reported != tv.text { return }
     f.lastEmittedSelection = r
     let a = r.location
     send(f.n, ["e": "selection", "start": a, "end": a + r.length])
@@ -431,6 +452,7 @@ final class NativeFields: NSObject, UITextViewDelegate, UITextFieldDelegate {
   func textViewDidBeginEditing(_ tv: UITextView) {
     if let f = field(for: tv) {
       f.lastEmittedSelection = nil
+      f.reportedText = tv.text
       send(f.n, ["e": "focus", "focused": true])
     }
   }

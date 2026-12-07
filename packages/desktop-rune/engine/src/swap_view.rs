@@ -299,7 +299,12 @@ pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
     for field in fields {
         match engine::read(|e| find(e, window, &field.steps, &field.mark)) {
             Some(n) => {
-                let st = s.inputs.entry(n).or_insert_with(|| crate::input::InputState::new(""));
+                // A phone's field state knows its node (what TS may echo back is kept by node).
+                #[cfg(any(target_os = "ios", target_os = "android"))]
+                let fresh = || crate::input::InputState::new(n, "");
+                #[cfg(not(any(target_os = "ios", target_os = "android")))]
+                let fresh = || crate::input::InputState::new("");
+                let st = s.inputs.entry(n).or_insert_with(fresh);
                 if st.edit.text != field.value {
                     st.restore(&field.value);
                     crate::engine::element_event(n, "input", json!({ "value": field.value }), Some(tx));

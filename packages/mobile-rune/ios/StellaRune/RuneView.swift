@@ -383,6 +383,11 @@ final class RuneView: UIView {
   /// passive background loops (shimmer, mascot, dictation meter). While iOS reports the phone hot
   /// (`Self.hot`), interactive motion keeps a hard 60 Hz floor (never 30 Hz) and only unattended
   /// passive loops drop to 30 Hz. Motion steps to each frame's target time at any rate.
+  /// Typing into a native field: the display runs at its interactive rate for a moment, as for a touch.
+  func interactive() {
+    if let link { pace(link, fast: true) }
+  }
+
   private func pace(_ l: CADisplayLink, fast: Bool) {
     guard #available(iOS 15.0, *) else { return }
     let now = CACurrentMediaTime()

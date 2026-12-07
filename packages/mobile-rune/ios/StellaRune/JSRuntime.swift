@@ -11,6 +11,26 @@ import UIKit
 /// logging and app commands. Polyfills for the web APIs are JS (js/polyfills.ts).
 final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDelegate {
   private static let fileWrites = DispatchQueue(label: "stella.js.file-writes", qos: .utility)
+  /// Bytes `writeFileAsync` handed `fileWrites` that aren't on disk yet, by path: `readText` of the
+  /// path answers with them, so JS reads what it wrote. Written on the JS thread, cleared on the queue.
+  private final class PendingWrites {
+    private let lock = NSLock()
+    private var seq = 0
+    private var byPath: [String: (seq: Int, data: Data)] = [:]
+    func add(_ path: String, _ data: Data) -> Int {
+      lock.lock(); defer { lock.unlock() }
+      seq += 1
+      byPath[path] = (seq, data)
+      return seq
+    }
+    /// The write numbered `seq` is on disk: forget it, unless a newer one for the path waits.
+    func done(_ path: String, _ seq: Int) {
+      lock.lock(); defer { lock.unlock() }
+      if byPath[path]?.seq == seq { byPath.removeValue(forKey: path) }
+    }
+    subscript(path: String) -> Data? { lock.lock(); defer { lock.unlock() }; return byPath[path]?.data }
+  }
+  private static let pendingWrites = PendingWrites()
 
   /// Replaces the file in one step, so a write cut short never leaves half a file.
   private static func write(_ data: Data, to path: String) -> Bool {
@@ -475,7 +495,8 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
       return (a[.size] as? NSNumber)?.doubleValue ?? -1
     } as @convention(block) (String) -> Double)
     set("readText", { (path: String) -> Any in
-      (try? String(contentsOfFile: path, encoding: .utf8)) ?? NSNull()
+      if let d = JSRuntime.pendingWrites[path] { return String(data: d, encoding: .utf8) ?? NSNull() }
+      return (try? String(contentsOfFile: path, encoding: .utf8)) ?? NSNull()
     } as @convention(block) (String) -> Any)
     // File writes go through one serial queue so they land in call order: `writeFile` waits for
     // its own, `writeFileLater` returns at once and leaves the disk to the queue (the chat cache
@@ -487,6 +508,16 @@ final class JSRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocketDele
     set("writeFileLater", { [weak self] (path: String, v: JSValue) in
       guard let d = self?.bytes(of: v) else { return }
       JSRuntime.fileWrites.async { _ = JSRuntime.write(d, to: path) }
+    } as @convention(block) (String, JSValue) -> Void)
+    // `writeFileLater` that `readText` sees at once (a view's storage, written as it's typed in
+    // and read back by key): the bytes are taken now, the disk is left to the queue.
+    set("writeFileAsync", { [weak self] (path: String, v: JSValue) in
+      guard let d = self?.bytes(of: v) else { return }
+      let seq = JSRuntime.pendingWrites.add(path, d)
+      JSRuntime.fileWrites.async {
+        _ = JSRuntime.write(d, to: path)
+        JSRuntime.pendingWrites.done(path, seq)
+      }
     } as @convention(block) (String, JSValue) -> Void)
     set("appendFile", { [weak self] (path: String, v: JSValue) -> Bool in
       guard let d = self?.bytes(of: v) else { return false }
