@@ -1,6 +1,7 @@
 import { app, type BrowserWindow } from "../host/platform/index.ts";
 import { launcherVault } from "../host/kernel/platform-vault.ts";
 import { runAsKernel } from "../host/kernel/host-scope.ts";
+import { openFdSocket } from "../host/platform/fd-socket.ts";
 import type { RestoreOutcome } from "./services/auth-service.js";
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { fstatSync, writeFileSync } from "node:fs";
@@ -108,7 +109,7 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
       const socket =
         process.platform === "win32"
           ? net.connect(process.env.STELLA_LAUNCHER_PIPE!.trim())
-          : new net.Socket({ fd: 3, readable: true, writable: true });
+          : openFdSocket(3);
       launcherVault.channel = socket;
       socket.setEncoding("utf8");
       socket.on("data", (chunk: string) => {

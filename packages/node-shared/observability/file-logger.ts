@@ -65,10 +65,9 @@ export const initFileLogger = (
 
 export const getFileLogger = (): FileLogger | null => sharedLogger;
 
-export const installMainCrashHandling = (
-  logger: FileLogger,
-  options: { showUncaught: (error: Error) => void },
-): void => {
+// Main keeps running after an uncaught exception: it is logged (and in the debug export), never
+// shown as a blocking dialog with a raw stack, which one bad request can repeat several times.
+export const installMainCrashHandling = (logger: FileLogger): void => {
   process.on("unhandledRejection", (reason) => {
     logger.crash("process.unhandledRejection", reason);
   });
@@ -85,7 +84,7 @@ export const installMainCrashHandling = (
       return;
     }
     logger.crash("process.uncaughtException", error);
-    options.showUncaught(error);
+    console.error("[main] Uncaught exception; Stella keeps running:", error);
   });
 };
 

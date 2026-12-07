@@ -3,7 +3,6 @@ import { rename, writeFile } from "node:fs/promises";
 import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths";
 import path from "node:path";
 import { app } from "../platform/app";
-import { installFdSockets } from "../platform/fd-socket";
 import { displaysSeeded, refreshDisplays } from "../platform/screen";
 import { attachEngine, engine } from "../platform/engine";
 import { nativeTheme } from "../platform/native";
@@ -58,10 +57,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
   app.hooks.exit = options.exit;
   applyUiEnv();
   applyRuneProcessEnv();
-  if (!isSwap) {
-    installFdSockets();
-    bootMark("main-env");
-  }
+  if (!isSwap) bootMark("main-env");
 
   let engineSettled: Promise<boolean> | null = null;
   let answered = () => false;
