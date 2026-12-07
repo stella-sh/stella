@@ -81,8 +81,16 @@ fn holds(input: &Input, built_ns: i128) -> bool {
     !by_content || input.same_content() == Some(true)
 }
 
+/// Up to this many inputs are checked on the calling thread: a few hundred stats take about 2 ms there, while the
+/// kernel's check, the first thing a boot does, spawned its workers while the window and GPU were still being set up and
+/// waited about 30 ms for them (Linux, 4 cores).
+const SERIAL_MAX: usize = 1024;
+
 /// The first input that no longer holds.
 fn changed(inputs: &[Input], built_ns: i128) -> Option<String> {
+    if inputs.len() <= SERIAL_MAX {
+        return inputs.iter().find(|i| !holds(i, built_ns)).map(|i| i.path.clone());
+    }
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 16);
     let chunk = inputs.len().div_ceil(threads).max(1);
     std::thread::scope(|s| {
