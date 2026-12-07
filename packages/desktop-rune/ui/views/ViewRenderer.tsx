@@ -129,9 +129,10 @@ function boxProps(p: Record<string, unknown>, t: Tokens, paint: Paint): Record<s
 }
 
 const TEXT_VARIANTS = {
-  display: look(fontSize["4xl"], 600, { lh: 1.15, em: -0.02 }),
-  title: look(fontSize["3xl"], 600, { lh: 1.2, em: -0.02 }),
-  heading: look(fontSize.xl, 600, { lh: 1.3 }),
+  // Headlines and hero figures in Mona Sans, bold and tight (Stella's editorial look); the rest in the UI sans.
+  display: look(fontSize["4xl"], 700, { lh: 1.1, em: -0.03, family: font.display }),
+  title: look(fontSize["3xl"], 700, { lh: 1.15, em: -0.025, family: font.display }),
+  heading: look(fontSize.xl, 650, { lh: 1.3, em: -0.015, family: font.display }),
   subheading: look(fontSize.lg, 500, { lh: 1.4 }),
   body: look(fontSize.md, 400, { lh: 1.5 }),
   label: look(fontSize.sm, font.emphasisWeight, { lh: 1.4 }),
@@ -202,7 +203,11 @@ function ViewText({ node, paint, t }: { node: ViewNode; paint: Paint; t: Tokens 
   const style: Record<string, unknown> = {
     ...variant,
     color,
-    ...(typeof p.size === "number" ? { size: p.size, lineHeight: Math.round(p.size * 1.45) } : {}),
+    ...(typeof p.size === "number"
+      ? variant.family === font.display
+        ? { size: p.size, lineHeight: Math.round(p.size * (variant.lineHeight / variant.size)), tracking: Math.round(p.size * (variant.tracking / variant.size) * 1000) / 1000 }
+        : { size: p.size, lineHeight: Math.round(p.size * 1.45) }
+      : {}),
     ...(typeof p.weight === "number" ? { weight: p.weight } : {}),
     ...(p.italic ? { italic: true } : {}),
     ...(p.underline ? { underline: true } : {}),

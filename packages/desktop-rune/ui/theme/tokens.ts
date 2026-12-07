@@ -74,8 +74,9 @@ const ring = (width: number, color: string): Shadow => s(0, 0, 0, color, width);
 const vertical = (top: string, bottom: string): Gradient => ({ angle: 180, stops: [[0, top], [1, bottom]] });
 
 const STATIC = {
-  light: { chart: ["#0a84ff", "#34c759", "#ff9f0a", "#ff375f", "#bf5af2"] },
-  dark: { chart: ["#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2"] },
+  // Series colours from the Stella icon gradient (#00aad8 → #3493d9 → #4878db → #7449c5 → #be57a4), ordered so neighbours contrast.
+  light: { chart: ["#4878db", "#be57a4", "#00aad8", "#7449c5", "#3493d9"] },
+  dark: { chart: ["#6f9cf3", "#d873bd", "#22bfe6", "#9a78e6", "#5aaef0"] },
 };
 
 const DARK_SHADOWS_BASE = {

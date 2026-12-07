@@ -91,11 +91,32 @@ State survives a swap by each hook's name and initial value. Renaming a `useStat
 
 ## Design
 
-Design it like a top information designer would for this exact content:
+Design it like a top information designer would for this exact content, in Stella's editorial-graphic look: a well-set page of bold type, ink rules and precise charts.
 
 - **First screen:** it answers what the user needs to know or decide.
 - **Shapes are drawn:** anything with a shape (a trend, split, comparison or sequence) is a Chart, Canvas or Table, not prose.
 - **Narrow-first:** views show in the chat, in a side panel about 400–500 points wide, and on phones. Use one column with `maxWidth` around 640, and nothing that needs a wide screen.
-- **Restrained look:** hierarchy comes from Text variants and spacing. Use one accent, and build structure from type and space rather than boxes and borders.
+- **Type:** `display`, `title` and `heading` draw in Mona Sans, bold and tight: use them for the headline and for hero figures (`<Text variant="display" size={44}>3.4×</Text>` keeps the face at any size), with a short plain caption under each figure. Everything else stays in the default sans; hierarchy comes from size, weight and space. Labels and kickers are plain sentence-case text: never `mono` or Code for them (those are for real code), never Martian Mono, no uppercase kickers. Leave figures proportional: `tabular-nums` on Mona Sans gives dotted, typewriter zeros.
+- **Light and dark:** ink and surfaces come from the colour names (`text`, `muted`, `border`, `surface`), which Canvas paints accept too, so the view works in both themes. Never hardcode a white page or black text; branch on `useTheme().dark` for the few hex colours you add.
+- **Structure:** a 1.5-point `text`-coloured rule under the header and above the key, hairline Dividers between sections, generous whitespace. No cards in cards, tinted boxes, coloured side rails, outlines around important items, pills with dots, glows, gradient blobs or rainbow palettes. Colour is for data and the one primary action.
+- **Data grammar**, the same in every view:
+  - **Now / primary:** the Stella gradient `#00aad8 → #3493d9 → #4878db → #7449c5 → #be57a4`, along a bar's length (or up its height), as an area wash, and on the one active accent.
+  - **Before / baseline / target:** diagonal hatching in `text` ink with a thin outline, so it reads against the gradient in either theme. A comparison bar is gradient up to the value with the hatched remainder running on to the baseline.
+  - **Bad** (failed, over budget, negative): coral, `#e5484d` light / `#ff6b61` dark, sparingly.
+  - **Keys:** small square swatches (gradient, hatched, coral) beside plain labels, in one row under the chart.
+- **Pick the chart for the question**, never one bar chart for everything: a trend is an area or line with a 7-day average; now vs before is gradient bars over hatched prior bars; progress toward a goal or limit is a pacing bar or runway gauge with a threshold tick; a conversion path is a funnel; money in vs out is diverging bars around zero; incidents are coral marks on the timeline; many metrics share one chart with chips that switch it; stat tiles carry a sparkline.
+- **Every chart, minis too:** a readable date axis under it (`Mon 3`, `Nov 12`; 10–11 points, `muted`), room to breathe (about 140 points for a main chart, 56 for a mini), a hover or drag readout of the exact value and date (Chart does this itself; on Canvas, `onPointer` picks the index, then draw a faint band and the value), and a compact chart with more detail than it shows opens full size on press (Pressable → Modal with the large chart). Gridlines only at zero, half and max, as hairlines.
+- **Chart or Canvas:** `Chart` already uses the gradient's colours and square keys; use it for quick charts. Draw the signature gradient and hatch charts on Canvas, which has no gradient fill, with these helpers:
+  ```tsx
+  import type { Graphics } from "@stella/view";
+  const STOPS = ["#00aad8", "#3493d9", "#4878db", "#7449c5", "#be57a4"].map((h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
+  const grad = (t: number) => { const p = Math.min(0.999, Math.max(0, t)) * 4, i = Math.floor(p), f = p - i; return `rgb(${STOPS[i].map((v, k) => Math.round(v + (STOPS[i + 1][k] - v) * f)).join(",")})`; };
+  // Gradient bar in 2-point strips; pass span for a shared scale (a short bar stays blue).
+  const gradBar = (g: Graphics, x: number, y: number, w: number, h: number, span = w) => { for (let d = 0; d < w; d += 2) g.rect(x + d, y, Math.min(2, w - d) + 0.4, h, { fill: grad(d / span) }); };
+  // Hatched, outlined box (the "before" fill); ink "text" follows the theme.
+  const hatch = (g: Graphics, x: number, y: number, w: number, h: number, ink = "text", gap = 4) => { for (let k = -h; k < w; k += gap) { const a = Math.max(0, -k), b = Math.min(h, w - k); if (b > a) g.line(x + k + a, y + h - a, x + k + b, y + h - b, { stroke: ink, width: 0.9 }); } g.rect(x, y, w, h, { stroke: ink, width: 0.9 }); };
+  ```
+  A vertical bar draws the same strips bottom-up. A swatch is an 11-point Canvas running either helper.
 - **Labels:** no subtext that restates its label.
 - **Documents:** a report or plan is a view too: headline and answer first in Text, prose in Markdown, figures in Table and Chart, the rest folded into Disclosure or Tabs.
+- **The user's taste wins:** their own brand, references or a look they ask for replace these defaults.
