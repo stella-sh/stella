@@ -2101,6 +2101,8 @@ export class ExecutionPlacementBridge {
     payloadJson: string;
     payloadHash: string;
     offerExpiresAt: number;
+    preclaimedForDeviceId?: string;
+    claimExpiresAt?: number;
   }) {
     if (!this.started || this.stopped) return;
     const epoch = this.lifecycleEpoch;
@@ -2127,7 +2129,13 @@ export class ExecutionPlacementBridge {
   }
 
   private async claimOffer(
-    frame: { payloadJson: string; payloadHash: string },
+    frame: {
+      payloadJson: string;
+      payloadHash: string;
+      offerExpiresAt: number;
+      preclaimedForDeviceId?: string;
+      claimExpiresAt?: number;
+    },
     dispatch: DispatchSummary,
     epoch: number,
   ) {
@@ -2138,29 +2146,45 @@ export class ExecutionPlacementBridge {
     }
     const availability = await this.currentAvailability();
     if (!this.isLiveEpoch(epoch)) return;
-    if (!availability.ready) return;
-
-    const claimRequestId = `claim:${this.presenceSessionId}:${dispatch.dispatchId}`;
-    const claimed = this.waitForClaim(dispatch.dispatchId);
-    if (
-      !this.send({
-        type: "claim",
-        dispatchId: dispatch.dispatchId,
-        claimRequestId,
-      })
-    ) {
-      this.settleClaim(dispatch.dispatchId, {
-        error: new Error("The presence socket was not connected."),
-      });
-      await claimed.catch(() => undefined);
+    const isPreclaimed =
+      frame.preclaimedForDeviceId === this.options.deviceIdentity.deviceId;
+    if (!availability.ready) {
+      if (isPreclaimed) {
+        this.send({
+          type: "release",
+          dispatchId: dispatch.dispatchId,
+          reason: "runtime unavailable",
+        });
+      }
       return;
     }
+
+    const claimRequestId = `claim:${this.presenceSessionId}:${dispatch.dispatchId}`;
     let claimExpiresAt: number;
-    try {
-      claimExpiresAt = await claimed;
-    } catch (error) {
-      this.log("warn", "Execution placement claim lost its race.", error);
-      return;
+    if (isPreclaimed) {
+      // Server already pre-claimed this single-candidate dispatch: 0-RTT straight to local persist & launch!
+      claimExpiresAt = frame.claimExpiresAt ?? frame.offerExpiresAt;
+    } else {
+      const claimed = this.waitForClaim(dispatch.dispatchId);
+      if (
+        !this.send({
+          type: "claim",
+          dispatchId: dispatch.dispatchId,
+          claimRequestId,
+        })
+      ) {
+        this.settleClaim(dispatch.dispatchId, {
+          error: new Error("The presence socket was not connected."),
+        });
+        await claimed.catch(() => undefined);
+        return;
+      }
+      try {
+        claimExpiresAt = await claimed;
+      } catch (error) {
+        this.log("warn", "Execution placement claim lost its race.", error);
+        return;
+      }
     }
     const session = this.requireSession();
     try {
@@ -2195,7 +2219,7 @@ export class ExecutionPlacementBridge {
       await this.retryCancellation(dispatch.dispatchId);
       return;
     }
-    this.launchLocal(local, dispatch);
+    this.launchLocal(local, dispatch, { coalesceAckIntoRunning: isPreclaimed });
   }
 
   private async adoptCommittedDispatch(
@@ -2332,11 +2356,12 @@ export class ExecutionPlacementBridge {
   private launchLocal(
     row: ExecutionPlacementInboxRow,
     remote: DispatchSummary,
+    options?: { coalesceAckIntoRunning?: boolean },
   ): Promise<void> | undefined {
     if (this.executing.has(row.dispatchId) || this.stopped) return;
     this.executing.add(row.dispatchId);
     const epoch = this.lifecycleEpoch;
-    const task = this.resumeLocal(row, remote, epoch);
+    const task = this.resumeLocal(row, remote, epoch, options);
     this.executionTasks.set(row.dispatchId, task);
     const clear = () => {
       if (this.executionTasks.get(row.dispatchId) === task) {
@@ -2353,6 +2378,7 @@ export class ExecutionPlacementBridge {
     row: ExecutionPlacementInboxRow,
     remote: DispatchSummary,
     epoch: number,
+    options?: { coalesceAckIntoRunning?: boolean },
   ) {
     try {
       if (row.cancelRpcPending) {
@@ -2363,8 +2389,15 @@ export class ExecutionPlacementBridge {
         await this.cancelAccepted(row, remote);
         return;
       }
+      let sentCoalescedRunning = false;
       if (row.state === "claimed") {
-        if (!this.send({ type: "ack", dispatchId: row.dispatchId })) {
+        if (options?.coalesceAckIntoRunning) {
+          if (!this.send({ type: "running", dispatchId: row.dispatchId, ack: true })) {
+            this.leases.noteClaimAckFailure(row.dispatchId);
+            return;
+          }
+          sentCoalescedRunning = true;
+        } else if (!this.send({ type: "ack", dispatchId: row.dispatchId })) {
           this.leases.noteClaimAckFailure(row.dispatchId);
           return;
         }
@@ -2406,7 +2439,9 @@ export class ExecutionPlacementBridge {
         return;
       }
       this.inbox.markRunning(row.dispatchId, this.now());
-      this.send({ type: "running", dispatchId: row.dispatchId });
+      if (!sentCoalescedRunning) {
+        this.send({ type: "running", dispatchId: row.dispatchId });
+      }
       void this.publishAvailability().catch(() => undefined);
       row = this.inbox.get(row.dispatchId)!;
       if (!this.isLiveEpoch(epoch)) {

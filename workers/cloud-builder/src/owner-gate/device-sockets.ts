@@ -28,6 +28,7 @@ import {
   type DevicePresenceState,
   MAX_DEVICE_ID_CHARS,
 } from "../dispatch-policy.js";
+import { readDeviceRegistration } from "../owner-store/domains/devices.js";
 import {
   HEADER_PRESENCE_DEVICE_ID,
   HEADER_DEVICE_REQUEST_MOBILE_ID,
@@ -250,19 +251,9 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         typeof frame.signature === "string" ? frame.signature.trim() : "";
       const proofAlg = typeof frame.alg === "string" ? frame.alg : undefined;
       const proofKey = typeof frame.publicKey === "string" ? frame.publicKey : undefined;
-      let snapshot: OwnerSnapshot;
-      try {
-        snapshot = await this.snapshot({ now });
-      } catch {
-        this.closeSocket(
-          socket,
-          DEVICE_PRESENCE_CLOSE.internal,
-          "presence_unavailable",
-        );
-        return;
-      }
-      const device = (snapshot.devices ?? []).find(
-        (candidate) => candidate.deviceId === attachment.deviceId,
+      const device = readDeviceRegistration(
+        this.ownerStore().context(null, now).db,
+        attachment.deviceId,
       );
       let storeFailed = false;
       const verified =
@@ -755,7 +746,42 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       .catch(() => undefined);
   }
 
+  private readonly reconnectWaiters = new Map<string, Set<() => void>>();
+
+  protected waitForDeviceSettle(deviceId: string, maxWaitMs: number): Promise<void> {
+    if (maxWaitMs <= 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let waiters = this.reconnectWaiters.get(deviceId);
+      if (!waiters) {
+        waiters = new Set();
+        this.reconnectWaiters.set(deviceId, waiters);
+      }
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        const set = this.reconnectWaiters.get(deviceId);
+        if (set) {
+          set.delete(done);
+          if (set.size === 0) this.reconnectWaiters.delete(deviceId);
+        }
+        resolve();
+      };
+      const timer = setTimeout(done, maxWaitMs);
+      waiters.add(done);
+    });
+  }
+
+  protected wakeReconnectWaiters(deviceId: string): void {
+    const waiters = this.reconnectWaiters.get(deviceId);
+    if (!waiters) return;
+    this.reconnectWaiters.delete(deviceId);
+    for (const wake of waiters) wake();
+  }
+
   protected async noteDeviceBack(deviceId: string): Promise<void> {
+    this.wakeReconnectWaiters(deviceId);
     await this.ownerStore()
       .internalCall("deviceOffline.back", { deviceId })
       .catch(() => undefined);

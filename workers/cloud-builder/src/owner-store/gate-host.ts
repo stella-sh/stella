@@ -71,6 +71,7 @@ export type GateHostDependencies = {
   relayDeviceRequest: OwnerHost["relayDeviceRequest"];
   cancelDispatch: (input: OwnerGateCancelInput) => Promise<OwnerGateStatusResult>;
   devices: () => Promise<{ devices: DeviceDestination[] }>;
+  waitForDeviceSettle?: (deviceId: string, maxWaitMs: number) => Promise<void>;
   homeChanged: (ownerGeneration: string, revision: number) => Promise<void>;
   changeMemoryPolicy: OwnerHost["changeMemoryPolicy"];
   applyOwnerEvents: (events: OwnerEvent[]) => Promise<void>;
@@ -103,6 +104,7 @@ export const createGateHost = (deps: GateHostDependencies): OwnerHost => ({
   purgeOwner: deps.purgeOwner,
 
   deviceDestinations: async () => (await deps.devices()).devices,
+  ...(deps.waitForDeviceSettle ? { waitForDeviceSettle: deps.waitForDeviceSettle } : {}),
 
   relayDeviceRequest: (input) => deps.relayDeviceRequest(input),
 

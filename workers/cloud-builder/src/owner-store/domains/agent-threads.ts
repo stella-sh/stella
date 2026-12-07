@@ -717,8 +717,15 @@ const settledDestinations = async (ctx: OwnerContext, deviceId: string): Promise
   const deadline = Date.now() + DEVICE_PRESENCE_RECONNECT_GRACE_MS + 1_000;
   for (;;) {
     const devices = await ctx.host.deviceDestinations();
-    if (!findDeviceDestination(devices, deviceId)?.reconnecting || Date.now() >= deadline) return devices;
-    await Effect.runPromise(Effect.sleep(RECONNECT_SETTLE_POLL_MS));
+    const target = findDeviceDestination(devices, deviceId);
+    const remaining = deadline - Date.now();
+    if (!target?.reconnecting || remaining <= 0) return devices;
+    const waitMs = Math.min(RECONNECT_SETTLE_POLL_MS, remaining);
+    if (ctx.host.waitForDeviceSettle) {
+      await ctx.host.waitForDeviceSettle(target.deviceId, waitMs);
+    } else {
+      await Effect.runPromise(Effect.sleep(waitMs));
+    }
   }
 };
 

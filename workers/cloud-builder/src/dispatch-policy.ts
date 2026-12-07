@@ -209,6 +209,8 @@ export const DISPATCH_TRANSITIONS: Readonly<
   computer_claimed: [
     "offering",
     "computer_accepted",
+    "computer_running",
+    "cancel_pending",
     "cloud_committed",
     "blocked",
     "canceled",

@@ -4,6 +4,7 @@ import {
 } from "../cloud-chat-admission.js";
 import { cancelCloudAgentAttempt } from "../cloud-agent-dispatch.js";
 import { parseDeviceAgentDispatchKey } from "../owner-store/gate-host.js";
+import { readDeviceRegistration } from "../owner-store/domains/devices.js";
 import type { OwnerSnapshot } from "@stella/contracts/turn-plane/owner-snapshot";
 import { pickedRecency } from "@stella/contracts/turn-plane/pi-brain";
 import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
@@ -460,6 +461,7 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
     row: DispatchRow,
     deviceId: string,
     offerExpiresAt: number,
+    preclaim?: { preclaimedForDeviceId: string; claimExpiresAt: number },
   ): void {
     const socket = this.connectedSocket(deviceId);
     if (!socket) return;
@@ -469,6 +471,12 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       payloadJson: row.payload_json ?? "",
       payloadHash: row.payload_hash,
       offerExpiresAt,
+      ...(preclaim
+        ? {
+            preclaimedForDeviceId: preclaim.preclaimedForDeviceId,
+            claimExpiresAt: preclaim.claimExpiresAt,
+          }
+        : {}),
     });
   }
 
@@ -921,6 +929,32 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       return;
     }
     if (frame.type === "running") {
+      if (frame.ack === true && row.state === "computer_claimed") {
+        if (row.lease_expires_at === null || row.lease_expires_at <= now) {
+          deny("conflict", "Claim expired before durable local acceptance.");
+          return;
+        }
+        await this.transitionDispatch(
+          row,
+          row.cancel_request_id ? "cancel_pending" : "computer_running",
+          {
+            placement: "computer",
+            payload_json: null,
+            payload_expires_at: null,
+            started_at: row.started_at ?? now,
+            lease_expires_at: now + DISPATCH_ACCEPTED_LEASE_MS,
+          },
+          now,
+        );
+        if (row.started_at === null) {
+          log("info", "dispatch_computer_started", {
+            dispatchId: row.dispatch_id,
+            ingress: row.ingress,
+            sinceSubmitMs: now - row.created_at,
+          });
+        }
+        return;
+      }
       if (
         row.state !== "computer_accepted" &&
         row.state !== "computer_running" &&
@@ -1224,22 +1258,28 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       });
       return;
     }
-    const snapshot = await this.snapshot({ now });
+    const device = readDeviceRegistration(
+      this.ownerStore().context(null, now).db,
+      attachment.deviceId,
+    );
+    const presence = this.presenceRow(attachment.deviceId);
     const required = JSON.parse(
       row.required_capabilities,
     ) as ExecutionCapability[];
-    const eligible = this.eligibleDevices({
-      snapshot,
-      deviceIds: [attachment.deviceId],
-      kind: row.kind as ExecutionKind,
-      requiredCapabilities: required,
-      now,
-      ...(isOwnScheduledWork(row, attachment.deviceId) ||
-      (failsOverToDevices(row) && isOwnSend(row, attachment.deviceId))
-        ? { ownWorkOf: attachment.deviceId }
-        : {}),
-    });
-    if (eligible.length === 0) {
+    const ownWork =
+      isOwnScheduledWork(row, attachment.deviceId) ||
+      (failsOverToDevices(row) && isOwnSend(row, attachment.deviceId));
+    if (
+      !isEligibleDevice({
+        presence,
+        device: device ?? undefined,
+        kind: row.kind as ExecutionKind,
+        requiredCapabilities: required,
+        now,
+        staleAfterMs: DEVICE_PRESENCE_STALE_AFTER_MS,
+        ownWork,
+      })
+    ) {
       this.send(socket, {
         type: "error",
         code: "conflict",

@@ -154,6 +154,7 @@ import {
   type DevicePresenceDeviceFrame,
   type DevicesResponse,
   DISPATCH_ACCEPTED_LEASE_MS,
+  DISPATCH_CLAIM_LEASE_MS,
   DISPATCH_OFFER_WINDOW_MS,
   DISPATCH_RECONNECT_GRACE_MS,
   DEVICE_PRESENCE_RESTART_CLOSE_CODE,
@@ -413,6 +414,8 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       askDeviceConsent: (input) => this.askDeviceConsent(input.deviceId, input.requestedAt),
       relayDeviceRequest: (input) => this.relayCloudDeviceRequest(input),
       devices: () => this.devices(),
+      waitForDeviceSettle: (deviceId, maxWaitMs) =>
+        this.waitForDeviceSettle(deviceId, maxWaitMs),
       homeChanged: (ownerGeneration, revision) =>
         this.homeContextCache().changed(ownerGeneration, revision),
       changeMemoryPolicy: (change) => this.changeMemoryPolicyForCall(change),
@@ -2869,6 +2872,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     let errorMessage: string | null = null;
     let offerDeadlineAt: number | null = null;
     let leaseExpiresAt: number | null = null;
+    let preclaimedSingle: DevicePresenceState | null = null;
 
     if (decision.kind === "commit") {
       placement = decision.placement;
@@ -2893,13 +2897,30 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     } else {
       onNoEligibleComputer = decision.onNoEligibleComputer;
       if (candidates.length > 0) {
-        state = "offering";
         fallbackReason = failingOver
           ? `${FAILOVER_REASON_PREFIX}selected-device-unavailable`
           : decision.reason;
         offerDeadlineAt = awaitsReconnect
           ? Math.max(now + DISPATCH_RECONNECT_GRACE_MS, presenceGraceEndsAt(candidates[0]) ?? 0)
           : now + DISPATCH_OFFER_WINDOW_MS;
+        const single =
+          !awaitsReconnect &&
+          candidates.length === 1 &&
+          request.ingress !== "schedule" &&
+          candidates[0]?.presenceSessionId &&
+          this.connectedSocket(candidates[0].deviceId)
+            ? candidates[0]
+            : null;
+        if (single) {
+          // 1-RTT single-candidate pre-claim: older clients still sending `claim` hit the idempotent sameClaim branch.
+          state = "computer_claimed";
+          executorDeviceId = single.deviceId;
+          executorSessionId = single.presenceSessionId;
+          leaseExpiresAt = now + DISPATCH_CLAIM_LEASE_MS;
+          preclaimedSingle = single;
+        } else {
+          state = "offering";
+        }
       } else if (decision.onNoEligibleComputer === "cloud") {
         state = "cloud_committed";
         placement = "cloud";
@@ -3055,6 +3076,32 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       if (gateHeld) await this.release({ turnId: dispatchId });
     } else if (state === "computer_accepted" && executorDeviceId) {
       this.notifyExecutor(row);
+    } else if (
+      state === "computer_claimed" &&
+      preclaimedSingle &&
+      offerDeadlineAt !== null &&
+      leaseExpiresAt !== null
+    ) {
+      if (failingOver) {
+        log("info", "dispatch_failover_offered", {
+          dispatchId,
+          fromDeviceId: request.targetDeviceId,
+          deviceId: preclaimedSingle.deviceId,
+          reason: "selected-device-unavailable",
+        });
+      }
+      this.openOffer(dispatchId, preclaimedSingle, offerDeadlineAt, now);
+      this.ctx.storage.sql.exec(
+        `UPDATE dispatch_offers SET status = 'claimed', updated_at = ?
+          WHERE dispatch_id = ? AND device_id = ?`,
+        now,
+        dispatchId,
+        preclaimedSingle.deviceId,
+      );
+      this.pushOffer(row, preclaimedSingle.deviceId, offerDeadlineAt, {
+        preclaimedForDeviceId: preclaimedSingle.deviceId,
+        claimExpiresAt: leaseExpiresAt,
+      });
     } else if (state === "offering" && offerDeadlineAt !== null) {
       if (awaitsReconnect) {
         log("info", "dispatch_offer_awaits_reconnect", {

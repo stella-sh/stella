@@ -368,6 +368,8 @@ export type DevicePresenceServerFrame =
       payloadJson: string;
       payloadHash: string;
       offerExpiresAt: number;
+      preclaimedForDeviceId?: string;
+      claimExpiresAt?: number;
     }
   | { type: "offer.withdrawn"; dispatchId: string; reason: string }
   | {
@@ -455,7 +457,7 @@ export type DevicePresenceDeviceFrame =
       type: "consent";
       allow: boolean;
     }
-  | { type: "running"; dispatchId: string }
+  | { type: "running"; dispatchId: string; ack?: boolean }
   | { type: "renew"; dispatchId: string }
   | {
       type: "complete";

@@ -31,6 +31,31 @@ type PinRow = {
  */
 export const DEVICE_PQ_PIN_CONFIRM_AFTER_MS = 30 * 60_000;
 
+/**
+ * Confirmed-only pin cache: once a hybrid key has `confirmed_at !== null` in D1 it can never
+ * be downgraded or mutated, so reconnects and device requests skip D1 completely.
+ * Tentative pins (`confirmed_at IS NULL`) are NEVER cached so the 30-min rollback invariant holds.
+ */
+const CONFIRMED_PIN_CACHE_MAX = 2_048;
+type ConfirmedPinEntry = {
+  alg: HybridDpopAlgorithm;
+  publicKey: string;
+  pqKeyHash: string;
+};
+const confirmedPinCache = new Map<string, ConfirmedPinEntry>();
+
+const cacheConfirmedPin = (hash: string, entry: ConfirmedPinEntry): void => {
+  if (confirmedPinCache.size >= CONFIRMED_PIN_CACHE_MAX) {
+    const oldest = confirmedPinCache.keys().next().value;
+    if (oldest !== undefined) confirmedPinCache.delete(oldest);
+  }
+  confirmedPinCache.set(hash, entry);
+};
+
+export const clearConfirmedPinCache = (): void => {
+  confirmedPinCache.clear();
+};
+
 const pinOf = (db: D1Database, hash: string) =>
   db
     .prepare("SELECT alg, public_key, bound_at, confirmed_at FROM device_pq_keys WHERE device_key_hash = ?")
@@ -66,10 +91,29 @@ export const admitDeviceKey = async (
   const hybrid = key.hybrid ? await hybridKeyOf(key) : null;
   if (key.hybrid && !hybrid) return { ok: false, reason: "key_mismatch" };
   if (!db) return { ok: true };
+  const cachedConfirmed = confirmedPinCache.get(key.deviceKeyHash);
+  if (cachedConfirmed) {
+    if (!key.hybrid || !hybrid) return { ok: false, reason: "downgrade" };
+    if (cachedConfirmed.alg !== key.hybrid.alg || cachedConfirmed.publicKey !== hybrid.publicKey) {
+      return { ok: false, reason: "key_mismatch" };
+    }
+    return { ok: true, pqKeyHash: cachedConfirmed.pqKeyHash };
+  }
   if (!key.hybrid || !hybrid) {
     const pinned = await pinOf(db, key.deviceKeyHash).first<PinRow>();
     if (!pinned) return { ok: true };
-    if (pinned.confirmed_at !== null) return { ok: false, reason: "downgrade" };
+    if (pinned.confirmed_at !== null) {
+      try {
+        cacheConfirmedPin(key.deviceKeyHash, {
+          alg: pinned.alg,
+          publicKey: pinned.public_key,
+          pqKeyHash: devicePqKeyHash(base64UrlDecode(pinned.public_key)),
+        });
+      } catch {
+        // Ignore malformed legacy row; still refuse downgrade.
+      }
+      return { ok: false, reason: "downgrade" };
+    }
     const released = await db
       .prepare("DELETE FROM device_pq_keys WHERE device_key_hash = ? AND confirmed_at IS NULL")
       .bind(key.deviceKeyHash)
@@ -101,7 +145,23 @@ export const admitDeviceKey = async (
   ]);
   const pinned = read?.results?.[0];
   if (!pinned || pinned.alg !== key.hybrid.alg || pinned.public_key !== hybrid.publicKey) {
+    if (pinned && pinned.confirmed_at !== null) {
+      try {
+        cacheConfirmedPin(key.deviceKeyHash, {
+          alg: pinned.alg,
+          publicKey: pinned.public_key,
+          pqKeyHash: devicePqKeyHash(base64UrlDecode(pinned.public_key)),
+        });
+      } catch {}
+    }
     return { ok: false, reason: "key_mismatch" };
+  }
+  if (pinned.confirmed_at !== null) {
+    cacheConfirmedPin(key.deviceKeyHash, {
+      alg: pinned.alg,
+      publicKey: pinned.public_key,
+      pqKeyHash: hybrid.pqKeyHash,
+    });
   }
   return { ok: true, pqKeyHash: hybrid.pqKeyHash };
 };

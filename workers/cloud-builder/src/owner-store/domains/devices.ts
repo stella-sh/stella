@@ -517,28 +517,41 @@ const adoptSuccession = (
   };
 };
 
+const deviceRegistrationFromRow = (row: DeviceRow): NonNullable<OwnerSnapshot["devices"]>[number] => {
+  const capabilities = knownExecutionCapabilities(JSON.parse(row.capabilities) as string[]);
+  const remoteExecution = remoteExecutionOf(row);
+  return {
+    deviceId: row.device_id,
+    publicKey: row.public_key!,
+    remoteExecutionEnabled: remoteExecution === "enabled",
+    remoteExecution,
+    ...(row.remote_execution_asked_at
+      ? { remoteExecutionAskedAt: row.remote_execution_asked_at }
+      : {}),
+    ...(row.brain_home === 1 ? { brainHome: true as const } : {}),
+    ...(row.selected_at ? { selectedAt: row.selected_at } : {}),
+    ...(row.name?.trim() ? { label: row.name.trim() } : {}),
+    ...(capabilities.length > 0 ? { capabilities } : {}),
+  };
+};
+
+export const readDeviceRegistration = (
+  db: OwnerDbReader,
+  deviceId: string,
+): NonNullable<OwnerSnapshot["devices"]>[number] | null => {
+  const row = db.one<DeviceRow>(
+    "SELECT * FROM devices WHERE device_id = ? AND public_key IS NOT NULL",
+    deviceId,
+  );
+  return row ? deviceRegistrationFromRow(row) : null;
+};
+
 export const snapshotDevices = (
   db: OwnerDbReader,
 ): Pick<OwnerSnapshot, "devices" | "pairedDevices"> => ({
   devices: db
     .all<DeviceRow>("SELECT * FROM devices WHERE public_key IS NOT NULL ORDER BY device_id")
-    .map((row) => {
-      const capabilities = knownExecutionCapabilities(JSON.parse(row.capabilities) as string[]);
-      const remoteExecution = remoteExecutionOf(row);
-      return {
-        deviceId: row.device_id,
-        publicKey: row.public_key!,
-        remoteExecutionEnabled: remoteExecution === "enabled",
-        remoteExecution,
-        ...(row.remote_execution_asked_at
-          ? { remoteExecutionAskedAt: row.remote_execution_asked_at }
-          : {}),
-        ...(row.brain_home === 1 ? { brainHome: true as const } : {}),
-        ...(row.selected_at ? { selectedAt: row.selected_at } : {}),
-        ...(row.name?.trim() ? { label: row.name.trim() } : {}),
-        ...(capabilities.length > 0 ? { capabilities } : {}),
-      };
-    }),
+    .map(deviceRegistrationFromRow),
   pairedDevices: db
     .all<PairedPhoneRow>("SELECT * FROM paired_phones WHERE revoked_at IS NULL")
     .map((row) => ({

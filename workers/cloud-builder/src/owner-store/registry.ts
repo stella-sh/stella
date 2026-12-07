@@ -26,6 +26,7 @@ export type OwnerHost = {
   snapshot(): Promise<OwnerSnapshot>;
   dispatchAgentTurn(input: AgentTurnDispatch): Promise<void>;
   deviceDestinations(): Promise<import("@stella/contracts/turn-plane/placement").DeviceDestination[]>;
+  waitForDeviceSettle?(deviceId: string, maxWaitMs: number): Promise<void>;
   dispatchDeviceAgentTurn(input: DeviceAgentTurnDispatch): Promise<{ dispatchId: string }>;
   steerAgentTurn(input: {
     threadId: string;
