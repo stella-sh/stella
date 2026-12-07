@@ -191,7 +191,7 @@ export default function EnginesPage() {
             id="imagesr2"
             name="stella-imagesr2"
             what="Upscaler for Kandinsky ImageSR 2.0, with the stock weights."
-            facts="Linux and Windows · RTX 3090, 4090, 5090 and H100 from one binary"
+            facts="Linux and Windows · one multi-GPU binary per OS for RTX 3090, 4090, 5090 and H100 · Windows runtime verified on the 5090"
           />
           <EngineLinks id="imagesr2" name="stella-imagesr2" registry={IMAGESR2_REGISTRY} />
 
@@ -254,7 +254,8 @@ export default function EnginesPage() {
             Against ComfyUI
           </h2>
           <p className={e.groupLede}>
-            Across the {t.total} same-card head-to-heads below, Stella is faster in {t.wins} and slower in {t.losses}.
+            Across the {t.total} same-card head-to-heads against ComfyUI below, Stella is faster in {t.wins} and slower in {t.losses}.
+            {t.other ? ` One more row is against another named baseline (marked).` : null}
           </p>
           <p className={e.method}>{COMFY_METHOD}</p>
 

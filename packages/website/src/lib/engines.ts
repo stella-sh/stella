@@ -119,7 +119,7 @@ export const IMAGESR2_PRESETS =
   "original keeps the stock weights with no quantization and the official tiling. fast quantizes for the card (NVFP4 on the 5090, FP8 on the 4090).";
 
 export const IMAGESR2_METHOD =
-  "Wall time from an RGB image in memory to the finished image, median of 5 warm runs, on Linux. Baseline: the official Kandinsky ImageSR 2.0 PyTorch BF16 pipeline on the same card. Re-timed by an independent reproduction on rented cards (RTX 5090 at 500 W, RTX 4090 at 350 W).";
+  "Wall time from an RGB image in memory to the finished image, median of 5 warm runs, on Linux. Baseline: the official Kandinsky ImageSR 2.0 PyTorch BF16 pipeline on the same card. Re-timed by us on rented cards with the pinned gomodel-bench runner, which times the official baseline too (RTX 5090: median of two 500 W hosts; RTX 4090: measured at 350 W, cross-checked at 450 W).";
 
 // ---------- vs ComfyUI (each engine's README: same card, same session) ----------
 
@@ -142,7 +142,7 @@ export const KREA2: HeadToHeadTable = {
     r("RTX 5060 Ti 8 GB · fp8", "13.47 / 7.20", "17.96 / 7.94", "Win 1.33×"),
     r("RTX 3070 8 GB (270 W) · int8 vs fp8", "18.65 / 7.51", "29.00 / 7.97", "Win 1.55×"),
   ],
-  note: "Full quality (the official weights, unchanged): Stella 3.50 s (5090), 5.31 s (4090), 10.70 s (3090), faster even than ComfyUI's compressed fp8. ComfyUI at full quality wasn't measured.",
+  note: "Baseline: ComfyUI v0.47.0's default fp8 graph, engine d2c2f8c. Full quality (unquantized weights): Stella 3.50 s (5090), 5.31 s (4090), 10.70 s (3090) in that session. ComfyUI's faster int8_convrot isn't in this table: in a later 5090 session at 600 W it beat Stella's full-quality preset (2.455 vs 3.329 s); against it, Stella's int8 took 2.760 vs 3.081 s at 400 W, using 22.78 vs 19.51 GiB.",
 };
 
 export const ACESTEP: HeadToHeadTable = {
@@ -168,7 +168,7 @@ export const H3_VIDEO: HeadToHeadTable = {
     r("RTX 4090 · fp8", "213.5 / 22.1", "310.0 / 22.3", "Win 1.45×"),
     r("RTX 5090 · Pika-H3-Flex 1344×768, 6 steps · full", "155.1 / 29.4", "173.4 / 22.7", "Win 1.12×", "Pika's official Diffusers recipe"),
   ],
-  note: "Needs about 88–99 GiB of system RAM (61.9 GiB in low-RAM mode). int8 is faster still: 131.7 s (5090), 180.8 s (4090).",
+  note: "The 4090 fp8 row's ComfyUI run was on another 4090 host. The Pika-H3-Flex row is against Pika's official Diffusers recipe, not ComfyUI, and isn't in the ComfyUI count. Needs about 88–99 GiB of system RAM (61.9 GiB peak process RSS in low-RAM mode). int8 is faster still: 131.7 s (5090), 180.8 s (4090).",
 };
 
 export const H3_IMAGE: HeadToHeadTable = {
@@ -198,24 +198,32 @@ export const MING: HeadToHeadTable = {
 
 export const COMFY_TABLES = [KREA2, ACESTEP, H3_VIDEO, H3_IMAGE, MING];
 
+/** Counts only rows whose baseline is ComfyUI (rows with a baseNote use another baseline). */
 export function tally(tables: HeadToHeadTable[]) {
   let wins = 0;
   let losses = 0;
-  for (const t of tables) for (const row of t.rows) row.result.win ? wins++ : losses++;
-  return { wins, losses, total: wins + losses };
+  let other = 0;
+  for (const t of tables) {
+    for (const row of t.rows) {
+      if (row.baseNote) other++;
+      else if (row.result.win) wins++;
+      else losses++;
+    }
+  }
+  return { wins, losses, total: wins + losses, other };
 }
 
 export const COMFY_METHOD =
-  "Baseline: ComfyUI running Comfy-Org's repack of the same model, on the same card in the same session, a new prompt each run, text encoding included. Each row compares the same quality level (full with full, compressed with compressed); “int8 vs fp8” rows set Stella's int8 against ComfyUI's fp8. Memory is peak GPU memory.";
+  "Baseline: ComfyUI running Comfy-Org's repack of the same model, on the same card in the same session (one H3 row on a second host of the same card, noted), a new prompt each run, text encoding included. Each row compares the same quality level (full with full, compressed with compressed); “int8 vs fp8” rows set Stella's int8 against ComfyUI's fp8. Memory is peak GPU memory.";
 
 // ---------- stella-qwen4 (round-2 proof, December 2026) ----------
 
-export const QWEN4_FACTS = "Linux, Windows and macOS (Metal) · one binary under 1.5 MB, no CUDA toolkit or Python";
+export const QWEN4_FACTS = "Linux, Windows and macOS (Metal) · a CLI plus a shared library, under 1.5 MB per platform; no CUDA toolkit or Python at inference time";
 
 export const QWEN4_HOLDS = [
-  { value: "203.4", unit: "ms", label: "RTX 5090, 4K-token prompt", detail: "to first token, 20,032 tok/s" },
-  { value: "38–62", unit: "tok/s", label: "5.5 GB of VRAM + NVMe", detail: "4K prompt: first token in 1.86 s" },
-  { value: "6.0–7.9", unit: "tok/s", label: "MacBook Air M4, 8 GB mode", detail: "4K prompt: first token in 29.6 s" },
+  { value: "203.4", unit: "ms", label: "4K prompt prefill · RTX 5090 at 575 W", detail: "prefill, not time to first token · 20,032 prompt tok/s" },
+  { value: "38–62", unit: "tok/s", label: "5.5 GB of VRAM + 13.7 GB/s NVMe", detail: "on a 32 GB RTX 5090 capped to 5.5 GB; 4K prompt: first token in 1.86 s" },
+  { value: "6.0–7.9", unit: "tok/s", label: "8 GB mode, tested on a 24 GB MacBook Air M4", detail: "4K prompt: first token in 29.6 s" },
   { value: "15–25", unit: "tok/s", label: "MacBook Air M4, 24 GB", detail: "4K prompt: first token in 27.3 s" },
 ] as const;
 
@@ -239,7 +247,7 @@ export const QWEN4_EXACT =
   "Drafting (DFlash2, MTP2 or the automatic choice between them) is exact: the same tokens as no draft at the same seed.";
 
 export const QWEN4_METHOD =
-  "Measured in December 2026 on rented RTX 5090s (400–575 W) and a 24 GB MacBook Air M4 that had other work running. Competitor numbers are theirs, as published on their own machines; we ran none of their code. Low VRAM: bare-metal Linux RTX 5090, a cold process each run reading experts with O_DIRECT from a 13.7 GB/s NVMe; no rival publishes a measured number for this tier. On the same Mac, LookAtMyQuant's MLX runtime ran at 3.53–3.77 tok/s with a 106.2 s 4K first token. Quality per bit is unresolved: our 3.455-bit lut3_gptq tier recovers 97.7% on AIME25 and GPQA-Diamond, where GSQ-RCO publishes 99.2% for its 3.25-bit IQ3_XXS.";
+  "Measured in December 2026 on rented RTX 5090s (400–575 W) and a 24 GB MacBook Air M4 that had other work running. Competitor numbers are theirs, as published on their own machines; we ran none of their code. Low VRAM: bare-metal Linux RTX 5090, a cold process each run reading experts with O_DIRECT from a 13.7 GB/s NVMe; no rival publishes a measured number for this tier. On the same Mac, LookAtMyQuant's MLX runtime ran at 3.53–3.77 tok/s with a 106.2 s 4K first token. Physical 8 GB Macs and low-VRAM cards have not been tested. Quality per bit is unresolved: our 3.455-bit lut3_gptq pack, dequantized to BF16 and served in vLLM, recovers 97.7% on AIME25 and GPQA-Diamond only, where GSQ-RCO publishes 99.2% for its 3.25-bit IQ3_XXS. That score is not for the q4_g32 pack in the speed table, and wasn't run through this engine.";
 
 // ---------- Markdown (/engines.md) ----------
 
@@ -279,7 +287,7 @@ Every measured run, Stella's and everyone else's: ${GOMODEL_URL}
 
 ### stella-imagesr2
 
-Upscaler for Kandinsky ImageSR 2.0, with the stock weights. Linux and Windows; RTX 3090, 4090, 5090 and H100 from one binary.
+Upscaler for Kandinsky ImageSR 2.0, with the stock weights. One multi-GPU binary per OS (RTX 3090, 4090, 5090 and H100); Windows runtime verified on the 5090 only.
 
 ${linksMarkdown("imagesr2")} (Comfy Registry: \`${IMAGESR2_REGISTRY}\`)
 
@@ -297,7 +305,7 @@ ${IMAGESR2_PRESETS} ${IMAGESR2_METHOD}
 
 ## Against ComfyUI
 
-Stella is faster in ${t.wins} and slower in ${t.losses} of the ${t.total} same-card head-to-heads below. ${COMFY_METHOD}
+Stella is faster in ${t.wins} and slower in ${t.losses} of the ${t.total} same-card head-to-heads against ComfyUI below${t.other ? `, plus ${t.other} against another named baseline` : ""}. ${COMFY_METHOD}
 
 ### stella-krea2
 
