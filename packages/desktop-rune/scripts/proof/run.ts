@@ -583,6 +583,9 @@ async function wakeSuite(cycles = Number(process.env.PROOF_WAKE_CYCLES ?? 2)) {
   result.wake = { runs: rows, median: { replyMs: r1(median(rows.map((r) => r.replyMs))), workerBackMs: r1(median(rows.map((r) => r.workerBackMs))), takeoverMs: r1(median(rows.map((r) => r.takeoverMs))) } };
 }
 
+// PROOF_TIMING_PARTS=launch,hotswap,hostswap,frames,wake (default all) runs only those timing parts; a shortened run records which.
+const TIMING_PARTS = process.env.PROOF_TIMING_PARTS?.trim() ? new Set(process.env.PROOF_TIMING_PARTS.split(",").map((s) => s.trim())) : null;
+const part = (p: string) => !TIMING_PARTS || TIMING_PARTS.has(p);
 async function hostSwapOnly() {
   const name = `${NAME}-hs`;
   start(name, "signed-out");
@@ -596,6 +599,7 @@ async function hostSwapOnly() {
   } finally { stopLive(); }
 }
 async function timing() {
+  if (TIMING_PARTS) result.timing_parts = [...TIMING_PARTS];
   const name = `${NAME}-tm`;
   start(name, "signed-out");
   try {
@@ -604,10 +608,10 @@ async function timing() {
     result.timing_exe = exeKinds(c);
     await quiet(c);
     await sleep(5000);
-    try { await launch(name); } catch (e) { result.errors.push(`launch: ${e}`); log("launch failed", e); }
-    try { await hotswap(name); } catch (e) { result.errors.push(`hotswap: ${e}`); log("hotswap failed", e); }
-    try { await hostSwap(name); } catch (e) { result.errors.push(`host swap: ${e}`); log("host swap failed", e); }
-    try { await frames(name); } catch (e) { result.errors.push(`frames: ${e}`); log("frames failed", e); }
+    if (part("launch")) try { await launch(name); } catch (e) { result.errors.push(`launch: ${e}`); log("launch failed", e); }
+    if (part("hotswap")) try { await hotswap(name); } catch (e) { result.errors.push(`hotswap: ${e}`); log("hotswap failed", e); }
+    if (part("hostswap")) try { await hostSwap(name); } catch (e) { result.errors.push(`host swap: ${e}`); log("host swap failed", e); }
+    if (part("frames")) try { await frames(name); } catch (e) { result.errors.push(`frames: ${e}`); log("frames failed", e); }
   } finally { stopLive(); }
 }
 
@@ -622,7 +626,7 @@ try {
   }
   if (suites.has("timing")) { await timing(); save(); }
   if (suites.has("hostswap")) { await hostSwapOnly(); save(); }
-  if (suites.has("wake") || (suites.has("timing") && expectHibernate())) { try { await wakeSuite(); } catch (e) { result.errors.push(`wake: ${e}`); log("wake failed", e); } save(); }
+  if (suites.has("wake") || (suites.has("timing") && expectHibernate() && part("wake"))) { try { await wakeSuite(); } catch (e) { result.errors.push(`wake: ${e}`); log("wake failed", e); } save(); }
 } finally {
   stopLive();
   result.finishedAt = new Date().toISOString();
