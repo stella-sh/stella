@@ -54,6 +54,8 @@ type ChatTimelineProps = {
   hasOlderEvents?: boolean;
   isLoadingOlder?: boolean;
   isLoadingHistory?: boolean;
+  /** Asks for the page before the oldest record held. */
+  onLoadOlder?: () => boolean | void | Promise<boolean>;
   emptyState?: ReactNode;
   extraTail?: ReactNode;
   historyNotice?: string | null;
@@ -317,12 +319,17 @@ const TimelineRow = memo(
 function useShownRows(rows: EventRowViewModel[], _conversationId: string | null | undefined) {
   return { rows, pending: false, olderPending: false, newerPending: false, newerRevealing: false };
 }
+
+/** How soon a refused request for earlier history is made again while the chat has nothing to show. */
+const SEEK_HISTORY_RETRY_MS = 1_000;
+
 export const ChatTimeline = memo(function ChatTimeline({
   rows: incomingRows,
   conversationId,
   hasOlderEvents,
   isLoadingOlder,
   isLoadingHistory,
+  onLoadOlder,
   emptyState,
   extraTail,
   historyNotice,
@@ -336,6 +343,31 @@ export const ChatTimeline = memo(function ChatTimeline({
   const t = useT();
   const tokens = useTokens();
   const { rows, pending, olderPending, newerPending, newerRevealing } = useShownRows(incomingRows, conversationId);
+  // Records held, older ones to come, and not one message to show (the newest window is a run of
+  // background turns' hidden work, or a turn too long for the window whose prompt sits before it):
+  // earlier pages come in until a message does, under the loading state. The empty chat stands for
+  // a conversation with nothing in it, never for history not read back yet.
+  const seekingVisibleHistory = incomingRows.length === 0 && Boolean(hasOlderEvents) && Boolean(onLoadOlder);
+  const [seekRetry, setSeekRetry] = useState(0);
+  useEffect(() => {
+    if (!seekingVisibleHistory || isLoadingOlder || !onLoadOlder) return;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let live = true;
+    // Refused for now (the socket's history budget, a cached window not yet confirmed): asked again shortly.
+    const again = () => {
+      if (live) retry = setTimeout(() => setSeekRetry((n) => n + 1), SEEK_HISTORY_RETRY_MS);
+    };
+    void Promise.resolve(onLoadOlder()).then(
+      (started) => {
+        if (started === false) again();
+      },
+      again,
+    );
+    return () => {
+      live = false;
+      if (retry) clearTimeout(retry);
+    };
+  }, [isLoadingOlder, onLoadOlder, seekRetry, seekingVisibleHistory]);
   const hasRows = rows.length > 0;
   useEffect(() => {
     if (hasRows) reportCloudReadiness("cloud.transcript-shown");
@@ -667,7 +699,7 @@ export const ChatTimeline = memo(function ChatTimeline({
     </FollowingScrollBox>
   );
 
-  if ((isLoadingHistory || (isLoadingOlder && hasOlderEvents)) && rows.length === 0) {
+  if ((isLoadingHistory || (isLoadingOlder && hasOlderEvents) || seekingVisibleHistory) && rows.length === 0) {
     return fallback(
       <Icon icon={withStroke(Icons.stella.LoaderCircle, 2)} size={18} color={tokens.c.textMuted} spin={0.8} />,
       { role: "status", label: t("app.chat.timeline.loadingConversation") },

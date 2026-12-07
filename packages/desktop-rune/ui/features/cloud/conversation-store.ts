@@ -672,8 +672,24 @@ class ConversationStore {
       case "reset":
         this.liveAsOfSeq = -1;
         this.dropOlderPartial();
-        this.purgeCache();
         this.endCatchUp();
+        if (event.reason === "window" && this.state.epoch !== null && this.state.records.length > 0) {
+          // Same history, only no longer joined to the server's window: what is on screen stays
+          // until that window lands and replaces it in one commit (records that don't join the
+          // ones held start over, `appendJournalRecords`), and the device keeps its copy until
+          // then. Clearing here showed an empty chat in between, and for good when the window
+          // that came had no visible message.
+          this.patch({
+            catchingUp: false,
+            recordsSource: "cached-stale",
+            live: null,
+            hasOlder: true,
+            loadingOlder: false,
+            olderNotice: null,
+          });
+          return;
+        }
+        this.purgeCache();
         this.patch({
           catchingUp: false,
           records: EMPTY_RECORDS,
