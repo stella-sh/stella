@@ -203,10 +203,9 @@ const withoutBorrowedSilence = (pcm: Int16Array, startedAtMs: number, endedAtMs:
   return out.subarray(0, kept);
 };
 
-export const readHelperSession = async (dir: string, fromLine: number, sink: RecorderSink, options: { keep?: boolean } = {}): Promise<{ next: number; files: string[] }> => {
+export const readHelperSession = async (dir: string, fromLine: number, sink: RecorderSink): Promise<number> => {
   const log = path.join(dir, "segments.jsonl");
-  const files: string[] = [];
-  if (!existsSync(log)) return { next: fromLine, files };
+  if (!existsSync(log)) return fromLine;
   const lines = (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.trim());
   let read = fromLine;
   for (; read < lines.length; read++) {
@@ -228,10 +227,9 @@ export const readHelperSession = async (dir: string, fromLine: number, sink: Rec
     if (!bytes) continue;
     const wav = decodeWav(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     if (wav && wav.samples.length > 0) sink.audio(stream, withoutBorrowedSilence(toMono16k(wav), entry.startedAtMs, entry.endedAtMs), entry.startedAtMs);
-    files.push(file);
-    if (!options.keep) await fs.rm(file, { force: true }).catch(() => undefined);
+    await fs.rm(file, { force: true }).catch(() => undefined);
   }
-  return { next: read, files };
+  return read;
 };
 
 export class HelperMeetingRecorder implements MeetingRecorder {
@@ -287,7 +285,7 @@ export class HelperMeetingRecorder implements MeetingRecorder {
   private async readSegments(): Promise<void> {
     const dir = this.dir;
     if (!dir) return;
-    this.readLines = (await readHelperSession(dir, this.readLines, this.sink)).next;
+    this.readLines = await readHelperSession(dir, this.readLines, this.sink);
   }
 }
 
