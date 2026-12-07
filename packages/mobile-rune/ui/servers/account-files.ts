@@ -17,6 +17,7 @@ import { forgetCanvasHtmlItems } from "../../../desktop-rune/ui/shell/display/ca
 import { forgetArtifactFileEntries } from "../../../desktop-rune/ui/features/workspace-display/files-index";
 import { forgetMaterializedMedia } from "../../../desktop-rune/ui/app/media/media-materializer-state";
 import { forgetFileThumbnails, sweepFileThumbnails } from "../phone/pages/files/thumbnails";
+import { forgetViewerPictures, sweepViewerPictures } from "../phone/viewer-pictures";
 import { phoneRequest } from "../native/app";
 
 export const forgetAccountFiles = (): void => {
@@ -28,10 +29,12 @@ export const forgetAccountFiles = (): void => {
   forgetArtifactFileEntries();
   forgetMediaOutputs();
   forgetFileThumbnails();
+  forgetViewerPictures();
   forgetChatEvidence();
   void phoneRequest("media.retire", { token: leaving }).then(
     () => {
       sweepFileThumbnails();
+      sweepViewerPictures();
       sweepChatEvidence();
     },
     () => undefined,

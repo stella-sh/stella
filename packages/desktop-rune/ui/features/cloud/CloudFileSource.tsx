@@ -229,7 +229,8 @@ const usePeerDriveGeneration = (owner: DriveOwner): number => {
   return generation;
 };
 
-export function CloudFileSource({ path, owner, children }: { path: string; owner?: DriveOwner; children: ReactNode }) {
+/** `fallback`: drawn while the file's version is still being asked for (its children need it to read the file). */
+export function CloudFileSource({ path, owner, children, fallback }: { path: string; owner?: DriveOwner; children: ReactNode; fallback?: ReactNode }) {
   const id = useId();
   const peerGeneration = usePeerDriveGeneration(owner);
   const revision = useDriveFileRevision(owner ? null : path);
@@ -265,6 +266,7 @@ export function CloudFileSource({ path, owner, children }: { path: string; owner
   const source = useMemo(() => tag === null ? null : ({
     key: owner ? `drive:${owner}:${path}:${tag}` : `drive:${path}:${tag}`,
     drivePath: path,
+    ...(tag.startsWith("mount:") || tag === "missing" ? {} : { driveVersion: tag }),
     ...(owner ? { driveOwner: owner } : {}),
     async mediaUrl() {
       return await driveMediaUrl(path, owner);
@@ -278,6 +280,6 @@ export function CloudFileSource({ path, owner, children }: { path: string; owner
       return await readDriveFile(drivePathFor(path, filePath), maxBytes, owner);
     },
   }), [owner, path, tag]);
-  if (!source) return null;
+  if (!source) return fallback ?? null;
   return <DisplayFileSourceContext.Provider value={source}>{children}</DisplayFileSourceContext.Provider>;
 }

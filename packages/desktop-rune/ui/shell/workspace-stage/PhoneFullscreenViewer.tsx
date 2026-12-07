@@ -1037,10 +1037,10 @@ function ViewVersionsPage({ filePath, versions, preview, onPicked }: { filePath:
 }
 
 /** Memoized: the pager moves its slot every frame of a drag without the content inside re-rendering. */
-const ViewerBody = memo(function ViewerBody({ item, surface, active }: { item: DisplayTab; surface: ViewerSurface; active: boolean }) {
+const ViewerBody = memo(function ViewerBody({ item, surface, active, drawn }: { item: DisplayTab; surface: ViewerSurface; active: boolean; drawn?: boolean }) {
   useLayoutEffect(() => () => viewerItems.setMenu(item.id, null), [item.id]);
   return (
-    <RetainedSurface id={`file-viewer-item-${surface === DOCKED ? "docked" : "window"}-${item.id}`} active={active} layered>
+    <RetainedSurface id={`file-viewer-item-${surface === DOCKED ? "docked" : "window"}-${item.id}`} active={active} drawn={drawn} layered>
       <ViewerSurfaceContext value={surface}>
         <ViewerItemContext value={item.id}>
           <DeferredDisplayContent render={item.render} immediate={IMMEDIATE_KINDS.has(item.kind)} />
@@ -1050,7 +1050,7 @@ const ViewerBody = memo(function ViewerBody({ item, surface, active }: { item: D
   );
 });
 
-const renderDockedBody = (body: PagerBody) => <ViewerBody item={body.item} surface={DOCKED} active={body.active} />;
+const renderDockedBody = (body: PagerBody) => <ViewerBody item={body.item} surface={DOCKED} active={body.active} drawn={body.drawn} />;
 
 /**
  * Full-bleed edge-to-edge Mobile Rune viewer for every file and Stella View (V4 thumb-zone layout),
