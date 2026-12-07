@@ -939,29 +939,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     }
   }
 
-  protected async claimScheduledAgentStart(
-    turn: ChatTurnRequest,
-    reservation: NonNullable<NonNullable<ChatTurnRequest["piAgent"]>["reservation"]>,
-  ): Promise<boolean> {
-    const claim = unwrapRpc(
-      await this.ownerGate(turn.ownerId).ownerInternal({
-        name: "alwaysOn.claimStart",
-        args: reservation,
-        ownerGeneration: turn.ownerGeneration,
-      }),
-    ) as { admitted?: unknown; replayed?: unknown; reason?: unknown } | null;
-    const admitted = claim?.admitted === true;
-    log("info", admitted ? "pi_scheduled_agent_admitted" : "pi_scheduled_agent_refused", {
-      turnId: turn.turnId,
-      conversationId: turn.conversationId,
-      threadId: turn.piAgent?.threadId,
-      jobId: reservation.jobId,
-      epoch: reservation.epoch,
-      ...(admitted ? { replayed: claim?.replayed === true } : { reason: typeof claim?.reason === "string" ? claim.reason : null }),
-    });
-    return admitted;
-  }
-
   protected async runPiTurn(args: {
     turn: ChatTurnRequest;
     turnCancellation: TurnRetryCancellation;
@@ -1121,9 +1098,6 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
     let stream: Awaited<ReturnType<typeof runtime.follow>> | undefined;
     let mirrored = (await this.ctx.storage.get<number>(PI_MIRRORED_KEY)) ?? 0;
     try {
-      if (turn.piAgent?.reservation && !(await this.claimScheduledAgentStart(turn, turn.piAgent.reservation))) {
-        return await this.completeChatTurn(turn, "", args.started);
-      }
       const report = await this.wakeReport(turn);
       const promptKey = `turn:${turn.turnId}:prompt`;
       const promptSeq =
