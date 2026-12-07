@@ -3374,6 +3374,19 @@
         "launcher": "インストーラ",
         "backend": "クラウド"
       }
+    },
+    "dock": {
+      "label": "場所とアプリ",
+      "files": "ファイル",
+      "views": "ビュー",
+      "stella": "Stella",
+      "search": "検索",
+      "browser": "ブラウザ",
+      "more": "その他のアプリ",
+      "allApps": "すべてのアプリ",
+      "searchApps": "アプリとビューを検索",
+      "noMatches": "一致なし",
+      "browseAll": "すべて表示"
     }
   },
   "sidebar": {

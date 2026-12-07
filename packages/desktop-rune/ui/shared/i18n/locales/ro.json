@@ -3412,6 +3412,19 @@
         "launcher": "Program de instalare",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Locuri și aplicații",
+      "files": "Fișiere",
+      "views": "Vizualizări",
+      "stella": "Stella",
+      "search": "Căutare",
+      "browser": "Browser",
+      "more": "Mai multe aplicații",
+      "allApps": "Toate aplicațiile",
+      "searchApps": "Caută aplicații și vizualizări",
+      "noMatches": "Niciun rezultat",
+      "browseAll": "Vezi tot"
     }
   },
   "sidebar": {

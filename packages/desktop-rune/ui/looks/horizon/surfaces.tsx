@@ -34,7 +34,6 @@ const pane = (t: Tokens): BoxProps => (t.material.solid ? { border: t.c.borderSt
 export const surfaces: LookDefinition["surfaces"] = {
   "topbar.capsule": lit,
   "topbar.stella": lit,
-  rail: lit,
   composer: lit,
   menu: lit,
   popover: lit,

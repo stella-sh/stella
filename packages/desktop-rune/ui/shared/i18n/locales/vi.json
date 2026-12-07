@@ -3374,6 +3374,19 @@
         "launcher": "Trình cài đặt",
         "backend": "Đám mây"
       }
+    },
+    "dock": {
+      "label": "Vị trí và ứng dụng",
+      "files": "Tệp",
+      "views": "Chế độ xem",
+      "stella": "Stella",
+      "search": "Tìm kiếm",
+      "browser": "Trình duyệt",
+      "more": "Thêm ứng dụng",
+      "allApps": "Tất cả ứng dụng",
+      "searchApps": "Tìm ứng dụng và chế độ xem",
+      "noMatches": "Không có kết quả",
+      "browseAll": "Xem tất cả"
     }
   },
   "sidebar": {

@@ -3394,6 +3394,19 @@
         "launcher": "Telepítő",
         "backend": "Felhő"
       }
+    },
+    "dock": {
+      "label": "Helyek és appok",
+      "files": "Fájlok",
+      "views": "Nézetek",
+      "stella": "Stella",
+      "search": "Keresés",
+      "browser": "Böngésző",
+      "more": "További appok",
+      "allApps": "Összes app",
+      "searchApps": "Appok és nézetek keresése",
+      "noMatches": "Nincs találat",
+      "browseAll": "Összes megtekintése"
     }
   },
   "sidebar": {

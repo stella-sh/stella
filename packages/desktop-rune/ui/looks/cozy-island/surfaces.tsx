@@ -165,8 +165,4 @@ export const surfaces: NonNullable<LookDefinition["surfaces"]> = {
     const k = kit(t);
     return { props: { fx: undefined, radius: 19, fill: k.p.tiles[4], border: undefined, shadows: k.tileLips[4], pressScale: 0.9, pressMotion: SQUASH } };
   },
-  rail: (_props, { t }) => {
-    const k = kit(t);
-    return { props: { fx: undefined, fill: k.p.cream, border: k.p.lip, borderWidth: 1.5, radius: 17, clip: 17, shadows: k.lipSmall } };
-  },
 };

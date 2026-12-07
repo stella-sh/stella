@@ -3394,6 +3394,19 @@
         "launcher": "Installer",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Places and Apps",
+      "files": "Files",
+      "views": "Views",
+      "stella": "Stella",
+      "search": "Search",
+      "browser": "Browser",
+      "more": "More Apps",
+      "allApps": "All Apps",
+      "searchApps": "Search Apps and Views",
+      "noMatches": "No matches",
+      "browseAll": "Browse all"
     }
   },
   "sidebar": {

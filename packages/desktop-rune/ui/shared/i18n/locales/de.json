@@ -3394,6 +3394,19 @@
         "launcher": "Installationsprogramm",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Orte und Apps",
+      "files": "Dateien",
+      "views": "Ansichten",
+      "stella": "Stella",
+      "search": "Suche",
+      "browser": "Browser",
+      "more": "Weitere Apps",
+      "allApps": "Alle Apps",
+      "searchApps": "Apps und Ansichten durchsuchen",
+      "noMatches": "Keine Treffer",
+      "browseAll": "Alle anzeigen"
     }
   },
   "sidebar": {

@@ -3412,6 +3412,19 @@
         "launcher": "Programme d’installation",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Emplacements et apps",
+      "files": "Fichiers",
+      "views": "Vues",
+      "stella": "Stella",
+      "search": "Recherche",
+      "browser": "Navigateur",
+      "more": "Plus d’apps",
+      "allApps": "Toutes les apps",
+      "searchApps": "Rechercher des apps et des vues",
+      "noMatches": "Aucun résultat",
+      "browseAll": "Tout parcourir"
     }
   },
   "sidebar": {

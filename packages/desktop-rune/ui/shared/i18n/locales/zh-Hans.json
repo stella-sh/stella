@@ -3374,6 +3374,19 @@
         "launcher": "安装程序",
         "backend": "云端"
       }
+    },
+    "dock": {
+      "label": "位置和应用",
+      "files": "文件",
+      "views": "视图",
+      "stella": "Stella",
+      "search": "搜索",
+      "browser": "浏览器",
+      "more": "更多应用",
+      "allApps": "所有应用",
+      "searchApps": "搜索应用和视图",
+      "noMatches": "没有匹配项",
+      "browseAll": "浏览全部"
     }
   },
   "sidebar": {

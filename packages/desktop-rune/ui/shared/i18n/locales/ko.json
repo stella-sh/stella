@@ -3374,6 +3374,19 @@
         "launcher": "설치 프로그램",
         "backend": "클라우드"
       }
+    },
+    "dock": {
+      "label": "위치 및 앱",
+      "files": "파일",
+      "views": "뷰",
+      "stella": "Stella",
+      "search": "검색",
+      "browser": "브라우저",
+      "more": "더 많은 앱",
+      "allApps": "모든 앱",
+      "searchApps": "앱 및 뷰 검색",
+      "noMatches": "일치하는 항목 없음",
+      "browseAll": "모두 보기"
     }
   },
   "sidebar": {

@@ -3412,6 +3412,19 @@
         "launcher": "Programma di installazione",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Luoghi e app",
+      "files": "File",
+      "views": "Viste",
+      "stella": "Stella",
+      "search": "Cerca",
+      "browser": "Browser",
+      "more": "Altre app",
+      "allApps": "Tutte le app",
+      "searchApps": "Cerca app e viste",
+      "noMatches": "Nessun risultato",
+      "browseAll": "Sfoglia tutto"
     }
   },
   "sidebar": {

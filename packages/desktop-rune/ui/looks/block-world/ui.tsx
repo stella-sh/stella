@@ -196,7 +196,6 @@ const TONE: Record<string, keyof Pick<Mats, "grass" | "ember" | "gold" | "stone"
 export const surfaces: NonNullable<LookDefinition["surfaces"]> = {
   "topbar.capsule": plate((m) => m.stone),
   "topbar.stella": plate((m) => m.socket, { sunk: true, press: true, lift: 0 }),
-  rail: plate((m) => m.stone),
   composer: plate((m) => m.stone),
   "composer.control": plate((m, variant) => (variant === "send" ? m.grass : m.socket), { press: true, lift: 0 }),
   chip: plate((m) => m.stone, { press: true }),

@@ -56,10 +56,6 @@ const charm: SurfaceStyler = (props, { t }) => {
 export const surfaces: Partial<Record<SurfaceSlot, SurfaceStyler>> = {
   "topbar.capsule": charm,
   "topbar.stella": () => ({ props: { ...bare, fill: undefined, shadows: undefined } }),
-  rail: (props, { t }) => {
-    const ink = inks(t);
-    return { props: { ...bare, fill: ink.paper, radius: 15, shadows: cast(ink, t.dark, 2), fx: tooth(ink, t.dark, 6) }, under: <Sheet tone={ink.paper} radius={15} seed={17} rough={1.2} pooled={ink.line} /> };
-  },
   composer: (props, { t }) => {
     const ink = inks(t);
     const radius = Math.min(typeof props.radius === "number" ? props.radius : 18, 18);

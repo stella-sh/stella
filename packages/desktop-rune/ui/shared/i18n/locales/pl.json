@@ -3430,6 +3430,19 @@
         "launcher": "Instalator",
         "backend": "Chmura"
       }
+    },
+    "dock": {
+      "label": "Miejsca i aplikacje",
+      "files": "Pliki",
+      "views": "Widoki",
+      "stella": "Stella",
+      "search": "Szukaj",
+      "browser": "Przeglądarka",
+      "more": "Więcej aplikacji",
+      "allApps": "Wszystkie aplikacje",
+      "searchApps": "Szukaj aplikacji i widoków",
+      "noMatches": "Brak wyników",
+      "browseAll": "Przeglądaj wszystko"
     }
   },
   "sidebar": {

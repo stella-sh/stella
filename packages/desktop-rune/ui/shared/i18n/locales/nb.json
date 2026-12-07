@@ -3394,6 +3394,19 @@
         "launcher": "Installasjonsprogram",
         "backend": "Sky"
       }
+    },
+    "dock": {
+      "label": "Steder og apper",
+      "files": "Filer",
+      "views": "Visninger",
+      "stella": "Stella",
+      "search": "Søk",
+      "browser": "Nettleser",
+      "more": "Flere apper",
+      "allApps": "Alle apper",
+      "searchApps": "Søk i apper og visninger",
+      "noMatches": "Ingen treff",
+      "browseAll": "Se alle"
     }
   },
   "sidebar": {

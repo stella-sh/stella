@@ -41,7 +41,7 @@ import type { Layout } from "../../host/rune-jsx/props";
 import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
-import { LeftGlassRail } from "../shell/dock/BottomDock";
+import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 
 export type { ChatColumnProps };
 
@@ -49,7 +49,6 @@ const CONTENT_PAD_BOTTOM = 28;
 const CHAT_COLUMN_MAX_W = 16 * 50;
 
 const CHAT_PAD_X = 24;
-const LEFT_RAIL_CLEARANCE = 16 + 44 + 16;
 
 const FULL_CHAT_CONTENT_STYLE: LegendContentStyle = {
   maxWidth: "min(50rem, 100%)",
@@ -67,11 +66,6 @@ const reportColumn = (r: Layout) => {
   reportChatColumnEdges({ left, right: left + w });
 };
 
-const railSafePadLeft = (r: Layout) => {
-  const w = Math.min(CHAT_COLUMN_MAX_W, r.w);
-  const left = r.x + (r.w - w) / 2;
-  return Math.max(CHAT_PAD_X, Math.ceil(LEFT_RAIL_CLEARANCE - left));
-};
 const COMPOSER_OVERLAP = 12;
 const COMPOSER_GROUND_RISE = 8;
 const COMPOSER_BOTTOM = 10;
@@ -305,28 +299,17 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     ],
   );
   const composerArea = useComposerAreaReport();
-  const [padLeft, setPadLeft] = useState(CHAT_PAD_X);
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;
   const atStart = lookChat?.align === "start";
   const composerGround = lookChat?.composerGround;
-  const railCleared = atStart || lookChat?.railClearance === false;
-  const onColumnLayout = useCallback(
-    (r: Layout) => {
-      reportColumn(r);
-      const next = railCleared ? CHAT_PAD_X : railSafePadLeft(r);
-      setPadLeft((p) => (p === next ? p : next));
-    },
-    [railCleared],
-  );
-  const startPad = lookLayout?.places || lookLayout?.rail === "hidden" ? CHAT_PAD_X : padLeft;
   const contentStyle = useMemo<LegendContentStyle>(
     () =>
-      startPad === CHAT_PAD_X && lookChatMaxW === undefined && !atStart
+      lookChatMaxW === undefined && !atStart
         ? FULL_CHAT_CONTENT_STYLE
-        : { ...FULL_CHAT_CONTENT_STYLE, paddingLeft: startPad, ...(lookChatMaxW === undefined ? null : { maxWidth: lookChatMaxW }), ...(atStart ? { marginLeft: 0 } : null) },
-    [atStart, lookChatMaxW, startPad],
+        : { ...FULL_CHAT_CONTENT_STYLE, ...(lookChatMaxW === undefined ? null : { maxWidth: lookChatMaxW }), ...(atStart ? { marginLeft: 0 } : null) },
+    [atStart, lookChatMaxW],
   );
   const startMeasure = atStart ? (lookChatMaxW ?? CHAT_COLUMN_MAX_W) : undefined;
   const [composerStackH, setComposerStackH] = useState(64);
@@ -372,7 +355,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   };
 
   const jumpToBottom = useCallback(() => scrollToBottom("smooth"), [scrollToBottom]);
-  const railHidden = useLook()?.layout?.rail === "hidden";
+  const ownPlaces = Boolean(lookLayout?.places);
+  const composerDock = !ownPlaces && lookLayout?.rail !== "hidden";
   const { visible: replyPeekVisible, previewText: replyPeekText, dismiss: dismissReplyPeek } = assistantReplyPeek;
   const chatReplyPeek = useMemo(
     () => (replyPeekVisible ? { text: replyPeekText, onJumpToBottom: jumpToBottom, onDismiss: dismissReplyPeek } : null),
@@ -407,7 +391,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
-          <box grow={1} minH={0} w="full" clip={0} onLayout={onColumnLayout}>
+          <box grow={1} minH={0} w="full" clip={0} onLayout={reportColumn}>
             <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
@@ -444,6 +428,11 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
               {renderComposer(null)}
             </col>
+            {composerDock ? (
+              <col w="full" enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
+                <ComposerDock />
+              </col>
+            ) : null}
           </col>
           <ScrollToBottomSlot
             flags={flags}
@@ -455,7 +444,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         </col>
         <ChatScrollbar scrollId={list.scrollId} onDrag={handleThumbDrag} />
       </row>
-      {railHidden ? null : <LeftGlassRail />}
+      {ownPlaces ? <LookPlaces /> : null}
     </row>
   );
 });

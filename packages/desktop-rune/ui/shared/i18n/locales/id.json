@@ -3374,6 +3374,19 @@
         "launcher": "Penginstal",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Tempat dan aplikasi",
+      "files": "Berkas",
+      "views": "Tampilan",
+      "stella": "Stella",
+      "search": "Cari",
+      "browser": "Browser",
+      "more": "Aplikasi lainnya",
+      "allApps": "Semua aplikasi",
+      "searchApps": "Cari aplikasi dan tampilan",
+      "noMatches": "Tidak ada yang cocok",
+      "browseAll": "Lihat semua"
     }
   },
   "sidebar": {

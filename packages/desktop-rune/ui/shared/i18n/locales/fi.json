@@ -3394,6 +3394,19 @@
         "launcher": "Asennusohjelma",
         "backend": "Pilvi"
       }
+    },
+    "dock": {
+      "label": "Paikat ja sovellukset",
+      "files": "Tiedostot",
+      "views": "Näkymät",
+      "stella": "Stella",
+      "search": "Haku",
+      "browser": "Selain",
+      "more": "Lisää sovelluksia",
+      "allApps": "Kaikki sovellukset",
+      "searchApps": "Hae sovelluksista ja näkymistä",
+      "noMatches": "Ei osumia",
+      "browseAll": "Näytä kaikki"
     }
   },
   "sidebar": {

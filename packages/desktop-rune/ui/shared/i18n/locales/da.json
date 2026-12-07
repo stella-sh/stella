@@ -3394,6 +3394,19 @@
         "launcher": "Installationsprogram",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Steder og apps",
+      "files": "Filer",
+      "views": "Visninger",
+      "stella": "Stella",
+      "search": "Søg",
+      "browser": "Browser",
+      "more": "Flere apps",
+      "allApps": "Alle apps",
+      "searchApps": "Søg i apps og visninger",
+      "noMatches": "Ingen resultater",
+      "browseAll": "Se alle"
     }
   },
   "sidebar": {

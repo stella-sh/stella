@@ -3394,6 +3394,19 @@
         "launcher": "Installatieprogramma",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Plekken en apps",
+      "files": "Bestanden",
+      "views": "Weergaven",
+      "stella": "Stella",
+      "search": "Zoeken",
+      "browser": "Browser",
+      "more": "Meer apps",
+      "allApps": "Alle apps",
+      "searchApps": "Zoek in apps en weergaven",
+      "noMatches": "Geen resultaten",
+      "browseAll": "Alles bekijken"
     }
   },
   "sidebar": {

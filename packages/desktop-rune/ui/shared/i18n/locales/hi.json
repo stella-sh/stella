@@ -3394,6 +3394,19 @@
         "launcher": "इंस्टॉलर",
         "backend": "क्लाउड"
       }
+    },
+    "dock": {
+      "label": "जगहें और ऐप्स",
+      "files": "फ़ाइलें",
+      "views": "व्यू",
+      "stella": "Stella",
+      "search": "खोज",
+      "browser": "ब्राउज़र",
+      "more": "और ऐप्स",
+      "allApps": "सभी ऐप्स",
+      "searchApps": "ऐप्स और व्यू खोजें",
+      "noMatches": "कोई मिलान नहीं",
+      "browseAll": "सभी देखें"
     }
   },
   "sidebar": {

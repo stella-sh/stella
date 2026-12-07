@@ -3412,6 +3412,19 @@
         "launcher": "Instalador",
         "backend": "Nuvem"
       }
+    },
+    "dock": {
+      "label": "Locais e apps",
+      "files": "Arquivos",
+      "views": "Visualizações",
+      "stella": "Stella",
+      "search": "Pesquisar",
+      "browser": "Navegador",
+      "more": "Mais apps",
+      "allApps": "Todos os apps",
+      "searchApps": "Pesquisar apps e visualizações",
+      "noMatches": "Nenhum resultado",
+      "browseAll": "Ver tudo"
     }
   },
   "sidebar": {

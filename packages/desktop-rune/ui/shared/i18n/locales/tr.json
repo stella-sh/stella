@@ -3394,6 +3394,19 @@
         "launcher": "Yükleyici",
         "backend": "Bulut"
       }
+    },
+    "dock": {
+      "label": "Yerler ve uygulamalar",
+      "files": "Dosyalar",
+      "views": "Görünümler",
+      "stella": "Stella",
+      "search": "Ara",
+      "browser": "Tarayıcı",
+      "more": "Diğer uygulamalar",
+      "allApps": "Tüm uygulamalar",
+      "searchApps": "Uygulamalarda ve görünümlerde ara",
+      "noMatches": "Eşleşme yok",
+      "browseAll": "Tümüne göz at"
     }
   },
   "sidebar": {

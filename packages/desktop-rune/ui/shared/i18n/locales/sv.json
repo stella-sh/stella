@@ -3394,6 +3394,19 @@
         "launcher": "Installationsprogram",
         "backend": "Moln"
       }
+    },
+    "dock": {
+      "label": "Platser och appar",
+      "files": "Filer",
+      "views": "Vyer",
+      "stella": "Stella",
+      "search": "Sök",
+      "browser": "Webbläsare",
+      "more": "Fler appar",
+      "allApps": "Alla appar",
+      "searchApps": "Sök i appar och vyer",
+      "noMatches": "Inga träffar",
+      "browseAll": "Visa alla"
     }
   },
   "sidebar": {

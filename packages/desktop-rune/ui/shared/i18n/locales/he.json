@@ -3412,6 +3412,19 @@
         "launcher": "תוכנת התקנה",
         "backend": "ענן"
       }
+    },
+    "dock": {
+      "label": "מקומות ואפליקציות",
+      "files": "קבצים",
+      "views": "תצוגות",
+      "stella": "Stella",
+      "search": "חיפוש",
+      "browser": "דפדפן",
+      "more": "עוד אפליקציות",
+      "allApps": "כל האפליקציות",
+      "searchApps": "חיפוש באפליקציות ובתצוגות",
+      "noMatches": "אין התאמות",
+      "browseAll": "הצגת הכול"
     }
   },
   "sidebar": {

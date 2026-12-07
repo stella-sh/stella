@@ -3430,6 +3430,19 @@
         "launcher": "Instalátor",
         "backend": "Cloud"
       }
+    },
+    "dock": {
+      "label": "Místa a aplikace",
+      "files": "Soubory",
+      "views": "Zobrazení",
+      "stella": "Stella",
+      "search": "Hledat",
+      "browser": "Prohlížeč",
+      "more": "Další aplikace",
+      "allApps": "Všechny aplikace",
+      "searchApps": "Hledat v aplikacích a zobrazeních",
+      "noMatches": "Žádné shody",
+      "browseAll": "Zobrazit vše"
     }
   },
   "sidebar": {

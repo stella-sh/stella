@@ -13,7 +13,6 @@ export type SurfaceSlot =
   | "topbar.capsule"
   | "topbar.button"
   | "topbar.stella"
-  | "rail"
   | "composer"
   | "composer.control"
   | "chip"
@@ -96,7 +95,7 @@ export type LookDefinition = {
     places?: (places: LookPlace[]) => ReactNode;
     viewerFrame?: ViewerFrame | ((viewportWidth: number, viewportHeight: number) => ViewerFrame);
     placePanels?: { side?: "left" | "right" | "top" | "bottom"; align?: "start" | "center" | "end"; gap?: number };
-    chat?: { maxW?: number; composerMaxW?: number; composerPadX?: number; align?: "center" | "start"; composer?: "pill" | "box"; composerGround?: BoxProps; railClearance?: boolean };
+    chat?: { maxW?: number; composerMaxW?: number; composerPadX?: number; align?: "center" | "start"; composer?: "pill" | "box"; composerGround?: BoxProps };
     viewerRect?: (room: { viewportWidth: number; viewportHeight: number; topbar: number; floor: number }) => { x: number; y: number; width: number; height: number } | null | undefined;
     docks?: { end?: ComponentType; top?: ComponentType; bottom?: ComponentType };
     stage?: BoxProps;

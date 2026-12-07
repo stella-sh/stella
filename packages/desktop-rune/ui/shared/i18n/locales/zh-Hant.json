@@ -3374,6 +3374,19 @@
         "launcher": "安裝程式",
         "backend": "雲端"
       }
+    },
+    "dock": {
+      "label": "位置和應用程式",
+      "files": "檔案",
+      "views": "檢視",
+      "stella": "Stella",
+      "search": "搜尋",
+      "browser": "瀏覽器",
+      "more": "更多應用程式",
+      "allApps": "所有應用程式",
+      "searchApps": "搜尋應用程式和檢視",
+      "noMatches": "沒有相符項目",
+      "browseAll": "瀏覽全部"
     }
   },
   "sidebar": {
