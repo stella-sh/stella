@@ -74,6 +74,11 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
   const [platform] = useState(appPlatform);
 
   const sendAnonymously = Boolean(accountEmail) && anonymous;
+  // Both lines share one box, sized by the longer, so the switch swaps the words without moving the sheet.
+  const namedLine = t("shell.sidebar.feedback.description");
+  const anonymousLine = t("shell.sidebar.feedback.descriptionAnonymous");
+  const [tallLine, shortLine] = namedLine.length >= anonymousLine.length ? [namedLine, anonymousLine] : [anonymousLine, namedLine];
+  const describedLine = sendAnonymously ? anonymousLine : namedLine;
   const sending = status.kind === "sending";
   const trimmed = text.trim();
 
@@ -116,13 +121,20 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
         </col>
       ) : (
         <col grow={1} minH={0} scrollY pad={20} pb={40} gap={12}>
-          <text {...F.description} color={c.textMuted}>
-            {sendAnonymously
-              ? t("shell.sidebar.feedback.descriptionAnonymous")
-              : accountEmail
-                ? t("shell.sidebar.feedback.description")
-                : t("shell.sidebar.feedback.descriptionSignedOut")}
-          </text>
+          {accountEmail ? (
+            <box w="full">
+              <text {...F.description} color={c.textMuted} hidden={describedLine !== tallLine}>
+                {tallLine}
+              </text>
+              <text absolute={{ left: 0, top: 0, right: 0 }} {...F.description} color={c.textMuted} hidden={describedLine === tallLine}>
+                {shortLine}
+              </text>
+            </box>
+          ) : (
+            <text {...F.description} color={c.textMuted}>
+              {t("shell.sidebar.feedback.descriptionSignedOut")}
+            </text>
+          )}
           <input
             id="phone-feedback-input"
             label={t("shell.sidebar.feedback.fieldLabel")}

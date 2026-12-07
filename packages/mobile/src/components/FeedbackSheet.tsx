@@ -76,6 +76,11 @@ export function FeedbackSheet({
 
   const version = appVersion();
   const sendAnonymously = Boolean(accountEmail) && anonymous;
+  // Both lines share one box, sized by the longer, so the switch swaps the words without moving the sheet.
+  const namedLine = t("shell.sidebar.feedback.description");
+  const anonymousLine = t("shell.sidebar.feedback.descriptionAnonymous");
+  const [tallLine, shortLine] = namedLine.length >= anonymousLine.length ? [namedLine, anonymousLine] : [anonymousLine, namedLine];
+  const describedLine = sendAnonymously ? anonymousLine : namedLine;
 
   const sending = status.kind === "sending";
   const trimmed = text.trim();
@@ -137,13 +142,28 @@ export function FeedbackSheet({
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
             >
-              <Text style={styles.description}>
-                {sendAnonymously
-                  ? t("shell.sidebar.feedback.descriptionAnonymous")
-                  : accountEmail
-                    ? t("shell.sidebar.feedback.description")
-                    : t("shell.sidebar.feedback.descriptionSignedOut")}
-              </Text>
+              {accountEmail ? (
+                <View>
+                  <Text
+                    style={[styles.description, describedLine !== tallLine && styles.hiddenLine]}
+                    accessibilityElementsHidden={describedLine !== tallLine}
+                    importantForAccessibility={describedLine !== tallLine ? "no-hide-descendants" : "auto"}
+                  >
+                    {tallLine}
+                  </Text>
+                  <Text
+                    style={[styles.description, styles.overlayLine, describedLine === tallLine && styles.hiddenLine]}
+                    accessibilityElementsHidden={describedLine === tallLine}
+                    importantForAccessibility={describedLine === tallLine ? "no-hide-descendants" : "auto"}
+                  >
+                    {shortLine}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={styles.description}>
+                  {t("shell.sidebar.feedback.descriptionSignedOut")}
+                </Text>
+              )}
               <TextInput
                 testID="feedback-input"
                 accessibilityLabel={t("shell.sidebar.feedback.fieldLabel")}
@@ -271,6 +291,8 @@ const makeStyles = (colors: Colors) =>
       paddingHorizontal: 14,
       paddingVertical: 12,
     },
+    hiddenLine: { opacity: 0 },
+    overlayLine: { left: 0, position: "absolute", right: 0, top: 0 },
     anonymousRow: {
       alignItems: "center",
       flexDirection: "row",
