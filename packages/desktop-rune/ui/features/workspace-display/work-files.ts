@@ -155,16 +155,19 @@ const wholeDriveFor = (key: readonly DriveFile[]): Promise<DriveFile[]> => {
   return files;
 };
 
-/** The whole Drive's files while `active` (for search); the recent ones until it has loaded or when it can't. */
-const useSearchDriveFiles = (recent: DriveFile[], active: boolean): DriveFile[] => {
-  const [loaded, setLoaded] = useState<{ key: readonly DriveFile[]; files: DriveFile[] } | null>(null);
+/**
+ * The whole Drive's files while `active` (for search), given the drive.files view's newest ones;
+ * those until the whole Drive has been listed, or when it can't be.
+ */
+export const useSearchDriveFiles = <T extends DriveFile>(recent: T[], active: boolean): T[] => {
+  const [loaded, setLoaded] = useState<{ key: readonly DriveFile[]; files: T[] } | null>(null);
   const wanted = active && recent.length >= DRIVE_LIST_LIMIT;
   useEffect(() => {
     if (!wanted || loaded?.key === recent) return;
     let live = true;
     wholeDriveFor(recent).then(
       (files) => {
-        if (live) setLoaded({ key: recent, files });
+        if (live) setLoaded({ key: recent, files: files as T[] });
       },
       () => undefined,
     );
