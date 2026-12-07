@@ -513,9 +513,22 @@ export const startDriveSync = (deps: {
     return session;
   };
 
+  // The server's clock just before a full listing: every write the listing might miss is stamped after it.
+  const serverCursor = async (client: BackendClient): Promise<number | null> => {
+    if (!changesSupported) return null;
+    try {
+      return (await client.call("drive.changes", { sinceUpdatedAt: 0, limit: 1 })).cursor;
+    } catch (error) {
+      if (error instanceof BackendRequestError && (error.code === "NOT_FOUND" || error.code === "BAD_REQUEST")) {
+        changesSupported = false;
+      }
+      return null;
+    }
+  };
+
   const listRemote = async (client: BackendClient): Promise<Map<string, RemoteEntry>> => {
     const files = new Map<string, RemoteEntry>();
-    let maxUpdatedAt = 0;
+    const startCursor = await serverCursor(client);
     const listPrefix = async (prefix: string): Promise<void> => {
       let after: string | undefined;
       for (;;) {
@@ -526,10 +539,7 @@ export const startDriveSync = (deps: {
           ...(after !== undefined ? { after } : {}),
         });
         for (const file of page.files) {
-          if (syncable(file.path)) {
-            files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes });
-            if (file.updatedAt > maxUpdatedAt) maxUpdatedAt = file.updatedAt;
-          }
+          if (syncable(file.path)) files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes });
         }
         const last = page.files.at(-1);
         if (!page.more || !last) break;
@@ -537,7 +547,7 @@ export const startDriveSync = (deps: {
       }
     };
     await Promise.all([listPrefix(""), listPrefix(`${DRIVE_TRANSFERS_ROOT}/`)]);
-    remoteCursor = maxUpdatedAt || Date.now();
+    remoteCursor = startCursor;
     return files;
   };
 
@@ -568,7 +578,8 @@ export const startDriveSync = (deps: {
             });
           }
         }
-        cursor = Math.max(cursor, delta.cursor);
+        // The server's cursor, even when lower: it holds back past stamps written ahead of its clock.
+        cursor = delta.cursor;
         if (!delta.hasMore) break;
       }
       remoteCursor = cursor;
@@ -1088,8 +1099,8 @@ export const startDriveSync = (deps: {
         }
       }
       if (record.keptExisting) return "conflict";
+      // The cursor stays: another device's write committed before this one may not have been fetched yet.
       remote?.set(rel, { updatedAt: record.updatedAt, size: record.sizeBytes });
-      if (remoteCursor !== null && record.updatedAt > remoteCursor) remoteCursor = record.updatedAt;
       putBase(owner, rel, { remoteUpdatedAt: record.updatedAt, size, sha256, localMtimeMs: after.mtimeMs, localIno: after.ino });
       counts.uploaded += 1;
       return "done";

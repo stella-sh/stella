@@ -203,6 +203,18 @@ const scaledLimit = (limit: number, throttled: boolean): number =>
 const TEST_UPSTREAMS_KEY = "test_upstreams";
 const TEST_UPSTREAMS_MAX_TTL_MS = HOUR_MS;
 
+type TierLease = {
+  audience: string;
+  leaseHoldId: string;
+  minute: number;
+  reservedMicroCents: number;
+  spentMicroCents: number;
+  inFlightMicroCents: number;
+  expiresAtMs: number;
+  hourlyCeiling: number;
+  dailyCeiling: number;
+};
+
 export class OwnerRelayGate extends DurableObject<Env> {
   private readonly ledger: LedgerStore;
   private readonly followups: RelayFollowups;
@@ -665,20 +677,13 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return settled;
   }
 
-  private readonly tierLeases = new Map<
-    string,
-    {
-      audience: string;
-      leaseHoldId: string;
-      minute: number;
-      reservedMicroCents: number;
-      spentMicroCents: number;
-      inFlightMicroCents: number;
-      expiresAtMs: number;
-      hourlyCeiling: number;
-      dailyCeiling: number;
-    }
-  >();
+  /** The lease new requests draw from, per audience. */
+  private readonly tierLeases = new Map<string, TierLease>();
+  /**
+   * Every lease not yet settled, by its hold id: a lease replaced while requests still run on it stays
+   * here until the last of them finishes, so their spend is settled against it rather than lost.
+   */
+  private readonly tierLeasesById = new Map<string, TierLease>();
   private readonly localTierHolds = new Map<
     string,
     {
@@ -709,16 +714,11 @@ export class OwnerRelayGate extends DurableObject<Env> {
     return Math.max(est, cap);
   }
 
-  private async settleTierLease(
-    lease: {
-      audience: string;
-      leaseHoldId: string;
-      spentMicroCents: number;
-    },
-  ): Promise<void> {
+  private async settleTierLease(lease: TierLease): Promise<void> {
     if (this.tierLeases.get(lease.audience)?.leaseHoldId === lease.leaseHoldId) {
       this.tierLeases.delete(lease.audience);
     }
+    this.tierLeasesById.delete(lease.leaseHoldId);
     await this.finishTierHoldDirect({
       audience: lease.audience,
       holdId: lease.leaseHoldId,
@@ -727,11 +727,32 @@ export class OwnerRelayGate extends DurableObject<Env> {
   }
 
   private async flushExpiredTierLeases(now: number): Promise<void> {
-    for (const lease of [...this.tierLeases.values()]) {
-      if (lease.expiresAtMs <= now && lease.inFlightMicroCents <= 0) {
+    let deferred = false;
+    for (const lease of [...this.tierLeasesById.values()]) {
+      if (lease.expiresAtMs > now) continue;
+      if (lease.inFlightMicroCents <= 0) {
         await this.settleTierLease(lease);
+        continue;
       }
+      // Requests still run on it: keep the durable fallback (charge everything it could have spent)
+      // out of their way, so it only fires if this object loses the lease from memory.
+      this.followups.put(
+        tierFollowupId(lease.leaseHoldId),
+        {
+          kind: "tier_settle",
+          audience: lease.audience,
+          holdId: lease.leaseHoldId,
+          actualMicroCents: Math.max(
+            lease.reservedMicroCents,
+            lease.spentMicroCents + lease.inFlightMicroCents,
+          ),
+        },
+        now + TIER_RESERVE_LEASE_MS,
+        now,
+      );
+      deferred = true;
     }
+    if (deferred) await this.armFollowupAlarm();
   }
 
   private async reserveTierHoldDirect(args: {
@@ -766,10 +787,17 @@ export class OwnerRelayGate extends DurableObject<Env> {
       throw error;
     }
     if (result.ok) {
+      // A lease's spend lives in memory until it settles. If the object loses it (eviction, deploy),
+      // the fallback charges the whole quantum instead of releasing it, so the breaker never undercounts.
       this.followups.put(
         id,
         args.leaseTtlMs !== undefined
-          ? { kind: "tier_cancel", audience: args.audience, holdId: args.holdId }
+          ? {
+              kind: "tier_settle",
+              audience: args.audience,
+              holdId: args.holdId,
+              actualMicroCents: Math.max(0, Math.round(args.estimateMicroCents)),
+            }
           : { kind: "tier_held", audience: args.audience, holdId: args.holdId },
         args.leaseTtlMs !== undefined ? now + args.leaseTtlMs : null,
         now,
@@ -826,7 +854,7 @@ export class OwnerRelayGate extends DurableObject<Env> {
         leaseTtlMs: leaseWindowMs,
       });
       if (result.ok) {
-        this.tierLeases.set(args.audience, {
+        const lease: TierLease = {
           audience: args.audience,
           leaseHoldId,
           minute: result.minute,
@@ -836,7 +864,9 @@ export class OwnerRelayGate extends DurableObject<Env> {
           expiresAtMs: now + leaseWindowMs,
           hourlyCeiling: args.hourlyCeiling,
           dailyCeiling: args.dailyCeiling,
-        });
+        };
+        this.tierLeases.set(args.audience, lease);
+        this.tierLeasesById.set(leaseHoldId, lease);
         this.localTierHolds.set(args.holdId, {
           audience: args.audience,
           leaseHoldId,
@@ -883,27 +913,23 @@ export class OwnerRelayGate extends DurableObject<Env> {
     const local = this.localTierHolds.get(args.holdId);
     if (local) {
       this.localTierHolds.delete(args.holdId);
-      const lease = this.tierLeases.get(local.audience);
-      if (lease && lease.leaseHoldId === local.leaseHoldId) {
-        lease.inFlightMicroCents = Math.max(0, lease.inFlightMicroCents - local.estimateMicroCents);
-        const actual = args.actualMicroCents === null ? 0 : Math.max(0, Math.round(args.actualMicroCents));
-        lease.spentMicroCents += actual;
-        // Flush immediately only if actual exceeded the leased quantum or lease expired with nothing in-flight.
-        if (
-          (lease.spentMicroCents > lease.reservedMicroCents || Date.now() >= lease.expiresAtMs) &&
-          lease.inFlightMicroCents <= 0
-        ) {
-          await this.settleTierLease(lease);
-        }
+      const lease = this.tierLeasesById.get(local.leaseHoldId);
+      if (!lease) {
+        // A lease only settles once nothing runs on it, so this hold's lease can't be gone.
+        console.error(`[model-gateway] tier lease missing for hold audience=${local.audience}`);
         return;
       }
-      // Lease was already rotated while this hold was in flight; nothing extra to settle unless positive actual.
-      if (args.actualMicroCents !== null && args.actualMicroCents > 0) {
-        await this.finishTierHoldDirect({
-          audience: args.audience,
-          holdId: args.holdId,
-          actualMicroCents: args.actualMicroCents,
-        });
+      lease.inFlightMicroCents = Math.max(0, lease.inFlightMicroCents - local.estimateMicroCents);
+      const actual = args.actualMicroCents === null ? 0 : Math.max(0, Math.round(args.actualMicroCents));
+      lease.spentMicroCents += actual;
+      // Settle once nothing runs on it and it is no longer drawn from: replaced, overspent or expired.
+      if (
+        lease.inFlightMicroCents <= 0 &&
+        (this.tierLeases.get(lease.audience) !== lease ||
+          lease.spentMicroCents > lease.reservedMicroCents ||
+          Date.now() >= lease.expiresAtMs)
+      ) {
+        await this.settleTierLease(lease);
       }
       return;
     }

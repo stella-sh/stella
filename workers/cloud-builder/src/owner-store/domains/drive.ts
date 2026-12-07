@@ -2101,8 +2101,10 @@ const driveChanges = async (
 ): Promise<import("@stella/contracts/backend/drive").DriveChangesResult> => {
   const now = Date.now();
   const since = Math.floor(args.sinceUpdatedAt);
+  // A reset's cursor is taken before the caller lists, so every write after it shows up in the next delta.
+  const resetCursor = now - 1;
   if (!Number.isFinite(since) || since <= 0 || now - since > TOMBSTONE_TTL_MS - 60_000) {
-    return { upserts: [], deletions: [], cursor: now, hasMore: false, resetRequired: true };
+    return { upserts: [], deletions: [], cursor: resetCursor, hasMore: false, resetRequired: true };
   }
   const space = spaceOf(ctx);
   const pageLimit = Math.min(MAX_LIST_LIMIT, Math.max(1, Math.floor(args.limit ?? 500)));
@@ -2117,8 +2119,6 @@ const driveChanges = async (
     since,
     pageLimit + 1,
   );
-  const hasMoreUpserts = rows.length > pageLimit;
-  const pageRows = hasMoreUpserts ? rows.slice(0, pageLimit) : rows;
   const delRows = ctx.db.all<{ path: string; deleted_at: number }>(
     `SELECT path, deleted_at FROM drive_deletions
       WHERE space = ? AND deleted_at > ?
@@ -2128,8 +2128,21 @@ const driveChanges = async (
     since,
     pageLimit + 1,
   );
-  const hasMoreDels = delRows.length > pageLimit;
-  const pageDels = hasMoreDels ? delRows.slice(0, pageLimit) : delRows;
+  // Both lists share one cursor, so a page may only cover stamps both lists returned in full: stop
+  // before the first stamp either list left out (rows sharing it come back together next page).
+  let cut = Number.POSITIVE_INFINITY;
+  if (rows.length > pageLimit) cut = Math.min(cut, rows[pageLimit]!.updated_at - 1);
+  if (delRows.length > pageLimit) cut = Math.min(cut, delRows[pageLimit]!.deleted_at - 1);
+  const hasMore = Number.isFinite(cut);
+  // Never move the cursor past the clock (see below); rows stamped ahead of it come back next page.
+  if (hasMore) cut = Math.min(cut, now - 1);
+  if (hasMore && cut <= since) {
+    // More rows share one stamp than a page holds: only a full listing can cover them.
+    return { upserts: [], deletions: [], cursor: resetCursor, hasMore: false, resetRequired: true };
+  }
+  const pageRows = rows.slice(0, pageLimit).filter((row) => row.updated_at <= cut);
+  const pageDels = delRows.slice(0, pageLimit).filter((row) => row.deleted_at <= cut);
+
   const canSign = args.includeDownloadUrls === true && pageRows.length > 0 && pageRows.length <= CHANGES_MAX_SIGNED_URLS;
   const signer = canSign ? r2Signer(ctx.env, ctx.env.R2_DRIVE_BUCKET) : null;
   const signedAt = Math.floor(now / URL_SIGN_WINDOW_MS) * URL_SIGN_WINDOW_MS;
@@ -2150,10 +2163,15 @@ const driveChanges = async (
     }),
   );
   const deletions = pageDels.map((d) => ({ path: d.path, deletedAt: d.deleted_at }));
-  let cursor = since;
-  for (const u of upserts) if (u.updatedAt > cursor) cursor = u.updatedAt;
-  for (const d of deletions) if (d.deletedAt > cursor) cursor = d.deletedAt;
-  return { upserts, deletions, cursor, hasMore: hasMoreUpserts || hasMoreDels, resetRequired: false };
+  // Stamps are not commit order: a path rewritten in the same millisecond, or a folder trashed at
+  // `now + i`, carries a stamp ahead of the clock. A cursor past `now - 1` would skip writes to other
+  // paths stamped with the plain clock later, so the last page stops there and re-sends the rest
+  // (harmless: deletions apply before upserts and both carry current state).
+  let seen = since;
+  for (const u of upserts) if (u.updatedAt > seen) seen = u.updatedAt;
+  for (const x of deletions) if (x.deletedAt > seen) seen = x.deletedAt;
+  const cursor = hasMore ? cut : Math.min(now - 1, seen);
+  return { upserts, deletions, cursor, hasMore, resetRequired: false };
 };
 
 // Durable Object SQLite caps bound parameters at 100 (`space` + 90 paths = 91).

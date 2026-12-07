@@ -686,6 +686,14 @@ export class TurnCredentialBrokerClient {
               if (fenced) {
                 sequence = expected;
                 this.#nextSequence = Math.max(this.#nextSequence, expected + 1);
+              } else if (expected < sequence) {
+                // The broker still waits on a lower sequence: a call that ended before the broker
+                // took it (network error, platform 5xx, refused before its claim) left a hole the
+                // window can't slide past. Fill it; if its first owner was only slow, that call is
+                // answered as a replay and moves on to a fresh sequence. Hand the sequence this call
+                // drops back when nothing was allocated after it, so filling one hole opens no other.
+                if (this.#nextSequence === sequence + 1) this.#nextSequence = sequence;
+                sequence = expected;
               } else {
                 sequence = Math.max(expected, this.#nextSequence);
                 this.#nextSequence = sequence + 1;

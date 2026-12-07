@@ -59,20 +59,16 @@ const dpopInvalid = async (response: Response): Promise<boolean> =>
   (response.status === 400 || response.status === 401) && (await errorCode(response)) === "dpop_invalid";
 
 const KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES = 16_384;
-const STREAM_TRUE_PATTERN = /"stream"\s*:\s*true\b/;
+// A `"stream": true` member right after `{` or `,`. Inside a JSON string every `"` is escaped, so this
+// only matches object members, never prompt text; a nested match only costs a keepalive (the safe side).
+const STREAM_TRUE_MEMBER = /[{,]\s*"stream"\s*:\s*true\b/u;
 
 const wantsKeepalive = (request: Request, body: ArrayBuffer | undefined): boolean => {
   if (!body || request.method !== "POST" || !isKeepaliveRelayPath(new URL(request.url).pathname)) return false;
   if (body.byteLength > KEEPALIVE_FAST_SCAN_THRESHOLD_BYTES) {
-    // Avoid decoding and JSON.parsing multi-MB prompts just to check stream !== true.
-    const headLen = Math.min(2_048, body.byteLength);
-    const tailLen = Math.min(2_048, body.byteLength - headLen);
-    const decoder = new TextDecoder();
-    if (STREAM_TRUE_PATTERN.test(decoder.decode(new Uint8Array(body, 0, headLen)))) return false;
-    if (tailLen > 0 && STREAM_TRUE_PATTERN.test(decoder.decode(new Uint8Array(body, body.byteLength - tailLen, tailLen)))) {
-      return false;
-    }
-    return true;
+    // Scan the whole body without JSON.parse: SDKs put `stream` after `messages`, so it sits mid-body,
+    // and a streamed reply wrapped in a keepalive envelope arrives only when the model has finished.
+    return !STREAM_TRUE_MEMBER.test(new TextDecoder().decode(body));
   }
   try {
     const parsed = JSON.parse(new TextDecoder().decode(body)) as { stream?: unknown } | null;
