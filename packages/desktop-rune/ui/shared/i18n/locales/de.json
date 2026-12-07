@@ -4375,8 +4375,6 @@
     "sourcesBoth": "Mikrofon und Computerton",
     "sourcesMic": "Nur Mikrofon",
     "sourcesSystem": "Nur Computerton",
-    "micLost": "Mikrofon getrennt",
-    "systemLost": "Computerton gestoppt",
     "pause": "Pausieren",
     "resume": "Fortsetzen",
     "paused": "Pausiert",

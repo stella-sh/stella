@@ -4375,8 +4375,6 @@
     "sourcesBoth": "Microfoon en computergeluid",
     "sourcesMic": "Alleen microfoon",
     "sourcesSystem": "Alleen computergeluid",
-    "micLost": "Microfoon losgekoppeld",
-    "systemLost": "Computergeluid gestopt",
     "pause": "Pauzeren",
     "resume": "Hervatten",
     "paused": "Gepauzeerd",

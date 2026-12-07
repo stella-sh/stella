@@ -4315,8 +4315,6 @@
     "sourcesBoth": "마이크 및 컴퓨터 소리",
     "sourcesMic": "마이크만",
     "sourcesSystem": "컴퓨터 소리만",
-    "micLost": "마이크 연결이 끊어졌습니다",
-    "systemLost": "컴퓨터 소리가 중지되었습니다",
     "pause": "일시 중지",
     "resume": "재개",
     "paused": "일시 중지됨",

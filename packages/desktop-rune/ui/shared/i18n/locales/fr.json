@@ -4433,8 +4433,6 @@
     "sourcesBoth": "Micro et son de l’ordinateur",
     "sourcesMic": "Micro uniquement",
     "sourcesSystem": "Son de l’ordinateur uniquement",
-    "micLost": "Micro déconnecté",
-    "systemLost": "Le son de l’ordinateur s’est arrêté",
     "pause": "Pause",
     "resume": "Reprendre",
     "paused": "En pause",
