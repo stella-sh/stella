@@ -305,15 +305,20 @@ fn rebased(config: &Config, root: &Path) -> Config {
 }
 
 /// Records the config a boot built `name`'s graph with, for `stella-engine --warm-units`: one file per kind and
-/// target, written whole, so recorders of different graphs never overwrite each other. Graphs built for one file (an
-/// import, a require or a worker entry, named `<how>:<file>`), and configs with paths outside their root, aren't recorded.
+/// target, written whole, so recorders of different graphs never overwrite each other. A graph built for one file (an
+/// import, a require or a worker entry, named `<how>:<file>`: lazy prose like the release notes, a worker) is recorded
+/// as `<how>~<its entry's hash>`, so an update's prewarm builds those units too. Configs with paths outside their root
+/// (a file of the user's, not the app's) aren't recorded.
 pub fn remember_config(dir: &Path, name: &str, config: &Config) {
-    let kind = kind_of(name);
-    if kind.contains([':', '/', '\\']) {
+    let Some(rel) = relative(config) else { return };
+    let kind = match name.split_once(':') {
+        Some((how, _)) => format!("{how}~{:016x}", xxhash_rust::xxh3::xxh3_64(rel.entry.to_string_lossy().as_bytes())),
+        None => kind_of(name).to_string(),
+    };
+    if kind.contains([':', '/', '\\', '@']) {
         return;
     }
-    let Some(rel) = relative(config) else { return };
-    let file = dir.join(CONFIGS).join(recorded_name(kind, config));
+    let file = dir.join(CONFIGS).join(recorded_name(&kind, config));
     let Ok(text) = serde_json::to_vec_pretty(&rel) else { return };
     let old = std::fs::read(&file).ok();
     if old.as_deref() == Some(text.as_slice()) {
