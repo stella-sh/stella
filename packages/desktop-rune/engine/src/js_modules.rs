@@ -232,6 +232,10 @@ pub fn warm_units(rune_root: &Path) -> i32 {
     }
     let mut failed = unusable.len();
     for (kind, config) in configs {
+        if !config.entry.is_file() {
+            eprintln!("[warm-units] {kind}: {} is no longer in this tree; not warmed", config.entry.display());
+            continue;
+        }
         let t = std::time::Instant::now();
         let warm = || build_as(&rune_root, &kind, &config, &ModulesRequest { omit_cached: true, ..Default::default() }, true).and_then(|reply| outside_tree(&reply, &repo).map(|units| (reply.len(), units)));
         let warmed = warm().or_else(|first| {
@@ -271,6 +275,10 @@ pub fn graph_status(rune_root: &Path) -> i32 {
     }
     let mut misses = unusable.len();
     for (kind, config) in configs {
+        if !config.entry.is_file() {
+            println!("{kind}: {} is no longer in this tree", config.entry.display());
+            continue;
+        }
         let t = std::time::Instant::now();
         match stella_jsvm::outside_generation(|| crate::graph_snapshot::check(&graphs, &config, cache)) {
             Ok(_) => println!("{kind}: hit ({:.1} ms)", t.elapsed().as_secs_f64() * 1000.0),
