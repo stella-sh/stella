@@ -1251,7 +1251,7 @@
     "selfModTip": {
       "title": "Stella'yı istediğin gibi değiştir",
       "body": "Görünümler sadece başlangıç. Stella'dan kendisinde her şeyi değiştirmesini iste, sınır yok.",
-      "note": "En yüksek kalite için Claude veya Gemini planı öneririz.",
+      "note": "En yüksek kalite için Claude, ChatGPT veya Gemini planı öneririz.",
       "sizes": {
         "small": "Küçük",
         "moderate": "Orta",

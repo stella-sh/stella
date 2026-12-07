@@ -1291,7 +1291,7 @@
     "selfModTip": {
       "title": "غيّر Stella كما تشاء",
       "body": "المظاهر مجرد بداية. اطلب من Stella أن تغيّر أي شيء في نفسها، بلا حدود.",
-      "note": "للحصول على أعلى جودة، نوصي باشتراك Claude أو Gemini.",
+      "note": "للحصول على أعلى جودة، نوصي باشتراك Claude أو ChatGPT أو Gemini.",
       "sizes": {
         "small": "صغير",
         "moderate": "متوسط",

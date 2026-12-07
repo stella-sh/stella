@@ -1251,7 +1251,7 @@
     "selfModTip": {
       "title": "Verander Stella zoals je wilt",
       "body": "Looks zijn pas het begin. Vraag Stella om alles aan zichzelf te veranderen, zonder grenzen.",
-      "note": "Voor de beste kwaliteit raden we een Claude- of Gemini-abonnement aan.",
+      "note": "Voor de beste kwaliteit raden we een Claude-, ChatGPT- of Gemini-abonnement aan.",
       "sizes": {
         "small": "Klein",
         "moderate": "Gemiddeld",

@@ -1261,7 +1261,7 @@
     "selfModTip": {
       "title": "Cambia Stella como quieras",
       "body": "Los estilos son solo el principio. Pide a Stella que cambie lo que sea de sí misma, sin límites.",
-      "note": "Para la máxima calidad, te recomendamos un plan de Claude o Gemini.",
+      "note": "Para la máxima calidad, te recomendamos un plan de Claude, ChatGPT o Gemini.",
       "sizes": {
         "small": "Pequeño",
         "moderate": "Moderado",

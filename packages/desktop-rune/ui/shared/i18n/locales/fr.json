@@ -1261,7 +1261,7 @@
     "selfModTip": {
       "title": "Changez Stella comme vous voulez",
       "body": "Les looks ne sont qu'un début. Demandez à Stella de changer tout ce qui la concerne, sans limites.",
-      "note": "Pour une qualité optimale, nous recommandons un forfait Claude ou Gemini.",
+      "note": "Pour une qualité optimale, nous recommandons un forfait Claude, ChatGPT ou Gemini.",
       "sizes": {
         "small": "Petit",
         "moderate": "Moyen",

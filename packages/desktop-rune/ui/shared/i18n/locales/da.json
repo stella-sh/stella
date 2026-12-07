@@ -1251,7 +1251,7 @@
     "selfModTip": {
       "title": "Lav Stella om, som du vil",
       "body": "Udseender er kun begyndelsen. Bed Stella om at ændre alt ved sig selv, uden grænser.",
-      "note": "For den bedste kvalitet anbefaler vi et Claude- eller Gemini-abonnement.",
+      "note": "For den bedste kvalitet anbefaler vi et Claude-, ChatGPT- eller Gemini-abonnement.",
       "sizes": {
         "small": "Lille",
         "moderate": "Mellem",

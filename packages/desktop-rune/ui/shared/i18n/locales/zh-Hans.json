@@ -1241,7 +1241,7 @@
     "selfModTip": {
       "title": "随心改变 Stella",
       "body": "外观只是开始。让 Stella 改变自己的任何部分，没有限制。",
-      "note": "为获得最佳效果，我们推荐使用 Claude 或 Gemini 套餐。",
+      "note": "为获得最佳效果，我们推荐使用 Claude、ChatGPT 或 Gemini 套餐。",
       "sizes": {
         "small": "小",
         "moderate": "中",

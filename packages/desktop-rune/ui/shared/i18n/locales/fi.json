@@ -1251,7 +1251,7 @@
     "selfModTip": {
       "title": "Muuta Stellaa miten haluat",
       "body": "Ulkoasut ovat vasta alkua. Pyydä Stellaa muuttamaan itsessään mitä tahansa, ilman rajoja.",
-      "note": "Parhaan laadun saat Claude- tai Gemini-tilauksella.",
+      "note": "Parhaan laadun saat Claude-, ChatGPT- tai Gemini-tilauksella.",
       "sizes": {
         "small": "Pieni",
         "moderate": "Keskisuuri",
