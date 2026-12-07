@@ -2,19 +2,18 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { viewPreviewKey } from "@stella/views/history";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
-import { IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
-import { font, fontSize, look, mix, useTokens } from "../theme";
+import { showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
+import { useTokens } from "../theme";
 import { PreviewProblem } from "../shell/display/preview-states";
 import { ViewHistoryButton, ViewPreviewBar, useViewHistory } from "./ViewHistory";
 import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
+import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { openOwnViewDriveLink } from "./view-drive-links";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
-
-const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
 
 export { isViewFile } from "./view-file";
 
@@ -119,7 +118,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     if (problem) {
       return frame(
         <col grow={1} center pad={24} gap={12} title={filePath}>
-          <PreviewProblem error={problem.message} onRetry={() => views.restart(target)} />
+          <ViewFailed onRetry={() => views.restart(target)} />
         </col>,
       );
     }
@@ -131,14 +130,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
       <col grow={1} minH={0} w="full" pad={20}>
         <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} openDrive={openOwnViewDriveLink} />
       </col>
-      {problem ? (
-        <row role="alert" shrink={false} px={12} py={8} gap={8} align="start" fill={mix(tk.c.destructive, 8, tk.c.background)} borderSides={[1, 0, 0, 0]} border={mix(tk.c.destructive, 30, tk.c.background)} enter="rise">
-          <text {...PROBLEM} color={tk.c.foreground} grow={1} selectable maxLines={6} truncate>
-            {problem.message}
-          </text>
-          <IconButton id={`${scope}-restart`} icon={Icons.stella.RotateCcw} label={t("common.tryAgain")} size="sm" onPress={() => views.restart(target)} />
-        </row>
-      ) : null}
+      {viewStopped(snapshot) ? <ViewStoppedNote id={`${scope}-stopped`} onRetry={() => views.restart(target)} /> : null}
     </col>,
   );
 }

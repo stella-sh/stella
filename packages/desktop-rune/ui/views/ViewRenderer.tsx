@@ -11,7 +11,7 @@ import { ViewChart, ViewSparkline } from "./ViewChart";
 import { ViewDatePicker } from "./ViewDatePicker";
 import { ViewMap } from "./ViewMap";
 import { ViewTable } from "./ViewTable";
-import { PreviewProblem } from "../shell/display/preview-states";
+import { ViewFailed } from "./ViewProblemNote";
 import { reportRendererError } from "@/platform/diagnostics/report-error";
 import { driveImagePath } from "@stella/views/picked-files";
 import { viewDriveUrls as driveUrls } from "./view-drive";
@@ -1120,7 +1120,7 @@ class ViewDrawBoundary extends Component<{ tree: ViewChild; children: ReactNode 
   }
 
   render() {
-    if (this.state.error) return <PreviewProblem size="compact" error={this.state.error.message} onRetry={() => this.setState({ error: null })} />;
+    if (this.state.error) return <ViewFailed size="compact" onRetry={() => this.setState({ error: null })} />;
     return this.props.children;
   }
 }

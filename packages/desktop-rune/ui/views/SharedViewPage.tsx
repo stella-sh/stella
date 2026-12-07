@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
-import { Button, IconButton, Icons, StellaMark } from "../kit";
-import { font, fontSize, look, mix, ThemeScope, useTokens, radius } from "../theme";
+import { Button, StellaMark } from "../kit";
+import { fontSize, look, ThemeScope, useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
+import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 
 const FOOTER = look(fontSize.xs, 400);
-const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
 const STELLA_URL = "https://stella.sh";
 const ASK_TITLE_MAX = 90;
 
@@ -96,16 +96,15 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
       <col grow={1} minH={0} w="full" maxW={960} {...keys}>
         <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-          {snapshot?.tree ? <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} /> : null}
+          {snapshot?.tree ? (
+            <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
+          ) : problem ? (
+            <col grow={1} center>
+              <ViewFailed onRetry={() => views?.restart(filePath)} />
+            </col>
+          ) : null}
         </col>
-        {problem ? (
-          <row role="alert" shrink={false} mx={20} px={12} py={8} gap={8} align="start" radius={radius.lg} fill={mix(tk.c.destructive, 8, tk.c.background)} border={mix(tk.c.destructive, 30, tk.c.background)}>
-            <text {...PROBLEM} color={tk.c.foreground} grow={1} selectable maxLines={6} truncate>
-              {problem.message}
-            </text>
-            <IconButton id="shared-view-restart" icon={Icons.stella.RotateCcw} label={t("common.tryAgain")} size="sm" onPress={() => views?.restart(filePath)} />
-          </row>
-        ) : null}
+        {snapshot?.tree && viewStopped(snapshot) ? <ViewStoppedNote id="shared-view-stopped" px={20} onRetry={() => views?.restart(filePath)} /> : null}
         {/* The page's own footer (the cloud's picture of a view leaves it out: workers/browser-gateway/src/view-capture.ts). */}
         {/* For a visitor without Stella: where it came from, and a way to have one of their own. */}
         <row role="contentinfo" shrink={false} w="full" align="center" gap={12} px={20} py={12}>

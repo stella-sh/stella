@@ -2,9 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { VIEW_SHOT_HEIGHT, VIEW_SHOT_PAD, VIEW_SHOT_SETTLE_MAX_MS, VIEW_SHOT_SETTLE_MS, VIEW_SHOT_WIDTH, type ViewShotElement } from "@stella/views/shot";
 import type { DrawnViewShot, ViewShotJob } from "../../host/views/view-shots";
-import { font, fontSize, look, mix, useTokens } from "../theme";
-import { PreviewProblem } from "../shell/display/preview-states";
+import { useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
+import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { openOwnViewDriveLink } from "./view-drive-links";
 
 const NOOP = () => undefined;
@@ -13,7 +13,6 @@ const OFF_SCREEN: [number, number] = [-20_000, 0];
 const DRAW_TIMEOUT_MS = 5_000;
 const QUIET_MS = 300;
 const TICK_MS = 50;
-const PROBLEM = look(fontSize.sm, 400, { lh: 1.5, em: 0, family: font.mono });
 
 let windows = 0;
 
@@ -100,16 +99,10 @@ function ShotWindow({ job, onDone }: { job: ViewShotJob; onDone: (id: string) =>
           </col>
         ) : problem ? (
           <col id={`${windowId}:room`} grow={1} center pad={24} gap={12}>
-            <PreviewProblem error={problem.message} />
+            <ViewFailed />
           </col>
         ) : null}
-        {tree && problem ? (
-          <row role="alert" shrink={false} px={12} py={8} gap={8} align="start" fill={mix(tk.c.destructive, 8, tk.c.background)} borderSides={[1, 0, 0, 0]} border={mix(tk.c.destructive, 30, tk.c.background)}>
-            <text {...PROBLEM} color={tk.c.foreground} grow={1} maxLines={6} truncate>
-              {problem.message}
-            </text>
-          </row>
-        ) : null}
+        {tree && viewStopped(snapshot) ? <ViewStoppedNote id={`${windowId}:stopped`} /> : null}
       </col>
     </window>
   );

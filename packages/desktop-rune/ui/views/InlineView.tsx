@@ -8,6 +8,7 @@ import { useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
+import { viewStopped } from "./ViewProblemNote";
 import { useViewFront } from "./view-front";
 import { viewDriveOpener } from "./view-drive-links";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
@@ -110,7 +111,7 @@ function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: stri
   const problem = snapshot?.problem ?? null;
   const tree = snapshot?.tree ?? (problem ? null : (lastTrees.get(filePath) ?? null));
   if (!tree) {
-    if (problem) return <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} />;
+    if (problem) return <InlineViewNote text={t("app.chat.inlineView.failed")} onRetry={restart} scope={scope} />;
     return <InlineViewPending />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
@@ -119,7 +120,7 @@ function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: stri
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
         <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
-      {problem ? <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} /> : null}
+      {viewStopped(snapshot) ? <InlineViewNote text={t("app.apps.viewStopped")} onRetry={restart} scope={scope} /> : null}
     </col>
   );
 }
@@ -148,11 +149,11 @@ export function InlineViewStreaming({ source }: { source: string }) {
   return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewPending />;
 }
 
-function InlineViewNote({ text, detail, onRetry, scope }: { text: string; detail?: string; onRetry?: () => void; scope?: string }) {
+function InlineViewNote({ text, onRetry, scope }: { text: string; onRetry?: () => void; scope?: string }) {
   const t = useT();
   const tk = useTokens();
   return (
-    <row w="full" align="center" gap={8} py={4} role="note" title={detail}>
+    <row w="full" align="center" gap={8} py={4} role="note">
       <Icon icon={Icons.stella.AlertCircle} size={14} color={tk.c.textMuted} />
       <text {...NOTE} color={tk.c.textWeak} grow={1} minW={0} maxLines={2} truncate>
         {text}
