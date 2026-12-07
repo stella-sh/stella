@@ -45,7 +45,7 @@ import {
   type TaskRecord,
 } from "@earendil-works/pi-durable";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
-import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
+import { CURRENT_SQLITE_SCHEMA_VERSION, SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { checkpointWalOffThread, type WalCheckpoints } from "@stella/node-shared/storage/wal-checkpoints.js";
 import { snapshotBeforePiUpgrade, stepBackPiSchema } from "./pi-snapshot.ts";
 import { takeWriterLock } from "./writer-lock.ts";
@@ -104,6 +104,7 @@ const STATEMENT_CACHE_SIZE = 256;
 const bindings = (params: readonly SqliteValue[]): SQLQueryBindings[] => params as SQLQueryBindings[];
 
 abstract class BunSqliteExecutor implements SqliteExecutor {
+  readonly maxBoundParameters = 4096;
   constructor(
     protected readonly database: Database,
     protected readonly statements: Map<string, Statement>,
@@ -298,9 +299,13 @@ const serializeError = (error) => {
 const statement = (entry, sql) => {
   const statements = entry.statements;
   let found = statements.get(sql);
-  if (found === undefined) found = entry.db.prepare(sql);
-  else statements.delete(sql);
-  statements.set(sql, found);
+  if (found === undefined) {
+    found = entry.db.prepare(sql);
+    statements.set(sql, found);
+  } else if (statements.size >= cacheSize) {
+    statements.delete(sql);
+    statements.set(sql, found);
+  }
   while (statements.size > cacheSize) {
     const oldest = statements.keys().next().value;
     if (oldest === undefined) break;
@@ -377,6 +382,7 @@ class WorkerSerialQueue {
 const makeInWorkerDb = (entry, dbId) => {
   const access = new WorkerSerialQueue();
   const makeTx = (scope) => ({
+    maxBoundParameters: 4096,
     exec: (sql) => {
       if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
       entry.db.run(sql);
@@ -461,12 +467,16 @@ const answerStorage = async (request) => {
   const p = request.payload;
   if (request.op === "storage.open") {
     closeEntry(request.dbId);
-    const { SqliteStorage } = await loadSqliteStorage();
+    const { SqliteStorage, CURRENT_SQLITE_SCHEMA_VERSION } = await loadSqliteStorage();
     const db = openDatabase(request.path, request.autoCheckpointPages);
     const entry = { db, statements: new Map(), closed: false, storage: undefined };
     databases.set(request.dbId, entry);
     try {
       const storage = await SqliteStorage.open(makeInWorkerDb(entry, request.dbId));
+      const userVersion = db.query("PRAGMA user_version").get()?.user_version;
+      if (userVersion !== CURRENT_SQLITE_SCHEMA_VERSION) {
+        db.run("PRAGMA user_version = " + CURRENT_SQLITE_SCHEMA_VERSION);
+      }
       entry.storage = storage;
       return { nextId: storage.nextId };
     } catch (error) {
@@ -1090,10 +1100,18 @@ class BunSqliteThreadStorage implements Storage {
       : { kind: "refused", stored: reply.stored, refused: threadError(reply.refused) };
   }
 
-  mintId<I extends Id<string>>(): Promise<I> {
+  mintIdSync<I extends Id<string>>(): I {
     this.assertOpen();
-    if (!Number.isSafeInteger(this.nextId)) return Promise.reject(new Error("ID space is exhausted"));
-    return Promise.resolve(this.nextId++ as unknown as I);
+    if (!Number.isSafeInteger(this.nextId)) throw new Error("ID space is exhausted");
+    return this.nextId++ as unknown as I;
+  }
+
+  mintId<I extends Id<string>>(): Promise<I> {
+    try {
+      return Promise.resolve(this.mintIdSync<I>());
+    } catch (error) {
+      return Promise.reject(error);
+    }
   }
 
   conversation(id: ConversationId, _context: Context): Promise<ConversationRecord | undefined> {
@@ -1215,7 +1233,12 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
       const database = await openInThread(path);
       const close = database.close.bind(database);
       database.close = () => close().finally(release);
-      return await SqliteStorage.open(database);
+      const storage = await SqliteStorage.open(database);
+      const row = await database.get<{ user_version?: number }>("PRAGMA user_version");
+      if (row?.user_version !== CURRENT_SQLITE_SCHEMA_VERSION) {
+        await database.exec(`PRAGMA user_version = ${CURRENT_SQLITE_SCHEMA_VERSION}`);
+      }
+      return storage;
     }
   } catch (error) {
     release();

@@ -52,7 +52,8 @@ export async function takeWriterLock(path: string, waitMs = WRITER_LOCK_WAIT_MS)
     for (;;) {
       try {
         // In exclusive locking mode the connection keeps the lock its first write takes until it closes.
-        lock.exec("PRAGMA locking_mode = EXCLUSIVE");
+        // The side table is never read (holder info lives in `${path}.writer`), so MEMORY + synchronous=OFF avoids rollback-journal fsyncs.
+        lock.exec("PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF; PRAGMA locking_mode = EXCLUSIVE");
         lock.exec("BEGIN EXCLUSIVE");
         lock.exec("CREATE TABLE IF NOT EXISTS writer (pid INTEGER NOT NULL, at INTEGER NOT NULL)");
         lock.exec("DELETE FROM writer");
