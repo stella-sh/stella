@@ -1616,7 +1616,26 @@ static int git_raw(const char *const *args, const char *cwd, const char *const *
     sl_push(&argv, g_git->bin);
     for (i = 0; args[i]; i++) sl_push(&argv, args[i]);
     env_set(&env, "GIT_TERMINAL_PROMPT", "0");
-    /* An app folder without .git (a first install's app bundle, before
+    /* GIT_TERMINAL_PROMPT only stops the terminal prompt: a credential helper (a desktop keyring or
+     * Git Credential Manager from the person's config) or GIT_ASKPASS/SSH_ASKPASS could still open a
+     * window on a 401 and wait on it. No credential helper, no askpass, GCM never interactive: the token
+     * goes in http.extraHeader, and a 401 fails with git's own error. Same as the app's git
+     * (packages/node-shared/app-source/git-env.ts). */
+    env_set(&env, "GIT_ASKPASS", "");
+    env_set(&env, "SSH_ASKPASS", "");
+    env_set(&env, "SSH_ASKPASS_REQUIRE", "never");
+    env_set(&env, "GCM_INTERACTIVE", "never");
+    {
+        static const char ours[] = "'credential.helper=' 'credential.interactive=never' 'core.askPass='";
+        const char *inherited = env_get(&env, "GIT_CONFIG_PARAMETERS");
+        if (inherited && inherited[strspn(inherited, " \t")]) {
+            char *both = xasprintf("%s %s", inherited, ours);
+            env_set(&env, "GIT_CONFIG_PARAMETERS", both);
+            free(both);
+        } else {
+            env_set(&env, "GIT_CONFIG_PARAMETERS", ours);
+        }
+    }    /* An app folder without .git (a first install's app bundle, before
      * hydration) must not find a repository above it. */
     env_set(&env, "GIT_CEILING_DIRECTORIES", P.root);
     for (i = 0; extra_env && extra_env[i]; i++) {

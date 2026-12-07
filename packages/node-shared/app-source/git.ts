@@ -4,6 +4,9 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { constants, setPriority } from "node:os";
 import { waitForAppHydration } from "../integrations/app-hydration.js";
+import { nonInteractiveGitEnv } from "./git-env.js";
+
+export { nonInteractiveGitEnv };
 
 export type GitResult = { code: number; stdout: string; stderr: string };
 
@@ -127,7 +130,7 @@ export const gitRaw = async (cwd: string, args: string[], options: GitOptions = 
   await waitForAppHydration({ signal: options.signal });
   return run(gitBinary(), args, {
     cwd,
-    env: { GIT_TERMINAL_PROMPT: "0", ...options.env },
+    env: { ...options.env, ...nonInteractiveGitEnv({ ...process.env, ...options.env }) },
     timeoutMs: options.timeoutMs,
     background: options.background,
     signal: options.signal,
