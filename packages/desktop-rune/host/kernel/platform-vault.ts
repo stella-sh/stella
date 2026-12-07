@@ -3,6 +3,7 @@ import { constants as fsConstants, openSync } from "node:fs";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type net from "node:net";
+import type { FdSocket } from "../platform/fd-socket";
 import type { ServerWebSocket } from "bun";
 import { app } from "../platform/app";
 import { engine, onEngine, viaEngine, warnOnce } from "../platform/engine";
@@ -131,7 +132,7 @@ export type LauncherMessageHandler = (message: Record<string, unknown>) => void;
 
 export const launcherVault = {
   present: null as boolean | null,
-  channel: null as net.Socket | null,
+  channel: null as net.Socket | FdSocket | null,
   buffered: "",
   readySent: false,
   presentedWindowId: null as number | null,

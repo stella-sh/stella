@@ -7,10 +7,9 @@ import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTi
 
 type Disposer = () => void;
 
-// Runtime patches land on a builtin's default export (installFdSockets replaces `net.Socket` there so
-// the launcher's fd-3 channel works under Bun), not on its frozen module namespace. The scoped
-// facades read through to that live object, and answer `default` with themselves, so code in a
-// host generation sees the same patched module, with tracking, however it imports it.
+// Runtime patches land on a builtin's default export, not on its frozen module namespace. The
+// scoped facades read through to that live object, and answer `default` with themselves, so code in
+// a host generation sees the same module, with tracking, however it imports it.
 const liveBuiltin = <M extends object>(namespace: M): M =>
   ((namespace as { default?: M }).default ?? namespace) as M;
 

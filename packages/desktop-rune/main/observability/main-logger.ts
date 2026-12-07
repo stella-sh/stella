@@ -1,4 +1,4 @@
-import { app, dialog } from "../../host/platform/index.ts";
+import { app } from "../../host/platform/index.ts";
 import { currentHostScope } from "../../host/kernel/host-scope.ts";
 import { getCompileCacheDir } from "node:module";
 import { resolveAppInstall } from "../app-identity.js";
@@ -29,16 +29,7 @@ export const initMainProcessLogging = (stellaAppDir: string): FileLogger => {
     logger.close();
   });
 
-  installMainCrashHandling(logger, {
-    showUncaught: (error) => {
-      // What Electron's own handler shows (lib/browser/init.ts).
-      const stack = error.stack ? error.stack : `${error.name}: ${error.message}`;
-      dialog.showErrorBox(
-        "A JavaScript error occurred in the main process",
-        `Uncaught Exception:\n${stack}`,
-      );
-    },
-  });
+  installMainCrashHandling(logger);
   logger.process("main.starting", {
     pid: process.pid,
     version: safe(() => app.getVersion()),
