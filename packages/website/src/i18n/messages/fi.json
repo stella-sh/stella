@@ -1108,6 +1108,7 @@
       "code": "Koodi",
       "onGitHub": "{name} GitHubissa",
       "board": "Jokainen mitattu ajo, Stellan ja kaikkien muiden, löytyy osoitteesta <link>gomodel.ai</link>.",
+      "core": "Kaikki paitsi stella-qwen4 rakentuvat <link>libstellan</link> varaan, joka on yhteinen avoimen lähdekoodin CUDA-ytimemme.",
       "rows": {
         "imagesr2": {
           "kind": "Kuvan skaalaus",
@@ -1175,6 +1176,7 @@
     "comfy": {
       "heading": "ComfyUI:ta vastaan",
       "tally": "Alla olevista {total} saman kortin vertailusta ComfyUI:ta vastaan Stella on nopeampi {wins} ja hitaampi {losses} tapauksessa.",
+      "tallyAll": "Stella on nopeampi kaikissa {total} alla olevassa saman kortin suorassa vertailussa ComfyUI:ta vastaan.",
       "otherBaseline": "Yksi lisärivi vertaa toiseen nimettyyn vertailukohtaan (merkitty).",
       "method": "Vertailukohta: ComfyUI ajamassa Comfy-Orgin uudelleenpakkaamaa samaa mallia samalla kortilla samassa istunnossa (yksi H3-rivi toisella saman kortin isännällä, merkitty), uusi kehote jokaisella ajolla, tekstin koodaus mukaan lukien. Jokainen rivi vertaa samaa laatutasoa (täysi täyteen, pakattu pakattuun); ”int8 vs fp8” -riveillä Stellan int8 on vastakkain ComfyUI:n fp8:n kanssa. Muisti on GPU-muistin huippukäyttö.",
       "krea2": {
@@ -1196,7 +1198,7 @@
       "tables": {
         "krea2": {
           "unit": "Sekuntia per kuva, {size}, {steps} askelta",
-          "note": "Vertailukohta: ComfyUI {comfyVersion}:n oletus-fp8-graafi, moottori {engineCommit}. Täysi laatu (kvantisoimattomat painot): Stella {full5090} (5090), {full4090} (4090), {full3090} (3090) siinä istunnossa. ComfyUI:n nopeampi int8_convrot ei ole taulukossa: myöhemmässä 5090-istunnossa tehorajalla {laterPower} se voitti Stellan täyden laadun esiasetuksen ({comfyInt8} vs. {stellaFull} s); sitä vastaan Stellan int8 vei {stellaInt8} vs. {comfyInt8Again} s tehorajalla {int8Power}, muistia {stellaInt8Mem} vs. {comfyInt8Mem} GiB. mxfp8 (RTX 50): {mxfp8Time}, muistia {mxfp8Mem} GiB, vs. ComfyUI:n fp8_scaled {comfyFp8Time}, muistia {comfyFp8Mem} GiB, 5090:llä tehorajalla {mxfp8Power}."
+          "note": "Seitsemän ensimmäistä riviä mitattiin ComfyUI {comfyVersion}:n oletusarvoista fp8-graafia vastaan, moottori {engineCommit}; täydellä laadulla (kvantisoimattomat painot) Stellalta kului siinä istunnossa {full5090} (5090), {full4090} (4090) ja {full3090} (3090). Kaksi viimeistä riviä ovat myöhemmästä 5090-istunnosta tehorajalla {laterPower} ComfyUI:n nopeampia int8_convrot- ja fp8_scaled-graafeja vastaan; siellä int8_convrot voitti myös Stellan täyden laadun esiasetuksen ({comfyInt8} vs. {stellaFull} s). Stellan int8 on lähempänä virallista BF16-kuvaa (LPIPS {lpipsStella} vs. {lpipsComfy})."
         },
         "acestep": {
           "unit": "Sekuntia per kappale",
@@ -1205,7 +1207,7 @@
         "h3Video": {
           "title": "H3-video",
           "unit": "Sekuntia per {clip} leike, {resolution}, {steps} askelta",
-          "note": "4090 fp8 -rivin ComfyUI-ajo tehtiin toisella 4090-isännällä. Pika-H3-Flex-rivi vertaa Pikan viralliseen Diffusers-reseptiin, ei ComfyUI:hin, eikä sitä lasketa ComfyUI-vertailuihin. Vaatii noin {systemRam} GiB järjestelmämuistia ({peakRss} GiB prosessin RSS-huippu vähän RAM-muistin tilassa). int8 on vielä nopeampi: {int8Time5090} (5090), {int8Time4090} (4090).",
+          "note": "4090 fp8 -rivin ComfyUI-ajo tehtiin toisella 4090-isännällä. Pika-H3-Flex-rivi vertaa Pikan viralliseen Diffusers-reseptiin, ei ComfyUI:hin, eikä sitä lasketa ComfyUI-vertailuihin. Vaatii noin {systemRam} GiB järjestelmämuistia ({peakRss} GiB prosessin RSS-huippu vähän RAM-muistin tilassa). int8 on vielä nopeampi: {int8Time5090} (5090), {int8Time4090} (4090). Pika-H3-Flex int8:lla vie {pikaInt8} ({pikaRatio} nopeampi kuin Pikan resepti); kun painot luetaan levyltä, RAM-huippu laskee {diskRam} GiB:hen.",
           "altBaseline": "Pikan virallinen Diffusers-resepti"
         },
         "h3Image": {
@@ -1221,7 +1223,7 @@
       "moss": {
         "what": "Tekstistä kuvaksi mallille MOSS-Image.",
         "facts": "Linux ja Windows",
-        "note": "RTX 5090, {size}, {steps} askelta, tekstin koodaus mukana, sama istunto: Stellan int8 {stellaInt8} kuvaa kohden vs. {comfyInt8} ComfyUI:lla Comfy-Orgin INT8-uudelleenpakkauksella; täysi laatu (häviötön) {full}. RTX 4090:llä: int8 {stellaInt8On4090} vs. ComfyUI {comfyOn4090}. Kohinavalinta tuottaa saman aloituskohinan Linuxilla ja Windowsilla, joten sama siemen antaa saman kuvan molemmilla."
+        "note": "RTX 5090, {size}, {steps} askelta, tekstin koodaus mukana, sama istunto: Stellan int8 {stellaInt8} kuvaa kohden vs. {comfyInt8} ComfyUI:lla Comfy-Orgin INT8-uudelleenpakkauksella; täysi laatu (häviötön) {full}. RTX 4090:llä: int8 {stellaInt8On4090} vs. ComfyUI {comfyOn4090}. Kohinavalinta tuottaa saman aloituskohinan Linuxilla ja Windowsilla, joten sama siemen antaa saman kuvan molemmilla. Stellan int8 on myös lähempänä ComfyUI:n omaa BF16-kuvaa (LPIPS {lpipsStella} vs. {lpipsComfy}). ComfyUI toimi tällä 4090-isännällä hitaammin kuin edellisessä istunnossa, jossa tulos oli {prevStella} vs. {prevComfy}."
       }
     },
     "llm": {

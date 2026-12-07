@@ -1108,6 +1108,7 @@
       "code": "الكود",
       "onGitHub": "{name} على GitHub",
       "board": "كل تشغيل مقيس، لـ Stella ولغيرها، موجود على <link>gomodel.ai</link>.",
+      "core": "كلها باستثناء stella-qwen4 مبنية على <link>libstella</link>، نواة CUDA المشتركة مفتوحة المصدر لدينا.",
       "rows": {
         "imagesr2": {
           "kind": "تكبير الصور",
@@ -1175,6 +1176,7 @@
     "comfy": {
       "heading": "مقابل ComfyUI",
       "tally": "في المقارنات المباشرة الـ {total} أدناه مع ComfyUI على البطاقة نفسها، Stella أسرع في {wins} وأبطأ في {losses}.",
+      "tallyAll": "Stella أسرع في جميع المقارنات المباشرة الـ{total} على البطاقة نفسها مقابل ComfyUI أدناه.",
       "otherBaseline": "صف إضافي واحد مقابل خط أساس مُسمّى آخر (مُعلَّم).",
       "method": "خط الأساس: ComfyUI يشغّل حزمة Comfy-Org المُعاد تجميعها للنموذج نفسه، على البطاقة نفسها في الجلسة نفسها (صف H3 واحد على مضيف ثانٍ بالبطاقة نفسها، مع الإشارة إليه)، وأمر جديد في كل تشغيل، مع احتساب ترميز النص. كل صف يقارن مستوى الجودة نفسه (كاملة مع كاملة، ومضغوطة مع مضغوطة)؛ وصفوف \"int8 مقابل fp8\" تضع int8 من Stella مقابل fp8 من ComfyUI. الذاكرة هي ذروة ذاكرة GPU.",
       "krea2": {
@@ -1196,7 +1198,7 @@
       "tables": {
         "krea2": {
           "unit": "ثوانٍ لكل صورة، {size}، {steps} خطوة",
-          "note": "خط الأساس: رسم fp8 الافتراضي في ComfyUI {comfyVersion}، المحرك {engineCommit}. الجودة الكاملة (أوزان غير مُكمّمة): Stella {full5090} (5090)، {full4090} (4090)، {full3090} (3090) في تلك الجلسة. خيار int8_convrot الأسرع في ComfyUI ليس في هذا الجدول: في جلسة لاحقة على 5090 عند {laterPower} تفوّق على إعداد الجودة الكاملة في Stella ({comfyInt8} مقابل {stellaFull} ث)؛ وأمامه، استغرق int8 من Stella {stellaInt8} مقابل {comfyInt8Again} ث عند {int8Power}، مستخدمًا {stellaInt8Mem} مقابل {comfyInt8Mem} GiB. mxfp8 (RTX 50): {mxfp8Time} عند {mxfp8Mem} GiB مقابل fp8_scaled في ComfyUI {comfyFp8Time} عند {comfyFp8Mem} GiB على 5090 بقدرة {mxfp8Power}."
+          "note": "قيست الصفوف السبعة الأولى مقابل رسم fp8 الافتراضي في ComfyUI {comfyVersion}، المحرك {engineCommit}؛ وبالجودة الكاملة (أوزان غير مكمّاة) استغرق Stella في تلك الجلسة {full5090} (5090) و{full4090} (4090) و{full3090} (3090). أما الصفان الأخيران فمن جلسة لاحقة على 5090 عند {laterPower} مقابل رسمي int8_convrot وfp8_scaled الأسرع في ComfyUI؛ وهناك تفوّق int8_convrot أيضًا على إعداد Stella بالجودة الكاملة ({comfyInt8} مقابل {stellaFull} ث). ويبقى int8 في Stella أقرب إلى صورة BF16 الرسمية (LPIPS {lpipsStella} مقابل {lpipsComfy})."
         },
         "acestep": {
           "unit": "ثوانٍ لكل أغنية",
@@ -1205,7 +1207,7 @@
         "h3Video": {
           "title": "فيديو H3",
           "unit": "ثوانٍ لكل مقطع {clip}، {resolution}، {steps} خطوة",
-          "note": "تشغيل ComfyUI في صف 4090 fp8 كان على مضيف 4090 آخر. صف Pika-H3-Flex مقابل وصفة Diffusers الرسمية من Pika، لا ComfyUI، ولا يدخل في عدّ ComfyUI. يحتاج نحو {systemRam} GiB من ذاكرة النظام ({peakRss} GiB ذروة RSS للعملية في وضع الذاكرة المنخفضة). وint8 أسرع أيضًا: {int8Time5090} (5090)، {int8Time4090} (4090).",
+          "note": "تشغيل ComfyUI في صف 4090 fp8 كان على مضيف 4090 آخر. صف Pika-H3-Flex مقابل وصفة Diffusers الرسمية من Pika، لا ComfyUI، ولا يدخل في عدّ ComfyUI. يحتاج نحو {systemRam} GiB من ذاكرة النظام ({peakRss} GiB ذروة RSS للعملية في وضع الذاكرة المنخفضة). وint8 أسرع أيضًا: {int8Time5090} (5090)، {int8Time4090} (4090). يستغرق Pika-H3-Flex بـint8 مدة {pikaInt8} (أسرع بـ{pikaRatio} من وصفة Pika)؛ وبقراءة أوزانه من القرص تنخفض ذروة الذاكرة إلى {diskRam} GiB.",
           "altBaseline": "وصفة Diffusers الرسمية من Pika"
         },
         "h3Image": {
@@ -1221,7 +1223,7 @@
       "moss": {
         "what": "تحويل النص إلى صورة لـ MOSS-Image.",
         "facts": "Linux وWindows",
-        "note": "RTX 5090، {size}، {steps} خطوة، مع ترميز النص، في الجلسة نفسها: int8 من Stella {stellaInt8} للصورة مقابل {comfyInt8} لـ ComfyUI مع إعادة تحزيم INT8 من Comfy-Org؛ الجودة الكاملة (دون فقد) {full}. على RTX 4090: int8 {stellaInt8On4090} مقابل ComfyUI {comfyOn4090}. يرسم خيار للضجيج ضجيج البداية نفسه على Linux وWindows، فتعطي البذرة الواحدة الصورة نفسها على كليهما."
+        "note": "RTX 5090، {size}، {steps} خطوة، مع ترميز النص، في الجلسة نفسها: int8 من Stella {stellaInt8} للصورة مقابل {comfyInt8} لـ ComfyUI مع إعادة تحزيم INT8 من Comfy-Org؛ الجودة الكاملة (دون فقد) {full}. على RTX 4090: int8 {stellaInt8On4090} مقابل ComfyUI {comfyOn4090}. يرسم خيار للضجيج ضجيج البداية نفسه على Linux وWindows، فتعطي البذرة الواحدة الصورة نفسها على كليهما. كما أن int8 في Stella أقرب إلى صورة BF16 الخاصة بـComfyUI نفسه (LPIPS {lpipsStella} مقابل {lpipsComfy}). وعمل ComfyUI على مضيف 4090 ذاك أبطأ مما في الجلسة السابقة، حيث كانت النتيجة {prevStella} مقابل {prevComfy}."
       }
     },
     "llm": {

@@ -2,8 +2,10 @@
 // Every number here is copied from a verified source: each engine's public
 // README at its released head (stella-imagesr2: "Verified Same-GPU Benchmarks",
 // RTX 5090 and 4090 rows only; stella-krea2, stella-acestep, stella-h3 and
-// stella-ming-image: their same-session tables vs ComfyUI; stella-moss-image:
-// its round-5 end-to-end table vs ComfyUI) and, for
+// stella-ming-image: their same-session tables vs ComfyUI, including the
+// libstella rounds of 2026-12-06/07 (Krea 2's 575 W session, H3 Image round 2,
+// Pika-H3-Flex, ACE-Step's libstella round); stella-moss-image: its round-5
+// end-to-end table vs ComfyUI) and, for
 // stella-qwen4, its public README (round 2), backed by the round-2 proof in Drive
 // Documents/stella-qwen4/round2/ and its lane READMEs. Don't add a
 // number that isn't in those, and don't round them. Never claim stella-qwen4
@@ -21,6 +23,9 @@ export const ENGINES_PATH = "/engines";
 export const GOMODEL_URL = "https://gomodel.ai";
 
 const GH = "https://github.com/stella-sh";
+
+/** The shared CUDA core six of the engines build on (all but stella-qwen4). */
+export const LIBSTELLA_URL = `${GH}/libstella`;
 
 export type EngineLinkKind = "github" | "huggingFace" | "comfyNode" | "binaries";
 
@@ -171,27 +176,21 @@ export const KREA2: HeadToHeadTable = {
     r("RTX 3060 12 GB · int8 vs fp8", "25.62 / 11.52", "41.48 / 11.85", "Win 1.62×"),
     r("RTX 5060 Ti 8 GB · fp8", "13.47 / 7.20", "17.96 / 7.94", "Win 1.33×"),
     r("RTX 3070 8 GB (270 W) · int8 vs fp8", "18.65 / 7.51", "29.00 / 7.97", "Win 1.55×"),
+    r("RTX 5090 · int8 vs int8_convrot", "2.102 / 22.82", "2.694 / 19.54", "Win 1.28×"),
+    r("RTX 5090 · mxfp8 vs fp8_scaled", "2.503 / 24.06", "3.732 / 19.35", "Win 1.49×"),
   ],
-  note: "Baseline: ComfyUI {comfyVersion}'s default fp8 graph, engine {engineCommit}. Full quality (unquantized weights): Stella {full5090} (5090), {full4090} (4090), {full3090} (3090) in that session. ComfyUI's faster int8_convrot isn't in this table: in a later 5090 session at {laterPower} it beat Stella's full-quality preset ({comfyInt8} vs {stellaFull} s); against it, Stella's int8 took {stellaInt8} vs {comfyInt8Again} s at {int8Power}, using {stellaInt8Mem} vs {comfyInt8Mem} GiB. mxfp8 (RTX 50): {mxfp8Time} at {mxfp8Mem} GiB vs ComfyUI fp8_scaled {comfyFp8Time} at {comfyFp8Mem} GiB on a {mxfp8Power} 5090.",
+  note: "The first seven rows ran against ComfyUI {comfyVersion}'s default fp8 graph, engine {engineCommit}; full quality (unquantized weights) took Stella {full5090} (5090), {full4090} (4090) and {full3090} (3090) in that session. The last two rows are a later 5090 session at {laterPower} against ComfyUI's faster int8_convrot and fp8_scaled graphs; there int8_convrot also beat Stella's full-quality preset ({comfyInt8} vs {stellaFull} s). Stella's int8 is closer to the official BF16 image (LPIPS {lpipsStella} vs {lpipsComfy}).",
   noteParams: {
     comfyVersion: "v0.47.0",
     engineCommit: "d2c2f8c",
     full5090: "3.50 s",
     full4090: "5.31 s",
     full3090: "10.70 s",
-    laterPower: "600 W",
-    comfyInt8: "2.455",
-    stellaFull: "3.329",
-    stellaInt8: "2.760",
-    comfyInt8Again: "3.081",
-    int8Power: "400 W",
-    stellaInt8Mem: "22.78",
-    comfyInt8Mem: "19.51",
-    mxfp8Time: "2.500 s",
-    mxfp8Mem: "17.83",
-    comfyFp8Time: "3.549 s",
-    comfyFp8Mem: "19.16",
-    mxfp8Power: "600 W",
+    laterPower: "575 W",
+    comfyInt8: "2.694",
+    stellaFull: "3.542",
+    lpipsStella: "0.0702",
+    lpipsComfy: "0.0745",
   },
 };
 
@@ -207,7 +206,7 @@ export const ACESTEP: HeadToHeadTable = {
   ],
   note: "int8 is the fastest preset: {int8Time} per {songLength} song on the 5090. It also runs on 8 GB cards: RTX 4060 Ti {time4060Ti} at {mem4060Ti} on Linux, RTX 4060 {time4060} at {mem4060} on Windows. No ComfyUI run on those cards.",
   noteParams: {
-    int8Time: "0.274 s",
+    int8Time: "0.250 s",
     songLength: "60 s",
     time4060Ti: "1.434 s",
     mem4060Ti: "6.15 GiB",
@@ -227,11 +226,11 @@ export const H3_VIDEO: HeadToHeadTable = {
     r("RTX 5090 · fp8", "148.4 / 30.1", "225.1 / 27.4", "Win 1.52×"),
     r("RTX 4090 · full", "365.8 / 22.7", "409.0 / 21.1", "Win 1.12×"),
     r("RTX 4090 · fp8", "213.5 / 22.1", "310.0 / 22.3", "Win 1.45×"),
-    r("RTX 5090 · Pika-H3-Flex 1344×768, 6 steps · full", "155.1 / 29.4", "173.4 / 22.7", "Win 1.12×", true),
+    r("RTX 5090 · Pika-H3-Flex 1344×768, 6 steps · full", "149.2 / 31.6", "169.0 / 22.7", "Win 1.13×", true),
   ],
   altBaseline: "Pika's official Diffusers recipe",
-  note: "The 4090 fp8 row's ComfyUI run was on another 4090 host. The Pika-H3-Flex row is against Pika's official Diffusers recipe, not ComfyUI, and isn't in the ComfyUI count. Needs about {systemRam} GiB of system RAM ({peakRss} GiB peak process RSS in low-RAM mode). int8 is faster still: {int8Time5090} (5090), {int8Time4090} (4090).",
-  noteParams: { systemRam: "88–99", peakRss: "61.9", int8Time5090: "131.7 s", int8Time4090: "180.8 s" },
+  note: "The 4090 fp8 row's ComfyUI run was on another 4090 host. The Pika-H3-Flex row is against Pika's official Diffusers recipe, not ComfyUI, and isn't in the ComfyUI count. Needs about {systemRam} GiB of system RAM ({peakRss} GiB peak process RSS in low-RAM mode). int8 is faster still: {int8Time5090} (5090), {int8Time4090} (4090). Pika-H3-Flex int8 takes {pikaInt8} ({pikaRatio} faster than Pika's recipe); streaming its weights from disk cuts peak RAM to {diskRam} GiB.",
+  noteParams: { systemRam: "88–99", peakRss: "61.9", int8Time5090: "131.7 s", int8Time4090: "180.8 s", pikaInt8: "96.7 s", pikaRatio: "1.75×", diskRam: "13.4" },
 };
 
 export const H3_IMAGE: HeadToHeadTable = {
@@ -241,11 +240,11 @@ export const H3_IMAGE: HeadToHeadTable = {
   unitParams: { size: "1024²", canvas: "2048²", steps: 6 },
   mem: "GiB",
   rows: [
-    r("RTX 5090 · int8", "4.753 / 27.71", "3.869 / 31.84", "Loss 1.23×"),
-    r("RTX 4090 · int8", "6.840 / 23.60", "8.454 / 23.96", "Win 1.24×"),
+    r("RTX 5090 · int8", "3.138 / 30.43", "3.772 / 31.84", "Win 1.20×"),
+    r("RTX 4090 · int8", "4.954 / 23.07", "9.02 / 23.96", "Win 1.82×"),
   ],
   note: "Stella's int8 stays closer to the full-quality image (LPIPS {lpipsStella} vs ComfyUI's {lpipsComfy} on the 5090) and uses {ramSaved} GiB less system RAM. Full quality: Stella {full5090} (5090), {full4090} (4090); ComfyUI's repack has no full-precision text encoder, so it doesn't run the model at official precision out of the box.",
-  noteParams: { lpipsStella: "0.0776", lpipsComfy: "0.1374", ramSaved: "17–21", full5090: "7.354 s", full4090: "13.092 s" },
+  noteParams: { lpipsStella: "0.1073", lpipsComfy: "0.1275", ramSaved: "18–20", full5090: "6.580 s", full4090: "10.163 s" },
 };
 
 export const MING: HeadToHeadTable = {
@@ -269,7 +268,7 @@ export const COMFY_TABLES = [KREA2, ACESTEP, H3_VIDEO, H3_IMAGE, MING];
 
 /** stella-moss-image: its README's round-5 end-to-end runs give ranges, so it is a note rather than a head-to-head row. */
 export const MOSS_NOTE =
-  "RTX 5090, {size}, {steps} steps, text encoding included, same session: Stella int8 {stellaInt8} per image vs {comfyInt8} for ComfyUI running Comfy-Org's INT8 repack; full quality (lossless) {full}. On an RTX 4090: int8 {stellaInt8On4090} vs ComfyUI {comfyOn4090}. A noise option draws the same starting noise on Linux and Windows, so a seed gives the same image on both.";
+  "RTX 5090, {size}, {steps} steps, text encoding included, same session: Stella int8 {stellaInt8} per image vs {comfyInt8} for ComfyUI running Comfy-Org's INT8 repack; full quality (lossless) {full}. On an RTX 4090: int8 {stellaInt8On4090} vs ComfyUI {comfyOn4090}. A noise option draws the same starting noise on Linux and Windows, so a seed gives the same image on both. Stella's int8 is also closer to ComfyUI's own BF16 image (LPIPS {lpipsStella} vs {lpipsComfy}). ComfyUI ran slower on that 4090 host than in the session before, where it was {prevStella} vs {prevComfy}.";
 
 export const MOSS_NOTE_PARAMS: Params = {
   size: "1024²",
@@ -279,6 +278,10 @@ export const MOSS_NOTE_PARAMS: Params = {
   full: "24.41 s",
   stellaInt8On4090: "13.34–13.38 s",
   comfyOn4090: "17.55 s",
+  lpipsStella: "0.060",
+  lpipsComfy: "0.107",
+  prevStella: "13.88 s",
+  prevComfy: "14.19 s",
 };
 
 /** Counts only rows whose baseline is ComfyUI (rows marked altBase use another baseline). */
@@ -441,6 +444,8 @@ ${mdTable(
 
 Every measured run, Stella's and everyone else's: ${GOMODEL_URL}
 
+All but stella-qwen4 build on libstella, our shared open-source CUDA core (Apache-2.0): ${LIBSTELLA_URL}
+
 ## Against the official pipeline
 
 ### stella-imagesr2
@@ -463,7 +468,7 @@ ${IMAGESR2_PRESETS} ${fmt(IMAGESR2_METHOD, IMAGESR2_METHOD_PARAMS)}
 
 ## Against ComfyUI
 
-Stella is faster in ${t.wins} and slower in ${t.losses} of the ${t.total} same-card head-to-heads against ComfyUI below${t.other ? `, plus ${t.other} against another named baseline` : ""}. ${COMFY_METHOD}
+${t.losses ? `Stella is faster in ${t.wins} and slower in ${t.losses} of the ${t.total} same-card head-to-heads against ComfyUI below` : `Stella is faster in all ${t.total} same-card head-to-heads against ComfyUI below`}${t.other ? `, plus ${t.other} against another named baseline` : ""}. ${COMFY_METHOD}
 
 ### stella-krea2
 

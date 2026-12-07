@@ -1108,6 +1108,7 @@
       "code": "代码",
       "onGitHub": "GitHub 上的 {name}",
       "board": "每一次实测，无论是 Stella 的还是其他所有人的，都在 <link>gomodel.ai</link> 上。",
+      "core": "除 stella-qwen4 外，其余都构建在 <link>libstella</link> 之上，这是我们共享的开源 CUDA 核心。",
       "rows": {
         "imagesr2": {
           "kind": "图片放大",
@@ -1175,6 +1176,7 @@
     "comfy": {
       "heading": "对比 ComfyUI",
       "tally": "在下面 {total} 组同显卡与 ComfyUI 的正面对比中，Stella 有 {wins} 组更快，{losses} 组更慢。",
+      "tallyAll": "在下方与 ComfyUI 的全部 {total} 项同卡对比中，Stella 都更快。",
       "otherBaseline": "另有一行对比的是另一个明确的基准（已标注）。",
       "method": "基准：ComfyUI 运行 Comfy-Org 重新打包的同一模型，在同一张显卡、同一会话中进行（有一行 H3 数据是在另一台同型号显卡的主机上测的，已注明），每次运行使用新的提示词，包含文本编码。每一行对比的是相同的质量档位（完整对完整，压缩对压缩）；“int8 vs fp8”行是 Stella 的 int8 对 ComfyUI 的 fp8。内存指 GPU 显存峰值。",
       "krea2": {
@@ -1196,7 +1198,7 @@
       "tables": {
         "krea2": {
           "unit": "每张图片耗时（秒），{size}，{steps} 步",
-          "note": "基准：ComfyUI {comfyVersion} 的默认 fp8 工作流，引擎版本 {engineCommit}。完整质量（未量化权重）：该会话中 Stella 为 {full5090}（5090）、{full4090}（4090）、{full3090}（3090）。ComfyUI 更快的 int8_convrot 不在此表中：在之后一次 {laterPower} 的 5090 会话中，它胜过了 Stella 的完整质量预设（{comfyInt8} 对 {stellaFull} 秒）；与之相比，在 {int8Power} 下 Stella 的 int8 耗时 {stellaInt8} 对 {comfyInt8Again} 秒，显存占用 {stellaInt8Mem} 对 {comfyInt8Mem} GiB。mxfp8（RTX 50）：在 {mxfp8Power} 的 5090 上耗时 {mxfp8Time}，显存占用 {mxfp8Mem} GiB；ComfyUI fp8_scaled 为 {comfyFp8Time}，{comfyFp8Mem} GiB。"
+          "note": "前七行对比的是 ComfyUI {comfyVersion} 的默认 fp8 图，引擎 {engineCommit}；在该会话中，Stella 全质量（未量化权重）用时 {full5090}（5090）、{full4090}（4090）和 {full3090}（3090）。最后两行来自之后一次 {laterPower} 的 5090 会话，对比 ComfyUI 更快的 int8_convrot 和 fp8_scaled 图；在那次会话中，int8_convrot 也胜过了 Stella 的全质量预设（{comfyInt8} 对 {stellaFull} 秒）。Stella 的 int8 更接近官方 BF16 图像（LPIPS {lpipsStella} 对 {lpipsComfy}）。"
         },
         "acestep": {
           "unit": "每首歌耗时（秒）",
@@ -1205,7 +1207,7 @@
         "h3Video": {
           "title": "H3 视频",
           "unit": "每段 {clip} 视频耗时（秒），{resolution}，{steps} 步",
-          "note": "4090 fp8 那一行的 ComfyUI 是在另一台 4090 主机上运行的。Pika-H3-Flex 那一行对比的是 Pika 官方的 Diffusers 方案，而非 ComfyUI，不计入 ComfyUI 的统计。需要约 {systemRam} GiB 系统内存（低内存模式下进程 RSS 峰值为 {peakRss} GiB）。int8 还要更快：{int8Time5090}（5090）、{int8Time4090}（4090）。",
+          "note": "4090 fp8 那一行的 ComfyUI 是在另一台 4090 主机上运行的。Pika-H3-Flex 那一行对比的是 Pika 官方的 Diffusers 方案，而非 ComfyUI，不计入 ComfyUI 的统计。需要约 {systemRam} GiB 系统内存（低内存模式下进程 RSS 峰值为 {peakRss} GiB）。int8 还要更快：{int8Time5090}（5090）、{int8Time4090}（4090）。Pika-H3-Flex 的 int8 用时 {pikaInt8}（比 Pika 官方方案快 {pikaRatio}）；从磁盘流式读取权重时，峰值内存降至 {diskRam} GiB。",
           "altBaseline": "Pika 官方的 Diffusers 方案"
         },
         "h3Image": {
@@ -1221,7 +1223,7 @@
       "moss": {
         "what": "MOSS-Image 的文生图引擎。",
         "facts": "Linux 和 Windows",
-        "note": "RTX 5090，{size}，{steps} 步，含文本编码，同一会话：Stella int8 每张图片 {stellaInt8}，运行 Comfy-Org INT8 重打包版的 ComfyUI 为 {comfyInt8}；完整质量（无损）{full}。在 RTX 4090 上：int8 {stellaInt8On4090}，ComfyUI {comfyOn4090}。有一个噪声选项可在 Linux 和 Windows 上生成相同的初始噪声，因此同一个 seed 在两个系统上得到相同的图片。"
+        "note": "RTX 5090，{size}，{steps} 步，含文本编码，同一会话：Stella int8 每张图片 {stellaInt8}，运行 Comfy-Org INT8 重打包版的 ComfyUI 为 {comfyInt8}；完整质量（无损）{full}。在 RTX 4090 上：int8 {stellaInt8On4090}，ComfyUI {comfyOn4090}。有一个噪声选项可在 Linux 和 Windows 上生成相同的初始噪声，因此同一个 seed 在两个系统上得到相同的图片。Stella 的 int8 也更接近 ComfyUI 自身的 BF16 图像（LPIPS {lpipsStella} 对 {lpipsComfy}）。在那台 4090 主机上，ComfyUI 比上一次会话慢；上一次的结果是 {prevStella} 对 {prevComfy}。"
       }
     },
     "llm": {

@@ -13,6 +13,7 @@ import {
   ENGINE_LINKS,
   ENGINES_PATH,
   GOMODEL_URL,
+  LIBSTELLA_URL,
   H3_IMAGE,
   H3_VIDEO,
   IMAGESR2_BARS,
@@ -190,6 +191,13 @@ export async function EnginesPage({ locale }: { locale: Locale }) {
                   {chunks}
                 </a>
               ),
+            })}{" "}
+            {rich(m.index.core, {
+              link: (chunks, key) => (
+                <a key={key} href={LIBSTELLA_URL} target="_blank" rel="noopener">
+                  {chunks}
+                </a>
+              ),
             })}
           </p>
         </section>
@@ -254,7 +262,7 @@ export async function EnginesPage({ locale }: { locale: Locale }) {
             {m.comfy.heading}
           </h2>
           <p className={e.groupLede}>
-            {fmt(m.comfy.tally, { total: t.total, wins: t.wins, losses: t.losses })}
+            {fmt(t.losses ? m.comfy.tally : m.comfy.tallyAll, { total: t.total, wins: t.wins, losses: t.losses })}
             {t.other ? ` ${m.comfy.otherBaseline}` : null}
           </p>
           <p className={e.method}>{m.comfy.method}</p>

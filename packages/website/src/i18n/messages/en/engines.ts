@@ -49,6 +49,7 @@ export const engines = {
     code: "Code",
     onGitHub: "{name} on GitHub",
     board: "Every measured run, Stella’s and everyone else’s, is on <link>gomodel.ai</link>.",
+    core: "All but stella-qwen4 build on <link>libstella</link>, our shared open-source CUDA core.",
     rows: Object.fromEntries(ENGINE_INDEX.map((row) => [row.id, { kind: row.kind, platforms: row.platforms }])),
   },
   links: {
@@ -79,6 +80,7 @@ export const engines = {
   comfy: {
     heading: "Against ComfyUI",
     tally: "Across the {total} same-card head-to-heads against ComfyUI below, Stella is faster in {wins} and slower in {losses}.",
+    tallyAll: "Stella is faster in all {total} same-card head-to-heads against ComfyUI below.",
     otherBaseline: "One more row is against another named baseline (marked).",
     method: COMFY_METHOD,
     krea2: {

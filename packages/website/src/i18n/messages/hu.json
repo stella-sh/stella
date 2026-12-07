@@ -1108,6 +1108,7 @@
       "code": "Kód",
       "onGitHub": "{name} a GitHubon",
       "board": "Minden mért futás, a Stella sajátja és mindenki másé is, megtalálható a <link>gomodel.ai</link> oldalon.",
+      "core": "A stella-qwen4 kivételével mind a <link>libstella</link>-ra épül, a közös, nyílt forráskódú CUDA-magunkra.",
       "rows": {
         "imagesr2": {
           "kind": "Képfelskálázás",
@@ -1175,6 +1176,7 @@
     "comfy": {
       "heading": "A ComfyUI ellen",
       "tally": "Az alábbi {total} azonos kártyás összecsapásban a ComfyUI ellen a Stella {wins} esetben gyorsabb és {losses} esetben lassabb.",
+      "tallyAll": "Stella mind a(z) {total} alábbi, azonos kártyás közvetlen összevetésben gyorsabb a ComfyUI-nál.",
       "otherBaseline": "Egy további sor egy másik megnevezett alaphoz mér (jelölve).",
       "method": "Viszonyítási alap: a ComfyUI a Comfy-Org ugyanazon modellből készült újracsomagolásával, ugyanazon a kártyán, ugyanabban a munkamenetben (egy H3-sor egy második, azonos kártyás hoston, jelölve), minden futásnál új prompttal, a szövegkódolással együtt. Minden sor azonos minőségi szintet hasonlít össze (teljeset teljessel, tömörítettet tömörítettel); az „int8 vs fp8” sorok a Stella int8-át állítják szembe a ComfyUI fp8-ával. A memória a GPU-memória csúcsértéke.",
       "krea2": {
@@ -1197,7 +1199,7 @@
         "krea2": {
           "title": "",
           "unit": "Másodperc / kép, {size}, {steps} lépés",
-          "note": "Viszonyítási alap: a ComfyUI {comfyVersion} alapértelmezett fp8-gráfja, motor: {engineCommit}. Teljes minőség (kvantálatlan súlyok): Stella {full5090} (5090), {full4090} (4090), {full3090} (3090) abban a munkamenetben. A ComfyUI gyorsabb int8_convrot beállítása nincs a táblázatban: egy későbbi, {laterPower} melletti 5090-es munkamenetben legyőzte a Stella teljes minőségű presetjét ({comfyInt8} vs. {stellaFull} mp); ellene a Stella int8-a {stellaInt8} vs. {comfyInt8Again} mp-et ért el {int8Power} mellett, {stellaInt8Mem} vs. {comfyInt8Mem} GiB memóriával. mxfp8 (RTX 50): {mxfp8Time} {mxfp8Mem} GiB memóriával vs. ComfyUI fp8_scaled {comfyFp8Time} {comfyFp8Mem} GiB memóriával, egy {mxfp8Power} melletti 5090-en.",
+          "note": "Az első hét sort a ComfyUI {comfyVersion} alapértelmezett fp8-gráfjával szemben mértük, motor: {engineCommit}; teljes minőségben (kvantálatlan súlyok) a Stella ebben a munkamenetben {full5090} (5090), {full4090} (4090) és {full3090} (3090) idő alatt végzett. Az utolsó két sor egy későbbi, {laterPower} teljesítményű 5090-es munkamenetből való, a ComfyUI gyorsabb int8_convrot és fp8_scaled gráfjaival szemben; ott az int8_convrot a Stella teljes minőségű beállítását is megverte ({comfyInt8} vs. {stellaFull} s). A Stella int8-a közelebb van a hivatalos BF16-képhez (LPIPS {lpipsStella} vs. {lpipsComfy}).",
           "altBaseline": ""
         },
         "acestep": {
@@ -1209,7 +1211,7 @@
         "h3Video": {
           "title": "H3 videó",
           "unit": "Másodperc / {clip} klip, {resolution}, {steps} lépés",
-          "note": "A 4090 fp8 sor ComfyUI-futása egy másik 4090-es hoston volt. A Pika-H3-Flex sor a Pika hivatalos Diffusers-receptjéhez mér, nem a ComfyUI-hoz, és nem számít bele a ComfyUI-összesítésbe. Nagyjából {systemRam} GiB rendszermemória kell hozzá ({peakRss} GiB csúcs RSS alacsony RAM-módban). Az int8 még gyorsabb: {int8Time5090} (5090), {int8Time4090} (4090).",
+          "note": "A 4090 fp8 sor ComfyUI-futása egy másik 4090-es hoston volt. A Pika-H3-Flex sor a Pika hivatalos Diffusers-receptjéhez mér, nem a ComfyUI-hoz, és nem számít bele a ComfyUI-összesítésbe. Nagyjából {systemRam} GiB rendszermemória kell hozzá ({peakRss} GiB csúcs RSS alacsony RAM-módban). Az int8 még gyorsabb: {int8Time5090} (5090), {int8Time4090} (4090). A Pika-H3-Flex int8-ban {pikaInt8} ({pikaRatio} gyorsabb a Pika receptjénél); ha a súlyokat lemezről streameli, a RAM-csúcs {diskRam} GiB-ra csökken.",
           "altBaseline": "A Pika hivatalos Diffusers-receptje"
         },
         "h3Image": {
@@ -1228,7 +1230,7 @@
       "moss": {
         "what": "Szövegből kép a MOSS-Image-hez.",
         "facts": "Linux és Windows",
-        "note": "RTX 5090, {size}, {steps} lépés, szövegkódolással együtt, ugyanabban a munkamenetben: Stella int8 {stellaInt8} képenként vs. {comfyInt8} a Comfy-Org INT8-as újracsomagolását futtató ComfyUI-nál; teljes minőség (veszteségmentes) {full}. RTX 4090-en: int8 {stellaInt8On4090} vs. ComfyUI {comfyOn4090}. Egy zajbeállítás Linuxon és Windowson ugyanazt a kiinduló zajt állítja elő, így egy seed mindkettőn ugyanazt a képet adja."
+        "note": "RTX 5090, {size}, {steps} lépés, szövegkódolással együtt, ugyanabban a munkamenetben: Stella int8 {stellaInt8} képenként vs. {comfyInt8} a Comfy-Org INT8-as újracsomagolását futtató ComfyUI-nál; teljes minőség (veszteségmentes) {full}. RTX 4090-en: int8 {stellaInt8On4090} vs. ComfyUI {comfyOn4090}. Egy zajbeállítás Linuxon és Windowson ugyanazt a kiinduló zajt állítja elő, így egy seed mindkettőn ugyanazt a képet adja. A Stella int8-a a ComfyUI saját BF16-képéhez is közelebb van (LPIPS {lpipsStella} vs. {lpipsComfy}). Ezen a 4090-es gépen a ComfyUI lassabban futott, mint az előző munkamenetben, ahol az eredmény {prevStella} vs. {prevComfy} volt."
       }
     },
     "llm": {

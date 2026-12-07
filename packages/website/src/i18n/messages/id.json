@@ -1108,6 +1108,7 @@
       "code": "Kode",
       "onGitHub": "{name} di GitHub",
       "board": "Setiap hasil pengukuran, milik Stella maupun yang lain, ada di <link>gomodel.ai</link>.",
+      "core": "Semua kecuali stella-qwen4 dibangun di atas <link>libstella</link>, inti CUDA open source bersama kami.",
       "rows": {
         "imagesr2": {
           "kind": "Upscaling gambar",
@@ -1175,6 +1176,7 @@
     "comfy": {
       "heading": "Dibanding ComfyUI",
       "tally": "Dari {total} adu langsung di kartu yang sama melawan ComfyUI di bawah, Stella lebih cepat di {wins} dan lebih lambat di {losses}.",
+      "tallyAll": "Stella lebih cepat di semua {total} perbandingan langsung di kartu yang sama melawan ComfyUI di bawah.",
       "otherBaseline": "Satu baris lagi dibandingkan dengan pembanding lain yang disebutkan (ditandai).",
       "method": "Pembanding: ComfyUI yang menjalankan repack Comfy-Org untuk model yang sama, di kartu yang sama pada sesi yang sama (satu baris H3 di host kedua dengan kartu yang sama, dicatat), prompt baru setiap run, termasuk encoding teks. Setiap baris membandingkan tingkat kualitas yang sama (penuh dengan penuh, terkompresi dengan terkompresi); baris “int8 vs fp8” mengadu int8 milik Stella dengan fp8 milik ComfyUI. Memori adalah puncak memori GPU.",
       "krea2": {
@@ -1196,7 +1198,7 @@
       "tables": {
         "krea2": {
           "unit": "Detik per gambar, {size}, {steps} langkah",
-          "note": "Pembanding: graf fp8 bawaan ComfyUI {comfyVersion}, mesin {engineCommit}. Kualitas penuh (bobot tanpa kuantisasi): Stella {full5090} (5090), {full4090} (4090), {full3090} (3090) di sesi itu. int8_convrot ComfyUI yang lebih cepat tidak ada di tabel ini: di sesi 5090 berikutnya pada {laterPower}, ia mengalahkan preset kualitas penuh Stella ({comfyInt8} vs {stellaFull} s); melawannya, int8 Stella butuh {stellaInt8} vs {comfyInt8Again} s pada {int8Power}, dengan {stellaInt8Mem} vs {comfyInt8Mem} GiB. mxfp8 (RTX 50): {mxfp8Time} dengan {mxfp8Mem} GiB vs ComfyUI fp8_scaled {comfyFp8Time} dengan {comfyFp8Mem} GiB di 5090 pada {mxfp8Power}."
+          "note": "Tujuh baris pertama diukur melawan graf fp8 bawaan ComfyUI {comfyVersion}, mesin {engineCommit}; dengan kualitas penuh (bobot tanpa kuantisasi) Stella butuh {full5090} (5090), {full4090} (4090) dan {full3090} (3090) di sesi itu. Dua baris terakhir berasal dari sesi 5090 berikutnya pada {laterPower}, melawan graf int8_convrot dan fp8_scaled ComfyUI yang lebih cepat; di sana int8_convrot juga mengalahkan preset kualitas penuh Stella ({comfyInt8} vs {stellaFull} s). int8 Stella lebih dekat ke gambar BF16 resmi (LPIPS {lpipsStella} vs {lpipsComfy})."
         },
         "acestep": {
           "unit": "Detik per lagu",
@@ -1205,7 +1207,7 @@
         "h3Video": {
           "title": "Video H3",
           "unit": "Detik per klip {clip}, {resolution}, {steps} langkah",
-          "note": "Run ComfyUI untuk baris 4090 fp8 dilakukan di host 4090 lain. Baris Pika-H3-Flex dibandingkan dengan resep Diffusers resmi Pika, bukan ComfyUI, dan tidak masuk hitungan ComfyUI. Butuh sekitar {systemRam} GiB RAM sistem ({peakRss} GiB puncak RSS proses dalam mode RAM rendah). int8 lebih cepat lagi: {int8Time5090} (5090), {int8Time4090} (4090).",
+          "note": "Run ComfyUI untuk baris 4090 fp8 dilakukan di host 4090 lain. Baris Pika-H3-Flex dibandingkan dengan resep Diffusers resmi Pika, bukan ComfyUI, dan tidak masuk hitungan ComfyUI. Butuh sekitar {systemRam} GiB RAM sistem ({peakRss} GiB puncak RSS proses dalam mode RAM rendah). int8 lebih cepat lagi: {int8Time5090} (5090), {int8Time4090} (4090). Pika-H3-Flex dengan int8 butuh {pikaInt8} ({pikaRatio} lebih cepat dari resep Pika); dengan membaca bobot dari disk, puncak RAM turun ke {diskRam} GiB.",
           "altBaseline": "Resep Diffusers resmi Pika"
         },
         "h3Image": {
@@ -1221,7 +1223,7 @@
       "moss": {
         "what": "Teks ke gambar untuk MOSS-Image.",
         "facts": "Linux dan Windows",
-        "note": "RTX 5090, {size}, {steps} langkah, termasuk encoding teks, sesi yang sama: Stella int8 {stellaInt8} per gambar vs {comfyInt8} untuk ComfyUI yang menjalankan repack INT8 dari Comfy-Org; kualitas penuh (lossless) {full}. Di RTX 4090: int8 {stellaInt8On4090} vs ComfyUI {comfyOn4090}. Opsi noise menghasilkan noise awal yang sama di Linux dan Windows, sehingga satu seed memberi gambar yang sama di keduanya."
+        "note": "RTX 5090, {size}, {steps} langkah, termasuk encoding teks, sesi yang sama: Stella int8 {stellaInt8} per gambar vs {comfyInt8} untuk ComfyUI yang menjalankan repack INT8 dari Comfy-Org; kualitas penuh (lossless) {full}. Di RTX 4090: int8 {stellaInt8On4090} vs ComfyUI {comfyOn4090}. Opsi noise menghasilkan noise awal yang sama di Linux dan Windows, sehingga satu seed memberi gambar yang sama di keduanya. int8 Stella juga lebih dekat ke gambar BF16 milik ComfyUI sendiri (LPIPS {lpipsStella} vs {lpipsComfy}). ComfyUI berjalan lebih lambat di host 4090 itu dibanding sesi sebelumnya, yang hasilnya {prevStella} vs {prevComfy}."
       }
     },
     "llm": {
