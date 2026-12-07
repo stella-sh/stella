@@ -8,6 +8,7 @@ import { VIEW_LIMITS, VIEW_MODULE_EXPORTS, VIEW_REACT_EXTRAS } from "./protocol"
 import { nearIconNames, viewIconName } from "./icons";
 import { CLASS_NAME_EXPORTS, CLASS_NAME_MODULES, LUCIDE_MODULES, isViewModule, lucideIconImports, viewImports } from "./imports";
 import { markdownLinkProblems, viewHrefProblem } from "./links";
+import { compactProgram, originalColumn, utf8Bytes, type CompactColumns } from "./compact";
 
 export type CompiledView = {
   /** The whole program: runtime, then the view's module. */
@@ -29,6 +30,10 @@ export type CompiledView = {
   prelude: string;
   /** What "@stella/view" names the view used without importing them, which the compiler imported for it. */
   autoImported: string[];
+  /** UTF-8 bytes of the program before the view's module (the host's runtime): engines with `Program::with_prelude` don't count them against the program limit. */
+  headBytes: number;
+  /** When the view's module was compacted to fit (`COMPACT_OVER_BYTES`): the module as it was, and where each token moved. */
+  compacted?: { module: string; columns: CompactColumns };
 };
 
 export type ViewCompileError = { message: string; line?: number; column?: number };
@@ -51,6 +56,15 @@ const countNewlines = (text: string): number => {
   return n;
 };
 const PLAIN_HEAD_LINES = countNewlines(plainHead);
+const PLAIN_HEAD_BYTES = utf8Bytes(plainHead);
+const INTL_HEAD_BYTES = utf8Bytes(intlHead);
+/**
+ * Phone binaries without `Program::with_prelude` (iOS 1.1.9 and older) refuse a program over 256 KiB
+ * (262,144 bytes) counting the runtime. A program over this many bytes has its view's module
+ * compacted (src/compact.ts: same tokens on the same lines), which keeps it under that limit when
+ * the view's code is mostly comments and indentation. Newer engines allow 2 MB after the runtime.
+ */
+const COMPACT_OVER_BYTES = 250 * 1024;
 const INTL_HEAD_LINES = countNewlines(intlHead);
 /** Views that format numbers or dates get the `Intl` layer (the VM has none); the rest skip its startup cost. */
 const USES_INTL_RE = /\bIntl\b|\btoLocale(?:Date|Time)?String\b/u;
@@ -113,7 +127,19 @@ export function compileView(source: string, fileName = "view.tsx"): { ok: true; 
   const head = usesIntl ? intlHead : plainHead;
   // The tail tells the runtime which lucide-react icons the view imports and the catalog name of each (the VM has no Proxy to answer any name).
   const meta = { lucide: Object.fromEntries(lucideIconImports(source, imports).map((icon) => [icon.name, viewIconName(icon.name) ?? icon.name])) };
-  const tail = `${stamped.code}\n}, ${JSON.stringify(meta)});\n`;
+  const after = `\n}, ${JSON.stringify(meta)});\n`;
+  let module = stamped.code;
+  let compacted: CompiledView["compacted"];
+  if ((usesIntl ? INTL_HEAD_BYTES : PLAIN_HEAD_BYTES) + utf8Bytes(module) + after.length > COMPACT_OVER_BYTES) {
+    try {
+      const small = compactProgram(module, fileName);
+      compacted = { module, columns: small.columns };
+      module = small.code;
+    } catch {
+      // Sucrase's own output always tokenizes; if it ever didn't, the view runs as it was.
+    }
+  }
+  const tail = module + after;
   const program = head + tail;
   const view: CompiledView = {
     program,
@@ -126,6 +152,8 @@ export function compileView(source: string, fileName = "view.tsx"): { ok: true; 
     headLength: head.length,
     prelude,
     autoImported: [...missing.names, ...(missing.react ? ["React"] : [])],
+    headBytes: usesIntl ? INTL_HEAD_BYTES : PLAIN_HEAD_BYTES,
+    ...(compacted ? { compacted } : {}),
   };
   cache.set(key, view);
   if (cache.size > 64) cache.delete(cache.keys().next().value!);
@@ -325,7 +353,8 @@ export function locateInSource(view: CompiledView, programLine: number, programC
   if (!map) return { line: line + 1, column: programColumn };
   // The stamped module's offset of the position, then Sucrase's offset of it.
   const stampedLines = moduleLineStarts(view);
-  let offset = (stampedLines[line] ?? 0) + Math.max(0, programColumn - 1);
+  const column0 = Math.max(0, programColumn - 1);
+  let offset = (stampedLines[line] ?? 0) + (view.compacted ? originalColumn(view.compacted.columns[line], column0) : column0);
   let back = 0;
   for (const [at, length] of view.inserts) {
     if (offset >= at + length) back += length;
@@ -350,11 +379,11 @@ export function locateInSource(view: CompiledView, programLine: number, programC
 }
 
 const lineStarts = new WeakMap<CompiledView, number[]>();
-/** Offsets of each line of the view's module as it runs (Sucrase's output plus the hook stamps). */
+/** Offsets of each line of the view's module as it runs (Sucrase's output plus the hook stamps), before any compacting. */
 function moduleLineStarts(view: CompiledView): number[] {
   let starts = lineStarts.get(view);
   if (!starts) {
-    const module = view.program.slice(view.headLength);
+    const module = view.compacted?.module ?? view.program.slice(view.headLength);
     starts = [0];
     for (let i = 0; i < module.length && starts.length <= view.lines; i++) if (module.charCodeAt(i) === 10) starts.push(i + 1);
     lineStarts.set(view, starts);
