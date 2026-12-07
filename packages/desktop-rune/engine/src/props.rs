@@ -798,8 +798,10 @@ pub struct Props {
     pub tint: Option<C>,
     pub svg: Option<String>,
     pub svg_key: Option<u64>,
+    /// The content hash of an SVG sent as a shared text: what its rasters are cached under, so a host generation that
+    /// sends the same drawing again (under its own text ids, as a woken one does) finds the raster the last one made.
     #[serde(skip)]
-    pub svg_text: u32,
+    pub svg_digest: u64,
     #[serde(skip)]
     pub drawing_rest: u64,
     #[serde(skip)]
