@@ -14,7 +14,7 @@ import { startDeferredStartup } from "./deferred-startup.js";
 import { getMainLogger } from "../observability/main-logger.js";
 import { noteStartupAppPainted, onceAppPainted } from "../observability/app-paint.js";
 import { claimRelaunchHold, takeRelaunchWindow } from "../services/app-source/update-transition.js";
-import { reportReadyWhileHidden } from "../launcher-client.js";
+import { reportWindowPresented } from "../launcher-client.js";
 import { pruneRendererCache } from "../source/cache-prune.js";
 const STARTUP_APP_PAINT_FALLBACK_MS = 4_000;
 const RENDERER_CACHE_PRUNE_DELAY_MS = 5 * 60_000;
@@ -37,13 +37,11 @@ const presentWindow = (context, via) => {
     const shown = context.state.relaunchWindow;
     context.state.relaunchWindow = null;
     getMainLogger()?.process("startup.presentation", { intent: shown ?? "focused", via, elapsedMs: elapsedMs() });
-    if (shown && shown !== "focused") {
-        if (shown === "hidden")
-            reportReadyWhileHidden();
+    if (shown && shown !== "focused")
         context.state.windowManager.showWindowQuietly(shown);
-        return;
-    }
-    context.state.windowManager.showWindow();
+    else
+        context.state.windowManager.showWindow();
+    reportWindowPresented(context.state.windowManager.getFullWindow());
 };
 const initializeWindowShell = (context) => {
     const { config, lifecycle, services, state } = context;

@@ -16,6 +16,7 @@ const SIGNED_NOTES_REF = "stella-signed";
 const HYBRID_NOTES_REF = "stella-signed-hybrid";
 const HYBRID_TREE_LABEL = "stella-launcher-tree";
 const SIGN_TIMEOUT_MS = 30_000;
+const PAINTED_READY_GRACE_MS = 10_000;
 
 type PendingSign = {
   resolve: () => void;
@@ -142,43 +143,65 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
     runAsKernel(() => {
       app.on("browser-window-created", (_event, window: BrowserWindow) => {
         if (launcherVault.readySent) return;
-        const ready = () => {
-          if (launcherVault.readySent || window.isDestroyed() || (!window.isVisible() && !launcherVault.readyWhileHidden)) return;
+        let grace: NodeJS.Timeout | null = null;
+        const onShown = () => {
+          if (window.isVisible()) ready("visible");
+        };
+        const stopWaiting = () => {
+          if (grace) clearTimeout(grace);
+          grace = null;
+          window.off("show", onShown);
+          window.off("restore", onShown);
+          if (launcherVault.paintedAwaitingPresentation.get(window.id) === onPresented) {
+            launcherVault.paintedAwaitingPresentation.delete(window.id);
+          }
+        };
+        const ready = (via: "visible" | "presented" | "painted-grace") => {
+          stopWaiting();
+          if (launcherVault.readySent || window.isDestroyed()) return;
           launcherVault.readySent = true;
-          launcherVault.paintedHidden = null;
+          launcherVault.paintedAwaitingPresentation.clear();
           const written = send({ op: "ready" });
           getMainLogger()?.process("startup.launcher-ready", {
             written,
+            via,
             visible: window.isVisible(),
-            whileHidden: launcherVault.readyWhileHidden === true,
+            minimized: window.isMinimized(),
+            presented: launcherVault.presentedWindowId === window.id,
             elapsedMs: Math.round(process.uptime() * 1000),
           });
         };
+        const onPresented = () => ready("presented");
         window.once("ready-to-show", () => {
-          if (!launcherVault.readySent) {
-            reportStartupPhase("window-painted");
-            getMainLogger()?.process("startup.launcher-window-painted", {
-              visible: window.isVisible(),
-              whileHidden: launcherVault.readyWhileHidden === true,
-              elapsedMs: Math.round(process.uptime() * 1000),
-            });
-          }
-          if (window.isVisible() || launcherVault.readyWhileHidden) ready();
-          else {
-            launcherVault.paintedHidden = ready;
-            window.once("show", ready);
-          }
+          if (launcherVault.readySent) return;
+          reportStartupPhase("window-painted");
+          getMainLogger()?.process("startup.launcher-window-painted", {
+            visible: window.isVisible(),
+            minimized: window.isMinimized(),
+            presented: launcherVault.presentedWindowId === window.id,
+            elapsedMs: Math.round(process.uptime() * 1000),
+          });
+          queueMicrotask(() => {
+            if (launcherVault.readySent || window.isDestroyed()) return;
+            if (window.isVisible()) return ready("visible");
+            if (launcherVault.presentedWindowId === window.id) return ready("presented");
+            window.on("show", onShown);
+            window.on("restore", onShown);
+            launcherVault.paintedAwaitingPresentation.set(window.id, onPresented);
+            grace = setTimeout(() => ready("painted-grace"), PAINTED_READY_GRACE_MS);
+            grace.unref?.();
+          });
         });
+        window.once("closed", stopWaiting);
       });
     });
   }
 };
 
-export const reportReadyWhileHidden = () => {
-  launcherVault.readyWhileHidden = true;
-  const ready = launcherVault.paintedHidden;
-  launcherVault.paintedHidden = null;
-  ready?.();
+export const reportWindowPresented = (window: BrowserWindow | null | undefined) => {
+  if (!window || window.isDestroyed()) return;
+  launcherVault.presentedWindowId = window.id;
+  launcherVault.paintedAwaitingPresentation.get(window.id)?.();
 };
 
 export const holdForRelaunch = (hold: {
