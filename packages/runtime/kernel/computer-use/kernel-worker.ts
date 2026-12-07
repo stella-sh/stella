@@ -1556,12 +1556,18 @@ const nodeReplWorkerMain = async (
       ? ""
       : typeof value === "string"
         ? value
-        : inspect(value, {
-            colors: false,
-            depth: 6,
-            maxArrayLength: 100,
-            maxStringLength: 100_000,
-          });
+        : typeof value === "boolean" || value === null
+          ? String(value)
+          : typeof value === "number"
+            ? Object.is(value, -0)
+              ? "-0"
+              : String(value)
+            : inspect(value, {
+                colors: false,
+                depth: 6,
+                maxArrayLength: 100,
+                maxStringLength: 100_000,
+              });
 
   const evalCellInRepl = async (source: string): Promise<string> => {
     const server = await getReplServer();
@@ -1968,6 +1974,8 @@ const nodeReplWorkerMain = async (
     }
   });
 
+  // Materialize Bun/JSC lazy vm.Context backing global object before reporting ready (zero bindings added).
+  new vm.Script("void 0").runInContext(vmContext);
   post({ type: "ready" });
 };
 

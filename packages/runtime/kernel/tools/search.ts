@@ -24,6 +24,7 @@ import {
   taskIoIdentity,
 } from "./identity-file-io.js";
 import { isolateToolProcessLaunch } from "./process-isolation.js";
+import { tryIndexedGrep } from "./grep-index.js";
 import type { ToolProcessIdentity } from "./types.js";
 
 const RG_STDOUT_MAX_BYTES = MAX_OUTPUT + 4096;
@@ -270,6 +271,8 @@ const buildZeroMatchHint = async (args: {
   glob?: string;
   type?: string;
   caseInsensitive: boolean;
+  skipCaseInsensitiveProbe?: boolean;
+  skipLiteralProbe?: boolean;
   context?: ToolContext;
 }): Promise<string | null> => {
   const runProbe = (
@@ -293,7 +296,7 @@ const buildZeroMatchHint = async (args: {
 
   const probes: Array<Promise<{ hint: string } | null>> = [];
 
-  if (!args.caseInsensitive) {
+  if (!args.caseInsensitive && !args.skipCaseInsensitiveProbe) {
     probes.push(
       runProbe({ caseInsensitive: true }).then((result) =>
         result.ok && result.matched
@@ -305,7 +308,7 @@ const buildZeroMatchHint = async (args: {
     );
   }
 
-  if (regexMetaPattern.test(args.pattern)) {
+  if (!args.skipLiteralProbe && regexMetaPattern.test(args.pattern)) {
     probes.push(
       runProbe({
         caseInsensitive: args.caseInsensitive,
@@ -454,6 +457,43 @@ export const handleGrep = async (
       : baseKind === "directory"
         ? basePath
         : path.dirname(basePath);
+
+  if (!ioIdentity && baseKind === "directory" && pattern.length >= 3) {
+    const indexed = tryIndexedGrep({
+      basePath,
+      pattern,
+      ...(glob ? { glob } : {}),
+      ...(type ? { type } : {}),
+      outputMode,
+      caseInsensitive,
+      ...(contextLines !== undefined ? { contextLines } : {}),
+      maxResults,
+      ...(context ? { context } : {}),
+    });
+    if (indexed) {
+      if (indexed.status === "no_match") {
+        const hint = await buildZeroMatchHint({
+          pattern,
+          basePath,
+          cwd: searchCwd,
+          ...(glob ? { glob } : {}),
+          ...(type ? { type } : {}),
+          caseInsensitive,
+          skipCaseInsensitiveProbe: indexed.skipCaseInsensitiveProbe,
+          skipLiteralProbe: indexed.skipLiteralProbe,
+          ...(context ? { context } : {}),
+        });
+        return {
+          result:
+            `No matches found for pattern: ${pattern}` +
+            (hint ? `\n\nRecovery hint: ${hint}` : ""),
+        };
+      }
+      return {
+        result: `Found matches:\n\n${truncate(indexed.output)}`,
+      };
+    }
+  }
 
   const rgArgs: string[] = [];
   if (outputMode === "files_with_matches") rgArgs.push("-l");

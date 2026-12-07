@@ -15,7 +15,7 @@ import type { AgentToolResult } from "../agent-core/types.js";
 import { buildDemotedCodeSuffix } from "../tools/code-catalog.js";
 import { CODE_TOOL_NAME, toolRequiresExplicitApproval } from "../tools/code-tool.js";
 import { CODE_TOOL_ORCHESTRATOR_DESCRIPTION } from "../tools/defs/code-def.js";
-import type { ToolMetadata } from "../tools/types.js";
+import type { ToolContext, ToolMetadata } from "../tools/types.js";
 import { resolveAgent, resolveAgentModelRoute } from "./context.js";
 import type { RunnerContext } from "./types.js";
 
@@ -113,8 +113,19 @@ const codeOnly = (agentType: PiToolAgentType, tool: ToolMetadata): boolean =>
 const codeDescription = (agentType: PiToolAgentType): string =>
   agentType === "orchestrator" ? CODE_TOOL_ORCHESTRATOR_DESCRIPTION : WORKER_CODE_DESCRIPTION;
 
+const prepareCodeRuntime = (
+  toolHost: RunnerContext["toolHost"],
+  toolContext: ToolContext,
+): void => {
+  const candidate = toolHost as {
+    prepareCodeRuntime?: (context: ToolContext) => void;
+  };
+  candidate.prepareCodeRuntime?.(toolContext);
+};
+
 export const createRunnerPiTools = (context: RunnerContext): RunnerPiTools => {
   const offeredCache = new Map<string, CachedOfferedEntry>();
+  const lastAgentCodeContext = new Map<string, ToolContext>();
   const getCachedOffered = (
     agentType: PiToolAgentType,
     runnable: boolean,
@@ -145,29 +156,48 @@ export const createRunnerPiTools = (context: RunnerContext): RunnerPiTools => {
 
   return {
     ...(context.cliBridgeSocketPath ? { cliBridgeSocketPath: context.cliBridgeSocketPath } : {}),
-    shellEnvironment: ({ conversationId, agentId, cwd }) =>
-      context.toolHost.buildAgentShellEnvironment(
-        {
-          executionHost: "device",
-          conversationId,
-          deviceId: context.deviceId,
-          requestId: runIdFor(agentId ?? conversationId),
-          runId: runIdFor(agentId ?? conversationId),
-          agentType: agentId ? AGENT_IDS.GENERAL : AGENT_IDS.ORCHESTRATOR,
-          stellaAppDir: context.stellaAppDir,
-          stellaDataDir: context.stellaDataDir,
-          agentWorkingDirectory: cwd,
-          ...(agentId ? { agentId } : {}),
-        },
-        cwd,
-      ),
-    agentBrowserStarted: (agentId) => context.toolHost.browserTaskStarted(agentId),
+    shellEnvironment: ({ conversationId, agentId, cwd }) => {
+      const piAgentType: PiToolAgentType = agentId ? "general" : "orchestrator";
+      const toolContext: ToolContext = {
+        executionHost: "device",
+        conversationId,
+        deviceId: context.deviceId,
+        requestId: runIdFor(agentId ?? conversationId),
+        runId: runIdFor(agentId ?? conversationId),
+        agentType: agentId ? AGENT_IDS.GENERAL : AGENT_IDS.ORCHESTRATOR,
+        stellaAppDir: context.stellaAppDir,
+        stellaDataDir: context.stellaDataDir,
+        workingDirectory: cwd,
+        agentWorkingDirectory: cwd,
+        ...(agentId ? { agentId } : {}),
+      };
+      const offered = getCachedOffered(piAgentType, true);
+      if (offered.nameSet.has(CODE_TOOL_NAME)) {
+        const prepareContext: ToolContext = {
+          ...toolContext,
+          allowedToolNames: offered.names,
+        };
+        if (agentId) lastAgentCodeContext.set(agentId, prepareContext);
+        prepareCodeRuntime(context.toolHost, prepareContext);
+      }
+      return context.toolHost.buildAgentShellEnvironment(toolContext, cwd);
+    },
+    agentBrowserStarted: (agentId) => {
+      context.toolHost.browserTaskStarted(agentId);
+      const prepareContext = lastAgentCodeContext.get(agentId);
+      if (prepareContext) {
+        prepareCodeRuntime(context.toolHost, prepareContext);
+      }
+    },
     agentBrowserEnded: (agentId, keepTabs, report) =>
       context.toolHost.browserTaskEnded(agentId, keepTabs, report),
     releaseAgentComputerUse: async (agentId) => {
       await context.toolHost.releaseAgentComputerSessions(agentId);
     },
-    endAgentCodeRuntime: async (agentId) => await context.toolHost.endAgentCodeRuntime(agentId),
+    endAgentCodeRuntime: async (agentId) => {
+      lastAgentCodeContext.delete(agentId);
+      return await context.toolHost.endAgentCodeRuntime(agentId);
+    },
     traceTask: (args) => context.toolHost.traceTask(args),
     specs: (agentType) => {
       const entry = getCachedOffered(agentType, false);

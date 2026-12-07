@@ -1032,6 +1032,11 @@ export const createToolHost = ({
       const writer = activityWriter ?? (auth ? (traceWriter ??= cloudSessionActivityWriter(auth)) : undefined);
       void writer?.trace(args).catch(() => undefined);
     },
+    prepareCodeRuntime: (context: ToolContext): void => {
+      void getNodeReplRegistry()
+        .then((registry) => registry.prepareKernel(context))
+        .catch(() => undefined);
+    },
     endAgentCodeRuntime: (agentId: string): Promise<number> =>
       nodeReplRegistryPromise
         ? nodeReplRegistryPromise.then(

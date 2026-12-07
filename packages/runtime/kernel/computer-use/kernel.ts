@@ -79,6 +79,7 @@ import {
   type SkyClient,
 } from "./client.js";
 import { createNodeReplWorkerSource } from "./kernel-worker.js";
+import { resolveNodeReplWorkerAssetPath } from "./worker-asset.js";
 import {
   CODE_POSITIONAL_ARG_KEY,
   codeRuntimeErrorHint,
@@ -897,9 +898,14 @@ export const createExternalNodeReplTransport = (
   const executable = nodeReplExecutable(env);
   const isolation = options.isolation;
   const owner = options.owner;
+  const assetPath =
+    !isolation && !options.spawnProcess
+      ? resolveNodeReplWorkerAssetPath(source)
+      : null;
+  const entryArg = assetPath ?? "-";
   const commandArgs = owner
-    ? ["-", `${CODE_RUNTIME_PROCESS_ARG}${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`]
-    : ["-"];
+    ? [entryArg, `${CODE_RUNTIME_PROCESS_ARG}${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`]
+    : [entryArg];
   const launch = isolation
     ? isolateToolProcessLaunch({
         command: executable,
@@ -919,7 +925,9 @@ export const createExternalNodeReplTransport = (
     // The task's folder, as process.cwd() says inside it: a relative fs path in a cell otherwise lands in the
     // runtime's own folder, which is inside Stella's checkout, and a file left there stops every update going in.
     cwd: isolation ? isolation.cwd : workerData.cwd,
-    stdio: ["pipe", "ignore", "ignore", "ipc"],
+    stdio: assetPath
+      ? ["ignore", "ignore", "ignore", "ipc"]
+      : ["pipe", "ignore", "ignore", "ipc"],
     windowsHide: true,
     ...("nativeIdentity" in launch && launch.nativeIdentity
       ? { uid: launch.nativeIdentity.uid, gid: launch.nativeIdentity.gid }
@@ -937,21 +945,25 @@ export const createExternalNodeReplTransport = (
   };
 
   child.on("error", forwardError);
-  child.stdin?.on("error", forwardError);
+  if (!assetPath) {
+    child.stdin?.on("error", forwardError);
+  }
   if (owner) child.once("exit", noteCodeRuntimeProcess(child.pid));
   // Windows hides every process's environment: the task's ledger is what names and ends its runtime there.
   if (owner?.taskOwner && process.platform === "win32") {
     const ended = recordTaskProcess({ [TASK_PROCESS_OWNER_ENV]: owner.taskOwner }, child.pid, owner.stellaDataDir);
     child.once("exit", ended);
   }
-  try {
-    if (!child.stdin) {
-      forwardError(new Error("Code worker child stdin is unavailable."));
-    } else {
-      child.stdin.end(source);
+  if (!assetPath) {
+    try {
+      if (!child.stdin) {
+        forwardError(new Error("Code worker child stdin is unavailable."));
+      } else {
+        child.stdin.end(source);
+      }
+    } catch (error) {
+      forwardError(error instanceof Error ? error : new Error(String(error)));
     }
-  } catch (error) {
-    forwardError(error instanceof Error ? error : new Error(String(error)));
   }
 
   return {
@@ -1062,9 +1074,24 @@ class NodeReplKernel {
   private closed = false;
   private closePromise?: Promise<void>;
   private readonly workingDirectory: string;
+  readonly workerKey: string;
+  readonly createdAt = performance.now();
   readonly generationStartedAt = Date.now();
   readonly idleTimeoutMs: number;
   private notice?: string;
+  private _virgin = true;
+  private readySettled = false;
+  private readonly readyPromise: Promise<void>;
+  private resolveReady!: () => void;
+  private rejectReady!: (error: Error) => void;
+
+  get virgin(): boolean {
+    return this._virgin;
+  }
+
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
 
   private get sky(): SkyClient {
     return (this.skyInstance ??= this.createSky());
@@ -1114,11 +1141,19 @@ class NodeReplKernel {
       toolNames: string[];
       browserSessionId: string;
       generation: number;
+      workerKey: string;
+      initialIdleTimeoutMs?: number;
       onIdle: (kernel: NodeReplKernel) => void;
       owner?: NodeReplProcessOwner;
       notice?: string;
     },
   ) {
+    this.workerKey = options.workerKey;
+    this.readyPromise = new Promise<void>((resolve, reject) => {
+      this.resolveReady = resolve;
+      this.rejectReady = reject;
+    });
+    this.readyPromise.catch(() => undefined);
     this.onTerminated = options.onIdle;
     this.idleTimeoutMs = options.idleTimeoutMs;
     if (options.notice) this.notice = options.notice;
@@ -1210,7 +1245,10 @@ class NodeReplKernel {
       }
     });
     this.worker.unref();
-    this.scheduleIdle(options.idleTimeoutMs, options.onIdle);
+    this.scheduleIdle(
+      options.initialIdleTimeoutMs ?? options.idleTimeoutMs,
+      options.onIdle,
+    );
   }
 
   heldForSleep(now: number): boolean {
@@ -1222,6 +1260,10 @@ class NodeReplKernel {
     this.closed = true;
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
+    if (!this.readySettled) {
+      this.readySettled = true;
+      this.rejectReady(new KernelTerminatedError("Code runtime closed.", "closed"));
+    }
     const active = this.active;
     if (active) {
       active.controller.abort(new Error("Code runtime closed."));
@@ -1369,6 +1411,7 @@ class NodeReplKernel {
         ),
       );
     }
+    this._virgin = false;
     this.pending += 1;
     this.lastUsedAt = performance.now();
     this.worker.ref();
@@ -1600,7 +1643,13 @@ class NodeReplKernel {
   private handleMessage(message: unknown) {
     if (!message || typeof message !== "object" || !("type" in message)) return;
     const typed = message as WorkerToNodeReplParentMessage;
-    if (typed.type === "ready") return;
+    if (typed.type === "ready") {
+      if (!this.readySettled) {
+        this.readySettled = true;
+        this.resolveReady();
+      }
+      return;
+    }
     if (typed.type === "reset-request") {
       const active = this.active;
       if (
@@ -3590,6 +3639,10 @@ class NodeReplKernel {
       `Code worker failed: ${error.message}`,
       "worker_error",
     );
+    if (!this.readySettled) {
+      this.readySettled = true;
+      this.rejectReady(terminated);
+    }
     const active = this.active;
     if (active) {
       active.controller.abort(terminated);
@@ -3728,8 +3781,15 @@ const waitForCellChange = async (
   );
 };
 
+const MAX_VIRGIN_KERNELS = 4;
+const VIRGIN_IDLE_TIMEOUT_MS = 60_000;
+
 export class NodeReplKernelRegistry {
   private readonly kernels = new Map<string, NodeReplKernel>();
+  private readonly preparingKernels = new Map<
+    string,
+    { workerKey: string; promise: Promise<boolean> }
+  >();
   private readonly generations = new Map<string, number>();
   private readonly disposedKernels = new WeakSet<NodeReplKernel>();
   private readonly detachedKernels = new Set<NodeReplKernel>();
@@ -4298,6 +4358,237 @@ export class NodeReplKernelRegistry {
     );
   }
 
+  private computeWorkerKey(
+    id: string,
+    cwd: string,
+    deviceControl: boolean,
+    context: ToolContext,
+  ): string {
+    const processIdentity = resolveToolProcessIdentity(context);
+    const rawStateRoot = context.toolStateRoot?.trim();
+    const toolStateRoot =
+      rawStateRoot && path.isAbsolute(rawStateRoot)
+        ? path.resolve(rawStateRoot)
+        : "";
+    return JSON.stringify([
+      id,
+      cwd,
+      processIdentity
+        ? [
+            processIdentity.user,
+            processIdentity.uid,
+            processIdentity.gid,
+            processIdentity.home,
+          ]
+        : null,
+      toolStateRoot,
+      deviceControl,
+      workerCodeMode(context.agentType),
+      context.executionHost ?? "",
+      Boolean(this.options.memory?.available(context)),
+      Boolean(this.options.nativeShellChannels),
+      Boolean(context.executionHost === "sandbox" && this.options.cloudBrowser),
+    ]);
+  }
+
+  private evictExcessVirginKernels(excludeId?: string): void {
+    const virgins: Array<[string, NodeReplKernel]> = [];
+    for (const [id, kernel] of this.kernels) {
+      if (kernel.virgin && id !== excludeId) {
+        virgins.push([id, kernel]);
+      }
+    }
+    if (virgins.length < MAX_VIRGIN_KERNELS) return;
+    virgins.sort((left, right) => left[1].createdAt - right[1].createdAt);
+    const toEvict = virgins.length - MAX_VIRGIN_KERNELS + 1;
+    for (let index = 0; index < toEvict; index += 1) {
+      const [evictId, evictKernel] = virgins[index]!;
+      void this.disposeKernel(evictId, evictKernel);
+    }
+  }
+
+  private createBoundKernel(
+    id: string,
+    browserSessionId: string,
+    cwd: string,
+    deviceControl: boolean,
+    workerKey: string,
+    context: ToolContext,
+    virginStandby: boolean,
+  ): NodeReplKernel {
+    const sessionFactory = this.options.sessionFactory;
+    if (!sessionFactory) {
+      throw new Error(
+        "code computer use requires a typed ComputerUseSession factory.",
+      );
+    }
+    const browser = this.acquireOwnerBrowser(id, () => {
+      const ownerLeaseIssuedAt = Math.max(
+        serverNow(),
+        this.lastOwnerLeaseIssuedAt + 1,
+      );
+      this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
+      const ownerLeaseId = randomUUID();
+      const browserDownloadDir = browserDownloadsDir(context, browserSessionId);
+      return () =>
+        this.browserSessionFactory({
+          ...(this.options.browserBinPath
+            ? { binaryPath: this.options.browserBinPath }
+            : {}),
+          sessionId: browserSessionId,
+          cwd,
+          commandTimeoutMs: this.commandTimeoutMs,
+          ownerLeaseId,
+          ownerLeaseIssuedAt,
+          ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
+          ...(browserDownloadDir ? { downloadDir: browserDownloadDir } : {}),
+        });
+    });
+    const processIdentity = resolveToolProcessIdentity(context);
+    const toolStateRoot = context.toolStateRoot?.trim();
+    const taskAgentId =
+      context.agentId && context.agentType !== AGENT_IDS.ORCHESTRATOR
+        ? context.agentId
+        : undefined;
+    const notice = this.closedNotices.get(id);
+    this.closedNotices.delete(id);
+    const generation = (this.generations.get(id) ?? 0) + 1;
+    this.generations.set(id, generation);
+    const idleTimeoutMs = taskAgentId
+      ? Math.min(this.idleTimeoutMs, TASK_IDLE_TIMEOUT_MS)
+      : this.idleTimeoutMs;
+    try {
+      return new NodeReplKernel(id, generation, cwd, {
+        ...(processIdentity ? { processIdentity } : {}),
+        ...(toolStateRoot && path.isAbsolute(toolStateRoot)
+          ? { toolStateRoot: path.resolve(toolStateRoot) }
+          : {}),
+        sessionFactory,
+        authorizeApp: this.options.authorizeApp,
+        browser,
+        ...(workerCodeMode(context.agentType)
+          ? { codeShell: resolveCodeShell() }
+          : {}),
+        requestBrowserExtensionConnect:
+          this.options.requestBrowserExtensionConnect,
+        executeTool: this.options.executeTool,
+        ...(this.options.nativeShellChannels ? { nativeShellChannels: true } : {}),
+        toolHoldsCell: this.options.toolHoldsCell,
+        searchTools: this.options.searchTools,
+        describeTool: this.options.describeTool,
+        toolParameters: this.options.toolParameters,
+        queryHistory: this.options.queryHistory,
+        ...(this.options.memory?.available(context)
+          ? { memory: this.options.memory }
+          : {}),
+        deviceControl,
+        connectClient: this.options.connectClient,
+        ...(context.executionHost === "sandbox" && this.options.cloudBrowser
+          ? { cloudBrowser: this.options.cloudBrowser }
+          : {}),
+        toolNames: replToolNamesForContext(context),
+        browserSessionId,
+        generation,
+        workerKey,
+        evalTimeoutMs: this.evalTimeoutMs,
+        commandTimeoutMs: this.commandTimeoutMs,
+        idleTimeoutMs,
+        ...(virginStandby
+          ? { initialIdleTimeoutMs: Math.min(idleTimeoutMs, VIRGIN_IDLE_TIMEOUT_MS) }
+          : {}),
+        toolDrainTimeoutMs: this.toolDrainTimeoutMs,
+        onIdle: (candidate) => void this.disposeKernel(id, candidate),
+        owner: {
+          label: id,
+          ...(taskAgentId ? { taskOwner: taskAgentId } : {}),
+          ...(context.stellaDataDir ? { stellaDataDir: context.stellaDataDir } : {}),
+        },
+        ...(notice ? { notice } : {}),
+      });
+    } catch (error) {
+      void browser.release().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async prepareKernel(context: ToolContext): Promise<boolean> {
+    if (!this.options.sessionFactory) return false;
+    const id = getStellaComputerSessionId(context);
+    const browserSessionId = getStellaBrowserSessionId(context);
+    if (!id || !browserSessionId) return false;
+    if (context.agentId) {
+      const ids = this.sessionIdsByAgent.get(context.agentId) ?? new Set();
+      ids.add(id);
+      this.sessionIdsByAgent.set(context.agentId, ids);
+      this.agentOfOwner.set(id, context.agentId);
+    }
+    const deviceControl =
+      context.agentType !== AGENT_IDS.ORCHESTRATOR &&
+      context.executionHost !== "sandbox";
+    const cwd = codeRuntimeCwd(
+      context.toolWorkspaceRoot ?? context.workingDirectory,
+      context.stellaAppDir,
+    );
+    const workerKey = this.computeWorkerKey(id, cwd, deviceControl, context);
+    const inflight = this.preparingKernels.get(id);
+    if (inflight && inflight.workerKey === workerKey) {
+      return await inflight.promise;
+    }
+    const existing = this.kernels.get(id);
+    if (existing) {
+      if (existing.workerKey === workerKey) {
+        return await existing.whenReady().then(
+          () => true,
+          () => false,
+        );
+      }
+      if (!existing.virgin) return false;
+      await this.disposeKernel(id, existing);
+    }
+    const task = (async (): Promise<boolean> => {
+      if (deviceControl) {
+        await ensureBrowserWorkerApiSource();
+      }
+      const afterAwait = this.kernels.get(id);
+      if (afterAwait) {
+        if (afterAwait.workerKey === workerKey) {
+          return await afterAwait.whenReady().then(
+            () => true,
+            () => false,
+          );
+        }
+        if (!afterAwait.virgin) return false;
+        await this.disposeKernel(id, afterAwait);
+      }
+      this.evictExcessVirginKernels(id);
+      const kernel = this.createBoundKernel(
+        id,
+        browserSessionId,
+        cwd,
+        deviceControl,
+        workerKey,
+        context,
+        true,
+      );
+      this.kernels.set(id, kernel);
+      try {
+        await kernel.whenReady();
+        return true;
+      } catch {
+        await this.disposeKernel(id, kernel);
+        return false;
+      }
+    })();
+    this.preparingKernels.set(id, { workerKey, promise: task });
+    try {
+      return await task;
+    } finally {
+      if (this.preparingKernels.get(id)?.promise === task) {
+        this.preparingKernels.delete(id);
+      }
+    }
+  }
+
   private async resolveKernel(context: ToolContext): Promise<{
     id: string;
     kernel: NodeReplKernel;
@@ -4317,104 +4608,34 @@ export class NodeReplKernelRegistry {
     const deviceControl =
       context.agentType !== AGENT_IDS.ORCHESTRATOR &&
       context.executionHost !== "sandbox";
+    const cwd = codeRuntimeCwd(
+      context.toolWorkspaceRoot ?? context.workingDirectory,
+      context.stellaAppDir,
+    );
+    const workerKey = this.computeWorkerKey(id, cwd, deviceControl, context);
     let kernel = this.kernels.get(id);
+    if (kernel && kernel.workerKey !== workerKey) {
+      await this.disposeKernel(id, kernel);
+      kernel = undefined;
+    }
     if (!kernel && deviceControl) {
       await ensureBrowserWorkerApiSource();
       kernel = this.kernels.get(id);
+      if (kernel && kernel.workerKey !== workerKey) {
+        await this.disposeKernel(id, kernel);
+        kernel = undefined;
+      }
     }
     if (!kernel) {
-      const sessionFactory = this.options.sessionFactory;
-      if (!sessionFactory) {
-        throw new Error(
-          "code computer use requires a typed ComputerUseSession factory.",
-        );
-      }
-      const cwd = codeRuntimeCwd(
-        context.toolWorkspaceRoot ?? context.workingDirectory,
-        context.stellaAppDir,
+      kernel = this.createBoundKernel(
+        id,
+        browserSessionId,
+        cwd,
+        deviceControl,
+        workerKey,
+        context,
+        false,
       );
-      const browser = this.acquireOwnerBrowser(id, () => {
-        const ownerLeaseIssuedAt = Math.max(
-          serverNow(),
-          this.lastOwnerLeaseIssuedAt + 1,
-        );
-        this.lastOwnerLeaseIssuedAt = ownerLeaseIssuedAt;
-        const ownerLeaseId = randomUUID();
-        const browserDownloadDir = browserDownloadsDir(context, browserSessionId);
-        return () =>
-          this.browserSessionFactory({
-            ...(this.options.browserBinPath
-              ? { binaryPath: this.options.browserBinPath }
-              : {}),
-            sessionId: browserSessionId,
-            cwd,
-            commandTimeoutMs: this.commandTimeoutMs,
-            ownerLeaseId,
-            ownerLeaseIssuedAt,
-            ...(this.options.taskTabs ? { taskTabs: this.options.taskTabs } : {}),
-            ...(browserDownloadDir ? { downloadDir: browserDownloadDir } : {}),
-          });
-      });
-      const processIdentity = resolveToolProcessIdentity(context);
-      const toolStateRoot = context.toolStateRoot?.trim();
-      const taskAgentId =
-        context.agentId && context.agentType !== AGENT_IDS.ORCHESTRATOR
-          ? context.agentId
-          : undefined;
-      const notice = this.closedNotices.get(id);
-      this.closedNotices.delete(id);
-      const generation = (this.generations.get(id) ?? 0) + 1;
-      this.generations.set(id, generation);
-      try {
-        kernel = new NodeReplKernel(id, generation, cwd, {
-          ...(processIdentity ? { processIdentity } : {}),
-          ...(toolStateRoot && path.isAbsolute(toolStateRoot)
-            ? { toolStateRoot: path.resolve(toolStateRoot) }
-            : {}),
-          sessionFactory,
-          authorizeApp: this.options.authorizeApp,
-          browser,
-          ...(workerCodeMode(context.agentType)
-            ? { codeShell: resolveCodeShell() }
-            : {}),
-          requestBrowserExtensionConnect:
-            this.options.requestBrowserExtensionConnect,
-          executeTool: this.options.executeTool,
-          ...(this.options.nativeShellChannels ? { nativeShellChannels: true } : {}),
-          toolHoldsCell: this.options.toolHoldsCell,
-          searchTools: this.options.searchTools,
-          describeTool: this.options.describeTool,
-          toolParameters: this.options.toolParameters,
-          queryHistory: this.options.queryHistory,
-          ...(this.options.memory?.available(context)
-            ? { memory: this.options.memory }
-            : {}),
-          deviceControl,
-          connectClient: this.options.connectClient,
-          ...(context.executionHost === "sandbox" && this.options.cloudBrowser
-            ? { cloudBrowser: this.options.cloudBrowser }
-            : {}),
-          toolNames: replToolNamesForContext(context),
-          browserSessionId,
-          generation,
-          evalTimeoutMs: this.evalTimeoutMs,
-          commandTimeoutMs: this.commandTimeoutMs,
-          idleTimeoutMs: taskAgentId
-            ? Math.min(this.idleTimeoutMs, TASK_IDLE_TIMEOUT_MS)
-            : this.idleTimeoutMs,
-          toolDrainTimeoutMs: this.toolDrainTimeoutMs,
-          onIdle: (candidate) => void this.disposeKernel(id, candidate),
-          owner: {
-            label: id,
-            ...(taskAgentId ? { taskOwner: taskAgentId } : {}),
-            ...(context.stellaDataDir ? { stellaDataDir: context.stellaDataDir } : {}),
-          },
-          ...(notice ? { notice } : {}),
-        });
-      } catch (error) {
-        void browser.release().catch(() => undefined);
-        throw error;
-      }
       this.kernels.set(id, kernel);
     }
 
@@ -4728,7 +4949,8 @@ export class NodeReplKernelRegistry {
     for (const job of this.jobs.values()) {
       if (job.agentId === agentId && !job.exit) job.stoppedWithTask = true;
     }
-    for (const [id] of targets) {
+    for (const [id, kernel] of targets) {
+      if (kernel.virgin) continue;
       this.closedNotices.set(
         id,
         "[This code runtime is new: the previous one closed when your task last ended, so earlier bindings are gone.]",
@@ -4766,7 +4988,7 @@ export class NodeReplKernelRegistry {
   }
 
   private disposeKernel(id: string, kernel: NodeReplKernel): Promise<void> {
-    if (kernel.idleClosed && this.kernels.get(id) === kernel) {
+    if (kernel.idleClosed && !kernel.virgin && this.kernels.get(id) === kernel) {
       this.closedNotices.set(
         id,
         `[This code runtime is new: the previous one closed after ${Math.round(kernel.idleTimeoutMs / 60_000)} minutes with no cell, so earlier bindings are gone.]`,
