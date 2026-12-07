@@ -10,6 +10,8 @@ import android.view.Surface
  */
 object Engine {
   init {
+    // Before the engine's code runs: the Views VM reads the local zone from `TZ` (HostZone.kt).
+    HostZone.apply()
     System.loadLibrary("stella_mobile_engine")
   }
 

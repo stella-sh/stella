@@ -141,6 +141,7 @@ object App : Engine.Callbacks {
     mark("extract.done")
     // Scan bundled fonts off the main thread: NativeFields only needs them once JS creates a field.
     AppFonts.registerAsync(File(res, "fonts"))
+    HostZone.watch(appContext)
     Engine.nativeInit(this, appContext)
     mark("engine.init")
     val dm = appContext.resources.displayMetrics
