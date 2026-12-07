@@ -1,12 +1,12 @@
 import { memo, useMemo } from "react";
-import { releaseKey, releaseSummary } from "@stella/contracts/stella-releases";
+import { localizeRelease, releaseKey, releaseSummary } from "@stella/contracts/stella-releases";
 import type {
   AppSourceActionResult,
   AppSourceConflicts,
   AppSourceDraftOffer,
   AppSourceWaiting,
 } from "@stella/contracts/desktop/app-source";
-import { useT, useTPlural } from "@/shared/i18n";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import {
   useNotificationSource,
   type NotificationInput,
@@ -47,6 +47,7 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
 }) {
   const t = useT();
   const tPlural = useTPlural();
+  const locale = useLocale();
   const now = useNow();
   const state = useAppSourceState();
   const relayed = useRelayedAgents(conversationId);
@@ -86,7 +87,7 @@ export const AppSourceNotifications = memo(function AppSourceNotifications({
           : change !== undefined
             ? describeChange(t, change)
             : news
-              ? releaseSummary(news)
+              ? releaseSummary(localizeRelease(news, locale))
               : arrived.from
                 ? t("shell.notifications.updatedFrom", { device: deviceLabel(arrived.from) })
                 : t("shell.appSource.updates.newVersionDetail"),
