@@ -120,6 +120,63 @@ const SHORTENED_MIN_SAVED = 20;
 
 type DiffLine = { kind: "same" | "removed" | "added"; text: string };
 
+// Edit scripts within this many inserted/deleted lines take the bounded Myers path below; larger ones the packed table.
+const MYERS_MAX_EDITS = 64;
+
+/**
+ * `F[d][k]`: the furthest reversed old-line count `x` on diagonal `k = x - y` reachable from the ends of
+ * `a`/`b` with at most `d` insertions/deletions (layers keep their own parity; -1 = unreachable), so
+ * `covers(d, rx, ry)` says whether the suffixes `a[n-rx..]`/`b[m-ry..]` are within `d` edits. Stops at
+ * the first layer that reaches `(n, m)`, or returns undefined past `MYERS_MAX_EDITS`.
+ */
+const suffixEditFrontier = (
+  a: readonly string[],
+  b: readonly string[],
+): { distance: number; frontier: Int32Array } | undefined => {
+  const n = a.length;
+  const m = b.length;
+  const frontier = new Int32Array(((MYERS_MAX_EDITS + 1) * (MYERS_MAX_EDITS + 2)) / 2).fill(-1);
+  const slot = (d: number, k: number) => (d * (d + 1)) / 2 + (k + d) / 2;
+  const at = (d: number, k: number) => (d < 0 || k < -d || k > d ? -1 : frontier[slot(d, k)]!);
+  const goal = n - m;
+  for (let d = 0; d <= MYERS_MAX_EDITS; d += 1) {
+    for (let k = -d; k <= d; k += 2) {
+      const low = Math.max(0, k);
+      const high = Math.min(n, m + k);
+      let x = -1;
+      if (low <= high) {
+        // A deletion from diagonal k-1 (old line consumed), clipped to the grid: prefix-closed diagonals mean
+        // every point before a reachable extent is reachable too.
+        const fromDelete = at(d - 1, k - 1);
+        if (fromDelete >= 0) {
+          const candidate = Math.min(fromDelete + 1, high);
+          if (candidate >= low && candidate - 1 >= Math.max(0, k - 1)) x = Math.max(x, candidate);
+        }
+        // An insertion from diagonal k+1 (new line consumed).
+        const fromInsert = at(d - 1, k + 1);
+        if (fromInsert >= 0) {
+          const candidate = Math.min(fromInsert, high);
+          if (candidate >= low && candidate >= Math.max(0, k + 1)) x = Math.max(x, candidate);
+        }
+        if (d === 0) x = 0;
+        x = Math.max(x, at(d - 2, k));
+        if (x >= 0) {
+          let y = x - k;
+          while (x < n && y < m && a[n - 1 - x] === b[m - 1 - y]) {
+            x += 1;
+            y += 1;
+          }
+        }
+      }
+      frontier[slot(d, k)] = x;
+    }
+    if (Math.abs(goal) <= d && ((d - goal) & 1) === 0 && at(d, goal) >= n) {
+      return { distance: d, frontier };
+    }
+  }
+  return undefined;
+};
+
 const lineDiff = (before: readonly string[], after: readonly string[]): DiffLine[] | undefined => {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start += 1;
@@ -132,27 +189,84 @@ const lineDiff = (before: readonly string[], after: readonly string[]): DiffLine
   const a = before.slice(start, endBefore);
   const b = after.slice(start, endAfter);
   if (a.length * b.length > PATCH_MAX_CELLS) return undefined;
-  const width = b.length + 1;
-  const table = new Uint32Array((a.length + 1) * width);
-  for (let i = a.length - 1; i >= 0; i -= 1) {
-    for (let j = b.length - 1; j >= 0; j -= 1) {
-      table[i * width + j] = a[i] === b[j] ? table[(i + 1) * width + j + 1]! + 1 : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
-    }
-  }
+  const n = a.length;
+  const m = b.length;
   const middle: DiffLine[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      middle.push({ kind: "same", text: a[i]! });
-      i += 1;
-      j += 1;
-    } else if (j < b.length && (i === a.length || table[i * width + j + 1]! >= table[(i + 1) * width + j]!)) {
-      middle.push({ kind: "added", text: b[j]! });
-      j += 1;
+  if (n === 0 || m === 0) {
+    for (const text of b) middle.push({ kind: "added", text });
+    for (const text of a) middle.push({ kind: "removed", text });
+  } else {
+    // The script the suffix-LCS table always chose: equal lines pair up; otherwise a line is added whenever
+    // adding it still leaves an optimal script (LCS(i, j+1) >= LCS(i+1, j)), else one is removed.
+    const bounded = suffixEditFrontier(a, b);
+    if (bounded) {
+      const { frontier } = bounded;
+      const covers = (d: number, rx: number, ry: number): boolean => {
+        const k = rx - ry;
+        if (d < 0 || Math.abs(k) > d) return false;
+        const layer = ((d - k) & 1) === 0 ? d : d - 1;
+        if (Math.abs(k) > layer) return false;
+        return frontier[(layer * (layer + 1)) / 2 + (k + layer) / 2]! >= rx;
+      };
+      let i = 0;
+      let j = 0;
+      let remaining = bounded.distance;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          middle.push({ kind: "same", text: a[i]! });
+          i += 1;
+          j += 1;
+        } else if (j < m && (i === n || covers(remaining - 1, n - i, m - j - 1))) {
+          middle.push({ kind: "added", text: b[j]! });
+          j += 1;
+          remaining -= 1;
+        } else {
+          middle.push({ kind: "removed", text: a[i]! });
+          i += 1;
+          remaining -= 1;
+        }
+      }
     } else {
-      middle.push({ kind: "removed", text: a[i]! });
-      i += 1;
+      // Many edits: the same suffix-LCS recurrence with two rolling score rows, keeping only the one bit
+      // the walk reads at each cell (LCS(i, j+1) >= LCS(i+1, j)).
+      const addFirst = new Uint8Array(Math.ceil((n * m) / 8));
+      let next = new Uint32Array(m + 1);
+      let row = new Uint32Array(m + 1);
+      for (let i = n - 1; i >= 0; i -= 1) {
+        row[m] = 0;
+        const base = i * m;
+        for (let j = m - 1; j >= 0; j -= 1) {
+          const right = row[j + 1]!;
+          const down = next[j]!;
+          if (a[i] === b[j]) {
+            row[j] = next[j + 1]! + 1;
+          } else {
+            row[j] = right >= down ? right : down;
+            if (right >= down) {
+              const cell = base + j;
+              addFirst[cell >> 3] = addFirst[cell >> 3]! | (1 << (cell & 7));
+            }
+          }
+        }
+        const swap = next;
+        next = row;
+        row = swap;
+      }
+      let i = 0;
+      let j = 0;
+      while (i < n || j < m) {
+        if (i < n && j < m && a[i] === b[j]) {
+          middle.push({ kind: "same", text: a[i]! });
+          i += 1;
+          j += 1;
+        } else if (j < m && (i === n || (addFirst[(i * m + j) >> 3]! & (1 << ((i * m + j) & 7))) !== 0)) {
+          middle.push({ kind: "added", text: b[j]! });
+          j += 1;
+        } else {
+          middle.push({ kind: "removed", text: a[i]! });
+          i += 1;
+        }
+      }
     }
   }
   return [
@@ -161,7 +275,6 @@ const lineDiff = (before: readonly string[], after: readonly string[]): DiffLine
     ...before.slice(endBefore).map((text): DiffLine => ({ kind: "same", text })),
   ];
 };
-
 const PATCH_LEAD = (name: string) =>
   `Changed lines of ${name} only (- old line, cut to its start where it ends in …; + new line; a leading space marks an unchanged line, for place).`;
 
