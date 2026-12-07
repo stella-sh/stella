@@ -67,15 +67,28 @@ const FeedbackForm = ({ onCancel, onSubmitted }: FeedbackFormProps) => {
     }
   }, [text, contact, accountEmail, sendAnonymously, submitting, onCancel, onSubmitted, t]);
 
+  // Both lines share one box, sized by the longer, so the checkbox swaps the words without moving the dialog.
+  const namedLine = t("shell.sidebar.feedback.description");
+  const anonymousLine = t("shell.sidebar.feedback.descriptionAnonymous");
+  const [tallLine, shortLine] = namedLine.length >= anonymousLine.length ? [namedLine, anonymousLine] : [anonymousLine, namedLine];
+  const describedLine = sendAnonymously ? anonymousLine : namedLine;
+
   return (
     <>
-      <text w="full" {...s.sidebarFeedbackDescription}>
-        {sendAnonymously
-          ? t("shell.sidebar.feedback.descriptionAnonymous")
-          : accountEmail
-            ? t("shell.sidebar.feedback.description")
-            : t("shell.sidebar.feedback.descriptionSignedOut")}
-      </text>
+      {accountEmail ? (
+        <box w="full">
+          <text w="full" {...s.sidebarFeedbackDescription} hidden={describedLine !== tallLine}>
+            {tallLine}
+          </text>
+          <text absolute={{ left: 0, top: 0, right: 0 }} {...s.sidebarFeedbackDescription} hidden={describedLine === tallLine}>
+            {shortLine}
+          </text>
+        </box>
+      ) : (
+        <text w="full" {...s.sidebarFeedbackDescription}>
+          {t("shell.sidebar.feedback.descriptionSignedOut")}
+        </text>
+      )}
       <col w="full" {...s.sidebarFeedbackBody}>
         <TextField id="feedback-text" multiline hideLabel label={t("shell.sidebar.feedback.fieldLabel")} placeholder={t("shell.sidebar.feedback.placeholder")} rows={5} maxLength={FEEDBACK_MAX_LENGTH} value={text} onValueChange={setText} autoFocus disabled={submitting} />
         <row w="full" {...s.sidebarFeedbackFooter}>
