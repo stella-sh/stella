@@ -1261,6 +1261,7 @@
     "selfModTip": {
       "title": "Mude a Stella do jeito que quiser",
       "body": "Os visuais são só o começo. Peça à Stella para mudar qualquer coisa nela, sem limites.",
+      "note": "Para a melhor qualidade, recomendamos um plano do Claude ou do Gemini.",
       "sizes": {
         "small": "Pequena",
         "moderate": "Moderada",

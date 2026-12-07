@@ -1241,6 +1241,7 @@
     "selfModTip": {
       "title": "Ubah Stella sesukamu",
       "body": "Tampilan baru permulaan. Minta Stella mengubah apa saja tentang dirinya, tanpa batas.",
+      "note": "Untuk kualitas terbaik, kami sarankan paket Claude atau Gemini.",
       "sizes": {
         "small": "Kecil",
         "moderate": "Sedang",

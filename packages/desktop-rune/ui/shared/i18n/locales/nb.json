@@ -1251,6 +1251,7 @@
     "selfModTip": {
       "title": "Endre Stella slik du vil",
       "body": "Utseender er bare starten. Be Stella endre hva som helst ved seg selv, uten grenser.",
+      "note": "For best kvalitet anbefaler vi et Claude- eller Gemini-abonnement.",
       "sizes": {
         "small": "Liten",
         "moderate": "Middels",

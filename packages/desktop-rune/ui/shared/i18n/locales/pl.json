@@ -1271,6 +1271,7 @@
     "selfModTip": {
       "title": "Zmień Stellę, jak chcesz",
       "body": "Wygląd to dopiero początek. Poproś Stellę, by zmieniła w sobie cokolwiek, bez ograniczeń.",
+      "note": "Dla najwyższej jakości polecamy plan Claude lub Gemini.",
       "sizes": {
         "small": "Mała",
         "moderate": "Średnia",

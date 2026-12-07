@@ -1251,6 +1251,7 @@
     "selfModTip": {
       "title": "Ändra Stella hur du vill",
       "body": "Utseenden är bara början. Be Stella ändra vad som helst hos sig själv, utan gränser.",
+      "note": "För bästa kvalitet rekommenderar vi ett Claude- eller Gemini-abonnemang.",
       "sizes": {
         "small": "Liten",
         "moderate": "Mellan",

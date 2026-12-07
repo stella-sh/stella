@@ -1251,6 +1251,7 @@
     "selfModTip": {
       "title": "Change Stella in any way",
       "body": "Looks are only the start. Ask Stella to change anything about herself, no limits.",
+      "note": "For the highest quality, we recommend a Claude or Gemini plan.",
       "sizes": {
         "small": "Small",
         "moderate": "Moderate",

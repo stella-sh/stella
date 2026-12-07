@@ -1241,6 +1241,7 @@
     "selfModTip": {
       "title": "Thay đổi Stella theo ý bạn",
       "body": "Giao diện chỉ là khởi đầu. Hãy bảo Stella thay đổi bất cứ điều gì về chính cô ấy, không giới hạn.",
+      "note": "Để có chất lượng tốt nhất, chúng tôi khuyên dùng gói Claude hoặc Gemini.",
       "sizes": {
         "small": "Nhỏ",
         "moderate": "Vừa",

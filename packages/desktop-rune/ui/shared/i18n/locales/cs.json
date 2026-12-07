@@ -1271,6 +1271,7 @@
     "selfModTip": {
       "title": "Změňte Stellu, jak chcete",
       "body": "Vzhledy jsou jen začátek. Požádejte Stellu, ať na sobě změní cokoli, bez omezení.",
+      "note": "Pro nejvyšší kvalitu doporučujeme předplatné Claude nebo Gemini.",
       "sizes": {
         "small": "Malá",
         "moderate": "Střední",

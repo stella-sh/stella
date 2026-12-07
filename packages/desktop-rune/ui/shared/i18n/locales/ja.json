@@ -1241,6 +1241,7 @@
     "selfModTip": {
       "title": "Stellaを好きなように変える",
       "body": "見た目は始まりにすぎません。Stella自身のどこでも、制限なく変えるよう頼めます。",
+      "note": "最高の品質には、ClaudeまたはGeminiのプランをおすすめします。",
       "sizes": {
         "small": "小",
         "moderate": "中",

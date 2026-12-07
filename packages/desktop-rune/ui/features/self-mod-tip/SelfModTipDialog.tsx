@@ -26,7 +26,7 @@ export function SelfModTipDialog() {
   const tip = useOneTimeTip({ id: "self-mod-tip", seenKey: "stella.selfModTip.seen", wanted: due && !tryOn && keptAt === null, settleMs: AFTER_LOOK_MS });
   if (!tip.open) return null;
   return (
-    <TipDialog id="self-mod-tip" title={t("global.selfModTip.title")} body={t("global.selfModTip.body")} onDismiss={tip.dismiss}>
+    <TipDialog id="self-mod-tip" title={t("global.selfModTip.title")} body={t("global.selfModTip.body")} note={t("global.selfModTip.note")} onDismiss={tip.dismiss}>
       <SelfModDemo />
     </TipDialog>
   );

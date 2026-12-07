@@ -1251,6 +1251,7 @@
     "selfModTip": {
       "title": "Ändere Stella, wie du willst",
       "body": "Looks sind erst der Anfang. Bitte Stella, alles an sich zu ändern, ohne Grenzen.",
+      "note": "Für die beste Qualität empfehlen wir ein Claude- oder Gemini-Abo.",
       "sizes": {
         "small": "Klein",
         "moderate": "Mittel",

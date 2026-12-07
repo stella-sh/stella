@@ -1251,6 +1251,7 @@
     "selfModTip": {
       "title": "Változtasd meg Stellát, ahogy akarod",
       "body": "A kinézetek csak a kezdet. Kérd meg Stellát, hogy bármit megváltoztasson magán, korlátok nélkül.",
+      "note": "A legjobb minőséghez Claude- vagy Gemini-előfizetést ajánlunk.",
       "sizes": {
         "small": "Kicsi",
         "moderate": "Közepes",
