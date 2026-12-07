@@ -51,7 +51,7 @@
 
 .eyebrow {
   margin: 0 0 clamp(18px, 3svh, 30px);
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -340,7 +340,7 @@
 .checked {
   max-width: 80ch;
   margin: clamp(30px, 5svh, 48px) 0 0;
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 12px;
   line-height: 1.7;
   color: rgba(10, 10, 13, 0.5);
@@ -370,7 +370,7 @@
 }
 
 .stepNo {
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 13px;
   color: #703cff;
 }
@@ -416,7 +416,7 @@
 
 .moreTitle {
   margin: 0 0 4px;
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;

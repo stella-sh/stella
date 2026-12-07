@@ -62,7 +62,7 @@
 
 .flag {
   margin: 0 0 14px;
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 11px;
   line-height: 16px;
   letter-spacing: 0.08em;
@@ -104,7 +104,7 @@
 }
 
 .period {
-  font-family: var(--l-mono);
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 13px;
   color: rgba(10, 10, 13, 0.5);
 }

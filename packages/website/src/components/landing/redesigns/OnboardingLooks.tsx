@@ -1537,7 +1537,7 @@ export const CommandCenterLookSkin = memo(function CommandCenterLookSkin({ t, w,
                   >
                     {m.tag}
                   </span>
-                  <span style={{ fontFamily: F.mono, fontSize: 12, color: OPS_C.textWeak }}>{m.time}</span>
+                  <span style={{ fontFamily: F.mona, fontSize: 12, color: OPS_C.textWeak }}>{m.time}</span>
                 </div>
                 <p style={{ margin: 0, fontSize: fs, lineHeight: 1.45, color: OPS_C.text }}>{m.text}</p>
               </div>

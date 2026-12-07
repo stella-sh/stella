@@ -63,6 +63,8 @@ html.lenis.lenis-smooth {
 
 body {
   --l-sans: var(--font-display);
+  /* Code and command blocks only; labels and captions use --l-sans. */
+  --l-mono: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
   position: relative;
   margin: 0;
   min-width: 320px;
@@ -739,7 +741,7 @@ html[data-embedded="true"] .site-header {
   padding: 0.5rem 0.6rem;
   border: 1px solid var(--page-border-strong);
   border-radius: 0.35rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--l-mono);
   font-size: 0.74rem;
   white-space: nowrap;
 }

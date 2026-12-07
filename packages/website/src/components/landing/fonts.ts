@@ -1,12 +1,4 @@
-import { Doto, Fraunces, Martian_Mono, Pixelify_Sans } from "next/font/google";
-
-export const martian = Martian_Mono({
-  variable: "--l-mono",
-  subsets: ["latin"],
-  axes: ["wdth"],
-  display: "swap",
-  preload: false,
-});
+import { Doto, Fraunces, Pixelify_Sans } from "next/font/google";
 
 export const doto = Doto({
   variable: "--l-doto",
@@ -30,9 +22,4 @@ export const fraunces = Fraunces({
   preload: false,
 });
 
-export const landingFontVars = [
-  martian.variable,
-  doto.variable,
-  pixelify.variable,
-  fraunces.variable,
-].join(" ");
+export const landingFontVars = [doto.variable, pixelify.variable, fraunces.variable].join(" ");

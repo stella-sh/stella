@@ -83,7 +83,7 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--page-muted);
-  font-family: var(--l-mono), monospace;
+  font-family: var(--l-sans), system-ui, sans-serif;
 }
 
 .input {
@@ -232,7 +232,7 @@
 }
 
 .statusEmail {
-  font-family: var(--l-mono), monospace;
+  font-family: var(--l-sans), system-ui, sans-serif;
   color: var(--page-foreground);
 }
 
@@ -318,7 +318,7 @@
 
 .signedInEmail {
   margin: 0;
-  font-family: var(--l-mono), monospace;
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 0.85rem;
   color: var(--page-muted);
 }
@@ -347,7 +347,7 @@
   align-items: center;
   gap: 0.75rem;
   color: var(--page-muted);
-  font-family: var(--l-mono), monospace;
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 0.72rem;
   letter-spacing: 0.04em;
   text-transform: uppercase;

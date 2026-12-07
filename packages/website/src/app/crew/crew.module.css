@@ -1048,7 +1048,7 @@
 
 .main .sectionEyebrow {
   margin: 0 0 2px;
-  font-family: var(--l-mono), ui-monospace, monospace;
+  font-family: var(--l-sans), system-ui, sans-serif;
   font-size: 12.5px;
   color: var(--faint);
 }
