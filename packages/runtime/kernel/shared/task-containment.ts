@@ -230,7 +230,7 @@ const moveIntoScope = async (
 
 type ReadyScope = { unit: string; cgroupDir: string; holder: ChildProcess };
 
-const READY_SCOPES = 2;
+const READY_SCOPES = 6;
 const READY_SCOPES_RETRY_MS = 30_000;
 const CLAIM_CHECK_DELAYS_MS = [2, 5, 10, 25, 50, 100, 200];
 const readyScopes: ReadyScope[] = [];
@@ -265,15 +265,31 @@ const makeReadyScope = async (host: LinuxScopeHost): Promise<ReadyScope | null> 
   const pid = holder.pid;
   if (!pid) return null;
   const unit = nextScopeUnit("shell");
-  const created =
-    (await startTransientScope(host.runtimeDir, unit, scopeProperties(host, "shell", pid, true))) ||
-    (await startTransientScope(host.runtimeDir, unit, scopeProperties(host, "shell", pid, false)));
+  let created = false;
+  try {
+    created =
+      (await startTransientScope(host.runtimeDir, unit, scopeProperties(host, "shell", pid, true))) ||
+      (await startTransientScope(host.runtimeDir, unit, scopeProperties(host, "shell", pid, false)));
+  } catch {
+    // A holder whose scope request failed outright is never handed out, so it must not stay waiting on stdin.
+    releaseHolder(holder);
+    return null;
+  }
   if (!created || !holderAlive(holder)) {
     releaseHolder(holder);
     if (created) collectIfEmpty(host, unit);
     return null;
   }
   return { unit, cgroupDir: `/sys/fs/cgroup${host.sliceCgroup}/${unit}`, holder };
+};
+
+const trackReadyScope = (ready: ReadyScope, first = false) => {
+  if (first) readyScopes.unshift(ready);
+  else readyScopes.push(ready);
+  ready.holder.once("exit", () => {
+    const index = readyScopes.indexOf(ready);
+    if (index >= 0) readyScopes.splice(index, 1);
+  });
 };
 
 const fillReadyScopes = (host: LinuxScopeHost) => {
@@ -289,11 +305,12 @@ const fillReadyScopes = (host: LinuxScopeHost) => {
           return;
         }
         readyScopesFailedAt = 0;
-        readyScopes.push(ready);
-        ready.holder.once("exit", () => {
-          const index = readyScopes.indexOf(ready);
-          if (index >= 0) readyScopes.splice(index, 1);
-        });
+        if (readyScopes.length >= READY_SCOPES) {
+          releaseHolder(ready.holder);
+          collectIfEmpty(host, ready.unit);
+          return;
+        }
+        trackReadyScope(ready);
       });
   }
 };
@@ -619,8 +636,14 @@ export const adoptContainedProcess = (containment: TaskContainment, pid: number 
   if (!pid || pid <= 0) {
     if (containment.kind === "linux-scope" && containment.gate) removeGate(containment.gate);
     if (containment.kind === "linux-scope" && containment.holder) {
-      if (holderAlive(containment.holder)) {
-        readyScopes.unshift({ unit: containment.unit, cgroupDir: containment.cgroupDir, holder: containment.holder });
+      // The spawn never happened: the claimed scope goes back to the pool (tracked again, within the cap)
+      // or is let go, never left holding.
+      const holder = containment.holder;
+      if (holderAlive(holder) && readyScopes.length < READY_SCOPES) {
+        trackReadyScope({ unit: containment.unit, cgroupDir: containment.cgroupDir, holder }, true);
+      } else {
+        releaseHolder(holder);
+        collectIfEmpty(containment.host, containment.unit);
       }
       containment.holder = undefined;
     }

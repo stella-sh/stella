@@ -842,30 +842,42 @@ export const startShell = (
     let pendingExit: { exitCode: number | null; error?: Error } | undefined;
     let settleDeadlineAt = 0;
     let settleTimer: ReturnType<typeof setTimeout> | undefined;
+    // The terminal's own exit means its output has ended: Bun reports it once the PTY reads EOF, and the
+    // adapter delivers it after the decoder's last chunk and every earlier data delivery (one FIFO
+    // microtask queue). With it seen, a process exit has nothing left to wait for.
+    let terminalOutputEnded = false;
+
+    const finishPty = () => {
+      if (settleTimer) clearTimeout(settleTimer);
+      settleTimer = undefined;
+      if (!pendingExit) return;
+      const { exitCode, error } = pendingExit;
+      pendingExit = undefined;
+      if (error) {
+        append(
+          describeShellSpawnFailure(
+            error,
+            launch,
+            cwd,
+            launchOptions,
+            "bun:terminal",
+          ),
+          true,
+        );
+      }
+      finish(error ? (exitCode ?? 1) : exitCode);
+    };
 
     const schedulePtyFinish = () => {
       if (!pendingExit || !record.running) return;
+      if (terminalOutputEnded) {
+        finishPty();
+        return;
+      }
       if (settleTimer) clearTimeout(settleTimer);
       const remaining = Math.max(0, settleDeadlineAt - performance.now());
       settleTimer = setTimeout(
-        () => {
-          if (!pendingExit) return;
-          const { exitCode, error } = pendingExit;
-          pendingExit = undefined;
-          if (error) {
-            append(
-              describeShellSpawnFailure(
-                error,
-                launch,
-                cwd,
-                launchOptions,
-                "bun:terminal",
-              ),
-              true,
-            );
-          }
-          finish(error ? (exitCode ?? 1) : exitCode);
-        },
+        finishPty,
         Math.min(PTY_OUTPUT_SETTLE_MS, remaining),
       );
       settleTimer.unref?.();
@@ -889,19 +901,17 @@ export const startShell = (
             schedulePtyFinish();
           },
           onTerminalExit: (terminalExitCode) => {
+            terminalOutputEnded = true;
             record.stdinOpen = false;
             notifyShellActivity(record);
             if (pendingExit) {
-              if (settleTimer) clearTimeout(settleTimer);
-              settleDeadlineAt = performance.now();
-              schedulePtyFinish();
+              finishPty();
             } else if (terminalExitCode !== 0 && record.running) {
               append("PTY stream closed unexpectedly.\n", true);
               if (record.pty) terminatePtyShellProcess(record.pty);
             }
           },
-        },
-        processIdentity,
+        },        processIdentity,
       );
       record.pty = pty;
       record.stdinOpen = true;
