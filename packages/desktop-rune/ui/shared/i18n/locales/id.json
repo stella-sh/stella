@@ -3201,15 +3201,16 @@
         "signOutTitle": "Keluar dari Stella?"
       },
       "feedback": {
+        "anonymous": "Kirim secara anonim",
         "contactLabel": "Emailmu (opsional)",
         "contactPlaceholder": "kamu@example.com",
         "description": "Dikirim ke tim Stella beserta email akunmu, agar kami bisa membalas.",
+        "descriptionAnonymous": "Dikirim ke tim Stella secara anonim, jadi kami tidak bisa membalas.",
         "descriptionSignedOut": "Dikirim ke tim Stella. Tambahkan emailmu jika ingin dibalas.",
         "fieldLabel": "Masukan",
         "placeholder": "Ceritakan apa yang sudah bagus, apa yang belum, atau apa yang ingin Anda lihat…",
         "send": "Kirim",
         "sending": "Mengirim…",
-        "sentWith": "Dikirim bersama: {details}",
         "title": "Kirim masukan",
         "toasts": {
           "failedTitle": "Tidak dapat mengirim masukan",

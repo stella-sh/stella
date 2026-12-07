@@ -1099,14 +1099,15 @@
     },
     "sidebar": {
       "feedback": {
+        "anonymous": "Lähetä nimettömänä",
         "contactLabel": "Sähköpostiosoitteesi (valinnainen)",
         "description": "Menee Stella-tiimille tilisi sähköpostiosoitteen kanssa, jotta voimme vastata.",
+        "descriptionAnonymous": "Menee Stella-tiimille nimettömänä, joten emme voi vastata.",
         "descriptionSignedOut": "Menee Stella-tiimille. Lisää sähköpostiosoitteesi, jos haluat vastauksen.",
         "fieldLabel": "Palaute",
         "placeholder": "Kerro, mikä toimii, mikä ei tai mitä haluaisit nähdä…",
         "send": "Lähetä",
         "sending": "Lähetetään…",
-        "sentWith": "Lähetetään mukana: {details}",
         "title": "Lähetä palautetta",
         "toasts": {
           "failedTitle": "Palautetta ei voitu lähettää",

@@ -3306,15 +3306,16 @@
         "signOutTitle": "Sign out of Stella?"
       },
       "feedback": {
+        "anonymous": "Send anonymously",
         "contactLabel": "Your email (optional)",
         "contactPlaceholder": "you@example.com",
         "description": "Goes to the Stella team with your account email, so we can reply.",
+        "descriptionAnonymous": "Goes to the Stella team anonymously, so we can't reply.",
         "descriptionSignedOut": "Goes to the Stella team. Add your email if you'd like a reply.",
         "fieldLabel": "Feedback",
         "placeholder": "Tell us what's working, what isn't, or what you'd love to see…",
         "send": "Send",
         "sending": "Sending…",
-        "sentWith": "Sent with: {details}",
         "title": "Send feedback",
         "toasts": {
           "failedTitle": "Couldn't send feedback",

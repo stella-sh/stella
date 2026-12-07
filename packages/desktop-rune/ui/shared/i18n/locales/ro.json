@@ -3235,15 +3235,16 @@
         "signOutTitle": "Te deconectezi de la Stella?"
       },
       "feedback": {
+        "anonymous": "Trimite anonim",
         "contactLabel": "E-mailul tău (opțional)",
         "contactPlaceholder": "tu@exemplu.com",
         "description": "Ajunge la echipa Stella împreună cu adresa de e-mail a contului tău, ca să-ți putem răspunde.",
+        "descriptionAnonymous": "Ajunge anonim la echipa Stella, așa că nu îți vom putea răspunde.",
         "descriptionSignedOut": "Ajunge la echipa Stella. Adaugă adresa ta de e-mail dacă vrei un răspuns.",
         "fieldLabel": "Feedback",
         "placeholder": "Spune-ne ce funcționează, ce nu sau ce ți-ar plăcea să vezi…",
         "send": "Trimite",
         "sending": "Se trimite…",
-        "sentWith": "Se trimite cu: {details}",
         "title": "Trimite feedback",
         "toasts": {
           "failedTitle": "Feedbackul nu a putut fi trimis",

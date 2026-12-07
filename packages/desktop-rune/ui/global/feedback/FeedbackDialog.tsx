@@ -1,6 +1,6 @@
-import { Button, Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, T, TextField, showToast } from "../../kit/compat";
+import { Button, Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, NativeCheckbox, T, TextField, showToast } from "../../kit/compat";
 import { useAccountDialogs } from "./account-dialogs.styles";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   FEEDBACK_CONTACT_MAX_CHARS,
   FEEDBACK_MAX_CHARS,
@@ -8,10 +8,7 @@ import {
 import { useCurrentUser } from "@/global/auth/hooks/use-current-user";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useT } from "@/shared/i18n";
-import {
-  readFeedbackClientInfo,
-  type FeedbackClientInfo,
-} from "@/shell/sidebar/feedback-client-info";
+import { readFeedbackClientInfo } from "@/shell/sidebar/feedback-client-info";
 
 interface FeedbackDialogProps {
   open: boolean;
@@ -33,31 +30,23 @@ const FeedbackForm = ({ onCancel, onSubmitted }: FeedbackFormProps) => {
   const accountEmail = hasConnectedAccount ? user?.email : undefined;
   const [text, setText] = useState("");
   const [contact, setContact] = useState("");
-  const [clientInfo, setClientInfo] = useState<FeedbackClientInfo | null>(null);
+  const [anonymous, setAnonymous] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void readFeedbackClientInfo().then((info) => {
-      if (live) setClientInfo(info);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
+  const sendAnonymously = Boolean(accountEmail) && anonymous;
 
   const handleSubmit = useCallback(async () => {
     const trimmed = text.trim();
     if (!trimmed || submitting) return;
     setSubmitting(true);
     try {
-      const info = clientInfo ?? (await readFeedbackClientInfo());
+      const info = await readFeedbackClientInfo();
       const trimmedContact = accountEmail ? "" : contact.trim();
       await backendClient.call("feedback.submit", {
         message: trimmed,
         platform: info.platform,
         ...(info.appVersion ? { appVersion: info.appVersion } : {}),
         ...(trimmedContact ? { contact: trimmedContact } : {}),
+        ...(sendAnonymously ? { anonymous: true } : {}),
       });
       onCancel();
       onSubmitted?.();
@@ -76,39 +65,38 @@ const FeedbackForm = ({ onCancel, onSubmitted }: FeedbackFormProps) => {
     } finally {
       setSubmitting(false);
     }
-  }, [text, contact, accountEmail, clientInfo, submitting, onCancel, onSubmitted, t]);
-
-  const sentWith = [
-    accountEmail ?? (contact.trim() || null),
-    clientInfo?.appVersion ? `Stella ${clientInfo.appVersion}` : null,
-    clientInfo?.platform ?? null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  }, [text, contact, accountEmail, sendAnonymously, submitting, onCancel, onSubmitted, t]);
 
   return (
     <>
       <T w="full" {...s.sidebarFeedbackDescription}>
-        {accountEmail
-          ? t("shell.sidebar.feedback.description")
-          : t("shell.sidebar.feedback.descriptionSignedOut")}
+        {sendAnonymously
+          ? t("shell.sidebar.feedback.descriptionAnonymous")
+          : accountEmail
+            ? t("shell.sidebar.feedback.description")
+            : t("shell.sidebar.feedback.descriptionSignedOut")}
       </T>
       <col w="full" {...s.sidebarFeedbackBody}>
         <TextField multiline hideLabel label={t("shell.sidebar.feedback.fieldLabel")} placeholder={t("shell.sidebar.feedback.placeholder")} rows={5} maxLength={FEEDBACK_MAX_LENGTH} value={text} onChange={(event) => setText(event.target.value)} autoFocus disabled={submitting} />
-        <T w="full" {...s.sidebarFeedbackCharacterCount}>
-          {text.length.toLocaleString()} /{" "}
-          {FEEDBACK_MAX_LENGTH.toLocaleString()}
-        </T>
+        <row w="full" {...s.sidebarFeedbackFooter}>
+          {accountEmail ? (
+            <row gap={8} align="center" opacity={submitting ? 0.5 : undefined}>
+              <NativeCheckbox id="feedback-anonymous" checked={anonymous} onChange={setAnonymous} disabled={submitting} label={t("shell.sidebar.feedback.anonymous")} />
+              <T {...s.sidebarFeedbackAnonymousLabel} onPress={submitting ? undefined : () => setAnonymous(!anonymous)}>
+                {t("shell.sidebar.feedback.anonymous")}
+              </T>
+            </row>
+          ) : null}
+          <T grow={1} {...s.sidebarFeedbackCharacterCount}>
+            {text.length.toLocaleString()} /{" "}
+            {FEEDBACK_MAX_LENGTH.toLocaleString()}
+          </T>
+        </row>
         {accountEmail ? null : (
           <col w="full" {...s.sidebarFeedbackContact}>
             <TextField type="email" autoComplete="email" label={t("shell.sidebar.feedback.contactLabel")} placeholder={t("shell.sidebar.feedback.contactPlaceholder")} maxLength={FEEDBACK_CONTACT_MAX_CHARS} value={contact} onChange={(event) => setContact(event.target.value)} disabled={submitting} />
           </col>
         )}
-        {sentWith ? (
-          <T w="full" {...s.sidebarFeedbackSentWith}>
-            {t("shell.sidebar.feedback.sentWith", { details: sentWith })}
-          </T>
-        ) : null}
       </col>
       <row {...s.sidebarConfirmActions}>
         <Button variant="ghost" size="large" className="pill-btn pill-btn--lg" onClick={onCancel} disabled={submitting}>

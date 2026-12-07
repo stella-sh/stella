@@ -5,11 +5,11 @@ import { useCurrentUser } from "@/global/auth/hooks/use-current-user";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useT } from "@/shared/i18n";
 import { useTokens } from "../../../../desktop-rune/ui/theme";
-import { fieldFrame, rt, useRn, CloseButton, PrimaryButton } from "../kit";
+import { fieldFrame, rt, useRn, CloseButton, PrimaryButton, SettingsRow, Toggle } from "../kit";
 import type { PhoneInsets } from "../insets";
 
 // packages/mobile's FeedbackSheet: a page sheet over the drawer with the message, a contact
-// field when signed out, what goes with it, and Send; it says thanks in place once sent.
+// field when signed out or a Send anonymously switch when signed in, and Send; it says thanks in place once sent.
 // It submits through the desktop's feedback flow (`feedback.submit`).
 
 const F = {
@@ -18,7 +18,6 @@ const F = {
   description: rt(14, 400, 0, 20),
   input: rt(15, 400, 0, 21),
   count: rt(12, 400),
-  sentWith: rt(12, 400, 0, 17),
   error: rt(13, 400, 0, 18),
   send: rt(15, 600, -0.3),
   sentTitle: rt(17, 600),
@@ -69,11 +68,12 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
   const [text, setText] = useState("");
   const [contact, setContact] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "editing" });
+  const [anonymous, setAnonymous] = useState(false);
   const [focus, setFocus] = useState<string | null>(null);
   const tokens = useTokens();
   const [platform] = useState(appPlatform);
 
-  const sentWith = [accountEmail ?? (contact.trim() || null), platform].filter(Boolean).join(" · ");
+  const sendAnonymously = Boolean(accountEmail) && anonymous;
   const sending = status.kind === "sending";
   const trimmed = text.trim();
 
@@ -82,7 +82,12 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
     setStatus({ kind: "sending" });
     try {
       const trimmedContact = accountEmail ? "" : contact.trim();
-      await backendClient.call("feedback.submit", { message: trimmed, platform, ...(trimmedContact ? { contact: trimmedContact } : {}) });
+      await backendClient.call("feedback.submit", {
+        message: trimmed,
+        platform,
+        ...(trimmedContact ? { contact: trimmedContact } : {}),
+        ...(sendAnonymously ? { anonymous: true } : {}),
+      });
       setStatus({ kind: "sent" });
     } catch (e) {
       setStatus({ kind: "failed", message: e instanceof Error && e.message ? e.message : t("chat.tryAgainHint") });
@@ -112,7 +117,11 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
       ) : (
         <col grow={1} minH={0} scrollY pad={20} pb={40} gap={12}>
           <text {...F.description} color={c.textMuted}>
-            {accountEmail ? t("shell.sidebar.feedback.description") : t("shell.sidebar.feedback.descriptionSignedOut")}
+            {sendAnonymously
+              ? t("shell.sidebar.feedback.descriptionAnonymous")
+              : accountEmail
+                ? t("shell.sidebar.feedback.description")
+                : t("shell.sidebar.feedback.descriptionSignedOut")}
           </text>
           <input
             id="phone-feedback-input"
@@ -129,7 +138,11 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
           <text {...F.count} color={c.textMuted} selfAlign="end">
             {`${text.length.toLocaleString()} / ${FEEDBACK_MAX_CHARS.toLocaleString()}`}
           </text>
-          {accountEmail ? null : (
+          {accountEmail ? (
+            <SettingsRow label={t("shell.sidebar.feedback.anonymous")}>
+              <Toggle id="phone-feedback-anonymous" label={t("shell.sidebar.feedback.anonymous")} value={anonymous} onChange={setAnonymous} disabled={sending} />
+            </SettingsRow>
+          ) : (
             <input
               id="phone-feedback-contact"
               label={t("shell.sidebar.feedback.contactLabel")}
@@ -141,9 +154,6 @@ function FeedbackForm({ insets, onClose }: { insets: PhoneInsets; onClose: () =>
               {...field("contact")}
             />
           )}
-          <text id="phone-feedback-sent-with" {...F.sentWith} color={c.textMuted}>
-            {t("shell.sidebar.feedback.sentWith", { details: sentWith })}
-          </text>
           {status.kind === "failed" ? (
             <text {...F.error} color={c.danger}>
               {`${t("shell.sidebar.feedback.toasts.failedTitle")}: ${status.message}`}

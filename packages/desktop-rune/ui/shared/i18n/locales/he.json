@@ -3235,15 +3235,16 @@
         "signOutTitle": "להתנתק מ-Stella?"
       },
       "feedback": {
+        "anonymous": "שליחה אנונימית",
         "contactLabel": "האימייל שלך (רשות)",
         "contactPlaceholder": "you@example.com",
         "description": "נשלח לצוות של Stella יחד עם כתובת האימייל של החשבון שלך, כדי שנוכל להשיב.",
+        "descriptionAnonymous": "נשלח לצוות של Stella באופן אנונימי, ולכן לא נוכל להשיב.",
         "descriptionSignedOut": "נשלח לצוות של Stella. הוסיפו את האימייל שלכם אם תרצו תשובה.",
         "fieldLabel": "משוב",
         "placeholder": "ספר לנו מה עובד, מה לא, או מה היית רוצה לראות…",
         "send": "שלח",
         "sending": "שולח…",
-        "sentWith": "נשלח עם: {details}",
         "title": "שלח משוב",
         "toasts": {
           "failedTitle": "לא ניתן היה לשלוח משוב",

@@ -1099,14 +1099,15 @@
     },
     "sidebar": {
       "feedback": {
+        "anonymous": "Küldés névtelenül",
         "contactLabel": "E-mail-címed (nem kötelező)",
         "description": "A Stella csapatához kerül a fiókod e-mail-címével együtt, hogy válaszolhassunk.",
+        "descriptionAnonymous": "Névtelenül kerül a Stella csapatához, így nem tudunk válaszolni.",
         "descriptionSignedOut": "A Stella csapatához kerül. Add meg az e-mail-címed, ha választ szeretnél.",
         "fieldLabel": "Visszajelzés",
         "placeholder": "Írd meg, mi működik, mi nem, vagy mit szeretnél látni…",
         "send": "Küldés",
         "sending": "Küldés…",
-        "sentWith": "Mellékelve: {details}",
         "title": "Visszajelzés küldése",
         "toasts": {
           "failedTitle": "Nem sikerült elküldeni a visszajelzést",

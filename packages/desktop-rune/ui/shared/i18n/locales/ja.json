@@ -3201,15 +3201,16 @@
         "signOutTitle": "Stella からサインアウトしますか？"
       },
       "feedback": {
+        "anonymous": "匿名で送信",
         "contactLabel": "メールアドレス（任意）",
         "contactPlaceholder": "you@example.com",
         "description": "返信できるよう、アカウントのメールアドレスと一緒に Stella チームに届きます。",
+        "descriptionAnonymous": "匿名で Stella チームに届くため、返信はできません。",
         "descriptionSignedOut": "Stella チームに届きます。返信をご希望の場合はメールアドレスを入力してください。",
         "fieldLabel": "フィードバック",
         "placeholder": "うまくいっていること、いないこと、こうなってほしいことを教えてください…",
         "send": "送信",
         "sending": "送信中…",
-        "sentWith": "一緒に送信される情報: {details}",
         "title": "フィードバックを送る",
         "toasts": {
           "failedTitle": "フィードバックを送信できませんでした",

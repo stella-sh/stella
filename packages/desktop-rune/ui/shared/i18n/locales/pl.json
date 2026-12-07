@@ -3251,15 +3251,16 @@
         "signOutTitle": "Wylogować się ze Stelli?"
       },
       "feedback": {
+        "anonymous": "Wyślij anonimowo",
         "contactLabel": "Twój e-mail (opcjonalnie)",
         "contactPlaceholder": "ty@example.com",
         "description": "Trafia do zespołu Stella razem z adresem e-mail Twojego konta, abyśmy mogli odpowiedzieć.",
+        "descriptionAnonymous": "Trafia anonimowo do zespołu Stella, więc nie będziemy mogli odpowiedzieć.",
         "descriptionSignedOut": "Trafia do zespołu Stella. Dodaj swój e-mail, jeśli chcesz otrzymać odpowiedź.",
         "fieldLabel": "Opinia",
         "placeholder": "Napisz, co działa, co nie, albo co chciałbyś zobaczyć…",
         "send": "Wyślij",
         "sending": "Wysyłanie…",
-        "sentWith": "Wysyłane razem z: {details}",
         "title": "Wyślij opinię",
         "toasts": {
           "failedTitle": "Nie udało się wysłać opinii",

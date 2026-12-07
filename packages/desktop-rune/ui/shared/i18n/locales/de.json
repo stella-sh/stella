@@ -3219,15 +3219,16 @@
         "signOutTitle": "Von Stella abmelden?"
       },
       "feedback": {
+        "anonymous": "Anonym senden",
         "contactLabel": "Deine E-Mail-Adresse (optional)",
         "contactPlaceholder": "du@example.com",
         "description": "Geht an das Stella-Team, zusammen mit der E-Mail-Adresse deines Kontos, damit wir antworten können.",
+        "descriptionAnonymous": "Geht anonym an das Stella-Team, daher können wir nicht antworten.",
         "descriptionSignedOut": "Geht an das Stella-Team. Gib deine E-Mail-Adresse an, wenn du eine Antwort möchtest.",
         "fieldLabel": "Feedback",
         "placeholder": "Sag uns, was funktioniert, was nicht, oder was du dir wünschst…",
         "send": "Senden",
         "sending": "Wird gesendet…",
-        "sentWith": "Wird mitgesendet: {details}",
         "title": "Feedback senden",
         "toasts": {
           "failedTitle": "Feedback konnte nicht gesendet werden",

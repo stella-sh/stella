@@ -3235,15 +3235,16 @@
         "signOutTitle": "¿Cerrar sesión en Stella?"
       },
       "feedback": {
+        "anonymous": "Enviar de forma anónima",
         "contactLabel": "Tu correo (opcional)",
         "contactPlaceholder": "tu@ejemplo.com",
         "description": "Llega al equipo de Stella con el correo de tu cuenta, para que podamos responderte.",
+        "descriptionAnonymous": "Llega al equipo de Stella de forma anónima, así que no podremos responderte.",
         "descriptionSignedOut": "Llega al equipo de Stella. Añade tu correo si quieres una respuesta.",
         "fieldLabel": "Comentarios",
         "placeholder": "Cuéntanos qué funciona, qué no, o qué te encantaría ver…",
         "send": "Enviar",
         "sending": "Enviando…",
-        "sentWith": "Se envía con: {details}",
         "title": "Enviar comentarios",
         "toasts": {
           "failedTitle": "No se pudieron enviar los comentarios",

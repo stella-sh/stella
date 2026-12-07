@@ -3251,15 +3251,16 @@
         "signOutTitle": "Odhlásit se ze Stelly?"
       },
       "feedback": {
+        "anonymous": "Odeslat anonymně",
         "contactLabel": "Váš e‑mail (nepovinné)",
         "contactPlaceholder": "vy@example.com",
         "description": "Zpráva dorazí týmu Stella spolu s e‑mailem vašeho účtu, abychom mohli odpovědět.",
+        "descriptionAnonymous": "Zpráva dorazí týmu Stella anonymně, takže nebudeme moci odpovědět.",
         "descriptionSignedOut": "Zpráva dorazí týmu Stella. Pokud chcete odpověď, přidejte svůj e‑mail.",
         "fieldLabel": "Zpětná vazba",
         "placeholder": "Napište, co funguje, co ne, nebo co byste rádi viděli…",
         "send": "Odeslat",
         "sending": "Odesílání…",
-        "sentWith": "Odesláno s: {details}",
         "title": "Odeslat zpětnou vazbu",
         "toasts": {
           "failedTitle": "Zpětnou vazbu se nepodařilo odeslat",

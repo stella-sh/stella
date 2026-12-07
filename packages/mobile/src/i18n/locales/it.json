@@ -1101,14 +1101,15 @@
     },
     "sidebar": {
       "feedback": {
+        "anonymous": "Invia in forma anonima",
         "contactLabel": "La tua email (facoltativa)",
         "description": "Arriva al team di Stella con l'email del tuo account, così possiamo risponderti.",
+        "descriptionAnonymous": "Arriva al team di Stella in forma anonima, quindi non potremo risponderti.",
         "descriptionSignedOut": "Arriva al team di Stella. Aggiungi la tua email se vuoi una risposta.",
         "fieldLabel": "Feedback",
         "placeholder": "Raccontaci cosa funziona, cosa no, o cosa ti piacerebbe vedere…",
         "send": "Invia",
         "sending": "Invio…",
-        "sentWith": "Inviato con: {details}",
         "title": "Invia feedback",
         "toasts": {
           "failedTitle": "Impossibile inviare il feedback",
