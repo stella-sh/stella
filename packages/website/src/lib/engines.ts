@@ -2,7 +2,8 @@
 // Every number here is copied from a verified source: each engine's public
 // README at its released head (stella-imagesr2: "Verified Same-GPU Benchmarks",
 // RTX 5090 and 4090 rows only; stella-krea2, stella-acestep, stella-h3 and
-// stella-ming-image: their same-session tables vs ComfyUI) and, for
+// stella-ming-image: their same-session tables vs ComfyUI; stella-moss-image:
+// its round-5 end-to-end table vs ComfyUI) and, for
 // stella-qwen4, its public README (round 2), backed by the round-2 proof in Drive
 // Documents/stella-qwen4/round2/ and its lane READMEs. Don't add a
 // number that isn't in those, and don't round them. Never claim stella-qwen4
@@ -51,6 +52,7 @@ export const ENGINE_INDEX: EngineIndexRow[] = [
   { id: "acestep", name: "stella-acestep", model: "ACE-Step 1.5 XL Turbo", kind: "Music", platforms: "Linux, Windows", code: `${GH}/stella-acestep` },
   { id: "h3", name: "stella-h3", model: "MiniMax H3 and H3 Image", kind: "Video and images", platforms: "Linux, Windows", code: `${GH}/stella-h3` },
   { id: "ming-image", name: "stella-ming-image", model: "Ming-Image-0.2-Design", kind: "Image generation", platforms: "Linux, Windows", code: `${GH}/stella-ming-image` },
+  { id: "moss-image", name: "stella-moss-image", model: "MOSS-Image", kind: "Image generation", platforms: "Linux, Windows", code: `${GH}/stella-moss-image` },
   { id: "qwen4", name: "stella-qwen4", model: "Qwen4-35B-A3B", kind: "Language model", platforms: "Linux, Windows, macOS", code: `${GH}/stella-qwen4` },
 ];
 
@@ -76,6 +78,10 @@ export const ENGINE_LINKS: Record<string, EngineLink[]> = {
     { label: "GitHub", href: `${GH}/stella-ming-image` },
     { label: "ComfyUI node", href: `${GH}/ComfyUI-Stella-Ming-Image` },
   ],
+  "moss-image": [
+    { label: "GitHub", href: `${GH}/stella-moss-image` },
+    { label: "ComfyUI node", href: `${GH}/ComfyUI-Stella-MOSS-Image` },
+  ],
   qwen4: [
     { label: "GitHub", href: `${GH}/stella-qwen4` },
     { label: "Hugging Face", href: "https://huggingface.co/stella-sh/stella-qwen4" },
@@ -91,9 +97,9 @@ export const IMAGESR2_REGISTRY = "comfyui-stella-imagesr2";
 
 /** RTX 5090, 2048² image: the headline bars. */
 export const IMAGESR2_BARS = [
-  { label: "Official PyTorch BF16", value: 4.42, display: "4.42 s", us: false },
-  { label: "Stella original", value: 2.16, display: "2.16 s", us: true },
-  { label: "Stella fast", value: 0.414, display: "0.414 s", us: true },
+  { label: "Official PyTorch BF16", value: 4.34, display: "4.34 s", us: false },
+  { label: "Stella original", value: 2.1, display: "2.10 s", us: true },
+  { label: "Stella fast", value: 0.38, display: "0.380 s", us: true },
 ] as const;
 
 export type Imagesr2Row = {
@@ -107,19 +113,19 @@ export type Imagesr2Row = {
 };
 
 export const IMAGESR2_ROWS: Imagesr2Row[] = [
-  { card: "RTX 5090", pipeline: "Official PyTorch BF16", us: false, s2k: "4.42 s", s4k: "12.43 s" },
-  { card: "RTX 5090", pipeline: "Stella original", us: true, s2k: "2.16 s", s4k: "6.11 s", x2k: "2.05×", x4k: "2.04×" },
-  { card: "RTX 5090", pipeline: "Stella fast", us: true, s2k: "0.414 s", s4k: "1.72 s", x2k: "10.67×", x4k: "7.23×" },
-  { card: "RTX 4090", pipeline: "Official PyTorch BF16", us: false, s2k: "6.08 s", s4k: "17.06 s" },
-  { card: "RTX 4090", pipeline: "Stella original", us: true, s2k: "2.97 s", s4k: "8.28 s", x2k: "2.05×", x4k: "2.06×" },
-  { card: "RTX 4090", pipeline: "Stella fast", us: true, s2k: "1.32 s", s4k: "5.89 s", x2k: "4.61×", x4k: "2.90×" },
+  { card: "RTX 5090", pipeline: "Official PyTorch BF16", us: false, s2k: "4.34 s", s4k: "12.2 s" },
+  { card: "RTX 5090", pipeline: "Stella original", us: true, s2k: "2.10 s", s4k: "5.90 s", x2k: "2.07×", x4k: "2.07×" },
+  { card: "RTX 5090", pipeline: "Stella fast", us: true, s2k: "0.380 s", s4k: "1.60 s", x2k: "11.42×", x4k: "7.64×" },
+  { card: "RTX 4090", pipeline: "Official PyTorch BF16", us: false, s2k: "5.92 s", s4k: "16.8 s" },
+  { card: "RTX 4090", pipeline: "Stella original", us: true, s2k: "2.79 s", s4k: "7.79 s", x2k: "2.12×", x4k: "2.15×" },
+  { card: "RTX 4090", pipeline: "Stella fast", us: true, s2k: "0.999 s", s4k: "4.29 s", x2k: "5.93×", x4k: "3.90×" },
 ];
 
 export const IMAGESR2_PRESETS =
-  "original keeps the stock weights with no quantization and the official tiling. fast quantizes for the card (NVFP4 on the 5090, FP8 on the 4090).";
+  "original keeps the stock weights with no quantization and the official tiling. fast quantizes for the card (NVFP4 on the 5090, FP8 on the 4090, INT8 on the 3090) and also runs on 8 GB cards, with its tiles capped to what fits (1408² on an 8 GB RTX 3070 or 4060).";
 
 export const IMAGESR2_METHOD =
-  "Wall time from an RGB image in memory to the finished image, median of 5 warm runs, on Linux. Baseline: the official Kandinsky ImageSR 2.0 PyTorch BF16 pipeline on the same card. Re-timed by us on rented cards with the pinned gomodel-bench runner, which times the official baseline too (RTX 5090: median of two 500 W hosts; RTX 4090: measured at 350 W, cross-checked at 450 W).";
+  "Wall time from an RGB image in memory to the finished image, median of 5 warm runs, on Linux. Baseline: the official Kandinsky ImageSR 2.0 PyTorch BF16 pipeline (eager), run on the same card in the same session, measured 2026-12-06 on rented cards (RTX 5090 at 575 W, RTX 4090 at 410 W).";
 
 // ---------- vs ComfyUI (each engine's README: same card, same session) ----------
 
@@ -142,7 +148,7 @@ export const KREA2: HeadToHeadTable = {
     r("RTX 5060 Ti 8 GB · fp8", "13.47 / 7.20", "17.96 / 7.94", "Win 1.33×"),
     r("RTX 3070 8 GB (270 W) · int8 vs fp8", "18.65 / 7.51", "29.00 / 7.97", "Win 1.55×"),
   ],
-  note: "Baseline: ComfyUI v0.47.0's default fp8 graph, engine d2c2f8c. Full quality (unquantized weights): Stella 3.50 s (5090), 5.31 s (4090), 10.70 s (3090) in that session. ComfyUI's faster int8_convrot isn't in this table: in a later 5090 session at 600 W it beat Stella's full-quality preset (2.455 vs 3.329 s); against it, Stella's int8 took 2.760 vs 3.081 s at 400 W, using 22.78 vs 19.51 GiB.",
+  note: "Baseline: ComfyUI v0.47.0's default fp8 graph, engine d2c2f8c. Full quality (unquantized weights): Stella 3.50 s (5090), 5.31 s (4090), 10.70 s (3090) in that session. ComfyUI's faster int8_convrot isn't in this table: in a later 5090 session at 600 W it beat Stella's full-quality preset (2.455 vs 3.329 s); against it, Stella's int8 took 2.760 vs 3.081 s at 400 W, using 22.78 vs 19.51 GiB. mxfp8 (RTX 50): 2.500 s at 17.83 GiB vs ComfyUI fp8_scaled 3.549 s at 19.16 GiB on a 600 W 5090.",
 };
 
 export const ACESTEP: HeadToHeadTable = {
@@ -197,6 +203,10 @@ export const MING: HeadToHeadTable = {
 };
 
 export const COMFY_TABLES = [KREA2, ACESTEP, H3_VIDEO, H3_IMAGE, MING];
+
+/** stella-moss-image: its README's round-5 end-to-end runs give ranges, so it is a note rather than a head-to-head row. */
+export const MOSS_NOTE =
+  "RTX 5090, 1024², 50 steps, text encoding included, same session: Stella int8 9.67–9.74 s per image vs 11.40–11.55 s for ComfyUI running Comfy-Org's INT8 repack; full quality (lossless) 24.41 s. On an RTX 4090: int8 13.34–13.38 s vs ComfyUI 17.55 s. A noise option draws the same starting noise on Linux and Windows, so a seed gives the same image on both.";
 
 /** Counts only rows whose baseline is ComfyUI (rows with a baseNote use another baseline). */
 export function tally(tables: HeadToHeadTable[]) {
@@ -274,7 +284,7 @@ export function renderEnginesMarkdown(abs: (path: string) => string): string {
   return `# Stella engines
 
 > Markdown version of ${abs(ENGINES_PATH)} for agents and LLMs.
-> Standalone C++/CUDA inference engines for open models, built by the Stella team (FROMYOU, LLC). All six are public on GitHub, and each one is measured against a named baseline.
+> Standalone C++/CUDA inference engines for open models, built by the Stella team (FROMYOU, LLC). All seven are public on GitHub, and each one is measured against a named baseline.
 
 ${mdTable(
   ["Engine", "Model", "Does", "Runs on", "Code"],
@@ -335,11 +345,19 @@ ${h2hMarkdown(H3_IMAGE)}
 
 ### stella-ming-image
 
-Text-to-image for Ming-Image-0.2-Design. Linux and Windows; an int8 tier runs on 12 and 16 GB cards.
+Text-to-image for Ming-Image-0.2-Design, about 1 MP at aspect ratios from 1:4 to 4:1. Linux and Windows; an int8 tier runs on 12 and 16 GB cards.
 
 ${linksMarkdown("ming-image")}
 
 ${h2hMarkdown(MING)}
+
+### stella-moss-image
+
+Text-to-image for MOSS-Image. Linux and Windows.
+
+${linksMarkdown("moss-image")}
+
+${MOSS_NOTE}
 
 ## Against the fastest published LLM engines
 

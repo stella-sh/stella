@@ -19,6 +19,7 @@ import {
   IMAGESR2_ROWS,
   KREA2,
   MING,
+  MOSS_NOTE,
   QWEN4_5090,
   QWEN4_EXACT,
   QWEN4_FACTS,
@@ -32,7 +33,7 @@ import e from "./engines.module.css";
 
 const TITLE = "Stella engines: local C++/CUDA inference";
 const DESCRIPTION =
-  "Six standalone C++/CUDA engines for open models, built by the Stella team and public on GitHub. stella-imagesr2 upscales a 2048² image in 0.414 s vs 4.42 s for the official PyTorch BF16 pipeline on an RTX 5090.";
+  "Seven standalone C++/CUDA engines for open models, built by the Stella team and public on GitHub. stella-imagesr2 upscales a 2048² image in 0.380 s vs 4.34 s for the official PyTorch BF16 pipeline on an RTX 5090.";
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -298,10 +299,21 @@ export default function EnginesPage() {
               id="ming-image"
               name="stella-ming-image"
               what="Text-to-image for Ming-Image-0.2-Design."
-              facts="Linux and Windows · int8 runs on 12 and 16 GB cards"
+              facts="Linux and Windows · 1:4 to 4:1 sizes · int8 runs on 12 and 16 GB cards"
             />
             <EngineLinks id="ming-image" name="stella-ming-image" />
             <HeadToHeadTableView t={MING} />
+          </article>
+
+          <article id="moss-image" className={e.engine} aria-labelledby="moss-image-title">
+            <EngineHead
+              id="moss-image"
+              name="stella-moss-image"
+              what="Text-to-image for MOSS-Image."
+              facts="Linux and Windows"
+            />
+            <EngineLinks id="moss-image" name="stella-moss-image" />
+            <p className={e.note}>{MOSS_NOTE}</p>
           </article>
         </section>
 
