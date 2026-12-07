@@ -4319,8 +4319,6 @@
     "sourcesBoth": "Mikrofon dan suara komputer",
     "sourcesMic": "Hanya mikrofon",
     "sourcesSystem": "Hanya suara komputer",
-    "micLost": "Mikrofon terputus",
-    "systemLost": "Suara komputer berhenti",
     "pause": "Jeda",
     "resume": "Lanjutkan",
     "paused": "Dijeda",

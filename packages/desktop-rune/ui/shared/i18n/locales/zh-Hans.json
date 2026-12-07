@@ -4319,8 +4319,6 @@
     "sourcesBoth": "麦克风和电脑声音",
     "sourcesMic": "仅麦克风",
     "sourcesSystem": "仅电脑声音",
-    "micLost": "麦克风已断开",
-    "systemLost": "电脑声音已停止",
     "pause": "暂停",
     "resume": "恢复",
     "paused": "已暂停",

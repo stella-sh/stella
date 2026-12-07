@@ -4379,8 +4379,6 @@
     "sourcesBoth": "Mikrofon och datorljud",
     "sourcesMic": "Endast mikrofon",
     "sourcesSystem": "Endast datorljud",
-    "micLost": "Mikrofonen kopplades från",
-    "systemLost": "Datorljudet stoppades",
     "pause": "Pausa",
     "resume": "Återuppta",
     "paused": "Pausad",

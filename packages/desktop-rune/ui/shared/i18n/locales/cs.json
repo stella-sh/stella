@@ -4495,8 +4495,6 @@
     "sourcesBoth": "Mikrofon a zvuk počítače",
     "sourcesMic": "Jen mikrofon",
     "sourcesSystem": "Jen zvuk počítače",
-    "micLost": "Mikrofon se odpojil",
-    "systemLost": "Zvuk počítače se zastavil",
     "pause": "Pozastavit",
     "resume": "Pokračovat",
     "paused": "Pozastaveno",
