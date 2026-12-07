@@ -64,21 +64,12 @@ export type CloudAgentThreadControl = {
 
 export type CloudAgentRuntime = "pi";
 
-export const ALWAYS_ON_REFLECTION_START = "alwaysOn.reflection";
-
-export type CloudPiAgentReservation = {
-  kind: typeof ALWAYS_ON_REFLECTION_START;
-  jobId: string;
-  epoch: number;
-};
-
 export type CloudPiAgentRequest = {
   op: "start";
   threadId: string;
   description?: string;
   ownPlan?: true;
   model?: string;
-  reservation?: CloudPiAgentReservation;
 };
 
 export const PI_AGENT_THREAD_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
