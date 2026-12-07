@@ -30,6 +30,10 @@ import { NO_MESSAGE_ID, recordMessageId } from "../stella/message-ids.ts";
 import { appendedEntries, onConversationChange, runEnded } from "../stella/conversation-events.ts";
 import { boundedReplay } from "../stella/doc-checkpoint.ts";
 import { parseWelcomeMark, type WelcomeMark } from "@stella/contracts/welcome-message";
+import { CLIENT_MSG_ID_PATTERN } from "@stella/contracts/turn-plane/turn-start";
+
+const DEFERRED_COMMIT = { persistence: { kind: "deferred", withinMs: 30_000 } } as const;
+const MID_RUN_MIRROR_DEBOUNCE_MS = 250;
 
 const spawnedThreadId = (details: unknown, text: string): string | undefined => {
   const fromDetails = (details as { thread_id?: unknown } | undefined)?.thread_id;
@@ -162,16 +166,21 @@ export async function localLogMirror(args: {
   log: DesktopLocalLog;
   report: (error: unknown) => void;
   context: Context;
+  deferWhileRunning?: boolean;
 }): Promise<LocalLogMirror> {
-  const { harness, root, log, report, context } = args;
+  const { harness, root, log, report, context, deferWhileRunning = false } = args;
   let stopped = false;
 
   const doc = async () => (await harness.snapshot(LocalLogSyncDoc, root.id, context)) ?? {};
   const save = (patch: (state: { importedSeq?: number; mirrored?: number; replyTo?: string }) => void) =>
-    harness.commit(async (tx) => {
-      patch(await tx.doc(LocalLogSyncDoc, root.id));
-      return undefined;
-    }, context);
+    harness.commit(
+      async (tx) => {
+        patch(await tx.doc(LocalLogSyncDoc, root.id));
+        return undefined;
+      },
+      context,
+      DEFERRED_COMMIT,
+    );
 
   const entryOf = ({ message, text }: Imported): EntryDraft => ({
     kind: message.role === "user" ? "pi.user" : "pi.assistant",
@@ -215,15 +224,19 @@ export async function localLogMirror(args: {
     }, context);
 
   const advance = (through: number, initMirrored: boolean) =>
-    harness.commit(async (tx): Promise<boolean> => {
-      const last = initMirrored
-        ? ((await tx.scanEntries({ conversationId: root.id, order: "descending" }, 1)).items[0]?.id ?? 0)
-        : undefined;
-      const state = await tx.doc(LocalLogSyncDoc, root.id);
-      if (state.mirrored === undefined && last !== undefined) state.mirrored = last;
-      if (through >= 0) state.importedSeq = Math.max(state.importedSeq ?? -1, through);
-      return last !== undefined ? (state.mirrored ?? 0) >= last : false;
-    }, context);
+    harness.commit(
+      async (tx): Promise<boolean> => {
+        const last = initMirrored
+          ? ((await tx.scanEntries({ conversationId: root.id, order: "descending" }, 1)).items[0]?.id ?? 0)
+          : undefined;
+        const state = await tx.doc(LocalLogSyncDoc, root.id);
+        if (state.mirrored === undefined && last !== undefined) state.mirrored = last;
+        if (through >= 0) state.importedSeq = Math.max(state.importedSeq ?? -1, through);
+        return last !== undefined ? (state.mirrored ?? 0) >= last : false;
+      },
+      context,
+      DEFERRED_COMMIT,
+    );
 
   const submitPage = async (page: Imported[], through: number) => {
     for (const item of page) {
@@ -486,6 +499,9 @@ export async function localLogMirror(args: {
                 ...(continuesRun ? { continuesRun: true as const } : {}),
               });
               pendingUsers.push({ index, ...(clientMsgId ? { clientMsgId } : {}) });
+              if (log.writeBatch) {
+                replyTo = clientMsgId && CLIENT_MSG_ID_PATTERN.test(clientMsgId) ? clientMsgId : key;
+              }
             }
             lastPreceding = { kind: "user", ended };
             midRun ??= await midRunBefore(entry.id);
@@ -495,7 +511,7 @@ export async function localLogMirror(args: {
             const calls = message.content.flatMap((part) => (part.type === "toolCall" ? [part] : []));
             const welcome = parseWelcomeMark((message as { welcome?: unknown }).welcome);
             const terminal = piTerminalNotice(message);
-            if ((text || terminal) && pendingUsers.length > 0) {
+            if (!log.writeBatch && (text || terminal) && pendingUsers.length > 0) {
               await flushWrites();
             }
             if (text) {
@@ -616,7 +632,15 @@ export async function localLogMirror(args: {
       if (held || page.length < PAGE) break;
     }
   };
+  let runTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearRunTimer = () => {
+    if (runTimer !== undefined) {
+      clearTimeout(runTimer);
+      runTimer = undefined;
+    }
+  };
   const sync = () => {
+    clearRunTimer();
     if (stopped) return;
     if (running) {
       again = true;
@@ -631,6 +655,14 @@ export async function localLogMirror(args: {
       running = false;
     })();
   };
+  const scheduleMidRunSync = () => {
+    if (stopped || runTimer !== undefined) return;
+    runTimer = setTimeout(() => {
+      runTimer = undefined;
+      sync();
+    }, MID_RUN_MIRROR_DEBOUNCE_MS);
+    runTimer.unref?.();
+  };
 
   const importUpToDate = await importNowWithStatus().catch((error) => {
     report(error);
@@ -638,15 +670,28 @@ export async function localLogMirror(args: {
   });
 
   const stream = await onConversationChange(root, context, (before, after) => {
-    if (appendedEntries(before, after).length > 0 || runEnded(before, after)) sync();
+    const prevRun = (before.docs["pi.live"] as { run?: { inputs?: readonly number[] } } | undefined)?.run;
+    const liveRun = (after.docs["pi.live"] as { run?: { inputs?: readonly number[] } } | undefined)?.run;
+    const ended =
+      runEnded(before, after) && (liveRun === undefined || liveRun.inputs?.[0] !== prevRun?.inputs?.[0]);
+    if (ended || (appendedEntries(before, after).length > 0 && (!deferWhileRunning || liveRun === undefined))) {
+      sync();
+    } else if (appendedEntries(before, after).length > 0) {
+      scheduleMidRunSync();
+    }
   });
   if (!importUpToDate) sync();
 
   return {
     importNow,
     async stop() {
+      const hadPending = runTimer !== undefined;
+      clearRunTimer();
       stopped = true;
       await stream.stop().catch(() => undefined);
+      if (hadPending && !running) {
+        await mirrorOnce().catch(report);
+      }
     },
   };
 }

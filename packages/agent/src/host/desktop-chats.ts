@@ -2471,7 +2471,16 @@ export function desktopChats(options: DesktopChatsOptions) {
         resumedRun = (await harness.snapshot(LiveDoc, root.id, context))?.run?.taskId;
         const resumed = resumedRun !== undefined;
         const log = options.localLog?.(conversationId);
-        const localLog = log ? await localLogMirror({ harness, root, log, report: options.report, context }) : undefined;
+        const localLog = log
+          ? await localLogMirror({
+              harness,
+              root,
+              log,
+              report: options.report,
+              context,
+              deferWhileRunning: Boolean(options.journal),
+            })
+          : undefined;
         if (localLog) undo.push(() => localLog.stop());
         const rootModel = rootAgent.model;
         if (rootModel && lacksAntigravityEngine(rootAgent)) {

@@ -222,6 +222,10 @@ export type JournalMirror = {
   stop(): Promise<void>;
 };
 
+const DEFERRED_COMMIT = { persistence: { kind: "deferred", withinMs: 30_000 } } as const;
+const cloneMirrorTurns = (turns: readonly MirrorTurn[]): MirrorTurn[] =>
+  turns.map((turn) => (turn.s === "held" ? { ...turn, entries: turn.entries.slice() } : { ...turn }));
+
 const PAGE = 100;
 const REMOTE_TURN_STALE_MS = 30 * 60_000;
 const FINISH_FAILED = "finish:";
@@ -414,10 +418,14 @@ export async function journalMirror(args: {
   const doc = async (): Promise<Readonly<JournalSyncState>> =>
     (await harness.snapshot(JournalSyncDoc, root.id, context)) ?? {};
   const save = (patch: (state: JournalSyncState) => void) =>
-    harness.commit(async (tx) => {
-      patch(await tx.doc(JournalSyncDoc, root.id));
-      return undefined;
-    }, context);
+    harness.commit(
+      async (tx) => {
+        patch(await tx.doc(JournalSyncDoc, root.id));
+        return undefined;
+      },
+      context,
+      DEFERRED_COMMIT,
+    );
 
   const remember = (turns: readonly MirrorTurn[]) => {
     known = new Map(turns.map((turn) => [turn.localTurnId, turn]));
@@ -451,17 +459,21 @@ export async function journalMirror(args: {
     patch?: (state: JournalSyncState) => void,
     messageIds?: ReadonlyArray<readonly [clientMsgId: string, seq: number]>,
   ): Promise<void> => {
-    const { before, after, recordedIds } = await harness.commit(async (tx) => {
-      const state = await tx.doc(JournalSyncDoc, root.id);
-      const prior = JSON.parse(JSON.stringify(mirrorTurnsOf(state))) as MirrorTurn[];
-      const next = applyMirrorEvents(prior, events);
-      state.turns = JSON.parse(JSON.stringify(next)) as MirrorTurn[];
-      delete state.open;
-      patch?.(state);
-      const recordedIds =
-        messageIds && messageIds.length > 0 ? await recordMessageIdsInTx(tx, root.id, messageIds) : [];
-      return { before: new Map(prior.map((turn) => [turn.localTurnId, turn.s])), after: next, recordedIds };
-    }, context);
+    const { before, after, recordedIds } = await harness.commit(
+      async (tx) => {
+        const state = await tx.doc(JournalSyncDoc, root.id);
+        const prior = cloneMirrorTurns(mirrorTurnsOf(state));
+        const next = applyMirrorEvents(prior, events);
+        state.turns = cloneMirrorTurns(next);
+        delete state.open;
+        patch?.(state);
+        const recordedIds =
+          messageIds && messageIds.length > 0 ? await recordMessageIdsInTx(tx, root.id, messageIds) : [];
+        return { before: new Map(prior.map((turn) => [turn.localTurnId, turn.s])), after: next, recordedIds };
+      },
+      context,
+      DEFERRED_COMMIT,
+    );
     if (recordedIds.length > 0) notifyMessageIds(recordedIds);
     remember(after);
     const unsynced = after.some(

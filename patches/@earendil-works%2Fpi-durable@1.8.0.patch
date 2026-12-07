@@ -1,5 +1,5 @@
 diff --git a/dist/env/node.d.ts b/dist/env/node.d.ts
-index b93f63e..3027db9 100644
+index b93f63ee6d0f7c02c3248b31dd2ba40e1e0baebd..3027db9bca712e668f4e7489d65c4901152227c9 100644
 --- a/dist/env/node.d.ts
 +++ b/dist/env/node.d.ts
 @@ -9,12 +9,20 @@ export declare class NodeExecutionEnv implements ExecutionEnv {
@@ -24,7 +24,7 @@ index b93f63e..3027db9 100644
      absolutePath(path: string, _context: Context): Promise<Result<string, FileError>>;
      joinPath(parts: string[], _context: Context): Promise<Result<string, FileError>>;
 diff --git a/dist/env/node.js b/dist/env/node.js
-index 118ab7a..ea34d39 100644
+index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b8955286b9f 100644
 --- a/dist/env/node.js
 +++ b/dist/env/node.js
 @@ -599,11 +599,27 @@ export class NodeExecutionEnv {
@@ -78,7 +78,7 @@ index 118ab7a..ea34d39 100644
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index c403297..ea15cfe 100644
+index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..ea15cfeb91ad575ef4dbe6ac0b62ac2f335e4915 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -7,6 +7,18 @@ import { addCompactionStatus, compactionStatus, cutOffCount, cutOffTooOften, fai
@@ -124,7 +124,7 @@ index c403297..ea15cfe 100644
  }
  /** The summary of a clean `stop` with text and no tool call; anything else is not a summary. */
 diff --git a/dist/harness/context.js b/dist/harness/context.js
-index b64a1ec..2c4c23d 100644
+index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..2c4c23da5c23ecc3001b10f9537208d34f9586ff 100644
 --- a/dist/harness/context.js
 +++ b/dist/harness/context.js
 @@ -64,9 +64,9 @@ export async function readContextFrom(session, storage, conversationId, context,
@@ -197,14 +197,15 @@ index b64a1ec..2c4c23d 100644
  /** The visible range of `bounds`: from the head marker's head, or transcript start, through the tail. */
  function rangeQuery(bounds) {
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index cb9461c..d469d34 100644
+index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680cf3415c3 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
-@@ -6,13 +6,13 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
+@@ -6,13 +6,14 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
  import { defineTask } from "../tasks.js";
  import { addTools, agentHooks, sectionExtension } from "./agent.js";
  import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
 -import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
++import { readContext } from "./context.js";
 +import { applyBoundary, hasQueuedReset, InboxDoc, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
  import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
  import { PartialChanges } from "./partial-changes.js";
@@ -216,7 +217,7 @@ index cb9461c..d469d34 100644
  import { recordUsage } from "./usage.js";
  import { optionalExtension } from "./util.js";
  const DEFAULT_POLL_AFTER_MS = 5000;
-@@ -104,9 +104,13 @@ export const GenerationTask = defineTask({
+@@ -104,9 +105,13 @@ export const GenerationTask = defineTask({
                  for (const entry of entries)
                      cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
                  // Checked in this commit, so a compaction admitted during preparation counts.
@@ -231,7 +232,7 @@ index cb9461c..d469d34 100644
                  const request = {
                      attempt,
                      ...(compacted === undefined ? {} : { compacted }),
-@@ -129,12 +133,18 @@ export const GenerationTask = defineTask({
+@@ -129,12 +134,18 @@ export const GenerationTask = defineTask({
              const conversationId = runtime.conversationId;
              // The attempt shown is presentation, stored like progress (`PROGRESS_COMMIT`); converting a partial left by an
              // interrupted attempt appends an entry, which makes the commit immediate.
@@ -256,7 +257,7 @@ index cb9461c..d469d34 100644
              const model = runtime.models.getModel(ref.provider, ref.modelId);
              if (model === undefined)
                  return failNoModel(runtime, ref, context);
-@@ -340,8 +350,12 @@ async function readCalls(runtime, assistant, callIds, context) {
+@@ -340,8 +351,12 @@ async function readCalls(runtime, assistant, callIds, context) {
      return callIds.flatMap((id) => calls.filter((call) => call.id === id).slice(0, 1));
  }
  /** A tool task for call `callId`, owned by the generation; `unoffered` for a call to a tool its request did not offer. */
@@ -271,7 +272,7 @@ index cb9461c..d469d34 100644
  }
  /**
   * Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
-@@ -927,9 +941,11 @@ async function startToolRound(runtime, request, message, calls, context) {
+@@ -927,9 +942,11 @@ async function startToolRound(runtime, request, message, calls, context) {
      const messages = request.messages ?? (await runtime.context(conversationId, context, { at: request.cutoff })).messages;
      const offered = new Set(getCurrentTools(messages).map((tool) => tool.name));
      // Read as the round starts; a tool is resolved as its tool task resolves it.
@@ -285,15 +286,17 @@ index cb9461c..d469d34 100644
      await runtime.commit(async (tx) => {
          const live = await tx.doc(LiveDoc, conversationId);
          const entry = await appendAssistant(tx, conversationId, message);
-@@ -943,9 +959,13 @@ async function startToolRound(runtime, request, message, calls, context) {
+@@ -943,9 +960,15 @@ async function startToolRound(runtime, request, message, calls, context) {
                  slots.push({ callId: call.id, name: call.name, status: "pending", ...unoffered });
                  continue;
              }
 -            const taskId = await createToolTask(tx, runtime, entry.id, call.id, unoffered.unoffered);
-+            const safeArgs = !hasBeforeToolHooks && offered.has(call.name)
++            const safeArgs = offered.has(call.name)
 +                ? tryPrepareSafeCall(agentTools.find((tool) => tool.name === call.name), call)
 +                : undefined;
-+            const initialCheckpoint = safeArgs === undefined ? undefined : { phase: "execute", arguments: safeArgs, replay: "safe" };
++            const initialCheckpoint = safeArgs === undefined
++                ? undefined
++                : { phase: "execute", arguments: safeArgs, replay: "safe", ...(hasBeforeToolHooks ? { runBeforeTool: true } : {}) };
 +            const taskId = await createToolTask(tx, runtime, entry.id, call.id, unoffered.unoffered, initialCheckpoint);
              tools.push(taskId);
 -            slots.push({ callId: call.id, name: call.name, taskId, status: "pending", ...unoffered });
@@ -301,7 +304,7 @@ index cb9461c..d469d34 100644
          }
          delete live.generation;
          live.tools = slots;
-@@ -1008,10 +1028,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1008,10 +1031,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
      // The last handoff in call order wins.
      const handoff = ordered.findLast((control) => control?.handoff !== undefined)?.handoff;
      // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
@@ -363,7 +366,7 @@ index cb9461c..d469d34 100644
          if (added.length > 0)
              await addTools(tx, conversationId, added);
          const live = await tx.doc(LiveDoc, conversationId);
-@@ -1060,7 +1130,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1060,7 +1133,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
                  delete live.nestedTools;
                  if (live.run?.taskId === runtime.taskId)
                      live.run.inputs.push(...users);
@@ -397,7 +400,71 @@ index cb9461c..d469d34 100644
              }
          }
          return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
-@@ -1088,7 +1183,7 @@ export async function startRun(tx, conversationId, live, run, options) {
+@@ -1079,16 +1177,70 @@ async function appendAssistant(tx, conversationId, message) {
+  * takes `pi.live.run`. Removes `runFailure`, unless `keepFailure`: a run started in the commit that ended the failed one
+  * keeps its failure.
+  */
++export async function prepareInitialGeneration(host, conversationId, draft, now, context) {
++    if (draft.type !== "input" || draft.entry !== undefined)
++        return undefined;
++    const liveSnap = await host.session.snapshot(LiveDoc, conversationId, context);
++    if (liveSnap?.run !== undefined || liveSnap?.generation?.message !== undefined)
++        return undefined;
++    const inboxSnap = await host.session.snapshot(InboxDoc, conversationId, context);
++    if ((inboxSnap?.items.length ?? 0) > 0)
++        return undefined;
++    const agent = await host.agent(conversationId, context);
++    const settings = host.settings();
++    const { model, thinkingLevel } = agent;
++    const resolved = model === undefined ? undefined : host.models().getModel(model.provider, model.modelId);
++    if (model === undefined || resolved === undefined)
++        return undefined;
++    const view = await readContext(host.session, host.storage, conversationId, context);
++    const shown = replaySections(view.messages);
++    let env;
++    try {
++        env = await host.env(conversationId, context);
++    }
++    catch (error) {
++        if (context.abortSignal?.aborted)
++            throw error;
++        host.report(error, { kind: "host", callback: "env" });
++    }
++    const read = {
++        snapshot: (token, ...args) => host.session.snapshot(token, ...args),
++        entry: (token, id, callContext) => host.session.readOnLine((storage) => storage.entry(id, callContext)),
++        entries: (id, query, limit, cursor, callContext) => host.session.readOnLine((storage) => storage.scanEntries({ ...query, conversationId: id }, limit, cursor, callContext)),
++        context: (id, callContext, options) => readContext(host.session, host.storage, id, callContext, options?.at),
++        agent: (callContext) => host.agent(conversationId, callContext),
++    };
++    const input = { conversationId, agent, env, shown: Object.fromEntries(shown), read };
++    const desired = await renderSections(agent.sections, input, shown, (error, section) => host.report(error, {
++        kind: "extension",
++        ...optionalExtension(sectionExtension(agent, section.key)),
++    }), context);
++    const entries = planSystemEntries(view, desired, agent.tools, now);
++    const userMessage = { role: "user", content: draft.content, timestamp: now };
++    const threshold = thresholdCompaction(view, [...entries, { model: [userMessage] }], resolved.contextWindow, compactionPolicy(settings, model, agent.compaction));
++    if (threshold !== undefined)
++        return undefined;
++    return {
++        model,
++        thinkingLevel,
++        streamOptions: settings.stream,
++        entries,
++        tail: view.entries.at(-1)?.id,
++    };
++}
+ export async function startRun(tx, conversationId, live, run, options) {
+     const { inputs, first } = run;
+-    const taskId = await createGeneration(tx, conversationId, { submissionIds: inputs });
++    const taskId = await createGeneration(tx, conversationId, {
++        submissionIds: inputs,
++        ...(options?.initialCheckpoint === undefined ? {} : { initialCheckpoint: options.initialCheckpoint }),
++    });
+     live.run = { taskId, inputs, turns: 0, ...(first === undefined ? {} : { first }) };
+     if (options?.keepFailure !== true)
+         delete live.runFailure;
  }
  /** A generation owned by its conversation. */
  function createGeneration(tx, conversationId, telemetry = {}) {
@@ -406,8 +473,55 @@ index cb9461c..d469d34 100644
  }
  /** Hand run control from `from` to `to`; the run's inputs move with it. */
  export function handOver(live, from, to) {
+diff --git a/dist/harness/harness.js b/dist/harness/harness.js
+index 0d2d784019ed1d09e622dfe1b74571129ffe5111..e5791b891ef9d76bac6263f2cafad04d211f8d07 100644
+--- a/dist/harness/harness.js
++++ b/dist/harness/harness.js
+@@ -9,6 +9,7 @@ import { ROOT_CONVERSATION_ID } from "../types.js";
+ import { AgentDoc, configure, createAgent, resolveAgent, resolveSettings } from "./agent.js";
+ import { createCompaction } from "./compaction.js";
+ import { readContext } from "./context.js";
++import { prepareInitialGeneration } from "./generation.js";
+ import { InboxDoc, withdrawAbortedInputs } from "./inbox.js";
+ import { LIMITS_RESTARTS, LiveDoc, settleSchedulerOutcome } from "./live.js";
+ import { ProviderDoc } from "./provider.js";
+@@ -120,12 +121,13 @@ class HarnessImpl extends SessionImpl {
+         this.#report = report;
+         this.#hostSettings = hostSettings;
+         const settings = () => resolveSettings(hostSettings());
++        const models = currentModels(options.models, options.identity);
+         this.#tasks = new TaskScheduler({
+             telemetry: options.telemetry,
+             session: this,
+             storage,
+             registry: options.registry,
+-            models: currentModels(options.models, options.identity),
++            models,
+             agent: (id, snapshot, callContext) => this.resolveAgent(id, snapshot, callContext),
+             settings,
+             env: (id, callContext) => this.buildEnv(id, callContext),
+@@ -146,7 +148,18 @@ class HarnessImpl extends SessionImpl {
+             context: withoutAbortSignal(context),
+             readOnly: options.readOnly === true,
+         });
+-        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry);
++        const prepareInitial = options.readOnly === true
++            ? undefined
++            : (conversationId, draft, at, callContext) => prepareInitialGeneration({
++                session: this,
++                storage,
++                models,
++                settings,
++                agent: (id, c) => this.resolveAgent(id, undefined, c),
++                env: (id, c) => this.buildEnv(id, c),
++                report: (error, info) => this.#report(error, { kind: "task_error", conversationId, ...info }, callContext),
++            }, conversationId, draft, at, callContext);
++        this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry, prepareInitial);
+         this.#taskGraph = new TaskGraphView(this, {
+             blocked: (record) => this.#tasks.blockedReason(record),
+             subscribeBlocked: (listener) => this.#tasks.subscribeBlocked(listener),
 diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
-index 64e6e6e..6601246 100644
+index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b4eaff7b4 100644
 --- a/dist/harness/scheduler.js
 +++ b/dist/harness/scheduler.js
 @@ -1845,13 +1845,22 @@ export class TaskScheduler {
@@ -456,8 +570,93 @@ index 64e6e6e..6601246 100644
                      throw new Error(`Task ${invocation.taskId} is ${found.state.status}`);
                  if (invocation.mode === "run" && found.abortRequested) {
                      throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
+diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
+index 908492f520c857c8198355820ad9de96fc6ff713..51eaa5dff3c140aae1fe1690cc860f77f20872c7 100644
+--- a/dist/harness/submissions.js
++++ b/dist/harness/submissions.js
+@@ -3,6 +3,7 @@ import { copyJson } from "@earendil-works/chord/json";
+ import { createTypedSpanStarter, NOOP_TELEMETRY_CONTEXT, } from "@earendil-works/pi-telemetry";
+ import { ConversationBusy, ConversationIdle, ReadAfterWrite } from "../errors.js";
+ import { isSettled } from "../signals.js";
++import { SystemEntry } from "../entries.js";
+ import { startRun } from "./generation.js";
+ import { appendInput, applyBoundary, hasQueuedReset, InboxDoc, isDisplayOnly, isStale, pickInputEntry, prepareBoundary, removeInboxItem, } from "./inbox.js";
+ import { LiveDoc } from "./live.js";
+@@ -17,14 +18,16 @@ export class Submissions {
+     #queueModes;
+     /** Enable task scheduling; submitting or waiting asks for progress. */
+     #resume;
++    #prepareInitial;
+     #waiters = new Waiters();
+     #closed = false;
+-    constructor(session, now, queueModes, resume, telemetry = NOOP_TELEMETRY_CONTEXT) {
++    constructor(session, now, queueModes, resume, telemetry = NOOP_TELEMETRY_CONTEXT, prepareInitial) {
+         this.#telemetry = telemetry;
+         this.#session = session;
+         this.#now = now;
+         this.#queueModes = queueModes;
+         this.#resume = resume;
++        this.#prepareInitial = prepareInitial;
+         session.followCommits((publication) => this.#observe(publication));
+         session.subscribeClose(() => {
+             this.#closed = true;
+@@ -33,7 +36,13 @@ export class Submissions {
+     }
+     /** Admit a submission in one commit; see `admitSubmission()`. */
+     async submit(conversationId, draft, context) {
+-        const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span), withTelemetry(span, context)));
++        const { id } = await this.#traced(conversationId, draft, context, async (span) => {
++            const now = this.#now();
++            const prepped = this.#prepareInitial !== undefined && draft.type === "input" && draft.entry === undefined
++                ? await this.#prepareInitial(conversationId, draft, now, context)
++                : undefined;
++            return this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, now, this.#queueModes(), span, prepped), withTelemetry(span, context));
++        });
+         return new SubmissionHandle(id, this);
+     }
+     /**
+@@ -165,7 +174,7 @@ function checkInputEntry(entry) {
+  * input's own) and starts a run, and an idle write appends its entry and settles `done`, or `stale` when its head
+  * reaches before the active range.
+  */
+-export async function admitSubmission(tx, conversationId, draft, now, queueModes, span) {
++export async function admitSubmission(tx, conversationId, draft, now, queueModes, span, prepped) {
+     if (draft.type === "input" && draft.entry !== undefined)
+         checkInputEntry(draft.entry);
+     if (draft.requestId !== undefined) {
+@@ -256,10 +265,28 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+         const write = { ...fields, type: "write", status: "done", entry: entry.id };
+         return { id: (await tx.createSubmission(write)).id, status: "done" };
+     }
++    const latestBefore = prepped !== undefined ? await tx.latestEntryId(conversationId) : undefined;
+     const entry = await appendInput(tx, conversationId, draft.content, draft.entry, now);
+     const input = { ...fields, type: "input", status: "placed", entry: entry.id };
+     const { id } = await tx.createSubmission(input);
+-    await startRun(tx, conversationId, live, { inputs: [id], first: entry.id });
++    if (prepped !== undefined && latestBefore === prepped.tail && live.generation?.message === undefined) {
++        let cutoff = entry.id;
++        for (const sysEntry of prepped.entries)
++            cutoff = (await tx.appendEntry(SystemEntry, conversationId, sysEntry)).id;
++        live.generation = { attempt: 1 };
++        const initialCheckpoint = {
++            phase: "request",
++            attempt: 1,
++            model: prepped.model,
++            thinkingLevel: prepped.thinkingLevel,
++            streamOptions: prepped.streamOptions,
++            cutoff,
++        };
++        await startRun(tx, conversationId, live, { inputs: [id], first: entry.id }, { initialCheckpoint });
++    }
++    else {
++        await startRun(tx, conversationId, live, { inputs: [id], first: entry.id });
++    }
+     return { id, status: "placed" };
+ }
+ //# sourceMappingURL=submissions.js.map
+\ No newline at end of file
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 83571ac..7901461 100644
+index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..58b53eeca6d97676242d5faa2df0e3b02c1c5191 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -101,7 +101,11 @@ export const ToolTask = defineTask({
@@ -473,7 +672,15 @@ index 83571ac..7901461 100644
              await run(runtime, task.input, call, tool, final, {}, context);
          },
          /**
-@@ -140,22 +144,34 @@ export const ToolTask = defineTask({
+@@ -133,29 +137,78 @@ export const ToolTask = defineTask({
+         },
+         /** Recovery after intent: rerun only when the stored and the current policy both say `safe`. */
+         execute: async (task, runtime, context) => {
+-            const { arguments: args, replay, wake, checkpoint } = task.state.checkpoint;
++            const { arguments: initialArgs, replay, wake, checkpoint, runBeforeTool } = task.state.checkpoint;
+             const call = await readCall(runtime, task.input, context);
+             // Also before an interruption result: its `afterTool` hooks may be what cut the task off.
+             if (cutOffTooOften(task, runtime))
                  return endCutOff(runtime, task, call, context);
              const tool = await resolveTool(runtime, task.input, call.name, context);
              if (replay === "safe" && tool?.replay === "safe") {
@@ -490,9 +697,45 @@ index 83571ac..7901461 100644
 -                        found.slot.status = "running";
 -                        if (found.kind === "nested")
 -                            found.slot.arguments = args;
--                    }
++                let args = initialArgs;
++                if (runBeforeTool === true && task.restarts === undefined && wake === undefined) {
++                    let block;
++                    let sleep;
++                    await runtime.hooks.each("beforeTool", async (hook) => {
++                        if (block !== undefined || sleep !== undefined)
++                            return;
++                        try {
++                            const decision = await hook({ ...call, arguments: args }, runtime, context);
++                            if (decision?.block !== undefined)
++                                block = decision.block;
++                            else if (decision?.sleep !== undefined)
++                                sleep = decision.sleep;
++                            else if (decision?.arguments !== undefined)
++                                args = decision.arguments;
++                        }
++                        catch (error) {
++                            if (runtime.signal.aborted)
++                                throw error;
++                            block = errorMessage(error);
++                        }
++                    });
++                    if (block !== undefined) {
++                        const blocked = harnessError("blocked", `Tool call blocked: ${block}`);
++                        return reject(runtime, task.input, call, tool, blocked, context);
+                     }
 -                    return undefined;
 -                }, context);
++                    if (sleep !== undefined)
++                        return parkAtGate(runtime, task.input, call, tool, sleep, context);
++                    if (args !== initialArgs) {
++                        const validated = validate(tool, call, args);
++                        if (validated.kind === "invalid")
++                            return reject(runtime, task.input, call, tool, invalid(validated.error), context);
++                        const final = copyJson(validated.args, { omitUndefinedProperties: true });
++                        await commitIntent(runtime, { phase: "execute", arguments: final, replay: "safe" }, context);
++                        return run(runtime, task.input, call, tool, final, { wake, checkpoint }, context);
++                    }
++                }
 +                const live = task.restarts === undefined && wake === undefined
 +                    ? await runtime.snapshot(LiveDoc, runtime.conversationId, context)
 +                    : undefined;
@@ -524,7 +767,7 @@ index 83571ac..7901461 100644
                  return run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
              }
              // A woken run may have restarted external work that nothing will collect now.
-@@ -251,7 +267,7 @@ export function keepsChildren(record) {
+@@ -251,7 +304,7 @@ export function keepsChildren(record) {
   * (`PROGRESS_COMMIT`), so parallel calls of one round share no immediate write to `pi.live`; then the `execute`
   * checkpoint, durable before the tool runs.
   */
@@ -533,7 +776,7 @@ index 83571ac..7901461 100644
      await runtime.commit(async (tx) => {
          const found = findSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
          if (found !== undefined)
-@@ -261,7 +277,9 @@ async function commitIntent(runtime, intent, context) {
+@@ -261,7 +314,9 @@ async function commitIntent(runtime, intent, context) {
              found.slot.arguments = intent.arguments;
          return undefined;
      }, context, PROGRESS_COMMIT);
@@ -544,7 +787,7 @@ index 83571ac..7901461 100644
  }
  /**
   * End a call cut off `settings.restartLimit` times in a row (spec §5.4) with an error result, built from the slot like
-@@ -368,6 +386,16 @@ function validate(tool, call, args) {
+@@ -368,6 +423,16 @@ function validate(tool, call, args) {
          return { kind: "invalid", error: errorMessage(error) };
      }
  }
@@ -562,7 +805,7 @@ index 83571ac..7901461 100644
      return harnessError("invalid_arguments", message);
  }
 diff --git a/dist/session/cached-storage.js b/dist/session/cached-storage.js
-index 90d1335..57168b9 100644
+index 90d1335626a9581716a78b47f71e48221952de92..57168b91487e8bec23f9a5c2023b37214084fc1a 100644
 --- a/dist/session/cached-storage.js
 +++ b/dist/session/cached-storage.js
 @@ -69,6 +69,9 @@ export class CachedStorage {
@@ -576,7 +819,7 @@ index 90d1335..57168b9 100644
          const cached = this.#conversations.get(id);
          if (cached !== undefined)
 diff --git a/dist/session/keys.js b/dist/session/keys.js
-index 9e13d1e..a8c0db3 100644
+index 9e13d1e98f33502c6694821177978df58dd49400..a8c0db37e37e56e23d193f14d210e0cedf139ace 100644
 --- a/dist/session/keys.js
 +++ b/dist/session/keys.js
 @@ -96,6 +96,9 @@ export class GatedStorage {
@@ -590,7 +833,7 @@ index 9e13d1e..a8c0db3 100644
          return this.#after(conversationKey(id), () => this.#storage.conversation(id, context));
      }
 diff --git a/dist/session/session.js b/dist/session/session.js
-index 9167948..3bc0c06 100644
+index 9167948312733935634f5fa1a34c6e74b778103e..3bc0c06dfecfdd4c8eb946e7b57b646a41c845a6 100644
 --- a/dist/session/session.js
 +++ b/dist/session/session.js
 @@ -1281,6 +1281,7 @@ export class SessionImpl {
@@ -624,7 +867,7 @@ index 9167948..3bc0c06 100644
          return this.#call(context, () => this.#storage.conversation(id, context));
      }
 diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
-index 8bdc817..0965653 100644
+index 8bdc8172d99887b77ec37991ab3538c38b8f26f4..09656534e7788b8b57c6aeb6f8be5cbc15d4b3b8 100644
 --- a/dist/session/transaction.d.ts
 +++ b/dist/session/transaction.d.ts
 @@ -115,6 +115,7 @@ export declare class Transaction implements Tx {
@@ -636,7 +879,7 @@ index 8bdc817..0965653 100644
      createTask<I, S extends {
          phase: string;
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index 9ce3e9f..0fe4e74 100644
+index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..c5cc41fed90994a6b1365e7890146fc1c009abd7 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
 @@ -131,7 +131,7 @@ export class Transaction {
@@ -724,7 +967,51 @@ index 9ce3e9f..0fe4e74 100644
          this.#assertOpen();
          const tracker = track(value);
          entry.target = {
-@@ -657,8 +682,10 @@ export class Transaction {
+@@ -537,7 +562,7 @@ export class Transaction {
+                 return undefined;
+             const { loaded, prepared, version } = change;
+             const record = loaded.record;
+-            if (record.scope.kind !== "conversation" || record.history !== "latest" || record.fork !== "initial") {
++            if (record.scope.kind !== "conversation" || record.history !== "latest" || (record.fork !== "initial" && record.fork !== "current")) {
+                 return undefined;
+             }
+             // A migration stores a base at once.
+@@ -608,6 +633,34 @@ export class Transaction {
+             if (plan.record.scope.kind === "conversation")
+                 plan.conversationId = plan.record.scope.conversationId;
+         }
++        if (this.#forkSourceDocumentIds.size > 0) {
++            for (const sourceId of this.#forkSourceDocumentIds) {
++                const hold = held(sourceId);
++                if (hold === undefined || taken.includes(hold))
++                    continue;
++                taken.push(hold);
++                const loaded = hold.loaded;
++                const value = loaded.tracker.value;
++                const stored = storeHeld(hold, EMPTY_OPERATIONS, value, loaded.valueVersion);
++                const write = { type: "document.change", id: sourceId, content: stored.content };
++                this.#writes.unshift(write);
++                this.#plans.push({
++                    kind: "committed",
++                    addressId: loaded.addressId,
++                    record: loaded.record,
++                    retire: false,
++                    content: write,
++                    held: { ops: stored.ops, observed: false },
++                    change: {
++                        loaded,
++                        tracker: loaded.tracker,
++                        version: loaded.valueVersion,
++                        prepared: { value, ops: EMPTY_OPERATIONS, abort() { } },
++                    },
++                    ...(loaded.record.scope.kind === "conversation" ? { conversationId: loaded.record.scope.conversationId } : {}),
++                });
++            }
++        }
+         return taken;
+     }
+     /**
+@@ -657,8 +710,10 @@ export class Transaction {
                      if (loaded.storedVersion < version)
                          loaded.storedVersion = version;
                      if (plan.content?.type === "document.change") {
@@ -736,7 +1023,7 @@ index 9ce3e9f..0fe4e74 100644
                          else
                              loaded.deltasSinceBase++;
                      }
-@@ -806,7 +833,8 @@ export class Transaction {
+@@ -806,7 +861,8 @@ export class Transaction {
              if (plan.content?.type === "document.change" && plan.content.content.kind === "delta" && change?.loaded) {
                  const { prepared, version } = change;
                  const info = { deltasSinceBase: change.loaded.deltasSinceBase };
@@ -746,8 +1033,44 @@ index 9ce3e9f..0fe4e74 100644
                      plan.content = { ...plan.content, content: { version, kind: "base", value: prepared.value } };
                  }
              }
+diff --git a/dist/session/writer.js b/dist/session/writer.js
+index f61674d87369d2c3b138a5c4c5d0e1c8bb72742f..e42d635f95ecc067d9be7e43e9e6c4436ccc5e48 100644
+--- a/dist/session/writer.js
++++ b/dist/session/writer.js
+@@ -17,6 +17,7 @@ export class Writer {
+     /** Admitted parts not yet sent, in line order. */
+     #queue = [];
+     #flight = false;
++    #pumpScheduled = false;
+     /** Per key, the newest unpublished part that writes it. */
+     #unpublished = new Map();
+     /** The newest admitted part that is not yet published, whose gate opens after every earlier one's. */
+@@ -64,12 +65,18 @@ export class Writer {
+         return this.#unpublished.size;
+     }
+     #pump() {
+-        if (this.#flight || this.#queue.length === 0)
++        if (this.#flight || this.#queue.length === 0 || this.#pumpScheduled)
+             return;
+-        this.#flight = true;
+-        const parts = this.#queue;
+-        this.#queue = [];
+-        void this.#flush(parts);
++        this.#pumpScheduled = true;
++        queueMicrotask(() => {
++            this.#pumpScheduled = false;
++            if (this.#flight || this.#queue.length === 0)
++                return;
++            this.#flight = true;
++            const parts = this.#queue;
++            this.#queue = [];
++            void this.#flush(parts);
++        });
+     }
+     /**
+      * Send and publish `parts`, then what was admitted meanwhile. Never rejects: a throw the writer did not expect fails
 diff --git a/dist/storage/sqlite/commit.js b/dist/storage/sqlite/commit.js
-index 94194e3..316064e 100644
+index 94194e3d8478bd5c4b4991259468cdfbaa0cdf58..316064e7d469a2ca5a1407d67ea56da0361fed1e 100644
 --- a/dist/storage/sqlite/commit.js
 +++ b/dist/storage/sqlite/commit.js
 @@ -86,7 +86,7 @@ export class CommitState {
@@ -769,7 +1092,7 @@ index 94194e3..316064e 100644
                  switch (write.type) {
                      case "document.create":
 diff --git a/dist/storage/sqlite/statements.js b/dist/storage/sqlite/statements.js
-index e4c23f3..990242d 100644
+index e4c23f336722239dc321f0698b942da43dc895fc..990242dcd97e02bfd4537ba83316fbc31b694799 100644
 --- a/dist/storage/sqlite/statements.js
 +++ b/dist/storage/sqlite/statements.js
 @@ -23,6 +23,14 @@ const LARGE_ROW_CHARACTERS = 8 * 1024;
@@ -816,7 +1139,7 @@ index e4c23f3..990242d 100644
  }
  // Durable Objects refuse a string over 2 MB, a bound parameter too; 512 Ki characters are at most 1.5 MB of UTF-8.
 diff --git a/dist/storage/sqlite/storage.js b/dist/storage/sqlite/storage.js
-index 047a2a4..813040a 100644
+index 047a2a4e88a1c9f9bc8b8b34fef411e8d36595a4..813040a0e086a71930f6702f2b7cc87daf58f400 100644
 --- a/dist/storage/sqlite/storage.js
 +++ b/dist/storage/sqlite/storage.js
 @@ -1,4 +1,4 @@
@@ -899,7 +1222,7 @@ index 047a2a4..813040a 100644
  //# sourceMappingURL=storage.js.map
 \ No newline at end of file
 diff --git a/dist/tools/edit-diff.js b/dist/tools/edit-diff.js
-index b072c1c..49138ae 100644
+index b072c1c19ef4750b9e6a0048f0eae68fd8bc67b9..49138ae7d2915d95a0fa5a08865fb028ab1f93a9 100644
 --- a/dist/tools/edit-diff.js
 +++ b/dist/tools/edit-diff.js
 @@ -272,14 +272,60 @@ export function generateUnifiedPatch(path, oldContent, newContent, contextLines
@@ -966,7 +1289,7 @@ index b072c1c..49138ae 100644
      let firstChangedLine;
      for (let i = 0; i < parts.length; i++) {
 diff --git a/dist/types.d.ts b/dist/types.d.ts
-index d8435c7..c709df1 100644
+index d8435c749e3286e520395cb29405f36d8d92ef36..c709df1e960078dd7f2694eab177341d1e963d76 100644
 --- a/dist/types.d.ts
 +++ b/dist/types.d.ts
 @@ -969,6 +969,8 @@ export interface Tx {
