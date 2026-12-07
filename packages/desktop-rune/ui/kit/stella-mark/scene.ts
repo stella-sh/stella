@@ -206,7 +206,7 @@ function flip(
     const y = o ? -p.y + snapPx(o.dy, c.dpr) : -p.y;
     return { x, y };
   });
-  const loop = steppedLoop(poses, c.stepMs, { repeat, essential: c.essential ?? true });
+  const loop = steppedLoop(poses, c.stepMs, { repeat, essential: c.essential ?? true, live: repeat });
   if (!loop && unique.length === 1 && Math.abs(poses[0]!.x ?? 0) < 1e-4 && Math.abs(poses[0]!.y ?? 0) < 1e-4) {
     return { kind: "image", key, ...place, svg: singleSvg(unique[0]!, crop, defs) };
   }

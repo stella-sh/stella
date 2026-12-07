@@ -430,6 +430,8 @@ pub struct LoopP {
     #[serde(default)]
     pub essential: bool,
     #[serde(default)]
+    pub live: bool,
+    #[serde(default)]
     pub beat: Option<f32>,
 }
 

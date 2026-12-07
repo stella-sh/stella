@@ -427,6 +427,7 @@ thread_local! {
 }
 
 fn essential(e: El, l: &crate::props::LoopP) -> El {
+    let e = if l.live { e.loop_live() } else { e };
     if l.essential && crate::motion::essential_loops() { e.loop_essential() } else { e }
 }
 

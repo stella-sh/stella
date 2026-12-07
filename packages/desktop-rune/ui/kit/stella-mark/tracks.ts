@@ -36,7 +36,7 @@ export const STATUS_STEP_MS = 50;
 
 const F32_ULP_NEAR_1 = 2 ** -24;
 
-export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { repeat: boolean; origin?: [number, number]; essential?: boolean }): Loop | null {
+export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { repeat: boolean; origin?: [number, number]; essential?: boolean; live?: boolean }): Loop | null {
   if (!values.length) return null;
   const runs: { at: number; v: Pose }[] = [];
   values.forEach((v, k) => {
@@ -65,6 +65,7 @@ export function steppedLoop(values: readonly Pose[], stepMs: number, opts: { rep
   return {
     kind: "sequence",
     essential: opts.essential ?? true,
+    ...(opts.live ? { live: true } : {}),
     period,
     ease: "step",
     beat: stepMs / 1000,
