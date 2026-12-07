@@ -197,7 +197,10 @@ const spawnDetachedWorkerProcess = (
     if (options.env?.NODE_ENV === "development") {
       console.warn(`[runtime-host] Detached worker logs: ${paths.logFile}`);
     }
-    const found = process.platform !== "win32" && existsSync(BASH) ? onPath(program) : null;
+    // Only Chromium/Electron leaks non-CLOEXEC descriptors (profile files, debugging port) to children.
+    // Bun/Node hosts set FD_CLOEXEC natively, so spawning directly avoids a /bin/bash fork+exec per worker boot.
+    const needsBashFdClose = Boolean(process.versions.electron) && process.platform !== "win32" && existsSync(BASH);
+    const found = needsBashFdClose ? onPath(program) : null;
     const [command, commandArgs] = found
       ? [BASH, ["-c", CLOSE_INHERITED_THEN_EXEC, "stella-runtime", found, ...args]]
       : [program, args];

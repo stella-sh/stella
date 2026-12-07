@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { Worker } from "node:worker_threads";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -1002,6 +1002,227 @@ export const createExternalNodeReplTransport = (
   };
 };
 
+export type StandbyNodeReplWorker = {
+  readonly isAlive: () => boolean;
+  bind(
+    workerData: NodeReplWorkerData,
+    owner?: NodeReplProcessOwner,
+  ): NodeReplTransport;
+  terminate(): void;
+};
+
+const createStandbyNodeReplTransport = (
+  source: string,
+  env: NodeJS.ProcessEnv = process.env,
+  onDead?: () => void,
+): StandbyNodeReplWorker | null => {
+  const executable = nodeReplExecutable(env);
+  const assetPath = resolveNodeReplWorkerAssetPath(source);
+  if (!assetPath) return null;
+  let child: ChildProcess;
+  try {
+    child = spawn(executable, [assetPath], {
+      env: {
+        ...env,
+        ...(nodeReplChildUsesElectronRuntime(env)
+          ? { ELECTRON_RUN_AS_NODE: "1" }
+          : {}),
+        STELLA_NODE_REPL_STANDBY: "1",
+      },
+      cwd: os.tmpdir(),
+      stdio: ["ignore", "ignore", "ignore", "ipc"],
+      windowsHide: true,
+    });
+  } catch {
+    return null;
+  }
+  child.unref();
+  child.channel?.unref?.();
+
+  let dead = false;
+  let bound = false;
+  let standbyReady = false;
+  let exitCode: number | null = null;
+  const standbyErrors: Error[] = [];
+  let resolveReady!: () => void;
+  const readyPromise = new Promise<void>((resolve) => {
+    resolveReady = resolve;
+  });
+
+  const markDead = () => {
+    if (dead) return;
+    dead = true;
+    resolveReady();
+    onDead?.();
+  };
+
+  child.once("exit", noteCodeRuntimeProcess(child.pid));
+
+  const onStandbyMessage = (message: unknown) => {
+    if (
+      !bound &&
+      message &&
+      typeof message === "object" &&
+      (message as { type?: unknown }).type === "standby_ready"
+    ) {
+      standbyReady = true;
+      child.off("message", onStandbyMessage);
+      resolveReady();
+    }
+  };
+  const onStandbyError = (error: Error) => {
+    standbyErrors.push(error);
+    markDead();
+  };
+  const onStandbyExit = (code: number | null) => {
+    exitCode = code;
+    markDead();
+  };
+
+  child.on("message", onStandbyMessage);
+  child.on("error", onStandbyError);
+  child.once("exit", onStandbyExit);
+
+  return {
+    isAlive: () => !dead && !bound && child.connected && child.exitCode === null && child.signalCode === null,
+    terminate: () => {
+      if (bound) return;
+      dead = true;
+      child.off("message", onStandbyMessage);
+      child.off("error", onStandbyError);
+      child.off("exit", onStandbyExit);
+      if (child.exitCode === null && child.signalCode === null) {
+        try {
+          child.kill();
+        } catch {}
+      }
+    },
+    bind(workerData, owner) {
+      bound = true;
+      child.off("message", onStandbyMessage);
+      child.off("error", onStandbyError);
+      child.off("exit", onStandbyExit);
+      if (owner?.taskOwner && process.platform === "win32") {
+        const ended = recordTaskProcess(
+          { [TASK_PROCESS_OWNER_ENV]: owner.taskOwner },
+          child.pid,
+          owner.stellaDataDir,
+        );
+        child.once("exit", ended);
+      }
+      const messageListeners = new Set<(message: unknown) => void>();
+      const errorListeners = new Set<(error: Error) => void>();
+      const exitListeners = new Set<(code: number | null) => void>();
+      const bufferedMessages: unknown[] = [];
+      const bufferedErrors: Error[] = [...standbyErrors];
+
+      const forwardMessage = (message: unknown) => {
+        if (
+          message &&
+          typeof message === "object" &&
+          (message as { type?: unknown }).type === "standby_ready"
+        ) {
+          standbyReady = true;
+          resolveReady();
+          return;
+        }
+        if (messageListeners.size === 0) {
+          bufferedMessages.push(message);
+          return;
+        }
+        for (const listener of messageListeners) listener(message);
+      };
+      const forwardError = (error: Error) => {
+        if (errorListeners.size === 0) {
+          bufferedErrors.push(error);
+          return;
+        }
+        for (const listener of errorListeners) listener(error);
+      };
+      const forwardExit = (code: number | null) => {
+        dead = true;
+        exitCode = code;
+        for (const listener of exitListeners) listener(code);
+      };
+
+      child.on("message", forwardMessage);
+      child.on("error", forwardError);
+      child.once("exit", forwardExit);
+
+      const processTitle = owner
+        ? `${CODE_RUNTIME_PROCESS_ARG}${owner.label.replace(/[^\w.:-]/g, "_").slice(0, 120)}`
+        : undefined;
+      const sendBind = () => {
+        if (dead || !child.connected) return;
+        try {
+          child.send({
+            type: "bind",
+            workerData,
+            ...(processTitle ? { processTitle } : {}),
+          } satisfies ParentToNodeReplWorkerMessage);
+        } catch (error) {
+          forwardError(error instanceof Error ? error : new Error(String(error)));
+        }
+      };
+      if (standbyReady) {
+        sendBind();
+      } else {
+        void readyPromise.then(sendBind);
+      }
+
+      return {
+        on(event, listener) {
+          if (event === "message") {
+            const msgListener = listener as (message: unknown) => void;
+            messageListeners.add(msgListener);
+            if (bufferedMessages.length > 0) {
+              const pending = bufferedMessages.splice(0);
+              queueMicrotask(() => {
+                for (const msg of pending) msgListener(msg);
+              });
+            }
+            return child;
+          }
+          if (event === "error") {
+            const errListener = listener as (error: Error) => void;
+            errorListeners.add(errListener);
+            if (bufferedErrors.length > 0) {
+              const pending = bufferedErrors.splice(0);
+              queueMicrotask(() => {
+                for (const err of pending) errListener(err);
+              });
+            }
+            return child;
+          }
+          const exitListener = listener as (code: number | null) => void;
+          exitListeners.add(exitListener);
+          if (dead) {
+            queueMicrotask(() => exitListener(exitCode));
+          }
+          return child;
+        },
+        postMessage(message) {
+          if (!child.connected) {
+            throw new Error("Code worker child transport is not connected.");
+          }
+          child.send(message);
+        },
+        ref() {
+          child.ref();
+          child.channel?.ref?.();
+        },
+        unref() {
+          child.unref();
+          child.channel?.unref?.();
+        },
+        async terminate() {
+          if (child.exitCode === null && child.signalCode === null) child.kill();
+        },
+      };
+    },
+  };
+};
+
 // A code runtime never runs inside Stella's own checkout: a relative write there (a scratch script, a download) is a
 // file no version has, and the launcher refuses to sign any update while one is left. A task without a folder of its
 // own, or whose folder is inside the checkout, gets the home folder.
@@ -1145,6 +1366,10 @@ class NodeReplKernel {
       initialIdleTimeoutMs?: number;
       onIdle: (kernel: NodeReplKernel) => void;
       owner?: NodeReplProcessOwner;
+      claimStandby?: (
+        workerData: NodeReplWorkerData,
+        owner?: NodeReplProcessOwner,
+      ) => NodeReplTransport | null;
       notice?: string;
     },
   ) {
@@ -1214,21 +1439,23 @@ class NodeReplKernel {
         ? { cloudBrowserMethods: [...this.cloudBrowser.methods] }
         : {}),
     };
-    this.worker = createNodeReplTransport(
-      createNodeReplWorkerSource(options.deviceControl),
-      workerData,
-      `stella-node-repl-${id.slice(0, 48)}`,
-      options.processIdentity
-        ? {
-            identity: options.processIdentity,
-            cwd,
-            ...(options.toolStateRoot
-              ? { stateRoot: options.toolStateRoot }
-              : {}),
-          }
-        : undefined,
-      options.owner,
-    );
+    this.worker =
+      options.claimStandby?.(workerData, options.owner) ??
+      createNodeReplTransport(
+        createNodeReplWorkerSource(options.deviceControl),
+        workerData,
+        `stella-node-repl-${id.slice(0, 48)}`,
+        options.processIdentity
+          ? {
+              identity: options.processIdentity,
+              cwd,
+              ...(options.toolStateRoot
+                ? { stateRoot: options.toolStateRoot }
+                : {}),
+            }
+          : undefined,
+        options.owner,
+      );
     this.worker.on("message", (message: unknown) =>
       this.handleMessage(message),
     );
@@ -1643,6 +1870,7 @@ class NodeReplKernel {
   private handleMessage(message: unknown) {
     if (!message || typeof message !== "object" || !("type" in message)) return;
     const typed = message as WorkerToNodeReplParentMessage;
+    if (typed.type === "standby_ready") return;
     if (typed.type === "ready") {
       if (!this.readySettled) {
         this.readySettled = true;
@@ -3831,6 +4059,8 @@ export class NodeReplKernelRegistry {
   private cancelTaskTabSweep?: () => void;
   private taskTabSweepStopped = false;
   private releaseSleepHold?: () => void;
+  private readonly standbyPool = new Map<boolean, StandbyNodeReplWorker>();
+  private standbyClosed = false;
 
   constructor(private readonly options: NodeReplKernelManagerOptions = {}) {
     this.evalTimeoutMs = options.evalTimeoutMs ?? DEFAULT_EVAL_TIMEOUT_MS;
@@ -3867,6 +4097,59 @@ export class NodeReplKernelRegistry {
       blocker: () => this.sleepBlocker(),
       carry: () => this.sleepCarry(),
     });
+    if (options.sessionFactory && isBunNodeReplRuntime()) {
+      setImmediate(() => {
+        if (this.standbyClosed) return;
+        void ensureBrowserWorkerApiSource()
+          .then(() => this.refillStandby(true))
+          .catch(() => undefined);
+      });
+    }
+  }
+
+  private refillStandby(deviceControl: boolean): void {
+    if (this.standbyClosed || !isBunNodeReplRuntime()) return;
+    const existing = this.standbyPool.get(deviceControl);
+    if (existing?.isAlive()) return;
+    if (existing) this.standbyPool.delete(deviceControl);
+    let entry: StandbyNodeReplWorker | null = null;
+    entry = createStandbyNodeReplTransport(
+      createNodeReplWorkerSource(deviceControl),
+      process.env,
+      () => {
+        if (this.standbyPool.get(deviceControl) === entry) {
+          this.standbyPool.delete(deviceControl);
+        }
+      },
+    );
+    if (entry) {
+      this.standbyPool.set(deviceControl, entry);
+    }
+  }
+
+  private claimStandbyTransport(
+    deviceControl: boolean,
+    workerData: NodeReplWorkerData,
+    owner?: NodeReplProcessOwner,
+  ): NodeReplTransport | null {
+    if (this.standbyClosed || !isBunNodeReplRuntime()) return null;
+    const entry = this.standbyPool.get(deviceControl);
+    if (entry) {
+      this.standbyPool.delete(deviceControl);
+    }
+    setImmediate(() => this.refillStandby(deviceControl));
+    if (!entry || !entry.isAlive()) {
+      entry?.terminate();
+      return null;
+    }
+    return entry.bind(workerData, owner);
+  }
+
+  private clearStandbyPool(): void {
+    for (const entry of this.standbyPool.values()) {
+      entry.terminate();
+    }
+    this.standbyPool.clear();
   }
 
   private sleepBlocker(): string | null {
@@ -3879,6 +4162,7 @@ export class NodeReplKernelRegistry {
   }
 
   private sleepCarry(): Record<string, string> | undefined {
+    this.clearStandbyPool();
     const notices: Record<string, string> = Object.fromEntries(this.closedNotices);
     for (const id of this.kernels.keys()) notices[id] = SLEEP_CLOSED_NOTICE;
     return Object.keys(notices).length > 0 ? notices : undefined;
@@ -4503,6 +4787,12 @@ export class NodeReplKernelRegistry {
           ...(taskAgentId ? { taskOwner: taskAgentId } : {}),
           ...(context.stellaDataDir ? { stellaDataDir: context.stellaDataDir } : {}),
         },
+        ...(!processIdentity && isBunNodeReplRuntime()
+          ? {
+              claimStandby: (wd, own) =>
+                this.claimStandbyTransport(deviceControl, wd, own),
+            }
+          : {}),
         ...(notice ? { notice } : {}),
       });
     } catch (error) {
@@ -4985,6 +5275,16 @@ export class NodeReplKernelRegistry {
     if (this.runningCellByOwner.has(id)) return false;
     await this.options.disposeSession?.(id);
     return true;
+  }
+
+  async disposeAll(): Promise<void> {
+    this.standbyClosed = true;
+    this.clearStandbyPool();
+    const targets: Array<[string, NodeReplKernel]> = [
+      ...[...this.kernels.entries()],
+      ...[...this.detachedKernels].map((k): [string, NodeReplKernel] => [k.id, k]),
+    ];
+    await Promise.all(targets.map(([id, kernel]) => this.disposeKernel(id, kernel)));
   }
 
   private disposeKernel(id: string, kernel: NodeReplKernel): Promise<void> {

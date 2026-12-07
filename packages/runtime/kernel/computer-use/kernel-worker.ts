@@ -60,13 +60,19 @@ const nodeReplWorkerMain = async (
           postMessage: (message: unknown) => ipcProcess.send!(message),
           on: (_event: "message", listener: (message: unknown) => void) =>
             ipcProcess.on("message", listener),
+          off: (_event: "message", listener: (message: unknown) => void) =>
+            ipcProcess.off("message", listener),
         }
       : null);
   if (!workerThreads.parentPort && typeof ipcProcess.send === "function") {
     const exitProcess = ipcProcess.exit.bind(ipcProcess);
     ipcProcess.once("disconnect", () => exitProcess(0));
   }
-  const workerData =
+  const standbyMode =
+    !workerThreads.workerData &&
+    !ipcProcess.env.STELLA_NODE_REPL_WORKER_DATA &&
+    ipcProcess.env.STELLA_NODE_REPL_STANDBY === "1";
+  let workerData: NodeReplWorkerData | undefined =
     workerThreads.workerData ??
     (ipcProcess.env.STELLA_NODE_REPL_WORKER_DATA
       ? (JSON.parse(
@@ -75,15 +81,23 @@ const nodeReplWorkerMain = async (
       : undefined);
   const { builtinModules, createRequire, syncBuiltinESMExports } =
     moduleBuiltin;
-  const { fileURLToPath } = urlBuiltin;
+  const { fileURLToPath, pathToFileURL } = urlBuiltin;
   const { formatWithOptions, inspect } = utilBuiltin;
   const { AsyncLocalStorage } = asyncHooksBuiltin;
 
-  if (!parentPort || !workerData) {
+  if (!parentPort || (!workerData && !standbyMode)) {
     throw new Error("Code worker requires a parent transport and data.");
   }
 
-  const kernelRequire = createRequire(workerData.moduleUrl);
+  const origChdir =
+    typeof ipcProcess.chdir === "function"
+      ? ipcProcess.chdir.bind(ipcProcess)
+      : null;
+
+  let kernelRequire = createRequire(
+    workerData?.moduleUrl ??
+      pathToFileURL(path.join(os.tmpdir(), "stella-node-repl-standby.mjs")).href,
+  );
   // In Bun, a small set of Node builtins call process.binding during initial load, which the locks
   // below block. Preload only those builtins here so lazy node:repl and user require() keep working
   // without eagerly loading all ~60 Node builtins on startup.
@@ -210,6 +224,202 @@ const nodeReplWorkerMain = async (
         },
       });
     } catch {}
+  }
+
+  const vmContext = vm.createContext();
+  const SAFE_HOST_GLOBALS = [
+    "AbortController",
+    "AbortSignal",
+    "atob",
+    "Blob",
+    "BroadcastChannel",
+    "btoa",
+    "Buffer",
+    "ByteLengthQueuingStrategy",
+    "clearImmediate",
+    "clearInterval",
+    "clearTimeout",
+    "CompressionStream",
+    "CountQueuingStrategy",
+    "crypto",
+    "Crypto",
+    "CryptoKey",
+    "CustomEvent",
+    "DecompressionStream",
+    "DOMException",
+    "Event",
+    "EventTarget",
+    "fetch",
+    "File",
+    "FormData",
+    "Headers",
+    "MessageChannel",
+    "MessageEvent",
+    "MessagePort",
+    "performance",
+    "Performance",
+    "PerformanceEntry",
+    "PerformanceMark",
+    "PerformanceMeasure",
+    "PerformanceObserver",
+    "PerformanceObserverEntryList",
+    "PerformanceResourceTiming",
+    "queueMicrotask",
+    "ReadableByteStreamController",
+    "ReadableStream",
+    "ReadableStreamBYOBReader",
+    "ReadableStreamBYOBRequest",
+    "ReadableStreamDefaultController",
+    "ReadableStreamDefaultReader",
+    "Request",
+    "Response",
+    "setImmediate",
+    "setInterval",
+    "setTimeout",
+    "structuredClone",
+    "SubtleCrypto",
+    "TextDecoder",
+    "TextDecoderStream",
+    "TextEncoder",
+    "TextEncoderStream",
+    "TransformStream",
+    "TransformStreamDefaultController",
+    "URL",
+    "URLPattern",
+    "URLSearchParams",
+    "WebSocket",
+    "WritableStream",
+    "WritableStreamDefaultController",
+    "WritableStreamDefaultWriter",
+  ] as const;
+  for (const name of SAFE_HOST_GLOBALS) {
+    if (name in vmContext || !(name in globalThis)) continue;
+    const desc = Object.getOwnPropertyDescriptor(globalThis, name);
+    if (!desc) continue;
+    try {
+      if (desc.get) {
+        const hostName = name;
+        Object.defineProperty(vmContext, hostName, {
+          enumerable: desc.enumerable ?? false,
+          configurable: true,
+          get() {
+            return (globalThis as Record<string, unknown>)[hostName];
+          },
+          set(val: unknown) {
+            Object.defineProperty(vmContext, hostName, {
+              value: val,
+              writable: true,
+              enumerable: true,
+              configurable: true,
+            });
+          },
+        });
+      } else {
+        Object.defineProperty(vmContext, name, desc);
+      }
+    } catch {}
+  }
+  vmContext.global = vmContext;
+  const guardedRequire = (specifier: string) => {
+    if (isBlockedModuleSpecifier(specifier)) {
+      throw new Error(`Direct process access is blocked in code: ${specifier}`);
+    }
+    return kernelRequire(specifier);
+  };
+  const guardedDynamicImport = async (specifier: string): Promise<unknown> => {
+    if (isBlockedModuleSpecifier(specifier)) {
+      throw new Error(`Direct process access is blocked in code: ${specifier}`);
+    }
+    return await dynamicImport(specifier);
+  };
+  for (const name of builtinModules) {
+    if (
+      name.startsWith("_") ||
+      name.includes("/") ||
+      name.includes(":") ||
+      BLOCKED_NODE_MODULES.has(name) ||
+      name in vmContext
+    ) {
+      continue;
+    }
+    const modName = name;
+    Object.defineProperty(vmContext, modName, {
+      configurable: true,
+      enumerable: false,
+      get() {
+        const loaded = guardedRequire(modName);
+        Object.defineProperty(vmContext, modName, {
+          value: loaded,
+          writable: true,
+          enumerable: false,
+          configurable: true,
+        });
+        return loaded;
+      },
+      set(val: unknown) {
+        Object.defineProperty(vmContext, modName, {
+          value: val,
+          writable: true,
+          enumerable: true,
+          configurable: true,
+        });
+      },
+    });
+  }
+  if (standbyMode && !workerData) {
+    // Pre-materialize lazy vm.Context global object while idle on standby.
+    new vm.Script("void 0").runInContext(vmContext);
+    parentPort.postMessage({ type: "standby_ready" });
+    const bound = await new Promise<{
+      workerData: NodeReplWorkerData;
+      processTitle?: string;
+    }>((resolve) => {
+      const onBind = (message: unknown) => {
+        if (
+          message &&
+          typeof message === "object" &&
+          (message as { type?: unknown }).type === "bind" &&
+          (message as { workerData?: unknown }).workerData
+        ) {
+          if ("off" in parentPort && typeof parentPort.off === "function") {
+            parentPort.off("message", onBind);
+          } else if (
+            "removeListener" in parentPort &&
+            typeof (parentPort as { removeListener?: unknown }).removeListener ===
+              "function"
+          ) {
+            (
+              parentPort as {
+                removeListener(event: "message", fn: (m: unknown) => void): void;
+              }
+            ).removeListener("message", onBind);
+          }
+          resolve(
+            message as { workerData: NodeReplWorkerData; processTitle?: string },
+          );
+        }
+      };
+      parentPort.on("message", onBind);
+    });
+    workerData = bound.workerData;
+    if (origChdir) {
+      try {
+        origChdir(workerData.cwd);
+      } catch {
+        try {
+          origChdir(os.homedir());
+        } catch {}
+      }
+    }
+    if (bound.processTitle) {
+      try {
+        ipcProcess.title = bound.processTitle;
+      } catch {}
+    }
+    kernelRequire = createRequire(workerData.moduleUrl);
+  }
+  if (!workerData) {
+    throw new Error("Code worker requires workerData.");
   }
 
   const SKY_METHODS: readonly SkyMethod[] = [
@@ -1042,150 +1252,6 @@ const nodeReplWorkerMain = async (
     help,
   });
 
-  const guardedRequire = (specifier: string) => {
-    if (isBlockedModuleSpecifier(specifier)) {
-      throw new Error(`Direct process access is blocked in code: ${specifier}`);
-    }
-    return kernelRequire(specifier);
-  };
-  const guardedDynamicImport = async (specifier: string): Promise<unknown> => {
-    if (isBlockedModuleSpecifier(specifier)) {
-      throw new Error(`Direct process access is blocked in code: ${specifier}`);
-    }
-    return await dynamicImport(specifier);
-  };
-
-  const vmContext = vm.createContext();
-  const SAFE_HOST_GLOBALS = [
-    "AbortController",
-    "AbortSignal",
-    "atob",
-    "Blob",
-    "BroadcastChannel",
-    "btoa",
-    "Buffer",
-    "ByteLengthQueuingStrategy",
-    "clearImmediate",
-    "clearInterval",
-    "clearTimeout",
-    "CompressionStream",
-    "CountQueuingStrategy",
-    "crypto",
-    "Crypto",
-    "CryptoKey",
-    "CustomEvent",
-    "DecompressionStream",
-    "DOMException",
-    "Event",
-    "EventTarget",
-    "fetch",
-    "File",
-    "FormData",
-    "Headers",
-    "MessageChannel",
-    "MessageEvent",
-    "MessagePort",
-    "performance",
-    "Performance",
-    "PerformanceEntry",
-    "PerformanceMark",
-    "PerformanceMeasure",
-    "PerformanceObserver",
-    "PerformanceObserverEntryList",
-    "PerformanceResourceTiming",
-    "queueMicrotask",
-    "ReadableByteStreamController",
-    "ReadableStream",
-    "ReadableStreamBYOBReader",
-    "ReadableStreamBYOBRequest",
-    "ReadableStreamDefaultController",
-    "ReadableStreamDefaultReader",
-    "Request",
-    "Response",
-    "setImmediate",
-    "setInterval",
-    "setTimeout",
-    "structuredClone",
-    "SubtleCrypto",
-    "TextDecoder",
-    "TextDecoderStream",
-    "TextEncoder",
-    "TextEncoderStream",
-    "TransformStream",
-    "TransformStreamDefaultController",
-    "URL",
-    "URLPattern",
-    "URLSearchParams",
-    "WebSocket",
-    "WritableStream",
-    "WritableStreamDefaultController",
-    "WritableStreamDefaultWriter",
-  ] as const;
-  for (const name of SAFE_HOST_GLOBALS) {
-    if (name in vmContext || !(name in globalThis)) continue;
-    const desc = Object.getOwnPropertyDescriptor(globalThis, name);
-    if (!desc) continue;
-    try {
-      if (desc.get) {
-        // Host globals like Node's `crypto` and `performance` are lazy getters that must be
-        // evaluated against the host globalThis rather than the vm context receiver.
-        const hostName = name;
-        Object.defineProperty(vmContext, hostName, {
-          enumerable: desc.enumerable ?? false,
-          configurable: true,
-          get() {
-            return (globalThis as Record<string, unknown>)[hostName];
-          },
-          set(val: unknown) {
-            Object.defineProperty(vmContext, hostName, {
-              value: val,
-              writable: true,
-              enumerable: true,
-              configurable: true,
-            });
-          },
-        });
-      } else {
-        Object.defineProperty(vmContext, name, desc);
-      }
-    } catch {}
-  }
-  vmContext.global = vmContext;
-  for (const name of builtinModules) {
-    if (
-      name.startsWith("_") ||
-      name.includes("/") ||
-      name.includes(":") ||
-      BLOCKED_NODE_MODULES.has(name) ||
-      name in vmContext
-    ) {
-      continue;
-    }
-    const modName = name;
-    Object.defineProperty(vmContext, modName, {
-      configurable: true,
-      enumerable: false,
-      get() {
-        const loaded = guardedRequire(modName);
-        Object.defineProperty(vmContext, modName, {
-          value: loaded,
-          writable: true,
-          enumerable: false,
-          configurable: true,
-        });
-        return loaded;
-      },
-      set(val: unknown) {
-        Object.defineProperty(vmContext, modName, {
-          value: val,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
-      },
-    });
-  }
-
   let lazyReplServerPromise: Promise<import("node:repl").REPLServer> | null =
     null;
   const getReplServer = (): Promise<import("node:repl").REPLServer> => {
@@ -1974,8 +2040,10 @@ const nodeReplWorkerMain = async (
     }
   });
 
-  // Materialize Bun/JSC lazy vm.Context backing global object before reporting ready (zero bindings added).
-  new vm.Script("void 0").runInContext(vmContext);
+  if (!standbyMode) {
+    // Materialize Bun/JSC lazy vm.Context backing global object before reporting ready (zero bindings added).
+    new vm.Script("void 0").runInContext(vmContext);
+  }
   post({ type: "ready" });
 };
 

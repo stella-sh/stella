@@ -86,6 +86,11 @@ export type NodeReplWorkerData = {
 
 export type ParentToNodeReplWorkerMessage =
   | {
+      type: "bind";
+      workerData: NodeReplWorkerData;
+      processTitle?: string;
+    }
+  | {
       type: "evaluate";
       evaluationId: number;
       code: string;
@@ -154,6 +159,7 @@ export type ParentToNodeReplWorkerMessage =
     };
 
 export type WorkerToNodeReplParentMessage =
+  | { type: "standby_ready" }
   | { type: "ready" }
   | {
       type: "evaluation-content";
