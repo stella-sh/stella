@@ -118,6 +118,10 @@ export type DriveCalls = {
     args: { path: string };
     result: DriveFileUrl;
   };
+  "drive.fileUrls": {
+    args: { paths: string[] };
+    result: { files: Record<string, DriveFileUrl | null> };
+  };
   "drive.pagePreview": {
     args: { path: string; shape?: PagePreviewShape };
     result: DrivePagePreview;

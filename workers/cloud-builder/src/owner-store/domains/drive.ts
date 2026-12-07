@@ -138,7 +138,7 @@ const REFERENCE_URL_EXPIRES_SECONDS = 2 * 60 * 60;
 
 export const DRIVE_CLEANUP_JOB = "drive.cleanup";
 export const DRIVE_PRUNE_JOB = "drive.pruneTombstones";
-const CHAT_UPLOAD_SOURCES = new Set(["web-chat", "mobile-chat"]);
+const CHAT_UPLOAD_SOURCES = new Set(["web-chat", "mobile-chat", "desktop-relay", "placed-chat"]);
 
 export const DRIVE_MIGRATION = {
   id: "drive.1-init",
@@ -2058,6 +2058,30 @@ const fileUrl = async (ctx: OwnerContext, args: { path: string }): Promise<Drive
   };
 };
 
+const FILE_URLS_MAX_PATHS = 64;
+
+const fileUrls = async (
+  ctx: OwnerContext,
+  args: { paths: string[] },
+): Promise<{ files: Record<string, DriveFileUrl | null> }> => {
+  const unique = [...new Set(args.paths.slice(0, FILE_URLS_MAX_PATHS))];
+  const files: Record<string, DriveFileUrl | null> = {};
+  await Promise.all(
+    unique.map(async (requested) => {
+      try {
+        files[requested] = await fileUrl(ctx, { path: requested });
+      } catch (error) {
+        if (error instanceof RpcError && error.code === "NOT_FOUND") {
+          files[requested] = null;
+          return;
+        }
+        throw error;
+      }
+    }),
+  );
+  return { files };
+};
+
 const pagePreviewsRendering = new Map<string, Promise<void>>();
 
 const renderPagePreviewOnce = (
@@ -3609,6 +3633,11 @@ export const driveDomain = {
       parse: object({ path: pathArg }),
       handler: fileUrl,
     },
+    "drive.fileUrls": {
+      scope: "owner",
+      parse: object({ paths: array(pathArg, { max: FILE_URLS_MAX_PATHS }) }),
+      handler: fileUrls,
+    },
     "drive.delete": {
       scope: "owner",
       parse: object({ path: pathArg }),
@@ -3724,6 +3753,13 @@ export const driveDomain = {
       const input = record(raw);
       if (typeof input.path !== "string") throw invalid("A drive path is required.");
       return fileUrl(ctx, { path: input.path });
+    },
+    "drive.fileUrls": (ctx: OwnerContext, raw: unknown) => {
+      const input = record(raw);
+      if (!Array.isArray(input.paths) || !input.paths.every((p) => typeof p === "string")) {
+        throw invalid("Drive paths must be an array of strings.");
+      }
+      return fileUrls(ctx, { paths: input.paths });
     },
     "drive.turnFiles": turnFiles,
     "drive.turnStage": turnStage,

@@ -1095,6 +1095,7 @@ export class StellaRuntimeHost {
             : dispatch.dispatchId;
         const attachments = await resolvePlacementAttachments({
           paths: placementAttachmentPaths(payload),
+          resolveBatch: async (paths) => (await client.call("drive.fileUrls", { paths: [...paths] })).files,
           resolve: async (path) => await client.call("drive.fileUrl", { path }),
           onSkipped: (path, error) =>
             console.warn(

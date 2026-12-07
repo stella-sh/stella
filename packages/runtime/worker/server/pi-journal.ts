@@ -71,6 +71,28 @@ const relayFileBytes = async (
   };
 };
 
+const RELAY_UPLOAD_CONCURRENCY = 4;
+let cachedRelayClient: { baseUrl: string; client: BackendClient; getAuth: () => SiteAuth | null } | null = null;
+
+const sharedRelayClient = (auth: () => SiteAuth | null, first: SiteAuth): BackendClient => {
+  if (cachedRelayClient && cachedRelayClient.baseUrl === first.baseUrl) {
+    cachedRelayClient.getAuth = auth;
+    return cachedRelayClient.client;
+  }
+  cachedRelayClient?.client.dispose();
+  const entry = {
+    baseUrl: first.baseUrl,
+    getAuth: auth,
+    client: null as unknown as BackendClient,
+  };
+  entry.client = new BackendClient({
+    baseUrl: first.baseUrl,
+    getToken: async () => entry.getAuth()?.authToken ?? first.authToken,
+  });
+  cachedRelayClient = entry;
+  return entry.client;
+};
+
 const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessage): Promise<RelayUpload[]> => {
   const first = auth();
   if (!first) throw new Error("Sign in to send this message on to where Stella runs.");
@@ -83,17 +105,19 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
     ...(await Promise.all((message.files ?? []).map(relayFileBytes))),
   ];
   if (items.length === 0) return [];
-  const client = new BackendClient({
-    baseUrl: first.baseUrl,
-    getToken: async () => auth()?.authToken ?? first.authToken,
-  });
-  try {
-    const uploaded: RelayUpload[] = [];
-    for (const [index, item] of items.entries()) {
-      if (item.bytes.byteLength <= 0 || item.bytes.byteLength > RELAY_ATTACHMENT_MAX_BYTES) {
-        throw new Error(`${item.name} is too large to send on to where Stella runs.`);
-      }
-      const { uploadDriveFile } = await import("@stella/contracts/backend/drive-upload");
+  for (const item of items) {
+    if (item.bytes.byteLength <= 0 || item.bytes.byteLength > RELAY_ATTACHMENT_MAX_BYTES) {
+      throw new Error(`${item.name} is too large to send on to where Stella runs.`);
+    }
+  }
+  const client = sharedRelayClient(auth, first);
+  const { uploadDriveFile } = await import("@stella/contracts/backend/drive-upload");
+  const uploaded = new Array<RelayUpload>(items.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      const item = items[index]!;
       const record = await uploadDriveFile(
         client,
         {
@@ -114,12 +138,11 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
         },
         "replace",
       );
-      uploaded.push({ path: record.path, contentType: record.contentType });
+      uploaded[index] = { path: record.path, contentType: record.contentType };
     }
-    return uploaded;
-  } finally {
-    client.dispose();
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(RELAY_UPLOAD_CONCURRENCY, items.length) }, worker));
+  return uploaded;
 };
 
 const relayContext = (context: RelayedMessage["context"]): CloudTurnContext | undefined => {
