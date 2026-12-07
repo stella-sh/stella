@@ -4,9 +4,10 @@ import { useComposerNotice } from "@/features/chat/composer-notice-store";
 import { platformCapabilities } from "@/platform/capabilities";
 import { STELLA_SEND_MESSAGE_EVENT } from "@/shared/lib/stella-send-message";
 import { useT } from "@/shared/i18n";
-import { Icon, Icons, type IconData } from "../../kit";
-import { preloadFirstLook, startTryOn } from "../../looks/store";
-import { TRY_ON_MATCH } from "../../looks/TryOnPill";
+import { DropdownMenu, Icon, Icons, MenuCheckboxItem, type IconData } from "../../kit";
+import { LOOKS } from "../../looks/registry";
+import { preloadFirstLook, preloadLooks, startTryOn, useLookState } from "../../looks/store";
+import { CHEVRON_UP, TRY_ON_MATCH, type TryOnMenu } from "../../looks/TryOnPill";
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
@@ -33,8 +34,9 @@ function useStarterLook() {
   }));
 }
 
-export const StarterChips = memo(function StarterChips({ conversationId }: { conversationId: string | null }) {
+export const StarterChips = memo(function StarterChips({ conversationId, menuOpen, setMenuOpen }: { conversationId: string | null } & TryOnMenu) {
   const t = useT();
+  const { worn } = useLookState();
   const tokens = useTokens();
   const look = useStarterLook();
   const notice = useComposerNotice(conversationId);
@@ -84,36 +86,59 @@ export const StarterChips = memo(function StarterChips({ conversationId }: { con
             </Surface>
           );
         })}
-        <Surface slot="chip" as="row"
-          id="starter-chip-look"
-          role="button"
-          focusable
-          hoverGroup
-          cursor="pointer"
-          label={lookLabel}
-          matched={TRY_ON_MATCH}
-          h={34}
-          px={13}
-          align="center"
-          gap={7}
-          radius={radius.full}
-          fill={look.fill}
-          border={look.border}
-          hoverFill={look.hover}
-          focusFill={look.hover}
-          hoverBorder={tokens.c.borderStrong}
-          focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
-          pressScale={0.97}
-          onHover={(inside) => {
-            if (inside) preloadFirstLook();
+        <DropdownMenu
+          id="starter-look-menu"
+          open={menuOpen}
+          onOpenChange={(open) => {
+            if (open) preloadLooks();
+            setMenuOpen(open);
           }}
-          onPress={() => void startTryOn()}
+          side="top"
+          align="center"
+          sideOffset={8}
+          minW={200}
+          trigger={(trigger) => (
+            <Surface slot="chip" as="row"
+              id={trigger.id}
+              role="button"
+              focusable
+              hoverGroup
+              cursor="pointer"
+              label={lookLabel}
+              expanded={trigger.open}
+              matched={TRY_ON_MATCH}
+              h={34}
+              pl={13}
+              pr={11}
+              align="center"
+              gap={7}
+              radius={radius.full}
+              fill={trigger.open ? look.hover : look.fill}
+              border={look.border}
+              hoverFill={look.hover}
+              focusFill={look.hover}
+              hoverBorder={tokens.c.borderStrong}
+              focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
+              pressScale={0.97}
+              onHover={(inside) => {
+                if (inside) preloadFirstLook();
+              }}
+              onPress={trigger.toggle}
+            >
+              <Icon icon={Icons.stella.Palette} size={14} strokeWidth={1.75} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
+              <text size={fontSize.base} lineHeight={17} weight={500} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>
+                {lookLabel}
+              </text>
+              <Icon icon={CHEVRON_UP} size={13} strokeWidth={2} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
+            </Surface>
+          )}
         >
-          <Icon icon={Icons.stella.Palette} size={14} strokeWidth={1.75} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
-          <text size={fontSize.base} lineHeight={17} weight={500} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>
-            {lookLabel}
-          </text>
-        </Surface>
+          {LOOKS.map((entry) => (
+            <MenuCheckboxItem key={entry.id} id={`starter-look-option-${entry.id}`} checked={worn === entry.id} onCheckedChange={() => void startTryOn(entry.id)}>
+              {t(entry.nameKey)}
+            </MenuCheckboxItem>
+          ))}
+        </DropdownMenu>
       </row>
     </row>
   );

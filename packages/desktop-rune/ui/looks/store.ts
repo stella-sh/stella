@@ -149,6 +149,10 @@ export function preloadFirstLook() {
   void loadLook(ring[(ring.indexOf(state.worn) + 1) % ring.length] ?? null);
 }
 
+export function preloadLooks() {
+  for (const look of LOOKS) void loadLook(look.id);
+}
+
 export function startTryOn(first?: LookId): Promise<void> {
   return queue(async () => {
     if (state.tryOn || LOOKS.length === 0) return;

@@ -14,7 +14,7 @@ const H = 42;
 const BUTTON_H = 30;
 const NAME_MIN_W = 112;
 
-const CHEVRON_UP: IconData = {
+export const CHEVRON_UP: IconData = {
   name: "look-try-on/chevron-up",
   view: 24,
   body: '<path d="m6.5 14.75 5.5-5.5 5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
