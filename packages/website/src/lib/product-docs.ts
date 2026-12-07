@@ -39,7 +39,7 @@ With a Stella account, Stella's hosted models work with nothing to set up. Free 
 Add a key from the model picker: Anthropic, OpenAI, Google, xAI, OpenRouter, Vercel AI Gateway, Cerebras, Hugging Face, Kimi (Moonshot), MiniMax, Z.AI, OpenCode, and GitHub Copilot by sign-in. A key added while signed in is saved to your Stella account, so it also works on your phone and in the cloud; signed out, it stays on that computer. Stella never bills use on your own key. New models from your providers appear in the picker as soon as they are released, and any unlisted model id can be typed in.
 
 ## Local models
-Any OpenAI-compatible local server, such as Ollama or LM Studio: enter the server address and model name in the model picker.
+Stella doesn't run models itself; it uses a local OpenAI-compatible server. Models on Ollama (127.0.0.1:11434), LM Studio (:1234), Jan (:1337), llama.cpp's server (:8080) and vLLM (:8000) appear in the model picker by themselves; for any other server, enter its address and the model name. Local models never use a Stella budget. Setup, what stays on your computer signed out vs signed in, and how Stella compares with LM Studio, Jan and Msty Studio: ${abs("/ai/local-ai-app.md")}.
 
 ## Choosing a model
 - The model picker (Models in the top bar, or in the composer) sets the model and reasoning effort for a chat. Each chat remembers its choice, and the picker shows only models the place the chat runs can use.
@@ -124,10 +124,10 @@ To show Stella something on your screen, see Show Stella in ${docUrl("voice-and-
 `;
 
 const VOICE_AND_COMPANION = (): string => `## Dictation
-- Press the dictation shortcut (Option on Mac, Alt on Windows and Linux; change it in Settings › Shortcuts) to start, and press again to finish. It works in Stella and in any other app: the words land wherever you are typing.
+- Press the dictation shortcut (tap Option on a Mac, Ctrl+M on Windows and Linux; change it in Settings › Shortcuts) to start, and press again to finish. The words go into Stella's own message box, not into other apps. With another app in front, the shortcut opens the desktop companion, and pressing it again sends what you said to Stella.
 - Or press the mic in the composer, on any device. On the phone it keeps recording when you switch apps.
 - Settings › Audio: Super Fast dictation keeps the mic warm so the first word is never lost; dictation sounds; microphone and speaker choice.
-- Dictation is on every plan. A Mac without a Stella account can transcribe on the device.
+- Dictation is on every plan. Where it is transcribed: on Windows and Linux, on your computer by Stella's own engine (a one-time 173 MB download) when signed out or on Free; on a Mac, signed out, by Apple's on-device speech recognition; signed in on a Mac, or on a paid plan, by Stella's cloud dictation. Signed out with your own OpenRouter key, it uses that key. Compared with Wispr Flow and Handy: ${abs("/ai/wispr-flow-alternative.md")}.
 
 ## Read aloud
 Stella can speak her replies (Speechify or OpenAI voices). Play any reply from its actions, or turn on Read replies aloud from the composer's + menu or the companion's menu. It's on every plan.
@@ -232,6 +232,9 @@ The desktop app runs from its own source code on your computer, and Stella can c
 ## Skills
 Stella keeps reusable how-tos as skills (in ~/.stella/skills) and can write new ones from a workflow you worked out together. Your custom skills upload to your account so tasks in the cloud have them.
 
+## Views are not self-changes
+A view (see ${docUrl("apps-files-and-media")}) is a new mini-app Stella makes; her own app doesn't change. A self-change edits the code the desktop app runs from. Side by side, with Claude artifacts: ${abs("/ai/self-modifying-ai-app.md")}.
+
 ## Open source
 MIT licence: https://github.com/stella-sh/stella.
 `;
@@ -305,7 +308,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "voice-and-companion",
     title: "Voice, Show Stella and the desktop companion",
-    covers: "Dictation in any app, read-aloud, \"Hey Stella\", live voice conversation, recording your screen with Show Stella, and the desktop companion.",
+    covers: "Dictation into Stella from any app, read-aloud, \"Hey Stella\", live voice conversation, recording your screen with Show Stella, and the desktop companion.",
     body: VOICE_AND_COMPANION,
   },
   {

@@ -72,15 +72,12 @@ export function AnywhereVisual() {
           </div>
         </dl>
         <p className={v.mailText}>
-          <span className={v.words}>
-            Hi Priya — quick heads up that Thursday&apos;s review has moved to Friday at 10. Same room, same agenda,
-            and the deck is already in the shared folder if you want a look beforehand. I&apos;ll bring the updated
-            numbers and the one-pager
-          </span>
+          Hi Priya — quick heads up that Thursday&apos;s review has moved to Friday at 10.
           <span className={v.caret} />
         </p>
       </div>
-      <div className={v.pill}>
+      <div className={v.pill} aria-label="Stella's desktop companion, listening">
+        <StellaCharacter size={22} state="working" eyeColor="#14141c" />
         <Wave />
         <span className={v.timer}>0:12</span>
       </div>

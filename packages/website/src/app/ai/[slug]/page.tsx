@@ -21,6 +21,7 @@ import {
 } from "@/lib/answers";
 import { getSiteUrl } from "@/lib/site-url";
 import a from "./answer.module.css";
+import { AnswerTables } from "./answer-tables";
 import { CompareAnswerPage } from "./compare-page";
 import { ModelAnswerPage } from "./model-page";
 import { PlanMatrix } from "./plan-matrix";
@@ -197,7 +198,7 @@ export default async function AnswerPage({
       <main>
         {page.demo ? (
           <ModelAnswerPage page={page} />
-        ) : page.kind === "compare" ? (
+        ) : page.kind === "compare" && page.compare ? (
           <CompareAnswerPage page={page} />
         ) : (
           <>
@@ -207,7 +208,7 @@ export default async function AnswerPage({
           </h1>
           <div className={a.cta}>
             <DownloadButton desktopOnly={page.desktopOnly ?? false} />
-            {page.compare ? <HeroAlso href="#side-by-side">Side by side</HeroAlso> : null}
+            {page.compare || page.tables?.length ? <HeroAlso href="#side-by-side">Side by side</HeroAlso> : null}
           </div>
         </section>
 
@@ -223,6 +224,7 @@ export default async function AnswerPage({
         {page.visual === "change-card" ? <SelfChangeProof /> : null}
 
         <Compare page={page} />
+        <AnswerTables page={page} />
         {page.planMatrix ? <PlanMatrix /> : null}
         <Steps page={page} />
 

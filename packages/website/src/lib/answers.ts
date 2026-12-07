@@ -1,4 +1,5 @@
 import { APP_PAGES } from "@/lib/app-pages";
+import { LOCAL_ANSWER_PAGES } from "@/lib/local-answer-pages";
 import { MODEL_PAGES } from "@/lib/model-pages";
 import type { RunResultId } from "@/lib/run-results";
 import { GUIDE_CLIPS, RUN_CLIPS, TASK_CLIPS, appClip, type TaskClip } from "@/lib/task-clips";
@@ -44,7 +45,7 @@ export const FAQ: Answer[] = [
   },
   {
     q: "Does Stella work on Windows?",
-    a: "Yes. Stella has a Windows desktop app that can use your PC by clicking and typing in your apps, dictate into any app, and listen for “Hey Stella”. Download it from stella.sh or install it with one PowerShell command.",
+    a: "Yes. Stella has a Windows desktop app that can use your PC by clicking and typing in your apps, take dictation transcribed on your PC, and listen for “Hey Stella”. Download it from stella.sh or install it with one PowerShell command.",
   },
   {
     q: "Does Stella work on Linux, Arch or Omarchy?",
@@ -60,7 +61,7 @@ export const FAQ: Answer[] = [
   },
   {
     q: "Can I use Claude Code, ChatGPT, Gemini or my own API keys with Stella?",
-    a: `Yes. Use the plan you already pay for: sign in with ChatGPT, run Stella on Claude Code with your Claude Pro, Max or Ultra plan, or sign in with Google to use Gemini on your Google AI Pro or Ultra plan. You can also add keys for Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot and more, or use local models. ${TRIAL_LINE}`,
+    a: `Yes. Use the plan you already pay for: sign in with ChatGPT, run Stella on Claude Code with your Claude Pro, Max or Ultra plan, or sign in with Google to use Gemini on your Google AI Pro or Ultra plan. You can also add keys for Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot and more, or use [local models](/ai/local-ai-app) through Ollama, LM Studio, Jan, llama.cpp or vLLM. ${TRIAL_LINE}`,
   },
   {
     q: "Can Stella do several tasks at once?",
@@ -80,11 +81,11 @@ export const FAQ: Answer[] = [
   },
   {
     q: "Can I talk to Stella?",
-    a: "Yes. Dictation and the “Hey Stella” wake word are on every plan, and on your computer you can dictate into any app. Read-aloud is on every plan too, and live back-and-forth voice conversation is on every paid plan.",
+    a: "Yes. Dictation and the “Hey Stella” wake word are on every plan. Dictation types into Stella’s own message box, not into other apps; from another app, the shortcut opens Stella’s desktop companion and sends what you said to Stella ([how it compares with Wispr Flow and Handy](/ai/wispr-flow-alternative)). Read-aloud is on every plan too, and live back-and-forth voice conversation is on every paid plan.",
   },
   {
     q: "Can Stella change itself?",
-    a: "Yes. On desktop, ask Stella to look or work differently, from a new button to a whole new layout, and it rewrites its own app. Other assistants that change themselves do it through plug-ins or extensions; Stella can rewrite any part of its own app, any line of its own code, just by asking. Preview it, keep it or undo it.",
+    a: "Yes. On desktop, ask Stella to look or work differently, from a new button to a whole new layout, and it rewrites its own app. Other assistants that change themselves do it through plug-ins or extensions; Stella can rewrite any part of its own app, any line of its own code, just by asking. Preview it, keep it or undo it. It can also build Views, small native apps of your own, without changing itself ([the difference](/ai/self-modifying-ai-app)).",
   },
   {
     q: "Can Stella schedule tasks and reminders?",
@@ -125,6 +126,16 @@ export type Comparison = {
   sources: { label: string; href: string }[];
 };
 
+export type AnswerTable = {
+  id: string;
+  title: string;
+  columns: string[];
+  /** Index in `columns` of Stella's column, highlighted. */
+  us?: number;
+  rows: { label: string; cells: string[] }[];
+  note?: string;
+};
+
 export type AnswerPage = {
   slug: string;
   kind: "compare" | "guide" | "answer" | "model" | "app";
@@ -152,6 +163,10 @@ export type AnswerPage = {
   runTitle?: string;
   planMatrix?: boolean;
   desktopOnly?: boolean;
+  tables?: AnswerTable[];
+  picks?: { title: string; items: string[] }[];
+  checked?: string;
+  sources?: { label: string; href: string }[];
   /** The free catalog App (contracts/catalog-apps.ts) this page's download opens first, when the catalog is live. */
   app?: string;
 };
@@ -970,6 +985,10 @@ export const ANSWER_PAGES: AnswerPage[] = [
         a: "Undo it from its card in the chat. Stella goes back to how it was.",
       },
       {
+        q: "Is a View the same as a change to Stella?",
+        a: "No. A View is a small native app Stella makes for you, kept on your computer, phone and the web; her own app doesn’t change. [What changes in each case](/ai/self-modifying-ai-app), next to Claude artifacts.",
+      },
+      {
         q: "Does it work on every computer?",
         a: "Yes, in the desktop app on Mac, Windows and Linux.",
       },
@@ -1020,7 +1039,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       "Stella (stella.sh) is an AI assistant for Windows 11 that does tasks for you: it clicks and types in your real apps, works with your files and browser, and keeps going in the background.",
     eyebrow: "Windows 11",
     headline: "An AI assistant that does tasks on your PC.",
-    answer: `Stella (stella.sh) is an AI assistant for Windows 11 that does tasks for you instead of only answering. It clicks and types in your real apps, works with your files and browser, dictates into any app, and keeps working in the background while you do something else. Install it from stella.sh or with one PowerShell command. ${PRICE_LINE}`,
+    answer: `Stella (stella.sh) is an AI assistant for Windows 11 that does tasks for you instead of only answering. It clicks and types in your real apps, works with your files and browser, takes dictation transcribed on your PC, and keeps working in the background while you do something else. Install it from stella.sh or with one PowerShell command. ${PRICE_LINE}`,
     stepsTitle: "Ask it like this.",
     steps: [
       { title: "“Free up 30 GB on my C: drive, but don’t touch my photos.”", body: "Stella finds what’s taking the space, shows you, and clears what you agree to." },
@@ -1030,7 +1049,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
     points: [
       { title: "Uses your apps", body: "From File Explorer to Excel to your browser, Stella works with what is on your screen instead of a list of integrations." },
       { title: "Fixes things", body: "Full drive, broken mods, a missing DLL. Tell Stella what happened and it reads the real error and repairs it." },
-      { title: "Speaks Windows", body: "Dictate into any app, say “Hey Stella”, or keep a small Stella window beside your work." },
+      { title: "Speaks Windows", body: "Dictate to Stella from any app, say “Hey Stella”, or keep a small Stella window beside your work." },
     ],
     questions: [
       faq("Does Stella work on Windows?"),
@@ -1054,13 +1073,13 @@ export const ANSWER_PAGES: AnswerPage[] = [
     ],
     metaTitle: "An AI assistant that uses your Mac",
     metaDescription:
-      "Stella (stella.sh) is a Mac AI assistant that uses your apps for you, clicking and typing in macOS, with dictation into any app and a “Hey Stella” wake word.",
+      "Stella (stella.sh) is a Mac AI assistant that uses your apps for you, clicking and typing in macOS, with dictation and a “Hey Stella” wake word.",
     eyebrow: "Stella for Mac",
     headline: "An AI assistant that uses your Mac.",
-    answer: `Stella (stella.sh) is an AI assistant for macOS that can use your Mac for you. It sees the screen, clicks, types and works across your apps, dictates into any app, and answers to “Hey Stella”. Ask in plain English and keep working while it finishes the task. ${PRICE_LINE}`,
+    answer: `Stella (stella.sh) is an AI assistant for macOS that can use your Mac for you. It sees the screen, clicks, types and works across your apps, takes dictation, and answers to “Hey Stella”. Ask in plain English and keep working while it finishes the task. ${PRICE_LINE}`,
     points: [
       { title: "Uses any app", body: "Mail, Calendar, Finder, Safari, Excel or the app you built last week. Stella works with what is on your screen." },
-      { title: "Talk to it", body: "Dictate into any app or say “Hey Stella”. Live voice conversation is on paid plans." },
+      { title: "Talk to it", body: "Dictate to Stella from any app or say “Hey Stella”. Live voice conversation is on paid plans." },
       { title: "One chat on every device", body: "Start on the Mac, follow along on your iPhone, pick it back up in the browser." },
     ],
     questions: [
@@ -1151,6 +1170,7 @@ export const ANSWER_PAGES: AnswerPage[] = [
       faq("Can I use Claude Code, ChatGPT, Gemini or my own API keys with Stella?"),
     ],
   },
+  ...LOCAL_ANSWER_PAGES,
 ];
 
 export const ANSWER_GROUPS: { kind: AnswerPage["kind"]; title: string }[] = [
@@ -1204,7 +1224,7 @@ export function faqJsonLd(items: Answer[], url: string) {
   };
 }
 
-export function compareCheckedIso(c: Comparison): string | undefined {
+export function compareCheckedIso(c: Pick<Comparison, "checked">): string | undefined {
   const m = c.checked.match(/Checked on (\d{1,2}) (\w+) (\d{4})/);
   if (!m) return undefined;
   const month = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"].indexOf(m[2].toLowerCase()) + 1;
@@ -1241,7 +1261,25 @@ export function answerJsonLd(page: AnswerPage, site: URL) {
       },
     ];
   }
+  const checked = page.checked ? compareCheckedIso({ checked: page.checked }) : undefined;
+  const article = checked
+    ? [
+        {
+          "@context": "https://schema.org",
+          "@type": "Article",
+          "@id": `${url}#article`,
+          headline: page.metaTitle,
+          description: page.metaDescription,
+          url,
+          image: new URL(`/og/ai/${page.slug}.png`, site).href,
+          dateModified: checked,
+          author: { "@id": `${site.origin}/#organization` },
+          publisher: { "@id": `${site.origin}/#organization` },
+        },
+      ]
+    : [];
   return [
+    ...article,
     faqJsonLd(page.questions, url),
     {
       "@context": "https://schema.org",

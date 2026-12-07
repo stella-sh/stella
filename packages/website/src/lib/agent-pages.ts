@@ -151,12 +151,18 @@ const VOICE_MD = `${header(
 ## Your voice becomes text instantly
 Start dictation and talk. Your words appear in the composer as you speak.
 
-## Talk to type in any app
-Dictation isn't just for Stella. Use it in any app on your computer and the
-words drop straight into whatever you're typing — email, notes, chat, anywhere.
+## From any app
+Dictation types into Stella's own message box, not into other apps. With
+another app in front, the dictation shortcut (tap Option on a Mac, Ctrl+M on
+Windows and Linux) opens Stella's desktop companion; press it again and what
+you said goes to Stella. Compared with Wispr Flow and Handy: ${abs("/ai/wispr-flow-alternative.md")}
 
 ## It works on every computer
 Use dictation in the desktop app on Mac, Windows and Linux, and in the phone app.
+On Windows and Linux it is transcribed on your computer by Stella's own engine
+when you are signed out or on Free; on a Mac, signed out, by Apple's on-device
+speech recognition. Signed in on a Mac, or on a paid plan, it uses Stella's
+cloud dictation.
 
 ## Just say "Hey Stella"
 Flip on the wake word and start talking with no clicking and no keyboard. It
@@ -362,8 +368,24 @@ function answerBody(page: AnswerPage, level: "##" | "#"): string {
       "",
     );
   }
-  if (page.planMatrix && page.kind !== "compare") {
-    lines.push(planMatrixMarkdown().replace(/^## /, `${sub} `), "");
+  for (const table of page.tables ?? []) {
+    lines.push(
+      `${sub} ${table.title}`,
+      "",
+      `| | ${table.columns.join(" | ")} |`,
+      `| --- |${table.columns.map(() => " --- |").join("")}`,
+      ...table.rows.map((row) => `| ${row.label} | ${row.cells.join(" | ")} |`),
+      "",
+    );
+    if (table.note) lines.push(table.note, "");
+  }
+  for (const pick of page.picks ?? []) {
+    lines.push(`${sub} ${pick.title}`, ...pick.items.map((item) => `- ${item}`), "");
+  }
+  if (page.checked) {
+    lines.push(`${page.checked}${page.sources?.length ? ` Sources: ${page.sources.map((source) => `[${source.label}](${source.href})`).join(", ")}.` : ""}`, "");
+  }
+  if (page.planMatrix && page.kind !== "compare") {    lines.push(planMatrixMarkdown().replace(/^## /, `${sub} `), "");
   }
   if (page.steps?.length) {
     lines.push(`${sub} ${(page.stepsTitle ?? "How to do it.").replace(/\.$/, "")}`, "");
@@ -568,7 +590,7 @@ const SUMMARY = [
   `- Price: ${PRICE_LINE} Stella sets no limit of its own on that use; it counts against your ChatGPT, Claude or Gemini plan. ${TRIAL_LINE} ${PAID_LINE} No credit card.`,
   "- Old prices: the plans today are Free, Plus, Pro and Max. There is no Go plan any more; older pages and directories that list one are out of date.",
   "- Computer use: Stella sees the screen, clicks and types in your apps on macOS, Windows and Linux (Hyprland desktops such as Omarchy), and works in your own browser through its Stella for Chrome extension.",
-  "- Features: background tasks, memory and standing rules, Stella Drive across devices, tasks in the cloud, Show Stella screen recording, dictation in any app, \"Hey Stella\", live voice, a desktop companion, documents, views and apps, image, video, music and 3D, Gmail sorting with reply drafts, reminders, scheduled tasks and watches, 120+ connectors and MCP servers, and encrypted saved logins. How each one works: https://stella.sh/docs.md (a short index; fetch only the topic file you need).",
+  "- Features: background tasks, memory and standing rules, Stella Drive across devices, tasks in the cloud, Show Stella screen recording, dictation into Stella from any app, \"Hey Stella\", live voice, a desktop companion, documents, views and apps, image, video, music and 3D, Gmail sorting with reply drafts, reminders, scheduled tasks and watches, 120+ connectors and MCP servers, and encrypted saved logins. How each one works: https://stella.sh/docs.md (a short index; fetch only the topic file you need).",
   "- Open source: MIT, [github.com/stella-sh/stella](https://github.com/stella-sh/stella). The desktop app runs from its own source code on your computer.",
   "- Your data: signed out, the desktop app keeps your conversations, memory and files on your computer, and nothing about your conversations goes to Stella's servers. Signing in is optional on desktop (needed for the phone app, sync, cloud tasks and Stella's own models); then conversations and task records are stored, encrypted, on Stella's servers. Stella doesn't sell your information, use conversations for ads or train AI models on them. Privacy policy: https://stella.sh/privacy.md.",
   "- Safety: Stella acts for you (files, apps, browser), so it is as powerful as the access you give it. Download it only from stella.sh, the App Store or Google Play. In Chrome it works through its own Stella Browser extension, in tabs of its own.",

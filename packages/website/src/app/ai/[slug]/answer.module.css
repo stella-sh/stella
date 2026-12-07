@@ -475,3 +475,64 @@
     color: #703cff;
   }
 }
+
+.tableBlock + .tableBlock {
+  margin-top: clamp(56px, 9svh, 96px);
+}
+
+.tableBlock .tableTitle {
+  margin: 0 0 clamp(18px, 3svh, 28px);
+  font-size: clamp(24px, 2.4vw, 38px);
+  font-weight: 760;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: #0a0a0d;
+}
+
+.tableNote {
+  max-width: 80ch;
+  margin: 18px 0 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #4a4a55;
+}
+
+.table td a,
+.tableNote a,
+.pick li a {
+  color: #0a0a0d;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #703cff;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.table code,
+.tableNote code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(10, 10, 13, 0.06);
+  font-family: var(--l-mono);
+  font-size: 0.82em;
+  color: #0a0a0d;
+  overflow-wrap: anywhere;
+}
+
+.pick[data-count="3"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 860px) {
+  .table[data-wide] tr {
+    grid-template-columns: 1fr;
+  }
+
+  .table td[colspan] {
+    grid-column: 1 / -1;
+  }
+
+  .pick[data-count="3"] {
+    grid-template-columns: 1fr;
+  }
+}

@@ -11,7 +11,7 @@ import { websiteOpenGraph } from "@/lib/social-metadata";
 export const metadata: Metadata = {
   title: "Voice",
   description:
-    "Talk to Stella out loud with fast cloud dictation and optional wake-word detection.",
+    "Talk to Stella out loud: dictation transcribed on your computer or in Stella's cloud, an optional wake word, and live voice conversation.",
   alternates: { canonical: "/voice" },
   openGraph: websiteOpenGraph("/voice"),
 };
@@ -40,13 +40,12 @@ export default function VoicePage() {
 
       <section className={pg.split} data-tone="light" data-bg="#ffffff" aria-labelledby="dictation">
         <div className={pg.copy}>
-          <p className={pg.eyebrow}>Cloud dictation</p>
+          <p className={pg.eyebrow}>Dictation</p>
           <h2 id="dictation" className={pg.h2}>
             Your voice becomes text instantly.
           </h2>
           <p>
-            Press the key and talk. Stella streams your speech to its cloud dictation service, so your words show up
-            the moment you finish.
+            Press the key and talk. Your words land in Stella&apos;s message box the moment you finish.
           </p>
         </div>
         <DictationVisual />
@@ -56,11 +55,12 @@ export default function VoicePage() {
         <div className={pg.copy}>
           <p className={pg.eyebrow}>Anywhere</p>
           <h2 id="anywhere" className={pg.h2}>
-            Talk to type in any app.
+            Talk to Stella from any app.
           </h2>
           <p>
-            Dictation isn&apos;t just for Stella. Use it in any app on your computer and the words drop straight
-            into whatever you&apos;re typing — email, notes, chat, anywhere.
+            With another app in front, press the shortcut and Stella&apos;s desktop companion starts listening. Press it
+            again and what you said goes to Stella, not into that app.{" "}
+            <Link href="/ai/wispr-flow-alternative">How it compares with Wispr Flow and Handy</Link>.
           </p>
         </div>
         <AnywhereVisual />
@@ -73,8 +73,9 @@ export default function VoicePage() {
             It works on every computer.
           </h2>
           <p>
-            Stella uses the same cloud dictation service on every supported computer, so dictation behaves the same
-            on Windows and Mac.
+            On Windows and Linux, Stella transcribes on your own computer with its own speech engine when you&apos;re
+            signed out or on Free. On a Mac, signed out, Apple&apos;s on-device speech recognition does it. Signed in
+            on a Mac, or on a paid plan, Stella&apos;s cloud dictation takes over.
           </p>
         </div>
         <EveryComputerVisual />
