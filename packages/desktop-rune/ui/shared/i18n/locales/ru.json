@@ -3306,15 +3306,16 @@
         "signOutTitle": "Выйти из Stella?"
       },
       "feedback": {
+        "anonymous": "Отправить анонимно",
         "contactLabel": "Ваша почта (необязательно)",
         "contactPlaceholder": "vy@example.com",
         "description": "Сообщение получит команда Stella вместе с электронной почтой вашего аккаунта, чтобы мы могли ответить.",
+        "descriptionAnonymous": "Сообщение анонимно получит команда Stella, поэтому мы не сможем ответить.",
         "descriptionSignedOut": "Сообщение получит команда Stella. Укажите почту, если хотите получить ответ.",
         "fieldLabel": "Отзыв",
         "placeholder": "Расскажите, что работает, что нет и что вы хотели бы увидеть…",
         "send": "Отправить",
         "sending": "Отправка…",
-        "sentWith": "Вместе с сообщением: {details}",
         "title": "Отправить отзыв",
         "toasts": {
           "failedTitle": "Не удалось отправить отзыв",

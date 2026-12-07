@@ -3290,15 +3290,16 @@
         "signOutTitle": "Se déconnecter de Stella ?"
       },
       "feedback": {
+        "anonymous": "Envoyer anonymement",
         "contactLabel": "Votre e-mail (facultatif)",
         "contactPlaceholder": "vous@exemple.com",
         "description": "Envoyé à l'équipe Stella avec l'e-mail de votre compte, pour que nous puissions vous répondre.",
+        "descriptionAnonymous": "Envoyé anonymement à l'équipe Stella, nous ne pourrons donc pas vous répondre.",
         "descriptionSignedOut": "Envoyé à l'équipe Stella. Ajoutez votre e-mail si vous souhaitez une réponse.",
         "fieldLabel": "Avis",
         "placeholder": "Dites-nous ce qui marche, ce qui ne marche pas, ou ce que vous aimeriez voir…",
         "send": "Envoyer",
         "sending": "Envoi…",
-        "sentWith": "Envoyé avec : {details}",
         "title": "Envoyer un avis",
         "toasts": {
           "failedTitle": "Impossible d’envoyer l’avis",

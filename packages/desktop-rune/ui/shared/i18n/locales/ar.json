@@ -3338,15 +3338,16 @@
         "signOutTitle": "تسجيل الخروج من Stella؟"
       },
       "feedback": {
+        "anonymous": "إرسال دون الكشف عن الهوية",
         "contactLabel": "بريدك الإلكتروني (اختياري)",
         "contactPlaceholder": "you@example.com",
         "description": "تصل إلى فريق Stella مع البريد الإلكتروني لحسابك، لنتمكن من الرد عليك.",
+        "descriptionAnonymous": "تصل إلى فريق Stella دون الكشف عن هويتك، لذا لا يمكننا الرد عليك.",
         "descriptionSignedOut": "تصل إلى فريق Stella. أضف بريدك الإلكتروني إن أردت أن نرد عليك.",
         "fieldLabel": "الملاحظات",
         "placeholder": "أخبرنا بما ينجح وما لا ينجح أو ما تودّ رؤيته…",
         "send": "إرسال",
         "sending": "جارٍ الإرسال…",
-        "sentWith": "تُرسل مع: {details}",
         "title": "أرسل ملاحظات",
         "toasts": {
           "failedTitle": "تعذّر إرسال الملاحظات",

@@ -3274,15 +3274,16 @@
         "signOutTitle": "Logge av Stella?"
       },
       "feedback": {
+        "anonymous": "Send anonymt",
         "contactLabel": "E-postadressen din (valgfritt)",
         "contactPlaceholder": "deg@example.com",
         "description": "Sendes til Stella-teamet med e-postadressen til kontoen din, så vi kan svare.",
+        "descriptionAnonymous": "Sendes anonymt til Stella-teamet, så vi kan ikke svare.",
         "descriptionSignedOut": "Sendes til Stella-teamet. Legg til e-postadressen din hvis du vil ha svar.",
         "fieldLabel": "Tilbakemelding",
         "placeholder": "Fortell oss hva som fungerer, hva som ikke gjør det, eller hva du gjerne vil se…",
         "send": "Send",
         "sending": "Sender…",
-        "sentWith": "Sendes med: {details}",
         "title": "Send tilbakemelding",
         "toasts": {
           "failedTitle": "Kunne ikke sende tilbakemelding",
