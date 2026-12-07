@@ -137,31 +137,8 @@
   color: rgba(10, 10, 13, 0.6);
 }
 
-.status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 620;
+.code {
   white-space: nowrap;
-  color: rgba(10, 10, 13, 0.5);
-}
-
-.status::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
-  box-sizing: border-box;
-}
-
-.status[data-status="public"] {
-  color: #703cff;
-}
-
-.status[data-status="public"]::before {
-  background: currentColor;
 }
 
 .flow .board {
@@ -172,7 +149,8 @@
 }
 
 .board a,
-.links a {
+.links a,
+.code a {
   color: #0a0a0d;
   font-weight: 600;
   text-decoration: underline;
@@ -183,7 +161,8 @@
 }
 
 .board a:hover,
-.links a:hover {
+.links a:hover,
+.code a:hover {
   color: #703cff;
 }
 
@@ -418,11 +397,22 @@ td[data-result="loss"] .ratio {
   color: #703cff;
 }
 
-.q4 td[data-result="loss"] {
+.q4 td[data-result] {
   padding-right: 0;
   text-align: right;
   font-weight: 650;
+}
+
+.q4 td[data-result="loss"] {
   color: #c62a2f;
+}
+
+.q4 td[data-result="win"] {
+  color: #703cff;
+}
+
+.q4 td[data-result="tie"] {
+  color: #4a4a55;
 }
 
 .flow .note {
@@ -449,8 +439,8 @@ td[data-result="loss"] .ratio {
 
 .holds {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(20px, 3vw, 48px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(24px, 3vw, 40px) clamp(20px, 3vw, 48px);
   max-width: 980px;
   margin: clamp(30px, 4svh, 44px) 0 0;
 }

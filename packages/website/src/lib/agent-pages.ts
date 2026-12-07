@@ -518,7 +518,7 @@ export const AGENT_PAGES: AgentPage[] = [
     mdPath: "/engines.md",
     label: "Stella engines",
     description:
-      "Standalone C++/CUDA inference engines for open models built by the Stella team (stella-imagesr2 public; Krea 2, ACE-Step, MiniMax H3, Qwen4 and Ming-Image coming), with same-card benchmarks.",
+      "Standalone C++/CUDA inference engines for open models built by the Stella team, all six public on GitHub (stella-imagesr2, stella-krea2, stella-acestep, stella-h3, stella-ming-image, stella-qwen4), with same-card benchmarks against named baselines.",
     markdown: renderEnginesMarkdown(abs),
   },
   {

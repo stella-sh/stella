@@ -4,26 +4,27 @@ import { PageShell } from "@/components/landing/page-shell";
 import { PRICE_LINE } from "@/lib/answers";
 import {
   ACESTEP,
+  COMFY_METHOD,
+  COMFY_TABLES,
   ENGINE_INDEX,
+  ENGINE_LINKS,
   ENGINES_PATH,
   GOMODEL_URL,
   H3_IMAGE,
   H3_VIDEO,
   IMAGESR2_BARS,
-  IMAGESR2_LINKS,
   IMAGESR2_METHOD,
   IMAGESR2_PRESETS,
   IMAGESR2_REGISTRY,
   IMAGESR2_ROWS,
   KREA2,
+  MING,
   QWEN4_5090,
+  QWEN4_EXACT,
+  QWEN4_FACTS,
   QWEN4_HOLDS,
   QWEN4_METHOD,
-  STATUS_LABEL,
-  WAVE2_METHOD,
-  WAVE2_TABLES,
   tally,
-  type EngineStatus,
   type HeadToHeadTable,
 } from "@/lib/engines";
 import { websiteOpenGraph } from "@/lib/social-metadata";
@@ -31,7 +32,7 @@ import e from "./engines.module.css";
 
 const TITLE = "Stella engines: local C++/CUDA inference";
 const DESCRIPTION =
-  "Standalone C++/CUDA engines for open models, built by the Stella team. stella-imagesr2 is public: 0.414 s vs 4.42 s for the official PyTorch BF16 pipeline on an RTX 5090. Five more are coming.";
+  "Six standalone C++/CUDA engines for open models, built by the Stella team and public on GitHub. stella-imagesr2 upscales a 2048² image in 0.414 s vs 4.42 s for the official PyTorch BF16 pipeline on an RTX 5090.";
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -40,11 +41,20 @@ export const metadata: Metadata = {
   openGraph: websiteOpenGraph(ENGINES_PATH, { title: TITLE, description: DESCRIPTION }),
 };
 
-function Status({ status }: { status: EngineStatus }) {
+function EngineLinks({ id, name, registry }: { id: string; name: string; registry?: string }) {
   return (
-    <span className={e.status} data-status={status}>
-      {STATUS_LABEL[status]}
-    </span>
+    <nav className={e.links} aria-label={`${name} links`}>
+      {(ENGINE_LINKS[id] ?? []).map((link) => (
+        <a key={link.href} href={link.href} target="_blank" rel="noopener">
+          {link.label}
+        </a>
+      ))}
+      {registry ? (
+        <span className={e.registry}>
+          Comfy Registry <code>{registry}</code>
+        </span>
+      ) : null}
+    </nav>
   );
 }
 
@@ -98,11 +108,15 @@ function HeadToHeadTableView({ t, base = "ComfyUI" }: { t: HeadToHeadTable; base
               </th>
               <td data-us="" data-col="Stella">
                 <span className={e.sec}>{row.stella.s} s</span>
-                <span className={e.gb}>{row.stella.gb} GB</span>
+                <span className={e.gb}>
+                  {row.stella.mem} {t.mem}
+                </span>
               </td>
               <td data-col={row.baseNote ? "Diffusers" : base}>
                 <span className={e.sec}>{row.base.s} s</span>
-                <span className={e.gb}>{row.base.gb} GB</span>
+                <span className={e.gb}>
+                  {row.base.mem} {t.mem}
+                </span>
               </td>
               <td data-col="Stella is" data-result={row.result.win ? "win" : "loss"}>
                 <span className={e.ratio}>{row.result.ratio}</span> {row.result.win ? "faster" : "slower"}
@@ -117,7 +131,7 @@ function HeadToHeadTableView({ t, base = "ComfyUI" }: { t: HeadToHeadTable; base
 }
 
 export default function EnginesPage() {
-  const t = tally(WAVE2_TABLES);
+  const t = tally(COMFY_TABLES);
   const maxBar = Math.max(...IMAGESR2_BARS.map((b) => b.value));
   return (
     <PageShell
@@ -141,7 +155,7 @@ export default function EnginesPage() {
                 <th scope="col">Engine</th>
                 <th scope="col">Model</th>
                 <th scope="col">Runs on</th>
-                <th scope="col">Status</th>
+                <th scope="col">Code</th>
               </tr>
             </thead>
             <tbody>
@@ -152,9 +166,11 @@ export default function EnginesPage() {
                     <span className={e.kind}>{row.kind}</span>
                   </th>
                   <td className={e.model}>{row.model}</td>
-                  <td className={e.platforms}>{row.platforms ?? ""}</td>
-                  <td>
-                    <Status status={row.status} />
+                  <td className={e.platforms}>{row.platforms}</td>
+                  <td className={e.code}>
+                    <a href={row.code} target="_blank" rel="noopener" aria-label={`${row.name} on GitHub`}>
+                      GitHub
+                    </a>
                   </td>
                 </tr>
               ))}
@@ -170,23 +186,14 @@ export default function EnginesPage() {
         </section>
 
         <section id="imagesr2" className={e.block} aria-labelledby="imagesr2-title">
-          <h2 className={e.group}>Public now</h2>
+          <h2 className={e.group}>Against the official pipeline</h2>
           <EngineHead
             id="imagesr2"
             name="stella-imagesr2"
             what="Upscaler for Kandinsky ImageSR 2.0, with the stock weights."
             facts="Linux and Windows · RTX 3090, 4090, 5090 and H100 from one binary"
           />
-          <nav className={e.links} aria-label="stella-imagesr2 links">
-            {IMAGESR2_LINKS.map((link) => (
-              <a key={link.href} href={link.href} target="_blank" rel="noopener">
-                {link.label}
-              </a>
-            ))}
-            <span className={e.registry}>
-              Comfy Registry <code>{IMAGESR2_REGISTRY}</code>
-            </span>
-          </nav>
+          <EngineLinks id="imagesr2" name="stella-imagesr2" registry={IMAGESR2_REGISTRY} />
 
           <div className={e.barsBlock}>
             <p className={e.unit}>
@@ -242,15 +249,14 @@ export default function EnginesPage() {
           </div>
         </section>
 
-        <section className={e.block} aria-labelledby="soon-title">
-          <h2 id="soon-title" className={e.group}>
-            Coming soon
+        <section className={e.block} aria-labelledby="comfy-title">
+          <h2 id="comfy-title" className={e.group}>
+            Against ComfyUI
           </h2>
           <p className={e.groupLede}>
-            In private preview. Across the {t.total} same-card head-to-heads below, Stella is faster in {t.wins} and
-            slower in {t.losses}.
+            Across the {t.total} same-card head-to-heads below, Stella is faster in {t.wins} and slower in {t.losses}.
           </p>
-          <p className={e.method}>{WAVE2_METHOD}</p>
+          <p className={e.method}>{COMFY_METHOD}</p>
 
           <article id="krea2" className={e.engine} aria-labelledby="krea2-title">
             <EngineHead
@@ -259,6 +265,7 @@ export default function EnginesPage() {
               what="Image generation for Krea 2 Turbo and Krea 2 Raw."
               facts="Linux and Windows · tested from 8 GB cards to the RTX 5090"
             />
+            <EngineLinks id="krea2" name="stella-krea2" />
             <HeadToHeadTableView t={KREA2} />
           </article>
 
@@ -269,6 +276,7 @@ export default function EnginesPage() {
               what="Music generation for ACE-Step 1.5 XL Turbo."
               facts="Linux and Windows"
             />
+            <EngineLinks id="acestep" name="stella-acestep" />
             <HeadToHeadTableView t={ACESTEP} />
           </article>
 
@@ -279,17 +287,36 @@ export default function EnginesPage() {
               what="Video and image generation for MiniMax H3 and H3 Image."
               facts="Linux and Windows"
             />
+            <EngineLinks id="h3" name="stella-h3" />
             <HeadToHeadTableView t={H3_VIDEO} />
             <HeadToHeadTableView t={H3_IMAGE} />
           </article>
+
+          <article id="ming-image" className={e.engine} aria-labelledby="ming-image-title">
+            <EngineHead
+              id="ming-image"
+              name="stella-ming-image"
+              what="Text-to-image for Ming-Image-0.2-Design."
+              facts="Linux and Windows · int8 runs on 12 and 16 GB cards"
+            />
+            <EngineLinks id="ming-image" name="stella-ming-image" />
+            <HeadToHeadTableView t={MING} />
+          </article>
+        </section>
+
+        <section className={e.block} aria-labelledby="llm-title">
+          <h2 id="llm-title" className={e.group}>
+            Against the fastest published LLM engines
+          </h2>
 
           <article id="qwen4" className={e.engine} aria-labelledby="qwen4-title">
             <EngineHead
               id="qwen4"
               name="stella-qwen4"
               what="Language model engine for Qwen4-35B-A3B."
-              facts="Linux, Windows and macOS (Metal)"
+              facts={QWEN4_FACTS}
             />
+            <EngineLinks id="qwen4" name="stella-qwen4" />
             <dl className={e.holds}>
               {QWEN4_HOLDS.map((h) => (
                 <div key={h.label}>
@@ -304,7 +331,7 @@ export default function EnginesPage() {
             </dl>
             <div className={e.tableWrap}>
               <p className={e.unit}>
-                <b>RTX 5090</b> · where Stella is behind
+                <b>RTX 5090</b> · against the best published numbers
               </p>
               <table className={e.q4}>
                 <thead>
@@ -329,24 +356,16 @@ export default function EnginesPage() {
                         {row.us}
                       </td>
                       <td data-col="Best published">{row.them}</td>
-                      <td data-result="loss">{row.status}</td>
+                      <td data-result={row.result}>{row.status}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              <p className={e.note}>{QWEN4_EXACT}</p>
               <p className={e.method}>{QWEN4_METHOD}</p>
             </div>
           </article>
-
-          <article id="ming-image" className={e.engine} aria-labelledby="ming-image-title">
-            <EngineHead
-              id="ming-image"
-              name="stella-ming-image"
-              what="Text-to-image for Ming-Image-0.2-Design. No public numbers yet."
-            />
-          </article>
-        </section>
-      </div>
+        </section>      </div>
     </PageShell>
   );
 }

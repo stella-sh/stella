@@ -1,13 +1,18 @@
 // Stella's standalone inference engines (stella.sh/engines and /engines.md).
-// Every number here is copied from one of two verified sources: the public
-// stella-imagesr2 README ("Verified Same-GPU Benchmarks", RTX 5090 and 4090
-// rows only) and the engine-factory wave-2 scoreboard / stella-qwen4 proof.
-// Don't add a number that isn't in those, and don't round them.
+// Every number here is copied from a verified source: each engine's public
+// README at its released head (stella-imagesr2: "Verified Same-GPU Benchmarks",
+// RTX 5090 and 4090 rows only; stella-krea2, stella-acestep, stella-h3 and
+// stella-ming-image: their same-session tables vs ComfyUI) and, for
+// stella-qwen4, its public README (round 2), backed by the round-2 proof in Drive
+// Documents/stella-qwen4/round2/ and its lane READMEs. Don't add a
+// number that isn't in those, and don't round them. Never claim stella-qwen4
+// beats NInfer: it is behind on decode, on NInfer's drafting workloads and on
+// long prefill. 356.7 tok/s, 58.8 tok/s (SSD), "5.3x" and "14.5x" are withdrawn.
 
 export const ENGINES_PATH = "/engines";
 export const GOMODEL_URL = "https://gomodel.ai";
 
-export type EngineStatus = "public" | "soon";
+const GH = "https://github.com/stella-sh";
 
 export type EngineLink = { label: string; href: string };
 
@@ -16,16 +21,16 @@ export type EngineIndexRow = {
   name: string;
   model: string;
   kind: string;
-  status: EngineStatus;
-  platforms?: string;
+  platforms: string;
+  code: string;
 };
 
-/** A same-card head-to-head: Stella vs a named baseline, seconds and GB of GPU memory. */
+/** A same-card head-to-head: Stella vs a named baseline, seconds and GPU memory. */
 export type HeadToHead = {
   card: string;
-  stella: { s: string; gb: string };
-  base: { s: string; gb: string };
-  /** "faster" or "slower", with the ratio exactly as measured. */
+  stella: { s: string; mem: string };
+  base: { s: string; mem: string };
+  /** "faster" or "slower", with the ratio as measured (or base ÷ Stella). */
   result: { win: boolean; ratio: string };
   /** Set when the baseline isn't ComfyUI. */
   baseNote?: string;
@@ -34,31 +39,53 @@ export type HeadToHead = {
 export type HeadToHeadTable = {
   title?: string;
   unit: string;
+  /** Unit of the GPU memory figures, as the engine's README reports them. */
+  mem: "GiB" | "MiB";
   rows: HeadToHead[];
   note: string;
 };
 
 export const ENGINE_INDEX: EngineIndexRow[] = [
-  { id: "imagesr2", name: "stella-imagesr2", model: "Kandinsky ImageSR 2.0", kind: "Image upscaling", status: "public", platforms: "Linux, Windows" },
-  { id: "krea2", name: "stella-krea2", model: "Krea 2 Turbo and Raw", kind: "Image generation", status: "soon", platforms: "Linux, Windows" },
-  { id: "acestep", name: "stella-acestep", model: "ACE-Step 1.5 XL Turbo", kind: "Music", status: "soon", platforms: "Linux, Windows" },
-  { id: "h3", name: "stella-h3", model: "MiniMax H3 and H3 Image", kind: "Video and images", status: "soon", platforms: "Linux, Windows" },
-  { id: "qwen4", name: "stella-qwen4", model: "Qwen4-35B-A3B", kind: "Language model", status: "soon", platforms: "Linux, Windows, macOS" },
-  { id: "ming-image", name: "stella-ming-image", model: "Ming-Image-0.2-Design", kind: "Image generation", status: "soon" },
+  { id: "imagesr2", name: "stella-imagesr2", model: "Kandinsky ImageSR 2.0", kind: "Image upscaling", platforms: "Linux, Windows", code: `${GH}/stella-imagesr2` },
+  { id: "krea2", name: "stella-krea2", model: "Krea 2 Turbo and Raw", kind: "Image generation", platforms: "Linux, Windows", code: `${GH}/stella-krea2` },
+  { id: "acestep", name: "stella-acestep", model: "ACE-Step 1.5 XL Turbo", kind: "Music", platforms: "Linux, Windows", code: `${GH}/stella-acestep` },
+  { id: "h3", name: "stella-h3", model: "MiniMax H3 and H3 Image", kind: "Video and images", platforms: "Linux, Windows", code: `${GH}/stella-h3` },
+  { id: "ming-image", name: "stella-ming-image", model: "Ming-Image-0.2-Design", kind: "Image generation", platforms: "Linux, Windows", code: `${GH}/stella-ming-image` },
+  { id: "qwen4", name: "stella-qwen4", model: "Qwen4-35B-A3B", kind: "Language model", platforms: "Linux, Windows, macOS", code: `${GH}/stella-qwen4` },
 ];
 
-export const STATUS_LABEL: Record<EngineStatus, string> = {
-  public: "Public",
-  soon: "Coming soon",
+export const ENGINE_LINKS: Record<string, EngineLink[]> = {
+  imagesr2: [
+    { label: "GitHub", href: `${GH}/stella-imagesr2` },
+    { label: "Hugging Face", href: "https://huggingface.co/stella-sh/stella-imagesr2" },
+    { label: "ComfyUI node", href: `${GH}/ComfyUI-Stella-ImageSR2` },
+  ],
+  krea2: [
+    { label: "GitHub", href: `${GH}/stella-krea2` },
+    { label: "ComfyUI node", href: `${GH}/ComfyUI-Stella-Krea2` },
+  ],
+  acestep: [
+    { label: "GitHub", href: `${GH}/stella-acestep` },
+    { label: "ComfyUI node", href: `${GH}/ComfyUI-Stella-ACEStep` },
+  ],
+  h3: [
+    { label: "GitHub", href: `${GH}/stella-h3` },
+    { label: "ComfyUI node", href: `${GH}/stella-h3/tree/master/comfyui` },
+  ],
+  "ming-image": [
+    { label: "GitHub", href: `${GH}/stella-ming-image` },
+    { label: "ComfyUI node", href: `${GH}/ComfyUI-Stella-Ming-Image` },
+  ],
+  qwen4: [
+    { label: "GitHub", href: `${GH}/stella-qwen4` },
+    { label: "Hugging Face", href: "https://huggingface.co/stella-sh/stella-qwen4" },
+    { label: "Binaries", href: `${GH}/stella-qwen4/releases/tag/r2` },
+  ],
 };
 
 // ---------- stella-imagesr2 (public README, RTX 5090 + RTX 4090 rows) ----------
 
-export const IMAGESR2_LINKS: EngineLink[] = [
-  { label: "GitHub", href: "https://github.com/stella-sh/stella-imagesr2" },
-  { label: "Hugging Face", href: "https://huggingface.co/stella-sh/stella-imagesr2" },
-  { label: "ComfyUI node", href: "https://github.com/stella-sh/ComfyUI-Stella-ImageSR2" },
-];
+export const IMAGESR2_LINKS = ENGINE_LINKS.imagesr2!;
 
 export const IMAGESR2_REGISTRY = "comfyui-stella-imagesr2";
 
@@ -94,49 +121,46 @@ export const IMAGESR2_PRESETS =
 export const IMAGESR2_METHOD =
   "Wall time from an RGB image in memory to the finished image, median of 5 warm runs, on Linux. Baseline: the official Kandinsky ImageSR 2.0 PyTorch BF16 pipeline on the same card. Re-timed by an independent reproduction on rented cards (RTX 5090 at 500 W, RTX 4090 at 350 W).";
 
-// ---------- Wave 2 (engine-factory scoreboard: vs ComfyUI, same card, same session) ----------
+// ---------- vs ComfyUI (each engine's README: same card, same session) ----------
 
-const r = (
-  card: string,
-  stella: string,
-  base: string,
-  result: string,
-  baseNote?: string,
-): HeadToHead => {
-  const [ss, sg] = stella.split(" / ");
-  const [bs, bg] = base.split(" / ");
+const r = (card: string, stella: string, base: string, result: string, baseNote?: string): HeadToHead => {
+  const [ss, sm] = stella.split(" / ");
+  const [bs, bm] = base.split(" / ");
   const [word, ratio] = result.split(" ");
-  return { card, stella: { s: ss!, gb: sg! }, base: { s: bs!, gb: bg! }, result: { win: word === "Win", ratio: ratio! }, baseNote };
+  return { card, stella: { s: ss!, mem: sm! }, base: { s: bs!, mem: bm! }, result: { win: word === "Win", ratio: ratio! }, baseNote };
 };
 
 export const KREA2: HeadToHeadTable = {
   unit: "Seconds per image, 1024², 8 steps",
+  mem: "GiB",
   rows: [
-    r("RTX 5090 · fp8", "3.36 / 17.9", "3.85 / 19.2", "Win 1.15×"),
-    r("RTX 4090 · fp8", "4.34 / 17.8", "5.79 / 18.9", "Win 1.33×"),
-    r("RTX 3090 · int8 vs fp8", "10.15 / 17.9", "16.61 / 18.9", "Win 1.64×"),
-    r("RTX 5070 12 GB · fp8", "9.59 / 11.4", "12.33 / 11.9", "Win 1.28×"),
-    r("RTX 3060 12 GB · int8 vs fp8", "25.62 / 11.5", "41.48 / 11.8", "Win 1.62×"),
-    r("RTX 5060 Ti 8 GB · fp8", "13.47 / 7.2", "17.96 / 7.9", "Win 1.33×"),
-    r("RTX 3070 8 GB (270 W) · int8 vs fp8", "18.65 / 7.5", "29.00 / 8.0", "Win 1.55×"),
+    r("RTX 5090 · fp8", "3.36 / 17.90", "3.85 / 19.16", "Win 1.15×"),
+    r("RTX 4090 · fp8", "4.34 / 17.83", "5.79 / 18.89", "Win 1.33×"),
+    r("RTX 3090 · int8 vs fp8", "10.15 / 17.94", "16.61 / 18.92", "Win 1.64×"),
+    r("RTX 5070 12 GB · fp8", "9.59 / 11.39", "12.33 / 11.94", "Win 1.28×"),
+    r("RTX 3060 12 GB · int8 vs fp8", "25.62 / 11.52", "41.48 / 11.85", "Win 1.62×"),
+    r("RTX 5060 Ti 8 GB · fp8", "13.47 / 7.20", "17.96 / 7.94", "Win 1.33×"),
+    r("RTX 3070 8 GB (270 W) · int8 vs fp8", "18.65 / 7.51", "29.00 / 7.97", "Win 1.55×"),
   ],
-  note: "Full quality: Stella 3.50 s (5090), 5.31 s (4090), 10.70 s (3090), faster even than ComfyUI's compressed fp8. ComfyUI at full quality wasn't measured.",
+  note: "Full quality (the official weights, unchanged): Stella 3.50 s (5090), 5.31 s (4090), 10.70 s (3090), faster even than ComfyUI's compressed fp8. ComfyUI at full quality wasn't measured.",
 };
 
 export const ACESTEP: HeadToHeadTable = {
   unit: "Seconds per song",
+  mem: "GiB",
   rows: [
-    r("RTX 5090 · 60 s song · full", "0.34 / 12.0", "1.17 / 16.7", "Win 3.43×"),
-    r("RTX 5090 · 180 s song · full", "1.04 / 12.2", "2.17 / 26.5", "Win 2.08×"),
-    r("RTX 5090 · 60 s song · fp8", "0.30 / 8.6", "1.25 / 12.0", "Win 4.14×"),
-    r("RTX 5090 · 180 s song · fp8", "0.87 / 8.8", "2.21 / 21.8", "Win 2.54×"),
+    r("RTX 5090 · 60 s song · full", "0.342 / 11.972", "1.174 / 16.731", "Win 3.43×"),
+    r("RTX 5090 · 180 s song · full", "1.043 / 12.192", "2.168 / 26.483", "Win 2.08×"),
+    r("RTX 5090 · 60 s song · fp8", "0.302 / 8.569", "1.249 / 12.044", "Win 4.14×"),
+    r("RTX 5090 · 180 s song · fp8", "0.872 / 8.782", "2.214 / 21.796", "Win 2.54×"),
   ],
-  note: "Also runs int8 on 8 GB cards on Linux: RTX 4060 Ti 1.43 s / 6.2 GB per 60 s song. No ComfyUI run on those cards.",
+  note: "int8 is the fastest preset: 0.274 s per 60 s song on the 5090. It also runs on 8 GB cards: RTX 4060 Ti 1.434 s at 6.15 GiB on Linux, RTX 4060 1.93 s at 6.12 GiB on Windows. No ComfyUI run on those cards.",
 };
 
 export const H3_VIDEO: HeadToHeadTable = {
   title: "H3 video",
   unit: "Seconds per 5 s clip, 480p, 50 steps",
+  mem: "GiB",
   rows: [
     r("RTX 5090 · full", "216.5 / 28.5", "275.5 / 29.1", "Win 1.27×"),
     r("RTX 5090 · fp8", "148.4 / 30.1", "225.1 / 27.4", "Win 1.52×"),
@@ -144,20 +168,35 @@ export const H3_VIDEO: HeadToHeadTable = {
     r("RTX 4090 · fp8", "213.5 / 22.1", "310.0 / 22.3", "Win 1.45×"),
     r("RTX 5090 · Pika-H3-Flex 1344×768, 6 steps · full", "155.1 / 29.4", "173.4 / 22.7", "Win 1.12×", "Pika's official Diffusers recipe"),
   ],
-  note: "Needs 88–99 GB of system RAM (62 GB in low-RAM mode). int8 is faster still: 131.7 s (5090), 180.8 s (4090).",
+  note: "Needs about 88–99 GiB of system RAM (61.9 GiB in low-RAM mode). int8 is faster still: 131.7 s (5090), 180.8 s (4090).",
 };
 
 export const H3_IMAGE: HeadToHeadTable = {
   title: "H3 Image",
-  unit: "Seconds per image, 2048², 6 steps",
+  unit: "Seconds per image, new prompt, 1024² on the 2048² canvas, 6 steps",
+  mem: "GiB",
   rows: [
-    r("RTX 5090 · int8", "4.75 / 27.7", "3.82 / 31.8", "Loss 1.24×"),
-    r("RTX 4090 · int8", "6.86 / 23.6", "8.26 / 24.0", "Win 1.20×"),
+    r("RTX 5090 · int8", "4.753 / 27.71", "3.869 / 31.84", "Loss 1.23×"),
+    r("RTX 4090 · int8", "6.840 / 23.60", "8.454 / 23.96", "Win 1.24×"),
   ],
-  note: "Stella's int8 stays closer to the full-quality image (LPIPS 0.078 vs ComfyUI's 0.137). Full quality: Stella 7.35 s (5090), 13.72 s (4090); ComfyUI at full quality wasn't measured.",
+  note: "Stella's int8 stays closer to the full-quality image (LPIPS 0.0776 vs ComfyUI's 0.1374 on the 5090) and uses 17–21 GiB less system RAM. Full quality: Stella 7.354 s (5090), 13.092 s (4090); ComfyUI's repack has no full-precision text encoder, so it doesn't run the model at official precision out of the box.",
 };
 
-export const WAVE2_TABLES = [KREA2, ACESTEP, H3_VIDEO, H3_IMAGE];
+export const MING: HeadToHeadTable = {
+  unit: "Seconds per image, 1024², 12 steps",
+  mem: "MiB",
+  rows: [
+    r("RTX 5090 · full vs BF16", "2.48 / 31,754", "4.19 / 31,958", "Win 1.69×"),
+    r("RTX 4090 · full vs BF16", "3.57 / 23,156", "8.09 / 24,074", "Win 2.27×"),
+    r("RTX 3090 · full vs BF16", "7.04 / 23,191", "14.02 / 24,115", "Win 1.99×"),
+    r("RTX 5090 · int8", "1.51 / 17,686", "2.10 / 27,754", "Win 1.39×"),
+    r("RTX 4060 Ti 16 GB · int8", "7.20 / 15,091", "9.91 / 15,995", "Win 1.38×"),
+    r("RTX 3060 12 GB · int8", "11.58 / 11,009", "16.43 / 11,895", "Win 1.42×"),
+  ],
+  note: "ComfyUI's closest setups: “BF16” keeps its DiT in BF16 with an int8 text encoder; int8 rows use its faster int8 option on each card. Stella's images are closer to the official output (LPIPS 0.104 full and 0.120 int8 on the 5090, vs 0.173 and 0.236).",
+};
+
+export const COMFY_TABLES = [KREA2, ACESTEP, H3_VIDEO, H3_IMAGE, MING];
 
 export function tally(tables: HeadToHeadTable[]) {
   let wins = 0;
@@ -166,25 +205,41 @@ export function tally(tables: HeadToHeadTable[]) {
   return { wins, losses, total: wins + losses };
 }
 
-export const WAVE2_METHOD =
-  "Baseline: ComfyUI running Comfy-Org's official repack of the same model, on the same card in the same session, a new prompt each run, text encoding included. Each row compares the same quality level (full with full, compressed with compressed); “int8 vs fp8” rows set Stella's int8 against ComfyUI's fp8. GB is GPU memory.";
+export const COMFY_METHOD =
+  "Baseline: ComfyUI running Comfy-Org's repack of the same model, on the same card in the same session, a new prompt each run, text encoding included. Each row compares the same quality level (full with full, compressed with compressed); “int8 vs fp8” rows set Stella's int8 against ComfyUI's fp8. Memory is peak GPU memory.";
 
-// ---------- stella-qwen4 (launch-readiness proof) ----------
+// ---------- stella-qwen4 (round-2 proof, December 2026) ----------
+
+export const QWEN4_FACTS = "Linux, Windows and macOS (Metal) · one binary under 1.5 MB, no CUDA toolkit or Python";
 
 export const QWEN4_HOLDS = [
-  { value: "<1.5", unit: "MB", label: "One binary", detail: "no CUDA toolkit, no Python" },
-  { value: "24.7–30.4", unit: "tok/s", label: "Apple M4, 24 GB", detail: "at 15 GiB" },
-  { value: "17–27", unit: "tok/s", label: "4–6 GB of VRAM + NVMe", detail: "at 5.5 GB" },
+  { value: "203.4", unit: "ms", label: "RTX 5090, 4K-token prompt", detail: "to first token, 20,032 tok/s" },
+  { value: "38–62", unit: "tok/s", label: "5.5 GB of VRAM + NVMe", detail: "4K prompt: first token in 1.86 s" },
+  { value: "6.0–7.9", unit: "tok/s", label: "MacBook Air M4, 8 GB mode", detail: "4K prompt: first token in 29.6 s" },
+  { value: "15–25", unit: "tok/s", label: "MacBook Air M4, 24 GB", detail: "4K prompt: first token in 27.3 s" },
 ] as const;
 
-export const QWEN4_5090 = [
-  { area: "Decode, no draft", us: "269–281 tok/s", them: "NInfer 339 · Basalt 312", status: "Behind 10–17%" },
-  { area: "Decode, drafting", us: "365–458 tok/s (exact MTP)", them: "NInfer 568–1,289 · Basalt up to 1,060 (DFlash2)", status: "Behind 1.3–2.8×" },
-  { area: "Prefill", us: "~1,930 tok/s · 4K prompt in 2.1 s", them: "NInfer ~45,700 tok/s", status: "Behind ~24×" },
-] as const;
+export type Qwen4Result = "win" | "tie" | "loss";
+
+export const QWEN4_5090: { area: string; us: string; them: string; result: Qwen4Result; status: string }[] = [
+  { area: "Decode, no draft, short prompt", us: "317.6 tok/s at 400 W", them: "Basalt 312–313 at 400 W", result: "win", status: "Win" },
+  { area: "Decode, no draft, 7.7K / 64K context", us: "306.6 / 296.3 tok/s", them: "NInfer 338.8 / 330", result: "loss", status: "Behind ~10%" },
+  { area: "Drafting, 126K context / prose", us: "633 / 399 tok/s", them: "Basalt 608 / 385", result: "win", status: "Win" },
+  { area: "Drafting, structured output", us: "1,056 tok/s", them: "Basalt 1,060", result: "tie", status: "Tie" },
+  { area: "Drafting, conversation / copy-edit", us: "462 / 830 tok/s", them: "Basalt 469 / NInfer 860", result: "loss", status: "Behind 1.5–3.5%" },
+  { area: "Drafting, Basalt's short / coding / long output", us: "479 / 467 / 868 tok/s", them: "Basalt 498 / 524 / 928", result: "loss", status: "Behind 4–11%" },
+  { area: "Drafting, NInfer's JSONL 8K / needle 7.7K", us: "1,021 / 432 tok/s", them: "NInfer 1,289 / 568", result: "loss", status: "Behind 21–24%" },
+  { area: "First token, 5.9K prompt", us: "~0.31 s", them: "Basalt 379 ms", result: "win", status: "Win 1.2×" },
+  { area: "Prefill, 7.7K prompt", us: "370 ms · 20,753 tok/s", them: "NInfer 0.17 s · 45,728 tok/s", result: "loss", status: "Behind 2.2×" },
+  { area: "Prefill, 32K prompt", us: "1.742 s · 18,849 tok/s", them: "Basalt 31,173 tok/s", result: "loss", status: "Behind 1.65×" },
+  { area: "Prefill, 64.5K prompt", us: "3.516 s", them: "NInfer 1.64 s", result: "loss", status: "Behind 2.15×" },
+];
+
+export const QWEN4_EXACT =
+  "Drafting (DFlash2, MTP2 or the automatic choice between them) is exact: the same tokens as no draft at the same seed.";
 
 export const QWEN4_METHOD =
-  "Measured in December 2026 on rented RTX 5090s and an Apple M4. Competitor numbers are theirs, as published. On the M4, LookAtMyQuant's real code ran at 0.8–3.8 tok/s or ran out of memory; for the 4–6 GB tier no rival has a measured number.";
+  "Measured in December 2026 on rented RTX 5090s (400–575 W) and a 24 GB MacBook Air M4 that had other work running. Competitor numbers are theirs, as published on their own machines; we ran none of their code. Low VRAM: bare-metal Linux RTX 5090, a cold process each run reading experts with O_DIRECT from a 13.7 GB/s NVMe; no rival publishes a measured number for this tier. On the same Mac, LookAtMyQuant's MLX runtime ran at 3.53–3.77 tok/s with a 106.2 s 4K first token. Quality per bit is unresolved: our 3.455-bit lut3_gptq tier recovers 97.7% on AIME25 and GPQA-Diamond, where GSQ-RCO publishes 99.2% for its 3.25-bit IQ3_XXS.";
 
 // ---------- Markdown (/engines.md) ----------
 
@@ -195,34 +250,38 @@ function mdTable(head: string[], rows: string[][]): string {
 function h2hMarkdown(t: HeadToHeadTable): string {
   const rows = t.rows.map((row) => [
     row.card,
-    `${row.stella.s} s / ${row.stella.gb} GB`,
-    `${row.base.s} s / ${row.base.gb} GB${row.baseNote ? ` (${row.baseNote})` : ""}`,
+    `${row.stella.s} s / ${row.stella.mem} ${t.mem}`,
+    `${row.base.s} s / ${row.base.mem} ${t.mem}${row.baseNote ? ` (${row.baseNote})` : ""}`,
     `${row.result.ratio} ${row.result.win ? "faster" : "slower"}`,
   ]);
   return [`${t.title ? `**${t.title}.** ` : ""}${t.unit}.`, "", mdTable(["Card · precision", "Stella", "ComfyUI", "Stella is"], rows), "", t.note].join("\n");
 }
 
+function linksMarkdown(id: string): string {
+  return (ENGINE_LINKS[id] ?? []).map((l) => `- ${l.label}: ${l.href}`).join("\n");
+}
+
 export function renderEnginesMarkdown(abs: (path: string) => string): string {
-  const t = tally(WAVE2_TABLES);
+  const t = tally(COMFY_TABLES);
   return `# Stella engines
 
 > Markdown version of ${abs(ENGINES_PATH)} for agents and LLMs.
-> Standalone C++/CUDA inference engines for open models, built by the Stella team (FROMYOU, LLC). Each one is measured against a named baseline.
+> Standalone C++/CUDA inference engines for open models, built by the Stella team (FROMYOU, LLC). All six are public on GitHub, and each one is measured against a named baseline.
 
 ${mdTable(
-  ["Engine", "Model", "Does", "Status", "Runs on"],
-  ENGINE_INDEX.map((e) => [e.name, e.model, e.kind, STATUS_LABEL[e.status], e.platforms ?? ""]),
+  ["Engine", "Model", "Does", "Runs on", "Code"],
+  ENGINE_INDEX.map((e) => [e.name, e.model, e.kind, e.platforms, e.code]),
 )}
 
 Every measured run, Stella's and everyone else's: ${GOMODEL_URL}
 
-## stella-imagesr2 (public)
+## Against the official pipeline
+
+### stella-imagesr2
 
 Upscaler for Kandinsky ImageSR 2.0, with the stock weights. Linux and Windows; RTX 3090, 4090, 5090 and H100 from one binary.
 
-- Code: ${IMAGESR2_LINKS[0]!.href}
-- Weights: ${IMAGESR2_LINKS[1]!.href}
-- ComfyUI node: ${IMAGESR2_LINKS[2]!.href} (Comfy Registry: \`${IMAGESR2_REGISTRY}\`)
+${linksMarkdown("imagesr2")} (Comfy Registry: \`${IMAGESR2_REGISTRY}\`)
 
 ${mdTable(
   ["Card", "Pipeline", "2048² image", "4096² image"],
@@ -236,13 +295,15 @@ ${mdTable(
 
 ${IMAGESR2_PRESETS} ${IMAGESR2_METHOD}
 
-## Coming soon (private preview)
+## Against ComfyUI
 
-${t.wins} faster and ${t.losses} slower across the ${t.total} same-card head-to-heads below. ${WAVE2_METHOD}
+Stella is faster in ${t.wins} and slower in ${t.losses} of the ${t.total} same-card head-to-heads below. ${COMFY_METHOD}
 
 ### stella-krea2
 
 Image generation for Krea 2 Turbo and Krea 2 Raw. Linux and Windows.
+
+${linksMarkdown("krea2")}
 
 ${h2hMarkdown(KREA2)}
 
@@ -250,19 +311,35 @@ ${h2hMarkdown(KREA2)}
 
 Music generation for ACE-Step 1.5 XL Turbo. Linux and Windows.
 
+${linksMarkdown("acestep")}
+
 ${h2hMarkdown(ACESTEP)}
 
 ### stella-h3
 
-Video and image generation for MiniMax H3 and H3 Image. Linux and Windows.
+Video and image generation for MiniMax H3 and H3 Image. Linux and Windows. The ComfyUI nodes live in the repo's comfyui folder.
+
+${linksMarkdown("h3")}
 
 ${h2hMarkdown(H3_VIDEO)}
 
 ${h2hMarkdown(H3_IMAGE)}
 
+### stella-ming-image
+
+Text-to-image for Ming-Image-0.2-Design. Linux and Windows; an int8 tier runs on 12 and 16 GB cards.
+
+${linksMarkdown("ming-image")}
+
+${h2hMarkdown(MING)}
+
+## Against the fastest published LLM engines
+
 ### stella-qwen4
 
-Language model engine for Qwen4-35B-A3B. One binary under 1.5 MB, no CUDA toolkit or Python; Linux, Windows and macOS (Metal).
+Language model engine for Qwen4-35B-A3B. ${QWEN4_FACTS}.
+
+${linksMarkdown("qwen4")}
 
 ${QWEN4_HOLDS.map((h) => `- ${h.label}: ${h.value} ${h.unit} (${h.detail})`).join("\n")}
 
@@ -270,11 +347,7 @@ On an RTX 5090:
 
 ${mdTable(["", "Stella", "Best published", ""], QWEN4_5090.map((row) => [row.area, row.us, row.them, row.status]))}
 
-${QWEN4_METHOD}
-
-### stella-ming-image
-
-Text-to-image for Ming-Image-0.2-Design. No public numbers yet.
+${QWEN4_EXACT} ${QWEN4_METHOD}
 
 Get Stella, the AI assistant for your computer: ${abs("/download")}
 `;
