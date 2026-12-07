@@ -28,7 +28,7 @@ const MODELS = (): string => `Stella is the app; the thinking comes from a model
 Stella adds no charge and no limit of its own on these; use counts against that plan. Sign in under Settings › AI plans.
 - **ChatGPT** (Plus, Pro and other ChatGPT plans): Sign in with ChatGPT, then turn on "Enable ChatGPT plan use" for the account. Works on your computers and in the cloud.
 - **Claude** (Pro, Max, Ultra, or a Team or Enterprise seat): through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing, keeps it updated and repairs a broken install. Sign in on each computer or in the cloud; connect several Claude accounts and choose which one each computer uses.
-- **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Sign in with Google in the same tab. Gemini runs on the computer you signed in on and shows in the model picker on that computer and on your phone.
+- **Gemini** (a personal Google account; Google AI Pro and Ultra give the most use): Sign in with Google in the same tab. Gemini runs as Google ships it, with Google's own instructions and built-in tools, on the computer you signed in on, and shows in the model picker on that computer and on your phone.
 
 When a plan hits its own usage limit, a card in the chat shows what paused, with a Resume button.
 
@@ -63,7 +63,11 @@ Stella is built around one conversation that keeps going: ask, follow up, come b
 - Stella remembers across conversations in plain files under ~/.stella/memories: a main memory, standing rules, and notes for each area of your life or work. Signed in, memory syncs across your devices.
 - Tell Stella a rule once ("always use metric", "never email my boss without asking") and every task follows it.
 - Ask her in plain words to remember, forget or correct something. Settings › Privacy › Memory turns memory off without deleting it.
-- Stella can search and re-read the whole conversation history, including parts already summarized, so "what did we decide about the trip?" works weeks later.
+- Stella can search and re-read the whole conversation history, including parts already summarized. She searches by meaning, not only the exact words, so "what did we decide about the trip?" finds the right conversation weeks later, even if it used different words.
+
+## Search
+- Search, in the row under the composer (Cmd+K on a Mac, Ctrl+K elsewhere), finds your files and tasks, Stella Drive included, however old.
+- Describe what you're looking for instead of typing an exact name: "tax form" finds a W-9 or a 1099, "picture" finds photos and screenshots, "slide deck" finds presentations. Exact name matches come first, then files that fit what you described.
 
 ## How Stella reaches you
 - The bell in the top bar keeps your notifications, read or not (the last 200). The app icon shows an unread badge, and a soft sound plays when Stella messages you.
@@ -90,7 +94,7 @@ const DEVICES_AND_CLOUD = (): string => `## Where Stella runs
 - ChatGPT, Claude Code, your API keys and Stella's models all work in the cloud.
 
 ## Stella Drive and files
-- Stella Drive is your file space in Stella's cloud: ${driveSizes()}. It is limited by total size, not by how many files you keep. Files Stella makes in the cloud land there, and Drive links open on every device with previews for images, audio, video, PDFs and web pages.
+- Stella Drive is your file space in Stella's cloud: ${driveSizes()}. It is limited by total size, not by how many files you keep. Files Stella makes in the cloud land there, and Drive links open on every device with previews for images, audio, video, PDFs and web pages. Share any Drive file as a link (see ${docUrl("apps-files-and-media")}).
 - Files on a computer stay on it unless shared. A link to one opens from that computer on your other devices while it is on.
 - Attach files to a message from any device. They're saved in your Drive (Chat Attachments, or uploads from the phone), count toward it and show in Files. When the Drive is full, images still reach Stella: they're sent without being saved.
 
@@ -104,7 +108,7 @@ const BROWSER_AND_COMPUTER = (): string => `## In your own browser: Stella for C
 - Settings › General › Stella for Chrome chooses which browser Stella uses when several have the extension.
 
 ## Stella's browser
-- The desktop app has a built-in browser that opens as a tab in the top bar. Sign in to a site there once and Stella stays signed in, for you and for her tasks.
+- The desktop app has a built-in browser that opens beside the chat; links in Stella's replies open there. Sign in to a site there once and Stella stays signed in, for you and for her tasks.
 - Files Stella downloads there are ready for her tasks to use.
 
 ## The cloud browser
@@ -147,7 +151,7 @@ Turn on the wake word in Settings › Audio and say "Hey Stella" to start a voic
 - Stop, add a note if you like, and it goes to Stella, who watches the recording, hears what you said and sees what you drew.
 
 ## Desktop companion
-Settings › General › Desktop companion puts a small Stella on your desktop, above your other windows. Click it for a mini composer. It shows Stella's replies as bubbles and a count of tasks in progress, and its menu starts dictation or a voice conversation and turns read-aloud on or off.
+Settings › General › Desktop companion (or Stella in the row under the composer) puts a small Stella on your desktop, above your other windows. Click it for a mini composer. It shows Stella's replies as bubbles and a count of tasks in progress, and its menu starts dictation or a voice conversation and turns read-aloud on or off.
 `;
 
 const mediaLines = (): string =>
@@ -156,18 +160,32 @@ const mediaLines = (): string =>
 const sentenceList = (items: readonly string[]): string =>
   items.map((item) => (item.startsWith("Stella") ? item : item.charAt(0).toLowerCase() + item.slice(1))).join(", ");
 
-const APPS_FILES_MEDIA = (): string => `## Documents
+const APPS_FILES_MEDIA = (): string => `## The row under the composer
+On the desktop, one row under the message box holds your places and Apps: Files, Views, Stella and Search, then Email, Music and every App you made or added, in the order you got them.
+- Each shows its icon and name while they all fit. As the window narrows they become bare icons (the name shows on hover), and when even those don't fit, ⋯ opens All Apps, a searchable list of your Apps and Views.
+- Click an App to open it and click again to put it away; the open one is lit. Right-click one of your Apps to remove it from Apps or hide it.
+- Stella holds quick switches for the desktop companion, read-aloud and the voice button. Search is described in ${docUrl("memory-and-tasks")}.
+
+## Documents
 - Stella creates and edits real Word, Excel and PowerPoint files (formatting, formulas, charts, proofreading) and PDFs, ready for the apps you already use, with a live preview while she works.
-- Files, pages and apps open in one viewer you can resize or pull out into its own window: images, audio, video, PDFs, Office files, text and logs.
+- Files, pages and apps open in one viewer you can resize or pull out into its own window: images, audio, video, PDFs, Office files, text and logs. Pictures and videos Stella links show as previews under her reply; open one to view or play it without leaving Stella.
+- Folders that are mostly pictures, videos and PDFs open as a grid of previews: photos, the first page of each PDF, and videos marked with a play badge, with subfolders listed above. Other folders open as a list with a small preview beside each file.
+- The viewer's strip keeps Apps, Views and Files apart: open an App and it shows your Apps, open a View and it shows this chat's Views, open a file and it shows the chat's files and media. App and View tiles show their icon and name.
 
 ## Views
-- For reports, plans, dashboards, trackers, small tools and games, Stella builds a view: a native mini-app she draws herself, not a web page. It shows live in the chat on the computer, the web and the phone, and changes within moments as she edits it.
-- Every view is kept on all your devices: tools you come back to in Apps, reports and other one-off views in Views. Move one between the two with Add to Apps or Remove from Apps. What you enter in a view stays in sync between your devices. Undo a change or go back to an earlier version, and share a view as a link.
+- For reports, plans, dashboards, trackers, small tools and games, Stella builds a view: a native mini-app she draws herself, not a web page. It shows live in the chat on the computer, the web and the phone, changes within moments as she edits it, and follows your light or dark mode.
+- Every view is kept on all your devices: tools you come back to in Apps, reports and other one-off views in Views. Move one between the two with Add to Apps or Remove from Apps. What you enter in a view stays in sync between your devices. Undo a change or go back to an earlier version.
 - Canvases, the web pages Stella made before views, still open in the viewer, and their buttons still send your choice to the chat.
 
 ## Apps
 - Ask Stella for an app and she builds it as a view, so it opens in Apps on your computer, the web and your phone.
+- An App opens instantly over your chat, ready to use, from the copy kept on your computer, and picks up any newer version in the background. Send Stella a message and it steps aside so you can see her reply.
+- A Stella download link that names an App (${abs("/download")}?app=…) opens that App on Stella's first launch, ready to use, with no setup first.
 - For sites and apps with their own server, Stella builds real projects on your computer that stay running while you use them, under Apps.
+
+## Sharing
+- Share works the same for views, pages and Drive files, from the viewer's Share button or a right-click. Not shared yet: Copy public link makes the link and copies it in one click. Already shared: Copy link, Open in browser, or Stop sharing, which turns the link off at once.
+- Shared links live on stellashare.app and open in any browser, no Stella account needed. They are kept out of search engines, so a shared link never shows up in Google results.
 
 ## Research and maps
 Stella searches and reads the web and answers with sources, and shows places, routes and maps in the chat.
@@ -271,7 +289,12 @@ The desktop app works signed out, on your own ChatGPT, Claude or Gemini plan, AP
 - Signed in, conversations and task records are stored, encrypted, in Stella Cloud. They are never used to train models, sold, or shown in ads, and Stella staff have no view of your message content. Turn off Save chat history in the cloud (Settings › Privacy) to keep chats on that computer.
 - Stella's own models pass requests through Stella's infrastructure so billing and limits work; the providers that serve them handle data under their own policies. On your own plan or key, requests go to that provider.
 - Settings › Privacy: download your data, delete your data, grant 24-hour support access only when you choose, turn anonymous usage metrics off. Settings › Account: signed-in devices, passkeys, sign out everywhere, delete account.
+- Send feedback (in the account menu) has a Send anonymously option that leaves your name, email and account off the note; the Stella team then can't reply to it.
 - Privacy policy: ${abs("/privacy.md")}. Terms: ${abs("/terms.md")}.
+
+## Security
+- Stella has completed its move to post-quantum encryption: your sign-in and account, the connections between your devices, your saved logins and Stella's own updates are protected by encryption built to hold up against future quantum computers, not just today's.
+- It needs nothing from you and changes nothing about how you use Stella.
 
 ## HIPAA and health information
 Stella doesn't sign HIPAA Business Associate Agreements (BAAs), so Stella Cloud isn't set up to hold patient records for a clinic or other HIPAA-covered business. To work with health information that stays entirely on your own computer, use the desktop app signed out with a local model (Ollama or LM Studio): conversations, memory and files stay on that computer, and none of what you write or share is sent to Stella's servers or to an AI company.
@@ -290,7 +313,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "memory-and-tasks",
     title: "Conversation, memory and tasks",
-    covers: "The one ongoing chat, background tasks and helpers, memory and standing rules, searching past conversation, and how Stella reaches you.",
+    covers: "The one ongoing chat, background tasks and helpers, memory and standing rules, searching past conversations and your files by describing them, and how Stella reaches you.",
     body: MEMORY_AND_TASKS,
   },
   {
@@ -314,7 +337,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "apps-files-and-media",
     title: "Documents, views, apps and media",
-    covers: "Word, Excel, PowerPoint and PDF, the file viewer, views and their share links, apps, and image, video, music, speech and 3D generation.",
+    covers: "The row of places and Apps under the composer, Word, Excel, PowerPoint and PDF, the file viewer and folder previews, views, apps, share links, and image, video, music, speech and 3D generation.",
     body: APPS_FILES_MEDIA,
   },
   {
@@ -338,7 +361,7 @@ export const PRODUCT_DOCS: ProductDoc[] = [
   {
     slug: "plans-privacy-and-self-hosting",
     title: "Plans, privacy and self-hosting",
-    covers: "What each plan costs and includes, the usage budget, billing, cancelling and discounts, using Stella without an account, where your data lives, HIPAA and health information, account controls, and running your own server.",
+    covers: "What each plan costs and includes, the usage budget, billing, cancelling and discounts, using Stella without an account, where your data lives, anonymous feedback, post-quantum encryption, HIPAA and health information, account controls, and running your own server.",
     body: PLANS_PRIVACY_SELF_HOST,
   },
 ];
