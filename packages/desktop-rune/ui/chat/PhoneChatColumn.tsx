@@ -584,6 +584,7 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
                     hasNewerMessages={conversation.history.hasNewerMessages}
                     isLoadingOlder={conversation.history.isLoadingOlder}
                     isLoadingHistory={conversation.history.isInitialLoading}
+                    onLoadOlder={conversation.history.loadOlder}
                     historyNotice={conversation.history.notice}
                     list={list}
                     className="session-content"

@@ -123,6 +123,16 @@ function traceNetwork(mark: (name: string) => void) {
       open.clear();
     });
   }
+  // A history page's request and answer (`g`: a gap or resume, `o`: older), ready's window and a reset's reason.
+  const range = (d: string): string => {
+    const head = d.slice(0, 400);
+    const num = (key: string) => new RegExp(`"${key}"\\s*:\\s*(-?\\d+)`).exec(head)?.[1];
+    const req = /"requestId"\s*:\s*"([^"]{1,16})"/.exec(head)?.[1];
+    const reason = /"reason"\s*:\s*"([^"]{1,16})"/.exec(head)?.[1];
+    const from = num("fromSeq") ?? num("windowStartSeq");
+    const to = num("toSeq") ?? num("headSeq");
+    return `${req ? ` ${req}` : ""}${from !== undefined || to !== undefined ? ` ${from ?? "?"}-${to ?? "?"}` : ""}${reason ? ` ${reason}` : ""}`;
+  };
   const idOf = (ws: any) => {
     let id = ids.get(ws);
     if (id === undefined) {
@@ -146,7 +156,7 @@ function traceNetwork(mark: (name: string) => void) {
       const kind = /"(?:type|kind|op)"\s*:\s*"([^"]{1,30})"/.exec(d.slice(0, 200))?.[1] ?? d.slice(0, 12);
       const view = /"(?:view|name)"\s*:\s*"([^"]{1,40})"/.exec(d.slice(0, 300))?.[1];
       const recs = (d.match(/"seq"\s*:/g) ?? []).length;
-      mark(`net.ws<${id} ${kind}${view ? ` ${view}` : ""} ${d.length}B${recs ? ` seq×${recs}` : ""}`);
+      mark(`net.ws<${id} ${kind}${view ? ` ${view}` : ""}${kind === "backfill" || kind === "ready" || kind === "reset" ? range(d) : ""} ${d.length}B${recs ? ` seq×${recs}` : ""}`);
     }
     if (!delay || type !== "message" && type !== "open") return dispatch0.call(this, event);
     setTimeout(() => dispatch0.call(this, event), delay);
@@ -160,7 +170,7 @@ function traceNetwork(mark: (name: string) => void) {
     if (d !== "ping") {
       const kind = /"(?:type|kind|op)"\s*:\s*"([^"]{1,30})"/.exec(d.slice(0, 200))?.[1] ?? d.slice(0, 12);
       const view = /"(?:view|name)"\s*:\s*"([^"]{1,40})"/.exec(d.slice(0, 300))?.[1];
-      mark(`net.ws>${id} send ${kind}${view ? ` ${view}` : ""} ${d.length}B`);
+      mark(`net.ws>${id} send ${kind}${view ? ` ${view}` : ""}${kind === "backfill" ? range(d) : ""} ${d.length}B`);
     }
     return send0.call(this, data);
   };
