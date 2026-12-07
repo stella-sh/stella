@@ -1,16 +1,17 @@
-import { mkdtemp, readdir, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { useEffect, useRef, useState } from "react";
 import { useDriveFileVersion } from "@/features/cloud/drive-file-versions";
 import { driveFileLink } from "@/features/cloud/CloudFileSource";
 import { base64ToBytes } from "../../host/base64";
 
-const EDGE_PX = 120;
 const MAX_KEPT = 160;
 const MAX_KEPT_BYTES = 8 * 1024 * 1024;
 const PAGE_RASTER_TIMEOUT_MS = 10_000;
 const RUNNING_AT_ONCE = 2;
+/** A page's longest side: sharp on a folder grid tile at 2× (the strip's 120 px tile only needs half). */
+const PAGE_RASTER_PX = 480;
 const START_DELAY_MS = 260;
 
 export type StripThumbKind = "image" | "video" | "pdf";
@@ -33,8 +34,8 @@ const videoThumb = async (filePath: string): Promise<string | null> => {
 };
 
 const pageRasterCommand = (filePath: string, dir: string): string[] | null => {
-  if (process.platform === "darwin") return ["/usr/bin/qlmanage", "-t", "-s", String(EDGE_PX * 2), "-o", dir, filePath];
-  if (process.platform === "linux") return ["pdftoppm", "-png", "-f", "1", "-l", "1", "-scale-to", String(EDGE_PX * 2), filePath, join(dir, "page")];
+  if (process.platform === "darwin") return ["/usr/bin/qlmanage", "-t", "-s", String(PAGE_RASTER_PX), "-o", dir, filePath];
+  if (process.platform === "linux") return ["pdftoppm", "-png", "-f", "1", "-l", "1", "-scale-to", String(PAGE_RASTER_PX), filePath, join(dir, "page")];
   return null;
 };
 
@@ -56,10 +57,30 @@ const pdfThumb = async (filePath: string): Promise<string | null> => {
   }
 };
 
-const driveThumb = async (drivePath: string): Promise<string | null> => {
+const DRIVE_PDF_MAX_BYTES = 40 * 1024 * 1024;
+
+const drivePdfThumb = async (url: string): Promise<string | null> => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`PDF download failed: ${response.status}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > DRIVE_PDF_MAX_BYTES) return null;
+  const dir = await mkdtemp(join(tmpdir(), "stella-strip-pdf-"));
+  try {
+    const file = join(dir, "page.pdf");
+    await writeFile(file, bytes);
+    return await pdfThumb(file);
+  } finally {
+    void rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+};
+
+const driveThumb = async (kind: StripThumbKind, drivePath: string): Promise<string | null> => {
   const host = window.desktop?.chatEvidence;
-  if (!host?.driveCards) return null;
+  // No evidence host (the web build): a picture draws from its own link; videos and PDFs keep their icon.
+  if (!host?.driveCards) return kind === "image" ? (await driveFileLink(drivePath)).url : null;
   const link = await driveFileLink(drivePath);
+  // Drive's evidence cards make no still for a PDF: its first page is drawn here from a downloaded copy, as a local one is.
+  if (kind === "pdf") return link.sizeBytes > 0 && link.sizeBytes <= DRIVE_PDF_MAX_BYTES ? await drivePdfThumb(link.url) : null;
   const [card] = await host.driveCards([{ drivePath: link.path, url: link.url, sizeBytes: link.sizeBytes, contentType: link.contentType, version: link.version }]);
   return card?.thumbnail ?? null;
 };
@@ -138,10 +159,54 @@ const request = (key: string, run: () => Promise<string | null>): Thumb => {
   return thumb;
 };
 
-const useThumb = (key: string | null, run: () => Promise<string | null>): string | null => {
-  const [shown, setShown] = useState<{ key: string | null; url: string | null }>(() => {
+// The desktop keeps the signed-in account's Drive synced into <data dir>/drive (runtime drive-sync). A file
+// there with the size the Drive lists is that file, so its still is drawn from disk: no download, full detail.
+const DRIVE_MIRROR_KEPT = 2_000;
+const mirrorChecks = new Map<string, string | null>();
+const driveMirrorRoot = () => join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "drive");
+
+/**
+ * This computer's synced copy of an account Drive file of `sizeBytes`: its path, null when there is none
+ * (or it differs, or this isn't the desktop), undefined while looking.
+ */
+export const useDriveMirrorPath = (drivePath: string | null, sizeBytes: number): string | null | undefined => {
+  const key = drivePath ? `${drivePath}\0${sizeBytes}` : null;
+  const [found, setFound] = useState<{ key: string; path: string | null } | null>(null);
+  const known = key !== null ? mirrorChecks.get(key) : undefined;
+  useEffect(() => {
+    if (!key || !drivePath || known !== undefined) return;
+    if (!window.desktop?.chatEvidence || drivePath.split("/").some((part) => part === ".." || part === "")) {
+      mirrorChecks.set(key, null);
+      setFound({ key, path: null });
+      return;
+    }
+    let live = true;
+    const local = join(driveMirrorRoot(), ...drivePath.split("/"));
+    void stat(local).then(
+      (info) => (info.isFile() && info.size === sizeBytes ? local : null),
+      () => null,
+    ).then((path) => {
+      if (mirrorChecks.size >= DRIVE_MIRROR_KEPT) mirrorChecks.delete(mirrorChecks.keys().next().value!);
+      mirrorChecks.set(key, path);
+      if (live) setFound({ key, path });
+    });
+    return () => {
+      live = false;
+    };
+  }, [drivePath, key, known, sizeBytes]);
+  if (!key) return null;
+  if (known !== undefined) return known;
+  return found?.key === key ? found.path : undefined;
+};
+
+/** A thumbnail as it stands: `done` once its job has ended, with `url` null when it made none. */
+export type ThumbState = { url: string | null; done: boolean };
+export const PENDING_THUMB: ThumbState = { url: null, done: false };
+
+const useThumbState = (key: string | null, run: () => Promise<string | null>): ThumbState => {
+  const [shown, setShown] = useState<{ key: string | null } & ThumbState>(() => {
     const thumb = key ? thumbs.get(key) : undefined;
-    return { key, url: thumb?.done ? thumb.url : null };
+    return { key, url: thumb?.done ? thumb.url : null, done: Boolean(thumb?.done) };
   });
   const runRef = useRef(run);
   runRef.current = run;
@@ -149,7 +214,7 @@ const useThumb = (key: string | null, run: () => Promise<string | null>): string
     if (!key) return;
     const thumb = request(key, () => runRef.current());
     const update = () => {
-      if (thumb.done) setShown({ key, url: thumb.url });
+      if (thumb.done) setShown({ key, url: thumb.url, done: true });
     };
     thumb.listeners.add(update);
     update();
@@ -158,7 +223,7 @@ const useThumb = (key: string | null, run: () => Promise<string | null>): string
       forgetOldest();
     };
   }, [key]);
-  return shown.key === key ? shown.url : null;
+  return shown.key === key ? shown : PENDING_THUMB;
 };
 
 export function useLocalThumbnailRevision(path: string): string | null | undefined {
@@ -174,14 +239,20 @@ export function useLocalThumbnailRevision(path: string): string | null | undefin
   return measured?.path === path ? measured.revision : undefined;
 }
 
-export const useStripThumbnail = (kind: StripThumbKind, filePath: string, wanted: boolean): string | null => {
-  const local = useThumb(wanted && kind !== "image" ? keyOf(kind, filePath) : null, () => (kind === "pdf" ? pdfThumb(filePath) : videoThumb(filePath)));
-  return wanted && kind === "image" ? filePath : local;
+export const useStripThumbnail = (kind: StripThumbKind, filePath: string, wanted: boolean): string | null => useLocalThumbnailState(kind, filePath, wanted).url;
+
+export const useDriveStripThumbnail = (kind: StripThumbKind, drivePath: string, wanted: boolean): string | null => useDriveThumbnailState(kind, drivePath, wanted).url;
+
+/** As `useDriveStripThumbnail`, also saying when none is coming (so a tile can show the file's icon instead). */
+export const useDriveThumbnailState = (kind: StripThumbKind, drivePath: string, wanted: boolean): ThumbState => {
+  const version = useDriveFileVersion(wanted ? drivePath : null);
+  return useThumbState(wanted && version !== null ? driveKeyOf(kind, drivePath, version ?? "") : null, () => driveThumb(kind, drivePath));
 };
 
-export const useDriveStripThumbnail = (kind: StripThumbKind, drivePath: string, wanted: boolean): string | null => {
-  const version = useDriveFileVersion(wanted ? drivePath : null);
-  return useThumb(wanted && version !== null ? driveKeyOf(kind, drivePath, version ?? "") : null, () => driveThumb(drivePath));
+/** As `useStripThumbnail`; a local picture is ready at once (the engine draws the file itself). */
+export const useLocalThumbnailState = (kind: StripThumbKind, filePath: string, wanted: boolean): ThumbState => {
+  const made = useThumbState(wanted && kind !== "image" ? keyOf(kind, filePath) : null, () => (kind === "pdf" ? pdfThumb(filePath) : videoThumb(filePath)));
+  return wanted && kind === "image" ? { url: filePath, done: true } : made;
 };
 
 export const pngAspect = (url: string): number | null => {

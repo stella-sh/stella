@@ -1,17 +1,18 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { DisplayFolderListing } from "@stella/contracts/desktop/desktop-types";
 import { translateNow, useT } from "@/shared/i18n";
 import { contextMenu } from "../../chat/context-menu";
 import { deleteFromDrive, onDriveTrashChange } from "@/features/cloud/drive-trash";
-import { kindForPath } from "@/features/workspace-display/path-to-viewer";
+import { extensionOf, kindForPath } from "@/features/workspace-display/path-to-viewer";
 import { openLocalPathOrExplain } from "@/features/chat/lib/open-local-path";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { EmptyState, Icon, Icons } from "../../kit";
-import { derive, look, mixOklch, useTokens, type Tokens, fontSize, radius } from "../../theme";
+import { derive, fixed, look, mixOklch, useTokens, type Tokens, fontSize, radius } from "../../theme";
 import { PreviewProblem } from "./preview-states";
 import { listDriveFolder } from "@/features/cloud/drive-folder";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
+import { PENDING_THUMB, pngAspect, useDriveMirrorPath, useDriveThumbnailState, useLocalThumbnailState, type StripThumbKind, type ThumbState } from "../workspace-stage/strip-thumbnails";
 
 const FOLDER_ROW_H = 36;
 const FOLDER_OVERSCAN = 20;
@@ -19,13 +20,29 @@ const FOLDER_HYSTERESIS = 6;
 const FOLDER_VIRTUALIZE_THRESHOLD = 100;
 const FOLDER_NAME_LOOK = look(fontSize.sm, 400);
 const FOLDER_SIZE_LOOK = look(fontSize.xs, 400);
+const FOLDER_PAD_X = 18;
+const ROW_THUMB = 28;
+/** Grid tiles: the chat's media tile (176 × 132, 4:3) as the narrowest a column may get. */
+const TILE_MIN_W = 176;
+const TILE_ASPECT = 0.75;
+const GRID_GAP = 12;
+const GRID_ROW_GAP = 16;
+const TILE_CAPTION_GAP = 7;
+const TILE_CAPTION_H = Math.ceil(fontSize.xs * 1.3);
+const GRID_MAX_COLUMNS = 8;
+const GRID_INITIAL_ROWS = 6;
+const GRID_BUFFER_ROWS = 3;
+const TILE_NAME_LOOK = look(fontSize.xs, 500, { lh: 1.3 });
+const TILE_SIZE_LOOK = look(fontSize.xs, 400, { lh: 1.3 });
+/** Pictures the engine draws straight from a local file and Drive's thumbnailer makes stills of. */
+const PICTURE_EXTS: ReadonlySet<string> = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
 
 const folderLook = (t: Tokens) =>
   derive(t, "folder-tab", (k) => ({
     rowHover: mixOklch(k.c.foreground, 5, "transparent"),
     backHover: mixOklch(k.c.foreground, 6, "transparent"),
+    tileHover: mixOklch(k.c.foreground, 6, "transparent"),
   }));
-
 const formatSize = (bytes: number): string => {
   if (bytes < 1024) return `${bytes} B`;
   const units = ["KB", "MB", "GB", "TB"];
@@ -44,6 +61,18 @@ type LoadState = { status: "loading" } | { status: "ready"; listing: DisplayFold
 
 type FolderEntry = DisplayFolderListing["entries"][number];
 
+/** Where a folder's files come from: this computer's disk, or Stella Drive (thumbnails only for the account's own Drive). */
+type ThumbSource = { drive: boolean; thumbs: boolean };
+
+const thumbKindOf = (entry: FolderEntry, source: ThumbSource): StripThumbKind | null => {
+  if (!source.thumbs || entry.kind === "directory") return null;
+  const kind = kindForPath(entry.path);
+  if (kind === "image") return PICTURE_EXTS.has(extensionOf(entry.path) ?? "") ? "image" : null;
+  return kind === "video" || kind === "pdf" ? kind : null;
+};
+
+const fileIcon = (entry: FolderEntry) => kindForPath(entry.path) ?? "download";
+
 function Subtitle({ children }: { children: string }) {
   const t = useTokens();
   return (
@@ -53,21 +82,77 @@ function Subtitle({ children }: { children: string }) {
   );
 }
 
-const FolderRow = memo(function FolderRow({ entry, onOpen, onDelete }: { entry: FolderEntry; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
-  const t = useTokens();
-  const l = folderLook(t);
+const NO_THUMB: ThumbState = { url: null, done: true };
+
+/**
+ * A file's still as it stands; `done` with no `url` means none is coming (the tile shows the file's icon).
+ * A Drive file this computer has synced is drawn from its copy on disk, as a local file is; others are fetched.
+ */
+const useEntryThumb = (kind: StripThumbKind | null, entry: FolderEntry, drive: boolean): ThumbState => {
+  const mirror = useDriveMirrorPath(kind && drive ? entry.path : null, entry.sizeBytes);
+  const localPath = drive ? (mirror ?? "") : entry.path;
+  const local = useLocalThumbnailState(kind ?? "image", localPath, kind !== null && localPath !== "");
+  const remote = useDriveThumbnailState(kind ?? "image", entry.path, kind !== null && drive && mirror === null);
+  if (!kind) return NO_THUMB;
+  if (!drive) return local;
+  if (mirror === undefined) return PENDING_THUMB;
+  return mirror ? local : remote;
+};
+
+/** A still cover-cropped to `w` × `h`; a PDF's first page runs across from the top. */
+function EntryThumb({ kind, url, w, h }: { kind: StripThumbKind; url: string; w: number; h: number }) {
+  if (kind === "pdf") {
+    const aspect = pngAspect(url);
+    return (
+      <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={fixed.page.light} clip={0} inert>
+        {aspect && aspect > h / w ? <image src={url} w={w} h={Math.round(w * aspect)} /> : <image src={url} fit="cover" w={w} h={h} />}
+      </box>
+    );
+  }
+  return (
+    <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} inert>
+      <image src={url} fit="cover" w={w} h={h} />
+    </box>
+  );
+}
+
+function PlayBadge({ size }: { size: number }) {
+  return (
+    <box absolute={{ right: size / 4, bottom: size / 4 }} w={size} h={size} radius={radius.full} center fill={fixed.shade(0.55)} inert>
+      <Icon icon={Icons.stella.Play} size={Math.round(size * 0.55)} color={fixed.white} />
+    </box>
+  );
+}
+
+const useEntryMenu = (entry: FolderEntry, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void) => {
   const onPress = useCallback(() => onOpen(entry), [entry, onOpen]);
   const remove = useCallback(() => onDelete?.(entry), [entry, onDelete]);
   const onContextMenu = useMemo(
     () => (onDelete ? contextMenu(() => [[{ label: translateNow("contextMenu.open"), run: onPress }], [{ label: "Delete", run: remove }]]) : undefined),
     [onDelete, onPress, remove],
   );
+  return { onPress, remove, onContextMenu };
+};
+
+const FolderRow = memo(function FolderRow({ entry, source, slot, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; slot: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+  const t = useTokens();
+  const l = folderLook(t);
+  const { onPress, remove, onContextMenu } = useEntryMenu(entry, onOpen, onDelete);
+  const kind = thumbKindOf(entry, source);
+  const thumb = useEntryThumb(kind, entry, source.drive);
+  const pictured = kind !== null && !(thumb.done && !thumb.url);
+  const icon = entry.kind === "directory" ? <Icon icon={Icons.stella.Folder} size={18} color={t.c.textMuted} /> : <DisplayTabIcon kind={fileIcon(entry)} size={18} color={t.c.textMuted} />;
   return (
     <row align="center" w="full" h={FOLDER_ROW_H} shrink={false} radius={radius.md} hover={l.rowHover} hoverGroup onContextMenu={onContextMenu}>
-      <row role="button" label={entry.name} title={entry.path} focusable align="center" gap={10} grow={1} minW={0} h="full" px={8} radius={radius.md} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }} onPress={onPress}>
-        <row shrink={false}>
-          {entry.kind === "directory" ? <Icon icon={Icons.stella.Folder} size={18} color={t.c.textMuted} /> : <DisplayTabIcon kind={kindForPath(entry.path) ?? "download"} size={18} color={t.c.textMuted} />}
-        </row>
+      <row role="button" label={entry.name} title={entry.path} focusable align="center" gap={10} grow={1} minW={0} h="full" px={slot ? 4 : 8} radius={radius.md} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.md }} onPress={onPress}>
+        {slot ? (
+          <box w={ROW_THUMB} h={ROW_THUMB} shrink={false} center radius={radius.sm} clip={radius.sm} fill={pictured ? t.c.surfaceInset : undefined}>
+            {!pictured ? icon : kind && thumb.url ? <EntryThumb kind={kind} url={thumb.url} w={ROW_THUMB} h={ROW_THUMB} /> : null}
+            {pictured ? <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.sm} border={t.c.panelSurfaceBorder} inert /> : null}
+          </box>
+        ) : (
+          <row shrink={false}>{icon}</row>
+        )}
         <text {...FOLDER_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate>
           {entry.name}
         </text>
@@ -84,6 +169,104 @@ const FolderRow = memo(function FolderRow({ entry, onOpen, onDelete }: { entry: 
   );
 });
 
+/** One file as a tile: its still (or its icon and extension) over its name and size, as the chat's media tiles. */
+const FolderTile = memo(function FolderTile({ entry, source, w, h, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+  const t = useTokens();
+  const l = folderLook(t);
+  const { onPress, remove, onContextMenu } = useEntryMenu(entry, onOpen, onDelete);
+  const kind = thumbKindOf(entry, source);
+  const thumb = useEntryThumb(kind, entry, source.drive);
+  const ext = (extensionOf(entry.path) ?? "").toUpperCase();
+  return (
+    <col w={w} shrink={false} hoverGroup onContextMenu={onContextMenu}>
+      <col role="button" label={entry.name} title={entry.path} focusable w={w} gap={TILE_CAPTION_GAP} cursor="pointer" radius={radius.lg} focusRing={{ width: 2, offset: 2, color: t.c.ring, radius: radius.lg }} onPress={onPress}>
+        <box w={w} h={h} radius={radius.lg} clip={radius.lg} fill={t.c.surfaceInset}>
+          {kind && thumb.url ? (
+            <EntryThumb kind={kind} url={thumb.url} w={w} h={h} />
+          ) : kind && !thumb.done ? null : (
+            <col absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} center gap={6} inert>
+              <DisplayTabIcon kind={fileIcon(entry)} size={22} color={t.c.textWeak} />
+              {ext.length > 0 && ext.length <= 5 ? (
+                <text size={fontSize["2xs"]} weight={600} tracking={0.34} lineHeight={fontSize["2xs"]} color={t.c.textWeak}>
+                  {ext}
+                </text>
+              ) : null}
+            </col>
+          )}
+          {kind === "video" ? <PlayBadge size={20} /> : null}
+          <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={l.tileHover} hoverOpacity={[0, 1]} inert />
+          <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.lg} border={t.c.panelSurfaceBorder} inert />
+        </box>
+        <row w={w} h={TILE_CAPTION_H} gap={8} align="center" minW={0}>
+          <text {...TILE_NAME_LOOK} grow={1} minW={0} color={t.c.textStrong} nowrap truncate="middle">
+            {entry.name}
+          </text>
+          <text {...TILE_SIZE_LOOK} shrink={false} features="'tnum' 1" color={t.c.textWeak}>
+            {formatSize(entry.sizeBytes)}
+          </text>
+        </row>
+      </col>
+      {onDelete ? (
+        <box absolute={{ right: 6, top: 6 }} role="button" label={`Delete ${entry.name}`} title="Delete" focusable w={26} h={26} center radius={radius.full} fill={fixed.shade(0.55)} hoverOpacity={[0, 1]} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.full }} onPress={remove}>
+          <Icon icon={Icons.stella.Trash2} size={13} strokeWidth={1.8} color={fixed.white} />
+        </box>
+      ) : null}
+    </col>
+  );
+});
+
+/**
+ * A folder of mostly pictures, videos and PDFs as a grid of tiles. Rows are an engine `<list>`;
+ * only rows near the viewport hold real tiles, so a thumbnail is asked for once its row comes
+ * near, and every row keeps its final height from the start (nothing moves as stills arrive).
+ */
+function FolderGrid({ entries, width, source, onOpen, onDelete }: { entries: readonly FolderEntry[]; width: number; source: ThumbSource; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
+  const t = useTokens();
+  const columns = Math.max(2, Math.min(GRID_MAX_COLUMNS, Math.floor((width + GRID_GAP) / (TILE_MIN_W + GRID_GAP))));
+  const tileW = Math.max(1, Math.floor((width - GRID_GAP * (columns - 1)) / columns));
+  const tileH = Math.round(tileW * TILE_ASPECT);
+  const rowH = tileH + TILE_CAPTION_GAP + TILE_CAPTION_H;
+  const rowCount = Math.ceil(entries.length / columns);
+  const [range, setRange] = useState({ first: 0, end: GRID_INITIAL_ROWS });
+  const reveal = useCallback(
+    ({ first, last }: { first: number; last: number }) => {
+      setRange((cur) => {
+        const coversStart = cur.first === 0 || first - cur.first >= GRID_BUFFER_ROWS / 2;
+        const coversEnd = cur.end >= rowCount || cur.end - last > GRID_BUFFER_ROWS / 2;
+        if (coversStart && coversEnd && first >= cur.first && last < cur.end) return cur;
+        return { first: Math.max(0, first - GRID_BUFFER_ROWS), end: Math.min(rowCount, last + 1 + GRID_BUFFER_ROWS) };
+      });
+    },
+    [rowCount],
+  );
+  const rows: ReactNode[] = [];
+  for (let index = 0; index < rowCount; index += 1) {
+    const pb = index + 1 < rowCount ? GRID_ROW_GAP : 0;
+    const slice = entries.slice(index * columns, index * columns + columns);
+    if (index >= range.first && index < range.end) {
+      rows.push(
+        <row key={index} w="full" gap={GRID_GAP} pb={pb} align="start">
+          {slice.map((entry) => (
+            <FolderTile key={entry.path} entry={entry} source={source} w={tileW} h={tileH} onOpen={onOpen} onDelete={onDelete} />
+          ))}
+        </row>,
+      );
+    } else {
+      rows.push(
+        <row key={index} w="full" h={rowH + pb} gap={GRID_GAP} align="start" inert>
+          {slice.map((entry) => (
+            <box key={entry.path} w={tileW} h={tileH} shrink={false} radius={radius.lg} fill={t.c.surfaceInset} />
+          ))}
+        </row>,
+      );
+    }
+  }
+  return (
+    <list role="list" w="full" estimate={rowH + GRID_ROW_GAP} overscan={[1, 2]} growth={false} onVisibleRows={reveal}>
+      {rows}
+    </list>
+  );
+}
 export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; drive?: { owner: string | null } }) => {
   const t = useT();
   const tk = useTokens();
@@ -93,6 +276,8 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [range, setRange] = useState(() => ({ start: 0, end: 64 }));
+  const [width, setWidth] = useState(0);
+  const onSize = useCallback((size: { w: number }) => setWidth(Math.max(0, size.w - FOLDER_PAD_X * 2)), []);
 
   useEffect(() => {
     setTrail([folderPath]);
@@ -100,6 +285,7 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   const inDrive = drive !== undefined;
   const owner = drive?.owner ?? null;
   const canDelete = inDrive && owner === null;
+  const source = useMemo<ThumbSource>(() => ({ drive: inDrive, thumbs: !inDrive || owner === null }), [inDrive, owner]);
 
   useEffect(() => (inDrive ? onDriveTrashChange(() => setAttempt((value) => value + 1)) : undefined), [inDrive]);
 
@@ -147,8 +333,18 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
     setTrail((previous) => (previous.length > 1 ? previous.slice(0, -1) : previous));
   }, []);
 
-  const entryCount = state.status === "ready" ? state.listing.entries.length : 0;
-  const virtualized = entryCount > FOLDER_VIRTUALIZE_THRESHOLD;
+  const entries = state.status === "ready" ? state.listing.entries : null;
+  // A folder that is mostly pictures, videos and PDFs shows as a grid of tiles (subfolders stay rows
+  // above it); any other folder stays a list, with a small still beside each file that has one.
+  const layout = useMemo(() => {
+    if (!entries) return { grid: false, slot: false, directories: [] as FolderEntry[], files: [] as FolderEntry[] };
+    const directories = entries.filter((entry) => entry.kind === "directory");
+    const files = entries.filter((entry) => entry.kind !== "directory");
+    const visual = files.reduce((count, entry) => count + (thumbKindOf(entry, source) ? 1 : 0), 0);
+    return { grid: visual > 0 && visual * 2 >= files.length, slot: visual > 0, directories, files };
+  }, [entries, source]);
+  const entryCount = entries?.length ?? 0;
+  const virtualized = !layout.grid && entryCount > FOLDER_VIRTUALIZE_THRESHOLD;
 
   const onScroll = useCallback(
     (pos: { y: number; viewport: [number, number] }) => {
@@ -194,14 +390,14 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
 
   const renderRows = (entries: readonly FolderEntry[]) => {
     if (!virtualized) {
-      return entries.map((entry) => <FolderRow key={entry.path} entry={entry} onOpen={openEntry} onDelete={onDelete} />);
+      return entries.map((entry) => <FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} onOpen={openEntry} onDelete={onDelete} />);
     }
     const start = Math.min(range.start, entries.length);
     const end = Math.min(Math.max(range.end, Math.min(entries.length, 64)), entries.length);
     const visible = [];
     for (let i = start; i < end; i += 1) {
       const entry = entries[i]!;
-      visible.push(<FolderRow key={entry.path} entry={entry} onOpen={openEntry} onDelete={onDelete} />);
+      visible.push(<FolderRow key={entry.path} entry={entry} source={source} slot={layout.slot} onOpen={openEntry} onDelete={onDelete} />);
     }
     return (
       <>
@@ -221,6 +417,17 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
       <>
         {state.listing.entries.length === 0 ? (
           <EmptyState id="folder-empty" motif="files" size="compact" title={t("shell.display.folder.emptyTitle")} />
+        ) : layout.grid ? (
+          <col shrink={false} gap={layout.directories.length > 0 ? 14 : 0}>
+            {layout.directories.length > 0 ? (
+              <col role="list" shrink={false}>
+                {layout.directories.map((entry) => (
+                  <FolderRow key={entry.path} entry={entry} source={source} slot={false} onOpen={openEntry} onDelete={onDelete} />
+                ))}
+              </col>
+            ) : null}
+            {width > 0 ? <FolderGrid entries={layout.files} width={width} source={source} onOpen={openEntry} onDelete={onDelete} /> : null}
+          </col>
         ) : (
           <col role="list" shrink={false}>
             {renderRows(state.listing.entries)}
@@ -231,7 +438,7 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
     );
 
   return (
-    <col id="folder-tab" h="full" gap={14} pt={22} px={18} pb={28} scrollY onScroll={virtualized ? onScroll : undefined}>
+    <col id="folder-tab" h="full" gap={14} pt={22} px={FOLDER_PAD_X} pb={28} scrollY onSize={onSize} onScroll={virtualized ? onScroll : undefined}>
       {header}
       {body}
     </col>
