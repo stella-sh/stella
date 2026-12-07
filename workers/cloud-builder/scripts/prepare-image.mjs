@@ -204,7 +204,7 @@ for (const name of await tracedImports(
   executorDependencies[name] = version;
 }
 
-const CLAUDE_CODE_VERSION = "2.1.336";
+const CLAUDE_CODE_VERSION = "2.1.337";
 
 const imagePackage = {
   name: "stella-cloud-executor-image",
