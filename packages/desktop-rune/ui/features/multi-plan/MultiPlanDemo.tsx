@@ -13,7 +13,7 @@ import { useInterfacePreferences } from "@/shared/lib/interface-preferences";
 import { prefersReducedMotion } from "@/shared/lib/device-perf";
 import { Segmented } from "../../kit";
 import { Surface } from "../../looks/seams";
-import { radius, useTokens } from "../../theme";
+import { APP_TRACKING, fontSize, radius, useTokens } from "../../theme";
 import { bubblePopLoop } from "../../chat/bubble-pop";
 import { useChatSurfaceLook } from "../../chat/chat-text";
 import { useMentionMarks } from "../../chat/Composer";
@@ -24,18 +24,21 @@ import { UserMessageBody } from "../../chat/UserMessageBody";
 
 export type DemoWay = "ask" | "mention";
 
-const STAGE_H = 272;
+const STAGE_H = 308;
 const STAGE_PAD = 12;
-const SHELL_H = 46;
-// The @ menu opens over the composer's text, as in the chat (+ button, its gap and the field's inset).
-const MENU_LEFT = STAGE_PAD + 1 + 8 + 36 + 8 - 4;
+// The composer holds one height through the whole loop (expanded, sized to the longest line it types), so typing never
+// makes it grow; the @ menu opens over its text field, as in the chat.
+const LINE = fontSize.md * 1.5;
+const FIELD_INSET = 1 + 16;
+const MENU_LEFT = STAGE_PAD + 1;
+const SHELL_H_GUESS = 100;
 const TYPE_MS = 26;
 const USER_POP_ORIGIN: [number, number] = [1, 1];
 const NOOP = () => undefined;
 
 // The plain-chat ask names each connected plan's top model, in the order people usually reach for them.
 const ASK_ORDER: readonly PlanId[] = ["claude", "gemini", "chatgpt"];
-// The @ menu picks a connected plan's entry, other than the one already in use where there's a choice.
+// The @ menu shows ChatGPT whenever it's connected, else the next connected plan.
 const MENTION_ORDER: readonly { plan: PlanId; value: ComposerModelMentionOption["value"] }[] = [
   { plan: "chatgpt", value: "chatgpt" },
   { plan: "gemini", value: "antigravity" },
@@ -71,7 +74,7 @@ function useMentionChoice(plans: ConnectedPlans) {
   return useMemo(() => {
     const options = filterComposerModelMentionOptions(COMPOSER_ENGINE_MENTION_OPTIONS, "", { currentValue: current, recentValues: readRecentModels() });
     const connected = MENTION_ORDER.filter((entry) => plans[entry.plan]);
-    const pick = connected.find((entry) => entry.value !== current) ?? connected[0] ?? MENTION_ORDER[0]!;
+    const pick = connected[0] ?? MENTION_ORDER[0]!;
     const index = Math.max(0, options.findIndex((option) => option.value === pick.value));
     return { options, index, value: options[index]?.value ?? pick.value };
   }, [current, plans]);
@@ -94,6 +97,13 @@ export const MultiPlanDemo = memo(function MultiPlanDemo({ plans }: { plans: Con
   const [run, setRun] = useState(0);
   const [frame, setFrame] = useState<Frame>(EMPTY);
   const marks = useMentionMarks(frame.text, tokens);
+  const [fieldW, setFieldW] = useState(0);
+  const [askH, setAskH] = useState(0);
+  const [mentionH, setMentionH] = useState(0);
+  const [shellH, setShellH] = useState(SHELL_H_GUESS);
+  const mentionText = `@${mention.value} ${task}`;
+  const lines = Math.max(1, Math.round(askH / LINE), Math.round(mentionH / LINE));
+  const measure = { size: fontSize.md, lineHeight: LINE, tracking: APP_TRACKING, w: Math.max(1, fieldW) } as const;
 
   useEffect(() => {
     const inserted = `@${mention.value} `;
@@ -180,7 +190,7 @@ export const MultiPlanDemo = memo(function MultiPlanDemo({ plans }: { plans: Con
       <col
         id="multi-plan-tip-demo"
         role="img"
-        label={way === "ask" ? askText : `@${mention.value} ${task}`}
+        label={way === "ask" ? askText : mentionText}
         w="full"
         h={STAGE_H}
         radius={radius["2xl"]}
@@ -191,7 +201,18 @@ export const MultiPlanDemo = memo(function MultiPlanDemo({ plans }: { plans: Con
         px={STAGE_PAD}
         pb={STAGE_PAD}
         inert
+        onSize={(r) => setFieldW(Math.max(0, r.w - STAGE_PAD * 2 - FIELD_INSET * 2))}
       >
+        {fieldW > 0 ? (
+          <>
+            <text {...measure} absolute={{ left: 0, top: 0 }} hidden inert onSize={(r) => setAskH(r.h)}>
+              {askText}
+            </text>
+            <text {...measure} absolute={{ left: 0, top: 0 }} hidden inert onSize={(r) => setMentionH(r.h)}>
+              {mentionText}
+            </text>
+          </>
+        ) : null}
         <col w="full" grow={1} minH={0} justify="end" pb={14}>
           {frame.sent ? (
             <row key={frame.sentAt} w="full" justify="end">
@@ -210,8 +231,10 @@ export const MultiPlanDemo = memo(function MultiPlanDemo({ plans }: { plans: Con
             </row>
           ) : null}
         </col>
+        <box w="full" onSize={(r) => setShellH(r.h)}>
         <ComposerShell
           bare
+          lines={lines}
           inputId="multi-plan-tip-demo-input"
           value={frame.text}
           onChange={NOOP}
@@ -228,8 +251,9 @@ export const MultiPlanDemo = memo(function MultiPlanDemo({ plans }: { plans: Con
             </row>
           }
         />
+        </box>
         {frame.menu ? (
-          <Surface slot="menu" as="col" absolute={{ left: MENU_LEFT, bottom: STAGE_PAD + SHELL_H + 2 }} {...frameLook}>
+          <Surface slot="menu" as="col" absolute={{ left: MENU_LEFT, bottom: STAGE_PAD + shellH + 6 }} {...frameLook}>
             <col w="full" align="stretch">
               {mention.options.map((option, index) => (
                 <MentionOptionRow key={option.value} option={option} index={index} active={index === frame.active} />
