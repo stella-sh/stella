@@ -15,7 +15,11 @@ const scheduleTimer = (ms: number, onFire: () => void): (() => void) => {
   };
 };
 
-export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<Response>, threadId: string) => {
+export const liveThreadSteps = (
+  post: (route: string, body: unknown) => Promise<Response>,
+  threadId: string,
+  turnId: string,
+) => {
   let read: ((options: { openCall?: boolean }) => AgentMessage[]) | undefined;
   let cancelTimer: (() => void) | undefined;
   let waitingSince: number | undefined;
@@ -38,7 +42,7 @@ export const liveThreadSteps = (post: (route: string, body: unknown) => Promise<
         let bytes = 0;
         const send = async () => {
           if (batch.length === 0) return true;
-          const request: CloudStepsRequest = { conversationId: threadId, messages: batch.map((step) => step.row) };
+          const request: CloudStepsRequest = { conversationId: threadId, turnId, messages: batch.map((step) => step.row) };
           const response = await post(CLOUD_STEPS_PATH, request);
           if (!response.ok) return false;
           for (const step of batch) sent.add(step.id);

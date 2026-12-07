@@ -1085,7 +1085,26 @@ const handleBrokerLocalRequest = async (
         signal,
       );
     }
+    if (target.kind === "thread-steps") {
+      if (
+        body.conversationId !== turn.threadId ||
+        (body.turnId !== undefined && body.turnId !== turn.turnId) ||
+        !Array.isArray(body.messages)
+      ) {
+        return brokerFailure(400);
+      }
+      await host.assertTurnWritable(turn);
+      signal.throwIfAborted();
+      const written = await writeThreadToAgentLog(host, turn, body.messages as ThreadMessageInput[], signal);
+      return Response.json({ ok: written }, { status: written ? 200 : 503, headers: { "cache-control": "no-store" } });
+    }
     if (typeof body.turnId !== "string" || body.turnId !== turn.turnId) {
+      log("error", "turn_broker_body_turn_mismatch", {
+        turnId: turn.turnId,
+        threadId: turn.threadId,
+        targetKind: target.kind,
+        bodyTurnId: typeof body.turnId === "string" ? body.turnId.slice(0, 80) : typeof body.turnId,
+      });
       return brokerFailure(403);
     }
     if (target.kind === "user-ask") {
@@ -1161,13 +1180,6 @@ const handleBrokerLocalRequest = async (
     }
     if (target.kind === "drive") {
       return await serveTurnDriveRequest(host.env, turn, target.path, body);
-    }
-    if (target.kind === "thread-steps") {
-      if (body.conversationId !== turn.threadId || !Array.isArray(body.messages)) return brokerFailure(400);
-      await host.assertTurnWritable(turn);
-      signal.throwIfAborted();
-      const written = await writeThreadToAgentLog(host, turn, body.messages as ThreadMessageInput[], signal);
-      return Response.json({ ok: written }, { status: written ? 200 : 503, headers: { "cache-control": "no-store" } });
     }
     if (target.kind === "turn-event") {
       if (
