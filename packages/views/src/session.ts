@@ -160,6 +160,9 @@ const sourceHashOf = (view: CompiledView): string => {
  * A host's hold on a view for one surface: calling it lets go; `setShown` says whether that
  * surface is on screen (it starts shown), so a view no surface shows stops drawing frames.
  */
+/** How an event reaches the program: `gesture: false` for one that is never the user's gesture (typing). */
+export type ViewDispatchOptions = { gesture?: boolean };
+
 export type ViewRelease = (() => void) & { setShown?: (shown: boolean) => void };
 /** Direct canvas frame listener; returns true when handled without a React tree update. */
 export type ViewCanvasListener = (commands: unknown) => boolean;
@@ -849,9 +852,13 @@ export class ViewSession {
     this.publish({ status: this.snapshot.tree ? this.snapshot.status : "failed", problem: { phase, message } });
   }
 
-  /** A handler id from the tree fired (a press, a change). */
-  dispatch(handler: number, value?: unknown) {
-    if (this.isGesture(handler)) this.grantGesture();
+  /**
+   * A handler id from the tree fired (a press, a change). `gesture: false` says the event is never
+   * the user's gesture (typing in a field), so the tree isn't searched for it: a keystroke costs no
+   * walk of the whole tree.
+   */
+  dispatch(handler: number, value?: unknown, opts?: ViewDispatchOptions) {
+    if (opts?.gesture !== false && this.isGesture(handler)) this.grantGesture();
     this.deliver(value === undefined ? { t: "event", h: handler } : { t: "event", h: handler, v: value });
   }
 

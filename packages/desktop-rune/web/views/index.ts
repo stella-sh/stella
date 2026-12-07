@@ -1,7 +1,7 @@
 // `stella.views` on the web, installed at start (web/entry.ts) so the UI draws views here as it does
 // on the desktop. The host itself (the session, the TSX compiler, the WebAssembly) loads on first
 // use: when a conversation carries a view, or a surface opens one.
-import type { ViewCanvasListener, ViewRelease, ViewSnapshot } from "@stella/views/session";
+import type { ViewCanvasListener, ViewDispatchOptions, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_TOOL, type ViewToolEvent } from "@stella/views/conversation";
 import { isViewPath } from "@stella/views/paths";
@@ -112,7 +112,7 @@ export const webViews = {
   isViewPath,
   subscribe: (filePath: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void): ViewRelease => holdWhenLoaded((h) => h.subscribe(filePath, theme, listener)),
   snapshot: (filePath: string): ViewSnapshot | null => host?.snapshot(filePath) ?? null,
-  dispatch: (filePath: string, handler: number, value?: unknown) => host?.dispatch(filePath, handler, value),
+  dispatch: (filePath: string, handler: number, value?: unknown, opts?: ViewDispatchOptions) => host?.dispatch(filePath, handler, value, opts),
   key: (filePath: string, chord: string) => host?.key(filePath, chord),
   viewport: (filePath: string, width: number, height: number) => host?.viewport(filePath, width, height),
   theme: (filePath: string, theme: ViewTheme) => host?.theme(filePath, theme),

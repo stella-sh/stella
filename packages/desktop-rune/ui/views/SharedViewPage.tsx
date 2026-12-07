@@ -3,7 +3,7 @@
 // (web/share/entry.ts) and this draws it, full page, in Stella's look, light or dark as the
 // visitor's system is. Its storage stays in the visitor's browser.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ViewSnapshot } from "@stella/views/session";
+import type { ViewDispatchOptions, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Button, IconButton, Icons, StellaMark } from "../kit";
 import { font, fontSize, look, mix, ThemeScope, useTokens } from "../theme";
@@ -86,7 +86,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     performance.mark("stella-view-first-render");
   }, [drawn]);
 
-  const dispatch = useCallback((handler: number, value?: unknown) => views?.dispatch(filePath, handler, value), [views, filePath]);
+  const dispatch = useCallback((handler: number, value?: unknown, opts?: ViewDispatchOptions) => views?.dispatch(filePath, handler, value, opts), [views, filePath]);
   const onSize = useCallback((w: number, h: number) => views?.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback(
     (canvasId: number, listener: (commands: unknown) => boolean) => views?.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined),

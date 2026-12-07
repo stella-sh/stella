@@ -7,7 +7,7 @@
 // compile or render leaves one muted line with a retry, and the rest of the reply stays as it is.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewChild } from "@stella/views/protocol";
-import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
+import type { ViewDispatchOptions, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
 import { assistantBubbleSurface, fontSize, look, mix, SurfaceScope, useTokens } from "../theme";
@@ -111,7 +111,7 @@ function InlineViewRun({ filePath, title, source }: { filePath: string; title: s
     [point],
   );
   const live = Boolean(snapshot?.tree);
-  const dispatch = useCallback((handler: number, value?: unknown) => (live ? views.dispatch(filePath, handler, value) : undefined), [views, filePath, live]);
+  const dispatch = useCallback((handler: number, value?: unknown, opts?: ViewDispatchOptions) => (live ? views.dispatch(filePath, handler, value, opts) : undefined), [views, filePath, live]);
   const onSize = useCallback((w: number, h: number) => views.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback((canvasId: number, listener: (commands: unknown) => boolean) => views.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined), [views, filePath]);
   const restart = useCallback(() => views.restart(filePath), [views, filePath]);

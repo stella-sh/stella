@@ -53,6 +53,10 @@ class Instance {
   unplaced?: Instance[];
   /** A text element's content, sent once it's placed. */
   text?: string;
+  /** The host element it sits in (set as it's appended or inserted, cleared as it's removed): a
+   *  field's scroll chain is a walk up these (`fieldScrollChain`), no engine query. Undefined at a
+   *  root's top (a window) and for an element no host element holds. */
+  parent?: Instance;
   constructor(readonly id: number, readonly type: string) {}
 
   /** Changes props without a React render, as code writing the DOM in rAF does: patches made in one task go to the engine as one frame. */
@@ -793,6 +797,47 @@ export function watchFields(fn: ((e: FieldWatchEvent) => void) | null) {
   fieldWatch = fn;
 }
 
+/** A container that is a host element (an `elementPortal`'s), else undefined (a root's container). */
+const hostOf = (p: Container | Instance): Instance | undefined => (p instanceof Instance ? p : undefined);
+
+/** An element's Rune key: its `id`, else `n<node>` (the engine's `rune_key`). */
+const runeKey = (inst: Instance): string => (typeof inst.react.id === "string" ? inst.react.id : `n${inst.id}`);
+
+/** How many elements around a field can be its box. */
+const FIELD_AROUND = 4;
+
+/** A focused field's place in the tree, read off the host's own parent pointers (`fieldScrollChain`). */
+export type FieldScrollChain = {
+  /** The field's Rune key. */
+  key: string;
+  /**
+   * The elements around the field below its nearest scroller, inner to outer, by Rune key (at most
+   * FIELD_AROUND): where its box (border, padding, label) can be.
+   */
+  around: string[];
+  /** The vertical scrollers (`scrollY`) holding it, inner to outer, by Rune key. */
+  scrolls: string[];
+  /** Whether the field grows with its text (a multiline field without a fixed height). */
+  grows: boolean;
+};
+
+/**
+ * Where text field `n` sits, in O(depth) and without asking the engine: its Rune key and the keys
+ * of the vertical scrollers around it. Null when no mounted element is `n`.
+ */
+export function fieldScrollChain(n: number): FieldScrollChain | null {
+  const inst = instances.get(n);
+  if (!inst) return null;
+  const around: string[] = [];
+  const scrolls: string[] = [];
+  for (let up = inst.parent; up; up = up.parent) {
+    if (up.react.scrollY) scrolls.push(runeKey(up));
+    else if (scrolls.length === 0 && around.length < FIELD_AROUND) around.push(runeKey(up));
+  }
+  const grows = Boolean(inst.react.multiline) && typeof inst.react.h !== "number" && typeof inst.react.maxH !== "number";
+  return { key: runeKey(inst), around, scrolls, grows };
+}
+
 /**
  * Whether the element with Rune key `key` (its id, or `n<node>` for one without) scrolls
  * vertically (`scrollY`), from its props: undefined when no mounted element has that key.
@@ -1050,13 +1095,13 @@ const config: any = {
     return inst;
   },
   shouldSetTextContent: (type: string, props: any) => type === "text" || (textOf(props.children) !== undefined && type !== "row" && type !== "col" && type !== "box" && type !== "window"),
-  appendInitialChild: (p: Instance, c: Instance) => { if (p.unplaced) p.unplaced.push(c); else { place(c); ops.append(p.id, c.id); } },
-  appendChild: (p: Instance, c: Instance) => { place(c); ops.append(p.id, c.id); },
-  appendChildToContainer: (p: Container | Instance, c: Instance) => { place(c); ops.append(p.id, c.id); },
-  insertBefore: (p: Instance, c: Instance, b: Instance) => { place(c); ops.insert(p.id, c.id, b.id); },
-  insertInContainerBefore: (p: Container | Instance, c: Instance, b: Instance) => { place(c); ops.insert(p.id, c.id, b.id); },
-  removeChild: (p: Instance, c: Instance) => { release(c); ops.remove(p.id, c.id); },
-  removeChildFromContainer: (p: Container | Instance, c: Instance) => { release(c); ops.remove(p.id, c.id); },
+  appendInitialChild: (p: Instance, c: Instance) => { c.parent = p; if (p.unplaced) p.unplaced.push(c); else { place(c); ops.append(p.id, c.id); } },
+  appendChild: (p: Instance, c: Instance) => { c.parent = p; place(c); ops.append(p.id, c.id); },
+  appendChildToContainer: (p: Container | Instance, c: Instance) => { c.parent = hostOf(p); place(c); ops.append(p.id, c.id); },
+  insertBefore: (p: Instance, c: Instance, b: Instance) => { c.parent = p; place(c); ops.insert(p.id, c.id, b.id); },
+  insertInContainerBefore: (p: Container | Instance, c: Instance, b: Instance) => { c.parent = hostOf(p); place(c); ops.insert(p.id, c.id, b.id); },
+  removeChild: (p: Instance, c: Instance) => { if (c.parent === p) c.parent = undefined; release(c); ops.remove(p.id, c.id); },
+  removeChildFromContainer: (p: Container | Instance, c: Instance) => { if (c.parent === hostOf(p)) c.parent = undefined; release(c); ops.remove(p.id, c.id); },
   commitUpdate(inst: Instance, _type: string, old: any, next: any) {
     if (samePropsFast(inst, old, next)) {
       if (TRACE) traceUpdate(typeof next.id === "string" ? next.id : inst.type, false);

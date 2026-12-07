@@ -6,7 +6,7 @@
 // kept in IndexedDB (storage.ts), and the capabilities are the browser's (capabilities.ts). Data
 // is the newer of the version's own and the account's live data (`@stella/views/live-data`), which
 // a `view({ slug, data })` from anywhere replaces without a new version.
-import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
+import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewDispatchOptions, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
@@ -95,6 +95,13 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     });
   };
   if (typeof window !== "undefined") window.addEventListener("online", () => sync.retryNow());
+  // Views' changes wait for typing or a drag to pause before they're saved and sent: going out of
+  // sight (the phone's app to the background, a tab hidden) saves and sends them at once.
+  if (typeof document !== "undefined")
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") void sync.flush();
+    });
+  if (typeof window !== "undefined") window.addEventListener("blur", () => void sync.flush());
   const remotes = new WeakMap<ViewStorageBackend, ViewStorageRemote>();
   const remoteFor = (client: ViewStorageBackend): ViewStorageRemote => {
     let remote = remotes.get(client);
@@ -322,7 +329,7 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       return entry ? entry.session.subscribeCanvas(canvasId, listener) : () => undefined;
     },
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
-    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => e.session.dispatch(handler, value)),
+    dispatch: (filePath: string, handler: number, value?: unknown, opts?: ViewDispatchOptions) => withEntry(filePath, (e) => e.session.dispatch(handler, value, opts)),
     key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(asWeb(theme))),
