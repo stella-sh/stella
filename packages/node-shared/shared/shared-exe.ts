@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, readlinkSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { engineNative } from "./engine-native";
 
 export type RuntimeAotHostPart = {
   readonly bun: string;
@@ -127,11 +126,6 @@ type Kernel32 = {
 let kernel32: { symbols: Kernel32; ptr: (value: ArrayBufferView) => unknown } | null | undefined;
 
 const windowsImageName = (pid: number): string | null | undefined => {
-  const platform = engineNative()?.platform;
-  if (platform) {
-    const image = platform.processImagePath(pid);
-    return image === null ? undefined : path.win32.basename(image);
-  }
   if (kernel32 === undefined) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports

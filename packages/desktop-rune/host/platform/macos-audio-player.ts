@@ -3,7 +3,6 @@
 // pumped while anything is playing.
 
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 
 const OBJC = "/usr/lib/libobjc.A.dylib";
 const PUMP_MS = 30;
@@ -74,7 +73,6 @@ function getObjc(): Objc | null {
 }
 
 const active = new Set<NativeAudioPlayback>();
-registerHibernateHold({ key: "macos-audio", blocker: () => (active.size > 0 ? `playing=${active.size}` : null) });
 let pumpTimer: ReturnType<typeof setInterval> | null = null;
 
 function pumpWhilePlaying() {

@@ -1,6 +1,5 @@
 import type { ChatContext } from "@/shared/types/desktop";
 import { flushViewState, viewAtom } from "@/platform/view-state/view-state";
-import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds";
 
 export type TabComposerMemory = {
   message: string;
@@ -15,33 +14,9 @@ const DRAFT_PERSIST_DEBOUNCE_MS = 450;
 const DRAFT_PERSIST_MAX_WAIT_MS = 1_500;
 
 const texts = viewAtom<Record<string, TabComposerText>>("composer.tabs", {});
-const pendingEdits = new Map<string, TabComposerText | null>();
+const contexts = new Map<string, ChatContext | null>();
 
-const HIBERNATE_KEY = "composer-tabs";
-const SHARED = Symbol.for("stella.ui.composer-tab-contexts");
-type Shared = { contexts: Map<string, ChatContext | null>; dropHold?: () => void };
-const shared = (() => {
-  const scope = globalThis as unknown as Record<symbol, Shared | undefined>;
-  const known = scope[SHARED];
-  if (known) return known;
-  const fresh: Shared = { contexts: new Map() };
-  const carried = takeHibernateCarry(HIBERNATE_KEY);
-  if (carried && typeof carried === "object") {
-    for (const [id, context] of Object.entries(carried as Record<string, ChatContext>)) fresh.contexts.set(id, context);
-  }
-  scope[SHARED] = fresh;
-  return fresh;
-})();
-const contexts = shared.contexts;
-shared.dropHold?.();
-shared.dropHold = registerHibernateHold({
-  key: HIBERNATE_KEY,
-  blocker: () => (pendingEdits.size > 0 ? "draft not saved yet" : null),
-  carry: () => {
-    const kept = Object.fromEntries([...contexts].filter(([, context]) => context !== null));
-    return Object.keys(kept).length ? kept : undefined;
-  },
-});
+const pendingEdits = new Map<string, TabComposerText | null>();
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 let takeCleanupQueued = false;
 let dirtySince = 0;

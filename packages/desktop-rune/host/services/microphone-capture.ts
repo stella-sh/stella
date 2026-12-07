@@ -1,5 +1,4 @@
 import { MacHelperMicrophoneCapture, type CaptureEvent, type CaptureSink } from "../../main/services/microphone-capture";
-import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import { engine, onEngine } from "../platform/engine";
 import { testMicrophone, type MicEvent, type MicSource } from "./test-microphone";
 
@@ -22,8 +21,6 @@ type Capture = {
 
 let lastGeneration = 0;
 let holder: MicrophoneCapture | null = null;
-const captures = new Set<{ readonly capturing: boolean }>();
-registerHibernateHold({ key: "microphone", blocker: () => ([...captures].some((c) => c.capturing) ? "capturing" : null) });
 
 export class MicrophoneCapture {
   private current: Capture | null = null;
@@ -31,20 +28,11 @@ export class MicrophoneCapture {
   private readonly test: MicSource | null = testMicrophone();
 
   constructor(private readonly isAllowed: () => boolean) {
-    if (process.platform === "darwin" && !this.test) {
-      const mac = new MacHelperMicrophoneCapture(isAllowed);
-      captures.add(mac);
-      return mac as unknown as MicrophoneCapture;
-    }
-    captures.add(this);
     if (this.test) {
       this.isAllowed = () => true;
       return;
     }
-  }
-
-  get capturing(): boolean {
-    return this.current !== null;
+    if (process.platform === "darwin") return new MacHelperMicrophoneCapture(isAllowed) as unknown as MicrophoneCapture;
   }
 
   prepare(): boolean {

@@ -5,7 +5,6 @@ import { basename, dirname, extname, join } from "node:path";
 import { verifyViewHelper } from "@stella/views/helper-trust";
 import { VIEW_FILE_RE, viewKey } from "@stella/views/paths";
 import { watchDir } from "./dir-watch";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 export const HELPER_EXTENSIONS = ["py", "ts", "js", "mjs"] as const;
 export const HELPER_TOKEN_HEADER = "x-stella-helper-token";
@@ -41,7 +40,7 @@ const stampOf = (file: string | null): string | null => {
 const commandFor = (file: string): { command: string; args: string[]; env: Record<string, string> } => {
   if (extname(file) === ".py") return process.platform === "win32" ? { command: "py", args: ["-3", "-u", file], env: {} } : { command: "python3", args: ["-u", file], env: {} };
   // A compiled (AOT) host is a Bun too, with BUN_BE_BUN.
-  return { command: bunExecutable(), args: ["run", file], env: { BUN_BE_BUN: "1" } };
+  return { command: process.execPath, args: ["run", file], env: { BUN_BE_BUN: "1" } };
 };
 
 const freePort = (preferred = 0): Promise<number> =>
@@ -275,7 +274,7 @@ export function createViewHelpers(dataDir: () => string) {
     }
     if (op === "+" && Number.isInteger(pid) && pid > 0) reaperPids.add(pid);
     if (!reaper) {
-      const proc = spawn(bunExecutable(), ["-e", REAPER], { stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, BUN_BE_BUN: "1" }, windowsHide: true });
+      const proc = spawn(process.execPath, ["-e", REAPER], { stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, BUN_BE_BUN: "1" }, windowsHide: true });
       reaper = proc;
       proc.unref();
       proc.on("exit", () => {

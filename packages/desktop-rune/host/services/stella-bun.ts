@@ -1,7 +1,26 @@
-import { existsSync } from "node:fs";
-import { pinnedBunPath, pinnedBunVersion } from "@stella/node-shared/shared/bun-executable";
+import { existsSync, readFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
-export { launcherRoot, pinnedBunPath, pinnedBunVersion } from "@stella/node-shared/shared/bun-executable";
+const LAUNCHER_JSON = path.resolve(import.meta.dir, "../../../desktop/launcher.json");
+
+export const pinnedBunVersion = (): string => {
+  const pins = JSON.parse(readFileSync(LAUNCHER_JSON, "utf8")) as { bun?: { version?: string } };
+  if (!pins.bun?.version) throw new Error(`no bun.version in ${LAUNCHER_JSON}`);
+  return pins.bun.version;
+};
+
+export const launcherRoot = (): string => {
+  const override = process.env.STELLA_LAUNCHER_ROOT?.trim();
+  if (override) return path.resolve(override.replace(/^~(?=$|[\\/])/, os.homedir()));
+  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "Stella");
+  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "Stella");
+  const xdg = process.env.XDG_DATA_HOME?.trim();
+  return xdg ? path.join(xdg, "stella") : path.join(os.homedir(), ".local", "share", "stella");
+};
+
+export const pinnedBunPath = (version = pinnedBunVersion()): string =>
+  path.join(launcherRoot(), "runtimes", `bun-${version}`, process.platform === "win32" ? "bun.exe" : "bun");
 
 const runningPinned = (version: string) => typeof Bun !== "undefined" && Bun.version === version;
 

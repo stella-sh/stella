@@ -10,8 +10,6 @@ import { engine, onEngine, warnOnce } from "./engine";
 import { ProcessSingleton } from "./process-singleton";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
 import { noteSharedExeStale } from "../services/shared-exe";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineNative, enginePid } from "@stella/node-shared/shared/engine-native";
 
 const home = os.homedir();
 
@@ -179,7 +177,8 @@ class App extends EventEmitter {
         this.emit("second-instance", preventable(), m.argv, m.cwd, m.data);
         return true;
       });
-      if (!singleton.acquire(process.argv, process.cwd(), additionalData, enginePid())) return false;
+      const lockPid = process.env.STELLA_RUNE_BRIDGE_OUT_FD ? process.ppid : process.pid;
+      if (!singleton.acquire(process.argv, process.cwd(), additionalData, lockPid)) return false;
       this.singleton = singleton;
       return true;
     }
@@ -190,52 +189,38 @@ class App extends EventEmitter {
     // instance can't start either, and says so (bootstrap reports it to the launcher).
     // Atomic in-process probe: FILE_FLAG_FIRST_PIPE_INSTANCE succeeds iff no other instance
     // owns this pipe (zero GetLastError dependency, zero timeout, zero connection to a live server).
-    const native = engineNative();
-    let pipeAbsent = native?.net.carries?.(lockPath) === true;
-    if (!pipeAbsent && native) {
-      try {
-        pipeAbsent = native.platform.firstPipeInstance(lockPath);
-      } catch {}
-    } else if (!pipeAbsent) {
-      try {
-        const ffi = require("bun:ffi") as {
-          dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => bigint | number> };
-          ptr: (b: ArrayBufferView) => number;
-        };
-        const k32 = ffi.dlopen("kernel32.dll", {
-          CreateNamedPipeW: { args: ["ptr", "u32", "u32", "u32", "u32", "u32", "u32", "ptr"], returns: "i64" },
-          CloseHandle: { args: ["i64"], returns: "i32" },
-        });
-        const wideName = Buffer.from(`${lockPath}\0`, "utf16le");
-        const PIPE_ACCESS_DUPLEX = 0x3;
-        const FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
-        const h = k32.symbols.CreateNamedPipeW!(ffi.ptr(wideName), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 0, 0, 0, 0) as bigint;
-        if (h !== -1n && h !== 0n) {
-          k32.symbols.CloseHandle!(h);
-          pipeAbsent = true;
-        }
-      } catch {}
-    }
-    if (!pipeAbsent) {
-      let answer: number | null;
-      if (native) {
-        const r = native.net.requestSync(lockPath, `${message}\n`, 4000, "ACK");
-        answer = !r.connected ? 1 : new TextDecoder().decode(r.reply).includes("ACK") ? 0 : 2;
-      } else {
-        const probe = Bun.spawnSync([bunExecutable(), "-e", `
-          let connected = false, got = "";
-          const s = require("node:net").connect(${JSON.stringify(lockPath)});
-          s.setEncoding("utf8");
-          s.on("connect", () => { connected = true; s.write(${JSON.stringify(`${message}\n`)}); });
-          s.on("data", (d) => { got += d; if (got.includes("ACK")) process.exit(0); });
-          s.on("error", () => process.exit(connected ? 2 : 1));
-          s.on("close", () => process.exit(connected ? 2 : 1));
-          setTimeout(() => process.exit(connected ? 2 : 1), 4000);
-        `], { stdout: "ignore", stderr: "ignore", env: process.env });
-        answer = probe.exitCode;
+    let pipeAbsent = false;
+    try {
+      const ffi = require("bun:ffi") as {
+        dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => bigint | number> };
+        ptr: (b: ArrayBufferView) => number;
+      };
+      const k32 = ffi.dlopen("kernel32.dll", {
+        CreateNamedPipeW: { args: ["ptr", "u32", "u32", "u32", "u32", "u32", "u32", "ptr"], returns: "i64" },
+        CloseHandle: { args: ["i64"], returns: "i32" },
+      });
+      const wideName = Buffer.from(`${lockPath}\0`, "utf16le");
+      const PIPE_ACCESS_DUPLEX = 0x3;
+      const FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000;
+      const h = k32.symbols.CreateNamedPipeW!(ffi.ptr(wideName), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, 0, 1, 0, 0, 0, 0) as bigint;
+      if (h !== -1n && h !== 0n) {
+        k32.symbols.CloseHandle!(h);
+        pipeAbsent = true;
       }
-      if (answer === 0 || answer === 2) {
-        this.singleInstanceHolder = answer === 0 ? "answered" : "silent";
+    } catch {}
+    if (!pipeAbsent) {
+      const probe = Bun.spawnSync([process.execPath, "-e", `
+        let connected = false, got = "";
+        const s = require("node:net").connect(${JSON.stringify(lockPath)});
+        s.setEncoding("utf8");
+        s.on("connect", () => { connected = true; s.write(${JSON.stringify(`${message}\n`)}); });
+        s.on("data", (d) => { got += d; if (got.includes("ACK")) process.exit(0); });
+        s.on("error", () => process.exit(connected ? 2 : 1));
+        s.on("close", () => process.exit(connected ? 2 : 1));
+        setTimeout(() => process.exit(connected ? 2 : 1), 4000);
+      `], { stdout: "ignore", stderr: "ignore", env: process.env });
+      if (probe.exitCode === 0 || probe.exitCode === 2) {
+        this.singleInstanceHolder = probe.exitCode === 0 ? "answered" : "silent";
         return false;
       }
     }

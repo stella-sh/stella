@@ -1,36 +1,4 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 export const HOST_HANDOVER_SCHEMA = 1;
-
-export const REQUIRED_HOST_RUNTIME_EXPORTS = [
-  "HANDOVER_SCHEMA",
-  "canAdoptHandover",
-  "getZodNamespace",
-  "start",
-  "teardown",
-  "healthCheck",
-  "checkCanTeardown",
-  "commitHandover",
-  "commitRollback",
-  "finishHotSwappedApply",
-  "handleControl",
-] as const;
-
-export function detectTargetHandoverSchema(repoRoot: string, entryFile: string): number {
-  try {
-    const runtimeSrc = readFileSync(entryFile, "utf8");
-    const m = /export\s+const\s+HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(runtimeSrc);
-    if (m) return Number(m[1]);
-  } catch {}
-  const handoverFile = path.join(repoRoot, "packages", "desktop-rune", "host", "kernel", "handover.ts");
-  try {
-    const src = readFileSync(handoverFile, "utf8");
-    const m = /export\s+const\s+HOST_HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(src);
-    if (m) return Number(m[1]);
-  } catch {}
-  return HOST_HANDOVER_SCHEMA;
-}
 
 export type BackendLiveWatchSnapshot = {
   contentsId: number;

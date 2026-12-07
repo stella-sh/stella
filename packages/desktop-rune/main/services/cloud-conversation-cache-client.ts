@@ -1,41 +1,9 @@
-import { EventEmitter } from "node:events";
 import { Worker } from "node:worker_threads";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import {
   MAX_CLOUD_CONVERSATION_CACHE_RECORDS,
   type CloudConversationCacheLifecycleAuthority,
 } from "@stella/contracts/cloud-conversation-cache";
-import { openCloudConversationCache, type CloudCacheReply, type CloudCacheRequest } from "./cloud-conversation-cache-handler.js";
 
-type CacheChannel = Pick<Worker, "on" | "postMessage" | "ref" | "unref" | "terminate">;
-
-/** The cache on the host's own thread: the engine's VM has no worker_threads, and its host thread is not the render thread. */
-class InThreadCache extends EventEmitter {
-  private answer: ((request: CloudCacheRequest) => CloudCacheReply) | null = null;
-  private queue = Promise.resolve();
-
-  constructor(private readonly databasePath: string) {
-    super();
-  }
-
-  postMessage(request: CloudCacheRequest): void {
-    this.queue = this.queue.then(() => {
-      try {
-        this.answer ??= openCloudConversationCache(this.databasePath);
-        this.emit("message", this.answer(request));
-      } catch (error) {
-        this.emit("error", error);
-      }
-    });
-  }
-
-  ref(): void {}
-  unref(): void {}
-  async terminate(): Promise<number> {
-    await this.queue;
-    return 0;
-  }
-}
 type Operation =
   | "retain"
   | "activate"
@@ -47,7 +15,7 @@ type Operation =
   | "close";
 
 export class CloudConversationCacheClient {
-  private readonly worker: CacheChannel;
+  private readonly worker: Worker;
   private nextId = 0;
   private lifecycleId = 0;
   private authority: CloudConversationCacheLifecycleAuthority | null = null;
@@ -65,9 +33,7 @@ export class CloudConversationCacheClient {
       import.meta.url,
     ),
   ) {
-    this.worker = hostRunsInEngine()
-      ? (new InThreadCache(databasePath) as unknown as CacheChannel)
-      : new Worker(workerUrl, { workerData: { databasePath } });
+    this.worker = new Worker(workerUrl, { workerData: { databasePath } });
     this.worker.on("message", ({ id, result, error, authority }) => {
       const request = this.pending.get(id);
       if (!request) return;

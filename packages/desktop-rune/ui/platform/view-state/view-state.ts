@@ -1,7 +1,6 @@
 import { useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { VIEW_STATE_KEY_PREFIX } from "@stella/contracts/ui-state";
 import { uiState } from "@/platform/ui-state";
-import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 
 const WRITE_DELAY_MS = 200;
 
@@ -52,11 +51,6 @@ const store = (key: string, value: unknown) => {
 if (typeof window !== "undefined") {
   window.addEventListener("pagehide", flushViewState, { capture: true });
 }
-
-const HOLD = Symbol.for("stella.ui.view-state-hold");
-const holdScope = globalThis as unknown as Record<symbol, (() => void) | undefined>;
-holdScope[HOLD]?.();
-holdScope[HOLD] = registerHibernateHold({ key: "view-state", blocker: () => null, carry: () => flushViewState() });
 
 export type ViewAtom<T> = {
   get: () => T;

@@ -37,8 +37,10 @@ import {
   type MessageSound,
   type MessageSoundPreferences,
 } from "@stella/contracts/message-sound";
-import { sleepSync } from "../shared/sleep-sync";
 import { tryHoldKernelLock } from "../shared/kernel-lock.js";
+
+const sleepSync = (ms: number) =>
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 type AgentEngine = AgentRuntimeEngine;
 export const DEFAULT_CLAUDE_CODE_MODEL = "default";

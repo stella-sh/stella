@@ -58,8 +58,7 @@ import type {
   RuntimeSleepTicket,
 } from "@stella/contracts/protocol/runtime-client";
 import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
-import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord } from "./presence-keeper.js";
-import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds.js";
+import { runtimeSleepRecord, type RuntimeSleepRecord } from "./presence-keeper.js";
 import { dropLentAiFront, lentAiFrontFor, type LentAiFront } from "./lent-ai-front.js";
 
 export type RemoteRuntimeHostOptions = {
@@ -96,15 +95,6 @@ const REAP_POLL_MS = 5;
 const SLEEP_COMMIT_TIMEOUT_MS = 15_000;
 const WAKE_SLICE_MS = 60_000;
 const WAKE_EARLY_MS = 1_000;
-
-type RuntimeHibernateCarry = {
-  asleep: RuntimeSleepTicket;
-  health: Record<string, unknown> | null;
-  healthCheck: unknown;
-  sockets: CarriedPresenceSocket[];
-  lentFront: ReturnType<LentAiFront["hibernateState"]>;
-  zone: string | null;
-};
 
 const zoneKey = (): string => {
   let zone = "";
@@ -220,24 +210,9 @@ export class RemoteRuntimeHost {
   private readonly chatWatches = new Map<string, number>();
   private fenceDrops = 0;
 
-  private releaseHibernateHold: (() => void) | null = null;
-
   constructor(private readonly options: RemoteRuntimeHostOptions) {
     this.sleepRecord = runtimeSleepRecord(options.initializeParams.stellaAppDir);
     this.lentFront = this.sleepEnabled ? lentAiFrontFor(options.initializeParams.stellaAppDir) : null;
-    this.adoptHibernateCarry();
-    this.releaseHibernateHold = registerHibernateHold({
-      key: `runtime:${options.initializeParams.stellaAppDir}`,
-      blocker: () => this.hibernateBlocker(),
-      wakeAt: () => {
-        const asleep = this.sleepRecord.asleep;
-        if (!asleep) return null;
-        const zoneCheck = asleep.zoneSensitive ? Date.now() + 60 * 60_000 : null;
-        const due = asleep.wakeAt === null ? null : asleep.wakeAt - WAKE_EARLY_MS;
-        return due === null ? zoneCheck : zoneCheck === null ? due : Math.min(due, zoneCheck);
-      },
-      carry: () => this.hibernateCarry(),
-    });
     this.events.setMaxListeners(0);
     for (const method of RUNTIME_HOST_CALLS) {
       this[method] = (...args: unknown[]) => this.call(method, args);
@@ -251,40 +226,7 @@ export class RemoteRuntimeHost {
     };
   }
 
-  private hibernateBlocker(): string | null {
-    if (!this.sleepEnabled) return "runtime-sleep-off";
-    if (!this.started || this.stopped || this.stopping) return "stopped";
-    if (!this.sleepRecord.asleep) return "worker-awake";
-    if (this.waking || this.inFlightCalls > 0) return "waking";
-    if (this.sleepRecord.keeper.pendingEvents > 0) return "presence-pending";
-    return null;
-  }
-
   private zoneAtSleep: string | null = null;
-
-  private hibernateCarry(): RuntimeHibernateCarry | undefined {
-    const asleep = this.sleepRecord.asleep;
-    if (!asleep) return undefined;
-    return {
-      asleep,
-      health: this.sleepRecord.health,
-      healthCheck: this.sleepRecord.healthCheck,
-      sockets: this.sleepRecord.keeper.carryForHibernate(),
-      lentFront: this.lentFront?.hibernateState() ?? null,
-      zone: this.zoneAtSleep,
-    };
-  }
-
-  private adoptHibernateCarry(): void {
-    const carry = takeHibernateCarry(`runtime:${this.options.initializeParams.stellaAppDir}`) as RuntimeHibernateCarry | undefined;
-    if (!carry?.asleep || !this.sleepEnabled) return;
-    this.sleepRecord.asleep = carry.asleep;
-    this.sleepRecord.health = carry.health;
-    this.sleepRecord.healthCheck = carry.healthCheck;
-    this.sleepRecord.keeper.adoptCarried(carry.sockets);
-    if (carry.lentFront) this.lentFront?.restoreFromHibernate(carry.lentFront);
-    this.zoneAtSleep = carry.zone ?? null;
-  }
 
   async start(): Promise<void> {
     this.connectEpoch += 1;
@@ -316,8 +258,6 @@ export class RemoteRuntimeHost {
     } = {},
   ): Promise<void> {
     this.stopComingBack = options.comingBack === true;
-    this.releaseHibernateHold?.();
-    this.releaseHibernateHold = null;
     this.resolvePendingSleep("cancelled");
     if (options.shutdownRuntime) dropLentAiFront(this.options.initializeParams.stellaAppDir);
     else this.lentFront?.setWaker(null);

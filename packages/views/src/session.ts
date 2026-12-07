@@ -22,9 +22,6 @@ export type ViewExit = { kind: "finished" | "failed" | "stopped"; message?: stri
 export interface ViewRun {
   deliver(messages: ViewMessage[]): void;
   stop(): void;
-  /** Freezes the run (its timers, its clock and messages delivered to it) until `resume`, which tells it `{ type: "resumed", pausedMs }`. */
-  pause?(): void;
-  resume?(): void;
 }
 
 export interface ViewVm {
@@ -348,9 +345,6 @@ export class ViewSession {
   readonly id: string;
   private options: ViewSessionOptions;
   private run: ViewRun | null = null;
-  private parked = false;
-  private runRendered = false;
-  private runPaused = false;
   private runToken = 0;
   private view: CompiledView | null = null;
   private source: string | null = null;
@@ -547,8 +541,6 @@ export class ViewSession {
       ...(this.options.memoCheck ? { memoCheck: true } : {}),
     };
     let firstTree = true;
-    this.runRendered = false;
-    this.runPaused = false;
     try {
       const run = await this.options.vm.start(
         view.program,
@@ -577,7 +569,6 @@ export class ViewSession {
         return;
       }
       this.run = run;
-      this.applyParked();
       if (this.storageWhileStarting.size > 0) {
         run.deliver([...this.storageWhileStarting].map(([key, value]) => ({ t: "storage", key, value }) as const));
         this.storageWhileStarting.clear();
@@ -626,8 +617,6 @@ export class ViewSession {
         const keys = (post as { keys?: string[] }).keys;
         if (keys) next.keys = keys;
         this.publish(next);
-        this.runRendered = true;
-        this.applyParked();
         return;
       }
       case "canvas": {
@@ -692,24 +681,6 @@ export class ViewSession {
     this.logs.push(entry);
     if (this.logs.length > LOG_LIMIT) this.logs.splice(0, this.logs.length - LOG_LIMIT);
     this.options.onLog?.(entry);
-  }
-
-  /**
-   * While parked (the app shows no window), the run is paused once it has drawn its first tree, so a view nobody can see
-   * spends no CPU and sends nothing; unparking resumes it.
-   */
-  setParked(parked: boolean) {
-    if (this.parked === parked) return;
-    this.parked = parked;
-    this.applyParked();
-  }
-
-  private applyParked() {
-    const pause = this.parked && this.runRendered;
-    if (!this.run || pause === this.runPaused) return;
-    this.runPaused = pause;
-    if (pause) this.run.pause?.();
-    else this.run.resume?.();
   }
 
   setVisible(visible: boolean) {

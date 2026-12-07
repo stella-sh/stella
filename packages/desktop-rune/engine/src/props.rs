@@ -1,28 +1,5 @@
 use rune::Color;
-use serde::{Deserialize, Deserializer};
-use serde_json::Value as J;
-
-/// Reads a prop that takes one of several JSON shapes. Derived `#[serde(untagged)]` can't: rolldown (linked through the
-/// in-engine transpiler) turns on serde_json's `arbitrary_precision`, which hands buffered fractional numbers to
-/// untagged variants as maps, so every non-integer number failed the whole node's props.
-pub(crate) fn one_of<'de, D: Deserializer<'de>, T>(d: D, expected: &'static str, pick: impl FnOnce(J) -> Option<T>) -> Result<T, D::Error> {
-    pick(J::deserialize(d)?).ok_or_else(|| serde::de::Error::custom(format_args!("expected {expected}")))
-}
-
-pub(crate) fn json_f32(v: &J) -> Option<f32> {
-    v.as_f64().map(|n| n as f32)
-}
-
-macro_rules! deserialize_one_of {
-    ($ty:ty, $expected:literal, $pick:expr) => {
-        impl<'de> serde::Deserialize<'de> for $ty {
-            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-                $crate::props::one_of(d, $expected, $pick)
-            }
-        }
-    };
-}
-pub(crate) use deserialize_one_of;
+use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
@@ -145,15 +122,12 @@ pub fn parse_color(s: &str) -> Option<Color> {
     std::str::from_utf8(&buf).ok().and_then(rune::color::hex)
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
 pub enum Size {
     Pt(f32),
     Str(String),
 }
-deserialize_one_of!(Size, "a number or a string", |v| match v {
-    J::String(s) => Some(Size::Str(s)),
-    v => json_f32(&v).map(Size::Pt),
-});
 
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Run {
@@ -227,12 +201,12 @@ fn half() -> [f32; 2] {
     [0.5, 0.5]
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(untagged)]
 pub enum RadiusP {
     Circle(f32),
     Ellipse([f32; 2]),
 }
-deserialize_one_of!(RadiusP, "a radius or [rx, ry]", |v| json_f32(&v).map(RadiusP::Circle).or_else(|| serde_json::from_value(v).ok().map(RadiusP::Ellipse)));
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct AnchorP {
@@ -395,16 +369,12 @@ pub struct PressMotionP {
     pub up: CurveP,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
 pub enum PresenceP {
     Preset(String),
     Effect(EffectP),
 }
-deserialize_one_of!(PresenceP, "a preset name or an effect", |v| match v {
-    J::String(s) => Some(PresenceP::Preset(s)),
-    v @ J::Object(_) => serde_json::from_value(v).ok().map(PresenceP::Effect),
-    _ => None,
-});
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -418,12 +388,12 @@ pub struct EffectP {
     pub bounce: Option<f32>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(untagged)]
 pub enum Offset {
     X(f32),
     Xy([f32; 2]),
 }
-deserialize_one_of!(Offset, "a number or [x, y]", |v| json_f32(&v).map(Offset::X).or_else(|| serde_json::from_value(v).ok().map(Offset::Xy)));
 
 impl Offset {
     pub fn xy(self) -> [f32; 2] {
@@ -500,15 +470,12 @@ pub enum TruncateP {
     Mode(String),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
 pub enum RaiseP {
     On(bool),
     Order(i16),
 }
-deserialize_one_of!(RaiseP, "a boolean or an order", |v| match v {
-    J::Bool(b) => Some(RaiseP::On(b)),
-    v => v.as_i64().and_then(|n| i16::try_from(n).ok()).map(RaiseP::Order),
-});
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -519,16 +486,12 @@ pub struct GrowthSpecP {
     pub clip: Option<bool>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
+#[serde(untagged)]
 pub enum GrowthP {
     On(bool),
     Spec(GrowthSpecP),
 }
-deserialize_one_of!(GrowthP, "a boolean or a growth spec", |v| match v {
-    J::Bool(b) => Some(GrowthP::On(b)),
-    v @ J::Object(_) => serde_json::from_value(v).ok().map(GrowthP::Spec),
-    _ => None,
-});
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -612,9 +575,6 @@ pub struct DragOutP {
 #[serde(rename_all = "camelCase", default)]
 pub struct Props {
     pub id: Option<String>,
-    /// The document a subtree shows (a conversation, a dialog): input held across a host wake reaches a control only
-    /// inside the same scopes.
-    pub input_scope: Option<String>,
     pub on: Vec<String>,
 
     pub w: Option<Size>,

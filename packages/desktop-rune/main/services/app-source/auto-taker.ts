@@ -1,5 +1,4 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 
 export type AutoCandidate = { key: string; run: (signal: AbortSignal) => Promise<void> };
 
@@ -12,8 +11,6 @@ export class AutoTaker {
   private settled = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private taking: string | null = null;
-  private dueAt = 0;
-  private dropHibernateHold: (() => void) | null = null;
 
   constructor(
     readonly signal: AbortSignal,
@@ -78,24 +75,12 @@ export class AutoTaker {
 
   stop() {
     this.schedule(null);
-    this.dropHibernateHold?.();
-    this.dropHibernateHold = null;
-  }
-
-  private holdHibernation() {
-    this.dropHibernateHold ??= registerHibernateHold({
-      key: "auto-apply",
-      blocker: () => (this.taking ? "applying" : null),
-      wakeAt: () => (this.timer && !this.signal.aborted ? this.dueAt : null),
-    });
   }
 
   private schedule(ms: number | null) {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
     if (ms === null || this.signal.aborted) return;
-    this.dueAt = Date.now() + ms;
-    this.holdHibernation();
     this.timer = setTimeout(() => {
       this.timer = null;
       this.consider();
@@ -108,7 +93,6 @@ export class AutoTaker {
   }
 
   private start(candidate: AutoCandidate) {
-    this.holdHibernation();
     this.taking = candidate.key;
     this.settled = false;
     this.schedule(null);

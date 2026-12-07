@@ -10,16 +10,12 @@ import {
   stageAndClassifyDependencies,
   warmDependencies,
   type GateResult,
-  engineRunsNextBoot,
   type KeepBootBundles,
-  type WarmUnits,
 } from "./update-gate.js";
 import { classifyChangeSet, classifyUpdate, installs, type UpdatePlan } from "./update-plan.js";
 import { mergeInBackground, type ModelResolve } from "./update-merge.js";
 import { preparingProgress, type AppSourcePreparing } from "@stella/contracts/desktop/app-source";
 import { launchEnv } from "../../../host/services/ui-env.ts";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 export type ResolveLevel = "none" | "rerere" | "model";
 
@@ -284,8 +280,6 @@ function cpuHasAvx2(): boolean | null {
       return flags === undefined ? null : flags.split(/\s+/).includes("avx2");
     }
     if (process.platform === "win32") {
-      const platform = engineNative()?.platform;
-      if (platform) return platform.isProcessorFeaturePresent(40 /* PF_AVX2_INSTRUCTIONS_AVAILABLE */);
       const kernel32 = dlopen("kernel32.dll", { IsProcessorFeaturePresent: { args: [FFIType.u32], returns: FFIType.i32 } });
       try {
         return kernel32.symbols.IsProcessorFeaturePresent(40 /* PF_AVX2_INSTRUCTIONS_AVAILABLE */) !== 0;
@@ -325,7 +319,7 @@ export async function nextVersionBun(
   }
   const version = pin?.version?.trim() ?? "";
   if (!/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) return skip("no bun version pinned");
-  if (!hostRunsInEngine() && version === Bun.version) return process.execPath;
+  if (version === Bun.version) return process.execPath;
   const root = process.env.STELLA_LAUNCHER_DATA_DIR?.trim();
   if (!root) return skip("not under a launcher", version);
   const exe = process.platform === "win32" ? "bun.exe" : "bun";
@@ -841,18 +835,17 @@ export class UpdatePreparer {
       }
     } else {
       const nextBun = needsHostBuild && cls.mode === "restart" ? await nextVersionBun(cwd, to, job.ref, this.log, signal) : null;
-      const keepBootBundles: KeepBootBundles | undefined = nextBun && !hostRunsInEngine()
-        ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === bunExecutable() ? {} : { bun: nextBun }) }
+      const keepBootBundles: KeepBootBundles | undefined = nextBun
+        ? { into: path.join(dir, "boot-bundles"), env: launchEnv(), log: this.log, ...(nextBun === process.execPath ? {} : { bun: nextBun }) }
         : undefined;
-      const warmUnits: WarmUnits | undefined = engineRunsNextBoot(cls.mode, paths, install) ? { engine: process.execPath, log: this.log } : undefined;
       if (checked) {
         steps.enter("check");
-        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles, warmUnits });
+        gate = await checkMergedUpdate(cwd, to, scratch, this.log, { ...options, keepBootBundles: install ? undefined : keepBootBundles });
         bundles = needsHostBuild && !install && gate.ok;
         if (gate.ok && gate.bootBundles) bootBundles = gate.bootBundles;
       } else if (needsHostBuild && !install) {
         steps.enter("check");
-        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles, warmUnits });
+        const built = await buildOnScratch({ cwd, commit: to, scratch, ...options, keepBootBundles });
         bundles = built.ok;
         if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
       }

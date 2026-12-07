@@ -54,7 +54,6 @@ export const applyShortcutRegistration = ({
     const registered = globalShortcut.register(
       requestedShortcut,
       wrapShortcutCallback(callback),
-      label,
     );
     if (registered) {
       onActiveShortcutChange?.(requestedShortcut);
@@ -76,7 +75,7 @@ export const applyShortcutRegistration = ({
   if (currentShortcut) {
     try {
       if (
-        globalShortcut.register(currentShortcut, wrapShortcutCallback(callback), label)
+        globalShortcut.register(currentShortcut, wrapShortcutCallback(callback))
       ) {
         restoredShortcut = currentShortcut;
       }

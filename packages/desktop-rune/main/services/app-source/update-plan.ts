@@ -28,7 +28,7 @@ const RUNTIME_PREFIXES = [
   "packages/node-shared/",
 ];
 
-export const LAUNCHER_MANIFEST = "packages/desktop/launcher.json";
+const LAUNCHER_MANIFEST = "packages/desktop/launcher.json";
 
 export const runtimeChange = (file: string) =>
   RUNTIME_PREFIXES.some((prefix) => file.startsWith(prefix));

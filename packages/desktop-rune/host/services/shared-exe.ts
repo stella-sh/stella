@@ -3,8 +3,6 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { setPriority } from "node:os";
 import path from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 type SharedExe = { readonly exePath: string; readonly stamp: string; readonly fresh: boolean };
 
@@ -160,7 +158,7 @@ let buildTimer: ReturnType<typeof setTimeout> | null = null;
 let building = false;
 
 export function requestSharedExeBuild(reason: string): void {
-  if (process.env.STELLA_RUNTIME_AOT === "0" || process.env.STELLA_RUNTIME_BYTECODE === "0" || process.env.STELLA_AOT_HOST === "0" || hostRunsInEngine()) return;
+  if (process.env.STELLA_RUNTIME_AOT === "0" || process.env.STELLA_RUNTIME_BYTECODE === "0" || process.env.STELLA_AOT_HOST === "0") return;
   if (buildTimer) clearTimeout(buildTimer);
   buildTimer = setTimeout(() => {
     buildTimer = null;
@@ -172,7 +170,7 @@ export function requestSharedExeBuild(reason: string): void {
 async function runSharedExeBuild(reason: string): Promise<void> {
   if (building) return requestSharedExeBuild(reason);
   const script = path.join(REPO_ROOT, "packages", "runtime", "scripts", "build-worker-aot.mjs");
-  const bun = bunExecutable();
+  const bun = process.env.STELLA_BUN_PATH || process.execPath;
   if (!existsSync(script) || !existsSync(bun)) return;
   const hydration = await import("@stella/node-shared/integrations/app-hydration");
   await hydration.waitForAppHydration().catch(() => undefined);

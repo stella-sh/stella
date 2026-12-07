@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { GradientColor, GradientMode } from "@stella/theme";
-import { getCachedGradientPath, nativeGradient, rememberGradientPath, renderGradientFile, type GradientReply, type GradientRequest } from "./gradient-file";
+import { getCachedGradientPath, rememberGradientPath, type GradientReply, type GradientRequest } from "./gradient-file";
 import { useTokens } from "./ThemeProvider";
 
 const RENDER_SCALE = 0.6;
@@ -116,12 +116,6 @@ function dispatchNext(): void {
 
 function renderInWorker(req: Omit<GradientRequest, "id">): Promise<GradientReply | null> {
   const full: GradientRequest = { ...req, id: ++nextId };
-  if (nativeGradient) {
-    return renderGradientFile(full).then((reply) => {
-      rememberGradientPath(full.input, full.width, full.height, full.scale, reply.path);
-      return reply;
-    }, () => null);
-  }
   return new Promise((resolve) => {
     if (pending) {
       const superseded = pending;

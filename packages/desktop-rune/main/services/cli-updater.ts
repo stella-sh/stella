@@ -1,5 +1,4 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import fs from "node:fs";
 import path from "node:path";
 import { powerMonitor } from "../../host/platform/index.ts";
@@ -76,7 +75,6 @@ export class CliUpdater {
   private lastStatus: UpdaterState["status"] | null = null;
   private dueAt = steadyNow() + AFTER_START_MS;
   private readonly onResume = () => this.arm();
-  private dropHibernateHold: (() => void) | null = null;
 
   constructor(
     stellaDataDir: string,
@@ -96,11 +94,6 @@ export class CliUpdater {
       this.dueAt = steadyNow() + intervalAfter(stored.status) - sinceLast;
     }
     this.started = true;
-    this.dropHibernateHold = registerHibernateHold({
-      key: `cli-updater:${this.options.stateFile}`,
-      blocker: () => (this.running ? "checking" : null),
-      wakeAt: () => (this.timer ? Date.now() + Math.max(0, this.dueAt - steadyNow()) : null),
-    });
     powerMonitor.on("resume", this.onResume);
     this.arm();
   }
@@ -112,8 +105,6 @@ export class CliUpdater {
   }
 
   dispose(): void {
-    this.dropHibernateHold?.();
-    this.dropHibernateHold = null;
     powerMonitor.off("resume", this.onResume);
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;

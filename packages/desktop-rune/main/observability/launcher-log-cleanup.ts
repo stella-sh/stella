@@ -1,6 +1,5 @@
 import { open, readFile, rename, rm, writeFile, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { enginePid } from "@stella/node-shared/shared/engine-native";
 import { getMainLogger } from "./main-logger.js";
 
 const STATE_FILE = ".engine-timing-lines-removed.json";
@@ -145,7 +144,7 @@ const removeOnce = async (): Promise<void> => {
   const save = (next: CleanupState) => writeFile(stateFile, JSON.stringify(next) + "\n");
 
   if (state?.state === "moved") {
-    if (state.enginePid === enginePid()) return;
+    if (state.enginePid === process.ppid) return;
     const movedBack = await moveBack(log, moved);
     await save({ state: "done", at: new Date().toISOString() });
     getMainLogger()?.process("startup.launcher-log-cleanup.moved-back", { bytes: movedBack });
@@ -161,7 +160,7 @@ const removeOnce = async (): Promise<void> => {
   const removed = filtered?.removed ?? 0;
   await save(
     darwin && removed > 0
-      ? { state: "moved", enginePid: enginePid(), at: new Date().toISOString() }
+      ? { state: "moved", enginePid: process.ppid, at: new Date().toISOString() }
       : { state: "done", at: new Date().toISOString() },
   );
   getMainLogger()?.process("startup.launcher-log-cleanup", {

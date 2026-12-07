@@ -896,6 +896,7 @@ fn message_of(error: &PsychoScriptError) -> String {
     message(error)
 }
 
+#[allow(dead_code)]
 pub fn stop_all() {
     with_starting(|starting| starting.clear());
     let runs: Vec<Run> = with_runs(|runs| runs.drain().map(|(_, r)| r).collect());

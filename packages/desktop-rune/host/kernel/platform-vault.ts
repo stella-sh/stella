@@ -1,7 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { constants as fsConstants, openSync } from "node:fs";
-import { Socket } from "node:net";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import type net from "node:net";
@@ -529,18 +527,8 @@ let lifelineQuit: (() => void) | null = null;
 async function watchLifeline(file: string): Promise<void> {
   try {
     const fd = openSync(file, fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
-    if (hostRunsInEngine()) {
-      const pipe = new Socket({ fd, allowHalfOpen: true });
-      await new Promise<void>((resolve) => {
-        pipe.once("end", resolve);
-        pipe.once("close", resolve);
-        pipe.once("error", () => resolve());
-        pipe.resume();
-      });
-    } else {
-      for await (const _ of Bun.file(fd).stream()) {
-        // The warden never writes: anything here is only waited past.
-      }
+    for await (const _ of Bun.file(fd).stream()) {
+      // The warden never writes: anything here is only waited past.
     }
   } catch (error) {
     console.error(`[quit] the run's lifeline (${file}) failed: ${(error as Error).message}`);

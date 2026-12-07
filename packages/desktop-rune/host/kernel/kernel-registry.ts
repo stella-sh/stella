@@ -35,7 +35,6 @@ import * as drawnMenus from "../services/drawn-menus";
 import * as updateTransitionScene from "../services/update-transition-scene";
 import * as hostBundle from "../services/host-bundle";
 import * as sharedExe from "../services/shared-exe";
-import * as hermesModules from "../services/hermes-modules";
 import * as platformEngine from "../platform/engine";
 import * as platformUiEvents from "../platform/ui-events";
 import * as platformClone from "../platform/clone";
@@ -95,7 +94,6 @@ const BASE_MODULES: Record<string, unknown> = {
   "@stella-kernel/host/services/update-transition-scene": updateTransitionScene,
   "@stella-kernel/host/services/host-bundle": hostBundle,
   "@stella-kernel/host/services/shared-exe": sharedExe,
-  "@stella-kernel/host/services/hermes-modules": hermesModules,
   "@stella-kernel/host/platform/engine": platformEngine,
   "@stella-kernel/host/platform/ui-events": platformUiEvents,
   "@stella-kernel/host/platform/clone": platformClone,
@@ -117,9 +115,6 @@ const BASE_MODULES: Record<string, unknown> = {
 };
 
 const KERNEL_PREFIX = "@stella-kernel/";
-
-/** A kernel module by its `@stella-kernel/…` id, unscoped (the kernel's own view of it). */
-export const kernelModule = (id: string): unknown => BASE_MODULES[id];
 
 export function isKernelModuleId(id: string): boolean {
   return id.startsWith(KERNEL_PREFIX);

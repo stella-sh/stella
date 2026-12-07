@@ -21,8 +21,6 @@ export type ConversationChannel = {
   onmessage: ((event: { data: unknown }) => void) | null;
   onerror: (() => void) | null;
   onclose: ((event: { code: number }) => void) | null;
-  /** Sends `text` every `intervalMs` from the transport itself, without waking JS (the engine's WebSocket); 0 stops. */
-  keepalive?(intervalMs: number, text: string): void;
 };
 
 export type ConversationChannelRequest = {

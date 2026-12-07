@@ -145,8 +145,6 @@ import {
   type AgentBrief,
   type OwnChange,
 } from "./app-source-briefs.js";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
-import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 type AppSourceServiceOptions = {
   stellaAppDir: string;
@@ -2296,13 +2294,13 @@ export class AppSourceService {
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
         installPackagesIfLinkedFails: install,
-        ...(nextBun && !hostRunsInEngine()
+        ...(nextBun
           ? {
               keepBootBundles: {
                 into: `${this.options.updateScratchDir}-boot-bundles`,
                 env: launchEnv(),
                 log: this.options.log,
-                ...(nextBun === bunExecutable() ? {} : { bun: nextBun }),
+                ...(nextBun === process.execPath ? {} : { bun: nextBun }),
               },
             }
           : {}),
@@ -3298,13 +3296,8 @@ export class AppSourceService {
       ...(left ? { left } : {}),
     });
     if (left) return false;
-    const reload = engineNative()?.core.reloadVm;
-    if (reload) {
-      reload();
-    } else {
-      const paths = (await git(cwd, ["diff", "--name-only", checks.from, checks.to])).split("\n").filter(Boolean);
-      this.options.relaunch({ keepRuntime: !restartsRuntime(paths) });
-    }
+    const paths = (await git(cwd, ["diff", "--name-only", checks.from, checks.to])).split("\n").filter(Boolean);
+    this.options.relaunch({ keepRuntime: !restartsRuntime(paths) });
     return true;
   }
 
@@ -3514,7 +3507,7 @@ export class AppSourceService {
     const startedAt = Date.now();
     try {
       const rendererCache = path.join(app.getPath("userData"), "Renderer Source Cache");
-      const result = await run(bunExecutable(), [script, cwd, "--renderer-cache", rendererCache], {
+      const result = await run(process.execPath, [script, cwd, "--renderer-cache", rendererCache], {
         cwd,
         timeoutMs: 10 * 60_000,
         background: true,

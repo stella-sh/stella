@@ -83,11 +83,6 @@ impl<H> Lifecycle<H> {
         Replies::new()
     }
 
-    /// Whether a hook is installed or on its way in or out.
-    pub fn active(&self) -> bool {
-        !matches!(self.lock().phase, Phase::Idle)
-    }
-
     pub fn wanted(&self, generation: u64) -> bool {
         let state = self.lock();
         state.generation == generation && matches!(state.phase, Phase::Starting | Phase::Running(_))

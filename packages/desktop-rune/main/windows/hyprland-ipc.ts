@@ -1,6 +1,5 @@
 import net from "node:net";
 import path from "node:path";
-import { enginePid } from "@stella/node-shared/shared/engine-native";
 
 // Native Wayland gives clients no way to place their own windows, read the
 // global cursor position or (in Electron) shape their input region. Hyprland,
@@ -38,7 +37,7 @@ export const isNativeWayland = (): boolean => {
   return Boolean(process.env.WAYLAND_DISPLAY);
 };
 
-export const windowOwnerPid = enginePid;
+export const windowOwnerPid = (): number => process.ppid;
 
 const socketPath = (): string | null => {
   const signature = process.env.HYPRLAND_INSTANCE_SIGNATURE?.trim();

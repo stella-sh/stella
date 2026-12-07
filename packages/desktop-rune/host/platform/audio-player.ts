@@ -2,7 +2,6 @@ import { audioDevices as macAudioDevices, type AudioDevice } from "./macos-media
 import { playAudioFile as playOnMac, type PlaybackEnd } from "./macos-audio-player";
 import { engine, onEngine } from "./engine";
 import { audioHooks } from "../kernel/platform-vault";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 export type { PlaybackEnd };
 
@@ -147,7 +146,7 @@ const muted = process.env.STELLA_RUNE_MUTE_AUDIO === "1";
 
 export function playAudioFile(file: string, options: { volume: number; deviceId: string | null }): AudioPlayback | null {
   const volume = muted ? 0 : options.volume;
-  const playback = process.platform === "darwin" && !hostRunsInEngine() ? playOnMac(file, { volume, deviceUid: options.deviceId }) : startOnEngine(file, { ...options, volume });
+  const playback = process.platform === "darwin" ? playOnMac(file, { volume, deviceUid: options.deviceId }) : startOnEngine(file, { ...options, volume });
   if (playback && muted) playback.setVolume = () => {};
   return playback;
 }
@@ -160,7 +159,7 @@ function startOnEngine(file: string, options: { volume: number; deviceId: string
 }
 
 export async function audioDevices(): Promise<AudioDevice[]> {
-  if (process.platform === "darwin" && !hostRunsInEngine()) return macAudioDevices();
+  if (process.platform === "darwin") return macAudioDevices();
   return (await engine()?.audio.devices().catch(() => null)) ?? [];
 }
 

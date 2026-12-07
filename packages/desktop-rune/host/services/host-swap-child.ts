@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { hostRuntimeBundlePlugin } from "./host-bundle-plugin";
-import { detectTargetHandoverSchema, HOST_HANDOVER_SCHEMA, REQUIRED_HOST_RUNTIME_EXPORTS } from "../kernel/handover";
+import { HOST_HANDOVER_SCHEMA } from "../kernel/handover";
 
 export type HostSwapBuildRequest = {
   id: number;
@@ -29,6 +29,20 @@ export type HostSwapBuildReply =
 
 const rssMb = () => Math.round((process.memoryUsage().rss / 1048576) * 10) / 10;
 
+const REQUIRED_HOST_RUNTIME_EXPORTS = [
+  "HANDOVER_SCHEMA",
+  "canAdoptHandover",
+  "getZodNamespace",
+  "start",
+  "teardown",
+  "healthCheck",
+  "checkCanTeardown",
+  "commitHandover",
+  "commitRollback",
+  "finishHotSwappedApply",
+  "handleControl",
+] as const;
+
 const tsTranspiler = new Bun.Transpiler({ loader: "ts" });
 
 function missingRequiredExports(entryFile: string): string[] {
@@ -39,6 +53,21 @@ function missingRequiredExports(entryFile: string): string[] {
   } catch {
     return [...REQUIRED_HOST_RUNTIME_EXPORTS];
   }
+}
+
+function detectTargetHandoverSchema(repoRoot: string, entryFile: string): number {
+  try {
+    const runtimeSrc = readFileSync(entryFile, "utf8");
+    const m = /export\s+const\s+HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(runtimeSrc);
+    if (m) return Number(m[1]);
+  } catch {}
+  const handoverFile = path.join(repoRoot, "packages", "desktop-rune", "host", "kernel", "handover.ts");
+  try {
+    const src = readFileSync(handoverFile, "utf8");
+    const m = /export\s+const\s+HOST_HANDOVER_SCHEMA\s*=\s*(\d+)/.exec(src);
+    if (m) return Number(m[1]);
+  } catch {}
+  return HOST_HANDOVER_SCHEMA;
 }
 
 const BUN_CJS_WRAPPER =

@@ -6,7 +6,7 @@ import { uiBuildMode } from "./services/ui-mode";
 import { getWorkspaceMap, resolveWorkspaceIn, WORKSPACE_SPECIFIER } from "./services/workspace-packages";
 
 export const UI_SRC = resolve(import.meta.dir, "../ui");
-export const REPO_ROOT = resolve(import.meta.dir, "../../..");
+const REPO_ROOT = resolve(import.meta.dir, "../../..");
 const AT_APP = atAppRoot(REPO_ROOT);
 const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_ROOT, path))};`;
 /**
@@ -18,7 +18,7 @@ const assetUrl = (path: string) => `export default ${AT_APP.url(fromRoot(REPO_RO
 const appFileAtRuntime = (path: string) =>
   `(globalThis.__stellaAppPath ?? ((relative) => ${JSON.stringify(`${REPO_ROOT}/`)} + relative))(${JSON.stringify(fromRoot(REPO_ROOT, path))})`;
 
-export const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly string[] }>> = {
+const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly string[] }>> = {
   "packages/contracts/meet-stella-guide.ts": {},
   "packages/contracts/meet-stella-guide-view.ts": { eager: ["MEET_STELLA_GUIDE_VIEW_PATH"] },
   "packages/contracts/stella-releases.ts": {},
@@ -26,8 +26,7 @@ export const LAZY_PROSE_CONTRACTS: Readonly<Record<string, { eager?: readonly st
   "packages/contracts/email-page.ts": { eager: ["EMAIL_PAGE_CANVAS"] },
 };
 
-let proseScannerInstance: Bun.Transpiler | null = null;
-const proseScanner = () => (proseScannerInstance ??= new Bun.Transpiler({ loader: "ts" }));
+const proseScanner = new Bun.Transpiler({ loader: "ts" });
 
 /**
  * The stub for a lazy prose module, or null to bundle it as usual (a default export, an
@@ -40,7 +39,7 @@ const proseScanner = () => (proseScannerInstance ??= new Bun.Transpiler({ loader
  */
 function lazyProseStub(filePath: string, src: string, eager: readonly string[]): string | null {
   if (/^\s*export\s*\*/m.test(src)) return null;
-  const { exports } = proseScanner().scan(src);
+  const { exports } = proseScanner.scan(src);
   if (exports.includes("default")) return null;
   const inline: Record<string, string> = {};
   for (const name of eager) {
@@ -93,11 +92,11 @@ export function resolveSpecifier(spec: string, importer: string): string | undef
 function viteEnv(): Record<string, unknown> {
   const mode = uiBuildMode();
   const env: Record<string, unknown> = { MODE: mode, DEV: mode === "development", PROD: mode === "production", SSR: false, BASE_URL: process.env.STELLA_UI_BASE_URL ?? "/" };
-  for (const k of Object.keys(process.env).filter((k) => k.startsWith("VITE_")).sort()) env[k] = process.env[k];
+  for (const [k, v] of Object.entries(process.env)) if (k.startsWith("VITE_")) env[k] = v;
   return env;
 }
 
-export function envExpression(): string {
+function envExpression(): string {
   const literal = JSON.stringify(viteEnv());
   const global = process.env.STELLA_RUNE_ENV_GLOBAL;
   return global ? `(globalThis.${global} ?? ${literal})` : `(${literal})`;

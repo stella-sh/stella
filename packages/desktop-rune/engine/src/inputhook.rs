@@ -1,6 +1,4 @@
 use serde_json::Value;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(any(target_os = "macos", windows))]
 mod lifecycle;
@@ -16,168 +14,8 @@ fn send(replies: lifecycle::Replies, any_thread: bool) {
     }
 }
 
-#[cfg(target_os = "macos")]
-pub use mac::active;
-#[cfg(windows)]
-pub use win::active;
-
-/// Whether the global input listener runs.
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn active() -> bool {
-    false
-}
-
-// A hibernating host carries the listener instead of stopping it (Option-tap dictation keeps working while the host VM is
-// gone): while carried, the engine sends the host nothing it hears, only spots the Option tap the host listens for,
-// holds that tap and wakes the host for it. The woken generation takes the listener back by starting it again; the held
-// tap is replayed to it once its UI owns its windows and it listens again.
-static CARRIED: AtomicBool = AtomicBool::new(false);
-static ADOPT_PENDING: AtomicBool = AtomicBool::new(false);
-static UI_OWNED: AtomicBool = AtomicBool::new(true);
-static ADOPT_TICKET: AtomicU64 = AtomicU64::new(0);
-static HELD: Mutex<Vec<Value>> = Mutex::new(Vec::new());
-static TAP_STATE: Mutex<TapState> = Mutex::new(TapState { alt_down: None, pressed: Vec::new() });
-/// How long a woken generation has to start the listener again before the carried one is stopped.
-const ADOPT_GRACE: std::time::Duration = std::time::Duration::from_secs(60);
-/// The host's Option tap: Alt pressed and released within this, with no other key or click between (main/input/mouse-hook.js).
-const ALT_TAP_MAX: std::time::Duration = std::time::Duration::from_millis(400);
-const ALT_KEYCODES: [i64; 2] = [56, 3640];
-
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-struct TapState {
-    alt_down: Option<(std::time::Instant, Value)>,
-    pressed: Vec<i64>,
-}
-
-fn holding() -> bool {
-    CARRIED.load(Ordering::Acquire) || ADOPT_PENDING.load(Ordering::Acquire)
-}
-
-/// The host is about to hibernate: a running listener is carried.
-pub fn carry() {
-    if !active() {
-        return;
-    }
-    *TAP_STATE.lock().unwrap_or_else(|e| e.into_inner()) = TapState { alt_down: None, pressed: Vec::new() };
-    UI_OWNED.store(false, Ordering::Release);
-    CARRIED.store(true, Ordering::Release);
-}
-
-/// The hibernation was called off: the same generation still listens.
-pub fn uncarry() {
-    CARRIED.store(false, Ordering::Release);
-}
-
-/// The fresh generation's UI owns its windows and is ready (`dormant_input::poll`).
-pub fn ui_owned() {
-    UI_OWNED.store(true, Ordering::Release);
-    try_replay();
-}
-
-fn adopt() {
-    if ADOPT_PENDING.swap(false, Ordering::AcqRel) {
-        ADOPT_TICKET.fetch_add(1, Ordering::AcqRel);
-        eprintln!("stella-engine: the woken host took the carried input listener back");
-    }
-}
-
-fn try_replay() {
-    if holding() || !UI_OWNED.load(Ordering::Acquire) {
-        return;
-    }
-    let held = std::mem::take(&mut *HELD.lock().unwrap_or_else(|e| e.into_inner()));
-    if held.is_empty() {
-        return;
-    }
-    eprintln!("stella-engine: replayed {} global input events held while the host was hibernated", held.len());
-    for event in held {
-        crate::windows::send_any_thread(event);
-    }
-}
-
-/// An event the listener heard: to the host, or (carried) only an Option tap, held for the woken generation.
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-pub(crate) fn emit(event: Value) {
-    if !holding() {
-        crate::windows::send_any_thread(event);
-        return;
-    }
-    let Some(tap) = option_tap(&event) else { return };
-    HELD.lock().unwrap_or_else(|e| e.into_inner()).extend(tap);
-    if CARRIED.load(Ordering::Acquire) {
-        #[cfg(feature = "js-vm")]
-        crate::js_host::wake("input-hook");
-    }
-}
-
-#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-fn option_tap(event: &Value) -> Option<Vec<Value>> {
-    let mut s = TAP_STATE.lock().unwrap_or_else(|e| e.into_inner());
-    let code = event.get("keycode").and_then(Value::as_i64).unwrap_or(-1);
-    let alt = ALT_KEYCODES.contains(&code);
-    match event.get("type").and_then(Value::as_str)? {
-        "keydown" => {
-            let repeat = s.pressed.contains(&code);
-            let other = s.pressed.iter().any(|c| !ALT_KEYCODES.contains(c));
-            if !repeat {
-                s.pressed.push(code);
-            }
-            if !alt {
-                s.alt_down = None;
-            } else if s.alt_down.is_none() && !repeat && !other {
-                s.alt_down = Some((std::time::Instant::now(), event.clone()));
-            }
-            None
-        }
-        "keyup" => {
-            s.pressed.retain(|c| *c != code);
-            if !alt {
-                return None;
-            }
-            let (at, down) = s.alt_down.take()?;
-            (at.elapsed() <= ALT_TAP_MAX).then(|| vec![down, event.clone()])
-        }
-        "mousedown" => {
-            s.alt_down = None;
-            None
-        }
-        _ => None,
-    }
-}
-
-/// Ends the global input listener a dead host generation started; one a hibernated generation carried waits for the
-/// woken one to take it back (and stops if it doesn't).
-pub fn revoke() {
-    if CARRIED.swap(false, Ordering::AcqRel) {
-        ADOPT_PENDING.store(true, Ordering::Release);
-        let ticket = ADOPT_TICKET.fetch_add(1, Ordering::AcqRel) + 1;
-        let _ = std::thread::Builder::new().name("inputhook-adopt".into()).spawn(move || {
-            std::thread::sleep(ADOPT_GRACE);
-            if ADOPT_TICKET.load(Ordering::Acquire) == ticket && ADOPT_PENDING.swap(false, Ordering::AcqRel) {
-                eprintln!("stella-engine: the woken host did not take the carried input listener back; stopping it");
-                HELD.lock().unwrap_or_else(|e| e.into_inner()).clear();
-                stop_platform();
-            }
-        });
-        return;
-    }
-    ADOPT_PENDING.store(false, Ordering::Release);
-    HELD.lock().unwrap_or_else(|e| e.into_inner()).clear();
-    stop_platform();
-}
-
-fn stop_platform() {
-    #[cfg(target_os = "macos")]
-    mac::stop(None);
-    #[cfg(windows)]
-    win::stop(None);
-}
-
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     let _ = v;
-    if cmd == "inputhook.start" {
-        adopt();
-    }
     #[cfg(target_os = "macos")]
     match cmd {
         "inputhook.start" => mac::start(rid),
@@ -192,10 +30,8 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     crate::engine::reply(rid, Err(format!("{cmd}: global input listening is not available on this platform")));
-    if cmd == "inputhook.start" {
-        try_replay();
-    }
 }
+
 #[cfg(windows)]
 mod win {
     use serde_json::{Value, json};
@@ -216,10 +52,6 @@ mod win {
     const LLKHF_EXTENDED: u32 = 0x01;
 
     static HOOK: Lifecycle<u32> = Lifecycle::new();
-
-    pub fn active() -> bool {
-        HOOK.active()
-    }
 
     #[derive(Default)]
     struct State {
@@ -308,7 +140,7 @@ mod win {
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
             if let Some(event) = STATE.with_borrow_mut(|state| mouse_event(state, wparam.0 as u32, info)) {
-                super::emit(event);
+                crate::windows::send_any_thread(event);
             }
         }
         unsafe { CallNextHookEx(None::<HHOOK>, code, wparam, lparam) }
@@ -318,7 +150,7 @@ mod win {
         if code == HC_ACTION as i32 && lparam.0 != 0 {
             let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
             if let Some(event) = STATE.with_borrow_mut(|state| key_event(state, wparam.0 as u32, info)) {
-                super::emit(event);
+                crate::windows::send_any_thread(event);
             }
         }
         unsafe { CallNextHookEx(None::<HHOOK>, code, wparam, lparam) }
@@ -543,10 +375,6 @@ mod mac {
     }
 
     static HOOK: Lifecycle<Tap> = Lifecycle::new();
-
-    pub fn active() -> bool {
-        HOOK.active()
-    }
     static PORT: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
 
     fn mask(kinds: &[u32]) -> u64 {
@@ -642,7 +470,7 @@ mod mac {
             return event;
         }
         if let Some(payload) = unsafe { describe(kind, event) } {
-            super::emit(payload);
+            crate::windows::send_any_thread(payload);
         }
         event
     }

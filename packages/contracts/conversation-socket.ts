@@ -80,8 +80,6 @@ export type ConversationSocketOptions = {
   channel?: ConversationChannelOpener;
   onEvent: (event: ConversationSocketEvent) => void;
   isActive?: () => boolean;
-  /** Calls `onChange` when `isActive` may have changed; returns the unsubscribe. Lets a transport keepalive follow it. */
-  watchActive?: (onChange: () => void) => () => void;
   initialCursor?: ConversationSocketCursor;
   onReadiness?: (
     phase: ConversationSocketReadinessPhase,
@@ -178,7 +176,6 @@ export class ConversationSocket {
   private resumeTimer: ReturnType<typeof setTimeout> | null = null;
   private probeTimer: ReturnType<typeof setTimeout> | null = null;
   private keepaliveTimer: ReturnType<typeof setInterval> | null = null;
-  private unwatchActive: (() => void) | null = null;
   private reauthTimer: ReturnType<typeof setTimeout> | null = null;
   private openTimer: ReturnType<typeof setTimeout> | null = null;
   private reauthPeriodMs = 0;
@@ -384,8 +381,6 @@ export class ConversationSocket {
     if (this.resumeTimer) clearTimeout(this.resumeTimer);
     if (this.probeTimer) clearTimeout(this.probeTimer);
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
-    this.unwatchActive?.();
-    this.unwatchActive = null;
     if (this.reauthTimer) clearTimeout(this.reauthTimer);
     if (this.openTimer) clearTimeout(this.openTimer);
     this.openTimer = null;
@@ -418,17 +413,6 @@ export class ConversationSocket {
    */
   private startKeepalive(): void {
     if (this.keepaliveTimer) clearInterval(this.keepaliveTimer);
-    this.unwatchActive?.();
-    this.unwatchActive = null;
-    const channel = this.socket;
-    if (channel?.keepalive && this.options.watchActive) {
-      const follow = () => {
-        if (this.socket === channel && channel.readyState === CHANNEL_OPEN) channel.keepalive!(this.isActive() ? KEEPALIVE_INTERVAL_MS : 0, "ping");
-      };
-      follow();
-      this.unwatchActive = this.options.watchActive(follow);
-      return;
-    }
     this.keepaliveTimer = setInterval(() => {
       const socket = this.socket;
       if (!socket || socket.readyState !== CHANNEL_OPEN) return;
@@ -520,7 +504,6 @@ export class ConversationSocket {
     let socket: ConversationChannel;
     try {
       socket = new WebSocket(url.toString(), ["stella.v1", credential]) as unknown as ConversationChannel;
-      (socket as ConversationChannel & { dropsAtHibernate?(): void }).dropsAtHibernate?.();
     } catch {
       this.connecting = false;
       this.scheduleReconnect();

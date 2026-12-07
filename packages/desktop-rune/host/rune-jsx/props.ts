@@ -111,8 +111,6 @@ export type Lit = { raised?: number; floating?: [number, number]; bevel?: [numbe
 export type BoxProps = {
   /** Stable identity: Rune key, memo id, anchor target and command target. */
   id?: string;
-  /** The document this subtree shows (a conversation, a View): input held while the host slept reaches a control only inside the same scopes. */
-  inputScope?: string;
   /** Drawn as written under any look: the look's element styler (`ui/looks`) skips it. Not inherited by children. */
   noLook?: boolean;
   children?: React.ReactNode;

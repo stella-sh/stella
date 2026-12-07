@@ -8,16 +8,6 @@ use crate::windows::{Win, send_any_thread};
 
 pub static APP: OnceLock<AppHandle<Win>> = OnceLock::new();
 static SHORTCUTS: Mutex<Option<HashMap<String, ShortcutId>>> = Mutex::new(None);
-/// A dead generation's shortcuts stay grabbed for its successor to claim, so a press during the reboot still arrives;
-/// the reset that left them numbers them, and those still unclaimed `ORPHAN_CLAIM` later are let go.
-static ORPHANS: Mutex<Option<(u64, std::time::Instant, HashMap<String, ShortcutId>)>> = Mutex::new(None);
-static ORPHAN_RESETS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Shortcut presses no host could take (it was hibernated or being disposed, or the shortcut was an unclaimed orphan),
-/// in order, each with the owner it was registered for: the next generation gets them once it registers that
-/// accelerator for the same owner, or the same host gets them back if its hibernation was abandoned.
-static ORPHAN_PRESSES: Mutex<Vec<(String, Option<String>)>> = Mutex::new(Vec::new());
-const ORPHAN_PRESSES_KEPT: usize = 8;
-const ORPHAN_CLAIM: std::time::Duration = std::time::Duration::from_secs(30);
 
 thread_local! {
     static TRAYS: std::cell::RefCell<HashMap<String, Tray>> = std::cell::RefCell::new(HashMap::new());
@@ -227,87 +217,6 @@ fn accelerator(a: &str) -> String {
         .join("+")
 }
 
-/// A fresh host VM generation registers its trays and shortcuts again: drop the dead one's.
-pub fn host_reset() {
-    TRAYS.with(|t| t.borrow_mut().clear());
-    crate::sleep_block::release_all();
-    let Some(app) = APP.get() else { return };
-    let live = std::mem::take(SHORTCUTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new));
-    let reset = ORPHAN_RESETS.fetch_add(1, std::sync::atomic::Ordering::AcqRel) + 1;
-    {
-        let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, _, old)) = orphans.take() {
-            for (_, id) in old {
-                let _ = app.unregister_shortcut(id);
-            }
-        }
-        ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner()).retain(|(a, _)| live.contains_key(a));
-        if live.is_empty() {
-            return;
-        }
-        *orphans = Some((reset, std::time::Instant::now(), live));
-    }
-    let _ = std::thread::Builder::new().name("shortcut-orphans".into()).spawn(move || {
-        std::thread::sleep(ORPHAN_CLAIM);
-        let Some(app) = APP.get() else { return };
-        let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
-        if orphans.as_ref().is_some_and(|(r, _, _)| *r == reset)
-            && let Some((_, _, left)) = orphans.take()
-        {
-            for (accel, id) in left {
-                let _ = app.unregister_shortcut(id);
-                ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner()).retain(|(a, _)| *a != accel);
-                eprintln!("stella-engine: shortcut {accel}: unclaimed by the woken host, let go");
-            }
-        }
-    });
-}
-
-/// The dead generation's shortcut for `accel`, if its successor has not claimed or dropped it yet; unclaimed ones go after `ORPHAN_CLAIM`.
-fn claim_orphan(app: &AppHandle<Win>, accel: Option<&str>) -> Option<ShortcutId> {
-    let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
-    let (_, since, map) = orphans.as_mut()?;
-    let expired = since.elapsed() >= ORPHAN_CLAIM;
-    let claimed = if expired { None } else { accel.and_then(|a| map.remove(a)) };
-    if expired || map.is_empty() {
-        for (accel, id) in map.drain() {
-            let _ = app.unregister_shortcut(id);
-            ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner()).retain(|(a, _)| *a != accel);
-        }
-        *orphans = None;
-    }
-    claimed
-}
-
-/// A press of `accel` that no host can take yet: kept and the host woken; false when the live host has `accel` and the
-/// press goes to it as usual.
-fn hold_press(accel: &str, owner: &Option<String>) -> bool {
-    let orphaned = ORPHANS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(_, since, map)| map.contains_key(accel) && since.elapsed() < ORPHAN_CLAIM);
-    if !orphaned && !crate::js_host::host_away() {
-        return false;
-    }
-    let mut presses = ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner());
-    if presses.len() < ORPHAN_PRESSES_KEPT {
-        presses.push((accel.to_owned(), owner.clone()));
-    }
-    drop(presses);
-    #[cfg(feature = "js-vm")]
-    crate::js_host::wake("engine:shortcut");
-    true
-}
-
-/// The host's hibernation was abandoned: the presses held meanwhile go to it, its shortcuts still being its own.
-pub fn release_held_shortcuts() {
-    let held = std::mem::take(&mut *ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner()));
-    for (accel, _) in held {
-        crate::engine::send(shortcut_event(&accel));
-    }
-}
-
-fn shortcut_event(accel: &str) -> Value {
-    json!({ "t": "shortcut", "accelerator": accel, "accel": accel })
-}
-
 pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
     let app = APP.get().ok_or("no app")?;
     let accel = s(v, "accelerator").to_owned();
@@ -318,30 +227,9 @@ pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
             if map.contains_key(&accel) {
                 return Ok(json!(true));
             }
-            if let Some(id) = claim_orphan(app, Some(&accel)) {
-                let owner = v.get("owner").and_then(Value::as_str);
-                let held: Vec<Option<String>> = {
-                    let mut presses = ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner());
-                    let mine = presses.iter().filter(|(a, _)| *a == accel).map(|(_, o)| o.clone()).collect();
-                    presses.retain(|(a, _)| *a != accel);
-                    mine
-                };
-                for press_owner in held {
-                    if press_owner.as_deref() == owner {
-                        crate::engine::send(shortcut_event(&accel));
-                    }
-                }
-                map.insert(accel, id);
-                return Ok(json!(true));
-            }
             let sc: Shortcut = accelerator(&accel).parse().map_err(|e| format!("{e:?}"))?;
             let name = accel.clone();
-            let owner = v.get("owner").and_then(Value::as_str).map(str::to_owned);
-            let fire = move |_s: &mut Win, _tx: &mut rune::Tx| {
-                if !hold_press(&name, &owner) {
-                    crate::engine::send(shortcut_event(&name));
-                }
-            };
+            let fire = move |_s: &mut Win, _tx: &mut rune::Tx| crate::engine::send(json!({ "t": "shortcut", "accelerator": name, "accel": name }));
             let registered = match (v.get("id").and_then(Value::as_str), v.get("description").and_then(Value::as_str)) {
                 (None, None) => app.register_shortcut(sc, fire),
                 (id, description) => app.register_shortcut_named(sc, id.unwrap_or(""), description.unwrap_or(""), fire),
@@ -358,21 +246,12 @@ pub fn shortcut(cmd: &str, v: &Value) -> Result<Value, String> {
             }
         }
         "shortcut.unregister" => {
-            if let Some(id) = claim_orphan(app, Some(&accel)) {
-                let _ = app.unregister_shortcut(id);
-            }
             if let Some(id) = map.remove(&accel) {
                 app.unregister_shortcut(id).map_err(|e| format!("{e:?}"))?;
             }
             Ok(Value::Null)
         }
         _ => {
-            if let Some((_, _, orphans)) = ORPHANS.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                for (_, id) in orphans {
-                    let _ = app.unregister_shortcut(id);
-                }
-            }
-            ORPHAN_PRESSES.lock().unwrap_or_else(|e| e.into_inner()).clear();
             for (_, id) in map.drain() {
                 let _ = app.unregister_shortcut(id);
             }

@@ -14,33 +14,28 @@ pub struct InputState {
     pub edit: TextEdit,
     pub sent: VecDeque<String>,
     pub last_prop: Option<String>,
-    /// The text is the person's (typed, pasted or restored for them), not a value the host set.
-    pub user: bool,
 }
 
 impl InputState {
     pub fn new(value: &str) -> Self {
         let mut edit = TextEdit::new(value);
         edit.set_caret(value.len());
-        InputState { edit, sent: VecDeque::new(), last_prop: Some(value.to_owned()), user: false }
+        InputState { edit, sent: VecDeque::new(), last_prop: Some(value.to_owned()) }
     }
 
-    /// Applies the host's controlled value; true when it replaced what the field held.
-    pub fn control(&mut self, value: Option<&str>) -> bool {
-        let Some(v) = value else { return false };
+    pub fn control(&mut self, value: Option<&str>) {
+        let Some(v) = value else { return };
         if self.last_prop.as_deref() == Some(v) {
-            return false;
+            return;
         }
         self.last_prop = Some(v.to_owned());
         if let Some(i) = self.sent.iter().position(|s| s == v) {
             self.sent.drain(..=i);
-            return false;
+            return;
         }
-        if self.edit.text == v {
-            return false;
+        if self.edit.text != v {
+            self.set(v, None);
         }
-        self.set(v, None);
-        true
     }
 
     pub fn set(&mut self, v: &str, sel: Option<(usize, usize)>) {
@@ -53,7 +48,6 @@ impl InputState {
             None => self.edit.set_caret(v.len()),
         }
         self.sent.clear();
-        self.user = false;
     }
 
     pub fn paste(&mut self, text: &str) -> String {
@@ -67,7 +61,6 @@ impl InputState {
     }
 
     fn report(&mut self) -> String {
-        self.user = true;
         let v = self.edit.text.clone();
         self.sent.push_back(v.clone());
         if self.sent.len() > 64 {
@@ -106,7 +99,6 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
         .on_edit(move |s: &mut Win| &mut state(s, n).edit)
         .on_input_change(move |s: &mut Win, tx: &mut Tx| {
             let v = state(s, n).report();
-            crate::unsaved_input::note(n, state(s, n));
             crate::swap_view::typed(s.node, n, &v);
             crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).typing_input = tx.input_time().map(crate::metrics::epoch_of);
             element_event(n, "input", json!({ "value": v }), Some(tx));
@@ -116,7 +108,6 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
             let v = state(s, n).edit.text.clone();
             if crate::last_frame::is_ours(n) {
                 state(s, n).restore("");
-                crate::unsaved_input::note(n, state(s, n));
                 crate::swap_view::typed(s.node, n, "");
             }
             element_event(n, "submit", json!({ "value": v }), Some(tx));

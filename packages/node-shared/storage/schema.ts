@@ -1,5 +1,4 @@
 import type { SqliteDatabase } from "./shared.js";
-import { sleepSync } from "../shared/sleep-sync.js";
 
 export const SCHEMA_VERSION = 14;
 
@@ -335,6 +334,11 @@ export const applyConnectionPragmas = (db: SqliteDatabase): void => {
 
 const MIGRATION_LOCK_ATTEMPTS = 12;
 const MIGRATION_LOCK_RETRY_MS = 5_000;
+
+const sleepSync = (ms: number) => {
+  const buffer = new SharedArrayBuffer(4);
+  Atomics.wait(new Int32Array(buffer), 0, 0, ms);
+};
 
 export const migrateDesktopDatabase = (db: SqliteDatabase): void => {
   applyConnectionPragmas(db);

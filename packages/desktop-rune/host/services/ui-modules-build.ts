@@ -3,9 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { resolveSpecifier, viteCompat, viteCompatPlugin } from "../vite-compat";
 import { uiBuildMode } from "./ui-mode";
-import { declaredExports, DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, type HelpersInfo, MODULES_LINES, type DepsInfo, type ImportTag, type ModuleNode, type ModulesBuild, type ModulesLines, type ModulesRequest } from "./ui-modules-format";
+import { declaredExports, DEPS_KEY, HELPERS_KEY, type HelpersInfo, MODULES_LINES, type DepsInfo, type ImportTag, type ModuleNode, type ModulesBuild, type ModulesLines, type ModulesRequest } from "./ui-modules-format";
 
-export type UiBuildSpec = { entry: string; tsconfig: string; external: string[]; readRoots?: string[] };
+export type UiBuildSpec = { entry: string; tsconfig: string; external: string[] };
 
 const TOP_LEVEL_COMPONENT = /^(?:function\*? |(?:var|let|const) )([A-Z][\w$]*)\b/gm;
 const JSX_TYPE = /\b(jsxDEV|jsxs|jsx|createElement)(\)?)\(([A-Z][\w$]*)(\s*,)/g;
@@ -872,11 +872,8 @@ export async function writeModulesFiles(build: ModulesBuild, outdir: string): Pr
   const object = (files: string[], extra: string[] = []) =>
     `{\n${[...extra, ...files.map((file) => `${JSON.stringify(file)}: ${build.code[file]}`)].join(",\n")}\n}`;
   const bootFiles = [...boot];
-  const depsChunks = Object.entries(build.deps.chunks ?? {}).map(([name, code]) => [`${DEPS_CHUNK_PREFIX}${name}`, code] as const);
   const bootSource = [
     `module.exports = {`,
-    `root: ${JSON.stringify(build.root ?? "")},`,
-    `packages: ${JSON.stringify(build.packages ?? "")},`,
     `entry: ${JSON.stringify(build.entry)},`,
     `graph: ${JSON.stringify(build.graph)},`,
     `deps: ${JSON.stringify({ hash: build.deps.hash, entries: build.deps.entries })},`,
@@ -884,10 +881,10 @@ export async function writeModulesFiles(build: ModulesBuild, outdir: string): Pr
     `names: ${JSON.stringify(build.names)},`,
     `exports: ${JSON.stringify(build.exports ?? {})},`,
     `helpers: ${JSON.stringify(build.helpers?.hashes ?? {})},`,
-    `factories: ${object(bootFiles, [`${JSON.stringify(DEPS_KEY)}: ${build.deps.code}`, ...depsChunks.map(([key, code]) => `${JSON.stringify(key)}: ${code}`), ...(build.helpers?.code ? [`${JSON.stringify(HELPERS_KEY)}: ${build.helpers.code}`] : [])])}`,
+    `factories: ${object(bootFiles, [`${JSON.stringify(DEPS_KEY)}: ${build.deps.code}`, ...(build.helpers?.code ? [`${JSON.stringify(HELPERS_KEY)}: ${build.helpers.code}`] : [])])}`,
     `};`,
   ].join("\n");
-  const files: Array<{ name: string; source: string; modules: string[] }> = [{ name: "boot.js", source: bootSource, modules: [DEPS_KEY, ...depsChunks.map(([key]) => key), HELPERS_KEY, ...bootFiles] }];
+  const files: Array<{ name: string; source: string; modules: string[] }> = [{ name: "boot.js", source: bootSource, modules: [DEPS_KEY, HELPERS_KEY, ...bootFiles] }];
   groups.forEach((group, n) => files.push({ name: `lazy-${n}.js`, source: `module.exports = ${object(group)};`, modules: group }));
 
   const src = path.join(outdir, ".src");

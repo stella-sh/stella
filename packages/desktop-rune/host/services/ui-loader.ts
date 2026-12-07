@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -6,25 +5,19 @@ import type { Subprocess } from "bun";
 import type { ReactNode } from "react";
 import type { UiBuildReply, UiBuildRequest } from "./ui-build-child";
 import { evaluateInScope, type UiScope } from "./ui-scope";
-import { treeRoots, uiCacheKey, validUiCache } from "./ui-cache";
+import { uiCacheKey, validUiCache } from "./ui-cache";
 import { requestSharedExeBuild } from "./shared-exe";
 import { holdBuild, invalidateBootVerifiedHead } from "./source-stamps";
 import { bootMark } from "./boot-trace";
 import { uiBuildMode } from "./ui-mode";
-import { bytecodeUnits, createUiRegistry, type SwapResult, type UiRegistry, writeUnitPack } from "./ui-registry";
+import { createUiRegistry, type SwapResult, type UiRegistry } from "./ui-registry";
 import { installReadyLazy } from "./ui-ready";
 import { shareHostModules } from "./host-modules";
-import { DEPS_CHUNK_PREFIX, DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
-import { createOxcBuilder, transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
-import { inEngineVm } from "./hermes-modules";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { DEPS_KEY, HELPERS_KEY, MODULES_LINES, type ModulesBootFile, type ModulesBuild, type ModulesLines } from "./ui-modules-format";
 import { TRACE, traceRender } from "./trace";
 
 const CHILD = path.join(import.meta.dir, "ui-build-child.ts");
 const CACHE_SETTLE_MS = 1500;
-const UI_PACK = "ui";
-/** The `ui` pack's pointer (`js_modules.rs` `unit_cache_dir`, jsvm `write_pack`): its pack file, then the unit keys it was written with. */
-const UI_PACK_POINTER = path.resolve(import.meta.dir, "../../.cache", (globalThis as { __stellaNative?: { core?: { engine?: string } } }).__stellaNative?.core?.engine === "jsc" ? "js-source" : "js-bytecode", "packs/ui.pack");
 const STARTUP_TIMEOUT_MS = 60_000;
 
 export type UiModule = Record<string, any>;
@@ -38,8 +31,7 @@ export type UiLoaderOptions = {
   settleMs?: number;
   idleStopMs?: number;
   bootCache?: boolean;
-  /** Builds only with the engine's oxc transpiler, confined to these folders: never a Bun.build child (it would run build code). */
-  confinedTo?: string[];
+  builder?: string;
   requireFrom?: string;
   firstGeneration?: number;
   globals?: () => Record<string, unknown>;
@@ -51,44 +43,13 @@ export type UiLoadKind = "fresh" | SwapResult["kind"];
 /** A load that finished after its loader was retired or disposed: nothing it built was evaluated. */
 export class UiLoaderClosed extends Error {}
 
-/** A boot file and its line map, moved from the tree that built it to this one: every full id under its root or package
- * folder is renamed (unit code names app files relative to the root, so it needs no change). */
-const relocated = (boot: ModulesBootFile, lines: ModulesLines): { boot: ModulesBootFile; lines: ModulesLines; moved: <T>(record: Record<string, T>) => Record<string, T> } => {
-  const here = treeRoots();
-  const from = { root: boot.root ?? "", packages: boot.packages ?? "" };
-  if (!from.root || (from.root === here.root && from.packages === here.packages)) return { boot, lines, moved: (record) => record };
-  const move = (id: string) =>
-    from.packages && id.startsWith(from.packages) ? here.packages + id.slice(from.packages.length) : id.startsWith(from.root) ? here.root + id.slice(from.root.length) : id;
-  const moveTagged = (id: string) => (/^[a-z]:/.test(id) ? id.slice(0, 2) + move(id.slice(2)) : move(id));
-  const keys = <T>(record: Record<string, T> | undefined, value: (v: T) => T = (v) => v): Record<string, T> =>
-    Object.fromEntries(Object.entries(record ?? {}).map(([k, v]) => [move(k), value(v)]));
-  return {
-    boot: {
-      ...boot,
-      root: here.root,
-      packages: here.packages,
-      entry: move(boot.entry),
-      graph: keys(boot.graph, (node) => ({ ...node, imports: node.imports.map(moveTagged) })),
-      deps: { ...boot.deps, entries: keys(boot.deps.entries) },
-      names: keys(boot.names),
-      exports: keys(boot.exports),
-      factories: keys(boot.factories),
-      lazy: keys(boot.lazy),
-    },
-    lines: keys(lines, (file) => ({ ...file, starts: keys(file.starts) })),
-    moved: (record) => keys(record),
-  };
-};
-
 type Child = { proc: Subprocess; ready: Promise<void>; builds: number; pending: Map<number, (reply: UiBuildReply) => void> };
 
-export function createUiLoader(loaderOptions: UiLoaderOptions) {
-  const options = inEngineVm() ? { ...loaderOptions, bootCache: false } : loaderOptions;
+export function createUiLoader(options: UiLoaderOptions) {
   const recycleAfter = options.recycleAfter ?? 100;
   const recycleAboveMb = options.recycleAboveMb ?? 400;
   const envModules = process.env.STELLA_RUNE_UI_MODULES;
-  const oxc = uiTranspiler() === "oxc" || (options.confinedTo && transpilerBinary()) ? createOxcBuilder() : null;
-  const modulesFrom = envModules === "0" && !oxc ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
+  const modulesFrom = envModules === "0" ? "never" : envModules === "boot" || envModules === "swap" ? envModules : options.modules ?? "boot";
   const bootModules = modulesFrom === "boot";
   const bundleNext = () => modulesFrom === "never" || (modulesFrom === "swap" && loads <= 1 && !registry);
   const hostRequire = createRequire(options.requireFrom ?? options.entry);
@@ -97,7 +58,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let nextId = 0;
   let child: Child | null = null;
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
-  let synced: { child: Child | null; token: string } | null = null;
+  let synced: { child: Child; token: string } | null = null;
   let lastInputs: string[] = [];
   let disposed = false;
   let epoch = 0;
@@ -113,7 +74,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     const c: Child = { proc: null!, ready: new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }), builds: 0, pending: new Map() };
     c.ready.catch(() => undefined);
     let startup: ReturnType<typeof setTimeout> | undefined;
-    c.proc = Bun.spawn([bunExecutable(), CHILD], {
+    c.proc = Bun.spawn([process.execPath, options.builder ?? CHILD], {
       cwd: path.dirname(options.entry),
       env: { ...process.env, NODE_ENV: uiBuildMode() },
       stdio: ["ignore", "ignore", "inherit"],
@@ -195,46 +156,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     cacheTimer.unref();
   };
 
-  let oxcRequests = 0;
-  const oxcSpec = () => ({ entry: options.entry, tsconfig: options.tsconfig, external: options.external, ...(options.confinedTo ? { readRoots: options.confinedTo } : {}) });
-  const primeOxc = () => {
-    if (!oxc || !registry || synced || disposed) return;
-    const started = ++oxcRequests;
-    const at = epoch;
-    void oxc
-      .build(oxcSpec(), { ...registry.have(), syncToken: null })
-      .then((modules) => {
-        if (disposed || at !== epoch || oxcRequests !== started || synced || !modules.syncToken || modules.deps.code || Object.keys(modules.code).length > 0) return;
-        synced = { child: null, token: modules.syncToken };
-      })
-      .catch(() => {});
-  };
-
-  const buildOxc = async (builder: NonNullable<typeof oxc>): Promise<{ code: string; modules?: ModulesBuild; builder: Child | null }> => {
-    oxcRequests++;
-    cancelCache();
-    const current = startFresh ? null : registry;
-    const omitCached = !options.globals && bytecodeUnits();
-    const request = current
-      ? { ...current.have(), syncToken: synced?.token ?? null, omitCached }
-      : { have: {}, deps: null, omitCached };
-    let modules: ModulesBuild;
-    const at = epoch;
-    try {
-      modules = await builder.build(oxcSpec(), request);
-    } catch (error) {
-      synced = null;
-      throw error;
-    }
-    stillCurrent(at);
-    if (modules.inputs.length > 0) lastInputs = modules.inputs;
-    if (options.bootCache && lastInputs.length > 0) scheduleCache(lastInputs);
-    return { code: "", modules, builder: null };
-  };
-
-  const build = async (): Promise<{ code: string; modules?: ModulesBuild; builder: Child | null }> => {
-    if (oxc) return buildOxc(oxc);
-    if (options.confinedTo) throw new Error("This engine has no oxc transpiler (--transpile-server), which a confined build needs.");
+  const build = async (): Promise<{ code: string; modules?: ModulesBuild; builder: Child }> => {
     if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
     cancelCache();
     const at = epoch;
@@ -304,7 +226,6 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
   let lastKind: UiLoadKind = "fresh";
   let lastSwap: SwapResult | null = null;
   let bootFrom: "boot file" | "built" | null = null;
-  let prefetched: ReturnType<typeof build> | null = null;
   let bootBuildStartedAt: number | null = null;
   /** What the last load replaced, until its render commits (`commit`) or fails (`revert`). */
   let staged: { registry: UiRegistry | null; built: UiRegistry | null; liveScope: UiScope | null; startFresh: boolean } | null = null;
@@ -314,9 +235,9 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
 
   const loadBootModules = async (file: string, at: number): Promise<UiRegistry> => {
     const dir = path.dirname(file);
-    const lineMap = (await Bun.file(path.join(dir, MODULES_LINES)).json()) as ModulesLines;
+    const lines = (await Bun.file(path.join(dir, MODULES_LINES)).json()) as ModulesLines;
     stillCurrent(at);
-    const { boot, lines, moved } = relocated(loadBootBundle(file) as unknown as ModulesBootFile, lineMap);
+    const boot = loadBootBundle(file) as unknown as ModulesBootFile;
     if (Object.keys(boot.lazy).length > 0) holdBuild(file);
     const opened = new Set<string>();
     const reg: UiRegistry = newRegistry((module) => {
@@ -325,18 +246,12 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       opened.add(name);
       const own = lines[name];
       if (own) reg.mapFile(own.url, own.starts);
-      return { code: moved(loadBootBundle(path.join(dir, name)) as unknown as Record<string, any>), names: boot.names };
+      return { code: loadBootBundle(path.join(dir, name)) as unknown as Record<string, any>, names: boot.names };
     });
     const own = lines["boot.js"];
     if (own) reg.mapFile(own.url, own.starts);
-    const { [DEPS_KEY]: depsCode, [HELPERS_KEY]: helpersCode, ...rest } = boot.factories;
-    const code: Record<string, any> = {};
-    const chunks: Record<string, any> = {};
-    for (const [key, factory] of Object.entries(rest)) {
-      if (key.startsWith(DEPS_CHUNK_PREFIX)) chunks[key.slice(DEPS_CHUNK_PREFIX.length)] = factory;
-      else code[key] = factory;
-    }
-    lastSwap = reg.apply({ root: boot.root, packages: boot.packages, entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
+    const { [DEPS_KEY]: depsCode, [HELPERS_KEY]: helpersCode, ...code } = boot.factories;
+    lastSwap = reg.apply({ entry: boot.entry, graph: boot.graph, code: code as Record<string, any>, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any } });
     return reg;
   };
 
@@ -375,16 +290,6 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
     liveScope = null;
   };
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
-  const packUnits = () => {
-    if (options.globals || !registry || !bytecodeUnits()) return;
-    const keys = registry.unitOrder();
-    let written = "";
-    try { written = readFileSync(UI_PACK_POINTER, "utf8"); } catch {}
-    const packed = new Set(written.split("\n").slice(1));
-    if (keys.length === 0 || (keys.length === packed.size && keys.every((key) => packed.has(key)))) return;
-    void writeUnitPack(UI_PACK, keys).catch((error) => console.error("[ui] bytecode pack:", error instanceof Error ? error.message : error));
-  };
-
   const settle = () => {
     if (disposed) return;
     if (settleTimer) clearTimeout(settleTimer);
@@ -392,24 +297,17 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       settleTimer = null;
       Bun.gc(true);
       Bun.shrink();
-      primeOxc();
-      packUnits();
     }, options.settleMs ?? 2000);
     settleTimer.unref();
   };
-  const onExit = () => { child?.proc.kill(); cacheChild?.proc.kill(); oxc?.dispose(); };
+  const onExit = () => { child?.proc.kill(); cacheChild?.proc.kill(); };
   process.once("exit", onExit);
 
   return {
     warm() {
       if (loads > 0 || bootBundle) return;
-      if (oxc && inEngineVm() && !options.globals) {
-        bootBuildStartedAt = Date.now();
-        prefetched = build();
-        prefetched.catch(() => {});
-      }
       bootBundle = options.bootCache ? validUiCache().catch(() => null) : Promise.resolve(null);
-      void bootBundle.then((found) => { if (!found && !oxc && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
+      void bootBundle.then((found) => { if (!found && loads <= 1 && !registry && !liveScope) child ??= spawnChild(); });
     },
     async hasBootBundle(): Promise<boolean> {
       if (loads > 0) return false;
@@ -455,10 +353,8 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
         }
       }
       if (!loaded) {
-        const ahead = booting ? prefetched : null;
-        if (booting && !ahead) bootBuildStartedAt = Date.now();
-        prefetched = null;
-        const { code, modules, builder } = await (ahead ?? build());
+        if (booting) bootBuildStartedAt = Date.now();
+        const { code, modules, builder } = await build();
         if (booting) bootFrom = "built";
         bootMark("ui-built");
         if (modules) {
@@ -470,7 +366,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
             synced = null;
             throw error;
           }
-          synced = modules.syncToken && (oxc || child === builder) ? { child: builder, token: modules.syncToken } : null;
+          synced = modules.syncToken && child === builder ? { child: builder, token: modules.syncToken } : null;
           replaceBundle();
           settle();
           return value;
@@ -519,7 +415,6 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       staged = null;
       if (!s) return false;
       synced = null;
-      oxcRequests++;
       lastSwap = null;
       lastKind = "fresh";
       if (s.built && s.built === s.registry) return s.built.revert();
@@ -550,7 +445,6 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       epoch++;
       staged = null;
       if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
-      oxcRequests++;
       synced = null;
       this.retireReplaced();
       liveScope?.dispose();
@@ -577,7 +471,6 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
       if (settleTimer) { clearTimeout(settleTimer); settleTimer = null; }
       cancelCache();
-      oxc?.dispose();
       if (child) retire(child);
       synced = null;
     },

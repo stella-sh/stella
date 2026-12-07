@@ -2,7 +2,6 @@ import { spawn, spawnSync } from "child_process";
 import fs from "fs";
 import { promises as fsPromises } from "fs";
 import path from "path";
-import { sleepSync } from "./sleep-sync";
 
 const PRIVATE_DIR_MODE = 0o700;
 const PRIVATE_FILE_MODE = 0o600;
@@ -125,6 +124,10 @@ const tempPathFor = (filePath: string) =>
 const RENAME_RETRY_CODES = new Set(["EPERM", "EACCES", "EBUSY"]);
 const RENAME_ATTEMPTS = IS_WINDOWS ? 10 : 1;
 const RENAME_RETRY_MS = 25;
+
+const sleepSync = (ms: number) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
 
 const syncDirSync = (dirPath: string) => {
   // A directory can't be opened for fsync on Windows; there the rename is

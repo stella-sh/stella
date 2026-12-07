@@ -3,7 +3,6 @@
 
 import { dlopen, FFIType, ptr, CString } from "bun:ffi";
 import { createHash } from "node:crypto";
-import { engineNative } from "@stella/node-shared/shared/engine-native";
 
 export type AudioDevice = { deviceId: string; kind: "audioinput" | "audiooutput"; label: string; groupId: string };
 export type MediaAccessStatus = "not-determined" | "granted" | "denied" | "restricted" | "unknown";
@@ -117,11 +116,6 @@ export function audioDevices(): AudioDevice[] {
 const AV_STATUS: Record<number, MediaAccessStatus> = { 0: "not-determined", 1: "restricted", 2: "denied", 3: "granted" };
 
 export function mediaAccessStatus(type: string): MediaAccessStatus {
-  const platform = engineNative()?.platform;
-  if (platform) {
-    if (process.platform !== "darwin") return "granted";
-    return type === "microphone" || type === "camera" || type === "screen" ? platform.mediaAccess(type) : "unknown";
-  }
   const n = getNative();
   if (!n) return "granted";
   if (type === "screen") return n.graphics.CGPreflightScreenCaptureAccess() ? "granted" : "denied";
@@ -143,13 +137,6 @@ export function mediaAccessStatus(type: string): MediaAccessStatus {
  * from a bare binary the alert would name whichever app launched it.
  */
 export function accessibilityTrusted(prompt: boolean): boolean {
-  const platform = engineNative()?.platform;
-  if (platform) {
-    if (process.platform !== "darwin") return true;
-    const trusted = platform.mediaAccess("accessibility") === "granted";
-    if (!trusted && prompt && process.env.STELLA_RUNE_MEDIA_PROMPTS === "1") void platform.requestMediaAccess("accessibility").catch(() => false);
-    return trusted;
-  }
   const n = getNative();
   if (!n) return true;
   if (!prompt || process.env.STELLA_RUNE_MEDIA_PROMPTS !== "1") return n.accessibility.AXIsProcessTrustedWithOptions(0n);

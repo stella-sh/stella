@@ -15,18 +15,13 @@ export class ConversationSocket extends SharedConversationSocket {
   constructor(
     options: Omit<
       ConversationSocketOptions,
-      "socketBaseUrl" | "isActive" | "watchActive" | "onReadiness"
+      "socketBaseUrl" | "isActive" | "onReadiness"
     >,
   ) {
     super({
       ...options,
       socketBaseUrl: () => getStellaInteriorBridge()?.gatewayOrigin,
       isActive: () => typeof document === "undefined" || !document.hidden,
-      watchActive: (onChange) => {
-        if (typeof document === "undefined") return () => {};
-        document.addEventListener("visibilitychange", onChange);
-        return () => document.removeEventListener("visibilitychange", onChange);
-      },
       onReadiness: (phase, startedAt) =>
         reportCloudReadiness(`cloud.${phase}`, {
           ...(startedAt === undefined ? {} : { startedAt }),

@@ -13,7 +13,6 @@ export const KERNEL_MODULE_REL_PATHS = [
   "host/kernel/index.ts",
 
   "host/main.tsx",
-  "host/hermes-main.ts",
   "host/app.tsx",
   "host/reconciler.ts",
   "host/store.ts",
@@ -47,7 +46,6 @@ export const KERNEL_MODULE_REL_PATHS = [
   "host/services/update-transition-scene.ts",
   "host/services/host-bundle.ts",
   "host/services/shared-exe.ts",
-  "host/services/hermes-modules.ts",
 
   "host/platform/engine.ts",
   "host/platform/ui-events.ts",
@@ -75,7 +73,6 @@ export const KERNEL_PRIVATE_REL_PATHS = [
   "host/kernel/kernel-registry.ts",
   "host/kernel/host-swapper.ts",
   "host/main.tsx",
-  "host/hermes-main.ts",
   "host/app.tsx",
   "host/services/stdio.ts",
   "host/services/bun-guard.ts",

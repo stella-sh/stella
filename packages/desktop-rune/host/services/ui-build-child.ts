@@ -8,7 +8,6 @@ import { writeUiCache, type UiCacheSpec } from "./ui-cache";
 import { uiBuildMode } from "./ui-mode";
 import { buildModules, writeModulesFiles } from "./ui-modules-build";
 import type { ModulesBuild, ModulesRequest } from "./ui-modules-format";
-import { createOxcBuilder, uiTranspiler } from "./ui-modules-oxc";
 
 export type UiBuildRequest = { id: number; entry: string; tsconfig: string; external: string[]; cache?: boolean; writeCache?: string[]; modules?: ModulesRequest };
 export type UiBuildReply =
@@ -36,19 +35,10 @@ const bundle = (spec: UiCacheSpec, extra: Record<string, unknown>) => Bun.build(
 const inputsOf = (result: Awaited<ReturnType<typeof Bun.build>>) =>
   Object.keys((result as { metafile?: { inputs: Record<string, unknown> } }).metafile?.inputs ?? {}).map((f) => path.resolve(f));
 
-const oxcModules = async (spec: UiCacheSpec): Promise<ModulesBuild> => {
-  const builder = createOxcBuilder();
-  try {
-    return await builder.build(spec, { have: {}, deps: null });
-  } finally {
-    builder.dispose();
-  }
-};
-
 const writeCache = (spec: UiCacheSpec, inputs: string[]) =>
   writeUiCache(spec, inputs, async (outdir, footer) => {
     if (spec.modules) {
-      const modules = uiTranspiler() === "oxc" ? await oxcModules(spec) : await buildModules(spec, { have: {}, deps: null });
+      const modules = await buildModules(spec, { have: {}, deps: null });
       const written = await writeModulesFiles(modules, outdir);
       return written ? { inputs: modules.inputs, file: written.file } : null;
     }

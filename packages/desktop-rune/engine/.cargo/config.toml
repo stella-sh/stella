@@ -5,7 +5,3 @@ git-fetch-with-cli = true
 # stella-engine.exe, so the C runtime is linked into it (build.rs refuses a Windows build without it).
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]
-
-# ICU4X compiled data for the shipped locales only (native/gen/icu-data.ts); every icu_* crate in the build reads it.
-[env]
-ICU4X_DATA_DIR = { value = "native/icu-data", relative = true }

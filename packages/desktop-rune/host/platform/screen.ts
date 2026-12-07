@@ -8,27 +8,11 @@ import { join } from "node:path";
 import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths";
 import { engine, onEngine, type EngineDisplay } from "./engine";
 import { attachHostScopeToEmitter, runAsKernel } from "../kernel/host-scope";
-import { engineNative } from "@stella/node-shared/shared/engine-native";
 
 type Point = { x: number; y: number };
 
 const win32PrimaryDisplay = (): EngineDisplay | null => {
-  if (process.platform !== "win32") return null;
-  const platform = engineNative()?.platform;
-  if (platform) {
-    try {
-      const area = platform.workArea();
-      if (area.width <= 0 || area.height <= 0) return null;
-      const scaleFactor = area.dpi >= 96 ? area.dpi / 96 : 1;
-      const workArea = { x: Math.round(area.x / scaleFactor), y: Math.round(area.y / scaleFactor), width: Math.round(area.width / scaleFactor), height: Math.round(area.height / scaleFactor) };
-      const width = area.screenWidth > 0 ? Math.round(area.screenWidth / scaleFactor) : workArea.x + workArea.width;
-      const height = area.screenHeight > 0 ? Math.round(area.screenHeight / scaleFactor) : workArea.y + workArea.height;
-      return { id: 1, label: "Display", primary: true, bounds: { x: 0, y: 0, width, height }, workArea, scaleFactor };
-    } catch {
-      return null;
-    }
-  }
-  if (typeof (globalThis as Record<string, unknown>).Bun === "undefined") return null;
+  if (process.platform !== "win32" || typeof (globalThis as Record<string, unknown>).Bun === "undefined") return null;
   try {
     const ffi = require("bun:ffi") as {
       dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => number> };

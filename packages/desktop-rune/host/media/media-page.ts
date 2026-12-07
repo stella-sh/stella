@@ -3,7 +3,6 @@ import path from "node:path";
 import { engine } from "../platform/engine";
 import { ChromiumMediaHost } from "./chromium-media";
 import type { AnalyserFrame, FromPage, HandleRef, MediaPageCaps, ToPage } from "./protocol";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 const ELEMENT_ID = "stella-media-page";
 const SCHEME = "stella-media";
@@ -24,7 +23,7 @@ export type MediaPageRequest = { rid: number; url: string };
 
 const buildPage = () =>
   new Promise<string>((resolve, reject) => {
-    const child = spawn(bunExecutable(), [BUILD_SCRIPT], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [BUILD_SCRIPT], { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));

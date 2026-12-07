@@ -34,12 +34,8 @@ const CALLBACKS: Record<string, (children: string) => string> = {
   text: same,
 };
 const OPTIONS = { tables: true, strikethrough: true, tasklists: true };
-/** The engine's markdown (pulldown-cmark) when the UI runs inside the engine; Bun's otherwise. */
-const nativeMarkdown = (globalThis as { __stellaNative?: { markdown?: { inlineText(source: string, options?: Record<string, boolean>): string; plainText(source: string, options?: Record<string, boolean>): string } } }).__stellaNative?.markdown;
-
 
 export function markdownPlainText(source: string): string {
-  if (nativeMarkdown) return nativeMarkdown.plainText(source, OPTIONS);
   const render = (Bun as unknown as { markdown: { render: Render } }).markdown.render;
   const marked = render(source, CALLBACKS, OPTIONS);
   let out = "";

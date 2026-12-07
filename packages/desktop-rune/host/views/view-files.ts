@@ -21,8 +21,7 @@ import {
 import { soundGate, soundKey, soundLength, soundSamples, soundVoices, soundWav } from "@stella/views/sound";
 import { playAudioFile } from "../platform/audio-player";
 import type { engine as BridgeEngine } from "../bridge";
-import { shrinkOnEngine, type ImageJob, type ImageResult } from "./view-image-shrink";
-import { engineNative } from "@stella/node-shared/shared/engine-native";
+import type { ImageJob, ImageResult } from "./view-image-worker";
 
 type Engine = typeof BridgeEngine;
 export type Held = { path: string; name: string; type: string; size: number };
@@ -63,8 +62,6 @@ function terminateSlot(slot: WorkerSlot, abortReason?: string): void {
 }
 
 export function shrinkImage(job: Omit<ImageJob, "id">): Promise<Extract<ImageResult, { ok: true }> | null> {
-  const image = engineNative()?.image;
-  if (image) return shrinkOnEngine(image, job).catch(() => null);
   if (!activeSlot) {
     const w = new Worker(join(import.meta.dir, "view-image-worker.ts"));
     const slot: WorkerSlot = { worker: w, jobs: new Map(), idle: null, drainTimer: null, draining: false, terminated: false };

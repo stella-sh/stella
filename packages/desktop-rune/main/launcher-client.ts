@@ -23,19 +23,13 @@ type PendingSign = {
   timer: NodeJS.Timeout;
 };
 
-/** The launcher serves one connection per run: the in-engine host keeps it across VM generations (and hibernation) by this name. */
-const LAUNCHER_CHANNEL = "launcher";
-type KeepingSocket = typeof net.Socket & { kept?: (name: string) => net.Socket | null };
-
 let nextSignId = 1;
 const pendingSigns = new Map<number, PendingSign>();
 
-const launcherPipe = (): string | null => process.env.STELLA_LAUNCHER_PIPE?.trim() || null;
-
 const detectLauncher = (): boolean => {
   if (process.env.STELLA_LAUNCHER !== "1") return false;
-  if (launcherPipe() || process.platform === "win32") {
-    return Boolean(launcherPipe());
+  if (process.platform === "win32") {
+    return Boolean(process.env.STELLA_LAUNCHER_PIPE?.trim());
   }
   try {
     return fstatSync(3).isSocket();
@@ -110,13 +104,10 @@ export const connectLauncher = (options: { appDir?: string } = {}) => {
   launcherVault.setHandler(handleMessage);
   if (!launcherVault.channel) {
     runAsKernel(() => {
-      const kept = (net.Socket as KeepingSocket).kept?.(LAUNCHER_CHANNEL) ?? null;
       const socket =
-        kept ??
-        (launcherPipe()
-          ? net.connect(launcherPipe()!)
-          : new net.Socket({ fd: 3, readable: true, writable: true }));
-      if (!kept) (socket as net.Socket & { keep?: (name: string) => boolean }).keep?.(LAUNCHER_CHANNEL);
+        process.platform === "win32"
+          ? net.connect(process.env.STELLA_LAUNCHER_PIPE!.trim())
+          : new net.Socket({ fd: 3, readable: true, writable: true });
       launcherVault.channel = socket;
       socket.setEncoding("utf8");
       socket.on("data", (chunk: string) => {

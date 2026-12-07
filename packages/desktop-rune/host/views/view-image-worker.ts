@@ -2,14 +2,55 @@ import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { applyExifOrientation } from "@stella/node-shared/shared/exif-orientation";
-import { ALPHA_TYPES as ALPHA, PASS_BYTES, drawnBottom, type ImageJob, type ImageResult } from "./view-image-shrink";
 
 type Photon = typeof import("@silvia-odwyer/photon-node");
 
 declare const self: Worker;
 
+export type ImageJob = { id: number; path?: string; base64?: string; longEdge: number; quality: number; type: string; cropHeight?: number; trim?: { pad: number; minHeight: number }; fitWidth?: number; outPath?: string };
+export type ImageResult = { id: number; ok: true; width: number; height: number; fullWidth: number; fullHeight: number; type: string; base64: string; drawnBottom?: number } | { id: number; ok: false; error: string };
+
+const drawnBottom = (rgba: Uint8Array, width: number, height: number): number => {
+  if (width <= 0 || height <= 0 || rgba.length < 4) return 0;
+  const r = rgba[0]!;
+  const g = rgba[1]!;
+  const b = rgba[2]!;
+  if ((rgba.byteOffset & 3) === 0 && (rgba.byteLength & 3) === 0) {
+    const u32 = new Uint32Array(rgba.buffer, rgba.byteOffset, width * height);
+    const bg32 = u32[0]!;
+    for (let y = height - 1; y >= 0; y--) {
+      const rowStart = y * width;
+      const rowEnd = rowStart + width;
+      for (let p = rowStart; p < rowEnd; p++) {
+        if (u32[p] === bg32) continue;
+        const i = p << 2;
+        const dr = rgba[i]! - r;
+        const dg = rgba[i + 1]! - g;
+        const db = rgba[i + 2]! - b;
+        if ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) > 18) return y + 1;
+      }
+    }
+    return 0;
+  }
+  const stride = width * 4;
+  for (let y = height - 1; y >= 0; y--) {
+    let i = y * stride;
+    const end = i + stride;
+    for (; i < end; i += 4) {
+      const dr = rgba[i]! - r;
+      const dg = rgba[i + 1]! - g;
+      const db = rgba[i + 2]! - b;
+      if ((dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db) > 18) return y + 1;
+    }
+  }
+  return 0;
+};
+
 let photon: Photon | null = null;
 const load = (): Photon => (photon ??= createRequire(path.join(import.meta.dir, "../../package.json"))("@silvia-odwyer/photon-node") as Photon);
+
+const ALPHA = new Set(["image/png", "image/gif", "image/webp"]);
+const PASS_BYTES = 320 * 1024;
 
 self.onmessage = (e: MessageEvent<ImageJob>) => {
   const job = e.data;

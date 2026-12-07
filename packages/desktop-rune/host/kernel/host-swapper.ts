@@ -24,8 +24,6 @@ import {
   type KernelRollbackSpec,
 } from "./handover";
 import { createGenerationModuleResolver } from "./kernel-registry";
-import { buildHostRuntimeGraph, inEngineVm, linkHostRuntime } from "../services/hermes-modules";
-import type { ModulesBuild } from "../services/ui-modules-format";
 import { nativeClearTimeout, nativeSetTimeout } from "./native-timers";
 import {
   desktopApiVault,
@@ -41,7 +39,6 @@ import { app as platformApp } from "../platform/app";
 import { releaseSessionGeneration } from "../platform/session";
 import { updateHostModule } from "../services/host-modules";
 import { buildHostBundle } from "../services/host-bundle";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { invalidateBootVerifiedHead, stampOfSync } from "../services/source-stamps";
 
 export type HostRuntimeExports = {
@@ -91,11 +88,8 @@ type LiveGeneration = {
   started: HostRuntimeStarted;
 };
 
-type HostRuntimeCode = string | ModulesBuild;
-type BuiltHostRuntime = { code: HostRuntimeCode; handoverSchema: number; buildMs: number; inputsCount: number };
-
 type SavedGoodSource =
-  | { kind: "code"; code: HostRuntimeCode }
+  | { kind: "code"; code: string }
   | { kind: "bootFile"; file: string };
 
 type BuilderChild = {
@@ -348,7 +342,7 @@ function spawnBuilder(): BuilderChild {
   c.ready.catch(() => {});
   let startup: ReturnType<typeof setTimeout> | undefined;
   const script = hostSwapChildScript();
-  c.proc = Bun.spawn([bunExecutable(), script], {
+  c.proc = Bun.spawn([process.execPath, script], {
     cwd: path.dirname(script),
     env: process.env,
     stdio: ["ignore", "ignore", "inherit"],
@@ -445,12 +439,6 @@ async function buildHostRuntimeInChild(options: { lazyHostChunks?: boolean; path
   return reply;
 }
 
-async function buildHostRuntime(options: { lazyHostChunks?: boolean; paths?: readonly string[] } = {}): Promise<BuiltHostRuntime> {
-  if (!inEngineVm()) return buildHostRuntimeInChild(options);
-  const graph = await withKernelTimeout(buildHostRuntimeGraph(hostRuntimeEntry()), BUILD_TIMEOUT_MS, "buildHostRuntimeGraph");
-  return { code: graph.build, handoverSchema: graph.handoverSchema, buildMs: graph.buildMs, inputsCount: graph.inputsCount };
-}
-
 process.once("exit", () => {
   if (child) retireBuilder(child);
 });
@@ -491,11 +479,7 @@ function invokeHostFactory(factory: HostFactoryFn, entryFile: string, scope: Hos
   return mod.exports;
 }
 
-function evalHostFactoryCode(code: HostRuntimeCode, generation: number, scope: HostGenerationScope): Record<string, unknown> {
-  if (typeof code !== "string") {
-    const kernelResolver = createGenerationModuleResolver(scope);
-    return runInHostScope(scope, () => linkHostRuntime(code, generation, scope, kernelResolver));
-  }
+function evalHostFactoryCode(code: string, generation: number, scope: HostGenerationScope): Record<string, unknown> {
   const entryFile = hostRuntimeEntry();
   const factory = (0, eval)(`${code}\n//# sourceURL=${entryFile}?hostgen=${generation}`) as HostFactoryFn;
   return invokeHostFactory(factory, entryFile, scope);
@@ -551,12 +535,6 @@ function schedulePostSwapHousekeeping(): void {
     });
   }, CACHE_REBUILD_DELAY_MS);
   cacheRebuildTimer.unref?.();
-}
-
-export async function checkActiveCanTeardown(): Promise<{ ok: true } | { ok: false; reason: string }> {
-  const gen = activeGen;
-  if (!gen) return { ok: false, reason: "no host generation is running" };
-  return await runInHostScope(gen.scope, () => gen.mod.checkCanTeardown());
 }
 
 export function getHostSwapStats(): HostSwapStats {
@@ -619,7 +597,7 @@ export async function bootInitialHostRuntime(options: {
   }
 
   if (!mod) {
-    const built = await buildHostRuntime();
+    const built = await buildHostRuntimeInChild();
     lastBuildMs = built.buildMs;
     const raw = evalHostFactoryCode(built.code, genId, scope);
     const checked = validateRuntimeExports(raw);
@@ -847,9 +825,9 @@ async function runSwapHostMain(req: SwapHostMainRequest): Promise<HostSwapOutcom
     if (req.freshBuilder || req.hasDepChanges) {
       freshHostBuilder();
     }
-    let built: BuiltHostRuntime;
+    let built: Extract<HostSwapBuildReply, { ok: true }>;
     try {
-      built = await buildHostRuntime({ lazyHostChunks: !req.hasDepChanges, paths: req.paths });
+      built = await buildHostRuntimeInChild({ lazyHostChunks: !req.hasDepChanges, paths: req.paths });
     } catch (error) {
       return {
         ok: false,

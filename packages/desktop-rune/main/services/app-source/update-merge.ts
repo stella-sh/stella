@@ -4,7 +4,6 @@ import { BUILTIN_MERGE_CONFIG, git, gitRaw, run } from "@stella/node-shared/app-
 import { removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
 import { ensurePackageSet, ignoreLinkedModules, linkPackageSet } from "@stella/node-shared/app-source/draft-deps.js";
 import { copyEnvFiles } from "./update-gate.js";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
 export type ModelResolve = (request: { system: string; user: string; signal?: AbortSignal }) => Promise<string>;
 
@@ -469,7 +468,7 @@ const typecheck = async (dir: string, signal?: AbortSignal, projects: string[][]
   const tsc = path.join(dir, "node_modules", "typescript-7", "bin", "tsc");
   const results = await Promise.all(
     projects.map((project) =>
-      run(bunExecutable(), [tsc, ...project, "--pretty", "false"], {
+      run(process.execPath, [tsc, ...project, "--pretty", "false"], {
         cwd: dir,
         timeoutMs: TYPECHECK_TIMEOUT_MS,
         background: true,

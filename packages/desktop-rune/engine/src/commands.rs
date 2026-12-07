@@ -191,12 +191,7 @@ pub fn route(v: Value) {
 }
 
 pub fn host_gone() {
-    let Some(mut c) = engine::with(|e| e.child.take()) else {
-        if crate::js_host::active() {
-            vm_host_gone();
-        }
-        return;
-    };
+    let Some(mut c) = engine::with(|e| e.child.take()) else { return };
     crate::exit_deadline(crate::EXIT_DEADLINE, 1);
     let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
     let status = loop {
@@ -219,16 +214,6 @@ pub fn host_gone() {
     crate::p2p::close();
     let _ = rune::render::shutdown_gpu();
     std::process::exit(code);
-}
-
-/// The in-engine VM host gave up (it kept dying, or its thread ended): exit non-zero like a crashed Bun host, so the
-/// launcher restarts the engine and the last frame repaints.
-fn vm_host_gone() {
-    crate::exit_deadline(crate::EXIT_DEADLINE, 1);
-    eprintln!("stella-engine: the in-engine JS host ended; exiting with status 1");
-    crate::p2p::close();
-    let _ = rune::render::shutdown_gpu();
-    crate::end_process(1);
 }
 
 fn exit_code(status: std::process::ExitStatus) -> i32 {
@@ -257,9 +242,6 @@ pub fn quit(code: i32) {
         if code == 0 {
             crate::release_shared_exe_try();
         }
-    }
-    if crate::js_host::active() {
-        crate::end_process(code);
     }
     std::process::exit(code);
 }
@@ -326,7 +308,7 @@ fn dip_rect(logical_origin: bool, k: f64, (x, y): (i32, i32), (w, h): (u32, u32)
     json!({ "x": origin(x), "y": origin(y), "width": pt(f64::from(w)), "height": pt(f64::from(h)) })
 }
 
-pub(crate) fn displays() -> Value {
+fn displays() -> Value {
     let list: Vec<Value> = rune::displays()
         .into_iter()
         .map(|d| {
@@ -532,7 +514,6 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 let window = window_node(st);
                 let state = st.inputs.get_mut(&n).ok_or("no such input")?;
                 let value = state.paste(s(&v, "text"));
-                crate::unsaved_input::note(n, state);
                 crate::swap_view::typed(window, n, &value);
                 engine::element_event(n, "input", json!({ "value": value }), None);
                 let (a, b) = crate::view::selection16(&state.edit);

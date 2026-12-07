@@ -4,8 +4,8 @@ import { resolveRuntimeStatePath } from "@stella/node-shared/home/stella-paths";
 import path from "node:path";
 import { app } from "../platform/app";
 import { installFdSockets } from "../platform/fd-socket";
-import { applyReportedDisplays, displaysSeeded, refreshDisplays, screen } from "../platform/screen";
-import { attachEngine, engine, type EngineDisplay } from "../platform/engine";
+import { displaysSeeded, refreshDisplays } from "../platform/screen";
+import { attachEngine, engine } from "../platform/engine";
 import { nativeTheme } from "../platform/native";
 import { applyUiEnv } from "./ui-env";
 import { applyRuneProcessEnv } from "./process-env";
@@ -14,29 +14,12 @@ import { resetBootstrapReady, waitMainEntryReady } from "./main-context";
 import { currentHostScope, runInHostScope } from "../kernel/host-scope";
 import type { HostHandover } from "../kernel/handover";
 import type { Appearance as EngineAppearance } from "../kernel/bridge-io";
-import { engineVmGeneration, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 
 type Appearance = EngineAppearance;
 
-/** How the first UI render learns the engine's real displays and appearance: `now` takes what the engine's window reported, once it is up. */
-export type EngineSettling = { settled: Promise<boolean>; now(): Settled | null };
+/** How the first UI render learns the engine's real displays and appearance: `answered` once the engine replied with both. */
+export type EngineSettling = { settled: Promise<boolean>; answered(): boolean };
 
-/** Whether the real values matched the seeds the UI rendered with. */
-export type Settled = "same" | "changed";
-
-type WindowState = { displays: EngineDisplay[]; appearance: Appearance | null };
-
-/** What the engine's main window reported once it opened, read without a round trip (an in-engine VM only). */
-function engineWindowState(): WindowState | null {
-  const read = (globalThis as { __stellaNative?: { rune?: { windowState?: () => string | undefined } } }).__stellaNative?.rune?.windowState;
-  const text = read?.();
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as WindowState;
-  } catch {
-    return null;
-  }
-}
 const appearanceFile = () => path.join(resolveRuntimeStatePath(), "appearance.json");
 
 /** The system appearance the engine reported last run, for booting before it answers (it does once its window is up). */
@@ -81,7 +64,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
   }
 
   let engineSettled: Promise<boolean> | null = null;
-  let settleNow: () => Settled | null = () => null;
+  let answered = () => false;
   let settledKnown = process.platform === "win32";
   if (!isSwap) {
     const live = engine();
@@ -102,7 +85,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
       if (useCached && cached) keepAppearance(cached.appearance as Appearance, lastAppearance);
       else if (lastAppearance) nativeTheme.setSystemAppearance(lastAppearance);
       if ((useCached || lastAppearance) && displaysSeeded()) settledKnown = true;
-      if (!useCached && process.platform === "win32" && !hostRunsInEngine()) {
+      if (!useCached && process.platform === "win32") {
         try {
           const ffi = require("bun:ffi") as {
             dlopen: (p: string, s: Record<string, { args: string[]; returns: string }>) => { symbols: Record<string, (...a: unknown[]) => number> };
@@ -133,33 +116,15 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
       const settled = useCached
         ? refreshDisplays()
         : Promise.all([refreshDisplays(), live.appearance.get().then(takeAppearance).catch(() => {})]);
-      let settledNow: Settled | null = null;
+      let replied = false;
       engineSettled = Promise.race([
         settled.then(() => {
-          settledNow ??= "changed";
+          replied = true;
           return false;
         }),
         Bun.sleep(3000).then(() => true),
       ]);
-      settleNow = () => {
-        if (settledNow || engineVmGeneration() > 1) return settledNow;
-        const state = engineWindowState();
-        if (!state || state.displays.length === 0 || (!useCached && !state.appearance)) return null;
-        let changed = false;
-        const note = () => { changed = true; };
-        const watched = ["display-added", "display-removed", "display-metrics-changed"] as const;
-        nativeTheme.on("updated", note);
-        for (const event of watched) screen.on(event, note);
-        try {
-          applyReportedDisplays(state.displays);
-          if (!useCached && state.appearance) takeAppearance(state.appearance);
-        } finally {
-          nativeTheme.off("updated", note);
-          for (const event of watched) screen.off(event, note);
-        }
-        settledNow = changed ? "changed" : "same";
-        return settledNow;
-      };
+      answered = () => replied;
     }
   }
 
@@ -172,7 +137,7 @@ export async function bootMain(options: MainBootOptions): Promise<void> {
       void engineSettled.then((timedOut) => {
         if (timedOut) console.error("[host] the engine did not answer displays/appearance within 3 s; booting with defaults");
       });
-      (globalThis as Record<symbol, unknown>)[Symbol.for("stella.rune.engineSettling")] = { settled: engineSettled, now: settleNow } satisfies EngineSettling;
+      (globalThis as Record<symbol, unknown>)[Symbol.for("stella.rune.engineSettling")] = { settled: engineSettled, answered } satisfies EngineSettling;
       bootMark("engine-settled-async");
     } else {
       const timedOut = await engineSettled;

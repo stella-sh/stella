@@ -1,5 +1,3 @@
-import { HtmlWalker, type HtmlRewriterLike } from "./html-walker";
-
 export type OfficeOutlineKind = "presentation" | "document";
 export type OfficeOutlineEntry = { label: string; level: number };
 export type OfficeSheetTab = { index: number; name: string };
@@ -10,9 +8,6 @@ export const HEADING_SELECTOR = "h1, h2, h3";
 const SLIDE_HEADING_SELECTOR = "h1, h2, h3, .title, [class*='title']";
 const PAGE_SELECTOR = "section, article, .page, [data-page]";
 const MAX_ENTRIES = 80;
-
-const inEngineVm = typeof (globalThis as { __stellaNative?: unknown }).__stellaNative === "object";
-const rewriter = (): HtmlRewriterLike => (inEngineVm ? new HtmlWalker() : (new HTMLRewriter() as unknown as HtmlRewriterLike));
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -36,7 +31,7 @@ export function parseOfficePreviewMeta(html: string | undefined, kind: "document
   if (kind === "spreadsheet") {
     const tabs: { index: number; active: boolean; text: string }[] = [];
     let open: { index: number; active: boolean; text: string } | null = null;
-    rewriter()
+    new HTMLRewriter()
       .on("*", order.handler)
       .on(".sheet-tab[data-sheet]", {
         element(el) {
@@ -63,7 +58,7 @@ export function parseOfficePreviewMeta(html: string | undefined, kind: "document
     return { count: sheets.length, sheets, activeSheet: activeSheet ?? sheets[0]?.index ?? null };
   }
   const seen = new Set<number>();
-  rewriter()
+  new HTMLRewriter()
     .on("*", order.handler)
     .on(kind === "presentation" ? SLIDE_SELECTOR : PAGE_SELECTOR, { element: () => void seen.add(order.current()) })
     .transform(html);
@@ -79,7 +74,7 @@ export function parseOfficeOutline(html: string | undefined, kind: OfficeOutline
     const openSlides: Slide[] = [];
     let lastAll: unknown = null;
     let lastHeading: unknown = null;
-    rewriter()
+    new HTMLRewriter()
       .on("*", order.handler)
       .on(SLIDE_SELECTOR, {
         element(el) {
@@ -126,7 +121,7 @@ export function parseOfficeOutline(html: string | undefined, kind: OfficeOutline
   const headings: { level: number; text: string }[] = [];
   let open: { level: number; text: string } | null = null;
   let last: unknown = null;
-  rewriter()
+  new HTMLRewriter()
     .on(HEADING_SELECTOR, {
       element(el) {
         const heading = { level: Number(el.tagName.slice(1)) || 1, text: "" };
@@ -211,7 +206,7 @@ export function parseOfficePreviewDocument(
     const openSlides: Slide[] = [];
     let lastAll: unknown = null;
     let lastHeading: unknown = null;
-    rewriter()
+    new HTMLRewriter()
       .on("*", order.handler)
       .on(SLIDE_SELECTOR, {
         element(el) {
@@ -265,7 +260,7 @@ export function parseOfficePreviewDocument(
   const headings: { level: number; text: string }[] = [];
   let open: { level: number; text: string } | null = null;
   let last: unknown = null;
-  rewriter()
+  new HTMLRewriter()
     .on("*", order.handler)
     .on(PAGE_SELECTOR, { element: () => void seenPages.add(order.current()) })
     .on(HEADING_SELECTOR, {

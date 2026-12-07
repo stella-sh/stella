@@ -11,20 +11,16 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756", features = ["tooling", "native-file-dialog"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf", features = ["tooling", "native-file-dialog"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 stella-p2p = { path = "../p2p" }
 stella-wake = { path = "wake" }
-stella-jsvm = { path = "jsvm", optional = true }
-stella-transpile = { path = "transpile" }
-xxhash-rust = { version = "0.8", features = ["xxh3"] }
-stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
@@ -39,7 +35,6 @@ libc = "0.2"
 objc2 = "0.6"
 block2 = "0.6"
 dispatch2 = "0.3"
-sha2 = "0.11"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSDictionary", "NSError", "NSObject", "NSString", "NSURL", "NSValue"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAppearance", "NSApplication", "NSDockTile", "NSView", "NSResponder", "NSImage", "NSImageRep", "NSBitmapImageRep", "NSGraphicsContext", "objc2-core-graphics", "objc2-quartz-core"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGBitmapContext", "CGColorSpace", "CGContext", "CGImage", "CGPath"] }
@@ -49,7 +44,7 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMBase", "CMBlockBuffer", "CMFormatDescription", "CMSampleBuffer", "CMTime", "objc2-core-audio-types", "objc2-core-video"] }
 objc2-core-video = { version = "0.3", default-features = false, features = ["std", "CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
-objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVAssetWriter", "AVAssetWriterInput", "AVMediaFormat", "AVPlayer", "AVPlayerItem", "AVVideoSettings", "objc2-core-media"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVAssetWriter", "AVAssetWriterInput", "AVMediaFormat", "AVVideoSettings", "objc2-core-media"] }
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "SCShareableContent", "SCStream", "libc", "objc2-core-foundation", "objc2-core-graphics", "objc2-core-media"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
@@ -98,9 +93,6 @@ wayland-protocols = { version = "0.32", optional = true, features = ["client", "
 [features]
 default = ["webview", "views-bytecode-cache"]
 views-bytecode-cache = []
-js-vm = ["dep:stella-jsvm", "dep:stella-native"]
-hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes"]
-jsc = ["js-vm", "stella-jsvm/jsc"]
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 
 [patch.crates-io]
@@ -108,17 +100,17 @@ webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayl
 wry = { path = "vendor/wry" }
 # blocking as published plus `vendor/blocking.patch` (an idle pool thread that never stops waits for work without waking twice a second); re-made by `scripts/vendor-blocking.sh`.
 blocking = { path = "vendor/blocking" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
 # accesskit_unix serves the TableCell interface accesskit_atspi_common lists (Linux a11y tables).
-accesskit_unix = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
+accesskit_unix = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
+accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "640293241d4133bc6467567e74458b3e915773bf" }
 
 [profile.release]
 codegen-units = 16

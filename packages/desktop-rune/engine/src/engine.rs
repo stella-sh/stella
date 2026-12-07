@@ -30,7 +30,6 @@ pub struct WinSlot {
     pub focus: Option<crate::swap_view::Seen>,
     pub typed: HashMap<u32, String>,
     pub swap_view: Option<crate::swap_view::View>,
-    pub shown_through_wake: Option<std::time::Instant>,
     pub baked: Option<String>,
     #[cfg(target_os = "linux")]
     pub smoothing_scale: Option<f64>,
@@ -140,10 +139,7 @@ const ACKED_EVENTS: &[&str] = &[
     "focusWithin", "selection",
 ];
 
-pub fn element_event(node: u32, name: &str, extra: serde_json::Value, mut tx: Option<&mut Tx>) {
-    if crate::dormant_input::frozen_event(node, name, &mut tx) {
-        return;
-    }
+pub fn element_event(node: u32, name: &str, extra: serde_json::Value, tx: Option<&mut Tx>) {
     let input = tx.and_then(|t| t.input_time()).map(epoch_of);
     if input.is_some() {
         crate::swap_view::USER_INPUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
