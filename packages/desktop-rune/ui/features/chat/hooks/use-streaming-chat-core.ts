@@ -321,9 +321,6 @@ export function useStreamingChatCore({
 
         void notifyTierRestrictedModel?.();
 
-        console.log(
-          `[stella:trace] sendMessage (steer) | textLength=${cleanedText.length}`,
-        );
         return true;
       } catch (error) {
         clearOptimisticMessage(optimisticUserMessageId);

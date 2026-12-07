@@ -353,7 +353,6 @@ export const createVoiceApi = (options) => {
                             return;
                         }
                         const currentPayload = withTranscriptIdentity({ ...payload, conversationId });
-                        console.log(`[${ts()}] [Voice RTC] ${currentPayload.role.toUpperCase()}: ${currentPayload.text}`);
                         const stellaHostRunner = options.getStellaHostRunner();
                         if (!stellaHostRunner) {
                             return;
@@ -372,7 +371,6 @@ export const createVoiceApi = (options) => {
                     const requestId = typeof payload?.requestId === "string" && payload.requestId.trim()
                         ? payload.requestId.trim()
                         : `voice:${randomUUID()}`;
-                    console.log(`[${ts()}] [Voice] orchestratorChat request:`, payload.message);
                     const stellaHostRunner = options.getStellaHostRunner();
                     if (!stellaHostRunner) {
                         throw new Error("Stella runtime not initialized");
