@@ -6503,8 +6503,6 @@
     "sourcesBoth": "Microphone and computer sound",
     "sourcesMic": "Microphone only",
     "sourcesSystem": "Computer sound only",
-    "micLost": "Microphone disconnected",
-    "systemLost": "Computer sound stopped",
     "pause": "Pause",
     "resume": "Resume",
     "paused": "Paused",

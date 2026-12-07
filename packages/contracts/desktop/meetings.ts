@@ -16,7 +16,6 @@ export type MeetingRecord = {
   recordedMs: number;
   resumedAtMs: number | null;
   sources: { mic: boolean; system: boolean };
-  lost?: MeetingStream[];
   notes: string;
   enhanced: string | null;
   enhancedAtMs: number | null;
