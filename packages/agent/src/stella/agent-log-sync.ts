@@ -100,11 +100,12 @@ export function agentLogSync(options: {
 }) {
   const { context } = options;
   let stopped = false;
-  const running = new Map<number, Promise<void>>();
-  const again = new Set<number>();
-  const retries = new Map<number, number>();
-  const pendingTimers = new Map<number, ReturnType<typeof setTimeout>>();
-  const retryTimers = new Map<number, ReturnType<typeof setTimeout>>();
+  const running = new Map<ConversationId, Promise<void>>();
+  const again = new Set<ConversationId>();
+  const retries = new Map<ConversationId, number>();
+  const lastFlushAt = new Map<ConversationId, number>();
+  const pendingTimers = new Map<ConversationId, ReturnType<typeof setTimeout>>();
+  const retryTimers = new Map<ConversationId, ReturnType<typeof setTimeout>>();
   const cancelRetry = (conversationId: ConversationId) => {
     const timer = retryTimers.get(conversationId);
     if (timer === undefined) return;
@@ -213,6 +214,7 @@ export function agentLogSync(options: {
           const transport = options.transport();
           if (!harness || !transport) return;
           try {
+            lastFlushAt.set(conversationId, Date.now());
             await syncOnce(harness, transport, conversationId);
             retries.delete(conversationId);
           } catch (error) {
@@ -255,14 +257,53 @@ export function agentLogSync(options: {
     }
   };
 
-  const kick = (conversationId: ConversationId) => {
+  const isTerminalAssistantMessage = (message: unknown): boolean => {
+    if (!message || typeof message !== "object") return false;
+    const record = message as { role?: unknown; content?: unknown };
+    if (record.role !== "assistant") return false;
+    if (!Array.isArray(record.content)) return true;
+    return !record.content.some(
+      (part) =>
+        part !== null &&
+        typeof part === "object" &&
+        ((part as { type?: unknown }).type === "toolCall" || (part as { type?: unknown }).type === "tool_use"),
+    );
+  };
+
+  const kick = (conversationId: ConversationId, kickOptions?: { immediate?: boolean }) => {
     if (stopped || conversationId === ROOT_CONVERSATION_ID) return;
+    if (kickOptions?.immediate) {
+      cancelPending(conversationId);
+      cancelRetry(conversationId);
+      const timer = setTimeout(() => {
+        pendingTimers.delete(conversationId);
+        if (stopped) return;
+        lastFlushAt.set(conversationId, Date.now());
+        void run(conversationId).catch(options.report);
+      }, 0);
+      if (typeof timer === "object" && "unref" in timer && typeof timer.unref === "function") {
+        timer.unref();
+      }
+      pendingTimers.set(conversationId, timer);
+      return;
+    }
     if (pendingTimers.has(conversationId) || retryTimers.has(conversationId)) return;
+    const now = Date.now();
+    const last = lastFlushAt.get(conversationId) ?? 0;
+    const elapsed = now - last;
+    // Leading-edge flush: sync first/idle step immediately while keeping the 5s steady-state ceiling.
+    if (elapsed >= KICK_DEBOUNCE_MS && !running.has(conversationId)) {
+      lastFlushAt.set(conversationId, now);
+      void run(conversationId).catch(options.report);
+      return;
+    }
+    const delay = Math.max(50, KICK_DEBOUNCE_MS - elapsed);
     const timer = setTimeout(() => {
       pendingTimers.delete(conversationId);
       if (stopped || retryTimers.has(conversationId)) return;
+      lastFlushAt.set(conversationId, Date.now());
       void run(conversationId).catch(options.report);
-    }, KICK_DEBOUNCE_MS);
+    }, delay);
     if (typeof timer === "object" && "unref" in timer && typeof timer.unref === "function") {
       timer.unref();
     }
@@ -281,6 +322,16 @@ export function agentLogSync(options: {
     }
   };
 
+  const flushAll = async (): Promise<void> => {
+    const ids = new Set<ConversationId>([
+      ...running.keys(),
+      ...again.values(),
+      ...pendingTimers.keys(),
+      ...retryTimers.keys(),
+    ]);
+    await Promise.all([...ids].map((id) => flush(id).catch(() => undefined)));
+  };
+
   const hasPendingWork = (): boolean =>
     !stopped && (running.size > 0 || again.size > 0 || pendingTimers.size > 0 || retryTimers.size > 0);
 
@@ -290,6 +341,7 @@ export function agentLogSync(options: {
     pendingTimers.clear();
     for (const timer of retryTimers.values()) clearTimeout(timer);
     retryTimers.clear();
+    lastFlushAt.clear();
     again.clear();
   };
 
@@ -302,8 +354,8 @@ export function agentLogSync(options: {
             kick(api.conversationId);
             return undefined;
           },
-          afterResponse: (_message, api) => {
-            kick(api.conversationId);
+          afterResponse: (message, api) => {
+            kick(api.conversationId, isTerminalAssistantMessage(message) ? { immediate: true } : undefined);
           },
           afterTools: (_assistant, _results, api) => {
             kick(api.conversationId);
@@ -312,7 +364,7 @@ export function agentLogSync(options: {
       ],
     });
 
-  return { kick, flush, hasPendingWork, stop, extension };
+  return { kick, flush, flushAll, hasPendingWork, stop, extension };
 }
 
 const draftOf = async (
