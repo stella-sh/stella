@@ -1,4 +1,4 @@
-import { promises as fs } from "fs";
+import { promises as fs, type BigIntStats } from "fs";
 import path from "path";
 import {
   TOOL_RESULT_AUTHORIZED_IMAGES,
@@ -25,7 +25,7 @@ import {
 import { isBlockedPath } from "./command-safety.js";
 import { scopedFileAccess, scopedFileReader } from "./identity-file-io.js";
 import { sanitizeToolVisibleText } from "./safety.js";
-import { replaceFileText, withFileWriteLock } from "./file-write-lock.js";
+import { FileChangedError, replaceFileText, withFileWriteLock } from "./file-write-lock.js";
 import {
   assertMemoryRewriteFresh,
   assertMemoryWithinLimit,
@@ -107,9 +107,134 @@ const inIdentityWriteRoot = (filePath: string, context: ToolContext | undefined)
       context.toolIdentityWriteRoots?.some((root) => isPathInsideRoot(filePath, root)),
   );
 
-const readTextForEdit = async (filePath: string, context: ToolContext | undefined): Promise<string> => {
+type FileStatWitness = {
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+  ctimeNs: bigint;
+};
+
+const toFileStatWitness = (stat: BigIntStats): FileStatWitness => ({
+  dev: stat.dev,
+  ino: stat.ino,
+  size: stat.size,
+  mtimeNs: stat.mtimeNs,
+  ctimeNs: stat.ctimeNs,
+});
+
+const fileStatWitnessMatches = (a: FileStatWitness, b: BigIntStats): boolean =>
+  a.dev === b.dev &&
+  a.ino === b.ino &&
+  a.size === b.size &&
+  a.mtimeNs === b.mtimeNs &&
+  a.ctimeNs === b.ctimeNs;
+
+const readTextForEdit = async (
+  filePath: string,
+  context: ToolContext | undefined,
+): Promise<{ content: string; witness: FileStatWitness | null }> => {
   const read = scopedFileReader(context);
-  return read ? (await read(filePath)).toString("utf8") : await fs.readFile(filePath, "utf-8");
+  if (read) {
+    return { content: (await read(filePath)).toString("utf8"), witness: null };
+  }
+  const handle = await fs.open(filePath, "r");
+  try {
+    const stat = await handle.stat({ bigint: true });
+    const content = await handle.readFile("utf-8");
+    return { content, witness: toFileStatWitness(stat) };
+  } finally {
+    await handle.close();
+  }
+};
+
+const WRITE_HEAD_SNIFF_BYTES = 4096;
+
+const sniffLineEndingWithWitness = async (
+  filePath: string,
+): Promise<{
+  existed: boolean;
+  ending: "\r\n" | "\n";
+  witness: FileStatWitness | null;
+}> => {
+  let handle: fs.FileHandle;
+  try {
+    handle = await fs.open(filePath, "r");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      return { existed: false, ending: "\n", witness: null };
+    }
+    throw error;
+  }
+  try {
+    const stat = await handle.stat({ bigint: true });
+    const witness = toFileStatWitness(stat);
+    if (stat.size === 0n) {
+      return { existed: true, ending: "\n", witness };
+    }
+    const readSize = Number(
+      stat.size < BigInt(WRITE_HEAD_SNIFF_BYTES) ? stat.size : BigInt(WRITE_HEAD_SNIFF_BYTES),
+    );
+    const buf = Buffer.allocUnsafe(readSize);
+    const { bytesRead } = await handle.read(buf, 0, readSize, 0);
+    const slice = buf.subarray(0, bytesRead);
+    const lfIdx = slice.indexOf(0x0a);
+    if (lfIdx !== -1) {
+      return {
+        existed: true,
+        ending: lfIdx > 0 && slice[lfIdx - 1] === 0x0d ? "\r\n" : "\n",
+        witness,
+      };
+    }
+    if (BigInt(bytesRead) >= stat.size) {
+      return { existed: true, ending: "\n", witness };
+    }
+    const rest = await handle.readFile("utf-8");
+    return {
+      existed: true,
+      ending: detectLineEnding(stripBom(slice.toString("utf8") + rest).text),
+      witness,
+    };
+  } finally {
+    await handle.close();
+  }
+};
+
+const writeAllToHandle = async (handle: fs.FileHandle, buf: Buffer): Promise<void> => {
+  let offset = 0;
+  while (offset < buf.length) {
+    const { bytesWritten } = await handle.write(buf, offset, buf.length - offset, offset);
+    offset += bytesWritten;
+  }
+};
+
+const tryFastInPlaceWrite = async (
+  filePath: string,
+  content: string,
+  witness: FileStatWitness,
+): Promise<"ok" | "fallback" | "changed"> => {
+  let linkStat: BigIntStats;
+  try {
+    linkStat = await fs.lstat(filePath, { bigint: true });
+  } catch {
+    return "fallback";
+  }
+  if (!linkStat.isFile() || linkStat.isSymbolicLink() || linkStat.nlink > 1n) return "fallback";
+  if (!fileStatWitnessMatches(witness, linkStat)) return "changed";
+
+  const handle = await fs.open(filePath, "r+");
+  try {
+    const openStat = await handle.stat({ bigint: true });
+    if (!fileStatWitnessMatches(witness, openStat)) return "changed";
+    const buf = Buffer.from(content, "utf8");
+    await writeAllToHandle(handle, buf);
+    if (BigInt(buf.length) < openStat.size) {
+      await handle.truncate(buf.length);
+    }
+    return "ok";
+  } finally {
+    await handle.close();
+  }
 };
 
 const writeToolFile = async (
@@ -117,12 +242,19 @@ const writeToolFile = async (
   content: string,
   context: ToolContext | undefined,
   expected: string | null,
+  witness?: FileStatWitness | null,
 ): Promise<void> => {
   assertMemoryWriter(context, filePath);
   assertMemoryWithinLimit(context, filePath, expected, content);
   const access = scopedFileAccess(context);
   if (access) {
     await access.write(filePath, content);
+  } else if (
+    witness &&
+    !isLedgeredMemoryFile(context, filePath) &&
+    (await tryFastInPlaceWrite(filePath, content, witness)) === "ok"
+  ) {
+    // Verified against nanosecond stat witness under file write lock.
   } else {
     await replaceFileText(filePath, content, { expected });
   }
@@ -143,12 +275,25 @@ export const writeTextFile = async (
   return withFileWriteLock(filePath, async () => {
     let previous: string | null = null;
     let existed = false;
+    let witness: FileStatWitness | null = null;
+    let detectedEnding: "\r\n" | "\n" | null = null;
     const access = scopedFileAccess(context);
     if (access && inIdentityWriteRoot(filePath, context)) {
       existed = await access.exists(filePath);
+    } else if (!access && !isLedgeredMemoryFile(context, filePath)) {
+      try {
+        const sniffed = await sniffLineEndingWithWitness(filePath);
+        existed = sniffed.existed;
+        detectedEnding = sniffed.existed ? sniffed.ending : null;
+        witness = sniffed.witness;
+      } catch {
+        previous = null;
+      }
     } else {
       try {
-        previous = await readTextForEdit(filePath, context);
+        const read = await readTextForEdit(filePath, context);
+        previous = read.content;
+        witness = read.witness;
       } catch (error) {
         if (access && (error as NodeJS.ErrnoException).code !== "ENOENT") {
           throw new Error(`Error reading file: ${(error as Error).message}`);
@@ -159,14 +304,32 @@ export const writeTextFile = async (
     assertMemoryRewriteFresh(context, filePath, previous);
 
     const finalContent =
-      previous === null
-        ? content
-        : restoreLineEndings(
-            normalizeToLF(content),
-            detectLineEnding(stripBom(previous).text),
-          );
+      detectedEnding !== null
+        ? restoreLineEndings(normalizeToLF(content), detectedEnding)
+        : previous === null
+          ? content
+          : restoreLineEndings(
+              normalizeToLF(content),
+              detectLineEnding(stripBom(previous).text),
+            );
 
-    await writeToolFile(filePath, finalContent, context, previous);
+    if (witness && !access && !isLedgeredMemoryFile(context, filePath)) {
+      assertMemoryWriter(context, filePath);
+      const status = await tryFastInPlaceWrite(filePath, finalContent, witness);
+      if (status === "ok") {
+        recordMemoryWrite(context, filePath, previous, finalContent);
+        return { path: filePath, created: false };
+      }
+      if (status === "changed") {
+        throw new FileChangedError(filePath);
+      }
+      // Symlink or non-regular file: fall back to atomic replaceFileText.
+      await replaceFileText(filePath, finalContent, {});
+      recordMemoryWrite(context, filePath, previous, finalContent);
+      return { path: filePath, created: false };
+    }
+
+    await writeToolFile(filePath, finalContent, context, previous, witness);
 
     return { path: filePath, created: previous === null && !existed };
   });
@@ -191,8 +354,11 @@ export const replaceTextInFile = async (
 
   return withFileWriteLock(filePath, async () => {
     let rawContent: string;
+    let witness: FileStatWitness | null;
     try {
-      rawContent = await readTextForEdit(filePath, context);
+      const read = await readTextForEdit(filePath, context);
+      rawContent = read.content;
+      witness = read.witness;
     } catch (error) {
       throw new Error(`Error reading file: ${(error as Error).message}`);
     }
@@ -210,7 +376,7 @@ export const replaceTextInFile = async (
     }
 
     const final = bom + restoreLineEndings(applied.content, originalEnding);
-    await writeToolFile(filePath, final, context, rawContent);
+    await writeToolFile(filePath, final, context, rawContent, witness);
 
     return { path: filePath, replacements: applied.replacements };
   });
@@ -242,8 +408,11 @@ export const applyAnchoredEditToFile = async (
 
   return withFileWriteLock(filePath, async () => {
     let rawContent: string;
+    let witness: FileStatWitness | null;
     try {
-      rawContent = await readTextForEdit(filePath, context);
+      const read = await readTextForEdit(filePath, context);
+      rawContent = read.content;
+      witness = read.witness;
     } catch (error) {
       throw new Error(`Error reading file: ${(error as Error).message}`);
     }
@@ -264,7 +433,7 @@ export const applyAnchoredEditToFile = async (
     }
 
     const final = bom + restoreLineEndings(applied.content, originalEnding);
-    await writeToolFile(filePath, final, context, rawContent);
+    await writeToolFile(filePath, final, context, rawContent, witness);
     return { path: filePath, ...applied };
   });
 };
@@ -282,8 +451,11 @@ export const applyEditsToFile = async (
 
   return withFileWriteLock(filePath, async () => {
     let rawContent: string;
+    let witness: FileStatWitness | null;
     try {
-      rawContent = await readTextForEdit(filePath, context);
+      const read = await readTextForEdit(filePath, context);
+      rawContent = read.content;
+      witness = read.witness;
     } catch (error) {
       throw new Error(`Error reading file: ${(error as Error).message}`);
     }
@@ -292,7 +464,7 @@ export const applyEditsToFile = async (
     const originalEnding = detectLineEnding(text);
     const applied = applyEditsToContent(normalizeToLF(text), specs);
     const final = bom + restoreLineEndings(applied.content, originalEnding);
-    await writeToolFile(filePath, final, context, rawContent);
+    await writeToolFile(filePath, final, context, rawContent, witness);
     return { path: filePath, edits: specs.length, lines: applied.lines };
   });
 };

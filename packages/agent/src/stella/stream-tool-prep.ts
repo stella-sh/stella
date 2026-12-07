@@ -29,12 +29,15 @@ import type { StellaToolHost, StellaToolOutcome, StellaToolRole } from "./host-t
 
 export const STREAM_TOOL_PREP_EXTENSION = "stella-stream-tool-prep";
 
-const MAX_CONCURRENT_PER_CONV = 4;
-const MAX_STAGED_BYTES_PER_CONV = 2 * 1024 * 1024;
+const MAX_CONCURRENT_PER_CONV = 8;
+const MAX_STAGED_BYTES_PER_CONV = 4 * 1024 * 1024;
 const MAX_READ_FILE_BYTES = 512 * 1024;
 const ENTRY_TTL_MS = 30_000;
 const DEFAULT_MAX_LINES = 2000;
 const DEFAULT_MAX_BYTES = 50 * 1024;
+
+const UTF8_DECODER = new TextDecoder("utf-8");
+const UTF8_ENCODER = new TextEncoder();
 
 const MUTATOR_TOOL_NAMES = [
   "Write",
@@ -280,6 +283,48 @@ const truncateHeadLocal = (selected: string) => {
   };
 };
 
+const sliceByteWindowLines = (
+  bytes: Uint8Array,
+  startLine: number,
+  limit: number | undefined,
+): { totalFileLines: number; selectedText: string; firstLine: string; userLimitedLines?: number } | null => {
+  const buf = Buffer.isBuffer(bytes)
+    ? bytes
+    : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let totalFileLines = 1;
+  let windowStart = startLine === 0 ? 0 : -1;
+  let windowEnd = -1;
+  let firstLineEnd = -1;
+  const wantedEnd = limit !== undefined ? startLine + limit : Number.POSITIVE_INFINITY;
+  for (let at = buf.indexOf(0x0a); at !== -1; at = buf.indexOf(0x0a, at + 1)) {
+    if (totalFileLines === startLine) windowStart = at + 1;
+    if (totalFileLines === startLine + 1 && firstLineEnd === -1) firstLineEnd = at;
+    if (totalFileLines === wantedEnd) windowEnd = at;
+    totalFileLines += 1;
+  }
+  if (startLine >= totalFileLines) return null;
+  if (windowStart === -1) return null;
+  let userLimitedLines: number | undefined;
+  let actualEnd = buf.length;
+  if (limit !== undefined) {
+    const endLine = Math.min(startLine + limit, totalFileLines);
+    userLimitedLines = endLine - startLine;
+    if (endLine <= startLine) {
+      return { totalFileLines, selectedText: "", firstLine: "", userLimitedLines };
+    }
+    if (windowEnd !== -1) actualEnd = windowEnd;
+  }
+  const selectedText = UTF8_DECODER.decode(buf.subarray(windowStart, actualEnd));
+  const firstEnd = firstLineEnd !== -1 && firstLineEnd <= actualEnd ? firstLineEnd : actualEnd;
+  const firstLine = UTF8_DECODER.decode(buf.subarray(windowStart, firstEnd));
+  return {
+    totalFileLines,
+    selectedText,
+    firstLine,
+    ...(userLimitedLines !== undefined ? { userLimitedLines } : {}),
+  };
+};
+
 const formatReadTextResult = (
   rawBytes: Uint8Array,
   displayPath: string,
@@ -290,33 +335,51 @@ const formatReadTextResult = (
     rawBytes.length >= 3 && rawBytes[0] === 0xef && rawBytes[1] === 0xbb && rawBytes[2] === 0xbf
       ? rawBytes.subarray(3)
       : rawBytes;
-  const fullText = new TextDecoder("utf-8").decode(withoutBom);
-  const allLines = fullText.split("\n");
-  const totalFileLines = allLines.length;
   const startLine = offset ? Math.max(0, offset - 1) : 0;
   const startLineDisplay = startLine + 1;
-  if (startLine >= totalFileLines) return undefined;
-  const startIdx = sliceIndex(startLine);
-  let selectedLines: string[];
+
+  let totalFileLines: number;
+  let selectedText: string;
+  let firstLineForOversize: string;
   let userLimitedLines: number | undefined;
-  if (limit !== undefined) {
-    const endLine = Math.min(startLine + limit, totalFileLines);
-    userLimitedLines = endLine - startLine;
-    selectedLines = allLines.slice(startIdx, sliceIndex(endLine));
+
+  const canUseByteWindow =
+    Number.isSafeInteger(startLine) &&
+    (limit === undefined || (Number.isSafeInteger(limit) && limit >= 0));
+
+  if (canUseByteWindow && (startLine > 0 || limit !== undefined)) {
+    const windowed = sliceByteWindowLines(withoutBom, startLine, limit);
+    if (!windowed) return undefined;
+    totalFileLines = windowed.totalFileLines;
+    selectedText = windowed.selectedText;
+    firstLineForOversize = windowed.firstLine;
+    userLimitedLines = windowed.userLimitedLines;
   } else {
-    selectedLines = allLines.slice(startIdx);
+    const fullText = UTF8_DECODER.decode(withoutBom);
+    const allLines = fullText.split("\n");
+    totalFileLines = allLines.length;
+    if (startLine >= totalFileLines) return undefined;
+    const startIdx = sliceIndex(startLine);
+    let selectedLines: string[];
+    if (limit !== undefined) {
+      const endLine = Math.min(startLine + limit, totalFileLines);
+      userLimitedLines = endLine - startLine;
+      selectedLines = allLines.slice(startIdx, sliceIndex(endLine));
+    } else {
+      selectedLines = allLines.slice(startIdx);
+    }
+    selectedText = selectedLines.join("\n");
+    firstLineForOversize = Number.isInteger(startLine) ? (selectedLines[0] ?? "") : "";
   }
-  const selectedText = selectedLines.join("\n");
+
   const { content: headText, ...truncation } = truncateHeadLocal(selectedText);
   const diagnostics: Array<NonNullable<ToolResult["diagnostics"]>[number]> = [];
   let outputText = headText;
   let details: JsonValue | undefined;
   if (truncation.firstLineExceedsLimit) {
-    const integral = Number.isInteger(startLine);
-    const firstLine = integral ? (selectedLines[0] ?? "") : "";
-    const lineBytes = new TextEncoder().encode(firstLine);
+    const lineBytes = UTF8_ENCODER.encode(firstLineForOversize);
     const end = characterEnd(lineBytes, DEFAULT_MAX_BYTES);
-    outputText = new TextDecoder().decode(lineBytes.subarray(0, end));
+    outputText = UTF8_DECODER.decode(lineBytes.subarray(0, end));
     diagnostics.push({
       severity: "warn",
       code: "truncated",
@@ -652,7 +715,9 @@ export function createStreamToolPrep(options: StreamToolPrepOptions = {}): Strea
       return undefined;
     }
     hitsCount++;
-    return structuredClone(entry.result);
+    const adopted = entry.result;
+    entry.result = undefined;
+    return adopted;
   };
 
   const stream = (models: Models, args: StreamArgs) => {

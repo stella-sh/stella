@@ -24,7 +24,7 @@ import {
   taskIoIdentity,
 } from "./identity-file-io.js";
 import { isolateToolProcessLaunch } from "./process-isolation.js";
-import { tryIndexedGrep } from "./grep-index.js";
+import { tryIndexedFiles, tryIndexedGrep } from "./grep-index.js";
 import type { ToolProcessIdentity } from "./types.js";
 
 const RG_STDOUT_MAX_BYTES = MAX_OUTPUT + 4096;
@@ -364,14 +364,12 @@ const editDistance = (left: string, right: string): number => {
   return previous[right.length] ?? Math.max(left.length, right.length);
 };
 
-const findSimilarPaths = async (
-  missingPath: string,
-  context?: ToolContext,
-): Promise<string[]> => {
-  const parent = path.dirname(missingPath);
-  const target = path.basename(missingPath).toLowerCase();
-  const entries = await listDirectoryAsTask(context, parent);
-  return entries
+const rankSimilarEntries = (
+  parent: string,
+  target: string,
+  entries: string[],
+): string[] =>
+  entries
     .map((entry) => {
       const normalized = entry.toLowerCase();
       const distance =
@@ -391,6 +389,32 @@ const findSimilarPaths = async (
     )
     .slice(0, 5)
     .map(({ entry }) => path.join(parent, entry));
+
+const findSimilarPaths = async (
+  missingPath: string,
+  context?: ToolContext,
+): Promise<string[]> => {
+  const parent = path.dirname(missingPath);
+  const target = path.basename(missingPath).toLowerCase();
+  if (!taskIoIdentity(context)) {
+    const indexedFiles = tryIndexedFiles({
+      basePath: parent,
+      ...(context ? { context } : {}),
+    });
+    if (indexedFiles && indexedFiles.length > 0) {
+      const prefix = parent.endsWith(path.sep) ? parent : `${parent}${path.sep}`;
+      const children = new Set<string>();
+      for (let i = 0; i < indexedFiles.length; i += 1) {
+        const rel = indexedFiles[i]!.slice(prefix.length);
+        const sepIdx = rel.indexOf(path.sep);
+        children.add(sepIdx === -1 ? rel : rel.slice(0, sepIdx));
+      }
+      const ranked = rankSimilarEntries(parent, target, [...children]);
+      if (ranked.length > 0) return ranked;
+    }
+  }
+  const entries = await listDirectoryAsTask(context, parent);
+  return rankSimilarEntries(parent, target, entries);
 };
 
 const isPathInsideRoot = (candidate: string, root: string): boolean => {

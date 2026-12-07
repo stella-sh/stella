@@ -1,9 +1,7 @@
 export function detectLineEnding(content: string): "\r\n" | "\n" {
-  const crlfIdx = content.indexOf("\r\n");
   const lfIdx = content.indexOf("\n");
   if (lfIdx === -1) return "\n";
-  if (crlfIdx === -1) return "\n";
-  return crlfIdx < lfIdx ? "\r\n" : "\n";
+  return lfIdx > 0 && content.charCodeAt(lfIdx - 1) === 13 ? "\r\n" : "\n";
 }
 
 export function normalizeToLF(text: string): string {
@@ -156,8 +154,81 @@ function normalizeForFuzzyMatchWithMap(text: string): FuzzyNormalized {
   };
 }
 
+const isCleanAsciiForFuzzy = (text: string): boolean => {
+  const len = text.length;
+  for (let i = 0; i < len; i++) {
+    const code = text.charCodeAt(i);
+    if (code > 0x7f) return false;
+    if (code === 10 && i > 0 && isAsciiWhitespace(text.charCodeAt(i - 1))) {
+      if (text.charCodeAt(i - 1) !== 10) return false;
+    }
+  }
+  if (len > 0) {
+    const last = text.charCodeAt(len - 1);
+    if (last !== 10 && isAsciiWhitespace(last)) return false;
+  }
+  return true;
+};
+
 function normalizeForFuzzyMatch(text: string): string {
-  return normalizeForFuzzyMatchWithMap(text).text;
+  if (isCleanAsciiForFuzzy(text)) return text;
+  const len = text.length;
+  const parts: string[] = [];
+  let lineOffset = 0;
+  let cleanSpanStart = -1;
+
+  const flushCleanSpan = (end: number) => {
+    if (cleanSpanStart !== -1) {
+      if (end > cleanSpanStart) parts.push(text.slice(cleanSpanStart, end));
+      cleanSpanStart = -1;
+    }
+  };
+
+  for (;;) {
+    const nl = text.indexOf("\n", lineOffset);
+    const lineEnd = nl === -1 ? len : nl;
+    const lineLen = lineEnd - lineOffset;
+
+    if (lineOffset > 0 && cleanSpanStart === -1) {
+      parts.push("\n");
+    }
+
+    let isAscii = true;
+    for (let i = lineOffset; i < lineEnd; i++) {
+      if (text.charCodeAt(i) > 0x7f) {
+        isAscii = false;
+        break;
+      }
+    }
+
+    if (isAscii) {
+      let keptEnd = lineEnd;
+      while (keptEnd > lineOffset && isAsciiWhitespace(text.charCodeAt(keptEnd - 1))) {
+        keptEnd -= 1;
+      }
+      if (keptEnd - lineOffset === lineLen) {
+        if (cleanSpanStart === -1) cleanSpanStart = lineOffset;
+      } else {
+        flushCleanSpan(lineOffset);
+        if (keptEnd > lineOffset) parts.push(text.slice(lineOffset, keptEnd));
+      }
+    } else {
+      flushCleanSpan(lineOffset);
+      const line = text.slice(lineOffset, lineEnd);
+      const pieces: string[] = [];
+      for (const match of line.matchAll(FUZZY_CLUSTER)) {
+        pieces.push(normalizeFuzzyCluster(match[0]));
+      }
+      const trimmed = pieces.join("").trimEnd();
+      if (trimmed.length > 0) parts.push(trimmed);
+    }
+
+    if (nl === -1) break;
+    lineOffset = nl + 1;
+  }
+
+  flushCleanSpan(len);
+  return parts.length === 1 ? parts[0]! : parts.join("");
 }
 
 export interface FuzzyMatchResult {
@@ -211,6 +282,20 @@ export function fuzzyFindText(content: string, oldText: string): FuzzyMatchResul
   }
   const fuzzyOldText = normalizeForFuzzyMatch(oldText);
   if (!fuzzyOldText) return notFound;
+  if (isCleanAsciiForFuzzy(content)) {
+    const matches = findOccurrences(content, fuzzyOldText);
+    if (matches.length === 0) return notFound;
+    return {
+      found: true,
+      index: matches[0]!,
+      matchLength: fuzzyOldText.length,
+      usedFuzzyMatch: true,
+      occurrences: matches.length,
+      locations: matches.slice(0, MAX_REPORTED_LOCATIONS),
+      leading: "",
+      trailing: "",
+    };
+  }
   const fuzzy = normalizeForFuzzyMatchWithMap(content);
   const matches = findOccurrences(fuzzy.text, fuzzyOldText);
   if (matches.length === 0) return notFound;

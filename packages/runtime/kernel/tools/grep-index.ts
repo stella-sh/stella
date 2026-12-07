@@ -8,13 +8,22 @@ import { MAX_OUTPUT, MAX_OUTPUT_LINES } from "./utils.js";
 
 const MAX_INDEXED_SCOPES = 6;
 const MAX_FILES_PER_SCOPE = 20_000;
-const MAX_WATCHED_DIRS_PER_SCOPE = 4_096;
-const MAX_CONTENT_BYTES_PER_SCOPE = 64 * 1024 * 1024;
+const MAX_WATCHED_DIRS_PER_SCOPE = 16_384;
+const MAX_CONTENT_BYTES_PER_SCOPE = 128 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES = 16 * 1024 * 1024;
-const MAX_CANDIDATES = 64;
+const MAX_CANDIDATES = 512;
 const MAX_DIRTY_FILES = 16;
 const MAX_RESULT_BYTES = MAX_OUTPUT + 4096;
 const MAX_RESULT_LINES = MAX_OUTPUT_LINES + 1;
+const BINARY_SNIFF_THRESHOLD = 64 * 1024;
+const BINARY_SNIFF_BYTES = 8 * 1024;
+const QUAD_BLOOM_THRESHOLD = 256 * 1024;
+const QUAD_BLOOM_BITS = 1 << 21;
+const QUAD_BLOOM_MASK = QUAD_BLOOM_BITS - 1;
+const QUAD_BLOOM_BYTES = QUAD_BLOOM_BITS >>> 3;
+const POSTING_LEN_MASK = 0xffff;
+const POSTING_LEN_SHIFT = 65_536;
+const LINUX_EAGAIN = 11;
 
 // Linux inotify constants (x86_64 / arm64).
 const IN_NONBLOCK = 0o4000;
@@ -55,11 +64,14 @@ for (let i = 0; i < 256; i += 1) {
 type InotifyLib = {
   init: () => number;
   addWatch: (fd: number, dirPath: string, mask: number) => number;
+  readDrain: (fd: number) => number;
   close: (fd: number) => number;
 };
 
 let inotifyLibPromise: Promise<InotifyLib | null> | null = null;
 let inotifyLibResolved: InotifyLib | null = null;
+const drainBuf = Buffer.allocUnsafe(32 * 1024);
+const sniffBuf = Buffer.allocUnsafe(BINARY_SNIFF_BYTES);
 
 const loadInotifyLib = (): Promise<InotifyLib | null> => {
   if (inotifyLibPromise) return inotifyLibPromise;
@@ -74,13 +86,29 @@ const loadInotifyLib = (): Promise<InotifyLib | null> => {
           args: [ffi.FFIType.i32, ffi.FFIType.ptr, ffi.FFIType.u32],
           returns: ffi.FFIType.i32,
         },
+        read: {
+          args: [ffi.FFIType.i32, ffi.FFIType.ptr, ffi.FFIType.u64],
+          returns: ffi.FFIType.i64,
+        },
+        __errno_location: {
+          args: [],
+          returns: ffi.FFIType.ptr,
+        },
         close: { args: [ffi.FFIType.i32], returns: ffi.FFIType.i32 },
       });
+      const drainBufPtr = ffi.ptr(drainBuf);
       const resolved: InotifyLib = {
         init: () => lib.symbols.inotify_init1(IN_NONBLOCK | IN_CLOEXEC),
         addWatch: (fd, dirPath, mask) => {
           const cstr = Buffer.from(`${dirPath}\0`, "utf8");
           return lib.symbols.inotify_add_watch(fd, ffi.ptr(cstr), mask);
+        },
+        readDrain: (fd) => {
+          const n = Number(lib.symbols.read(fd, drainBufPtr, drainBuf.length));
+          if (n >= 0) return n;
+          const errnoPtr = lib.symbols.__errno_location();
+          const err = errnoPtr ? ffi.read.i32(errnoPtr, 0) : 0;
+          return err === LINUX_EAGAIN ? 0 : -1;
         },
         close: (fd) => lib.symbols.close(fd),
       };
@@ -93,8 +121,6 @@ const loadInotifyLib = (): Promise<InotifyLib | null> => {
   return inotifyLibPromise;
 };
 
-const drainBuf = Buffer.allocUnsafe(32 * 1024);
-
 type FileEntry = {
   absPath: string;
   relPath: string;
@@ -103,6 +129,7 @@ type FileEntry = {
   text: string | null;
   textLower: string | null;
   isBinary: boolean;
+  quadBloom: Uint8Array | null;
 };
 
 type ScopeIndex = {
@@ -114,7 +141,8 @@ type ScopeIndex = {
   ancestorWds: Set<number>;
   files: FileEntry[];
   pathToFileId: Map<string, number>;
-  postings: Map<number, Uint32Array>;
+  postingIds: Uint32Array;
+  postingRanges: Map<number, number>;
   dirtyFileIds: Set<number>;
   needsDirtyRefresh: boolean;
   lastUsedAt: number;
@@ -160,19 +188,19 @@ const drainScopeInotify = (scope: ScopeIndex): DrainStatus => {
   if (scope.closed || scope.dirty || scope.fd < 0) return "invalidated";
   let sawModify = false;
 
+  const lib = inotifyLibResolved;
+  if (!lib) {
+    scope.dirty = true;
+    return "invalidated";
+  }
+
   while (true) {
-    let bytesRead = 0;
-    try {
-      bytesRead = fs.readSync(scope.fd, drainBuf, 0, drainBuf.length, null);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code === "EAGAIN" || code === "EWOULDBLOCK") {
-        return sawModify ? "modified" : "clean";
-      }
+    const bytesRead = lib.readDrain(scope.fd);
+    if (bytesRead < 0) {
       scope.dirty = true;
       return "invalidated";
     }
-    if (bytesRead <= 0) return sawModify ? "modified" : "clean";
+    if (bytesRead === 0) return sawModify ? "modified" : "clean";
 
     let offset = 0;
     while (offset + 16 <= bytesRead) {
@@ -193,7 +221,7 @@ const drainScopeInotify = (scope: ScopeIndex): DrainStatus => {
       offset = nameEnd;
 
       if (
-        (mask & (IN_Q_OVERFLOW | IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF | IN_ISDIR)) !== 0
+        (mask & (IN_Q_OVERFLOW | IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) !== 0
       ) {
         scope.dirty = true;
         return "invalidated";
@@ -205,8 +233,12 @@ const drainScopeInotify = (scope: ScopeIndex): DrainStatus => {
       }
 
       if (scope.ancestorWds.has(wd)) {
-        // Non-ignore file changed in an ancestor directory: does not affect basePath.
         continue;
+      }
+
+      if ((mask & IN_ISDIR) !== 0) {
+        scope.dirty = true;
+        return "invalidated";
       }
 
       if ((mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) !== 0) {
@@ -239,21 +271,91 @@ const drainScopeInotify = (scope: ScopeIndex): DrainStatus => {
   }
 };
 
+const hashQuad = (c0: number, c1: number, c2: number, c3: number): number => {
+  let h = ((c0 << 24) | (c1 << 16) | (c2 << 8) | c3) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+  return (h ^ (h >>> 16)) & QUAD_BLOOM_MASK;
+};
+
+const buildQuadBloom = (buf: Buffer): Uint8Array => {
+  const bloom = new Uint8Array(QUAD_BLOOM_BYTES);
+  const len = buf.length;
+  if (len < 4) return bloom;
+  let b0 = buf[0]!;
+  let b1 = buf[1]!;
+  let b2 = buf[2]!;
+  for (let i = 3; i < len; i += 1) {
+    const b3 = buf[i]!;
+    if ((b0 | b1 | b2 | b3) < 128) {
+      const bit = hashQuad(
+        LOWER_ASCII[b0]!,
+        LOWER_ASCII[b1]!,
+        LOWER_ASCII[b2]!,
+        LOWER_ASCII[b3]!,
+      );
+      bloom[bit >>> 3]! |= 1 << (bit & 7);
+    }
+    b0 = b1;
+    b1 = b2;
+    b2 = b3;
+  }
+  return bloom;
+};
+
+const sniffIsBinary = (absPath: string): boolean | null => {
+  let fd = -1;
+  try {
+    fd = fs.openSync(absPath, "r");
+    const n = fs.readSync(fd, sniffBuf, 0, BINARY_SNIFF_BYTES, 0);
+    return sniffBuf.subarray(0, n).indexOf(0) !== -1;
+  } catch {
+    return null;
+  } finally {
+    if (fd >= 0) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+};
+
 const refreshDirtyFiles = (scope: ScopeIndex): boolean => {
   for (const fileId of scope.dirtyFileIds) {
     const entry = scope.files[fileId];
     if (!entry) return false;
     try {
       const stat = fs.lstatSync(entry.absPath);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_SINGLE_FILE_BYTES) {
+      if (!stat.isFile() || stat.isSymbolicLink()) {
+        scope.dirty = true;
+        return false;
+      }
+      if (stat.size > BINARY_SNIFF_THRESHOLD) {
+        const binary = sniffIsBinary(entry.absPath);
+        if (binary === null) {
+          scope.dirty = true;
+          return false;
+        }
+        if (binary) {
+          entry.content = null;
+          entry.text = null;
+          entry.textLower = null;
+          entry.isBinary = true;
+          entry.quadBloom = null;
+          continue;
+        }
+      }
+      if (stat.size > MAX_SINGLE_FILE_BYTES) {
         scope.dirty = true;
         return false;
       }
       const buf = fs.readFileSync(entry.absPath);
-      entry.content = buf;
+      const isBinary = buf.indexOf(0) !== -1;
+      entry.content = isBinary ? null : buf;
       entry.text = null;
       entry.textLower = null;
-      entry.isBinary = buf.indexOf(0) !== -1;
+      entry.isBinary = isBinary;
+      entry.quadBloom = !isBinary && buf.length >= QUAD_BLOOM_THRESHOLD ? buildQuadBloom(buf) : null;
     } catch {
       scope.dirty = true;
       return false;
@@ -335,11 +437,13 @@ const walkAndWatchDirs = (
       return false;
     }
     for (const entry of entries) {
-      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
       if (entry.isSymbolicLink()) {
-        // Symlinks in non-hidden, non-node_modules dirs make watch coverage incomplete.
-        return false;
+        // rg runs without --follow so symlinks are never traversed or searched;
+        // only a symlinked ignore file could change visibility out-of-tree.
+        if (IGNORE_FILENAMES.has(entry.name)) return false;
+        continue;
       }
+      if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
       if (entry.isDirectory()) {
         stack.push(path.join(dir, entry.name));
       }
@@ -383,6 +487,7 @@ const indexFileTrigrams = (
   buf: Buffer,
   fileId: number,
   postingsBuilder: Map<number, number[]>,
+  lastSeenFileId: Int32Array,
 ): void => {
   const len = buf.length;
   if (len < 3) return;
@@ -390,14 +495,17 @@ const indexFileTrigrams = (
   let b1 = buf[1]!;
   for (let i = 2; i < len; i += 1) {
     const b2 = buf[i]!;
-    if (b0 < 128 && b1 < 128 && b2 < 128) {
+    if ((b0 | b1 | b2) < 128) {
       const key =
         (LOWER_ASCII[b0]! << 14) | (LOWER_ASCII[b1]! << 7) | LOWER_ASCII[b2]!;
-      let list = postingsBuilder.get(key);
-      if (!list) {
-        postingsBuilder.set(key, [fileId]);
-      } else if (list[list.length - 1] !== fileId) {
-        list.push(fileId);
+      if (lastSeenFileId[key] !== fileId) {
+        lastSeenFileId[key] = fileId;
+        const list = postingsBuilder.get(key);
+        if (!list) {
+          postingsBuilder.set(key, [fileId]);
+        } else {
+          list.push(fileId);
+        }
       }
     }
     b0 = b1;
@@ -444,11 +552,20 @@ const buildScopeIndex = async (
     return fail(Boolean(fileList));
   }
 
-  fileList.sort();
+  fileList.sort((a, b) => {
+    const pa = a.split("/");
+    const pb = b.split("/");
+    const n = Math.min(pa.length, pb.length);
+    for (let i = 0; i < n; i += 1) {
+      if (pa[i]! !== pb[i]!) return pa[i]! < pb[i]! ? -1 : 1;
+    }
+    return pa.length - pb.length;
+  });
 
   const files: FileEntry[] = [];
   const pathToFileId = new Map<string, number>();
   const postingsBuilder = new Map<number, number[]>();
+  const lastSeenFileId = new Int32Array(1 << 21).fill(-1);
   let totalBytes = 0;
 
   for (let i = 0; i < fileList.length; i += 1) {
@@ -466,11 +583,29 @@ const buildScopeIndex = async (
     } catch {
       return fail(false);
     }
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_SINGLE_FILE_BYTES) {
+    if (!stat.isFile() || stat.isSymbolicLink()) {
       return fail(true);
     }
-    totalBytes += stat.size;
-    if (totalBytes > MAX_CONTENT_BYTES_PER_SCOPE) {
+    if (stat.size > BINARY_SNIFF_THRESHOLD) {
+      const binary = sniffIsBinary(absPath);
+      if (binary === null) return fail(false);
+      if (binary) {
+        const fileId = files.length;
+        files.push({
+          absPath,
+          relPath: path.relative(basePath, absPath),
+          baseName: path.basename(absPath),
+          content: null,
+          text: null,
+          textLower: null,
+          isBinary: true,
+          quadBloom: null,
+        });
+        pathToFileId.set(absPath, fileId);
+        continue;
+      }
+    }
+    if (stat.size > MAX_SINGLE_FILE_BYTES) {
       return fail(true);
     }
     let buf: Buffer;
@@ -480,6 +615,12 @@ const buildScopeIndex = async (
       return fail(false);
     }
     const isBinary = buf.indexOf(0) !== -1;
+    if (!isBinary) {
+      totalBytes += buf.length;
+      if (totalBytes > MAX_CONTENT_BYTES_PER_SCOPE) {
+        return fail(true);
+      }
+    }
     const fileId = files.length;
     files.push({
       absPath,
@@ -489,16 +630,28 @@ const buildScopeIndex = async (
       text: null,
       textLower: null,
       isBinary,
+      quadBloom: !isBinary && buf.length >= QUAD_BLOOM_THRESHOLD ? buildQuadBloom(buf) : null,
     });
     pathToFileId.set(absPath, fileId);
     if (!isBinary) {
-      indexFileTrigrams(buf, fileId, postingsBuilder);
+      indexFileTrigrams(buf, fileId, postingsBuilder, lastSeenFileId);
     }
   }
 
-  const postings = new Map<number, Uint32Array>();
+  let totalPostingEntries = 0;
+  for (const list of postingsBuilder.values()) {
+    totalPostingEntries += list.length;
+  }
+  const postingIds = new Uint32Array(totalPostingEntries);
+  const postingRanges = new Map<number, number>();
+  let cursor = 0;
   for (const [trigram, list] of postingsBuilder) {
-    postings.set(trigram, Uint32Array.from(list));
+    const len = list.length;
+    postingRanges.set(trigram, cursor * POSTING_LEN_SHIFT + len);
+    for (let j = 0; j < len; j += 1) {
+      postingIds[cursor + j] = list[j]!;
+    }
+    cursor += len;
   }
 
   const scope: ScopeIndex = {
@@ -510,7 +663,8 @@ const buildScopeIndex = async (
     ancestorWds,
     files,
     pathToFileId,
-    postings,
+    postingIds,
+    postingRanges,
     dirtyFileIds: new Set(),
     needsDirtyRefresh: false,
     lastUsedAt: performance.now(),
@@ -559,25 +713,45 @@ const triggerBackgroundBuild = (basePath: string, context?: ToolContext): void =
   void warmGrepIndex(basePath, context).catch(() => undefined);
 };
 
-const extractAsciiTrigramsFromRun = (run: string, out: Set<number>): void => {
+const extractAsciiNgramsFromRun = (
+  run: string,
+  trigrams: Set<number>,
+  quads: Set<number>,
+): void => {
   if (run.length < 3) return;
   const buf = Buffer.from(run, "utf8");
   for (let i = 2; i < buf.length; i += 1) {
     const b0 = buf[i - 2]!;
     const b1 = buf[i - 1]!;
     const b2 = buf[i]!;
-    if (b0 < 128 && b1 < 128 && b2 < 128) {
-      out.add((LOWER_ASCII[b0]! << 14) | (LOWER_ASCII[b1]! << 7) | LOWER_ASCII[b2]!);
+    if ((b0 | b1 | b2) < 128) {
+      trigrams.add((LOWER_ASCII[b0]! << 14) | (LOWER_ASCII[b1]! << 7) | LOWER_ASCII[b2]!);
+    }
+    if (i >= 3) {
+      const bm = buf[i - 3]!;
+      if ((bm | b0 | b1 | b2) < 128) {
+        quads.add(
+          hashQuad(
+            LOWER_ASCII[bm]!,
+            LOWER_ASCII[b0]!,
+            LOWER_ASCII[b1]!,
+            LOWER_ASCII[b2]!,
+          ),
+        );
+      }
     }
   }
 };
 
-const extractRequiredTrigrams = (pattern: string): number[] | null => {
+const extractRequiredNgrams = (
+  pattern: string,
+): { trigrams: number[]; quads: number[] } | null => {
   if (pattern.length < 3) return null;
   const trigrams = new Set<number>();
+  const quads = new Set<number>();
   if (!REGEX_META_RE.test(pattern)) {
-    extractAsciiTrigramsFromRun(pattern, trigrams);
-    return trigrams.size > 0 ? [...trigrams] : null;
+    extractAsciiNgramsFromRun(pattern, trigrams, quads);
+    return trigrams.size > 0 ? { trigrams: [...trigrams], quads: [...quads] } : null;
   }
   if (UNSUPPORTED_REGEX_RE.test(pattern)) return null;
   for (let i = 0; i < pattern.length; i += 1) {
@@ -588,7 +762,7 @@ const extractRequiredTrigrams = (pattern: string): number[] | null => {
   let inCharClass = false;
   let currentRun = "";
   const flush = () => {
-    if (currentRun.length >= 3) extractAsciiTrigramsFromRun(currentRun, trigrams);
+    if (currentRun.length >= 3) extractAsciiNgramsFromRun(currentRun, trigrams, quads);
     currentRun = "";
   };
 
@@ -607,7 +781,6 @@ const extractRequiredTrigrams = (pattern: string): number[] | null => {
       const next = pattern[i + 1]!;
       i += 1;
       if (parenDepth === 0) {
-        // Escaped punctuation/metacharacter is a mandatory literal unless quantified as optional.
         if (/[.*+?^${}()|[\]\\/_:\-=]/.test(next)) {
           currentRun += next;
         } else {
@@ -634,7 +807,6 @@ const extractRequiredTrigrams = (pattern: string): number[] | null => {
     if (parenDepth > 0) continue;
 
     if (ch === "|") {
-      // Top-level alternation: no single branch is guaranteed mandatory.
       return null;
     }
     if (ch === "^" || ch === "$") {
@@ -646,7 +818,6 @@ const extractRequiredTrigrams = (pattern: string): number[] | null => {
       continue;
     }
     if (ch === "?" || ch === "*") {
-      // Makes the immediately preceding literal char optional.
       if (currentRun.length > 0) {
         currentRun = currentRun.slice(0, -1);
       }
@@ -672,7 +843,7 @@ const extractRequiredTrigrams = (pattern: string): number[] | null => {
     currentRun += ch;
   }
   flush();
-  return trigrams.size > 0 ? [...trigrams] : null;
+  return trigrams.size > 0 ? { trigrams: [...trigrams], quads: [...quads] } : null;
 };
 
 const intersectSorted = (a: Uint32Array, b: Uint32Array): Uint32Array => {
@@ -765,8 +936,9 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
   const globMatcher = buildGlobMatcher(query.glob);
   if (!globMatcher) return null;
 
-  const trigrams = extractRequiredTrigrams(query.pattern);
-  if (!trigrams) return null;
+  const ngrams = extractRequiredNgrams(query.pattern);
+  if (!ngrams) return null;
+  const { trigrams, quads } = ngrams;
 
   const isRegex = REGEX_META_RE.test(query.pattern);
   let regex: RegExp | null = null;
@@ -802,16 +974,22 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     return null;
   }
 
-  // Intersect posting lists rarest-first.
+  // Intersect CSR posting lists rarest-first.
   const lists: Uint32Array[] = [];
   let zeroPosting = false;
   for (const trigram of trigrams) {
-    const posting = scope.postings.get(trigram);
-    if (!posting || posting.length === 0) {
+    const packed = scope.postingRanges.get(trigram);
+    if (packed === undefined) {
       zeroPosting = true;
       break;
     }
-    lists.push(posting);
+    const len = packed & POSTING_LEN_MASK;
+    if (len === 0) {
+      zeroPosting = true;
+      break;
+    }
+    const offset = Math.floor(packed / POSTING_LEN_SHIFT);
+    lists.push(scope.postingIds.subarray(offset, offset + len));
   }
 
   let candidateIds: number[];
@@ -819,6 +997,9 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     candidateIds = [];
   } else {
     lists.sort((a, b) => a.length - b.length);
+    if (lists.length === 1 && scope.dirtyFileIds.size === 0 && lists[0]!.length > MAX_CANDIDATES) {
+      return null;
+    }
     let current = lists[0]!;
     for (let i = 1; i < lists.length && current.length > 0; i += 1) {
       current = intersectSorted(current, lists[i]!);
@@ -838,6 +1019,7 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
   }
 
   const needle = query.caseInsensitive ? query.pattern.toLowerCase() : query.pattern;
+  const needleBuf = !isRegex && !query.caseInsensitive ? Buffer.from(query.pattern, "utf8") : null;
   const ctxLines =
     query.outputMode === "content" && query.contextLines && query.contextLines > 0
       ? Math.floor(query.contextLines)
@@ -863,6 +1045,23 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     if (capped) break;
     const entry = scope.files[fileId];
     if (!entry || entry.isBinary || !globMatcher(entry)) continue;
+
+    if (entry.quadBloom && quads.length > 0) {
+      let bloomHit = true;
+      const bloom = entry.quadBloom;
+      for (let q = 0; q < quads.length; q += 1) {
+        const bit = quads[q]!;
+        if ((bloom[bit >>> 3]! & (1 << (bit & 7))) === 0) {
+          bloomHit = false;
+          break;
+        }
+      }
+      if (!bloomHit) continue;
+    }
+
+    if (needleBuf && entry.content && entry.content.indexOf(needleBuf) === -1) {
+      continue;
+    }
 
     const text = ensureEntryText(entry, !isRegex && query.caseInsensitive);
     if (text === null) continue;
@@ -1002,4 +1201,97 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     status: "matched",
     output: `${outLines.join("\n")}\n`,
   };
+};
+
+export type IndexedFilesQuery = {
+  basePath: string;
+  glob?: string;
+  maxResults?: number;
+  context?: ToolContext;
+};
+
+const findCoveringScope = (resolvedBase: string): ScopeIndex | null => {
+  const exact = scopeCache.get(resolvedBase);
+  if (exact) return exact;
+  let best: ScopeIndex | null = null;
+  for (const scope of scopeCache.values()) {
+    const prefix = scope.basePath.endsWith(path.sep)
+      ? scope.basePath
+      : `${scope.basePath}${path.sep}`;
+    if (resolvedBase.startsWith(prefix)) {
+      if (!best || scope.basePath.length > best.basePath.length) {
+        best = scope;
+      }
+    }
+  }
+  return best;
+};
+
+export const tryIndexedFiles = (query: IndexedFilesQuery): string[] | null => {
+  if (process.platform !== "linux") return null;
+  const globMatcher = buildGlobMatcher(query.glob);
+  if (!globMatcher) return null;
+
+  const resolvedBase = path.resolve(query.basePath);
+  const scope = findCoveringScope(resolvedBase);
+  if (!scope) {
+    triggerBackgroundBuild(resolvedBase, query.context);
+    return null;
+  }
+
+  scope.lastUsedAt = performance.now();
+
+  const preStatus = drainScopeInotify(scope);
+  if (preStatus === "invalidated") {
+    scopeCache.delete(scope.basePath);
+    closeScope(scope);
+    triggerBackgroundBuild(scope.basePath, query.context);
+    return null;
+  }
+  if ((preStatus === "modified" || scope.needsDirtyRefresh) && !refreshDirtyFiles(scope)) {
+    scopeCache.delete(scope.basePath);
+    closeScope(scope);
+    triggerBackgroundBuild(scope.basePath, query.context);
+    return null;
+  }
+
+  const isExactScope = scope.basePath === resolvedBase;
+  const subPrefix = isExactScope
+    ? ""
+    : resolvedBase.endsWith(path.sep)
+      ? resolvedBase
+      : `${resolvedBase}${path.sep}`;
+  const limit =
+    query.maxResults !== undefined && query.maxResults > 0
+      ? Math.floor(query.maxResults)
+      : Number.POSITIVE_INFINITY;
+
+  const matched: string[] = [];
+  for (let i = 0; i < scope.files.length; i += 1) {
+    const entry = scope.files[i]!;
+    if (!isExactScope && !entry.absPath.startsWith(subPrefix)) continue;
+    if (query.glob) {
+      const targetEntry = isExactScope
+        ? entry
+        : {
+            ...entry,
+            relPath: entry.absPath.slice(subPrefix.length),
+          };
+      if (!globMatcher(targetEntry)) continue;
+    }
+    matched.push(entry.absPath);
+    if (matched.length >= limit) break;
+  }
+
+  const postStatus = drainScopeInotify(scope);
+  if (postStatus !== "clean") {
+    if (postStatus === "invalidated") {
+      scopeCache.delete(scope.basePath);
+      closeScope(scope);
+      triggerBackgroundBuild(scope.basePath, query.context);
+    }
+    return null;
+  }
+
+  return matched;
 };
