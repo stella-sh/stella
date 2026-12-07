@@ -342,6 +342,18 @@ const bundle = async (stagingDir) => {
               ];
               return { contents: lines.join("\n"), loader: "js" };
             });
+            // A CJS bytecode bundle can't hold `import.meta.resolve` (JSC refuses to compile it), and the
+            // bundle's own folder can't see pi-durable, which is linked under packages/agent only.
+            build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]storage[/\\]bun-sqlite\.ts$/ }, (args) => {
+              const source = readFileSync(args.path, "utf8");
+              const spec = "@earendil-works/pi-durable/storage/sqlite";
+              const call = `import.meta.resolve(${JSON.stringify(spec)})`;
+              if (!source.includes(call)) throw new Error(`${args.path} no longer resolves ${spec} with import.meta.resolve; update this rewrite.`);
+              return {
+                contents: source.replace(call, fileUrlOf(`Bun.resolveSync(${JSON.stringify(spec)}, globalThis.__stellaAppPath("packages/agent/src/storage"))`)),
+                loader: "ts",
+              };
+            });
             build.onLoad({ filter: /packages[/\\]agent[/\\]src[/\\]provider[/\\]lazy-upstream\.ts$/ }, (args) => {
               const source = readFileSync(args.path, "utf8").replace(
                 /import\("@earendil-works\/pi-ai\/providers\/([a-z0-9-]+)"\)/g,
