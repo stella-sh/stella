@@ -1258,7 +1258,7 @@ export class ViewsHostVault {
       subscribeCanvas: (filePath: string, canvasId: number, listener: any) =>
         call((v) => v.subscribeCanvas(filePath, canvasId, listener), () => undefined),
       snapshot: (filePath: string) => call((v) => v.snapshot(filePath), null),
-      dispatch: (filePath: string, handler: number, value?: unknown) => call((v) => v.dispatch(filePath, handler, value), undefined),
+      dispatch: (filePath: string, handler: number, value?: unknown, opts?: { gesture?: boolean }) => call((v) => v.dispatch(filePath, handler, value, opts), undefined),
       key: (filePath: string, chord: string) => call((v) => v.key(filePath, chord), undefined),
       viewport: (filePath: string, width: number, height: number) => call((v) => v.viewport(filePath, width, height), undefined),
       theme: (filePath: string, theme: any) => call((v) => v.theme(filePath, theme), undefined),

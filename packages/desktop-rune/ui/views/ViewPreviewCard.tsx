@@ -132,9 +132,31 @@ function onStill(key: string, listener: () => void): () => void {
     if (set.size === 0) stillListeners.delete(key);
   };
 }
-/** A screen of the live view from the surface showing it (with the snapshot's `sourceHash`), so its chat card keeps up. */
+/** An open view's screens reach its chat card once they've held this long: typing or dragging in it keeps only the last. */
+const SCREEN_QUIET_MS = 500;
+/** The latest screen of each open view not handed to its card yet, by still key. */
+const pendingScreens = new Map<string, { filePath: string; tree: ViewChild; sourceHash: string | null; timer: ReturnType<typeof setTimeout> }>();
+function keepScreen(key: string) {
+  const p = pendingScreens.get(key);
+  if (!p) return;
+  pendingScreens.delete(key);
+  clearTimeout(p.timer);
+  keepStill(key, p.filePath, p.tree, p.sourceHash);
+}
+/**
+ * A screen of the live view from the surface showing it (with the snapshot's `sourceHash`), so its
+ * chat card keeps up: the latest one, once the screens pause (or the view is hidden or closed,
+ * `flushViewScreen`), so a view redrawn on every keystroke doesn't redraw its card with it.
+ */
 export function noteViewScreen(filePath: string, dark: boolean, tree: ViewChild, sourceHash?: string): void {
-  keepStill(stillKey(filePath, dark), filePath, tree, sourceHash ?? null);
+  const key = stillKey(filePath, dark);
+  const prior = pendingScreens.get(key);
+  if (prior) clearTimeout(prior.timer);
+  pendingScreens.set(key, { filePath, tree, sourceHash: sourceHash ?? null, timer: setTimeout(() => keepScreen(key), SCREEN_QUIET_MS) });
+}
+/** Hands the view's waiting screen (either theme) to its chat card now: the view went out of sight or closed. */
+export function flushViewScreen(filePath: string): void {
+  for (const [key, p] of [...pendingScreens]) if (p.filePath === filePath) keepScreen(key);
 }
 /**
  * A still is current for a card only when its source is known to be at least the card's version.

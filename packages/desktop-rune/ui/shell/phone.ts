@@ -1,4 +1,4 @@
-import { createContext, useContext, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore } from "react";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 
 /** Whether this UI runs as the phone app (packages/mobile-rune sets `stella.phone` before the UI loads). */
@@ -154,6 +154,19 @@ const subscribeFocusedField = (listener: () => void) => {
 const readFocusedField = () => focusedField;
 /** The focused text field on the phone and whether the keyboard is up for it, or null. */
 export const usePhoneFocusedField = () => useSyncExternalStore(subscribeFocusedField, readFocusedField, readFocusedField);
+/** Where the phone's focused field is for the screen whose field ids are `scope` or start `scope.`. */
+export type PhoneFieldIn = "none" | "other" | "here" | "typing";
+const fieldIn = (scope: string): PhoneFieldIn => {
+  const f = focusedField;
+  if (!f) return "none";
+  if (f.id !== scope && f.id?.startsWith(`${scope}.`) !== true) return "other";
+  return f.keyboard ? "typing" : "here";
+};
+/** usePhoneFocusedField for one screen: re-renders only when the answer for `scope` changes. */
+export function usePhoneFieldIn(scope: string): PhoneFieldIn {
+  const read = useCallback(() => fieldIn(scope), [scope]);
+  return useSyncExternalStore(subscribeFocusedField, read, read);
+}
 
 // The phone's Files tab keeps Drive pictures it has shown in its caches: a picture's file there, by Drive path,
 // lets the file viewer's strip show it without downloading it again.

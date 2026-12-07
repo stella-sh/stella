@@ -62,6 +62,12 @@ declare const __native: {
   writeFile(path: string, data: Uint8Array | string): boolean;
   /** `writeFile` whose bytes reach the disk on a background queue, in call order (and before any later `writeFile`). iOS. */
   writeFileLater?(path: string, data: Uint8Array | string): void;
+  /**
+   * `writeFile` that returns at once: the bytes are taken on the JS thread, written on the app's
+   * file queue in call order, and `readText` of the path answers with them until they're on disk.
+   * Newer iOS builds; older ones lack it.
+   */
+  writeFileAsync?(path: string, data: Uint8Array | string): void;
   /** Adds bytes to the end of a file, creating it (and its folder) when it isn't there. */
   appendFile(path: string, data: Uint8Array): boolean;
   /** Renames a file, replacing any file already at `to`. */

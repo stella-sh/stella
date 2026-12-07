@@ -2,8 +2,10 @@
 // kit, so views look like the rest of Stella and follow its theme. Handlers in the tree are ids;
 // every event goes back to the view's program through `dispatch`. The same file renders on the
 // web through the DOM host.
-import { Component, createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
+import { Component, createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from "react";
 import type { ViewChild, ViewNode } from "@stella/views/protocol";
+import type { ViewDispatchOptions } from "@stella/views/session";
+import type { HostElement } from "../../host/reconciler";
 import { VIEW_CENTRE_PROP, centreViewContent, viewGrow } from "@stella/views/layout";
 import { markdownWithoutDriveLinks, viewHrefTarget } from "@stella/views/links";
 import { isContainedSource, markdownContained } from "@stella/views/call-policy";
@@ -24,7 +26,9 @@ import { imageSize, noteImageSize, type ImageSize } from "./view-image-sizes";
 import { AudioPlayer, VideoPlayer } from "../shell/display/media-tab/MediaControls";
 import { useEngineWindowId } from "../host/engine-window";
 
-type Dispatch = (handler: number, value?: unknown) => void;
+type Dispatch = (handler: number, value?: unknown, opts?: ViewDispatchOptions) => void;
+/** Typing is never the user's gesture: its events skip the program's gesture lookup. */
+const TYPED: ViewDispatchOptions = { gesture: false };
 /**
  * How a surface draws the view, on top of what the views session already removed:
  * - `sealed`: an inline view (a ```view block in a reply). It loads nothing from outside the tree:
@@ -470,7 +474,7 @@ export const ViewNodeView = memo(function ViewNodeView({ node, path }: { node: V
       );
     }
     case "TextField": {
-      const change = fire("onChange");
+      const change = h.onChange !== undefined ? (value: unknown) => dispatch(h.onChange!, value, TYPED) : undefined;
       const submit = fire("onSubmit");
       return (
         <col {...(viewGrow(p.grow) ? boxProps({ width: p.width, grow: p.grow }, t, paint) : fillMain(p.width, inRow))}>
@@ -783,11 +787,39 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
   const max = typeof p.max === "number" ? p.max : 1;
   const step = typeof p.step === "number" && p.step > 0 ? p.step : (max - min) / 100;
   const value = Math.max(min, Math.min(max, typeof p.value === "number" ? p.value : min));
-  const [width, setWidth] = useState(0);
-  const [startValue, setStartValue] = useState(value);
-  const frac = max > min ? (value - min) / (max - min) : 0;
   const snap = (v: number) => Math.max(min, Math.min(max, Math.round((v - min) / step) * step + min));
   const disabled = Boolean(p.disabled);
+  // The track's fill and the thumb are moved straight on the engine (`HostElement.set`), as
+  // image-zoom.ts moves a picture: a drag draws at the display's rate with no React render per move,
+  // and the program hears each new value as before.
+  const width = useRef(0);
+  const fill = useRef<HostElement | null>(null);
+  const thumb = useRef<HostElement | null>(null);
+  const drag = useRef<{ start: number; last: number } | null>(null);
+  const drawn = useRef(value);
+  const latest = useRef(value);
+  latest.current = value;
+  const resync = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const frac = (v: number) => (max > min ? (v - min) / (max - min) : 0);
+  const paint = (v: number) => {
+    drawn.current = v;
+    const f = frac(v);
+    fill.current?.set({ w: `${Math.round(f * 1000) / 10}%` });
+    thumb.current?.set({ absolute: { left: Math.max(0, f * width.current - 8), top: 2 } });
+  };
+  const paintRef = useRef(paint);
+  paintRef.current = paint;
+  // The program's value draws whenever no finger holds the thumb (a drag draws its own).
+  useLayoutEffect(() => {
+    if (!drag.current) paintRef.current(value);
+  }, [value, min, max]);
+  useEffect(
+    () => () => {
+      if (resync.current) clearTimeout(resync.current);
+    },
+    [],
+  );
+  const f0 = frac(drawn.current);
   return (
     <col {...fillMain(p.width, inRow)} gap={6}>
       {typeof p.label === "string" ? (
@@ -805,31 +837,57 @@ function ViewSlider({ id, p, t, onChange }: { id: string; p: Record<string, unkn
         focusable={!disabled}
         keys={["ArrowLeft", "ArrowRight"]}
         onKey={(e: { key: string }) => onChange?.(snap(value + (e.key === "ArrowRight" ? step : -step)))}
-        onSize={(r: { w: number }) => setWidth(r.w)}
+        onSize={(r: { w: number }) => {
+          width.current = r.w;
+          paintRef.current(drawn.current);
+        }}
         {...(disabled
           ? { opacity: 0.5 }
           : {
               cursor: "pointer",
-              onDrag: (d: { phase: string; dx: number; x: number }) => {
-                if (width <= 0) return;
+              onDrag: (d: { phase: string; dx: number; x: number; cancelled?: boolean }) => {
+                const w = width.current;
+                if (w <= 0) return;
+                if (resync.current) clearTimeout(resync.current);
+                resync.current = null;
                 if (d.phase === "start") {
-                  const at = snap(min + (d.x / width) * (max - min));
-                  setStartValue(at);
+                  const at = snap(min + (d.x / w) * (max - min));
+                  drag.current = { start: at, last: at };
+                  paint(at);
                   onChange?.(at);
                   return;
                 }
-                onChange?.(snap(startValue + (d.dx / width) * (max - min)));
+                const cur = drag.current;
+                if (!cur) return;
+                const v = snap(cur.start + (d.dx / w) * (max - min));
+                if (v !== cur.last) {
+                  cur.last = v;
+                  paint(v);
+                  onChange?.(v);
+                }
+                if (d.phase === "end") {
+                  drag.current = null;
+                  // The program's answer to the last value draws when it comes; one it never
+                  // takes (a value it holds back) draws what the program has once it's had time.
+                  resync.current = setTimeout(() => {
+                    resync.current = null;
+                    if (!drag.current && drawn.current !== latest.current) paintRef.current(latest.current);
+                  }, SLIDER_RESYNC_MS);
+                }
               },
             })}
       >
         <box w="full" h={4} radius={2} fill={mix(t.c.foreground, 12, "transparent")}>
-          <box w={`${Math.round(frac * 1000) / 10}%`} h={4} radius={2} fill={t.c.primary} />
+          <box ref={fill} w={`${Math.round(f0 * 1000) / 10}%`} h={4} radius={2} fill={t.c.primary} />
         </box>
-        <box absolute={{ left: Math.max(0, frac * width - 8), top: 2 }} w={16} h={16} radius={8} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
+        <box ref={thumb} absolute={{ left: Math.max(0, f0 * width.current - 8), top: 2 }} w={16} h={16} radius={8} fill={t.c.background} border={t.c.border} borderWidth={1} shadows={t.shadow.sm} />
       </box>
     </col>
   );
 }
+
+/** After a drag, how long the program has to answer its last value before the slider draws what the program holds. */
+const SLIDER_RESYNC_MS = 400;
 
 function ViewSelect({ id, p, onChange }: { id: string; p: Record<string, unknown>; onChange?: (v: unknown) => void }) {
   const [open, setOpen] = useState(false);
