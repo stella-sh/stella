@@ -1119,6 +1119,7 @@ g.__wsEvent = (id: number, kind: string, a?: any, b?: any) => {
   else if (kind === "error") { ws.dispatchEvent(new EventPoly("error")); ws._closed(1006, String(a ?? "")); }
 };
 g.WebSocket = WebSocketPoly;
+g.__wsPolyfill = WebSocketPoly;
 
 // ------------------------------------------------------------------ crypto
 
