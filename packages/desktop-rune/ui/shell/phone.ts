@@ -256,6 +256,29 @@ export const phoneScrollHiddenTop = (id: string) => (id === chatScrollId ? chatT
 /** The id of the phone chat's scroll box, once the chat has mounted. */
 export const usePhoneChatScrollId = () => useSyncExternalStore(subscribeChatScroll, readChatScroll, readChatScroll);
 
+/**
+ * How tall the chat's composer stack (the cards above the composer and the composer itself) may
+ * grow, in points: from the keyboard's top edge (the bottom bar's while it's down) up to just under
+ * the top bar and a docked mini player, so a tall card never runs up over them. Null until the
+ * phone's chrome has measured it (PhoneChrome).
+ */
+let composerRoom: number | null = null;
+const composerRoomListeners = new Set<() => void>();
+export const setPhoneComposerRoom = (next: number | null) => {
+  const rounded = next === null ? null : Math.max(0, Math.round(next));
+  if (rounded === composerRoom) return;
+  composerRoom = rounded;
+  for (const listener of composerRoomListeners) listener();
+};
+const subscribeComposerRoom = (listener: () => void) => {
+  composerRoomListeners.add(listener);
+  return () => {
+    composerRoomListeners.delete(listener);
+  };
+};
+const readComposerRoom = () => composerRoom;
+export const usePhoneComposerRoom = () => useSyncExternalStore(subscribeComposerRoom, readComposerRoom, readComposerRoom);
+
 /** The id of the column above the phone composer's pill (the reply peek and cards). */
 export const PHONE_COMPOSER_ABOVE_ID = "phone-composer-above";
 /** The pill's top over the composer's bottom edge: its height and the padding under it. */

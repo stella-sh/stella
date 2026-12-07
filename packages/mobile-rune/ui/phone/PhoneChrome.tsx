@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
-import { PHONE_BOTTOM_BAR_ROW, phoneBottomBarBase, phoneBottomBarPad, setChatCovered, setPhoneSafeBottom, setPhoneSafeTop, usePhoneChatScrollId, usePhoneViewerCovers } from "../../../desktop-rune/ui/shell/phone";
+import { PHONE_BOTTOM_BAR_ROW, phoneBottomBarBase, phoneBottomBarPad, setChatCovered, setPhoneComposerRoom, setPhoneSafeBottom, setPhoneSafeTop, usePhoneChatScrollId, usePhoneViewerCovers } from "../../../desktop-rune/ui/shell/phone";
 import { fileViewer } from "@/features/workspace-display/file-viewer-store";
 import { useT } from "@/shared/i18n";
 import { Icon, RetainedSurface } from "../../../desktop-rune/ui/kit";
@@ -61,6 +61,8 @@ export const barPad = phoneBottomBarPad;
 export const barBase = (i: PhoneInsets) => phoneBottomBarBase(i.bottom);
 /** useTabBottomInset: a tab page's free space at its bottom (the bar and 10 pt over it). */
 export const tabBottomInset = (i: PhoneInsets) => barBase(i) + 10;
+/** Kept clear between the top bar (or the mini player under it) and the tallest composer stack. */
+const COMPOSER_ROOM_GAP = 8;
 
 const TITLE_KEYS: Record<Exclude<PhoneTab, "chat">, string> = { schedule: "mobile.activityHub.tabs.schedule", apps: "mobile.nav.apps", files: "mobile.activityHub.tabs.files" };
 
@@ -473,6 +475,14 @@ export const ShellTopBarFull = memo(function PhoneChrome(_props: { onSignIn?: ()
   useLayoutEffect(() => setChatCovered(tab !== "chat"), [tab]);
   useLayoutEffect(() => setPhoneSafeTop(insets.top), [insets.top]);
   useLayoutEffect(() => setPhoneSafeBottom(insets.bottom), [insets.bottom]);
+  // The chat's composer stack stands on the keyboard (or the bottom bar) and may reach up to just
+  // under the top bar's buttons and a docked mini player, never over them.
+  const miniSpace = useMiniPlayerSpace();
+  useLayoutEffect(() => {
+    if (size.h <= 0) return;
+    const top = insets.top + PHONE_TOPBAR_H + 4 + miniSpace + COMPOSER_ROOM_GAP;
+    setPhoneComposerRoom(size.h - Math.max(insets.keyboard, barBase(insets)) - top);
+  }, [size.h, insets, miniSpace]);
   // The chat-settings drawer belongs to the chat; leaving it closes the drawer (RN's MainLayout).
   useEffect(() => {
     if (tab !== "chat" && phoneNav.get().drawer === "chat-settings") phoneNav.closeDrawer();
