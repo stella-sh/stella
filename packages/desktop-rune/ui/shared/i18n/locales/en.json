@@ -3439,7 +3439,8 @@
     },
     "errors": {
       "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "decline": "Couldn’t decline that. Try again.",
+      "dismiss": "Dismiss"
     },
     "eyebrow": {
       "secureInput": "Stella needs a value from you"

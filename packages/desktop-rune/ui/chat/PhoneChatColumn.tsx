@@ -31,7 +31,7 @@ import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, TimelineTopLiftContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { CHAT_TOP_PAD, PHONE_TOPBAR_H, SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
-import { isChatCovered, onPhone, PHONE_VIEWER_COMPOSER_RAISE, subscribeChatCovered, notePhoneChatScroll, notePhoneChatTopLift, notePhoneComposerAbove, notePhoneComposerStack, PHONE_COMPOSER_ABOVE_ID, usePhoneLightboxCovers, usePhoneSafeTop, usePhoneViewerCovers } from "../shell/phone";
+import { isChatCovered, onPhone, PHONE_VIEWER_COMPOSER_RAISE, subscribeChatCovered, notePhoneChatScroll, notePhoneChatTopLift, notePhoneComposerAbove, notePhoneComposerStack, PHONE_COMPOSER_ABOVE_ID, usePhoneComposerRoom, usePhoneLightboxCovers, usePhoneSafeTop, usePhoneViewerCovers } from "../shell/phone";
 import { useFileViewer } from "@/features/workspace-display/file-viewer-store";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
@@ -108,8 +108,10 @@ const AboveComposerCards = memo(function AboveComposerCards({ conversationId, fl
   // and an empty band would open between the viewer's row and the composer).
   const overViewer = Boolean(useFileViewer().fileId);
   const away = useChatScrollFlag(flags, "showScrollButton") && onPhone() && !overViewer;
+  // On the phone this column gives way when the stack meets the top of its room (PhoneChatColumn's
+  // maxH): the cards that can scroll inside themselves (a secure-input card) shrink, the rest keep their size.
   return (
-    <col w="full">
+    <col w="full" shrink minH={0}>
       <ComputerLinkNotice conversationId={conversationId} />
       <SavedLoginsChatCards conversationId={conversationId} />
       <ConnectorConnectCard conversationId={conversationId} />
@@ -340,6 +342,9 @@ const COMPOSER_ENTER_ANIM = { opacity: 0, y: 12, dur: 0.6, bounce: 0 } as const;
 
 export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, composer, scroll, composerEntering, conversationId }: ChatColumnProps) {
   const safeTop = usePhoneSafeTop();
+  // The stack never reaches up over the top bar or a docked mini player: past this height the cards
+  // above the composer give way (and scroll inside), the composer keeps its size.
+  const composerRoom = usePhoneComposerRoom();
   useStaticHomeLook(useTokens());
   const focus = useConversationFocus(conversationId);
   // The scroll flags (`scroll.flags`) are read only where they draw something, so scrolling doesn't render this column.
@@ -632,16 +637,17 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
           <col
             w="full"
             shrink={false}
+            maxH={onPhone() && composerRoom !== null ? composerRoom : undefined}
             motion={onPhone() ? CHAT_GLIDE : undefined}
             onLayout={onPhone() ? onComposerStackLayout : undefined}
           >
             {onPhone() && !overViewer ? <ChatTapShield scrollId={chatScrollId} /> : null}
             {onPhone() ? <ScrollToBottomSlot flags={flags} hidden={scrollButtonHidden} place={PHONE_SCROLL_BTN_PLACE} onPress={jumpToBottom} shield={overViewer ? undefined : chatScrollId} /> : null}
-            <col id={onPhone() ? PHONE_COMPOSER_ABOVE_ID : undefined} w="full" onLayout={composerArea.chatAbove}>
+            <col id={onPhone() ? PHONE_COMPOSER_ABOVE_ID : undefined} w="full" shrink minH={0} onLayout={composerArea.chatAbove}>
               <ComposerStackPeek replyPeek={chatReplyPeek} />
               <AboveComposerCards conversationId={conversationId} flags={flags} />
             </col>
-            <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? COMPOSER_ENTER_ANIM : undefined}>
+            <col w="full" shrink={false} onLayout={composerArea.chatComposer} enter={composerEntering ? COMPOSER_ENTER_ANIM : undefined}>
               {renderComposer(null)}
             </col>
           </col>
