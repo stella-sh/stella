@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import picomatch from "picomatch";
 import { resolveRipgrepPath } from "./ripgrep.js";
@@ -7,12 +9,12 @@ import type { ToolContext } from "./types.js";
 import { MAX_OUTPUT, MAX_OUTPUT_LINES } from "./utils.js";
 
 const MAX_INDEXED_SCOPES = 6;
-const MAX_FILES_PER_SCOPE = 20_000;
+const MAX_FILES_PER_SCOPE = 50_000;
 const MAX_WATCHED_DIRS_PER_SCOPE = 16_384;
-const MAX_CONTENT_BYTES_PER_SCOPE = 128 * 1024 * 1024;
+const MAX_INMEM_CONTENT_BYTES_PER_SCOPE = 96 * 1024 * 1024;
 const MAX_SINGLE_FILE_BYTES = 16 * 1024 * 1024;
 const MAX_CANDIDATES = 512;
-const MAX_DIRTY_FILES = 16;
+const MAX_DIRTY_FILES = 64;
 const MAX_RESULT_BYTES = MAX_OUTPUT + 4096;
 const MAX_RESULT_LINES = MAX_OUTPUT_LINES + 1;
 const BINARY_SNIFF_THRESHOLD = 64 * 1024;
@@ -21,9 +23,17 @@ const QUAD_BLOOM_THRESHOLD = 256 * 1024;
 const QUAD_BLOOM_BITS = 1 << 21;
 const QUAD_BLOOM_MASK = QUAD_BLOOM_BITS - 1;
 const QUAD_BLOOM_BYTES = QUAD_BLOOM_BITS >>> 3;
-const POSTING_LEN_MASK = 0xffff;
-const POSTING_LEN_SHIFT = 65_536;
+const TRIGRAM_SPACE = 1 << 21;
 const LINUX_EAGAIN = 11;
+
+// Binary .tri1 persistent mmap trigram sidecar constants.
+const TRI_MAGIC = 0x49525453; // "STRI" (LE)
+const TRI_VERSION = 2;
+const TRI_HEADER_BYTES = 64;
+const TRI_FILE_RECORD_BYTES = 24;
+const TRI_FLAG_BINARY = 1;
+const TRI_NO_BLOOM = 0xffffffff;
+const TRI_BACKGROUND_REFRESH_AGE_MS = 5 * 60_000;
 
 // Linux inotify constants (x86_64 / arm64).
 const IN_NONBLOCK = 0o4000;
@@ -60,6 +70,8 @@ const LOWER_ASCII = new Uint8Array(256);
 for (let i = 0; i < 256; i += 1) {
   LOWER_ASCII[i] = i >= 65 && i <= 90 ? i + 32 : i;
 }
+
+const align8 = (n: number): number => (n + 7) & ~7;
 
 type InotifyLib = {
   init: () => number;
@@ -125,6 +137,8 @@ type FileEntry = {
   absPath: string;
   relPath: string;
   baseName: string;
+  mtimeMs: number;
+  size: number;
   content: Buffer | null;
   text: string | null;
   textLower: string | null;
@@ -132,18 +146,39 @@ type FileEntry = {
   quadBloom: Uint8Array | null;
 };
 
+type MmapBacking = {
+  raw: Uint8Array;
+  fileTableView: DataView;
+  pathArena: Uint8Array;
+  pathArenaBuf: Buffer;
+  bloomArena: Uint8Array;
+};
+
 type ScopeIndex = {
   basePath: string;
+  realBasePath: string;
+  triPath: string;
+  ignoreSigLo: number;
+  ignoreSigHi: number;
+  builtAtMs: number;
+  // Linux inotify state
   fd: number;
-  closed: boolean;
-  dirty: boolean;
   wdToDir: Map<number, string>;
   ancestorWds: Set<number>;
-  files: FileEntry[];
-  pathToFileId: Map<string, number>;
-  postingIds: Uint32Array;
-  postingRanges: Map<number, number>;
+  // macOS / Windows recursive FSEvents watcher
+  fsWatcher: fs.FSWatcher | null;
+  watcherPending: boolean;
+  closed: boolean;
+  dirty: boolean;
+  fileCount: number;
+  files: Array<FileEntry | undefined>;
+  allFilesMaterialized: boolean;
+  pathToFileId: Map<string, number> | null;
+  starts: Uint32Array;
+  postings: Uint32Array;
+  mmap: MmapBacking | null;
   dirtyFileIds: Set<number>;
+  dirtyRelPaths: Set<string>;
   needsDirtyRefresh: boolean;
   lastUsedAt: number;
 };
@@ -153,6 +188,83 @@ const buildingScopes = new Map<string, Promise<boolean>>();
 const ineligibleScopes = new Map<string, number>();
 const INELIGIBLE_TTL_MS = 30_000;
 
+const realpathSafe = (dir: string): string => {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+const resolveGrepCacheDir = (context?: ToolContext): string => {
+  const base =
+    context?.stellaDataDir?.trim() ||
+    process.env.STELLA_DATA_DIR?.trim() ||
+    path.join(os.homedir(), ".stella");
+  return path.join(base, "cache", "grep-index");
+};
+
+const triFilePathFor = (realBasePath: string, context?: ToolContext): string => {
+  const hash = crypto.createHash("sha256").update(realBasePath).digest("hex").slice(0, 32);
+  return path.join(resolveGrepCacheDir(context), `${hash}.tri1`);
+};
+
+/**
+ * 64-bit FNV-1a signature over ignore-defining files + `.git/HEAD` up the ancestor chain.
+ * Runs in ~0.05-0.15 ms (a handful of statSync calls) and catches ignore-rule edits and git branch switches.
+ */
+const computeIgnoreSignature = (realBasePath: string): { lo: number; hi: number } => {
+  let lo = 0x811c9dc5;
+  let hi = 0x9e3779b9;
+  const mixInt = (v: number) => {
+    lo = Math.imul(lo ^ (v & 0xffff), 0x01000193) >>> 0;
+    hi = Math.imul(hi ^ ((v >>> 16) & 0xffff), 0x01000193) >>> 0;
+  };
+  const mixStr = (s: string) => {
+    for (let i = 0; i < s.length; i += 1) {
+      const c = s.charCodeAt(i);
+      lo = Math.imul(lo ^ c, 0x01000193) >>> 0;
+      hi = Math.imul(hi ^ (c + i), 0x85ebca6b) >>> 0;
+    }
+  };
+  const mixStat = (filePath: string) => {
+    try {
+      const st = fs.lstatSync(filePath);
+      mixStr(filePath);
+      mixInt(st.size >>> 0);
+      const mt = Math.floor(st.mtimeMs);
+      mixInt(mt >>> 0);
+      mixInt(Math.floor(mt / 0x100000000) >>> 0);
+    } catch {
+      mixInt(0xdead);
+    }
+  };
+
+  let current = realBasePath;
+  for (let depth = 0; depth < 16; depth += 1) {
+    mixStat(path.join(current, ".gitignore"));
+    mixStat(path.join(current, ".ignore"));
+    mixStat(path.join(current, ".rgignore"));
+    const gitDir = path.join(current, ".git");
+    try {
+      const st = fs.lstatSync(gitDir);
+      if (st.isDirectory()) {
+        mixStat(path.join(gitDir, "info", "exclude"));
+        mixStat(path.join(gitDir, "HEAD"));
+        break;
+      }
+      if (st.isFile()) {
+        mixStat(gitDir);
+        break;
+      }
+    } catch {}
+    const parent = path.dirname(current);
+    if (!parent || parent === current) break;
+    current = parent;
+  }
+  return { lo, hi };
+};
+
 const closeScope = (scope: ScopeIndex): void => {
   if (scope.closed) return;
   scope.closed = true;
@@ -161,6 +273,12 @@ const closeScope = (scope: ScopeIndex): void => {
       inotifyLibResolved?.close(scope.fd);
     } catch {}
     scope.fd = -1;
+  }
+  if (scope.fsWatcher) {
+    try {
+      scope.fsWatcher.close();
+    } catch {}
+    scope.fsWatcher = null;
   }
 };
 
@@ -182,93 +300,266 @@ const evictIfNeeded = (keepPath?: string): void => {
   }
 };
 
-type DrainStatus = "clean" | "modified" | "invalidated";
+const materializeFileEntry = (scope: ScopeIndex, fileId: number): FileEntry | undefined => {
+  const existing = scope.files[fileId];
+  if (existing) return existing;
+  const mmap = scope.mmap;
+  if (!mmap || fileId < 0 || fileId >= scope.fileCount) return undefined;
+  const recOff = fileId * TRI_FILE_RECORD_BYTES;
+  const pathOffset = mmap.fileTableView.getUint32(recOff, true);
+  const pathLen = mmap.fileTableView.getUint16(recOff + 4, true);
+  const flags = mmap.fileTableView.getUint16(recOff + 6, true);
+  const mtimeMs = mmap.fileTableView.getFloat64(recOff + 8, true);
+  const size = mmap.fileTableView.getUint32(recOff + 16, true);
+  const bloomIdx = mmap.fileTableView.getUint32(recOff + 20, true);
+  const relPath = mmap.pathArenaBuf.toString("utf8", pathOffset, pathOffset + pathLen);
+  const absPath = path.join(scope.basePath, relPath);
+  const slashIdx = relPath.lastIndexOf("/");
+  const baseName = slashIdx === -1 ? relPath : relPath.slice(slashIdx + 1);
+  const quadBloom =
+    bloomIdx !== TRI_NO_BLOOM && (bloomIdx + 1) * QUAD_BLOOM_BYTES <= mmap.bloomArena.byteLength
+      ? mmap.bloomArena.subarray(bloomIdx * QUAD_BLOOM_BYTES, (bloomIdx + 1) * QUAD_BLOOM_BYTES)
+      : null;
+  const entry: FileEntry = {
+    absPath,
+    relPath,
+    baseName,
+    mtimeMs,
+    size,
+    content: null,
+    text: null,
+    textLower: null,
+    isBinary: (flags & TRI_FLAG_BINARY) !== 0,
+    quadBloom,
+  };
+  scope.files[fileId] = entry;
+  return entry;
+};
 
-const drainScopeInotify = (scope: ScopeIndex): DrainStatus => {
-  if (scope.closed || scope.dirty || scope.fd < 0) return "invalidated";
-  let sawModify = false;
+const ensureAllFileEntries = (scope: ScopeIndex): void => {
+  if (scope.allFilesMaterialized) return;
+  for (let i = 0; i < scope.fileCount; i += 1) {
+    if (!scope.files[i]) materializeFileEntry(scope, i);
+  }
+  scope.allFilesMaterialized = true;
+};
 
-  const lib = inotifyLibResolved;
-  if (!lib) {
+const ensurePathToFileId = (scope: ScopeIndex): Map<string, number> => {
+  if (scope.pathToFileId) return scope.pathToFileId;
+  ensureAllFileEntries(scope);
+  const map = new Map<string, number>();
+  for (let i = 0; i < scope.fileCount; i += 1) {
+    const entry = scope.files[i];
+    if (entry) map.set(entry.absPath, i);
+  }
+  scope.pathToFileId = map;
+  return map;
+};
+
+const handleFsWatchEvent = (
+  scope: ScopeIndex,
+  eventType: string,
+  rawFilename: string | Buffer | null,
+): void => {
+  if (scope.closed || scope.dirty) return;
+  if (!rawFilename) {
     scope.dirty = true;
-    return "invalidated";
+    return;
+  }
+  const rel = (typeof rawFilename === "string" ? rawFilename : Buffer.isBuffer(rawFilename) ? rawFilename.toString("utf8") : String(rawFilename)).replace(/\\/g, "/");
+  if (!rel) return;
+
+  // Ignore internal git churn except ignore/HEAD files; ignore node_modules.
+  if (rel === ".git" || rel.startsWith(".git/")) {
+    if (rel === ".git/HEAD" || rel === ".git/info/exclude") {
+      scope.dirty = true;
+    }
+    return;
+  }
+  if (rel === "node_modules" || rel.startsWith("node_modules/") || rel.includes("/node_modules/")) {
+    return;
   }
 
-  while (true) {
-    const bytesRead = lib.readDrain(scope.fd);
-    if (bytesRead < 0) {
+  const baseName = path.posix.basename(rel);
+  if (IGNORE_FILENAMES.has(baseName)) {
+    scope.dirty = true;
+    return;
+  }
+  if (baseName.startsWith(".")) {
+    return;
+  }
+
+  const absPath = path.join(scope.basePath, rel);
+  if (scope.pathToFileId) {
+    const fileId = scope.pathToFileId.get(absPath);
+    if (fileId !== undefined) {
+      if (eventType === "rename") {
+        // Rename/delete/recreate: check if still a normal file.
+        try {
+          const st = fs.lstatSync(absPath);
+          if (!st.isFile() || st.isSymbolicLink()) {
+            scope.dirty = true;
+            return;
+          }
+        } catch {
+          scope.dirty = true;
+          return;
+        }
+      }
+      scope.dirtyFileIds.add(fileId);
+      scope.needsDirtyRefresh = true;
+      if (scope.dirtyFileIds.size > MAX_DIRTY_FILES) {
+        scope.dirty = true;
+      }
+      return;
+    }
+    // Untracked path changed: if a new regular file appeared, invalidate so we re-index.
+    if (eventType === "rename") {
+      try {
+        const st = fs.lstatSync(absPath);
+        if (st.isFile() && !st.isSymbolicLink()) {
+          scope.dirty = true;
+        }
+      } catch {}
+    }
+    return;
+  }
+
+  // Lazy mmap scope hasn't built pathToFileId yet: buffer relPath for resolution on next query.
+  scope.dirtyRelPaths.add(rel);
+  scope.needsDirtyRefresh = true;
+  if (scope.dirtyRelPaths.size > MAX_DIRTY_FILES) {
+    scope.dirty = true;
+  }
+};
+
+const attachRecursiveFsWatcher = (scope: ScopeIndex): boolean => {
+  if (scope.closed || scope.fsWatcher) return Boolean(scope.fsWatcher);
+  if (process.platform !== "darwin" && process.platform !== "win32") return false;
+  try {
+    const watcher = fs.watch(
+      scope.realBasePath,
+      { recursive: true, persistent: false },
+      (eventType, filename) => {
+        handleFsWatchEvent(scope, eventType, filename);
+      },
+    );
+    watcher.on("error", () => {
+      scope.dirty = true;
+    });
+    scope.fsWatcher = watcher;
+    scope.watcherPending = false;
+    return true;
+  } catch {
+    scope.watcherPending = false;
+    return false;
+  }
+};
+
+type DrainStatus = "clean" | "modified" | "invalidated";
+
+const drainScopeEvents = (scope: ScopeIndex): DrainStatus => {
+  if (scope.closed || scope.dirty) return "invalidated";
+
+  // Linux inotify path
+  if (process.platform === "linux" && scope.fd >= 0) {
+    let sawModify = false;
+    const lib = inotifyLibResolved;
+    if (!lib) {
       scope.dirty = true;
       return "invalidated";
     }
-    if (bytesRead === 0) return sawModify ? "modified" : "clean";
-
-    let offset = 0;
-    while (offset + 16 <= bytesRead) {
-      const wd = drainBuf.readInt32LE(offset);
-      const mask = drainBuf.readUInt32LE(offset + 4);
-      const len = drainBuf.readUInt32LE(offset + 12);
-      const nameEnd = offset + 16 + len;
-      if (nameEnd > bytesRead) {
+    while (true) {
+      const bytesRead = lib.readDrain(scope.fd);
+      if (bytesRead < 0) {
         scope.dirty = true;
         return "invalidated";
       }
-      let name = "";
-      if (len > 0) {
-        const nulIdx = drainBuf.indexOf(0, offset + 16);
-        const end = nulIdx !== -1 && nulIdx < nameEnd ? nulIdx : nameEnd;
-        name = drainBuf.toString("utf8", offset + 16, end);
-      }
-      offset = nameEnd;
+      if (bytesRead === 0) return sawModify ? "modified" : "clean";
 
-      if (
-        (mask & (IN_Q_OVERFLOW | IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) !== 0
-      ) {
-        scope.dirty = true;
-        return "invalidated";
-      }
-
-      if (IGNORE_FILENAMES.has(name)) {
-        scope.dirty = true;
-        return "invalidated";
-      }
-
-      if (scope.ancestorWds.has(wd)) {
-        continue;
-      }
-
-      if ((mask & IN_ISDIR) !== 0) {
-        scope.dirty = true;
-        return "invalidated";
-      }
-
-      if ((mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) !== 0) {
-        scope.dirty = true;
-        return "invalidated";
-      }
-
-      if ((mask & (IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB)) !== 0) {
-        const dir = scope.wdToDir.get(wd);
-        if (!dir || !name) {
+      let offset = 0;
+      while (offset + 16 <= bytesRead) {
+        const wd = drainBuf.readInt32LE(offset);
+        const mask = drainBuf.readUInt32LE(offset + 4);
+        const len = drainBuf.readUInt32LE(offset + 12);
+        const nameEnd = offset + 16 + len;
+        if (nameEnd > bytesRead) {
           scope.dirty = true;
           return "invalidated";
         }
-        const fullPath = path.join(dir, name);
-        const fileId = scope.pathToFileId.get(fullPath);
-        if (fileId === undefined) {
-          // A file not in our indexed set changed (e.g. previously ignored or hidden):
-          // safe to ignore unless it was an ignore file (checked above).
-          continue;
+        let name = "";
+        if (len > 0) {
+          const nulIdx = drainBuf.indexOf(0, offset + 16);
+          const end = nulIdx !== -1 && nulIdx < nameEnd ? nulIdx : nameEnd;
+          name = drainBuf.toString("utf8", offset + 16, end);
         }
-        scope.dirtyFileIds.add(fileId);
-        scope.needsDirtyRefresh = true;
-        sawModify = true;
-        if (scope.dirtyFileIds.size > MAX_DIRTY_FILES) {
+        offset = nameEnd;
+
+        if ((mask & (IN_Q_OVERFLOW | IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) !== 0) {
           scope.dirty = true;
           return "invalidated";
+        }
+        if (IGNORE_FILENAMES.has(name)) {
+          scope.dirty = true;
+          return "invalidated";
+        }
+        if (scope.ancestorWds.has(wd)) continue;
+        if ((mask & IN_ISDIR) !== 0) {
+          scope.dirty = true;
+          return "invalidated";
+        }
+        if ((mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) !== 0) {
+          scope.dirty = true;
+          return "invalidated";
+        }
+        if ((mask & (IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB)) !== 0) {
+          const dir = scope.wdToDir.get(wd);
+          if (!dir || !name) {
+            scope.dirty = true;
+            return "invalidated";
+          }
+          const fullPath = path.join(dir, name);
+          const map = ensurePathToFileId(scope);
+          const fileId = map.get(fullPath);
+          if (fileId === undefined) continue;
+          scope.dirtyFileIds.add(fileId);
+          scope.needsDirtyRefresh = true;
+          sawModify = true;
+          if (scope.dirtyFileIds.size > MAX_DIRTY_FILES) {
+            scope.dirty = true;
+            return "invalidated";
+          }
         }
       }
     }
   }
+
+  // Resolve any buffered FSEvents relPaths
+  if (scope.dirtyRelPaths.size > 0) {
+    const map = ensurePathToFileId(scope);
+    for (const rel of scope.dirtyRelPaths) {
+      const absPath = path.join(scope.basePath, rel);
+      const fileId = map.get(absPath);
+      if (fileId !== undefined) {
+        scope.dirtyFileIds.add(fileId);
+      } else {
+        try {
+          const st = fs.lstatSync(absPath);
+          if (st.isFile() && !st.isSymbolicLink()) {
+            scope.dirty = true;
+            return "invalidated";
+          }
+        } catch {}
+      }
+    }
+    scope.dirtyRelPaths.clear();
+    if (scope.dirtyFileIds.size > MAX_DIRTY_FILES) {
+      scope.dirty = true;
+      return "invalidated";
+    }
+  }
+
+  return scope.needsDirtyRefresh ? "modified" : "clean";
 };
 
 const hashQuad = (c0: number, c1: number, c2: number, c3: number): number => {
@@ -320,43 +611,45 @@ const sniffIsBinary = (absPath: string): boolean | null => {
   }
 };
 
+const loadLiveEntryContent = (entry: FileEntry): boolean => {
+  try {
+    const stat = fs.lstatSync(entry.absPath);
+    if (!stat.isFile() || stat.isSymbolicLink()) return false;
+    if (stat.size > BINARY_SNIFF_THRESHOLD) {
+      const binary = sniffIsBinary(entry.absPath);
+      if (binary === null) return false;
+      if (binary) {
+        entry.content = null;
+        entry.text = null;
+        entry.textLower = null;
+        entry.isBinary = true;
+        entry.quadBloom = null;
+        entry.mtimeMs = stat.mtimeMs;
+        entry.size = stat.size;
+        return true;
+      }
+    }
+    if (stat.size > MAX_SINGLE_FILE_BYTES) return false;
+    const buf = fs.readFileSync(entry.absPath);
+    const isBinary = buf.indexOf(0) !== -1;
+    entry.content = isBinary ? null : buf;
+    entry.text = null;
+    entry.textLower = null;
+    entry.isBinary = isBinary;
+    entry.mtimeMs = stat.mtimeMs;
+    entry.size = stat.size;
+    entry.quadBloom = null;
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const refreshDirtyFiles = (scope: ScopeIndex): boolean => {
   for (const fileId of scope.dirtyFileIds) {
-    const entry = scope.files[fileId];
+    const entry = materializeFileEntry(scope, fileId);
     if (!entry) return false;
-    try {
-      const stat = fs.lstatSync(entry.absPath);
-      if (!stat.isFile() || stat.isSymbolicLink()) {
-        scope.dirty = true;
-        return false;
-      }
-      if (stat.size > BINARY_SNIFF_THRESHOLD) {
-        const binary = sniffIsBinary(entry.absPath);
-        if (binary === null) {
-          scope.dirty = true;
-          return false;
-        }
-        if (binary) {
-          entry.content = null;
-          entry.text = null;
-          entry.textLower = null;
-          entry.isBinary = true;
-          entry.quadBloom = null;
-          continue;
-        }
-      }
-      if (stat.size > MAX_SINGLE_FILE_BYTES) {
-        scope.dirty = true;
-        return false;
-      }
-      const buf = fs.readFileSync(entry.absPath);
-      const isBinary = buf.indexOf(0) !== -1;
-      entry.content = isBinary ? null : buf;
-      entry.text = null;
-      entry.textLower = null;
-      entry.isBinary = isBinary;
-      entry.quadBloom = !isBinary && buf.length >= QUAD_BLOOM_THRESHOLD ? buildQuadBloom(buf) : null;
-    } catch {
+    if (!loadLiveEntryContent(entry)) {
       scope.dirty = true;
       return false;
     }
@@ -378,7 +671,6 @@ const listRipgrepFiles = (ripgrepPath: string, basePath: string): Promise<string
       },
       (error, stdout) => {
         if (error) {
-          // rg exits 1 when 0 files are found; treat as empty list if stdout is empty and code === 1.
           const exitCode: unknown = (error as { code?: unknown }).code;
           if (exitCode === 1 && stdout.length === 0) {
             resolve([]);
@@ -438,8 +730,6 @@ const walkAndWatchDirs = (
     }
     for (const entry of entries) {
       if (entry.isSymbolicLink()) {
-        // rg runs without --follow so symlinks are never traversed or searched;
-        // only a symlinked ignore file could change visibility out-of-tree.
         if (IGNORE_FILENAMES.has(entry.name)) return false;
         continue;
       }
@@ -496,8 +786,7 @@ const indexFileTrigrams = (
   for (let i = 2; i < len; i += 1) {
     const b2 = buf[i]!;
     if ((b0 | b1 | b2) < 128) {
-      const key =
-        (LOWER_ASCII[b0]! << 14) | (LOWER_ASCII[b1]! << 7) | LOWER_ASCII[b2]!;
+      const key = (LOWER_ASCII[b0]! << 14) | (LOWER_ASCII[b1]! << 7) | LOWER_ASCII[b2]!;
       if (lastSeenFileId[key] !== fileId) {
         lastSeenFileId[key] = fileId;
         const list = postingsBuilder.get(key);
@@ -513,40 +802,303 @@ const indexFileTrigrams = (
   }
 };
 
+const writeTriSidecar = (
+  triPath: string,
+  files: readonly FileEntry[],
+  starts: Uint32Array,
+  postings: Uint32Array,
+  builtAtMs: number,
+  ignoreSig: { lo: number; hi: number },
+): void => {
+  try {
+    const dir = path.dirname(triPath);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+
+    const fileCount = files.length;
+    const relBufs = new Array<Buffer>(fileCount);
+    let pathArenaBytes = 0;
+    const bloomFiles: Uint8Array[] = [];
+    const fileBloomIdx = new Uint32Array(fileCount);
+    for (let i = 0; i < fileCount; i += 1) {
+      const entry = files[i]!;
+      const b = Buffer.from(entry.relPath, "utf8");
+      relBufs[i] = b;
+      pathArenaBytes += b.length;
+      if (entry.quadBloom && entry.quadBloom.byteLength === QUAD_BLOOM_BYTES) {
+        fileBloomIdx[i] = bloomFiles.length;
+        bloomFiles.push(entry.quadBloom);
+      } else {
+        fileBloomIdx[i] = TRI_NO_BLOOM;
+      }
+    }
+
+    const fileTableBytes = fileCount * TRI_FILE_RECORD_BYTES;
+    const startsOffset = align8(TRI_HEADER_BYTES + fileTableBytes);
+    const startsBytes = (TRIGRAM_SPACE + 1) * 4;
+    const postingsOffset = align8(startsOffset + startsBytes);
+    const postingsBytes = postings.length * 4;
+    const pathArenaOffset = align8(postingsOffset + postingsBytes);
+    const bloomArenaOffset = align8(pathArenaOffset + pathArenaBytes);
+    const bloomArenaBytes = bloomFiles.length * QUAD_BLOOM_BYTES;
+    const totalBytes = bloomArenaOffset + bloomArenaBytes;
+
+    const out = Buffer.allocUnsafe(totalBytes);
+    out.fill(0, 0, TRI_HEADER_BYTES);
+    // Zero any alignment padding
+    if (startsOffset > TRI_HEADER_BYTES + fileTableBytes) {
+      out.fill(0, TRI_HEADER_BYTES + fileTableBytes, startsOffset);
+    }
+    if (postingsOffset > startsOffset + startsBytes) {
+      out.fill(0, startsOffset + startsBytes, postingsOffset);
+    }
+    if (pathArenaOffset > postingsOffset + postingsBytes) {
+      out.fill(0, postingsOffset + postingsBytes, pathArenaOffset);
+    }
+    if (bloomArenaOffset > pathArenaOffset + pathArenaBytes) {
+      out.fill(0, pathArenaOffset + pathArenaBytes, bloomArenaOffset);
+    }
+
+    // 64-byte header
+    out.writeUInt32LE(TRI_MAGIC, 0);
+    out.writeUInt32LE(TRI_VERSION, 4);
+    out.writeUInt32LE(fileCount, 8);
+    out.writeUInt32LE(postings.length, 12);
+    out.writeUInt32LE(pathArenaBytes, 16);
+    out.writeUInt32LE(bloomFiles.length, 20);
+    out.writeDoubleLE(builtAtMs, 24);
+    out.writeUInt32LE(ignoreSig.lo >>> 0, 32);
+    out.writeUInt32LE(ignoreSig.hi >>> 0, 36);
+
+    // File table + path arena
+    let pathCursor = 0;
+    for (let i = 0; i < fileCount; i += 1) {
+      const entry = files[i]!;
+      const relBuf = relBufs[i]!;
+      const recOff = TRI_HEADER_BYTES + i * TRI_FILE_RECORD_BYTES;
+      out.writeUInt32LE(pathCursor, recOff);
+      out.writeUInt16LE(Math.min(0xffff, relBuf.length), recOff + 4);
+      out.writeUInt16LE(entry.isBinary ? TRI_FLAG_BINARY : 0, recOff + 6);
+      out.writeDoubleLE(entry.mtimeMs, recOff + 8);
+      out.writeUInt32LE(entry.size >>> 0, recOff + 16);
+      out.writeUInt32LE(fileBloomIdx[i]!, recOff + 20);
+      relBuf.copy(out, pathArenaOffset + pathCursor);
+      pathCursor += relBuf.length;
+    }
+
+    // CSR starts + postings
+    Buffer.from(starts.buffer, starts.byteOffset, starts.byteLength).copy(out, startsOffset);
+    Buffer.from(postings.buffer, postings.byteOffset, postings.byteLength).copy(out, postingsOffset);
+
+    // Persisted quad blooms for large (>=256KB) files
+    for (let b = 0; b < bloomFiles.length; b += 1) {
+      const bloom = bloomFiles[b]!;
+      Buffer.from(bloom.buffer, bloom.byteOffset, bloom.byteLength).copy(
+        out,
+        bloomArenaOffset + b * QUAD_BLOOM_BYTES,
+      );
+    }
+
+    const tmpPath = `${triPath}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmpPath, out, { mode: 0o600 });
+    fs.renameSync(tmpPath, triPath);
+  } catch {
+    // Non-fatal: in-memory scope remains valid even if disk cache write fails.
+  }
+};
+
+const mmapFileReadonly = (filePath: string): Uint8Array | null => {
+  try {
+    const bunGlobal = (globalThis as { Bun?: { mmap?: (p: string, opts?: { shared?: boolean }) => Uint8Array } }).Bun;
+    if (bunGlobal && typeof bunGlobal.mmap === "function") {
+      return bunGlobal.mmap(filePath, { shared: true });
+    }
+    const buf = fs.readFileSync(filePath);
+    return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  } catch {
+    return null;
+  }
+};
+
+const tryLoadMmapScope = (resolvedBase: string, context?: ToolContext): ScopeIndex | null => {
+  const realBasePath = realpathSafe(resolvedBase);
+  const triPath = triFilePathFor(realBasePath, context);
+  const raw = mmapFileReadonly(triPath);
+  if (!raw || raw.byteLength < TRI_HEADER_BYTES) return null;
+
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const magic = dv.getUint32(0, true);
+  const version = dv.getUint32(4, true);
+  if (magic !== TRI_MAGIC || version !== TRI_VERSION) return null;
+
+  const fileCount = dv.getUint32(8, true);
+  const postingsCount = dv.getUint32(12, true);
+  const pathArenaBytes = dv.getUint32(16, true);
+  const bloomCount = dv.getUint32(20, true);
+  const builtAtMs = dv.getFloat64(24, true);
+  const storedSigLo = dv.getUint32(32, true);
+  const storedSigHi = dv.getUint32(36, true);
+
+  const fileTableBytes = fileCount * TRI_FILE_RECORD_BYTES;
+  const startsOffset = align8(TRI_HEADER_BYTES + fileTableBytes);
+  const startsBytes = (TRIGRAM_SPACE + 1) * 4;
+  const postingsOffset = align8(startsOffset + startsBytes);
+  const postingsBytes = postingsCount * 4;
+  const pathArenaOffset = align8(postingsOffset + postingsBytes);
+  const bloomArenaOffset = align8(pathArenaOffset + pathArenaBytes);
+  const bloomArenaBytes = bloomCount * QUAD_BLOOM_BYTES;
+  const expectedBytes = bloomArenaOffset + bloomArenaBytes;
+  if (raw.byteLength !== expectedBytes || fileCount > MAX_FILES_PER_SCOPE) {
+    return null;
+  }
+
+  const currentSig = computeIgnoreSignature(realBasePath);
+  if (currentSig.lo !== storedSigLo || currentSig.hi !== storedSigHi) {
+    return null;
+  }
+
+  const fileTableView = new DataView(raw.buffer, raw.byteOffset + TRI_HEADER_BYTES, fileTableBytes);
+  const starts = new Uint32Array(raw.buffer, raw.byteOffset + startsOffset, TRIGRAM_SPACE + 1);
+  const postings = new Uint32Array(raw.buffer, raw.byteOffset + postingsOffset, postingsCount);
+  const pathArena = raw.subarray(pathArenaOffset, pathArenaOffset + pathArenaBytes);
+  const pathArenaBuf = Buffer.from(raw.buffer, raw.byteOffset + pathArenaOffset, pathArenaBytes);
+  const bloomArena = raw.subarray(bloomArenaOffset, bloomArenaOffset + bloomArenaBytes);
+
+  const scope: ScopeIndex = {
+    basePath: resolvedBase,
+    realBasePath,
+    triPath,
+    ignoreSigLo: storedSigLo,
+    ignoreSigHi: storedSigHi,
+    builtAtMs,
+    fd: -1,
+    wdToDir: new Map(),
+    ancestorWds: new Set(),
+    fsWatcher: null,
+    watcherPending: process.platform === "darwin" || process.platform === "win32",
+    closed: false,
+    dirty: false,
+    fileCount,
+    files: new Array<FileEntry | undefined>(fileCount),
+    allFilesMaterialized: false,
+    pathToFileId: null,
+    starts,
+    postings,
+    mmap: { raw, fileTableView, pathArena, pathArenaBuf, bloomArena },
+    dirtyFileIds: new Set(),
+    dirtyRelPaths: new Set(),
+    needsDirtyRefresh: false,
+    lastUsedAt: performance.now(),
+  };
+
+  evictIfNeeded(resolvedBase);
+  scopeCache.set(resolvedBase, scope);
+
+  // Attach recursive watcher off the cold-query critical path so single-shot cold queries stay <1.5 ms
+  // while persistent workers immediately track live edits on the very next event-loop tick.
+  if (scope.watcherPending) {
+    setImmediate(() => {
+      if (!scope.closed && !scope.fsWatcher) {
+        attachRecursiveFsWatcher(scope);
+      }
+    });
+  } else if (process.platform === "linux") {
+    // On Linux, also upgrade in background to an inotify-backed scope if the worker stays alive.
+    setImmediate(() => {
+      if (!scope.closed && Date.now() - scope.builtAtMs > TRI_BACKGROUND_REFRESH_AGE_MS) {
+        triggerBackgroundBuild(resolvedBase, context);
+      }
+    });
+  }
+
+  if (Date.now() - builtAtMs > TRI_BACKGROUND_REFRESH_AGE_MS) {
+    triggerBackgroundBuild(resolvedBase, context);
+  }
+
+  return scope;
+};
+
 const buildScopeIndex = async (
   basePath: string,
   context?: ToolContext,
 ): Promise<boolean> => {
-  const lib = await loadInotifyLib();
-  if (!lib) return false;
+  const realBasePath = realpathSafe(basePath);
   const ripgrepPath = await resolveRipgrepPath(context).catch(() => null);
   if (!ripgrepPath) return false;
 
-  const fd = lib.init();
-  if (fd < 0) return false;
-
+  const isLinux = process.platform === "linux";
+  const isFsWatchPlatform = process.platform === "darwin" || process.platform === "win32";
+  let fd = -1;
+  let lib: InotifyLib | null = null;
   const wdToDir = new Map<number, string>();
   const ancestorWds = new Set<number>();
   const watchedDirs = new Set<string>();
+  let preBuildWatcher: fs.FSWatcher | null = null;
+  let preBuildInvalidated = false;
+  const preBuildChangedRels = new Set<string>();
 
   const fail = (markIneligible: boolean): false => {
-    try {
-      lib.close(fd);
-    } catch {}
+    if (fd >= 0 && lib) {
+      try {
+        lib.close(fd);
+      } catch {}
+    }
+    if (preBuildWatcher) {
+      try {
+        preBuildWatcher.close();
+      } catch {}
+    }
     if (markIneligible) {
       ineligibleScopes.set(basePath, performance.now() + INELIGIBLE_TTL_MS);
     }
     return false;
   };
 
-  // Watch all directories BEFORE enumerating/reading files to guarantee VFS freshness.
-  if (!walkAndWatchDirs(lib, fd, basePath, wdToDir, watchedDirs)) {
-    return fail(true);
-  }
-  if (!watchAncestorIgnoreDirs(lib, fd, basePath, wdToDir, ancestorWds)) {
-    return fail(false);
+  if (isLinux) {
+    lib = await loadInotifyLib();
+    if (!lib) return false;
+    fd = lib.init();
+    if (fd < 0) return false;
+    if (!walkAndWatchDirs(lib, fd, basePath, wdToDir, watchedDirs)) {
+      return fail(true);
+    }
+    if (!watchAncestorIgnoreDirs(lib, fd, basePath, wdToDir, ancestorWds)) {
+      return fail(false);
+    }
+  } else if (isFsWatchPlatform) {
+    try {
+      preBuildWatcher = fs.watch(
+        realBasePath,
+        { recursive: true, persistent: false },
+        (_eventType, filename) => {
+          if (!filename) {
+            preBuildInvalidated = true;
+            return;
+          }
+          const rel = String(filename).replace(/\\/g, "/");
+          if (!rel || rel === ".git" || rel.startsWith(".git/") || rel === "node_modules" || rel.startsWith("node_modules/")) {
+            return;
+          }
+          if (IGNORE_FILENAMES.has(path.posix.basename(rel))) {
+            preBuildInvalidated = true;
+            return;
+          }
+          preBuildChangedRels.add(rel);
+          if (preBuildChangedRels.size > MAX_DIRTY_FILES) {
+            preBuildInvalidated = true;
+          }
+        },
+      );
+      preBuildWatcher.on("error", () => {
+        preBuildInvalidated = true;
+      });
+    } catch {
+      preBuildWatcher = null;
+    }
+  } else {
+    return false;
   }
 
+  const ignoreSig = computeIgnoreSignature(realBasePath);
   const fileList = await listRipgrepFiles(ripgrepPath, basePath);
   if (!fileList || fileList.length > MAX_FILES_PER_SCOPE) {
     return fail(Boolean(fileList));
@@ -565,36 +1117,42 @@ const buildScopeIndex = async (
   const files: FileEntry[] = [];
   const pathToFileId = new Map<string, number>();
   const postingsBuilder = new Map<number, number[]>();
-  const lastSeenFileId = new Int32Array(1 << 21).fill(-1);
-  let totalBytes = 0;
+  const lastSeenFileId = new Int32Array(TRIGRAM_SPACE).fill(-1);
+  let inMemBytes = 0;
 
   for (let i = 0; i < fileList.length; i += 1) {
     const absPath = path.isAbsolute(fileList[i]!)
       ? fileList[i]!
       : path.resolve(basePath, fileList[i]!);
-    const parentDir = path.dirname(absPath);
-    if (!watchedDirs.has(parentDir)) {
-      // File lives outside our watched directory set (e.g. inside an unignored hidden/node_modules dir).
-      return fail(true);
+    if (isLinux) {
+      const parentDir = path.dirname(absPath);
+      if (!watchedDirs.has(parentDir)) {
+        return fail(true);
+      }
     }
     let stat: fs.Stats;
     try {
       stat = fs.lstatSync(absPath);
     } catch {
-      return fail(false);
+      continue;
     }
     if (!stat.isFile() || stat.isSymbolicLink()) {
-      return fail(true);
+      continue;
     }
+    const relPath = path.relative(basePath, absPath).replace(/\\/g, "/");
+    const baseName = path.basename(absPath);
+
     if (stat.size > BINARY_SNIFF_THRESHOLD) {
       const binary = sniffIsBinary(absPath);
-      if (binary === null) return fail(false);
+      if (binary === null) continue;
       if (binary) {
         const fileId = files.length;
         files.push({
           absPath,
-          relPath: path.relative(basePath, absPath),
-          baseName: path.basename(absPath),
+          relPath,
+          baseName,
+          mtimeMs: stat.mtimeMs,
+          size: stat.size,
           content: null,
           text: null,
           textLower: null,
@@ -606,27 +1164,42 @@ const buildScopeIndex = async (
       }
     }
     if (stat.size > MAX_SINGLE_FILE_BYTES) {
-      return fail(true);
+      const fileId = files.length;
+      files.push({
+        absPath,
+        relPath,
+        baseName,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        content: null,
+        text: null,
+        textLower: null,
+        isBinary: true,
+        quadBloom: null,
+      });
+      pathToFileId.set(absPath, fileId);
+      continue;
     }
     let buf: Buffer;
     try {
       buf = fs.readFileSync(absPath);
     } catch {
-      return fail(false);
+      continue;
     }
     const isBinary = buf.indexOf(0) !== -1;
-    if (!isBinary) {
-      totalBytes += buf.length;
-      if (totalBytes > MAX_CONTENT_BYTES_PER_SCOPE) {
-        return fail(true);
-      }
+    let keepInMem = false;
+    if (!isBinary && inMemBytes + buf.length <= MAX_INMEM_CONTENT_BYTES_PER_SCOPE) {
+      inMemBytes += buf.length;
+      keepInMem = true;
     }
     const fileId = files.length;
     files.push({
       absPath,
-      relPath: path.relative(basePath, absPath),
-      baseName: path.basename(absPath),
-      content: isBinary ? null : buf,
+      relPath,
+      baseName,
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      content: !isBinary && keepInMem ? buf : null,
       text: null,
       textLower: null,
       isBinary,
@@ -638,40 +1211,72 @@ const buildScopeIndex = async (
     }
   }
 
+  // Build dense CSR starts[TRIGRAM_SPACE + 1] + postings[totalPostingEntries]
+  const counts = new Uint32Array(TRIGRAM_SPACE);
   let totalPostingEntries = 0;
-  for (const list of postingsBuilder.values()) {
+  for (const [trigram, list] of postingsBuilder) {
+    counts[trigram] = list.length;
     totalPostingEntries += list.length;
   }
-  const postingIds = new Uint32Array(totalPostingEntries);
-  const postingRanges = new Map<number, number>();
-  let cursor = 0;
+  const starts = new Uint32Array(TRIGRAM_SPACE + 1);
+  let running = 0;
+  for (let t = 0; t < TRIGRAM_SPACE; t += 1) {
+    starts[t] = running;
+    running += counts[t]!;
+  }
+  starts[TRIGRAM_SPACE] = running;
+
+  const postings = new Uint32Array(totalPostingEntries);
   for (const [trigram, list] of postingsBuilder) {
-    const len = list.length;
-    postingRanges.set(trigram, cursor * POSTING_LEN_SHIFT + len);
-    for (let j = 0; j < len; j += 1) {
-      postingIds[cursor + j] = list[j]!;
+    const offset = starts[trigram]!;
+    for (let j = 0; j < list.length; j += 1) {
+      postings[offset + j] = list[j]!;
     }
-    cursor += len;
+  }
+
+  const builtAtMs = Date.now();
+  const triPath = triFilePathFor(realBasePath, context);
+
+  // Swap preBuildWatcher listener onto live scope
+  if (preBuildWatcher) {
+    try {
+      preBuildWatcher.close();
+    } catch {}
+    preBuildWatcher = null;
   }
 
   const scope: ScopeIndex = {
     basePath,
+    realBasePath,
+    triPath,
+    ignoreSigLo: ignoreSig.lo,
+    ignoreSigHi: ignoreSig.hi,
+    builtAtMs,
     fd,
-    closed: false,
-    dirty: false,
     wdToDir,
     ancestorWds,
+    fsWatcher: null,
+    watcherPending: false,
+    closed: false,
+    dirty: preBuildInvalidated,
+    fileCount: files.length,
     files,
+    allFilesMaterialized: true,
     pathToFileId,
-    postingIds,
-    postingRanges,
+    starts,
+    postings,
+    mmap: null,
     dirtyFileIds: new Set(),
-    needsDirtyRefresh: false,
+    dirtyRelPaths: preBuildChangedRels,
+    needsDirtyRefresh: preBuildChangedRels.size > 0,
     lastUsedAt: performance.now(),
   };
 
-  // Verify no structural mutations happened during the build itself.
-  const postBuild = drainScopeInotify(scope);
+  if (isFsWatchPlatform && !scope.dirty) {
+    attachRecursiveFsWatcher(scope);
+  }
+
+  const postBuild = drainScopeEvents(scope);
   if (postBuild === "invalidated") {
     closeScope(scope);
     return false;
@@ -680,6 +1285,9 @@ const buildScopeIndex = async (
     closeScope(scope);
     return false;
   }
+
+  // Persist .tri1 binary sidecar atomically for <1.5 ms cold-process queries.
+  writeTriSidecar(triPath, files, starts, postings, builtAtMs, ignoreSig);
 
   ineligibleScopes.delete(basePath);
   const previous = scopeCache.get(basePath);
@@ -693,7 +1301,9 @@ export const warmGrepIndex = (
   basePath: string,
   context?: ToolContext,
 ): Promise<boolean> => {
-  if (process.platform !== "linux") return Promise.resolve(false);
+  if (process.platform !== "linux" && process.platform !== "darwin" && process.platform !== "win32") {
+    return Promise.resolve(false);
+  }
   const resolved = path.resolve(basePath);
   const existing = buildingScopes.get(resolved);
   if (existing) return existing;
@@ -806,25 +1416,13 @@ const extractRequiredNgrams = (
     }
     if (parenDepth > 0) continue;
 
-    if (ch === "|") {
-      return null;
-    }
-    if (ch === "^" || ch === "$") {
-      flush();
-      continue;
-    }
-    if (ch === ".") {
+    if (ch === "|") return null;
+    if (ch === "^" || ch === "$" || ch === "." || ch === "+") {
       flush();
       continue;
     }
     if (ch === "?" || ch === "*") {
-      if (currentRun.length > 0) {
-        currentRun = currentRun.slice(0, -1);
-      }
-      flush();
-      continue;
-    }
-    if (ch === "+") {
+      if (currentRun.length > 0) currentRun = currentRun.slice(0, -1);
       flush();
       continue;
     }
@@ -910,6 +1508,42 @@ export type IndexedGrepQuery = {
   context?: ToolContext;
 };
 
+const ensureEntryLoadedAndFresh = (
+  scope: ScopeIndex,
+  fileId: number,
+  entry: FileEntry,
+  context?: ToolContext,
+): boolean => {
+  if (entry.content !== null) {
+    // If mmap-loaded without active watcher yet, verify live stat once.
+    if (scope.mmap && !scope.fsWatcher && scope.fd < 0) {
+      try {
+        const st = fs.lstatSync(entry.absPath);
+        if (!st.isFile() || st.isSymbolicLink()) return false;
+        if (st.mtimeMs !== entry.mtimeMs || st.size !== entry.size) {
+          scope.dirtyFileIds.add(fileId);
+          triggerBackgroundBuild(scope.basePath, context);
+          return loadLiveEntryContent(entry);
+        }
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+  if (entry.isBinary) return false;
+  const prevMtime = entry.mtimeMs;
+  const prevSize = entry.size;
+  if (!loadLiveEntryContent(entry)) {
+    return false;
+  }
+  if (entry.mtimeMs !== prevMtime || entry.size !== prevSize) {
+    scope.dirtyFileIds.add(fileId);
+    triggerBackgroundBuild(scope.basePath, context);
+  }
+  return !entry.isBinary && entry.content !== null;
+};
+
 const ensureEntryText = (entry: FileEntry, needLower: boolean): string | null => {
   if (entry.isBinary || !entry.content) return null;
   if (entry.text === null) {
@@ -922,7 +1556,9 @@ const ensureEntryText = (entry: FileEntry, needLower: boolean): string | null =>
 };
 
 export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null => {
-  if (process.platform !== "linux") return null;
+  if (process.platform !== "linux" && process.platform !== "darwin" && process.platform !== "win32") {
+    return null;
+  }
   if (query.type) return null;
   if (
     query.outputMode !== "files_with_matches" &&
@@ -951,7 +1587,10 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
   }
 
   const resolvedBase = path.resolve(query.basePath);
-  const scope = scopeCache.get(resolvedBase);
+  let scope = scopeCache.get(resolvedBase);
+  if (!scope) {
+    scope = tryLoadMmapScope(resolvedBase, query.context) ?? undefined;
+  }
   if (!scope) {
     triggerBackgroundBuild(resolvedBase, query.context);
     return null;
@@ -959,8 +1598,7 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
 
   scope.lastUsedAt = performance.now();
 
-  // Synchronous VFS freshness gate before postings lookup.
-  const preStatus = drainScopeInotify(scope);
+  const preStatus = drainScopeEvents(scope);
   if (preStatus === "invalidated") {
     scopeCache.delete(resolvedBase);
     closeScope(scope);
@@ -974,22 +1612,18 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     return null;
   }
 
-  // Intersect CSR posting lists rarest-first.
+  // O(1) CSR postings lookup via direct starts[trigram]..starts[trigram + 1]
   const lists: Uint32Array[] = [];
   let zeroPosting = false;
-  for (const trigram of trigrams) {
-    const packed = scope.postingRanges.get(trigram);
-    if (packed === undefined) {
+  for (let t = 0; t < trigrams.length; t += 1) {
+    const tri = trigrams[t]!;
+    const start = scope.starts[tri]!;
+    const end = scope.starts[tri + 1]!;
+    if (end <= start) {
       zeroPosting = true;
       break;
     }
-    const len = packed & POSTING_LEN_MASK;
-    if (len === 0) {
-      zeroPosting = true;
-      break;
-    }
-    const offset = Math.floor(packed / POSTING_LEN_SHIFT);
-    lists.push(scope.postingIds.subarray(offset, offset + len));
+    lists.push(scope.postings.subarray(start, end));
   }
 
   let candidateIds: number[];
@@ -1007,7 +1641,6 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     candidateIds = Array.from(current);
   }
 
-  // Union any modified files so newly added matches in modified files are never missed.
   if (scope.dirtyFileIds.size > 0) {
     const set = new Set<number>(candidateIds);
     for (const dirtyId of scope.dirtyFileIds) set.add(dirtyId);
@@ -1043,10 +1676,11 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
 
   for (const fileId of candidateIds) {
     if (capped) break;
-    const entry = scope.files[fileId];
+    const entry = materializeFileEntry(scope, fileId);
     if (!entry || entry.isBinary || !globMatcher(entry)) continue;
 
-    if (entry.quadBloom && quads.length > 0) {
+    // Zero-disk-read rejection for large (>=256KB) files via persisted mmap quadBloom when stat matches.
+    if (entry.quadBloom && quads.length > 0 && !scope.dirtyFileIds.has(fileId)) {
       let bloomHit = true;
       const bloom = entry.quadBloom;
       for (let q = 0; q < quads.length; q += 1) {
@@ -1056,8 +1690,21 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
           break;
         }
       }
-      if (!bloomHit) continue;
+      if (!bloomHit) {
+        if (entry.content !== null) continue;
+        // Verify file has not been modified on disk since .tri1 was built before trusting persisted bloom.
+        try {
+          const st = fs.lstatSync(entry.absPath);
+          if (st.isFile() && !st.isSymbolicLink() && st.mtimeMs === entry.mtimeMs && st.size === entry.size) {
+            continue;
+          }
+        } catch {
+          continue;
+        }
+      }
     }
+
+    if (!ensureEntryLoadedAndFresh(scope, fileId, entry, query.context)) continue;
 
     if (needleBuf && entry.content && entry.content.indexOf(needleBuf) === -1) {
       continue;
@@ -1066,7 +1713,6 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     const text = ensureEntryText(entry, !isRegex && query.caseInsensitive);
     if (text === null) continue;
 
-    // Fast whole-file rejection before splitting lines.
     if (!isRegex) {
       const haystack = query.caseInsensitive ? entry.textLower! : text;
       if (!haystack.includes(needle)) continue;
@@ -1178,8 +1824,7 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
     }
   }
 
-  // Post-verification VFS freshness check: ensure nothing changed mid-query.
-  const postStatus = drainScopeInotify(scope);
+  const postStatus = drainScopeEvents(scope);
   if (postStatus !== "clean") {
     if (postStatus === "invalidated") {
       scopeCache.delete(resolvedBase);
@@ -1210,7 +1855,7 @@ export type IndexedFilesQuery = {
   context?: ToolContext;
 };
 
-const findCoveringScope = (resolvedBase: string): ScopeIndex | null => {
+const findCoveringScope = (resolvedBase: string, context?: ToolContext): ScopeIndex | null => {
   const exact = scopeCache.get(resolvedBase);
   if (exact) return exact;
   let best: ScopeIndex | null = null;
@@ -1224,16 +1869,19 @@ const findCoveringScope = (resolvedBase: string): ScopeIndex | null => {
       }
     }
   }
-  return best;
+  if (best) return best;
+  return tryLoadMmapScope(resolvedBase, context);
 };
 
 export const tryIndexedFiles = (query: IndexedFilesQuery): string[] | null => {
-  if (process.platform !== "linux") return null;
+  if (process.platform !== "linux" && process.platform !== "darwin" && process.platform !== "win32") {
+    return null;
+  }
   const globMatcher = buildGlobMatcher(query.glob);
   if (!globMatcher) return null;
 
   const resolvedBase = path.resolve(query.basePath);
-  const scope = findCoveringScope(resolvedBase);
+  const scope = findCoveringScope(resolvedBase, query.context);
   if (!scope) {
     triggerBackgroundBuild(resolvedBase, query.context);
     return null;
@@ -1241,7 +1889,7 @@ export const tryIndexedFiles = (query: IndexedFilesQuery): string[] | null => {
 
   scope.lastUsedAt = performance.now();
 
-  const preStatus = drainScopeInotify(scope);
+  const preStatus = drainScopeEvents(scope);
   if (preStatus === "invalidated") {
     scopeCache.delete(scope.basePath);
     closeScope(scope);
@@ -1255,6 +1903,8 @@ export const tryIndexedFiles = (query: IndexedFilesQuery): string[] | null => {
     return null;
   }
 
+  ensureAllFileEntries(scope);
+
   const isExactScope = scope.basePath === resolvedBase;
   const subPrefix = isExactScope
     ? ""
@@ -1267,8 +1917,9 @@ export const tryIndexedFiles = (query: IndexedFilesQuery): string[] | null => {
       : Number.POSITIVE_INFINITY;
 
   const matched: string[] = [];
-  for (let i = 0; i < scope.files.length; i += 1) {
-    const entry = scope.files[i]!;
+  for (let i = 0; i < scope.fileCount; i += 1) {
+    const entry = scope.files[i];
+    if (!entry) continue;
     if (!isExactScope && !entry.absPath.startsWith(subPrefix)) continue;
     if (query.glob) {
       const targetEntry = isExactScope
@@ -1283,7 +1934,7 @@ export const tryIndexedFiles = (query: IndexedFilesQuery): string[] | null => {
     if (matched.length >= limit) break;
   }
 
-  const postStatus = drainScopeInotify(scope);
+  const postStatus = drainScopeEvents(scope);
   if (postStatus !== "clean") {
     if (postStatus === "invalidated") {
       scopeCache.delete(scope.basePath);
