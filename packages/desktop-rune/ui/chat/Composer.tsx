@@ -608,7 +608,7 @@ function ComposerImpl({
           fx={composerGroupGlass(tokens)}
           fill={chromeGlass(tokens).composer.fill}
           border={isDragOver ? look.dragBorder : chromeGlass(tokens).composer.border}
-          shadows={isDragOver ? look.dragRing : undefined}
+          shadows={isDragOver ? look.dragRing : chromeGlass(tokens).composer.shadows}
           motion={SHELL_SPRING}
           layout={SHELL_SPRING.dur}
         >

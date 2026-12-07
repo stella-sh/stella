@@ -199,7 +199,8 @@ export function IconButton({ id, icon, label, variant = "ghost", size = "md", di
   const base = iconButtonLook(t, variant);
   const l = grey ? { ...base, fill: grey.fill, activeFill: grey.fill, icon: grey.text, activeIcon: grey.text } : base;
   const inert = disabled || busy;
-  const tint = color ?? (active ? l.activeIcon : l.icon);
+  const onLightChrome = !t.dark && variant === "ghost" && slot === "topbar.button";
+  const tint = color ?? (active ? l.activeIcon : onLightChrome ? t.c.textBase : l.icon);
   const glass = variant === "glass" && l.fx;
   const dotSize = Math.max(6, Math.round(d * 0.2));
   const Root = (slot ? Surface : "box") as typeof Surface;

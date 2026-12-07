@@ -157,6 +157,7 @@ function ScrollToBottomButton({ shown, onPress, bottom, measure }: { shown: bool
           fx={glass}
           fill={glass ? undefined : solid.fill}
           border={glass ? undefined : solid.border}
+          shadows={tokens.dark ? undefined : solid.shadows}
           pressScale={0.95}
           hoverGroup
           focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }}
