@@ -34,6 +34,7 @@ import { stellaHandoffExtension } from "./stella/handoff.ts";
 import { createImageBudget } from "./stella/image-budget.ts";
 import { stellaPromptExtension } from "./stella/prompt-extension.ts";
 import { simulateSafeguardBlocks } from "./stella/safeguard-simulation.ts";
+import { createStreamToolPrep } from "./stella/stream-tool-prep.ts";
 import { summariesSurviveSafeguardBlocks } from "./stella/summary-fallback.ts";
 import { createTurnLimits, type TurnLimits, type TurnLimitsOptions } from "./stella/turn-limits.ts";
 
@@ -237,6 +238,8 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   for (const extension of options.extensions ?? []) registry.install(extension);
   const turnLimits = createTurnLimits(options.turnLimits ?? {}, report);
   registry.install(turnLimits.extension);
+  const streamToolPrep = createStreamToolPrep({ host: options.tools, ...(options.env ? { env: options.env } : {}) });
+  registry.install(streamToolPrep.extension);
   const base = options.settings ?? stellaHarnessSettings();
   const settings: HarnessSettings = {
     ...base,
@@ -249,9 +252,11 @@ export async function openStellaHarness(options: StellaHarnessOptions, context: 
   const harness = await Harness.open(
     options.storage,
     {
-      models: turnLimits.models(
-        summariesSurviveSafeguardBlocks(
-          imageBudget.models(options.simulateSafeguardBlocks ? simulateSafeguardBlocks(options.models) : options.models),
+      models: streamToolPrep.models(
+        turnLimits.models(
+          summariesSurviveSafeguardBlocks(
+            imageBudget.models(options.simulateSafeguardBlocks ? simulateSafeguardBlocks(options.models) : options.models),
+          ),
         ),
       ),
       registry,

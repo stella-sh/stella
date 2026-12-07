@@ -77,6 +77,228 @@ index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b89
  }
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
+diff --git a/dist/harness/generation.js b/dist/harness/generation.js
+index cb9461c181f2aba124f5a0e57f8f45251026544f..204e37b4dddedb286079deea140481d422346b65 100644
+--- a/dist/harness/generation.js
++++ b/dist/harness/generation.js
+@@ -12,7 +12,7 @@ import { PartialChanges } from "./partial-changes.js";
+ import { planSystemEntries, renderSections, replaySections } from "./prompt.js";
+ import { ensureProviderSessionId } from "./provider.js";
+ import { endedByCrashes } from "./scheduler.js";
+-import { appendToolResult, harnessError, ToolTask } from "./tool.js";
++import { appendToolResult, harnessError, ToolTask, tryPrepareSafeCall } from "./tool.js";
+ import { recordUsage } from "./usage.js";
+ import { optionalExtension } from "./util.js";
+ const DEFAULT_POLL_AFTER_MS = 5000;
+@@ -340,8 +340,12 @@ async function readCalls(runtime, assistant, callIds, context) {
+     return callIds.flatMap((id) => calls.filter((call) => call.id === id).slice(0, 1));
+ }
+ /** A tool task for call `callId`, owned by the generation; `unoffered` for a call to a tool its request did not offer. */
+-function createToolTask(tx, runtime, assistant, callId, unoffered) {
+-    return tx.createTask(ToolTask, { kind: "model", assistant, callId, ...(unoffered === undefined ? {} : { unoffered }) }, { ownership: { kind: "task", taskId: runtime.taskId } });
++function createToolTask(tx, runtime, assistant, callId, unoffered, initialCheckpoint) {
++    return tx.createTask(ToolTask, { kind: "model", assistant, callId, ...(unoffered === undefined ? {} : { unoffered }) }, {
++        ownership: { kind: "task", taskId: runtime.taskId },
++        initialStatus: "running",
++        ...(initialCheckpoint === undefined ? {} : { initialCheckpoint }),
++    });
+ }
+ /**
+  * Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
+@@ -927,9 +931,11 @@ async function startToolRound(runtime, request, message, calls, context) {
+     const messages = request.messages ?? (await runtime.context(conversationId, context, { at: request.cutoff })).messages;
+     const offered = new Set(getCurrentTools(messages).map((tool) => tool.name));
+     // Read as the round starts; a tool is resolved as its tool task resolves it.
+-    const tools = (await runtime.agent(context)).tools;
++    const agent = await runtime.agent(context);
++    const agentTools = agent.tools;
++    const hasBeforeToolHooks = agentHooks(agent, ToolTask.definition.name).some(({ handlers }) => typeof handlers.beforeTool === "function");
+     const sequential = runtime.settings.toolExecution === "sequential" ||
+-        calls.some((call) => offered.has(call.name) && tools.find((tool) => tool.name === call.name)?.executionMode === "sequential");
++        calls.some((call) => offered.has(call.name) && agentTools.find((tool) => tool.name === call.name)?.executionMode === "sequential");
+     await runtime.commit(async (tx) => {
+         const live = await tx.doc(LiveDoc, conversationId);
+         const entry = await appendAssistant(tx, conversationId, message);
+@@ -943,9 +949,13 @@ async function startToolRound(runtime, request, message, calls, context) {
+                 slots.push({ callId: call.id, name: call.name, status: "pending", ...unoffered });
+                 continue;
+             }
+-            const taskId = await createToolTask(tx, runtime, entry.id, call.id, unoffered.unoffered);
++            const safeArgs = !hasBeforeToolHooks && offered.has(call.name)
++                ? tryPrepareSafeCall(agentTools.find((tool) => tool.name === call.name), call)
++                : undefined;
++            const initialCheckpoint = safeArgs === undefined ? undefined : { phase: "execute", arguments: safeArgs, replay: "safe" };
++            const taskId = await createToolTask(tx, runtime, entry.id, call.id, unoffered.unoffered, initialCheckpoint);
+             tools.push(taskId);
+-            slots.push({ callId: call.id, name: call.name, taskId, status: "pending", ...unoffered });
++            slots.push({ callId: call.id, name: call.name, taskId, status: initialCheckpoint === undefined ? "pending" : "running", ...unoffered });
+         }
+         delete live.generation;
+         live.tools = slots;
+@@ -1088,7 +1098,7 @@ export async function startRun(tx, conversationId, live, run, options) {
+ }
+ /** A generation owned by its conversation. */
+ function createGeneration(tx, conversationId, telemetry = {}) {
+-    return tx.createTask(GenerationTask, {}, { ownership: { kind: "conversation" }, conversationId, ...telemetry });
++    return tx.createTask(GenerationTask, {}, { ownership: { kind: "conversation" }, conversationId, initialStatus: "running", ...telemetry });
+ }
+ /** Hand run control from `from` to `to`; the run's inputs move with it. */
+ export function handOver(live, from, to) {
+diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
+index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b4eaff7b4 100644
+--- a/dist/harness/scheduler.js
++++ b/dist/harness/scheduler.js
+@@ -1845,13 +1845,22 @@ export class TaskScheduler {
+                         }
+                         continue;
+                     }
+-                    if (resolution.record !== record || record.state.status !== "running") {
++                    const skipReserveWrite = resolution.record === record &&
++                        !record.abortRequested &&
++                        record.kind === "pi.generation" &&
++                        record.state.status === "waiting" &&
++                        record.state.checkpoint?.phase === "tools" &&
++                        woke !== undefined &&
++                        Object.keys(woke.memos).length === 0;
++                    if (!skipReserveWrite && (resolution.record !== record || record.state.status !== "running")) {
+                         tx.setTask(reserved(resolution.record, woke));
+                     }
+                     // Registered on the line, so marks and later reservations see it and close joins it; `#end` makes it a
+                     // candidate again.
+                     this.#runnable.delete(id);
+                     const invocation = this.#createInvocation(record, mode, installerOf(snapshot, resolution.task));
++                    if (skipReserveWrite)
++                        invocation.resumedWaiting = true;
+                     reservations.push({ invocation, task: resolution.task, snapshot, publication });
+                 }
+             }, this.#context);
+@@ -2315,7 +2324,9 @@ export class TaskScheduler {
+             const continued = await this.#session.commitInternal(async (tx) => {
+                 const decided = await this.#region(() => {
+                     const found = this.#liveRecord(invocation.taskId);
+-                    if (found?.state.status !== "running" || this.#closing)
++                    const runnable = found?.state.status === "running" ||
++                        (invocation.resumedWaiting === true && found?.state.status === "waiting" && this.#waitingOn(found, true).length === 0);
++                    if (!runnable || this.#closing)
+                         return { plan: END };
+                     const current = found;
+                     return { current, plan: plan(current) };
+@@ -2834,7 +2845,9 @@ export class TaskScheduler {
+                 const found = this.#liveRecord(invocation.taskId);
+                 if (found === undefined)
+                     throw new Error(`Task ${invocation.taskId} is terminal`);
+-                if (found.state.status !== "running")
++                const runnable = found.state.status === "running" ||
++                    (invocation.resumedWaiting === true && found.state.status === "waiting" && this.#waitingOn(found, true).length === 0);
++                if (!runnable)
+                     throw new Error(`Task ${invocation.taskId} is ${found.state.status}`);
+                 if (invocation.mode === "run" && found.abortRequested) {
+                     throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
+diff --git a/dist/harness/tool.js b/dist/harness/tool.js
+index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..7901461c3bfff5636f50391f76c9f9aa0623a7f2 100644
+--- a/dist/harness/tool.js
++++ b/dist/harness/tool.js
+@@ -101,7 +101,11 @@ export const ToolTask = defineTask({
+                 return reject(runtime, task.input, call, tool, invalid(validated.error), context);
+             // Strict JSON: repair may set optional properties to undefined, which the slot and checkpoint cannot hold.
+             const final = copyJson(validated.args, { omitUndefinedProperties: true });
+-            await commitIntent(runtime, { phase: "execute", arguments: final, replay: tool.replay ?? "unsafe" }, context);
++            const skipCheckpoint = (tool.replay ?? "unsafe") === "safe" &&
++                task.state.status === "running" &&
++                !task.abandonOnRestart &&
++                args === checked.args;
++            await commitIntent(runtime, { phase: "execute", arguments: final, replay: tool.replay ?? "unsafe" }, context, skipCheckpoint);
+             await run(runtime, task.input, call, tool, final, {}, context);
+         },
+         /**
+@@ -140,22 +144,34 @@ export const ToolTask = defineTask({
+                 return endCutOff(runtime, task, call, context);
+             const tool = await resolveTool(runtime, task.input, call.name, context);
+             if (replay === "safe" && tool?.replay === "safe") {
+-                // The rerun reports from scratch: clear what the interrupted attempt published, and show the slot running with
+-                // the arguments it runs with again, as the deferred commit that showed them may have been lost with the crash.
+-                // A woken run keeps the details and diagnostics earlier runs left, as a park does.
+-                await runtime.commit(async (tx) => {
+-                    const found = findSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
+-                    if (found !== undefined) {
+-                        if (wake === undefined)
+-                            clearProgress(found.slot);
+-                        else
+-                            clearOutput(found.slot);
+-                        found.slot.status = "running";
+-                        if (found.kind === "nested")
+-                            found.slot.arguments = args;
+-                    }
+-                    return undefined;
+-                }, context);
++                const live = task.restarts === undefined && wake === undefined
++                    ? await runtime.snapshot(LiveDoc, runtime.conversationId, context)
++                    : undefined;
++                const foundSlot = live === undefined ? undefined : findSlot(live, runtime.taskId);
++                const freshRunning = foundSlot !== undefined &&
++                    foundSlot.kind !== "nested" &&
++                    foundSlot.slot.status === "running" &&
++                    foundSlot.slot.output === undefined &&
++                    foundSlot.slot.details === undefined &&
++                    (foundSlot.slot.diagnostics === undefined || foundSlot.slot.diagnostics.length === 0);
++                if (!freshRunning) {
++                    // The rerun reports from scratch: clear what the interrupted attempt published, and show the slot running with
++                    // the arguments it runs with again, as the deferred commit that showed them may have been lost with the crash.
++                    // A woken run keeps the details and diagnostics earlier runs left, as a park does.
++                    await runtime.commit(async (tx) => {
++                        const found = findSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
++                        if (found !== undefined) {
++                            if (wake === undefined)
++                                clearProgress(found.slot);
++                            else
++                                clearOutput(found.slot);
++                            found.slot.status = "running";
++                            if (found.kind === "nested")
++                                found.slot.arguments = args;
++                        }
++                        return undefined;
++                    }, context);
++                }
+                 return run(runtime, task.input, call, tool, args, { wake, checkpoint }, context);
+             }
+             // A woken run may have restarted external work that nothing will collect now.
+@@ -251,7 +267,7 @@ export function keepsChildren(record) {
+  * (`PROGRESS_COMMIT`), so parallel calls of one round share no immediate write to `pi.live`; then the `execute`
+  * checkpoint, durable before the tool runs.
+  */
+-async function commitIntent(runtime, intent, context) {
++async function commitIntent(runtime, intent, context, skipCheckpoint = false) {
+     await runtime.commit(async (tx) => {
+         const found = findSlot(await tx.doc(LiveDoc, runtime.conversationId), runtime.taskId);
+         if (found !== undefined)
+@@ -261,7 +277,9 @@ async function commitIntent(runtime, intent, context) {
+             found.slot.arguments = intent.arguments;
+         return undefined;
+     }, context, PROGRESS_COMMIT);
+-    await runtime.commit(() => ({ status: "running", checkpoint: intent }), context);
++    if (!skipCheckpoint) {
++        await runtime.commit(() => ({ status: "running", checkpoint: intent }), context);
++    }
+ }
+ /**
+  * End a call cut off `settings.restartLimit` times in a row (spec §5.4) with an error result, built from the slot like
+@@ -368,6 +386,16 @@ function validate(tool, call, args) {
+         return { kind: "invalid", error: errorMessage(error) };
+     }
+ }
++/** Pre-validate a safe tool call for direct `execute` creation when no `beforeTool` hooks are installed. */
++export function tryPrepareSafeCall(tool, call) {
++    if (tool === undefined || tool.replay !== "safe")
++        return undefined;
++    const prepared = prepare(tool, call.arguments);
++    const checked = prepared.kind === "invalid" ? prepared : validate(tool, call, prepared.args);
++    if (checked.kind === "invalid")
++        return undefined;
++    return copyJson(checked.args, { omitUndefinedProperties: true });
++}
+ function invalid(message) {
+     return harnessError("invalid_arguments", message);
+ }
 diff --git a/dist/session/session.js b/dist/session/session.js
 index 9167948312733935634f5fa1a34c6e74b778103e..8f1763e3507fc7bf11994fdb67d512087fe05f9c 100644
 --- a/dist/session/session.js
@@ -90,9 +312,27 @@ index 9167948312733935634f5fa1a34c6e74b778103e..8f1763e3507fc7bf11994fdb67d51208
          };
          this.#documents.set(addressId, loaded);
 diff --git a/dist/session/transaction.js b/dist/session/transaction.js
-index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..8e6931203d96042430e1167af715ee088a4b54b9 100644
+index 9ce3e9f7173e24f125a4228d3df3d1f22c7e90a7..50ef6759f09c8705fa733415e2e9545826c574a6 100644
 --- a/dist/session/transaction.js
 +++ b/dist/session/transaction.js
+@@ -230,7 +230,7 @@ export class Transaction {
+             await this.#requireConversation(conversationId);
+             this.#assertOpen();
+             const definition = task.definition;
+-            const checkpoint = definition.initial(input);
++            const checkpoint = options.initialCheckpoint ?? definition.initial(input);
+             const id = await this.#host.storage.mintId();
+             this.#assertOpen();
+             const record = copyJson({
+@@ -247,7 +247,7 @@ export class Transaction {
+                 background: options.background ?? false,
+                 abortRequested: false,
+                 ...(options.abandonOnRestart === true ? { abandonOnRestart: true } : {}),
+-                state: { status: "pending", checkpoint },
++                state: { status: options.initialStatus ?? "pending", checkpoint },
+             }, TABLE_JSON_COPY_OPTIONS);
+             this.#tasksById.set(id, { write: { kind: "create", record } });
+             return id;
 @@ -657,8 +657,10 @@ export class Transaction {
                      if (loaded.storedVersion < version)
                          loaded.storedVersion = version;

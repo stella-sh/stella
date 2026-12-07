@@ -14,6 +14,36 @@ import { Database, type SQLQueryBindings, type Statement } from "bun:sqlite";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Worker } from "node:worker_threads";
+import type { Context } from "@earendil-works/chord/context";
+import type { JsonValue } from "@earendil-works/chord/json";
+import {
+  StorageRequestError,
+  type CommitResult,
+  type ConversationId,
+  type ConversationQuery,
+  type ConversationRecord,
+  type Cursor,
+  type DocumentAddress,
+  type DocumentId,
+  type DocumentPoint,
+  type DocumentQuery,
+  type DocumentRecord,
+  type EntryId,
+  type EntryQuery,
+  type EntryRecord,
+  type Id,
+  type Page,
+  type Seq,
+  type Storage,
+  type StorageWrite,
+  type StoredDocument,
+  type SubmissionId,
+  type SubmissionQuery,
+  type SubmissionRecord,
+  type TaskId,
+  type TaskQuery,
+  type TaskRecord,
+} from "@earendil-works/pi-durable";
 import type { SqliteDatabase, SqliteExecutor, SqliteValue } from "@earendil-works/pi-durable/storage/sqlite";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { checkpointWalOffThread, type WalCheckpoints } from "@stella/node-shared/storage/wal-checkpoints.js";
@@ -186,25 +216,85 @@ export class BunSqliteDatabase extends BunSqliteExecutor implements SqliteDataba
   }
 }
 
+type ThreadOp =
+  | "open"
+  | "exec"
+  | "run"
+  | "runCounted"
+  | "get"
+  | "all"
+  | "close"
+  | "storage.open"
+  | "storage.commit"
+  | "storage.conversation"
+  | "storage.scanConversations"
+  | "storage.entry"
+  | "storage.findLatestHeadMarker"
+  | "storage.scanEntries"
+  | "storage.task"
+  | "storage.scanTasks"
+  | "storage.submission"
+  | "storage.scanSubmissions"
+  | "storage.submissionByRequest"
+  | "storage.findDocument"
+  | "storage.document"
+  | "storage.scanDocuments"
+  | "storage.close";
+
 type ThreadRequest = {
   id: number;
   dbId: number;
-  op: "open" | "exec" | "run" | "runCounted" | "get" | "all" | "close";
+  op: ThreadOp;
   path?: string;
   autoCheckpointPages?: number;
   sql?: string;
   params?: SqliteValue[];
+  payload?: unknown;
 };
 
-type ThreadError = { name?: string; message: string; code?: unknown; errno?: unknown };
+type ThreadError = {
+  name?: string;
+  message: string;
+  code?: unknown;
+  errno?: unknown;
+  isStorageRequestError?: boolean;
+};
 
 type ThreadReply = { id: number; value?: unknown; error?: ThreadError };
+
+const resolveSqliteStorageUrl = (): string | undefined => {
+  try {
+    return import.meta.resolve("@earendil-works/pi-durable/storage/sqlite");
+  } catch {
+    return undefined;
+  }
+};
 
 const THREAD_SOURCE = `
 const { parentPort, workerData } = require("node:worker_threads");
 const { Database } = require("bun:sqlite");
-const { busyTimeoutMs, autoCheckpointPages, journalSizeLimitBytes, pageCacheKiB, cacheSize } = workerData;
+const { busyTimeoutMs, autoCheckpointPages, journalSizeLimitBytes, pageCacheKiB, cacheSize, sqliteStorageUrl } = workerData;
 const databases = new Map();
+let sqliteStorageModulePromise;
+const loadSqliteStorage = () => {
+  if (!sqliteStorageModulePromise) {
+    if (!sqliteStorageUrl) return Promise.reject(new Error("SqliteStorage module URL is unavailable"));
+    sqliteStorageModulePromise = import(sqliteStorageUrl);
+  }
+  return sqliteStorageModulePromise;
+};
+const serializeError = (error) => {
+  if (error && typeof error === "object") {
+    return {
+      name: error.name,
+      message: String(error.message ?? error),
+      code: error.code,
+      errno: error.errno,
+      isStorageRequestError: error.name === "StorageRequestError",
+    };
+  }
+  return { message: String(error) };
+};
 const statement = (entry, sql) => {
   const statements = entry.statements;
   let found = statements.get(sql);
@@ -219,10 +309,26 @@ const statement = (entry, sql) => {
   }
   return found;
 };
+const openDatabase = (filePath, autoCheckpoint) => {
+  const db = new Database(filePath, { create: true, strict: true });
+  try {
+    db.run("PRAGMA busy_timeout = " + busyTimeoutMs);
+    db.run("PRAGMA journal_mode = WAL");
+    db.run("PRAGMA synchronous = NORMAL");
+    db.run("PRAGMA wal_autocheckpoint = " + (autoCheckpoint ?? autoCheckpointPages));
+    db.run("PRAGMA journal_size_limit = " + journalSizeLimitBytes);
+    db.run("PRAGMA cache_size = " + pageCacheKiB);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return db;
+};
 const closeEntry = (dbId) => {
   const entry = databases.get(dbId);
   if (!entry) return;
   databases.delete(dbId);
+  entry.closed = true;
   for (const found of entry.statements.values()) found.finalize();
   entry.statements.clear();
   try {
@@ -231,23 +337,102 @@ const closeEntry = (dbId) => {
     entry.db.close();
   }
 };
-const answer = (request) => {
+class WorkerSerialQueue {
+  constructor() {
+    this.tail = Promise.resolve();
+    this.pending = 0;
+  }
+  run(op) {
+    if (this.pending > 0) return this.enqueue(op);
+    try {
+      return Promise.resolve(op());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+  runAsync(op) {
+    if (this.pending > 0) return this.enqueue(op);
+    this.pending++;
+    let release;
+    const barrier = new Promise((r) => { release = r; });
+    this.tail = barrier;
+    let started;
+    try {
+      started = op();
+    } catch (error) {
+      started = Promise.reject(error);
+    }
+    return started.finally(() => {
+      this.pending--;
+      release();
+    });
+  }
+  enqueue(op) {
+    this.pending++;
+    const settled = this.tail.then(op).finally(() => { this.pending--; });
+    this.tail = settled.then(() => {}, () => {});
+    return settled;
+  }
+}
+const makeInWorkerDb = (entry, dbId) => {
+  const access = new WorkerSerialQueue();
+  const makeTx = (scope) => ({
+    exec: (sql) => {
+      if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+      entry.db.run(sql);
+      return Promise.resolve();
+    },
+    run: (sql, ...params) => {
+      if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+      statement(entry, sql).run(...params);
+      return Promise.resolve();
+    },
+    runCounted: (sql, ...params) => {
+      if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+      return Promise.resolve(Number(statement(entry, sql).run(...params).changes));
+    },
+    get: (sql, ...params) => {
+      if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+      return Promise.resolve(statement(entry, sql).get(...params) ?? undefined);
+    },
+    all: (sql, ...params) => {
+      if (!scope.active) return Promise.reject(new Error("SQLite transaction handle is no longer active"));
+      return Promise.resolve(statement(entry, sql).all(...params));
+    },
+  });
+  return {
+    exec: (sql) => access.run(() => { entry.db.run(sql); }),
+    run: (sql, ...params) => access.run(() => { statement(entry, sql).run(...params); }),
+    runCounted: (sql, ...params) => access.run(() => Number(statement(entry, sql).run(...params).changes)),
+    get: (sql, ...params) => access.run(() => statement(entry, sql).get(...params) ?? undefined),
+    all: (sql, ...params) => access.run(() => statement(entry, sql).all(...params)),
+    transaction: (callback) => access.runAsync(async () => {
+      entry.db.run("BEGIN IMMEDIATE");
+      const scope = { active: true };
+      try {
+        const result = await callback(makeTx(scope));
+        scope.active = false;
+        entry.db.run("COMMIT");
+        return result;
+      } catch (error) {
+        scope.active = false;
+        try {
+          entry.db.run("ROLLBACK");
+        } catch (rollbackError) {
+          throw new AggregateError([error, rollbackError], "SQLite transaction failed and rollback failed");
+        }
+        throw error;
+      }
+    }),
+    close: () => access.run(() => { closeEntry(dbId); }),
+  };
+};
+const answerSync = (request) => {
   const params = request.params || [];
   if (request.op === "open") {
     closeEntry(request.dbId);
-    const db = new Database(request.path, { create: true, strict: true });
-    try {
-      db.run("PRAGMA busy_timeout = " + busyTimeoutMs);
-      db.run("PRAGMA journal_mode = WAL");
-      db.run("PRAGMA synchronous = NORMAL");
-      db.run("PRAGMA wal_autocheckpoint = " + (request.autoCheckpointPages ?? autoCheckpointPages));
-      db.run("PRAGMA journal_size_limit = " + journalSizeLimitBytes);
-      db.run("PRAGMA cache_size = " + pageCacheKiB);
-    } catch (error) {
-      db.close();
-      throw error;
-    }
-    databases.set(request.dbId, { db, statements: new Map() });
+    const db = openDatabase(request.path, request.autoCheckpointPages);
+    databases.set(request.dbId, { db, statements: new Map(), closed: false });
     return undefined;
   }
   if (request.op === "close") {
@@ -272,26 +457,102 @@ const answer = (request) => {
   }
   throw new Error("Unknown database request " + request.op);
 };
+const answerStorage = async (request) => {
+  const p = request.payload;
+  if (request.op === "storage.open") {
+    closeEntry(request.dbId);
+    const { SqliteStorage } = await loadSqliteStorage();
+    const db = openDatabase(request.path, request.autoCheckpointPages);
+    const entry = { db, statements: new Map(), closed: false, storage: undefined };
+    databases.set(request.dbId, entry);
+    try {
+      const storage = await SqliteStorage.open(makeInWorkerDb(entry, request.dbId));
+      entry.storage = storage;
+      return { nextId: storage.nextId };
+    } catch (error) {
+      closeEntry(request.dbId);
+      throw error;
+    }
+  }
+  if (request.op === "storage.close") {
+    const entry = databases.get(request.dbId);
+    if (!entry) return undefined;
+    if (entry.storage) {
+      await entry.storage.close();
+    } else {
+      closeEntry(request.dbId);
+    }
+    return undefined;
+  }
+  const entry = databases.get(request.dbId);
+  if (!entry || !entry.storage) throw new Error("SqliteStorage is closed");
+  const storage = entry.storage;
+  switch (request.op) {
+    case "storage.commit": {
+      if (typeof p.candidateNextId === "number" && p.candidateNextId > storage.nextId) {
+        storage.nextId = p.candidateNextId;
+      }
+      const seqs = [];
+      const result = await storage.commit(p.batches, (index, seq) => {
+        seqs[index] = seq;
+      });
+      return result.kind === "stored"
+        ? { kind: "stored", stored: result.stored, seqs, nextId: storage.nextId }
+        : { kind: "refused", stored: result.stored, seqs, nextId: storage.nextId, refused: serializeError(result.refused) };
+    }
+    case "storage.conversation":
+      return storage.conversation(p.id);
+    case "storage.scanConversations":
+      return storage.scanConversations(p.query, p.limit, p.cursor);
+    case "storage.entry":
+      return p.hasContext
+        ? storage.entry(p.a, p.b, {})
+        : storage.entry(p.a, {});
+    case "storage.findLatestHeadMarker":
+      return storage.findLatestHeadMarker(p.conversationId, p.atOrBeforeEntryId);
+    case "storage.scanEntries":
+      return storage.scanEntries(p.query, p.limit, p.cursor);
+    case "storage.task":
+      return storage.task(p.id);
+    case "storage.scanTasks":
+      return storage.scanTasks(p.query, p.limit, p.cursor);
+    case "storage.submission":
+      return storage.submission(p.id);
+    case "storage.scanSubmissions":
+      return storage.scanSubmissions(p.query, p.limit, p.cursor);
+    case "storage.submissionByRequest":
+      return storage.submissionByRequest(p.conversationId, p.requestId);
+    case "storage.findDocument":
+      return storage.findDocument(p.address, p.at);
+    case "storage.document":
+      return storage.document(p.id, p.at);
+    case "storage.scanDocuments":
+      return storage.scanDocuments(p.query, p.limit, p.cursor);
+  }
+  throw new Error("Unknown storage request " + request.op);
+};
 parentPort.on("message", (request) => {
+  if (request.op.startsWith("storage.")) {
+    answerStorage(request).then(
+      (value) => parentPort.postMessage({ id: request.id, value }),
+      (error) => parentPort.postMessage({ id: request.id, error: serializeError(error) }),
+    );
+    return;
+  }
   let reply;
   try {
-    reply = { id: request.id, value: answer(request) };
+    reply = { id: request.id, value: answerSync(request) };
   } catch (error) {
-    reply = {
-      id: request.id,
-      error: {
-        name: error && error.name,
-        message: String((error && error.message) || error),
-        code: error && error.code,
-        errno: error && error.errno,
-      },
-    };
+    reply = { id: request.id, error: serializeError(error) };
   }
   parentPort.postMessage(reply);
 });
 `;
 
 const threadError = (error: ThreadError): Error => {
+  if (error.isStorageRequestError || error.name === "StorageRequestError") {
+    return new StorageRequestError(error.message);
+  }
   const rebuilt = new Error(error.message) as Error & { code?: unknown; errno?: unknown };
   if (error.name) rebuilt.name = error.name;
   if (error.code !== undefined) rebuilt.code = error.code;
@@ -319,6 +580,7 @@ class DatabaseWorker {
         journalSizeLimitBytes: JOURNAL_SIZE_LIMIT_BYTES,
         pageCacheKiB: PAGE_CACHE_KIB,
         cacheSize: STATEMENT_CACHE_SIZE,
+        sqliteStorageUrl: resolveSqliteStorageUrl(),
       },
     });
     this.worker.unref();
@@ -386,7 +648,7 @@ class DatabaseWorker {
   request<T>(
     dbId: number,
     op: ThreadRequest["op"],
-    options?: { path?: string; autoCheckpointPages?: number; sql?: string; params?: SqliteValue[] },
+    options?: { path?: string; autoCheckpointPages?: number; sql?: string; params?: SqliteValue[]; payload?: unknown },
   ): Promise<T> {
     if (this.stopped) return Promise.reject(this.stopped);
     const id = this.nextId++;
@@ -398,6 +660,7 @@ class DatabaseWorker {
     if (options?.autoCheckpointPages !== undefined) message.autoCheckpointPages = options.autoCheckpointPages;
     if (options?.sql !== undefined) message.sql = options.sql;
     if (options?.params?.length) message.params = options.params;
+    if (options?.payload !== undefined) message.payload = options.payload;
     this.worker.postMessage(message);
     return promise;
   }
@@ -723,16 +986,237 @@ export async function openBunSqliteDatabase(path: string): Promise<SqliteDatabas
   }
 }
 
-export async function openBunSqliteStorage(path: string): Promise<SqliteStorage> {
-  if (path !== ":memory:") await mkdir(dirname(path), { recursive: true });
-  const release = path === ":memory:" ? ignore : await takeWriterLock(path);
+type WorkerCommitReply =
+  | { kind: "stored"; stored: number; seqs: Seq[]; nextId: number }
+  | { kind: "refused"; stored: number; seqs: Seq[]; nextId: number; refused: ThreadError };
+
+class BunSqliteThreadStorage implements Storage {
+  private readonly access = new PipelinedQueue();
+  private readonly dbId = nextDbId++;
+  private thread: DatabaseWorker | undefined;
+  private walCheckpoints: WalCheckpoints | undefined;
+  private nextId = 1;
+  private closed = false;
+  private closing: Promise<void> | undefined;
+  private admittedReads = 0;
+  private readsDrained: (() => void) | undefined;
+
+  private constructor(
+    private readonly path: string,
+    private readonly releaseLock: () => void,
+  ) {}
+
+  static async open(path: string, releaseLock: () => void): Promise<BunSqliteThreadStorage> {
+    const storage = new BunSqliteThreadStorage(path, releaseLock);
+    await storage.initialize();
+    return storage;
+  }
+
+  private async initialize(): Promise<void> {
+    const thread = acquirePoolWorker(this.dbId, (stopped) => {
+      if (this.thread !== stopped) return;
+      this.thread = undefined;
+      this.walCheckpoints?.release();
+      this.walCheckpoints = undefined;
+    });
+    this.thread = thread;
+    let initialAutoCheckpoint = WAL_AUTO_CHECKPOINT_PAGES;
+    const checkpoints = checkpointWalOffThread(this.path, (frames) => {
+      if (frames === 0) {
+        initialAutoCheckpoint = 0;
+        return;
+      }
+      if (!this.closed && this.thread === thread && thread.alive) {
+        void thread.request(this.dbId, "exec", { sql: `PRAGMA wal_autocheckpoint = ${frames}` }).catch(ignore);
+      }
+    });
+    this.walCheckpoints = checkpoints;
+    try {
+      const opened = await thread.request<{ nextId: number }>(this.dbId, "storage.open", {
+        path: this.path,
+        autoCheckpointPages: initialAutoCheckpoint,
+      });
+      this.nextId = opened.nextId;
+    } catch (error) {
+      this.thread = undefined;
+      checkpoints.release();
+      this.walCheckpoints = undefined;
+      thread.detach(this.dbId);
+      throw error;
+    }
+  }
+
+  private assertOpen(): void {
+    if (this.closed) throw new Error("SqliteStorage is closed");
+  }
+
+  private liveThread(): DatabaseWorker {
+    this.assertOpen();
+    if (!this.thread?.alive) throw new Error("SqliteStorage is closed");
+    return this.thread;
+  }
+
+  private async admitRead<T>(op: ThreadOp, payload: unknown): Promise<T> {
+    this.assertOpen();
+    this.admittedReads++;
+    try {
+      return await this.access.runSingle(() => {
+        const thread = this.liveThread();
+        return thread.request<T>(this.dbId, op, { payload });
+      });
+    } finally {
+      if (--this.admittedReads === 0) this.readsDrained?.();
+    }
+  }
+
+  async commit(
+    batches: readonly (readonly StorageWrite[])[],
+    receive: (index: number, seq: Seq) => void,
+    _context: Context,
+  ): Promise<CommitResult> {
+    this.assertOpen();
+    const reply = await this.access.runExclusive(() => {
+      const thread = this.liveThread();
+      return thread.request<WorkerCommitReply>(this.dbId, "storage.commit", {
+        payload: { batches, candidateNextId: this.nextId },
+      });
+    });
+    this.nextId = Math.max(this.nextId, reply.nextId);
+    for (let i = 0; i < reply.seqs.length; i++) {
+      receive(i, reply.seqs[i]!);
+    }
+    return reply.kind === "stored"
+      ? { kind: "stored", stored: reply.stored }
+      : { kind: "refused", stored: reply.stored, refused: threadError(reply.refused) };
+  }
+
+  mintId<I extends Id<string>>(): Promise<I> {
+    this.assertOpen();
+    if (!Number.isSafeInteger(this.nextId)) return Promise.reject(new Error("ID space is exhausted"));
+    return Promise.resolve(this.nextId++ as unknown as I);
+  }
+
+  conversation(id: ConversationId, _context: Context): Promise<ConversationRecord | undefined> {
+    return this.admitRead("storage.conversation", { id });
+  }
+
+  scanConversations(query: ConversationQuery, limit: number, cursor: Cursor | undefined, _context: Context): Promise<Page<ConversationRecord, Cursor>> {
+    return this.admitRead("storage.scanConversations", { query, limit, cursor });
+  }
+
+  entry(id: EntryId, context: Context): Promise<{ entry: EntryRecord; commitSeq: Seq } | undefined>;
+  entry(conversationId: ConversationId, id: EntryId, context: Context): Promise<{ entry: EntryRecord; commitSeq: Seq } | undefined>;
+  entry(
+    idOrConversationId: EntryId | ConversationId,
+    idOrContext: EntryId | Context,
+    context?: Context,
+  ): Promise<{ entry: EntryRecord; commitSeq: Seq } | undefined> {
+    const hasContext = context !== undefined;
+    return this.admitRead("storage.entry", {
+      a: idOrConversationId,
+      b: hasContext ? idOrContext : undefined,
+      hasContext,
+    });
+  }
+
+  findLatestHeadMarker(
+    conversationId: ConversationId,
+    atOrBeforeEntryId: EntryId | undefined,
+    _context: Context,
+  ): Promise<(EntryRecord & { readonly head: EntryId }) | undefined> {
+    return this.admitRead("storage.findLatestHeadMarker", { conversationId, atOrBeforeEntryId });
+  }
+
+  scanEntries(query: EntryQuery, limit: number, cursor: Cursor | undefined, _context: Context): Promise<Page<EntryRecord, Cursor>> {
+    return this.admitRead("storage.scanEntries", { query, limit, cursor });
+  }
+
+  task(id: TaskId, _context: Context): Promise<TaskRecord<JsonValue, JsonValue, JsonValue> | undefined> {
+    return this.admitRead("storage.task", { id });
+  }
+
+  scanTasks(query: TaskQuery, limit: number, cursor: Cursor | undefined, _context: Context): Promise<Page<TaskRecord<JsonValue, JsonValue, JsonValue>, Cursor>> {
+    return this.admitRead("storage.scanTasks", { query, limit, cursor });
+  }
+
+  submission(id: SubmissionId, _context: Context): Promise<SubmissionRecord | undefined> {
+    return this.admitRead("storage.submission", { id });
+  }
+
+  scanSubmissions(query: SubmissionQuery, limit: number, cursor: Cursor | undefined, _context: Context): Promise<Page<SubmissionRecord, Cursor>> {
+    return this.admitRead("storage.scanSubmissions", { query, limit, cursor });
+  }
+
+  submissionByRequest(conversationId: ConversationId, requestId: string, _context: Context): Promise<SubmissionRecord | undefined> {
+    return this.admitRead("storage.submissionByRequest", { conversationId, requestId });
+  }
+
+  findDocument(address: DocumentAddress, at: DocumentPoint, _context: Context): Promise<DocumentRecord | undefined> {
+    return this.admitRead("storage.findDocument", { address, at });
+  }
+
+  document(id: DocumentId, at: DocumentPoint, _context: Context): Promise<StoredDocument | undefined> {
+    return this.admitRead("storage.document", { id, at });
+  }
+
+  scanDocuments(query: DocumentQuery, limit: number, cursor: Cursor | undefined, _context: Context): Promise<Page<DocumentRecord, Cursor>> {
+    return this.admitRead("storage.scanDocuments", { query, limit, cursor });
+  }
+
+  close(_context: Context): Promise<void> {
+    if (this.closing === undefined) {
+      this.closed = true;
+      this.closing = this.closeStorage();
+    }
+    return this.closing;
+  }
+
+  private async closeStorage(): Promise<void> {
+    try {
+      if (this.admittedReads > 0) {
+        await new Promise<void>((resolve) => {
+          this.readsDrained = resolve;
+        });
+      }
+      await this.access.runExclusive(async () => {
+        const thread = this.thread;
+        const checkpoints = this.walCheckpoints;
+        this.thread = undefined;
+        this.walCheckpoints = undefined;
+        if (checkpoints) {
+          await (checkpoints.releaseAndWait ? checkpoints.releaseAndWait() : Promise.resolve(checkpoints.release()));
+        }
+        if (!thread?.alive) return;
+        try {
+          await thread.request(this.dbId, "storage.close");
+        } finally {
+          thread.detach(this.dbId);
+        }
+      });
+    } finally {
+      this.releaseLock();
+    }
+  }
+}
+
+export async function openBunSqliteStorage(path: string): Promise<Storage> {
+  if (path === ":memory:") {
+    const database = await openInThread(path);
+    return await SqliteStorage.open(database);
+  }
+  await mkdir(dirname(path), { recursive: true });
+  const release = await takeWriterLock(path);
   try {
     await snapshotBeforePiUpgrade(path);
     if ((await stepBackPiSchema(path)) === "stepped-back") console.warn(`[pi] ${path}: stepped back from pi-durable 1.8's storage`);
-    const database = await openBunSqliteDatabase(path);
-    const close = database.close.bind(database);
-    database.close = () => close().finally(release);
-    return await SqliteStorage.open(database);
+    try {
+      return await BunSqliteThreadStorage.open(path, release);
+    } catch {
+      const database = await openInThread(path);
+      const close = database.close.bind(database);
+      database.close = () => close().finally(release);
+      return await SqliteStorage.open(database);
+    }
   } catch (error) {
     release();
     throw error;
