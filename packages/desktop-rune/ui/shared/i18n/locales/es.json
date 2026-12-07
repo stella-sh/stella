@@ -3110,40 +3110,26 @@
       },
       "canvasShare": {
         "copyLink": "Copiar enlace",
-        "empty": "Aún no hay lienzos públicos. Haz público un lienzo para compartir su enlace.",
-        "expires": "Caduca el {date}",
-        "links": "Enlaces",
-        "live": "El lienzo está publicado",
+        "empty": "Aún no has compartido nada.",
         "loadFailed": "No se pudieron cargar tus elementos compartidos.",
-        "makePrivate": "Hacer privado",
-        "makePublic": "Hacer público",
-        "noLink": "Este lienzo aún no tiene enlace. Hazlo público para obtener un enlace que cualquiera pueda abrir.",
         "openInBrowser": "Abrir en el navegador",
-        "privateHint": "Solo tú puedes abrir este enlace.",
-        "privateLink": "Enlace privado",
-        "public": "Público",
-        "publicHint": "Cualquiera con el enlace puede verlo.",
-        "publicLink": "Enlace público del lienzo",
         "publishFailed": "No se pudo publicar este lienzo. Inténtalo de nuevo.",
-        "publishing": "Publicando el lienzo…",
         "revokeConfirmBody": "El enlace dejará de funcionar para todos los que lo tengan.",
-        "revokeConfirmTitle": "¿Revocar este enlace?",
-        "revoke": "Revocar el uso compartido",
+        "revokeConfirmTitle": "¿Dejar de compartir este enlace?",
         "share": "Compartir",
         "shared": "Compartido el {date}",
-        "sharedLinks": "Enlaces compartidos",
         "sharedWithExpiry": "Compartido el {shared} · caduca el {expires}",
         "toasts": {
           "copyFailed": "No se pudo copiar el enlace",
-          "linkCopied": "Enlace compartido copiado",
-          "madePrivate": "El enlace ahora es privado",
-          "madePublic": "El enlace ahora es público",
-          "openFailed": "No se pudo abrir el enlace",
-          "revokeFailed": "No se pudo revocar este uso compartido",
-          "revoked": "Uso compartido revocado",
-          "visibilityFailed": "No se pudo cambiar quién puede abrir este enlace"
+          "linkCopied": "Enlace copiado",
+          "stoppedSharing": "Se dejó de compartir",
+          "stopFailed": "No se pudo dejar de compartir",
+          "shareFailed": "No se pudo compartir",
+          "sharedCopyFailed": "El enlace es público, pero no se pudo copiar"
         },
-        "untitled": "Lienzo sin título"
+        "untitled": "Lienzo sin título",
+        "stopSharing": "Dejar de compartir",
+        "allSharedLinks": "Todos los enlaces compartidos"
       },
       "diff": {
         "changes": "Cambios",
@@ -3296,13 +3282,9 @@
       },
       "viewShare": {
         "notSynced": "Esta vista aún no ha llegado a tu cuenta. Vuelve a intentarlo en un momento.",
-        "noLink": "Comparte un enlace que ejecuta esta vista en cualquier navegador. Lo que guarden los visitantes se queda en su propio navegador.",
-        "makePrivateLink": "Enlace privado",
         "madeWithStella": "Hecho con Stella",
         "makeYourOwn": "Crea el tuyo",
-        "makeYourOwnAsk": "Hazme mi propia copia de «{title}»: {url}",
-        "live": "La vista está publicada",
-        "publicLink": "Enlace público de la vista"
+        "makeYourOwnAsk": "Hazme mi propia copia de «{title}»: {url}"
       },
       "driveTrash": {
         "deleteForever": "Eliminar para siempre",

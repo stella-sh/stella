@@ -3097,40 +3097,26 @@
       },
       "canvasShare": {
         "copyLink": "Link kopiëren",
-        "empty": "Nog geen openbare canvassen. Maak een canvas openbaar om de link te delen.",
-        "expires": "Verloopt {date}",
-        "links": "Links",
-        "live": "Canvas is live",
+        "empty": "Nog niets gedeeld.",
         "loadFailed": "Kon je gedeelde items niet laden.",
-        "makePrivate": "Privé maken",
-        "makePublic": "Openbaar maken",
-        "noLink": "Dit canvas heeft nog geen link. Maak het openbaar om een link te krijgen die iedereen kan openen.",
         "openInBrowser": "Openen in browser",
-        "privateHint": "Alleen jij kunt deze link openen.",
-        "privateLink": "Privélink",
-        "public": "Openbaar",
-        "publicHint": "Iedereen met de link kan het bekijken.",
-        "publicLink": "Openbare canvaslink",
         "publishFailed": "Kon dit canvas niet publiceren. Probeer het opnieuw.",
-        "publishing": "Canvas publiceren…",
         "revokeConfirmBody": "De link werkt dan voor niemand meer.",
-        "revokeConfirmTitle": "Deellink intrekken?",
-        "revoke": "Delen intrekken",
+        "revokeConfirmTitle": "Stoppen met het delen van deze link?",
         "share": "Delen",
         "shared": "Gedeeld {date}",
-        "sharedLinks": "Gedeelde links",
         "sharedWithExpiry": "Gedeeld {shared} · verloopt {expires}",
         "toasts": {
           "copyFailed": "Kon de link niet kopiëren",
-          "linkCopied": "Deellink gekopieerd",
-          "madePrivate": "Link is nu privé",
-          "madePublic": "Link is nu openbaar",
-          "openFailed": "Kan de link niet openen",
-          "revokeFailed": "Kon dit delen niet intrekken",
-          "revoked": "Delen ingetrokken",
-          "visibilityFailed": "Kan niet wijzigen wie deze link kan openen"
+          "linkCopied": "Link gekopieerd",
+          "stoppedSharing": "Gestopt met delen",
+          "stopFailed": "Kan niet stoppen met delen",
+          "shareFailed": "Kan niet delen",
+          "sharedCopyFailed": "De link is openbaar, maar kon niet worden gekopieerd"
         },
-        "untitled": "Canvas zonder titel"
+        "untitled": "Canvas zonder titel",
+        "stopSharing": "Stoppen met delen",
+        "allSharedLinks": "Alle gedeelde links"
       },
       "diff": {
         "changes": "Wijzigingen",
@@ -3280,13 +3266,9 @@
       },
       "viewShare": {
         "notSynced": "Deze weergave is nog niet in je account aangekomen. Probeer het zo opnieuw.",
-        "noLink": "Deel een link die deze weergave in elke browser draait. Wat bezoekers opslaan, blijft in hun eigen browser.",
-        "makePrivateLink": "Privélink",
         "madeWithStella": "Gemaakt met Stella",
         "makeYourOwn": "Maak je eigen",
-        "makeYourOwnAsk": "Maak mijn eigen kopie van ‘{title}’: {url}",
-        "live": "Weergave staat online",
-        "publicLink": "Openbare weergavelink"
+        "makeYourOwnAsk": "Maak mijn eigen kopie van ‘{title}’: {url}"
       },
       "driveTrash": {
         "deleteForever": "Definitief verwijderen",

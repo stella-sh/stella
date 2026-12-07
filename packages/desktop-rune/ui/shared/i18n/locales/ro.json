@@ -3110,40 +3110,26 @@
       },
       "canvasShare": {
         "copyLink": "Copiază linkul",
-        "empty": "Încă nu există pânze publice. Fă o pânză publică pentru a-i distribui linkul.",
-        "expires": "Expiră {date}",
-        "links": "Linkuri",
-        "live": "Canvasul este live",
+        "empty": "Nimic nu este partajat încă.",
         "loadFailed": "Partajările tale nu au putut fi încărcate.",
-        "makePrivate": "Fă privat",
-        "makePublic": "Fă public",
-        "noLink": "Această pânză nu are încă un link. Fă-o publică pentru a obține un link pe care îl poate deschide oricine.",
         "openInBrowser": "Deschide în browser",
-        "privateHint": "Doar tu poți deschide acest link.",
-        "privateLink": "Link privat",
-        "public": "Public",
-        "publicHint": "Oricine are linkul îl poate vedea.",
-        "publicLink": "Link public către canvas",
         "publishFailed": "Acest canvas nu a putut fi publicat. Încearcă din nou.",
-        "publishing": "Se publică canvasul…",
         "revokeConfirmBody": "Linkul nu va mai funcționa pentru nimeni.",
-        "revokeConfirmTitle": "Revoci partajarea?",
-        "revoke": "Revocă partajarea",
+        "revokeConfirmTitle": "Oprești partajarea acestui link?",
         "share": "Partajează",
         "shared": "Partajat {date}",
-        "sharedLinks": "Linkuri partajate",
         "sharedWithExpiry": "Partajat {shared} · expiră {expires}",
         "toasts": {
           "copyFailed": "Linkul nu a putut fi copiat",
-          "linkCopied": "Link de partajare copiat",
-          "madePrivate": "Linkul este acum privat",
-          "madePublic": "Linkul este acum public",
-          "openFailed": "Nu s-a putut deschide linkul",
-          "revokeFailed": "Această partajare nu a putut fi revocată",
-          "revoked": "Partajare revocată",
-          "visibilityFailed": "Nu s-a putut schimba cine poate deschide acest link"
+          "linkCopied": "Link copiat",
+          "stoppedSharing": "Partajare oprită",
+          "stopFailed": "Nu s-a putut opri partajarea",
+          "shareFailed": "Nu s-a putut partaja",
+          "sharedCopyFailed": "Linkul este public, dar nu a putut fi copiat"
         },
-        "untitled": "Canvas fără titlu"
+        "untitled": "Canvas fără titlu",
+        "stopSharing": "Oprește partajarea",
+        "allSharedLinks": "Toate linkurile partajate"
       },
       "diff": {
         "changes": "Modificări",
@@ -3296,13 +3282,9 @@
       },
       "viewShare": {
         "notSynced": "Această vizualizare nu a ajuns încă în contul tău. Încearcă din nou peste un moment.",
-        "noLink": "Distribuie un link care rulează această vizualizare în orice browser. Ce salvează vizitatorii rămâne în propriul lor browser.",
-        "makePrivateLink": "Link privat",
         "madeWithStella": "Creat cu Stella",
         "makeYourOwn": "Creează-ți propria",
-        "makeYourOwnAsk": "Fă-mi propria copie a „{title}”: {url}",
-        "live": "Vizualizarea este publică",
-        "publicLink": "Link public al vizualizării"
+        "makeYourOwnAsk": "Fă-mi propria copie a „{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Șterge definitiv",

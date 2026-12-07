@@ -3123,40 +3123,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopírovat odkaz",
-        "empty": "Zatím žádná veřejná plátna. Zveřejněte plátno a sdílejte jeho odkaz.",
-        "expires": "Vyprší {date}",
-        "links": "Odkazy",
-        "live": "Plátno je veřejné",
+        "empty": "Zatím nic nesdílíte.",
         "loadFailed": "Vaše sdílení se nepodařilo načíst.",
-        "makePrivate": "Nastavit jako soukromé",
-        "makePublic": "Zveřejnit",
-        "noLink": "Toto plátno zatím nemá odkaz. Zveřejněte ho a získáte odkaz, který otevře kdokoli.",
         "openInBrowser": "Otevřít v prohlížeči",
-        "privateHint": "Tento odkaz můžete otevřít jen vy.",
-        "privateLink": "Soukromý odkaz",
-        "public": "Veřejné",
-        "publicHint": "Kdokoli s odkazem si ho může zobrazit.",
-        "publicLink": "Veřejný odkaz na plátno",
         "publishFailed": "Toto plátno se nepodařilo publikovat. Zkuste to prosím znovu.",
-        "publishing": "Publikování plátna…",
         "revokeConfirmBody": "Odkaz přestane fungovat pro každého, kdo ho má.",
-        "revokeConfirmTitle": "Zrušit sdílení?",
-        "revoke": "Zrušit sdílení",
+        "revokeConfirmTitle": "Přestat sdílet tento odkaz?",
         "share": "Sdílet",
         "shared": "Sdíleno {date}",
-        "sharedLinks": "Sdílené odkazy",
         "sharedWithExpiry": "Sdíleno {shared} · vyprší {expires}",
         "toasts": {
           "copyFailed": "Odkaz se nepodařilo zkopírovat",
-          "linkCopied": "Odkaz ke sdílení zkopírován",
-          "madePrivate": "Odkaz je teď soukromý",
-          "madePublic": "Odkaz je teď veřejný",
-          "openFailed": "Odkaz se nepodařilo otevřít",
-          "revokeFailed": "Toto sdílení se nepodařilo zrušit",
-          "revoked": "Sdílení zrušeno",
-          "visibilityFailed": "Nepodařilo se změnit, kdo může tento odkaz otevřít"
+          "linkCopied": "Odkaz zkopírován",
+          "stoppedSharing": "Sdílení ukončeno",
+          "stopFailed": "Sdílení se nepodařilo ukončit",
+          "shareFailed": "Sdílení se nezdařilo",
+          "sharedCopyFailed": "Odkaz je veřejný, ale nepodařilo se ho zkopírovat"
         },
-        "untitled": "Plátno bez názvu"
+        "untitled": "Plátno bez názvu",
+        "stopSharing": "Přestat sdílet",
+        "allSharedLinks": "Všechny sdílené odkazy"
       },
       "diff": {
         "changes": "Změny",
@@ -3312,13 +3298,9 @@
       },
       "viewShare": {
         "notSynced": "Toto zobrazení se ještě nedostalo do vašeho účtu. Zkuste to za chvíli znovu.",
-        "noLink": "Sdílejte odkaz, který toto zobrazení spustí v jakémkoli prohlížeči. Co návštěvníci uloží, zůstane v jejich prohlížeči.",
-        "makePrivateLink": "Soukromý odkaz",
         "madeWithStella": "Vytvořeno se Stellou",
         "makeYourOwn": "Vytvořte si vlastní",
-        "makeYourOwnAsk": "Vytvoř mi vlastní kopii „{title}“: {url}",
-        "live": "Zobrazení je dostupné",
-        "publicLink": "Veřejný odkaz na zobrazení"
+        "makeYourOwnAsk": "Vytvoř mi vlastní kopii „{title}“: {url}"
       },
       "driveTrash": {
         "deleteForever": "Smazat natrvalo",

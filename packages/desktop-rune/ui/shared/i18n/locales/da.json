@@ -3097,40 +3097,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopiér link",
-        "empty": "Ingen offentlige lærreder endnu. Gør et lærred offentligt for at dele dets link.",
-        "expires": "Udløber {date}",
-        "links": "Links",
-        "live": "Canvas er live",
+        "empty": "Intet er delt endnu.",
         "loadFailed": "Kunne ikke indlæse dine delinger.",
-        "makePrivate": "Gør privat",
-        "makePublic": "Gør offentlig",
-        "noLink": "Dette lærred har endnu ikke et link. Gør det offentligt for at få et link, som alle kan åbne.",
         "openInBrowser": "Åbn i browser",
-        "privateHint": "Kun du kan åbne dette link.",
-        "privateLink": "Privat link",
-        "public": "Offentlig",
-        "publicHint": "Alle med linket kan se det.",
-        "publicLink": "Offentligt canvas-link",
         "publishFailed": "Kunne ikke udgive dette canvas. Prøv igen.",
-        "publishing": "Udgiver canvas…",
         "revokeConfirmBody": "Linket holder op med at virke for alle, der har det.",
-        "revokeConfirmTitle": "Tilbagekald deling?",
-        "revoke": "Tilbagekald deling",
+        "revokeConfirmTitle": "Stop deling af dette link?",
         "share": "Del",
         "shared": "Delt {date}",
-        "sharedLinks": "Delte links",
         "sharedWithExpiry": "Delt {shared} · udløber {expires}",
         "toasts": {
           "copyFailed": "Kunne ikke kopiere linket",
-          "linkCopied": "Delingslink kopieret",
-          "madePrivate": "Linket er nu privat",
-          "madePublic": "Linket er nu offentligt",
-          "openFailed": "Linket kunne ikke åbnes",
-          "revokeFailed": "Kunne ikke tilbagekalde denne deling",
-          "revoked": "Deling tilbagekaldt",
-          "visibilityFailed": "Kunne ikke ændre, hvem der kan åbne dette link"
+          "linkCopied": "Link kopieret",
+          "stoppedSharing": "Deling stoppet",
+          "stopFailed": "Kunne ikke stoppe deling",
+          "shareFailed": "Kunne ikke dele",
+          "sharedCopyFailed": "Linket er offentligt, men kunne ikke kopieres"
         },
-        "untitled": "Canvas uden titel"
+        "untitled": "Canvas uden titel",
+        "stopSharing": "Stop deling",
+        "allSharedLinks": "Alle delte links"
       },
       "diff": {
         "changes": "Ændringer",
@@ -3280,13 +3266,9 @@
       },
       "viewShare": {
         "notSynced": "Denne visning er ikke nået til din konto endnu. Prøv igen om et øjeblik.",
-        "noLink": "Del et link, der kører denne visning i enhver browser. Det, besøgende gemmer, bliver i deres egen browser.",
-        "makePrivateLink": "Privat link",
         "madeWithStella": "Lavet med Stella",
         "makeYourOwn": "Lav din egen",
-        "makeYourOwnAsk": "Lav min egen kopi af “{title}”: {url}",
-        "live": "Visningen er live",
-        "publicLink": "Offentligt link til visning"
+        "makeYourOwnAsk": "Lav min egen kopi af “{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Slet permanent",

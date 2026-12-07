@@ -3097,40 +3097,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopioi linkki",
-        "empty": "Ei vielä julkisia kankaita. Tee kankaasta julkinen jakaaksesi sen linkin.",
-        "expires": "Vanhenee {date}",
-        "links": "Linkit",
-        "live": "Kanvas on julkaistu",
+        "empty": "Mitään ei ole vielä jaettu.",
         "loadFailed": "Jakojasi ei voitu ladata.",
-        "makePrivate": "Tee yksityiseksi",
-        "makePublic": "Tee julkiseksi",
-        "noLink": "Tällä kankaalla ei ole vielä linkkiä. Tee siitä julkinen, niin saat linkin, jonka kuka tahansa voi avata.",
         "openInBrowser": "Avaa selaimessa",
-        "privateHint": "Vain sinä voit avata tämän linkin.",
-        "privateLink": "Yksityinen linkki",
-        "public": "Julkinen",
-        "publicHint": "Kuka tahansa, jolla on linkki, voi katsoa sitä.",
-        "publicLink": "Julkinen kanvaslinkki",
         "publishFailed": "Tätä kanvasta ei voitu julkaista. Yritä uudelleen.",
-        "publishing": "Julkaistaan kanvasta…",
         "revokeConfirmBody": "Linkki lakkaa toimimasta kaikille, joilla se on.",
-        "revokeConfirmTitle": "Perutaanko jako?",
-        "revoke": "Peruuta jako",
+        "revokeConfirmTitle": "Lopetetaanko tämän linkin jakaminen?",
         "share": "Jaa",
         "shared": "Jaettu {date}",
-        "sharedLinks": "Jaetut linkit",
         "sharedWithExpiry": "Jaettu {shared} · vanhenee {expires}",
         "toasts": {
           "copyFailed": "Linkkiä ei voitu kopioida",
-          "linkCopied": "Jakolinkki kopioitu",
-          "madePrivate": "Linkki on nyt yksityinen",
-          "madePublic": "Linkki on nyt julkinen",
-          "openFailed": "Linkkiä ei voitu avata",
-          "revokeFailed": "Tätä jakoa ei voitu peruuttaa",
-          "revoked": "Jako peruutettu",
-          "visibilityFailed": "Linkin avausoikeutta ei voitu muuttaa"
+          "linkCopied": "Linkki kopioitu",
+          "stoppedSharing": "Jakaminen lopetettu",
+          "stopFailed": "Jakamista ei voitu lopettaa",
+          "shareFailed": "Jakaminen epäonnistui",
+          "sharedCopyFailed": "Linkki on julkinen, mutta sitä ei voitu kopioida"
         },
-        "untitled": "Nimetön kanvas"
+        "untitled": "Nimetön kanvas",
+        "stopSharing": "Lopeta jakaminen",
+        "allSharedLinks": "Kaikki jaetut linkit"
       },
       "diff": {
         "changes": "Muutokset",
@@ -3280,13 +3266,9 @@
       },
       "viewShare": {
         "notSynced": "Tämä näkymä ei ole vielä tullut tilillesi. Yritä hetken kuluttua uudelleen.",
-        "noLink": "Jaa linkki, joka avaa tämän näkymän missä tahansa selaimessa. Vierailijoiden tallentamat tiedot pysyvät heidän omassa selaimessaan.",
-        "makePrivateLink": "Yksityinen linkki",
         "madeWithStella": "Tehty Stellalla",
         "makeYourOwn": "Tee oma",
-        "makeYourOwnAsk": "Tee minulle oma kopio: ”{title}” {url}",
-        "live": "Näkymä on julkaistu",
-        "publicLink": "Näkymän julkinen linkki"
+        "makeYourOwnAsk": "Tee minulle oma kopio: ”{title}” {url}"
       },
       "driveTrash": {
         "deleteForever": "Poista pysyvästi",

@@ -16,7 +16,6 @@ import { addAgentDisplayPayload, openDisplayPayloadTab } from "@/features/worksp
 import { sidebarSections, useSidebarActiveTabId, useSidebarOpenTabs, type SidebarTab } from "@/features/workspace-display/sidebar-sections";
 import { displayTabs, useDisplayPanelOpen, useDisplayTabList, useHasDisplayTabs } from "@/features/workspace-display/tab-store";
 import type { DisplayTab } from "@/features/workspace-display/types";
-import { publicDriveLink, publicFileLink, publicPeerDriveLink } from "@/features/cloud/file-share-link";
 import { deleteFromDrive } from "@/features/cloud/drive-trash";
 import { canSaveDriveFile, saveDriveFileAs } from "@/features/cloud/drive-save";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
@@ -29,7 +28,7 @@ import { canDetachViewer, popOutViewer, reopenViewerWindows, setViewerWindowBack
 import { showSibling, useViewerSiblings, type ViewerSiblingsState } from "@/shell/workspace-stage/viewer-siblings";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
-import { SharedLinksPopover, ShareTargetPopover } from "../display/canvas-tab/CanvasShareBar";
+import { SharedLinksPopover, ShareMenu, shareMenuSection, type ShareControl, type ShareTarget } from "../display/canvas-tab/CanvasShareBar";
 import { ViewHistoryButton, ViewUndoMenuItem } from "../../views/ViewHistory";
 import { useViewerShare } from "./viewer-share";
 import { ConfirmDialog, DropdownMenu, Icon, IconButton, Icons, ManualCopyField, MenuItem, MenuSeparator, RetainedSurface, withStroke, type IconData } from "../../kit";
@@ -349,14 +348,6 @@ const payloadPath = (payload: DisplayTabPayload | undefined): string | null => {
 
 const localFilePath = (payload: DisplayTabPayload | undefined): string | null => (payload?.kind === "url" ? null : payloadPath(payload));
 
-const readFileBlob = async (path: string): Promise<Blob | null> => {
-  const read = await window.desktop?.display?.readFile?.(path, { conversationId: null });
-  if (!read || read.missing) return null;
-  const bytes = read.bytes;
-  const part = bytes.buffer instanceof ArrayBuffer ? (bytes as Uint8Array<ArrayBuffer>) : new Uint8Array(bytes);
-  return new Blob([part], { type: read.mimeType || "application/octet-stream" });
-};
-
 const errorText = (err: unknown, fallback: string): string => (err instanceof Error && err.message ? err.message : fallback);
 
 type Placement = FileViewerMode | "window";
@@ -375,11 +366,9 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
   const attachment = useViewerChatAttachment(item);
   const [status, setStatus] = useState<string | null>(null);
   const [manualLink, setManualLink] = useState<string | null>(null);
-  const [sharing, setSharing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false);
   const shareTarget = useViewerShare(item.id);
   const viewPath = shareTarget?.kind === "view" ? shareTarget.filePath : null;
@@ -390,7 +379,6 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     setStatus(null);
     setManualLink(null);
     setConfirmDelete(false);
-    setShareOpen(false);
     setLinksOpen(false);
   }, [item.id]);
 
@@ -420,32 +408,9 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     }
   }, [driveOwner, drivePath, filePath, saving]);
 
-  const canShare = Boolean(drivePath || filePath) && item.kind !== "canvas";
-  const share = useCallback(() => {
-    if (sharing) return;
-    const link = drivePath
-      ? driveOwner
-        ? publicPeerDriveLink(drivePath, driveOwner)
-        : publicDriveLink(drivePath)
-      : filePath
-        ? publicFileLink(filePath, null).catch(async () => publicFileLink(filePath, await readFileBlob(filePath)))
-        : null;
-    if (!link) return;
-    setSharing(true);
-    setManualLink(null);
-    const copied = copyTextToClipboard(link);
-    void (async () => {
-      try {
-        const url = await link;
-        if (await copied) setStatus("Public link copied");
-        else setManualLink(url);
-      } catch (err) {
-        setStatus(errorText(err, "Couldn't share"));
-      } finally {
-        setSharing(false);
-      }
-    })();
-  }, [driveOwner, drivePath, filePath, sharing]);
+  const fileShareTarget = useMemo<ShareTarget | null>(() => (Boolean(drivePath || filePath) && item.kind !== "canvas" ? { kind: "file", drivePath, driveOwner, filePath } : null), [drivePath, driveOwner, filePath, item.kind]);
+  const shareMenuTarget = shareTarget ?? fileShareTarget;
+  const shareControl = useRef<ShareControl | null>(null);
 
   const copyBody = useCallback(async () => {
     if (!actions?.copy) return;
@@ -475,14 +440,16 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     } else if (filePath || drivePath) {
       sections.push(
         ...(await fileMenu(drivePath ? driveLinkTarget(drivePath) : filePath!, {
+          copyLink: false,
           addToChat: attachment
             ? { label: attachment.added ? translateNow("contextMenu.removeFromChat") : translateNow("contextMenu.addToChat"), run: attachment.toggle }
             : null,
         })()),
       );
-      sections.push([{ label: translateNow("contextMenu.copyPublicLink"), run: share }]);
       if (drivePath && !driveOwner && remove) sections.push([{ label: translateNow("shell.display.viewer.delete"), run: () => setConfirmDelete(true) }]);
     }
+    const shareSection = shareMenuTarget ? shareMenuSection(shareControl.current, translateNow) : null;
+    if (shareSection) sections.push(shareSection);
     sections.push([
       ...(detached
         ? [{ label: t("contextMenu.dockViewer"), run: () => onDock?.() }]
@@ -532,17 +499,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
       ) : null}
       <box grow={1} />
       <row gap={2} align="center" shrink={false} noWindowDrag>
-        {shareTarget ? (
-          <ShareTargetPopover
-            id={`${idBase}-share`}
-            target={shareTarget}
-            open={shareOpen}
-            onOpenChange={setShareOpen}
-            renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.open} icon={withStroke(Icons.stella.Share, 1.75)} />}
-          />
-        ) : canShare ? (
-          <IconButton noWindowDrag id={`${idBase}-share`} label="Share · copy a public link anyone can open" onPress={share} busy={sharing} icon={withStroke(Icons.stella.Share, 1.75)} />
-        ) : null}
+        {shareMenuTarget ? <ShareMenu key={item.id} id={`${idBase}-share`} target={shareMenuTarget} controlRef={shareControl} /> : null}
         {viewPath ? (
           <ViewHistoryButton filePath={viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
         ) : canSave ? (
@@ -578,7 +535,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
                 ) : null}
                 {canShareLinks ? (
                   <MenuItem id={`${idBase}-links`} icon={Icons.stella.Link} onSelect={() => setLinksOpen(true)}>
-                    {t("shell.display.canvasShare.sharedLinks")}
+                    {t("shell.display.canvasShare.allSharedLinks")}
                   </MenuItem>
                 ) : null}
                 {filePath && isViewPath(filePath) ? <ViewKindMenuItem filePath={filePath} /> : null}

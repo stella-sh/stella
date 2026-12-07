@@ -3110,40 +3110,26 @@
       },
       "canvasShare": {
         "copyLink": "Copia link",
-        "empty": "Nessuna tela pubblica per ora. Rendi pubblica una tela per condividerne il link.",
-        "expires": "Scade il {date}",
-        "links": "Link",
-        "live": "Il canvas è online",
+        "empty": "Non hai ancora condiviso nulla.",
         "loadFailed": "Impossibile caricare le tue condivisioni.",
-        "makePrivate": "Rendi privato",
-        "makePublic": "Rendi pubblico",
-        "noLink": "Questa tela non ha ancora un link. Rendila pubblica per ottenere un link che chiunque può aprire.",
         "openInBrowser": "Apri nel browser",
-        "privateHint": "Solo tu puoi aprire questo link.",
-        "privateLink": "Link privato",
-        "public": "Pubblico",
-        "publicHint": "Chiunque abbia il link può visualizzarlo.",
-        "publicLink": "Link pubblico del canvas",
         "publishFailed": "Impossibile pubblicare questo canvas. Riprova.",
-        "publishing": "Pubblicazione del canvas…",
         "revokeConfirmBody": "Il link smetterà di funzionare per chiunque lo abbia.",
-        "revokeConfirmTitle": "Revocare la condivisione?",
-        "revoke": "Revoca la condivisione",
+        "revokeConfirmTitle": "Interrompere la condivisione di questo link?",
         "share": "Condividi",
         "shared": "Condiviso il {date}",
-        "sharedLinks": "Link condivisi",
         "sharedWithExpiry": "Condiviso il {shared} · scade il {expires}",
         "toasts": {
           "copyFailed": "Impossibile copiare il link",
-          "linkCopied": "Link di condivisione copiato",
-          "madePrivate": "Il link ora è privato",
-          "madePublic": "Il link ora è pubblico",
-          "openFailed": "Impossibile aprire il link",
-          "revokeFailed": "Impossibile revocare questa condivisione",
-          "revoked": "Condivisione revocata",
-          "visibilityFailed": "Impossibile cambiare chi può aprire questo link"
+          "linkCopied": "Link copiato",
+          "stoppedSharing": "Condivisione interrotta",
+          "stopFailed": "Impossibile interrompere la condivisione",
+          "shareFailed": "Impossibile condividere",
+          "sharedCopyFailed": "Il link è pubblico, ma non è stato possibile copiarlo"
         },
-        "untitled": "Canvas senza titolo"
+        "untitled": "Canvas senza titolo",
+        "stopSharing": "Interrompi condivisione",
+        "allSharedLinks": "Tutti i link condivisi"
       },
       "diff": {
         "changes": "Modifiche",
@@ -3296,13 +3282,9 @@
       },
       "viewShare": {
         "notSynced": "Questa vista non è ancora arrivata sul tuo account. Riprova tra un attimo.",
-        "noLink": "Condividi un link che esegue questa vista in qualsiasi browser. Quello che salvano i visitatori resta nel loro browser.",
-        "makePrivateLink": "Link privato",
         "madeWithStella": "Creato con Stella",
         "makeYourOwn": "Crea il tuo",
-        "makeYourOwnAsk": "Fammi una copia tutta mia di “{title}”: {url}",
-        "live": "La vista è online",
-        "publicLink": "Link pubblico della vista"
+        "makeYourOwnAsk": "Fammi una copia tutta mia di “{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Elimina definitivamente",

@@ -3097,40 +3097,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopier lenke",
-        "empty": "Ingen offentlige lerreter ennå. Gjør et lerret offentlig for å dele lenken.",
-        "expires": "Utløper {date}",
-        "links": "Lenker",
-        "live": "Canvaset er live",
+        "empty": "Ingenting er delt ennå.",
         "loadFailed": "Kunne ikke laste inn delingene dine.",
-        "makePrivate": "Gjør privat",
-        "makePublic": "Gjør offentlig",
-        "noLink": "Dette lerretet har ingen lenke ennå. Gjør det offentlig for å få en lenke alle kan åpne.",
         "openInBrowser": "Åpne i nettleser",
-        "privateHint": "Bare du kan åpne denne lenken.",
-        "privateLink": "Privat lenke",
-        "public": "Offentlig",
-        "publicHint": "Alle med lenken kan se den.",
-        "publicLink": "Offentlig canvas-lenke",
         "publishFailed": "Kunne ikke publisere dette canvaset. Prøv igjen.",
-        "publishing": "Publiserer canvas…",
         "revokeConfirmBody": "Lenken slutter å virke for alle som har den.",
-        "revokeConfirmTitle": "Trekke tilbake delingen?",
-        "revoke": "Opphev deling",
+        "revokeConfirmTitle": "Slutte å dele denne lenken?",
         "share": "Del",
         "shared": "Delt {date}",
-        "sharedLinks": "Delte lenker",
         "sharedWithExpiry": "Delt {shared} · utløper {expires}",
         "toasts": {
           "copyFailed": "Kunne ikke kopiere lenken",
-          "linkCopied": "Delingslenke kopiert",
-          "madePrivate": "Lenken er nå privat",
-          "madePublic": "Lenken er nå offentlig",
-          "openFailed": "Kunne ikke åpne lenken",
-          "revokeFailed": "Kunne ikke oppheve denne delingen",
-          "revoked": "Deling opphevet",
-          "visibilityFailed": "Kunne ikke endre hvem som kan åpne denne lenken"
+          "linkCopied": "Lenke kopiert",
+          "stoppedSharing": "Deling stoppet",
+          "stopFailed": "Kunne ikke stoppe delingen",
+          "shareFailed": "Kunne ikke dele",
+          "sharedCopyFailed": "Lenken er offentlig, men kunne ikke kopieres"
         },
-        "untitled": "Canvas uten navn"
+        "untitled": "Canvas uten navn",
+        "stopSharing": "Slutt å dele",
+        "allSharedLinks": "Alle delte lenker"
       },
       "diff": {
         "changes": "Endringer",
@@ -3280,13 +3266,9 @@
       },
       "viewShare": {
         "notSynced": "Denne visningen har ikke kommet til kontoen din ennå. Prøv igjen om et øyeblikk.",
-        "noLink": "Del en lenke som kjører denne visningen i en hvilken som helst nettleser. Det besøkende lagrer, blir i deres egen nettleser.",
-        "makePrivateLink": "Privat lenke",
         "madeWithStella": "Laget med Stella",
         "makeYourOwn": "Lag din egen",
-        "makeYourOwnAsk": "Lag min egen kopi av «{title}»: {url}",
-        "live": "Visningen er publisert",
-        "publicLink": "Offentlig lenke til visningen"
+        "makeYourOwnAsk": "Lag min egen kopi av «{title}»: {url}"
       },
       "driveTrash": {
         "deleteForever": "Slett permanent",

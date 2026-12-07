@@ -3097,40 +3097,26 @@
       },
       "canvasShare": {
         "copyLink": "Copy link",
-        "empty": "No public canvases yet. Make a canvas public to share its link.",
-        "expires": "Expires {date}",
-        "links": "Links",
-        "live": "Canvas is live",
+        "empty": "Nothing is shared yet.",
         "loadFailed": "Couldn't load your shares.",
-        "makePrivate": "Make private",
-        "makePublic": "Make public",
-        "noLink": "This canvas has no link yet. Make it public to get one anyone can open.",
         "openInBrowser": "Open in browser",
-        "privateHint": "Only you can open this link.",
-        "privateLink": "Private link",
-        "public": "Public",
-        "publicHint": "Anyone with the link can view.",
-        "publicLink": "Public canvas link",
         "publishFailed": "Couldn't publish this canvas. Please try again.",
-        "publishing": "Publishing canvas…",
         "revokeConfirmBody": "The link stops working for everyone who has it.",
-        "revokeConfirmTitle": "Revoke this share?",
-        "revoke": "Revoke share",
+        "revokeConfirmTitle": "Stop sharing this link?",
         "share": "Share",
         "shared": "Shared {date}",
-        "sharedLinks": "Shared links",
         "sharedWithExpiry": "Shared {shared} · expires {expires}",
         "toasts": {
           "copyFailed": "Couldn't copy the link",
-          "linkCopied": "Share link copied",
-          "madePrivate": "Link is private now",
-          "madePublic": "Link is public now",
-          "openFailed": "Couldn't open the link",
-          "revokeFailed": "Couldn't revoke this share",
-          "revoked": "Share revoked",
-          "visibilityFailed": "Couldn't change who can open this link"
+          "linkCopied": "Link copied",
+          "stoppedSharing": "Stopped sharing",
+          "stopFailed": "Couldn't stop sharing",
+          "shareFailed": "Couldn't share",
+          "sharedCopyFailed": "The link is public, but it couldn't be copied"
         },
-        "untitled": "Untitled canvas"
+        "untitled": "Untitled canvas",
+        "stopSharing": "Stop sharing",
+        "allSharedLinks": "All shared links"
       },
       "diff": {
         "changes": "Changes",
@@ -3280,13 +3266,9 @@
       },
       "viewShare": {
         "notSynced": "This view hasn't reached your account yet. Try again in a moment.",
-        "noLink": "Share a link that runs this view in any browser. What visitors save stays in their own browser.",
-        "makePrivateLink": "Private link",
         "madeWithStella": "Made with Stella",
         "makeYourOwn": "Make your own",
-        "makeYourOwnAsk": "Make me my own copy of “{title}”: {url}",
-        "live": "View is live",
-        "publicLink": "Public view link"
+        "makeYourOwnAsk": "Make me my own copy of “{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Delete forever",

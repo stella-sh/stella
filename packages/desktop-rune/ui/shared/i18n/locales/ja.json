@@ -3082,40 +3082,26 @@
       },
       "canvasShare": {
         "copyLink": "リンクをコピー",
-        "empty": "公開中のキャンバスはまだありません。キャンバスを公開するとリンクを共有できます。",
-        "expires": "有効期限 {date}",
-        "links": "リンク",
-        "live": "キャンバスを公開しました",
+        "empty": "まだ何も共有されていません。",
         "loadFailed": "共有を読み込めませんでした。",
-        "makePrivate": "非公開にする",
-        "makePublic": "公開する",
-        "noLink": "このキャンバスにはまだリンクがありません。公開すると、誰でも開けるリンクが作成されます。",
         "openInBrowser": "ブラウザで開く",
-        "privateHint": "このリンクを開けるのはあなただけです。",
-        "privateLink": "非公開リンク",
-        "public": "公開中",
-        "publicHint": "リンクを知っている人は誰でも閲覧できます。",
-        "publicLink": "キャンバスの公開リンク",
         "publishFailed": "このキャンバスを公開できませんでした。もう一度お試しください。",
-        "publishing": "キャンバスを公開中…",
         "revokeConfirmBody": "リンクを持っている全員がアクセスできなくなります。",
-        "revokeConfirmTitle": "この共有を取り消しますか？",
-        "revoke": "共有を取り消す",
+        "revokeConfirmTitle": "このリンクの共有を停止しますか？",
         "share": "共有",
         "shared": "共有日 {date}",
-        "sharedLinks": "共有されたリンク",
         "sharedWithExpiry": "共有 {shared} · 有効期限 {expires}",
         "toasts": {
           "copyFailed": "リンクをコピーできませんでした",
-          "linkCopied": "共有リンクをコピーしました",
-          "madePrivate": "リンクを非公開にしました",
-          "madePublic": "リンクを公開しました",
-          "openFailed": "リンクを開けませんでした",
-          "revokeFailed": "この共有を取り消せませんでした",
-          "revoked": "共有を取り消しました",
-          "visibilityFailed": "このリンクを開ける人を変更できませんでした"
+          "linkCopied": "リンクをコピーしました",
+          "stoppedSharing": "共有を停止しました",
+          "stopFailed": "共有を停止できませんでした",
+          "shareFailed": "共有できませんでした",
+          "sharedCopyFailed": "リンクは公開されましたが、コピーできませんでした"
         },
-        "untitled": "無題のキャンバス"
+        "untitled": "無題のキャンバス",
+        "stopSharing": "共有を停止",
+        "allSharedLinks": "共有中のすべてのリンク"
       },
       "diff": {
         "changes": "変更",
@@ -3262,13 +3248,9 @@
       },
       "viewShare": {
         "notSynced": "このビューはまだアカウントに届いていません。少ししてからもう一度お試しください。",
-        "noLink": "このビューをどのブラウザでも動かせるリンクを共有します。訪問者が保存した内容はその人のブラウザに残ります。",
-        "makePrivateLink": "非公開リンク",
         "madeWithStella": "Stella で作成",
         "makeYourOwn": "自分用に作る",
-        "makeYourOwnAsk": "「{title}」の自分用のコピーを作って: {url}",
-        "live": "ビューを公開中",
-        "publicLink": "ビューの公開リンク"
+        "makeYourOwnAsk": "「{title}」の自分用のコピーを作って: {url}"
       },
       "driveTrash": {
         "deleteForever": "完全に削除",

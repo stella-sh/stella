@@ -3110,40 +3110,26 @@
       },
       "canvasShare": {
         "copyLink": "העתק קישור",
-        "empty": "עדיין אין קנבסים ציבוריים. הפוך קנבס לציבורי כדי לשתף את הקישור שלו.",
-        "expires": "פג ב-{date}",
-        "links": "קישורים",
-        "live": "הקנבס פורסם",
+        "empty": "עדיין לא שותף דבר.",
         "loadFailed": "לא ניתן היה לטעון את השיתופים שלך.",
-        "makePrivate": "הפוך לפרטי",
-        "makePublic": "הפוך לציבורי",
-        "noLink": "לקנבס הזה עדיין אין קישור. הפוך אותו לציבורי כדי לקבל קישור שכל אחד יכול לפתוח.",
         "openInBrowser": "פתח בדפדפן",
-        "privateHint": "רק אתה יכול לפתוח את הקישור הזה.",
-        "privateLink": "קישור פרטי",
-        "public": "ציבורי",
-        "publicHint": "כל מי שיש לו את הקישור יכול לצפות.",
-        "publicLink": "קישור ציבורי לקנבס",
         "publishFailed": "לא ניתן היה לפרסם את הקנבס הזה. נסה שוב.",
-        "publishing": "מפרסם קנבס…",
         "revokeConfirmBody": "הקישור יפסיק לעבוד לכל מי שיש לו אותו.",
-        "revokeConfirmTitle": "לבטל את השיתוף?",
-        "revoke": "בטל שיתוף",
+        "revokeConfirmTitle": "להפסיק לשתף את הקישור הזה?",
         "share": "שתף",
         "shared": "שותף ב-{date}",
-        "sharedLinks": "קישורים משותפים",
         "sharedWithExpiry": "שותף ב-{shared} · פג ב-{expires}",
         "toasts": {
           "copyFailed": "לא ניתן היה להעתיק את הקישור",
-          "linkCopied": "קישור השיתוף הועתק",
-          "madePrivate": "הקישור פרטי עכשיו",
-          "madePublic": "הקישור ציבורי עכשיו",
-          "openFailed": "לא ניתן לפתוח את הקישור",
-          "revokeFailed": "לא ניתן היה לבטל את השיתוף הזה",
-          "revoked": "השיתוף בוטל",
-          "visibilityFailed": "לא ניתן לשנות מי יכול לפתוח את הקישור הזה"
+          "linkCopied": "הקישור הועתק",
+          "stoppedSharing": "השיתוף הופסק",
+          "stopFailed": "לא ניתן היה להפסיק את השיתוף",
+          "shareFailed": "לא ניתן היה לשתף",
+          "sharedCopyFailed": "הקישור ציבורי, אבל לא ניתן היה להעתיק אותו"
         },
-        "untitled": "קנבס ללא שם"
+        "untitled": "קנבס ללא שם",
+        "stopSharing": "הפסקת שיתוף",
+        "allSharedLinks": "כל הקישורים המשותפים"
       },
       "diff": {
         "changes": "שינויים",
@@ -3296,13 +3282,9 @@
       },
       "viewShare": {
         "notSynced": "התצוגה הזו עדיין לא הגיעה לחשבון שלך. אפשר לנסות שוב בעוד רגע.",
-        "noLink": "שתפו קישור שמריץ את התצוגה הזו בכל דפדפן. מה שמבקרים שומרים נשאר בדפדפן שלהם.",
-        "makePrivateLink": "קישור פרטי",
         "madeWithStella": "נוצר עם Stella",
         "makeYourOwn": "צרו משלכם",
-        "makeYourOwnAsk": "צור לי עותק משלי של „{title}”: {url}",
-        "live": "התצוגה זמינה",
-        "publicLink": "קישור ציבורי לתצוגה"
+        "makeYourOwnAsk": "צור לי עותק משלי של „{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "מחיקה לצמיתות",

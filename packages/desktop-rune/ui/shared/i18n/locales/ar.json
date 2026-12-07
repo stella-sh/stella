@@ -3149,40 +3149,26 @@
       },
       "canvasShare": {
         "copyLink": "انسخ الرابط",
-        "empty": "لا توجد لوحات عامة بعد. اجعل لوحة عامة لمشاركة رابطها.",
-        "expires": "تنتهي في {date}",
-        "links": "الروابط",
-        "live": "اللوحة منشورة",
+        "empty": "لا يوجد شيء مُشارك بعد.",
         "loadFailed": "تعذّر تحميل مشاركاتك.",
-        "makePrivate": "اجعله خاصًا",
-        "makePublic": "اجعله عامًا",
-        "noLink": "لا يوجد رابط لهذه اللوحة بعد. اجعلها عامة للحصول على رابط يمكن لأي شخص فتحه.",
         "openInBrowser": "افتح في المتصفح",
-        "privateHint": "أنت فقط من يمكنه فتح هذا الرابط.",
-        "privateLink": "رابط خاص",
-        "public": "عام",
-        "publicHint": "يمكن لأي شخص لديه الرابط العرض.",
-        "publicLink": "رابط اللوحة العام",
         "publishFailed": "تعذّر نشر هذه اللوحة. حاول مرة أخرى.",
-        "publishing": "جارٍ نشر اللوحة…",
         "revokeConfirmBody": "سيتوقف الرابط عن العمل لكل من لديه.",
-        "revokeConfirmTitle": "إلغاء هذه المشاركة؟",
-        "revoke": "ألغِ المشاركة",
+        "revokeConfirmTitle": "هل تريد إيقاف مشاركة هذا الرابط؟",
         "share": "مشاركة",
         "shared": "شُوركت في {date}",
-        "sharedLinks": "الروابط المشتركة",
         "sharedWithExpiry": "شُوركت في {shared} · تنتهي في {expires}",
         "toasts": {
           "copyFailed": "تعذّر نسخ الرابط",
-          "linkCopied": "تم نسخ رابط المشاركة",
-          "madePrivate": "أصبح الرابط خاصًا الآن",
-          "madePublic": "أصبح الرابط عامًا الآن",
-          "openFailed": "تعذّر فتح الرابط",
-          "revokeFailed": "تعذّر إلغاء هذه المشاركة",
-          "revoked": "أُلغيت المشاركة",
-          "visibilityFailed": "تعذّر تغيير من يمكنه فتح هذا الرابط"
+          "linkCopied": "تم نسخ الرابط",
+          "stoppedSharing": "تم إيقاف المشاركة",
+          "stopFailed": "تعذّر إيقاف المشاركة",
+          "shareFailed": "تعذّرت المشاركة",
+          "sharedCopyFailed": "الرابط عام، لكن تعذّر نسخه"
         },
-        "untitled": "لوحة بلا عنوان"
+        "untitled": "لوحة بلا عنوان",
+        "stopSharing": "إيقاف المشاركة",
+        "allSharedLinks": "كل الروابط المشتركة"
       },
       "diff": {
         "changes": "التغييرات",
@@ -3344,13 +3330,9 @@
       },
       "viewShare": {
         "notSynced": "لم يصل هذا العرض إلى حسابك بعد. حاول مرة أخرى بعد لحظة.",
-        "noLink": "شارك رابطًا يشغّل هذا العرض في أي متصفح. ما يحفظه الزوار يبقى في متصفحهم.",
-        "makePrivateLink": "رابط خاص",
         "madeWithStella": "صُنع باستخدام Stella",
         "makeYourOwn": "اصنع نسختك",
-        "makeYourOwnAsk": "أنشئ لي نسختي الخاصة من «{title}»: {url}",
-        "live": "العرض متاح الآن",
-        "publicLink": "رابط عام للعرض"
+        "makeYourOwnAsk": "أنشئ لي نسختي الخاصة من «{title}»: {url}"
       },
       "driveTrash": {
         "deleteForever": "حذف نهائي",

@@ -3082,40 +3082,26 @@
       },
       "canvasShare": {
         "copyLink": "复制链接",
-        "empty": "还没有公开的画布。将画布设为公开即可分享其链接。",
-        "expires": "{date}到期",
-        "links": "链接",
-        "live": "画布已上线",
+        "empty": "还没有共享任何内容。",
         "loadFailed": "无法加载你的分享。",
-        "makePrivate": "设为私密",
-        "makePublic": "设为公开",
-        "noLink": "此画布还没有链接。设为公开即可获得任何人都能打开的链接。",
         "openInBrowser": "在浏览器中打开",
-        "privateHint": "只有你能打开此链接。",
-        "privateLink": "私密链接",
-        "public": "公开",
-        "publicHint": "任何拥有链接的人都可以查看。",
-        "publicLink": "画布公开链接",
         "publishFailed": "无法发布此画布。请重试。",
-        "publishing": "正在发布画布…",
         "revokeConfirmBody": "所有拥有该链接的人都将无法打开它。",
-        "revokeConfirmTitle": "撤销此共享？",
-        "revoke": "撤销分享",
+        "revokeConfirmTitle": "要停止共享此链接吗？",
         "share": "分享",
         "shared": "{date}分享",
-        "sharedLinks": "已分享的链接",
         "sharedWithExpiry": "{shared}分享 · {expires}到期",
         "toasts": {
           "copyFailed": "无法复制链接",
-          "linkCopied": "分享链接已复制",
-          "madePrivate": "链接已设为私密",
-          "madePublic": "链接已设为公开",
-          "openFailed": "无法打开链接",
-          "revokeFailed": "无法撤销此分享",
-          "revoked": "分享已撤销",
-          "visibilityFailed": "无法更改谁可以打开此链接"
+          "linkCopied": "链接已复制",
+          "stoppedSharing": "已停止共享",
+          "stopFailed": "无法停止共享",
+          "shareFailed": "无法共享",
+          "sharedCopyFailed": "链接已公开，但无法复制"
         },
-        "untitled": "未命名画布"
+        "untitled": "未命名画布",
+        "stopSharing": "停止共享",
+        "allSharedLinks": "所有共享链接"
       },
       "diff": {
         "changes": "更改",
@@ -3262,13 +3248,9 @@
       },
       "viewShare": {
         "notSynced": "此视图尚未同步到你的账户。请稍后再试。",
-        "noLink": "分享一个可在任何浏览器中运行此视图的链接。访客保存的内容只留在他们自己的浏览器中。",
-        "makePrivateLink": "私密链接",
         "madeWithStella": "用 Stella 制作",
         "makeYourOwn": "制作你自己的",
-        "makeYourOwnAsk": "帮我做一份“{title}”的副本：{url}",
-        "live": "视图已上线",
-        "publicLink": "视图公开链接"
+        "makeYourOwnAsk": "帮我做一份“{title}”的副本：{url}"
       },
       "driveTrash": {
         "deleteForever": "永久删除",

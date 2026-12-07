@@ -3082,40 +3082,26 @@
       },
       "canvasShare": {
         "copyLink": "複製連結",
-        "empty": "尚無公開的畫布。將畫布設為公開即可分享其連結。",
-        "expires": "{date}到期",
-        "links": "連結",
-        "live": "畫布已上線",
+        "empty": "尚未共享任何內容。",
         "loadFailed": "無法載入你的分享。",
-        "makePrivate": "設為私人",
-        "makePublic": "設為公開",
-        "noLink": "此畫布尚無連結。設為公開即可取得任何人都能開啟的連結。",
         "openInBrowser": "在瀏覽器中開啟",
-        "privateHint": "只有你能開啟此連結。",
-        "privateLink": "私人連結",
-        "public": "公開",
-        "publicHint": "任何擁有連結的人都能檢視。",
-        "publicLink": "畫布公開連結",
         "publishFailed": "無法發布此畫布。請再試一次。",
-        "publishing": "正在發布畫布…",
         "revokeConfirmBody": "所有擁有此連結的人都將無法開啟。",
-        "revokeConfirmTitle": "撤銷此分享？",
-        "revoke": "撤銷分享",
+        "revokeConfirmTitle": "要停止共享此連結嗎？",
         "share": "分享",
         "shared": "{date}分享",
-        "sharedLinks": "已分享的連結",
         "sharedWithExpiry": "{shared}分享 · {expires}到期",
         "toasts": {
           "copyFailed": "無法複製連結",
-          "linkCopied": "已複製分享連結",
-          "madePrivate": "連結已設為私人",
-          "madePublic": "連結已設為公開",
-          "openFailed": "無法開啟連結",
-          "revokeFailed": "無法撤銷此分享",
-          "revoked": "已撤銷分享",
-          "visibilityFailed": "無法變更可開啟此連結的對象"
+          "linkCopied": "連結已複製",
+          "stoppedSharing": "已停止共享",
+          "stopFailed": "無法停止共享",
+          "shareFailed": "無法共享",
+          "sharedCopyFailed": "連結已公開，但無法複製"
         },
-        "untitled": "未命名畫布"
+        "untitled": "未命名畫布",
+        "stopSharing": "停止共享",
+        "allSharedLinks": "所有共享連結"
       },
       "diff": {
         "changes": "變更",
@@ -3262,13 +3248,9 @@
       },
       "viewShare": {
         "notSynced": "此檢視尚未同步到你的帳戶。請稍後再試。",
-        "noLink": "分享一個可在任何瀏覽器中執行此檢視的連結。訪客儲存的內容只會留在他們自己的瀏覽器中。",
-        "makePrivateLink": "私人連結",
         "madeWithStella": "以 Stella 製作",
         "makeYourOwn": "製作你自己的",
-        "makeYourOwnAsk": "幫我做一份「{title}」的副本：{url}",
-        "live": "檢視已上線",
-        "publicLink": "檢視公開連結"
+        "makeYourOwnAsk": "幫我做一份「{title}」的副本：{url}"
       },
       "driveTrash": {
         "deleteForever": "永久刪除",

@@ -3082,40 +3082,26 @@
       },
       "canvasShare": {
         "copyLink": "Salin tautan",
-        "empty": "Belum ada kanvas publik. Jadikan kanvas publik untuk membagikan tautannya.",
-        "expires": "Kedaluwarsa {date}",
-        "links": "Tautan",
-        "live": "Kanvas sudah tayang",
+        "empty": "Belum ada yang dibagikan.",
         "loadFailed": "Tidak dapat memuat item yang Anda bagikan.",
-        "makePrivate": "Jadikan privat",
-        "makePublic": "Jadikan publik",
-        "noLink": "Kanvas ini belum punya tautan. Jadikan publik untuk mendapatkan tautan yang bisa dibuka siapa saja.",
         "openInBrowser": "Buka di browser",
-        "privateHint": "Hanya kamu yang bisa membuka tautan ini.",
-        "privateLink": "Tautan privat",
-        "public": "Publik",
-        "publicHint": "Siapa pun yang punya tautan dapat melihatnya.",
-        "publicLink": "Tautan kanvas publik",
         "publishFailed": "Tidak dapat menerbitkan kanvas ini. Silakan coba lagi.",
-        "publishing": "Menerbitkan kanvas…",
         "revokeConfirmBody": "Tautan berhenti berfungsi untuk semua orang yang memilikinya.",
-        "revokeConfirmTitle": "Cabut bagikan ini?",
-        "revoke": "Cabut berbagi",
+        "revokeConfirmTitle": "Berhenti membagikan tautan ini?",
         "share": "Bagikan",
         "shared": "Dibagikan {date}",
-        "sharedLinks": "Tautan yang dibagikan",
         "sharedWithExpiry": "Dibagikan {shared} · kedaluwarsa {expires}",
         "toasts": {
           "copyFailed": "Tidak dapat menyalin tautan",
-          "linkCopied": "Tautan berbagi disalin",
-          "madePrivate": "Tautan sekarang privat",
-          "madePublic": "Tautan sekarang publik",
-          "openFailed": "Tidak dapat membuka tautan",
-          "revokeFailed": "Tidak dapat mencabut berbagi ini",
-          "revoked": "Berbagi dicabut",
-          "visibilityFailed": "Tidak dapat mengubah siapa yang bisa membuka tautan ini"
+          "linkCopied": "Tautan disalin",
+          "stoppedSharing": "Berhenti berbagi",
+          "stopFailed": "Tidak dapat berhenti berbagi",
+          "shareFailed": "Tidak dapat membagikan",
+          "sharedCopyFailed": "Tautan sudah publik, tetapi tidak dapat disalin"
         },
-        "untitled": "Kanvas tanpa judul"
+        "untitled": "Kanvas tanpa judul",
+        "stopSharing": "Berhenti berbagi",
+        "allSharedLinks": "Semua tautan yang dibagikan"
       },
       "diff": {
         "changes": "Perubahan",
@@ -3262,13 +3248,9 @@
       },
       "viewShare": {
         "notSynced": "Tampilan ini belum sampai ke akunmu. Coba lagi sebentar lagi.",
-        "noLink": "Bagikan tautan yang menjalankan tampilan ini di browser mana pun. Apa yang disimpan pengunjung tetap ada di browser mereka sendiri.",
-        "makePrivateLink": "Tautan pribadi",
         "madeWithStella": "Dibuat dengan Stella",
         "makeYourOwn": "Buat milikmu",
-        "makeYourOwnAsk": "Buatkan salinan saya sendiri dari “{title}”: {url}",
-        "live": "Tampilan sudah aktif",
-        "publicLink": "Tautan publik tampilan"
+        "makeYourOwnAsk": "Buatkan salinan saya sendiri dari “{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Hapus selamanya",

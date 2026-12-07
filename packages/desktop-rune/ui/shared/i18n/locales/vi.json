@@ -3082,40 +3082,26 @@
       },
       "canvasShare": {
         "copyLink": "Sao chép liên kết",
-        "empty": "Chưa có canvas công khai nào. Đặt một canvas công khai để chia sẻ liên kết của nó.",
-        "expires": "Hết hạn {date}",
-        "links": "Liên kết",
-        "live": "Canvas đã hoạt động",
+        "empty": "Chưa có gì được chia sẻ.",
         "loadFailed": "Không tải được danh sách chia sẻ của bạn.",
-        "makePrivate": "Đặt riêng tư",
-        "makePublic": "Đặt công khai",
-        "noLink": "Canvas này chưa có liên kết. Đặt công khai để có liên kết mà ai cũng mở được.",
         "openInBrowser": "Mở trong trình duyệt",
-        "privateHint": "Chỉ bạn mới mở được liên kết này.",
-        "privateLink": "Liên kết riêng tư",
-        "public": "Công khai",
-        "publicHint": "Bất kỳ ai có liên kết đều có thể xem.",
-        "publicLink": "Liên kết canvas công khai",
         "publishFailed": "Không đăng được canvas này. Vui lòng thử lại.",
-        "publishing": "Đang đăng canvas…",
         "revokeConfirmBody": "Liên kết sẽ ngừng hoạt động với mọi người có nó.",
-        "revokeConfirmTitle": "Thu hồi chia sẻ này?",
-        "revoke": "Thu hồi chia sẻ",
+        "revokeConfirmTitle": "Dừng chia sẻ liên kết này?",
         "share": "Chia sẻ",
         "shared": "Chia sẻ {date}",
-        "sharedLinks": "Liên kết đã chia sẻ",
         "sharedWithExpiry": "Chia sẻ {shared} · hết hạn {expires}",
         "toasts": {
           "copyFailed": "Không sao chép được liên kết",
-          "linkCopied": "Đã sao chép liên kết chia sẻ",
-          "madePrivate": "Liên kết hiện là riêng tư",
-          "madePublic": "Liên kết hiện là công khai",
-          "openFailed": "Không thể mở liên kết",
-          "revokeFailed": "Không thu hồi được lượt chia sẻ này",
-          "revoked": "Đã thu hồi chia sẻ",
-          "visibilityFailed": "Không thể thay đổi ai có thể mở liên kết này"
+          "linkCopied": "Đã sao chép liên kết",
+          "stoppedSharing": "Đã dừng chia sẻ",
+          "stopFailed": "Không thể dừng chia sẻ",
+          "shareFailed": "Không thể chia sẻ",
+          "sharedCopyFailed": "Liên kết đã công khai nhưng không thể sao chép"
         },
-        "untitled": "Canvas chưa đặt tên"
+        "untitled": "Canvas chưa đặt tên",
+        "stopSharing": "Dừng chia sẻ",
+        "allSharedLinks": "Tất cả liên kết đã chia sẻ"
       },
       "diff": {
         "changes": "Thay đổi",
@@ -3262,13 +3248,9 @@
       },
       "viewShare": {
         "notSynced": "Chế độ xem này chưa đến tài khoản của bạn. Hãy thử lại sau giây lát.",
-        "noLink": "Chia sẻ liên kết chạy chế độ xem này trong mọi trình duyệt. Những gì khách truy cập lưu sẽ ở lại trong trình duyệt của họ.",
-        "makePrivateLink": "Liên kết riêng tư",
         "madeWithStella": "Tạo bằng Stella",
         "makeYourOwn": "Tạo bản của bạn",
-        "makeYourOwnAsk": "Tạo cho tôi bản sao riêng của “{title}”: {url}",
-        "live": "Chế độ xem đang hoạt động",
-        "publicLink": "Liên kết công khai của chế độ xem"
+        "makeYourOwnAsk": "Tạo cho tôi bản sao riêng của “{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Xóa vĩnh viễn",

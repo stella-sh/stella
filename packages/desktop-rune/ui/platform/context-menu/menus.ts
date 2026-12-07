@@ -145,6 +145,8 @@ export type FileMenuOptions = {
   open?: () => void;
   image?: boolean;
   addToChat?: MenuAction | null;
+  /** Leave out "Copy link" for a Drive file where a Share menu already offers one. */
+  copyLink?: boolean;
 };
 
 type Presence = "here" | "missing" | "elsewhere";
@@ -189,7 +191,7 @@ export const fileMenu =
     const drive = driveLinkPath(path);
     if (drive) {
       const link = driveLinkTarget(drive);
-      const keep: MenuSection = [{ label: t("contextMenu.copyLink"), run: () => copyText(link) }];
+      const keep: MenuSection = options.copyLink === false ? [] : [{ label: t("contextMenu.copyLink"), run: () => copyText(link) }];
       const add =
         options.addToChat === undefined
           ? canAddToChat()
@@ -197,7 +199,7 @@ export const fileMenu =
             : null
           : options.addToChat;
       if (add) keep.push(add);
-      sections.push(keep);
+      if (keep.length > 0) sections.push(keep);
       return sections;
     }
     if (here) {

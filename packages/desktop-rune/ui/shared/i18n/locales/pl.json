@@ -3123,40 +3123,26 @@
       },
       "canvasShare": {
         "copyLink": "Kopiuj link",
-        "empty": "Brak publicznych płócien. Upublicznij płótno, aby udostępnić jego link.",
-        "expires": "Wygasa {date}",
-        "links": "Linki",
-        "live": "Kanwa jest dostępna",
+        "empty": "Nic jeszcze nie udostępniono.",
         "loadFailed": "Nie udało się wczytać Twoich udostępnień.",
-        "makePrivate": "Ustaw jako prywatne",
-        "makePublic": "Upublicznij",
-        "noLink": "To płótno nie ma jeszcze linku. Upublicznij je, aby otrzymać link, który każdy może otworzyć.",
         "openInBrowser": "Otwórz w przeglądarce",
-        "privateHint": "Tylko Ty możesz otworzyć ten link.",
-        "privateLink": "Prywatny link",
-        "public": "Publiczne",
-        "publicHint": "Każdy, kto ma link, może go wyświetlić.",
-        "publicLink": "Publiczny link do kanwy",
         "publishFailed": "Nie udało się opublikować tej kanwy. Spróbuj ponownie.",
-        "publishing": "Publikowanie kanwy…",
         "revokeConfirmBody": "Link przestanie działać dla wszystkich, którzy go mają.",
-        "revokeConfirmTitle": "Cofnąć udostępnienie?",
-        "revoke": "Cofnij udostępnienie",
+        "revokeConfirmTitle": "Przestać udostępniać ten link?",
         "share": "Udostępnij",
         "shared": "Udostępniono {date}",
-        "sharedLinks": "Udostępnione linki",
         "sharedWithExpiry": "Udostępniono {shared} · wygasa {expires}",
         "toasts": {
           "copyFailed": "Nie udało się skopiować linku",
-          "linkCopied": "Link do udostępnienia skopiowany",
-          "madePrivate": "Link jest teraz prywatny",
-          "madePublic": "Link jest teraz publiczny",
-          "openFailed": "Nie udało się otworzyć linku",
-          "revokeFailed": "Nie udało się cofnąć tego udostępnienia",
-          "revoked": "Udostępnienie cofnięte",
-          "visibilityFailed": "Nie udało się zmienić, kto może otworzyć ten link"
+          "linkCopied": "Skopiowano link",
+          "stoppedSharing": "Zakończono udostępnianie",
+          "stopFailed": "Nie udało się zakończyć udostępniania",
+          "shareFailed": "Nie udało się udostępnić",
+          "sharedCopyFailed": "Link jest publiczny, ale nie udało się go skopiować"
         },
-        "untitled": "Kanwa bez tytułu"
+        "untitled": "Kanwa bez tytułu",
+        "stopSharing": "Przestań udostępniać",
+        "allSharedLinks": "Wszystkie udostępnione linki"
       },
       "diff": {
         "changes": "Zmiany",
@@ -3312,13 +3298,9 @@
       },
       "viewShare": {
         "notSynced": "Ten widok nie dotarł jeszcze do Twojego konta. Spróbuj ponownie za chwilę.",
-        "noLink": "Udostępnij link, który uruchamia ten widok w dowolnej przeglądarce. To, co zapiszą odwiedzający, zostaje w ich własnej przeglądarce.",
-        "makePrivateLink": "Link prywatny",
         "madeWithStella": "Stworzone w Stelli",
         "makeYourOwn": "Stwórz własny",
-        "makeYourOwnAsk": "Zrób mi własną kopię „{title}”: {url}",
-        "live": "Widok jest dostępny",
-        "publicLink": "Publiczny link do widoku"
+        "makeYourOwnAsk": "Zrób mi własną kopię „{title}”: {url}"
       },
       "driveTrash": {
         "deleteForever": "Usuń na zawsze",

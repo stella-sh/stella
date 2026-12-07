@@ -3110,40 +3110,26 @@
       },
       "canvasShare": {
         "copyLink": "Copier le lien",
-        "empty": "Aucun canevas public pour l’instant. Rendez un canevas public pour partager son lien.",
-        "expires": "Expire le {date}",
-        "links": "Liens",
-        "live": "Le canvas est en ligne",
+        "empty": "Rien n’est encore partagé.",
         "loadFailed": "Impossible de charger vos partages.",
-        "makePrivate": "Rendre privé",
-        "makePublic": "Rendre public",
-        "noLink": "Ce canevas n’a pas encore de lien. Rendez-le public pour obtenir un lien que tout le monde peut ouvrir.",
         "openInBrowser": "Ouvrir dans le navigateur",
-        "privateHint": "Vous seul pouvez ouvrir ce lien.",
-        "privateLink": "Lien privé",
-        "public": "Public",
-        "publicHint": "Toute personne disposant du lien peut le voir.",
-        "publicLink": "Lien public du canvas",
         "publishFailed": "Impossible de publier ce canvas. Veuillez réessayer.",
-        "publishing": "Publication du canvas…",
         "revokeConfirmBody": "Le lien ne fonctionnera plus pour personne.",
-        "revokeConfirmTitle": "Révoquer ce partage ?",
-        "revoke": "Révoquer le partage",
+        "revokeConfirmTitle": "Arrêter de partager ce lien ?",
         "share": "Partager",
         "shared": "Partagé le {date}",
-        "sharedLinks": "Liens partagés",
         "sharedWithExpiry": "Partagé le {shared} · expire le {expires}",
         "toasts": {
           "copyFailed": "Impossible de copier le lien",
-          "linkCopied": "Lien de partage copié",
-          "madePrivate": "Le lien est désormais privé",
-          "madePublic": "Le lien est désormais public",
-          "openFailed": "Impossible d’ouvrir le lien",
-          "revokeFailed": "Impossible de révoquer ce partage",
-          "revoked": "Partage révoqué",
-          "visibilityFailed": "Impossible de modifier qui peut ouvrir ce lien"
+          "linkCopied": "Lien copié",
+          "stoppedSharing": "Partage arrêté",
+          "stopFailed": "Impossible d’arrêter le partage",
+          "shareFailed": "Impossible de partager",
+          "sharedCopyFailed": "Le lien est public, mais il n’a pas pu être copié"
         },
-        "untitled": "Canvas sans titre"
+        "untitled": "Canvas sans titre",
+        "stopSharing": "Arrêter le partage",
+        "allSharedLinks": "Tous les liens partagés"
       },
       "diff": {
         "changes": "Modifications",
@@ -3296,13 +3282,9 @@
       },
       "viewShare": {
         "notSynced": "Cette vue n'est pas encore arrivée sur ton compte. Réessaie dans un instant.",
-        "noLink": "Partage un lien qui exécute cette vue dans n'importe quel navigateur. Ce que les visiteurs enregistrent reste dans leur propre navigateur.",
-        "makePrivateLink": "Lien privé",
         "madeWithStella": "Fait avec Stella",
         "makeYourOwn": "Créez le vôtre",
-        "makeYourOwnAsk": "Fais-moi ma propre copie de « {title} » : {url}",
-        "live": "La vue est en ligne",
-        "publicLink": "Lien public de la vue"
+        "makeYourOwnAsk": "Fais-moi ma propre copie de « {title} » : {url}"
       },
       "driveTrash": {
         "deleteForever": "Supprimer définitivement",
