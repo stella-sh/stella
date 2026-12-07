@@ -426,7 +426,6 @@ export class MeetingsService {
         if (active?.record.id !== id) return;
         active.chunkers[stream].flush();
         active.record.sources = { ...active.record.sources, [stream]: false };
-        active.record.lost = [...new Set([...(active.record.lost ?? []), stream])];
         if (!active.record.sources.mic && !active.record.sources.system) void this.fenced(() => this.stopMeeting(id));
         else {
           void this.save(id);

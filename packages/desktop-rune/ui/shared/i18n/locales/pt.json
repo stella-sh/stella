@@ -4599,8 +4599,6 @@
     "sourcesBoth": "Microfone e som do computador",
     "sourcesMic": "Só o microfone",
     "sourcesSystem": "Só o som do computador",
-    "micLost": "Microfone desligado",
-    "systemLost": "O som do computador parou",
     "pause": "Pausar",
     "resume": "Retomar",
     "paused": "Pausado",

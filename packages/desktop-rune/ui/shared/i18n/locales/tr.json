@@ -4541,8 +4541,6 @@
     "sourcesBoth": "Mikrofon ve bilgisayar sesi",
     "sourcesMic": "Yalnızca mikrofon",
     "sourcesSystem": "Yalnızca bilgisayar sesi",
-    "micLost": "Mikrofon bağlantısı kesildi",
-    "systemLost": "Bilgisayar sesi durdu",
     "pause": "Duraklat",
     "resume": "Devam et",
     "paused": "Duraklatıldı",

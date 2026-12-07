@@ -4541,8 +4541,6 @@
     "sourcesBoth": "Mikrofon og datamaskinlyd",
     "sourcesMic": "Bare mikrofon",
     "sourcesSystem": "Bare datamaskinlyd",
-    "micLost": "Mikrofonen ble koblet fra",
-    "systemLost": "Datamaskinlyden stoppet",
     "pause": "Sett på pause",
     "resume": "Fortsett",
     "paused": "Satt på pause",

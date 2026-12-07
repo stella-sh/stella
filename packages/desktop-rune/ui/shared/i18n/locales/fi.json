@@ -4541,8 +4541,6 @@
     "sourcesBoth": "Mikrofoni ja tietokoneen ääni",
     "sourcesMic": "Vain mikrofoni",
     "sourcesSystem": "Vain tietokoneen ääni",
-    "micLost": "Mikrofoni irrotettiin",
-    "systemLost": "Tietokoneen ääni pysähtyi",
     "pause": "Keskeytä",
     "resume": "Jatka",
     "paused": "Keskeytetty",

@@ -4599,8 +4599,6 @@
     "sourcesBoth": "Microfon și sunetul computerului",
     "sourcesMic": "Doar microfonul",
     "sourcesSystem": "Doar sunetul computerului",
-    "micLost": "Microfonul s-a deconectat",
-    "systemLost": "Sunetul computerului s-a oprit",
     "pause": "Pauză",
     "resume": "Reia",
     "paused": "În pauză",
