@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
-import { chmodSync, existsSync, statSync } from "node:fs";
+import { chmodSync, statSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { bunExecutable } from "../shared/bun-executable.js";
+import { findNativeCCompiler } from "./native-c-compiler.js";
 
 export const ANTIGRAVITY_MCP_SERVER_NAME = "stella";
 export const ANTIGRAVITY_MCP_SOCKET_ENV = "STELLA_AGY_MCP_SOCKET";
@@ -136,25 +137,6 @@ int main(void) {
 const NATIVE_BRIDGE_HASH = crypto.createHash("sha256").update(NATIVE_BRIDGE_C).digest("hex").slice(0, 12);
 const NATIVE_BRIDGE_NAME = `stella-agy-bridge-${NATIVE_BRIDGE_HASH}`;
 
-let cachedCompiler: string | null | undefined;
-const findNativeCompiler = (): string | null => {
-  if (cachedCompiler !== undefined) return cachedCompiler;
-  if (process.platform === "win32") {
-    cachedCompiler = null;
-    return null;
-  }
-  for (const candidate of ["/usr/bin/cc", "/usr/bin/clang", "/usr/bin/gcc"]) {
-    try {
-      if (existsSync(candidate) && statSync(candidate).isFile()) {
-        cachedCompiler = candidate;
-        return candidate;
-      }
-    } catch {}
-  }
-  cachedCompiler = null;
-  return null;
-};
-
 const nativeBridgeBuilds = new Map<string, Promise<string | null>>();
 
 const ensureNativeBridge = async (directory: string): Promise<string | null> => {
@@ -167,7 +149,7 @@ const ensureNativeBridge = async (directory: string): Promise<string | null> => 
   const existing = nativeBridgeBuilds.get(dest);
   if (existing) return await existing;
 
-  const compiler = findNativeCompiler();
+  const compiler = findNativeCCompiler();
   if (!compiler) return null;
 
   const build = (async (): Promise<string | null> => {

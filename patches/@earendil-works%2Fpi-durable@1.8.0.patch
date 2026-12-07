@@ -698,7 +698,7 @@ index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..58b53eeca6d97676242d5faa2df0e3b0
 -                        if (found.kind === "nested")
 -                            found.slot.arguments = args;
 +                let args = initialArgs;
-+                if (runBeforeTool === true && task.restarts === undefined && wake === undefined) {
++                if (runBeforeTool === true && wake === undefined) {
 +                    let block;
 +                    let sleep;
 +                    await runtime.hooks.each("beforeTool", async (hook) => {

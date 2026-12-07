@@ -1021,7 +1021,9 @@ const createStandbyNodeReplTransport = (
   if (!assetPath) return null;
   let child: ChildProcess;
   try {
-    child = spawn(executable, [assetPath], {
+    // Marked as a code runtime like a fresh one (`CODE_RUNTIME_PROCESS_ARG`): Linux finds a worker's code runtimes by
+    // their command line, and an idle standby must not count as live child work that keeps the runtime from sleeping.
+    child = spawn(executable, [assetPath, `${CODE_RUNTIME_PROCESS_ARG}standby`], {
       env: {
         ...env,
         ...(nodeReplChildUsesElectronRuntime(env)

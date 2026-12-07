@@ -83,6 +83,7 @@ import {
 import { isStandInActive, STAND_IN_LOG_PREFIX } from "@stella/contracts/stand-in";
 import { prepareClaudeHostLogin, CLAUDE_HOST_LOGIN_FD, type ClaudeHostLogin } from "./claude-code-host-login.js";
 import { claudeCliCommand } from "./stand-in/claude-cli-launch.js";
+import { findNativeCCompiler } from "./native-c-compiler.js";
 import {
   claudeCliHasOption,
   claudeCliTakesSystemPromptFile,
@@ -987,15 +988,7 @@ const getDenyToolsHookCommand = (): string => {
     }
   } catch {}
 
-  let compiler: string | null = null;
-  for (const candidate of ["/usr/bin/cc", "/usr/bin/clang", "/usr/bin/gcc"]) {
-    try {
-      if (fs.statSync(candidate).isFile()) {
-        compiler = candidate;
-        break;
-      }
-    } catch {}
-  }
+  const compiler = findNativeCCompiler();
   if (!compiler) {
     cachedDenyToolsHookCommand = DENY_TOOLS_FALLBACK_COMMAND;
     return cachedDenyToolsHookCommand;

@@ -460,6 +460,8 @@ type Chat = {
   execution: DesktopExecution;
   stream?: ConversationEvents;
   attachDeferred?: () => Promise<void>;
+  /** A fresh journal's history fill still running behind a deferred legacy import. */
+  historyFill?: Promise<void>;
   safeguardStream: { stop(): Promise<unknown> };
   watchers: number;
   admissionPins: number;
@@ -2551,10 +2553,19 @@ export function desktopChats(options: DesktopChatsOptions) {
             .catch((error: unknown) => options.report(error));
         }
         const journal = (await otherAccountsChat(conversationId)) ? undefined : options.journal?.(conversationId);
-        if (journal?.appendHistory && !localLog?.hasPendingImport?.() && journal.takeFresh?.()) {
-          await historyRecords({ harness, root })
-            .then((records) => appendHistory(journal, `history:${conversationId}`, records))
-            .catch((error: unknown) => options.report(error));
+        let historyFill: Promise<void> | undefined;
+        if (journal?.appendHistory && journal.takeFresh?.()) {
+          // A fresh journal is filled from the whole history once. Legacy rows still waiting on the background import
+          // would never reach it later (the mirror skips imported rows), so the fill waits for that import; it then runs
+          // off the open, and `caughtUp()` waits for it before a submit can mirror a newer turn ahead of it.
+          const fill = async () => {
+            if (localLog?.hasPendingImport?.()) await localLog.importNow().catch((error: unknown) => options.report(error));
+            await historyRecords({ harness, root })
+              .then((records) => appendHistory(journal, `history:${conversationId}`, records))
+              .catch((error: unknown) => options.report(error));
+          };
+          if (localLog?.hasPendingImport?.()) historyFill = fill();
+          else await fill();
         }
         const ungatedMirror = journal
           ? await journalMirror({
@@ -2753,6 +2764,7 @@ export function desktopChats(options: DesktopChatsOptions) {
           sharedJournal: Boolean(shared),
           ...(journalAdvanced ? { journalAdvanced } : {}),
           ...(localLog ? { localLog } : {}),
+          ...(historyFill ? { historyFill } : {}),
           execution,
           watchers: 0,
           admissionPins: 0,
@@ -3106,6 +3118,7 @@ export function desktopChats(options: DesktopChatsOptions) {
     if (chat.attachDeferred) {
       await chat.attachDeferred().catch((error: unknown) => options.report(error));
     }
+    if (chat.historyFill) await chat.historyFill;
     if (!chat.mirror || !chat.sharedJournal) return whole;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const imported = await Promise.race([

@@ -28,12 +28,15 @@ const LINUX_EAGAIN = 11;
 
 // Binary .tri1 persistent mmap trigram sidecar constants.
 const TRI_MAGIC = 0x49525453; // "STRI" (LE)
-const TRI_VERSION = 2;
+const TRI_VERSION = 3;
 const TRI_HEADER_BYTES = 64;
 const TRI_FILE_RECORD_BYTES = 24;
 const TRI_FLAG_BINARY = 1;
 const TRI_NO_BLOOM = 0xffffffff;
 const TRI_BACKGROUND_REFRESH_AGE_MS = 5 * 60_000;
+// A directory whose mtime is this close to (or after) the listing that built a .tri1 may hold entries the index lacks
+// (coarse filesystem timestamps, or a change racing the listing).
+const TRI_DIR_MTIME_SLACK_MS = 2_000;
 
 // Linux inotify constants (x86_64 / arm64).
 const IN_NONBLOCK = 0o4000;
@@ -161,6 +164,8 @@ type ScopeIndex = {
   ignoreSigLo: number;
   ignoreSigHi: number;
   builtAtMs: number;
+  // When the file listing behind a persisted .tri1 started; 0 for scopes built in this process.
+  listedAtMs: number;
   // Linux inotify state
   fd: number;
   wdToDir: Map<number, string>;
@@ -808,6 +813,7 @@ const writeTriSidecar = (
   starts: Uint32Array,
   postings: Uint32Array,
   builtAtMs: number,
+  listedAtMs: number,
   ignoreSig: { lo: number; hi: number },
 ): void => {
   try {
@@ -868,6 +874,7 @@ const writeTriSidecar = (
     out.writeDoubleLE(builtAtMs, 24);
     out.writeUInt32LE(ignoreSig.lo >>> 0, 32);
     out.writeUInt32LE(ignoreSig.hi >>> 0, 36);
+    out.writeDoubleLE(listedAtMs, 40);
 
     // File table + path arena
     let pathCursor = 0;
@@ -919,6 +926,56 @@ const mmapFileReadonly = (filePath: string): Uint8Array | null => {
   }
 };
 
+/**
+ * Whether a mmap-loaded scope still matches the tree: every indexed file has the size and mtime it was indexed with,
+ * and no directory holding indexed files changed since the listing started (a file added, removed or renamed there).
+ */
+const mmapScopeFresh = (scope: ScopeIndex): boolean => {
+  const mmap = scope.mmap;
+  if (!mmap) return true;
+  if (!(scope.listedAtMs > 0)) return false;
+  const dirs = new Set<string>();
+  for (let fileId = 0; fileId < scope.fileCount; fileId += 1) {
+    const recOff = fileId * TRI_FILE_RECORD_BYTES;
+    const pathOffset = mmap.fileTableView.getUint32(recOff, true);
+    const pathLen = mmap.fileTableView.getUint16(recOff + 4, true);
+    const relPath = mmap.pathArenaBuf.toString("utf8", pathOffset, pathOffset + pathLen);
+    const st = fs.lstatSync(path.join(scope.basePath, relPath), { throwIfNoEntry: false });
+    if (
+      !st ||
+      !st.isFile() ||
+      st.mtimeMs !== mmap.fileTableView.getFloat64(recOff + 8, true) ||
+      st.size >>> 0 !== mmap.fileTableView.getUint32(recOff + 16, true)
+    ) {
+      return false;
+    }
+    let slash = relPath.lastIndexOf("/");
+    while (slash > 0) {
+      const dir = relPath.slice(0, slash);
+      if (dirs.has(dir)) break;
+      dirs.add(dir);
+      slash = relPath.lastIndexOf("/", slash - 1);
+    }
+  }
+  const changedSince = scope.listedAtMs - TRI_DIR_MTIME_SLACK_MS;
+  const base = fs.lstatSync(scope.basePath, { throwIfNoEntry: false });
+  if (!base || !base.isDirectory() || base.mtimeMs >= changedSince) return false;
+  for (const dir of dirs) {
+    const st = fs.lstatSync(path.join(scope.basePath, dir), { throwIfNoEntry: false });
+    if (!st || !st.isDirectory() || st.mtimeMs >= changedSince) return false;
+  }
+  return true;
+};
+
+/** A cached scope to answer from, or `undefined` once a mmap scope no watcher covers yet turns out stale (dropped). */
+const usableCachedScope = (scope: ScopeIndex, context?: ToolContext): ScopeIndex | undefined => {
+  if (!scope.mmap || scope.fsWatcher || scope.fd >= 0 || mmapScopeFresh(scope)) return scope;
+  if (scopeCache.get(scope.basePath) === scope) scopeCache.delete(scope.basePath);
+  closeScope(scope);
+  triggerBackgroundBuild(scope.basePath, context);
+  return undefined;
+};
+
 const tryLoadMmapScope = (resolvedBase: string, context?: ToolContext): ScopeIndex | null => {
   const realBasePath = realpathSafe(resolvedBase);
   const triPath = triFilePathFor(realBasePath, context);
@@ -937,6 +994,7 @@ const tryLoadMmapScope = (resolvedBase: string, context?: ToolContext): ScopeInd
   const builtAtMs = dv.getFloat64(24, true);
   const storedSigLo = dv.getUint32(32, true);
   const storedSigHi = dv.getUint32(36, true);
+  const listedAtMs = dv.getFloat64(40, true);
 
   const fileTableBytes = fileCount * TRI_FILE_RECORD_BYTES;
   const startsOffset = align8(TRI_HEADER_BYTES + fileTableBytes);
@@ -970,6 +1028,7 @@ const tryLoadMmapScope = (resolvedBase: string, context?: ToolContext): ScopeInd
     ignoreSigLo: storedSigLo,
     ignoreSigHi: storedSigHi,
     builtAtMs,
+    listedAtMs,
     fd: -1,
     wdToDir: new Map(),
     ancestorWds: new Set(),
@@ -990,6 +1049,13 @@ const tryLoadMmapScope = (resolvedBase: string, context?: ToolContext): ScopeInd
     lastUsedAt: performance.now(),
   };
 
+  // Nothing watched the tree since this .tri1 was written: an edit, a new file or a removal made meanwhile (by another
+  // worker, an editor, git) is in no posting list, so answering from it would miss matches. Verify before trusting it.
+  if (!mmapScopeFresh(scope)) {
+    triggerBackgroundBuild(resolvedBase, context);
+    return null;
+  }
+
   evictIfNeeded(resolvedBase);
   scopeCache.set(resolvedBase, scope);
 
@@ -1002,11 +1068,10 @@ const tryLoadMmapScope = (resolvedBase: string, context?: ToolContext): ScopeInd
       }
     });
   } else if (process.platform === "linux") {
-    // On Linux, also upgrade in background to an inotify-backed scope if the worker stays alive.
+    // On Linux nothing watches a mmap scope: upgrade in background to an inotify-backed scope, and until it lands
+    // every query re-verifies the mmap scope (`usableCachedScope`).
     setImmediate(() => {
-      if (!scope.closed && Date.now() - scope.builtAtMs > TRI_BACKGROUND_REFRESH_AGE_MS) {
-        triggerBackgroundBuild(resolvedBase, context);
-      }
+      if (!scope.closed) triggerBackgroundBuild(resolvedBase, context);
     });
   }
 
@@ -1098,6 +1163,7 @@ const buildScopeIndex = async (
     return false;
   }
 
+  const listedAtMs = Date.now();
   const ignoreSig = computeIgnoreSignature(realBasePath);
   const fileList = await listRipgrepFiles(ripgrepPath, basePath);
   if (!fileList || fileList.length > MAX_FILES_PER_SCOPE) {
@@ -1252,6 +1318,7 @@ const buildScopeIndex = async (
     ignoreSigLo: ignoreSig.lo,
     ignoreSigHi: ignoreSig.hi,
     builtAtMs,
+    listedAtMs: 0,
     fd,
     wdToDir,
     ancestorWds,
@@ -1287,7 +1354,7 @@ const buildScopeIndex = async (
   }
 
   // Persist .tri1 binary sidecar atomically for <1.5 ms cold-process queries.
-  writeTriSidecar(triPath, files, starts, postings, builtAtMs, ignoreSig);
+  writeTriSidecar(triPath, files, starts, postings, builtAtMs, listedAtMs, ignoreSig);
 
   ineligibleScopes.delete(basePath);
   const previous = scopeCache.get(basePath);
@@ -1587,8 +1654,9 @@ export const tryIndexedGrep = (query: IndexedGrepQuery): IndexedGrepHit | null =
   }
 
   const resolvedBase = path.resolve(query.basePath);
-  let scope = scopeCache.get(resolvedBase);
-  if (!scope) {
+  const cached = scopeCache.get(resolvedBase);
+  let scope = cached ? usableCachedScope(cached, query.context) : undefined;
+  if (!cached) {
     scope = tryLoadMmapScope(resolvedBase, query.context) ?? undefined;
   }
   if (!scope) {
@@ -1857,7 +1925,7 @@ export type IndexedFilesQuery = {
 
 const findCoveringScope = (resolvedBase: string, context?: ToolContext): ScopeIndex | null => {
   const exact = scopeCache.get(resolvedBase);
-  if (exact) return exact;
+  if (exact) return usableCachedScope(exact, context) ?? null;
   let best: ScopeIndex | null = null;
   for (const scope of scopeCache.values()) {
     const prefix = scope.basePath.endsWith(path.sep)
@@ -1869,7 +1937,7 @@ const findCoveringScope = (resolvedBase: string, context?: ToolContext): ScopeIn
       }
     }
   }
-  if (best) return best;
+  if (best) return usableCachedScope(best, context) ?? null;
   return tryLoadMmapScope(resolvedBase, context);
 };
 
