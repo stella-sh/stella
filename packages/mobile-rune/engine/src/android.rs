@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use jni::JNIEnv;
 use jni::JavaVM;
-use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JDoubleArray, JObject, JValue};
+use jni::objects::{GlobalRef, JByteArray, JByteBuffer, JClass, JDoubleArray, JObject, JString, JValue};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 
 use crate::ffi::{self, Host};
@@ -125,6 +125,40 @@ fn init_android_context(env: &JNIEnv, vm: &JavaVM, context: &JObject) {
     }
 }
 
+/// Gives Rune the app's cache directory (`Context.getCacheDir()`), where it keeps the Vulkan
+/// pipeline cache between launches, so a warm launch reuses the pipelines an earlier one compiled.
+/// Runs before `sme_init` and the first `LayerHost`, as Rune requires; a JNI call that fails
+/// leaves the cache off for this run and clears its exception.
+fn set_pipeline_cache_dir(env: &mut JNIEnv, context: &JObject) {
+    if context.is_null() {
+        return;
+    }
+    let dir = app_cache_dir(env, context);
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+    if let Some(dir) = dir {
+        rune::embed::set_pipeline_cache_dir(dir);
+    }
+}
+
+/// `context.getCacheDir().getAbsolutePath()`, or None when any step fails.
+fn app_cache_dir(env: &mut JNIEnv, context: &JObject) -> Option<String> {
+    let file = env.call_method(context, "getCacheDir", "()Ljava/io/File;", &[]).ok()?.l().ok()?;
+    if file.is_null() {
+        return None;
+    }
+    let path = env.call_method(&file, "getAbsolutePath", "()Ljava/lang/String;", &[]).ok()?.l().ok()?;
+    let _ = env.delete_local_ref(file);
+    if path.is_null() {
+        return None;
+    }
+    let path = JString::from(path);
+    let dir: String = env.get_string(&path).ok()?.into();
+    let _ = env.delete_local_ref(path);
+    Some(dir)
+}
+
 fn host(h: jlong) -> *mut Host {
     h as usize as *mut Host
 }
@@ -133,7 +167,7 @@ fn host(h: jlong) -> *mut Host {
 /// activity, which the system may destroy and recreate while the engine and the JS carry on). A
 /// later call (a recreated activity) changes nothing.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_stella_rune_Engine_nativeInit(env: JNIEnv, _class: JClass, callbacks: JObject, context: JObject) {
+pub extern "system" fn Java_com_stella_rune_Engine_nativeInit(mut env: JNIEnv, _class: JClass, callbacks: JObject, context: JObject) {
     if CALLBACKS.get().is_some() {
         return;
     }
@@ -145,6 +179,7 @@ pub extern "system" fn Java_com_stella_rune_Engine_nativeInit(env: JNIEnv, _clas
     if let Ok(g) = env.new_global_ref(callbacks) {
         let _ = CALLBACKS.set(g);
     }
+    set_pipeline_cache_dir(&mut env, &context);
     ffi::sme_init(on_event, on_native, std::ptr::null_mut());
 }
 
