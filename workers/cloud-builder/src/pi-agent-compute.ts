@@ -313,19 +313,59 @@ const requireDriveView = async (
   throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
 };
 
-const materializePiSkills = async (
+type PrefetchedSkills = {
+  home: CloudHomeStore;
+  loaded: Awaited<ReturnType<CloudHomeStore["loadSkillCatalog"]>>;
+};
+
+export type PiPrewarmedCompute = {
+  ownerId: string;
+  world: string;
+  skills: PrefetchedSkills | null;
+  createdAt: number;
+};
+
+const prefetchPiSkills = async (
   host: PiComputeHost,
   owner: PiComputeOwner,
-  session: ExecutionSession,
-  assertActive: () => void,
-): Promise<void> => {
-  if (!host.env.AGENT_HOME) return;
+): Promise<PrefetchedSkills | null> => {
+  if (!host.env.AGENT_HOME) return null;
   const home = new CloudHomeStore(host.env.AGENT_HOME, {
     ownerId: owner.ownerId,
     ownerGeneration: owner.ownerGeneration,
     control: gateHomeControl(host.env.OWNER_GATES, owner.ownerId),
   });
   const loaded = await home.loadSkillCatalog("general");
+  return { home, loaded };
+};
+
+export const prewarmPiCompute = async (
+  host: PiComputeHost,
+  owner: PiComputeOwner,
+): Promise<PiPrewarmedCompute> => {
+  const [world, skills] = await Promise.all([
+    piWorldName(host, owner),
+    prefetchPiSkills(host, owner).catch(() => null),
+  ]);
+  return {
+    ownerId: owner.ownerId,
+    world,
+    skills,
+    createdAt: Date.now(),
+  };
+};
+
+const materializePiSkills = async (
+  host: PiComputeHost,
+  owner: PiComputeOwner,
+  session: ExecutionSession,
+  assertActive: () => void,
+  prefetchedSkills?: Promise<PrefetchedSkills | null>,
+): Promise<void> => {
+  if (!host.env.AGENT_HOME) return;
+  const resolved = (await prefetchedSkills?.catch(() => null)) ?? (await prefetchPiSkills(host, owner));
+  if (!resolved) return;
+  const { home, loaded } = resolved;
   const snapshot = isSlackConversationId(owner.conversationId) ? slackSkillCatalog(loaded) : loaded;
   const digest = skillsCatalogDigest(snapshot);
   const stage = async () => {
@@ -350,24 +390,49 @@ const materializePiSkills = async (
 
 export const openPiComputeLease = async (
   host: PiComputeHost,
-  args: { owner: PiComputeOwner; agentConversationId: number; threadId: string; turnId: string },
+  args: {
+    owner: PiComputeOwner;
+    agentConversationId: number;
+    threadId: string;
+    turnId: string;
+    prewarmed?: Promise<PiPrewarmedCompute | null>;
+  },
 ): Promise<PiComputeLease> => {
   const { owner, agentConversationId, threadId, turnId } = args;
+  const prewarmedPromise = args.prewarmed?.catch(() => null);
+  const skillCatalogPromise: Promise<PrefetchedSkills | null> = prewarmedPromise
+    ? prewarmedPromise.then((warm) =>
+        warm && warm.ownerId === owner.ownerId && warm.skills
+          ? warm.skills
+          : prefetchPiSkills(host, owner).catch(() => null),
+      )
+    : prefetchPiSkills(host, owner).catch(() => null);
+  const worldPromise = prewarmedPromise
+    ? prewarmedPromise.then((warm) =>
+        warm && warm.ownerId === owner.ownerId ? warm.world : piWorldName(host, owner),
+      )
+    : piWorldName(host, owner);
+
   const attemptGeneration = ((await host.storage.get<number>(generationKey(agentConversationId))) ?? 0) + 1;
-  await host.storage.put(generationKey(agentConversationId), attemptGeneration);
   const identity = { turnId, attemptGeneration };
-  const hash = (await hex(`${turnId}:${attemptGeneration}`)).slice(0, 32);
-  const sessionId = `pi-agent-${hash}`;
   const sizeKeys = piAgentContainerSizeKeys(threadId);
-  const size = await agentContainerSize(host.storage, sizeKeys, "small");
+  const [, hash, size] = await Promise.all([
+    host.storage.put(generationKey(agentConversationId), attemptGeneration),
+    hex(`${turnId}:${attemptGeneration}`).then((v) => v.slice(0, 32)),
+    agentContainerSize(host.storage, sizeKeys, "small"),
+  ]);
+  const sessionId = `pi-agent-${hash}`;
   const leaseOpened = Date.now();
-  const container = await piAgentSandboxId(host, {
-    owner,
-    threadId,
-    attemptGeneration,
-    size,
-    holder: sessionId,
-  });
+  const [container, world] = await Promise.all([
+    piAgentSandboxId(host, {
+      owner,
+      threadId,
+      attemptGeneration,
+      size,
+      holder: sessionId,
+    }),
+    worldPromise,
+  ]);
   const record: PiComputeRecord = {
     version: 1,
     owner,
@@ -380,7 +445,6 @@ export const openPiComputeLease = async (
     daemonDirectory: attachedToolPathsForDirectory(`/workspace/attached/pi-${hash}-${attemptGeneration}`).directory,
   };
   await host.storage.put(piComputeKey(agentConversationId), record);
-  const world = await piWorldName(host, owner);
   let released!: () => void;
   const held = new Promise<void>((resolve) => {
     released = resolve;
@@ -476,7 +540,7 @@ export const openPiComputeLease = async (
     }
     context.assertActive();
     const skillsStarted = performance.now();
-    await materializePiSkills(host, owner, session, context.assertActive).catch((error: unknown) => {
+    await materializePiSkills(host, owner, session, context.assertActive, skillCatalogPromise).catch((error: unknown) => {
       if (context.signal.aborted || context.cancellation.aborted) throw error;
       host.log("pi_agent_skills_failed", {
         threadId,

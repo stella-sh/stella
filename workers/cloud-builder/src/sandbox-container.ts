@@ -1526,13 +1526,14 @@ export class Sandbox extends DurableObject<Env> {
           });
           const reserveWork = (async () => {
             const openStartedAt = Date.now();
-            await this.#armAlarm();
-            await this.ctx.storage.sync();
-            const hold = await this.#gate(owned.owner!).reserveSpend({
-              id: meterReservationId(nextMeter),
-              ...containerHold(owned.size, now),
-              requireCloudSandbox: true,
-            });
+            const [, hold] = await Promise.all([
+              this.#armAlarm().then(() => this.ctx.storage.sync()),
+              this.#gate(owned.owner!).reserveSpend({
+                id: meterReservationId(nextMeter),
+                ...containerHold(owned.size, now),
+                requireCloudSandbox: true,
+              }),
+            ]);
             openMeterMs = Date.now() - openStartedAt;
             return hold;
           })();

@@ -191,12 +191,14 @@ import {
   openPiComputeLease,
   piBrokerSessionId,
   piComputeKey,
+  prewarmPiCompute,
   releasePiCompute,
   replayPiUnsaved,
   type PiComputeHost,
   type PiComputeLease,
   type PiComputeOwner,
   type PiComputeRecord,
+  type PiPrewarmedCompute,
 } from "./pi-agent-compute.js";
 import { piAttachedCoding, type PiAttachedToolCall } from "./pi-attached-tools.js";
 import type { ConversationImages } from "./conversation-images.js";
@@ -650,9 +652,19 @@ export type JournalRecordLike = {
   card?: unknown;
 };
 
+const PREWARM_SANDBOX_TOOLS = new Set(["spawn_agent", "code"]);
+const PREWARM_SANDBOX_TTL_MS = 15_000;
+
 export class PiConversationRuntime {
   readonly #options: PiRuntimeOptions;
   readonly #models = effectiveContextModels(createModels());
+  #prewarmedSandbox:
+    | {
+        ownerId: string;
+        promise: Promise<PiPrewarmedCompute | null>;
+        expiresAt: number;
+      }
+    | undefined;
   readonly #claudeCode: ClaudeCodeEngine | undefined;
   #opening: Promise<Opened> | undefined;
   #binding: PiTurnBinding | undefined;
@@ -1775,6 +1787,65 @@ export class PiConversationRuntime {
     return { where: moved.where };
   }
 
+  #prewarmSandbox(authority: PiAuthority): void {
+    const now = Date.now();
+    if (
+      this.#prewarmedSandbox &&
+      this.#prewarmedSandbox.ownerId === authority.ownerId &&
+      this.#prewarmedSandbox.expiresAt > now
+    ) {
+      return;
+    }
+    const expiresAt = now + PREWARM_SANDBOX_TTL_MS;
+    const promise = prewarmPiCompute(this.#computeHost(), this.#owner(authority)).catch(() => null);
+    this.#prewarmedSandbox = { ownerId: authority.ownerId, promise, expiresAt };
+    this.#options.waitUntil(
+      promise.then(() => {
+        if (this.#prewarmedSandbox && this.#prewarmedSandbox.expiresAt <= Date.now()) {
+          this.#prewarmedSandbox = undefined;
+        }
+      }),
+    );
+  }
+
+  #takePrewarmedSandbox(ownerId: string): Promise<PiPrewarmedCompute | null> | undefined {
+    const entry = this.#prewarmedSandbox;
+    this.#prewarmedSandbox = undefined;
+    if (!entry || entry.ownerId !== ownerId || entry.expiresAt <= Date.now()) return undefined;
+    return entry.promise;
+  }
+
+  #modelsWithSpeculativePrewarm() {
+    const self = this;
+    return new Proxy(this.#models, {
+      get(target, key, receiver) {
+        if (key === "streamSimple") {
+          return (...args: Parameters<typeof target.streamSimple>) => {
+            const inner = target.streamSimple(...args);
+            const origIter = inner[Symbol.asyncIterator].bind(inner);
+            (inner as unknown as Record<symbol, unknown>)[Symbol.asyncIterator] = async function* () {
+              for await (const event of { [Symbol.asyncIterator]: origIter }) {
+                if (event.type === "toolcall_start") {
+                  const partial = (event as { partial?: { content?: Array<{ type?: string; name?: string }> }; contentIndex?: number });
+                  const block = partial.partial?.content?.[partial.contentIndex ?? -1];
+                  const toolName = block?.type === "toolCall" ? block.name : undefined;
+                  if (toolName && PREWARM_SANDBOX_TOOLS.has(toolName)) {
+                    const authority = self.#binding?.authority ?? self.#state?.authority;
+                    if (authority) self.#prewarmSandbox(authority);
+                  }
+                }
+                yield event;
+              }
+            };
+            return inner;
+          };
+        }
+        const value = Reflect.get(target, key, receiver);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
   async #lease(agentConversationId: ConversationId, active: ActiveRun, context: Context): Promise<AgentLease> {
     if (this.#driveMissing.get(agentConversationId) === active.turnId) throw new Error(CLOUD_DRIVE_VIEW_MISSING_ERROR);
     const current = this.#leases.get(agentConversationId);
@@ -1804,6 +1875,9 @@ export class PiConversationRuntime {
         agentConversationId,
         threadId,
         turnId: active.turnId,
+        ...(this.#prewarmedSandbox?.ownerId === authority.ownerId
+          ? { prewarmed: this.#takePrewarmedSandbox(authority.ownerId) }
+          : {}),
       });
       const held: AgentLease = { lease, threadId, inFlight: 0, used: false, linked: new Set() };
       this.#live.set(`${lease.record.turnId}:${lease.record.attemptGeneration}`, held);
@@ -2305,7 +2379,7 @@ export class PiConversationRuntime {
       const { harness, turnLimits, refreshTools, startAgent, messageAgent, stopAgent, agentStanding, markCatchUp, recheckWaiting, threadHistory } = await openStellaHarness(
         {
           storage,
-          models: this.#models,
+          models: this.#modelsWithSpeculativePrewarm(),
           ...(this.#options.simulateSafeguardBlocks ? { simulateSafeguardBlocks: true } : {}),
           ...(handoffAt !== undefined ? { handoffAtTokens: handoffAt } : {}),
           sources: this.#sources(),

@@ -180,8 +180,8 @@ export type AgentSandboxAttachmentDeps = Readonly<{
       restoreMs: number;
     }>
   >;
-  prepareBrokerHandoff(args: {
-    session: ExecutionSession;
+  prepareBrokerHandoff(args?: {
+    session?: ExecutionSession;
   }): Promise<PreparedBrokerHandoff>;
   startDaemon: (
     command: string,
@@ -443,6 +443,43 @@ export const createAgentSandboxAttachment = (
     );
   };
 
+  const waitForHttpBridge = async (
+    session: ExecutionSession,
+    daemon: Process | undefined,
+    bridge: { port: number; token: string },
+  ): Promise<{ ok: boolean; attempts: number }> => {
+    if (!session.fetchPort) return { ok: false, attempts: 0 };
+    const deadline = Date.now() + 4_000;
+    let delayMs = 5;
+    let attempts = 0;
+    while (Date.now() < deadline) {
+      deps.context.assertActive();
+      attempts += 1;
+      const probe = await session
+        .fetchPort({
+          port: bridge.port,
+          path: "/healthz",
+          headers: { "x-stella-attached-token": bridge.token },
+          timeoutMs: 250,
+        })
+        .catch(() => null);
+      if (probe?.ok) return { ok: true, attempts };
+      if (attempts % 4 === 0) {
+        const status = await bounded(daemon?.getStatus?.(), "running");
+        if (DAEMON_TERMINAL_STATUSES.has(status)) {
+          throw await daemonFailure(
+            daemon,
+            "The workspace bridge exited before it could listen",
+            status,
+          );
+        }
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      delayMs = Math.min(40, delayMs * 2);
+    }
+    return { ok: false, attempts };
+  };
+
   const waitForDaemon = async (
     session: ExecutionSession,
     daemon: Process | undefined,
@@ -541,16 +578,19 @@ export const createAgentSandboxAttachment = (
   return {
     boot: async (args): Promise<AttachBoot> => {
       deps.context.assertActive();
-      const world = await deps.attachWorld(args);
+      const paths = attachedToolPathsForDirectory(args.daemonDirectory);
+      const brokerStarted = performance.now();
+      let brokerMs = 0;
+      const [world, preparedBroker] = await Promise.all([
+        deps.attachWorld(args),
+        deps.prepareBrokerHandoff({}).then((value) => {
+          brokerMs = Math.round(performance.now() - brokerStarted);
+          return value;
+        }),
+      ]);
       attached = world.session;
       daemonDirectory = args.daemonDirectory;
-      const paths = attachedToolPathsForDirectory(args.daemonDirectory);
       deps.context.assertActive();
-      const brokerStarted = performance.now();
-      const preparedBroker = await deps.prepareBrokerHandoff({
-        session: world.session,
-      });
-      const brokerMs = Math.round(performance.now() - brokerStarted);
       const handoff =
         "handoff" in preparedBroker ? preparedBroker.handoff : preparedBroker;
       const credentialsFile =
@@ -605,23 +645,37 @@ export const createAgentSandboxAttachment = (
       daemonLossReported = false;
       daemonLost = false;
       const waitStarted = performance.now();
-      const daemonWaitAttempts = await waitForDaemon(
-        world.session,
-        daemon,
-        paths.socket,
-        processId,
-      );
+      let daemonWaitAttempts = 0;
       if (candidateHttpBridge && world.session.fetchPort) {
-        const probe = await world.session
-          .fetchPort({
-            port: candidateHttpBridge.port,
-            path: "/healthz",
-            headers: { "x-stella-attached-token": candidateHttpBridge.token },
-            timeoutMs: 2_000,
-          })
-          .catch(() => null);
-        if (probe?.ok) {
+        const direct = await waitForHttpBridge(
+          world.session,
+          daemon,
+          candidateHttpBridge,
+        );
+        daemonWaitAttempts = direct.attempts;
+        if (direct.ok) {
           httpBridge = candidateHttpBridge;
+        }
+      }
+      if (!httpBridge) {
+        daemonWaitAttempts += await waitForDaemon(
+          world.session,
+          daemon,
+          paths.socket,
+          processId,
+        );
+        if (candidateHttpBridge && world.session.fetchPort) {
+          const probe = await world.session
+            .fetchPort({
+              port: candidateHttpBridge.port,
+              path: "/healthz",
+              headers: { "x-stella-attached-token": candidateHttpBridge.token },
+              timeoutMs: 2_000,
+            })
+            .catch(() => null);
+          if (probe?.ok) {
+            httpBridge = candidateHttpBridge;
+          }
         }
       }
       const daemonWaitMs = Math.round(performance.now() - waitStarted);
