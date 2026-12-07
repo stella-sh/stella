@@ -209,17 +209,34 @@ const sealWebFields = async (
   );
 };
 
-const answerWebAsk = async (answer: UserAskAnswer): Promise<boolean> => {
+/** What became of an answer: sent, or why not. `reason` is a sentence the person can act on, when there is one. */
+export type UserAskSendResult = { ok: true } | { ok: false; reason?: string };
+
+// A failed send says why in the device's log: the card shows a short line, and without this a
+// failure that never left the device (say, sealing) looked the same as one the server refused.
+const notSent = (askId: string, why: string, reason?: string): UserAskSendResult => {
+  console.warn(`[user-ask] ${askId}: answer not sent: ${why}`);
+  return reason ? { ok: false, reason } : { ok: false };
+};
+
+const refusal = async (response: Response): Promise<string | undefined> => {
+  if (response.status < 400 || response.status >= 500) return undefined;
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+  return typeof body?.error === "string" && body.error.trim() ? body.error.trim() : undefined;
+};
+
+const answerWebAsk = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
   const ask = openAsks.find((candidate) => candidate.askId === answer.askId);
-  if (!ask) return false;
+  if (!ask) return notSent(answer.askId, "the ask is no longer open here");
   let sealed: UserAskAnswer;
   try {
     sealed =
       answer.kind === "fields"
         ? { ...answer, fields: await sealWebFields(ask, answer.fields) }
         : answer;
-  } catch {
-    return false;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return notSent(answer.askId, `sealing failed: ${message}`, message);
   }
   const post = async (revision: number) =>
     await webAsksRequest(`/${encodeURIComponent(answer.askId)}/answer`, {
@@ -230,10 +247,15 @@ const answerWebAsk = async (answer: UserAskAnswer): Promise<boolean> => {
   if (response?.status === 409) {
     await refreshWebAsks();
     const current = openAsks.find((candidate) => candidate.askId === answer.askId);
-    if (!current) return false;
+    if (!current) return notSent(answer.askId, "the ask closed while it was being answered");
     response = await post(current.revision);
   }
-  return response?.ok === true;
+  if (!response) return notSent(answer.askId, "no response (offline, signed out or timed out)");
+  if (!response.ok) {
+    const reason = await refusal(response);
+    return notSent(answer.askId, `the server answered ${response.status}${reason ? `: ${reason}` : ""}`, reason);
+  }
+  return { ok: true };
 };
 
 const attachBridge = () => {
@@ -294,33 +316,38 @@ export const refreshUserAsks = async (): Promise<void> => {
   return await refreshInFlight;
 };
 
-export const answerUserAsk = async (answer: UserAskAnswer): Promise<boolean> => {
-  if (answered.has(answer.askId)) return true;
+/** Sends an answer and says why when it didn't go (`answerUserAsk` for a yes or no). */
+export const sendUserAskAnswer = async (answer: UserAskAnswer): Promise<UserAskSendResult> => {
+  if (answered.has(answer.askId)) return { ok: true };
   if (isWebsiteHost()) {
     answered.add(answer.askId);
-    if (!(await answerWebAsk(answer))) {
+    const result = await answerWebAsk(answer);
+    if (!result.ok) {
       answered.delete(answer.askId);
-      return false;
+      return result;
     }
     dropAsk(answer.askId);
-    return true;
+    return result;
   }
   const bridge = userAskBridge();
-  if (!bridge?.answer) return false;
+  if (!bridge?.answer) return notSent(answer.askId, "this window has no way to answer");
   answered.add(answer.askId);
   try {
-    const result = await bridge.answer(answer);
+    const result = (await bridge.answer(answer)) as { ok?: boolean; error?: unknown } | undefined;
     if (result?.ok === false) {
       answered.delete(answer.askId);
-      return false;
+      return notSent(answer.askId, typeof result.error === "string" ? result.error : "refused");
     }
     dropAsk(answer.askId);
-    return true;
-  } catch {
+    return { ok: true };
+  } catch (error) {
     answered.delete(answer.askId);
-    return false;
+    return notSent(answer.askId, error instanceof Error ? error.message : String(error));
   }
 };
+
+export const answerUserAsk = async (answer: UserAskAnswer): Promise<boolean> =>
+  (await sendUserAskAnswer(answer)).ok;
 
 export const declineUserAsk = async (
   askId: string,
