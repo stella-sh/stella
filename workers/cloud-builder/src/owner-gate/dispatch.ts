@@ -45,8 +45,6 @@ import type {
   DispatchPatch,
   DispatchRow,
   DispatchTransition,
-  OwnerGateCancelInput,
-  OwnerGateStatusResult,
 } from "./types.js";
 import {
   DISPATCH_RECONCILE_MAX_MS,
@@ -1288,23 +1286,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
       });
       return;
     }
-    const startRefusal = this.claimScheduledStart(row);
-    if (startRefusal) {
-      this.send(socket, {
-        type: "error",
-        code: "conflict",
-        message: startRefusal,
-        retryable: false,
-      });
-      await this.cancelDispatch({
-        dispatchId: row.dispatch_id,
-        cancelRequestId: `start-revoked:${row.dispatch_id}`,
-        reason: startRefusal,
-        onlyUnaccepted: true,
-        now,
-      });
-      return;
-    }
     const claimExpiresAt = now + DISPATCH_CLAIM_LEASE_MS;
     const claimed = await this.transitionDispatch(
       row,
@@ -1804,8 +1785,6 @@ export abstract class OwnerGateDispatch extends OwnerGateDeviceSockets {
   }
 
   abstract release(input: { turnId: string }): Promise<void>;
-  abstract cancelDispatch(input: OwnerGateCancelInput): Promise<OwnerGateStatusResult>;
-  protected abstract claimScheduledStart(row: DispatchRow): string | null;
   protected abstract runCloudBranch(
     row: DispatchRow,
     now: number,

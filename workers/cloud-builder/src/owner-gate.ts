@@ -15,7 +15,6 @@ import { releasingStub } from "./rpc-release.js";
 import { computerOnlyEngineInCloudMessage, isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
 import { HEADER_SESSION, HEADER_TOKEN_EXP, HEADER_TOKEN_IAT } from "./conversation-types.js";
 import { OwnerStore } from "./owner-store/store.js";
-import { claimReflectionStart, isReflectionJob } from "./owner-store/domains/always-on.js";
 import type {
   OwnerCaller,
   OwnerHost,
@@ -424,17 +423,6 @@ export class OwnerGate extends OwnerGateCloudDispatch {
       log,
     }));
   }
-  protected claimScheduledStart(row: DispatchRow): string | null {
-    if (row.ingress !== "schedule" || !isReflectionJob(row.idempotency_key)) return null;
-    const store = this.ownerStore();
-    try {
-      const claim = claimReflectionStart(store.context(null), { jobId: row.idempotency_key });
-      return claim.admitted ? null : "Always-on Stella was turned off before this Reflection started.";
-    } finally {
-      store.flush();
-    }
-  }
-
   ownerStore(): OwnerStore {
     return (this.ownerStoreState ??= new OwnerStore({
       ctx: this.ctx,
