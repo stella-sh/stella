@@ -405,6 +405,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                       hasNewerMessages={conversation.history.hasNewerMessages}
                       isLoadingOlder={conversation.history.isLoadingOlder}
                       isLoadingHistory={conversation.history.isInitialLoading}
+                      onLoadOlder={conversation.history.loadOlder}
                       historyNotice={conversation.history.notice}
                       list={list}
                       className="session-content"
