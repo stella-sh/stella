@@ -9,6 +9,15 @@ import path from "node:path";
 import { type Arm, control, engineArgs, readMetrics, readRun, session, sleep } from "./lib";
 
 const git = (cwd: string, ...a: string[]) => { const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...a], { cwd, encoding: "utf8" }); if (r.status !== 0) throw new Error(`git ${a.join(" ")}: ${r.stderr.slice(-400)}`); return r.stdout.trim(); };
+// Processes whose command line runs from this walk's clone: an engine that restarted itself for the update is not the
+// one session.ts started, so its stop leaves it running (reparented to init/launchd).
+const fromClone = (clone: string): number[] => {
+  const rows = process.platform === "win32"
+    ? spawnSync("powershell", ["-NoProfile", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { \"$($_.ProcessId) $($_.CommandLine)\" }"], { encoding: "utf8" }).stdout ?? ""
+    : spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" }).stdout ?? "";
+  const want = process.platform === "win32" ? clone.toLowerCase().replaceAll("/", "\\") : clone;
+  return rows.split(/\r?\n/).flatMap((l) => { const m = /^\s*(\d+)\s+(.*)$/.exec(l); return m && Number(m[1]) !== process.pid && (process.platform === "win32" ? m[2]!.toLowerCase().replaceAll("/", "\\") : m[2]!).includes(want) ? [Number(m[1])] : []; });
+};
 const firstFile = (dir: string, test: (f: string, text: string) => boolean): string | undefined => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const f = path.join(dir, e.name);
@@ -99,5 +108,8 @@ export async function stagedUpdate(arm: Arm, out: string, name: string, env: Rec
   } finally {
     session(cArm, name, ["shot", path.join(out, "shots", `${arm.label}-staged_update-after.png`)], { allowFail: true, env });
     session(cArm, name, ["stop"], { allowFail: true, env });
+    const left = fromClone(clone);
+    for (const pid of left) { try { process.kill(pid, "SIGTERM"); } catch {} }
+    if (left.length) { await sleep(3000); for (const pid of fromClone(clone).filter((p) => left.includes(p))) { try { process.kill(pid, "SIGKILL"); } catch {} } log(`staged: stopped ${left.length} process(es) left running from the clone: ${left.join(", ")}`); }
   }
 }
