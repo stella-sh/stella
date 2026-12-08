@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
     release: 98,
+    at: "2026-12-08T10:19:26.000Z",
     title: "Web and phone stay up to date",
     summary: "If you've changed your own Stella, Stella on the web and your phone now gets every update again.",
     tags: ["Fixes"],
