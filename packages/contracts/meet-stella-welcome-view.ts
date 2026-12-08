@@ -283,39 +283,6 @@ function Build({ film, p }: { film: Film; p: Palette }) {
 
 const SCENES: Record<Tab, (props: { film: Film; p: Palette }) => Child> = { errands: Errands, shopping: Shopping, work: Work, build: Build };
 
-function Segments({ value, onChange, p, narrow }: { value: Tab; onChange: (next: Tab) => void; p: Palette; narrow: boolean }) {
-  const [hovered, setHovered] = useState<Tab | null>(null);
-  return (
-    <Row width={narrow ? "full" : undefined} padding={3} gap={2} radius={11} background={p.surface}>
-      {TABS.map((t) => {
-        const on = t === value;
-        return (
-          <Pressable
-            key={t}
-            grow={narrow}
-            padding={[6, narrow ? 8 : 14]}
-            radius={8}
-            align="center"
-            justify="center"
-            animate
-            background={on ? p.segment : undefined}
-            hoverBackground={on ? p.segment : p.surface}
-            pressBackground={on ? p.segment : p.surface}
-            shadow={on && !p.dark ? "sm" : undefined}
-            label={LABEL[t]}
-            onHover={(inside) => setHovered(inside ? t : null)}
-            onPress={() => onChange(t)}
-          >
-            <Text size={13.5} weight={on ? 600 : 500} color={on ? p.ink : hovered === t ? p.body : p.muted} lines={1}>
-              {LABEL[t]}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </Row>
-  );
-}
-
 const stageAt = (tab: Tab, ms: number): number => BEATS[tab].filter((b) => ms >= b).length;
 
 export default function MeetStellaWelcome() {
@@ -364,9 +331,6 @@ export default function MeetStellaWelcome() {
   const pick = (t: Tab) => { go(t); setAuto(true); setRound(ROUNDS - 1); };
   return (
     <Column width="full" gap={10}>
-      <Row width="full">
-        <Segments value={tab} onChange={pick} p={p} narrow={narrow} />
-      </Row>
       <Column width="full" padding={narrow ? 12 : 14} radius={18} background={p.surface}>
         <Stack width="full">
           <Row width="full" align="start" hidden>
@@ -386,15 +350,18 @@ export default function MeetStellaWelcome() {
           </Column>
         </Stack>
       </Column>
-      <Row width="full" gap={4} padding={[0, 2]}>
+      <Row width="full" gap={narrow ? 6 : 10} padding={[0, 2]}>
         {TABS.map((t, i) => {
           const on = t === tab;
           const fill = on ? (auto ? Math.min(1, ms / LENGTH[t]) : 1) : auto && i < TABS.indexOf(tab) ? 1 : 0;
           return (
-            <Pressable key={t} grow padding={[5, 0]} hoverBackground="transparent" pressBackground="transparent" label={LABEL[t]} onPress={() => pick(t)}>
-              <Row width="full" height={3} radius="full" background={p.rail}>
-                <Row width={\`\${Math.round(fill * 1000) / 10}%\`} height={3} radius="full" background={on ? p.ink : p.muted} />
-              </Row>
+            <Pressable key={t} grow padding={[2, 0, 4, 0]} hoverBackground="transparent" pressBackground="transparent" label={LABEL[t]} onPress={() => pick(t)}>
+              <Column width="full" gap={6}>
+                <Text size={12.5} weight={on ? 600 : 500} color={on ? p.ink : p.muted} lines={1}>{LABEL[t]}</Text>
+                <Row width="full" height={3} radius="full" background={p.rail}>
+                  <Row width={\`\${Math.round(fill * 1000) / 10}%\`} height={3} radius="full" background={on ? p.ink : p.muted} />
+                </Row>
+              </Column>
             </Pressable>
           );
         })}
