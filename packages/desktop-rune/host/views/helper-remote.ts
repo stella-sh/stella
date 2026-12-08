@@ -1,0 +1,157 @@
+// A desktop App's helper serves the App on the person's other devices too (their phone, the web, another
+// computer): those send each call here (`helper.fetch`, through Stella's cloud or the direct device link), and
+// this computer passes it to the helper exactly as the App's own fetch would: only to an App Stella saved here
+// with that helper (the helper-trust record still matching), only to that helper's port, with its token, every
+// redirect hop checked, the same 300 s and 8 MB. And it tells the account which Apps' helpers run here, so the
+// other devices know where to send them (`viewIndex.claimHelpers`).
+import { existsSync } from "node:fs";
+import { isAbsolute } from "node:path";
+import { HELPER_FETCH_LIMITS, type HelperFetchResult } from "@stella/contracts/turn-plane/device-requests";
+import { viewIndexId } from "@stella/contracts/backend/view-index";
+import { trustedViewHelpers, verifyViewHelper, viewHelperTrustDir } from "@stella/views/helper-trust";
+import { VIEW_FILE_RE, viewIdentityFromPath } from "@stella/views/paths";
+import { publicFetch } from "./public-fetch";
+import { HELPER_TOKEN_HEADER, helperFileFor, type ViewHelpers } from "./view-helpers";
+import { watchDir } from "./dir-watch";
+
+/** How long a helper keeps running after the last call from another device (a model stays loaded between generations). */
+const REMOTE_HOLD_MS = 10 * 60_000;
+const METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"]);
+/** Headers the hop sets itself, or that would let a caller speak for the helper's token. */
+const DROPPED_HEADERS = new Set(["host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade", "te", "trailer", HELPER_TOKEN_HEADER.toLowerCase()]);
+
+const refused = (message: string, code: "not_found" | "forbidden" | "too_large" | "bad_request") => Object.assign(new Error(message), { code });
+
+export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
+  const holds = new Map<string, { release: () => void; timer: ReturnType<typeof setTimeout> }>();
+  const keep = (viewFile: string) => {
+    const held = holds.get(viewFile);
+    if (held) clearTimeout(held.timer);
+    const release = held?.release ?? helpers.hold(viewFile);
+    const timer = setTimeout(() => {
+      holds.delete(viewFile);
+      release();
+    }, REMOTE_HOLD_MS);
+    timer.unref?.();
+    holds.set(viewFile, { release, timer });
+  };
+
+  const fetch = async (params: Record<string, unknown>): Promise<HelperFetchResult> => {
+    const filePath = typeof params.filePath === "string" ? params.filePath : "";
+    if (!filePath || !isAbsolute(filePath) || !VIEW_FILE_RE.test(filePath) || !existsSync(filePath)) {
+      throw refused("This App isn't on this computer any more.", "not_found");
+    }
+    const helperFile = helperFileFor(filePath);
+    if (!helperFile) throw refused("This App has no helper on this computer.", "not_found");
+    const trust = verifyViewHelper(dataDir(), filePath, helperFile);
+    if (!trust.ok) {
+      throw refused(
+        trust.reason === "untrusted"
+          ? "This App's helper doesn't run for other devices: Stella didn't save it on this computer."
+          : "This App's helper changed since Stella saved it, so it doesn't run. Ask Stella on this computer to save the App again.",
+        "forbidden",
+      );
+    }
+    const path = typeof params.path === "string" ? params.path : "/";
+    if (!path.startsWith("/") || path.startsWith("//") || path.length > 8_192) throw refused("That isn't a path on the App's helper.", "bad_request");
+    const method = (typeof params.method === "string" ? params.method : "GET").toUpperCase();
+    if (!METHODS.has(method)) throw refused(`The App's helper can't take a ${method} request.`, "bad_request");
+    const headers: Record<string, string> = {};
+    if (params.headers && typeof params.headers === "object" && !Array.isArray(params.headers)) {
+      for (const [name, value] of Object.entries(params.headers as Record<string, unknown>)) {
+        if (typeof value === "string" && !DROPPED_HEADERS.has(name.toLowerCase())) headers[name] = value;
+      }
+    }
+    const body = typeof params.body === "string" ? params.body : undefined;
+    if (body !== undefined && Buffer.byteLength(body) > HELPER_FETCH_LIMITS.bodyBytes) {
+      throw refused(`What the App sends its helper from another device is limited to ${HELPER_FETCH_LIMITS.bodyBytes / (1024 * 1024)} MB.`, "too_large");
+    }
+    keep(filePath);
+    const base = await helpers.url(filePath);
+    const endpoint = helpers.endpoint(filePath);
+    if (!endpoint) throw new Error("The App's helper stopped before it could answer.");
+    const target = new URL(path, base);
+    const response = await publicFetch(
+      target,
+      { method, headers, ...(body !== undefined && method !== "GET" && method !== "HEAD" ? { body } : {}) },
+      { allowPrivate: false, helper: { port: endpoint.port, headers: { [HELPER_TOKEN_HEADER]: endpoint.token } }, timeoutMs: HELPER_FETCH_LIMITS.timeoutMs, maxBytes: HELPER_FETCH_LIMITS.responseBytes },
+    );
+    return { status: response.status, statusText: response.statusText, headers: response.headers, body: response.body };
+  };
+
+  /** The Apps (their Apps ids) whose helpers run here: saved here with a helper that still matches its record. */
+  const helperApps = (): string[] => {
+    const ids = new Set<string>();
+    for (const record of trustedViewHelpers(dataDir())) {
+      const named = viewIdentityFromPath(record.view);
+      if (!named || !existsSync(record.view)) continue;
+      const helperFile = helperFileFor(record.view);
+      if (!helperFile || !verifyViewHelper(dataDir(), record.view, helperFile).ok) continue;
+      ids.add(viewIndexId(named.conversationId, named.slug));
+    }
+    return [...ids];
+  };
+
+  type Claimer = { call(name: string, args: unknown): Promise<unknown> };
+  let claimer: { backend: Claimer; deviceId: () => string | null } | null = null;
+  let claimTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastClaim = "";
+  let unwatch: (() => void) | null = null;
+  let warned = false;
+  const claim = async () => {
+    const current = claimer;
+    if (!current) return;
+    const deviceId = current.deviceId();
+    if (!deviceId) {
+      scheduleClaim(5_000);
+      return;
+    }
+    const ids = helperApps().sort();
+    const key = `${deviceId}\0${ids.join("\0")}`;
+    if (key === lastClaim) return;
+    try {
+      await current.backend.call("viewIndex.claimHelpers", { deviceId, ids });
+      if (claimer === current) lastClaim = key;
+    } catch (error) {
+      if (!warned) console.error("[views] couldn't tell your account which Apps' helpers run here:", error instanceof Error ? error.message : error);
+      warned = true;
+      if (claimer === current) scheduleClaim(60_000);
+    }
+  };
+  const scheduleClaim = (delayMs = 1_000) => {
+    if (claimTimer) clearTimeout(claimTimer);
+    claimTimer = setTimeout(() => {
+      claimTimer = null;
+      void claim();
+    }, delayMs);
+    claimTimer.unref?.();
+  };
+
+  return {
+    fetch,
+    /** Keeps the account's record of the Apps whose helpers run here current, while signed in. */
+    claimFor(backend: Claimer | null, deviceId: () => string | null) {
+      claimer = backend ? { backend, deviceId } : null;
+      lastClaim = "";
+      if (!backend) {
+        unwatch?.();
+        unwatch = null;
+        return;
+      }
+      unwatch ??= watchDir(viewHelperTrustDir(dataDir()), () => scheduleClaim());
+      scheduleClaim(2_000);
+    },
+    dispose() {
+      if (claimTimer) clearTimeout(claimTimer);
+      claimTimer = null;
+      unwatch?.();
+      unwatch = null;
+      claimer = null;
+      for (const held of holds.values()) {
+        clearTimeout(held.timer);
+        held.release();
+      }
+      holds.clear();
+    },
+  };
+}

@@ -13,6 +13,7 @@ export const DEVICE_REQUEST_METHODS = [
   "claude.login.finish",
   "claude.login.cancel",
   "savedValues.release",
+  "helper.fetch",
 ] as const;
 
 export type DeviceRequestMethod = (typeof DEVICE_REQUEST_METHODS)[number];
@@ -34,10 +35,40 @@ export const DEVICE_REQUEST_LIMITS = {
   concurrentPerDevice: 4,
 } as const;
 
+/** A desktop App's call to its helper, from a device that isn't the computer running it (`helper.fetch`). */
+export const HELPER_FETCH_LIMITS = {
+  /** What the App sends (JSON or text, pictures inline as base64). */
+  bodyBytes: 4 * 1024 * 1024,
+  /** What the helper answers, as the desktop's own App fetch allows. */
+  responseBytes: 8 * 1024 * 1024,
+  /** As long as a desktop App may wait for its own helper (a model loading, a picture generating). */
+  timeoutMs: 300_000,
+} as const;
+
+export type HelperFetchParams = {
+  /** The App's file on the computer, as its Apps entry records it. */
+  filePath: string;
+  /** Path and query on the helper, from "/". */
+  path: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+};
+
+export type HelperFetchResult = { status: number; statusText: string; headers: Record<string, string>; body: string };
+
+/** The biggest request body any method takes, for the route's first size check. */
+export const DEVICE_REQUEST_MAX_BODY_BYTES = HELPER_FETCH_LIMITS.bodyBytes + 64 * 1024;
+
+export const deviceRequestParamsMaxBytes = (method: DeviceRequestMethod): number =>
+  method === "helper.fetch" ? HELPER_FETCH_LIMITS.bodyBytes + 32 * 1024 : DEVICE_REQUEST_LIMITS.paramsBytes;
+
 export const deviceRequestStartTimeoutMs = (
   method: DeviceRequestMethod,
 ): number =>
-  method === "voice.executeTool" ||
+  method === "helper.fetch"
+    ? HELPER_FETCH_LIMITS.timeoutMs + 15_000
+    : method === "voice.executeTool" ||
   method === "mcp.callTool" ||
   method === "mcp.listTools" ||
   method === "claude.login.finish"

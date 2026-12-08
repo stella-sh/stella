@@ -1197,6 +1197,7 @@ export class ViewsHostVault {
   private current: any = null;
   private scope: HostGenerationScope | null = null;
   private lastBackend: { client: any; account?: string | null } | null = null;
+  private lastRemoteHelpers: any = null;
   private readonly subs = new Set<SubEntry>();
   private readonly viewSubs = new Set<ViewSubRecord>();
   readonly facade: any;
@@ -1280,6 +1281,12 @@ export class ViewsHostVault {
         return persistSub((v) => v.onShot(listener));
       },
       finishShot: (id: string, drawn: any) => call((v) => v.finishShot(id, drawn), Promise.resolve()),
+      helperFetch: (params: Record<string, unknown>) =>
+        self.current ? call((v) => v.helperFetch(params)) : Promise.reject(new Error("Stella on this computer is still starting. Try again in a moment.")),
+      connectRemoteHelpers(remote: any) {
+        self.lastRemoteHelpers = remote;
+        call((v) => v.connectRemoteHelpers(remote), undefined);
+      },
     };
   }
 
@@ -1304,6 +1311,9 @@ export class ViewsHostVault {
     runInHostScope(scope, () => {
       if (this.lastBackend) {
         try { next.connectBackend(this.lastBackend.client, this.lastBackend.account); } catch {}
+      }
+      if (this.lastRemoteHelpers) {
+        try { next.connectRemoteHelpers(this.lastRemoteHelpers); } catch {}
       }
       for (const entry of this.subs) {
         try {

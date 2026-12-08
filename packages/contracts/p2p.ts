@@ -11,6 +11,7 @@ import type { CloudTurnContext } from "./turn-plane/turn-start.js";
 import type { ConversationChannelOpener } from "./conversation-channel.js";
 import type { ComputerTurn } from "./p2p-device.js";
 import type { PagePreviewShape } from "./page-preview.js";
+import type { HelperFetchParams, HelperFetchResult } from "./turn-plane/device-requests.js";
 
 export const P2P_PROTOCOL_VERSION = 2;
 
@@ -98,7 +99,8 @@ export type P2pRequest =
   // views (`@stella/contracts/backend`), answered as its `/api/rpc` and live socket would.
   | { m: "rpc"; name: string; args: unknown }
   | { m: "live.sub"; id: string; view: string; args: unknown }
-  | { m: "live.unsub"; id: string };
+  | { m: "live.unsub"; id: string }
+  | { m: "helper.fetch"; params: HelperFetchParams };
 
 export type P2pHello = {
   v: number;
@@ -255,6 +257,10 @@ export type P2pConversations = {
   owner(conversationId: string | null | undefined): { client: BackendClient; conversationId: string } | null;
   /** The computer holding this chat can't be reached right now. */
   away(conversationId: string): boolean;
+  /** A desktop App's call to its helper on the computer that holds the chat (`helper.fetch`). */
+  helperFetch?(conversationId: string, params: HelperFetchParams): Promise<HelperFetchResult>;
+  /** That computer's name, for "Needs …" when it is away. */
+  computerName?(conversationId: string): string | null;
 };
 
 /** What the engine's device link sends to TS (crate stella-p2p's events). */

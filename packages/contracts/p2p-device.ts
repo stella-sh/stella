@@ -7,6 +7,7 @@ import { BackendClient, type BackendLiveTransport } from "./backend/client.js";
 import { RPC_PATH_PREFIX, rpcErrorStatus, type RpcResponse } from "./backend/protocol.js";
 import type { DriveFileUrl, DrivePagePreview } from "./backend/drive.js";
 import { PAGE_PREVIEW_SHAPES, type PagePreviewShape } from "./page-preview.js";
+import { HELPER_FETCH_LIMITS, type HelperFetchParams, type HelperFetchResult } from "./turn-plane/device-requests.js";
 import {
   CHANNEL_CLOSED,
   CHANNEL_CONNECTING,
@@ -737,6 +738,13 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     return chunk;
   };
 
+  const helperFetch = async (conversationId: string, params: HelperFetchParams): Promise<HelperFetchResult> => {
+    const target = resolve(conversationId);
+    if (!target) throw new Error("That computer isn't paired with this device anymore.");
+    if (!online(target.computer.id)) throw Object.assign(new Error("That computer is away."), { code: "device_offline" });
+    return await request<HelperFetchResult>(target.computer.id, { m: "helper.fetch", params }, HELPER_FETCH_LIMITS.timeoutMs + 15_000);
+  };
+
   const subscribeLive = (live: { computerId: string; id: string; view: string; args: unknown }) =>
     void request(live.computerId, { m: "live.sub", id: live.id, view: live.view, args: live.args }, 15_000).catch(() => undefined);
 
@@ -901,6 +909,7 @@ export function createComputerLink(transport: P2pTransport, store: PeerStore, op
     withdrawTurn,
     download,
     readDrive,
+    helperFetch,
     ownerBackend,
     activeWireTransferCount: () => activeWireTransfers,
     dispose,
