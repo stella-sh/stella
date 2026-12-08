@@ -366,6 +366,22 @@ type SearchReindex = {
 };
 
 const EPOCH_WITNESS_KEY = "conversationEpoch";
+// Bump the version when foldAgentActivity's meaning changes, so a wake refolds from the journal.
+const AGENT_ACTIVITY_CHECKPOINT_KEY = "agentActivityCheckpoint";
+const AGENT_ACTIVITY_CHECKPOINT_VERSION = 1;
+// A wake refolds at most this many rows past the stored checkpoint.
+const AGENT_ACTIVITY_CHECKPOINT_ROWS = 200;
+
+type StoredAgentActivity = {
+  v: number;
+  epoch: number;
+  throughSeq: number;
+  entries: AgentActivityEntry[];
+  generations: Array<[string, number]>;
+  settledGenerations: Array<[string, number]>;
+  carded: string[];
+  toolCalls: Array<[string, AgentActivityToolCall]>;
+};
 
 export type MetaRow = {
   schema_version: number;
@@ -2208,12 +2224,97 @@ export class Journal {
     epoch: number;
   } | null = null;
 
+  private agentActivityStoredThrough = -1;
+
+  /**
+   * The running-agents list rides on every socket's ready frame. Folding it is a scan of the
+   * journal, so a fresh instance (each wake after the object went idle) used to read, decrypt
+   * and parse every resident row from seq 0 before it could answer a socket: hundreds of ms of
+   * CPU on a long conversation, paid on every catch-up. The fold's state is small and bounded
+   * (trimAgentActivity), so it is kept in storage and a wake folds only the rows after it.
+   */
+  private loadAgentActivityCheckpoint(epoch: number, headSeq: number): {
+    state: AgentActivityState;
+    toolCalls: Map<string, AgentActivityToolCall>;
+    throughSeq: number;
+    epoch: number;
+  } | null {
+    try {
+      const kv = this.ctx.storage.kv;
+      if (!kv) return null;
+      const sealed = kv.get<string>(AGENT_ACTIVITY_CHECKPOINT_KEY);
+      if (typeof sealed !== "string") return null;
+      const crypto = this.ensureCrypto();
+      const stored = JSON.parse(
+        crypto ? crypto.decryptText(sealed) : sealed,
+      ) as StoredAgentActivity | null;
+      if (
+        !stored ||
+        stored.v !== AGENT_ACTIVITY_CHECKPOINT_VERSION ||
+        stored.epoch !== epoch ||
+        !Number.isSafeInteger(stored.throughSeq) ||
+        stored.throughSeq > headSeq
+      ) {
+        return null;
+      }
+      this.agentActivityStoredThrough = stored.throughSeq;
+      return {
+        state: {
+          entries: new Map(stored.entries.map((entry) => [entry.agentId, entry])),
+          generations: new Map(stored.generations),
+          settledGenerations: new Map(stored.settledGenerations),
+          carded: new Set(stored.carded),
+        },
+        toolCalls: new Map(stored.toolCalls),
+        throughSeq: stored.throughSeq,
+        epoch: stored.epoch,
+      };
+    } catch (error) {
+      this.log("info", "agent_activity_checkpoint_unreadable", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  private storeAgentActivityCheckpoint(cached: {
+    state: AgentActivityState;
+    toolCalls: Map<string, AgentActivityToolCall>;
+    throughSeq: number;
+    epoch: number;
+  }): void {
+    const kv = this.ctx.storage.kv;
+    if (!kv) return;
+    const stored: StoredAgentActivity = {
+      v: AGENT_ACTIVITY_CHECKPOINT_VERSION,
+      epoch: cached.epoch,
+      throughSeq: cached.throughSeq,
+      entries: [...cached.state.entries.values()],
+      generations: [...cached.state.generations],
+      settledGenerations: [...cached.state.settledGenerations],
+      carded: [...cached.state.carded],
+      toolCalls: [...cached.toolCalls],
+    };
+    try {
+      // Agent titles come from the conversation, so the checkpoint is sealed like its payloads.
+      const crypto = this.ensureCrypto();
+      const text = JSON.stringify(stored);
+      kv.put(AGENT_ACTIVITY_CHECKPOINT_KEY, crypto ? crypto.encryptText(text) : text);
+      this.agentActivityStoredThrough = cached.throughSeq;
+    } catch (error) {
+      this.log("error", "agent_activity_checkpoint_write_failed", {
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   runningAgents(limit = READY_RUNNING_AGENTS_LIMIT): AgentActivityEntry[] {
     const meta = this.meta();
     const headSeq = meta.next_seq - 1;
     let cached = this.agentActivity;
     if (!cached || cached.epoch !== meta.epoch || cached.throughSeq > headSeq) {
-      cached = {
+      this.agentActivityStoredThrough = -1;
+      cached = this.loadAgentActivityCheckpoint(meta.epoch, headSeq) ?? {
         state: emptyAgentActivityState(),
         toolCalls: new Map(),
         throughSeq: -1,
@@ -2221,6 +2322,7 @@ export class Journal {
       };
       this.agentActivity = cached;
     }
+    const foldedFrom = cached.throughSeq;
     while (cached.throughSeq < headSeq) {
       const rows = this.selectRows(
         `WHERE seq > ? ORDER BY seq ASC LIMIT ?`,
@@ -2230,9 +2332,14 @@ export class Journal {
       if (!rows.length) break;
       this.foldAgentActivityRows(cached, rows, headSeq);
     }
+    if (
+      cached.throughSeq > foldedFrom &&
+      cached.throughSeq - this.agentActivityStoredThrough >= AGENT_ACTIVITY_CHECKPOINT_ROWS
+    ) {
+      this.storeAgentActivityCheckpoint(cached);
+    }
     return runningAgentEntries(cached.state, limit);
   }
-
 
   private foldAgentActivityRows(
     cached: {
