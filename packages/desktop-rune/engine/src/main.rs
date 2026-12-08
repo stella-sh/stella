@@ -18,6 +18,7 @@ mod display_watch;
 mod engine;
 mod font_files;
 mod fx;
+mod html_page;
 mod input;
 mod js_host;
 #[cfg(feature = "js-vm")]

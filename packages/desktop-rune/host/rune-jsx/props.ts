@@ -440,6 +440,15 @@ export type ListProps = BoxProps & {
 export type WebviewMessage = { data: unknown; targetOrigin: string };
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body: string | null };
 
+/** What a native HTML page reports: its first frame, that it must leave for a `<webview>`, or a link it was asked to follow. */
+export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallback"; reason: string } | { state: "navigate"; url: string };
+
+/** An HTML document drawn by the engine itself (Blitz + Hermes), with no WebView: `html`, or a `file:` `url` to read. `url` is also what relative links resolve against. */
+export type HtmlPageProps = BoxProps & {
+  html?: string; url?: string; dark?: boolean;
+  onPageState?: (e: HtmlPageState) => void;
+};
+
 export type WebviewProps = BoxProps & {
   url?: string; html?: string; transparent?: boolean; devtools?: boolean; userAgent?: string;
   /** JS run before the page's own scripts. */

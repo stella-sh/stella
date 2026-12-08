@@ -42,6 +42,7 @@ pub enum Kind {
     Audio,
     Vector,
     Surface,
+    HtmlPage,
 }
 
 impl Kind {
@@ -61,6 +62,7 @@ impl Kind {
             "audio" => Kind::Audio,
             "vector" => Kind::Vector,
             "surface" => Kind::Surface,
+            "htmlpage" => Kind::HtmlPage,
             _ => Kind::Col,
         }
     }

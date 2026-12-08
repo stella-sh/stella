@@ -1178,6 +1178,7 @@ fn drain_bridge(polling: u32) -> bool {
         crate::webview::forward_pointer(*n, false);
         crate::media::forget(*n);
         crate::surface::forget(*n);
+        crate::html_page::forget(*n);
         forget_selection(*n);
     }
     for v in cmds {

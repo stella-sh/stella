@@ -121,3 +121,9 @@ impl NetProvider for Net {
         }
     }
 }
+/// The text of a `file:` URL's document, for an embedder that has only the URL.
+pub fn read_file_url(url: &str) -> Option<String> {
+    let path = url::Url::parse(url).ok()?.to_file_path().ok()?;
+    let bytes = std::fs::read(path).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}

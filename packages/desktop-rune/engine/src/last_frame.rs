@@ -528,7 +528,7 @@ fn kind_name(k: Kind) -> Option<&'static str> {
         Kind::List => "list",
         Kind::Markdown => "markdown",
         Kind::Vector => "vector",
-        Kind::Webview | Kind::Video | Kind::Audio | Kind::Surface => return None,
+        Kind::Webview | Kind::Video | Kind::Audio | Kind::Surface | Kind::HtmlPage => return None,
     })
 }
 

@@ -26,6 +26,10 @@ cursor-icon = "1"
 keyboard-types = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 
+# The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "0.13", default-features = false, features = ["std", "system", "fontconfig-dlopen"] }
+
 [dev-dependencies]
 png = "0.18"
 
