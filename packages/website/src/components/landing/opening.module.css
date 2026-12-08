@@ -152,8 +152,9 @@
 
 .cta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 22px;
+  gap: 14px 22px;
   min-height: var(--cta-h);
   margin-top: var(--cta-gap);
   animation: rise 1100ms cubic-bezier(0.2, 1, 0.3, 1) 260ms both;

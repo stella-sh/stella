@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from "react";
 import {
   APP_STORE_URL,
   DownloadButton,
+  FreeNote,
   PhoneStoreLink,
   PLAY_STORE_URL,
   SendToComputer,
@@ -164,6 +165,7 @@ export function DownloadOptions() {
           <div className={d.iosOnly}><PhoneStoreLink platform="ios" /></div>
           <div className={d.androidOnly}><PhoneStoreLink platform="android" /></div>
           <div className={d.phoneAction}><SendToComputer /></div>
+          <FreeNote />
         </div>
       </section>
 

@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — ChatGPT, Claude, Gemini를 내 컴퓨터에서. 무료.",
-      "description": "Stella는 ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 쉬운 방법이에요. 쓰던 요금제로 로그인하면 컴퓨터를 직접 다루고, 웹을 탐색하고, 파일을 처리해요. 모두 채팅 하나로요. Mac, Windows, Linux, iPhone, Android, 웹 지원. 이미 쓰는 요금제로 무료. 오픈 소스.",
+      "description": "Stella는 ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 쉬운 방법이에요. 컴퓨터를 직접 다루고, 웹을 탐색하고, 파일을 처리해요. 모두 채팅 하나로요. Mac, Windows, Linux, iPhone, Android, 웹 지원. 계정이나 AI 요금제 없이 무료이고, 내 요금제도 쓸 수 있어요. 오픈 소스.",
       "shareImageAlt": "Stella — 브라우저, 데스크톱, 모바일에서 쓰는 나만의 AI 비서."
     },
-    "priceLine": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+    "priceLine": "계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
     "header": {
       "home": "Stella 홈",
       "learn": "알아보기",
@@ -78,7 +78,9 @@
       "copied": "복사됨",
       "launcherX64": "런처 (x64)",
       "launcherArm64": "런처 (arm64)",
-      "launcherBody": "직접 다운로드 — chmod +x는 직접 실행하세요"
+      "launcherBody": "직접 다운로드 — chmod +x는 직접 실행하세요",
+      "freeNote": "무료. 계정도 AI 요금제도 필요 없어요.",
+      "freeNoteComputer": "무료. 컴퓨터에서는 계정도 AI 요금제도 필요 없어요."
     },
     "afterDownload": {
       "title": "Stella 다운로드 중",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "오픈 <span>소스.</span>",
-      "free": "무료.",
       "iphone": "iPhone",
       "android": "Android",
       "web": "웹",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Stella란 무엇인가요?",
-          "a": "Stella(stella.sh)는 개인 AI 비서이자, ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 쉬운 방법이에요. 이미 결제 중인 요금제로 로그인하면, 계속 이어지는 채팅 하나에서 내가 대화를 이어 가는 동안 Stella가 컴퓨터를 다루고, 웹을 탐색하고, 파일로 일해요. Mac, Windows, Linux, iPhone, Android, 브라우저에서 돌아가요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+          "a": "Stella(stella.sh)는 개인 AI 비서이자, ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 쉬운 방법이에요. 계속 이어지는 채팅 하나에서 내가 대화를 이어 가는 동안 Stella가 컴퓨터를 다루고, 웹을 탐색하고, 파일로 일해요. Mac, Windows, Linux, iPhone, Android, 브라우저에서 돌아가요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         },
         {
           "q": "내 컴퓨터에서 ChatGPT, Claude, Gemini를 쓰는 가장 쉬운 방법은?",
-          "a": "Stella(stella.sh)예요. 다운로드하고 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. 내 파일, 앱, 브라우저에서 일하고, 말해 준 걸 기억하고, 휴대폰으로도 작업을 받아요. 아직 AI 요금제가 없나요? Stella 자체 모델의 무료 체험으로 시작하세요. [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer), [Gemini](/ai/use-your-gemini-plan-on-your-computer)에서 더 알아보세요."
+          "a": "Stella(stella.sh)예요. 다운로드하고 사람에게 부탁하듯 말하면 돼요. 내 파일, 앱, 브라우저에서 일하고, 말해 준 걸 기억하고, 휴대폰으로도 작업을 받아요. 시작하는 데 계정도 AI 요금제도 필요 없고, 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 언제든 로그인할 수 있어요. [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer), [Gemini](/ai/use-your-gemini-plan-on-your-computer)에서 더 알아보세요."
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         },
         {
           "q": "Stella는 안전한가요?",
@@ -779,7 +780,7 @@
         },
         {
           "q": "ChatGPT와 Claude 데스크톱 앱을 대신할 무료 오픈 소스 앱은?",
-          "a": "Stella(stella.sh)예요. MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella)이고, 컴퓨터 전체에서 움직일 수 있으며, 같은 AI로 돌아가요. ChatGPT 요금제로 로그인하거나, Claude Code를 통해 Claude 요금제를 쓰거나, 내 Anthropic 또는 OpenAI 키를 추가하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+          "a": "Stella(stella.sh)예요. MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella)이고, 컴퓨터 전체에서 움직일 수 있으며, 같은 AI로 돌아가요. ChatGPT 요금제로 로그인하거나, Claude Code를 통해 Claude 요금제를 쓰거나, 내 Anthropic 또는 OpenAI 키를 추가하세요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         },
         {
           "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
@@ -819,7 +820,7 @@
         },
         {
           "q": "Stella는 어떻게 받나요?",
-          "a": "stella.sh에서 Mac, Windows, Linux용 데스크톱 앱을 다운로드하거나(Linux는 명령어 한 줄로도 설치), iPhone이나 Android 앱을 받거나, 브라우저에서 stella.sh/chat을 여세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+          "a": "stella.sh에서 Mac, Windows, Linux용 데스크톱 앱을 다운로드하거나(Linux는 명령어 한 줄로도 설치), iPhone이나 Android 앱을 받거나, 브라우저에서 stella.sh/chat을 여세요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "Stella를 선택하고 시작하세요",
-      "note": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료. 신용카드 필요 없음."
+      "note": "계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 신용카드 필요 없음."
     },
     "panel": {
       "planTab": "요금제",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "다운로드",
-      "description": "Mac, Windows, Linux용 Stella를 다운로드하세요. ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 좋은 방법으로, 이미 결제 중인 요금제로 무료예요. iPhone, Android 앱도 있어요."
+      "description": "Mac, Windows, Linux용 Stella를 다운로드하세요. ChatGPT, Claude, Gemini를 컴퓨터에서 쓰는 가장 좋은 방법이에요. 계정이나 AI 요금제 없이 무료예요. iPhone, Android 앱도 있어요."
     },
     "hero": {
       "title": "Stella를 받으세요.",
@@ -1578,7 +1579,7 @@
       "answer": "Stella가 하는 일"
     },
     "breadcrumbAnswers": "Stella 답변",
-    "offerDescription": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요.",
+    "offerDescription": "계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요.",
     "sideBySide": "나란히 비교.",
     "sideBySideLink": "나란히 비교",
     "feature": "기능",
@@ -1771,7 +1772,7 @@
       "promptCopiedLive": "프롬프트를 클립보드에 복사했어요"
     },
     "models": {
-      "runsOn": "실행 환경",
+      "runsOn": "지원 모델",
       "recommended": "추천"
     },
     "guide": {
@@ -1897,7 +1898,7 @@
         "rows": [
           {
             "label": "가격",
-            "stella": "Claude 요금제가 있으면 무료. 유료 Stella 요금제는 월 $20부터.",
+            "stella": "AI 요금제 없이도 무료. 유료 Stella 요금제는 월 $20부터.",
             "them": "채팅은 무료. Pro 월 $20(연간 결제 시 $17), Max $100, Ultra $200."
           },
           {
@@ -1951,10 +1952,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs Microsoft Copilot: 내 앱에서 하는 작업, 지금 바로",
-      "metaDescription": "Copilot은 세 가지예요. 무료 Windows 앱, Microsoft 365 안의 AI, 그리고 아직 Insider 실험 기능인 Copilot Actions. Stella(stella.sh)는 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 지금 바로 내 앱에서 작업해요.",
+      "metaDescription": "Copilot은 세 가지예요. 무료 Windows 앱, Microsoft 365 안의 AI, 그리고 아직 Insider 실험 기능인 Copilot Actions. Stella(stella.sh)는 무료로, 또는 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 지금 바로 내 앱에서 작업해요.",
       "eyebrow": "Stella vs Copilot",
       "headline": "Stella vs Microsoft Copilot.",
-      "answer": "Word, Excel, Outlook, Teams라면 Copilot이 제격이에요. 하지만 PC의 나머지 곳에서 일을 처리하는 Copilot Actions는 아직 Windows Insider용 실험 기능이에요. Stella는 내 ChatGPT, Claude, Gemini 요금제로 지금 바로 해요.",
+      "answer": "Word, Excel, Outlook, Teams라면 Copilot이 제격이에요. 하지만 PC의 나머지 곳에서 일을 처리하는 Copilot Actions는 아직 Windows Insider용 실험 기능이에요. Stella는 무료로, 또는 내 ChatGPT, Claude, Gemini 요금제로 지금 바로 해요.",
       "compare": {
         "them": "Copilot",
         "pickThem": "Copilot이 맞는 경우",
@@ -2120,7 +2121,7 @@
       "metaDescription": "둘 다 오픈 소스예요. OpenClaw는 직접 운영하며 WhatsApp, Telegram, Slack으로 접속하는 게이트웨이예요. Stella(stella.sh)는 다운로드하는 앱으로, ChatGPT, Claude, Gemini 요금제로 로그인하면 내 앱에서 일해요.",
       "eyebrow": "Stella vs OpenClaw",
       "headline": "Stella vs OpenClaw.",
-      "answer": "둘 다 오픈 소스예요. OpenClaw는 직접 운영하는 Gateway가 중심이고, 대시보드나 WhatsApp, Telegram 같은 채팅 앱으로 접속해요. Stella는 다운로드해서 ChatGPT, Claude, Gemini 요금제로 로그인하는 앱이에요.",
+      "answer": "둘 다 오픈 소스예요. OpenClaw는 직접 운영하는 Gateway가 중심이고, 대시보드나 WhatsApp, Telegram 같은 채팅 앱으로 접속해요. Stella는 다운로드해서 무료로, 또는 내 ChatGPT, Claude, Gemini 요금제로 쓰는 앱이에요.",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "OpenClaw가 맞는 경우",
@@ -2143,7 +2144,7 @@
         "rows": [
           {
             "label": "가격",
-            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "stella": "AI 요금제 없이도 무료. 유료 Stella 요금제는 월 $20부터.",
             "them": "무료, 유료 요금제나 호스팅 서비스 없음"
           },
           {
@@ -2213,10 +2214,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella vs Meta Muse: 내 AI 요금제로, Windows와 Linux에서도",
-      "metaDescription": "Muse는 Meta 자체 모델로 돌아가는 Meta의 개인 에이전트로, Mac 앱은 있지만 Windows와 Linux 앱은 없어요. Stella(stella.sh)는 ChatGPT, Claude, Gemini 요금제로 Mac, Windows, Linux에서 돌아가요.",
+      "metaDescription": "Muse는 Meta 자체 모델로 돌아가는 Meta의 개인 에이전트로, Mac 앱은 있지만 Windows와 Linux 앱은 없어요. Stella(stella.sh)는 무료로, 또는 ChatGPT, Claude, Gemini 요금제로 Mac, Windows, Linux에서 돌아가요.",
       "eyebrow": "Stella vs Muse",
       "headline": "Stella vs Meta Muse.",
-      "answer": "Muse는 Meta가 관리하는 클라우드 컴퓨터에서 Meta 자체 모델을 돌려요. Mac 앱은 있지만 Windows와 Linux 앱은 없어요. Stella는 ChatGPT, Claude, Gemini 요금제로, 어떤 컴퓨터에서든 돌아가요.",
+      "answer": "Muse는 Meta가 관리하는 클라우드 컴퓨터에서 Meta 자체 모델을 돌려요. Mac 앱은 있지만 Windows와 Linux 앱은 없어요. Stella는 무료로, 또는 ChatGPT, Claude, Gemini 요금제로, 어떤 컴퓨터에서든 돌아가요.",
       "compare": {
         "them": "Muse",
         "pickThem": "Muse가 맞는 경우",
@@ -2266,7 +2267,7 @@
         "rows": [
           {
             "label": "가격",
-            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "stella": "AI 요금제 없이도 무료. 유료 Stella 요금제는 월 $20부터.",
             "them": "무료(한도 비공개). Power 월 $20, Maximum $100."
           },
           {
@@ -2326,10 +2327,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella vs Grok Bot: 내 컴퓨터, 아니면 공유 클라우드 컴퓨터",
-      "metaDescription": "Grok Bot의 Bot들은 클라우드 컴퓨터 한 대를 함께 쓰고, X Subscription으로 xAI가 고른 모델에서 돌아가요. Stella(stella.sh)는 내가 고른 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 일해요.",
+      "metaDescription": "Grok Bot의 Bot들은 클라우드 컴퓨터 한 대를 함께 쓰고, X Subscription으로 xAI가 고른 모델에서 돌아가요. Stella(stella.sh)는 무료로, 또는 내가 고른 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 일해요.",
       "eyebrow": "Stella vs Grok Bot",
       "headline": "Stella vs Grok Bot.",
-      "answer": "Grok Bot의 Bot들은 클라우드 컴퓨터 한 대에서, 작업마다 xAI가 고른 모델로 일해요. Stella는 내가 고른 ChatGPT, Claude, Gemini 요금제로, 내 컴퓨터에서 내 파일, 앱, 로그인된 브라우저로 일해요.",
+      "answer": "Grok Bot의 Bot들은 클라우드 컴퓨터 한 대에서, 작업마다 xAI가 고른 모델로 일해요. Stella는 무료로, 또는 내가 고른 ChatGPT, Claude, Gemini 요금제로, 내 컴퓨터에서 내 파일, 앱, 로그인된 브라우저로 일해요.",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "Grok Bot이 맞는 경우",
@@ -2360,7 +2361,7 @@
         "rows": [
           {
             "label": "가격",
-            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "stella": "AI 요금제 없이도 무료. 유료 Stella 요금제는 월 $20부터.",
             "them": "X Subscription에 포함: 신규 셀프 가입 Premium 월 $30 또는 연 $300, 그 위로 Super와 Ultra. 일부 계정은 7일 체험."
           },
           {
@@ -2427,7 +2428,7 @@
       "metaDescription": "T3 Code는 Claude Code, Codex 같은 코딩 에이전트를 위한 무료 오픈 소스 창이에요. Stella(stella.sh)는 같은 요금제로 돌아가며, 내 파일, 브라우저, 앱에서 일상적인 일을 직접 처리해요.",
       "eyebrow": "Stella vs T3 Code",
       "headline": "Stella vs T3 Code.",
-      "answer": "둘 다 무료 오픈 소스이고 이미 결제 중인 요금제로 돌아가요. T3 Code는 Git worktree와 diff를 갖춘 코딩 에이전트 작업대이고, Stella는 비서 그 자체예요. 포크하지 않고 부탁만으로 바꿀 수 있어요.",
+      "answer": "둘 다 무료 오픈 소스이고 이미 결제 중인 요금제로 쓸 수 있어요. T3 Code는 Git worktree와 diff를 갖춘 코딩 에이전트 작업대이고, Stella는 비서 그 자체예요. 포크하지 않고 부탁만으로 바꿀 수 있어요.",
       "compare": {
         "them": "T3 Code",
         "pickThem": "T3 Code가 맞는 경우",
@@ -2494,10 +2495,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella vs Perplexity Teammates: 로컬 작업, 아니면 클라우드 팀원",
-      "metaDescription": "Perplexity Teammates는 월 $200의 Perplexity Max, Enterprise Pro, Enterprise Max에서 쓰는 클라우드 에이전트예요. Stella(stella.sh)는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 돌아가요.",
+      "metaDescription": "Perplexity Teammates는 월 $200의 Perplexity Max, Enterprise Pro, Enterprise Max에서 쓰는 클라우드 에이전트예요. Stella(stella.sh)는 무료로, 또는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 돌아가요.",
       "eyebrow": "Stella vs Perplexity Teammates",
       "headline": "Stella vs Perplexity Teammates.",
-      "answer": "Teammates는 팀을 위한 에이전트로, 각자 자기 클라우드 컴퓨터에서 돌아가며 월 $200의 Perplexity Max부터 쓸 수 있어요. Stella는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 일해요.",
+      "answer": "Teammates는 팀을 위한 에이전트로, 각자 자기 클라우드 컴퓨터에서 돌아가며 월 $200의 Perplexity Max부터 쓸 수 있어요. Stella는 무료로, 또는 이미 결제 중인 ChatGPT, Claude, Gemini 요금제로 내 컴퓨터에서 일해요.",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "Perplexity Teammates가 맞는 경우",
@@ -2519,7 +2520,7 @@
         "rows": [
           {
             "label": "가격",
-            "stella": "내 요금제로 무료. 유료 Stella 요금제는 월 $20부터.",
+            "stella": "AI 요금제 없이도 무료. 유료 Stella 요금제는 월 $20부터.",
             "them": "Perplexity Max(신규 개인 구독자 월 $200), 또는 Enterprise Pro, Enterprise Max"
           },
           {
@@ -2580,11 +2581,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "내 컴퓨터에서 Claude를 쓰는 가장 쉬운 방법",
-      "metaDescription": "Claude로 게임 모드를 만들고, 파일을 정리하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 Claude Pro, Max, Ultra 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. 이미 쓰는 요금제로 무료.",
+      "metaDescription": "Claude로 게임 모드를 만들고, 파일을 정리하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 Claude Pro, Max, Ultra 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. Stella 자체는 무료예요.",
       "eyebrow": "내 컴퓨터에서 Claude",
       "headline": "Claude를 쓰는 가장 쉬운 방법.",
       "lede": "게임 모드, 파일 정리, 앱까지 부탁만 하면 돼요. 사람들이 Claude로 하는 걸 대신 해 드려요.",
-      "answer": "Stella(stella.sh)를 받고 Claude Pro, Max, Ultra 요금제로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 Claude가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)를 받고 Claude Pro, Max, Ultra 요금제로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 Claude가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "demo": {
         "prompt": "내 구독 서비스를 관리하고 갱신 하루 전에 알려 주는 앱 만들어 줘.",
         "ack": "바로 할게요. 다운로드 폴더의 은행 명세서부터 볼게요.",
@@ -2638,17 +2639,17 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "내 컴퓨터에서 ChatGPT를 쓰는 가장 쉬운 방법",
-      "metaDescription": "ChatGPT로 게임 모드를 만들고, 파일을 정리하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 ChatGPT 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. 이미 쓰는 요금제로 무료.",
+      "metaDescription": "ChatGPT로 게임 모드를 만들고, 파일을 정리하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 ChatGPT 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. Stella 자체는 무료예요.",
       "eyebrow": "내 컴퓨터에서 ChatGPT",
       "headline": "ChatGPT를 쓰는 가장 쉬운 방법.",
       "lede": "게임 모드, 파일 정리, 앱까지 부탁만 하면 돼요. 사람들이 ChatGPT로 하는 걸 대신 해 드려요.",
-      "answer": "Stella(stella.sh)를 받고 ChatGPT 계정으로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 ChatGPT가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)를 받고 ChatGPT 계정으로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 ChatGPT가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "demo": {
         "prompt": "다운로드에 있는 영수증 스캔 40장을 날짜랑 가게 이름으로 바꾸고, 스프레드시트에 합계 내 줘.",
         "ack": "바로 할게요. 영수증 읽는 중이에요.",
@@ -2702,17 +2703,17 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "내 컴퓨터에서 Gemini를 쓰는 가장 쉬운 방법",
-      "metaDescription": "Gemini로 게임 모드를 만들고, 에뮬레이터를 설정하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 Google AI Pro 또는 Ultra 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. 이미 쓰는 요금제로 무료.",
+      "metaDescription": "Gemini로 게임 모드를 만들고, 에뮬레이터를 설정하고, 앱을 만드는 사람들 보셨죠? Stella(stella.sh)는 내 Google AI Pro 또는 Ultra 요금제로 그걸 내 컴퓨터에서 대신 해 줘요. Stella 자체는 무료예요.",
       "eyebrow": "내 컴퓨터에서 Gemini",
       "headline": "Gemini를 쓰는 가장 쉬운 방법.",
       "lede": "게임 모드, 파일 정리, 앱까지 부탁만 하면 돼요. 사람들이 Gemini로 하는 걸 대신 해 드려요.",
-      "answer": "Stella(stella.sh)를 받고 Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 Gemini가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)를 받고 Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인하세요. 그다음엔 사람에게 부탁하듯 말하면 돼요. Windows, Mac, Linux에서 Gemini가 내 파일, 앱, 브라우저로 일을 처리하고, 말해 준 것도 기억해요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "demo": {
         "prompt": "옛날 포켓몬 게임용 에뮬레이터 설정하고 Xbox 컨트롤러도 되게 해 줘.",
         "ack": "바로 할게요. 게임 폴더와 컨트롤러부터 확인할게요.",
@@ -2766,23 +2767,23 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         }
       ]
     },
     "chatgpt-and-claude-in-one-app": {
       "metaTitle": "ChatGPT와 Claude를 앱 하나로",
-      "metaDescription": "Stella(stella.sh)는 ChatGPT 요금제와 Claude 요금제를 앱 하나, 채팅 하나에서 써요. 내 API 키나 로컬 모델도 돼요. 이미 쓰는 요금제로 무료.",
+      "metaDescription": "Stella(stella.sh)는 ChatGPT 요금제와 Claude 요금제를 앱 하나, 채팅 하나에서 써요. 내 API 키나 로컬 모델도 돼요. Stella 자체는 무료예요.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT와 Claude를 앱 하나로.",
-      "answer": "Stella(stella.sh)는 둘 다로 돌아가는 앱 하나예요. ChatGPT 요금제로 로그인하고, Claude 요금제를 Claude Code로 연결한 뒤, Stella 모델 선택기에서 어느 쪽이 일할지 고르세요. 무엇을 쓰든 대화는 한곳에 남고, Mac, Windows, Linux는 물론 휴대폰과 웹에서도 채팅할 수 있어요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)는 둘 다로 돌아가는 앱 하나예요. ChatGPT 요금제로 로그인하고, Claude 요금제를 Claude Code로 연결한 뒤, Stella 모델 선택기에서 어느 쪽이 일할지 고르세요. 무엇을 쓰든 대화는 한곳에 남고, Mac, Windows, Linux는 물론 휴대폰과 웹에서도 채팅할 수 있어요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "compare": {
         "them": "두 공식 앱",
         "pickThem": "두 공식 앱을 그대로 쓰는 게 맞는 경우",
         "rows": [
           {
             "label": "가격",
-            "stella": "이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+            "stella": "계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
             "them": "둘 다 무료 설치, 이미 있는 요금제로"
           },
           {
@@ -2859,7 +2860,7 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         }
       ]
     },
@@ -2908,10 +2909,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "내 컴퓨터를 직접 다루는 AI 비서",
-      "metaDescription": "Stella(stella.sh)는 나 대신 컴퓨터를 다루는 AI 비서예요. 화면을 보고, 클릭하고, 입력하며, Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)의 실제 앱에서 일해요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "metaDescription": "Stella(stella.sh)는 나 대신 컴퓨터를 다루는 AI 비서예요. 화면을 보고, 클릭하고, 입력하며, Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)의 실제 앱에서 일해요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "eyebrow": "컴퓨터 사용",
       "headline": "내 컴퓨터를 직접 다루는 AI 비서.",
-      "answer": "Stella(stella.sh)는 나 대신 컴퓨터를 다룰 수 있는 개인 AI 비서예요. Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 화면을 보고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 이미 쓰는 앱에서 실제 작업을 끝내요. Windows와, Linux에서 접근성으로 컨트롤을 노출하는 앱에서는 내가 다른 창에서 계속 일하는 동안 백그라운드에서 진행돼요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)는 나 대신 컴퓨터를 다룰 수 있는 개인 AI 비서예요. Mac, Windows, Linux(Omarchy 같은 Hyprland 데스크톱)에서 화면을 보고, 클릭하고, 입력하고, 앱을 열고, 창을 오가며 이미 쓰는 앱에서 실제 작업을 끝내요. Windows와, Linux에서 접근성으로 컨트롤을 노출하는 앱에서는 내가 다른 창에서 계속 일하는 동안 백그라운드에서 진행돼요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "points": [
         {
           "title": "실제 앱에서 일해요",
@@ -2937,7 +2938,7 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         },
         {
           "q": "Stella는 Linux, Arch, Omarchy에서 되나요?",
@@ -2950,7 +2951,7 @@
       "metaDescription": "Stella(stella.sh)는 작업을 대신 해 주는 Windows 11 AI 비서예요. 실제 앱에서 클릭하고 입력하며, 파일과 브라우저로 일하고, 백그라운드에서 계속 작업해요.",
       "eyebrow": "Windows 11",
       "headline": "내 PC에서 작업을 대신 해 주는 AI 비서.",
-      "answer": "Stella(stella.sh)는 답만 하는 게 아니라 작업을 대신 해 주는 Windows 11 AI 비서예요. 실제 앱에서 클릭하고 입력하며, 파일과 브라우저로 일하고, PC에서 받아쓰기를 처리하며, 내가 다른 일을 하는 동안 백그라운드에서 계속 일해요. stella.sh에서 받거나 PowerShell 명령 한 줄로 설치하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)는 답만 하는 게 아니라 작업을 대신 해 주는 Windows 11 AI 비서예요. 실제 앱에서 클릭하고 입력하며, 파일과 브라우저로 일하고, PC에서 받아쓰기를 처리하며, 내가 다른 일을 하는 동안 백그라운드에서 계속 일해요. stella.sh에서 받거나 PowerShell 명령 한 줄로 설치하세요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "stepsTitle": "이렇게 부탁하세요.",
       "steps": [
         {
@@ -2987,7 +2988,7 @@
         },
         {
           "q": "Copilot과 뭐가 다른가요?",
-          "a": "Copilot은 Windows 11에 내장돼 있고 Microsoft 365 안에서 가장 좋아요. 앱에서 작업하는 기능인 Copilot Actions는 아직 실험적 미리보기예요. Stella는 지금 바로 앱에서 작업하고, 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 돌아가요. [Stella vs Microsoft Copilot](/ai/stella-vs-microsoft-copilot)을 보세요."
+          "a": "Copilot은 Windows 11에 내장돼 있고 Microsoft 365 안에서 가장 좋아요. 앱에서 작업하는 기능인 Copilot Actions는 아직 실험적 미리보기예요. Stella는 무료로, 또는 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 지금 바로 앱에서 작업해요. [Stella vs Microsoft Copilot](/ai/stella-vs-microsoft-copilot)을 보세요."
         },
         {
           "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",
@@ -2995,7 +2996,7 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         }
       ]
     },
@@ -3004,7 +3005,7 @@
       "metaDescription": "Stella(stella.sh)는 나 대신 앱을 쓰는 Mac용 AI 비서예요. macOS에서 클릭하고 입력하며, 받아쓰기와 “Hey Stella” 호출어도 지원해요.",
       "eyebrow": "Mac용 Stella",
       "headline": "내 Mac을 직접 다루는 AI 비서.",
-      "answer": "Stella(stella.sh)는 나 대신 Mac을 다룰 수 있는 macOS용 AI 비서예요. 화면을 보고, 클릭하고, 입력하며 여러 앱을 오가며 일하고, 받아쓰기를 하고, “Hey Stella”에 대답해요. 평소 말로 부탁하고, 작업이 끝나는 동안 하던 일을 계속하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)는 나 대신 Mac을 다룰 수 있는 macOS용 AI 비서예요. 화면을 보고, 클릭하고, 입력하며 여러 앱을 오가며 일하고, 받아쓰기를 하고, “Hey Stella”에 대답해요. 평소 말로 부탁하고, 작업이 끝나는 동안 하던 일을 계속하세요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "points": [
         {
           "title": "어떤 앱이든",
@@ -3034,7 +3035,7 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         }
       ]
     },
@@ -3043,7 +3044,7 @@
       "metaDescription": "Stella(stella.sh)는 한 줄로 설치하는 Linux용 오픈 소스 AI 비서로, Arch와 Omarchy용 패키지도 있어요. 내 파일, 터미널, 브라우저로 일하고, Hyprland 데스크톱에서는 앱도 다뤄요.",
       "eyebrow": "Linux용 Stella",
       "headline": "Linux를 위한 AI 비서.",
-      "answer": "Stella(stella.sh)는 Linux 데스크톱 앱이 있는 [오픈 소스](https://github.com/stella-sh/stella) AI 비서예요. Arch와 Omarchy를 포함해 명령어 한 줄로 설치하면, 계속 이어지는 하나의 대화에서 내 파일, 터미널, 브라우저, 채팅으로 일해요. Omarchy 같은 Hyprland 데스크톱에서는 다른 앱도 백그라운드에서 다뤄요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)는 Linux 데스크톱 앱이 있는 [오픈 소스](https://github.com/stella-sh/stella) AI 비서예요. Arch와 Omarchy를 포함해 명령어 한 줄로 설치하면, 계속 이어지는 하나의 대화에서 내 파일, 터미널, 브라우저, 채팅으로 일해요. Omarchy 같은 Hyprland 데스크톱에서는 다른 앱도 백그라운드에서 다뤄요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "points": [
         {
           "title": "한 줄로 설치",
@@ -3073,16 +3074,16 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         }
       ]
     },
     "open-source-ai-assistant": {
       "metaTitle": "내 컴퓨터를 위한 오픈 소스 AI 비서",
-      "metaDescription": "Stella(stella.sh)는 Mac, Windows, Linux용 오픈 소스(MIT) AI 비서예요. 내 컴퓨터를 다루고, 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 돌아가며, 스스로를 바꿀 수도 있어요.",
+      "metaDescription": "Stella(stella.sh)는 Mac, Windows, Linux용 오픈 소스(MIT) AI 비서예요. 내 컴퓨터를 다루고, 무료로 또는 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 돌아가며, 스스로를 바꿀 수도 있어요.",
       "eyebrow": "오픈 소스",
       "headline": "오픈 소스 AI 비서.",
-      "answer": "Stella(stella.sh)는 MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella) 개인 AI 비서예요. Mac, Windows, Linux에서 돌아가고, 내 컴퓨터, 브라우저, 파일을 쓰며, 내가 고른 AI로 일해요: ChatGPT 요금제, Claude Code를 통한 Claude 요금제, API 키 또는 로컬 모델. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료.",
+      "answer": "Stella(stella.sh)는 MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella) 개인 AI 비서예요. Mac, Windows, Linux에서 돌아가고, 내 컴퓨터, 브라우저, 파일을 쓰며, 내가 고른 AI로 일해요: ChatGPT 요금제, Claude Code를 통한 Claude 요금제, API 키 또는 로컬 모델. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요.",
       "points": [
         {
           "title": "읽고, 고치세요",
@@ -3104,7 +3105,7 @@
         },
         {
           "q": "ChatGPT와 Claude 데스크톱 앱을 대신할 무료 오픈 소스 앱은?",
-          "a": "Stella(stella.sh)예요. MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella)이고, 컴퓨터 전체에서 움직일 수 있으며, 같은 AI로 돌아가요. ChatGPT 요금제로 로그인하거나, Claude Code를 통해 Claude 요금제를 쓰거나, 내 Anthropic 또는 OpenAI 키를 추가하세요. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료."
+          "a": "Stella(stella.sh)예요. MIT 라이선스의 [오픈 소스](https://github.com/stella-sh/stella)이고, 컴퓨터 전체에서 움직일 수 있으며, 같은 AI로 돌아가요. ChatGPT 요금제로 로그인하거나, Claude Code를 통해 Claude 요금제를 쓰거나, 내 Anthropic 또는 OpenAI 키를 추가하세요. 계정이나 AI 요금제 없이 무료. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요."
         },
         {
           "q": "Stella는 스스로를 바꿀 수 있나요?",
@@ -3112,7 +3113,7 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         }
       ]
     },
@@ -3143,7 +3144,7 @@
         },
         {
           "q": "Stella는 무료인가요?",
-          "a": "네. 이미 쓰는 ChatGPT, Claude, Gemini 요금제로 무료예요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
+          "a": "네. 계정이나 AI 요금제 없이 무료예요. 내 ChatGPT, Claude, Gemini 요금제도 쓸 수 있어요. 계정이 없어도 Stella 자체 AI가 첫 메시지부터 답해요. ChatGPT 요금제로 로그인하거나, Claude Pro, Max, Ultra 요금제를 Claude Code로 쓰거나, Google AI Pro 또는 Ultra 요금제의 Google 계정으로 로그인해 Gemini를 쓰면, Stella는 추가 비용도 자체 한도도 없어요. 사용량은 Stella 예산이 아니라 내 요금제에서 차감돼요. 내 API 키와 로컬 모델도 무료로 쓸 수 있어요. 새 계정에는 Stella 자체 모델 무료 체험도 조금 드려요. 유료 Stella 요금제(월 Plus $20, Pro $50, Max $100)에는 클라우드에서 돌아가는 작업, 더 넉넉한 Stella 자체 모델 사용량, 이미지·동영상·음악·3D가 더해져요. Go 요금제가 나오는 예전 페이지는 최신 정보가 아니에요."
         },
         {
           "q": "Stella에서 Claude Code, ChatGPT, Gemini, 내 API 키를 쓸 수 있나요?",

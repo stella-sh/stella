@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DownloadButton, HeroAlso } from "@/components/download-button";
+import { DownloadButton, FreeNote, HeroAlso } from "@/components/download-button";
 import { RunResult } from "@/components/run-result";
 import { TaskClips } from "@/components/task-clip";
 import { LinkedText } from "@/components/landing/linked-text";
@@ -285,6 +285,7 @@ export function CompareAnswerPage({
         <div className={a.cta}>
           <DownloadButton desktopOnly={page.desktopOnly ?? false} />
           <HeroAlso href="#side-by-side">{m.sideBySideLink}</HeroAlso>
+          <FreeNote desktopOnly={page.desktopOnly ?? false} />
         </div>
         {compare.proof ? <TaskClips clips={[compare.proof]} className={a.heroClip} {...(en ? {} : { labels: m.clip })} /> : null}
       </section>

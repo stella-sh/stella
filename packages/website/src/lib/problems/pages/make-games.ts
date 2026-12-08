@@ -36,7 +36,7 @@ export const MAKE_GAMES_PAGES: ProblemPage[] = [
       files: ["Cup Cat/index.html"],
     },
     faq: [
-      ["Can I make a game with AI for free?", "Yes. Stella runs on the ChatGPT, Claude or Gemini plan you already have, and the game it makes is yours to keep and share."],
+      ["Can I make a game with AI for free?", "Yes. Stella needs no account or AI plan, your ChatGPT, Claude or Gemini plan works too, and the game it makes is yours to keep and share."],
       ["Can my friends play it?", "Yes. Ask Stella to put it on itch.io or another free game site under your account, and you get a link to send."],
     ],
     byHand: [

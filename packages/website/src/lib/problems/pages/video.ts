@@ -468,7 +468,7 @@ export const VIDEO_PAGES: ProblemPage[] = [
     ],
     related: ["video/word-by-word-captions", "video/auto-reframe-video", "video/twitch-clips-to-tiktok"],
     platforms: ["windows", "mac", "linux"],
-    costNote: "Yes. A free speech tool on your computer writes the captions, and the cutting runs on your own plan.",
+    costNote: "Yes. A free speech tool on your computer writes the captions, and the cutting needs no AI plan.",
     lastChecked: "2026-11-24",
   }),
   shortGuide({
@@ -1076,7 +1076,7 @@ export const VIDEO_PAGES: ProblemPage[] = [
     ],
     related: ["video/make-gaming-montage", "video/word-by-word-captions", "video/turn-long-video-into-shorts"],
     platforms: ["windows", "mac", "linux"],
-    costNote: "Yes. Your own stream recordings, a free speech tool for the captions, and your own AI plan are enough.",
+    costNote: "Yes. Your own stream recordings, a free speech tool for the captions, and Stella are enough, with no AI plan needed.",
     lastChecked: "2026-11-24",
   }),
 ];

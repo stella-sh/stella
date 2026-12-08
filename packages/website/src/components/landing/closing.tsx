@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, type ReactNode } from "react";
-import { APP_STORE_URL, DownloadButton, PLAY_STORE_URL, siteEvent, useDownloadHref } from "@/components/download-button";
+import { APP_STORE_URL, DownloadButton, FreeNote, PLAY_STORE_URL, siteEvent, useDownloadHref } from "@/components/download-button";
 import { StellaMark } from "@/components/stella-mark";
 import { useLocalizeHref, useMessages } from "@/i18n/client";
 import { rich } from "@/i18n/format";
@@ -133,7 +133,7 @@ export function Finale({
       <div className={o.getRow}>
         {actions}
         <DownloadButton />
-        <span className={o.free}>{note ?? m.free}</span>
+        {note ? <span className={o.free}>{note}</span> : <FreeNote className={o.free} />}
       </div>
       <div className={o.stores}>
         <a href={APP_STORE_URL} target="_blank" rel="noopener noreferrer" onClick={() => siteEvent("app-store")}>

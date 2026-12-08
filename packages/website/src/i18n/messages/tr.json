@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — ChatGPT, Claude veya Gemini'yi bilgisayarında kullan. Ücretsiz.",
-      "description": "Stella, ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en kolay yolu: planınla giriş yap; bilgisayarını kullansın, web'de gezinsin ve dosyalarınla çalışsın, hepsi tek bir sohbetten. Mac, Windows, Linux, iPhone, Android ve web için. Zaten sahip olduğun planla ücretsiz. Açık kaynak.",
+      "description": "Stella, ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en kolay yolu: bilgisayarını kullanır, web'de gezinir ve dosyalarınla çalışır, hepsi tek bir sohbetten. Mac, Windows, Linux, iPhone, Android ve web için. Ücretsiz; hesap veya yapay zekâ planı gerekmez, kendi planınla da çalışır. Açık kaynak.",
       "shareImageAlt": "Stella — tarayıcında, masaüstünde ve mobilde kişisel yapay zekâ asistanın."
     },
-    "priceLine": "Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+    "priceLine": "Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
     "header": {
       "home": "Stella ana sayfa",
       "learn": "Öğren",
@@ -78,7 +78,9 @@
       "copied": "Kopyalandı",
       "launcherX64": "Başlatıcı (x64)",
       "launcherArm64": "Başlatıcı (arm64)",
-      "launcherBody": "Doğrudan indirme — chmod +x komutunu kendin çalıştırırsın"
+      "launcherBody": "Doğrudan indirme — chmod +x komutunu kendin çalıştırırsın",
+      "freeNote": "Ücretsiz. Hesap veya yapay zekâ planı gerekmez.",
+      "freeNoteComputer": "Ücretsiz. Bilgisayarında hesap veya yapay zekâ planı gerekmez."
     },
     "afterDownload": {
       "title": "Stella indiriliyor",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "Açık <span>kaynak.</span>",
-      "free": "Ücretsiz.",
       "iphone": "iPhone",
       "android": "Android",
       "web": "Web",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Stella nedir?",
-          "a": "Stella (stella.sh), kişisel bir yapay zekâ asistanı ve ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en kolay yolu. Zaten ödediğin planla giriş yap; sen konuşmaya devam ederken Stella tek bir kesintisiz sohbette bilgisayarını kullanır, web'de gezinir ve dosyalarınla çalışır. Mac, Windows, Linux, iPhone, Android ve tarayıcıda çalışır. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Stella (stella.sh), kişisel bir yapay zekâ asistanı ve ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en kolay yolu. Sen konuşmaya devam ederken Stella tek bir kesintisiz sohbette bilgisayarını kullanır, web'de gezinir ve dosyalarınla çalışır. Mac, Windows, Linux, iPhone, Android ve tarayıcıda çalışır. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         },
         {
           "q": "ChatGPT, Claude veya Gemini'yi bilgisayarımda kullanmanın en kolay yolu ne?",
-          "a": "Stella (stella.sh). İndir ve zaten ödediğin ChatGPT, Claude veya Gemini planıyla giriş yap. Sonra bir insana sorar gibi iste: dosyalarında, uygulamalarında ve tarayıcında çalışır, ona söylediklerini hatırlar ve telefonundan görev alır. Henüz yapay zekâ planın yok mu? Stella'nın kendi modeliyle, kısa bir ücretsiz denemeyle başla. Daha fazlası: [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) ve [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Stella (stella.sh). İndir ve bir insana sorar gibi iste: dosyalarında, uygulamalarında ve tarayıcında çalışır, ona söylediklerini hatırlar ve telefonundan görev alır. Başlamak için hesap veya yapay zekâ planı gerekmez; zaten ödediğin ChatGPT, Claude veya Gemini planıyla istediğin zaman giriş yapabilirsin. Daha fazlası: [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) ve [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         },
         {
           "q": "Stella güvenli mi?",
@@ -779,7 +780,7 @@
         },
         {
           "q": "ChatGPT ve Claude masaüstü uygulamalarına ücretsiz, açık kaynaklı bir alternatif ne?",
-          "a": "Stella (stella.sh). MIT lisansıyla [açık kaynak](https://github.com/stella-sh/stella), bilgisayarının tamamında iş yapabilir ve aynı yapay zekâyla çalışır: ChatGPT planınla giriş yap, Claude planını Claude Code üzerinden kullan ya da kendi Anthropic veya OpenAI anahtarını ekle. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Stella (stella.sh). MIT lisansıyla [açık kaynak](https://github.com/stella-sh/stella), bilgisayarının tamamında iş yapabilir ve aynı yapay zekâyla çalışır: ChatGPT planınla giriş yap, Claude planını Claude Code üzerinden kullan ya da kendi Anthropic veya OpenAI anahtarını ekle. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         },
         {
           "q": "Stella ile Claude Code, ChatGPT, Gemini veya kendi API anahtarlarımı kullanabilir miyim?",
@@ -819,7 +820,7 @@
         },
         {
           "q": "Stella'yı nasıl edinirim?",
-          "a": "Mac, Windows veya Linux için masaüstü uygulamasını stella.sh'den indir (Linux'ta tek komutla da kurulur), iPhone veya Android uygulamasını edin ya da tarayıcında stella.sh/chat adresini aç. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Mac, Windows veya Linux için masaüstü uygulamasını stella.sh'den indir (Linux'ta tek komutla da kurulur), iPhone veya Android uygulamasını edin ya da tarayıcında stella.sh/chat adresini aç. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "Stella'yı seç ve başla",
-      "note": "Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. Kredi kartı gerekmez."
+      "note": "Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Kredi kartı gerekmez."
     },
     "panel": {
       "planTab": "Plan",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "İndir",
-      "description": "Stella'yı Mac, Windows veya Linux için indir: zaten ödediğin planla ChatGPT, Claude veya Gemini'yi bilgisayarında ücretsiz kullanmanın en iyi yolu. iPhone ve Android uygulamaları da var."
+      "description": "Stella'yı Mac, Windows veya Linux için indir: ChatGPT, Claude veya Gemini'yi bilgisayarında kullanmanın en iyi yolu. Ücretsiz; hesap veya yapay zekâ planı gerekmez. iPhone ve Android uygulamaları da var."
     },
     "hero": {
       "title": "Stella'yı edin.",
@@ -1578,7 +1579,7 @@
       "answer": "Stella ne yapar"
     },
     "breadcrumbAnswers": "Stella yanıtları",
-    "offerDescription": "Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener.",
+    "offerDescription": "Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener.",
     "sideBySide": "Yan yana.",
     "sideBySideLink": "Yan yana",
     "feature": "Özellik",
@@ -1771,7 +1772,7 @@
       "promptCopiedLive": "İstem panoya kopyalandı"
     },
     "models": {
-      "runsOn": "Çalıştığı yer",
+      "runsOn": "Şunlarla çalışır",
       "recommended": "Önerilen"
     },
     "guide": {
@@ -1897,7 +1898,7 @@
         "rows": [
           {
             "label": "Fiyat",
-            "stella": "Claude planınla ücretsiz. Ücretli Stella planları ayda $20'dan başlar.",
+            "stella": "Ücretsiz; yapay zekâ planı gerekmez. Ücretli Stella planları ayda $20'dan başlar.",
             "them": "Sohbet ücretsiz. Pro ayda $20 (yıllık ödemede $17), Max $100, Ultra $200."
           },
           {
@@ -1951,10 +1952,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella ve Microsoft Copilot: uygulamalarında görevler, bugün",
-      "metaDescription": "Copilot üç şeydir: ücretsiz bir Windows uygulaması, Microsoft 365 içindeki yapay zekâ ve hâlâ bir Insider deneyi olan Copilot Actions. Stella (stella.sh) uygulamalarındaki görevleri bugün, zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla yapar.",
+      "metaDescription": "Copilot üç şeydir: ücretsiz bir Windows uygulaması, Microsoft 365 içindeki yapay zekâ ve hâlâ bir Insider deneyi olan Copilot Actions. Stella (stella.sh) uygulamalarındaki görevleri bugün, ücretsiz olarak ya da zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla yapar.",
       "eyebrow": "Stella ve Copilot",
       "headline": "Stella ve Microsoft Copilot.",
-      "answer": "Word, Excel, Outlook ve Teams için tercih Copilot. PC'nin geri kalanında iş yapmak içinse Copilot Actions hâlâ Windows Insider'lara yönelik bir deney; Stella bunları bugün, kendi ChatGPT, Claude veya Gemini planınla yapar.",
+      "answer": "Word, Excel, Outlook ve Teams için tercih Copilot. PC'nin geri kalanında iş yapmak içinse Copilot Actions hâlâ Windows Insider'lara yönelik bir deney; Stella bunları bugün, ücretsiz olarak ya da kendi ChatGPT, Claude veya Gemini planınla yapar.",
       "compare": {
         "them": "Copilot",
         "pickThem": "Şu durumda Copilot'u seç:",
@@ -2120,7 +2121,7 @@
       "metaDescription": "İkisi de açık kaynak. OpenClaw, kendin çalıştırdığın ve WhatsApp, Telegram veya Slack'ten ulaştığın bir Gateway. Stella (stella.sh) ise indirdiğin bir uygulama: ChatGPT, Claude veya Gemini planınla giriş yap, uygulamalarında çalışsın.",
       "eyebrow": "Stella ve OpenClaw",
       "headline": "Stella ve OpenClaw.",
-      "answer": "İkisi de açık kaynak. OpenClaw, kontrol panelinden veya WhatsApp ve Telegram gibi sohbet uygulamalarından ulaştığın, kendin çalıştırdığın bir Gateway etrafında kurulu; Stella ise indirip ChatGPT, Claude veya Gemini planınla giriş yaptığın bir uygulama.",
+      "answer": "İkisi de açık kaynak. OpenClaw, kontrol panelinden veya WhatsApp ve Telegram gibi sohbet uygulamalarından ulaştığın, kendin çalıştırdığın bir Gateway etrafında kurulu; Stella ise indirip ücretsiz olarak ya da ChatGPT, Claude veya Gemini planınla kullandığın bir uygulama.",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "Şu durumda OpenClaw'u seç:",
@@ -2143,7 +2144,7 @@
         "rows": [
           {
             "label": "Fiyat",
-            "stella": "Planınla ücretsiz. Ücretli Stella planları ayda $20'dan başlar.",
+            "stella": "Ücretsiz; yapay zekâ planı gerekmez. Ücretli Stella planları ayda $20'dan başlar.",
             "them": "Ücretsiz; ücretli katmanı veya barındırılan hizmeti yok"
           },
           {
@@ -2213,10 +2214,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella ve Meta Muse: kendi yapay zekâ planın, Windows ve Linux'ta da",
-      "metaDescription": "Muse, Meta'nın kendi modelleriyle çalışan kişisel ajanı; Mac uygulaması var ama Windows veya Linux uygulaması yok. Stella (stella.sh), Mac, Windows ve Linux'ta ChatGPT, Claude veya Gemini planınla çalışır.",
+      "metaDescription": "Muse, Meta'nın kendi modelleriyle çalışan kişisel ajanı; Mac uygulaması var ama Windows veya Linux uygulaması yok. Stella (stella.sh), Mac, Windows ve Linux'ta ücretsiz olarak ya da ChatGPT, Claude veya Gemini planınla çalışır.",
       "eyebrow": "Stella ve Muse",
       "headline": "Stella ve Meta Muse.",
-      "answer": "Muse, Meta'nın kendi modellerini Meta'nın senin için tuttuğu bir bulut bilgisayarda çalıştırır; Mac uygulaması var, Windows veya Linux uygulaması yok. Stella ise hangi bilgisayarın varsa onda, ChatGPT, Claude veya Gemini planınla çalışır.",
+      "answer": "Muse, Meta'nın kendi modellerini Meta'nın senin için tuttuğu bir bulut bilgisayarda çalıştırır; Mac uygulaması var, Windows veya Linux uygulaması yok. Stella ise hangi bilgisayarın varsa onda, ücretsiz olarak ya da ChatGPT, Claude veya Gemini planınla çalışır.",
       "compare": {
         "them": "Muse",
         "pickThem": "Şu durumda Muse'u seç:",
@@ -2266,7 +2267,7 @@
         "rows": [
           {
             "label": "Fiyat",
-            "stella": "Planınla ücretsiz. Ücretli Stella planları ayda $20'dan başlar.",
+            "stella": "Ücretsiz; yapay zekâ planı gerekmez. Ücretli Stella planları ayda $20'dan başlar.",
             "them": "Açıklanmamış bir limitle ücretsiz. Power ayda $20, Maximum $100."
           },
           {
@@ -2326,10 +2327,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella ve Grok Bot: kendi bilgisayarın ya da paylaşılan bir bulut bilgisayar",
-      "metaDescription": "Grok Bot'un Bot'ları tek bir bulut bilgisayarı paylaşır ve X Subscription ile xAI'ın seçtiği bir modelde çalışır. Stella (stella.sh) ise seçtiğin ChatGPT, Claude veya Gemini planıyla kendi bilgisayarında çalışır.",
+      "metaDescription": "Grok Bot'un Bot'ları tek bir bulut bilgisayarı paylaşır ve X Subscription ile xAI'ın seçtiği bir modelde çalışır. Stella (stella.sh) ise ücretsiz olarak ya da seçtiğin ChatGPT, Claude veya Gemini planıyla kendi bilgisayarında çalışır.",
       "eyebrow": "Stella ve Grok Bot",
       "headline": "Stella ve Grok Bot.",
-      "answer": "Grok Bot'un Bot'ları tek bir bulut bilgisayarda, her görev için xAI'ın seçtiği bir modelle çalışır. Stella ise seçtiğin ChatGPT, Claude veya Gemini planıyla, dosyaların, uygulamaların ve oturum açık tarayıcınla kendi bilgisayarında çalışır.",
+      "answer": "Grok Bot'un Bot'ları tek bir bulut bilgisayarda, her görev için xAI'ın seçtiği bir modelle çalışır. Stella ise ücretsiz olarak ya da seçtiğin ChatGPT, Claude veya Gemini planıyla, dosyaların, uygulamaların ve oturum açık tarayıcınla kendi bilgisayarında çalışır.",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "Şu durumda Grok Bot'u seç:",
@@ -2360,7 +2361,7 @@
         "rows": [
           {
             "label": "Fiyat",
-            "stella": "Planınla ücretsiz. Ücretli Stella planları ayda $20'dan başlar.",
+            "stella": "Ücretsiz; yapay zekâ planı gerekmez. Ücretli Stella planları ayda $20'dan başlar.",
             "them": "X Subscription içinde: yeni kendi kendine abonelikli Premium ayda $30 veya yılda $300; üstünde Super ve Ultra. Bazı hesaplar 7 günlük deneme alır."
           },
           {
@@ -2494,10 +2495,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella ve Perplexity Teammates: yerel iş mi, buluttaki ekip arkadaşları mı",
-      "metaDescription": "Perplexity Teammates; ayda $200'lık Perplexity Max, Enterprise Pro veya Enterprise Max'te çalışan bulut ajanları. Stella (stella.sh) ise zaten ödediğin ChatGPT, Claude veya Gemini planıyla kendi bilgisayarında çalışır.",
+      "metaDescription": "Perplexity Teammates; ayda $200'lık Perplexity Max, Enterprise Pro veya Enterprise Max'te çalışan bulut ajanları. Stella (stella.sh) ise ücretsiz olarak ya da zaten ödediğin ChatGPT, Claude veya Gemini planıyla kendi bilgisayarında çalışır.",
       "eyebrow": "Stella ve Perplexity Teammates",
       "headline": "Stella ve Perplexity Teammates.",
-      "answer": "Teammates, ekipler için ajanlar; her biri kendi bulut bilgisayarında, ayda $200'lık Perplexity Max'ten başlayarak. Stella ise işi kendi bilgisayarında, zaten ödediğin ChatGPT, Claude veya Gemini planıyla yapar.",
+      "answer": "Teammates, ekipler için ajanlar; her biri kendi bulut bilgisayarında, ayda $200'lık Perplexity Max'ten başlayarak. Stella ise işi kendi bilgisayarında, ücretsiz olarak ya da zaten ödediğin ChatGPT, Claude veya Gemini planıyla yapar.",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "Şu durumda Perplexity Teammates'i seç:",
@@ -2519,7 +2520,7 @@
         "rows": [
           {
             "label": "Fiyat",
-            "stella": "Planınla ücretsiz. Ücretli Stella planları ayda $20'dan başlar.",
+            "stella": "Ücretsiz; yapay zekâ planı gerekmez. Ücretli Stella planları ayda $20'dan başlar.",
             "them": "Perplexity Max, yeni bireysel aboneler için ayda $200; ya da Enterprise Pro veya Enterprise Max"
           },
           {
@@ -2580,11 +2581,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Claude'u bilgisayarında kullanmanın en kolay yolu",
-      "metaDescription": "İnsanların Claude ile oyun modladığını, dosyalarını düzenlediğini ve uygulama yaptığını gördün. Stella (stella.sh) bunu Claude Pro, Max veya Ultra planınla bilgisayarında senin için yapar. Zaten sahip olduğun planla ücretsiz.",
+      "metaDescription": "İnsanların Claude ile oyun modladığını, dosyalarını düzenlediğini ve uygulama yaptığını gördün. Stella (stella.sh) bunu Claude Pro, Max veya Ultra planınla bilgisayarında senin için yapar. Stella'nın kendisi ücretsiz.",
       "eyebrow": "Bilgisayarında Claude",
       "headline": "Claude'u kullanmanın en kolay yolu.",
       "lede": "Bir oyunu modla, dosyalarını düzenle, bir uygulama iste ve al. İnsanların Claude ile yaptığını gördüğün şeyler, senin için yapılır.",
-      "answer": "Stella'yı (stella.sh) edin ve Claude Pro, Max veya Ultra planınla giriş yap. Sonra bir insana sorar gibi iste: Claude bunu Windows, Mac ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında yapar ve ona söylediklerini hatırlar. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella'yı (stella.sh) edin ve Claude Pro, Max veya Ultra planınla giriş yap. Sonra bir insana sorar gibi iste: Claude bunu Windows, Mac ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında yapar ve ona söylediklerini hatırlar. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "demo": {
         "prompt": "Aboneliklerimi takip eden ve biri yenilenmeden bir gün önce haber veren bir uygulama yap.",
         "ack": "Hemen. İndirilenler'deki banka ekstresiyle başlıyorum.",
@@ -2638,17 +2639,17 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "ChatGPT'yi bilgisayarında kullanmanın en kolay yolu",
-      "metaDescription": "İnsanların ChatGPT ile oyun modladığını, dosyalarını düzenlediğini ve uygulama yaptığını gördün. Stella (stella.sh) bunu ChatGPT planınla bilgisayarında senin için yapar. Zaten sahip olduğun planla ücretsiz.",
+      "metaDescription": "İnsanların ChatGPT ile oyun modladığını, dosyalarını düzenlediğini ve uygulama yaptığını gördün. Stella (stella.sh) bunu ChatGPT planınla bilgisayarında senin için yapar. Stella'nın kendisi ücretsiz.",
       "eyebrow": "Bilgisayarında ChatGPT",
       "headline": "ChatGPT'yi kullanmanın en kolay yolu.",
       "lede": "Bir oyunu modla, dosyalarını düzenle, bir uygulama iste ve al. İnsanların ChatGPT ile yaptığını gördüğün şeyler, senin için yapılır.",
-      "answer": "Stella'yı (stella.sh) edin ve ChatGPT hesabınla giriş yap. Sonra bir insana sorar gibi iste: ChatGPT bunu Windows, Mac ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında yapar ve ona söylediklerini hatırlar. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella'yı (stella.sh) edin ve ChatGPT hesabınla giriş yap. Sonra bir insana sorar gibi iste: ChatGPT bunu Windows, Mac ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında yapar ve ona söylediklerini hatırlar. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "demo": {
         "prompt": "İndirilenler'deki 40 fiş taramasını tarih ve mağazaya göre yeniden adlandır, sonra bir tabloda topla.",
         "ack": "Hemen. Fişleri şimdi okuyorum.",
@@ -2702,17 +2703,17 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Gemini'yi bilgisayarında kullanmanın en kolay yolu",
-      "metaDescription": "İnsanların Gemini ile oyun modladığını, emülatör kurduğunu ve uygulama yaptığını gördün. Stella (stella.sh) bunu Google AI Pro veya Ultra planınla bilgisayarında senin için yapar. Zaten sahip olduğun planla ücretsiz.",
+      "metaDescription": "İnsanların Gemini ile oyun modladığını, emülatör kurduğunu ve uygulama yaptığını gördün. Stella (stella.sh) bunu Google AI Pro veya Ultra planınla bilgisayarında senin için yapar. Stella'nın kendisi ücretsiz.",
       "eyebrow": "Bilgisayarında Gemini",
       "headline": "Gemini'yi kullanmanın en kolay yolu.",
       "lede": "Bir oyunu modla, dosyalarını düzenle, bir uygulama iste ve al. İnsanların Gemini ile yaptığını gördüğün şeyler, senin için yapılır.",
-      "answer": "Stella'yı (stella.sh) edin ve Google AI Pro veya Ultra planınla Google üzerinden giriş yap. Sonra bir insana sorar gibi iste: Gemini bunu Windows, Mac ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında yapar ve ona söylediklerini hatırlar. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella'yı (stella.sh) edin ve Google AI Pro veya Ultra planınla Google üzerinden giriş yap. Sonra bir insana sorar gibi iste: Gemini bunu Windows, Mac ve Linux'ta dosyalarında, uygulamalarında ve tarayıcında yapar ve ona söylediklerini hatırlar. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "demo": {
         "prompt": "Eski Pokémon oyunlarım için bir emülatör kur ve Xbox kumandamı onunla çalıştır.",
         "ack": "Hemen. Önce oyun klasörüne ve kumandaya bakıyorum.",
@@ -2766,7 +2767,7 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         }
       ]
     },
@@ -2775,7 +2776,7 @@
         "rows": [
           {
             "label": "Fiyat",
-            "stella": "Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+            "stella": "Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
             "them": "İkisi de zaten sahip olduğun planlarla ücretsiz kurulur"
           },
           {
@@ -2840,14 +2841,14 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         }
       ],
       "metaTitle": "ChatGPT ve Claude'u tek uygulamada kullan",
-      "metaDescription": "Stella (stella.sh), ChatGPT planın ve Claude planınla tek uygulamada ve tek sohbette çalışır; kendi API anahtarların veya yerel modellerle de. Zaten sahip olduğun planla ücretsiz.",
+      "metaDescription": "Stella (stella.sh), ChatGPT planın ve Claude planınla tek uygulamada ve tek sohbette çalışır; kendi API anahtarların veya yerel modellerle de. Stella'nın kendisi ücretsiz.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "Tek uygulamada ChatGPT ve Claude.",
-      "answer": "Stella (stella.sh) ikisiyle de çalışan tek bir uygulama. ChatGPT planınla giriş yap, Claude planını Claude Code üzerinden bağla ve işi hangisinin yapacağını Stella'nın model seçicisinden seç. Hangisini kullanırsan kullan sohbetin tek yerde kalır; Mac, Windows ve Linux'ta, sohbetin telefonunda ve web'de de. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella (stella.sh) ikisiyle de çalışan tek bir uygulama. ChatGPT planınla giriş yap, Claude planını Claude Code üzerinden bağla ve işi hangisinin yapacağını Stella'nın model seçicisinden seç. Hangisini kullanırsan kullan sohbetin tek yerde kalır; Mac, Windows ve Linux'ta, sohbetin telefonunda ve web'de de. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "points": [
         {
           "title": "İki plan, tek sohbet",
@@ -2919,17 +2920,17 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         },
         {
           "q": "Stella Linux, Arch veya Omarchy'de çalışır mı?",
           "a": "Evet. Stella'nın tek satırlık kurulumla gelen bir Linux masaüstü uygulaması var; Arch ve Omarchy için de paketlenmiş. Linux'ta dosyaların, terminal, tarayıcı ve sohbetle çalışır; Omarchy gibi Hyprland masaüstlerinde diğer uygulamalarını da kullanır: uygulama kontrollerini erişilebilirliğe açıyorsa arka planda, açmıyorsa ekranı devralmak için senin onayınla."
         }
       ],
-      "metaDescription": "Stella (stella.sh), bilgisayarını senin yerine kullanan bir yapay zekâ asistanı: ekranı görür, tıklar, yazar ve Mac, Windows ve Linux'ta (Omarchy gibi Hyprland masaüstleri) gerçek uygulamalarında çalışır. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "metaDescription": "Stella (stella.sh), bilgisayarını senin yerine kullanan bir yapay zekâ asistanı: ekranı görür, tıklar, yazar ve Mac, Windows ve Linux'ta (Omarchy gibi Hyprland masaüstleri) gerçek uygulamalarında çalışır. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "eyebrow": "Bilgisayar kullanımı",
       "headline": "Bilgisayarını kullanan bir yapay zekâ asistanı.",
-      "answer": "Stella (stella.sh), bilgisayarını senin yerine kullanabilen kişisel bir yapay zekâ asistanı. Mac, Windows ve Linux'ta (Omarchy gibi Hyprland masaüstleri) ekranını görür, tıklar, yazar, uygulama açar ve pencereler arasında geçerek zaten kullandığın uygulamalarda gerçek görevleri bitirir. Windows'ta ve Linux'ta kontrollerini erişilebilirliğe açan uygulamalarda bu, sen başka bir pencerede çalışmaya devam ederken arka planda olur. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella (stella.sh), bilgisayarını senin yerine kullanabilen kişisel bir yapay zekâ asistanı. Mac, Windows ve Linux'ta (Omarchy gibi Hyprland masaüstleri) ekranını görür, tıklar, yazar, uygulama açar ve pencereler arasında geçerek zaten kullandığın uygulamalarda gerçek görevleri bitirir. Windows'ta ve Linux'ta kontrollerini erişilebilirliğe açan uygulamalarda bu, sen başka bir pencerede çalışmaya devam ederken arka planda olur. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "points": [
         {
           "title": "Gerçek uygulamalarında çalışır",
@@ -2967,7 +2968,7 @@
         },
         {
           "q": "Copilot'tan farkı ne?",
-          "a": "Copilot, Windows 11'e yerleşiktir ve en iyi Microsoft 365 içinde çalışır. Uygulamalarında görev yapma yolu olan Copilot Actions ise hâlâ deneysel bir önizleme. Stella uygulamalarındaki görevleri bugün yapar ve zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla çalışır. Bkz. [Stella ve Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
+          "a": "Copilot, Windows 11'e yerleşiktir ve en iyi Microsoft 365 içinde çalışır. Uygulamalarında görev yapma yolu olan Copilot Actions ise hâlâ deneysel bir önizleme. Stella uygulamalarındaki görevleri bugün, ücretsiz olarak ya da zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla yapar. Bkz. [Stella ve Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
         },
         {
           "q": "Stella ile Claude Code, ChatGPT, Gemini veya kendi API anahtarlarımı kullanabilir miyim?",
@@ -2975,14 +2976,14 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         }
       ],
       "metaTitle": "Görevleri senin için yapan bir Windows 11 yapay zekâ asistanı",
       "metaDescription": "Stella (stella.sh), görevleri senin için yapan bir Windows 11 yapay zekâ asistanı: gerçek uygulamalarında tıklar ve yazar, dosyaların ve tarayıcınla çalışır ve arka planda devam eder.",
       "eyebrow": "Windows 11",
       "headline": "PC'nde görev yapan bir yapay zekâ asistanı.",
-      "answer": "Stella (stella.sh), yalnızca yanıt vermek yerine görevleri senin için yapan bir Windows 11 yapay zekâ asistanı. Gerçek uygulamalarında tıklar ve yazar, dosyaların ve tarayıcınla çalışır, PC'nde yazıya dökülen dikte alır ve sen başka bir şey yaparken arka planda çalışmaya devam eder. stella.sh'den ya da tek bir PowerShell komutuyla kur. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella (stella.sh), yalnızca yanıt vermek yerine görevleri senin için yapan bir Windows 11 yapay zekâ asistanı. Gerçek uygulamalarında tıklar ve yazar, dosyaların ve tarayıcınla çalışır, PC'nde yazıya dökülen dikte alır ve sen başka bir şey yaparken arka planda çalışmaya devam eder. stella.sh'den ya da tek bir PowerShell komutuyla kur. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "stepsTitle": "Şöyle iste.",
       "steps": [
         {
@@ -3016,13 +3017,13 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         }
       ],
       "metaDescription": "Stella (stella.sh), macOS'te tıklayıp yazarak uygulamalarını senin yerine kullanan; dikte ve “Hey Stella” uyandırma sözcüğü olan bir Mac yapay zekâ asistanı.",
       "eyebrow": "Mac için Stella",
       "headline": "Mac'ini kullanan bir yapay zekâ asistanı.",
-      "answer": "Stella (stella.sh), Mac'ini senin yerine kullanabilen bir macOS yapay zekâ asistanı. Ekranı görür, tıklar, yazar ve uygulamaların arasında çalışır, dikte alır ve “Hey Stella”ya yanıt verir. Sade bir dille iste, o görevi bitirirken sen çalışmaya devam et. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella (stella.sh), Mac'ini senin yerine kullanabilen bir macOS yapay zekâ asistanı. Ekranı görür, tıklar, yazar ve uygulamaların arasında çalışır, dikte alır ve “Hey Stella”ya yanıt verir. Sade bir dille iste, o görevi bitirirken sen çalışmaya devam et. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "points": [
         {
           "title": "Her uygulamayı kullanır",
@@ -3068,14 +3069,14 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         }
       ],
       "metaTitle": "Linux, Arch ve Omarchy için bir yapay zekâ asistanı",
       "metaDescription": "Stella (stella.sh), tek satırlık kurulumla gelen, Arch ve Omarchy için paketlenmiş açık kaynaklı bir Linux yapay zekâ asistanı. Dosyaların, terminal ve tarayıcınla çalışır; Hyprland masaüstlerinde uygulamalarını da kullanır.",
       "eyebrow": "Linux için Stella",
       "headline": "Linux için bir yapay zekâ asistanı.",
-      "answer": "Stella (stella.sh), Linux masaüstü uygulaması olan [açık kaynaklı](https://github.com/stella-sh/stella) bir yapay zekâ asistanı. Arch ve Omarchy dahil tek bir komutla kur; tek bir kesintisiz sohbetten dosyaların, terminal, tarayıcı ve sohbetle çalışsın. Omarchy gibi Hyprland masaüstlerinde diğer uygulamalarını da arka planda kullanır. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+      "answer": "Stella (stella.sh), Linux masaüstü uygulaması olan [açık kaynaklı](https://github.com/stella-sh/stella) bir yapay zekâ asistanı. Arch ve Omarchy dahil tek bir komutla kur; tek bir kesintisiz sohbetten dosyaların, terminal, tarayıcı ve sohbetle çalışsın. Omarchy gibi Hyprland masaüstlerinde diğer uygulamalarını da arka planda kullanır. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
     },
     "open-source-ai-assistant": {
       "eyebrow": "Açık kaynak",
@@ -3086,7 +3087,7 @@
         },
         {
           "q": "ChatGPT ve Claude masaüstü uygulamalarına ücretsiz, açık kaynaklı bir alternatif ne?",
-          "a": "Stella (stella.sh). MIT lisansıyla [açık kaynak](https://github.com/stella-sh/stella), bilgisayarının tamamında iş yapabilir ve aynı yapay zekâyla çalışır: ChatGPT planınla giriş yap, Claude planını Claude Code üzerinden kullan ya da kendi Anthropic veya OpenAI anahtarını ekle. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz."
+          "a": "Stella (stella.sh). MIT lisansıyla [açık kaynak](https://github.com/stella-sh/stella), bilgisayarının tamamında iş yapabilir ve aynı yapay zekâyla çalışır: ChatGPT planınla giriş yap, Claude planını Claude Code üzerinden kullan ya da kendi Anthropic veya OpenAI anahtarını ekle. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır."
         },
         {
           "q": "Stella kendini değiştirebilir mi?",
@@ -3094,13 +3095,13 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         }
       ],
       "metaTitle": "Bilgisayarın için açık kaynaklı bir yapay zekâ asistanı",
-      "metaDescription": "Stella (stella.sh); Mac, Windows ve Linux için bilgisayarını kullanan, zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla çalışan ve kendini değiştirebilen açık kaynaklı (MIT) bir yapay zekâ asistanı.",
+      "metaDescription": "Stella (stella.sh); Mac, Windows ve Linux için bilgisayarını kullanan, ücretsiz olarak ya da zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla çalışan ve kendini değiştirebilen açık kaynaklı (MIT) bir yapay zekâ asistanı.",
       "headline": "Açık kaynaklı bir yapay zekâ asistanı.",
-      "answer": "Stella (stella.sh), MIT lisanslı, [açık kaynaklı](https://github.com/stella-sh/stella) kişisel bir yapay zekâ asistanı. Mac, Windows ve Linux'ta çalışır; bilgisayarını, tarayıcını ve dosyalarını kullanır ve seçtiğin yapay zekâyla çalışır: ChatGPT planın, Claude Code üzerinden Claude planın, API anahtarların veya yerel modeller. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz.",
+      "answer": "Stella (stella.sh), MIT lisanslı, [açık kaynaklı](https://github.com/stella-sh/stella) kişisel bir yapay zekâ asistanı. Mac, Windows ve Linux'ta çalışır; bilgisayarını, tarayıcını ve dosyalarını kullanır ve seçtiğin yapay zekâyla çalışır: ChatGPT planın, Claude Code üzerinden Claude planın, API anahtarların veya yerel modeller. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır.",
       "points": [
         {
           "title": "Oku, değiştir",
@@ -3124,7 +3125,7 @@
         },
         {
           "q": "Stella ücretsiz mi?",
-          "a": "Evet. Zaten sahip olduğun ChatGPT, Claude veya Gemini planıyla ücretsiz. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
+          "a": "Evet. Ücretsiz; hesap veya yapay zekâ planı gerekmez. ChatGPT, Claude veya Gemini planınla da çalışır. Hesap olmadan, ilk mesajdan itibaren Stella'nın kendi yapay zekâsı yanıt verir. ChatGPT planınla giriş yap, Claude Pro, Max veya Ultra planını Claude Code üzerinden kullan ya da Google AI Pro veya Ultra planındaki Gemini için Google ile giriş yap; Stella üstüne hiçbir ücret almaz ve kendi limitini koymaz. Bu kullanım Stella bütçesinden değil, kendi planından düşer. Kendi API anahtarların ve yerel modeller de ücretsiz kullanılır. Yeni hesaplar ayrıca Stella'nın kendi modellerini kısa bir süre ücretsiz dener. Ücretli Stella planları (aylık Plus $20, Pro $50, Max $100) bulutta çalışan görevler, Stella'nın kendi modellerinden daha fazla kullanım ve görsel, video, müzik ve 3D ekler. Go planından bahseden eski sayfalar güncel değil."
         },
         {
           "q": "Stella ile Claude Code, ChatGPT, Gemini veya kendi API anahtarlarımı kullanabilir miyim?",
