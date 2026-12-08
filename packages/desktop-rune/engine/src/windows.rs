@@ -836,7 +836,11 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
         let same = |s: &engine::WinSlot| s.handle.is_some() && if bind_main { s.is_main } else { !s.is_main && key.is_some() && s.baked == key };
         if let Some(i) = freed.iter().position(|(_, s)| same(s)) {
             let (old, mut slot) = freed.swap_remove(i);
-            slot.shown_through_wake = (taking_over && slot.applied.visible == Some(true)).then(std::time::Instant::now);
+            // A window on screen that a new tree takes over (a new host generation's, or on the main window the host's
+            // own after its launch frame) stays there through that tree's first props: its host shows it once it has
+            // painted (`ready-to-show`), and hiding it meanwhile unmaps it (on Wayland, destroys the window and makes it
+            // again on the GPU) between two frames of the same content (`holds_shown`).
+            slot.shown_through_wake = ((taking_over || slot.is_main) && slot.applied.visible == Some(true)).then(std::time::Instant::now);
             slot.dirty = true;
             slot.committed = false;
             slot.size = None;

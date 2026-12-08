@@ -11,11 +11,11 @@ path = "src/main.rs"
 
 [dependencies]
 symphonia = { version = "0.5.5", default-features = false, features = ["aac", "adpcm", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
-rune = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756", features = ["tooling", "native-file-dialog"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756", features = ["markdown", "mermaid"] }
-rune-notify = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61", features = ["tooling", "native-file-dialog"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61", features = ["markdown", "mermaid"] }
+rune-notify = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -112,17 +112,17 @@ blocking = { path = "vendor/blocking" }
 # parley_engine 0.13 (under Blitz, for native HTML pages) as published with its icu ~2.3 pins lifted to 2.4 and the
 # dictionary markers moved to V2; the 0.12 the rest of the engine uses stays Rune's fork below.
 parley_engine_013 = { path = "vendor/parley_engine-0.13", package = "parley_engine" }
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
 # accesskit_unix serves the TableCell interface accesskit_atspi_common lists (Linux a11y tables).
-accesskit_unix = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
-accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "088bbe4dce021c582e46b28a3f7622f5b2f63756" }
+accesskit_unix = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
+accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "15d4f5c1736ac2888a359b878242fa2321923c61" }
 
 [profile.release]
 codegen-units = 16

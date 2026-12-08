@@ -1,6 +1,6 @@
 import type * as ReactNS from "react";
 import path from "node:path";
-import { evaluateInScope, mapFileLines, type UiScope } from "./ui-scope";
+import { evaluateInScope, mapFileLines, resolveOwnersNow, type UiScope } from "./ui-scope";
 import { declaredExports, DEPS_KEY, type DepsInfo, type ModuleNode } from "./ui-modules-format";
 import { Ready } from "./ui-ready";
 
@@ -635,7 +635,10 @@ export function createUiRegistry(options: UiRegistryOptions) {
 
   const booted = new Set<string>();
   function bootGen(file: string, gen: number) {
-    for (const owner of fileOwners.values()) owner.gens.set(file, gen);
+    for (const owner of fileOwners.values()) {
+      if (owner.gens.has(file)) resolveOwnersNow();
+      owner.gens.set(file, gen);
+    }
   }
 
   function mapFile(url: string, starts: { [file: string]: number }) {

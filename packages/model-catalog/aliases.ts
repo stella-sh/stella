@@ -82,12 +82,20 @@ const catalogRoutingModel = (config: ModelConfig): string =>
     ? `openrouter/${config.model}`
     : config.model;
 
-const listUpstreamManagedModels = (): string[] => {
-  return listManagedModelIds()
+// The catalog is constant: sorted once per process, each display name computed once and compared with one collator
+// (`localeCompare` builds its collation per call, which an interpreted VM pays for on every comparison of every list).
+let upstreamManagedModels: readonly string[] | undefined;
+const listUpstreamManagedModels = (): readonly string[] => {
+  if (upstreamManagedModels) return upstreamManagedModels;
+  const collator = new Intl.Collator();
+  upstreamManagedModels = listManagedModelIds()
     .filter((model) =>
       isStellaModelAllowedForAudience(toStellaModelId(model), "pro"),
     )
-    .sort((a, b) => managedModelDisplayName(a).localeCompare(managedModelDisplayName(b)));
+    .map((model) => ({ model, name: managedModelDisplayName(model) }))
+    .sort((a, b) => collator.compare(a.name, b.name))
+    .map(({ model }) => model);
+  return upstreamManagedModels;
 };
 
 const catalogApiForModel = (upstreamModel: string): ManagedProtocol => {
