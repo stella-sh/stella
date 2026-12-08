@@ -883,6 +883,7 @@ export async function writeModulesFiles(build: ModulesBuild, outdir: string): Pr
     `lazy: ${JSON.stringify(lazy)},`,
     `names: ${JSON.stringify(build.names)},`,
     `exports: ${JSON.stringify(build.exports ?? {})},`,
+    `pure: ${JSON.stringify(build.pure ?? [])},`,
     `helpers: ${JSON.stringify(build.helpers?.hashes ?? {})},`,
     `factories: ${object(bootFiles, [`${JSON.stringify(DEPS_KEY)}: ${build.deps.code}`, ...depsChunks.map(([key, code]) => `${JSON.stringify(key)}: ${code}`), ...(build.helpers?.code ? [`${JSON.stringify(HELPERS_KEY)}: ${build.helpers.code}`] : [])])}`,
     `};`,

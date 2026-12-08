@@ -72,6 +72,7 @@ const relocated = (boot: ModulesBootFile, lines: ModulesLines): { boot: ModulesB
       deps: { ...boot.deps, entries: keys(boot.deps.entries) },
       names: keys(boot.names),
       exports: keys(boot.exports),
+      ...(boot.pure ? { pure: boot.pure.map(move) } : {}),
       factories: keys(boot.factories),
       lazy: keys(boot.lazy),
     },
@@ -336,7 +337,7 @@ export function createUiLoader(loaderOptions: UiLoaderOptions) {
       if (key.startsWith(DEPS_CHUNK_PREFIX)) chunks[key.slice(DEPS_CHUNK_PREFIX.length)] = factory;
       else code[key] = factory;
     }
-    lastSwap = reg.apply({ root: boot.root, packages: boot.packages, entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
+    lastSwap = reg.apply({ root: boot.root, packages: boot.packages, entry: boot.entry, graph: boot.graph, code, names: boot.names, exports: boot.exports, pure: boot.pure, helpers: helpersCode ? { hashes: boot.helpers ?? {}, code: helpersCode as any } : undefined, deps: { ...boot.deps, code: depsCode as any, chunks } });
     return reg;
   };
 
