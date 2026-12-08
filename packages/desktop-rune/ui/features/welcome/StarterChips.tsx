@@ -10,7 +10,7 @@ import { CHEVRON_UP, TRY_ON_MATCH, type TryOnMenu } from "../../looks/TryOnPill"
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
-import { sendStarter, useFirstMovesShown } from "./first-moves";
+import { sendStarter } from "./send-starter";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
@@ -40,7 +40,6 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
   const [narrow, setNarrow] = useState(false);
-  const firstMovesShown = useFirstMovesShown();
   if (notice) return null;
 
   const lookLabel = t("app.chat.starters.look.label");
@@ -48,9 +47,7 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const appStarters = catalogApp(catalog?.id)?.starters ?? [];
   const starters: { id: string; icon: IconData; label: string; prompt: string; tap: StarterTap }[] = appStarters.length
     ? appStarters.map((starter, index) => ({ id: `app-${index}`, icon: Icons.stella.AppWindowMac, label: starter.label, prompt: starter.prompt, tap: "app" }))
-    : firstMovesShown
-      ? []
-      : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
+    : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
 
   return (
     <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>

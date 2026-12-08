@@ -356,18 +356,13 @@
           "label": "Vad gör min dator långsam?",
           "prompt": "Vad gör min dator långsam? Kolla vad som använder mitt minne, min processor och mitt diskutrymme just nu, och berätta vad jag kan stänga eller rensa."
         },
-        "tracker": {
-          "label": "Gör en vanespårare åt mig",
-          "prompt": "Gör en enkel app för att spåra vanor där jag kan bocka av varje dag."
-        },
         "look": {
           "label": "Ändra hur Stella ser ut"
         }
       },
       "welcome": {
         "intro": "Hej, jag är Stella. Till skillnad från en vanlig chattbot kan jag faktiskt göra saker åt dig på datorn och på webben medan vi pratar.",
-        "ask": "Berätta vad du vill bli av med, eller öppna guiden nedan för att se vad jag kan.",
-        "pick": "Välj en så sätter jag igång direkt, eller berätta vad du vill bli av med."
+        "ask": "Berätta vad du vill bli av med, eller öppna guiden nedan för att se vad jag kan."
       }
     },
     "media": {

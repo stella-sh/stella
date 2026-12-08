@@ -356,18 +356,13 @@
           "label": "Hva gjør datamaskinen min treg?",
           "prompt": "Hva gjør datamaskinen min treg? Sjekk hva som bruker minnet, prosessoren og diskplassen min akkurat nå, og fortell meg hva jeg kan lukke eller rydde opp i."
         },
-        "tracker": {
-          "label": "Lag en vanesporer til meg",
-          "prompt": "Lag en enkel vanesporer-app til meg der jeg kan krysse av hver dag."
-        },
         "look": {
           "label": "Endre hvordan Stella ser ut"
         }
       },
       "welcome": {
         "intro": "Hei, jeg er Stella. I motsetning til en vanlig chatbot kan jeg faktisk gjøre ting for deg på datamaskinen og på nettet mens vi snakker.",
-        "ask": "Si hva du vil ha unna, eller åpne guiden nedenfor for å se hva jeg kan.",
-        "pick": "Velg én, så setter jeg i gang med en gang, eller si hva du vil ha unna."
+        "ask": "Si hva du vil ha unna, eller åpne guiden nedenfor for å se hva jeg kan."
       }
     },
     "media": {

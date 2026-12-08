@@ -356,18 +356,13 @@
           "label": "Bilgisayarımı ne yavaşlatıyor?",
           "prompt": "Bilgisayarımı ne yavaşlatıyor? Şu anda belleğimi, işlemcimi ve disk alanımı neyin kullandığına bak ve neleri kapatabileceğimi ya da temizleyebileceğimi söyle."
         },
-        "tracker": {
-          "label": "Bana bir alışkanlık takipçisi yap",
-          "prompt": "Bana her gün işaretleyebileceğim basit bir alışkanlık takip uygulaması yap."
-        },
         "look": {
           "label": "Stella'nın görünümünü değiştir"
         }
       },
       "welcome": {
         "intro": "Merhaba, ben Stella. Sıradan bir sohbet botunun aksine, biz konuşurken bilgisayarında ve web'de senin için gerçekten işler yapabilirim.",
-        "ask": "Üzerinden almamı istediğin her şeyi söyle ya da neler yapabildiğimi görmek için aşağıdaki rehberi aç.",
-        "pick": "Birini seç, hemen başlayayım ya da üzerinden almamı istediğin şeyi söyle."
+        "ask": "Üzerinden almamı istediğin her şeyi söyle ya da neler yapabildiğimi görmek için aşağıdaki rehberi aç."
       }
     },
     "media": {
