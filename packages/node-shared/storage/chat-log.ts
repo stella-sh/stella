@@ -315,10 +315,9 @@ export class ChatLog {
     const stored = this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY);
     const existing = stored && !isOtherComputersChat(stored) ? stored : null;
     if (existing) {
-      this.tx.immediate(() => {
-        if (!existing.startsWith("local_"))
-          this.ensureConversation(existing, Date.now());
-      });
+      // A local chat needs nothing written: no write transaction (a launch reads this as its UI takes the first key).
+      if (!existing.startsWith("local_"))
+        this.tx.immediate(() => this.ensureConversation(existing, Date.now()));
       return existing;
     }
     const created = generateLocalId();
@@ -374,6 +373,12 @@ export class ChatLog {
   setActiveDefaultConversationId(conversationId: string): void {
     conversationId = requireConversationId(conversationId);
     if (isOtherComputersChat(conversationId)) return;
+    // Re-selecting the active local chat (every launch does) changes nothing: skip the write and its commit's sync.
+    if (
+      conversationId.startsWith("local_") &&
+      this.getSetting(DEFAULT_CONVERSATION_SETTING_KEY) === conversationId
+    )
+      return;
     const now = Date.now();
     this.tx.immediate(() => {
       if (!conversationId.startsWith("local_"))

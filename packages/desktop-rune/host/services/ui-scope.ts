@@ -120,20 +120,42 @@ const RETIRED_TIMEOUT_GRACE_MS = 5000;
 const lookupGeneration = (id: number): Generation | null =>
   generations.get(id) ?? (isRetiredGenerationId(id) ? RETIRED_GENERATION : null);
 
-function callerGeneration(fn: Function): Generation | null {
-  if (generations.size === 0 && retiredIntervals.length === 0) return null;
+type CallSite = { stack?: string };
+
+function captureSite(fn: Function, into: CallSite = {}): CallSite {
   const limit = Error.stackTraceLimit;
   const prepare = (Error as { prepareStackTrace?: unknown }).prepareStackTrace;
   Error.stackTraceLimit = 8;
   (Error as { prepareStackTrace?: unknown }).prepareStackTrace = undefined;
   try {
-    Error.captureStackTrace(holder, fn);
+    Error.captureStackTrace(into, fn);
   } finally {
     Error.stackTraceLimit = limit;
     (Error as { prepareStackTrace?: unknown }).prepareStackTrace = prepare;
   }
-  const stack = holder.stack ?? "";
+  return into;
+}
+
+function siteStack(site: CallSite): string {
+  // Hermes and V8 record the frames at capture and format them on the first read of `stack`.
+  const prepare = (Error as { prepareStackTrace?: unknown }).prepareStackTrace;
+  (Error as { prepareStackTrace?: unknown }).prepareStackTrace = undefined;
+  try {
+    return site.stack ?? "";
+  } finally {
+    (Error as { prepareStackTrace?: unknown }).prepareStackTrace = prepare;
+  }
+}
+
+function callerGeneration(fn: Function): Generation | null {
+  if (generations.size === 0 && retiredIntervals.length === 0) return null;
+  captureSite(fn, holder);
+  const stack = siteStack(holder);
   holder.stack = undefined;
+  return generationOfStack(stack);
+}
+
+function generationOfStack(stack: string): Generation | null {
   // V8 and Hermes put an "Error" line before the frames; JavaScriptCore's captureStackTrace starts at the first frame (fn@url:line:col).
   const firstEnd = stack.indexOf("\n");
   let at = STACK_FRAME.test(firstEnd < 0 ? stack : stack.slice(0, firstEnd)) ? 0 : firstEnd < 0 ? stack.length : firstEnd + 1;
@@ -151,6 +173,63 @@ function callerGeneration(fn: Function): Generation | null {
     at = end < 0 ? stack.length : end + 1;
   }
   return null;
+}
+
+// Until a UI is first replaced no generation is retired, so a registration needs its owner only to be disposed with
+// it later: the call site is recorded (frames only, no text) and resolved to its generation in idle batches, or all at
+// once before a generation is replaced. Formatting and matching a stack per timer and listener is what made every
+// registration costly on an interpreted VM, most of all while the first UI builds and takes the first key.
+type PendingOwner = { site: CallSite | null; attach: ((generation: Generation) => void) | null };
+const pendingOwners: PendingOwner[] = [];
+let resolvingOwners = false;
+const OWNER_RESOLVE_IDLE_MS = 2000;
+const OWNER_RESOLVE_BATCH = 128;
+
+const ownersLater = (): boolean => generations.size > 0 && retiredIntervals.length === 0;
+
+function ownLater(fn: Function, attach: (generation: Generation) => void): Disposer {
+  return ownSiteLater(captureSite(fn), attach);
+}
+
+function ownSiteLater(site: CallSite, attach: (generation: Generation) => void): Disposer {
+  const entry: PendingOwner = { site, attach };
+  pendingOwners.push(entry);
+  if (!resolvingOwners) {
+    resolvingOwners = true;
+    unrefTimer(nativeSetTimeout(resolveOwnersBatch, OWNER_RESOLVE_IDLE_MS));
+  }
+  return () => {
+    entry.site = null;
+    entry.attach = null;
+  };
+}
+
+function unrefTimer(timer: unknown) {
+  (timer as { unref?: () => void } | null)?.unref?.();
+}
+
+function resolveOwner(entry: PendingOwner) {
+  const { site, attach } = entry;
+  entry.site = null;
+  entry.attach = null;
+  if (!site || !attach) return;
+  const generation = generationOfStack(siteStack(site));
+  if (generation && !generation.retired) attach(generation);
+}
+
+function resolveOwnersBatch() {
+  const batch = pendingOwners.splice(0, OWNER_RESOLVE_BATCH);
+  for (const entry of batch) resolveOwner(entry);
+  if (pendingOwners.length > 0) unrefTimer(nativeSetTimeout(resolveOwnersBatch, 0));
+  else resolvingOwners = false;
+}
+
+/** Resolves every registration whose owner is still pending, before what its call site maps to changes. */
+export function resolveOwnersNow() {
+  while (pendingOwners.length > 0) {
+    const batch = pendingOwners.splice(0, pendingOwners.length);
+    for (const entry of batch) resolveOwner(entry);
+  }
 }
 
 const own = (generation: Generation, dispose: Disposer): Disposer => {
@@ -192,23 +271,18 @@ function install() {
   const proto = EventTarget.prototype;
   const addEventListener = proto.addEventListener;
   const removeEventListener = proto.removeEventListener;
-  const add = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
-    const generation = listener ? callerGeneration(add) : null;
-    if (generation?.retired) return;
-    addEventListener.call(this, type, listener, options);
-    if (!generation || !listener) return;
-    const capture = captureOf(options);
+  const recordListener = (generation: Generation, self: EventTarget, type: string, listener: EventListenerOrEventListenerObject, capture: boolean) => {
     const key = listenerBucketKey(type, capture);
     let bucket = generation.listeners.get(key);
     if (bucket) {
       for (let i = 0; i < bucket.length; i++) {
         const r = bucket[i]!;
-        if (r.listener.deref() === listener && r.target.deref() === this) return;
+        if (r.listener.deref() === listener && r.target.deref() === self) return;
       }
     } else {
       generation.listeners.set(key, (bucket = []));
     }
-    const target = new WeakRef(this);
+    const target = new WeakRef(self);
     const listenerRef = new WeakRef(listener as object);
     const dispose = () => {
       const t = target.deref();
@@ -220,17 +294,13 @@ function install() {
     generation.listenerCount++;
     if (generation.listenerCount > generation.sweepAt) sweepListeners(generation);
   };
-  const remove = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
-    removeEventListener.call(this, type, listener, options);
-    if (!listener || generations.size === 0) return;
-    const generation = callerGeneration(remove);
-    if (!generation || generation.retired) return;
-    const key = listenerBucketKey(type, captureOf(options));
+  const unrecordListener = (generation: Generation, self: EventTarget, type: string, listener: EventListenerOrEventListenerObject, capture: boolean) => {
+    const key = listenerBucketKey(type, capture);
     const bucket = generation.listeners.get(key);
     if (!bucket) return;
     for (let i = bucket.length - 1; i >= 0; i--) {
       const r = bucket[i]!;
-      if (r.listener.deref() === listener && r.target.deref() === this) {
+      if (r.listener.deref() === listener && r.target.deref() === self) {
         generation.disposers.delete(r.dispose);
         bucket.splice(i, 1);
         generation.listenerCount--;
@@ -238,6 +308,40 @@ function install() {
         break;
       }
     }
+  };
+  // Owners resolved later see the adds and removes in the order they were made; they hold the target and listener
+  // weakly meanwhile, as the records do.
+  const listenerLater = (fn: Function, self: EventTarget, type: string, listener: EventListenerOrEventListenerObject, capture: boolean, record: typeof recordListener) => {
+    const target = new WeakRef(self);
+    const listenerRef = new WeakRef(listener as object);
+    ownLater(fn, (generation) => {
+      const t = target.deref();
+      const l = listenerRef.deref();
+      if (t && l) record(generation, t, type, l as EventListenerOrEventListenerObject, capture);
+    });
+  };
+  const add = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+    if (listener && ownersLater()) {
+      addEventListener.call(this, type, listener, options);
+      listenerLater(add, this, type, listener, captureOf(options), recordListener);
+      return;
+    }
+    const generation = listener ? callerGeneration(add) : null;
+    if (generation?.retired) return;
+    addEventListener.call(this, type, listener, options);
+    if (!generation || !listener) return;
+    recordListener(generation, this, type, listener, captureOf(options));
+  };
+  const remove = function (this: EventTarget, type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | EventListenerOptions) {
+    removeEventListener.call(this, type, listener, options);
+    if (!listener || generations.size === 0) return;
+    if (ownersLater()) {
+      listenerLater(remove, this, type, listener, captureOf(options), unrecordListener);
+      return;
+    }
+    const generation = callerGeneration(remove);
+    if (!generation || generation.retired) return;
+    unrecordListener(generation, this, type, listener, captureOf(options));
   };
   proto.addEventListener = add;
   proto.removeEventListener = remove;
@@ -247,6 +351,11 @@ function install() {
   const globalRemove = g.removeEventListener;
   if (globalAdd !== proto.addEventListener) {
     const addGlobal = function (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) {
+      if (listener && ownersLater()) {
+        globalAdd.call(g, type, listener, options);
+        ownLater(addGlobal, (generation) => { own(generation, () => globalRemove.call(g, type, listener, options)); });
+        return;
+      }
       const generation = listener ? callerGeneration(addGlobal) : null;
       if (generation?.retired) return;
       globalAdd.call(g, type, listener, options);
@@ -266,31 +375,42 @@ function install() {
   const timerKey = (timer: unknown) => (typeof timer === "object" && timer !== null ? (timer as { [FORGET]?: Disposer }) : null);
 
   const scopedSetTimeout = function (this: unknown, callback: unknown, ...rest: unknown[]) {
-    const generation = typeof callback === "function" ? callerGeneration(scopedSetTimeout) : null;
-    if (!generation) return setTimeoutNative.call(this, callback, ...rest);
-    if (generation.retired) return INERT_TIMER;
+    if (typeof callback !== "function") return setTimeoutNative.call(this, callback, ...rest);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scopedSetTimeout);
+    if (!later && !generation) return setTimeoutNative.call(this, callback, ...rest);
+    if (generation?.retired) return INERT_TIMER;
     let forget: Disposer = () => {};
     const due = performance.now() + (Number(rest[0]) || 0);
     const timer = setTimeoutNative.call(this, function (this: unknown, ...args: unknown[]) {
       forget();
       return (callback as Function).apply(this, args);
     }, ...rest);
-    forget = own(generation, () => {
-      clearTimeoutNative(timer);
-      if (due - performance.now() <= RETIRED_TIMEOUT_GRACE_MS) generation.due.push({ at: due, run: () => (callback as Function)(...rest.slice(1)) });
-    });
+    const attach = (owner: Generation) => {
+      forget = own(owner, () => {
+        clearTimeoutNative(timer);
+        if (due - performance.now() <= RETIRED_TIMEOUT_GRACE_MS) owner.due.push({ at: due, run: () => (callback as Function)(...rest.slice(1)) });
+      });
+    };
+    if (generation) attach(generation);
+    else forget = ownLater(scopedSetTimeout, attach);
     const key = timerKey(timer);
-    if (key) key[FORGET] = forget;
+    if (key) key[FORGET] = () => forget();
     return timer;
   };
   const scopedSetInterval = function (this: unknown, callback: unknown, ...rest: unknown[]) {
-    const generation = typeof callback === "function" ? callerGeneration(scopedSetInterval) : null;
-    if (!generation) return setIntervalNative.call(this, callback, ...rest);
-    if (generation.retired) return INERT_TIMER;
+    if (typeof callback !== "function") return setIntervalNative.call(this, callback, ...rest);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scopedSetInterval);
+    if (!later && !generation) return setIntervalNative.call(this, callback, ...rest);
+    if (generation?.retired) return INERT_TIMER;
     const timer = setIntervalNative.call(this, callback, ...rest);
     const key = timerKey(timer);
-    const forget = own(generation, () => clearIntervalNative(timer));
-    if (key) key[FORGET] = forget;
+    let forget: Disposer = () => {};
+    const attach = (owner: Generation) => { forget = own(owner, () => clearIntervalNative(timer)); };
+    if (generation) attach(generation);
+    else forget = ownLater(scopedSetInterval, attach);
+    if (key) key[FORGET] = () => forget();
     return timer;
   };
   const clearScoped = (clear: (timer: unknown) => void) => function (this: unknown, timer: unknown) {
@@ -311,14 +431,19 @@ export function scopeDisposerMethod(proto: object, method: string) {
   const target = proto as Record<string, (...args: unknown[]) => unknown>;
   const original = target[method]!;
   const scoped = function (this: unknown, ...args: unknown[]) {
-    const generation = callerGeneration(scoped);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scoped);
+    const site = later ? captureSite(scoped) : null;
     const off = original.apply(this, args);
-    if (!generation || typeof off !== "function") return off;
-    if (generation.retired) {
+    if ((!later && !generation) || typeof off !== "function") return off;
+    if (generation?.retired) {
       (off as Disposer)();
       return off;
     }
-    const forget = own(generation, off as Disposer);
+    let forget: Disposer = () => {};
+    const attach = (owner: Generation) => { forget = own(owner, off as Disposer); };
+    if (generation) attach(generation);
+    else forget = ownSiteLater(site!, attach);
     return function (this: unknown, ...offArgs: unknown[]) {
       forget();
       return (off as Function).apply(this, offArgs);
@@ -354,20 +479,27 @@ export function scopeCallbackScheduler(host: Record<string, any>, schedule: stri
   const cancelOriginal = host[cancel] as (handle: unknown) => void;
   const forgets = new Map<unknown, Disposer>();
   const scoped = function (this: unknown, callback: (...args: any[]) => unknown, ...rest: unknown[]) {
-    const generation = typeof callback === "function" ? callerGeneration(scoped) : null;
-    if (!generation) return original.call(this, callback, ...rest);
-    if (generation.retired) return 0;
+    if (typeof callback !== "function") return original.call(this, callback, ...rest);
+    const later = ownersLater();
+    const generation = later ? null : callerGeneration(scoped);
+    if (!later && !generation) return original.call(this, callback, ...rest);
+    if (generation?.retired) return 0;
     let handle: unknown;
-    const forget = own(generation, () => {
-      forgets.delete(handle);
-      cancelOriginal.call(host, handle);
-    });
+    let forget: Disposer = () => {};
+    const attach = (owner: Generation) => {
+      forget = own(owner, () => {
+        forgets.delete(handle);
+        cancelOriginal.call(host, handle);
+      });
+    };
+    if (generation) attach(generation);
+    else forget = ownLater(scoped, attach);
     handle = original.call(this, function (this: unknown, ...args: unknown[]) {
       forget();
       forgets.delete(handle);
       return callback.apply(this, args);
     }, ...rest);
-    forgets.set(handle, forget);
+    forgets.set(handle, () => forget());
     return handle;
   };
   host[schedule] = scoped;
@@ -492,6 +624,8 @@ export function ownByCaller(fn: Function, close: Disposer): "live" | "host" | "r
 export type UiScope = { dispose(): void };
 
 export function mapFileLines(url: string, owner: ((line: number) => number | undefined) | null) {
+  // A file mapped again or dropped changes what its lines resolve to; sites recorded under the old mapping resolve first.
+  if (fileLines.has(url)) resolveOwnersNow();
   if (owner) fileLines.set(url, owner);
   else fileLines.delete(url);
 }
@@ -503,6 +637,7 @@ export function evaluateInScope<T>(id: number, evaluate: () => T): { value: T; s
   const scope: UiScope = {
     dispose() {
       if (generation.retired) return;
+      resolveOwnersNow();
       generation.retired = true;
       generation.handed = null;
       const disposers = [...generation.disposers];

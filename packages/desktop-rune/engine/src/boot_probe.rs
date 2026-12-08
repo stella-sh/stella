@@ -151,6 +151,11 @@ pub fn on_drawn(at: f64) {
             let retypes = s.retypes;
             drop(s);
             mark_at("key-accepted", at, serde_json::json!({ "retypes": retypes }));
+            // Rune's own launch marks (event loop, GPU adapter/device/surface, CPU-first frames, handover) on the
+            // same timeline, so a launch can be split between the host's commits and the window's frames.
+            for (name, when) in rune::marks::marks() {
+                mark_at(&format!("rune:{name}"), crate::metrics::epoch_of(when), serde_json::Value::Null);
+            }
         }
         _ => {}
     }
