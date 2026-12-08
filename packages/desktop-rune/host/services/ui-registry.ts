@@ -25,6 +25,8 @@ export type RegistryBuild = {
   code: { [file: string]: ModuleCode };
   names: { [file: string]: string[] };
   exports?: { [file: string]: string[] };
+  /** Modules whose top level only defines bindings: they evaluate on the first read of an export. */
+  pure?: string[];
   hooks?: { [file: string]: ModuleHooks };
   helpers?: { hashes: { [name: string]: string }; code?: ModuleCode };
   deps: DepsInfo & { code?: ModuleCode; chunks?: Record<string, ModuleCode> };
@@ -51,6 +53,8 @@ type Entry = {
   hookInfo: ModuleHooks | undefined;
   names: string[];
   exports: string[] | null;
+  /** Its top level only defines bindings (the transform's `pure`), so it evaluates on the first read of an export. */
+  pure: boolean;
   instance: Instance | null;
   pending: boolean;
   facade: { [key: string]: unknown };
@@ -328,6 +332,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
   }
 
   const exported = (entry: Entry, key: string) => {
+    if (!entry.instance) ensure(entry);
     const value = entry.instance?.module.exports?.[key];
     const known = entry.families.get(key);
     if (known && known.current === value) return known.standIn;
@@ -354,7 +359,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (!entry) {
       const facade = {};
       Object.defineProperty(facade, "__esModule", { value: true });
-      entry = { file, hash: "", imports: [], code: null, hookInfo: undefined, names: [], exports: null, instance: null, pending: false, facade, families: new Map(), plain: new Map(), cjs: false };
+      entry = { file, hash: "", imports: [], code: null, hookInfo: undefined, names: [], exports: null, pure: false, instance: null, pending: false, facade, families: new Map(), plain: new Map(), cjs: false };
       entries.set(file, entry);
     }
     return entry;
@@ -500,7 +505,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
     return instance;
   };
 
-  type Txn = { touched: Map<Entry, { instance: Instance | null; code: Code | null; hookInfo: ModuleHooks | undefined; names: string[]; exports: string[] | null; hash: string; imports: string[]; pending: boolean }>; evaluated: Set<Entry> };
+  type Txn = { touched: Map<Entry, { instance: Instance | null; code: Code | null; hookInfo: ModuleHooks | undefined; names: string[]; exports: string[] | null; pure: boolean; hash: string; imports: string[]; pending: boolean }>; evaluated: Set<Entry> };
   let txn: Txn | null = null;
   type Staged = {
     t: Txn;
@@ -552,7 +557,25 @@ export function createUiRegistry(options: UiRegistryOptions) {
   };
 
   const touch = (entry: Entry) => {
-    if (txn && !txn.touched.has(entry)) txn.touched.set(entry, { instance: entry.instance, code: entry.code, hookInfo: entry.hookInfo, names: entry.names, exports: entry.exports, hash: entry.hash, imports: entry.imports, pending: entry.pending });
+    if (txn && !txn.touched.has(entry)) txn.touched.set(entry, { instance: entry.instance, code: entry.code, hookInfo: entry.hookInfo, names: entry.names, exports: entry.exports, pure: entry.pure, hash: entry.hash, imports: entry.imports, pending: entry.pending });
+  };
+
+  /** Pure modules wait for a read of an export: the first window then evaluates about half the UI's modules. */
+  const LAZY_EVAL = process.env.STELLA_UI_EAGER !== "1";
+
+  /** Evaluates, in import order, every module the static graph reaches whose top level does more than define
+   * bindings, as eager evaluation would have; the pure modules between them evaluate when first read. */
+  const evaluateEffectful = (from: string) => {
+    const seen = new Set<string>();
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const entry = entries.get(file);
+      if (!entry || entry.instance) return;
+      for (const id of entry.imports) if (id[0] === "m") visit(id.slice(2));
+      if (!entry.pure && file !== from) ensure(entry);
+    };
+    visit(from);
   };
 
   const ensure = (entry: Entry) => {
@@ -591,6 +614,10 @@ export function createUiRegistry(options: UiRegistryOptions) {
     if (tag === "d" || tag === "r") return depValue(target, tag);
     const entry = entries.get(target);
     if (!entry) throw new Error(`UI module ${target} isn't in the build`);
+    if (entry.pure && !entry.instance && entry.exports && LAZY_EVAL) {
+      for (const name of entry.exports) defineKey(entry, name);
+      return entry.facade;
+    }
     ensure(entry);
     return entry.cjs ? entry.instance!.module.exports : entry.facade;
   }
@@ -767,6 +794,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       entry.hookInfo = old.hookInfo;
       entry.names = old.names;
       entry.exports = old.exports;
+      entry.pure = old.pure;
       entry.hash = old.hash;
       entry.imports = old.imports;
       entry.pending = old.pending;
@@ -846,12 +874,14 @@ export function createUiRegistry(options: UiRegistryOptions) {
       const t = txn;
       const changed: Entry[] = [];
       const edgeUpdates: Array<{ entry: Entry; prev: string[]; next: string[] }> = [];
+      const pure = build.pure ? new Set(build.pure) : null;
       for (const [file, node] of Object.entries(build.graph)) {
         const entry = entryOf(file);
         const code: Code | undefined = build.code[file] ?? (entry.hash !== node.hash && unitCached(node.hash) ? CACHED : undefined);
         if (code === undefined) {
           entry.hash ||= node.hash;
           if (entry.code === null && build.exports?.[file]) entry.exports = build.exports[file]!;
+          if (entry.code === null && pure) entry.pure = pure.has(file);
           if (build.delta && build.edgesChanged && entry.imports !== node.imports) {
             touch(entry);
             edgeUpdates.push({ entry, prev: entry.imports, next: node.imports });
@@ -870,6 +900,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
         entry.hookInfo = build.hooks ? (build.hooks[file] ?? NO_HOOKS) : undefined;
         entry.names = build.names[file] ?? [];
         entry.exports = build.exports ? (build.exports[file] ?? []) : null;
+        entry.pure = pure?.has(file) ?? false;
         if (entry.instance) {
           entry.pending = true;
           changed.push(entry);
@@ -883,6 +914,7 @@ export function createUiRegistry(options: UiRegistryOptions) {
       entryFile = build.entry;
       if (booting) warmUncached(build);
       if (booting || !t) {
+        if (LAZY_EVAL) evaluateEffectful(entryFile);
         ensure(entries.get(entryFile)!);
         return { kind: "boot", evaluated: entries.size, changed: 0 };
       }
