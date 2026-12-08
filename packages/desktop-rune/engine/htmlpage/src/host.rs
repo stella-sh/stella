@@ -1,0 +1,409 @@
+//! A page served on a thread of its own: the document, its raster and (with `js`) its Hermes VM live
+//! there; the embedder talks to it through [`PageHost`] from any thread and gets frames and state back
+//! through [`Embed`].
+
+use std::cell::Cell;
+use std::str::FromStr;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use blitz_traits::events::{
+    BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, BlitzWheelPhase, BlitzWheelSource, KeyState, MouseEventButton,
+    MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
+};
+use blitz_traits::navigation::{NavigationOptions, NavigationProvider};
+use keyboard_types::{Code, Key, Location, Modifiers};
+
+use crate::page::{CursorIcon, Page, PageConfig, Shell};
+
+/// What a page tells its embedder.
+#[derive(Debug, Clone)]
+pub enum PageState {
+    /// A frame went out; `first` once, with the time from [`PageHost::open`] to it.
+    Painted { first: bool, ms: f64 },
+    /// The page can't stay native (a script failed while loading, or used what this engine lacks).
+    Fallback(String),
+    Cursor(Option<CursorIcon>),
+    /// A link or form asked to go somewhere else.
+    Navigate(String),
+}
+
+pub struct Embed {
+    /// A new raster: physical width, height, straight-alpha RGBA.
+    pub frame: Arc<dyn Fn(u32, u32, Vec<u8>) + Send + Sync>,
+    pub state: Arc<dyn Fn(PageState) + Send + Sync>,
+    /// Loads for schemes other than data:, file: and http(s):.
+    pub custom: Option<crate::net::Custom>,
+    /// Whether the page may fetch from the network.
+    pub remote: bool,
+    pub clipboard: Option<Arc<dyn Fn(String) + Send + Sync>>,
+}
+
+pub struct Open {
+    pub html: String,
+    pub base_url: Option<String>,
+    /// Physical pixels.
+    pub width: u32,
+    pub height: u32,
+    pub scale: f32,
+    pub dark: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Button {
+    Left,
+    Middle,
+    Right,
+}
+
+/// Input in CSS pixels relative to the page's top left; `mods` as keyboard-types bits.
+#[derive(Debug, Clone)]
+pub enum Input {
+    Move { x: f32, y: f32, buttons: u8, mods: u32 },
+    Down { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
+    Up { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
+    Leave,
+    /// Pixel deltas, positive to scroll content down/right.
+    Wheel { x: f32, y: f32, dx: f64, dy: f64, mods: u32 },
+    /// `key`: a DOM key name ("Enter", "ArrowLeft") or the produced text.
+    Key { down: bool, key: String, text: Option<String>, mods: u32, repeat: bool },
+    Paste(String),
+}
+
+pub(crate) type Task = Box<dyn FnOnce() + Send>;
+
+/// Posts work to a page's thread, from any thread.
+#[derive(Clone)]
+pub(crate) enum Runner {
+    Plain(Sender<Task>),
+    #[cfg(feature = "js")]
+    Js(stella_jsvm::HostHandle),
+}
+
+impl Runner {
+    pub(crate) fn post(&self, f: Task) -> bool {
+        match self {
+            Runner::Plain(tx) => tx.send(f).is_ok(),
+            #[cfg(feature = "js")]
+            Runner::Js(h) => h.run(move |ctl| crate::js::with_control(ctl, f)),
+        }
+    }
+}
+
+/// The page's state on its thread.
+pub(crate) struct Ctx {
+    pub page: Page,
+    pub embed: Embed,
+    pub opened: Instant,
+    pub painted: bool,
+    pub dirty: bool,
+    pub failed: bool,
+    pub pending: Arc<AtomicUsize>,
+    pub runner: Runner,
+    pub pump_queued: Arc<AtomicBool>,
+    pub animating: bool,
+}
+
+thread_local! {
+    static CTX: Cell<*mut Ctx> = const { Cell::new(std::ptr::null_mut()) };
+}
+
+/// The page served on this thread, while one is.
+///
+/// # Safety
+/// Single-threaded and never held across a call that can re-enter another `ctx()` borrow for the same field.
+pub(crate) fn ctx() -> Option<&'static mut Ctx> {
+    let p = CTX.with(Cell::get);
+    // SAFETY: set only on the page's own thread, to a Box this thread owns until `close`.
+    if p.is_null() { None } else { Some(unsafe { &mut *p }) }
+}
+
+/// Marks the page changed and makes sure a pump follows.
+pub(crate) fn invalidate() {
+    if let Some(c) = ctx() {
+        c.dirty = true;
+        schedule_pump(c);
+    }
+}
+
+fn schedule_pump(c: &Ctx) {
+    if !c.pump_queued.swap(true, Ordering::AcqRel) {
+        let q = c.pump_queued.clone();
+        c.runner.post(Box::new(move || {
+            q.store(false, Ordering::Release);
+            pump();
+        }));
+    }
+}
+
+/// Takes in what loaded, resolves and paints when something changed.
+pub(crate) fn pump() {
+    let Some(c) = ctx() else { return };
+    if c.failed {
+        return;
+    }
+    #[cfg(feature = "js")]
+    crate::js::before_frame();
+    let Some(c) = ctx() else { return };
+    c.page.resolve();
+    if c.page.blocked() && c.opened.elapsed() < Duration::from_secs(5) {
+        return;
+    }
+    let animating = c.page.animating();
+    if !(c.dirty || animating || !c.painted) {
+        return;
+    }
+    c.dirty = false;
+    c.page.render();
+    let (w, h) = c.page.size();
+    (c.embed.frame)(w, h, c.page.frame.clone());
+    let first = !c.painted;
+    c.painted = true;
+    (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
+    if animating && !c.animating {
+        c.animating = true;
+        tick_while_animating(c.runner.clone());
+    }
+    c.animating = animating;
+}
+
+/// Re-pumps every 16 ms while the document animates (CSS transitions and animations, rAF).
+fn tick_while_animating(runner: Runner) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(Duration::from_millis(16));
+            let (tx, rx) = channel::<bool>();
+            let ok = runner.post(Box::new(move || {
+                let more = ctx().map(|c| {
+                    c.dirty = true;
+                    c.animating || crate::js_wants_frames()
+                });
+                pump();
+                let _ = tx.send(more.unwrap_or(false) && ctx().is_some_and(|c| c.animating || crate::js_wants_frames()));
+            }));
+            if !ok || !rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
+                return;
+            }
+        }
+    });
+}
+
+/// Starts the animation ticker if it isn't running (a script asked for frames).
+pub(crate) fn want_frames() {
+    if let Some(c) = ctx()
+        && !c.animating
+    {
+        c.animating = true;
+        tick_while_animating(c.runner.clone());
+    }
+}
+
+/// Tells the embedder the page must leave; nothing more is painted.
+pub(crate) fn fail(reason: String) {
+    if let Some(c) = ctx()
+        && !c.failed
+    {
+        c.failed = true;
+        (c.embed.state)(PageState::Fallback(reason));
+    }
+}
+
+struct Nav(Arc<dyn Fn(PageState) + Send + Sync>);
+impl NavigationProvider for Nav {
+    fn navigate_to(&self, options: NavigationOptions) {
+        (self.0)(PageState::Navigate(options.url.to_string()));
+    }
+}
+
+pub struct PageHost {
+    runner: Runner,
+    closed: Arc<AtomicBool>,
+}
+
+fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> BlitzPointerEvent {
+    let scroll = ctx().map(|c| { let s = c.page.doc.viewport_scroll(); (s.x, s.y) }).unwrap_or((0.0, 0.0));
+    BlitzPointerEvent {
+        id: BlitzPointerId::mouse(),
+        is_primary: true,
+        coords: PointerCoords { screen_x: x, screen_y: y, client_x: x, client_y: y, page_x: x + scroll.0 as f32, page_y: y + scroll.1 as f32 },
+        button: match button {
+            Some(Button::Middle) => MouseEventButton::Auxiliary,
+            Some(Button::Right) => MouseEventButton::Secondary,
+            _ => MouseEventButton::Main,
+        },
+        buttons: MouseEventButtons::from_bits_truncate(buttons),
+        mods: Modifiers::from_bits_truncate(mods),
+        details: PointerDetails::default(),
+        element: Default::default(),
+        active_pointers: Default::default(),
+    }
+}
+
+fn ui_event(input: Input) -> Option<UiEvent> {
+    Some(match input {
+        Input::Move { x, y, buttons, mods } => UiEvent::PointerMove(pointer(x, y, None, buttons, mods)),
+        Input::Down { x, y, button, buttons, mods } => UiEvent::PointerDown(pointer(x, y, Some(button), buttons, mods)),
+        Input::Up { x, y, button, buttons, mods } => UiEvent::PointerUp(pointer(x, y, Some(button), buttons, mods)),
+        Input::Leave => UiEvent::PointerLeave(pointer(-1.0, -1.0, None, 0, 0)),
+        Input::Wheel { x, y, dx, dy, mods } => {
+            let p = pointer(x, y, None, 0, mods);
+            UiEvent::Wheel(BlitzWheelEvent {
+                delta: BlitzWheelDelta::Pixels(dx, dy),
+                phase: BlitzWheelPhase::Moved,
+                source: BlitzWheelSource::Unknown,
+                coords: p.coords,
+                buttons: p.buttons,
+                mods: p.mods,
+                element: Default::default(),
+            })
+        }
+        Input::Key { down, key, text, mods, repeat } => {
+            let k = Key::from_str(&key).unwrap_or_else(|_| Key::Character(key.clone()));
+            let ev = BlitzKeyEvent {
+                key: k,
+                code: Code::Unidentified,
+                modifiers: Modifiers::from_bits_truncate(mods),
+                location: Location::Standard,
+                is_auto_repeating: repeat,
+                is_composing: false,
+                state: if down { KeyState::Pressed } else { KeyState::Released },
+                text: text.map(Into::into),
+            };
+            if down { UiEvent::KeyDown(ev) } else { UiEvent::KeyUp(ev) }
+        }
+        Input::Paste(text) => UiEvent::Paste(text),
+    })
+}
+
+impl PageHost {
+    /// Opens a page natively, or says why it can't (the caller then uses the WebView).
+    pub fn open(o: Open, embed: Embed) -> Result<PageHost, Vec<String>> {
+        let verdict = crate::scan(&o.html, cfg!(feature = "js"));
+        if !verdict.native() {
+            return Err(verdict.reasons);
+        }
+        let closed = Arc::new(AtomicBool::new(false));
+        let opened = Instant::now();
+        let runner = start_runner(verdict.scripts)?;
+        let r2 = runner.clone();
+        let scripts = verdict.scripts;
+        runner.post(Box::new(move || {
+            let pump_queued = Arc::new(AtomicBool::new(false));
+            let waker_runner = r2.clone();
+            let wq = pump_queued.clone();
+            let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+                if !wq.swap(true, Ordering::AcqRel) {
+                    let q = wq.clone();
+                    waker_runner.post(Box::new(move || {
+                        q.store(false, Ordering::Release);
+                        if let Some(c) = ctx() {
+                            c.dirty = true;
+                        }
+                        pump();
+                    }));
+                }
+            });
+            let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote));
+            let pending = net.pending.clone();
+            let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
+            let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
+            page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
+            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false });
+            CTX.with(|p| p.set(Box::into_raw(c)));
+            if scripts {
+                #[cfg(feature = "js")]
+                if let Err(e) = crate::js::boot() {
+                    fail(e);
+                    return;
+                }
+            }
+            pump();
+        }));
+        Ok(PageHost { runner, closed })
+    }
+
+    pub fn resize(&self, width: u32, height: u32, scale: f32, dark: bool) {
+        self.runner.post(Box::new(move || {
+            if let Some(c) = ctx()
+                && c.page.set_viewport(width, height, scale, dark)
+            {
+                c.dirty = true;
+                #[cfg(feature = "js")]
+                crate::js::resized();
+                pump();
+            }
+        }));
+    }
+
+    pub fn input(&self, input: Input) {
+        self.runner.post(Box::new(move || {
+            let Some(c) = ctx() else { return };
+            if c.failed {
+                return;
+            }
+            let Some(ev) = ui_event(input) else { return };
+            let before = c.page.cursor();
+            #[cfg(feature = "js")]
+            crate::js::dispatch_ui(ev);
+            #[cfg(not(feature = "js"))]
+            c.page.ui_event(ev, blitz_dom::NoopEventHandler);
+            let Some(c) = ctx() else { return };
+            let after = c.page.cursor();
+            if after != before {
+                (c.embed.state)(PageState::Cursor(after));
+            }
+            c.dirty = true;
+            pump();
+        }));
+    }
+
+    /// Ends the page and frees its thread (and VM).
+    pub fn close(self) {
+        drop(self);
+    }
+}
+
+impl Drop for PageHost {
+    fn drop(&mut self) {
+        if self.closed.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.runner.post(Box::new(|| {
+            let p = CTX.with(|p| p.replace(std::ptr::null_mut()));
+            if !p.is_null() {
+                // SAFETY: the Box this thread made in `open`; nothing else holds it once CTX is cleared.
+                drop(unsafe { Box::from_raw(p) });
+            }
+        }));
+        #[cfg(feature = "js")]
+        if let Runner::Js(h) = &self.runner {
+            h.kill("page closed");
+        }
+    }
+}
+
+fn start_runner(scripts: bool) -> Result<Runner, Vec<String>> {
+    #[cfg(feature = "js")]
+    if scripts {
+        return crate::js::start().map(Runner::Js).map_err(|e| vec![e]);
+    }
+    let _ = scripts;
+    let (tx, rx) = channel::<Task>();
+    std::thread::Builder::new()
+        .name("html-page".into())
+        .spawn(move || {
+            for task in rx {
+                task();
+                if ctx().is_none() {
+                    // Closed (or failed to open): the thread ends with the page.
+                    if CTX.with(Cell::get).is_null() {
+                        continue;
+                    }
+                }
+            }
+        })
+        .map_err(|e| vec![e.to_string()])?;
+    Ok(Runner::Plain(tx))
+}
