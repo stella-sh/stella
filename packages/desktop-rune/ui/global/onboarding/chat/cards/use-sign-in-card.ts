@@ -36,6 +36,7 @@ import { switchEngine } from "@/global/settings/lib/switch-engine";
 import { uiState } from "@/platform/ui-state";
 import type { OnboardingChatAnswer } from "../onboarding-chat-flow";
 import { noteSignInFrom } from "@/global/auth/sign-in-from";
+import { ENGINE_DEFAULT_DECIDED_KEY } from "@/features/welcome/first-run-engine";
 
 export type SignInOptionId = "stella" | "claude" | "chatgpt" | "gemini" | "apikey";
 
@@ -54,7 +55,6 @@ const PLAN_OPTIONS: readonly SignInOption[] = [
   { id: "gemini", brand: "antigravity" },
 ];
 
-const ENGINE_DEFAULT_DECIDED_KEY = "stella-onboarding-engine-default-decided";
 
 const K = "onboarding.chat.signin";
 

@@ -8,6 +8,7 @@ const WELCOME_PENDING_KEY = "stella-welcome-pending";
 const RETRY_MS = [80, 160, 350, 750, 1_500, 3_000];
 
 let setupGeneration = 0;
+let firstRunThisLaunch = false;
 let initialBootPreseedAllowed = true;
 let bootLocalConversationId: string | null = null;
 let preseededTarget: { conversationId: string; generation: number } | null = null;
@@ -84,7 +85,10 @@ export const invalidateFirstRunPreseed = (): void => {
   cancelSpeculativeSeed();
 };
 
+export const startedFirstRun = (): boolean => firstRunThisLaunch;
+
 export const beginFirstRun = (): void => {
+  firstRunThisLaunch = true;
   setupGeneration += 1;
   preseededTarget = null;
   cancelSpeculativeSeed();

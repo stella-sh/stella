@@ -362,9 +362,18 @@
           "label": "Ce îmi încetinește calculatorul?",
           "prompt": "Ce îmi încetinește calculatorul? Verifică ce îmi folosește acum memoria, procesorul și spațiul pe disc și spune-mi ce pot închide sau curăța."
         },
+        "tracker": {
+          "label": "Fă-mi un tracker de obiceiuri",
+          "prompt": "Fă-mi o aplicație simplă de urmărire a obiceiurilor în care să bifez în fiecare zi."
+        },
         "look": {
           "label": "Schimbă aspectul Stellei"
         }
+      },
+      "welcome": {
+        "intro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
+        "ask": "Spune-mi ce vrei să-ți iau de pe cap sau deschide ghidul de mai jos ca să vezi ce pot face.",
+        "pick": "Alege una și încep imediat sau spune-mi ce vrei să-ți iau de pe cap."
       }
     },
     "media": {

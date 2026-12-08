@@ -6,12 +6,20 @@ export type ReplySegment =
       title: string;
       source: string;
       closed: boolean;
-    };
+    }
+  | { kind: "next"; text: string; closed: boolean };
+
+export const NEXT_STEP_FENCE = "next";
 
 const FENCE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^\s`]*)(.*)$/u;
 const QUICK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*view(?=\s|$)/iu;
+const BLOCK_RE = /(^|\n) {0,3}(`{3,}|~{3,})[ \t]*(?:view|next)(?=\s|$)/iu;
 
 export const hasInlineViews = (text: string): boolean => /view/iu.test(text) && QUICK_RE.test(text);
+
+export const hasInlineBlocks = (text: string): boolean => /view|next/iu.test(text) && BLOCK_RE.test(text);
+
+const oneLine = (lines: readonly string[]): string => lines.join(" ").replace(/\s+/gu, " ").trim();
 
 const titleFrom = (info: string): string => {
   const quoted = /title\s*=\s*"([^"]*)"|title\s*=\s*'([^']*)'/u.exec(info);
@@ -20,11 +28,11 @@ const titleFrom = (info: string): string => {
 };
 
 export function splitInlineViews(text: string): ReplySegment[] {
-  if (!hasInlineViews(text)) return [{ kind: "markdown", text }];
+  if (!hasInlineBlocks(text)) return [{ kind: "markdown", text }];
   const out: ReplySegment[] = [];
   let prose: string[] = [];
   let index = 0;
-  let open: { char: string; len: number; view: { title: string; body: string[] } | null } | null = null;
+  let open: { char: string; len: number; view: { title: string; body: string[] } | null; next?: string[] } | null = null;
   const flushProse = () => {
     const joined = prose.join("\n");
     if (joined.trim()) out.push({ kind: "markdown", text: joined });
@@ -34,6 +42,14 @@ export function splitInlineViews(text: string): ReplySegment[] {
     if (open) {
       const close = FENCE_RE.exec(line);
       const closes = close !== null && close[1]![0] === open.char && close[1]!.length >= open.len && close[2] === "" && close[3]!.trim() === "";
+      if (open.next) {
+        if (closes) {
+          const step = oneLine(open.next);
+          if (step) out.push({ kind: "next", text: step, closed: true });
+          open = null;
+        } else open.next.push(line);
+        continue;
+      }
       if (open.view) {
         if (closes) {
           out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: true });
@@ -56,6 +72,11 @@ export function splitInlineViews(text: string): ReplySegment[] {
       prose.push(line);
       continue;
     }
+    if (fence[2]!.toLowerCase() === NEXT_STEP_FENCE) {
+      flushProse();
+      open = { char: marker[0]!, len: marker.length, view: null, next: [] };
+      continue;
+    }
     if (fence[2]!.toLowerCase() === "view") {
       flushProse();
       open = { char: marker[0]!, len: marker.length, view: { title: titleFrom(fence[3]!), body: [] } };
@@ -67,12 +88,15 @@ export function splitInlineViews(text: string): ReplySegment[] {
   if (open?.view) {
     flushProse();
     out.push({ kind: "view", index: index++, title: open.view.title, source: open.view.body.join("\n"), closed: false });
+  } else if (open?.next) {
+    flushProse();
+    out.push({ kind: "next", text: oneLine(open.next), closed: false });
   } else flushProse();
   return out;
 }
 
 export const stripInlineViews = (text: string): string =>
-  hasInlineViews(text)
+  hasInlineBlocks(text)
     ? splitInlineViews(text)
         .flatMap((segment) => (segment.kind === "markdown" ? [segment.text.trim()] : []))
         .join("\n\n")
@@ -82,9 +106,10 @@ export const inlineViewTitles = (text: string): string[] =>
   hasInlineViews(text) ? splitInlineViews(text).flatMap((segment) => (segment.kind === "view" ? [segment.title] : [])) : [];
 
 export const inlineViewsAsText = (text: string, label: (title: string) => string = (title) => (title ? `[${title}]` : "")): string =>
-  hasInlineViews(text)
+  hasInlineBlocks(text)
     ? splitInlineViews(text)
         .flatMap((segment) => {
+          if (segment.kind === "next") return [];
           const line = segment.kind === "markdown" ? segment.text.trim() : label(segment.title).trim();
           return line ? [line] : [];
         })

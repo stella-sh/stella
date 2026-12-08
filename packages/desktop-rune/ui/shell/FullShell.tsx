@@ -4,6 +4,10 @@ import { setPendingComposerDraft } from "@/global/onboarding/chat/pending-handof
 import type { OnboardingChatHandoff } from "@/global/onboarding/chat/use-onboarding-chat";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { beginFirstRun } from "@/features/welcome/first-run";
+import { chooseFirstRunEngine } from "@/features/welcome/first-run-engine";
+import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
+import { startUsageNudges } from "@/features/nudges/usage-nudges-store";
+import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
 import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
 import { platformCapabilities } from "@/platform/capabilities";
@@ -99,10 +103,11 @@ const DesktopFullShell = () => {
   const { completed: onboardingDone, hydrated: onboardingHydrated, complete: completeOnboarding } = useOnboardingState();
   const [hasEnteredApp, setHasEnteredApp] = useState(() => readLocalOnboardingCompleted());
 
-  // A new install downloaded for a catalog App (stella.sh/apps, or a guide's App) has no setup at all:
-  // known at the first frame, so no frame of onboarding comes before the chat with the App beside it.
+  // A new install opens straight into its chat, where the welcome makes the first move; known at the first frame,
+  // so no frame of setup comes first. Only a self-hosted server's install still walks through pairing.
   const catalog = useCatalogLaunch();
-  const skipSetup = catalog?.mode === "first" && !onboardingDone;
+  const selfHosted = useSelfHostedServer();
+  const skipSetup = !onboardingDone && (catalog?.mode === "first" || !selfHosted);
 
   const onboardingResolved = onboardingHydrated || onboardingDone;
   const appReady = onboardingResolved && onboardingDone && hasEnteredApp;
@@ -112,8 +117,11 @@ const DesktopFullShell = () => {
   useEffect(() => {
     if (!needsOnboarding) return;
     beginFirstRun();
-    // Setup counts as skipped; signing in or connecting a plan stays in Settings and the chat for later.
-    if (skipSetup) completeOnboarding();
+    if (!skipSetup) return;
+    startUsageNudges(false);
+    recordAnonymousCount({ type: "setup_step", step: "chat" });
+    void chooseFirstRunEngine().finally(() => recordAnonymousCount({ type: "engine_chosen" }));
+    completeOnboarding();
   }, [needsOnboarding, skipSetup, completeOnboarding]);
 
   useEffect(() => {

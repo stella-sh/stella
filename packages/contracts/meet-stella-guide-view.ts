@@ -1,4 +1,4 @@
-export const MEET_STELLA_GUIDE_VIEW_PATH = "stella-guide/meet-stella.view.tsx";
+export { MEET_STELLA_GUIDE_VIEW_PATH } from "./welcome-message.js";
 
 export const MEET_STELLA_GUIDE_VIEW_SOURCE: string = `import {
   Canvas,

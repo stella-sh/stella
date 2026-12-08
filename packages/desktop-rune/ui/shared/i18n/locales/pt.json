@@ -362,9 +362,18 @@
           "label": "O que deixa meu computador lento?",
           "prompt": "O que está deixando meu computador lento? Veja o que está usando minha memória, processador e espaço em disco agora e me diga o que posso fechar ou limpar."
         },
+        "tracker": {
+          "label": "Crie um rastreador de hábitos",
+          "prompt": "Crie um app simples de rastreamento de hábitos em que eu possa marcar cada dia."
+        },
         "look": {
           "label": "Mudar o visual da Stella"
         }
+      },
+      "welcome": {
+        "intro": "Oi, eu sou a Stella. Ao contrário de um chatbot comum, eu realmente faço coisas por você no seu computador e na web enquanto conversamos.",
+        "ask": "Me diga o que você quer tirar da sua lista, ou abra o guia abaixo para ver o que eu sei fazer.",
+        "pick": "Escolha uma e eu começo agora mesmo, ou me diga o que você quer tirar da sua lista."
       }
     },
     "media": {

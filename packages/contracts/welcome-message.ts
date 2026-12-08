@@ -8,6 +8,7 @@ export type WelcomeMark = { version: number; guide?: InstallGuide };
 
 export const MEET_STELLA_GUIDE_SLUG = "meet-stella";
 export const MEET_STELLA_GUIDE_TITLE = "Meet Stella";
+export const MEET_STELLA_GUIDE_VIEW_PATH = "stella-guide/meet-stella.view.tsx";
 
 const WELCOME_TEXT = [
   "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",

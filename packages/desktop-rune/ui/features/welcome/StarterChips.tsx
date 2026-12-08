@@ -2,7 +2,6 @@ import { Surface } from "../../looks/seams";
 import { memo, useState } from "react";
 import { useComposerNotice } from "@/features/chat/composer-notice-store";
 import { platformCapabilities } from "@/platform/capabilities";
-import { STELLA_SEND_MESSAGE_EVENT } from "@/shared/lib/stella-send-message";
 import { useT } from "@/shared/i18n";
 import { DropdownMenu, Icon, Icons, MenuCheckboxItem, type IconData } from "../../kit";
 import { LOOKS } from "../../looks/registry";
@@ -11,8 +10,11 @@ import { CHEVRON_UP, TRY_ON_MATCH, type TryOnMenu } from "../../looks/TryOnPill"
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 import { catalogApp } from "@stella/contracts/catalog-apps";
 import { useCatalogLaunch } from "@/shell/catalog/catalog-launch";
+import { sendStarter, useFirstMovesShown } from "./first-moves";
+import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
+import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 
-const DIRECT_STARTERS: readonly { id: "downloads" | "computer"; icon: IconData }[] = [
+const DIRECT_STARTERS: readonly { id: Extract<StarterTap, "downloads" | "computer">; icon: IconData }[] = [
   { id: "downloads", icon: Icons.stella.FolderOpen },
   { id: "computer", icon: Icons.stella.Monitor },
 ];
@@ -20,10 +22,6 @@ const DIRECT_STARTERS: readonly { id: "downloads" | "computer"; icon: IconData }
 export const STARTER_CHIPS_AVAILABLE = platformCapabilities.localFiles;
 
 const NARROW_W = 600;
-
-function sendStarter(text: string) {
-  window.dispatchEvent(new CustomEvent(STELLA_SEND_MESSAGE_EVENT, { detail: { text } }));
-}
 
 function useStarterLook() {
   const t = useTokens();
@@ -42,14 +40,17 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
   const [narrow, setNarrow] = useState(false);
+  const firstMovesShown = useFirstMovesShown();
   if (notice) return null;
 
   const lookLabel = t("app.chat.starters.look.label");
   // Beside a catalog App this install came with, the first starters are ways to make that App the person's own.
   const appStarters = catalogApp(catalog?.id)?.starters ?? [];
-  const starters = appStarters.length
-    ? appStarters.map((starter, index) => ({ id: `app-${index}`, icon: Icons.stella.AppWindowMac, label: starter.label, prompt: starter.prompt }))
-    : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`) }));
+  const starters: { id: string; icon: IconData; label: string; prompt: string; tap: StarterTap }[] = appStarters.length
+    ? appStarters.map((starter, index) => ({ id: `app-${index}`, icon: Icons.stella.AppWindowMac, label: starter.label, prompt: starter.prompt, tap: "app" }))
+    : firstMovesShown
+      ? []
+      : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
 
   return (
     <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>
@@ -77,7 +78,7 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
               hoverBorder={tokens.c.borderStrong}
               focusRing={{ width: 2, offset: 0, color: tokens.c.ring }}
               pressScale={0.97}
-              onPress={() => sendStarter(starter.prompt)}
+              onPress={() => sendStarter(starter.prompt, starter.tap)}
             >
               <Icon icon={starter.icon} size={14} strokeWidth={1.75} color={tokens.c.textMuted} hoverColor={tokens.c.textStrong} />
               <text size={fontSize.base} lineHeight={17} weight={500} color={tokens.c.textBase} hoverColor={tokens.c.textStrong} nowrap>
@@ -134,7 +135,10 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
           )}
         >
           {LOOKS.map((entry) => (
-            <MenuCheckboxItem key={entry.id} id={`starter-look-option-${entry.id}`} checked={worn === entry.id} onCheckedChange={() => void startTryOn(entry.id)}>
+            <MenuCheckboxItem key={entry.id} id={`starter-look-option-${entry.id}`} checked={worn === entry.id} onCheckedChange={() => {
+                recordAnonymousCount({ type: "starter_tap", starter: "look" });
+                void startTryOn(entry.id);
+              }}>
               {t(entry.nameKey)}
             </MenuCheckboxItem>
           ))}

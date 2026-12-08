@@ -25,6 +25,9 @@ import {
   isBillingAccountHash,
   isPlanStartedPlan,
   isSignInFrom,
+  isStarterTap,
+  isNextStepAction,
+  NEXT_STEP_CAP,
   anonymousCountOnceKey,
   isAnonymousCountsAck,
   type AnonymousCountEngine,
@@ -39,6 +42,7 @@ import {
   type UpdateOutcomeEvent,
   type PlanStartedPlan,
   type SignInFrom,
+  type NextStepAction,
   type LinuxDesktop,
   type LinuxSessionType,
 } from "@stella/contracts/telemetry/anonymous-counts";
@@ -64,6 +68,7 @@ type CountsState = {
   lastActiveDay: string | null;
   firstRunAtMs?: number;
   day1Messages?: number;
+  nextSteps?: Partial<Record<NextStepAction, number>>;
   turnErrorDay?: string;
   turnErrorsThatDay?: number;
   billingUnpaidAccounts?: string[];
@@ -87,6 +92,8 @@ type IntentRule =
     }
   | { kind: "new-install-once"; event: AnonymousCountEvent }
   | { kind: "day1"; engine: AnonymousCountEngine }
+  | { kind: "first-day-once"; event: AnonymousCountEvent }
+  | { kind: "next-step"; action: NextStepAction }
   | { kind: "turn-error"; errorKind: TurnErrorKind; cause?: string; engine: AnonymousCountEngine }
   | { kind: "active-day"; event: AnonymousCountEvent }
   | { kind: "each"; event: AnonymousCountEvent }
@@ -296,6 +303,23 @@ const applyIntent = (state: CountsState, intent: Intent): boolean => {
       if (n > DAY1_MESSAGE_CAP) return false;
       state.day1Messages = n;
       push(intent.id, { type: "day1_message", n, engine: rule.engine });
+      return true;
+    }
+    case "first-day-once": {
+      const key = onceKey(rule.event);
+      const firstRunAt = state.firstRunAtMs;
+      if (!key || state.recorded[key] || firstRunAt === undefined || intent.atMs - firstRunAt > DAY_MS) return false;
+      state.recorded[key] = true;
+      push(intent.id, rule.event);
+      return true;
+    }
+    case "next-step": {
+      const firstRunAt = state.firstRunAtMs;
+      if (firstRunAt === undefined || intent.atMs - firstRunAt > DAY_MS) return false;
+      const n = (state.nextSteps?.[rule.action] ?? 0) + 1;
+      if (n > NEXT_STEP_CAP) return false;
+      state.nextSteps = { ...state.nextSteps, [rule.action]: n };
+      push(intent.id, { type: "next_step", action: rule.action, n });
       return true;
     }
     case "turn-error": {
@@ -766,6 +790,11 @@ export class AnonymousCounts {
     });
   }
 
+  private onFirstDay(): boolean {
+    const state = this.state;
+    return !state || (state.firstRunAtMs !== undefined && Date.now() - state.firstRunAtMs <= DAY_MS);
+  }
+
   private async engine(): Promise<AnonymousCountEngine> {
     return classifyAnonymousCountEngine(
       this.options.stellaDataDirPath,
@@ -795,6 +824,14 @@ export class AnonymousCounts {
         if (state?.recorded.plan_started || (!plan && state?.billingUnpaidAccounts?.includes(request.account))) return [];
         return [this.intent({ kind: "billing", account: request.account, plan })];
       }
+      case "starter_tap":
+        return isStarterTap(request.starter) && this.onFirstDay()
+          ? this.wanted(`starter_tap:${request.starter}`, { kind: "first-day-once", event: { type: "starter_tap", starter: request.starter } })
+          : [];
+      case "next_step":
+        return isNextStepAction(request.action) && this.onFirstDay()
+          ? [this.intent({ kind: "next-step", action: request.action })]
+          : [];
       case "message_sent": {
         const state = this.state;
         if (state && (state.firstRunAtMs === undefined || Date.now() - state.firstRunAtMs > DAY_MS)) return [];
@@ -1168,6 +1205,13 @@ export class AnonymousCounts {
         typeof parsed?.lastActiveDay === "string" ? parsed.lastActiveDay : null,
       ...(typeof parsed?.firstRunAtMs === "number" ? { firstRunAtMs: parsed.firstRunAtMs } : {}),
       ...(typeof parsed?.day1Messages === "number" ? { day1Messages: parsed.day1Messages } : {}),
+      ...(parsed?.nextSteps && typeof parsed.nextSteps === "object"
+        ? {
+            nextSteps: Object.fromEntries(
+              Object.entries(parsed.nextSteps).filter(([action, n]) => isNextStepAction(action) && typeof n === "number"),
+            ),
+          }
+        : {}),
       ...(typeof parsed?.turnErrorDay === "string" ? { turnErrorDay: parsed.turnErrorDay } : {}),
       ...(typeof parsed?.turnErrorsThatDay === "number"
         ? { turnErrorsThatDay: parsed.turnErrorsThatDay }

@@ -41,7 +41,7 @@ import { AttachmentTileRow, PastedTextTile, type AttachmentTileItem } from "./At
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { ChatTextColor, useChatSurfaceLook } from "./chat-text";
 import { ReplyBody } from "./ReplyBody";
-import { hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
+import { hasInlineBlocks, hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
 import type { HostElement } from "../../host/reconciler";
@@ -743,9 +743,10 @@ export const AssistantMessageRow = memo(
           });
     const tableWidth = useBubbleTableWidth(bodyText, surface.assistant);
     const hasBody = !row.reminder && bodyText.trim().length > 0;
-    const widgets = hasBody && hasInlineViews(bodyText);
-    const prose = widgets ? stripInlineViews(bodyText) : bodyText;
-    const copyText = widgets ? stripInlineViews(text) : text;
+    const blocks = hasBody && hasInlineBlocks(bodyText);
+    const widgets = blocks && hasInlineViews(bodyText);
+    const prose = blocks ? stripInlineViews(bodyText) : bodyText;
+    const copyText = blocks ? stripInlineViews(text) : text;
     const inlineImages =
       row.inlineImagePayloads?.length
         ? row.inlineImagePayloads.filter(
