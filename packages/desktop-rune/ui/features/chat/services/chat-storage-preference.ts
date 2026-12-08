@@ -32,14 +32,27 @@ export const setChatStorageMode = async (mode: "cloud" | "local") => {
   if (mode === "cloud") uiState.removeItem(MEMORY_KEPT_LOCAL_KEY);
   window.dispatchEvent(new Event(EVENT));
 };
+const isRemoteConversation = (id: string | null | undefined): boolean => parseRemoteConversationId(id) !== null;
+// The local conversation the last selection settled on, kept with the UI state so a launch knows it before the host answers.
+const ACTIVE_PRIVATE_KEY = "stella:active-private-conversation";
+const rememberPrivateSelection = (id: string) => {
+  if (isPrivateConversationId(id) && !isRemoteConversation(id)) uiState.setItem(ACTIVE_PRIVATE_KEY, id);
+  return id;
+};
 export const createPrivateConversation = async () => {
   const id = `local_${crypto.randomUUID()}`;
   await window.desktop!.localChat.setActiveConversationId({
     conversationId: id,
   });
-  return id;
+  return rememberPrivateSelection(id);
 };
-const isRemoteConversation = (id: string | null | undefined): boolean => parseRemoteConversationId(id) !== null;
+/** What `selectPrivateConversation(requested)` will settle on, known without asking the host (null when it can't be): the
+ * first frame shows that conversation, with a composer that takes typing, instead of waiting a turn for the answer. */
+export const peekPrivateConversation = (requested: string | null): string | null => {
+  if (isPrivateConversationId(requested)) return requested;
+  const last = uiState.getItem(ACTIVE_PRIVATE_KEY);
+  return isPrivateConversationId(last) && !isRemoteConversation(last) ? last : null;
+};
 
 export const selectPrivateConversation = async (requested: string | null) => {
   const cached =
@@ -54,7 +67,7 @@ export const selectPrivateConversation = async (requested: string | null) => {
   await window.desktop!.localChat.setActiveConversationId({
     conversationId: id,
   });
-  return id;
+  return rememberPrivateSelection(id);
 };
 
 const hasLocalChat = () =>
