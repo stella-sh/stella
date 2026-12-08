@@ -44,6 +44,8 @@ pub struct ModuleOut {
     pub exports: Vec<String>,
     pub names: Vec<String>,
     pub esm: bool,
+    /// Its top level only defines bindings (`top_level_pure`), so evaluating it can wait for a read of an export.
+    pub pure: bool,
     pub imported_names: Vec<(usize, Vec<String>)>,
     /// Specs of `export * from`.
     pub stars: Vec<usize>,
@@ -213,6 +215,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
     let meta = MetaExprs::new(input, &p_filename, &p_dirname);
     let hooks = crate::hooks::collect(&program, &scoping);
     let esm = program.body.iter().any(|s| s.is_module_declaration()) || has_import_meta(&program) || !input.package && !looks_commonjs(&program, &scoping);
+    let pure = esm && top_level_pure(&program);
     let stem = module_stem(input.path);
     let mut taken: HashSet<String> = scoping.symbol_names().map(str::to_string).collect();
     for (name, _) in scoping.root_unresolved_references().iter() {
@@ -561,7 +564,7 @@ fn link_module(input: &TransformInput, js: &str, map: Option<String>) -> Result<
     names.dedup();
     let header_lines = code[..code.len() - body.len() - 3].matches('\n').count() as u32;
     let map = map.map(|m| shift_map_lines(&m, header_lines));
-    Ok(ModuleOut { code, map, specs, exports: export_names, names, esm, imported_names, stars, hooks, glob_dirs: Vec::new() })
+    Ok(ModuleOut { code, map, specs, exports: export_names, names, esm, pure, imported_names, stars, hooks, glob_dirs: Vec::new() })
 }
 
 fn shift_map_lines(map: &str, lines: u32) -> String {
@@ -601,6 +604,214 @@ pub fn module_stem(path: &Path) -> String {
     out
 }
 
+/// Whether evaluating a module's top level only defines bindings: no calls (bar known-pure builders and calls marked
+/// `/*#__PURE__*/`), writes, awaits or dynamic imports outside function bodies. The UI registry defers evaluating such a
+/// module until something reads one of its exports; a module that does more runs when the static graph reaches it.
+fn top_level_pure(program: &Program) -> bool {
+    let mut v = Purity { pure: true };
+    for stmt in &program.body {
+        if !v.pure {
+            break;
+        }
+        match stmt {
+            Statement::ImportDeclaration(_)
+            | Statement::ExportNamedDeclaration(_)
+            | Statement::ExportFromDeclaration(_)
+            | Statement::ExportAllDeclaration(_)
+            | Statement::EmptyStatement(_)
+            | Statement::FunctionDeclaration(_) => {}
+            Statement::ExportDeclaration(d) => v.declaration(&d.declaration),
+            Statement::ExportDefaultDeclaration(d) => match &d.declaration {
+                ExportDefaultDeclarationKind::FunctionDeclaration(_) | ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => {}
+                ExportDefaultDeclarationKind::ClassDeclaration(c) => v.visit_class(c),
+                other => match other.as_expression() {
+                    Some(e) => v.visit_expression(e),
+                    None => v.pure = false,
+                },
+            },
+            Statement::ClassDeclaration(c) => v.visit_class(c),
+            Statement::VariableDeclaration(d) => v.visit_variable_declaration(d),
+            Statement::ExpressionStatement(e) if matches!(e.expression, Expression::StringLiteral(_)) => {}
+            Statement::TSTypeAliasDeclaration(_) | Statement::TSInterfaceDeclaration(_) => {}
+            _ => v.pure = false,
+        }
+    }
+    v.pure
+}
+
+struct Purity {
+    pure: bool,
+}
+
+const PURE_CALLS: &[&str] = &[
+    "memo", "forwardRef", "createContext", "lazy", "lazyScreen", "Symbol", "Number", "String", "Boolean", "BigInt", "Array", "Object", "RegExp",
+    "parseInt", "parseFloat", "isNaN", "isFinite", "encodeURIComponent", "decodeURIComponent", "encodeURI", "jsx", "jsxs", "jsxDEV", "_jsx", "_jsxs", "_jsxDEV",
+    "createElement",
+];
+const PURE_STATICS: &[(&str, &[&str])] = &[
+    ("Object", &["freeze", "fromEntries", "entries", "keys", "values", "create", "getOwnPropertyNames", "getPrototypeOf"]),
+    ("Array", &["from", "of", "isArray"]),
+    ("JSON", &["parse", "stringify"]),
+    ("String", &["raw", "fromCharCode", "fromCodePoint"]),
+    ("Symbol", &["for"]),
+    ("React", &["memo", "forwardRef", "createContext", "lazy", "createElement"]),
+];
+/// Array and string methods that only read their receiver; their callbacks run now, so their bodies are checked too.
+const PURE_METHODS: &[&str] = &[
+    "map", "filter", "reduce", "reduceRight", "flatMap", "flat", "join", "split", "concat", "slice", "includes", "indexOf", "lastIndexOf", "find",
+    "findIndex", "findLast", "some", "every", "toLowerCase", "toUpperCase", "trim", "trimStart", "trimEnd", "replace", "replaceAll", "padStart",
+    "padEnd", "repeat", "startsWith", "endsWith", "at", "charAt", "charCodeAt", "codePointAt", "toFixed", "toString", "normalize",
+];
+const PURE_CTORS: &[&str] = &["Map", "Set", "WeakMap", "WeakSet", "RegExp", "Error", "TypeError", "RangeError", "TextEncoder", "TextDecoder", "URL", "Date", "Array"];
+
+impl Purity {
+    fn declaration(&mut self, decl: &Declaration) {
+        match decl {
+            Declaration::VariableDeclaration(d) => self.visit_variable_declaration(d),
+            Declaration::ClassDeclaration(c) => self.visit_class(c),
+            Declaration::FunctionDeclaration(_) | Declaration::TSTypeAliasDeclaration(_) | Declaration::TSInterfaceDeclaration(_) => {}
+            _ => self.pure = false,
+        }
+    }
+
+    /// The method name when `callee` is a known-pure call, `Some("")` for one whose callbacks don't run now.
+    fn pure_callee<'c>(callee: &'c Expression) -> Option<&'c str> {
+        match callee.get_inner_expression() {
+            Expression::Identifier(id) => PURE_CALLS.contains(&id.name.as_str()).then_some(""),
+            Expression::StaticMemberExpression(m) => {
+                let method = m.property.name.as_str();
+                if let Expression::Identifier(obj) = m.object.get_inner_expression() {
+                    let obj = obj.name.as_str();
+                    if obj == "Math" || obj == "Number" || PURE_STATICS.iter().any(|(o, ms)| *o == obj && ms.contains(&method)) {
+                        return Some("");
+                    }
+                    if obj.to_ascii_lowercase().contains("jsx") && matches!(method, "jsx" | "jsxs" | "jsxDEV") {
+                        return Some("");
+                    }
+                }
+                PURE_METHODS.contains(&method).then_some(method)
+            }
+            _ => None,
+        }
+    }
+
+    fn pure_ctor(callee: &Expression) -> bool {
+        match callee.get_inner_expression() {
+            Expression::Identifier(id) => {
+                let name = id.name.as_str();
+                PURE_CTORS.contains(&name) || (name.ends_with("Array") && name.len() > 5)
+            }
+            Expression::StaticMemberExpression(m) => matches!(m.object.get_inner_expression(), Expression::Identifier(o) if o.name == "Intl"),
+            _ => false,
+        }
+    }
+}
+
+impl<'a> Visit<'a> for Purity {
+    fn visit_function(&mut self, _: &Function<'a>, _: oxc::syntax::scope::ScopeFlags) {}
+    fn visit_arrow_function_expression(&mut self, _: &ArrowFunctionExpression<'a>) {}
+
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        let method = if it.pure { Some("") } else { Self::pure_callee(&it.callee) };
+        let Some(method) = method else {
+            self.pure = false;
+            return;
+        };
+        self.visit_expression(&it.callee);
+        for arg in &it.arguments {
+            match arg {
+                Argument::ArrowFunctionExpression(f) if !method.is_empty() => self.visit_arrow_function_body(&f.body),
+                Argument::FunctionExpression(f) if !method.is_empty() => {
+                    if let Some(body) = &f.body {
+                        self.visit_function_body(body);
+                    }
+                }
+                other => self.visit_argument(other),
+            }
+        }
+    }
+
+    fn visit_new_expression(&mut self, it: &NewExpression<'a>) {
+        if it.pure || Self::pure_ctor(&it.callee) {
+            walk::walk_new_expression(self, it);
+        } else {
+            self.pure = false;
+        }
+    }
+
+    fn visit_assignment_expression(&mut self, _: &AssignmentExpression<'a>) {
+        self.pure = false;
+    }
+    fn visit_update_expression(&mut self, _: &UpdateExpression<'a>) {
+        self.pure = false;
+    }
+    fn visit_tagged_template_expression(&mut self, _: &TaggedTemplateExpression<'a>) {
+        self.pure = false;
+    }
+    fn visit_await_expression(&mut self, _: &AwaitExpression<'a>) {
+        self.pure = false;
+    }
+    fn visit_yield_expression(&mut self, _: &YieldExpression<'a>) {
+        self.pure = false;
+    }
+    fn visit_import_expression(&mut self, _: &ImportExpression<'a>) {
+        self.pure = false;
+    }
+    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
+        if it.operator == UnaryOperator::Delete {
+            self.pure = false;
+        } else {
+            walk::walk_unary_expression(self, it);
+        }
+    }
+
+    fn visit_class(&mut self, it: &Class<'a>) {
+        if !it.decorators.is_empty() {
+            self.pure = false;
+            return;
+        }
+        if let Some(h) = &it.heritage {
+            self.visit_expression(&h.expression);
+        }
+        for el in &it.body.body {
+            match el {
+                ClassElement::StaticBlock(_) => self.pure = false,
+                ClassElement::MethodDefinition(m) => {
+                    if !m.decorators.is_empty() {
+                        self.pure = false;
+                    }
+                    if m.computed {
+                        self.visit_property_key(&m.key);
+                    }
+                }
+                ClassElement::PropertyDefinition(p) => {
+                    if !p.decorators.is_empty() {
+                        self.pure = false;
+                    }
+                    if p.computed {
+                        self.visit_property_key(&p.key);
+                    }
+                    if p.r#static
+                        && let Some(v) = &p.value
+                    {
+                        self.visit_expression(v);
+                    }
+                }
+                ClassElement::AccessorProperty(p) => {
+                    if p.computed {
+                        self.visit_property_key(&p.key);
+                    }
+                    if p.r#static
+                        && let Some(v) = &p.value
+                    {
+                        self.visit_expression(v);
+                    }
+                }
+                ClassElement::TSIndexSignature(_) => {}
+            }
+        }
+    }
+}
 fn has_import_meta(program: &Program) -> bool {
     struct Finder(bool);
     impl<'a> Visit<'a> for Finder {

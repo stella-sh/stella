@@ -26,6 +26,8 @@ export type ModulesBuild = {
   code: Record<string, string>;
   names: Record<string, string[]>;
   exports?: Record<string, string[]>;
+  /** Modules whose top level only defines bindings, so evaluating them can wait for a read of an export. */
+  pure?: string[];
   hooks?: Record<string, { all: string; decls: Array<[string, string]> }>;
   helpers?: HelpersInfo;
   deps: DepsInfo & { code?: string; chunks?: Record<string, string> };
@@ -40,6 +42,7 @@ export type ModulesBootFile = {
   deps: DepsInfo;
   names: Record<string, string[]>;
   exports?: Record<string, string[]>;
+  pure?: string[];
   helpers?: Record<string, string>;
   factories: Record<string, Function>;
   lazy: Record<string, string>;

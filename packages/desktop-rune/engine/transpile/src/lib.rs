@@ -167,6 +167,9 @@ pub struct ModulesBuild {
     pub code: BTreeMap<String, String>,
     pub names: BTreeMap<String, Vec<String>>,
     pub exports: BTreeMap<String, Vec<String>>,
+    /// Modules whose evaluation can wait until one of their exports is read (`ModuleOut::pure`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pure: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub maps: BTreeMap<String, String>,
     pub hooks: BTreeMap<String, Hooks>,
@@ -828,6 +831,7 @@ impl Pipeline {
         let mut code = BTreeMap::new();
         let mut names = BTreeMap::new();
         let mut exports = BTreeMap::new();
+        let mut pure = Vec::new();
         let mut maps = BTreeMap::new();
         let mut hooks = BTreeMap::new();
         let mut emit = |id: &String, f: &FileNode, code: &mut BTreeMap<String, String>| {
@@ -844,6 +848,9 @@ impl Pipeline {
             }
             if !out.exports.is_empty() {
                 exports.insert(id.clone(), out.exports.clone());
+            }
+            if out.pure {
+                pure.push(id.clone());
             }
             if let Some(m) = out.map.as_ref() {
                 maps.insert(id.clone(), m.clone());
@@ -892,6 +899,7 @@ impl Pipeline {
                 code,
                 names,
                 exports,
+                pure,
                 maps,
                 hooks,
                 helpers,
@@ -923,6 +931,7 @@ impl Pipeline {
                 code,
                 names,
                 exports,
+                pure,
                 maps,
                 hooks,
                 helpers,
