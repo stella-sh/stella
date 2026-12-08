@@ -16,6 +16,7 @@ export const promises = {
   stat: async () => { throw new Error("fs.stat is not available in the browser"); },
   open: async () => { throw new Error("fs.open is not available in the browser"); },
   writeFile: async () => { throw new Error("fs.writeFile is not available in the browser"); },
+  copyFile: async () => { throw new Error("fs.copyFile is not available in the browser"); },
 };
-export const { mkdir, mkdtemp, readdir, readFile, rm, stat, open, writeFile } = promises;
+export const { mkdir, mkdtemp, readdir, readFile, rm, stat, open, writeFile, copyFile } = promises;
 export default { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync, statSync, readdirSync, writeSync, promises };
