@@ -80,7 +80,9 @@ import { ChatColumnWidthContext, ChatRowLastContext } from "./row-visibility";
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_FILES: ConversationFileEntry[] = [];
 const EMPTY_DISPLAY_PAYLOADS: DisplayPayload[] = [];
-const NO_TABLE_WIDTH: { onSize?: (s: { w: number }) => void; textWidth?: number } = {};
+/** A reply this short beside something small it drew (a couple of buttons, one figure) keeps a bubble sized to its content. */
+const SMALL_REPLY_TEXT = 80;
+const NO_TABLE_WIDTH: { onSize?: (s: { w: number }) => void; textWidth?: number; hasTable: boolean } = { hasTable: false };
 
 
 type Translate = ReturnType<typeof useT>;
@@ -661,14 +663,14 @@ export const rowViewPayloads = (row: AssistantRowViewModel): DisplayPayload[] =>
   row.viewPayloads ?? (row.resourcePayload?.kind === "canvas-html" && isViewFile(row.resourcePayload.filePath) ? [row.resourcePayload] : EMPTY_DISPLAY_PAYLOADS);
 
 /**
- * The most a reply bubble's text may take, for a reply with a table: the row's width at the
- * bubble's `maxW`, less its padding. The bubble fits its content, so it can't be measured itself
+ * The most a reply bubble's text may take, for a reply with a table: the row's width less the
+ * bubble's padding (a reply with a table spans the chat column, and its tables fill that width). The bubble fits its content, so it can't be measured itself
  * (a table sized to it would hold it at that width); the row is always the column's full width.
  * Only a reply with a table listens, so resizing the window doesn't re-render every reply.
  * Initializes from the timeline's latest known column width so newly mounted table rows render
  * at their final width on the first pass without a follow-up `onSize` re-render.
  */
-function useBubbleTableWidth(text: string, bubble: { maxW: `${number}%`; px: number }): { onSize?: (s: { w: number }) => void; textWidth?: number } {
+function useBubbleTableWidth(text: string, bubble: { px: number }): { onSize?: (s: { w: number }) => void; textWidth?: number; hasTable: boolean } {
   const hasTable = useMemo(() => markdownHasTable(text), [text]);
   const columnWidthStore = useContext(ChatColumnWidthContext);
   const [rowW, setRowW] = useState(() => (hasTable ? columnWidthStore.get() : 0));
@@ -681,7 +683,7 @@ function useBubbleTableWidth(text: string, bubble: { maxW: `${number}%`; px: num
   );
   if (!hasTable) return NO_TABLE_WIDTH;
   const effectiveW = rowW > 0 ? rowW : columnWidthStore.get();
-  return { onSize, textWidth: effectiveW > 0 ? (effectiveW * Number.parseFloat(bubble.maxW)) / 100 - 2 * bubble.px : undefined };
+  return { onSize, textWidth: effectiveW > 0 ? effectiveW - 2 * bubble.px : undefined, hasTable };
 }
 
 export const AssistantMessageRow = memo(
@@ -883,12 +885,18 @@ export const AssistantMessageRow = memo(
             return kind ? confirmedDriveEntry(file, kind) : file;
           });
     const tableWidth = useBubbleTableWidth(bodyText, surface.assistant);
-    const hasBody = !row.reminder && bodyText.trim().length > 0;
-    // A reply with widgets in it takes the bubble's full width, which they size to.
+    // A reply that is only blocks that couldn't draw shows no bubble.
+    const [blankText, setBlankText] = useState<string | null>(null);
+    const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
     const widgets = hasBody && hasInlineViews(bodyText);
     // What copying, replying to or reading the reply aloud takes: its prose, without its widgets' source.
     const prose = widgets ? stripInlineViews(bodyText) : bodyText;
     const copyText = widgets ? stripInlineViews(text) : text;
+    // Drawn things and tables use the chat column's full width; plain text keeps hugging, and so does a reply that is only
+    // something small (a couple of buttons, one figure) with at most a short line beside it.
+    const [smallOnly, setSmallOnly] = useState(false);
+    const small = smallOnly && prose.trim().length <= SMALL_REPLY_TEXT;
+    const wide = (widgets && !small) || (hasBody && tableWidth.hasTable);
     const inlineImages =
       row.inlineImagePayloads?.length
         ? row.inlineImagePayloads.filter(
@@ -947,20 +955,20 @@ export const AssistantMessageRow = memo(
                   readAloud: !row.isIntraTurn,
                   report: conversationId && !row.welcome ? { conversationId, messageId: row.sourceMessageId ?? row.id } : null,
                 }}
-                bubble={{ w: widgets ? "full" : "fit", maxW: surface.assistant.maxW, minW: 0, py: surface.assistant.py, px: surface.assistant.px, radius: surface.assistant.radius, fill: tokens.c.chatAssistantBubbleFillTop, gradient: tokens.gradient.assistantBubble, onContextMenu: phone ? undefined : menu }}
+                bubble={{ w: wide ? "full" : "fit", maxW: wide ? undefined : surface.assistant.maxW, minW: 0, py: surface.assistant.py, px: surface.assistant.px, radius: surface.assistant.radius, fill: tokens.c.chatAssistantBubbleFillTop, gradient: tokens.gradient.assistantBubble, onContextMenu: phone ? undefined : menu }}
               >
                 {(lifted) => (
                   <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                    {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={lifted ? `${row.cacheKey ?? row.id}:held` : row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={phone ? undefined : menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
+                    {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={lifted ? `${row.cacheKey ?? row.id}:held` : row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={phone ? undefined : menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} onSmallOnly={setSmallOnly} />}
                     {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                     {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                   </ChatTextColor.Provider>
                 )}
               </HeldBubble>
               ) : (
-              <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={widgets ? "full" : "fit"} maxW={surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
+              <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={wide ? "full" : "fit"} maxW={wide ? undefined : surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
                 <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
+                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} onSmallOnly={setSmallOnly} />}
                   {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                   {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                 </ChatTextColor.Provider>

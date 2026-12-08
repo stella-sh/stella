@@ -3,13 +3,14 @@
 // text matching the bubble's. The views host runs it like any view (host/views/views-host.ts, and
 // web/views on the web): the reply's source is offered to it the way the Apps list offers an
 // indexed view, under a path no file is at, so it runs that source.
-// While the block is still streaming in, a quiet placeholder holds its place; a view that can't
-// compile or render leaves one muted line with a retry, and the rest of the reply stays as it is.
+// While the block is still streaming in, a quiet placeholder holds its place; a block that never
+// drew is left out of the reply (never shown broken), and the rest of the reply stays as it is.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewChild } from "@stella/views/protocol";
+import { fitReplyView, isCompactView } from "@stella/views/layout";
 import type { ViewDispatchOptions, ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
-import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
+import { Icon, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
 import { assistantBubbleSurface, fontSize, look, mix, SurfaceScope, useTokens } from "../theme";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
@@ -39,15 +40,20 @@ function rememberTree(filePath: string, tree: ViewChild): void {
   if (lastTrees.size > LAST_TREES_MAX) lastTrees.delete(lastTrees.keys().next().value!);
 }
 
-/** One inline view of a reply, live. `messageKey` and `index` name its run. */
-export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string }) {
+/**
+ * One inline view of a reply, live. `messageKey` and `index` name its run. `onDropped` hears when it never drew (it is
+ * left out), `onCompact` whether what it drew is small (a couple of buttons, one figure).
+ */
+export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped, onCompact }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number) => void; onCompact?: (index: number, compact: boolean) => void }) {
   const t = useT();
   const filePath = useMemo(() => inlineViewPath(conversationId, messageKey, index, title), [conversationId, messageKey, index, title]);
+  const dropped = useCallback(() => onDropped?.(index), [onDropped, index]);
+  const compact = useCallback((small: boolean) => onCompact?.(index, small), [onCompact, index]);
   if (!globalThis.stella.views) return <InlineViewNote text={t("app.chat.inlineView.unavailable")} />;
-  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} />;
+  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} onDropped={dropped} onCompact={compact} />;
 });
 
-function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: string; title: string; source: string; driveOwner: string | null }) {
+function InlineViewRun({ filePath, title, source, driveOwner, onDropped, onCompact }: { filePath: string; title: string; source: string; driveOwner: string | null; onDropped?: () => void; onCompact?: (compact: boolean) => void }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -116,23 +122,32 @@ function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: stri
   const dispatch = useCallback((handler: number, value?: unknown, opts?: ViewDispatchOptions) => (live ? views.dispatch(filePath, handler, value, opts) : undefined), [views, filePath, live]);
   const onSize = useCallback((w: number, h: number) => views.viewport(filePath, Math.round(w), Math.round(h)), [views, filePath]);
   const subscribeCanvas = useCallback((canvasId: number, listener: (commands: unknown) => boolean) => views.subscribeCanvas?.(filePath, canvasId, listener) ?? (() => undefined), [views, filePath]);
-  const restart = useCallback(() => views.restart(filePath), [views, filePath]);
   const openDrive = useMemo(() => viewDriveOpener(driveOwner), [driveOwner]);
   const scope = useMemo(() => `inline-view-${filePath.replace(/[^\w-]/gu, "_").slice(-48)}`, [filePath]);
 
   const problem = snapshot?.problem ?? null;
   const tree = snapshot?.tree ?? (problem ? null : (lastTrees.get(filePath) ?? null));
+  const dropped = Boolean(problem) && !tree;
+  useEffect(() => {
+    if (dropped) onDropped?.();
+  }, [dropped, onDropped]);
+  // In a reply the bubble bounds the view: a page's width limits go, and something small sits centred.
+  const fitted = useMemo(() => fitReplyView(tree), [tree]);
+  const small = useMemo(() => isCompactView(tree), [tree]);
+  useEffect(() => {
+    if (tree) onCompact?.(small);
+  }, [tree, small, onCompact]);
   if (!tree) {
-    if (problem) return <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} />;
+    // A block that never drew is left out of the reply, never shown broken.
+    if (problem) return null;
     return <InlineViewPending />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
+        <ViewRoot tree={fitted} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
-      {problem ? <InlineViewNote text={t("app.chat.inlineView.failed")} detail={problem.message} onRetry={restart} scope={scope} /> : null}
     </col>
   );
 }
@@ -163,16 +178,14 @@ export function InlineViewStreaming({ source }: { source: string }) {
   return stalled ? <InlineViewNote text={t("app.chat.inlineView.unfinished")} /> : <InlineViewPending />;
 }
 
-function InlineViewNote({ text, detail, onRetry, scope }: { text: string; detail?: string; onRetry?: () => void; scope?: string }) {
-  const t = useT();
+function InlineViewNote({ text }: { text: string }) {
   const tk = useTokens();
   return (
-    <row w="full" align="center" gap={8} py={4} role="note" title={detail}>
+    <row w="full" align="center" gap={8} py={4} role="note">
       <Icon icon={Icons.stella.AlertCircle} size={14} color={tk.c.textWeak} />
       <text {...NOTE} color={tk.c.textWeak} grow={1} minW={0} maxLines={2} truncate>
         {text}
       </text>
-      {onRetry ? <IconButton id={`${scope ?? "inline-view"}-retry`} icon={Icons.stella.RotateCcw} label={t("common.tryAgain")} size={22} onPress={onRetry} /> : null}
     </row>
   );
 }

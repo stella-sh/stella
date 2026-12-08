@@ -1,6 +1,6 @@
 // A reply's text in its bubble: Markdown, with any inline ```view blocks (inline-views.ts) drawn
 // live between its paragraphs.
-import { memo, useMemo } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { InlineView, InlineViewStreaming } from "../views/InlineView";
 import { Markdown } from "./Markdown";
 import { splitInlineViews } from "./inline-views";
@@ -19,10 +19,35 @@ type ReplyBodyProps = {
   /** The most the bubble's text may take (a reply with a table): see Markdown. */
   textWidth?: number;
   driveOwner?: string | null;
+  /** Called with the text when every part of it is a block that couldn't draw, so the bubble has nothing to show. */
+  onBlank?: (text: string) => void;
+  /** Whether every block drew as something small (a couple of buttons, one figure). */
+  onSmallOnly?: (small: boolean) => void;
 };
 
-export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner }: ReplyBodyProps) {
+export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onSmallOnly }: ReplyBodyProps) {
   const segments = useMemo(() => splitInlineViews(text), [text]);
+  // Blocks that never drew are left out; a reply that is only such blocks has nothing to show.
+  const [dropped, setDropped] = useState<{ text: string; views: ReadonlySet<number> }>({ text, views: new Set() });
+  const drop = useCallback(
+    (index: number) => setDropped((prev) => (prev.text === text ? (prev.views.has(index) ? prev : { text, views: new Set(prev.views).add(index) }) : { text, views: new Set([index]) })),
+    [text],
+  );
+  const blank = dropped.text === text && dropped.views.size > 0 && segments.every((segment) => segment.kind === "view" && segment.closed && dropped.views.has(segment.index));
+  useEffect(() => {
+    if (blank) onBlank?.(text);
+  }, [blank, onBlank, text]);
+  const [compact, setCompact] = useState<{ text: string; views: ReadonlyMap<number, boolean> }>({ text, views: new Map() });
+  const noteCompact = useCallback(
+    (index: number, small: boolean) =>
+      setCompact((prev) => (prev.text === text ? (prev.views.get(index) === small ? prev : { text, views: new Map(prev.views).set(index, small) }) : { text, views: new Map([[index, small]]) })),
+    [text],
+  );
+  const views = segments.filter((segment) => segment.kind === "view");
+  const smallOnly = compact.text === text && views.length > 0 && views.every((segment) => segment.kind === "view" && segment.closed && compact.views.get(segment.index) === true);
+  useEffect(() => {
+    onSmallOnly?.(smallOnly);
+  }, [smallOnly, onSmallOnly]);
   if (segments.length === 1 && segments[0]!.kind === "markdown") {
     return <Markdown text={text} cacheKey={cacheKey} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
   }
@@ -35,7 +60,7 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
           return <Markdown key={`md:${part}`} text={segment.text} cacheKey={`${cacheKey}:part${part}`} hideHorizontalRules hiddenFilePaths={hiddenFilePaths} onContextMenu={onContextMenu} joinSelection textWidth={textWidth} driveOwner={driveOwner} />;
         }
         return segment.closed ? (
-          <InlineView key={`view:${segment.index}`} conversationId={conversationId} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} />
+          <InlineView key={`view:${segment.index}`} conversationId={conversationId} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} onDropped={drop} onCompact={noteCompact} />
         ) : (
           <InlineViewStreaming key={`view:${segment.index}`} source={segment.source} />
         );
