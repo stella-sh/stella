@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
     release: 99,
+    at: "2026-12-08T19:05:58.000Z",
     title: "Answers you can see and tap",
     summary: "Stella draws charts, tables and buttons right inside its answers when that helps, and updates no longer get stuck.",
     tags: ["New", "Fixes"],
