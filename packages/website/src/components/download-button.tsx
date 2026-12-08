@@ -8,6 +8,7 @@ import { showAfterDownload } from "@/components/after-download";
 import { installCommand } from "@/lib/downloads";
 import { detectPlatform, isPhonePlatform, type PhonePlatform, type Platform } from "@/lib/platform";
 import { useLocalizeHref, useMessages } from "@/i18n/client";
+import { localeFromSegment } from "@/i18n/config";
 
 function AppleIcon({ size = 18 }: { size?: number }) {
   return (
@@ -117,6 +118,27 @@ const appPageGuide = (pathname: string | null): string | null => {
   return id && catalogApp(id) ? `apps/${id}` : null;
 };
 
+const AI_PATH = /^\/ai\/([a-z0-9-]{1,100})\/?$/;
+const TOP_SEGMENT = /^\/([a-z0-9-]{1,40})(?:\/|$)/;
+
+/**
+ * Every other page names itself on its downloads, so an install can be tied to the page it came from:
+ * `ai/<page>` for an /ai page, `site/home` for the home page and `site/<section>` for the rest
+ * (`site/download`, `site/pricing`, `site/how` for the guide hubs…). Shaped like a guide id, so the
+ * download route, install.sh and the app carry and record it the same way; no /how niche is named
+ * `ai` or `site`, so it never reads as a guide.
+ */
+const pageSource = (pathname: string | null): string | null => {
+  if (!pathname) return null;
+  const first = pathname.split("/")[1];
+  const bare =
+    first && localeFromSegment(first) ? pathname.slice(first.length + 1) || "/" : pathname;
+  if (bare === "/") return "site/home";
+  const ai = AI_PATH.exec(bare)?.[1];
+  if (ai) return `ai/${ai}`;
+  const top = TOP_SEGMENT.exec(bare)?.[1];
+  return top ? `site/${top}` : null;
+};
 const readGuideParam = (): string | null => {
   const from = new URLSearchParams(window.location.search).get("from")?.trim().toLowerCase();
   return isInstallGuideId(from) ? from : null;
@@ -127,7 +149,7 @@ export function usePageGuide(explicit?: string): string | undefined {
   const fromParam = useSyncExternalStore(subscribeNoop, readGuideParam, () => null);
   if (explicit) return explicit;
   const match = pathname ? GUIDE_PATH.exec(pathname) : null;
-  return match ? `${match[1]}/${match[2]}` : (appPageGuide(pathname) ?? fromParam ?? undefined);
+  return match ? `${match[1]}/${match[2]}` : (appPageGuide(pathname) ?? fromParam ?? pageSource(pathname) ?? undefined);
 }
 
 const readAskParam = (): string | null => cleanAskText(new URLSearchParams(window.location.search).get("ask"));
