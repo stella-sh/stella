@@ -5,6 +5,7 @@ import { useAccountPrompt } from "@/platform/account-prompts/account-prompts";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { useUpkeepChoice } from "@/features/upkeep/use-upkeep-choice";
 import { useWhatsNewOpen } from "@/features/whats-new/whats-new-store";
+import { startedFirstRun } from "@/features/welcome/first-run";
 
 // One tip per app run: the first to open keeps the run, so two tips never follow each other.
 let claimed: string | null = null;
@@ -21,7 +22,7 @@ export type OneTimeTip = { open: boolean; dismiss: () => void };
 
 /**
  * A tip shown once, after setup, when `wanted` has held for `settleMs`: never while What's New or the upkeep
- * question is asking, and never in the same run as another tip. Seen is kept on the account (every device) and on this
+ * question is asking, never in a new install's first run (its first minute belongs to the welcome), and never in the same run as another tip. Seen is kept on the account (every device) and on this
  * computer (signed out, or before the account answers).
  */
 export function useOneTimeTip({ id, seenKey, wanted, settleMs = 1200 }: { id: AccountPromptId; seenKey: string; wanted: boolean; settleMs?: number }): OneTimeTip {
@@ -37,7 +38,7 @@ export function useOneTimeTip({ id, seenKey, wanted, settleMs = 1200 }: { id: Ac
   const whatsNewOpen = useWhatsNewOpen();
   const claim = useSyncExternalStore(subscribe, readClaim, readClaim);
   const othersAsking =
-    upkeep.loading || upkeep.choice === "ask" || whatsNewOpen || (claim !== null && claim !== id);
+    upkeep.loading || upkeep.choice === "ask" || whatsNewOpen || startedFirstRun() || (claim !== null && claim !== id);
   const ready = wanted && !seen && !othersAsking;
 
   const [open, setOpen] = useState(false);

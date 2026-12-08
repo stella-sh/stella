@@ -349,9 +349,18 @@
           "label": "Vì sao máy tính tôi chậm?",
           "prompt": "Vì sao máy tính của tôi chậm? Kiểm tra xem lúc này cái gì đang dùng bộ nhớ, bộ xử lý và dung lượng ổ đĩa của tôi, rồi cho tôi biết có thể đóng hoặc dọn gì."
         },
+        "tracker": {
+          "label": "Tạo cho tôi trình theo dõi thói quen",
+          "prompt": "Tạo cho tôi một ứng dụng theo dõi thói quen đơn giản để tôi đánh dấu mỗi ngày."
+        },
         "look": {
           "label": "Đổi giao diện của Stella"
         }
+      },
+      "welcome": {
+        "intro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
+        "ask": "Hãy nói cho mình biết bạn muốn mình gánh bớt việc gì, hoặc mở hướng dẫn bên dưới để xem mình làm được gì.",
+        "pick": "Chọn một việc và mình bắt đầu ngay, hoặc nói cho mình biết bạn muốn mình gánh bớt việc gì."
       }
     },
     "media": {

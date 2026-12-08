@@ -361,9 +361,18 @@
           "label": "Qu'est-ce qui ralentit mon ordi ?",
           "prompt": "Qu'est-ce qui ralentit mon ordinateur ? Regarde ce qui utilise ma mémoire, mon processeur et mon espace disque en ce moment, et dis-moi ce que je peux fermer ou nettoyer."
         },
+        "tracker": {
+          "label": "Crée-moi un suivi d'habitudes",
+          "prompt": "Crée-moi une appli simple de suivi d'habitudes où je peux cocher chaque jour."
+        },
         "look": {
           "label": "Changer le look de Stella"
         }
+      },
+      "welcome": {
+        "intro": "Salut, je suis Stella. Contrairement à un chatbot classique, je peux vraiment faire des choses pour toi sur ton ordinateur et sur le web pendant qu'on discute.",
+        "ask": "Dis-moi ce que tu veux que je te retire de la liste, ou ouvre le guide ci-dessous pour voir ce que je sais faire.",
+        "pick": "Choisis-en une et je commence tout de suite, ou dis-moi ce que tu veux que je te retire de la liste."
       }
     },
     "media": {

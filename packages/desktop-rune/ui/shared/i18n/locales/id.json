@@ -349,9 +349,18 @@
           "label": "Apa yang bikin komputerku lambat?",
           "prompt": "Apa yang bikin komputerku lambat? Periksa apa yang sedang memakai memori, prosesor, dan ruang disk saya sekarang, lalu beri tahu apa yang bisa saya tutup atau bersihkan."
         },
+        "tracker": {
+          "label": "Buatkan pelacak kebiasaan",
+          "prompt": "Buatkan aplikasi pelacak kebiasaan sederhana yang bisa kucentang setiap hari."
+        },
         "look": {
           "label": "Ubah tampilan Stella"
         }
+      },
+      "welcome": {
+        "intro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
+        "ask": "Ceritakan apa saja yang ingin kamu serahkan padaku, atau buka panduan di bawah untuk melihat apa yang bisa aku lakukan.",
+        "pick": "Pilih satu dan aku langsung mulai, atau ceritakan apa saja yang ingin kamu serahkan padaku."
       }
     },
     "media": {

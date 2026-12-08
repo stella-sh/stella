@@ -361,9 +361,18 @@
           "label": "Cosa rallenta il mio computer?",
           "prompt": "Cosa sta rallentando il mio computer? Controlla cosa sta usando memoria, processore e spazio su disco in questo momento e dimmi cosa posso chiudere o pulire."
         },
+        "tracker": {
+          "label": "Creami un tracker delle abitudini",
+          "prompt": "Creami una semplice app per tracciare le abitudini dove posso spuntare ogni giorno."
+        },
         "look": {
           "label": "Cambia l'aspetto di Stella"
         }
+      },
+      "welcome": {
+        "intro": "Ciao, sono Stella. A differenza di un normale chatbot, posso davvero fare cose per te sul tuo computer e sul web mentre parliamo.",
+        "ask": "Dimmi cosa vuoi toglierti di torno, oppure apri la guida qui sotto per vedere cosa so fare.",
+        "pick": "Scegline una e inizio subito, oppure dimmi cosa vuoi toglierti di torno."
       }
     },
     "media": {

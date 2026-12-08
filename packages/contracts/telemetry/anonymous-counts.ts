@@ -42,6 +42,14 @@ export type FoundViaAnswer = (typeof FOUND_VIA_ANSWERS)[number];
 export type FoundViaChoice = FoundViaAnswer | "skipped";
 
 export const SETUP_STEPS = ["signin", "extras", "chat"] as const;
+
+export const STARTER_TAPS = ["computer", "downloads", "tracker", "look", "guide", "app", "meet"] as const;
+export type StarterTap = (typeof STARTER_TAPS)[number];
+
+export const NEXT_STEP_ACTIONS = ["shown", "tapped"] as const;
+export type NextStepAction = (typeof NEXT_STEP_ACTIONS)[number];
+
+export const NEXT_STEP_CAP = 10;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export const SETUP_OUTCOME_STAGES = ["install", "hydrate", "start"] as const;
@@ -289,7 +297,9 @@ export type AnonymousCountEvent =
       attempt?: number;
     }
   | UpdateOutcomeEvent
-  | { type: "plan_started"; plan: PlanStartedPlan; seen: PlanStartedSeen };
+  | { type: "plan_started"; plan: PlanStartedPlan; seen: PlanStartedSeen }
+  | { type: "starter_tap"; starter: StarterTap }
+  | { type: "next_step"; action: NextStepAction; n: number };
 
 export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type"]> = new Set([
   "install_source",
@@ -300,6 +310,8 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
   "update_outcome",
   "plan_started",
   "signin_started",
+  "starter_tap",
+  "next_step",
 ]);
 
 export const ANONYMOUS_COUNT_LATER_ENGINES: Readonly<
@@ -322,7 +334,9 @@ export type AnonymousCountRequest =
   | { type: "turn_error"; kind: TurnErrorKind; cause?: string }
   | { type: "plan_connected"; plan: InstallSourcePlan }
   | { type: "signin_started"; from: SignInFrom }
-  | { type: "billing_seen"; account: string; plan: PlanStartedPlan | null };
+  | { type: "billing_seen"; account: string; plan: PlanStartedPlan | null }
+  | { type: "starter_tap"; starter: StarterTap }
+  | { type: "next_step"; action: NextStepAction };
 
 export const isBillingAccountHash = (value: unknown): value is string =>
   typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
@@ -386,6 +400,10 @@ export const isFoundViaChoice = (value: unknown): value is FoundViaChoice =>
 
 export const isSetupStep = (value: unknown): value is SetupStep =>
   isOneOf(value, SETUP_STEPS);
+
+export const isStarterTap = (value: unknown): value is StarterTap => isOneOf(value, STARTER_TAPS);
+
+export const isNextStepAction = (value: unknown): value is NextStepAction => isOneOf(value, NEXT_STEP_ACTIONS);
 
 export const isTurnErrorKind = (value: unknown): value is TurnErrorKind =>
   isOneOf(value, TURN_ERROR_KINDS);
@@ -520,6 +538,17 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
         isOneOf(value.plan, PLAN_STARTED_PLANS) &&
         isOneOf(value.seen, PLAN_STARTED_SEEN)
       );
+    case "starter_tap":
+      return hasOnlyKeys(value, ["type", "starter"]) && isStarterTap(value.starter);
+    case "next_step":
+      return (
+        hasOnlyKeys(value, ["type", "action", "n"]) &&
+        isNextStepAction(value.action) &&
+        typeof value.n === "number" &&
+        Number.isInteger(value.n) &&
+        value.n >= 1 &&
+        value.n <= NEXT_STEP_CAP
+      );
     default:
       return false;
   }
@@ -606,6 +635,10 @@ export const anonymousCountOnceKey = (event: AnonymousCountEvent): string | null
       return `plan_connected:${event.plan}`;
     case "signin_started":
       return `signin_started:${event.from}`;
+    case "starter_tap":
+      return `starter_tap:${event.starter}`;
+    case "next_step":
+      return `next_step:${event.action}:${event.n}`;
     case "day1_message":
       return `day1_message:${event.n}`;
     case "update_outcome":
@@ -646,6 +679,10 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
       return [event.stage, event.outcome, event.step, event.cause].filter(Boolean).join(":");
     case "plan_started":
       return `${event.plan}:${event.seen}`;
+    case "starter_tap":
+      return event.starter;
+    case "next_step":
+      return `${event.action}:${event.n}`;
     case "update_outcome":
       return event.outcome === "applied"
         ? `applied:${event.from}>${event.to}`
