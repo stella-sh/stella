@@ -131,6 +131,9 @@ class App extends EventEmitter {
     for (const resolve of this.readyWaiters.splice(0)) resolve();
   }
 
+  /** Whether a quit got past before-quit and will-quit (or `exit` was called): the process is on its way out. */
+  isQuitting() { return this.quitting; }
+
   quit() {
     if (this.quitting) return;
     const before = preventable();
