@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
     release: 95,
+    at: "2026-12-08T02:51:06.000Z",
     title: "Attachments stay reliable",
     summary: "Files you attach are kept safe until you send, and if one can't be read, the rest of your message still goes.",
     tags: ["Fixes"],
