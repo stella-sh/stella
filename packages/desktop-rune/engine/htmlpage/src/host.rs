@@ -79,7 +79,7 @@ pub(crate) type Task = Box<dyn FnOnce() + Send>;
 pub(crate) enum Runner {
     Plain(Sender<Task>),
     #[cfg(feature = "js")]
-    Js(stella_jsvm::HostHandle),
+    Js(Arc<crate::js::Vm>),
 }
 
 impl Runner {
@@ -87,7 +87,7 @@ impl Runner {
         match self {
             Runner::Plain(tx) => tx.send(f).is_ok(),
             #[cfg(feature = "js")]
-            Runner::Js(h) => h.run(move |ctl| crate::js::with_control(ctl, f)),
+            Runner::Js(vm) => vm.handle.run(move |ctl| crate::js::with_control(ctl, f)),
         }
     }
 }
@@ -100,10 +100,14 @@ pub(crate) struct Ctx {
     pub painted: bool,
     pub dirty: bool,
     pub failed: bool,
+    #[cfg_attr(not(feature = "js"), allow(dead_code))]
     pub pending: Arc<AtomicUsize>,
     pub runner: Runner,
+    #[cfg_attr(not(feature = "js"), allow(dead_code))]
     pub pump_queued: Arc<AtomicBool>,
     pub animating: bool,
+    /// Page scripts are still loading: nothing is painted until they, DOMContentLoaded and load have run.
+    pub booting: bool,
 }
 
 thread_local! {
@@ -121,6 +125,7 @@ pub(crate) fn ctx() -> Option<&'static mut Ctx> {
 }
 
 /// Marks the page changed and makes sure a pump follows.
+#[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn invalidate() {
     if let Some(c) = ctx() {
         c.dirty = true;
@@ -128,6 +133,7 @@ pub(crate) fn invalidate() {
     }
 }
 
+#[cfg_attr(not(feature = "js"), allow(dead_code))]
 fn schedule_pump(c: &Ctx) {
     if !c.pump_queued.swap(true, Ordering::AcqRel) {
         let q = c.pump_queued.clone();
@@ -141,13 +147,25 @@ fn schedule_pump(c: &Ctx) {
 /// Takes in what loaded, resolves and paints when something changed.
 pub(crate) fn pump() {
     let Some(c) = ctx() else { return };
-    if c.failed {
+    if c.failed || c.booting {
         return;
     }
     #[cfg(feature = "js")]
     crate::js::before_frame();
     let Some(c) = ctx() else { return };
     c.page.resolve();
+    #[cfg(feature = "js")]
+    {
+        crate::js::after_resolve();
+        let Some(c) = ctx() else { return };
+        if c.dirty && !c.failed {
+            c.page.resolve();
+        }
+    }
+    let Some(c) = ctx() else { return };
+    if c.failed {
+        return;
+    }
     if c.page.blocked() && c.opened.elapsed() < Duration::from_secs(5) {
         return;
     }
@@ -191,6 +209,7 @@ fn tick_while_animating(runner: Runner) {
 }
 
 /// Starts the animation ticker if it isn't running (a script asked for frames).
+#[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn want_frames() {
     if let Some(c) = ctx()
         && !c.animating
@@ -201,6 +220,7 @@ pub(crate) fn want_frames() {
 }
 
 /// Tells the embedder the page must leave; nothing more is painted.
+#[cfg_attr(not(feature = "js"), allow(dead_code))]
 pub(crate) fn fail(reason: String) {
     if let Some(c) = ctx()
         && !c.failed
@@ -310,7 +330,7 @@ impl PageHost {
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
             let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
-            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false });
+            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
@@ -378,8 +398,8 @@ impl Drop for PageHost {
             }
         }));
         #[cfg(feature = "js")]
-        if let Runner::Js(h) = &self.runner {
-            h.kill("page closed");
+        if let Runner::Js(vm) = &self.runner {
+            vm.stop();
         }
     }
 }
