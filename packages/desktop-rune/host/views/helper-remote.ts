@@ -71,6 +71,8 @@ export function remoteHelperCalls(helpers: ViewHelpers, dataDir: () => string) {
     const endpoint = helpers.endpoint(filePath);
     if (!endpoint) throw new Error("The App's helper stopped before it could answer.");
     const target = new URL(path, base);
+    // "/\\host" and similar resolve to another origin: only the helper itself is reachable from here.
+    if (target.origin !== new URL(base).origin) throw refused("That isn't a path on the App's helper.", "bad_request");
     const response = await publicFetch(
       target,
       { method, headers, ...(body !== undefined && method !== "GET" && method !== "HEAD" ? { body } : {}) },
