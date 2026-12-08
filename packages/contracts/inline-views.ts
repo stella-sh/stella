@@ -1,3 +1,4 @@
+import { wrapSystemReminder } from "./system-reminders.js";
 export type ReplySegment =
   | { kind: "markdown"; text: string }
   | {
@@ -154,3 +155,29 @@ export const inlineViewLegacyPath = (filePath: string): string | null => {
   return match ? `${INLINE_VIEW_ROOT}${Number.parseInt(match[2]!, 36).toString(36)}-${match[4]}/${match[5]}` : null;
 };
 export const isInlineViewPath = (filePath: string): boolean => filePath.startsWith(INLINE_VIEW_ROOT);
+
+/**
+ * What goes back to Stella when blocks in her reply wouldn't draw (the chat leaves them out): their errors, and to send
+ * each fixed block as a message of its own, or <no-reply/>.
+ */
+export const inlineViewFixNote = (broken: ReadonlyArray<{ title: string; problems: readonly string[] }>): string =>
+  wrapSystemReminder(
+    [
+      broken.length === 1
+        ? `The \`\`\`view block${broken[0]!.title ? ` "${broken[0]!.title}"` : ""} in your reply wouldn't draw, so the user sees the reply without it:`
+        : `${broken.length} \`\`\`view blocks in your reply wouldn't draw, so the user sees the reply without them:`,
+      ...broken.flatMap(({ title, problems }, i) => [...(broken.length > 1 ? [`Block ${title ? `"${title}"` : i + 1}:`] : []), ...problems.map((p) => `- ${p}`)]),
+      "Send the fixed block now as a message of its own, with no text around it and no word about the failure (`tools.view_kit` gives a component's props and checks a block). If your reply says enough without it, or you already sent the fix, answer <no-reply/> instead.",
+    ].join("\n"),
+  );
+
+/**
+ * Whether the reply guard (which checks blocks before an answer stands) already sent this problem back: a compile error,
+ * or a component the kit doesn't have. The chat reports only the rest, the failures that show only when a block runs.
+ */
+export const replyGuardSeesProblem = (problem: { phase: string; message: string }, source: string): boolean => {
+  if (problem.phase === "compile") return true;
+  const name = /\b([A-Z][\w$]*) is not defined\b|can't find variable:? ([A-Z][\w$]*)/iu.exec(problem.message);
+  const tag = name?.[1] ?? name?.[2];
+  return Boolean(tag && source.includes(`<${tag}`));
+};

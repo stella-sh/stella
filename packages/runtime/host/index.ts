@@ -197,6 +197,9 @@ type PlacedChatTarget =
   | { mode: "device"; deviceId: string };
 const STOPPED_BEFORE_READ = "It was stopped before Stella read it.";
 const movedSendKey = (requestId: string) => `${requestId}:cloud`.slice(0, 128);
+// A send the UI marks hidden (a note from the chat itself) stays hidden wherever Stella answers it.
+const hiddenSend = (payload: RuntimeChatPayload): boolean =>
+  (payload.messageMetadata as { ui?: { visibility?: unknown } } | undefined)?.ui?.visibility === "hidden";
 const untakenReason = (status: DispatchSummary) =>
   status.errorMessage?.trim() ||
   (status.state === "blocked" ? "It was not accepted where Stella runs." : "It failed where Stella runs.");
@@ -1215,6 +1218,7 @@ export class StellaRuntimeHost {
             userAuthoredPrompt: userAuthored,
             ...(scheduled ? { scheduled: true } : {}),
             ...(handoff ? { handoff: true } : {}),
+            ...(payload.hidden === true ? { hidden: true } : {}),
             ...(handoffModel ? { model: handoffModel } : {}),
             ...(failover ? { failover: true } : {}),
             ...(failover &&
@@ -1838,6 +1842,7 @@ export class StellaRuntimeHost {
       ...(context ? { context } : {}),
       ...(payload.handoff === true ? { handoff: true } : {}),
       ...(payload.handoff === true && payload.handoffModel ? { model: payload.handoffModel } : {}),
+      ...(hiddenSend(payload) ? { hidden: true } : {}),
     };
     const payloadBytes = Buffer.byteLength(canonicalDispatchPayloadJson(dispatchPayload), "utf8");
     if (payloadBytes > DISPATCH_PAYLOAD_MAX_BYTES) {
@@ -2250,6 +2255,7 @@ export class StellaRuntimeHost {
           requestId: request.requestId,
           userMessageEventId: request.requestId,
           idempotencyKey: movedSendKey(request.requestId),
+          ...(send.messageMetadata ? { messageMetadata: send.messageMetadata } : {}),
           ...(typeof send.selectedText === "string" ? { selectedText: send.selectedText } : {}),
           ...(send.chatContext && typeof send.chatContext === "object"
             ? { chatContext: send.chatContext }
@@ -2311,6 +2317,7 @@ export class StellaRuntimeHost {
             userPrompt: request.text,
             requestId: request.requestId,
             userMessageEventId: request.requestId,
+            ...(send.messageMetadata ? { messageMetadata: send.messageMetadata } : {}),
             ...(typeof send.selectedText === "string"
               ? { selectedText: send.selectedText }
               : {}),

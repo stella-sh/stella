@@ -214,6 +214,8 @@ export type DispatchPayload = {
   model?: string;
   lineage?: AgentLineage;
   handoff?: true;
+  /** A note from the chat itself (a drawn block that failed): Stella reads it, the timeline never shows it. */
+  hidden?: true;
   brainEpoch?: number;
   scheduledAgent?: { description: string; ownPlan?: true };
   /** The agent's thread is a scheduled run (Stella's cloud keeps that on the thread); only its own dispatches set it. */

@@ -1,6 +1,6 @@
 ---
 name: stella-views
-description: Build a Stella View, a native live mini-app or document (report, plan, dashboard, tracker, calculator, small tool, game, explainer, an app the user keeps) written as one TSX file that Stella draws itself on the user's devices and updates within milliseconds as you edit it. Use for anything the user looks at or uses inside Stella when you have the `view` tool or `STELLA_VIEWS=1` is set in your shell; without either, make an HTML page instead.
+description: Build a Stella View, a native live mini-app or document (report, plan, dashboard, tracker, calculator, small tool, game, explainer, an app the user keeps) written as one TSX file that Stella draws itself on the user's devices and updates within milliseconds as you edit it. Use for anything the user opens or keeps inside Stella when you have the `view` tool or `STELLA_VIEWS=1` is set in your shell; without either, make an HTML page instead. Something that is part of one answer (a value to try, a list to tick off for this trip, a chart of these numbers) is drawn in that reply in a ```view block instead.
 ---
 
 # Stella Views

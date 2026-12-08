@@ -275,6 +275,7 @@ export const DISPATCH_PAYLOAD_WIRE_FIELDS = {
   threadId: true,
   model: true,
   handoff: true,
+  hidden: true,
   brainEpoch: true,
   scheduledAgent: true,
   lineage: true,
@@ -327,6 +328,7 @@ export const canonicalDispatchPayloadJson = (
     ...(payload.threadId ? { threadId: payload.threadId } : {}),
     ...(payload.model ? { model: payload.model } : {}),
     ...(payload.handoff === true ? { handoff: true } : {}),
+    ...(payload.hidden === true ? { hidden: true } : {}),
     ...(typeof payload.brainEpoch === "number" && Number.isSafeInteger(payload.brainEpoch)
       ? { brainEpoch: payload.brainEpoch }
       : {}),

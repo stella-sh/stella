@@ -40,7 +40,7 @@ export function useStellaSendMessageBridge({
         return
       }
       countTap(detail)
-      revealChatOverCatalogApp()
+      if (detail.uiVisibility !== 'hidden') revealChatOverCatalogApp()
       void sendContextlessMessage(detail.text, metadata).then(
         (accepted) => detail.onResult?.(accepted),
         () => detail.onResult?.(false),

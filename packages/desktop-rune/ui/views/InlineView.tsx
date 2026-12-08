@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewChild } from "@stella/views/protocol";
+import { fitReplyView } from "@stella/views/layout";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
@@ -28,11 +29,12 @@ function rememberTree(filePath: string, tree: ViewChild): void {
   if (lastTrees.size > LAST_TREES_MAX) lastTrees.delete(lastTrees.keys().next().value!);
 }
 
-export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number) => void }) {
+export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number, problem: { phase: string; message: string }) => void }) {
   const t = useT();
   const filePath = useMemo(() => inlineViewPath(conversationId, messageKey, index, title), [conversationId, messageKey, index, title]);
+  const dropped = useCallback((problem: { phase: string; message: string }) => onDropped?.(index, problem), [onDropped, index]);
   if (!globalThis.stella.views) return <InlineViewNote text={t("app.chat.inlineView.unavailable")} />;
-  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} {...(onDropped ? { onDropped: () => onDropped(index) } : {})} />;
+  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} onDropped={dropped} />;
 });
 
 /** A built-in view drawn at full height inside a message, at its own path. */
@@ -41,7 +43,7 @@ export function InlineFixedView({ filePath, title, source }: { filePath: string;
   return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={null} maxHeight={UNCAPPED_H} />;
 }
 
-function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: () => void }) {
+function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: (problem: { phase: string; message: string }) => void }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -117,12 +119,13 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
 
   const problem = snapshot?.problem ?? null;
   const tree = snapshot?.tree ?? (problem ? null : (lastTrees.get(filePath) ?? null));
-  const dropped = Boolean(problem) && !tree;
+  const dropped = problem && !tree ? problem : null;
   useEffect(() => {
-    if (dropped) onDropped?.();
+    if (dropped) onDropped?.(dropped);
   }, [dropped, onDropped]);
+  const balancedTree = useMemo(() => fitReplyView(tree), [tree]);
   if (!tree) {
-    // A block that never drew is left out of the reply, never shown broken: Stella gets a compile error back and sends it again.
+    // A block that never drew is left out of the reply, never shown broken; its error goes back to Stella (the reply guard or the row's report), who sends it fixed.
     if (problem) return null;
     return <InlineViewPending />;
   }
@@ -130,7 +133,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
+        <ViewRoot tree={balancedTree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
       {viewStopped(snapshot) ? <InlineViewNote text={t("app.apps.viewStopped")} onRetry={restart} scope={scope} /> : null}
     </col>

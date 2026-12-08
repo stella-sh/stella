@@ -104,7 +104,8 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
   const code = useCodeActions();
   const mdStyle = useMemo(() => {
     const framed = code.withCopied(tables.withFrame(style));
-    const sized = textWidth ? { ...framed, ...tableWidthStyle(t, textWidth) } : framed;
+    // Only reply bubbles pass a width; their tables fill it.
+    const sized = textWidth ? { ...framed, ...tableWidthStyle(t, textWidth), tableFullWidth: true } : framed;
     return joinSelection ? { ...sized, joinSelection } : sized;
   }, [t, style, tables.withFrame, code.withCopied, joinSelection, textWidth]);
   const linkStyles = derive(t, "chat-markdown-links", (t) => [{ prefix: "stella-file:", color: t.c.textInteractive, underline: t.c.textInteractive }]);
