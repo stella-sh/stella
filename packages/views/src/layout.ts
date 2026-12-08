@@ -73,6 +73,9 @@ function isCompact(tree: ViewNode): boolean {
   return walk(tree) && text <= COMPACT_MAX_TEXT;
 }
 
+/** A tree of a few fixed-size controls or one figure, with nothing to stretch. */
+export const isCompactView = (tree: ViewChild | null): boolean => isNode(tree) && isCompact(tree);
+
 const fitted = new WeakMap<ViewNode, ViewChild>();
 
 // Its own width limits go (it is narrower than they are anyway), and its columns centre what they hold.

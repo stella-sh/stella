@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewChild } from "@stella/views/protocol";
-import { fitReplyView } from "@stella/views/layout";
+import { fitReplyView, isCompactView } from "@stella/views/layout";
 import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
@@ -29,12 +29,13 @@ function rememberTree(filePath: string, tree: ViewChild): void {
   if (lastTrees.size > LAST_TREES_MAX) lastTrees.delete(lastTrees.keys().next().value!);
 }
 
-export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number, problem: { phase: string; message: string }) => void }) {
+export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped, onCompact }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number, problem: { phase: string; message: string }) => void; onCompact?: (index: number, compact: boolean) => void }) {
   const t = useT();
   const filePath = useMemo(() => inlineViewPath(conversationId, messageKey, index, title), [conversationId, messageKey, index, title]);
   const dropped = useCallback((problem: { phase: string; message: string }) => onDropped?.(index, problem), [onDropped, index]);
+  const compact = useCallback((small: boolean) => onCompact?.(index, small), [onCompact, index]);
   if (!globalThis.stella.views) return <InlineViewNote text={t("app.chat.inlineView.unavailable")} />;
-  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} onDropped={dropped} />;
+  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} onDropped={dropped} onCompact={compact} />;
 });
 
 /** A built-in view drawn at full height inside a message, at its own path. */
@@ -43,7 +44,7 @@ export function InlineFixedView({ filePath, title, source }: { filePath: string;
   return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={null} maxHeight={UNCAPPED_H} />;
 }
 
-function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: (problem: { phase: string; message: string }) => void }) {
+function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped, onCompact }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: (problem: { phase: string; message: string }) => void; onCompact?: (compact: boolean) => void }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -124,6 +125,10 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     if (dropped) onDropped?.(dropped);
   }, [dropped, onDropped]);
   const balancedTree = useMemo(() => fitReplyView(tree), [tree]);
+  const small = useMemo(() => isCompactView(tree), [tree]);
+  useEffect(() => {
+    if (tree) onCompact?.(small);
+  }, [tree, small, onCompact]);
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken; its error goes back to Stella (the reply guard or the row's report), who sends it fixed.
     if (problem) return null;
