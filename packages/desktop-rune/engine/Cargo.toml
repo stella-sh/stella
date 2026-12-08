@@ -100,7 +100,7 @@ wayland-protocols = { version = "0.32", optional = true, features = ["client", "
 default = ["webview", "views-bytecode-cache"]
 views-bytecode-cache = []
 js-vm = ["dep:stella-jsvm", "dep:stella-native"]
-hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes"]
+hermes = ["js-vm", "stella-jsvm/hermes", "stella-native/hermes", "stella-htmlpage/js"]
 jsc = ["js-vm", "stella-jsvm/jsc"]
 webview = ["dep:wry", "dep:webview2-com", "dep:gtk", "dep:webkit2gtk", "dep:wayland-client", "dep:wayland-server", "dep:wayland-protocols"]
 
