@@ -225,6 +225,9 @@ pub fn seed_appearance() {
         SYSTEM_DARK.with(|d| d.set(a.dark));
         SYSTEM_REDUCED_MOTION.with(|r| r.set(Some(a.reduced_motion)));
     }
+    if system_dark().is_some() {
+        *BOOT_APPEARANCE.lock().unwrap_or_else(|e| e.into_inner()) = Some(appearance().to_string());
+    }
     rune::last_appearance(last, move |a| {
         let Some(file) = &file else { return };
         let tmp = file.with_extension(format!("tmp{}", std::process::id()));
@@ -233,6 +236,14 @@ pub fn seed_appearance() {
             let _ = std::fs::remove_file(&tmp);
         }
     });
+}
+
+/// What `appearance.get` answers right after `seed_appearance` (None while the appearance is unknown), for a host on the
+/// engine's VM to read synchronously when it draws its launch frame instead of waiting for the engine loop to answer.
+static BOOT_APPEARANCE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn boot_appearance() -> Option<serde_json::Value> {
+    BOOT_APPEARANCE.lock().unwrap_or_else(|e| e.into_inner()).as_deref().and_then(|s| serde_json::from_str(s).ok())
 }
 
 pub fn system_dark() -> Option<bool> {

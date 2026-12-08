@@ -28,6 +28,7 @@ struct State {
     ready: bool,
     before: String,
     latest: String,
+    retypes: u32,
 }
 
 struct Probe {
@@ -93,6 +94,9 @@ pub fn after_batch(e: &crate::engine::Engine) {
     let found = e.tree.nodes.iter().find(|(id, n)| n.props.id.as_deref().is_some_and(|k| k.starts_with(COMPOSER)) && !crate::last_frame::is_ours(**id));
     let Some((_, node)) = found else { return };
     let value = node.props.value.clone().unwrap_or_default();
+    if !node.props.read_only {
+        first("composer-editable");
+    }
     let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
     s.latest = value.clone();
     match s.stage {
@@ -144,8 +148,9 @@ pub fn on_drawn(at: f64) {
         }
         Stage::Accepted => {
             s.stage = Stage::Done;
+            let retypes = s.retypes;
             drop(s);
-            mark_at("key-accepted", at, serde_json::Value::Null);
+            mark_at("key-accepted", at, serde_json::json!({ "retypes": retypes }));
         }
         _ => {}
     }
@@ -156,10 +161,11 @@ pub fn on_drawn(at: f64) {
 fn retype(p: &'static Probe, handle: WindowHandle) {
     for _ in 0..200 {
         std::thread::sleep(std::time::Duration::from_millis(25));
-        let s = p.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = p.state.lock().unwrap_or_else(|e| e.into_inner());
         if s.stage != Stage::KeySent {
             break;
         }
+        s.retypes += 1;
         let _ = handle.inject_script(serde_json::json!([{ "type": "type", "text": "x", "every": 0 }]));
     }
     std::thread::sleep(std::time::Duration::from_millis(500));

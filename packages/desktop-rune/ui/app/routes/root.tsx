@@ -1,4 +1,4 @@
-import { useChatStorageMode, selectPrivateConversation } from "@/features/chat/services/chat-storage-preference";
+import { useChatStorageMode, peekPrivateConversation, selectPrivateConversation } from "@/features/chat/services/chat-storage-preference";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChatRuntimeProvider } from "@/context/chat-runtime";
 import { ChatMessageAlerts } from "@/features/chat-alerts/ChatMessageAlerts";
@@ -93,10 +93,6 @@ export function RootLayout() {
     string | null
   >(null);
   const [privateSelectionAttempt, setPrivateSelectionAttempt] = useState(0);
-  const [privateSelection, setPrivateSelection] = useState<{
-    intent: string;
-    id: string;
-  } | null>(null);
   const cloudSession = useCloudConversationSession();
   const {
     error: authBootstrapError,
@@ -115,6 +111,13 @@ export function RootLayout() {
   });
   const router = useRouter();
   const routeIntent = `${isOnChatRoute ? "chat" : "other"}:${routerConversationId ?? ""}`;
+  const [privateSelection, setPrivateSelection] = useState<{
+    intent: string;
+    id: string;
+  } | null>(() => {
+    const known = isPrivate ? peekPrivateConversation(routerConversationId) : null;
+    return known ? { intent: routeIntent, id: known } : null;
+  });
   useEffect(() => {
     if (!isPrivate) {
       setPrivateSelection(null);
