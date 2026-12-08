@@ -1,11 +1,12 @@
 import { useEffect, useMemo } from "react";
-import { MEET_STELLA_GUIDE_VIEW_PATH, MEET_STELLA_GUIDE_VIEW_SOURCE } from "@stella/contracts/meet-stella-guide-view";
+import { MEET_STELLA_GUIDE_VIEW_PATH } from "@stella/contracts/meet-stella-guide-view";
+import { useMeetStellaGuideSource } from "./meet-stella-guide-source";
 import { MEET_STELLA_GUIDE_SLUG, MEET_STELLA_GUIDE_TITLE } from "@stella/contracts/welcome-message";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
 import { ViewTabContent } from "../../views/ViewTabContent";
 import { closeMeetStellaGuide } from "./open-meet-stella-guide";
 
-const offerMeetStellaGuide = () => {
+const offerMeetStellaGuide = (source: string) => {
   globalThis.stella.views?.offerMessages(
     [
       {
@@ -19,7 +20,7 @@ const offerMeetStellaGuide = () => {
                 filePath: MEET_STELLA_GUIDE_VIEW_PATH,
                 slug: MEET_STELLA_GUIDE_SLUG,
                 title: MEET_STELLA_GUIDE_TITLE,
-                source: MEET_STELLA_GUIDE_VIEW_SOURCE,
+                source,
                 createdAt: 1,
               },
             },
@@ -48,9 +49,10 @@ const useCloseOnGuideSend = () => {
 };
 
 export default function MeetStellaGuideView() {
+  const source = useMeetStellaGuideSource();
   useMemo(() => {
-    offerMeetStellaGuide();
-  }, []);
+    offerMeetStellaGuide(source);
+  }, [source]);
   useCloseOnGuideSend();
   return (
     <col id="meet-stella-guide" grow={1} minH={0}>
