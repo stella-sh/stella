@@ -45,10 +45,19 @@ export const genCrystals = (opts) => {
     // Dilithium uses the FIPS 204 §7.5 / Appendix B `BitRev_8` zetas table over all 256 entries.
     function getZettas() {
         const out = newPoly(N);
+        // ROOT_OF_UNITY^b mod Q by square-and-multiply in Numbers (Q < 2^23, so every product stays below 2^53):
+        // the same values as BigInt(ROOT_OF_UNITY) ** BigInt(b) % BigInt(Q) without building 1000-bit BigInts at import.
         for (let i = 0; i < N; i++) {
-            const b = reverseBits(i, brvBits);
-            const p = BigInt(ROOT_OF_UNITY) ** BigInt(b) % BigInt(Q);
-            out[i] = Number(p) | 0;
+            let e = reverseBits(i, brvBits);
+            let p = 1;
+            let base = ROOT_OF_UNITY % Q;
+            while (e > 0) {
+                if (e & 1)
+                    p = (p * base) % Q;
+                base = (base * base) % Q;
+                e >>>= 1;
+            }
+            out[i] = p | 0;
         }
         return out;
     }

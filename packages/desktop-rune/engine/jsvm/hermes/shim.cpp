@@ -1,6 +1,7 @@
 #include "hermes/Public/JSOutOfMemoryError.h"
 #include "hermes/Public/RuntimeConfig.h"
 #include "hermes/VM/Runtime.h"
+#include "hermes/VM/Profiler/SamplingProfiler.h"
 #include "hermes/VM/StringPrimitive.h"
 #include <algorithm>
 #include <chrono>
@@ -20,6 +21,7 @@
 #include <execinfo.h>
 #endif
 #include <mutex>
+#include <atomic>
 #include <cstdlib>
 
 #include <cstdint>
@@ -40,7 +42,28 @@ struct Holder {
   std::shared_ptr<vm::Runtime> rt;
   unsigned finalizedAtGC = 0;
   std::chrono::steady_clock::time_point coldCodeAt{};
+  // STELLA_JS_PROFILE=<dir>: the VM is sampled (STELLA_JS_PROFILE_HZ, 1000) from its creation and its Chrome trace is
+  // written to <dir> on the first drain STELLA_JS_PROFILE_MS (8000) after it.
+  std::chrono::steady_clock::time_point profileUntil{};
+  bool profiling = false;
 };
+
+const char *profileDir() {
+  const char *dir = std::getenv("STELLA_JS_PROFILE");
+  return dir && *dir ? dir : nullptr;
+}
+
+void dumpProfile(Holder &holder) {
+#if HERMESVM_SAMPLING_PROFILER_AVAILABLE
+  holder.profiling = false;
+  static std::atomic<unsigned> seq{0};
+  std::string path = std::string(profileDir()) + "/hermes-" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()) + "-" + std::to_string(seq++) + ".trace.json";
+  std::error_code ec;
+  llvh::raw_fd_ostream os(path, ec);
+  if (!ec && holder.rt->samplingProfiler)
+    holder.rt->samplingProfiler->dumpChromeTrace(os);
+#endif
+}
 
 void (*fatalHook)(const char *) = nullptr;
 
@@ -114,7 +137,8 @@ struct sth_config {
   uint32_t size;
   uint8_t jit;
   uint8_t force_jit;
-  uint8_t pad[2];
+  uint8_t boot_old_gen;
+  uint8_t pad[1];
   uint32_t init_heap_mb;
   uint32_t max_heap_mb;
   double occupancy;
@@ -144,6 +168,8 @@ void *sth_create(const sth_config *c) {
                   .withMaxHeapSize((llvh::gcheapsize_t)c->max_heap_mb << 20)
                   .withOccupancyTarget(c->occupancy)
                   .withShouldReleaseUnused(vm::kReleaseUnusedYoungAlways)
+                  // Boot allocations go straight to the old generation; Runtime::collect (sth_collect) ends it.
+                  .withAllocInYoung(c->boot_old_gen == 0)
                   .withName("stella")
                   .build();
     auto b = vm::RuntimeConfig::Builder()
@@ -156,7 +182,20 @@ void *sth_create(const sth_config *c) {
                  .withForceJIT(c->force_jit != 0);
     if (c->jit_threshold)
       b.withJITThreshold(c->jit_threshold);
-    return new Holder{vm::Runtime::create(b.build())};
+    bool profile = profileDir() != nullptr;
+    if (profile)
+      b.withEnableSampleProfiling(true);
+    auto *holder = new Holder{vm::Runtime::create(b.build())};
+#if HERMESVM_SAMPLING_PROFILER_AVAILABLE
+    if (profile) {
+      const char *hz = std::getenv("STELLA_JS_PROFILE_HZ");
+      const char *ms = std::getenv("STELLA_JS_PROFILE_MS");
+      vm::SamplingProfiler::enable(hz ? std::atof(hz) : 1000);
+      holder->profiling = true;
+      holder->profileUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms ? std::atol(ms) : 8000);
+    }
+#endif
+    return holder;
   } catch (...) {
     return nullptr;
   }
@@ -261,6 +300,8 @@ int sth_drain(void *h) {
   try {
     auto &holder = *static_cast<Holder *>(h);
     auto &rt = *holder.rt;
+    if (holder.profiling && std::chrono::steady_clock::now() >= holder.profileUntil)
+      dumpProfile(holder);
     if (rt.drainJobs() == vm::ExecutionStatus::EXCEPTION) {
       rt.clearThrownValue();
       return 1;

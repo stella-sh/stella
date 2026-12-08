@@ -17,7 +17,7 @@ export const version = () => info.osVersion;
 export const machine = () => (info.arch === "x64" ? "x86_64" : "arm64");
 export const endianness = () => "LE" as const;
 export const totalmem = () => info.totalmem;
-export const freemem = () => Math.max(0, info.totalmem - N.core.memoryUsage().rss);
+export const freemem = () => Math.max(0, info.totalmem - N.core.rss());
 export const availableParallelism = () => info.cpuCount;
 export const cpus = () => Array.from({ length: info.cpuCount }, () => ({ model: info.cpuModel, speed: 0, times: { user: 0, nice: 0, sys: 0, idle: 0, irq: 0 } }));
 export const loadavg = () => [0, 0, 0];

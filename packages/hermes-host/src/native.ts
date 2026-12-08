@@ -74,6 +74,7 @@ export interface CoreNative {
   loadUnit?(key: string | null, url: string, code: string | Uint8Array): unknown;
   /** A line or chunk to the process's stdout (1) or stderr (2). */
   writeStd(fd: 1 | 2, data: Bytes | string): void;
+  rss(): number;
   memoryUsage(): { rss: number; heapTotal: number; heapUsed: number; external: number; arrayBuffers: number };
   /** Microseconds of CPU time: [user, system]. */
   cpuUsage(): [number, number];
