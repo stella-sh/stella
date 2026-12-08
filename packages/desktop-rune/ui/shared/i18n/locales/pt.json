@@ -332,7 +332,8 @@
       },
       "attach": {
         "failedTitle": "Não foi possível anexar um arquivo",
-        "failedDescription": "Não foi possível anexar {names}. Salve-o em uma pasta neste computador e tente novamente."
+        "failedDescription": "Não foi possível anexar {names}. Salve-o em uma pasta neste computador e tente novamente.",
+        "folderDescription": "{names} é uma pasta. Anexe os arquivos que estão dentro dela."
       },
       "attachmentStrip": {
         "showMore": "Mostrar mais {count}",

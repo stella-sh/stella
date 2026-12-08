@@ -332,7 +332,8 @@
       },
       "attach": {
         "failedTitle": "Impossible de joindre un fichier",
-        "failedDescription": "Impossible de joindre {names}. Enregistrez-le dans un dossier de cet ordinateur et réessayez."
+        "failedDescription": "Impossible de joindre {names}. Enregistrez-le dans un dossier de cet ordinateur et réessayez.",
+        "folderDescription": "{names} est un dossier. Joignez plutôt les fichiers qu’il contient."
       },
       "attachmentStrip": {
         "showMore": "Afficher {count} de plus",

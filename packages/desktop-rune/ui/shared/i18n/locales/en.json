@@ -326,7 +326,8 @@
       },
       "attach": {
         "failedTitle": "Couldn't attach a file",
-        "failedDescription": "{names} couldn't be attached. Save it to a folder on this computer and try again."
+        "failedDescription": "{names} couldn't be attached. Save it to a folder on this computer and try again.",
+        "folderDescription": "{names} is a folder. Attach the files inside it instead."
       },
       "attachmentStrip": {
         "showMore": "Show {count} more",

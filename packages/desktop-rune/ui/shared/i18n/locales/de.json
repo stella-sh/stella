@@ -326,7 +326,8 @@
       },
       "attach": {
         "failedTitle": "Datei konnte nicht angehängt werden",
-        "failedDescription": "{names} konnte nicht angehängt werden. Speichere sie in einem Ordner auf diesem Computer und versuche es erneut."
+        "failedDescription": "{names} konnte nicht angehängt werden. Speichere sie in einem Ordner auf diesem Computer und versuche es erneut.",
+        "folderDescription": "{names} ist ein Ordner. Hänge stattdessen die Dateien darin an."
       },
       "attachmentStrip": {
         "showMore": "{count} weitere anzeigen",

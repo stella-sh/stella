@@ -326,7 +326,8 @@
       },
       "attach": {
         "failedTitle": "Kunne ikke legge ved en fil",
-        "failedDescription": "{names} kunne ikke legges ved. Lagre den i en mappe på denne datamaskinen og prøv igjen."
+        "failedDescription": "{names} kunne ikke legges ved. Lagre den i en mappe på denne datamaskinen og prøv igjen.",
+        "folderDescription": "{names} er en mappe. Legg ved filene i den i stedet."
       },
       "attachmentStrip": {
         "showMore": "Vis {count} til",

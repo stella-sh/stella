@@ -326,7 +326,8 @@
       },
       "attach": {
         "failedTitle": "Tiedostoa ei voitu liittää",
-        "failedDescription": "Tiedostoa {names} ei voitu liittää. Tallenna se tämän tietokoneen kansioon ja yritä uudelleen."
+        "failedDescription": "Tiedostoa {names} ei voitu liittää. Tallenna se tämän tietokoneen kansioon ja yritä uudelleen.",
+        "folderDescription": "{names} on kansio. Liitä sen sijaan sen sisältämät tiedostot."
       },
       "attachmentStrip": {
         "showMore": "Näytä {count} lisää",

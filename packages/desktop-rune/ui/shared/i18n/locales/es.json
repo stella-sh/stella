@@ -332,7 +332,8 @@
       },
       "attach": {
         "failedTitle": "No se pudo adjuntar un archivo",
-        "failedDescription": "No se pudo adjuntar {names}. Guárdalo en una carpeta de este ordenador e inténtalo de nuevo."
+        "failedDescription": "No se pudo adjuntar {names}. Guárdalo en una carpeta de este ordenador e inténtalo de nuevo.",
+        "folderDescription": "{names} es una carpeta. Adjunta los archivos que contiene."
       },
       "attachmentStrip": {
         "showMore": "Mostrar {count} más",

@@ -28,6 +28,7 @@ import {
   piPlacedChat,
 } from "../pi-chats.js";
 import { requireSession, type OpenSession } from "../sessions.js";
+import { droppedAttachmentsNotice, type DroppedAttachment } from "../dropped-attachments.js";
 import type { WorkerRpcHandlers } from "../rpc.js";
 import {
   isPlacementThreadId,
@@ -42,14 +43,23 @@ const piPlacedAgentKey = (agentId: string): string =>
 
 const withAttachedFiles = (
   prompt: string,
-  attachments: readonly RuntimeAttachmentRef[],
+  attachments: { files: readonly RuntimeAttachmentRef[]; dropped: readonly DroppedAttachment[] },
 ): string => {
-  const paths = attachments.flatMap((attachment) =>
-    attachment.sourcePath ? [JSON.stringify(attachment.sourcePath)] : [],
+  const paths = attachments.files.flatMap((attachment) =>
+    attachment.sourcePath
+      ? [
+          attachment.originalPath && attachment.originalPath !== attachment.sourcePath
+            ? `${JSON.stringify(attachment.sourcePath)} (a copy of ${JSON.stringify(attachment.originalPath)})`
+            : JSON.stringify(attachment.sourcePath),
+        ]
+      : [],
   );
-  return paths.length === 0
-    ? prompt
-    : `${prompt}\n\nThe user attached these files; they are on this computer at: ${paths.join(", ")}.`;
+  const dropped = droppedAttachmentsNotice(attachments.dropped);
+  return [
+    prompt,
+    ...(paths.length > 0 ? [`The user attached these files; they are on this computer at: ${paths.join(", ")}.`] : []),
+    ...(dropped ? [dropped] : []),
+  ].join("\n\n");
 };
 
 export const runsHandlers: WorkerRpcHandlers = {

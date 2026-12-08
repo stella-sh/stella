@@ -320,7 +320,8 @@
       },
       "attach": {
         "failedTitle": "Tidak dapat melampirkan file",
-        "failedDescription": "{names} tidak dapat dilampirkan. Simpan ke folder di komputer ini lalu coba lagi."
+        "failedDescription": "{names} tidak dapat dilampirkan. Simpan ke folder di komputer ini lalu coba lagi.",
+        "folderDescription": "{names} adalah folder. Lampirkan file di dalamnya sebagai gantinya."
       },
       "attachmentStrip": {
         "showMore": "Tampilkan {count} lagi",

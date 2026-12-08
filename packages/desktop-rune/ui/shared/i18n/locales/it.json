@@ -332,7 +332,8 @@
       },
       "attach": {
         "failedTitle": "Impossibile allegare un file",
-        "failedDescription": "Impossibile allegare {names}. Salvalo in una cartella di questo computer e riprova."
+        "failedDescription": "Impossibile allegare {names}. Salvalo in una cartella di questo computer e riprova.",
+        "folderDescription": "{names} è una cartella. Allega invece i file che contiene."
       },
       "attachmentStrip": {
         "showMore": "Mostra altri {count}",

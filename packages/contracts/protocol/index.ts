@@ -255,6 +255,7 @@ export type RuntimeAttachmentRef = {
   name?: string;
   size?: number;
   path?: string;
+  originalPath?: string;
   drivePath?: string;
   transcript?: string;
   extractedText?: string;

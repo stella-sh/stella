@@ -10,6 +10,7 @@ import {
   type RuntimeOneShotCompletionResult,
 } from "@stella/contracts/protocol";
 import { materializeFileAttachments } from "../attachments.js";
+import type { DroppedAttachment } from "../dropped-attachments.js";
 import type * as HostBus from "../host-bus.js";
 import type * as SessionConfig from "./config.js";
 import { HOST_CHALLENGE_TOKEN_METHOD } from "../../../host/challenge-token-method.js";
@@ -22,7 +23,7 @@ export interface Interface {
   readonly materializeAgentAttachments: (payload: {
     conversationId: string;
     attachments?: RuntimeAttachmentRef[];
-  }) => Promise<RuntimeAttachmentRef[]>;
+  }) => Promise<{ files: RuntimeAttachmentRef[]; dropped: DroppedAttachment[] }>;
   readonly oneShotCompletion: (
     request: RuntimeOneShotCompletionRequest,
   ) => Promise<RuntimeOneShotCompletionResult>;
@@ -77,7 +78,7 @@ export const make = (args: {
             conversationId: payload.conversationId,
             includeImages: true,
           })
-        : [];
+        : { files: [], dropped: [] };
 
   const runningOneShots = new Map<string, () => void>();
   const cancelledBeforeStart = new Map<string, number>();

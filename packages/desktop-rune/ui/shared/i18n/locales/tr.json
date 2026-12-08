@@ -326,7 +326,8 @@
       },
       "attach": {
         "failedTitle": "Dosya eklenemedi",
-        "failedDescription": "{names} eklenemedi. Bu bilgisayardaki bir klasöre kaydedip tekrar deneyin."
+        "failedDescription": "{names} eklenemedi. Bu bilgisayardaki bir klasöre kaydedip tekrar deneyin.",
+        "folderDescription": "{names} bir klasör. Bunun yerine içindeki dosyaları ekleyin."
       },
       "attachmentStrip": {
         "showMore": "{count} tane daha göster",

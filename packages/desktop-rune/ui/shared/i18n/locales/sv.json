@@ -326,7 +326,8 @@
       },
       "attach": {
         "failedTitle": "Det gick inte att bifoga en fil",
-        "failedDescription": "{names} kunde inte bifogas. Spara den i en mapp på den här datorn och försök igen."
+        "failedDescription": "{names} kunde inte bifogas. Spara den i en mapp på den här datorn och försök igen.",
+        "folderDescription": "{names} är en mapp. Bifoga filerna i den i stället."
       },
       "attachmentStrip": {
         "showMore": "Visa {count} till",

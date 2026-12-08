@@ -320,7 +320,8 @@
       },
       "attach": {
         "failedTitle": "無法附加檔案",
-        "failedDescription": "無法附加 {names}。請將其儲存到這台電腦上的資料夾後再試一次。"
+        "failedDescription": "無法附加 {names}。請將其儲存到這台電腦上的資料夾後再試一次。",
+        "folderDescription": "{names} 是資料夾。請改為附加其中的檔案。"
       },
       "attachmentStrip": {
         "showMore": "再顯示 {count} 個",

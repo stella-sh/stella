@@ -50,7 +50,7 @@ const safeName = (name: string): string =>
 
 const relayFileBytes = async (
   file: NonNullable<RelayedMessage["files"]>[number],
-): Promise<{ bytes: Buffer; contentType: string; name: string }> => {
+): Promise<{ bytes: Buffer; contentType: string; name: string } | null> => {
   const source = file.url?.trim() ?? "";
   const dataMatch = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(source);
   if (dataMatch) {
@@ -62,7 +62,11 @@ const relayFileBytes = async (
   }
   const localPath = file.path?.trim() || (source.startsWith("file:") ? fileURLToPath(source) : "");
   if (!localPath) throw new Error("An attached file has no source on this computer.");
-  const bytes = await fs.readFile(localPath);
+  const bytes = await fs.readFile(localPath).catch((error: unknown) => {
+    if (typeof (error as { code?: unknown } | null)?.code === "string") return null;
+    throw error;
+  });
+  if (!bytes) return null;
   const name = file.name || localPath.split(/[\\/]/).pop() || "attachment";
   return {
     bytes,
@@ -102,7 +106,7 @@ const uploadRelayed = async (auth: () => SiteAuth | null, message: RelayedMessag
       contentType: image.mimeType,
       name: `image-${index + 1}.${IMAGE_EXTENSIONS[image.mimeType.toLowerCase()] ?? "img"}`,
     })),
-    ...(await Promise.all((message.files ?? []).map(relayFileBytes))),
+    ...(await Promise.all((message.files ?? []).map(relayFileBytes))).filter((item) => item !== null),
   ];
   if (items.length === 0) return [];
   for (const item of items) {

@@ -320,7 +320,8 @@
       },
       "attach": {
         "failedTitle": "ファイルを添付できませんでした",
-        "failedDescription": "{names} を添付できませんでした。このコンピュータのフォルダに保存してから、もう一度お試しください。"
+        "failedDescription": "{names} を添付できませんでした。このコンピュータのフォルダに保存してから、もう一度お試しください。",
+        "folderDescription": "{names} はフォルダです。代わりにフォルダ内のファイルを添付してください。"
       },
       "attachmentStrip": {
         "showMore": "さらに{count}件を表示",
