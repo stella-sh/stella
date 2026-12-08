@@ -4,7 +4,7 @@ export const SITE_GUIDE_WARM_PATH = `${SITE_GUIDE_BASE_PATH}/warm` as const;
 
 export const SITE_GUIDE_AGENT_TYPE = "site_guide" as const;
 
-export const SITE_GUIDE_MODEL = "stella/meta/muse-ember" as const;
+export const SITE_GUIDE_MODEL = "stella/meta/muse-ember-1.1" as const;
 
 export const SITE_GUIDE_CONVERSATION_HEADER = "x-stella-site-conversation" as const;
 

@@ -52,7 +52,7 @@ const JUDGE_BUDGET_MICRO_CENTS = dollarsToMicroCents(0.002);
 const IP_KEEP_MS = 2 * DAY_MS;
 const CONVERSATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const TOOL_NAMES = new Set<string>(Object.values(SITE_GUIDE_TOOLS));
-const PRICE = STATIC_MANAGED_MODEL_PRICE_OVERRIDES["meta/muse-ember"];
+const PRICE = STATIC_MANAGED_MODEL_PRICE_OVERRIDES["meta/muse-ember-1.1"];
 
 type ChatMessage =
   | { role: "user"; content: string }

@@ -136,6 +136,23 @@ const MUSE_EMBER_MODEL_CONFIG: ModeConfig = {
   providerOptions: { openai: { reasoningEffort: "high" } },
 };
 
+/**
+ * Muse Ember 1.1 (2026-12-08) on Meta's own API, in Standard mode only (Meta offers no Contributor
+ * Ember, so nothing sent trains Meta's models). OpenRouter serves 1.1 only as a rate-limited
+ * `:free` variant, so its fallback is Ember 1.0 (OpenRouter, then Meta), not 1.1 elsewhere.
+ * Meta allows 150 RPM / 3M TPM per team while 1.1 is free (to 2026-12-15, then $0.07 / $0.35);
+ * a 429 moves the call on to Ember 1.0 at once.
+ */
+export const MUSE_EMBER_1_1_MODEL = "meta/muse-ember-1.1";
+
+const MUSE_EMBER_1_1_MODEL_CONFIG: ModeConfig = {
+  model: MUSE_EMBER_1_1_MODEL,
+  managedGatewayProvider: "meta",
+  api: "openai-completions",
+  maxOutputTokens: MUSE_EMBER_MAX_OUTPUT_TOKENS,
+  providerOptions: { openai: { reasoningEffort: "high" } },
+};
+
 export const MUSE_SPARK_1_3_CONTRIBUTOR_MODEL = "meta/muse-spark-1.3-contributor";
 export const MUSE_SPARK_1_3_CONTRIBUTOR_MAX_OUTPUT_TOKENS = 65_536;
 
@@ -169,7 +186,7 @@ const MUSE_SPARK_1_3_MODEL_CONFIG: ModeConfig = {
 
 export const MODELS_THAT_TRAIN: ReadonlySet<string> = new Set([MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]);
 
-export const STELLA_NON_TRAINING_MODEL_CONFIG: ModelConfig = structuredClone(MUSE_EMBER_MODEL_CONFIG);
+export const STELLA_NON_TRAINING_MODEL_CONFIG: ModelConfig = structuredClone(MUSE_EMBER_1_1_MODEL_CONFIG);
 
 export const GPT_6_1_TERRA_MODEL = "openai/gpt-6.1-terra";
 export const GPT_6_1_TERRA_MAX_OUTPUT_TOKENS = 128_000;
@@ -220,6 +237,7 @@ export type ManagedModelFallback = {
 
 export const META_NATIVE_MODEL_IDS: Readonly<Record<string, string>> = {
   [MUSE_EMBER_MODEL]: "muse-ember-1.0",
+  [MUSE_EMBER_1_1_MODEL]: "muse-ember-1.1",
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: "muse-spark-1.3-contributor",
   [MUSE_SPARK_1_3_MODEL]: "muse-spark-1.3",
 };
@@ -237,11 +255,17 @@ export const MANAGED_MODEL_FALLBACKS: Readonly<Record<string, readonly ManagedMo
 };
 
 export const STELLA_PICKED_MODEL_FALLBACKS: Readonly<Record<string, readonly ModelConfig[]>> = {
-  [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: [MUSE_EMBER_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
+  [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: [MUSE_EMBER_1_1_MODEL_CONFIG, MUSE_EMBER_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
+  [MUSE_EMBER_1_1_MODEL]: [MUSE_EMBER_MODEL_CONFIG, MUSE_SPARK_1_3_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
   [MUSE_EMBER_MODEL]: [MUSE_SPARK_1_3_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
-  [MUSE_SPARK_1_3_MODEL]: [MUSE_EMBER_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
-  [GPT_6_1_TERRA_MODEL]: [MUSE_EMBER_MODEL_CONFIG, MUSE_SPARK_1_3_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
-  [GPT_6_LUNA_MODEL]: [MUSE_EMBER_MODEL_CONFIG],
+  [MUSE_SPARK_1_3_MODEL]: [MUSE_EMBER_1_1_MODEL_CONFIG, MUSE_EMBER_MODEL_CONFIG, GPT_6_LUNA_MODEL_CONFIG],
+  [GPT_6_1_TERRA_MODEL]: [
+    MUSE_EMBER_1_1_MODEL_CONFIG,
+    MUSE_EMBER_MODEL_CONFIG,
+    MUSE_SPARK_1_3_MODEL_CONFIG,
+    GPT_6_LUNA_MODEL_CONFIG,
+  ],
+  [GPT_6_LUNA_MODEL]: [MUSE_EMBER_1_1_MODEL_CONFIG, MUSE_EMBER_MODEL_CONFIG],
 };
 
 export const MANAGED_MODEL_GATEWAY_OVERRIDES: Readonly<
@@ -250,6 +274,7 @@ export const MANAGED_MODEL_GATEWAY_OVERRIDES: Readonly<
   [DEEPSEEK_V4_1_FLASH_MODEL]: "openrouter",
   [GPT_6_LUNA_MODEL]: "openrouter",
   [MUSE_EMBER_MODEL]: "openrouter",
+  [MUSE_EMBER_1_1_MODEL]: "meta",
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: "meta",
   [MUSE_SPARK_1_3_MODEL]: "meta",
   [GPT_6_1_TERRA_MODEL]: "openrouter",
@@ -261,6 +286,7 @@ export const MANAGED_MODEL_API_OVERRIDES: Readonly<
   [DEEPSEEK_V4_1_FLASH_MODEL]: "openai-completions",
   [GPT_6_LUNA_MODEL]: "openai-completions",
   [MUSE_EMBER_MODEL]: "openai-completions",
+  [MUSE_EMBER_1_1_MODEL]: "openai-completions",
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: "openai-completions",
   [MUSE_SPARK_1_3_MODEL]: "openai-completions",
   [GPT_6_1_TERRA_MODEL]: "openai-completions",
@@ -300,6 +326,7 @@ const GEMINI_3_8_FLASH_OFFLINE_RESPONDER_CONFIG: ModelConfig = {
  */
 export const MANAGED_MODEL_CONTEXT_WINDOWS: Readonly<Record<string, number>> = {
   [MUSE_EMBER_MODEL]: effectiveContextWindow(MUSE_EMBER_MODEL, 1_048_576),
+  [MUSE_EMBER_1_1_MODEL]: effectiveContextWindow(MUSE_EMBER_1_1_MODEL, 1_048_576),
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: effectiveContextWindow(MUSE_SPARK_1_3_CONTRIBUTOR_MODEL, 1_048_576),
   [MUSE_SPARK_1_3_MODEL]: effectiveContextWindow(MUSE_SPARK_1_3_MODEL, 1_048_576),
   [GPT_6_LUNA_MODEL]: effectiveContextWindow(GPT_6_LUNA_MODEL, 1_050_000),
@@ -315,6 +342,7 @@ export const MANAGED_MODEL_PROVIDER_OPTIONS: Readonly<
   [DEEPSEEK_V4_1_FLASH_MODEL]: DEEPSEEK_V4_FLASH_MODEL_CONFIG.providerOptions!,
   [GPT_6_1_TERRA_MODEL]: GPT_6_1_TERRA_MODEL_CONFIG.providerOptions!,
   [MUSE_EMBER_MODEL]: MUSE_EMBER_MODEL_CONFIG.providerOptions!,
+  [MUSE_EMBER_1_1_MODEL]: MUSE_EMBER_1_1_MODEL_CONFIG.providerOptions!,
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: MUSE_SPARK_1_3_CONTRIBUTOR_MODEL_CONFIG.providerOptions!,
   [MUSE_SPARK_1_3_MODEL]: MUSE_SPARK_1_3_MODEL_CONFIG.providerOptions!,
   [GPT_6_LUNA_MODEL]: GPT_6_LUNA_MODEL_CONFIG.providerOptions!,
@@ -326,10 +354,12 @@ export const MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS: Readonly<
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: MUSE_EFFORT_MIN_OUTPUT_TOKENS,
   [MUSE_SPARK_1_3_MODEL]: MUSE_EFFORT_MIN_OUTPUT_TOKENS,
   [MUSE_EMBER_MODEL]: MUSE_EFFORT_MIN_OUTPUT_TOKENS,
+  [MUSE_EMBER_1_1_MODEL]: MUSE_EFFORT_MIN_OUTPUT_TOKENS,
 };
 
 export const MANAGED_MODEL_MAX_OUTPUT_TOKENS: Readonly<Record<string, number>> = {
   [MUSE_EMBER_MODEL]: MUSE_EMBER_MAX_OUTPUT_TOKENS,
+  [MUSE_EMBER_1_1_MODEL]: MUSE_EMBER_MAX_OUTPUT_TOKENS,
   [MUSE_SPARK_1_3_CONTRIBUTOR_MODEL]: MUSE_SPARK_1_3_CONTRIBUTOR_MAX_OUTPUT_TOKENS,
   [MUSE_SPARK_1_3_MODEL]: MUSE_SPARK_1_3_CONTRIBUTOR_MAX_OUTPUT_TOKENS,
   [GPT_6_LUNA_MODEL]: GPT_6_LUNA_MAX_OUTPUT_TOKENS,
@@ -347,13 +377,13 @@ type InternalModelConfigKey = keyof typeof INTERNAL_MODEL_CONFIGS;
 type TaskModelSelection = ModelMode | InternalModelConfigKey;
 
 const BASE_MODE_CONFIGS: Record<ModelMode, ModeConfig> = {
-  standard: MUSE_EMBER_MODEL_CONFIG,
-  priority: MUSE_EMBER_MODEL_CONFIG,
-  light: MUSE_EMBER_MODEL_CONFIG,
-  builder: MUSE_EMBER_MODEL_CONFIG,
-  designer: MUSE_EMBER_MODEL_CONFIG,
-  vision: MUSE_EMBER_MODEL_CONFIG,
-  max: MUSE_EMBER_MODEL_CONFIG,
+  standard: MUSE_EMBER_1_1_MODEL_CONFIG,
+  priority: MUSE_EMBER_1_1_MODEL_CONFIG,
+  light: MUSE_EMBER_1_1_MODEL_CONFIG,
+  builder: MUSE_EMBER_1_1_MODEL_CONFIG,
+  designer: MUSE_EMBER_1_1_MODEL_CONFIG,
+  vision: MUSE_EMBER_1_1_MODEL_CONFIG,
+  max: MUSE_EMBER_1_1_MODEL_CONFIG,
 };
 
 const PAID_MODE_OVERRIDES: Partial<Record<ModelMode, ModeConfig>> = {
@@ -403,16 +433,20 @@ const PRO_ALLOWED_STELLA_MODEL_IDS: ReadonlySet<string> = new Set<string>([
   `stella/${DEEPSEEK_V4_1_FLASH_MODEL}`,
   `stella/${GPT_6_LUNA_MODEL}`,
   `stella/${MUSE_EMBER_MODEL}`,
+  `stella/${MUSE_EMBER_1_1_MODEL}`,
   `stella/${MUSE_SPARK_1_3_MODEL}`,
   `stella/${GPT_6_1_TERRA_MODEL}`,
 ]);
 
+/** A pick of "Muse Ember" (saved by desktops before 1.1) runs the current Ember. */
 export const resolveManagedModelRouteAlias = (model: string): string =>
   model === DEEPSEEK_V4_FLASH_FIREWORKS_MODEL ||
   model === DEEPSEEK_V4_FLASH_DIRECT_MODEL ||
   model === DEEPSEEK_V4_1_FLASH_1017_MODEL
     ? DEEPSEEK_V4_FLASH_MODEL_CONFIG.model
-    : model;
+    : model === MUSE_EMBER_MODEL
+      ? MUSE_EMBER_1_1_MODEL
+      : model;
 
 export const isStellaModelAllowedForAudience = (
   modelId: string,
@@ -576,7 +610,7 @@ export function isModelMode(value: string): value is ModelMode {
 
 export const ADDITIONAL_MANAGED_MODEL_IDS = [
   GPT_6_1_TERRA_MODEL,
-  MUSE_EMBER_MODEL,
+  MUSE_EMBER_1_1_MODEL,
   MUSE_SPARK_1_3_MODEL,
   DEEPSEEK_V4_1_FLASH_MODEL,
 ] as const;
