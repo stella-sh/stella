@@ -33,8 +33,8 @@ function usePalette() {
   return useMemo(
     () =>
       dark
-        ? { dark, surface: "#262629", card: "#323236", line: "#404046", bubble: "#3c3c40", track: "#3a3a3f", control: "#38383c", ink: "#f5f5f7", body: "#bdbdc5", muted: "#9d9da6", accent: "#5ea3f2" }
-        : { dark, surface: "#f5f5f7", card: "#ffffff", line: "#e3e3e8", bubble: "#e8e8ed", track: "#dedee4", control: "#e8e8ed", ink: "#111113", body: "#47474e", muted: "#6a6a72", accent: "#2871c9" },
+        ? { dark, surface: "#262629", card: "#323236", line: "#404046", bubble: "#3c3c40", track: "#3a3a3f", segment: "#4d4d53", rail: "#5a5a61", control: "#38383c", ink: "#f5f5f7", body: "#bdbdc5", muted: "#9d9da6", accent: "#5ea3f2" }
+        : { dark, surface: "#f5f5f7", card: "#ffffff", line: "#e3e3e8", bubble: "#e8e8ed", track: "#dedee4", segment: "#ffffff", rail: "#cdcdd4", control: "#e8e8ed", ink: "#111113", body: "#47474e", muted: "#6a6a72", accent: "#2871c9" },
     [dark],
   );
 }
@@ -283,6 +283,39 @@ function Build({ film, p }: { film: Film; p: Palette }) {
 
 const SCENES: Record<Tab, (props: { film: Film; p: Palette }) => Child> = { errands: Errands, shopping: Shopping, work: Work, build: Build };
 
+function Segments({ value, onChange, p, narrow }: { value: Tab; onChange: (next: Tab) => void; p: Palette; narrow: boolean }) {
+  const [hovered, setHovered] = useState<Tab | null>(null);
+  return (
+    <Row width={narrow ? "full" : undefined} padding={3} gap={2} radius={11} background={p.surface}>
+      {TABS.map((t) => {
+        const on = t === value;
+        return (
+          <Pressable
+            key={t}
+            grow={narrow}
+            padding={[6, narrow ? 8 : 14]}
+            radius={8}
+            align="center"
+            justify="center"
+            animate
+            background={on ? p.segment : undefined}
+            hoverBackground={on ? p.segment : p.surface}
+            pressBackground={on ? p.segment : p.surface}
+            shadow={on && !p.dark ? "sm" : undefined}
+            label={LABEL[t]}
+            onHover={(inside) => setHovered(inside ? t : null)}
+            onPress={() => onChange(t)}
+          >
+            <Text size={13.5} weight={on ? 600 : 500} color={on ? p.ink : hovered === t ? p.body : p.muted} lines={1}>
+              {LABEL[t]}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </Row>
+  );
+}
+
 const stageAt = (tab: Tab, ms: number): number => BEATS[tab].filter((b) => ms >= b).length;
 
 export default function MeetStellaWelcome() {
@@ -328,8 +361,12 @@ export default function MeetStellaWelcome() {
   const stage = stageAt(tab, ms);
   const film: Film = { stage, playing: stage < BEATS[tab].length, poke: () => { setAuto(false); setHeld(end); } };
   const Current = SCENES[tab];
+  const pick = (t: Tab) => { go(t); setAuto(true); setRound(ROUNDS - 1); };
   return (
     <Column width="full" gap={10}>
+      <Row width="full">
+        <Segments value={tab} onChange={pick} p={p} narrow={narrow} />
+      </Row>
       <Column width="full" padding={narrow ? 12 : 14} radius={18} background={p.surface}>
         <Stack width="full">
           <Row width="full" align="start" hidden>
@@ -349,18 +386,15 @@ export default function MeetStellaWelcome() {
           </Column>
         </Stack>
       </Column>
-      <Row width="full" gap={narrow ? 6 : 10} padding={[0, 2]}>
+      <Row width="full" gap={4} padding={[0, 2]}>
         {TABS.map((t, i) => {
           const on = t === tab;
           const fill = on ? (auto ? Math.min(1, ms / LENGTH[t]) : 1) : auto && i < TABS.indexOf(tab) ? 1 : 0;
           return (
-            <Pressable key={t} grow padding={[4, 0, 2, 0]} radius={6} hoverBackground="transparent" pressBackground="transparent" label={LABEL[t]} onPress={() => { go(t); setAuto(true); setRound(ROUNDS - 1); }}>
-              <Column width="full" gap={6}>
-                <Row width="full" height={2} radius="full" background={p.track}>
-                  <Row width={\`\${Math.round(fill * 1000) / 10}%\`} height={2} radius="full" background={on ? p.ink : p.muted} />
-                </Row>
-                <Text size={12.5} weight={on ? 600 : 500} color={on ? p.ink : p.muted} lines={1}>{LABEL[t]}</Text>
-              </Column>
+            <Pressable key={t} grow padding={[5, 0]} hoverBackground="transparent" pressBackground="transparent" label={LABEL[t]} onPress={() => pick(t)}>
+              <Row width="full" height={3} radius="full" background={p.rail}>
+                <Row width={\`\${Math.round(fill * 1000) / 10}%\`} height={3} radius="full" background={on ? p.ink : p.muted} />
+              </Row>
             </Pressable>
           );
         })}

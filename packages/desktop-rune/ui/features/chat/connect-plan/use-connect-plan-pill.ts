@@ -11,6 +11,7 @@ import { useAccountPrompt, writeAccountPromptAnswer } from "@/platform/account-p
 import { useT } from "@/shared/i18n";
 import { useConnectChoicesShown } from "./choices-shown";
 import { connectPlanChatGptOnly, openConnectPlan } from "./connect-plan";
+import { useAwaitingFirstAnswer } from "@/features/welcome/first-run";
 
 const DISMISSED_KEY = "stella.connectPlan.pillDismissed";
 const PREFERENCES_CHANGED_EVENT = "stella:local-model-preferences-changed";
@@ -231,7 +232,8 @@ export function useConnectPlanPill(conversationId: string | null) {
     if (record === null) void writeAccountPromptAnswer("connect-plan-pill", "dismissed", { ifUnanswered: true, owner }).catch(() => undefined);
     reread();
   }, [owner, record]);
-  const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !isSelfHostedServer();
+  const awaitingFirstAnswer = useAwaitingFirstAnswer();
+  const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !awaitingFirstAnswer && !isSelfHostedServer();
   const onStella = useOnStellaModel(offered);
   const choicesShown = useConnectChoicesShown(conversationId);
   const billing = useBackendValue("billing.status", offered && onStella && isAuthenticated ? {} : "skip");
