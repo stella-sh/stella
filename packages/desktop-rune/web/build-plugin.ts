@@ -17,6 +17,32 @@ const SHIMS: Record<string, string> = {
   fs: "node-fs.ts", "fs/promises": "node-fs.ts", child_process: "node-misc.ts", os: "node-misc.ts", url: "node-misc.ts", path: "node-path.ts",
 };
 
+/**
+ * A browser stand-in for a Node module UI code imports: the hand-written shim in web/shims, plus a stub for every
+ * other name the Node module exports, which throws when called. A new `import { x } from "node:fs"` in shared UI
+ * code then still builds; without it the build fails, and a computer with its own copy of Stella keeps serving
+ * the person's web and phone an older renderer than the one it runs.
+ */
+async function nodeShim(name: string): Promise<string> {
+  const file = path.join(WEB, "shims", SHIMS[name]!);
+  const written = new Set(Object.keys(await import(file)));
+  const node = (await import(`node:${name}`)) as Record<string, unknown>;
+  const label = name.replace("/promises", "");
+  const missing = Object.keys(node).filter((key) => key !== "default" && /^[A-Za-z_$][\w$]*$/.test(key) && !written.has(key));
+  return [
+    `export * from ${JSON.stringify(file)};`,
+    `export { default } from ${JSON.stringify(file)};`,
+    `const missing = (name) => function () { throw new Error(\`${label}.\${name} is not available in the browser\`); };`,
+    ...missing.map((key) =>
+      typeof node[key] !== "function"
+        ? `export const ${key} = Object.freeze({});`
+        : key in globalThis
+          ? `export const ${key} = globalThis.${key};`
+          : `export const ${key} = missing(${JSON.stringify(key)});`,
+    ),
+  ].join("\n");
+}
+
 function replacementOf(file: string): string | undefined {
   if (!file.startsWith(RUNE + path.sep) || file.startsWith(WEB + path.sep)) return undefined;
   const candidate = path.join(REPLACE, path.relative(RUNE, file));
@@ -68,8 +94,9 @@ export const webPlugin: BunPlugin = {
     });
     build.onResolve({ filter: /^(node:)?(fs|fs\/promises|child_process|os|url|path)$/ }, (a) => {
       if (a.importer.includes(`${path.sep}node_modules${path.sep}`) && !a.path.startsWith("node:")) return undefined;
-      return { path: path.join(WEB, "shims", SHIMS[a.path.replace(/^node:/, "")]!) };
+      return { path: a.path.replace(/^node:/, ""), namespace: "stella-node-shim" };
     });
+    build.onLoad({ filter: /.*/, namespace: "stella-node-shim" }, async (a) => ({ contents: await nodeShim(a.path), loader: "js" }));
     build.onLoad({ filter: ASSET }, async (a) => {
       if (a.path.includes(`${path.sep}node_modules${path.sep}`) && !/\.(png|jpe?g|gif|webp|svg)$/i.test(a.path)) return undefined;
       return { contents: await Bun.file(a.path).bytes(), loader: "file" };
