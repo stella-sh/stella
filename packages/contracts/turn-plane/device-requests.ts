@@ -43,6 +43,8 @@ export const HELPER_FETCH_LIMITS = {
   responseBytes: 8 * 1024 * 1024,
   /** As long as a desktop App may wait for its own helper (a model loading, a picture generating). */
   timeoutMs: 300_000,
+  /** Calls in flight to one computer, counted apart from its other requests so a long generation never blocks them. */
+  concurrentPerDevice: 8,
 } as const;
 
 export type HelperFetchParams = {
