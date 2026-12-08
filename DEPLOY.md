@@ -823,6 +823,10 @@ after the app-source publish; stella.sh after the website deploy.
    goes into the published commit as `Stella-Release: <n>`, which is how
    install counts name a release). It publishes `HEAD` by default
    (`--ref` to choose). An unchanged tree publishes nothing.
+   It re-saves the install tree's `bun.lock` with the Bun installs run (the version
+   in `packages/desktop/launcher.json`), from `STELLA_PUBLISH_BUN` or PATH; production
+   refuses another Bun, because older ones write the lock differently and every install
+   would take that as a dependency change.
    **Production releases are staged** (`--stage`), so the version, its
    bundles and the release notice go live together and a first install
    never opens the previous version (or clones) while bundles build:
