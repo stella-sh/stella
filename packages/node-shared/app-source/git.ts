@@ -118,6 +118,183 @@ export const excludeMergeTemps = async (cwd: string) => {
   await rename(scratch, path);
 };
 
+/**
+ * Git commands that write the repository's state (refs, packed-refs, HEAD, the index, config) take a
+ * `<file>.lock` next to what they change and rename it into place when done. A git killed in between with a
+ * signal it can't catch (Stella's process tree ending when it quits, a Windows job object) leaves that lock
+ * behind, and every later git that wants the same ref fails ("cannot lock ref … File exists"). On a quit for an
+ * update restart, that left `refs/stella/incoming.lock` and `packed-refs.lock` in installs' `.git/`, so every
+ * update check failed and the install stayed on its old version.
+ *
+ * So every write Stella's git helpers start is counted here, quitting first fences new ones off
+ * (`fenceGitWrites`) and waits for those in flight (`settleGitWrites`), ending stragglers with SIGTERM, which git
+ * catches to remove its own lock files. The state lives on `globalThis` so every host generation's copy of this
+ * module (a host swap evaluates a fresh one) shares it.
+ */
+type GitWrite = { startedAt: number; abort: AbortController; done: Promise<unknown> };
+type GitWriteState = { fenced: boolean; inFlight: Set<GitWrite> };
+
+const GIT_WRITES = Symbol.for("stella.git.writes");
+
+const gitWriteState = (): GitWriteState => {
+  const g = globalThis as Record<symbol, unknown>;
+  const existing = g[GIT_WRITES] as GitWriteState | undefined;
+  if (existing) return existing;
+  const created: GitWriteState = { fenced: false, inFlight: new Set() };
+  g[GIT_WRITES] = created;
+  return created;
+};
+
+/** Subcommands that only read (or only add objects, which git writes through temp files and a rename, with no lock). */
+const READ_ONLY_SUBCOMMANDS = new Set([
+  "archive",
+  "blame",
+  "cat-file",
+  "check-attr",
+  "check-ignore",
+  "check-ref-format",
+  "cherry",
+  "commit-tree",
+  "count-objects",
+  "describe",
+  "diff",
+  "diff-files",
+  "diff-index",
+  "diff-tree",
+  "for-each-ref",
+  "format-patch",
+  "grep",
+  "hash-object",
+  "help",
+  "log",
+  "ls-files",
+  "ls-remote",
+  "ls-tree",
+  "merge-base",
+  "merge-tree",
+  "mktag",
+  "mktree",
+  "name-rev",
+  "range-diff",
+  "rev-list",
+  "rev-parse",
+  "shortlog",
+  "show",
+  "show-ref",
+  "var",
+  "verify-commit",
+  "verify-tag",
+  "version",
+]);
+
+/** git's own options before the subcommand that take the next argument as their value. */
+const GLOBAL_OPTIONS_WITH_VALUE = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--super-prefix"]);
+
+const operands = (args: string[]) => args.filter((arg) => !arg.startsWith("-"));
+
+/** Whether a git command line (arguments after `git`) can take a lock file in the repository. Unknown commands count as writes. */
+export const writesGitState = (args: readonly string[]): boolean => {
+  let at = 0;
+  while (at < args.length && args[at]!.startsWith("-")) {
+    at += GLOBAL_OPTIONS_WITH_VALUE.has(args[at]!) ? 2 : 1;
+  }
+  const name = args[at];
+  if (!name) return false;
+  if (READ_ONLY_SUBCOMMANDS.has(name)) return false;
+  const rest = args.slice(at + 1);
+  const has = (...flags: string[]) => rest.some((arg) => flags.includes(arg) || flags.some((flag) => arg.startsWith(`${flag}=`)));
+  switch (name) {
+    case "config":
+      if (has("--unset", "--unset-all", "--add", "--replace-all", "--remove-section", "--rename-section", "--edit", "-e")) return true;
+      return !(
+        has("--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l") ||
+        rest[0] === "get" ||
+        rest[0] === "list" ||
+        operands(rest).length === 1
+      );
+    case "worktree":
+      return rest[0] !== "list";
+    case "notes": {
+      const words = rest.filter((arg, index) => !arg.startsWith("-") && rest[index - 1] !== "--ref");
+      return !(words.length === 0 || words[0] === "list" || words[0] === "show");
+    }
+    case "symbolic-ref":
+      return has("-d", "--delete") || operands(rest).length > 1;
+    case "stash":
+      return !(rest[0] === "list" || rest[0] === "show");
+    case "branch":
+      return !(rest.length === 0 || has("--list", "-l", "--show-current", "--contains", "--merged", "--no-merged", "--points-at"));
+    case "tag":
+      return !(rest.length === 0 || has("--list", "-l", "--contains", "--points-at"));
+    case "remote":
+      return !(rest.length === 0 || rest[0] === "-v" || rest[0] === "get-url" || rest[0] === "show");
+    case "reflog":
+      return rest.includes("expire") || rest.includes("delete");
+    default:
+      return true;
+  }
+};
+
+/** Stop starting git writes: from now on a write Stella's helpers would start fails at once (exit 128) instead. */
+export const fenceGitWrites = () => {
+  gitWriteState().fenced = true;
+};
+
+/** Undo `fenceGitWrites`, when the quit that fenced them didn't happen after all. */
+export const liftGitWriteFence = () => {
+  gitWriteState().fenced = false;
+};
+
+export const gitWritesFenced = () => gitWriteState().fenced;
+
+export const gitWritesInFlight = () => gitWriteState().inFlight.size;
+
+/** When the oldest git write still running started (epoch ms), or null when none is. */
+export const oldestGitWriteStartedAt = (): number | null => {
+  let oldest: number | null = null;
+  for (const write of gitWriteState().inFlight) {
+    if (oldest === null || write.startedAt < oldest) oldest = write.startedAt;
+  }
+  return oldest;
+};
+
+const settledWithin = async (writes: GitWrite[], ms: number) => {
+  if (writes.length === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.allSettled(writes.map((write) => write.done)),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, ms);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+};
+
+/**
+ * Waits up to `graceMs` for the git writes in flight to finish, then ends the rest with SIGTERM (git removes its
+ * lock files when it gets one) and waits up to `stopMs` for them to exit. Says how many there were, how many it
+ * had to stop and how many were still running at the end.
+ */
+export const settleGitWrites = async (graceMs: number, stopMs = 1_000) => {
+  const state = gitWriteState();
+  const waited = state.inFlight.size;
+  await settledWithin([...state.inFlight], graceMs);
+  const stragglers = [...state.inFlight];
+  for (const write of stragglers) write.abort.abort();
+  await settledWithin(stragglers, stopMs);
+  return { waited, stopped: stragglers.length, left: state.inFlight.size };
+};
+
+const runGitWrite = (start: (signal: AbortSignal) => Promise<GitResult>, signal: AbortSignal | undefined) => {
+  const state = gitWriteState();
+  const abort = new AbortController();
+  const combined = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
+  const write: GitWrite = { startedAt: Date.now(), abort, done: Promise.resolve() };
+  const done = start(combined).finally(() => state.inFlight.delete(write));
+  write.done = done;
+  state.inFlight.add(write);
+  return done;
+};
 type GitOptions = {
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
@@ -128,16 +305,21 @@ type GitOptions = {
 
 export const gitRaw = async (cwd: string, args: string[], options: GitOptions = {}) => {
   await waitForAppHydration({ signal: options.signal });
-  return run(gitBinary(), args, {
-    cwd,
-    env: { ...options.env, ...nonInteractiveGitEnv({ ...process.env, ...options.env }) },
-    timeoutMs: options.timeoutMs,
-    background: options.background,
-    signal: options.signal,
-    input: options.input,
-  });
+  const start = (signal: AbortSignal | undefined) =>
+    run(gitBinary(), args, {
+      cwd,
+      env: { ...options.env, ...nonInteractiveGitEnv({ ...process.env, ...options.env }) },
+      timeoutMs: options.timeoutMs,
+      background: options.background,
+      signal,
+      input: options.input,
+    });
+  if (!writesGitState(args)) return start(options.signal);
+  if (gitWritesFenced()) {
+    return { code: 128, stdout: "", stderr: `Stella is quitting, so it didn't start git ${args.join(" ")}` } satisfies GitResult;
+  }
+  return runGitWrite(start, options.signal);
 };
-
 export const git = async (cwd: string, args: string[], options: GitOptions = {}) => {
   const result = await gitRaw(cwd, args, options);
   if (result.code !== 0) {

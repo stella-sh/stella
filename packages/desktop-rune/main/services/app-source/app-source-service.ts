@@ -63,6 +63,7 @@ import {
   run,
 } from "@stella/node-shared/app-source/git.js";
 import { removeWorktree } from "@stella/node-shared/app-source/dir-links.js";
+import { clearStaleGitLocks } from "@stella/node-shared/app-source/git-locks.js";
 import { DRAFT_AGENTS_DIR, installCheckoutGuard } from "./checkout-guard.js";
 import { ReleaseChannel } from "./release-channel.js";
 import { appSourceNamespaceOf } from "@stella/contracts/app-release";
@@ -6134,6 +6135,21 @@ export class AppSourceService {
     this.syncTimer.unref?.();
   }
 
+  /**
+   * A git killed mid ref write (Stella quitting for an update restart while it deleted `refs/stella/incoming`)
+   * leaves its lock file, and every sync after it fails on that ref for good ("cannot lock ref"), so the install
+   * never sees another version. Each sync first removes such locks once they are clearly abandoned.
+   */
+  private async clearStaleGitLocks(cwd: string) {
+    try {
+      const { removed, held } = await clearStaleGitLocks(await this.commonDir(cwd));
+      for (const lock of removed) this.options.log("app-source.stale-git-lock-removed", lock);
+      for (const lock of held) this.options.log("app-source.stale-git-lock-held", lock);
+    } catch (error) {
+      this.options.log("app-source.stale-git-lock-check-failed", { message: errorMessage(error) });
+    }
+  }
+
   private async localUpstreamMatches(cwd: string, expected: string): Promise<boolean> {
     const existing = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${UPSTREAM_REF}^{commit}`])).stdout.trim();
     if (existing !== expected) return false;
@@ -6157,6 +6173,7 @@ export class AppSourceService {
     let forkWait: number | null = null;
     let forkFailed = false;
     try {
+      await this.clearStaleGitLocks(cwd);
       const drafting = (await this.listWorktreesFast(cwd)).some((tree) => tree.branch?.startsWith(DRAFT_REF_PREFIX));
       this.pushHeldForDraft = drafting;
       this.syncWanted = false;
