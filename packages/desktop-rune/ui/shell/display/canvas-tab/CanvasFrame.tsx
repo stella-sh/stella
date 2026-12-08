@@ -3,10 +3,14 @@ import { injectCanvasActionBridge } from "@stella/contracts/canvas-actions";
 import { injectCanvasBridge } from "@stella/contracts/canvas-bridge";
 import { dispatchComposeText } from "@/shared/lib/stella-orb-chat";
 import { useViewerWindow } from "@/shell/workspace-stage/viewer-item-context";
-import type { Layout, WebviewMessage, WebviewRequest } from "../../../../host/rune-jsx/props";
+import type { HtmlPageState, Layout, WebviewMessage, WebviewRequest } from "../../../../host/rune-jsx/props";
 import { useRetainedSurfaceActive } from "../../../kit";
 import { useTokens, fixed } from "../../../theme";
 import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
+import { openExternalUrl } from "@/platform/desktop/open-external";
+
+/** Local HTML documents open in the engine's own renderer unless STELLA_NATIVE_HTML=0. */
+const nativeHtmlPages = () => process.env.STELLA_NATIVE_HTML !== "0";
 
 export type CanvasFrameSource = { src: string } | { html: string };
 
@@ -149,9 +153,12 @@ export function CanvasFrame({
   onDocument,
   onNavigatedAway,
   onMessage,
+  native,
 }: {
   id: string;
   source: CanvasFrameSource;
+  /** The page as a document the engine can draw itself (a local file); it opens natively and falls back to the WebView when the engine refuses it. */
+  native?: { url: string } | null;
   title: string;
   onDocument?: (host: CanvasFrameHost) => void;
   onNavigatedAway?: () => void;
@@ -174,6 +181,8 @@ export function CanvasFrame({
   activeRef.current = active;
   const appDark = useTokens().dark;
   const [scheme, setScheme] = useState<string | null>(null);
+  const [nativeRefused, setNativeRefused] = useState(false);
+  const mountedAt = useRef(performance.now());
 
   useEffect(() => {
     host.post({ type: "stella:canvas-visibility", active });
@@ -189,6 +198,7 @@ export function CanvasFrame({
   const onLoad = useCallback(
     (e: { phase: "started" | "finished" }) => {
       if (e.phase !== "finished") return;
+      if (loads.current === 0) console.info(`[html-page] ${id} WebView loaded ${Math.round(performance.now() - mountedAt.current)} ms after mount`);
       const saved = scrollMemory.get(id);
       if (loads.current === 0 && saved) host.post({ type: "stella:canvas-scroll", ...saved });
       if (!activeRef.current) host.post({ type: "stella:canvas-visibility", active: false });
@@ -234,6 +244,27 @@ export function CanvasFrame({
     [host, id, isMain],
   );
 
+  if (native && !nativeRefused && nativeHtmlPages()) {
+    return (
+      <htmlpage
+        id={`${id}-native`}
+        grow={1}
+        minH={0}
+        w="full"
+        url={native.url}
+        onPageState={(e: HtmlPageState) => {
+          if (e.state === "fallback") {
+            console.info(`[html-page] ${native.url} opens in the WebView: ${e.reason}`);
+            setNativeRefused(true);
+          } else if (e.state === "navigate") {
+            openExternalUrl(e.url);
+          } else {
+            console.info(`[html-page] ${native.url} painted natively ${Math.round(performance.now() - mountedAt.current)} ms after mount (page ${Math.round(e.ms)} ms)`);
+          }
+        }}
+      />
+    );
+  }
   return (
     <webview
       id={id}

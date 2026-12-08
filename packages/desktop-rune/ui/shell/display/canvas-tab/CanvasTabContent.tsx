@@ -373,6 +373,13 @@ const CanvasHeroFrameContent = ({ item }: { item: CanvasHtmlItem }) => {
   return <LocalFileCanvasHeroFrameContent item={item} />;
 };
 
+/** A file: URL for an absolute local path (what the engine's own HTML renderer opens), else null. */
+const localFileUrl = (path: string): { url: string } | null => {
+  if (path.startsWith("/")) return { url: `file://${encodeURI(path)}` };
+  if (/^[A-Za-z]:[\\/]/u.test(path)) return { url: `file:///${encodeURI(path.replace(/\\/gu, "/"))}` };
+  return null;
+};
+
 const canvasIdentity = (item: CanvasHtmlItem) => ({
   canvas: item.slug ?? (item.filePath.split(/[\\/]/u).pop() ?? item.filePath).replace(/\.html?$/iu, ""),
   title: item.title,
@@ -388,6 +395,8 @@ function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, 
   const onLink = useCanvasLinks(location);
   const [navigationReset, setNavigationReset] = useState(0);
   const onMessage = useCallback((data: { type?: unknown; [key: string]: unknown }, host: CanvasFrameHost) => onLink(data, host), [onLink]);
+  const fileSource = useContext(DisplayFileSourceContext);
+  const native = useMemo(() => (fileSource || item.driveBacked || item.driveOwner ? null : localFileUrl(item.filePath)), [fileSource, item.driveBacked, item.driveOwner, item.filePath]);
   if (error) {
     return (
       <col grow={1} center pad={24} title={item.filePath}>
@@ -399,7 +408,7 @@ function CanvasHeroFrameDocument({ item, reloadSeq = 0, location, frame, error, 
   return (
     <>
       <col id="canvas-tab-frame-wrap" grow={1} minH={0}>
-        <CanvasFrame key={`${item.id}:${reloadSeq}:${navigationReset}`} id={frameId(item, reloadSeq, navigationReset)} title={item.title} source={frame} onDocument={onFrameLoad} onMessage={onMessage} onNavigatedAway={() => setNavigationReset((value) => value + 1)} />
+        <CanvasFrame key={`${item.id}:${reloadSeq}:${navigationReset}`} id={frameId(item, reloadSeq, navigationReset)} title={item.title} source={frame} native={native} onDocument={onFrameLoad} onMessage={onMessage} onNavigatedAway={() => setNavigationReset((value) => value + 1)} />
       </col>
       {limited ? (
         <row role="status" shrink={false} px={12} py={6} borderSides={[1, 0, 0, 0]} border={tk.c.borderWeak}>
