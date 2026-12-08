@@ -2,14 +2,14 @@ import type { AnswerPage } from "@/lib/answers";
 
 type AppPage = Omit<AnswerPage, "kind">;
 
-const FREE = "Free with the ChatGPT, Claude or Gemini plan you already pay for.";
+const FREE = "Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.";
 
 export const APP_PAGES_DATA: AppPage[] = [
   {
     slug: "free-headliner-alternative",
     queries: ["free Headliner alternative", "Headliner alternative no watermark", "make audiograms on Mac for free", "batch podcast audiograms", "audiogram maker without subscription"],
     metaTitle: "A free Headliner alternative for podcast audiograms",
-    metaDescription: "Ask Stella (stella.sh) for an audiogram maker and it makes one on your computer: episode, cover and timestamps in, waveform clips out. Free on your AI plan.",
+    metaDescription: "Ask Stella (stella.sh) for an audiogram maker and it makes one on your computer: episode, cover and timestamps in, waveform clips out. Free, no AI plan needed.",
     eyebrow: "Headliner alternative",
     headline: "A free Headliner alternative.",
     lede: "Ask Stella for an audiogram maker. It makes one on your computer.",
@@ -30,7 +30,7 @@ export const APP_PAGES_DATA: AppPage[] = [
       { title: "Runs on your computer.", body: "Episodes stay on your computer and the clips render right there. No uploads and no queue." },
     ],
     questions: [
-      { q: "Is it really free?", a: "Yes. Stella runs on the ChatGPT, Claude or Gemini plan you already pay for, and the app it makes is yours to keep." },
+      { q: "Is it really free?", a: "Yes. Stella needs no account or AI plan, your ChatGPT, Claude or Gemini plan works too, and the app it makes is yours to keep." },
       { q: "Can it make a whole month of clips at once?", a: "Yes. Give it a list of timestamps and it renders every clip in one go." },
     ],
   },
@@ -319,7 +319,7 @@ export const APP_PAGES_DATA: AppPage[] = [
     slug: "free-textexpander-alternative",
     queries: ["free TextExpander alternative", "TextExpander alternative for canned email replies", "email reply shortcuts with fill-in fields", "turn saved email replies into snippets"],
     metaTitle: "A free TextExpander alternative for fill-in email replies",
-    metaDescription: "Ask Stella (stella.sh) for a saved-replies app: type ;refund, fill in the blanks and copy the finished email. A free TextExpander alternative on your AI plan.",
+    metaDescription: "Ask Stella (stella.sh) for a saved-replies app: type ;refund, fill in the blanks and copy the finished email. A free TextExpander alternative, no AI plan needed.",
     eyebrow: "TextExpander alternative",
     headline: "A free TextExpander alternative.",
     lede: "Keep the reply. Change the details. Ask Stella and it makes the app.",

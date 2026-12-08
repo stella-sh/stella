@@ -377,7 +377,7 @@ export const renderProductDocsIndex = (): string => `# Stella product docs
 
 ${PRODUCT_SUMMARY}
 
-Plans: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")}. Free with the ChatGPT, Claude or Gemini plan you already have.
+Plans: ${PLAN_ORDER.map((id) => `${PLAN_CATALOG[id].label} (${planPriceLabel(id)})`).join(", ")}. Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.
 
 ## Topics
 ${PRODUCT_DOCS.map((doc) => `- [${doc.title}](${docUrl(doc.slug)}): ${doc.covers}`).join("\n")}

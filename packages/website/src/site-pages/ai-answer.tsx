@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DownloadButton, HeroAlso, PageApp } from "@/components/download-button";
+import { DownloadButton, FreeNote, HeroAlso, PageApp } from "@/components/download-button";
 import { Backdrop } from "@/components/landing/backdrop";
 import { Finale } from "@/components/landing/closing";
 import { LandingFooter } from "@/components/landing/landing-footer";
@@ -262,6 +262,7 @@ export async function AiAnswerPage({ locale, slug }: { locale: Locale; slug: str
           <div className={a.cta}>
             <DownloadButton desktopOnly={page.desktopOnly ?? false} />
             {page.compare || page.tables?.length ? <HeroAlso href="#side-by-side">{m.sideBySideLink}</HeroAlso> : null}
+            <FreeNote desktopOnly={page.desktopOnly ?? false} />
           </div>
         </section>
 

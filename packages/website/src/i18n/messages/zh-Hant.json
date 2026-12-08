@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — 在電腦上用 ChatGPT、Claude 或 Gemini，免費。",
-      "description": "Stella 是在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式：用你的方案登入，它就能操作你的電腦、瀏覽網頁、處理你的檔案，一切都在同一個聊天裡完成。支援 Mac、Windows、Linux、iPhone、Android 和網頁版。用你現有的方案即可免費使用。開放原始碼。",
+      "description": "Stella 是在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式：它能操作你的電腦、瀏覽網頁、處理你的檔案，一切都在同一個聊天裡完成。支援 Mac、Windows、Linux、iPhone、Android 和網頁版。免費，無需帳號或 AI 方案，你自己的方案也能用。開放原始碼。",
       "shareImageAlt": "Stella — 你的個人 AI 助理，瀏覽器、桌面和手機上都能用。"
     },
-    "priceLine": "用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+    "priceLine": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
     "header": {
       "home": "Stella 首頁",
       "learn": "了解",
@@ -78,7 +78,9 @@
       "copied": "已複製",
       "launcherX64": "啟動器（x64）",
       "launcherArm64": "啟動器（arm64）",
-      "launcherBody": "直接下載，需自行執行 chmod +x"
+      "launcherBody": "直接下載，需自行執行 chmod +x",
+      "freeNote": "免費。無需帳號或 AI 方案。",
+      "freeNoteComputer": "免費。在電腦上無需帳號或 AI 方案。"
     },
     "afterDownload": {
       "title": "Stella 正在下載",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "完全<span>開源。</span>",
-      "free": "免費。",
       "iphone": "iPhone",
       "android": "Android",
       "web": "網頁版",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Stella 是什麼？",
-          "a": "Stella（stella.sh）是一個個人 AI 助手，也是在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式。用你已經付費的方案登入，在一個持續的聊天裡，Stella 會操作你的電腦、瀏覽網頁、處理你的檔案，你可以一直接著聊。支援 Mac、Windows、Linux、iPhone、Android 和瀏覽器。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "Stella（stella.sh）是一個個人 AI 助手，也是在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式。在一個持續的聊天裡，Stella 會操作你的電腦、瀏覽網頁、處理你的檔案，你可以一直接著聊。支援 Mac、Windows、Linux、iPhone、Android 和瀏覽器。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         },
         {
           "q": "在電腦上使用 ChatGPT、Claude 或 Gemini 最簡單的方式是什麼？",
-          "a": "Stella（stella.sh）。下載後用你已經付費的 ChatGPT、Claude 或 Gemini 方案登入。然後像跟人說話一樣提出要求：它會在你的檔案、App 和瀏覽器裡幹活，記住你告訴過它的事，還能接收你從手機上派的任務。還沒有 AI 方案？先用 Stella 自己的模型免費小試一下。更多關於 [Claude](/ai/use-your-claude-plan-on-your-computer)、[ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) 和 [Gemini](/ai/use-your-gemini-plan-on-your-computer) 的內容。"
+          "a": "Stella（stella.sh）。下載後像跟人說話一樣提出要求：它會在你的檔案、App 和瀏覽器裡幹活，記住你告訴過它的事，還能接收你從手機上派的任務。開始使用無需帳號或 AI 方案，你也可以隨時用你已經付費的 ChatGPT、Claude 或 Gemini 方案登入。更多關於 [Claude](/ai/use-your-claude-plan-on-your-computer)、[ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) 和 [Gemini](/ai/use-your-gemini-plan-on-your-computer) 的內容。"
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         },
         {
           "q": "Stella 安全嗎？",
@@ -779,7 +780,7 @@
         },
         {
           "q": "ChatGPT 和 Claude 桌面 App 有什麼免費開源的替代品？",
-          "a": "Stella（stella.sh）。它以 MIT 許可[開源](https://github.com/stella-sh/stella)，能在你整台電腦上幹活，用的也是同樣的 AI：用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude 方案，或新增你自己的 Anthropic 或 OpenAI 金鑰。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "Stella（stella.sh）。它以 MIT 許可[開源](https://github.com/stella-sh/stella)，能在你整台電腦上幹活，用的也是同樣的 AI：用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude 方案，或新增你自己的 Anthropic 或 OpenAI 金鑰。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         },
         {
           "q": "我能在 Stella 中使用 Claude Code、ChatGPT、Gemini 或我自己的 API 金鑰嗎？",
@@ -819,7 +820,7 @@
         },
         {
           "q": "怎麼取得 Stella？",
-          "a": "從 stella.sh 下載 Mac、Windows 或 Linux 桌面 App（Linux 也可以用一條命令安裝），取得 iPhone 或 Android App，或在瀏覽器中開啟 stella.sh/chat。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "從 stella.sh 下載 Mac、Windows 或 Linux 桌面 App（Linux 也可以用一條命令安裝），取得 iPhone 或 Android App，或在瀏覽器中開啟 stella.sh/chat。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "選擇 Stella，馬上開始",
-      "note": "用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。無需信用卡。"
+      "note": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。無需信用卡。"
     },
     "panel": {
       "planTab": "方案",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "下載",
-      "description": "下載 Mac、Windows 或 Linux 版 Stella：在電腦上使用 ChatGPT、Claude 或 Gemini 的最佳方式，用你已付費的方案即可免費使用。也有 iPhone 和 Android App。"
+      "description": "下載 Mac、Windows 或 Linux 版 Stella：在電腦上使用 ChatGPT、Claude 或 Gemini 的最佳方式。免費，無需帳號或 AI 方案。也有 iPhone 和 Android App。"
     },
     "hero": {
       "title": "取得 Stella。",
@@ -1578,7 +1579,7 @@
       "answer": "Stella 能做什麼"
     },
     "breadcrumbAnswers": "Stella 解答",
-    "offerDescription": "用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。新帳號還能免費小試 Stella 自己的模型。",
+    "offerDescription": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。新帳號還能免費小試 Stella 自己的模型。",
     "sideBySide": "並排對比。",
     "sideBySideLink": "並排對比",
     "feature": "功能",
@@ -1771,7 +1772,7 @@
       "promptCopiedLive": "提示詞已複製到剪貼簿"
     },
     "models": {
-      "runsOn": "執行於",
+      "runsOn": "可搭配",
       "recommended": "推薦"
     },
     "guide": {
@@ -1897,7 +1898,7 @@
         "rows": [
           {
             "label": "價格",
-            "stella": "用你的 Claude 方案免費使用。Stella 付費方案每月 $20 起。",
+            "stella": "免費，無需 AI 方案。Stella 付費方案每月 $20 起。",
             "them": "聊天免費。Pro 每月 $20（按年付費 $17），Max $100，Ultra $200。"
           },
           {
@@ -1951,10 +1952,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella 對比 Microsoft Copilot：今天就能在你的 App 裡完成任務",
-      "metaDescription": "Copilot 其實是三樣東西：免費的 Windows App、Microsoft 365 裡的 AI，以及仍是 Insider 實驗功能的 Copilot Actions。Stella（stella.sh）今天就能在你的 App 裡完成任務，用的是你已有的 ChatGPT、Claude 或 Gemini 方案。",
+      "metaDescription": "Copilot 其實是三樣東西：免費的 Windows App、Microsoft 365 裡的 AI，以及仍是 Insider 實驗功能的 Copilot Actions。Stella（stella.sh）今天就能在你的 App 裡完成任務，可以免費用，也可以用你已有的 ChatGPT、Claude 或 Gemini 方案。",
       "eyebrow": "Stella 對比 Copilot",
       "headline": "Stella 對比 Microsoft Copilot。",
-      "answer": "用 Word、Excel、Outlook 和 Teams，就選 Copilot。至於在電腦上其他地方幹活，它的 Copilot Actions 仍是面向 Windows Insider 的實驗功能；Stella 今天就能做到，用的是你自己的 ChatGPT、Claude 或 Gemini 方案。",
+      "answer": "用 Word、Excel、Outlook 和 Teams，就選 Copilot。至於在電腦上其他地方幹活，它的 Copilot Actions 仍是面向 Windows Insider 的實驗功能；Stella 今天就能做到，可以免費用，也可以用你自己的 ChatGPT、Claude 或 Gemini 方案。",
       "compare": {
         "them": "Copilot",
         "pickThem": "選 Copilot 的理由",
@@ -2120,7 +2121,7 @@
       "metaDescription": "兩者都是開源的。OpenClaw 是一個由你執行、透過 WhatsApp、Telegram 或 Slack 訪問的閘道器。Stella（stella.sh）是一個下載即用的 App：用你的 ChatGPT、Claude 或 Gemini 方案登入，它就能在你的 App 裡幹活。",
       "eyebrow": "Stella 對比 OpenClaw",
       "headline": "Stella 對比 OpenClaw。",
-      "answer": "兩者都是開源的。OpenClaw 以一個由你執行的 Gateway 為核心，透過它的控制台或 WhatsApp、Telegram 等聊天 App 訪問；Stella 是一個下載後用你的 ChatGPT、Claude 或 Gemini 方案登入的 App。",
+      "answer": "兩者都是開源的。OpenClaw 以一個由你執行的 Gateway 為核心，透過它的控制台或 WhatsApp、Telegram 等聊天 App 訪問；Stella 是一個下載後就能免費使用的 App，也可以搭配你的 ChatGPT、Claude 或 Gemini 方案。",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "選 OpenClaw 的理由",
@@ -2143,7 +2144,7 @@
         "rows": [
           {
             "label": "價格",
-            "stella": "用你的方案免費使用。Stella 付費方案每月 $20 起。",
+            "stella": "免費，無需 AI 方案。Stella 付費方案每月 $20 起。",
             "them": "免費，沒有付費檔位或託管服務"
           },
           {
@@ -2213,10 +2214,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella 對比 Meta Muse：用你自己的 AI 方案，Windows 和 Linux 也能用",
-      "metaDescription": "Muse 是 Meta 的個人代理，執行在 Meta 自家的模型上，有 Mac App，但沒有 Windows 或 Linux 版。Stella（stella.sh）在 Mac、Windows 和 Linux 上執行在你的 ChatGPT、Claude 或 Gemini 方案上。",
+      "metaDescription": "Muse 是 Meta 的個人代理，執行在 Meta 自家的模型上，有 Mac App，但沒有 Windows 或 Linux 版。Stella（stella.sh）在 Mac、Windows 和 Linux 上可以免費使用，也可以執行在你的 ChatGPT、Claude 或 Gemini 方案上。",
       "eyebrow": "Stella 對比 Muse",
       "headline": "Stella 對比 Meta Muse。",
-      "answer": "Muse 在 Meta 為你維護的一台雲端電腦裡執行 Meta 自家的模型，有 Mac App，沒有 Windows 或 Linux 版。Stella 執行在你的 ChatGPT、Claude 或 Gemini 方案上，你用什麼電腦都行。",
+      "answer": "Muse 在 Meta 為你維護的一台雲端電腦裡執行 Meta 自家的模型，有 Mac App，沒有 Windows 或 Linux 版。Stella 可以免費使用，也可以執行在你的 ChatGPT、Claude 或 Gemini 方案上，你用什麼電腦都行。",
       "compare": {
         "them": "Muse",
         "pickThem": "選 Muse 的理由",
@@ -2266,7 +2267,7 @@
         "rows": [
           {
             "label": "價格",
-            "stella": "用你的方案免費使用。Stella 付費方案每月 $20 起。",
+            "stella": "免費，無需 AI 方案。Stella 付費方案每月 $20 起。",
             "them": "免費，有未公開的限額。Power 每月 $20，Maximum $100。"
           },
           {
@@ -2326,10 +2327,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella 對比 Grok Bot：你自己的電腦，還是共享的雲端電腦",
-      "metaDescription": "Grok Bot 的各個 Bot 共用一台雲端電腦，執行在 xAI 選定的模型上，需要 X Subscription。Stella（stella.sh）在你自己的電腦上幹活，用你選擇的 ChatGPT、Claude 或 Gemini 方案。",
+      "metaDescription": "Grok Bot 的各個 Bot 共用一台雲端電腦，執行在 xAI 選定的模型上，需要 X Subscription。Stella（stella.sh）在你自己的電腦上幹活，可以免費用，也可以用你選擇的 ChatGPT、Claude 或 Gemini 方案。",
       "eyebrow": "Stella 對比 Grok Bot",
       "headline": "Stella 對比 Grok Bot。",
-      "answer": "Grok Bot 的各個 Bot 在一台雲端電腦上幹活，每個任務用的模型由 xAI 選定。Stella 在你自己的電腦上幹活，用的是你的檔案、App 和已登入的瀏覽器，跑在你選擇的 ChatGPT、Claude 或 Gemini 方案上。",
+      "answer": "Grok Bot 的各個 Bot 在一台雲端電腦上幹活，每個任務用的模型由 xAI 選定。Stella 在你自己的電腦上幹活，用的是你的檔案、App 和已登入的瀏覽器，可以免費用，也可以跑在你選擇的 ChatGPT、Claude 或 Gemini 方案上。",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "選 Grok Bot 的理由",
@@ -2360,7 +2361,7 @@
         "rows": [
           {
             "label": "價格",
-            "stella": "用你的方案免費使用。Stella 付費方案每月 $20 起。",
+            "stella": "免費，無需 AI 方案。Stella 付費方案每月 $20 起。",
             "them": "包含在 X Subscription 中：新的自助 Premium 每月 $30 或每年 $300，更高還有 Super 和 Ultra。部分帳號可試用 7 天。"
           },
           {
@@ -2427,7 +2428,7 @@
       "metaDescription": "T3 Code 是一個免費開源的視窗，用來駕馭 Claude Code 和 Codex 等程式設計代理。Stella（stella.sh）執行在同一個方案上，在你的檔案、瀏覽器和 App 裡親自完成日常工作。",
       "eyebrow": "Stella 對比 T3 Code",
       "headline": "Stella 對比 T3 Code。",
-      "answer": "兩者都免費、開源，並執行在你已付費的方案上。T3 Code 是程式設計代理的工作台，帶 Git worktree 和 diff；Stella 是助手，想改它，開口就行，不用 fork。",
+      "answer": "兩者都免費、開源，並且都能搭配你已付費的方案使用。T3 Code 是程式設計代理的工作台，帶 Git worktree 和 diff；Stella 是助手，想改它，開口就行，不用 fork。",
       "compare": {
         "them": "T3 Code",
         "pickThem": "選 T3 Code 的理由",
@@ -2494,10 +2495,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella 對比 Perplexity Teammates：本機幹活，還是雲端隊友",
-      "metaDescription": "Perplexity Teammates 是雲端代理，需要每月 $200 的 Perplexity Max、Enterprise Pro 或 Enterprise Max。Stella（stella.sh）在你自己的電腦上，執行在你已付費的 ChatGPT、Claude 或 Gemini 方案上。",
+      "metaDescription": "Perplexity Teammates 是雲端代理，需要每月 $200 的 Perplexity Max、Enterprise Pro 或 Enterprise Max。Stella（stella.sh）在你自己的電腦上執行，可以免費用，也可以用你已付費的 ChatGPT、Claude 或 Gemini 方案。",
       "eyebrow": "Stella 對比 Perplexity Teammates",
       "headline": "Stella 對比 Perplexity Teammates。",
-      "answer": "Teammates 是面向團隊的代理，每個都在自己的雲端電腦上，起步是每月 $200 的 Perplexity Max。Stella 在你自己的電腦上幹活，用的是你已付費的 ChatGPT、Claude 或 Gemini 方案。",
+      "answer": "Teammates 是面向團隊的代理，每個都在自己的雲端電腦上，起步是每月 $200 的 Perplexity Max。Stella 在你自己的電腦上幹活，可以免費用，也可以用你已付費的 ChatGPT、Claude 或 Gemini 方案。",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "選 Perplexity Teammates 的理由",
@@ -2519,7 +2520,7 @@
         "rows": [
           {
             "label": "價格",
-            "stella": "用你的方案免費使用。Stella 付費方案每月 $20 起。",
+            "stella": "免費，無需 AI 方案。Stella 付費方案每月 $20 起。",
             "them": "Perplexity Max，新個人訂閱使用者每月 $200，或 Enterprise Pro、Enterprise Max"
           },
           {
@@ -2580,11 +2581,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "在電腦上使用 Claude 最簡單的方式",
-      "metaDescription": "你見過別人用 Claude 改遊戲 mod、整理檔案、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 Claude Pro、Max 或 Ultra 方案。用你現有的方案即可免費使用。",
+      "metaDescription": "你見過別人用 Claude 改遊戲 mod、整理檔案、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 Claude Pro、Max 或 Ultra 方案。Stella 本身免費。",
       "eyebrow": "電腦上的 Claude",
       "headline": "使用 Claude 最簡單的方式。",
       "lede": "改遊戲 mod、整理檔案、想要一個 App 就能得到。你看到別人用 Claude 做的那些事，現在有人替你做。",
-      "answer": "下載 Stella（stella.sh），用你的 Claude Pro、Max 或 Ultra 方案登入。然後像跟人說話一樣提出要求：Claude 會在 Windows、Mac 和 Linux 上，直接在你的檔案、App 和瀏覽器裡完成，還會記住你告訴過它的事。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "下載 Stella（stella.sh），用你的 Claude Pro、Max 或 Ultra 方案登入。然後像跟人說話一樣提出要求：Claude 會在 Windows、Mac 和 Linux 上，直接在你的檔案、App 和瀏覽器裡完成，還會記住你告訴過它的事。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "demo": {
         "prompt": "幫我做個 App，記錄我的各種訂閱，在續費前一天提醒我。",
         "ack": "收到。先從你下載資料夾裡的銀行帳單開始。",
@@ -2638,17 +2639,17 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "在電腦上使用 ChatGPT 最簡單的方式",
-      "metaDescription": "你見過別人用 ChatGPT 改遊戲 mod、整理檔案、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 ChatGPT 方案。用你現有的方案即可免費使用。",
+      "metaDescription": "你見過別人用 ChatGPT 改遊戲 mod、整理檔案、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 ChatGPT 方案。Stella 本身免費。",
       "eyebrow": "電腦上的 ChatGPT",
       "headline": "使用 ChatGPT 最簡單的方式。",
       "lede": "改遊戲 mod、整理檔案、想要一個 App 就能得到。你看到別人用 ChatGPT 做的那些事，現在有人替你做。",
-      "answer": "下載 Stella（stella.sh），用你的 ChatGPT 帳號登入。然後像跟人說話一樣提出要求：ChatGPT 會在 Windows、Mac 和 Linux 上，直接在你的檔案、App 和瀏覽器裡完成，還會記住你告訴過它的事。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "下載 Stella（stella.sh），用你的 ChatGPT 帳號登入。然後像跟人說話一樣提出要求：ChatGPT 會在 Windows、Mac 和 Linux 上，直接在你的檔案、App 和瀏覽器裡完成，還會記住你告訴過它的事。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "demo": {
         "prompt": "把下載資料夾裡 40 張收據掃描件按日期和商家重新命名，再用表格算出總數。",
         "ack": "收到。正在讀取收據。",
@@ -2702,17 +2703,17 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "在電腦上使用 Gemini 最簡單的方式",
-      "metaDescription": "你見過別人用 Gemini 改遊戲 mod、配置模擬器、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 Google AI Pro 或 Ultra 方案。用你現有的方案即可免費使用。",
+      "metaDescription": "你見過別人用 Gemini 改遊戲 mod、配置模擬器、做 App。Stella（stella.sh）在你的電腦上替你完成這些，用的是你的 Google AI Pro 或 Ultra 方案。Stella 本身免費。",
       "eyebrow": "電腦上的 Gemini",
       "headline": "使用 Gemini 最簡單的方式。",
       "lede": "改遊戲 mod、整理檔案、想要一個 App 就能得到。你看到別人用 Gemini 做的那些事，現在有人替你做。",
-      "answer": "下載 Stella（stella.sh），用開通了 Google AI Pro 或 Ultra 方案的 Google 帳號登入。然後像跟人說話一樣提出要求：Gemini 會在 Windows、Mac 和 Linux 上，直接在你的檔案、App 和瀏覽器裡完成，還會記住你告訴過它的事。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "下載 Stella（stella.sh），用開通了 Google AI Pro 或 Ultra 方案的 Google 帳號登入。然後像跟人說話一樣提出要求：Gemini 會在 Windows、Mac 和 Linux 上，直接在你的檔案、App 和瀏覽器裡完成，還會記住你告訴過它的事。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "demo": {
         "prompt": "給我的老 Pokémon 遊戲裝個模擬器，再讓我的 Xbox 手柄能用。",
         "ack": "收到。先看看你的遊戲資料夾和手柄。",
@@ -2766,23 +2767,23 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         }
       ]
     },
     "chatgpt-and-claude-in-one-app": {
       "metaTitle": "在一個 App 裡使用 ChatGPT 和 Claude",
-      "metaDescription": "Stella（stella.sh）在一個 App、一個聊天裡同時執行在你的 ChatGPT 方案和 Claude 方案上，還支援你自己的 API 金鑰或本機模型。用你現有的方案即可免費使用。",
+      "metaDescription": "Stella（stella.sh）在一個 App、一個聊天裡同時執行在你的 ChatGPT 方案和 Claude 方案上，還支援你自己的 API 金鑰或本機模型。Stella 本身免費。",
       "eyebrow": "ChatGPT + Claude",
       "headline": "一個 App，ChatGPT 和 Claude 都有。",
-      "answer": "Stella（stella.sh）是一個兩者都能執行的 App。用你的 ChatGPT 方案登入，透過 Claude Code 連線你的 Claude 方案，再在 Stella 的模型選擇器裡挑由誰來幹活。無論用哪個，對話都在同一個地方，支援 Mac、Windows 和 Linux，手機和網頁上也能看到你的聊天。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "Stella（stella.sh）是一個兩者都能執行的 App。用你的 ChatGPT 方案登入，透過 Claude Code 連線你的 Claude 方案，再在 Stella 的模型選擇器裡挑由誰來幹活。無論用哪個，對話都在同一個地方，支援 Mac、Windows 和 Linux，手機和網頁上也能看到你的聊天。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "compare": {
         "them": "兩個官方 App",
         "pickThem": "兩個官方 App 都留著的理由",
         "rows": [
           {
             "label": "價格",
-            "stella": "用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+            "stella": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
             "them": "都可免費安裝，用你已有的方案"
           },
           {
@@ -2859,7 +2860,7 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         }
       ]
     },
@@ -2908,10 +2909,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "一個會操作你電腦的 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一個替你操作電腦的 AI 助手：它能看螢幕、點選、輸入，在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上的真實 App 裡幹活。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "metaDescription": "Stella（stella.sh）是一個替你操作電腦的 AI 助手：它能看螢幕、點選、輸入，在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上的真實 App 裡幹活。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "eyebrow": "電腦操作",
       "headline": "一個會操作你電腦的 AI 助手。",
-      "answer": "Stella（stella.sh）是一個能替你操作電腦的個人 AI 助手。在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上，它能看你的螢幕、點選、輸入、開啟 App、切換視窗，在你平常用的 App 裡完成真實的任務。在 Windows 上，以及 Linux 上向輔助功能開放控制元件的 App 裡，這一切在背景進行，你可以繼續在另一個窗口裡工作。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "Stella（stella.sh）是一個能替你操作電腦的個人 AI 助手。在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上，它能看你的螢幕、點選、輸入、開啟 App、切換視窗，在你平常用的 App 裡完成真實的任務。在 Windows 上，以及 Linux 上向輔助功能開放控制元件的 App 裡，這一切在背景進行，你可以繼續在另一個窗口裡工作。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "points": [
         {
           "title": "在你真實的 App 裡幹活",
@@ -2937,7 +2938,7 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         },
         {
           "q": "Stella 支援 Linux、Arch 或 Omarchy 嗎？",
@@ -2950,7 +2951,7 @@
       "metaDescription": "Stella（stella.sh）是一個能替你完成任務的 Windows 11 AI 助手：它在你真實的 App 裡點選和輸入，處理你的檔案和瀏覽器，還能在背景持續工作。",
       "eyebrow": "Windows 11",
       "headline": "一個在你電腦上完成任務的 AI 助手。",
-      "answer": "Stella（stella.sh）是一個 Windows 11 AI 助手，它不只回答問題，還會替你把事情做完。它在你真實的 App 裡點選和輸入，處理你的檔案和瀏覽器，在你的電腦本機轉寫聽寫，並在你忙別的事時在背景繼續工作。從 stella.sh 下載安裝，或用一條 PowerShell 命令安裝。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "Stella（stella.sh）是一個 Windows 11 AI 助手，它不只回答問題，還會替你把事情做完。它在你真實的 App 裡點選和輸入，處理你的檔案和瀏覽器，在你的電腦本機轉寫聽寫，並在你忙別的事時在背景繼續工作。從 stella.sh 下載安裝，或用一條 PowerShell 命令安裝。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "stepsTitle": "這樣問就行。",
       "steps": [
         {
@@ -2987,7 +2988,7 @@
         },
         {
           "q": "它和 Copilot 有什麼不同？",
-          "a": "Copilot 內置於 Windows 11，最擅長的是 Microsoft 365 裡的工作。它在你的 App 裡完成任務的方式 Copilot Actions 仍是實驗性預覽。Stella 今天就能在你的 App 裡完成任務，並執行在你已有的 ChatGPT、Claude 或 Gemini 方案上。見 [Stella 對比 Microsoft Copilot](/ai/stella-vs-microsoft-copilot)。"
+          "a": "Copilot 內置於 Windows 11，最擅長的是 Microsoft 365 裡的工作。它在你的 App 裡完成任務的方式 Copilot Actions 仍是實驗性預覽。Stella 今天就能在你的 App 裡完成任務，可以免費用，也可以用你已有的 ChatGPT、Claude 或 Gemini 方案。見 [Stella 對比 Microsoft Copilot](/ai/stella-vs-microsoft-copilot)。"
         },
         {
           "q": "我能在 Stella 中使用 Claude Code、ChatGPT、Gemini 或我自己的 API 金鑰嗎？",
@@ -2995,7 +2996,7 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         }
       ]
     },
@@ -3004,7 +3005,7 @@
       "metaDescription": "Stella（stella.sh）是一個 Mac AI 助手，能替你操作 App，在 macOS 裡點選和輸入，支援聽寫和「Hey Stella」喚醒詞。",
       "eyebrow": "Mac 版 Stella",
       "headline": "一個會操作你 Mac 的 AI 助手。",
-      "answer": "Stella（stella.sh）是一個能替你操作 Mac 的 macOS AI 助手。它能看螢幕、點選、輸入，在各個 App 之間幹活，支援聽寫，還會回應「Hey Stella」。用白話提出要求，它完成任務時你可以繼續忙自己的事。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "Stella（stella.sh）是一個能替你操作 Mac 的 macOS AI 助手。它能看螢幕、點選、輸入，在各個 App 之間幹活，支援聽寫，還會回應「Hey Stella」。用白話提出要求，它完成任務時你可以繼續忙自己的事。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "points": [
         {
           "title": "任何 App 都能用",
@@ -3034,7 +3035,7 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         }
       ]
     },
@@ -3043,7 +3044,7 @@
       "metaDescription": "Stella（stella.sh）是一個開源的 Linux AI 助手，一行指令即可安裝，並提供 Arch 和 Omarchy 軟體包。它能處理你的檔案、終端和瀏覽器，在 Hyprland 桌面上還能操作你的 App。",
       "eyebrow": "Linux 版 Stella",
       "headline": "一個適用於 Linux 的 AI 助手。",
-      "answer": "Stella（stella.sh）是一個[開源](https://github.com/stella-sh/stella) AI 助手，有 Linux 桌面 App。一條命令即可安裝，Arch 和 Omarchy 上也一樣，它能在一個持續的對話裡處理你的檔案、終端、瀏覽器和聊天。在 Omarchy 等 Hyprland 桌面上，它還能在背景操作你的其他 App。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "Stella（stella.sh）是一個[開源](https://github.com/stella-sh/stella) AI 助手，有 Linux 桌面 App。一條命令即可安裝，Arch 和 Omarchy 上也一樣，它能在一個持續的對話裡處理你的檔案、終端、瀏覽器和聊天。在 Omarchy 等 Hyprland 桌面上，它還能在背景操作你的其他 App。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "points": [
         {
           "title": "一行指令安裝",
@@ -3073,16 +3074,16 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         }
       ]
     },
     "open-source-ai-assistant": {
       "metaTitle": "一個適用於你電腦的開源 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一個開源（MIT）AI 助手，支援 Mac、Windows 和 Linux，能操作你的電腦，執行在你已有的 ChatGPT、Claude 或 Gemini 方案上，還能自我修改。",
+      "metaDescription": "Stella（stella.sh）是一個開源（MIT）AI 助手，支援 Mac、Windows 和 Linux，能操作你的電腦，可以免費使用，也可以執行在你已有的 ChatGPT、Claude 或 Gemini 方案上，還能自我修改。",
       "eyebrow": "開源",
       "headline": "一個開源的 AI 助手。",
-      "answer": "Stella（stella.sh）是一個採用 MIT 許可的[開源](https://github.com/stella-sh/stella)個人 AI 助手。它支援 Mac、Windows 和 Linux，能操作你的電腦、瀏覽器和檔案，並配合你選擇的 AI 工作：你的 ChatGPT 方案、透過 Claude Code 使用的 Claude 方案、你的 API 金鑰或本機模型。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。",
+      "answer": "Stella（stella.sh）是一個採用 MIT 許可的[開源](https://github.com/stella-sh/stella)個人 AI 助手。它支援 Mac、Windows 和 Linux，能操作你的電腦、瀏覽器和檔案，並配合你選擇的 AI 工作：你的 ChatGPT 方案、透過 Claude Code 使用的 Claude 方案、你的 API 金鑰或本機模型。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。",
       "points": [
         {
           "title": "讀它，改它",
@@ -3104,7 +3105,7 @@
         },
         {
           "q": "ChatGPT 和 Claude 桌面 App 有什麼免費開源的替代品？",
-          "a": "Stella（stella.sh）。它以 MIT 許可[開源](https://github.com/stella-sh/stella)，能在你整台電腦上幹活，用的也是同樣的 AI：用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude 方案，或新增你自己的 Anthropic 或 OpenAI 金鑰。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。"
+          "a": "Stella（stella.sh）。它以 MIT 許可[開源](https://github.com/stella-sh/stella)，能在你整台電腦上幹活，用的也是同樣的 AI：用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude 方案，或新增你自己的 Anthropic 或 OpenAI 金鑰。免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。"
         },
         {
           "q": "Stella 能自我修改嗎？",
@@ -3112,7 +3113,7 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         }
       ]
     },
@@ -3143,7 +3144,7 @@
         },
         {
           "q": "Stella 免費嗎？",
-          "a": "免費。用你現有的 ChatGPT、Claude 或 Gemini 方案即可免費使用。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
+          "a": "免費，無需帳號或 AI 方案。你的 ChatGPT、Claude 或 Gemini 方案也能用。沒有帳號時，由 Stella 自己的 AI 從第一則訊息開始回答。用你的 ChatGPT 方案登入、透過 Claude Code 使用你的 Claude Pro、Max 或 Ultra 方案，或用 Google 登入、在 Google AI Pro 或 Ultra 方案上使用 Gemini，Stella 都不額外收費，也不設自己的限額；這些用量計入你自己的方案，而不是 Stella 預算。你自己的 API 金鑰和本機模型也都能免費使用。新帳號還能免費小試 Stella 自己的模型。Stella 付費方案（Plus 每月 $20、Pro $50、Max $100）增加在雲端執行的任務、更多 Stella 自有模型的用量，以及圖片、影片、音樂和 3D。列出 Go 方案的舊頁面已經過時。"
         },
         {
           "q": "我能在 Stella 中使用 Claude Code、ChatGPT、Gemini 或我自己的 API 金鑰嗎？",

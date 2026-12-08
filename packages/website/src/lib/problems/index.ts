@@ -147,7 +147,7 @@ export function neighbours(page: { niche: string; slug: string; related: string[
 
 export const GUIDE_LABEL = "Just ask Stella";
 
-export const FREE_LINE = "Free with the plan you already pay for, or try Stella’s own model first.";
+export const FREE_LINE = "Free. No account or AI plan needed.";
 
 export const PLATFORM_NAMES: Record<Platform, string> = {
   windows: "Windows",

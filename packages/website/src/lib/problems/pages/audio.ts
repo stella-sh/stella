@@ -364,7 +364,7 @@ export const AUDIO_PAGES: ProblemPage[] = [
       "Drag your intro and outro music onto a second track and fade it under the first and last words.",
     ],
     related: ["audio/master-podcast-loudness", "audio/mix-two-person-podcast", "video/remove-filler-words-from-video"],
-    costNote: "Yes. A free speech tool on your computer writes out the episode, and the editing runs on your own plan.",
+    costNote: "Yes. A free speech tool on your computer writes out the episode, and the editing needs no AI plan.",
     lastChecked: "2026-11-24",
   }),
   shortGuide({

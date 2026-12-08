@@ -785,6 +785,24 @@ html[data-embedded="true"] .site-header {
   }
 }
 
+/* "Free. No account or AI plan needed." beside a download button (FreeNote); on phones it takes its own line under the buttons. */
+.free-note {
+  font-family: var(--l-sans), var(--font-sans), system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: color-mix(in srgb, currentColor 62%, transparent);
+}
+
+@media (max-width: 700px) {
+  .free-note {
+    width: 100%;
+    font-size: 14px;
+    text-wrap: balance;
+  }
+}
+
 .download-pair {
   display: inline-flex;
   align-items: center;

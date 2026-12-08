@@ -49,7 +49,7 @@ export function ModelStrip({
   );
 }
 
-const PLAN_BODY = "Jobs like this need a top model. Sign in with the plan you already pay for, at no extra cost.";
+const PLAN_BODY = "Jobs like this go best on a top model. Sign in with the plan you already pay for, at no extra cost.";
 
 export function PlanCallout({
   recommended,
@@ -62,11 +62,11 @@ export function PlanCallout({
 }) {
   return (
     <div className={`${s.plan} ${className ?? ""}`}>
-      <p className={s.planTitle}>Use your Claude, Gemini or ChatGPT plan.</p>
+      <p className={s.planTitle}>Your Claude, Gemini or ChatGPT plan works too.</p>
       <p className={s.planBody}>{body}</p>
       <ModelList recommended={recommended} className={s.planList} />
       <p className={s.planNone}>
-        Don&rsquo;t have one yet? Any $20/mo plan works, or start on <Link href="/pricing">Stella&rsquo;s own AI</Link>.
+        No plan? <Link href="/pricing">Stella&rsquo;s own AI</Link> answers from the first message, with no account.
       </p>
     </div>
   );
