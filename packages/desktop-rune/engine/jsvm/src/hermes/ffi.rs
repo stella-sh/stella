@@ -39,7 +39,9 @@ pub struct sth_config {
     pub size: u32,
     pub jit: u8,
     pub force_jit: u8,
-    pub pad: [u8; 2],
+    /// Allocate in the old generation until the VM's first full collection.
+    pub boot_old_gen: u8,
+    pub pad: [u8; 1],
     pub init_heap_mb: u32,
     pub max_heap_mb: u32,
     pub occupancy: f64,

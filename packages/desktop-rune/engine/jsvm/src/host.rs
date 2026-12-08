@@ -86,6 +86,10 @@ pub struct Config {
     pub init_heap_mb: u32,
     pub max_heap_mb: u32,
     pub occupancy: f64,
+    /// Hermes: a fresh VM allocates straight into its old generation while it boots (a full young segment becomes an old
+    /// one instead of being collected) until its first full collection: the host's settle GC 2 s after its UI loads, or
+    /// the idle GC. STELLA_JS_BOOT_OLD_GEN=0 turns it off.
+    pub boot_old_gen: bool,
     pub cache_dir: Option<PathBuf>,
     pub optimize: bool,
     /// Source of a keyed unit by its key; with `optimize: false`, units used at -O0 are recompiled at -O when idle.
@@ -105,6 +109,7 @@ impl Default for Config {
             init_heap_mb: 4,
             max_heap_mb: 2048,
             occupancy: 0.5,
+            boot_old_gen: std::env::var_os("STELLA_JS_BOOT_OLD_GEN").is_none_or(|v| v != "0"),
             cache_dir: None,
             optimize: true,
             unit_source: None,

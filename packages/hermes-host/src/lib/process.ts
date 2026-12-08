@@ -63,7 +63,7 @@ class Process extends EventEmitter {
   cwd() { return N.core.cwd(); }
   chdir(dir: string) { N.core.chdir(dir); }
   uptime() { return N.core.now() / 1000; }
-  readonly memoryUsage = Object.assign(() => N.core.memoryUsage(), { rss: () => N.core.memoryUsage().rss });
+  readonly memoryUsage = Object.assign(() => N.core.memoryUsage(), { rss: () => N.core.rss() });
   cpuUsage(prev?: { user: number; system: number }) { const [user, system] = N.core.cpuUsage(); return prev ? { user: user - prev.user, system: system - prev.system } : { user, system }; }
   resourceUsage() { return N.core.resourceUsage(); }
   kill(pid: number, signal: string | number = "SIGTERM") { N.core.kill(pid, signal); return true; }
