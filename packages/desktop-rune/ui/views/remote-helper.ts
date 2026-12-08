@@ -32,6 +32,8 @@ type Route =
   | { kind: "account"; deviceId: string; name: string; online: boolean };
 
 const ROUTE_TTL_MS = 5_000;
+/** How long a call waits for a free slot while the computer is answering as many of them as it takes. */
+const BUSY_WAIT_MS = 120_000;
 
 class HelperAway extends Error {}
 
@@ -67,20 +69,31 @@ export function createRemoteHelpers(): RemoteHelpers {
 
   const elsewhere = () => new Error(translateNow("app.apps.helperElsewhere"));
 
-  const viaAccount = async (route: Extract<Route, { kind: "account" }>, params: HelperFetchParams): Promise<HelperFetchResult> => {
-    if (!backendUrl) throw elsewhere();
-    let response: Response;
+  const send = async (base: string, deviceId: string, params: HelperFetchParams): Promise<{ response: Response; text: string }> => {
     try {
-      response = await fetch(`${backendUrl.replace(/\/+$/u, "")}${deviceRequestPath(route.deviceId)}`, {
+      const response = await fetch(`${base.replace(/\/+$/u, "")}${deviceRequestPath(deviceId)}`, {
         method: "POST",
         headers: await getAuthHeaders({ "content-type": "application/json" }),
         body: JSON.stringify({ requestId: `helper:${crypto.randomUUID()}`, method: "helper.fetch", params }),
         signal: AbortSignal.timeout(HELPER_FETCH_LIMITS.timeoutMs + 30_000),
       });
+      return { response, text: await response.text() };
     } catch (error) {
       throw new Error(error instanceof Error && error.name === "TimeoutError" ? translateNow("app.apps.helperTimedOut") : translateNow("app.apps.helperUnreachable"));
     }
-    const text = await response.text();
+  };
+
+  const viaAccount = async (route: Extract<Route, { kind: "account" }>, params: HelperFetchParams): Promise<HelperFetchResult> => {
+    if (!backendUrl) throw elsewhere();
+    const waitUntil = performance.now() + BUSY_WAIT_MS;
+    let sent = await send(backendUrl, route.deviceId, params);
+    // A computer already answering as many calls as it takes (a model generating) refuses more without sending
+    // them on: wait for a free slot instead of failing the App's call.
+    for (let delay = 250; !sent.response.ok && sent.text.includes('"device_busy"') && performance.now() + delay < waitUntil; delay = Math.min(delay * 2, 2_000)) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      sent = await send(backendUrl, route.deviceId, params);
+    }
+    const { response, text } = sent;
     if (!response.ok) {
       let code = "";
       let message = "";

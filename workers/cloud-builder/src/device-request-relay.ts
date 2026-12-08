@@ -3,6 +3,7 @@ import {
   DEVICE_REQUEST_NOT_SENT_HEADER,
   DEVICE_REQUEST_IDLE_TIMEOUT_MS,
   DEVICE_REQUEST_LIMITS,
+  HELPER_FETCH_LIMITS,
   deviceRequestStartTimeoutMs,
   type DeviceRequestDeviceFrame,
   type DeviceRequestErrorCode,
@@ -83,11 +84,12 @@ export class DeviceRequestRelay {
     if (this.pending.has(input.requestId)) {
       return notSentResponse("bad_request", "That request id is already in use.");
     }
+    const helperCall = input.method === "helper.fetch";
     let inFlight = 0;
     for (const entry of this.pending.values()) {
-      if (entry.deviceId === input.deviceId) inFlight += 1;
+      if (entry.deviceId === input.deviceId && (entry.method === "helper.fetch") === helperCall) inFlight += 1;
     }
-    if (inFlight >= DEVICE_REQUEST_LIMITS.concurrentPerDevice) {
+    if (inFlight >= (helperCall ? HELPER_FETCH_LIMITS.concurrentPerDevice : DEVICE_REQUEST_LIMITS.concurrentPerDevice)) {
       return notSentResponse(
         "device_busy",
         "Your computer is busy with other requests. Try again in a moment.",
