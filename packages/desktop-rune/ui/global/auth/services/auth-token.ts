@@ -64,7 +64,13 @@ export async function getAuthToken(
 ): Promise<string | null> {
   const forceRefresh = options.forceRefresh ?? false;
 
+  // A forced refresh skips the cached token, not one already being fetched: that fetch began after
+  // the cache was last cleared (a sign-in or sign-out clears it and drops what's in flight), so it is
+  // as fresh as a new one. Restarting it made everyone already waiting on it wait for a second fetch
+  // (at launch the account's live client reconnects with a forced token while the first is still on
+  // its way, and the chat's socket then waited on the slower of the two).
   if (forceRefresh) {
+    if (inflightTokenPromise) return inflightTokenPromise;
     invalidateTokenCache();
   }
 

@@ -25,6 +25,7 @@ const ENTRIES = ["__runeEvent", "__timerFire", "__fetchEvent", "__wsEvent"] as c
 
 export function installTrace() {
   const g = globalThis as any;
+  const launchUntilMs = Math.max(0, Number(__native.env.env.STELLA_TRACE_UNTIL_MS ?? 0) || 0);
   let rec: { label: string; t0: number; tasks: [string, number, number][]; busy: Record<string, number>; count: Record<string, number>; stats: typeof stats } | null = null;
   for (const name of ENTRIES) {
     const fn = g[name];
@@ -49,7 +50,7 @@ export function installTrace() {
   g.__stellaTrace = {
     mark: (name: string) => {
       __native.post(JSON.stringify({ cmd: "trace.mark", name }));
-      if (name === "chat.ready" && rec?.label === "launch") g.__stellaTraceCtl("launch", false);
+      if (name === "chat.ready" && rec?.label === "launch" && !launchUntilMs) g.__stellaTraceCtl("launch", false);
     },
   };
   g.__stellaTraceCtl = (label: string, on: boolean) => {
@@ -59,13 +60,16 @@ export function installTrace() {
       return;
     }
     const r = rec;
-    rec = null;
     if (!r || r.label !== label) return;
+    rec = null;
     const delta = Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, v - (r.stats as any)[k]]));
     const out = { label, durMs: __native.now() - r.t0, busy: r.busy, count: r.count, bridge: delta, react: react(true), tasks: r.tasks };
     __native.writeFile(`${__native.env.documents}/jstrace-${label}.json`, JSON.stringify(out));
   };
-  g.__stellaTraceCtl("launch", true);
+  // STELLA_TRACE_UNTIL_MS=<ms>: the recording runs that long as "catchup" (jstrace-catchup.json) instead
+  // of ending at chat.ready, so a launch that shows the cached chat and then catches up is recorded through it.
+  g.__stellaTraceCtl(launchUntilMs ? "catchup" : "launch", true);
+  if (launchUntilMs) setTimeout(() => g.__stellaTraceCtl("catchup", false), launchUntilMs);
   traceNetwork(g.__stellaTrace.mark);
 }
 
