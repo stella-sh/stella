@@ -84,10 +84,10 @@ function phoneTableLook(t: Tokens, chat: ChatText) {
 }
 
 /**
- * `tableWidthStyle` on a phone: a table too wide for the bubble scrolls sideways with its
- * columns whole, its hidden side fading out instead of a scroll bar (phones show none).
+ * `tableWidthStyle` on a phone: a table fills the bubble, and one too wide for it scrolls sideways
+ * with its columns whole, its hidden side fading out instead of a scroll bar (phones show none).
  */
-const phoneTableWidth = (width: number) => ({ textWidth: Math.max(1, Math.floor(width)), tableFullWidth: false, tableShrink: "widestFirst", tableFade: 28 });
+const phoneTableWidth = (width: number) => ({ textWidth: Math.max(1, Math.floor(width)), tableFullWidth: true, tableShrink: "widestFirst", tableFade: 28 });
 
 /** desktop-ui's chat `Markdown` (Streamdown, static) on the engine's Markdown, with Stella's file and app links. */
 export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalRules = false, hiddenFilePaths, chat: chatOverride, onContextMenu, joinSelection = false, plainTextFrom, textWidth, driveOwner }: MarkdownProps) {
@@ -110,7 +110,8 @@ export const Markdown = memo(function Markdown({ text, cacheKey, hideHorizontalR
   const code = useCodeActions();
   const mdStyle = useMemo(() => {
     const framed = code.withCopied(tables.withFrame(style));
-    const sized = textWidth ? { ...framed, ...(phone ? phoneTableWidth(textWidth) : tableWidthStyle(t, textWidth)) } : framed;
+    // Only a reply with a table (or a document) passes a width; its tables fill it.
+    const sized = textWidth ? { ...framed, ...(phone ? phoneTableWidth(textWidth) : { ...tableWidthStyle(t, textWidth), tableFullWidth: true }) } : framed;
     return joinSelection ? { ...sized, joinSelection } : sized;
   }, [t, style, tables.withFrame, code.withCopied, joinSelection, textWidth, phone]);
   const linkStyles = derive(t, "chat-markdown-links", (t) => [{ prefix: "stella-file:", color: t.c.textInteractive, underline: t.c.textInteractive }]);
