@@ -1398,6 +1398,7 @@ const placedContent = async (
     context?: unknown;
     scheduled?: boolean;
     handoff?: boolean;
+    hidden?: boolean;
   },
 ) => {
   const requestId = run.requestId;
@@ -1408,6 +1409,7 @@ const placedContent = async (
     platform: process.platform,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     ...(run.attachments?.length ? { attachments: run.attachments } : {}),
+    ...(run.hidden ? { messageMetadata: { ui: { visibility: "hidden" } } } : {}),
   };
   const prepared = await prepareChatInput(payload, {
     stellaDataDirPath: session.config.get().stellaDataDirPath,
@@ -1534,6 +1536,7 @@ export const piPlacedChat = async (
     context?: unknown;
     scheduled?: boolean;
     handoff?: boolean;
+    hidden?: boolean;
     model?: string;
     failover?: boolean;
     brainEpoch?: number;
@@ -1549,7 +1552,7 @@ export const piPlacedChat = async (
     requestId,
     prompt: run.userPrompt,
     content,
-    visible: true,
+    visible: !run.hidden,
     ...(run.scheduled ? { background: true } : {}),
     ...(run.scheduled || run.handoff ? {} : { steers: true }),
     placementRunId: run.placementRunId,

@@ -19,6 +19,9 @@ export const VIEW_KIT_TOOL_SEARCH_TERMS = ["view kit", "inline view", "view bloc
 export const VIEW_KIT_TOOL_REPLAY = "safe" as const;
 
 /** The tool's answer as text: the index, one entry, or a block's check. */
+// A checked block isn't shown anywhere yet: it draws once it is in the reply.
+const CHECK_ONLY = "Nothing is shown yet: put the block in your reply inside ```view fences.";
+
 export async function viewKitAnswer(args: Record<string, unknown>): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const { viewKitEntry, viewKitIndex, checkInlineView } = await import("@stella/views/kit-lookup");
   const check = typeof args.check === "string" ? args.check : null;
@@ -27,8 +30,8 @@ export async function viewKitAnswer(args: Record<string, unknown>): Promise<{ ok
     if (!check.trim()) return { ok: false, error: "check is empty: pass the block's source, without the fences." };
     const { problems, warnings } = await checkInlineView(check, { props: true });
     if (problems.length > 0) return { ok: true, text: `It wouldn't draw:\n${problems.map((p) => `- ${p}`).join("\n")}${warnings.length ? `\nAlso, the kit would ignore:\n${warnings.map((w) => `- ${w}`).join("\n")}` : ""}` };
-    if (warnings.length > 0) return { ok: true, text: `It compiles, but the kit ignores what doesn't fit its types, so it won't look as written:\n${warnings.map((w) => `- ${w}`).join("\n")}` };
-    return { ok: true, text: "It compiles, and every component and prop is the kit's." };
+    if (warnings.length > 0) return { ok: true, text: `It compiles, but the kit ignores what doesn't fit its types, so it won't look as written:\n${warnings.map((w) => `- ${w}`).join("\n")}\n${CHECK_ONLY}` };
+    return { ok: true, text: `It compiles, and every component and prop is the kit's. ${CHECK_ONLY}` };
   }
   if (!name) return { ok: true, text: viewKitIndex() };
   const entry = viewKitEntry(name);

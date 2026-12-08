@@ -18,15 +18,21 @@ type ReplyBodyProps = {
   driveOwner?: string | null;
   /** Called with the text when every part of it is a block that couldn't draw, so the bubble has nothing to show. */
   onBlank?: (text: string) => void;
+  /** A closed block that never drew, with what went wrong. */
+  onBlockFailed?: (block: { index: number; title: string; source: string; problem: { phase: string; message: string } }) => void;
 };
 
-export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank }: ReplyBodyProps) {
+export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onBlockFailed }: ReplyBodyProps) {
   const segments = useMemo(() => splitInlineViews(text), [text]);
   const last = useContext(ChatRowLastContext);
   const [dropped, setDropped] = useState<{ text: string; views: ReadonlySet<number> }>({ text, views: new Set() });
   const drop = useCallback(
-    (index: number) => setDropped((prev) => (prev.text === text ? (prev.views.has(index) ? prev : { text, views: new Set(prev.views).add(index) }) : { text, views: new Set([index]) })),
-    [text],
+    (index: number, problem: { phase: string; message: string }) => {
+      const segment = segments.find((s) => s.kind === "view" && s.index === index);
+      if (segment?.kind === "view") onBlockFailed?.({ index, title: segment.title, source: segment.source, problem });
+      setDropped((prev) => (prev.text === text ? (prev.views.has(index) ? prev : { text, views: new Set(prev.views).add(index) }) : { text, views: new Set([index]) }));
+    },
+    [text, segments, onBlockFailed],
   );
   const blank = dropped.text === text && dropped.views.size > 0 && segments.every((segment) => segment.kind === "view" && segment.closed && dropped.views.has(segment.index));
   useEffect(() => {

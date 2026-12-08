@@ -296,7 +296,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
         : payload.execution
           ? { execution: payload.execution }
           : {}),
-      ...(payload.handoff || row.ingress === "schedule"
+      ...(payload.handoff || payload.hidden || row.ingress === "schedule"
         ? { hiddenMessage: true }
         : {}),
       ...(row.ingress === "schedule" && payload.scheduledAgent

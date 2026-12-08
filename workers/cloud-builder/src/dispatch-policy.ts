@@ -378,6 +378,12 @@ export const parseDispatchPayload = (
     }
     payload.handoff = true;
   }
+  if (value.hidden !== undefined) {
+    if (value.hidden !== true || kind !== "chat") {
+      return fail("payload.hidden must be true on a chat dispatch.");
+    }
+    payload.hidden = true;
+  }
   if (value.model !== undefined) {
     const model = bounded(value.model, MAX_DISPATCH_MODEL_CHARS);
     if (!model || !payload.handoff) {

@@ -41,6 +41,7 @@ import { AttachmentTileRow, PastedTextTile, type AttachmentTileItem } from "./At
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { ChatTextColor, useChatSurfaceLook } from "./chat-text";
 import { ReplyBody } from "./ReplyBody";
+import { INLINE_VIEW_REPORT_WINDOW_MS, reportInlineViewFailure, reportsInlineViewFailures } from "./inline-view-reports";
 import { hasInlineBlocks, hasInlineViews, splitInlineViews, stripInlineViews } from "./inline-views";
 import { MessageActions } from "./MessageActions";
 import { USER_MESSAGE_TOGGLE_H, UserMessageBody, UserMessageMeasure, type UserMessageSize } from "./UserMessageBody";
@@ -75,7 +76,7 @@ const REACTION_SHADOW = fixed.shade(0.12);
 const EMPTY_STRINGS: string[] = [];
 const EMPTY_FILES: ConversationFileEntry[] = [];
 const EMPTY_DISPLAY_PAYLOADS: DisplayPayload[] = [];
-const NO_TABLE_WIDTH: { onSize?: (s: { w: number }) => void; textWidth?: number } = {};
+const NO_TABLE_WIDTH: { onSize?: (s: { w: number }) => void; textWidth?: number; hasTable: boolean } = { hasTable: false };
 
 
 type Translate = ReturnType<typeof useT>;
@@ -541,7 +542,8 @@ function useReplyArrival(justArrived: boolean, finalAnswer: boolean) {
 export const rowViewPayloads = (row: AssistantRowViewModel): DisplayPayload[] =>
   row.viewPayloads ?? (row.resourcePayload?.kind === "canvas-html" && isViewFile(row.resourcePayload.filePath) ? [row.resourcePayload] : EMPTY_DISPLAY_PAYLOADS);
 
-function useBubbleTableWidth(text: string, bubble: { maxW: `${number}%`; px: number }): { onSize?: (s: { w: number }) => void; textWidth?: number } {
+// A reply with a table spans the chat column (its action rail sits in the margin beside it), and its tables fill that width.
+function useBubbleTableWidth(text: string, bubble: { px: number }): { onSize?: (s: { w: number }) => void; textWidth?: number; hasTable: boolean } {
   const hasTable = useMemo(() => markdownHasTable(text), [text]);
   const columnWidthStore = useContext(ChatColumnWidthContext);
   const [rowW, setRowW] = useState(() => (hasTable ? columnWidthStore.get() : 0));
@@ -554,7 +556,7 @@ function useBubbleTableWidth(text: string, bubble: { maxW: `${number}%`; px: num
   );
   if (!hasTable) return NO_TABLE_WIDTH;
   const effectiveW = rowW > 0 ? rowW : columnWidthStore.get();
-  return { onSize, textWidth: effectiveW > 0 ? (effectiveW * Number.parseFloat(bubble.maxW)) / 100 - 2 * bubble.px : undefined };
+  return { onSize, textWidth: effectiveW > 0 ? effectiveW - 2 * bubble.px : undefined, hasTable };
 }
 
 export const AssistantMessageRow = memo(
@@ -744,9 +746,18 @@ export const AssistantMessageRow = memo(
     const tableWidth = useBubbleTableWidth(bodyText, surface.assistant);
     // A reply that is only blocks that couldn't draw shows no bubble (Stella gets the error and sends them again).
     const [blankText, setBlankText] = useState<string | null>(null);
+    const reportsFailures = last && Date.now() - (row.timestampMs ?? 0) < INLINE_VIEW_REPORT_WINDOW_MS && reportsInlineViewFailures(conversationId ?? null);
+    const failureKey = row.sourceMessageId ?? row.id;
+    const onBlockFailed = useCallback(
+      (block: Parameters<typeof reportInlineViewFailure>[1]) => {
+        if (reportsFailures) reportInlineViewFailure(failureKey, block);
+      },
+      [reportsFailures, failureKey],
+    );
     const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
     const blocks = hasBody && hasInlineBlocks(bodyText);
-    const widgets = blocks && hasInlineViews(bodyText);
+    // Drawn things and tables use the chat column's full width; plain text keeps hugging.
+    const wide = (blocks && hasInlineViews(bodyText)) || (hasBody && tableWidth.hasTable);
     const prose = blocks ? stripInlineViews(bodyText) : bodyText;
     const copyText = blocks ? stripInlineViews(text) : text;
     const inlineImages =
@@ -791,9 +802,9 @@ export const AssistantMessageRow = memo(
           {row.scheduleNotice ? <ScheduleNotices first={row.scheduleNotice} run={row.scheduleNoticeRun} /> : null}
           {hasBody ? (
             <row w="full" minW={0} align="start" gap={4} onSize={tableWidth.onSize}>
-              <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={widgets ? "full" : "fit"} maxW={surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
+              <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={wide ? "full" : "fit"} maxW={wide ? undefined : surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
                 <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} />}
+                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} onBlockFailed={onBlockFailed} />}
                   {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                   {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                 </ChatTextColor.Provider>

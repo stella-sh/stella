@@ -98,8 +98,10 @@ export const piUserContent = (
   prepared: PreparedChatInput,
 ): PiUserPart[] => {
   const parts: PiUserPart[] = [];
+  // A send the UI marks hidden (a note from the chat itself, like a drawn block that failed) reaches Stella but never shows as the user's message.
+  const hidden = (payload.messageMetadata as { ui?: { visibility?: unknown } } | undefined)?.ui?.visibility === "hidden";
   if (prepared.visibleUserPrompt.trim()) {
-    parts.push({ type: "text", text: prepared.visibleUserPrompt });
+    parts.push({ type: "text", text: prepared.visibleUserPrompt, ...(hidden ? { stella: { hidden: true } } : {}) });
   }
   for (const message of prepared.runPromptMessages) {
     if (message.text.trim()) parts.push({ type: "text", text: message.text, stella: { hidden: true } });

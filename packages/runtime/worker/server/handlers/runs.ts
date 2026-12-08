@@ -77,6 +77,7 @@ export const runsHandlers: WorkerRpcHandlers = {
       userAuthoredPrompt?: boolean;
       scheduled?: boolean;
       handoff?: boolean;
+      hidden?: boolean;
       model?: string;
       failover?: boolean;
       brainEpoch?: number;
@@ -101,6 +102,7 @@ export const runsHandlers: WorkerRpcHandlers = {
           : {}),
         ...(automation.scheduled ? { scheduled: true } : {}),
         ...(automation.handoff ? { handoff: true } : {}),
+        ...(automation.hidden ? { hidden: true } : {}),
         ...(automation.handoff && automation.model ? { model: automation.model } : {}),
         ...(automation.failover ? { failover: true } : {}),
         ...(automation.failover && Number.isSafeInteger(automation.brainEpoch)
