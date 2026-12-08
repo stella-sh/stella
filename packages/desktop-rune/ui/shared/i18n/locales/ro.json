@@ -333,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "Fișierul nu a putut fi atașat",
-        "failedDescription": "{names} nu a putut fi atașat. Salvează-l într-un folder de pe acest computer și încearcă din nou."
+        "failedDescription": "{names} nu a putut fi atașat. Salvează-l într-un folder de pe acest computer și încearcă din nou.",
+        "folderDescription": "{names} este un dosar. Atașează în schimb fișierele din el."
       },
       "attachmentStrip": {
         "showMore": "Afișează încă {count}",

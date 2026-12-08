@@ -339,7 +339,8 @@
       },
       "attach": {
         "failedTitle": "Soubor se nepodařilo připojit",
-        "failedDescription": "{names} se nepodařilo připojit. Uložte ho do složky v tomto počítači a zkuste to znovu."
+        "failedDescription": "{names} se nepodařilo připojit. Uložte ho do složky v tomto počítači a zkuste to znovu.",
+        "folderDescription": "{names} je složka. Připojte místo toho soubory, které obsahuje."
       },
       "attachmentStrip": {
         "showMore": "Zobrazit další ({count})",

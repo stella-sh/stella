@@ -30,6 +30,7 @@ export type ChatContextFile = {
   mimeType: string;
   dataUrl: string;
   path?: string;
+  originalPath?: string;
 };
 
 export type ChatAppSelection = {
@@ -81,6 +82,7 @@ export type ChatContext = {
     height: number;
     previewUrl?: string;
     filePath?: string;
+    originalPath?: string;
   }[];
   files?: ChatContextFile[];
   pastedTexts?: string[];

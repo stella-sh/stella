@@ -339,7 +339,8 @@
       },
       "attach": {
         "failedTitle": "Nie udało się dołączyć pliku",
-        "failedDescription": "Nie udało się dołączyć {names}. Zapisz go w folderze na tym komputerze i spróbuj ponownie."
+        "failedDescription": "Nie udało się dołączyć {names}. Zapisz go w folderze na tym komputerze i spróbuj ponownie.",
+        "folderDescription": "{names} to folder. Zamiast tego dołącz znajdujące się w nim pliki."
       },
       "attachmentStrip": {
         "showMore": "Pokaż jeszcze {count}",

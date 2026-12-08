@@ -302,7 +302,7 @@ const fileSearchIndexFor = (indexed: readonly IndexedWorkItem[]): FileSearchInde
 };
 
 const importDroppedMediaFiles = async (paths: string[]) => {
-  const files = paths.map(fileFromPath);
+  const files = paths.map((filePath) => fileFromPath(filePath));
   const supported = files.filter(isSupportedMediaFile);
   if (supported.length === 0) {
     notifyMediaGenerationError(new Error("Drop an image, video, or audio file."));

@@ -351,7 +351,8 @@
       },
       "attach": {
         "failedTitle": "تعذّر إرفاق ملف",
-        "failedDescription": "تعذّر إرفاق {names}. احفظه في مجلد على هذا الكمبيوتر وحاول مرة أخرى."
+        "failedDescription": "تعذّر إرفاق {names}. احفظه في مجلد على هذا الكمبيوتر وحاول مرة أخرى.",
+        "folderDescription": "{names} مجلد. أرفق الملفات الموجودة بداخله بدلاً من ذلك."
       },
       "attachmentStrip": {
         "showMore": "عرض {count} أخرى",

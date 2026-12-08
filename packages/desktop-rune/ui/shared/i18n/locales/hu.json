@@ -327,7 +327,8 @@
       },
       "attach": {
         "failedTitle": "Nem sikerült csatolni a fájlt",
-        "failedDescription": "A(z) {names} csatolása nem sikerült. Mentsd egy mappába ezen a számítógépen, és próbáld újra."
+        "failedDescription": "A(z) {names} csatolása nem sikerült. Mentsd egy mappába ezen a számítógépen, és próbáld újra.",
+        "folderDescription": "A(z) {names} egy mappa. Csatold inkább a benne lévő fájlokat."
       },
       "attachmentStrip": {
         "showMore": "További {count} megjelenítése",

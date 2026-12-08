@@ -17,6 +17,7 @@ import {
   materializeFileAttachments,
   materializeImageAttachments,
 } from "./attachments.js";
+import { droppedAttachmentsNotice } from "./dropped-attachments.js";
 import { viewSendSource } from "@stella/contracts/backend/views";
 
 let chatPromptContextModule: Promise<typeof import("../../kernel/chat-prompt-context.js")> | undefined;
@@ -38,16 +39,18 @@ export const prepareChatInput = async (
       composerImageTarget = undefined;
     }
   }
-  const materializedImageAttachments = hasAttachments
+  const { images: materializedImageAttachments, dropped: droppedImages } = hasAttachments
     ? await materializeImageAttachments(payload.attachments, composerImageTarget)
-    : [];
-  const modelFileAttachments = hasAttachments
+    : { images: [], dropped: [] };
+  const { files: modelFileAttachments, dropped: droppedFiles } = hasAttachments
     ? await materializeFileAttachments({
         attachments: payload.attachments,
         stellaDataDirPath: options.stellaDataDirPath,
         conversationId: payload.conversationId,
       })
-    : [];
+    : { files: [], dropped: [] };
+  const droppedAttachments = [...droppedImages, ...droppedFiles];
+  const droppedNotice = droppedAttachmentsNotice(droppedAttachments);
   let modelImageAttachments = materializedImageAttachments.map(
     ({ attachment }) => attachment,
   );
@@ -149,6 +152,16 @@ export const prepareChatInput = async (
           },
         ]
       : []),
+    ...(droppedNotice
+      ? [
+          {
+            text: droppedNotice,
+            uiVisibility: "hidden" as const,
+            messageType: "message" as const,
+            customType: "runtime.chat_context",
+          },
+        ]
+      : []),
   ];
   const mergedAttachments = [
     ...modelImageAttachments,
@@ -168,6 +181,7 @@ export const prepareChatInput = async (
     windowScreenshotAttachment,
     modelImageAttachments,
     modelFileAttachments,
+    droppedAttachments,
     modelWindowScreenshotAttachment,
     spilledImageAttachments,
     spilledImagePaths,

@@ -798,13 +798,18 @@ export const turnErrorCause = (
   const known = TURN_ERROR_CAUSE_CODES.find((candidate) => normalized.includes(candidate))
   const chatGptCode =
     source === 'chatgpt' && CHATGPT_STREAM_ERROR_CODE.test(normalized) ? 'stream_error_code' : undefined
+  const shape = TURN_ERROR_SHAPES.find(([phrase]) => normalized.includes(phrase))?.[1]
+  const systemCode = SYSTEM_ERROR_CODE.exec(normalized)?.[1]
+  const attachmentCode =
+    shape === 'attachment_prepare_failed' && systemCode ? `${shape}_${systemCode}` : undefined
   const code = !normalized
     ? 'no_text'
-    : known ??
+    : attachmentCode ??
+      known ??
       chatGptCode ??
       (mark && mark !== 'failed' ? mark : undefined) ??
-      TURN_ERROR_SHAPES.find(([phrase]) => normalized.includes(phrase))?.[1] ??
-      SYSTEM_ERROR_CODE.exec(normalized)?.[1] ??
+      shape ??
+      systemCode ??
       CLASSIFIER_PHRASES.find((phrase) => normalized.includes(phrase)) ??
       LATE_SHAPES.find(([phrase]) => normalized.includes(phrase))?.[1] ??
       JS_ERROR_CLASS.exec(normalized)?.[0] ??

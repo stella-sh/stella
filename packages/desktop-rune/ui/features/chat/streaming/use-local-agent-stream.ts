@@ -29,6 +29,7 @@ type StartChatAttachment = {
   kind?: AttachmentRef["kind"];
   size?: number;
   path?: string;
+  originalPath?: string;
 };
 
 const attachmentsForStartChat = (
@@ -48,6 +49,7 @@ const attachmentsForStartChat = (
       if (a.kind) item.kind = a.kind;
       if (typeof a.size === "number") item.size = a.size;
       if (a.path) item.path = a.path;
+      if (a.originalPath) item.originalPath = a.originalPath;
       return item;
     });
   return mapped.length ? mapped : undefined;

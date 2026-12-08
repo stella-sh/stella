@@ -327,7 +327,8 @@
       },
       "attach": {
         "failedTitle": "Kan bestand niet bijvoegen",
-        "failedDescription": "{names} kan niet worden bijgevoegd. Sla het op in een map op deze computer en probeer het opnieuw."
+        "failedDescription": "{names} kan niet worden bijgevoegd. Sla het op in een map op deze computer en probeer het opnieuw.",
+        "folderDescription": "{names} is een map. Voeg in plaats daarvan de bestanden erin toe."
       },
       "attachmentStrip": {
         "showMore": "Nog {count} tonen",

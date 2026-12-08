@@ -327,7 +327,8 @@
       },
       "attach": {
         "failedTitle": "Kunne ikke vedhæfte en fil",
-        "failedDescription": "{names} kunne ikke vedhæftes. Gem den i en mappe på denne computer, og prøv igen."
+        "failedDescription": "{names} kunne ikke vedhæftes. Gem den i en mappe på denne computer, og prøv igen.",
+        "folderDescription": "{names} er en mappe. Vedhæft filerne i den i stedet."
       },
       "attachmentStrip": {
         "showMore": "Vis {count} mere",

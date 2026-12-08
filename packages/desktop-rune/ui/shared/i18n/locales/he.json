@@ -333,7 +333,8 @@
       },
       "attach": {
         "failedTitle": "לא ניתן היה לצרף קובץ",
-        "failedDescription": "לא ניתן היה לצרף את {names}. שמרו אותו בתיקייה במחשב הזה ונסו שוב."
+        "failedDescription": "לא ניתן היה לצרף את {names}. שמרו אותו בתיקייה במחשב הזה ונסו שוב.",
+        "folderDescription": "{names} היא תיקייה. צרפו במקום זאת את הקבצים שבתוכה."
       },
       "attachmentStrip": {
         "showMore": "הצג עוד {count}",

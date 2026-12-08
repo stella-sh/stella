@@ -321,7 +321,8 @@
       },
       "attach": {
         "failedTitle": "Không thể đính kèm tệp",
-        "failedDescription": "Không thể đính kèm {names}. Hãy lưu vào một thư mục trên máy tính này rồi thử lại."
+        "failedDescription": "Không thể đính kèm {names}. Hãy lưu vào một thư mục trên máy tính này rồi thử lại.",
+        "folderDescription": "{names} là một thư mục. Hãy đính kèm các tệp bên trong thay vào đó."
       },
       "attachmentStrip": {
         "showMore": "Hiện thêm {count}",

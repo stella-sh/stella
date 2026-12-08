@@ -15,6 +15,11 @@ const imagePart = (url: string): PiUserPart | null => {
     : null;
 };
 
+const originNote = (attachment: RuntimeAttachmentRef): string =>
+  attachment.originalPath && attachment.originalPath !== attachment.sourcePath
+    ? ` It is a copy Stella took when the user attached it from ${JSON.stringify(attachment.originalPath)}; if they want that file itself changed, moved or renamed, work on the original path.`
+    : "";
+
 const attachmentNotice = (
   attachments: readonly RuntimeAttachmentRef[],
 ): string | undefined => {
@@ -22,12 +27,12 @@ const attachmentNotice = (
     if (!attachment.sourcePath) return [];
     if (attachment.kind === "file") {
       return [
-        `The user attached a file: ${JSON.stringify(attachment.name || "attachment")} (${attachment.mimeType || "application/octet-stream"}). The file is available locally at ${JSON.stringify(attachment.sourcePath)}. Use Read or delegate to an agent to inspect it. Pass this absolute path to any agent that needs its contents.`,
+        `The user attached a file: ${JSON.stringify(attachment.name || "attachment")} (${attachment.mimeType || "application/octet-stream"}). The file is available locally at ${JSON.stringify(attachment.sourcePath)}. Use Read or delegate to an agent to inspect it. Pass this absolute path to any agent that needs its contents.${originNote(attachment)}`,
       ];
     }
     if (attachment.kind === "image") {
       return [
-        `The user attached an image: ${JSON.stringify(attachment.name || "image")} (${attachment.mimeType || "image/png"}). It is already attached to this message, and the same bytes are saved locally at ${JSON.stringify(attachment.sourcePath)}. Use Read with that path to look at it again, and pass this absolute path to any agent that needs to see it.`,
+        `The user attached an image: ${JSON.stringify(attachment.name || "image")} (${attachment.mimeType || "image/png"}). It is already attached to this message, and the same bytes are saved locally at ${JSON.stringify(attachment.sourcePath)}. Use Read with that path to look at it again, and pass this absolute path to any agent that needs to see it.${originNote(attachment)}`,
       ];
     }
     return [];

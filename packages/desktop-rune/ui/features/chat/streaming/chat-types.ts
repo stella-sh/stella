@@ -10,6 +10,7 @@ export type AttachmentRef = {
   size?: number
   kind?: string
   path?: string
+  originalPath?: string
 }
 
 export type SendMessageArgs = {
