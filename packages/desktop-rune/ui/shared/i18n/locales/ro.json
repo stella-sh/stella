@@ -367,7 +367,33 @@
       },
       "welcome": {
         "intro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
-        "ask": "Spune-mi ce vrei să-ți iau de pe cap sau deschide ghidul de mai jos ca să vezi ce pot face."
+        "ask": "Spune-mi ce vrei să-ți iau de pe cap. Iată o mostră din ce pot face:",
+        "guide": {
+          "errands": {
+            "label": "Treburi",
+            "ask": "Rezervă o masă pentru 4 vineri la 19:30 și pune-o în calendarul meu.",
+            "reply": "Rezervat pentru vineri la 19:30 și e în calendarul tău.",
+            "result": "Osteria Mozza · Vineri 19:30 · Rezervat"
+          },
+          "shopping": {
+            "label": "Cumpărături",
+            "ask": "Găsește Nike Pegasus 41 mărimea 44 și du-le până la plată.",
+            "reply": "139,99 $ cu livrare gratuită joi. Plasez comanda?",
+            "result": "Stella întreabă mereu înainte să cheltuiască bani."
+          },
+          "work": {
+            "label": "Muncă",
+            "ask": "Sortează-mi cheltuielile din T3 și scrie un rezumat de o pagină pentru client.",
+            "reply": "Gata. Am sortat toate cele 142 de rânduri și am găsit 2 plăți duble.",
+            "result": "Cheltuieli T3.xlsx · Rezumat client.pdf"
+          },
+          "build": {
+            "label": "Creează",
+            "ask": "Fă-mi un jurnal de antrenamente pe care să-l folosesc pe computer și pe telefon.",
+            "reply": "Poftim. E în Aplicațiile tale și se sincronizează cu telefonul.",
+            "result": "Antrenamente · 2 din 3 făcute săptămâna asta"
+          }
+        }
       }
     },
     "media": {

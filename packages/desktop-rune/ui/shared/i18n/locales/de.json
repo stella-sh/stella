@@ -361,7 +361,33 @@
       },
       "welcome": {
         "intro": "Hey, ich bin Stella. Anders als ein normaler Chatbot kann ich auf deinem Computer und im Web wirklich Dinge für dich erledigen, während wir reden.",
-        "ask": "Sag mir, was ich dir abnehmen soll, oder öffne unten den Guide, um zu sehen, was ich kann."
+        "ask": "Sag mir, was ich dir abnehmen soll. Hier ein Vorgeschmack auf das, was ich kann:",
+        "guide": {
+          "errands": {
+            "label": "Erledigungen",
+            "ask": "Reservier einen Tisch für 4 am Freitag um 19:30 und trag ihn in meinen Kalender ein.",
+            "reply": "Reserviert für Freitag um 19:30 und in deinem Kalender eingetragen.",
+            "result": "Osteria Mozza · Freitag 19:30 · Reserviert"
+          },
+          "shopping": {
+            "label": "Einkaufen",
+            "ask": "Finde den Nike Pegasus 41 in Größe 44 und bring ihn bis zur Kasse.",
+            "reply": "139,99 $ mit kostenloser Lieferung am Donnerstag. Soll ich bestellen?",
+            "result": "Stella fragt immer, bevor sie Geld ausgibt."
+          },
+          "work": {
+            "label": "Arbeit",
+            "ask": "Sortier meine Q3-Ausgaben und schreib eine einseitige Kundenzusammenfassung.",
+            "reply": "Fertig. Ich habe alle 142 Zeilen sortiert und 2 doppelte Buchungen gefunden.",
+            "result": "Q3-Ausgaben.xlsx · Kundenzusammenfassung.pdf"
+          },
+          "build": {
+            "label": "Bauen",
+            "ask": "Bau mir einen Trainingstracker für Computer und Handy.",
+            "reply": "Hier ist er. Er ist in deinen Apps und synchronisiert sich mit deinem Handy.",
+            "result": "Trainingstracker · 2 von 3 diese Woche erledigt"
+          }
+        }
       }
     },
     "media": {

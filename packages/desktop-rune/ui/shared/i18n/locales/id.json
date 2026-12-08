@@ -355,7 +355,33 @@
       },
       "welcome": {
         "intro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
-        "ask": "Ceritakan apa saja yang ingin kamu serahkan padaku, atau buka panduan di bawah untuk melihat apa yang bisa aku lakukan."
+        "ask": "Katakan apa yang ingin kamu lepaskan dari pikiranmu. Ini sedikit gambaran yang bisa aku lakukan:",
+        "guide": {
+          "errands": {
+            "label": "Urusan",
+            "ask": "Pesan meja untuk 4 orang Jumat ini pukul 19.30 dan masukkan ke kalenderku.",
+            "reply": "Sudah dipesan untuk Jumat pukul 19.30, dan sudah ada di kalendermu.",
+            "result": "Osteria Mozza · Jumat 19.30 · Dipesan"
+          },
+          "shopping": {
+            "label": "Belanja",
+            "ask": "Cari Nike Pegasus 41 ukuran 44 dan bawa sampai checkout.",
+            "reply": "$139,99 dengan pengiriman gratis hari Kamis. Mau aku pesan?",
+            "result": "Stella selalu bertanya sebelum mengeluarkan uang."
+          },
+          "work": {
+            "label": "Kerja",
+            "ask": "Urutkan pengeluaran Q3-ku dan tulis ringkasan klien satu halaman.",
+            "reply": "Selesai. Aku mengurutkan semua 142 baris dan menemukan 2 tagihan ganda.",
+            "result": "Pengeluaran Q3.xlsx · Ringkasan Klien.pdf"
+          },
+          "build": {
+            "label": "Bangun",
+            "ask": "Buatkan aku pelacak latihan yang bisa kupakai di komputer dan ponsel.",
+            "reply": "Ini dia. Ada di Aplikasimu dan tersinkron ke ponselmu.",
+            "result": "Pelacak latihan · 2 dari 3 selesai minggu ini"
+          }
+        }
       }
     },
     "media": {

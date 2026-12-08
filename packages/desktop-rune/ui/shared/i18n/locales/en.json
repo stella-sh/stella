@@ -361,7 +361,33 @@
       },
       "welcome": {
         "intro": "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",
-        "ask": "Tell me whatever you want off your plate, or open the guide below to see what I can do."
+        "ask": "Tell me whatever you want off your plate. Here's a taste of what I can do:",
+        "guide": {
+          "errands": {
+            "label": "Errands",
+            "ask": "Book a table for 4 this Friday at 7:30 and put it on my calendar.",
+            "reply": "Booked for Friday at 7:30, and it's on your calendar.",
+            "result": "Osteria Mozza · Friday 7:30 PM · Reserved"
+          },
+          "shopping": {
+            "label": "Shopping",
+            "ask": "Find the Nike Pegasus 41 in size 10 and take it to checkout.",
+            "reply": "$139.99 with free delivery Thursday. Should I place the order?",
+            "result": "Stella always asks before spending money."
+          },
+          "work": {
+            "label": "Work",
+            "ask": "Sort my Q3 expenses and write a one-page client summary.",
+            "reply": "Done. I sorted all 142 rows and caught 2 duplicate charges.",
+            "result": "Q3 Expenses.xlsx · Client Summary.pdf"
+          },
+          "build": {
+            "label": "Build",
+            "ask": "Build me a workout tracker I can use on my computer and phone.",
+            "reply": "Here it is. It's in your Apps and syncs to your phone.",
+            "result": "Workout tracker · 2 of 3 done this week"
+          }
+        }
       }
     },
     "media": {

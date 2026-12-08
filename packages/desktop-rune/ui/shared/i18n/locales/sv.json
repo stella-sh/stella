@@ -361,7 +361,33 @@
       },
       "welcome": {
         "intro": "Hej, jag är Stella. Till skillnad från en vanlig chattbot kan jag faktiskt göra saker åt dig på datorn och på webben medan vi pratar.",
-        "ask": "Berätta vad du vill bli av med, eller öppna guiden nedan för att se vad jag kan."
+        "ask": "Berätta vad du vill bli av med. Här är ett smakprov på vad jag kan:",
+        "guide": {
+          "errands": {
+            "label": "Ärenden",
+            "ask": "Boka ett bord för 4 på fredag kl. 19.30 och lägg in det i min kalender.",
+            "reply": "Bokat till fredag kl. 19.30, och det ligger i din kalender.",
+            "result": "Osteria Mozza · Fredag 19.30 · Bokat"
+          },
+          "shopping": {
+            "label": "Shopping",
+            "ask": "Hitta Nike Pegasus 41 i storlek 44 och gå till kassan.",
+            "reply": "139,99 $ med gratis leverans på torsdag. Ska jag lägga ordern?",
+            "result": "Stella frågar alltid innan hon spenderar pengar."
+          },
+          "work": {
+            "label": "Jobb",
+            "ask": "Sortera mina Q3-utgifter och skriv en kundsammanfattning på en sida.",
+            "reply": "Klart. Jag sorterade alla 142 rader och hittade 2 dubbla debiteringar.",
+            "result": "Utgifter Q3.xlsx · Kundsammanfattning.pdf"
+          },
+          "build": {
+            "label": "Bygg",
+            "ask": "Bygg en träningslogg jag kan använda på datorn och mobilen.",
+            "reply": "Här är den. Den finns i dina appar och synkas till mobilen.",
+            "result": "Träningslogg · 2 av 3 klara den här veckan"
+          }
+        }
       }
     },
     "media": {

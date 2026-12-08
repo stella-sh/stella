@@ -373,7 +373,33 @@
       },
       "welcome": {
         "intro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
-        "ask": "Řekni mi, co chceš mít z krku, nebo otevři průvodce níže a podívej se, co umím."
+        "ask": "Řekni mi, co chceš mít z krku. Tady je ochutnávka toho, co umím:",
+        "guide": {
+          "errands": {
+            "label": "Pochůzky",
+            "ask": "Zarezervuj stůl pro 4 na pátek v 19:30 a dej ho do mého kalendáře.",
+            "reply": "Rezervováno na pátek v 19:30 a je to v tvém kalendáři.",
+            "result": "Osteria Mozza · Pátek 19:30 · Rezervováno"
+          },
+          "shopping": {
+            "label": "Nákupy",
+            "ask": "Najdi Nike Pegasus 41 ve velikosti 44 a dojdi s nimi k pokladně.",
+            "reply": "139,99 $ s dopravou zdarma ve čtvrtek. Mám objednávku odeslat?",
+            "result": "Stella se vždy zeptá, než utratí peníze."
+          },
+          "work": {
+            "label": "Práce",
+            "ask": "Seřaď moje výdaje za Q3 a napiš jednostránkové shrnutí pro klienta.",
+            "reply": "Hotovo. Seřadila jsem všech 142 řádků a našla 2 dvojité platby.",
+            "result": "Výdaje Q3.xlsx · Shrnutí pro klienta.pdf"
+          },
+          "build": {
+            "label": "Tvorba",
+            "ask": "Vytvoř mi deník tréninků pro počítač i telefon.",
+            "reply": "Tady je. Je v tvých Aplikacích a synchronizuje se s telefonem.",
+            "result": "Deník tréninků · tento týden 2 ze 3"
+          }
+        }
       }
     },
     "media": {
