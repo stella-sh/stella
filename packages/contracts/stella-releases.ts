@@ -223,6 +223,7 @@ export const stellaReleases: readonly StellaRelease[] = [
     tags: ["New"],
     highlights: [
       { title: "Straight into the chat", text: "A new Stella opens right in the chat, with no setup card first. Tap one of three things to try, like finding out what's slowing your computer, or just say what you need. The welcome now comes in your language." },
+      { title: "See what Stella can do", text: "The welcome plays short demos of errands, shopping, work and building things, so you can see what to ask for." },
       { title: "One next step to tap", text: "Your first answers end with one suggested next step. Tap it to keep going." },
     ],
     translations: {
@@ -231,6 +232,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "تفتح Stella الجديدة مباشرةً على الدردشة، مع أشياء لتجربتها وخطوة تالية تنقر عليها.",
         highlights: [
           { title: "مباشرةً إلى الدردشة", text: "تفتح Stella الجديدة على الدردشة مباشرةً، دون بطاقة إعداد أولًا. انقر على واحد من ثلاثة أشياء لتجربتها، مثل معرفة ما يبطئ حاسوبك، أو قل ببساطة ما تحتاجه. والترحيب الآن بلغتك." },
+          { title: "اكتشف ما تستطيع Stella فعله", text: "يعرض الترحيب عروضًا قصيرة للمهام اليومية والتسوق والعمل وبناء الأشياء، لترى ما يمكنك طلبه." },
           { title: "خطوة تالية بنقرة واحدة", text: "تنتهي إجاباتك الأولى بخطوة تالية مقترحة واحدة. انقر عليها لتتابع." },
         ],
       },
@@ -239,6 +241,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Nová Stella se otevře rovnou v chatu, s nápady k vyzkoušení a dalším krokem na klepnutí.",
         highlights: [
           { title: "Rovnou do chatu", text: "Nová Stella se otevře přímo v chatu, bez úvodní karty nastavení. Klepněte na jednu ze tří věcí k vyzkoušení, třeba zjistit, co zpomaluje váš počítač, nebo prostě řekněte, co potřebujete. Uvítání je teď ve vašem jazyce." },
+          { title: "Podívejte se, co Stella umí", text: "Uvítání přehraje krátké ukázky pochůzek, nakupování, práce a tvoření, abyste viděli, o co si můžete říct." },
           { title: "Další krok na klepnutí", text: "Vaše první odpovědi končí jedním navrženým dalším krokem. Klepněte na něj a pokračujte." },
         ],
       },
@@ -247,6 +250,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "En ny Stella åbner direkte i chatten, med ting at prøve og et næste skridt at trykke på.",
         highlights: [
           { title: "Direkte ind i chatten", text: "En ny Stella åbner lige i chatten uden et opsætningskort først. Tryk på en af tre ting at prøve, som at finde ud af, hvad der gør din computer langsom, eller sig bare, hvad du har brug for. Velkomsten er nu på dit sprog." },
+          { title: "Se hvad Stella kan", text: "Velkomsten viser korte demoer af ærinder, indkøb, arbejde og at bygge ting, så du kan se, hvad du kan bede om." },
           { title: "Et næste skridt at trykke på", text: "Dine første svar slutter med ét foreslået næste skridt. Tryk på det for at fortsætte." },
         ],
       },
@@ -255,6 +259,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Eine neue Stella öffnet direkt im Chat, mit Ideen zum Ausprobieren und einem nächsten Schritt zum Antippen.",
         highlights: [
           { title: "Direkt in den Chat", text: "Eine neue Stella öffnet direkt im Chat, ohne Einrichtungskarte vorab. Tippe auf eine von drei Ideen zum Ausprobieren, etwa herausfinden, was deinen Computer bremst, oder sag einfach, was du brauchst. Die Begrüßung kommt jetzt in deiner Sprache." },
+          { title: "Sieh, was Stella kann", text: "Die Begrüßung zeigt kurze Demos zu Erledigungen, Einkaufen, Arbeit und Bauen, damit du siehst, worum du bitten kannst." },
           { title: "Ein nächster Schritt zum Antippen", text: "Deine ersten Antworten enden mit einem vorgeschlagenen nächsten Schritt. Tipp ihn an, um weiterzumachen." },
         ],
       },
@@ -263,6 +268,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Η νέα Stella ανοίγει κατευθείαν στη συνομιλία, με πράγματα να δοκιμάσετε και ένα επόμενο βήμα με ένα πάτημα.",
         highlights: [
           { title: "Κατευθείαν στη συνομιλία", text: "Η νέα Stella ανοίγει απευθείας στη συνομιλία, χωρίς κάρτα ρύθμισης πρώτα. Πατήστε ένα από τρία πράγματα για δοκιμή, όπως να βρείτε τι επιβραδύνει τον υπολογιστή σας, ή απλώς πείτε τι χρειάζεστε. Το καλωσόρισμα είναι πλέον στη γλώσσα σας." },
+          { title: "Δείτε τι μπορεί να κάνει η Stella", text: "Το καλωσόρισμα δείχνει σύντομα demo με δουλειές, ψώνια, εργασία και κατασκευές, ώστε να δείτε τι μπορείτε να ζητήσετε." },
           { title: "Ένα επόμενο βήμα με ένα πάτημα", text: "Οι πρώτες σας απαντήσεις τελειώνουν με ένα προτεινόμενο επόμενο βήμα. Πατήστε το για να συνεχίσετε." },
         ],
       },
@@ -271,6 +277,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Una Stella nueva se abre directamente en el chat, con cosas para probar y un siguiente paso para tocar.",
         highlights: [
           { title: "Directo al chat", text: "Una Stella nueva se abre directamente en el chat, sin tarjeta de configuración previa. Toca una de tres cosas para probar, como averiguar qué ralentiza tu ordenador, o simplemente di lo que necesitas. La bienvenida ahora está en tu idioma." },
+          { title: "Mira lo que Stella puede hacer", text: "La bienvenida muestra demos cortas de recados, compras, trabajo y creación, para que veas qué puedes pedir." },
           { title: "Un siguiente paso para tocar", text: "Tus primeras respuestas terminan con un siguiente paso sugerido. Tócalo para seguir." },
         ],
       },
@@ -279,6 +286,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Uusi Stella avautuu suoraan keskusteluun, ja siinä on kokeiltavaa ja napautettava seuraava askel.",
         highlights: [
           { title: "Suoraan keskusteluun", text: "Uusi Stella avautuu suoraan keskusteluun ilman käyttöönottokorttia. Napauta yhtä kolmesta kokeiltavasta asiasta, esimerkiksi selvitä, mikä hidastaa tietokonettasi, tai kerro vain, mitä tarvitset. Tervetulotoivotus on nyt sinun kielelläsi." },
+          { title: "Katso, mitä Stella osaa", text: "Tervetulotoivotus näyttää lyhyitä esittelyjä asioinnista, ostoksista, työstä ja rakentamisesta, jotta näet, mitä voit pyytää." },
           { title: "Seuraava askel napautuksella", text: "Ensimmäiset vastauksesi päättyvät yhteen ehdotettuun seuraavaan askeleeseen. Napauta sitä jatkaaksesi." },
         ],
       },
@@ -287,6 +295,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Une nouvelle Stella s'ouvre directement dans le chat, avec des choses à essayer et une prochaine étape à toucher.",
         highlights: [
           { title: "Directement dans le chat", text: "Une nouvelle Stella s'ouvre directement dans le chat, sans carte de configuration au préalable. Touchez l'une des trois choses à essayer, comme découvrir ce qui ralentit votre ordinateur, ou dites simplement ce dont vous avez besoin. L'accueil est maintenant dans votre langue." },
+          { title: "Découvrez ce que Stella sait faire", text: "L'accueil montre de courtes démos de courses, d'achats, de travail et de création, pour voir ce que vous pouvez demander." },
           { title: "Une prochaine étape à toucher", text: "Vos premières réponses se terminent par une prochaine étape suggérée. Touchez-la pour continuer." },
         ],
       },
@@ -295,6 +304,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Stella חדשה נפתחת ישר בצ'אט, עם דברים לנסות וצעד הבא שאפשר להקיש עליו.",
         highlights: [
           { title: "ישר לצ'אט", text: "Stella חדשה נפתחת ישר בצ'אט, בלי כרטיס הגדרה קודם. הקש על אחד משלושה דברים לנסות, למשל לגלות מה מאט את המחשב שלך, או פשוט אמור מה אתה צריך. קבלת הפנים מגיעה עכשיו בשפה שלך." },
+          { title: "ראו מה Stella יודעת לעשות", text: "קבלת הפנים מציגה הדגמות קצרות של סידורים, קניות, עבודה ובנייה, כדי שתראו מה אפשר לבקש." },
           { title: "צעד הבא בהקשה", text: "התשובות הראשונות שלך מסתיימות בצעד הבא מוצע אחד. הקש עליו כדי להמשיך." },
         ],
       },
@@ -303,6 +313,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "नई Stella सीधे चैट में खुलती है, आज़माने के लिए कुछ चीज़ों और टैप करने लायक एक अगले कदम के साथ।",
         highlights: [
           { title: "सीधे चैट में", text: "नई Stella पहले किसी सेटअप कार्ड के बिना सीधे चैट में खुलती है। आज़माने के लिए तीन में से एक चीज़ पर टैप करें, जैसे यह पता लगाना कि आपका कंप्यूटर धीमा क्यों है, या बस बताइए कि आपको क्या चाहिए। स्वागत अब आपकी भाषा में है।" },
+          { title: "देखें Stella क्या कर सकती है", text: "स्वागत में काम-काज, खरीदारी, काम और चीज़ें बनाने के छोटे डेमो चलते हैं, ताकि आप देख सकें कि क्या माँगना है।" },
           { title: "टैप करने लायक अगला कदम", text: "आपके पहले जवाब एक सुझाए गए अगले कदम के साथ खत्म होते हैं। आगे बढ़ने के लिए उस पर टैप करें।" },
         ],
       },
@@ -311,6 +322,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Az új Stella egyenesen a csevegésben nyílik meg, kipróbálnivalókkal és egy koppintható következő lépéssel.",
         highlights: [
           { title: "Egyenesen a csevegésbe", text: "Az új Stella közvetlenül a csevegésben nyílik meg, beállítókártya nélkül. Koppints a három kipróbálnivaló egyikére, például derítsd ki, mi lassítja a számítógépedet, vagy egyszerűen mondd el, mire van szükséged. Az üdvözlés most már a te nyelveden szól." },
+          { title: "Nézd meg, mire képes Stella", text: "Az üdvözlés rövid bemutatókat játszik le ügyintézésről, vásárlásról, munkáról és alkotásról, hogy lásd, mit kérhetsz." },
           { title: "Egy koppintható következő lépés", text: "Az első válaszaid egy javasolt következő lépéssel zárulnak. Koppints rá a folytatáshoz." },
         ],
       },
@@ -319,6 +331,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Stella baru langsung terbuka di obrolan, dengan hal untuk dicoba dan satu langkah berikutnya untuk diketuk.",
         highlights: [
           { title: "Langsung ke obrolan", text: "Stella baru langsung terbuka di obrolan, tanpa kartu penyiapan lebih dulu. Ketuk salah satu dari tiga hal untuk dicoba, misalnya mencari tahu apa yang memperlambat komputer Anda, atau cukup katakan apa yang Anda butuhkan. Sambutannya kini dalam bahasa Anda." },
+          { title: "Lihat apa yang bisa dilakukan Stella", text: "Sambutan memutar demo singkat tentang urusan sehari-hari, belanja, pekerjaan, dan membuat sesuatu, agar Anda tahu apa yang bisa diminta." },
           { title: "Satu langkah berikutnya untuk diketuk", text: "Jawaban pertama Anda diakhiri dengan satu saran langkah berikutnya. Ketuk untuk melanjutkan." },
         ],
       },
@@ -327,6 +340,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Una nuova Stella si apre direttamente nella chat, con cose da provare e un passo successivo da toccare.",
         highlights: [
           { title: "Dritti nella chat", text: "Una nuova Stella si apre direttamente nella chat, senza una scheda di configurazione prima. Tocca una di tre cose da provare, come scoprire cosa rallenta il tuo computer, oppure di' semplicemente di cosa hai bisogno. Il benvenuto ora è nella tua lingua." },
+          { title: "Scopri cosa sa fare Stella", text: "Il benvenuto mostra brevi demo di commissioni, acquisti, lavoro e creazione, così vedi cosa puoi chiedere." },
           { title: "Un passo successivo da toccare", text: "Le tue prime risposte finiscono con un passo successivo suggerito. Toccalo per continuare." },
         ],
       },
@@ -335,6 +349,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "新しい Stella はすぐにチャットが開き、試せることと、タップできる次の一歩が表示されます。",
         highlights: [
           { title: "すぐにチャットへ", text: "新しい Stella は設定カードを挟まず、そのままチャットで開きます。パソコンが遅い原因を調べるなど、試せる 3 つのことから 1 つをタップするか、やりたいことをそのまま伝えてください。ウェルカムメッセージもあなたの言語で表示されます。" },
+          { title: "Stella にできることを見る", text: "ウェルカム画面で、用事、買い物、仕事、ものづくりの短いデモが流れるので、何を頼めるかがわかります。" },
           { title: "タップできる次の一歩", text: "最初のいくつかの回答の最後に、おすすめの次の一歩が 1 つ表示されます。タップすると続けられます。" },
         ],
       },
@@ -343,6 +358,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "새 Stella는 바로 채팅으로 열리고, 해볼 만한 일과 탭할 수 있는 다음 단계를 보여 줍니다.",
         highlights: [
           { title: "바로 채팅으로", text: "새 Stella는 설정 카드 없이 바로 채팅으로 열립니다. 컴퓨터가 느린 이유 찾기처럼 해볼 만한 세 가지 중 하나를 탭하거나, 필요한 것을 그냥 말해 보세요. 환영 인사도 이제 사용자의 언어로 나옵니다." },
+          { title: "Stella가 할 수 있는 일 보기", text: "환영 화면에서 심부름, 쇼핑, 업무, 만들기에 대한 짧은 데모가 재생되어 무엇을 부탁할 수 있는지 알 수 있습니다." },
           { title: "탭 한 번으로 다음 단계", text: "처음 몇 번의 답변은 추천 다음 단계 하나로 끝납니다. 탭해서 계속 진행하세요." },
         ],
       },
@@ -351,6 +367,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "En ny Stella åpner rett i chatten, med ting å prøve og et neste steg å trykke på.",
         highlights: [
           { title: "Rett inn i chatten", text: "En ny Stella åpner rett i chatten, uten et oppsettkort først. Trykk på én av tre ting å prøve, som å finne ut hva som gjør datamaskinen din treg, eller bare si hva du trenger. Velkomsten er nå på ditt språk." },
+          { title: "Se hva Stella kan", text: "Velkomsten viser korte demoer av ærend, handling, arbeid og å bygge ting, så du ser hva du kan be om." },
           { title: "Et neste steg å trykke på", text: "De første svarene dine slutter med ett foreslått neste steg. Trykk på det for å fortsette." },
         ],
       },
@@ -359,6 +376,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Een nieuwe Stella opent direct in de chat, met dingen om te proberen en een volgende stap om op te tikken.",
         highlights: [
           { title: "Meteen de chat in", text: "Een nieuwe Stella opent direct in de chat, zonder eerst een instelkaart. Tik op een van drie dingen om te proberen, zoals uitzoeken wat je computer vertraagt, of zeg gewoon wat je nodig hebt. Het welkom is nu in jouw taal." },
+          { title: "Zie wat Stella kan", text: "Het welkom speelt korte demo's van boodschappen, winkelen, werk en dingen bouwen, zodat je ziet wat je kunt vragen." },
           { title: "Een volgende stap om op te tikken", text: "Je eerste antwoorden eindigen met één voorgestelde volgende stap. Tik erop om verder te gaan." },
         ],
       },
@@ -367,6 +385,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Nowa Stella otwiera się od razu w czacie, z rzeczami do wypróbowania i kolejnym krokiem do stuknięcia.",
         highlights: [
           { title: "Prosto do czatu", text: "Nowa Stella otwiera się od razu w czacie, bez karty konfiguracji na początek. Stuknij jedną z trzech rzeczy do wypróbowania, na przykład sprawdzenie, co spowalnia komputer, albo po prostu powiedz, czego potrzebujesz. Powitanie jest teraz w Twoim języku." },
+          { title: "Zobacz, co potrafi Stella", text: "Powitanie pokazuje krótkie dema sprawunków, zakupów, pracy i tworzenia, żebyś wiedział, o co możesz poprosić." },
           { title: "Kolejny krok do stuknięcia", text: "Twoje pierwsze odpowiedzi kończą się jednym proponowanym kolejnym krokiem. Stuknij go, aby kontynuować." },
         ],
       },
@@ -375,6 +394,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Uma Stella nova abre direto no chat, com coisas para experimentar e um próximo passo para tocar.",
         highlights: [
           { title: "Direto para o chat", text: "Uma Stella nova abre direto no chat, sem um cartão de configuração antes. Toque em uma de três coisas para experimentar, como descobrir o que está deixando seu computador lento, ou simplesmente diga do que precisa. As boas-vindas agora vêm no seu idioma." },
+          { title: "Veja o que a Stella sabe fazer", text: "As boas-vindas mostram demos curtas de tarefas, compras, trabalho e criação, para você ver o que pode pedir." },
           { title: "Um próximo passo para tocar", text: "Suas primeiras respostas terminam com um próximo passo sugerido. Toque nele para continuar." },
         ],
       },
@@ -383,6 +403,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "O Stella nouă se deschide direct în chat, cu lucruri de încercat și un pas următor pe care să apeși.",
         highlights: [
           { title: "Direct în chat", text: "O Stella nouă se deschide direct în chat, fără un card de configurare la început. Apasă pe unul dintre cele trei lucruri de încercat, cum ar fi să afli ce îți încetinește computerul, sau spune pur și simplu de ce ai nevoie. Mesajul de bun venit este acum în limba ta." },
+          { title: "Vezi ce poate face Stella", text: "Mesajul de bun venit arată demonstrații scurte despre treburi, cumpărături, muncă și construit lucruri, ca să vezi ce poți cere." },
           { title: "Un pas următor la o apăsare", text: "Primele tale răspunsuri se încheie cu un pas următor sugerat. Apasă pe el ca să continui." },
         ],
       },
@@ -391,6 +412,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Новая Stella открывается сразу в чате: с идеями, что попробовать, и следующим шагом, который можно нажать.",
         highlights: [
           { title: "Сразу в чат", text: "Новая Stella открывается прямо в чате, без карточки настройки. Нажмите одну из трёх идей, например узнать, что тормозит компьютер, или просто скажите, что вам нужно. Приветствие теперь на вашем языке." },
+          { title: "Посмотрите, что умеет Stella", text: "В приветствии идут короткие демо: дела, покупки, работа и создание, чтобы было видно, о чём можно попросить." },
           { title: "Следующий шаг одним нажатием", text: "Первые ответы заканчиваются одним предложенным следующим шагом. Нажмите на него, чтобы продолжить." },
         ],
       },
@@ -399,6 +421,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "En ny Stella öppnas direkt i chatten, med saker att prova och ett nästa steg att trycka på.",
         highlights: [
           { title: "Direkt in i chatten", text: "En ny Stella öppnas direkt i chatten, utan ett inställningskort först. Tryck på en av tre saker att prova, till exempel att ta reda på vad som gör datorn långsam, eller säg bara vad du behöver. Välkomnandet är nu på ditt språk." },
+          { title: "Se vad Stella kan", text: "Välkomnandet visar korta demos av ärenden, shopping, arbete och att bygga saker, så att du ser vad du kan be om." },
           { title: "Ett nästa steg att trycka på", text: "Dina första svar slutar med ett föreslaget nästa steg. Tryck på det för att fortsätta." },
         ],
       },
@@ -407,6 +430,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Stella ใหม่เปิดเข้าสู่แชตทันที พร้อมสิ่งที่ลองทำได้และขั้นตอนถัดไปให้แตะ",
         highlights: [
           { title: "เข้าสู่แชตทันที", text: "Stella ใหม่จะเปิดเข้าสู่แชตโดยตรง ไม่มีการ์ดตั้งค่าก่อน แตะหนึ่งในสามสิ่งที่ลองทำได้ เช่น หาว่าอะไรทำให้คอมพิวเตอร์ช้า หรือบอกสิ่งที่คุณต้องการได้เลย และตอนนี้ข้อความต้อนรับเป็นภาษาของคุณแล้ว" },
+          { title: "ดูว่า Stella ทำอะไรได้บ้าง", text: "หน้าต้อนรับจะเล่นเดโมสั้น ๆ เรื่องธุระ การช้อปปิ้ง งาน และการสร้างสิ่งต่าง ๆ เพื่อให้คุณเห็นว่าขออะไรได้บ้าง" },
           { title: "ขั้นตอนถัดไปแค่แตะ", text: "คำตอบแรก ๆ ของคุณจะจบด้วยขั้นตอนถัดไปที่แนะนำหนึ่งอย่าง แตะเพื่อทำต่อ" },
         ],
       },
@@ -415,6 +439,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Yeni bir Stella doğrudan sohbette açılır; denenecek şeyler ve dokunulacak bir sonraki adımla.",
         highlights: [
           { title: "Doğrudan sohbete", text: "Yeni bir Stella, önce bir kurulum kartı olmadan doğrudan sohbette açılır. Bilgisayarınızı neyin yavaşlattığını bulmak gibi denenecek üç şeyden birine dokunun ya da neye ihtiyacınız olduğunu söyleyin. Karşılama artık sizin dilinizde." },
+          { title: "Stella'nın neler yapabildiğini görün", text: "Karşılama ekranı işler, alışveriş, çalışma ve bir şeyler yapma üzerine kısa demolar oynatır; böylece ne isteyebileceğinizi görürsünüz." },
           { title: "Dokunarak bir sonraki adım", text: "İlk yanıtlarınız önerilen tek bir sonraki adımla biter. Devam etmek için ona dokunun." },
         ],
       },
@@ -423,6 +448,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "Stella mới mở thẳng vào cuộc trò chuyện, với vài điều để thử và một bước tiếp theo để chạm.",
         highlights: [
           { title: "Thẳng vào cuộc trò chuyện", text: "Stella mới mở ngay trong cuộc trò chuyện, không có thẻ thiết lập trước. Chạm vào một trong ba điều để thử, như tìm xem điều gì làm máy tính chậm, hoặc chỉ cần nói bạn cần gì. Lời chào giờ đã có bằng ngôn ngữ của bạn." },
+          { title: "Xem Stella làm được gì", text: "Màn chào mừng phát các bản demo ngắn về việc vặt, mua sắm, công việc và tạo dựng, để bạn thấy mình có thể nhờ gì." },
           { title: "Một bước tiếp theo để chạm", text: "Những câu trả lời đầu tiên kết thúc bằng một bước tiếp theo được gợi ý. Chạm vào để tiếp tục." },
         ],
       },
@@ -431,6 +457,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "新的 Stella 直接打开聊天，附带可以尝试的事情和一个点一下就能继续的下一步。",
         highlights: [
           { title: "直接进入聊天", text: "新的 Stella 直接在聊天中打开，不再先显示设置卡片。点一下三件可尝试的事情之一，比如找出电脑变慢的原因，或者直接说出你需要什么。欢迎语现在也会用你的语言显示。" },
+          { title: "看看 Stella 能做什么", text: "欢迎界面会播放跑腿、购物、工作和动手创建的简短演示，让你知道可以让它做什么。" },
           { title: "点一下就是下一步", text: "你最初的几个回答会以一个建议的下一步结尾。点一下即可继续。" },
         ],
       },
@@ -439,6 +466,7 @@ export const stellaReleases: readonly StellaRelease[] = [
         summary: "新的 Stella 直接開啟聊天，附上可以嘗試的事情和一個點一下就能繼續的下一步。",
         highlights: [
           { title: "直接進入聊天", text: "新的 Stella 直接在聊天中開啟，不再先顯示設定卡片。點一下三件可嘗試的事情之一，例如找出電腦變慢的原因，或直接說出你需要什麼。歡迎詞現在也會以你的語言顯示。" },
+          { title: "看看 Stella 能做什麼", text: "歡迎畫面會播放跑腿、購物、工作和動手打造的簡短示範，讓你知道可以請它做什麼。" },
           { title: "點一下就是下一步", text: "你最初的幾個回答會以一個建議的下一步作結。點一下即可繼續。" },
         ],
       },
