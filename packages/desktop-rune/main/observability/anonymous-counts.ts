@@ -45,6 +45,7 @@ import {
   type NextStepAction,
   type LinuxDesktop,
   type LinuxSessionType,
+  type HardwareEvent,
 } from "@stella/contracts/telemetry/anonymous-counts";
 import { isInstallGuideId, type InstallSourcePlan } from "@stella/contracts/install-source";
 import {
@@ -61,6 +62,7 @@ import { gitRaw } from "@stella/node-shared/app-source/git.js";
 import { releaseLabel } from "./release-info.js";
 import { ensureInstallIdentity } from "./install-identity.js";
 import type { TelemetryEligibility } from "./telemetry-eligibility.js";
+import { readHardware } from "./hardware-reading.js";
 
 type CountsState = {
   installId: string;
@@ -219,6 +221,7 @@ type AnonymousCountsOptions = {
 const MAX_QUEUE = 50;
 const TICK_MS = 30 * 60_000;
 const START_DELAY_MS = 5_000;
+const HARDWARE_DELAY_MS = 90_000;
 const SEND_TIMEOUT_MS = 10_000;
 const MAX_EVENT_AGE_MS = 30 * DAY_MS;
 const SETTLE_MS = 30_000;
@@ -455,6 +458,8 @@ export class AnonymousCounts {
   private chain: Promise<unknown> = Promise.resolve();
   private timer: NodeJS.Timeout | null = null;
   private startTimer: NodeJS.Timeout | null = null;
+  private hardwareTimer: NodeJS.Timeout | null = null;
+  private hardware: HardwareEvent | null = null;
   private retryTimer: NodeJS.Timeout | null = null;
   private stopped = false;
   private retries = 0;
@@ -626,6 +631,25 @@ export class AnonymousCounts {
     this.startTimer.unref();
     this.timer = setInterval(tick, TICK_MS);
     this.timer.unref();
+    if (!this.hardware && !this.hardwareTimer) {
+      this.hardwareTimer = setTimeout(() => void this.readHardwareOnce(), HARDWARE_DELAY_MS);
+      this.hardwareTimer.unref();
+    }
+  }
+
+  private async readHardwareOnce(): Promise<void> {
+    if (this.stopped || this.hardware) return;
+    this.hardware = await readHardware().catch(() => null);
+    if (this.stopped || !this.hardware) return;
+    const gen = this.activeGeneration();
+    if (gen === null) return;
+    if (await this.note(() => [...this.firstRunIntents(), ...this.hardwareIntents()], gen).catch(() => false)) void this.flush();
+  }
+
+  private hardwareIntents(): Intent[] {
+    const event = this.hardware;
+    const key = event ? onceKey(event) : null;
+    return event && key ? this.wanted(key, { kind: "once", event }) : [];
   }
 
   private async ensureFirstRun(expectedGen: string): Promise<void> {
@@ -646,6 +670,8 @@ export class AnonymousCounts {
     this.stopped = true;
     if (this.startTimer) clearTimeout(this.startTimer);
     this.startTimer = null;
+    if (this.hardwareTimer) clearTimeout(this.hardwareTimer);
+    this.hardwareTimer = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -886,6 +912,7 @@ export class AnonymousCounts {
         ...this.firstRunIntents(),
         ...this.planIntents(),
         ...this.signedInIntents(),
+        ...this.hardwareIntents(),
         ...(dayDone ? [] : [this.intent({ kind: "active-day", event: { type: "active_day", ...linuxSession(), ...engine } })]),
       ];
     }, gen).catch(() => false);

@@ -194,6 +194,53 @@ export const APP_ENGINE_REASONS = [
 ] as const;
 export type AppEngineReason = (typeof APP_ENGINE_REASONS)[number];
 
+export const HARDWARE_GPU_VENDORS = ["nvidia", "amd", "intel", "apple", "qualcomm", "virtual", "other", "none", "unknown"] as const;
+export type HardwareGpuVendor = (typeof HARDWARE_GPU_VENDORS)[number];
+
+export const HARDWARE_GPU_KINDS = ["discrete", "integrated", "unified", "none", "unknown"] as const;
+export type HardwareGpuKind = (typeof HARDWARE_GPU_KINDS)[number];
+
+export const HARDWARE_VRAM_GB = ["lt2", "2", "3", "4", "6", "8", "10", "12", "16", "20", "24", "32", "48+", "shared", "none", "unknown"] as const;
+export type HardwareVram = (typeof HARDWARE_VRAM_GB)[number];
+
+export const HARDWARE_RAM_GB = ["lt8", "8", "12", "16", "24", "32", "48", "64", "96", "128+"] as const;
+export type HardwareRam = (typeof HARDWARE_RAM_GB)[number];
+
+export const HARDWARE_ARCHES = ["x64", "arm64", "other"] as const;
+export type HardwareArch = (typeof HARDWARE_ARCHES)[number];
+
+export const HARDWARE_NVIDIA_GENERATIONS = [
+  "maxwell-or-older",
+  "pascal",
+  "volta",
+  "turing",
+  "ampere",
+  "ada",
+  "hopper",
+  "blackwell",
+  "unknown",
+] as const;
+
+const HARDWARE_OS = /^(win10|win11|windows|linux|macos(1[0-9]|[2-9][0-9]))$/;
+const HARDWARE_APPLE_CHIP = /^(m[1-9](-pro|-max|-ultra)?|apple-other)$/;
+
+export const isHardwareOs = (value: unknown): value is string => typeof value === "string" && HARDWARE_OS.test(value);
+
+export const isHardwareGeneration = (value: unknown): value is string =>
+  typeof value === "string" &&
+  ((HARDWARE_NVIDIA_GENERATIONS as readonly string[]).includes(value) || HARDWARE_APPLE_CHIP.test(value));
+
+export type HardwareEvent = {
+  type: "hardware";
+  gpu: HardwareGpuVendor;
+  gpuKind: HardwareGpuKind;
+  vram: HardwareVram;
+  ram: HardwareRam;
+  arch: HardwareArch;
+  os: string;
+  gen?: string;
+};
+
 export const UPDATE_OUTCOMES = ["applied", "waiting", "failed"] as const;
 export type UpdateOutcome = (typeof UPDATE_OUTCOMES)[number];
 
@@ -299,7 +346,8 @@ export type AnonymousCountEvent =
   | UpdateOutcomeEvent
   | { type: "plan_started"; plan: PlanStartedPlan; seen: PlanStartedSeen }
   | { type: "starter_tap"; starter: StarterTap }
-  | { type: "next_step"; action: NextStepAction; n: number };
+  | { type: "next_step"; action: NextStepAction; n: number }
+  | HardwareEvent;
 
 export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type"]> = new Set([
   "install_source",
@@ -312,6 +360,7 @@ export const ANONYMOUS_COUNT_LATER_EVENTS: ReadonlySet<AnonymousCountEvent["type
   "signin_started",
   "starter_tap",
   "next_step",
+  "hardware",
 ]);
 
 export const ANONYMOUS_COUNT_LATER_ENGINES: Readonly<
@@ -549,6 +598,17 @@ const isEvent = (value: unknown): value is AnonymousCountEvent => {
         value.n >= 1 &&
         value.n <= NEXT_STEP_CAP
       );
+    case "hardware":
+      return (
+        hasOnlyKeys(value, ["type", "gpu", "gpuKind", "vram", "ram", "arch", "os", "gen"]) &&
+        isOneOf(value.gpu, HARDWARE_GPU_VENDORS) &&
+        isOneOf(value.gpuKind, HARDWARE_GPU_KINDS) &&
+        isOneOf(value.vram, HARDWARE_VRAM_GB) &&
+        isOneOf(value.ram, HARDWARE_RAM_GB) &&
+        isOneOf(value.arch, HARDWARE_ARCHES) &&
+        isHardwareOs(value.os) &&
+        (value.gen === undefined || isHardwareGeneration(value.gen))
+      );
     default:
       return false;
   }
@@ -643,6 +703,8 @@ export const anonymousCountOnceKey = (event: AnonymousCountEvent): string | null
       return `day1_message:${event.n}`;
     case "update_outcome":
       return `update_outcome:${event.to}:${event.outcome}`;
+    case "hardware":
+      return `hardware:${anonymousCountDetail(event)}`;
     default:
       return null;
   }
@@ -683,6 +745,8 @@ export const anonymousCountDetail = (event: AnonymousCountEvent): string => {
       return event.starter;
     case "next_step":
       return `${event.action}:${event.n}`;
+    case "hardware":
+      return [event.gpu, event.gpuKind, event.vram, event.ram, event.arch, event.os, event.gen].filter(Boolean).join(":");
     case "update_outcome":
       return event.outcome === "applied"
         ? `applied:${event.from}>${event.to}`
