@@ -1,6 +1,7 @@
 import type {
   DeviceRequestErrorCode,
   DeviceRequestMethod,
+  HelperFetchResult,
 } from "@stella/contracts/turn-plane/device-requests";
 import {
   deviceFileMissingMessage,
@@ -35,6 +36,8 @@ export type DeviceRequestHandlers = {
   voiceConfig: (payload: Record<string, unknown>) => Promise<unknown>;
   voiceExecuteTool: (payload: Record<string, unknown>) => Promise<unknown>;
   releaseSavedValue?: (payload: Record<string, unknown>) => Promise<unknown>;
+  /** A desktop App's call to its helper from another device (views-host `helperFetch`). */
+  helperFetch?: (payload: Record<string, unknown>) => Promise<HelperFetchResult>;
   claudeLogin?: {
     start: (payload: Record<string, unknown>) => Promise<unknown>;
     finish: (payload: Record<string, unknown>) => Promise<unknown>;
@@ -160,6 +163,18 @@ export const serveDeviceRequest = async (
               ? login.finish
               : login.cancel;
         return json(await run(request.params));
+      }
+      case "helper.fetch": {
+        if (!handlers.helperFetch) {
+          return { ok: false, code: "failed", message: "This version of Stella can't run Apps for other devices. Update Stella on this computer." };
+        }
+        try {
+          return json(await handlers.helperFetch(request.params));
+        } catch (error) {
+          const code = (error as { code?: unknown }).code;
+          const message = error instanceof Error && error.message ? error.message.slice(0, 2_000) : "The App's helper didn't answer.";
+          return { ok: false, code: code === "not_found" || code === "forbidden" || code === "too_large" || code === "timeout" ? code : "failed", message };
+        }
       }
       case "savedValues.release": {
         if (!handlers.releaseSavedValue) {

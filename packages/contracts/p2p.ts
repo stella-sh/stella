@@ -4,6 +4,7 @@ import type { CloudTurnContext } from "./turn-plane/turn-start.js";
 import type { ConversationChannelOpener } from "./conversation-channel.js";
 import type { ComputerTurn } from "./p2p-device.js";
 import type { PagePreviewShape } from "./page-preview.js";
+import type { HelperFetchParams, HelperFetchResult } from "./turn-plane/device-requests.js";
 
 export const P2P_PROTOCOL_VERSION = 2;
 
@@ -51,7 +52,8 @@ export type P2pRequest =
   | { m: "file.put"; upload: string; name: string; mimeType?: string; offset: number; data: string; done: boolean }
   | { m: "rpc"; name: string; args: unknown }
   | { m: "live.sub"; id: string; view: string; args: unknown }
-  | { m: "live.unsub"; id: string };
+  | { m: "live.unsub"; id: string }
+  | { m: "helper.fetch"; params: HelperFetchParams };
 
 export type P2pHello = {
   v: number;
@@ -153,6 +155,10 @@ export type P2pConversations = {
   localCopy(conversationId: string, path: string): Promise<string | null>;
   owner(conversationId: string | null | undefined): { client: BackendClient; conversationId: string } | null;
   away(conversationId: string): boolean;
+  /** A desktop App's call to its helper on the computer that holds the chat (`helper.fetch`). */
+  helperFetch?(conversationId: string, params: HelperFetchParams): Promise<HelperFetchResult>;
+  /** That computer's name, for "Needs …" when it is away. */
+  computerName?(conversationId: string): string | null;
 };
 
 export type P2pNodeEvent =

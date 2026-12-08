@@ -12,7 +12,7 @@ import { createDisplayApi } from "../api/display.js";
 import { createLocalChatApi } from "../api/local-chat.js";
 import { createNativeIntegrationApi } from "../api/native-integration.js";
 import { app, BrowserWindow, powerMonitor, shell } from "../../host/platform/index.ts";
-import { hostDialogs, hostSwapHooks } from "../../host/kernel/platform-vault.ts";
+import { hostDialogs, hostSwapHooks, viewsHostVault } from "../../host/kernel/platform-vault.ts";
 import { createSystemIdle } from "../../host/platform/system-idle.ts";
 import { mediaPage, voicePage } from "../../host/media/media-page.ts";
 import { toggleRealtimeVoice, } from "../services/realtime-voice-control.js";
@@ -798,6 +798,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         voiceConfig: voice.configForRequest,
         voiceExecuteTool: voice.executeToolForRequest,
         releaseSavedValue: (params) => services.userAskService.releaseSaved(params),
+        helperFetch: (params) => viewsHostVault.facade.helperFetch(params),
         claudeLogin: services.claudeLocalAccounts
             ? {
                 start: (params) => services.claudeLocalAccounts.startRemoteLogin(params),
