@@ -355,18 +355,13 @@
           "label": "What's slowing my computer?",
           "prompt": "What's slowing my computer down? Check what's using my memory, processor and disk space right now, and tell me what I can close or clean up."
         },
-        "tracker": {
-          "label": "Build me a habit tracker",
-          "prompt": "Build me a simple habit tracker app I can check off every day."
-        },
         "look": {
           "label": "Change how Stella looks"
         }
       },
       "welcome": {
         "intro": "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",
-        "ask": "Tell me whatever you want off your plate, or open the guide below to see what I can do.",
-        "pick": "Pick one and I'll start right now, or tell me whatever you want off your plate."
+        "ask": "Tell me whatever you want off your plate, or open the guide below to see what I can do."
       }
     },
     "media": {

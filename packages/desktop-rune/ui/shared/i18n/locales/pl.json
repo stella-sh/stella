@@ -367,18 +367,13 @@
           "label": "Co spowalnia mój komputer?",
           "prompt": "Co spowalnia mój komputer? Sprawdź, co teraz zużywa moją pamięć, procesor i miejsce na dysku, i powiedz mi, co mogę zamknąć albo wyczyścić."
         },
-        "tracker": {
-          "label": "Zrób mi tracker nawyków",
-          "prompt": "Zrób mi prostą aplikację do śledzenia nawyków, w której codziennie odhaczę, co zrobiłem."
-        },
         "look": {
           "label": "Zmień wygląd Stelli"
         }
       },
       "welcome": {
         "intro": "Cześć, jestem Stella. W przeciwieństwie do zwykłego chatbota naprawdę potrafię robić za ciebie różne rzeczy na komputerze i w sieci, kiedy rozmawiamy.",
-        "ask": "Powiedz mi, co chcesz mieć z głowy, albo otwórz przewodnik poniżej i zobacz, co potrafię.",
-        "pick": "Wybierz jedno, a zacznę od razu, albo powiedz mi, co chcesz mieć z głowy."
+        "ask": "Powiedz mi, co chcesz mieć z głowy, albo otwórz przewodnik poniżej i zobacz, co potrafię."
       }
     },
     "media": {

@@ -355,18 +355,13 @@
           "label": "Was bremst meinen Computer?",
           "prompt": "Was bremst meinen Computer aus? Prüf, was gerade meinen Arbeitsspeicher, Prozessor und Speicherplatz belegt, und sag mir, was ich schließen oder aufräumen kann."
         },
-        "tracker": {
-          "label": "Bau mir einen Gewohnheitstracker",
-          "prompt": "Bau mir eine einfache Gewohnheitstracker-App, in der ich jeden Tag abhaken kann."
-        },
         "look": {
           "label": "Stellas Look ändern"
         }
       },
       "welcome": {
         "intro": "Hey, ich bin Stella. Anders als ein normaler Chatbot kann ich auf deinem Computer und im Web wirklich Dinge für dich erledigen, während wir reden.",
-        "ask": "Sag mir, was ich dir abnehmen soll, oder öffne unten den Guide, um zu sehen, was ich kann.",
-        "pick": "Wähl eins aus und ich lege sofort los, oder sag mir, was ich dir abnehmen soll."
+        "ask": "Sag mir, was ich dir abnehmen soll, oder öffne unten den Guide, um zu sehen, was ich kann."
       }
     },
     "media": {

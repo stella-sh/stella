@@ -4,13 +4,13 @@ import { MEET_STELLA_GUIDE_TITLE, type WelcomeMark } from "@stella/contracts/wel
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
-import { FIRST_MOVES, sendStarter, useShowFirstMoves } from "@/features/welcome/first-moves";
+import { sendStarter } from "@/features/welcome/send-starter";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
 import { Markdown } from "../../chat/Markdown";
 import { FilePillButton } from "../../chat/FilePills";
 import { ConnectPlanChoices } from "../connect-plan/ConnectPlanChoices";
-import { Icon, Icons, type IconData } from "../../kit";
+import { Icons } from "../../kit";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
 import { derive, mixOklch, radius, useTokens, fontSize } from "../../theme";
 
@@ -32,7 +32,7 @@ const useNoUserMessageYet = (): boolean => {
   return !messages?.some((message) => message.type === "user_message");
 };
 
-function StarterRow({ id, label, prompt, starter, icon }: { id: string; label: string; prompt: string; starter: StarterTap; icon?: IconData }) {
+function StarterRow({ id, label, prompt, starter }: { id: string; label: string; prompt: string; starter: StarterTap }) {
   const tokens = useTokens();
   const look = useStarterLook();
   return (
@@ -56,7 +56,6 @@ function StarterRow({ id, label, prompt, starter, icon }: { id: string; label: s
       pressScale={0.98}
       onPress={() => sendStarter(prompt, starter)}
     >
-      {icon ? <Icon icon={icon} size={15} strokeWidth={1.75} color={tokens.c.textBase} /> : null}
       <text grow={1} minW={0} size={fontSize.base} lineHeight={18} color={tokens.c.textStrong}>
         {label}
       </text>
@@ -95,33 +94,20 @@ function LegalLine() {
   );
 }
 
-function FirstMoves() {
-  const t = useT();
-  useShowFirstMoves(true);
-  return (
-    <col id="welcome-first-moves" w="full" gap={8} mt={12}>
-      {FIRST_MOVES.map((move) => (
-        <StarterRow key={move.id} id={`welcome-first-move-${move.id}`} label={t(`app.chat.starters.${move.id}.label`)} prompt={t(`app.chat.starters.${move.id}.prompt`)} starter={move.id} icon={move.icon} />
-      ))}
-    </col>
-  );
-}
-
 function DefaultWelcome() {
   const t = useT();
   const noUserMessageYet = useNoUserMessageYet();
-  const firstMoves = platformCapabilities.localFiles && noUserMessageYet;
   const text = platformCapabilities.webChat
     ? welcomeTextHere(null)
-    : [t("app.chat.welcome.intro"), t(firstMoves ? "app.chat.welcome.pick" : "app.chat.welcome.ask")].join("\n\n");
+    : [t("app.chat.welcome.intro"), t("app.chat.welcome.ask")].join("\n\n");
+  const legal = platformCapabilities.localFiles && noUserMessageYet;
   return (
     <col w="full" gap={0} id="welcome-message">
-      <Markdown text={text} cacheKey={firstMoves ? "welcome:first-moves" : "welcome"} hideHorizontalRules />
-      {firstMoves ? <FirstMoves /> : null}
-      <row wrap gap={6} minW={0} mt={firstMoves ? 12 : 10} mb={firstMoves ? 2 : 6}>
+      <Markdown text={text} cacheKey="welcome" hideHorizontalRules />
+      <row wrap gap={6} minW={0} mt={10} mb={legal ? 2 : 6}>
         <FilePillButton kind="canvas" name={MEET_STELLA_GUIDE_TITLE} title={MEET_STELLA_GUIDE_TITLE} onOpen={openMeetStellaGuide} />
       </row>
-      {firstMoves ? <LegalLine /> : null}
+      {legal ? <LegalLine /> : null}
     </col>
   );
 }

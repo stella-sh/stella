@@ -361,18 +361,13 @@
           "label": "¿Qué hace lento mi ordenador?",
           "prompt": "¿Qué está haciendo lento mi ordenador? Revisa qué está usando mi memoria, procesador y espacio en disco ahora mismo, y dime qué puedo cerrar o limpiar."
         },
-        "tracker": {
-          "label": "Créame un registro de hábitos",
-          "prompt": "Créame una app sencilla para registrar hábitos en la que pueda marcar cada día."
-        },
         "look": {
           "label": "Cambiar el aspecto de Stella"
         }
       },
       "welcome": {
         "intro": "Hola, soy Stella. A diferencia de un chatbot normal, puedo hacer cosas de verdad por ti en tu ordenador y en la web mientras hablamos.",
-        "ask": "Dime lo que quieras quitarte de encima, o abre la guía de abajo para ver lo que puedo hacer.",
-        "pick": "Elige una y empiezo ahora mismo, o dime lo que quieras quitarte de encima."
+        "ask": "Dime lo que quieras quitarte de encima, o abre la guía de abajo para ver lo que puedo hacer."
       }
     },
     "media": {

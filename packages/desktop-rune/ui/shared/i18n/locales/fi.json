@@ -355,18 +355,13 @@
           "label": "Mikä hidastaa tietokonettani?",
           "prompt": "Mikä hidastaa tietokonettani? Tarkista, mikä käyttää muistiani, suoritintani ja levytilaani juuri nyt, ja kerro, mitä voin sulkea tai siivota."
         },
-        "tracker": {
-          "label": "Tee minulle tapaseuranta",
-          "prompt": "Tee minulle yksinkertainen tapaseurantasovellus, johon voin merkitä tehdyt asiat joka päivä."
-        },
         "look": {
           "label": "Muuta Stellan ulkoasua"
         }
       },
       "welcome": {
         "intro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
-        "ask": "Kerro, mitä haluat pois harteiltasi, tai avaa alla oleva opas nähdäksesi, mitä osaan.",
-        "pick": "Valitse yksi, niin aloitan heti, tai kerro, mitä haluat pois harteiltasi."
+        "ask": "Kerro, mitä haluat pois harteiltasi, tai avaa alla oleva opas nähdäksesi, mitä osaan."
       }
     },
     "media": {

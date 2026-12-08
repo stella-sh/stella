@@ -355,18 +355,13 @@
           "label": "Mi lassítja a gépemet?",
           "prompt": "Mi lassítja a számítógépemet? Nézd meg, mi használja most a memóriámat, a processzoromat és a lemezterületemet, és mondd el, mit zárhatok be vagy takaríthatok ki."
         },
-        "tracker": {
-          "label": "Készíts nekem szokáskövetőt",
-          "prompt": "Készíts nekem egy egyszerű szokáskövető appot, amiben minden nap kipipálhatom, amit megcsináltam."
-        },
         "look": {
           "label": "Stella kinézetének módosítása"
         }
       },
       "welcome": {
         "intro": "Szia, Stella vagyok. Egy átlagos chatbottal ellentétben tényleg el tudok intézni dolgokat helyetted a gépeden és a weben, miközben beszélgetünk.",
-        "ask": "Mondd el, mit vennél le a válladról, vagy nyisd meg lent az útmutatót, és nézd meg, mire vagyok képes.",
-        "pick": "Válassz egyet, és azonnal nekikezdek, vagy mondd el, mit vennél le a válladról."
+        "ask": "Mondd el, mit vennél le a válladról, vagy nyisd meg lent az útmutatót, és nézd meg, mire vagyok képes."
       }
     },
     "media": {

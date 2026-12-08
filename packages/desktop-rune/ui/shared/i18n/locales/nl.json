@@ -355,18 +355,13 @@
           "label": "Wat maakt mijn computer traag?",
           "prompt": "Wat maakt mijn computer traag? Kijk wat er nu mijn geheugen, processor en schijfruimte gebruikt, en vertel me wat ik kan sluiten of opruimen."
         },
-        "tracker": {
-          "label": "Maak een gewoontetracker voor me",
-          "prompt": "Maak een eenvoudige gewoontetracker-app voor me waarin ik elke dag kan afvinken."
-        },
         "look": {
           "label": "Verander hoe Stella eruitziet"
         }
       },
       "welcome": {
         "intro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
-        "ask": "Vertel me wat je van je bord wilt hebben, of open de gids hieronder om te zien wat ik kan.",
-        "pick": "Kies er een en ik begin meteen, of vertel me wat je van je bord wilt hebben."
+        "ask": "Vertel me wat je van je bord wilt hebben, of open de gids hieronder om te zien wat ik kan."
       }
     },
     "media": {

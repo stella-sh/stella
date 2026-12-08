@@ -367,18 +367,13 @@
           "label": "Co zpomaluje můj počítač?",
           "prompt": "Co zpomaluje můj počítač? Zkontroluj, co teď využívá moji paměť, procesor a místo na disku, a řekni mi, co můžu zavřít nebo vyčistit."
         },
-        "tracker": {
-          "label": "Vytvoř mi sledování návyků",
-          "prompt": "Vytvoř mi jednoduchou aplikaci na sledování návyků, kde si každý den odškrtnu, co jsem splnil."
-        },
         "look": {
           "label": "Změnit vzhled Stelly"
         }
       },
       "welcome": {
         "intro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
-        "ask": "Řekni mi, co chceš mít z krku, nebo otevři průvodce níže a podívej se, co umím.",
-        "pick": "Vyber jednu a hned začnu, nebo mi řekni, co chceš mít z krku."
+        "ask": "Řekni mi, co chceš mít z krku, nebo otevři průvodce níže a podívej se, co umím."
       }
     },
     "media": {

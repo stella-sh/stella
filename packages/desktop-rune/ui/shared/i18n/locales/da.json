@@ -355,18 +355,13 @@
           "label": "Hvad gør min computer langsom?",
           "prompt": "Hvad gør min computer langsom? Tjek, hvad der bruger min hukommelse, processor og diskplads lige nu, og fortæl mig, hvad jeg kan lukke eller rydde op i."
         },
-        "tracker": {
-          "label": "Lav en vanetracker til mig",
-          "prompt": "Lav en simpel vanetracker-app til mig, hvor jeg kan sætte flueben hver dag."
-        },
         "look": {
           "label": "Skift Stellas udseende"
         }
       },
       "welcome": {
         "intro": "Hej, jeg er Stella. I modsætning til en almindelig chatbot kan jeg faktisk gøre ting på din computer og på nettet for dig, mens vi snakker.",
-        "ask": "Fortæl mig, hvad du gerne vil have fra hånden, eller åbn guiden nedenfor for at se, hvad jeg kan.",
-        "pick": "Vælg en, så går jeg i gang med det samme, eller fortæl mig, hvad du gerne vil have fra hånden."
+        "ask": "Fortæl mig, hvad du gerne vil have fra hånden, eller åbn guiden nedenfor for at se, hvad jeg kan."
       }
     },
     "media": {
