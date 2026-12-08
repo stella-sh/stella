@@ -355,33 +355,7 @@
       },
       "welcome": {
         "intro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
-        "ask": "Hãy cho tôi biết bạn muốn tôi lo giúp việc gì. Đây là một chút về những gì tôi làm được:",
-        "guide": {
-          "errands": {
-            "label": "Việc vặt",
-            "ask": "Đặt bàn cho 4 người tối thứ Sáu lúc 19:30 và thêm vào lịch của tôi.",
-            "reply": "Đã đặt cho thứ Sáu lúc 19:30 và đã có trong lịch của bạn.",
-            "result": "Osteria Mozza · Thứ Sáu 19:30 · Đã đặt"
-          },
-          "shopping": {
-            "label": "Mua sắm",
-            "ask": "Tìm Nike Pegasus 41 cỡ 44 và đưa đến bước thanh toán.",
-            "reply": "139,99 $, giao miễn phí thứ Năm. Tôi đặt hàng nhé?",
-            "result": "Stella luôn hỏi trước khi tiêu tiền."
-          },
-          "work": {
-            "label": "Công việc",
-            "ask": "Sắp xếp chi phí quý 3 của tôi và viết bản tóm tắt một trang cho khách hàng.",
-            "reply": "Xong. Tôi đã sắp xếp cả 142 dòng và phát hiện 2 khoản trừ tiền trùng.",
-            "result": "Chi phí Q3.xlsx · Tóm tắt khách hàng.pdf"
-          },
-          "build": {
-            "label": "Tạo",
-            "ask": "Làm cho tôi một ứng dụng theo dõi tập luyện dùng được trên máy tính và điện thoại.",
-            "reply": "Đây rồi. Nó nằm trong Ứng dụng của bạn và đồng bộ với điện thoại.",
-            "result": "Theo dõi tập luyện · tuần này xong 2/3"
-          }
-        }
+        "ask": "Hãy cho tôi biết bạn muốn tôi lo giúp việc gì. Đây là một chút về những gì tôi làm được:"
       }
     },
     "media": {

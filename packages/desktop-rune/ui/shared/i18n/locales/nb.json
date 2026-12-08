@@ -361,33 +361,7 @@
       },
       "welcome": {
         "intro": "Hei, jeg er Stella. I motsetning til en vanlig chatbot kan jeg faktisk gjøre ting for deg på datamaskinen og på nettet mens vi snakker.",
-        "ask": "Fortell meg hva du vil ha tatt av hendene dine. Her er en smakebit på hva jeg kan:",
-        "guide": {
-          "errands": {
-            "label": "Ærender",
-            "ask": "Bestill bord til 4 på fredag kl. 19.30 og legg det i kalenderen min.",
-            "reply": "Bestilt til fredag kl. 19.30, og det står i kalenderen din.",
-            "result": "Osteria Mozza · Fredag 19.30 · Bestilt"
-          },
-          "shopping": {
-            "label": "Handling",
-            "ask": "Finn Nike Pegasus 41 i størrelse 44 og gå til kassen.",
-            "reply": "139,99 $ med gratis levering torsdag. Skal jeg legge inn bestillingen?",
-            "result": "Stella spør alltid før hun bruker penger."
-          },
-          "work": {
-            "label": "Jobb",
-            "ask": "Sorter Q3-utgiftene mine og skriv et kundesammendrag på én side.",
-            "reply": "Ferdig. Jeg sorterte alle 142 radene og fant 2 doble trekk.",
-            "result": "Utgifter Q3.xlsx · Kundesammendrag.pdf"
-          },
-          "build": {
-            "label": "Bygg",
-            "ask": "Lag en treningslogg jeg kan bruke på datamaskinen og telefonen.",
-            "reply": "Her er den. Den ligger i appene dine og synkroniseres med telefonen.",
-            "result": "Treningslogg · 2 av 3 gjort denne uken"
-          }
-        }
+        "ask": "Fortell meg hva du vil ha tatt av hendene dine. Her er en smakebit på hva jeg kan:"
       }
     },
     "media": {

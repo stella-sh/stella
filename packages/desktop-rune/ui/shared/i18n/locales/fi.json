@@ -361,33 +361,7 @@
       },
       "welcome": {
         "intro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
-        "ask": "Kerro, mitä haluat pois harteiltasi. Tässä maistiainen siitä, mitä osaan:",
-        "guide": {
-          "errands": {
-            "label": "Asiat",
-            "ask": "Varaa pöytä neljälle perjantaiksi klo 19.30 ja lisää se kalenteriini.",
-            "reply": "Varattu perjantaiksi klo 19.30, ja se on kalenterissasi.",
-            "result": "Osteria Mozza · Perjantai 19.30 · Varattu"
-          },
-          "shopping": {
-            "label": "Ostokset",
-            "ask": "Etsi Nike Pegasus 41 koossa 44 ja vie se kassalle.",
-            "reply": "139,99 $ ja ilmainen toimitus torstaina. Teenkö tilauksen?",
-            "result": "Stella kysyy aina ennen kuin käyttää rahaa."
-          },
-          "work": {
-            "label": "Työ",
-            "ask": "Lajittele Q3-kuluni ja kirjoita yhden sivun asiakasyhteenveto.",
-            "reply": "Valmis. Lajittelin kaikki 142 riviä ja löysin 2 tuplaveloitusta.",
-            "result": "Kulut Q3.xlsx · Asiakasyhteenveto.pdf"
-          },
-          "build": {
-            "label": "Rakenna",
-            "ask": "Tee minulle treeniseuranta, jota voin käyttää tietokoneella ja puhelimella.",
-            "reply": "Tässä se on. Se on Sovelluksissasi ja synkronoituu puhelimeesi.",
-            "result": "Treeniseuranta · 2/3 tehty tällä viikolla"
-          }
-        }
+        "ask": "Kerro, mitä haluat pois harteiltasi. Tässä maistiainen siitä, mitä osaan:"
       }
     },
     "media": {

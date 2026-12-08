@@ -361,33 +361,7 @@
       },
       "welcome": {
         "intro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
-        "ask": "Vertel me wat ik van je bord kan halen. Hier een voorproefje van wat ik kan:",
-        "guide": {
-          "errands": {
-            "label": "Klusjes",
-            "ask": "Reserveer een tafel voor 4 deze vrijdag om 19:30 en zet het in mijn agenda.",
-            "reply": "Gereserveerd voor vrijdag om 19:30 en het staat in je agenda.",
-            "result": "Osteria Mozza · Vrijdag 19:30 · Gereserveerd"
-          },
-          "shopping": {
-            "label": "Winkelen",
-            "ask": "Zoek de Nike Pegasus 41 in maat 44 en ga door naar afrekenen.",
-            "reply": "$139,99 met gratis bezorging op donderdag. Zal ik bestellen?",
-            "result": "Stella vraagt altijd eerst voordat ze geld uitgeeft."
-          },
-          "work": {
-            "label": "Werk",
-            "ask": "Sorteer mijn Q3-uitgaven en schrijf een klantsamenvatting van één pagina.",
-            "reply": "Klaar. Ik heb alle 142 rijen gesorteerd en 2 dubbele afschrijvingen gevonden.",
-            "result": "Uitgaven Q3.xlsx · Klantsamenvatting.pdf"
-          },
-          "build": {
-            "label": "Bouwen",
-            "ask": "Bouw een trainingstracker die ik op mijn computer en telefoon kan gebruiken.",
-            "reply": "Hier is hij. Hij staat in je Apps en synchroniseert met je telefoon.",
-            "result": "Trainingstracker · 2 van 3 gedaan deze week"
-          }
-        }
+        "ask": "Vertel me wat ik van je bord kan halen. Hier een voorproefje van wat ik kan:"
       }
     },
     "media": {
