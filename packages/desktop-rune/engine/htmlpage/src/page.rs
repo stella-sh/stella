@@ -124,6 +124,9 @@ impl Page {
         let (w, h) = self.size;
         let renderer = self.renderer.get_or_insert_with(|| VelloCpuImageRenderer::new(w, h));
         let len = (w * h * 4) as usize;
+        // The renderer keeps the draw commands it was given until reset: without this every repaint draws all earlier
+        // frames again underneath (stale text showing through, antialiased edges thickening, paint time growing).
+        renderer.reset();
         self.frame.resize(len, 0);
         let doc = &mut self.doc;
         let scale = self.scale as f64;
@@ -146,6 +149,17 @@ impl Page {
     pub fn ui_event(&mut self, event: UiEvent, handler: impl EventHandler) {
         let mut driver = EventDriver::new(&mut self.doc, handler);
         driver.handle_ui_event(event);
+    }
+
+    /// Dispatches the events the document queued itself (scrolls, resizes) to `handler`.
+    pub fn flush_events(&mut self, handler: impl EventHandler) {
+        let mut driver = EventDriver::new(&mut self.doc, handler);
+        driver.flush_pending_events();
+    }
+
+    /// The clock CSS animations run on, in seconds.
+    pub fn anim_time(&self) -> f64 {
+        self.started.elapsed().as_secs_f64()
     }
 
     pub fn cursor(&self) -> Option<CursorIcon> {

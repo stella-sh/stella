@@ -8,7 +8,7 @@ publish = false
 [features]
 default = []
 # Page scripts run on the embedded Hermes VM (stella-jsvm); without it a page with scripts falls back.
-js = ["dep:stella-jsvm"]
+js = ["dep:stella-jsvm", "stella-jsvm/hermes"]
 
 [dependencies]
 blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "woff", "system-fonts", "floats", "text-transform-icu"] }
@@ -35,6 +35,9 @@ png = "0.18"
 
 [[example]]
 name = "htmlshot"
+
+[[example]]
+name = "pageshot"
 
 # Used when this crate builds alone (its example); the engine carries the same patch in its own manifest.
 [patch.crates-io]
