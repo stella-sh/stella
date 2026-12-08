@@ -66,6 +66,29 @@ if (releaseNumber && !/^\d{1,6}$/.test(releaseNumber)) throw new Error(`--releas
 const approvalLabel = option("approval", "");
 const production = PRODUCTION_NAMESPACES.has(namespace) && !outDir;
 const depsSeedBaseUrl = option("deps-seed-base-url", "");
+// The install tree's bun.lock is re-saved below with `bun install --lockfile-only`, and Bun versions write it
+// differently (1.4.0 drops the `hasInstallScript` flags 1.4.4+ keep). A release published with another Bun than the
+// last one then moves bun.lock for nothing, and every install takes it as a dependency change (a restart that installs
+// packages, no prepared boot bundles, the Update button on Windows). So the lock is always written by the Bun the
+// installs run: packages/desktop/launcher.json at the published ref, from STELLA_PUBLISH_BUN or PATH.
+const lockBun = (() => {
+  const bun = process.env.STELLA_PUBLISH_BUN?.trim() || "bun";
+  const pin = JSON.parse(execFileSync("git", ["show", `${ref}:packages/desktop/launcher.json`], { cwd: repoRoot, encoding: "utf8" })).bun;
+  const label = Object.values(pin.assets ?? {}).map((asset) => asset.url?.match(/\/runtimes\/bun\/([^/]+)\//)?.[1]).find(Boolean) ?? pin.version;
+  let revision = "";
+  try {
+    revision = execFileSync(bun, ["--revision"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {}
+  if (revision !== label && !revision.startsWith(`${label}+`)) {
+    const message = `bun.lock must be written by the Bun installs run (${label}, packages/desktop/launcher.json), but ${bun} is ${revision || "not runnable"}. Put that Bun first on PATH or set STELLA_PUBLISH_BUN to it (Stella keeps it in its runtimes folder as bun-${pin.version}).`;
+    if (production) {
+      console.error(message);
+      process.exit(1);
+    }
+    console.warn(message);
+  }
+  return bun;
+})();
 let branch = option("branch", "");
 const stage = args.includes("--stage");
 let signer = null;
@@ -204,7 +227,7 @@ const shapeInstallManifest = (dir) => {
     }
   }
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
-  run("bun", ["install", "--lockfile-only"], { cwd: dir });
+  run(lockBun, ["install", "--lockfile-only"], { cwd: dir });
 
   const locked = lockedVersions(dir);
   for (const [spec, patch] of Object.entries(manifest.patchedDependencies ?? {})) {
@@ -220,7 +243,7 @@ const shapeInstallManifest = (dir) => {
   );
   writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(path.join(dir, "bunfig.toml"), "[install]\n# The self-modification tools come with a draft's package set.\ndev = false\n");
-  run("bun", ["install", "--lockfile-only"], { cwd: dir });
+  run(lockBun, ["install", "--lockfile-only"], { cwd: dir });
 };
 
 const addDepsSeed = (dir) => {
