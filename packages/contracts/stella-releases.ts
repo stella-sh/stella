@@ -217,6 +217,235 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
+    release: 99,
+    at: "2026-12-08T19:05:58.000Z",
+    title: "Answers you can see and tap",
+    summary: "Stella draws charts, tables and buttons right inside its answers when that helps, and updates no longer get stuck.",
+    tags: ["New", "Fixes"],
+    highlights: [
+      { title: "Drawn right in the answer", text: "When a chart, a table or a few buttons say it better than words, Stella puts them right in its reply. Replies with tables or drawings use the full width of the chat, and small ones stay compact." },
+      { title: "Updates don't get stuck", text: "If Stella was closed at the wrong moment while updating, it could stop seeing new versions. It now cleans that up by itself and closes more gently." },
+    ],
+    translations: {
+      ar: {
+        title: "إجابات تراها وتنقر عليها",
+        summary: "ترسم Stella الرسوم البيانية والجداول والأزرار داخل إجاباتها مباشرةً عندما يفيد ذلك، ولم تعد التحديثات تتعطل.",
+        highlights: [
+          { title: "مرسومة داخل الإجابة", text: "عندما يعبّر رسم بياني أو جدول أو بضعة أزرار أفضل من الكلمات، تضعها Stella داخل ردّها مباشرةً. الردود التي فيها جداول أو رسوم تستخدم عرض الدردشة كاملًا، والصغيرة تبقى مدمجة." },
+          { title: "التحديثات لا تتعطل", text: "إذا أُغلقت Stella في لحظة غير مناسبة أثناء التحديث، كانت قد تتوقف عن رؤية الإصدارات الجديدة. الآن تصلح ذلك بنفسها وتُغلق بلطف أكبر." },
+        ],
+      },
+      cs: {
+        title: "Odpovědi, které uvidíte a můžete klepnout",
+        summary: "Stella kreslí grafy, tabulky a tlačítka přímo do odpovědí, když to pomůže, a aktualizace se už nezasekávají.",
+        highlights: [
+          { title: "Nakreslené přímo v odpovědi", text: "Když graf, tabulka nebo pár tlačítek řeknou víc než slova, Stella je dá přímo do odpovědi. Odpovědi s tabulkami nebo kresbami využijí celou šířku chatu a ty malé zůstanou kompaktní." },
+          { title: "Aktualizace se nezaseknou", text: "Když se Stella zavřela v nevhodnou chvíli během aktualizace, mohla přestat vidět nové verze. Teď si to uklidí sama a zavírá se šetrněji." },
+        ],
+      },
+      da: {
+        title: "Svar du kan se og trykke på",
+        summary: "Stella tegner diagrammer, tabeller og knapper direkte i sine svar, når det hjælper, og opdateringer går ikke længere i stå.",
+        highlights: [
+          { title: "Tegnet direkte i svaret", text: "Når et diagram, en tabel eller et par knapper siger det bedre end ord, sætter Stella dem direkte i svaret. Svar med tabeller eller tegninger bruger hele chattens bredde, og små forbliver kompakte." },
+          { title: "Opdateringer går ikke i stå", text: "Hvis Stella blev lukket på et uheldigt tidspunkt under en opdatering, kunne den holde op med at se nye versioner. Nu rydder den selv op og lukker mere skånsomt." },
+        ],
+      },
+      de: {
+        title: "Antworten zum Ansehen und Antippen",
+        summary: "Stella zeichnet Diagramme, Tabellen und Schaltflächen direkt in ihre Antworten, wenn das hilft, und Updates bleiben nicht mehr hängen.",
+        highlights: [
+          { title: "Direkt in der Antwort gezeichnet", text: "Wenn ein Diagramm, eine Tabelle oder ein paar Schaltflächen mehr sagen als Worte, setzt Stella sie direkt in die Antwort. Antworten mit Tabellen oder Zeichnungen nutzen die volle Breite des Chats, kleine bleiben kompakt." },
+          { title: "Updates bleiben nicht hängen", text: "Wurde Stella während eines Updates im falschen Moment geschlossen, konnte sie neue Versionen nicht mehr sehen. Jetzt räumt sie das selbst auf und beendet sich schonender." },
+        ],
+      },
+      el: {
+        title: "Απαντήσεις που βλέπετε και πατάτε",
+        summary: "Η Stella σχεδιάζει γραφήματα, πίνακες και κουμπιά μέσα στις απαντήσεις της όταν βοηθά, και οι ενημερώσεις δεν κολλάνε πια.",
+        highlights: [
+          { title: "Σχεδιασμένα μέσα στην απάντηση", text: "Όταν ένα γράφημα, ένας πίνακας ή λίγα κουμπιά τα λένε καλύτερα από λέξεις, η Stella τα βάζει κατευθείαν στην απάντησή της. Οι απαντήσεις με πίνακες ή σχέδια πιάνουν όλο το πλάτος της συνομιλίας, ενώ οι μικρές μένουν συμπαγείς." },
+          { title: "Οι ενημερώσεις δεν κολλάνε", text: "Αν η Stella έκλεινε τη λάθος στιγμή κατά την ενημέρωση, μπορούσε να σταματήσει να βλέπει νέες εκδόσεις. Τώρα το διορθώνει μόνη της και κλείνει πιο ομαλά." },
+        ],
+      },
+      es: {
+        title: "Respuestas que puedes ver y tocar",
+        summary: "Stella dibuja gráficos, tablas y botones dentro de sus respuestas cuando ayuda, y las actualizaciones ya no se atascan.",
+        highlights: [
+          { title: "Dibujado en la respuesta", text: "Cuando un gráfico, una tabla o unos botones lo dicen mejor que las palabras, Stella los pone directamente en su respuesta. Las respuestas con tablas o dibujos usan todo el ancho del chat, y las pequeñas siguen compactas." },
+          { title: "Las actualizaciones no se atascan", text: "Si Stella se cerraba en mal momento durante una actualización, podía dejar de ver versiones nuevas. Ahora lo arregla sola y se cierra con más cuidado." },
+        ],
+      },
+      fi: {
+        title: "Vastauksia, joita voi katsoa ja napauttaa",
+        summary: "Stella piirtää kaaviot, taulukot ja painikkeet suoraan vastauksiinsa, kun siitä on apua, eivätkä päivitykset enää jää jumiin.",
+        highlights: [
+          { title: "Piirretty suoraan vastaukseen", text: "Kun kaavio, taulukko tai pari painiketta kertoo asian sanoja paremmin, Stella laittaa ne suoraan vastaukseensa. Taulukoita tai piirroksia sisältävät vastaukset käyttävät koko keskustelun leveyden, ja pienet pysyvät tiiviinä." },
+          { title: "Päivitykset eivät jää jumiin", text: "Jos Stella suljettiin väärällä hetkellä päivityksen aikana, se saattoi lakata näkemästä uusia versioita. Nyt se korjaa sen itse ja sulkeutuu hellävaraisemmin." },
+        ],
+      },
+      fr: {
+        title: "Des réponses à voir et à toucher",
+        summary: "Stella dessine des graphiques, des tableaux et des boutons directement dans ses réponses quand c'est utile, et les mises à jour ne restent plus bloquées.",
+        highlights: [
+          { title: "Dessiné dans la réponse", text: "Quand un graphique, un tableau ou quelques boutons en disent plus que des mots, Stella les place directement dans sa réponse. Les réponses avec des tableaux ou des dessins prennent toute la largeur du chat, les petites restent compactes." },
+          { title: "Les mises à jour ne bloquent plus", text: "Si Stella était fermée au mauvais moment pendant une mise à jour, elle pouvait ne plus voir les nouvelles versions. Elle règle désormais cela toute seule et se ferme plus en douceur." },
+        ],
+      },
+      he: {
+        title: "תשובות שאפשר לראות וללחוץ עליהן",
+        summary: "Stella מציירת תרשימים, טבלאות וכפתורים בתוך התשובות שלה כשזה עוזר, ועדכונים כבר לא נתקעים.",
+        highlights: [
+          { title: "מצויר בתוך התשובה", text: "כשתרשים, טבלה או כמה כפתורים אומרים את זה טוב יותר ממילים, Stella שמה אותם ישירות בתשובה. תשובות עם טבלאות או ציורים משתמשות בכל רוחב הצ'אט, וקטנות נשארות קומפקטיות." },
+          { title: "עדכונים לא נתקעים", text: "אם Stella נסגרה ברגע הלא נכון במהלך עדכון, היא עלולה הייתה להפסיק לראות גרסאות חדשות. עכשיו היא מסדרת את זה בעצמה ונסגרת בעדינות רבה יותר." },
+        ],
+      },
+      hi: {
+        title: "जवाब जिन्हें आप देख और टैप कर सकें",
+        summary: "जब मदद मिले, Stella अपने जवाबों में ही चार्ट, टेबल और बटन बनाती है, और अपडेट अब अटकते नहीं।",
+        highlights: [
+          { title: "जवाब के अंदर ही बना हुआ", text: "जब कोई चार्ट, टेबल या कुछ बटन शब्दों से बेहतर बात कहें, तो Stella उन्हें सीधे अपने जवाब में रखती है। टेबल या ड्रॉइंग वाले जवाब चैट की पूरी चौड़ाई लेते हैं, और छोटे जवाब छोटे ही रहते हैं।" },
+          { title: "अपडेट अटकते नहीं", text: "अगर अपडेट के दौरान Stella गलत समय पर बंद हो जाती, तो उसे नए वर्शन दिखना बंद हो सकते थे। अब वह इसे खुद ठीक कर लेती है और ज़्यादा आराम से बंद होती है।" },
+        ],
+      },
+      hu: {
+        title: "Válaszok, amiket láthatsz és megérinthetsz",
+        summary: "Stella diagramokat, táblázatokat és gombokat rajzol közvetlenül a válaszaiba, ha az segít, és a frissítések már nem akadnak el.",
+        highlights: [
+          { title: "Rajzolva a válaszban", text: "Ha egy diagram, egy táblázat vagy néhány gomb jobban elmondja, mint a szavak, Stella közvetlenül a válaszába teszi őket. A táblázatos vagy rajzos válaszok a csevegés teljes szélességét használják, a kicsik kompaktak maradnak." },
+          { title: "A frissítések nem akadnak el", text: "Ha Stellát frissítés közben rossz pillanatban zárták be, előfordulhatott, hogy nem látta többé az új verziókat. Most ezt magától rendbe hozza, és kíméletesebben zár be." },
+        ],
+      },
+      id: {
+        title: "Jawaban yang bisa dilihat dan diketuk",
+        summary: "Stella menggambar grafik, tabel, dan tombol langsung di dalam jawabannya bila membantu, dan pembaruan tidak lagi macet.",
+        highlights: [
+          { title: "Digambar langsung di jawaban", text: "Saat grafik, tabel, atau beberapa tombol menjelaskan lebih baik daripada kata-kata, Stella menaruhnya langsung di balasannya. Balasan dengan tabel atau gambar memakai seluruh lebar obrolan, dan yang kecil tetap ringkas." },
+          { title: "Pembaruan tidak macet", text: "Jika Stella ditutup di saat yang salah ketika memperbarui, Stella bisa berhenti melihat versi baru. Kini Stella membereskannya sendiri dan menutup dengan lebih halus." },
+        ],
+      },
+      it: {
+        title: "Risposte da vedere e toccare",
+        summary: "Stella disegna grafici, tabelle e pulsanti direttamente nelle risposte quando serve, e gli aggiornamenti non si bloccano più.",
+        highlights: [
+          { title: "Disegnato nella risposta", text: "Quando un grafico, una tabella o qualche pulsante dicono più delle parole, Stella li mette direttamente nella risposta. Le risposte con tabelle o disegni usano tutta la larghezza della chat, quelle piccole restano compatte." },
+          { title: "Gli aggiornamenti non si bloccano", text: "Se Stella veniva chiusa nel momento sbagliato durante un aggiornamento, poteva smettere di vedere le nuove versioni. Ora risolve da sola e si chiude in modo più delicato." },
+        ],
+      },
+      ja: {
+        title: "見て、タップできる回答",
+        summary: "役に立つときは、Stella が回答の中にグラフや表、ボタンを直接描きます。アップデートが止まることもなくなりました。",
+        highlights: [
+          { title: "回答の中に描く", text: "言葉よりグラフや表、いくつかのボタンのほうが伝わるときは、Stella がそれを回答の中に直接置きます。表や図を含む回答はチャットの幅いっぱいに、小さなものはコンパクトに表示されます。" },
+          { title: "アップデートが止まらない", text: "アップデート中に悪いタイミングで Stella を閉じると、新しいバージョンが見えなくなることがありました。今は自分で直し、より穏やかに終了します。" },
+        ],
+      },
+      ko: {
+        title: "보고 탭할 수 있는 답변",
+        summary: "도움이 될 때 Stella가 답변 안에 차트, 표, 버튼을 바로 그리고, 업데이트도 더 이상 멈추지 않습니다.",
+        highlights: [
+          { title: "답변 안에 바로 그리기", text: "차트나 표, 버튼 몇 개가 말보다 잘 전달될 때 Stella는 그것을 답변 안에 바로 넣습니다. 표나 그림이 있는 답변은 채팅 너비를 모두 쓰고, 작은 것은 아담하게 유지됩니다." },
+          { title: "업데이트가 멈추지 않음", text: "업데이트 중 좋지 않은 순간에 Stella가 닫히면 새 버전을 보지 못하게 될 수 있었습니다. 이제 스스로 정리하고 더 부드럽게 종료합니다." },
+        ],
+      },
+      nb: {
+        title: "Svar du kan se og trykke på",
+        summary: "Stella tegner diagrammer, tabeller og knapper rett i svarene sine når det hjelper, og oppdateringer setter seg ikke lenger fast.",
+        highlights: [
+          { title: "Tegnet rett i svaret", text: "Når et diagram, en tabell eller noen knapper sier det bedre enn ord, legger Stella dem rett i svaret. Svar med tabeller eller tegninger bruker hele bredden av chatten, og små holder seg kompakte." },
+          { title: "Oppdateringer setter seg ikke fast", text: "Hvis Stella ble lukket i et uheldig øyeblikk under en oppdatering, kunne den slutte å se nye versjoner. Nå rydder den opp selv og lukkes mer skånsomt." },
+        ],
+      },
+      nl: {
+        title: "Antwoorden om te zien en aan te tikken",
+        summary: "Stella tekent grafieken, tabellen en knoppen direct in haar antwoorden als dat helpt, en updates blijven niet meer hangen.",
+        highlights: [
+          { title: "Getekend in het antwoord", text: "Als een grafiek, een tabel of een paar knoppen het beter zeggen dan woorden, zet Stella ze direct in haar antwoord. Antwoorden met tabellen of tekeningen gebruiken de volle breedte van de chat, kleine blijven compact." },
+          { title: "Updates blijven niet hangen", text: "Werd Stella op een ongelukkig moment tijdens een update gesloten, dan kon ze nieuwe versies niet meer zien. Nu ruimt ze dat zelf op en sluit ze rustiger af." },
+        ],
+      },
+      pl: {
+        title: "Odpowiedzi, które widać i można dotknąć",
+        summary: "Stella rysuje wykresy, tabele i przyciski bezpośrednio w odpowiedziach, gdy to pomaga, a aktualizacje już się nie zacinają.",
+        highlights: [
+          { title: "Narysowane w odpowiedzi", text: "Gdy wykres, tabela lub kilka przycisków powiedzą więcej niż słowa, Stella umieszcza je prosto w odpowiedzi. Odpowiedzi z tabelami lub rysunkami zajmują całą szerokość czatu, a małe pozostają zwarte." },
+          { title: "Aktualizacje się nie zacinają", text: "Jeśli Stella została zamknięta w złym momencie podczas aktualizacji, mogła przestać widzieć nowe wersje. Teraz sama to naprawia i zamyka się łagodniej." },
+        ],
+      },
+      pt: {
+        title: "Respostas para ver e tocar",
+        summary: "A Stella desenha gráficos, tabelas e botões dentro das respostas quando isso ajuda, e as atualizações não travam mais.",
+        highlights: [
+          { title: "Desenhado na resposta", text: "Quando um gráfico, uma tabela ou alguns botões dizem mais que palavras, a Stella os coloca direto na resposta. Respostas com tabelas ou desenhos usam toda a largura do chat, e as pequenas continuam compactas." },
+          { title: "Atualizações não travam", text: "Se a Stella fosse fechada na hora errada durante uma atualização, podia deixar de ver novas versões. Agora ela resolve isso sozinha e fecha com mais cuidado." },
+        ],
+      },
+      ro: {
+        title: "Răspunsuri pe care le vezi și le atingi",
+        summary: "Stella desenează grafice, tabele și butoane direct în răspunsuri când ajută, iar actualizările nu se mai blochează.",
+        highlights: [
+          { title: "Desenat direct în răspuns", text: "Când un grafic, un tabel sau câteva butoane spun mai mult decât cuvintele, Stella le pune direct în răspuns. Răspunsurile cu tabele sau desene folosesc toată lățimea chatului, iar cele mici rămân compacte." },
+          { title: "Actualizările nu se blochează", text: "Dacă Stella era închisă într-un moment nepotrivit în timpul unei actualizări, putea să nu mai vadă versiunile noi. Acum rezolvă singură asta și se închide mai blând." },
+        ],
+      },
+      ru: {
+        title: "Ответы, которые можно увидеть и нажать",
+        summary: "Stella рисует графики, таблицы и кнопки прямо в ответах, когда это помогает, а обновления больше не застревают.",
+        highlights: [
+          { title: "Прямо в ответе", text: "Когда график, таблица или пара кнопок скажут больше слов, Stella помещает их прямо в ответ. Ответы с таблицами или рисунками занимают всю ширину чата, а маленькие остаются компактными." },
+          { title: "Обновления не застревают", text: "Если Stella закрывалась в неудачный момент во время обновления, она могла перестать видеть новые версии. Теперь она сама это исправляет и закрывается бережнее." },
+        ],
+      },
+      sv: {
+        title: "Svar du kan se och trycka på",
+        summary: "Stella ritar diagram, tabeller och knappar direkt i sina svar när det hjälper, och uppdateringar fastnar inte längre.",
+        highlights: [
+          { title: "Ritat direkt i svaret", text: "När ett diagram, en tabell eller några knappar säger det bättre än ord lägger Stella dem direkt i svaret. Svar med tabeller eller ritningar använder hela chattens bredd, och små förblir kompakta." },
+          { title: "Uppdateringar fastnar inte", text: "Om Stella stängdes i fel ögonblick under en uppdatering kunde den sluta se nya versioner. Nu rättar den till det själv och stänger mer varsamt." },
+        ],
+      },
+      th: {
+        title: "คำตอบที่ดูและแตะได้",
+        summary: "Stella วาดกราฟ ตาราง และปุ่มลงในคำตอบโดยตรงเมื่อช่วยได้ และการอัปเดตไม่ค้างอีกต่อไป",
+        highlights: [
+          { title: "วาดในคำตอบเลย", text: "เมื่อกราฟ ตาราง หรือปุ่มไม่กี่ปุ่มสื่อได้ดีกว่าคำพูด Stella จะใส่ไว้ในคำตอบโดยตรง คำตอบที่มีตารางหรือภาพวาดจะใช้ความกว้างเต็มของแชต ส่วนชิ้นเล็กจะยังกะทัดรัด" },
+          { title: "การอัปเดตไม่ค้าง", text: "ถ้า Stella ถูกปิดผิดจังหวะระหว่างอัปเดต อาจทำให้มองไม่เห็นเวอร์ชันใหม่ ตอนนี้ Stella จัดการเองได้และปิดตัวอย่างนุ่มนวลขึ้น" },
+        ],
+      },
+      tr: {
+        title: "Görüp dokunabileceğin yanıtlar",
+        summary: "Stella işe yaradığında grafikleri, tabloları ve düğmeleri doğrudan yanıtlarının içine çiziyor; güncellemeler de artık takılmıyor.",
+        highlights: [
+          { title: "Doğrudan yanıtın içinde", text: "Bir grafik, bir tablo ya da birkaç düğme sözcüklerden iyi anlattığında Stella onları doğrudan yanıtına koyar. Tablo veya çizim içeren yanıtlar sohbetin tüm genişliğini kullanır, küçükler derli toplu kalır." },
+          { title: "Güncellemeler takılmıyor", text: "Stella güncelleme sırasında yanlış anda kapatılırsa yeni sürümleri görmeyi bırakabiliyordu. Artık bunu kendisi düzeltiyor ve daha nazik kapanıyor." },
+        ],
+      },
+      vi: {
+        title: "Câu trả lời bạn có thể xem và chạm",
+        summary: "Stella vẽ biểu đồ, bảng và nút ngay trong câu trả lời khi hữu ích, và các bản cập nhật không còn bị kẹt.",
+        highlights: [
+          { title: "Vẽ ngay trong câu trả lời", text: "Khi một biểu đồ, một bảng hay vài nút bấm nói rõ hơn lời, Stella đặt chúng ngay trong câu trả lời. Câu trả lời có bảng hoặc hình vẽ dùng toàn bộ chiều rộng khung chat, còn những cái nhỏ vẫn gọn gàng." },
+          { title: "Cập nhật không bị kẹt", text: "Nếu Stella bị đóng sai thời điểm trong lúc cập nhật, nó có thể không còn thấy phiên bản mới. Giờ Stella tự dọn dẹp việc đó và đóng nhẹ nhàng hơn." },
+        ],
+      },
+      "zh-Hans": {
+        title: "看得见、点得了的回答",
+        summary: "在有帮助时，Stella 会直接在回答里画出图表、表格和按钮，更新也不会再卡住。",
+        highlights: [
+          { title: "直接画在回答里", text: "当一张图表、一个表格或几个按钮比文字更清楚时，Stella 会把它们直接放进回复里。带表格或图的回复会用满聊天的宽度，小的则保持紧凑。" },
+          { title: "更新不再卡住", text: "如果 Stella 在更新时恰好在不对的时刻被关闭，它可能再也看不到新版本。现在它会自己清理好，并且关闭得更温和。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "看得見、點得了的回答",
+        summary: "在有幫助時，Stella 會直接在回答裡畫出圖表、表格和按鈕，更新也不會再卡住。",
+        highlights: [
+          { title: "直接畫在回答裡", text: "當一張圖表、一個表格或幾個按鈕比文字更清楚時，Stella 會把它們直接放進回覆裡。帶表格或圖的回覆會用滿聊天的寬度，小的則保持精簡。" },
+          { title: "更新不再卡住", text: "如果 Stella 在更新時恰好在不對的時刻被關閉，它可能再也看不到新版本。現在它會自己清理好，並且關閉得更溫和。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-08",
     release: 98,
     at: "2026-12-08T10:19:26.000Z",
     title: "Web and phone stay up to date",
