@@ -22,6 +22,7 @@ import {
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import { noteChatEvents, noteSendAccepted } from "@/features/anonymous-counts/answered-sends";
 import { noteStellaReply } from "@/features/nudges/usage-nudges-store";
+import { noteFirstAnswer } from "@/features/welcome/first-run";
 import { isSafeguardBlock, type SafeguardAction } from "@stella/contracts/safeguard-block";
 import {
   clearComposerNotices,
@@ -274,7 +275,10 @@ const presentEvents = (conversationId: string, events: readonly PiChatEvent[], r
         });
       }
     } else if (message.stopReason !== "aborted") {
-      if (message.stopReason === "stop") noteStellaReply();
+      if (message.stopReason === "stop") {
+        noteStellaReply();
+        if (!("welcome" in message) && !("reminder" in message)) noteFirstAnswer();
+      }
       clearStaleNotices(conversationId, { keepVoiceFailure: true });
       if (message.stopReason === "length") presentCutOff(conversationId);
     }

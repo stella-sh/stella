@@ -32,6 +32,7 @@ import { derive, mix, useTokens } from "../theme";
 import { TimelineEndClearanceContext, UnderGlassContext, type LegendContentStyle } from "./ChatTimeline";
 import { CHAT_GLIDE } from "./glide";
 import { SHELL_TOPBAR_HEIGHT } from "../shell/metrics";
+import { parseWelcomeMark } from "@stella/contracts/welcome-message";
 import { chromeGlass, composerGroupGlass, GlassSheen } from "../shell/glass";
 import { useFileDrop } from "./use-file-drop";
 import { COMPOSER_GAP, COMPOSER_NARROW_W, COMPOSER_PAD_TOP, composerShellMaxW } from "./Composer";
@@ -59,6 +60,9 @@ const FULL_CHAT_CONTENT_STYLE: LegendContentStyle = {
   paddingTop: SHELL_TOPBAR_HEIGHT + 112,
   paddingBottom: CONTENT_PAD_BOTTOM,
 };
+
+// A chat that opens with Stella's welcome starts it right under the top bar, with no empty band above.
+const WELCOME_TOP_PAD = SHELL_TOPBAR_HEIGHT + 12;
 
 const reportColumn = (r: Layout) => {
   const w = Math.min(CHAT_COLUMN_MAX_W, r.w);
@@ -365,6 +369,10 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
+  const opensWithWelcome =
+    !conversation.history.hasOlderMessages &&
+    Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
+  const timelineStyle = useMemo<LegendContentStyle>(() => (opensWithWelcome ? { ...contentStyle, paddingTop: WELCOME_TOP_PAD } : contentStyle), [contentStyle, opensWithWelcome]);
   const userHasWritten = useMemo(() => liveMessages.some((message) => message.type === "user_message"), [liveMessages]);
   const showStarters =
     STARTER_CHIPS_AVAILABLE &&
@@ -409,7 +417,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
                       historyNotice={conversation.history.notice}
                       list={list}
                       className="session-content"
-                      contentContainerStyle={contentStyle}
+                      contentContainerStyle={timelineStyle}
                       estimatedItemSize={140}
                       extraTail={chatTail}
                     />

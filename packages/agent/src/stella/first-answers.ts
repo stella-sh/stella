@@ -18,7 +18,7 @@ export const NEXT_STEP_REMINDER = wrapSystemReminder(
     "```",
     "It shows as a button that sends it as their next message.",
     "Put an offer there instead of ending on a question: rather than \"Want me to clear the cache?\", end with the block \"Clear the cache\".",
-    "Leave it out only while a task you started is still running, or when you need an answer you can't guess.",
+    "Leave it out only while a task you started is still running, or when you need an answer you can't guess. When you leave it out, just stop: never mention the next step or this note.",
   ].join("\n"),
 );
 

@@ -1,9 +1,12 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
 import { seedPiChatWelcome } from "@/features/chat/pi/pi-chat-store";
 import { runtimeUnavailable } from "@/features/chat/pi/desktop-send-outbox";
 
 const WELCOME_PENDING_KEY = "stella-welcome-pending";
+// Set on a fresh install until Stella first answers, so the first screen stays on the welcome alone.
+const FIRST_ANSWER_PENDING_KEY = "stella-first-answer-pending";
+const FIRST_ANSWER_EVENT = "stella:first-answer";
 
 const RETRY_MS = [80, 160, 350, 750, 1_500, 3_000];
 
@@ -87,12 +90,33 @@ export const invalidateFirstRunPreseed = (): void => {
 
 export const startedFirstRun = (): boolean => firstRunThisLaunch;
 
+export const noteFirstAnswer = (): void => {
+  if (uiState.getItem(FIRST_ANSWER_PENDING_KEY) !== "1") return;
+  uiState.removeItem(FIRST_ANSWER_PENDING_KEY);
+  window.dispatchEvent(new Event(FIRST_ANSWER_EVENT));
+};
+
+const subscribeFirstAnswer = (listener: () => void) => {
+  window.addEventListener(FIRST_ANSWER_EVENT, listener);
+  const stop = uiState.onExternalChange((key) => {
+    if (key === FIRST_ANSWER_PENDING_KEY) listener();
+  });
+  return () => {
+    window.removeEventListener(FIRST_ANSWER_EVENT, listener);
+    stop();
+  };
+};
+const firstAnswerPending = () => uiState.getItem(FIRST_ANSWER_PENDING_KEY) === "1";
+
+export const useAwaitingFirstAnswer = (): boolean => useSyncExternalStore(subscribeFirstAnswer, firstAnswerPending, () => false);
+
 export const beginFirstRun = (): void => {
   firstRunThisLaunch = true;
   setupGeneration += 1;
   preseededTarget = null;
   cancelSpeculativeSeed();
   uiState.setItem(WELCOME_PENDING_KEY, "1");
+  uiState.setItem(FIRST_ANSWER_PENDING_KEY, "1");
   if (initialBootPreseedAllowed && bootLocalConversationId) {
     startSpeculativeSeed(bootLocalConversationId, setupGeneration);
   }
