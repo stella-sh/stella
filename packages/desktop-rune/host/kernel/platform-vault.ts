@@ -1184,6 +1184,7 @@ export class ViewsHostVault {
   private current: any = null;
   private scope: HostGenerationScope | null = null;
   private lastBackend: { client: any; account?: string | null } | null = null;
+  private lastRemoteHelpers: any = null;
   private readonly subs = new Set<SubEntry>();
   private readonly viewSubs = new Set<ViewSubRecord>();
   readonly facade: any;
@@ -1228,6 +1229,8 @@ export class ViewsHostVault {
         return Object.assign(release, { setShown });
       },
       helperStatus: (filePath: string) => call((v) => v.helperStatus(filePath), null),
+      helperFetch: (params: Record<string, unknown>) =>
+        self.current ? call((v) => v.helperFetch(params)) : Promise.reject(new Error("Stella on this computer is still starting. Try again in a moment.")),
       history: (filePath: string) => call((v) => v.history(filePath), []),
       previewing: (filePath: string) => call((v) => v.previewing(filePath), null),
       setPreview: (filePath: string, versionId: string | null) => call((v) => v.setPreview(filePath, versionId), undefined),
@@ -1258,6 +1261,10 @@ export class ViewsHostVault {
       connectBackend(client: any, account?: string | null) {
         self.lastBackend = { client, account };
         call((v) => v.connectBackend(client, account), undefined);
+      },
+      connectRemoteHelpers(remote: any) {
+        self.lastRemoteHelpers = remote;
+        call((v) => v.connectRemoteHelpers(remote), undefined);
       },
       syncState: (filePath: string) => call((v) => v.syncState(filePath), null),
       onNotice(listener: (notice: any) => void) {
@@ -1294,6 +1301,9 @@ export class ViewsHostVault {
     runInHostScope(scope, () => {
       if (this.lastBackend) {
         try { next.connectBackend(this.lastBackend.client, this.lastBackend.account); } catch {}
+      }
+      if (this.lastRemoteHelpers) {
+        try { next.connectRemoteHelpers(this.lastRemoteHelpers); } catch {}
       }
       for (const entry of this.subs) {
         try {

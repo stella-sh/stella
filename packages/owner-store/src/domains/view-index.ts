@@ -6,6 +6,7 @@ import {
   viewSourceIcon,
   type IndexedView,
   type IndexedViewSource,
+  type ViewIndexClaimHelpersArgs,
   type ViewIndexRecordArgs,
   type ViewIndexSetDataArgs,
   type ViewIndexSetDataResult,
@@ -14,7 +15,7 @@ import {
 } from "@stella/contracts/backend/view-index";
 import { VIEW_CLOCK_SKEW_MS } from "@stella/views/conversation";
 import { viewIdentityFromPath } from "@stella/views/paths";
-import { empty, json, literal, number, object, optional, string } from "../args.js";
+import { array, empty, json, literal, number, object, optional, string } from "../args.js";
 import type { CoreDomain, OwnerCoreContext, OwnerDb, OwnerDbReader } from "../core.js";
 import { RpcError } from "../errors.js";
 import { enforceOwnerRateLimit } from "../rate-limit.js";
@@ -54,7 +55,22 @@ export const VIEW_INDEX_DATA_AT_MIGRATION = {
   statements: ["ALTER TABLE view_index ADD COLUMN data_at INTEGER"],
 };
 
+/** Which computer runs each App's helper (`viewIndex.claimHelpers`), kept apart from the versions so a claim can come before the App's first version does. */
+export const VIEW_INDEX_HELPERS_MIGRATION = {
+  id: "viewIndex.4-helpers",
+  statements: [
+    `CREATE TABLE view_helpers (
+       id TEXT PRIMARY KEY,
+       device_id TEXT NOT NULL,
+       claimed_at INTEGER NOT NULL
+     )`,
+    "CREATE INDEX view_helpers_by_device ON view_helpers (device_id)",
+  ],
+};
+
 const RECORD_RATE = { count: 240, windowMs: 60_000 };
+const CLAIM_RATE = { count: 60, windowMs: 60_000 };
+const DEVICE_ID_PATTERN = /^[A-Za-z0-9._~-]{1,256}$/u;
 const SLUG_PATTERN = /^[\w.-]{1,128}$/u;
 const CONVERSATION_PATTERN = /^[\w.:-]{1,160}$/u;
 
@@ -70,6 +86,7 @@ type ListRow = {
   updated_at: number;
   kind: string | null;
   conversation_title: string | null;
+  helper_device_id: string | null;
 };
 
 type SourceRow = ListRow & { source: string; data_json: string | null };
@@ -88,10 +105,11 @@ const toView = (row: ListRow): IndexedView => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   conversationTitle: row.conversation_title?.trim() || null,
+  helperDeviceId: row.helper_device_id ?? null,
 });
 
-const META = `v.id, v.kind, v.conversation_id, v.slug, v.file_path, v.title, v.icon, v.version, v.created_at, v.updated_at, c.title AS conversation_title`;
-const VISIBLE = `FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id
+const META = `v.id, v.kind, v.conversation_id, v.slug, v.file_path, v.title, v.icon, v.version, v.created_at, v.updated_at, c.title AS conversation_title, h.device_id AS helper_device_id`;
+const VISIBLE = `FROM view_index v LEFT JOIN conversations c ON c.conversation_id = v.conversation_id LEFT JOIN view_helpers h ON h.id = v.id
   WHERE v.removed_at IS NULL AND (c.conversation_id IS NULL OR c.deleted_at IS NULL)`;
 
 const listViews = (db: OwnerDbReader): IndexedView[] =>
@@ -275,10 +293,37 @@ export const setViewKind = (db: OwnerDb, id: string, kind: ViewKind): { kind: Vi
 
 export const deleteConversationViewIndex = (db: OwnerDb, conversationId: string): void => {
   db.run("DELETE FROM view_index WHERE conversation_id = ?", conversationId);
+  db.run("DELETE FROM view_helpers WHERE substr(id, 1, length(?) + 1) = ? || '/'", conversationId, conversationId);
+};
+
+/** Makes `args.ids` the Apps whose helpers `args.deviceId` runs; returns the ids whose computer changed. */
+export const claimViewHelpers = (db: OwnerDb, now: number, args: ViewIndexClaimHelpersArgs): { changed: string[] } => {
+  const wanted = new Set(args.ids);
+  const changed: string[] = [];
+  for (const { id } of db.all<{ id: string }>("SELECT id FROM view_helpers WHERE device_id = ?", args.deviceId)) {
+    if (wanted.has(id)) continue;
+    db.run("DELETE FROM view_helpers WHERE id = ? AND device_id = ?", id, args.deviceId);
+    changed.push(id);
+  }
+  for (const id of wanted) {
+    if (db.one<{ device_id: string }>("SELECT device_id FROM view_helpers WHERE id = ?", id)?.device_id === args.deviceId) continue;
+    db.run(
+      "INSERT INTO view_helpers (id, device_id, claimed_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET device_id = excluded.device_id, claimed_at = excluded.claimed_at",
+      id,
+      args.deviceId,
+      now,
+    );
+    changed.push(id);
+  }
+  return { changed };
 };
 
 const idArg = string({ min: 3, max: 300, pattern: VIEW_INDEX_ID_PATTERN });
 const setKindArgs = object({ id: idArg, kind: literal("view", "app") });
+const claimHelpersArgs = object({
+  deviceId: string({ min: 1, max: 256, pattern: DEVICE_ID_PATTERN }),
+  ids: array(idArg, { max: VIEW_INDEX_LIMITS.maxHelperApps }),
+});
 
 export type ViewIndexHooks<C extends OwnerCoreContext> = {
   changed?: (ctx: C, view: IndexedViewSource) => Promise<void>;
@@ -306,13 +351,17 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
     enforceOwnerRateLimit(ctx.db, ctx.now, "viewIndex.record", RECORD_RATE, "Too many view versions. Please wait a moment.");
     return await recordViewVersion(ctx, args);
   };
+  const claimHelpers = (ctx: C, args: ViewIndexClaimHelpersArgs): { changed: string[] } => {
+    enforceOwnerRateLimit(ctx.db, ctx.now, "viewIndex.claimHelpers", CLAIM_RATE, "Too many App helper updates. Please wait a moment.");
+    return claimViewHelpers(ctx.db, ctx.now, args);
+  };
   const remove = (ctx: C, args: { id: string }): { removed: true } => {
     ctx.db.run("UPDATE view_index SET removed_at = ? WHERE id = ? AND removed_at IS NULL", ctx.now, args.id);
     return { removed: true };
   };
   const domain = {
     name: "viewIndex",
-    migrations: [VIEW_INDEX_MIGRATION, VIEW_INDEX_KIND_MIGRATION, VIEW_INDEX_DATA_AT_MIGRATION],
+    migrations: [VIEW_INDEX_MIGRATION, VIEW_INDEX_KIND_MIGRATION, VIEW_INDEX_DATA_AT_MIGRATION, VIEW_INDEX_HELPERS_MIGRATION],
     calls: {
       "viewIndex.record": {
         scope: "owner",
@@ -335,6 +384,12 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
         maxBodyBytes: 4 * 1024 * 1024 + 16 * 1024,
         parse: setDataArgs as (value: unknown) => ViewIndexSetDataArgs,
         handler: setDataLimited,
+      },
+      "viewIndex.claimHelpers": {
+        scope: "owner",
+        maxBodyBytes: 64 * 1024,
+        parse: claimHelpersArgs as (value: unknown) => ViewIndexClaimHelpersArgs,
+        handler: claimHelpers,
       },
     },
     views: {
@@ -362,6 +417,7 @@ export const createViewIndex = <C extends OwnerCoreContext>(hooks: ViewIndexHook
     },
     purge: (ctx: C) => {
       ctx.db.run("DELETE FROM view_index");
+      ctx.db.run("DELETE FROM view_helpers");
       return { pending: false };
     },
   } satisfies CoreDomain<C>;

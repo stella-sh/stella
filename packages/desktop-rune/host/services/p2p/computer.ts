@@ -30,6 +30,8 @@ export type ComputerDeps = {
   conversationId(): Promise<string | null>;
   signedIn(): boolean;
   onAccountChange(listener: () => void): () => void;
+  /** A desktop App's call to its helper from a paired device (views-host `helperFetch`). */
+  helperFetch?(params: Record<string, unknown>): Promise<unknown>;
   inboxDir: string;
   stagingDir: string;
   ledgerFile: string;
@@ -758,6 +760,12 @@ export function serveDevices(transport: P2pTransport, deps: ComputerDeps) {
         if (typeof body.name !== "string" || !body.name) throw new Error("Bad call.");
         if (!ownerOpen()) return { ok: false, error: ACCOUNT_OWNS } satisfies RpcResponse;
         return await deps.owner!.call(body.name, body.args ?? {});
+      }
+      case "helper.fetch": {
+        if (!deps.helperFetch) throw new Error("This computer's Stella can't run Apps for other devices yet. Update Stella on it.");
+        const params = (body as { params?: unknown }).params;
+        if (!params || typeof params !== "object" || Array.isArray(params)) throw new Error("Bad call.");
+        return await deps.helperFetch(params as Record<string, unknown>);
       }
       case "live.sub":
         return watchLive(device, body);

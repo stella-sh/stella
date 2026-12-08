@@ -488,7 +488,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
       !requestId ||
       requestId.length > DEVICE_REQUEST_LIMITS.requestId ||
       !isDeviceRequestMethod(method) ||
-      paramsJson.length > DEVICE_REQUEST_LIMITS.paramsBytes
+      paramsJson.length > deviceRequestParamsMaxBytes(method)
     ) {
       return deviceRequestErrorResponse(
         "bad_request",

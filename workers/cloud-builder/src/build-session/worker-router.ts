@@ -85,7 +85,7 @@ import {
 } from "../request-ingress.js";
 import { verifyServiceBearerRequestWithAny } from "../service-bearer.js";
 import { builderServiceSecret, builderServiceSecrets } from "../secret-rotation.js";
-import { DEVICE_REQUEST_LIMITS } from "@stella/contracts/turn-plane/device-requests";
+import { DEVICE_REQUEST_MAX_BODY_BYTES } from "@stella/contracts/turn-plane/device-requests";
 import { validateTurnBrokerTarget } from "../turn-credential-broker.js";
 import { isComputerOnlyExecution, type TurnAuthKind } from "../turn-start-request.js";
 import {
@@ -1230,7 +1230,7 @@ app.all(
 app.post(
   "/owners/me/devices/:deviceId{[A-Za-z0-9._~-]{1,256}}/requests",
   userAuth(),
-  jsonBody(DEVICE_REQUEST_LIMITS.paramsBytes + 1024),
+  jsonBody(DEVICE_REQUEST_MAX_BODY_BYTES),
   async (c) => {
     const { handleDeviceRequestRoute } = await import("../devices/device-request-route.js");
     return handleDeviceRequestRoute(c.req.raw, c.env, c.req.param("deviceId"), c.var.caller);

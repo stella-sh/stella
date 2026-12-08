@@ -15,6 +15,7 @@
     "./files": "./src/files.ts",
     "./paths": "./src/paths.ts",
     "./helper-trust": "./src/helper-trust.ts",
+    "./remote-helper": "./src/remote-helper.ts",
     "./conversation": "./src/conversation.ts",
     "./history": "./src/history.ts",
     "./icons": "./src/icons.ts",

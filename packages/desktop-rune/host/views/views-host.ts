@@ -40,6 +40,8 @@ import {
 import { requireViewOpenableUrl } from "@stella/views/links";
 import { publicFetch, publicFetchBytes } from "./public-fetch";
 import { HELPER_TOKEN_HEADER, createViewHelpers, type ViewHelpers } from "./view-helpers";
+import { remoteHelperCalls } from "./helper-remote";
+import { withRemoteHelpers, type RemoteHelpers } from "@stella/views/remote-helper";
 import { isLoopbackHost } from "@stella/views/network";
 import { VIEW_ASK_SYSTEM, askImageFromBytes, runViewAsk, viewAskPlan, type AskImage } from "@stella/views/ask";
 import { disposeImageWorker, viewFileCapabilities, viewFileStore, type ViewFileStore } from "./view-files";
@@ -820,6 +822,8 @@ export function createViewsHost(engine: Engine, on: On) {
   });
   const noticeListeners = new Set<(notice: ViewNotice) => void>();
   const helpers = createViewHelpers(dataDir);
+  const remoteCalls = remoteHelperCalls(helpers, dataDir);
+  let remoteHelpers: RemoteHelpers | null = null;
   const isLocalFile = (entry: Entry): boolean => !entry.remote && entry.preview === undefined && !isInlineViewPath(entry.filePath) && isLocalViewFile(entry.filePath);
   const isLocalApp = (entry: Entry): boolean => isLocalFile(entry) && helpers.has(entry.filePath);
   const holdHelper = (entry: Entry) => {
@@ -836,7 +840,7 @@ export function createViewsHost(engine: Engine, on: On) {
       return entry && entry.preview === undefined && !isInlineViewPath(entry.filePath) ? entry.filePath : null;
     },
   });
-  const caps = capabilities(engine, (viewId, kind) => {
+  const caps = withRemoteHelpers(capabilities(engine, (viewId, kind) => {
     const entry = entriesBySessionId.get(viewId);
     if (entry) for (const listener of noticeListeners) listener({ filePath: entry.filePath, kind });
   }, () => (backend && "call" in backend ? (backend as unknown as ViewDriveClient) : null), {
@@ -853,7 +857,19 @@ export function createViewsHost(engine: Engine, on: On) {
       const entry = entriesBySessionId.get(viewId);
       if (entry) holdHelper(entry);
     },
-  }, files, { ...folders, ...media.capabilities }, (viewId) => entriesBySessionId.get(viewId)?.filePath ?? null);
+  }, files, { ...folders, ...media.capabilities }, (viewId) => entriesBySessionId.get(viewId)?.filePath ?? null), {
+    // An App saved on another computer reaches its helper there; one whose file is here keeps answering as before.
+    appOf: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      if (!entry || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return null;
+      return { filePath: entry.filePath, conversationId: history.conversationOf(entry.filePath) };
+    },
+    here: (viewId) => {
+      const entry = entriesBySessionId.get(viewId);
+      return entry ? isLocalFile(entry) : false;
+    },
+    remote: () => remoteHelpers,
+  });
   const now = () => performance.now();
   const requestFrame = displayFrameClock(engine, on, now);
 
@@ -1285,6 +1301,12 @@ export function createViewsHost(engine: Engine, on: On) {
       );
     },
     helperStatus: (filePath: string) => helpers.status(filePath),
+    /** A call to an App's helper here from another of the person's devices (`helper.fetch`). */
+    helperFetch: (params: Record<string, unknown>) => remoteCalls.fetch(params),
+    /** How this computer's Apps reach helpers on the person's other computers (from the UI, null while signed out). */
+    connectRemoteHelpers(next: RemoteHelpers | null) {
+      remoteHelpers = next;
+    },
     history: (filePath: string): readonly ViewVersion[] => history.versions(filePath),
     previewing: (filePath: string): ViewVersion | null => history.preview(filePath),
     setPreview: (filePath: string, versionId: string | null) => history.setPreview(filePath, versionId),
@@ -1381,6 +1403,11 @@ export function createViewsHost(engine: Engine, on: On) {
     },
     connectBackend(client: DesktopViewsBackend | null, account?: string | null) {
       backend = client;
+      const claimer = client && "call" in client && typeof account === "string" ? (client as unknown as { call(name: string, args: unknown): Promise<unknown> }) : null;
+      remoteCalls.claimFor(claimer, () => {
+        const id = (mainContext()?.state as { deviceId?: unknown } | undefined)?.deviceId;
+        return typeof id === "string" && id ? id : null;
+      });
       liveData.connect(client && account !== null ? client : null);
       const remote = client ? remoteFor(client) : null;
       if (account === undefined) return sync.setRemote(remote);
@@ -1409,6 +1436,7 @@ export function createViewsHost(engine: Engine, on: On) {
       clearTimeout(prewarm);
       try { outputsWatcher?.(); } catch {}
       shots.dispose();
+      remoteCalls.dispose();
       helpers.stopAll();
       disposeImageWorker();
       outputsWatcher = null;

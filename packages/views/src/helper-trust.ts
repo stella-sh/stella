@@ -6,7 +6,7 @@
 // desktop host starts the helper, and lets the App reach it, only while that record matches what is on
 // disk, checked again at every start and every reload. Node only.
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { viewKey } from "./paths";
@@ -53,6 +53,30 @@ export async function trustViewHelper(dataDir: string, viewFile: string, helperF
     else await writeFile(file, before, { encoding: "utf8", mode: 0o600 });
   };
 }
+
+/** Every App this computer's Stella saved with a helper, as recorded (`verifyViewHelper` says which still match). */
+export function trustedViewHelpers(dataDir: string): HelperTrust[] {
+  let names: string[];
+  try {
+    names = readdirSync(trustDir(dataDir));
+  } catch {
+    return [];
+  }
+  const records: HelperTrust[] = [];
+  for (const name of names) {
+    if (!name.endsWith(".json")) continue;
+    try {
+      const record = parse(readFileSync(join(trustDir(dataDir), name), "utf8"));
+      if (record) records.push(record);
+    } catch {
+      // Gone or half-written.
+    }
+  }
+  return records;
+}
+
+/** The folder the trust records live in, for watching. */
+export const viewHelperTrustDir = trustDir;
 
 export function verifyViewHelper(dataDir: string, viewFile: string, helperFile: string): { ok: true; bytes: Buffer } | { ok: false; reason: "untrusted" | "changed" } {
   const view = canonicalSync(viewFile);

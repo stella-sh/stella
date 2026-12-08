@@ -1,5 +1,6 @@
 import {
   viewIndexId,
+  type ViewIndexClaimHelpersArgs,
   type ViewIndexRecordArgs,
   type ViewIndexSetDataArgs,
   type ViewKind,
@@ -17,6 +18,7 @@ export {
   readIndexedView,
   setViewKind,
   VIEW_INDEX_DATA_AT_MIGRATION,
+  VIEW_INDEX_HELPERS_MIGRATION,
   VIEW_INDEX_KIND_MIGRATION,
   VIEW_INDEX_MIGRATION,
   type RecordedVersion,
@@ -47,6 +49,7 @@ const baseRecord = baseDomain.calls["viewIndex.record"];
 const baseRemove = baseDomain.calls["viewIndex.remove"];
 const baseSetKind = baseDomain.calls["viewIndex.setKind"];
 const baseSetData = baseDomain.calls["viewIndex.setData"];
+const baseClaimHelpers = baseDomain.calls["viewIndex.claimHelpers"];
 const baseListView = baseDomain.views["viewIndex.list"];
 const baseGetView = baseDomain.views["viewIndex.get"];
 const baseDataView = baseDomain.views["viewIndex.data"];
@@ -99,6 +102,14 @@ export const viewIndexDomain = {
       handler: (ctx: OwnerContext, args: ViewIndexSetDataArgs) =>
         baseSetData.handler(scopedContext(ctx, [`view:${viewIndexId(args.conversationId, args.slug)}`]), args),
     },
+    "viewIndex.claimHelpers": {
+      ...baseClaimHelpers,
+      handler: (ctx: OwnerContext, args: ViewIndexClaimHelpersArgs) => {
+        const had = ctx.db.all<{ id: string }>("SELECT id FROM view_helpers WHERE device_id = ?", args.deviceId).map((row) => row.id);
+        const keys = ["list", ...new Set([...had, ...args.ids])].map((id) => (id === "list" ? id : `view:${id}`));
+        return withWriteScope(ctx.db, [{ table: "view_helpers", keys }], () => baseClaimHelpers.handler(ctx, args));
+      },
+    },
   },
   internal: {
     ...baseDomain.internal,
@@ -129,17 +140,19 @@ export const viewIndexDomain = {
     "viewIndex.list": {
       ...baseListView,
       key: "id",
-      tables: ["view_index", "conversations"],
+      tables: ["view_index", "view_helpers", "conversations"],
       scopes: () => [
         { table: "view_index", key: "list" },
+        { table: "view_helpers", key: "list" },
         { table: "conversations", key: "meta" },
       ],
     },
     "viewIndex.get": {
       ...baseGetView,
-      tables: ["view_index", "conversations"],
+      tables: ["view_index", "view_helpers", "conversations"],
       scopes: (args) => [
         { table: "view_index", key: `view:${args.id}` },
+        { table: "view_helpers", key: `view:${args.id}` },
         { table: "conversations", key: "meta" },
       ],
     },

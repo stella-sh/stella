@@ -3,9 +3,11 @@ import {
   DEVICE_REQUEST_DEVICE_HEADERS,
   DEVICE_REQUEST_DEVICE_PROOF_MAX_SKEW_MS,
   DEVICE_REQUEST_LIMITS,
+  DEVICE_REQUEST_MAX_BODY_BYTES,
   buildDeviceRequestChallenge,
   buildDeviceRequestDeviceProofMessage,
   deviceRequestParamsHash,
+  deviceRequestParamsMaxBytes,
   deviceRequesterLabel,
   isDeviceClaudeLoginRequestMethod,
   isDeviceFileRequestMethod,
@@ -59,7 +61,7 @@ const routeDeviceRequest = async (
   caller: ConversationCaller,
 ): Promise<Response> => {
   const text = await request.text();
-  if (text.length > DEVICE_REQUEST_LIMITS.paramsBytes + 1024) {
+  if (text.length > DEVICE_REQUEST_MAX_BODY_BYTES) {
     return deviceRequestErrorResponse("bad_request", "Request body is too large.");
   }
   let body: Partial<DeviceRequestBody>;
@@ -104,7 +106,7 @@ const routeDeviceRequest = async (
     );
   }
   const paramsJson = JSON.stringify(params);
-  if (paramsJson.length > DEVICE_REQUEST_LIMITS.paramsBytes) {
+  if (paramsJson.length > deviceRequestParamsMaxBytes(method)) {
     return deviceRequestErrorResponse("bad_request", "Request params are too large.");
   }
 
@@ -122,7 +124,15 @@ const routeDeviceRequest = async (
   let asker: string;
   const requesterDeviceId =
     request.headers.get(DEVICE_REQUEST_DEVICE_HEADERS.deviceId)?.trim() ?? "";
-  if (requesterDeviceId) {
+  if (method === "helper.fetch") {
+    // A desktop App's helper serves that App on every device of the account (the phone, the web, another
+    // computer), so the owner's session reaches it on any of the owner's computers. That computer answers
+    // only for an App it saved with that helper itself, and reaches nothing but that helper.
+    if (!isOwnerComputer(deviceId)) {
+      return deviceRequestErrorResponse("forbidden", "That computer isn't one of yours.");
+    }
+    asker = `session:${caller.sessionId ?? caller.subject}`;
+  } else if (requesterDeviceId) {
     const requester = (snapshot.devices ?? []).find(
       (candidate) => candidate.deviceId === requesterDeviceId,
     );

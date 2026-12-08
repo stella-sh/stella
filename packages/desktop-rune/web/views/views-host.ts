@@ -6,6 +6,7 @@ import { isViewPath, viewFileName, viewIdentityFromPath, viewKey, viewTitle } fr
 import * as capabilityModule from "./capabilities";
 import { browserCapabilities, type RelayFetch } from "./capabilities";
 import type { ViewDriveClient } from "@stella/views/picked-files";
+import { withRemoteHelpers, type RemoteHelpers } from "@stella/views/remote-helper";
 import { MovableViewStorage, ViewStorageSync, backendViewStorageRemote, syncedViewId, viewSlugFromPath, type ViewStorageBackend, type ViewStorageRemote } from "@stella/views/storage-sync";
 import { browserStorage, browserSyncedDisk, legacyBrowserStorage } from "./storage";
 import { ViewHistory, previewStorage, restoreCardArgs, restoredVersion, viewPreviewKey, type ViewPublishBackend, type ViewVersion } from "@stella/views/history";
@@ -116,7 +117,16 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
       }
     };
   }
-  const caps = options.capabilities ? options.capabilities(browserCaps) : browserCaps;
+  let remoteHelpers: RemoteHelpers | null = null;
+  // A desktop App's helper runs on one of the person's computers: its calls go there.
+  const caps = withRemoteHelpers(options.capabilities ? options.capabilities(browserCaps) : browserCaps, {
+    appOf: (viewId) => {
+      const entry = [...entries.values()].find((e) => e.session.id === viewId);
+      if (!entry || entry.preview !== undefined || isInlineViewPath(entry.filePath)) return null;
+      return { filePath: entry.filePath, conversationId: history.conversationOf(entry.filePath) };
+    },
+    remote: () => remoteHelpers,
+  });
   const now = () => performance.now();
   const requestFrame = (fn: (time: number) => void) => {
     requestAnimationFrame(() => fn(now()));
@@ -322,6 +332,9 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
         e.source = null;
         apply(e);
       }),
+    connectRemoteHelpers(next: RemoteHelpers | null) {
+      remoteHelpers = next;
+    },
     connectBackend(client: WebViewsBackend | null, account: string | null) {
       backend = client;
       liveData.connect(client && account ? client : null);

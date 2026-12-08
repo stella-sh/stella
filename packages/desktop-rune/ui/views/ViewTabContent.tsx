@@ -14,6 +14,7 @@ import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { openOwnViewDriveLink } from "./view-drive-links";
 import { noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
+import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
 
 export { isViewFile } from "./view-file";
 
@@ -102,6 +103,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const shareTarget = useMemo(() => (!shareable ? null : { kind: "view" as const, filePath }), [shareable, filePath]);
   const inViewer = useRegisterViewerShare(shareTarget);
   const scope = useMemo(() => `view-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
+  const helperAway = useHelperAway(filePath);
 
   if (!views) return <PreviewProblem error={t("shell.display.preview.unavailable")} />;
   const snapshot = preview ? (previewed?.id === preview.id ? previewed.snapshot : null) : live;
@@ -111,6 +113,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const frame = (body: ReactNode) => (
     <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={onHover}>
       {bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null)}
+      {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
       {body}
     </col>
   );

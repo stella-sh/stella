@@ -5,6 +5,7 @@ export const VIEW_INDEX_LIMITS = {
   maxTitleChars: 200,
   maxFilePathChars: 1024,
   maxListed: 500,
+  maxHelperApps: 500,
 } as const;
 
 export type ViewKind = "view" | "app";
@@ -29,6 +30,8 @@ export type IndexedView = {
   createdAt: number;
   updatedAt: number;
   conversationTitle: string | null;
+  /** The computer (its device id) that runs this App's helper; other devices reach the helper through it. Absent from servers before it. */
+  helperDeviceId?: string | null;
 };
 
 export type IndexedViewSource = IndexedView & {
@@ -67,11 +70,18 @@ export type ViewIndexSetDataResult = {
   dataAt: number;
 };
 
+/** A computer's whole list of the Apps whose helpers it runs: the ones named become its, and any it had before that aren't named stop being its. */
+export type ViewIndexClaimHelpersArgs = {
+  deviceId: string;
+  ids: string[];
+};
+
 export type ViewIndexCalls = {
   "viewIndex.record": { args: ViewIndexRecordArgs; result: { recorded: boolean; version: number } };
   "viewIndex.remove": { args: { id: string }; result: { removed: true } };
   "viewIndex.setKind": { args: { id: string; kind: ViewKind }; result: { kind: ViewKind } };
   "viewIndex.setData": { args: ViewIndexSetDataArgs; result: ViewIndexSetDataResult };
+  "viewIndex.claimHelpers": { args: ViewIndexClaimHelpersArgs; result: { changed: string[] } };
 };
 
 export type ViewIndexViews = {

@@ -6,6 +6,7 @@ import type { ViewVersion } from "@stella/views/history";
 import type { WebViewsBackend, WebViewsHost } from "./views-host";
 import type { RelayFetch } from "./capabilities";
 import type { ViewDriveClient } from "@stella/views/picked-files";
+import type { RemoteHelpers } from "@stella/views/remote-helper";
 
 type Message = { toolEvents?: readonly ViewToolEvent[] };
 
@@ -19,6 +20,7 @@ const load = (): Promise<WebViewsHost> => {
       (m) => {
         host = m.createWebViewsHost({ relayFetch, drive: () => (backend && account ? drive : null) });
         if (account !== undefined) host.connectBackend(backend, account);
+        host.connectRemoteHelpers(remoteHelpers);
         return host;
       },
       (error: unknown) => {
@@ -51,6 +53,7 @@ const drive = {
 } as unknown as ViewDriveClient;
 
 let account: string | null | undefined;
+let remoteHelpers: RemoteHelpers | null = null;
 
 const whenLoaded = (fn: (h: WebViewsHost) => () => void): (() => void) => {
   if (host) return fn(host);
@@ -137,6 +140,10 @@ export const webViews = {
     backend = client;
     account = signedIn ?? null;
     host?.connectBackend(client, account);
+  },
+  connectRemoteHelpers(next: RemoteHelpers | null) {
+    remoteHelpers = next;
+    host?.connectRemoteHelpers(next);
   },
   offerMessages(messages: readonly Message[], conversationId?: string | null) {
     if (host) return host.offerMessages(messages, conversationId);
