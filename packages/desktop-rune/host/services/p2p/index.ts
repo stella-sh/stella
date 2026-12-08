@@ -11,6 +11,7 @@ import type { PiChatEventsPayload, PiChatRequest, PiJournalRequest } from "@stel
 import { P2P_FILE_CHUNK, parseRemoteConversationId, peerTag, type P2pApi, type P2pDevice, type P2pFileChunk, type P2pPairing, type P2pPairResult, type P2pPeers, type P2pShortCode, type P2pStatus } from "@stella/contracts/p2p";
 import { createComputerLink, createPeerStore, type ComputerLink, type PeerStore } from "@stella/contracts/p2p-device";
 import { mainContext } from "../main-context";
+import { viewsHostVault } from "../../kernel/platform-vault";
 import { connectedRunner } from "../stella-runner";
 import type { DesktopApi } from "../desktop-api";
 import { serveDevices } from "./computer";
@@ -282,6 +283,7 @@ export function startP2p(api: DesktopApi): void {
       const auth = services().authService as { onAccountChange(listener: () => void): () => void } | undefined;
       return auth?.onAccountChange(listener) ?? (() => undefined);
     },
+    helperFetch: (params) => viewsHostVault.facade.helperFetch(params),
     inboxDir: join(p2pDataDir(), "inbox"),
     stagingDir: join(p2pDataDir(), "incoming"),
     ledgerFile: join(p2pDataDir(), "inbox-owed.json"),
@@ -462,6 +464,8 @@ export function p2pApi(): P2pApi {
       localCopy: (conversationId, path) => (chats ? localCopy(chats, conversationId, path) : Promise.resolve(null)),
       owner: (conversationId) => chats?.ownerFor(conversationId) ?? null,
       away: (conversationId) => chats?.away(conversationId) ?? false,
+      helperFetch: (conversationId, params) => live().chats.helperFetch(conversationId, params),
+      computerName: (conversationId) => chats?.resolve(conversationId)?.computer.name ?? null,
     },
     retry(computerId) {
       void engineTransport.command("computer.retry", computerId ? { id: computerId } : {}).catch(() => undefined);

@@ -20,6 +20,7 @@ import { onPhone, phoneViewerKeyboardPad, usePhoneFieldIn, useViewerInsets } fro
 import { openOwnViewDriveLink } from "./view-drive-links";
 import { flushViewScreen, noteViewScreen } from "./ViewPreviewCard";
 import { useViewFront } from "./view-front";
+import { ViewHelperAwayNote, useHelperAway } from "./ViewHelperAway";
 
 /**
  * A height-only change of the view's room (the keyboard sliding, the frame riding it) reaches the
@@ -179,6 +180,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
     () => ({ angle: 0, stops: [[0, tk.c.background], [1, alpha(tk.c.background, 0)]] as [number, string][] }),
     [tk.c.background],
   );
+  const helperAway = useHelperAway(filePath);
 
   if (!views) return <PreviewProblem error={t("shell.display.preview.unavailable")} />;
   const snapshot = preview ? (previewed?.id === preview.id ? previewed.snapshot : null) : live;
@@ -190,6 +192,7 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
   const frame = (body: ReactNode) => (
     <col grow={1} minH={0} w="full" fill={tk.c.background} onHover={phone ? undefined : onHover} pt={insets.top} pb={insets.bottom} keyboard={keyboardHere.current ? keyboardPad : undefined}>
       {phone ? null : (bar ?? (shareable && !inViewer && (versions.length > 1 || canShare) ? <ViewPanelActions filePath={filePath} scope={scope} /> : null))}
+      {helperAway ? <ViewHelperAwayNote id={`${scope}-helper-away`} message={helperAway} /> : null}
       {body}
       {phone ? bar : null}
     </col>
