@@ -20,9 +20,11 @@ type ReplyBodyProps = {
   onBlank?: (text: string) => void;
   /** A closed block that never drew, with what went wrong. */
   onBlockFailed?: (block: { index: number; title: string; source: string; problem: { phase: string; message: string } }) => void;
+  /** Whether every block drew as something small (a couple of buttons, one figure). */
+  onSmallOnly?: (small: boolean) => void;
 };
 
-export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onBlockFailed }: ReplyBodyProps) {
+export const ReplyBody = memo(function ReplyBody({ text, conversationId, messageKey, cacheKey, hiddenFilePaths, onContextMenu, textWidth, driveOwner, onBlank, onBlockFailed, onSmallOnly }: ReplyBodyProps) {
   const segments = useMemo(() => splitInlineViews(text), [text]);
   const last = useContext(ChatRowLastContext);
   const [dropped, setDropped] = useState<{ text: string; views: ReadonlySet<number> }>({ text, views: new Set() });
@@ -34,6 +36,17 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
     },
     [text, segments, onBlockFailed],
   );
+  const [compact, setCompact] = useState<{ text: string; views: ReadonlyMap<number, boolean> }>({ text, views: new Map() });
+  const noteCompact = useCallback(
+    (index: number, small: boolean) =>
+      setCompact((prev) => (prev.text === text ? (prev.views.get(index) === small ? prev : { text, views: new Map(prev.views).set(index, small) }) : { text, views: new Map([[index, small]]) })),
+    [text],
+  );
+  const views = segments.filter((segment) => segment.kind === "view");
+  const smallOnly = compact.text === text && views.length > 0 && views.every((segment) => segment.kind === "view" && segment.closed && compact.views.get(segment.index) === true);
+  useEffect(() => {
+    onSmallOnly?.(smallOnly);
+  }, [smallOnly, onSmallOnly]);
   const blank = dropped.text === text && dropped.views.size > 0 && segments.every((segment) => segment.kind === "view" && segment.closed && dropped.views.has(segment.index));
   useEffect(() => {
     if (blank) onBlank?.(text);
@@ -53,7 +66,7 @@ export const ReplyBody = memo(function ReplyBody({ text, conversationId, message
           return segment.closed && last ? <NextStepButton key={`next:${index}`} text={segment.text} /> : null;
         }
         return segment.closed ? (
-          <InlineView key={`view:${segment.index}`} conversationId={conversationId} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} onDropped={drop} />
+          <InlineView key={`view:${segment.index}`} conversationId={conversationId} messageKey={messageKey} index={segment.index} title={segment.title} source={segment.source} onDropped={drop} onCompact={noteCompact} />
         ) : (
           <InlineViewStreaming key={`view:${segment.index}`} source={segment.source} />
         );
