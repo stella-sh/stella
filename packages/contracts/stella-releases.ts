@@ -217,6 +217,206 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
+    release: 96,
+    title: "Your Apps work from your phone and the web",
+    summary: "Apps that run on your computer now work from your phone and the web.",
+    tags: ["New"],
+    highlights: [
+      { title: "Your Apps work from your phone and the web", text: "Apps that run a helper on one of your computers now work from your phone, the web and your other computers too: Stella sends their requests to that computer. If it's turned off, the App tells you which computer to turn on." },
+    ],
+    translations: {
+      ar: {
+        title: "تطبيقاتك تعمل من هاتفك ومن الويب",
+        summary: "التطبيقات التي تعمل على حاسوبك تعمل الآن من هاتفك ومن الويب.",
+        highlights: [
+          { title: "تطبيقاتك تعمل من هاتفك ومن الويب", text: "التطبيقات التي تشغّل مساعدًا على أحد حواسيبك تعمل الآن أيضًا من هاتفك ومن الويب ومن حواسيبك الأخرى: ترسل Stella طلباتها إلى ذلك الحاسوب. وإذا كان مطفأً، يخبرك التطبيق بالحاسوب الذي عليك تشغيله." },
+        ],
+      },
+      cs: {
+        title: "Vaše aplikace fungují z telefonu i z webu",
+        summary: "Aplikace, které běží na vašem počítači, teď fungují i z telefonu a z webu.",
+        highlights: [
+          { title: "Vaše aplikace fungují z telefonu i z webu", text: "Aplikace, které mají pomocníka na některém z vašich počítačů, teď fungují i z telefonu, z webu a z vašich dalších počítačů: Stella posílá jejich požadavky na ten počítač. Když je vypnutý, aplikace vám řekne, který počítač máte zapnout." },
+        ],
+      },
+      da: {
+        title: "Dine apps virker fra din telefon og på nettet",
+        summary: "Apps, der kører på din computer, virker nu også fra din telefon og på nettet.",
+        highlights: [
+          { title: "Dine apps virker fra din telefon og på nettet", text: "Apps, der kører en hjælper på en af dine computere, virker nu også fra din telefon, på nettet og fra dine andre computere: Stella sender deres forespørgsler til den computer. Er den slukket, fortæller appen, hvilken computer du skal tænde." },
+        ],
+      },
+      de: {
+        title: "Deine Apps laufen auf dem Handy und im Web",
+        summary: "Apps, die auf deinem Computer laufen, funktionieren jetzt auch auf dem Handy und im Web.",
+        highlights: [
+          { title: "Deine Apps laufen auf dem Handy und im Web", text: "Apps, die einen Helfer auf einem deiner Computer nutzen, funktionieren jetzt auch auf deinem Handy, im Web und auf deinen anderen Computern: Stella schickt ihre Anfragen an diesen Computer. Ist er ausgeschaltet, sagt dir die App, welchen Computer du einschalten musst." },
+        ],
+      },
+      el: {
+        title: "Οι εφαρμογές σας λειτουργούν από το κινητό και το web",
+        summary: "Οι εφαρμογές που τρέχουν στον υπολογιστή σας λειτουργούν τώρα και από το κινητό σας και το web.",
+        highlights: [
+          { title: "Οι εφαρμογές σας λειτουργούν από το κινητό και το web", text: "Οι εφαρμογές που τρέχουν έναν βοηθό σε κάποιον από τους υπολογιστές σας λειτουργούν τώρα και από το κινητό σας, το web και τους άλλους υπολογιστές σας: η Stella στέλνει τα αιτήματά τους σε εκείνον τον υπολογιστή. Αν είναι κλειστός, η εφαρμογή σάς λέει ποιον υπολογιστή να ανοίξετε." },
+        ],
+      },
+      es: {
+        title: "Tus apps funcionan desde el móvil y la web",
+        summary: "Las apps que se ejecutan en tu ordenador ahora funcionan desde tu móvil y la web.",
+        highlights: [
+          { title: "Tus apps funcionan desde el móvil y la web", text: "Las apps que usan un ayudante en uno de tus ordenadores ahora también funcionan desde tu móvil, la web y tus otros ordenadores: Stella envía sus peticiones a ese ordenador. Si está apagado, la app te dice qué ordenador tienes que encender." },
+        ],
+      },
+      fi: {
+        title: "Sovelluksesi toimivat puhelimella ja verkossa",
+        summary: "Tietokoneellasi toimivat sovellukset toimivat nyt myös puhelimella ja verkossa.",
+        highlights: [
+          { title: "Sovelluksesi toimivat puhelimella ja verkossa", text: "Sovellukset, joiden apuri toimii jollakin tietokoneellasi, toimivat nyt myös puhelimella, verkossa ja muilla tietokoneillasi: Stella lähettää niiden pyynnöt sille tietokoneelle. Jos se on sammutettu, sovellus kertoo, mikä tietokone pitää käynnistää." },
+        ],
+      },
+      fr: {
+        title: "Vos apps fonctionnent depuis le téléphone et le web",
+        summary: "Les apps qui tournent sur votre ordinateur fonctionnent désormais depuis votre téléphone et le web.",
+        highlights: [
+          { title: "Vos apps fonctionnent depuis le téléphone et le web", text: "Les apps qui utilisent un assistant sur l'un de vos ordinateurs fonctionnent désormais aussi depuis votre téléphone, le web et vos autres ordinateurs : Stella envoie leurs requêtes à cet ordinateur. S'il est éteint, l'app vous indique quel ordinateur allumer." },
+        ],
+      },
+      he: {
+        title: "האפליקציות שלך עובדות מהטלפון ומהרשת",
+        summary: "אפליקציות שרצות על המחשב שלך עובדות עכשיו גם מהטלפון ומהרשת.",
+        highlights: [
+          { title: "האפליקציות שלך עובדות מהטלפון ומהרשת", text: "אפליקציות שמפעילות עוזר על אחד המחשבים שלך עובדות עכשיו גם מהטלפון, מהרשת ומהמחשבים האחרים שלך: Stella שולחת את הבקשות שלהן למחשב הזה. אם הוא כבוי, האפליקציה אומרת לך איזה מחשב להדליק." },
+        ],
+      },
+      hi: {
+        title: "आपके ऐप अब फ़ोन और वेब से चलते हैं",
+        summary: "आपके कंप्यूटर पर चलने वाले ऐप अब आपके फ़ोन और वेब से भी काम करते हैं।",
+        highlights: [
+          { title: "आपके ऐप अब फ़ोन और वेब से चलते हैं", text: "जो ऐप आपके किसी कंप्यूटर पर एक हेल्पर चलाते हैं, वे अब आपके फ़ोन, वेब और आपके दूसरे कंप्यूटरों से भी काम करते हैं: Stella उनके अनुरोध उसी कंप्यूटर पर भेजती है। अगर वह बंद है, तो ऐप बता देता है कि कौन-सा कंप्यूटर चालू करना है।" },
+        ],
+      },
+      hu: {
+        title: "Az appjaid a telefonodról és a webről is működnek",
+        summary: "A számítógépeden futó appok mostantól a telefonodról és a webről is működnek.",
+        highlights: [
+          { title: "Az appjaid a telefonodról és a webről is működnek", text: "Azok az appok, amelyek valamelyik számítógépeden segédet futtatnak, mostantól a telefonodról, a webről és a többi számítógépedről is működnek: a Stella arra a számítógépre küldi a kéréseiket. Ha ki van kapcsolva, az app megmondja, melyik számítógépet kell bekapcsolnod." },
+        ],
+      },
+      id: {
+        title: "Aplikasi Anda berjalan dari ponsel dan web",
+        summary: "Aplikasi yang berjalan di komputer Anda kini juga bisa dipakai dari ponsel dan web.",
+        highlights: [
+          { title: "Aplikasi Anda berjalan dari ponsel dan web", text: "Aplikasi yang menjalankan pembantu di salah satu komputer Anda kini juga bisa dipakai dari ponsel, web, dan komputer Anda yang lain: Stella mengirim permintaannya ke komputer itu. Jika komputer itu mati, aplikasi memberi tahu komputer mana yang perlu dinyalakan." },
+        ],
+      },
+      it: {
+        title: "Le tue app funzionano dal telefono e dal web",
+        summary: "Le app che girano sul tuo computer ora funzionano anche dal telefono e dal web.",
+        highlights: [
+          { title: "Le tue app funzionano dal telefono e dal web", text: "Le app che usano un assistente su uno dei tuoi computer ora funzionano anche dal telefono, dal web e dagli altri tuoi computer: Stella invia le loro richieste a quel computer. Se è spento, l'app ti dice quale computer accendere." },
+        ],
+      },
+      ja: {
+        title: "アプリがスマホとウェブから使えるように",
+        summary: "パソコンで動くアプリが、スマホやウェブからも使えるようになりました。",
+        highlights: [
+          { title: "アプリがスマホとウェブから使えるように", text: "お使いのパソコンでヘルパーを動かすアプリが、スマホやウェブ、ほかのパソコンからも使えるようになりました。Stella がそのアプリのリクエストをそのパソコンに届けます。パソコンの電源が切れているときは、どのパソコンをつければよいかをアプリが知らせます。" },
+        ],
+      },
+      ko: {
+        title: "이제 휴대폰과 웹에서도 앱이 작동합니다",
+        summary: "컴퓨터에서 실행되는 앱을 이제 휴대폰과 웹에서도 쓸 수 있습니다.",
+        highlights: [
+          { title: "이제 휴대폰과 웹에서도 앱이 작동합니다", text: "내 컴퓨터 중 하나에서 도우미를 실행하는 앱을 이제 휴대폰, 웹, 다른 컴퓨터에서도 쓸 수 있습니다. Stella가 앱의 요청을 그 컴퓨터로 보내 줍니다. 그 컴퓨터가 꺼져 있으면 어떤 컴퓨터를 켜야 하는지 앱이 알려 줍니다." },
+        ],
+      },
+      nb: {
+        title: "Appene dine virker fra telefonen og på nettet",
+        summary: "Apper som kjører på datamaskinen din, virker nå også fra telefonen og på nettet.",
+        highlights: [
+          { title: "Appene dine virker fra telefonen og på nettet", text: "Apper som kjører en hjelper på en av datamaskinene dine, virker nå også fra telefonen, på nettet og fra de andre datamaskinene dine: Stella sender forespørslene deres til den datamaskinen. Er den slått av, sier appen hvilken datamaskin du må slå på." },
+        ],
+      },
+      nl: {
+        title: "Je apps werken vanaf je telefoon en het web",
+        summary: "Apps die op je computer draaien, werken nu ook vanaf je telefoon en het web.",
+        highlights: [
+          { title: "Je apps werken vanaf je telefoon en het web", text: "Apps die een helper op een van je computers gebruiken, werken nu ook vanaf je telefoon, het web en je andere computers: Stella stuurt hun verzoeken naar die computer. Staat die uit, dan vertelt de app welke computer je moet aanzetten." },
+        ],
+      },
+      pl: {
+        title: "Twoje aplikacje działają z telefonu i z sieci",
+        summary: "Aplikacje działające na Twoim komputerze działają teraz także z telefonu i z sieci.",
+        highlights: [
+          { title: "Twoje aplikacje działają z telefonu i z sieci", text: "Aplikacje, które uruchamiają pomocnika na jednym z Twoich komputerów, działają teraz także z telefonu, z sieci i z Twoich innych komputerów: Stella przesyła ich żądania do tego komputera. Gdy jest wyłączony, aplikacja mówi, który komputer trzeba włączyć." },
+        ],
+      },
+      pt: {
+        title: "Seus apps funcionam no celular e na web",
+        summary: "Os apps que rodam no seu computador agora funcionam também no celular e na web.",
+        highlights: [
+          { title: "Seus apps funcionam no celular e na web", text: "Os apps que usam um assistente em um dos seus computadores agora funcionam também no celular, na web e nos seus outros computadores: a Stella envia as solicitações deles para esse computador. Se ele estiver desligado, o app diz qual computador ligar." },
+        ],
+      },
+      ro: {
+        title: "Aplicațiile tale merg de pe telefon și de pe web",
+        summary: "Aplicațiile care rulează pe computerul tău merg acum și de pe telefon și de pe web.",
+        highlights: [
+          { title: "Aplicațiile tale merg de pe telefon și de pe web", text: "Aplicațiile care rulează un ajutor pe unul dintre computerele tale merg acum și de pe telefon, de pe web și de pe celelalte computere ale tale: Stella trimite cererile lor către acel computer. Dacă e oprit, aplicația îți spune ce computer să pornești." },
+        ],
+      },
+      ru: {
+        title: "Ваши приложения работают с телефона и в вебе",
+        summary: "Приложения, которые работают на вашем компьютере, теперь доступны и с телефона, и в вебе.",
+        highlights: [
+          { title: "Ваши приложения работают с телефона и в вебе", text: "Приложения, которые запускают помощника на одном из ваших компьютеров, теперь работают и с телефона, и в вебе, и с других ваших компьютеров: Stella отправляет их запросы на этот компьютер. Если он выключен, приложение подскажет, какой компьютер нужно включить." },
+        ],
+      },
+      sv: {
+        title: "Dina appar fungerar från mobilen och webben",
+        summary: "Appar som körs på din dator fungerar nu även från mobilen och webben.",
+        highlights: [
+          { title: "Dina appar fungerar från mobilen och webben", text: "Appar som kör en hjälpare på någon av dina datorer fungerar nu även från mobilen, webben och dina andra datorer: Stella skickar deras förfrågningar till den datorn. Är den avstängd säger appen vilken dator du ska slå på." },
+        ],
+      },
+      th: {
+        title: "แอปของคุณใช้งานได้จากโทรศัพท์และเว็บ",
+        summary: "แอปที่ทำงานบนคอมพิวเตอร์ของคุณ ตอนนี้ใช้งานจากโทรศัพท์และเว็บได้แล้ว",
+        highlights: [
+          { title: "แอปของคุณใช้งานได้จากโทรศัพท์และเว็บ", text: "แอปที่ใช้ตัวช่วยบนคอมพิวเตอร์เครื่องใดเครื่องหนึ่งของคุณ ตอนนี้ใช้งานได้จากโทรศัพท์ เว็บ และคอมพิวเตอร์เครื่องอื่นของคุณด้วย โดย Stella จะส่งคำขอของแอปไปยังคอมพิวเตอร์เครื่องนั้น ถ้าเครื่องปิดอยู่ แอปจะบอกว่าต้องเปิดคอมพิวเตอร์เครื่องไหน" },
+        ],
+      },
+      tr: {
+        title: "Uygulamalarınız telefondan ve webden çalışıyor",
+        summary: "Bilgisayarınızda çalışan uygulamalar artık telefonunuzdan ve webden de çalışıyor.",
+        highlights: [
+          { title: "Uygulamalarınız telefondan ve webden çalışıyor", text: "Bilgisayarlarınızdan birinde yardımcı çalıştıran uygulamalar artık telefonunuzdan, webden ve diğer bilgisayarlarınızdan da çalışıyor: Stella isteklerini o bilgisayara gönderir. Bilgisayar kapalıysa uygulama hangi bilgisayarı açmanız gerektiğini söyler." },
+        ],
+      },
+      vi: {
+        title: "Ứng dụng của bạn chạy được từ điện thoại và web",
+        summary: "Các ứng dụng chạy trên máy tính của bạn giờ dùng được cả từ điện thoại và web.",
+        highlights: [
+          { title: "Ứng dụng của bạn chạy được từ điện thoại và web", text: "Các ứng dụng chạy một trình trợ giúp trên một trong các máy tính của bạn giờ cũng dùng được từ điện thoại, web và các máy tính khác của bạn: Stella gửi yêu cầu của chúng đến máy tính đó. Nếu máy đang tắt, ứng dụng sẽ cho bạn biết cần bật máy tính nào." },
+        ],
+      },
+      "zh-Hans": {
+        title: "你的应用可在手机和网页上使用",
+        summary: "在你电脑上运行的应用，现在也能在手机和网页上使用。",
+        highlights: [
+          { title: "你的应用可在手机和网页上使用", text: "在你某台电脑上运行助手的应用，现在也能在手机、网页和你的其他电脑上使用：Stella 会把它们的请求发送到那台电脑。如果那台电脑关着，应用会告诉你需要打开哪台电脑。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "你的應用程式可在手機和網頁上使用",
+        summary: "在你電腦上執行的應用程式，現在也能在手機和網頁上使用。",
+        highlights: [
+          { title: "你的應用程式可在手機和網頁上使用", text: "在你某台電腦上執行助手的應用程式，現在也能在手機、網頁和你的其他電腦上使用：Stella 會把它們的請求傳送到那台電腦。如果那台電腦關著，應用程式會告訴你需要開啟哪台電腦。" },
+        ],
+      },
+    },
+  },  {
+    date: "2026-12-08",
     release: 95,
     at: "2026-12-08T02:51:06.000Z",
     title: "Attachments stay reliable",
