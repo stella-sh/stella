@@ -124,6 +124,8 @@ fn core_module() -> Module {
                 ("arrayBuffers".into(), Value::Number(0.0)),
             ]))
         })
+        // process.memoryUsage.rss(): the resident size alone, without the heap walk memoryUsage() does for heapUsed.
+        .sync("rss", |_, _| Ok(Value::Number(core::memory_usage().rss)))
         .sync("cpuUsage", |_, _| {
             let (u, s) = core::cpu_usage();
             Ok(Value::Array(vec![Value::Number(u), Value::Number(s)]))

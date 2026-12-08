@@ -106,7 +106,7 @@ export const testDouble: StellaNative = {
     setLoopSink: (sink) => { onTimer = () => sink(1); onTick = () => sink(2); onDrain = () => sink(3); },
     requestDrain: () => realProcess.nextTick(() => onDrain()),
     writeStd: (fd, d) => void (fd === 1 ? realProcess.stdout : realProcess.stderr).write(typeof d === "string" ? d : u8(d)),
-    memoryUsage: () => realProcess.memoryUsage(), cpuUsage: () => { const c = realProcess.cpuUsage(); return [c.user, c.system]; }, resourceUsage: () => realProcess.resourceUsage() as unknown as Record<string, number>,
+    rss: () => realProcess.memoryUsage.rss(), memoryUsage: () => realProcess.memoryUsage(), cpuUsage: () => { const c = realProcess.cpuUsage(); return [c.user, c.system]; }, resourceUsage: () => realProcess.resourceUsage() as unknown as Record<string, number>,
     hrtime: () => realProcess.hrtime() as [number, number], kill: (pid, s) => void realProcess.kill(pid, s), exit: (c) => realProcess.exit(c),
     watchSignals: (names, sink) => { for (const n of names) realProcess.on(n as NodeJS.Signals, () => sink(n)); },
     loadUnit: (_key, url, code) => evalInBunScope(bunScope, `${typeof code === "string" ? code : new TextDecoder().decode(code)}\n//# sourceURL=${url}`),

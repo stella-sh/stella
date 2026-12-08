@@ -115,6 +115,19 @@ fn command(o: &SpawnOptions, breakaway: bool) -> std::io::Result<std::process::C
     if std::path::Path::new(&o.file).extension().is_some_and(|e| e.eq_ignore_ascii_case("bat") || e.eq_ignore_ascii_case("cmd")) {
         return Err(std::io::Error::from_raw_os_error(87));
     }
+    #[cfg(unix)]
+    let mut c = match program_on_path(o) {
+        Some(found) => {
+            let mut c = std::process::Command::new(found);
+            if o.argv0.is_none() {
+                use std::os::unix::process::CommandExt;
+                c.arg0(&o.file);
+            }
+            c
+        }
+        None => std::process::Command::new(&o.file),
+    };
+    #[cfg(windows)]
     let mut c = std::process::Command::new(&o.file);
     #[cfg(windows)]
     {
@@ -171,6 +184,31 @@ fn command(o: &SpawnOptions, breakaway: bool) -> std::io::Result<std::process::C
     }
     c.stdin(stdio(&o.stdio[0])?).stdout(stdio(&o.stdio[1])?).stderr(stdio(&o.stdio[2])?);
     Ok(c)
+}
+
+/// A bare program name found on the child's PATH (its own environment's, else ours; relative entries against its cwd),
+/// as libuv resolves it. Spawning the resolved path lets std use posix_spawn (vfork): with a bare name and a PATH of the
+/// child's own, std falls back to fork + exec, and forking the engine's address space took 8-9 ms on the calling thread.
+#[cfg(unix)]
+fn program_on_path(o: &SpawnOptions) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    if o.file.is_empty() || o.file.contains('/') {
+        return None;
+    }
+    let path = match &o.env {
+        Some(list) => list.iter().find_map(|l| l.strip_prefix("PATH=")).map(str::to_owned)?,
+        None => std::env::var("PATH").ok()?,
+    };
+    path.split(':').find_map(|dir| {
+        let dir = std::path::Path::new(if dir.is_empty() { "." } else { dir });
+        let dir = match &o.cwd {
+            Some(cwd) if dir.is_relative() => std::path::Path::new(cwd).join(dir),
+            _ => dir.to_path_buf(),
+        };
+        let candidate = dir.join(&o.file);
+        let meta = std::fs::metadata(&candidate).ok()?;
+        (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(candidate)
+    })
 }
 
 #[cfg(unix)]
