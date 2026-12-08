@@ -170,7 +170,6 @@
         "label": "Pudota tiedostot tähän"
       },
       "inlineView": {
-        "failed": "Tätä widgetiä ei voitu näyttää.",
         "unfinished": "Tämä widget ei valmistunut.",
         "unavailable": "Widgetit eivät ole käytettävissä täällä.",
         "untitled": "Widget"

@@ -170,7 +170,6 @@
         "label": "Dateien hier ablegen"
       },
       "inlineView": {
-        "failed": "Dieses Widget konnte nicht angezeigt werden.",
         "unfinished": "Dieses Widget wurde nicht fertig.",
         "unavailable": "Widgets sind hier nicht verfügbar.",
         "untitled": "Widget"

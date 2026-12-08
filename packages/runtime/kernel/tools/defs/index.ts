@@ -16,6 +16,7 @@ import { cloudSessionViewDataSetter, cloudSessionViewIndexer, cloudSessionViewKi
 import { createImageGenTool } from "./image-gen.js";
 import { createMediaJobTools, createXTools, type NativeApiToolOptions } from "./native-api.js";
 import { createMapTool } from "./map.js";
+import { createViewKitTool } from "./view-kit.js";
 import { createMultiToolUseParallelTool } from "./multi-tool-use-parallel.js";
 import { createCodeTool } from "./code.js";
 import { readTool } from "./read.js";
@@ -161,6 +162,7 @@ export const buildBuiltinTools = (
           : {}),
       }),
     );
+    tools.push(createViewKitTool());
   } else {
     tools.push(
       createHtmlTool({

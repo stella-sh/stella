@@ -170,7 +170,6 @@
         "label": "Dosyaları buraya bırakın"
       },
       "inlineView": {
-        "failed": "Bu widget gösterilemedi.",
         "unfinished": "Bu widget tamamlanmadı.",
         "unavailable": "Widget'lar burada kullanılamıyor.",
         "untitled": "Widget"

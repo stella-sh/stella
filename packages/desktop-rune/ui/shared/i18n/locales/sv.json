@@ -170,7 +170,6 @@
         "label": "Släpp filer här"
       },
       "inlineView": {
-        "failed": "Det gick inte att visa den här widgeten.",
         "unfinished": "Den här widgeten blev inte klar.",
         "unavailable": "Widgetar är inte tillgängliga här.",
         "untitled": "Widget"

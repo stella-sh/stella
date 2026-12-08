@@ -58,6 +58,7 @@ const EXTERNALS = [
   "uiohook-napi",
   "typescript",
   "@stella/views/typecheck",
+  "@stella/views/kit-lookup",
   "@stella/views/icons",
   "@stella/views/compile",
   "sucrase",

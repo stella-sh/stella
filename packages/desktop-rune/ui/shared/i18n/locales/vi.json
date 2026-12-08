@@ -166,7 +166,6 @@
         "label": "Thả tệp vào đây"
       },
       "inlineView": {
-        "failed": "Không thể hiển thị tiện ích này.",
         "unfinished": "Tiện ích này chưa hoàn tất.",
         "unavailable": "Tiện ích không khả dụng ở đây.",
         "untitled": "Tiện ích"

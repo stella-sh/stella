@@ -166,7 +166,6 @@
         "label": "여기에 파일을 놓으세요"
       },
       "inlineView": {
-        "failed": "이 위젯을 표시할 수 없습니다.",
         "unfinished": "이 위젯이 완료되지 않았습니다.",
         "unavailable": "여기서는 위젯을 사용할 수 없습니다.",
         "untitled": "위젯"

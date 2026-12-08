@@ -361,14 +361,14 @@ const bundle = async (stagingDir) => {
               );
               return { contents: source, loader: "ts" };
             });
-            build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view\.ts$/ }, (args) => {
+            build.onLoad({ filter: /packages[/\\]runtime[/\\]kernel[/\\]tools[/\\]defs[/\\]view(?:-kit-def)?\.ts$/ }, (args) => {
               let source = readFileSync(args.path, "utf8")
                 .replace(
                   /import\("@stella\/views\/compile"\)/g,
                   `Promise.resolve(require(${CHUNK_LOAD_EXPR("views-compile.js")}))`,
                 )
                 .replace(
-                  /import\("@stella\/views\/(icons|typecheck)"\)/g,
+                  /import\("@stella\/views\/(icons|typecheck|kit-lookup)"\)/g,
                   (_m, name) => `import(${fileUrlOf(`globalThis.__stellaAppPath("packages/views/src/${name}.ts")`)})`,
                 );
               if (MODULE_PATHS.test(source)) {

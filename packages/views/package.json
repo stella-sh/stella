@@ -20,6 +20,7 @@
     "./history": "./src/history.ts",
     "./icons": "./src/icons.ts",
     "./typecheck": "./src/typecheck.ts",
+    "./kit-lookup": "./src/kit-lookup.ts",
     "./storage-sync": "./src/storage-sync.ts",
     "./live-data": "./src/live-data.ts",
     "./chart": "./src/chart.ts",

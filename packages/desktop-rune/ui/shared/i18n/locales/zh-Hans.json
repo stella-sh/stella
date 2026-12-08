@@ -166,7 +166,6 @@
         "label": "将文件拖放到此处"
       },
       "inlineView": {
-        "failed": "无法显示此小组件。",
         "unfinished": "此小组件未完成。",
         "unavailable": "此处无法使用小组件。",
         "untitled": "小组件"

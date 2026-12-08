@@ -166,7 +166,6 @@
         "label": "把檔案拖放到這裡"
       },
       "inlineView": {
-        "failed": "無法顯示此小工具。",
         "unfinished": "此小工具未完成。",
         "unavailable": "此處無法使用小工具。",
         "untitled": "小工具"
