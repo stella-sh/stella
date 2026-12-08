@@ -368,7 +368,33 @@
       },
       "welcome": {
         "intro": "Ciao, sono Stella. A differenza di un normale chatbot, posso davvero fare cose per te sul tuo computer e sul web mentre parliamo.",
-        "ask": "Dimmi cosa vuoi toglierti di torno, oppure apri la guida qui sotto per vedere cosa so fare."
+        "ask": "Dimmi cosa vuoi toglierti di dosso. Ecco un assaggio di cosa so fare:",
+        "guide": {
+          "errands": {
+            "label": "Commissioni",
+            "ask": "Prenota un tavolo per 4 venerdì alle 19:30 e mettilo nel mio calendario.",
+            "reply": "Prenotato per venerdì alle 19:30 ed è nel tuo calendario.",
+            "result": "Osteria Mozza · Venerdì 19:30 · Prenotato"
+          },
+          "shopping": {
+            "label": "Acquisti",
+            "ask": "Trova le Nike Pegasus 41 taglia 44 e portale al pagamento.",
+            "reply": "139,99 $ con consegna gratuita giovedì. Procedo con l'ordine?",
+            "result": "Stella chiede sempre prima di spendere soldi."
+          },
+          "work": {
+            "label": "Lavoro",
+            "ask": "Ordina le mie spese del Q3 e scrivi un riepilogo di una pagina per il cliente.",
+            "reply": "Fatto. Ho ordinato tutte le 142 righe e trovato 2 addebiti doppi.",
+            "result": "Spese Q3.xlsx · Riepilogo cliente.pdf"
+          },
+          "build": {
+            "label": "Crea",
+            "ask": "Creami un tracker per gli allenamenti da usare su computer e telefono.",
+            "reply": "Eccolo. È nelle tue App e si sincronizza con il telefono.",
+            "result": "Allenamenti · 2 su 3 fatti questa settimana"
+          }
+        }
       }
     },
     "media": {
