@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
     release: 96,
+    at: "2026-12-08T08:19:00.000Z",
     title: "Your Apps work from your phone and the web",
     summary: "Apps that run on your computer now work from your phone and the web.",
     tags: ["New"],
