@@ -5,7 +5,8 @@ import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
 import { sendStarter } from "@/features/welcome/send-starter";
-import { MEET_STELLA_GUIDE_VIEW_PATH, MEET_STELLA_GUIDE_VIEW_SOURCE } from "@stella/contracts/meet-stella-guide-view";
+import { MEET_STELLA_WELCOME_VIEW_PATH } from "@stella/contracts/meet-stella-welcome-view";
+import { useMeetStellaWelcomeSource } from "@/features/welcome/meet-stella-guide-source";
 import { InlineFixedView } from "../../views/InlineView";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
@@ -97,9 +98,10 @@ function LegalLine() {
 }
 
 function InlineGuide() {
+  const source = useMeetStellaWelcomeSource();
   return (
-    <col w="full" mt={4}>
-      <InlineFixedView filePath={MEET_STELLA_GUIDE_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={MEET_STELLA_GUIDE_VIEW_SOURCE} />
+    <col w="full" mt={10}>
+      <InlineFixedView filePath={MEET_STELLA_WELCOME_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={source} />
     </col>
   );
 }
