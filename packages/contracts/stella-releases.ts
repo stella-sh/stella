@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-08",
     release: 97,
+    at: "2026-12-08T09:48:09.000Z",
     title: "Start chatting right away",
     summary: "A new Stella opens straight into the chat, with things to try and a next step to tap.",
     tags: ["New"],
