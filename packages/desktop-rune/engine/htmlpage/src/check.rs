@@ -48,6 +48,8 @@ fn rules() -> &'static [Rule] {
             r("diagram library", r"(?i)mermaid(\.min)?\.js|mermaid@|cytoscape|vis-network|jointjs|gojs"),
             r("canvas library", r"(?i)p5(\.min)?\.js|pixi(\.min)?\.js|fabric(\.min)?\.js|konva|paper(-full)?(\.min)?\.js|rough(\.min)?\.js"),
             r("document.write", r"\bdocument\.write(ln)?\s*\("),
+            // SVG paints come from usvg, which takes presentation attributes literally: var() there paints black.
+            r("svg var() paint", r#"(?i)\s(fill|stroke|stop-color)\s*=\s*["']\s*var\("#),
             r("workers", r"\bnew\s+(Shared)?Worker\s*\(|serviceWorker"),
             r("web audio", r"\b(AudioContext|webkitAudioContext)\b"),
             r("media capture", r"\bgetUserMedia\b|RTCPeerConnection"),
