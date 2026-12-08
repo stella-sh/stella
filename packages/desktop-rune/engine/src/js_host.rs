@@ -376,6 +376,12 @@ mod imp {
             })
             .sync("env", |_, a| Ok(std::env::var(a.string(0)?).ok().into()))
             .sync("idBase", |_, _| Ok(Value::Number(super::id_base().into())))
+            // What the launch frame needs from the engine (the seeded appearance, a quiet relaunch's state), answered here on
+            // the VM's thread: the engine loop that answers `appearance.get` and `launch.quiet` is still setting up the GPU.
+            .sync("launch", |_, _| {
+                let state = serde_json::json!({ "appearance": crate::windows::boot_appearance(), "quiet": crate::windows::quiet_relaunch() });
+                Ok(Some(state.to_string()).into())
+            })
             .sync("windowState", |_, _| Ok(crate::windows::BOOT_WINDOW_STATE.lock().unwrap_or_else(|e| e.into_inner()).clone().into()))
             .sync("booted", |_, _| {
                 boot_state().evaluating = None;

@@ -632,6 +632,8 @@ export interface RuneNative {
   releaseCustody?(): number;
   /** The woken UI drew what it restores: input held while dormant is replayed now. */
   restored?(): void;
+  /** JSON text `{ appearance, quiet }`: the appearance seeded from the last run (null while unknown) and a quiet relaunch's state, for the launch frame without waiting on the engine loop. */
+  launch?(): string;
 }
 
 /** The engine's oxc module pipeline (engine/transpile), the same call as the `stella-transpile` JSON-lines server. */
