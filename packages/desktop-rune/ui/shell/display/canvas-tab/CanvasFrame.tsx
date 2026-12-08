@@ -8,6 +8,7 @@ import { useRetainedSurfaceActive } from "../../../kit";
 import { useTokens, fixed } from "../../../theme";
 import { publishCanvasSelection } from "../../selection/AskStellaSelectionChip";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { useTheme } from "@/context/theme-context";
 
 /** Local HTML documents open in the engine's own renderer unless STELLA_NATIVE_HTML=0. */
 const nativeHtmlPages = () => process.env.STELLA_NATIVE_HTML !== "0";
@@ -183,6 +184,7 @@ export function CanvasFrame({
   const [scheme, setScheme] = useState<string | null>(null);
   const [nativeRefused, setNativeRefused] = useState(false);
   const mountedAt = useRef(performance.now());
+  const darkPage = useTheme().resolvedColorMode === "dark";
 
   useEffect(() => {
     host.post({ type: "stella:canvas-visibility", active });
@@ -252,6 +254,7 @@ export function CanvasFrame({
         minH={0}
         w="full"
         url={native.url}
+        dark={darkPage}
         onPageState={(e: HtmlPageState) => {
           if (e.state === "fallback") {
             console.info(`[html-page] ${native.url} opens in the WebView: ${e.reason}`);
