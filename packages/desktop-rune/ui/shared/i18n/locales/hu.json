@@ -362,33 +362,7 @@
       },
       "welcome": {
         "intro": "Szia, Stella vagyok. Egy átlagos chatbottal ellentétben tényleg el tudok intézni dolgokat helyetted a gépeden és a weben, miközben beszélgetünk.",
-        "ask": "Mondd el, mit vegyek le a válladról. Íme egy kis ízelítő abból, mit tudok:",
-        "guide": {
-          "errands": {
-            "label": "Ügyek",
-            "ask": "Foglalj asztalt 4 főre péntek 19:30-ra, és tedd be a naptáramba.",
-            "reply": "Lefoglalva péntek 19:30-ra, és benne van a naptáradban.",
-            "result": "Osteria Mozza · Péntek 19:30 · Lefoglalva"
-          },
-          "shopping": {
-            "label": "Vásárlás",
-            "ask": "Keresd meg a Nike Pegasus 41-et 44-es méretben, és vidd a pénztárig.",
-            "reply": "139,99 $ ingyenes csütörtöki szállítással. Leadjam a rendelést?",
-            "result": "Stella mindig rákérdez, mielőtt pénzt költ."
-          },
-          "work": {
-            "label": "Munka",
-            "ask": "Rendezd a Q3-as kiadásaimat, és írj egyoldalas ügyfélösszefoglalót.",
-            "reply": "Kész. Mind a 142 sort rendeztem, és 2 dupla terhelést találtam.",
-            "result": "Kiadások Q3.xlsx · Ügyfélösszefoglaló.pdf"
-          },
-          "build": {
-            "label": "Építés",
-            "ask": "Készíts nekem edzésnaplót, amit gépen és telefonon is használhatok.",
-            "reply": "Itt van. Az Alkalmazásaid között van, és szinkronizál a telefonoddal.",
-            "result": "Edzésnapló · ezen a héten 3-ból 2 kész"
-          }
-        }
+        "ask": "Mondd el, mit vegyek le a válladról. Íme egy kis ízelítő abból, mit tudok:"
       }
     },
     "media": {

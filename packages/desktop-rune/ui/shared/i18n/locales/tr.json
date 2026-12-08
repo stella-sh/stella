@@ -362,33 +362,7 @@
       },
       "welcome": {
         "intro": "Merhaba, ben Stella. Sıradan bir sohbet botunun aksine, biz konuşurken bilgisayarında ve web'de senin için gerçekten işler yapabilirim.",
-        "ask": "Üzerinden ne almamı istiyorsan söyle. İşte neler yapabildiğimden bir tadımlık:",
-        "guide": {
-          "errands": {
-            "label": "İşler",
-            "ask": "Cuma 19:30 için 4 kişilik masa ayırt ve takvimime ekle.",
-            "reply": "Cuma 19:30 için ayrıldı ve takviminde.",
-            "result": "Osteria Mozza · Cuma 19:30 · Ayrıldı"
-          },
-          "shopping": {
-            "label": "Alışveriş",
-            "ask": "44 numara Nike Pegasus 41'i bul ve ödemeye kadar götür.",
-            "reply": "Perşembe ücretsiz teslimatla 139,99 $. Siparişi vereyim mi?",
-            "result": "Stella para harcamadan önce her zaman sorar."
-          },
-          "work": {
-            "label": "İş",
-            "ask": "Q3 harcamalarımı sırala ve müşteri için tek sayfalık bir özet yaz.",
-            "reply": "Tamam. 142 satırın hepsini sıraladım ve 2 mükerrer ödeme buldum.",
-            "result": "Harcamalar Q3.xlsx · Müşteri Özeti.pdf"
-          },
-          "build": {
-            "label": "Oluştur",
-            "ask": "Bilgisayarımda ve telefonumda kullanabileceğim bir antrenman takipçisi yap.",
-            "reply": "İşte burada. Uygulamalarında duruyor ve telefonunla eşitleniyor.",
-            "result": "Antrenman takibi · bu hafta 3'te 2 tamam"
-          }
-        }
+        "ask": "Üzerinden ne almamı istiyorsan söyle. İşte neler yapabildiğimden bir tadımlık:"
       }
     },
     "media": {

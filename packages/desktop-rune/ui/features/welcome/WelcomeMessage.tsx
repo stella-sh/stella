@@ -1,12 +1,12 @@
-import { memo, useContext, useMemo, useState } from "react";
+import { memo, useContext, useState } from "react";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
 import { MEET_STELLA_GUIDE_TITLE, type WelcomeMark } from "@stella/contracts/welcome-message";
 import type { StarterTap } from "@stella/contracts/telemetry/anonymous-counts";
 import { welcomeTextHere } from "@/features/welcome/welcome-text";
 import { openMeetStellaGuide } from "@/features/welcome/open-meet-stella-guide";
 import { sendStarter } from "@/features/welcome/send-starter";
-import { MEET_STELLA_INLINE_TABS, MEET_STELLA_INLINE_TITLE, meetStellaInlineViewSource, type MeetStellaInlineStrings } from "@stella/contracts/meet-stella-inline-view";
-import { InlineView } from "../../views/InlineView";
+import { MEET_STELLA_GUIDE_VIEW_PATH, MEET_STELLA_GUIDE_VIEW_SOURCE } from "@stella/contracts/meet-stella-guide-view";
+import { InlineFixedView } from "../../views/InlineView";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
 import { Markdown } from "../../chat/Markdown";
@@ -96,37 +96,15 @@ function LegalLine() {
   );
 }
 
-function useInlineGuideSource(): string {
-  const t = useT();
-  return useMemo(
-    () =>
-      meetStellaInlineViewSource(
-        Object.fromEntries(
-          MEET_STELLA_INLINE_TABS.map((tab) => [
-            tab,
-            {
-              label: t(`app.chat.welcome.guide.${tab}.label`),
-              ask: t(`app.chat.welcome.guide.${tab}.ask`),
-              reply: t(`app.chat.welcome.guide.${tab}.reply`),
-              result: t(`app.chat.welcome.guide.${tab}.result`),
-            },
-          ]),
-        ) as MeetStellaInlineStrings,
-      ),
-    [t],
-  );
-}
-
-function InlineGuide({ conversationId }: { conversationId: string | null }) {
-  const source = useInlineGuideSource();
+function InlineGuide() {
   return (
-    <col w="full" mt={10}>
-      <InlineView conversationId={conversationId} messageKey="welcome" index={0} title={MEET_STELLA_INLINE_TITLE} source={source} />
+    <col w="full" mt={4}>
+      <InlineFixedView filePath={MEET_STELLA_GUIDE_VIEW_PATH} title={MEET_STELLA_GUIDE_TITLE} source={MEET_STELLA_GUIDE_VIEW_SOURCE} />
     </col>
   );
 }
 
-function DefaultWelcome({ conversationId }: { conversationId: string | null }) {
+function DefaultWelcome() {
   const t = useT();
   const noUserMessageYet = useNoUserMessageYet();
   const desktop = !platformCapabilities.webChat;
@@ -137,7 +115,7 @@ function DefaultWelcome({ conversationId }: { conversationId: string | null }) {
     <col w="full" gap={0} id="welcome-message">
       <Markdown text={text} cacheKey="welcome" hideHorizontalRules />
       {inline ? (
-        <InlineGuide conversationId={conversationId} />
+        <InlineGuide />
       ) : (
         <row wrap gap={6} minW={0} mt={10} mb={legal ? 2 : 6}>
           <FilePillButton kind="canvas" name={MEET_STELLA_GUIDE_TITLE} title={MEET_STELLA_GUIDE_TITLE} onOpen={openMeetStellaGuide} />
@@ -151,7 +129,7 @@ function DefaultWelcome({ conversationId }: { conversationId: string | null }) {
 export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationId = null }: { mark?: WelcomeMark | null; conversationId?: string | null }) {
   const guide = mark?.guide;
   const noUserMessageYet = useNoUserMessageYet();
-  if (!guide) return <DefaultWelcome conversationId={conversationId} />;
+  if (!guide) return <DefaultWelcome />;
   return (
     <col w="full" gap={0} id="welcome-message">
       <Markdown text={welcomeTextHere(mark)} cacheKey={`welcome:${guide.id}`} hideHorizontalRules />

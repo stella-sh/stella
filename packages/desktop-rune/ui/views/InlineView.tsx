@@ -14,6 +14,7 @@ import { viewDriveOpener } from "./view-drive-links";
 import { isRemoteConversation } from "@stella/contracts/remote-conversations";
 
 const INLINE_MAX_H = 480;
+const UNCAPPED_H = 100_000;
 const PENDING_H = 96;
 const STALLED_MS = 15_000;
 const NOTE = look(fontSize.sm, 400, { lh: 1.45 });
@@ -34,7 +35,13 @@ export const InlineView = memo(function InlineView({ conversationId, messageKey,
   return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} />;
 });
 
-function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: string; title: string; source: string; driveOwner: string | null }) {
+/** A built-in view drawn at full height inside a message, at its own path. */
+export function InlineFixedView({ filePath, title, source }: { filePath: string; title: string; source: string }) {
+  if (!globalThis.stella.views) return null;
+  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={null} maxHeight={UNCAPPED_H} />;
+}
+
+function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -118,7 +125,7 @@ function InlineViewRun({ filePath, title, source, driveOwner }: { filePath: stri
   return (
     <col id={scope} w="full" py={4} gap={6} onHover={onHover} {...keys}>
       <SurfaceScope fill={assistantBubbleSurface(tk)}>
-        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={INLINE_MAX_H} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
+        <ViewRoot tree={tree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
       {viewStopped(snapshot) ? <InlineViewNote text={t("app.apps.viewStopped")} onRetry={restart} scope={scope} /> : null}
     </col>
