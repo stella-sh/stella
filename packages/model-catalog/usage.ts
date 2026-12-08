@@ -46,10 +46,12 @@ const parseOpenAIUsage = (usage: unknown): RelayUsage => {
     outputTokens: toInt(record.completion_tokens ?? record.output_tokens),
     totalTokens: toInt(record.total_tokens),
     // DeepSeek reports cache hits at the top level as `prompt_cache_hit_tokens`
-    // (with `prompt_tokens` already gross) instead of inside `prompt_tokens_details`.
+    // (with `prompt_tokens` already gross) instead of inside `prompt_tokens_details`;
+    // Meta's Muse Ember 1.1 reports them as a top-level `cached_tokens`.
     cachedInputTokens:
       toInt(promptDetails?.cached_tokens) ??
-      toInt(record.prompt_cache_hit_tokens),
+      toInt(record.prompt_cache_hit_tokens) ??
+      toInt(record.cached_tokens),
     cacheWriteInputTokens: toInt(promptDetails?.cache_write_tokens),
     reasoningTokens:
       toInt(completionDetails?.reasoning_tokens) ??
