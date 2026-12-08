@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DownloadButton } from "@/components/download-button";
+import { DownloadButton, FreeNote } from "@/components/download-button";
 import { Backdrop } from "@/components/landing/backdrop";
 import { Finale } from "@/components/landing/closing";
 import { LandingFooter } from "@/components/landing/landing-footer";
@@ -98,6 +98,7 @@ export async function AiIndexPage({ locale }: { locale: Locale }) {
           <p className={a.answer}>{m.index.intro}</p>
           <div className={a.cta}>
             <DownloadButton />
+            <FreeNote />
           </div>
         </section>
 

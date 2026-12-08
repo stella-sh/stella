@@ -1,6 +1,6 @@
 /** Words on the "Runs on" model strip; translated pages pass their own. */
 export const MODEL_STRIP_LABELS = {
-  runsOn: "Runs on",
+  runsOn: "Works with",
   recommended: "Recommended",
 };
 

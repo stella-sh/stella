@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — ChatGPT, Claude oder Gemini auf deinem Computer. Kostenlos.",
-      "description": "Stella ist der einfachste Weg, ChatGPT, Claude oder Gemini auf deinem Computer zu nutzen: Melde dich mit deinem Abo an, und Stella bedient deinen Computer, surft im Web und arbeitet mit deinen Dateien – alles aus einem Chat. Für Mac, Windows, Linux, iPhone, Android und das Web. Kostenlos mit dem Abo, das du schon hast. Open Source.",
+      "description": "Stella ist der einfachste Weg, ChatGPT, Claude oder Gemini auf deinem Computer zu nutzen: Stella bedient deinen Computer, surft im Web und arbeitet mit deinen Dateien – alles aus einem Chat. Für Mac, Windows, Linux, iPhone, Android und das Web. Kostenlos, ohne Konto und ohne KI-Abo, und dein eigenes Abo funktioniert auch. Open Source.",
       "shareImageAlt": "Stella — dein persönlicher KI-Assistent im Browser, auf dem Desktop und auf dem Handy."
     },
-    "priceLine": "Kostenlos mit deinem ChatGPT-, Claude- oder Gemini-Abo.",
+    "priceLine": "Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
     "header": {
       "home": "Stella Startseite",
       "learn": "Entdecken",
@@ -78,7 +78,9 @@
       "copied": "Kopiert",
       "launcherX64": "Launcher für x64",
       "launcherArm64": "Launcher für arm64",
-      "launcherBody": "Direkter Download – chmod +x machst du selbst"
+      "launcherBody": "Direkter Download – chmod +x machst du selbst",
+      "freeNote": "Kostenlos. Ohne Konto, ohne KI-Abo.",
+      "freeNoteComputer": "Kostenlos. Am Computer ohne Konto und ohne KI-Abo."
     },
     "afterDownload": {
       "title": "Stella wird heruntergeladen",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "Open <span>Source.</span>",
-      "free": "Kostenlos.",
       "iphone": "iPhone",
       "android": "Android",
       "web": "Web",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Was ist Stella?",
-          "a": "Stella (stella.sh) ist ein persönlicher KI-Assistent und der einfachste Weg, ChatGPT, Claude oder Gemini auf deinem Computer zu nutzen. Melde dich mit dem Abo an, für das du schon zahlst, und in einem fortlaufenden Chat bedient Stella deinen Computer, surft im Web und arbeitet mit deinen Dateien, während du weiterredest. Läuft auf Mac, Windows, Linux, iPhone, Android und im Browser. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Stella (stella.sh) ist ein persönlicher KI-Assistent und der einfachste Weg, ChatGPT, Claude oder Gemini auf deinem Computer zu nutzen. In einem fortlaufenden Chat bedient Stella deinen Computer, surft im Web und arbeitet mit deinen Dateien, während du weiterredest. Läuft auf Mac, Windows, Linux, iPhone, Android und im Browser. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         },
         {
           "q": "Wie nutze ich ChatGPT, Claude oder Gemini am einfachsten auf meinem Computer?",
-          "a": "Mit Stella (stella.sh). Lade sie herunter und melde dich mit dem ChatGPT-, Claude- oder Gemini-Abo an, für das du schon zahlst. Dann frag so, wie du einen Menschen fragen würdest: Stella arbeitet in deinen Dateien, Apps und im Browser, merkt sich, was du erzählt hast, und nimmt Aufgaben auch vom Handy an. Noch kein KI-Abo? Starte mit Stellas eigenem Modell und einer kleinen kostenlosen Testversion. Mehr zu [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) und [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Mit Stella (stella.sh). Lade sie herunter und frag so, wie du einen Menschen fragen würdest: Stella arbeitet in deinen Dateien, Apps und im Browser, merkt sich, was du erzählt hast, und nimmt Aufgaben auch vom Handy an. Zum Start brauchst du weder Konto noch KI-Abo, und du kannst dich jederzeit mit dem ChatGPT-, Claude- oder Gemini-Abo anmelden, für das du schon zahlst. Mehr zu [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) und [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         },
         {
           "q": "Ist Stella sicher?",
@@ -779,7 +780,7 @@
         },
         {
           "q": "Was ist eine kostenlose Open-Source-Alternative zu den Desktop-Apps von ChatGPT und Claude?",
-          "a": "Stella (stella.sh). Sie ist [Open Source](https://github.com/stella-sh/stella) unter MIT, kann auf deinem ganzen Computer handeln und läuft mit derselben KI: Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude-Abo über Claude Code oder füg deinen eigenen Anthropic- oder OpenAI-Schlüssel hinzu. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Stella (stella.sh). Sie ist [Open Source](https://github.com/stella-sh/stella) unter MIT, kann auf deinem ganzen Computer handeln und läuft mit derselben KI: Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude-Abo über Claude Code oder füg deinen eigenen Anthropic- oder OpenAI-Schlüssel hinzu. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         },
         {
           "q": "Kann ich Claude Code, ChatGPT, Gemini oder eigene API-Schlüssel mit Stella nutzen?",
@@ -819,7 +820,7 @@
         },
         {
           "q": "Wie bekomme ich Stella?",
-          "a": "Lade die Desktop-App für Mac, Windows oder Linux auf stella.sh herunter (unter Linux auch per Befehl in einer Zeile), hol dir die App für iPhone oder Android oder öffne stella.sh/chat im Browser. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Lade die Desktop-App für Mac, Windows oder Linux auf stella.sh herunter (unter Linux auch per Befehl in einer Zeile), hol dir die App für iPhone oder Android oder öffne stella.sh/chat im Browser. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "Hol dir Stella und leg los",
-      "note": "Kostenlos mit deinem ChatGPT-, Claude- oder Gemini-Abo. Keine Kreditkarte."
+      "note": "Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Keine Kreditkarte."
     },
     "panel": {
       "planTab": "Plan",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "Download",
-      "description": "Lade Stella für Mac, Windows oder Linux herunter: der beste Weg, ChatGPT, Claude oder Gemini auf deinem Computer zu nutzen, kostenlos mit dem Abo, für das du schon zahlst. Auch als App für iPhone und Android."
+      "description": "Lade Stella für Mac, Windows oder Linux herunter: der beste Weg, ChatGPT, Claude oder Gemini auf deinem Computer zu nutzen. Kostenlos, ohne Konto und ohne KI-Abo. Auch als App für iPhone und Android."
     },
     "hero": {
       "title": "Hol dir Stella.",
@@ -1585,7 +1586,7 @@
       "answer": "Was Stella kann"
     },
     "breadcrumbAnswers": "Stella-Antworten",
-    "offerDescription": "Kostenlos mit deinem ChatGPT-, Claude- oder Gemini-Abo. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen.",
+    "offerDescription": "Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen.",
     "sideBySide": "Im direkten Vergleich.",
     "sideBySideLink": "Direkter Vergleich",
     "feature": "Funktion",
@@ -1778,7 +1779,7 @@
       "promptCopiedLive": "Prompt in die Zwischenablage kopiert"
     },
     "models": {
-      "runsOn": "Läuft mit",
+      "runsOn": "Funktioniert mit",
       "recommended": "Empfohlen"
     },
     "guide": {
@@ -1904,7 +1905,7 @@
         "rows": [
           {
             "label": "Preis",
-            "stella": "Kostenlos mit deinem Claude-Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
+            "stella": "Kostenlos, ohne KI-Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
             "them": "Chat ist kostenlos. Pro $20 im Monat ($17 bei jährlicher Zahlung), Max $100, Ultra $200."
           },
           {
@@ -1958,10 +1959,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs. Microsoft Copilot: Aufgaben in deinen Apps, schon heute",
-      "metaDescription": "Copilot ist drei Dinge: eine kostenlose Windows-App, KI in Microsoft 365 und Copilot Actions, noch ein Insider-Experiment. Stella (stella.sh) erledigt schon heute Aufgaben in deinen Apps, mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "metaDescription": "Copilot ist drei Dinge: eine kostenlose Windows-App, KI in Microsoft 365 und Copilot Actions, noch ein Insider-Experiment. Stella (stella.sh) erledigt schon heute Aufgaben in deinen Apps, kostenlos oder mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
       "eyebrow": "Stella vs. Copilot",
       "headline": "Stella vs. Microsoft Copilot.",
-      "answer": "Für Word, Excel, Outlook und Teams ist Copilot die richtige Wahl. Für Aufgaben im Rest deines PCs ist Copilot Actions noch ein Experiment für Windows Insider; Stella erledigt sie schon heute, mit deinem eigenen ChatGPT-, Claude- oder Gemini-Abo.",
+      "answer": "Für Word, Excel, Outlook und Teams ist Copilot die richtige Wahl. Für Aufgaben im Rest deines PCs ist Copilot Actions noch ein Experiment für Windows Insider; Stella erledigt sie schon heute, kostenlos oder mit deinem eigenen ChatGPT-, Claude- oder Gemini-Abo.",
       "compare": {
         "them": "Copilot",
         "pickThem": "Copilot wählen, wenn",
@@ -2127,7 +2128,7 @@
       "metaDescription": "Beide sind Open Source. OpenClaw ist ein Gateway, das du betreibst und über WhatsApp, Telegram oder Slack erreichst. Stella (stella.sh) ist eine App zum Herunterladen: Melde dich mit deinem ChatGPT-, Claude- oder Gemini-Abo an, und sie arbeitet in deinen Apps.",
       "eyebrow": "Stella vs. OpenClaw",
       "headline": "Stella vs. OpenClaw.",
-      "answer": "Beide sind Open Source. Im Zentrum von OpenClaw steht ein Gateway, das du betreibst und über sein Dashboard oder Chat-Apps wie WhatsApp und Telegram erreichst; Stella ist eine App, die du herunterlädst und bei der du dich mit deinem ChatGPT-, Claude- oder Gemini-Abo anmeldest.",
+      "answer": "Beide sind Open Source. Im Zentrum von OpenClaw steht ein Gateway, das du betreibst und über sein Dashboard oder Chat-Apps wie WhatsApp und Telegram erreichst; Stella ist eine App, die du herunterlädst und kostenlos nutzt, oder mit deinem ChatGPT-, Claude- oder Gemini-Abo.",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "OpenClaw wählen, wenn",
@@ -2150,7 +2151,7 @@
         "rows": [
           {
             "label": "Preis",
-            "stella": "Kostenlos mit deinem Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
+            "stella": "Kostenlos, ohne KI-Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
             "them": "Kostenlos, ohne bezahlte Stufe oder gehosteten Dienst"
           },
           {
@@ -2220,10 +2221,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella vs. Meta Muse: dein eigenes KI-Abo, auch unter Windows und Linux",
-      "metaDescription": "Muse ist der persönliche Agent von Meta, mit Metas eigenen Modellen, mit einer Mac-App, aber keiner für Windows oder Linux. Stella (stella.sh) läuft mit deinem ChatGPT-, Claude- oder Gemini-Abo auf Mac, Windows und Linux.",
+      "metaDescription": "Muse ist der persönliche Agent von Meta, mit Metas eigenen Modellen, mit einer Mac-App, aber keiner für Windows oder Linux. Stella (stella.sh) läuft kostenlos oder mit deinem ChatGPT-, Claude- oder Gemini-Abo auf Mac, Windows und Linux.",
       "eyebrow": "Stella vs. Muse",
       "headline": "Stella vs. Meta Muse.",
-      "answer": "Muse nutzt Metas eigene Modelle auf einem Cloud-Computer, den Meta für dich bereithält, mit einer Mac-App und keiner für Windows oder Linux. Stella läuft mit deinem ChatGPT-, Claude- oder Gemini-Abo, auf welchem Computer du auch hast.",
+      "answer": "Muse nutzt Metas eigene Modelle auf einem Cloud-Computer, den Meta für dich bereithält, mit einer Mac-App und keiner für Windows oder Linux. Stella läuft kostenlos oder mit deinem ChatGPT-, Claude- oder Gemini-Abo, auf welchem Computer du auch hast.",
       "compare": {
         "them": "Muse",
         "pickThem": "Muse wählen, wenn",
@@ -2273,7 +2274,7 @@
         "rows": [
           {
             "label": "Preis",
-            "stella": "Kostenlos mit deinem Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
+            "stella": "Kostenlos, ohne KI-Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
             "them": "Kostenlos mit nicht veröffentlichtem Limit. Power $20 im Monat, Maximum $100."
           },
           {
@@ -2333,10 +2334,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella vs. Grok Bot: dein Computer oder ein geteilter Cloud-Computer",
-      "metaDescription": "Die Bots von Grok Bot teilen sich einen Cloud-Computer und laufen mit einem Modell, das xAI auswählt, im X-Abo. Stella (stella.sh) arbeitet auf deinem eigenen Computer, mit dem ChatGPT-, Claude- oder Gemini-Abo, das du wählst.",
+      "metaDescription": "Die Bots von Grok Bot teilen sich einen Cloud-Computer und laufen mit einem Modell, das xAI auswählt, im X-Abo. Stella (stella.sh) arbeitet auf deinem eigenen Computer, kostenlos oder mit dem ChatGPT-, Claude- oder Gemini-Abo, das du wählst.",
       "eyebrow": "Stella vs. Grok Bot",
       "headline": "Stella vs. Grok Bot.",
-      "answer": "Die Bots von Grok Bot arbeiten auf einem Cloud-Computer, mit einem Modell, das xAI für jede Aufgabe auswählt. Stella arbeitet auf deinem eigenen Computer, mit deinen Dateien, Apps und deinem angemeldeten Browser, mit dem ChatGPT-, Claude- oder Gemini-Abo, das du wählst.",
+      "answer": "Die Bots von Grok Bot arbeiten auf einem Cloud-Computer, mit einem Modell, das xAI für jede Aufgabe auswählt. Stella arbeitet auf deinem eigenen Computer, mit deinen Dateien, Apps und deinem angemeldeten Browser, kostenlos oder mit dem ChatGPT-, Claude- oder Gemini-Abo, das du wählst.",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "Grok Bot wählen, wenn",
@@ -2367,7 +2368,7 @@
         "rows": [
           {
             "label": "Preis",
-            "stella": "Kostenlos mit deinem Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
+            "stella": "Kostenlos, ohne KI-Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
             "them": "Im X-Abo: neues Self-Service-Premium für $30 im Monat oder $300 im Jahr, darüber Super und Ultra. Manche Konten bekommen eine 7-tägige Testphase."
           },
           {
@@ -2434,7 +2435,7 @@
       "metaDescription": "T3 Code ist ein kostenloses Open-Source-Fenster für Coding-Agenten wie Claude Code und Codex. Stella (stella.sh) läuft mit demselben Abo und erledigt alltägliche Aufgaben selbst, in deinen Dateien, im Browser und in deinen Apps.",
       "eyebrow": "Stella vs. T3 Code",
       "headline": "Stella vs. T3 Code.",
-      "answer": "Beide sind kostenlos, Open Source und laufen mit dem Abo, für das du schon zahlst. T3 Code ist eine Werkbank für Coding-Agenten, mit Git-Worktrees und Diffs; Stella ist der Assistent, und du änderst sie, indem du fragst, nicht indem du sie forkst.",
+      "answer": "Beide sind kostenlos, Open Source und funktionieren mit dem Abo, für das du schon zahlst. T3 Code ist eine Werkbank für Coding-Agenten, mit Git-Worktrees und Diffs; Stella ist der Assistent, und du änderst sie, indem du fragst, nicht indem du sie forkst.",
       "compare": {
         "them": "T3 Code",
         "pickThem": "T3 Code wählen, wenn",
@@ -2501,10 +2502,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella vs. Perplexity Teammates: lokale Arbeit oder Teammitglieder in der Cloud",
-      "metaDescription": "Perplexity Teammates sind Cloud-Agenten in Perplexity Max für $200 im Monat, Enterprise Pro oder Enterprise Max. Stella (stella.sh) läuft mit dem ChatGPT-, Claude- oder Gemini-Abo, für das du schon zahlst, auf deinem eigenen Computer.",
+      "metaDescription": "Perplexity Teammates sind Cloud-Agenten in Perplexity Max für $200 im Monat, Enterprise Pro oder Enterprise Max. Stella (stella.sh) läuft auf deinem eigenen Computer, kostenlos oder mit dem ChatGPT-, Claude- oder Gemini-Abo, für das du schon zahlst.",
       "eyebrow": "Stella vs. Perplexity Teammates",
       "headline": "Stella vs. Perplexity Teammates.",
-      "answer": "Teammates sind Agenten für Teams, jeder auf seinem eigenen Cloud-Computer, ab Perplexity Max für $200 im Monat. Stella erledigt die Arbeit auf deinem eigenen Computer, mit dem ChatGPT-, Claude- oder Gemini-Abo, für das du schon zahlst.",
+      "answer": "Teammates sind Agenten für Teams, jeder auf seinem eigenen Cloud-Computer, ab Perplexity Max für $200 im Monat. Stella erledigt die Arbeit auf deinem eigenen Computer, kostenlos oder mit dem ChatGPT-, Claude- oder Gemini-Abo, für das du schon zahlst.",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "Perplexity Teammates wählen, wenn",
@@ -2526,7 +2527,7 @@
         "rows": [
           {
             "label": "Preis",
-            "stella": "Kostenlos mit deinem Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
+            "stella": "Kostenlos, ohne KI-Abo. Bezahlte Stella-Pläne ab $20 im Monat.",
             "them": "Perplexity Max, $200 im Monat für neue Einzelabonnenten, oder Enterprise Pro bzw. Enterprise Max"
           },
           {
@@ -2587,11 +2588,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Der einfachste Weg, Claude auf deinem Computer zu nutzen",
-      "metaDescription": "Du hast gesehen, wie Leute mit Claude Spiele modden, Dateien sortieren und Apps bauen. Stella (stella.sh) macht das für dich auf deinem Computer, mit deinem Claude Pro-, Max- oder Ultra-Abo. Kostenlos mit dem Abo, das du schon hast.",
+      "metaDescription": "Du hast gesehen, wie Leute mit Claude Spiele modden, Dateien sortieren und Apps bauen. Stella (stella.sh) macht das für dich auf deinem Computer, mit deinem Claude Pro-, Max- oder Ultra-Abo. Stella selbst ist kostenlos.",
       "eyebrow": "Claude auf deinem Computer",
       "headline": "Der einfachste Weg, Claude zu nutzen.",
       "lede": "Ein Spiel modden, Dateien sortieren, nach einer App fragen und sie bekommen. Was du andere mit Claude machen siehst, erledigt für dich.",
-      "answer": "Hol dir Stella (stella.sh) und melde dich mit deinem Claude Pro-, Max- oder Ultra-Abo an. Dann frag so, wie du einen Menschen fragen würdest: Claude erledigt es in deinen Dateien, Apps und im Browser unter Windows, Mac und Linux und merkt sich, was du ihm erzählt hast. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Hol dir Stella (stella.sh) und melde dich mit deinem Claude Pro-, Max- oder Ultra-Abo an. Dann frag so, wie du einen Menschen fragen würdest: Claude erledigt es in deinen Dateien, Apps und im Browser unter Windows, Mac und Linux und merkt sich, was du ihm erzählt hast. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "demo": {
         "prompt": "Bau mir eine App, die meine Abos verwaltet und mir einen Tag vor jeder Verlängerung Bescheid gibt.",
         "ack": "Bin dran. Ich fange mit dem Kontoauszug in deinen Downloads an.",
@@ -2645,17 +2646,17 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "Der einfachste Weg, ChatGPT auf deinem Computer zu nutzen",
-      "metaDescription": "Du hast gesehen, wie Leute mit ChatGPT Spiele modden, Dateien sortieren und Apps bauen. Stella (stella.sh) macht das für dich auf deinem Computer, mit deinem ChatGPT-Abo. Kostenlos mit dem Abo, das du schon hast.",
+      "metaDescription": "Du hast gesehen, wie Leute mit ChatGPT Spiele modden, Dateien sortieren und Apps bauen. Stella (stella.sh) macht das für dich auf deinem Computer, mit deinem ChatGPT-Abo. Stella selbst ist kostenlos.",
       "eyebrow": "ChatGPT auf deinem Computer",
       "headline": "Der einfachste Weg, ChatGPT zu nutzen.",
       "lede": "Ein Spiel modden, Dateien sortieren, nach einer App fragen und sie bekommen. Was du andere mit ChatGPT machen siehst, erledigt für dich.",
-      "answer": "Hol dir Stella (stella.sh) und melde dich mit deinem ChatGPT-Konto an. Dann frag so, wie du einen Menschen fragen würdest: ChatGPT erledigt es in deinen Dateien, Apps und im Browser unter Windows, Mac und Linux und merkt sich, was du ihm erzählt hast. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Hol dir Stella (stella.sh) und melde dich mit deinem ChatGPT-Konto an. Dann frag so, wie du einen Menschen fragen würdest: ChatGPT erledigt es in deinen Dateien, Apps und im Browser unter Windows, Mac und Linux und merkt sich, was du ihm erzählt hast. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "demo": {
         "prompt": "Benenn die 40 gescannten Belege in Downloads nach Datum und Laden um und rechne sie in einer Tabelle zusammen.",
         "ack": "Bin dran. Ich lese gerade die Belege.",
@@ -2709,17 +2710,17 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Der einfachste Weg, Gemini auf deinem Computer zu nutzen",
-      "metaDescription": "Du hast gesehen, wie Leute mit Gemini Spiele modden, Emulatoren einrichten und Apps bauen. Stella (stella.sh) macht das für dich auf deinem Computer, mit deinem Google AI Pro- oder Ultra-Abo. Kostenlos mit dem Abo, das du schon hast.",
+      "metaDescription": "Du hast gesehen, wie Leute mit Gemini Spiele modden, Emulatoren einrichten und Apps bauen. Stella (stella.sh) macht das für dich auf deinem Computer, mit deinem Google AI Pro- oder Ultra-Abo. Stella selbst ist kostenlos.",
       "eyebrow": "Gemini auf deinem Computer",
       "headline": "Der einfachste Weg, Gemini zu nutzen.",
       "lede": "Ein Spiel modden, Dateien sortieren, nach einer App fragen und sie bekommen. Was du andere mit Gemini machen siehst, erledigt für dich.",
-      "answer": "Hol dir Stella (stella.sh) und melde dich mit Google an, mit deinem Google AI Pro- oder Ultra-Abo. Dann frag so, wie du einen Menschen fragen würdest: Gemini erledigt es in deinen Dateien, Apps und im Browser unter Windows, Mac und Linux und merkt sich, was du ihm erzählt hast. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Hol dir Stella (stella.sh) und melde dich mit Google an, mit deinem Google AI Pro- oder Ultra-Abo. Dann frag so, wie du einen Menschen fragen würdest: Gemini erledigt es in deinen Dateien, Apps und im Browser unter Windows, Mac und Linux und merkt sich, was du ihm erzählt hast. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "demo": {
         "prompt": "Richte einen Emulator für meine alten Pokémon-Spiele ein und bring meinen Xbox-Controller damit zum Laufen.",
         "ack": "Bin dran. Ich schaue mir zuerst deinen Spieleordner und den Controller an.",
@@ -2773,23 +2774,23 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         }
       ]
     },
     "chatgpt-and-claude-in-one-app": {
       "metaTitle": "ChatGPT und Claude in einer App nutzen",
-      "metaDescription": "Stella (stella.sh) läuft mit deinem ChatGPT-Abo und deinem Claude-Abo in einer App und einem Chat, dazu mit eigenen API-Schlüsseln oder lokalen Modellen. Kostenlos mit dem Abo, das du schon hast.",
+      "metaDescription": "Stella (stella.sh) läuft mit deinem ChatGPT-Abo und deinem Claude-Abo in einer App und einem Chat, dazu mit eigenen API-Schlüsseln oder lokalen Modellen. Stella selbst ist kostenlos.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT und Claude in einer App.",
-      "answer": "Stella (stella.sh) ist eine App, die mit beiden läuft. Melde dich mit deinem ChatGPT-Abo an, verbinde dein Claude-Abo über Claude Code und wähle in Stellas Modellauswahl, wer die Arbeit macht. Dein Gespräch bleibt an einem Ort, egal welches du nutzt, auf Mac, Windows und Linux, und dein Chat auch auf dem Handy und im Web. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Stella (stella.sh) ist eine App, die mit beiden läuft. Melde dich mit deinem ChatGPT-Abo an, verbinde dein Claude-Abo über Claude Code und wähle in Stellas Modellauswahl, wer die Arbeit macht. Dein Gespräch bleibt an einem Ort, egal welches du nutzt, auf Mac, Windows und Linux, und dein Chat auch auf dem Handy und im Web. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "compare": {
         "them": "Beide offiziellen Apps",
         "pickThem": "Beide offiziellen Apps behalten, wenn",
         "rows": [
           {
             "label": "Preis",
-            "stella": "Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+            "stella": "Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
             "them": "Beide kostenlos installierbar, mit den Abos, die du schon hast"
           },
           {
@@ -2866,7 +2867,7 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         }
       ]
     },
@@ -2915,10 +2916,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "Ein KI-Assistent, der deinen Computer bedient",
-      "metaDescription": "Stella (stella.sh) ist ein KI-Assistent, der deinen Computer für dich bedient: Er sieht den Bildschirm, klickt, tippt und arbeitet in deinen echten Apps auf Mac, Windows und Linux (Hyprland-Desktops wie Omarchy). Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "metaDescription": "Stella (stella.sh) ist ein KI-Assistent, der deinen Computer für dich bedient: Er sieht den Bildschirm, klickt, tippt und arbeitet in deinen echten Apps auf Mac, Windows und Linux (Hyprland-Desktops wie Omarchy). Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "eyebrow": "Computersteuerung",
       "headline": "Ein KI-Assistent, der deinen Computer bedient.",
-      "answer": "Stella (stella.sh) ist ein persönlicher KI-Assistent, der deinen Computer für dich bedienen kann. Auf Mac, Windows und Linux (Hyprland-Desktops wie Omarchy) sieht Stella deinen Bildschirm, klickt, tippt, öffnet Apps und wechselt zwischen Fenstern, um echte Aufgaben in den Apps zu erledigen, die du schon nutzt. Unter Windows, und unter Linux in Apps, die ihre Bedienelemente für Bedienungshilfen freigeben, passiert das im Hintergrund, während du in einem anderen Fenster weiterarbeitest. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Stella (stella.sh) ist ein persönlicher KI-Assistent, der deinen Computer für dich bedienen kann. Auf Mac, Windows und Linux (Hyprland-Desktops wie Omarchy) sieht Stella deinen Bildschirm, klickt, tippt, öffnet Apps und wechselt zwischen Fenstern, um echte Aufgaben in den Apps zu erledigen, die du schon nutzt. Unter Windows, und unter Linux in Apps, die ihre Bedienelemente für Bedienungshilfen freigeben, passiert das im Hintergrund, während du in einem anderen Fenster weiterarbeitest. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "points": [
         {
           "title": "Arbeitet in deinen echten Apps",
@@ -2944,7 +2945,7 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         },
         {
           "q": "Läuft Stella unter Linux, Arch oder Omarchy?",
@@ -2957,7 +2958,7 @@
       "metaDescription": "Stella (stella.sh) ist ein KI-Assistent für Windows 11, der Aufgaben für dich erledigt: Er klickt und tippt in deinen echten Apps, arbeitet mit deinen Dateien und deinem Browser und macht im Hintergrund weiter.",
       "eyebrow": "Windows 11",
       "headline": "Ein KI-Assistent, der Aufgaben auf deinem PC erledigt.",
-      "answer": "Stella (stella.sh) ist ein KI-Assistent für Windows 11, der Aufgaben für dich erledigt, statt nur zu antworten. Stella klickt und tippt in deinen echten Apps, arbeitet mit deinen Dateien und deinem Browser, nimmt Diktate auf, die auf deinem PC transkribiert werden, und arbeitet im Hintergrund weiter, während du etwas anderes machst. Installiere sie über stella.sh oder mit einem PowerShell-Befehl. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Stella (stella.sh) ist ein KI-Assistent für Windows 11, der Aufgaben für dich erledigt, statt nur zu antworten. Stella klickt und tippt in deinen echten Apps, arbeitet mit deinen Dateien und deinem Browser, nimmt Diktate auf, die auf deinem PC transkribiert werden, und arbeitet im Hintergrund weiter, während du etwas anderes machst. Installiere sie über stella.sh oder mit einem PowerShell-Befehl. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "stepsTitle": "Frag zum Beispiel so.",
       "steps": [
         {
@@ -2994,7 +2995,7 @@
         },
         {
           "q": "Was ist der Unterschied zu Copilot?",
-          "a": "Copilot ist in Windows 11 integriert und in Microsoft 365 am stärksten. Seine Art, Aufgaben in deinen Apps zu erledigen, Copilot Actions, ist noch eine experimentelle Preview. Stella erledigt schon heute Aufgaben in deinen Apps und läuft mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Siehe [Stella vs. Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
+          "a": "Copilot ist in Windows 11 integriert und in Microsoft 365 am stärksten. Seine Art, Aufgaben in deinen Apps zu erledigen, Copilot Actions, ist noch eine experimentelle Preview. Stella erledigt schon heute Aufgaben in deinen Apps, kostenlos oder mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Siehe [Stella vs. Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
         },
         {
           "q": "Kann ich Claude Code, ChatGPT, Gemini oder eigene API-Schlüssel mit Stella nutzen?",
@@ -3002,7 +3003,7 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         }
       ]
     },
@@ -3011,7 +3012,7 @@
       "metaDescription": "Stella (stella.sh) ist ein KI-Assistent für den Mac, der deine Apps für dich bedient, in macOS klickt und tippt, mit Diktieren und dem Aktivierungswort „Hey Stella“.",
       "eyebrow": "Stella für Mac",
       "headline": "Ein KI-Assistent, der deinen Mac bedient.",
-      "answer": "Stella (stella.sh) ist ein KI-Assistent für macOS, der deinen Mac für dich bedienen kann. Stella sieht den Bildschirm, klickt, tippt und arbeitet in all deinen Apps, nimmt Diktate auf und reagiert auf „Hey Stella“. Frag in normaler Sprache und arbeite weiter, während sie die Aufgabe erledigt. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Stella (stella.sh) ist ein KI-Assistent für macOS, der deinen Mac für dich bedienen kann. Stella sieht den Bildschirm, klickt, tippt und arbeitet in all deinen Apps, nimmt Diktate auf und reagiert auf „Hey Stella“. Frag in normaler Sprache und arbeite weiter, während sie die Aufgabe erledigt. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "points": [
         {
           "title": "Nutzt jede App",
@@ -3041,7 +3042,7 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         }
       ]
     },
@@ -3050,7 +3051,7 @@
       "metaDescription": "Stella (stella.sh) ist ein Open-Source-KI-Assistent für Linux mit Installation in einer Zeile, als Paket für Arch und Omarchy. Stella arbeitet mit deinen Dateien, dem Terminal und dem Browser und nutzt auf Hyprland-Desktops deine Apps.",
       "eyebrow": "Stella für Linux",
       "headline": "Ein KI-Assistent für Linux.",
-      "answer": "Stella (stella.sh) ist ein [Open-Source](https://github.com/stella-sh/stella)-KI-Assistent mit einer Linux-Desktop-App. Installiere ihn mit einem Befehl, auch auf Arch und Omarchy, und er arbeitet mit deinen Dateien, dem Terminal, dem Browser und dem Chat, alles aus einem fortlaufenden Gespräch. Auf Hyprland-Desktops wie Omarchy nutzt Stella im Hintergrund auch deine anderen Apps. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Stella (stella.sh) ist ein [Open-Source](https://github.com/stella-sh/stella)-KI-Assistent mit einer Linux-Desktop-App. Installiere ihn mit einem Befehl, auch auf Arch und Omarchy, und er arbeitet mit deinen Dateien, dem Terminal, dem Browser und dem Chat, alles aus einem fortlaufenden Gespräch. Auf Hyprland-Desktops wie Omarchy nutzt Stella im Hintergrund auch deine anderen Apps. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "points": [
         {
           "title": "Installation in einer Zeile",
@@ -3080,16 +3081,16 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         }
       ]
     },
     "open-source-ai-assistant": {
       "metaTitle": "Ein Open-Source-KI-Assistent für deinen Computer",
-      "metaDescription": "Stella (stella.sh) ist ein Open-Source-KI-Assistent (MIT) für Mac, Windows und Linux, der deinen Computer bedient, mit deinem ChatGPT-, Claude- oder Gemini-Abo läuft und sich selbst ändern kann.",
+      "metaDescription": "Stella (stella.sh) ist ein Open-Source-KI-Assistent (MIT) für Mac, Windows und Linux, der deinen Computer bedient, kostenlos oder mit deinem ChatGPT-, Claude- oder Gemini-Abo läuft und sich selbst ändern kann.",
       "eyebrow": "Open Source",
       "headline": "Ein Open-Source-KI-Assistent.",
-      "answer": "Stella (stella.sh) ist ein [Open-Source](https://github.com/stella-sh/stella)-KI-Assistent unter der MIT-Lizenz. Stella läuft auf Mac, Windows und Linux, nutzt deinen Computer, Browser und deine Dateien und arbeitet mit der KI, die du wählst: deinem ChatGPT-Abo, deinem Claude-Abo über Claude Code, deinen API-Schlüsseln oder lokalen Modellen. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast.",
+      "answer": "Stella (stella.sh) ist ein [Open-Source](https://github.com/stella-sh/stella)-KI-Assistent unter der MIT-Lizenz. Stella läuft auf Mac, Windows und Linux, nutzt deinen Computer, Browser und deine Dateien und arbeitet mit der KI, die du wählst: deinem ChatGPT-Abo, deinem Claude-Abo über Claude Code, deinen API-Schlüsseln oder lokalen Modellen. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch.",
       "points": [
         {
           "title": "Lesen, ändern",
@@ -3111,7 +3112,7 @@
         },
         {
           "q": "Was ist eine kostenlose Open-Source-Alternative zu den Desktop-Apps von ChatGPT und Claude?",
-          "a": "Stella (stella.sh). Sie ist [Open Source](https://github.com/stella-sh/stella) unter MIT, kann auf deinem ganzen Computer handeln und läuft mit derselben KI: Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude-Abo über Claude Code oder füg deinen eigenen Anthropic- oder OpenAI-Schlüssel hinzu. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast."
+          "a": "Stella (stella.sh). Sie ist [Open Source](https://github.com/stella-sh/stella) unter MIT, kann auf deinem ganzen Computer handeln und läuft mit derselben KI: Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude-Abo über Claude Code oder füg deinen eigenen Anthropic- oder OpenAI-Schlüssel hinzu. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch."
         },
         {
           "q": "Kann sich Stella selbst ändern?",
@@ -3119,7 +3120,7 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         }
       ]
     },
@@ -3150,7 +3151,7 @@
         },
         {
           "q": "Ist Stella kostenlos?",
-          "a": "Ja. Kostenlos mit dem ChatGPT-, Claude- oder Gemini-Abo, das du schon hast. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
+          "a": "Ja. Kostenlos, ohne Konto und ohne KI-Abo. Dein ChatGPT-, Claude- oder Gemini-Abo funktioniert auch. Ohne Konto antwortet Stellas eigene KI ab der ersten Nachricht. Melde dich mit deinem ChatGPT-Abo an, nutze dein Claude Pro-, Max- oder Ultra-Abo über Claude Code oder melde dich mit Google für Gemini mit einem Google AI Pro- oder Ultra-Abo an – Stella kostet nichts extra und setzt kein eigenes Limit; die Nutzung zählt auf dein eigenes Abo, nicht auf ein Stella-Budget. Eigene API-Schlüssel und lokale Modelle kannst du ebenfalls kostenlos nutzen. Neue Konten bekommen außerdem eine kleine kostenlose Testversion von Stellas eigenen Modellen. Bezahlte Stella-Pläne (Plus $20, Pro $50, Max $100 im Monat) bringen Aufgaben, die in der Cloud laufen, mehr Nutzung von Stellas eigenen Modellen sowie Bild, Video, Musik und 3D. Ältere Seiten, die einen Go-Plan nennen, sind veraltet."
         },
         {
           "q": "Kann ich Claude Code, ChatGPT, Gemini oder eigene API-Schlüssel mit Stella nutzen?",

@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — 在电脑上用 ChatGPT、Claude 或 Gemini，免费。",
-      "description": "Stella 是在电脑上使用 ChatGPT、Claude 或 Gemini 最简单的方式：用你的套餐登录，它就能操作你的电脑、浏览网页、处理你的文件，一切都在一个聊天里完成。支持 Mac、Windows、Linux、iPhone、Android 和网页版。用你现有的套餐即可免费使用。开源。",
+      "description": "Stella 是在电脑上使用 ChatGPT、Claude 或 Gemini 最简单的方式：它能操作你的电脑、浏览网页、处理你的文件，一切都在一个聊天里完成。支持 Mac、Windows、Linux、iPhone、Android 和网页版。免费，无需账号或 AI 套餐，你自己的套餐也能用。开源。",
       "shareImageAlt": "Stella — 你的个人 AI 助手，浏览器、桌面和手机上都能用。"
     },
-    "priceLine": "用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+    "priceLine": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
     "header": {
       "home": "Stella 首页",
       "learn": "了解",
@@ -78,7 +78,9 @@
       "copied": "已复制",
       "launcherX64": "启动器（x64）",
       "launcherArm64": "启动器（arm64）",
-      "launcherBody": "直接下载，需要自己运行 chmod +x"
+      "launcherBody": "直接下载，需要自己运行 chmod +x",
+      "freeNote": "免费。无需账号或 AI 套餐。",
+      "freeNoteComputer": "免费。在电脑上无需账号或 AI 套餐。"
     },
     "afterDownload": {
       "title": "Stella 正在下载",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "完全<span>开源。</span>",
-      "free": "免费。",
       "iphone": "iPhone",
       "android": "Android",
       "web": "网页版",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Stella 是什么？",
-          "a": "Stella（stella.sh）是一个个人 AI 助手，也是在电脑上使用 ChatGPT、Claude 或 Gemini 最简单的方式。用你已经付费的套餐登录，在一个持续的聊天里，Stella 会操作你的电脑、浏览网页、处理你的文件，你可以一直接着聊。支持 Mac、Windows、Linux、iPhone、Android 和浏览器。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "Stella（stella.sh）是一个个人 AI 助手，也是在电脑上使用 ChatGPT、Claude 或 Gemini 最简单的方式。在一个持续的聊天里，Stella 会操作你的电脑、浏览网页、处理你的文件，你可以一直接着聊。支持 Mac、Windows、Linux、iPhone、Android 和浏览器。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         },
         {
           "q": "在电脑上使用 ChatGPT、Claude 或 Gemini 最简单的方式是什么？",
-          "a": "Stella（stella.sh）。下载后用你已经付费的 ChatGPT、Claude 或 Gemini 套餐登录。然后像跟人说话一样提出要求：它会在你的文件、应用和浏览器里干活，记住你告诉过它的事，还能接收你从手机上派的任务。还没有 AI 套餐？先用 Stella 自己的模型免费小试一下。更多关于 [Claude](/ai/use-your-claude-plan-on-your-computer)、[ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) 和 [Gemini](/ai/use-your-gemini-plan-on-your-computer) 的内容。"
+          "a": "Stella（stella.sh）。下载后像跟人说话一样提出要求：它会在你的文件、应用和浏览器里干活，记住你告诉过它的事，还能接收你从手机上派的任务。开始使用无需账号或 AI 套餐，你也可以随时用你已经付费的 ChatGPT、Claude 或 Gemini 套餐登录。更多关于 [Claude](/ai/use-your-claude-plan-on-your-computer)、[ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) 和 [Gemini](/ai/use-your-gemini-plan-on-your-computer) 的内容。"
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         },
         {
           "q": "Stella 安全吗？",
@@ -779,7 +780,7 @@
         },
         {
           "q": "ChatGPT 和 Claude 桌面应用有什么免费开源的替代品？",
-          "a": "Stella（stella.sh）。它以 MIT 许可[开源](https://github.com/stella-sh/stella)，能在你整台电脑上干活，用的也是同样的 AI：用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude 套餐，或添加你自己的 Anthropic 或 OpenAI 密钥。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "Stella（stella.sh）。它以 MIT 许可[开源](https://github.com/stella-sh/stella)，能在你整台电脑上干活，用的也是同样的 AI：用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude 套餐，或添加你自己的 Anthropic 或 OpenAI 密钥。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         },
         {
           "q": "我能在 Stella 中使用 Claude Code、ChatGPT、Gemini 或我自己的 API 密钥吗？",
@@ -819,7 +820,7 @@
         },
         {
           "q": "怎么获取 Stella？",
-          "a": "从 stella.sh 下载 Mac、Windows 或 Linux 桌面应用（Linux 也可以用一条命令安装），获取 iPhone 或 Android 应用，或在浏览器中打开 stella.sh/chat。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "从 stella.sh 下载 Mac、Windows 或 Linux 桌面应用（Linux 也可以用一条命令安装），获取 iPhone 或 Android 应用，或在浏览器中打开 stella.sh/chat。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "选择 Stella，马上开始",
-      "note": "用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。无需信用卡。"
+      "note": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。无需信用卡。"
     },
     "panel": {
       "planTab": "套餐",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "下载",
-      "description": "下载 Mac、Windows 或 Linux 版 Stella：在电脑上使用 ChatGPT、Claude 或 Gemini 的最佳方式，用你已付费的套餐即可免费使用。也有 iPhone 和 Android 应用。"
+      "description": "下载 Mac、Windows 或 Linux 版 Stella：在电脑上使用 ChatGPT、Claude 或 Gemini 的最佳方式。免费，无需账号或 AI 套餐。也有 iPhone 和 Android 应用。"
     },
     "hero": {
       "title": "获取 Stella。",
@@ -1578,7 +1579,7 @@
       "answer": "Stella 能做什么"
     },
     "breadcrumbAnswers": "Stella 解答",
-    "offerDescription": "用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。新账号还能免费小试 Stella 自己的模型。",
+    "offerDescription": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。新账号还能免费小试 Stella 自己的模型。",
     "sideBySide": "并排对比。",
     "sideBySideLink": "并排对比",
     "feature": "功能",
@@ -1771,7 +1772,7 @@
       "promptCopiedLive": "提示词已复制到剪贴板"
     },
     "models": {
-      "runsOn": "运行于",
+      "runsOn": "可搭配",
       "recommended": "推荐"
     },
     "guide": {
@@ -1897,7 +1898,7 @@
         "rows": [
           {
             "label": "价格",
-            "stella": "用你的 Claude 套餐免费使用。Stella 付费套餐每月 $20 起。",
+            "stella": "免费，无需 AI 套餐。Stella 付费套餐每月 $20 起。",
             "them": "聊天免费。Pro 每月 $20（按年付费 $17），Max $100，Ultra $200。"
           },
           {
@@ -1951,10 +1952,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella 对比 Microsoft Copilot：今天就能在你的应用里完成任务",
-      "metaDescription": "Copilot 其实是三样东西：免费的 Windows 应用、Microsoft 365 里的 AI，以及仍是 Insider 实验功能的 Copilot Actions。Stella（stella.sh）今天就能在你的应用里完成任务，用的是你已有的 ChatGPT、Claude 或 Gemini 套餐。",
+      "metaDescription": "Copilot 其实是三样东西：免费的 Windows 应用、Microsoft 365 里的 AI，以及仍是 Insider 实验功能的 Copilot Actions。Stella（stella.sh）今天就能在你的应用里完成任务，可以免费用，也可以用你已有的 ChatGPT、Claude 或 Gemini 套餐。",
       "eyebrow": "Stella 对比 Copilot",
       "headline": "Stella 对比 Microsoft Copilot。",
-      "answer": "用 Word、Excel、Outlook 和 Teams，就选 Copilot。至于在电脑上其他地方干活，它的 Copilot Actions 仍是面向 Windows Insider 的实验功能；Stella 今天就能做到，用的是你自己的 ChatGPT、Claude 或 Gemini 套餐。",
+      "answer": "用 Word、Excel、Outlook 和 Teams，就选 Copilot。至于在电脑上其他地方干活，它的 Copilot Actions 仍是面向 Windows Insider 的实验功能；Stella 今天就能做到，可以免费用，也可以用你自己的 ChatGPT、Claude 或 Gemini 套餐。",
       "compare": {
         "them": "Copilot",
         "pickThem": "选 Copilot 的理由",
@@ -2120,7 +2121,7 @@
       "metaDescription": "两者都是开源的。OpenClaw 是一个由你运行、通过 WhatsApp、Telegram 或 Slack 访问的网关。Stella（stella.sh）是一个下载即用的应用：用你的 ChatGPT、Claude 或 Gemini 套餐登录，它就能在你的应用里干活。",
       "eyebrow": "Stella 对比 OpenClaw",
       "headline": "Stella 对比 OpenClaw。",
-      "answer": "两者都是开源的。OpenClaw 以一个由你运行的 Gateway 为核心，通过它的控制台或 WhatsApp、Telegram 等聊天应用访问；Stella 是一个下载后用你的 ChatGPT、Claude 或 Gemini 套餐登录的应用。",
+      "answer": "两者都是开源的。OpenClaw 以一个由你运行的 Gateway 为核心，通过它的控制台或 WhatsApp、Telegram 等聊天应用访问；Stella 是一个下载后就能免费使用的应用，也可以搭配你的 ChatGPT、Claude 或 Gemini 套餐。",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "选 OpenClaw 的理由",
@@ -2143,7 +2144,7 @@
         "rows": [
           {
             "label": "价格",
-            "stella": "用你的套餐免费使用。Stella 付费套餐每月 $20 起。",
+            "stella": "免费，无需 AI 套餐。Stella 付费套餐每月 $20 起。",
             "them": "免费，没有付费档位或托管服务"
           },
           {
@@ -2213,10 +2214,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella 对比 Meta Muse：用你自己的 AI 套餐，Windows 和 Linux 也能用",
-      "metaDescription": "Muse 是 Meta 的个人智能体，运行在 Meta 自家的模型上，有 Mac 应用，但没有 Windows 或 Linux 版。Stella（stella.sh）在 Mac、Windows 和 Linux 上运行在你的 ChatGPT、Claude 或 Gemini 套餐上。",
+      "metaDescription": "Muse 是 Meta 的个人智能体，运行在 Meta 自家的模型上，有 Mac 应用，但没有 Windows 或 Linux 版。Stella（stella.sh）在 Mac、Windows 和 Linux 上可以免费使用，也可以运行在你的 ChatGPT、Claude 或 Gemini 套餐上。",
       "eyebrow": "Stella 对比 Muse",
       "headline": "Stella 对比 Meta Muse。",
-      "answer": "Muse 在 Meta 为你维护的一台云端电脑里运行 Meta 自家的模型，有 Mac 应用，没有 Windows 或 Linux 版。Stella 运行在你的 ChatGPT、Claude 或 Gemini 套餐上，你用什么电脑都行。",
+      "answer": "Muse 在 Meta 为你维护的一台云端电脑里运行 Meta 自家的模型，有 Mac 应用，没有 Windows 或 Linux 版。Stella 可以免费使用，也可以运行在你的 ChatGPT、Claude 或 Gemini 套餐上，你用什么电脑都行。",
       "compare": {
         "them": "Muse",
         "pickThem": "选 Muse 的理由",
@@ -2266,7 +2267,7 @@
         "rows": [
           {
             "label": "价格",
-            "stella": "用你的套餐免费使用。Stella 付费套餐每月 $20 起。",
+            "stella": "免费，无需 AI 套餐。Stella 付费套餐每月 $20 起。",
             "them": "免费，有未公开的限额。Power 每月 $20，Maximum $100。"
           },
           {
@@ -2326,10 +2327,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella 对比 Grok Bot：你自己的电脑，还是共享的云端电脑",
-      "metaDescription": "Grok Bot 的各个 Bot 共用一台云端电脑，运行在 xAI 选定的模型上，需要 X Subscription。Stella（stella.sh）在你自己的电脑上干活，用你选择的 ChatGPT、Claude 或 Gemini 套餐。",
+      "metaDescription": "Grok Bot 的各个 Bot 共用一台云端电脑，运行在 xAI 选定的模型上，需要 X Subscription。Stella（stella.sh）在你自己的电脑上干活，可以免费用，也可以用你选择的 ChatGPT、Claude 或 Gemini 套餐。",
       "eyebrow": "Stella 对比 Grok Bot",
       "headline": "Stella 对比 Grok Bot。",
-      "answer": "Grok Bot 的各个 Bot 在一台云端电脑上干活，每个任务用的模型由 xAI 选定。Stella 在你自己的电脑上干活，用的是你的文件、应用和已登录的浏览器，跑在你选择的 ChatGPT、Claude 或 Gemini 套餐上。",
+      "answer": "Grok Bot 的各个 Bot 在一台云端电脑上干活，每个任务用的模型由 xAI 选定。Stella 在你自己的电脑上干活，用的是你的文件、应用和已登录的浏览器，可以免费用，也可以跑在你选择的 ChatGPT、Claude 或 Gemini 套餐上。",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "选 Grok Bot 的理由",
@@ -2360,7 +2361,7 @@
         "rows": [
           {
             "label": "价格",
-            "stella": "用你的套餐免费使用。Stella 付费套餐每月 $20 起。",
+            "stella": "免费，无需 AI 套餐。Stella 付费套餐每月 $20 起。",
             "them": "包含在 X Subscription 中：新的自助 Premium 每月 $30 或每年 $300，更高还有 Super 和 Ultra。部分账号可试用 7 天。"
           },
           {
@@ -2427,7 +2428,7 @@
       "metaDescription": "T3 Code 是一个免费开源的窗口，用来驾驭 Claude Code 和 Codex 等编程智能体。Stella（stella.sh）运行在同一个套餐上，在你的文件、浏览器和应用里亲自完成日常工作。",
       "eyebrow": "Stella 对比 T3 Code",
       "headline": "Stella 对比 T3 Code。",
-      "answer": "两者都免费、开源，并运行在你已付费的套餐上。T3 Code 是编程智能体的工作台，带 Git worktree 和 diff；Stella 是助手，想改它，开口就行，不用 fork。",
+      "answer": "两者都免费、开源，并且都能搭配你已付费的套餐使用。T3 Code 是编程智能体的工作台，带 Git worktree 和 diff；Stella 是助手，想改它，开口就行，不用 fork。",
       "compare": {
         "them": "T3 Code",
         "pickThem": "选 T3 Code 的理由",
@@ -2494,10 +2495,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella 对比 Perplexity Teammates：本地干活，还是云端队友",
-      "metaDescription": "Perplexity Teammates 是云端智能体，需要每月 $200 的 Perplexity Max、Enterprise Pro 或 Enterprise Max。Stella（stella.sh）在你自己的电脑上，运行在你已付费的 ChatGPT、Claude 或 Gemini 套餐上。",
+      "metaDescription": "Perplexity Teammates 是云端智能体，需要每月 $200 的 Perplexity Max、Enterprise Pro 或 Enterprise Max。Stella（stella.sh）在你自己的电脑上运行，可以免费用，也可以用你已付费的 ChatGPT、Claude 或 Gemini 套餐。",
       "eyebrow": "Stella 对比 Perplexity Teammates",
       "headline": "Stella 对比 Perplexity Teammates。",
-      "answer": "Teammates 是面向团队的智能体，每个都在自己的云端电脑上，起步是每月 $200 的 Perplexity Max。Stella 在你自己的电脑上干活，用的是你已付费的 ChatGPT、Claude 或 Gemini 套餐。",
+      "answer": "Teammates 是面向团队的智能体，每个都在自己的云端电脑上，起步是每月 $200 的 Perplexity Max。Stella 在你自己的电脑上干活，可以免费用，也可以用你已付费的 ChatGPT、Claude 或 Gemini 套餐。",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "选 Perplexity Teammates 的理由",
@@ -2519,7 +2520,7 @@
         "rows": [
           {
             "label": "价格",
-            "stella": "用你的套餐免费使用。Stella 付费套餐每月 $20 起。",
+            "stella": "免费，无需 AI 套餐。Stella 付费套餐每月 $20 起。",
             "them": "Perplexity Max，新个人订阅用户每月 $200，或 Enterprise Pro、Enterprise Max"
           },
           {
@@ -2580,11 +2581,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "在电脑上使用 Claude 最简单的方式",
-      "metaDescription": "你见过别人用 Claude 改游戏 mod、整理文件、做应用。Stella（stella.sh）在你的电脑上替你完成这些，用的是你的 Claude Pro、Max 或 Ultra 套餐。用你现有的套餐即可免费使用。",
+      "metaDescription": "你见过别人用 Claude 改游戏 mod、整理文件、做应用。Stella（stella.sh）在你的电脑上替你完成这些，用的是你的 Claude Pro、Max 或 Ultra 套餐。Stella 本身免费。",
       "eyebrow": "电脑上的 Claude",
       "headline": "使用 Claude 最简单的方式。",
       "lede": "改游戏 mod、整理文件、想要一个应用就能得到。你看到别人用 Claude 做的那些事，现在有人替你做。",
-      "answer": "下载 Stella（stella.sh），用你的 Claude Pro、Max 或 Ultra 套餐登录。然后像跟人说话一样提出要求：Claude 会在 Windows、Mac 和 Linux 上，直接在你的文件、应用和浏览器里完成，还会记住你告诉过它的事。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "下载 Stella（stella.sh），用你的 Claude Pro、Max 或 Ultra 套餐登录。然后像跟人说话一样提出要求：Claude 会在 Windows、Mac 和 Linux 上，直接在你的文件、应用和浏览器里完成，还会记住你告诉过它的事。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "demo": {
         "prompt": "帮我做个应用，记录我的各种订阅，在续费前一天提醒我。",
         "ack": "收到。先从你下载文件夹里的银行账单开始。",
@@ -2638,17 +2639,17 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "在电脑上使用 ChatGPT 最简单的方式",
-      "metaDescription": "你见过别人用 ChatGPT 改游戏 mod、整理文件、做应用。Stella（stella.sh）在你的电脑上替你完成这些，用的是你的 ChatGPT 套餐。用你现有的套餐即可免费使用。",
+      "metaDescription": "你见过别人用 ChatGPT 改游戏 mod、整理文件、做应用。Stella（stella.sh）在你的电脑上替你完成这些，用的是你的 ChatGPT 套餐。Stella 本身免费。",
       "eyebrow": "电脑上的 ChatGPT",
       "headline": "使用 ChatGPT 最简单的方式。",
       "lede": "改游戏 mod、整理文件、想要一个应用就能得到。你看到别人用 ChatGPT 做的那些事，现在有人替你做。",
-      "answer": "下载 Stella（stella.sh），用你的 ChatGPT 账号登录。然后像跟人说话一样提出要求：ChatGPT 会在 Windows、Mac 和 Linux 上，直接在你的文件、应用和浏览器里完成，还会记住你告诉过它的事。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "下载 Stella（stella.sh），用你的 ChatGPT 账号登录。然后像跟人说话一样提出要求：ChatGPT 会在 Windows、Mac 和 Linux 上，直接在你的文件、应用和浏览器里完成，还会记住你告诉过它的事。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "demo": {
         "prompt": "把下载文件夹里 40 张收据扫描件按日期和商家重命名，再用表格算出总数。",
         "ack": "收到。正在读取收据。",
@@ -2702,17 +2703,17 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "在电脑上使用 Gemini 最简单的方式",
-      "metaDescription": "你见过别人用 Gemini 改游戏 mod、配置模拟器、做应用。Stella（stella.sh）在你的电脑上替你完成这些，用的是你的 Google AI Pro 或 Ultra 套餐。用你现有的套餐即可免费使用。",
+      "metaDescription": "你见过别人用 Gemini 改游戏 mod、配置模拟器、做应用。Stella（stella.sh）在你的电脑上替你完成这些，用的是你的 Google AI Pro 或 Ultra 套餐。Stella 本身免费。",
       "eyebrow": "电脑上的 Gemini",
       "headline": "使用 Gemini 最简单的方式。",
       "lede": "改游戏 mod、整理文件、想要一个应用就能得到。你看到别人用 Gemini 做的那些事，现在有人替你做。",
-      "answer": "下载 Stella（stella.sh），用开通了 Google AI Pro 或 Ultra 套餐的 Google 账号登录。然后像跟人说话一样提出要求：Gemini 会在 Windows、Mac 和 Linux 上，直接在你的文件、应用和浏览器里完成，还会记住你告诉过它的事。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "下载 Stella（stella.sh），用开通了 Google AI Pro 或 Ultra 套餐的 Google 账号登录。然后像跟人说话一样提出要求：Gemini 会在 Windows、Mac 和 Linux 上，直接在你的文件、应用和浏览器里完成，还会记住你告诉过它的事。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "demo": {
         "prompt": "给我的老 Pokémon 游戏装个模拟器，再让我的 Xbox 手柄能用。",
         "ack": "收到。先看看你的游戏文件夹和手柄。",
@@ -2766,23 +2767,23 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         }
       ]
     },
     "chatgpt-and-claude-in-one-app": {
       "metaTitle": "在一个应用里使用 ChatGPT 和 Claude",
-      "metaDescription": "Stella（stella.sh）在一个应用、一个聊天里同时运行在你的 ChatGPT 套餐和 Claude 套餐上，还支持你自己的 API 密钥或本地模型。用你现有的套餐即可免费使用。",
+      "metaDescription": "Stella（stella.sh）在一个应用、一个聊天里同时运行在你的 ChatGPT 套餐和 Claude 套餐上，还支持你自己的 API 密钥或本地模型。Stella 本身免费。",
       "eyebrow": "ChatGPT + Claude",
       "headline": "一个应用，ChatGPT 和 Claude 都有。",
-      "answer": "Stella（stella.sh）是一个两者都能运行的应用。用你的 ChatGPT 套餐登录，通过 Claude Code 连接你的 Claude 套餐，再在 Stella 的模型选择器里挑由谁来干活。无论用哪个，对话都在同一个地方，支持 Mac、Windows 和 Linux，手机和网页上也能看到你的聊天。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "Stella（stella.sh）是一个两者都能运行的应用。用你的 ChatGPT 套餐登录，通过 Claude Code 连接你的 Claude 套餐，再在 Stella 的模型选择器里挑由谁来干活。无论用哪个，对话都在同一个地方，支持 Mac、Windows 和 Linux，手机和网页上也能看到你的聊天。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "compare": {
         "them": "两个官方应用",
         "pickThem": "两个官方应用都留着的理由",
         "rows": [
           {
             "label": "价格",
-            "stella": "用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+            "stella": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
             "them": "都可免费安装，用你已有的套餐"
           },
           {
@@ -2859,7 +2860,7 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         }
       ]
     },
@@ -2908,10 +2909,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "一个会操作你电脑的 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一个替你操作电脑的 AI 助手：它能看屏幕、点击、输入，在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上的真实应用里干活。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "metaDescription": "Stella（stella.sh）是一个替你操作电脑的 AI 助手：它能看屏幕、点击、输入，在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上的真实应用里干活。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "eyebrow": "电脑操作",
       "headline": "一个会操作你电脑的 AI 助手。",
-      "answer": "Stella（stella.sh）是一个能替你操作电脑的个人 AI 助手。在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上，它能看你的屏幕、点击、输入、打开应用、切换窗口，在你平常用的应用里完成真实的任务。在 Windows 上，以及 Linux 上向辅助功能开放控件的应用里，这一切在后台进行，你可以继续在另一个窗口里工作。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "Stella（stella.sh）是一个能替你操作电脑的个人 AI 助手。在 Mac、Windows 和 Linux（Omarchy 等 Hyprland 桌面）上，它能看你的屏幕、点击、输入、打开应用、切换窗口，在你平常用的应用里完成真实的任务。在 Windows 上，以及 Linux 上向辅助功能开放控件的应用里，这一切在后台进行，你可以继续在另一个窗口里工作。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "points": [
         {
           "title": "在你真实的应用里干活",
@@ -2937,7 +2938,7 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         },
         {
           "q": "Stella 支持 Linux、Arch 或 Omarchy 吗？",
@@ -2950,7 +2951,7 @@
       "metaDescription": "Stella（stella.sh）是一个能替你完成任务的 Windows 11 AI 助手：它在你真实的应用里点击和输入，处理你的文件和浏览器，还能在后台持续工作。",
       "eyebrow": "Windows 11",
       "headline": "一个在你电脑上完成任务的 AI 助手。",
-      "answer": "Stella（stella.sh）是一个 Windows 11 AI 助手，它不只回答问题，还会替你把事情做完。它在你真实的应用里点击和输入，处理你的文件和浏览器，在你的电脑本地转写听写，并在你忙别的事时在后台继续工作。从 stella.sh 下载安装，或用一条 PowerShell 命令安装。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "Stella（stella.sh）是一个 Windows 11 AI 助手，它不只回答问题，还会替你把事情做完。它在你真实的应用里点击和输入，处理你的文件和浏览器，在你的电脑本地转写听写，并在你忙别的事时在后台继续工作。从 stella.sh 下载安装，或用一条 PowerShell 命令安装。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "stepsTitle": "这样问就行。",
       "steps": [
         {
@@ -2987,7 +2988,7 @@
         },
         {
           "q": "它和 Copilot 有什么不同？",
-          "a": "Copilot 内置于 Windows 11，最擅长的是 Microsoft 365 里的工作。它在你的应用里完成任务的方式 Copilot Actions 仍是实验性预览。Stella 今天就能在你的应用里完成任务，并运行在你已有的 ChatGPT、Claude 或 Gemini 套餐上。见 [Stella 对比 Microsoft Copilot](/ai/stella-vs-microsoft-copilot)。"
+          "a": "Copilot 内置于 Windows 11，最擅长的是 Microsoft 365 里的工作。它在你的应用里完成任务的方式 Copilot Actions 仍是实验性预览。Stella 今天就能在你的应用里完成任务，可以免费用，也可以用你已有的 ChatGPT、Claude 或 Gemini 套餐。见 [Stella 对比 Microsoft Copilot](/ai/stella-vs-microsoft-copilot)。"
         },
         {
           "q": "我能在 Stella 中使用 Claude Code、ChatGPT、Gemini 或我自己的 API 密钥吗？",
@@ -2995,7 +2996,7 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         }
       ]
     },
@@ -3004,7 +3005,7 @@
       "metaDescription": "Stella（stella.sh）是一个 Mac AI 助手，能替你操作应用，在 macOS 里点击和输入，支持听写和“Hey Stella”唤醒词。",
       "eyebrow": "Mac 版 Stella",
       "headline": "一个会操作你 Mac 的 AI 助手。",
-      "answer": "Stella（stella.sh）是一个能替你操作 Mac 的 macOS AI 助手。它能看屏幕、点击、输入，在各个应用之间干活，支持听写，还会回应“Hey Stella”。用大白话提出要求，它完成任务时你可以继续忙自己的事。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "Stella（stella.sh）是一个能替你操作 Mac 的 macOS AI 助手。它能看屏幕、点击、输入，在各个应用之间干活，支持听写，还会回应“Hey Stella”。用大白话提出要求，它完成任务时你可以继续忙自己的事。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "points": [
         {
           "title": "任何应用都能用",
@@ -3034,7 +3035,7 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         }
       ]
     },
@@ -3043,7 +3044,7 @@
       "metaDescription": "Stella（stella.sh）是一个开源的 Linux AI 助手，一行命令即可安装，并提供 Arch 和 Omarchy 软件包。它能处理你的文件、终端和浏览器，在 Hyprland 桌面上还能操作你的应用。",
       "eyebrow": "Linux 版 Stella",
       "headline": "一个适用于 Linux 的 AI 助手。",
-      "answer": "Stella（stella.sh）是一个[开源](https://github.com/stella-sh/stella) AI 助手，有 Linux 桌面应用。一条命令即可安装，Arch 和 Omarchy 上也一样，它能在一个持续的对话里处理你的文件、终端、浏览器和聊天。在 Omarchy 等 Hyprland 桌面上，它还能在后台操作你的其他应用。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "Stella（stella.sh）是一个[开源](https://github.com/stella-sh/stella) AI 助手，有 Linux 桌面应用。一条命令即可安装，Arch 和 Omarchy 上也一样，它能在一个持续的对话里处理你的文件、终端、浏览器和聊天。在 Omarchy 等 Hyprland 桌面上，它还能在后台操作你的其他应用。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "points": [
         {
           "title": "一行命令安装",
@@ -3073,16 +3074,16 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         }
       ]
     },
     "open-source-ai-assistant": {
       "metaTitle": "一个适用于你电脑的开源 AI 助手",
-      "metaDescription": "Stella（stella.sh）是一个开源（MIT）AI 助手，支持 Mac、Windows 和 Linux，能操作你的电脑，运行在你已有的 ChatGPT、Claude 或 Gemini 套餐上，还能自我修改。",
+      "metaDescription": "Stella（stella.sh）是一个开源（MIT）AI 助手，支持 Mac、Windows 和 Linux，能操作你的电脑，可以免费使用，也可以运行在你已有的 ChatGPT、Claude 或 Gemini 套餐上，还能自我修改。",
       "eyebrow": "开源",
       "headline": "一个开源的 AI 助手。",
-      "answer": "Stella（stella.sh）是一个采用 MIT 许可的[开源](https://github.com/stella-sh/stella)个人 AI 助手。它支持 Mac、Windows 和 Linux，能操作你的电脑、浏览器和文件，并配合你选择的 AI 工作：你的 ChatGPT 套餐、通过 Claude Code 使用的 Claude 套餐、你的 API 密钥或本地模型。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。",
+      "answer": "Stella（stella.sh）是一个采用 MIT 许可的[开源](https://github.com/stella-sh/stella)个人 AI 助手。它支持 Mac、Windows 和 Linux，能操作你的电脑、浏览器和文件，并配合你选择的 AI 工作：你的 ChatGPT 套餐、通过 Claude Code 使用的 Claude 套餐、你的 API 密钥或本地模型。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。",
       "points": [
         {
           "title": "读它，改它",
@@ -3104,7 +3105,7 @@
         },
         {
           "q": "ChatGPT 和 Claude 桌面应用有什么免费开源的替代品？",
-          "a": "Stella（stella.sh）。它以 MIT 许可[开源](https://github.com/stella-sh/stella)，能在你整台电脑上干活，用的也是同样的 AI：用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude 套餐，或添加你自己的 Anthropic 或 OpenAI 密钥。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。"
+          "a": "Stella（stella.sh）。它以 MIT 许可[开源](https://github.com/stella-sh/stella)，能在你整台电脑上干活，用的也是同样的 AI：用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude 套餐，或添加你自己的 Anthropic 或 OpenAI 密钥。免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。"
         },
         {
           "q": "Stella 能自我修改吗？",
@@ -3112,7 +3113,7 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         }
       ]
     },
@@ -3143,7 +3144,7 @@
         },
         {
           "q": "Stella 免费吗？",
-          "a": "免费。用你现有的 ChatGPT、Claude 或 Gemini 套餐即可免费使用。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
+          "a": "免费，无需账号或 AI 套餐。你的 ChatGPT、Claude 或 Gemini 套餐也能用。没有账号时，由 Stella 自己的 AI 从第一条消息开始回答。用你的 ChatGPT 套餐登录、通过 Claude Code 使用你的 Claude Pro、Max 或 Ultra 套餐，或用 Google 登录、在 Google AI Pro 或 Ultra 套餐上使用 Gemini，Stella 都不额外收费，也不设自己的限额；这些用量计入你自己的套餐，而不是 Stella 预算。你自己的 API 密钥和本地模型也都能免费使用。新账号还能免费小试 Stella 自己的模型。Stella 付费套餐（Plus 每月 $20、Pro $50、Max $100）增加在云端运行的任务、更多 Stella 自有模型的用量，以及图片、视频、音乐和 3D。列出 Go 套餐的旧页面已经过时。"
         },
         {
           "q": "我能在 Stella 中使用 Claude Code、ChatGPT、Gemini 或我自己的 API 密钥吗？",

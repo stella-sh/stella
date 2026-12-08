@@ -1,7 +1,7 @@
 "use client";
 
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import { DownloadButton, HeroAlso } from "@/components/download-button";
+import { DownloadButton, FreeNote, HeroAlso } from "@/components/download-button";
 import { useMessages } from "@/i18n/client";
 import { AuroraField } from "./aurora-field";
 import { prefersReducedMotion } from "./motion";
@@ -140,6 +140,7 @@ export function Opening() {
         <div className={o.cta}>
           <DownloadButton />
           <HeroAlso href="/pricing">{m.seePricing}</HeroAlso>
+          <FreeNote />
         </div>
       </div>
     </section>

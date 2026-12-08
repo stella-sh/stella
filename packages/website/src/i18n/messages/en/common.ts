@@ -3,11 +3,11 @@ export const common = {
   meta: {
     titleDefault: "Stella — Use ChatGPT, Claude or Gemini on your computer. Free.",
     description:
-      "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: sign in with your plan, and it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free with the plan you already have. Open source.",
+      "Stella is the easiest way to use ChatGPT, Claude or Gemini on your computer: it uses your computer, browses the web and works with your files, all from one chat. For Mac, Windows, Linux, iPhone, Android and the web. Free, with no account or AI plan needed, and your own plan works too. Open source.",
     shareImageAlt: "Stella — your personal AI assistant in your browser, on desktop, and on mobile.",
   },
   /** Also lib/answers' PRICE_LINE (the .md files and FAQ read it from here). */
-  priceLine: "Free with the ChatGPT, Claude or Gemini plan you already have.",
+  priceLine: "Free, with no account or AI plan needed. Your ChatGPT, Claude or Gemini plan works too.",
   header: {
     home: "Stella home",
     learn: "Learn",
@@ -55,6 +55,10 @@ export const common = {
   },
   download: {
     downloadStella: "Download Stella",
+    /** Beside the download button wherever it gets the desktop app. */
+    freeNote: "Free. No account or AI plan needed.",
+    /** Beside the phone's App Store / Google Play button: the phone app needs an account, the computer app doesn't. */
+    freeNoteComputer: "Free. On your computer, no account or AI plan needed.",
     installStella: "Install Stella",
     downloadForMac: "Download for Mac",
     downloadForWindows: "Download for Windows",
@@ -94,7 +98,6 @@ export const common = {
   },
   closing: {
     openSource: "Open <span>source.</span>",
-    free: "Free.",
     iphone: "iPhone",
     android: "Android",
     web: "Web",

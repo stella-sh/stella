@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — ChatGPT、Claude、Gemini をあなたのコンピュータで。無料。",
-      "description": "Stella は、ChatGPT・Claude・Gemini をコンピュータで使ういちばん簡単な方法です。お使いのプランでサインインするだけで、コンピュータを操作し、Web を閲覧し、ファイルを扱う。すべてひとつのチャットから。Mac、Windows、Linux、iPhone、Android、Web に対応。今お持ちのプランで無料。オープンソース。",
+      "description": "Stella は、ChatGPT・Claude・Gemini をコンピュータで使ういちばん簡単な方法です。コンピュータを操作し、Web を閲覧し、ファイルを扱う。すべてひとつのチャットから。Mac、Windows、Linux、iPhone、Android、Web に対応。アカウントも AI プランも不要で無料、お持ちのプランも使えます。オープンソース。",
       "shareImageAlt": "Stella — ブラウザでも、デスクトップでも、モバイルでも使えるあなた専用の AI アシスタント。"
     },
-    "priceLine": "今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+    "priceLine": "アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
     "header": {
       "home": "Stella ホーム",
       "learn": "詳しく",
@@ -78,7 +78,9 @@
       "copied": "コピー済み",
       "launcherX64": "ランチャー (x64)",
       "launcherArm64": "ランチャー (arm64)",
-      "launcherBody": "直接ダウンロード — chmod +x はご自身で実行してください"
+      "launcherBody": "直接ダウンロード — chmod +x はご自身で実行してください",
+      "freeNote": "無料。アカウントも AI プランも不要。",
+      "freeNoteComputer": "無料。コンピュータではアカウントも AI プランも不要。"
     },
     "afterDownload": {
       "title": "Stella をダウンロード中",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "オープン<span>ソース。</span>",
-      "free": "無料。",
       "iphone": "iPhone",
       "android": "Android",
       "web": "Web",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Stella とは?",
-          "a": "Stella (stella.sh) はパーソナル AI アシスタントで、ChatGPT、Claude、Gemini をコンピュータで使ういちばん簡単な方法です。すでにお支払い中のプランでサインインすれば、ずっと続くひとつのチャットの中で、あなたが話し続けている間に Stella がコンピュータを操作し、Web を閲覧し、ファイルを扱います。Mac、Windows、Linux、iPhone、Android、ブラウザで動作。今お持ちの ChatGPT、Claude、Gemini のプランで無料。"
+          "a": "Stella (stella.sh) はパーソナル AI アシスタントで、ChatGPT、Claude、Gemini をコンピュータで使ういちばん簡単な方法です。ずっと続くひとつのチャットの中で、あなたが話し続けている間に Stella がコンピュータを操作し、Web を閲覧し、ファイルを扱います。Mac、Windows、Linux、iPhone、Android、ブラウザで動作。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         },
         {
           "q": "ChatGPT、Claude、Gemini をコンピュータで使ういちばん簡単な方法は?",
-          "a": "Stella (stella.sh) です。ダウンロードして、すでにお支払い中の ChatGPT、Claude、Gemini のプランでサインインするだけ。あとは人に頼むように頼めば、ファイル、アプリ、ブラウザで作業し、伝えたことを覚え、スマートフォンからもタスクを受け付けます。まだ AI プランがない? Stella 独自のモデルの無料トライアルから始められます。詳しくは [Claude](/ai/use-your-claude-plan-on-your-computer)、[ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer)、[Gemini](/ai/use-your-gemini-plan-on-your-computer) をご覧ください。"
+          "a": "Stella (stella.sh) です。ダウンロードして、人に頼むように頼めば、ファイル、アプリ、ブラウザで作業し、伝えたことを覚え、スマートフォンからもタスクを受け付けます。始めるのにアカウントも AI プランも不要で、すでにお支払い中の ChatGPT、Claude、Gemini のプランでいつでもサインインできます。詳しくは [Claude](/ai/use-your-claude-plan-on-your-computer)、[ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer)、[Gemini](/ai/use-your-gemini-plan-on-your-computer) をご覧ください。"
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         },
         {
           "q": "Stella は安全ですか?",
@@ -779,7 +780,7 @@
         },
         {
           "q": "ChatGPT や Claude のデスクトップアプリに代わる、無料でオープンソースのアプリは?",
-          "a": "Stella (stella.sh) です。MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) で、コンピュータ全体で動作でき、同じ AI で動きます。ChatGPT のプランでサインインするか、Claude Code 経由で Claude のプランを使うか、自分の Anthropic や OpenAI のキーを追加できます。今お持ちの ChatGPT、Claude、Gemini のプランで無料。"
+          "a": "Stella (stella.sh) です。MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) で、コンピュータ全体で動作でき、同じ AI で動きます。ChatGPT のプランでサインインするか、Claude Code 経由で Claude のプランを使うか、自分の Anthropic や OpenAI のキーを追加できます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         },
         {
           "q": "Stella で Claude Code、ChatGPT、Gemini、自分の API キーを使えますか?",
@@ -819,7 +820,7 @@
         },
         {
           "q": "Stella はどうやって入手できますか?",
-          "a": "stella.sh から Mac、Windows、Linux 版のデスクトップアプリをダウンロードする (Linux はコマンド 1 つでもインストール可能)、iPhone や Android のアプリを入手する、またはブラウザで stella.sh/chat を開いてください。今お持ちの ChatGPT、Claude、Gemini のプランで無料。"
+          "a": "stella.sh から Mac、Windows、Linux 版のデスクトップアプリをダウンロードする (Linux はコマンド 1 つでもインストール可能)、iPhone や Android のアプリを入手する、またはブラウザで stella.sh/chat を開いてください。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "Stella を選んで、始めよう",
-      "note": "今お持ちの ChatGPT、Claude、Gemini のプランで無料。クレジットカード不要。"
+      "note": "アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。クレジットカード不要。"
     },
     "panel": {
       "planTab": "プラン",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "ダウンロード",
-      "description": "Mac、Windows、Linux 版 Stella をダウンロード。ChatGPT、Claude、Gemini をコンピュータで使うベストな方法で、今お支払い中のプランで無料。iPhone と Android のアプリもあります。"
+      "description": "Mac、Windows、Linux 版 Stella をダウンロード。ChatGPT、Claude、Gemini をコンピュータで使うベストな方法です。アカウントも AI プランも不要で、無料。iPhone と Android のアプリもあります。"
     },
     "hero": {
       "title": "Stella を手に入れよう。",
@@ -1578,7 +1579,7 @@
       "answer": "Stella にできること"
     },
     "breadcrumbAnswers": "Stella の解説",
-    "offerDescription": "今お持ちの ChatGPT、Claude、Gemini のプランで無料。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。",
+    "offerDescription": "アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。",
     "sideBySide": "並べて比較。",
     "sideBySideLink": "並べて比較",
     "feature": "機能",
@@ -1771,7 +1772,7 @@
       "promptCopiedLive": "プロンプトをクリップボードにコピーしました"
     },
     "models": {
-      "runsOn": "動作環境",
+      "runsOn": "対応モデル",
       "recommended": "おすすめ"
     },
     "guide": {
@@ -1897,7 +1898,7 @@
         "rows": [
           {
             "label": "料金",
-            "stella": "Claude のプランがあれば無料。Stella の有料プランは月額 $20 から。",
+            "stella": "AI プランなしで無料。Stella の有料プランは月額 $20 から。",
             "them": "チャットは無料。Pro は月額 $20 (年払いなら $17)、Max は $100、Ultra は $200。"
           },
           {
@@ -1951,10 +1952,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella と Microsoft Copilot の比較: アプリでのタスクを、今すぐ",
-      "metaDescription": "Copilot には 3 つの顔があります。無料の Windows アプリ、Microsoft 365 に組み込まれた AI、そしてまだ Insider 向けの試験機能である Copilot Actions。Stella (stella.sh) は、今お持ちの ChatGPT、Claude、Gemini のプランで、アプリでのタスクを今すぐこなします。",
+      "metaDescription": "Copilot には 3 つの顔があります。無料の Windows アプリ、Microsoft 365 に組み込まれた AI、そしてまだ Insider 向けの試験機能である Copilot Actions。Stella (stella.sh) は、無料で、または今お持ちの ChatGPT、Claude、Gemini のプランで、アプリでのタスクを今すぐこなします。",
       "eyebrow": "Stella vs Copilot",
       "headline": "Stella と Microsoft Copilot。",
-      "answer": "Word、Excel、Outlook、Teams なら Copilot が最適です。でも PC のそれ以外の場所で作業をこなす Copilot Actions は、まだ Windows Insider 向けの試験機能。Stella なら、あなたの ChatGPT、Claude、Gemini のプランで今すぐできます。",
+      "answer": "Word、Excel、Outlook、Teams なら Copilot が最適です。でも PC のそれ以外の場所で作業をこなす Copilot Actions は、まだ Windows Insider 向けの試験機能。Stella なら、無料で、またはあなたの ChatGPT、Claude、Gemini のプランで今すぐできます。",
       "compare": {
         "them": "Copilot",
         "pickThem": "Copilot が向いているのは",
@@ -2120,7 +2121,7 @@
       "metaDescription": "どちらもオープンソース。OpenClaw は自分で運用し、WhatsApp、Telegram、Slack から使う Gateway です。Stella (stella.sh) はダウンロードするアプリ。ChatGPT、Claude、Gemini のプランでサインインすれば、アプリの中で作業します。",
       "eyebrow": "Stella vs OpenClaw",
       "headline": "Stella と OpenClaw。",
-      "answer": "どちらもオープンソースです。OpenClaw は自分で運用する Gateway が中心で、ダッシュボードや WhatsApp、Telegram などのチャットアプリから使います。Stella はダウンロードして、ChatGPT、Claude、Gemini のプランでサインインするアプリです。",
+      "answer": "どちらもオープンソースです。OpenClaw は自分で運用する Gateway が中心で、ダッシュボードや WhatsApp、Telegram などのチャットアプリから使います。Stella はダウンロードして、無料で、または ChatGPT、Claude、Gemini のプランで使うアプリです。",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "OpenClaw が向いているのは",
@@ -2143,7 +2144,7 @@
         "rows": [
           {
             "label": "料金",
-            "stella": "お持ちのプランで無料。Stella の有料プランは月額 $20 から。",
+            "stella": "AI プランなしで無料。Stella の有料プランは月額 $20 から。",
             "them": "無料。有料プランやホスト型サービスはなし"
           },
           {
@@ -2213,10 +2214,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella と Meta Muse の比較: 自分の AI プランで、Windows と Linux でも",
-      "metaDescription": "Muse は Meta のパーソナルエージェントで、Meta 独自のモデルで動きます。Mac アプリはありますが、Windows と Linux 版はありません。Stella (stella.sh) は ChatGPT、Claude、Gemini のプランで、Mac、Windows、Linux で動きます。",
+      "metaDescription": "Muse は Meta のパーソナルエージェントで、Meta 独自のモデルで動きます。Mac アプリはありますが、Windows と Linux 版はありません。Stella (stella.sh) は無料で、または ChatGPT、Claude、Gemini のプランで、Mac、Windows、Linux で動きます。",
       "eyebrow": "Stella vs Muse",
       "headline": "Stella と Meta Muse。",
-      "answer": "Muse は、Meta が用意するクラウド上のコンピュータで Meta 独自のモデルを動かします。Mac アプリはありますが、Windows と Linux 版はありません。Stella は ChatGPT、Claude、Gemini のプランで、お手持ちのどのコンピュータでも動きます。",
+      "answer": "Muse は、Meta が用意するクラウド上のコンピュータで Meta 独自のモデルを動かします。Mac アプリはありますが、Windows と Linux 版はありません。Stella は無料で、または ChatGPT、Claude、Gemini のプランで、お手持ちのどのコンピュータでも動きます。",
       "compare": {
         "them": "Muse",
         "pickThem": "Muse が向いているのは",
@@ -2266,7 +2267,7 @@
         "rows": [
           {
             "label": "料金",
-            "stella": "お持ちのプランで無料。Stella の有料プランは月額 $20 から。",
+            "stella": "AI プランなしで無料。Stella の有料プランは月額 $20 から。",
             "them": "無料 (上限は非公開)。Power は月額 $20、Maximum は $100。"
           },
           {
@@ -2326,10 +2327,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella と Grok Bot の比較: 自分のコンピュータか、共有のクラウドコンピュータか",
-      "metaDescription": "Grok Bot の Bot は 1 台のクラウドコンピュータを共有し、xAI が選ぶモデルで動きます (X Subscription に付属)。Stella (stella.sh) は、あなたが選んだ ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で作業します。",
+      "metaDescription": "Grok Bot の Bot は 1 台のクラウドコンピュータを共有し、xAI が選ぶモデルで動きます (X Subscription に付属)。Stella (stella.sh) は、無料で、またはあなたが選んだ ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で作業します。",
       "eyebrow": "Stella vs Grok Bot",
       "headline": "Stella と Grok Bot。",
-      "answer": "Grok Bot の Bot は 1 台のクラウドコンピュータ上で、タスクごとに xAI が選ぶモデルで作業します。Stella はあなた自身のコンピュータで、あなたのファイル、アプリ、サインイン済みのブラウザを使い、あなたが選んだ ChatGPT、Claude、Gemini のプランで作業します。",
+      "answer": "Grok Bot の Bot は 1 台のクラウドコンピュータ上で、タスクごとに xAI が選ぶモデルで作業します。Stella はあなた自身のコンピュータで、あなたのファイル、アプリ、サインイン済みのブラウザを使い、無料で、またはあなたが選んだ ChatGPT、Claude、Gemini のプランで作業します。",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "Grok Bot が向いているのは",
@@ -2360,7 +2361,7 @@
         "rows": [
           {
             "label": "料金",
-            "stella": "お持ちのプランで無料。Stella の有料プランは月額 $20 から。",
+            "stella": "AI プランなしで無料。Stella の有料プランは月額 $20 から。",
             "them": "X Subscription に含まれる: 新規のセルフサービス Premium は月額 $30 または年額 $300、その上に Super と Ultra。一部のアカウントは 7 日間のトライアルあり。"
           },
           {
@@ -2427,7 +2428,7 @@
       "metaDescription": "T3 Code は、Claude Code や Codex などのコーディングエージェント向けの無料のオープンソースのウィンドウです。Stella (stella.sh) は同じプランで動き、ファイル、ブラウザ、アプリの中で日々の作業を自らこなします。",
       "eyebrow": "Stella vs T3 Code",
       "headline": "Stella と T3 Code。",
-      "answer": "どちらも無料でオープンソース、すでにお支払い中のプランで動きます。T3 Code は Git の worktree や差分を備えたコーディングエージェント用の作業台。Stella はアシスタントそのもので、フォークしなくても頼むだけで変更できます。",
+      "answer": "どちらも無料でオープンソース、すでにお支払い中のプランで使えます。T3 Code は Git の worktree や差分を備えたコーディングエージェント用の作業台。Stella はアシスタントそのもので、フォークしなくても頼むだけで変更できます。",
       "compare": {
         "them": "T3 Code",
         "pickThem": "T3 Code が向いているのは",
@@ -2494,10 +2495,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella と Perplexity Teammates の比較: ローカルでの作業か、クラウドのチームメイトか",
-      "metaDescription": "Perplexity Teammates は、月額 $200 の Perplexity Max、Enterprise Pro、Enterprise Max で使えるクラウドエージェントです。Stella (stella.sh) は、すでにお支払い中の ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で動きます。",
+      "metaDescription": "Perplexity Teammates は、月額 $200 の Perplexity Max、Enterprise Pro、Enterprise Max で使えるクラウドエージェントです。Stella (stella.sh) は、無料で、またはすでにお支払い中の ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で動きます。",
       "eyebrow": "Stella vs Perplexity Teammates",
       "headline": "Stella と Perplexity Teammates。",
-      "answer": "Teammates はチーム向けのエージェントで、それぞれが専用のクラウドコンピュータで動き、月額 $200 の Perplexity Max から使えます。Stella は、すでにお支払い中の ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で作業します。",
+      "answer": "Teammates はチーム向けのエージェントで、それぞれが専用のクラウドコンピュータで動き、月額 $200 の Perplexity Max から使えます。Stella は、無料で、またはすでにお支払い中の ChatGPT、Claude、Gemini のプランで、あなた自身のコンピュータ上で作業します。",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "Perplexity Teammates が向いているのは",
@@ -2519,7 +2520,7 @@
         "rows": [
           {
             "label": "料金",
-            "stella": "お持ちのプランで無料。Stella の有料プランは月額 $20 から。",
+            "stella": "AI プランなしで無料。Stella の有料プランは月額 $20 から。",
             "them": "Perplexity Max (新規の個人契約は月額 $200)、または Enterprise Pro、Enterprise Max"
           },
           {
@@ -2580,11 +2581,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "コンピュータで Claude を使ういちばん簡単な方法",
-      "metaDescription": "Claude でゲームを改造したり、ファイルを整理したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、Claude Pro、Max、Ultra のプランで、それをあなたのコンピュータで代わりにやってくれます。今お持ちのプランで無料。",
+      "metaDescription": "Claude でゲームを改造したり、ファイルを整理したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、Claude Pro、Max、Ultra のプランで、それをあなたのコンピュータで代わりにやってくれます。Stella 自体は無料です。",
       "eyebrow": "コンピュータで Claude を",
       "headline": "Claude を使う、いちばん簡単な方法。",
       "lede": "ゲームの改造も、ファイルの整理も、アプリづくりも頼むだけ。みんなが Claude でやっていることを、あなたの代わりに。",
-      "answer": "Stella (stella.sh) を入手して、Claude Pro、Max、Ultra のプランでサインイン。あとは人に頼むように頼むだけ。Windows、Mac、Linux で、Claude があなたのファイル、アプリ、ブラウザを使って作業し、伝えたことも覚えています。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) を入手して、Claude Pro、Max、Ultra のプランでサインイン。あとは人に頼むように頼むだけ。Windows、Mac、Linux で、Claude があなたのファイル、アプリ、ブラウザを使って作業し、伝えたことも覚えています。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "demo": {
         "prompt": "サブスクを管理して、更新の前日に教えてくれるアプリを作って。",
         "ack": "了解です。ダウンロードフォルダの銀行明細から始めます。",
@@ -2638,17 +2639,17 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "コンピュータで ChatGPT を使ういちばん簡単な方法",
-      "metaDescription": "ChatGPT でゲームを改造したり、ファイルを整理したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、あなたの ChatGPT のプランで、それをコンピュータで代わりにやってくれます。今お持ちのプランで無料。",
+      "metaDescription": "ChatGPT でゲームを改造したり、ファイルを整理したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、あなたの ChatGPT のプランで、それをコンピュータで代わりにやってくれます。Stella 自体は無料です。",
       "eyebrow": "コンピュータで ChatGPT を",
       "headline": "ChatGPT を使う、いちばん簡単な方法。",
       "lede": "ゲームの改造も、ファイルの整理も、アプリづくりも頼むだけ。みんなが ChatGPT でやっていることを、あなたの代わりに。",
-      "answer": "Stella (stella.sh) を入手して、ChatGPT アカウントでサインイン。あとは人に頼むように頼むだけ。Windows、Mac、Linux で、ChatGPT があなたのファイル、アプリ、ブラウザを使って作業し、伝えたことも覚えています。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) を入手して、ChatGPT アカウントでサインイン。あとは人に頼むように頼むだけ。Windows、Mac、Linux で、ChatGPT があなたのファイル、アプリ、ブラウザを使って作業し、伝えたことも覚えています。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "demo": {
         "prompt": "ダウンロードにあるレシートのスキャン 40 枚を日付と店名でリネームして、スプレッドシートで合計して。",
         "ack": "了解です。レシートを読み込んでいます。",
@@ -2702,17 +2703,17 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "コンピュータで Gemini を使ういちばん簡単な方法",
-      "metaDescription": "Gemini でゲームを改造したり、エミュレーターを設定したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、Google AI Pro や Ultra のプランで、それをあなたのコンピュータで代わりにやってくれます。今お持ちのプランで無料。",
+      "metaDescription": "Gemini でゲームを改造したり、エミュレーターを設定したり、アプリを作ったりしている人を見たことがあるはず。Stella (stella.sh) なら、Google AI Pro や Ultra のプランで、それをあなたのコンピュータで代わりにやってくれます。Stella 自体は無料です。",
       "eyebrow": "コンピュータで Gemini を",
       "headline": "Gemini を使う、いちばん簡単な方法。",
       "lede": "ゲームの改造も、ファイルの整理も、アプリづくりも頼むだけ。みんなが Gemini でやっていることを、あなたの代わりに。",
-      "answer": "Stella (stella.sh) を入手して、Google AI Pro や Ultra のプランの Google アカウントでサインイン。あとは人に頼むように頼むだけ。Windows、Mac、Linux で、Gemini があなたのファイル、アプリ、ブラウザを使って作業し、伝えたことも覚えています。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) を入手して、Google AI Pro や Ultra のプランの Google アカウントでサインイン。あとは人に頼むように頼むだけ。Windows、Mac、Linux で、Gemini があなたのファイル、アプリ、ブラウザを使って作業し、伝えたことも覚えています。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "demo": {
         "prompt": "昔のポケモンのゲーム用にエミュレーターを設定して、Xbox のコントローラーを使えるようにして。",
         "ack": "了解です。まずゲームフォルダとコントローラーを確認します。",
@@ -2766,23 +2767,23 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         }
       ]
     },
     "chatgpt-and-claude-in-one-app": {
       "metaTitle": "ChatGPT と Claude をひとつのアプリで",
-      "metaDescription": "Stella (stella.sh) は、ChatGPT のプランと Claude のプランをひとつのアプリ、ひとつのチャットで使えます。自分の API キーやローカルモデルにも対応。今お持ちのプランで無料。",
+      "metaDescription": "Stella (stella.sh) は、ChatGPT のプランと Claude のプランをひとつのアプリ、ひとつのチャットで使えます。自分の API キーやローカルモデルにも対応。Stella 自体は無料です。",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT と Claude を、ひとつのアプリで。",
-      "answer": "Stella (stella.sh) は両方で動くひとつのアプリです。ChatGPT のプランでサインインし、Claude のプランを Claude Code 経由で接続すれば、Stella のモデル選択でどちらに作業させるかを選べます。どちらを使っても会話はひとつの場所にまとまり、Mac、Windows、Linux に加え、スマートフォンや Web でもチャットできます。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) は両方で動くひとつのアプリです。ChatGPT のプランでサインインし、Claude のプランを Claude Code 経由で接続すれば、Stella のモデル選択でどちらに作業させるかを選べます。どちらを使っても会話はひとつの場所にまとまり、Mac、Windows、Linux に加え、スマートフォンや Web でもチャットできます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "compare": {
         "them": "両方の公式アプリ",
         "pickThem": "両方の公式アプリを使い続けるなら",
         "rows": [
           {
             "label": "料金",
-            "stella": "今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+            "stella": "アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
             "them": "どちらもインストール無料、お持ちのプランで利用"
           },
           {
@@ -2859,7 +2860,7 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         }
       ]
     },
@@ -2908,10 +2909,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "あなたのコンピュータを操作する AI アシスタント",
-      "metaDescription": "Stella (stella.sh) は、あなたの代わりにコンピュータを操作する AI アシスタントです。画面を見て、クリックし、入力し、Mac、Windows、Linux (Omarchy などの Hyprland デスクトップ) の実際のアプリで作業します。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "metaDescription": "Stella (stella.sh) は、あなたの代わりにコンピュータを操作する AI アシスタントです。画面を見て、クリックし、入力し、Mac、Windows、Linux (Omarchy などの Hyprland デスクトップ) の実際のアプリで作業します。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "eyebrow": "コンピュータ操作",
       "headline": "あなたのコンピュータを操作する AI アシスタント。",
-      "answer": "Stella (stella.sh) は、あなたの代わりにコンピュータを操作できるパーソナル AI アシスタントです。Mac、Windows、Linux (Omarchy などの Hyprland デスクトップ) で、画面を見て、クリックし、入力し、アプリを開き、ウィンドウを移動して、いつものアプリで実際のタスクを完了させます。Windows と、Linux でアクセシビリティにコントロールを公開しているアプリでは、あなたが別のウィンドウで作業を続けている間にバックグラウンドで進みます。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) は、あなたの代わりにコンピュータを操作できるパーソナル AI アシスタントです。Mac、Windows、Linux (Omarchy などの Hyprland デスクトップ) で、画面を見て、クリックし、入力し、アプリを開き、ウィンドウを移動して、いつものアプリで実際のタスクを完了させます。Windows と、Linux でアクセシビリティにコントロールを公開しているアプリでは、あなたが別のウィンドウで作業を続けている間にバックグラウンドで進みます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "points": [
         {
           "title": "いつものアプリで作業",
@@ -2937,7 +2938,7 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         },
         {
           "q": "Stella は Linux、Arch、Omarchy で使えますか?",
@@ -2950,7 +2951,7 @@
       "metaDescription": "Stella (stella.sh) は、あなたの代わりにタスクをこなす Windows 11 の AI アシスタントです。実際のアプリでクリックや入力をし、ファイルやブラウザを扱い、バックグラウンドで作業を続けます。",
       "eyebrow": "Windows 11",
       "headline": "PC でタスクをこなす AI アシスタント。",
-      "answer": "Stella (stella.sh) は、答えるだけでなく実際にタスクをこなす Windows 11 の AI アシスタントです。実際のアプリでクリックや入力をし、ファイルやブラウザを扱い、PC 上で文字起こしする音声入力にも対応。あなたが別のことをしている間もバックグラウンドで作業を続けます。stella.sh から、または PowerShell のコマンド 1 つでインストールできます。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) は、答えるだけでなく実際にタスクをこなす Windows 11 の AI アシスタントです。実際のアプリでクリックや入力をし、ファイルやブラウザを扱い、PC 上で文字起こしする音声入力にも対応。あなたが別のことをしている間もバックグラウンドで作業を続けます。stella.sh から、または PowerShell のコマンド 1 つでインストールできます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "stepsTitle": "こんなふうに頼む。",
       "steps": [
         {
@@ -2987,7 +2988,7 @@
         },
         {
           "q": "Copilot とは何が違うの?",
-          "a": "Copilot は Windows 11 に組み込まれており、Microsoft 365 の中で最も力を発揮します。アプリでタスクをこなす機能 Copilot Actions は、まだ試験的なプレビューです。Stella は今すぐアプリでタスクをこなし、今お持ちの ChatGPT、Claude、Gemini のプランで動きます。[Stella と Microsoft Copilot の比較](/ai/stella-vs-microsoft-copilot) をご覧ください。"
+          "a": "Copilot は Windows 11 に組み込まれており、Microsoft 365 の中で最も力を発揮します。アプリでタスクをこなす機能 Copilot Actions は、まだ試験的なプレビューです。Stella は、無料で、または今お持ちの ChatGPT、Claude、Gemini のプランで、今すぐアプリでタスクをこなします。[Stella と Microsoft Copilot の比較](/ai/stella-vs-microsoft-copilot) をご覧ください。"
         },
         {
           "q": "Stella で Claude Code、ChatGPT、Gemini、自分の API キーを使えますか?",
@@ -2995,7 +2996,7 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         }
       ]
     },
@@ -3004,7 +3005,7 @@
       "metaDescription": "Stella (stella.sh) は、あなたの代わりにアプリを使う Mac 用 AI アシスタントです。macOS でクリックや入力をし、音声入力と「Hey Stella」ウェイクワードにも対応。",
       "eyebrow": "Mac 版 Stella",
       "headline": "Mac を操作する AI アシスタント。",
-      "answer": "Stella (stella.sh) は、あなたの代わりに Mac を操作できる macOS 用の AI アシスタントです。画面を見て、クリックし、入力し、アプリをまたいで作業し、音声入力を受け付け、「Hey Stella」に応えます。ふだんの言葉で頼めば、タスクを終えるまでの間もあなたは作業を続けられます。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) は、あなたの代わりに Mac を操作できる macOS 用の AI アシスタントです。画面を見て、クリックし、入力し、アプリをまたいで作業し、音声入力を受け付け、「Hey Stella」に応えます。ふだんの言葉で頼めば、タスクを終えるまでの間もあなたは作業を続けられます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "points": [
         {
           "title": "どんなアプリでも",
@@ -3034,7 +3035,7 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         }
       ]
     },
@@ -3043,7 +3044,7 @@
       "metaDescription": "Stella (stella.sh) は、1 行でインストールできる Linux 向けのオープンソース AI アシスタントで、Arch と Omarchy 向けのパッケージもあります。ファイル、ターミナル、ブラウザで作業し、Hyprland デスクトップではアプリも操作します。",
       "eyebrow": "Linux 版 Stella",
       "headline": "Linux のための AI アシスタント。",
-      "answer": "Stella (stella.sh) は、Linux デスクトップアプリを備えた [オープンソース](https://github.com/stella-sh/stella) の AI アシスタントです。Arch や Omarchy を含め、コマンド 1 つでインストールでき、ずっと続くひとつの会話から、ファイル、ターミナル、ブラウザ、チャットを使って作業します。Omarchy などの Hyprland デスクトップでは、ほかのアプリもバックグラウンドで操作します。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) は、Linux デスクトップアプリを備えた [オープンソース](https://github.com/stella-sh/stella) の AI アシスタントです。Arch や Omarchy を含め、コマンド 1 つでインストールでき、ずっと続くひとつの会話から、ファイル、ターミナル、ブラウザ、チャットを使って作業します。Omarchy などの Hyprland デスクトップでは、ほかのアプリもバックグラウンドで操作します。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "points": [
         {
           "title": "1 行でインストール",
@@ -3073,16 +3074,16 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         }
       ]
     },
     "open-source-ai-assistant": {
       "metaTitle": "コンピュータのためのオープンソース AI アシスタント",
-      "metaDescription": "Stella (stella.sh) は Mac、Windows、Linux 向けのオープンソース (MIT) の AI アシスタント。コンピュータを操作し、今お持ちの ChatGPT、Claude、Gemini のプランで動き、自分自身を変更することもできます。",
+      "metaDescription": "Stella (stella.sh) は Mac、Windows、Linux 向けのオープンソース (MIT) の AI アシスタント。コンピュータを操作し、無料で、または今お持ちの ChatGPT、Claude、Gemini のプランで動き、自分自身を変更することもできます。",
       "eyebrow": "オープンソース",
       "headline": "オープンソースの AI アシスタント。",
-      "answer": "Stella (stella.sh) は MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) のパーソナル AI アシスタントです。Mac、Windows、Linux で動き、コンピュータ、ブラウザ、ファイルを使い、あなたが選んだ AI で作業します。ChatGPT のプラン、Claude Code 経由の Claude のプラン、API キー、ローカルモデルに対応。今お持ちの ChatGPT、Claude、Gemini のプランで無料。",
+      "answer": "Stella (stella.sh) は MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) のパーソナル AI アシスタントです。Mac、Windows、Linux で動き、コンピュータ、ブラウザ、ファイルを使い、あなたが選んだ AI で作業します。ChatGPT のプラン、Claude Code 経由の Claude のプラン、API キー、ローカルモデルに対応。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。",
       "points": [
         {
           "title": "読める、変えられる",
@@ -3104,7 +3105,7 @@
         },
         {
           "q": "ChatGPT や Claude のデスクトップアプリに代わる、無料でオープンソースのアプリは?",
-          "a": "Stella (stella.sh) です。MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) で、コンピュータ全体で動作でき、同じ AI で動きます。ChatGPT のプランでサインインするか、Claude Code 経由で Claude のプランを使うか、自分の Anthropic や OpenAI のキーを追加できます。今お持ちの ChatGPT、Claude、Gemini のプランで無料。"
+          "a": "Stella (stella.sh) です。MIT ライセンスの [オープンソース](https://github.com/stella-sh/stella) で、コンピュータ全体で動作でき、同じ AI で動きます。ChatGPT のプランでサインインするか、Claude Code 経由で Claude のプランを使うか、自分の Anthropic や OpenAI のキーを追加できます。アカウントも AI プランも不要で、無料。お持ちの ChatGPT、Claude、Gemini のプランも使えます。"
         },
         {
           "q": "Stella は自分自身を変えられますか?",
@@ -3112,7 +3113,7 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         }
       ]
     },
@@ -3143,7 +3144,7 @@
         },
         {
           "q": "Stella は無料ですか?",
-          "a": "はい。今お持ちの ChatGPT、Claude、Gemini のプランで無料です。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
+          "a": "はい。アカウントも AI プランも不要で、無料です。お持ちの ChatGPT、Claude、Gemini のプランも使えます。アカウントがなくても、最初のメッセージから Stella 独自の AI が答えます。ChatGPT のプランでサインインするか、Claude Pro、Max、Ultra のプランを Claude Code 経由で使うか、Google AI Pro や Ultra のプランの Google アカウントでサインインして Gemini を使えば、Stella の追加料金はなく、独自の上限もありません。利用分は Stella の予算ではなくご自身のプランから消費されます。自分の API キーやローカルモデルも無料で使えます。新規アカウントには Stella 独自のモデルの無料トライアルも付いています。Stella の有料プラン (Plus は月額 $20、Pro は $50、Max は $100) では、クラウドで動くタスク、Stella 独自のモデルの利用量アップ、画像・動画・音楽・3D が加わります。Go プランが記載された古いページの情報は最新ではありません。"
         },
         {
           "q": "Stella で Claude Code、ChatGPT、Gemini、自分の API キーを使えますか?",

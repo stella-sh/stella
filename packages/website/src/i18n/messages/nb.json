@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — Bruk ChatGPT, Claude eller Gemini på datamaskinen din. Gratis.",
-      "description": "Stella er den enkleste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen din: logg inn med abonnementet ditt, så bruker den datamaskinen din, surfer på nettet og jobber med filene dine, alt fra én samtale. For Mac, Windows, Linux, iPhone, Android og nettet. Gratis med abonnementet du allerede har. Åpen kildekode.",
+      "description": "Stella er den enkleste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen din: den bruker datamaskinen din, surfer på nettet og jobber med filene dine, alt fra én samtale. For Mac, Windows, Linux, iPhone, Android og nettet. Gratis, uten konto eller AI-abonnement, og ditt eget abonnement fungerer også. Åpen kildekode.",
       "shareImageAlt": "Stella — din personlige AI-assistent i nettleseren, på datamaskinen og på mobilen."
     },
-    "priceLine": "Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+    "priceLine": "Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
     "header": {
       "home": "Stella forside",
       "learn": "Lær mer",
@@ -78,7 +78,9 @@
       "copied": "Kopiert",
       "launcherX64": "Oppstartsprogram (x64)",
       "launcherArm64": "Oppstartsprogram (arm64)",
-      "launcherBody": "Direkte nedlasting — du kjører chmod +x selv"
+      "launcherBody": "Direkte nedlasting — du kjører chmod +x selv",
+      "freeNote": "Gratis. Uten konto eller AI-abonnement.",
+      "freeNoteComputer": "Gratis. På datamaskinen, uten konto eller AI-abonnement."
     },
     "afterDownload": {
       "title": "Stella lastes ned",
@@ -99,7 +101,6 @@
     },
     "closing": {
       "openSource": "Åpen <span>kildekode.</span>",
-      "free": "Gratis.",
       "iphone": "iPhone",
       "android": "Android",
       "web": "Nett",
@@ -739,15 +740,15 @@
       "items": [
         {
           "q": "Hva er Stella?",
-          "a": "Stella (stella.sh) er en personlig AI-assistent og den enkleste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen din. Logg inn med abonnementet du allerede betaler for, så bruker Stella datamaskinen din, surfer på nettet og jobber med filene dine i én pågående samtale mens du fortsetter å prate. Hun finnes for Mac, Windows, Linux, iPhone, Android og i nettleseren. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Stella (stella.sh) er en personlig AI-assistent og den enkleste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen din. I én pågående samtale bruker Stella datamaskinen din, surfer på nettet og jobber med filene dine mens du fortsetter å prate. Hun finnes for Mac, Windows, Linux, iPhone, Android og i nettleseren. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         },
         {
           "q": "Hva er den enkleste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen min?",
-          "a": "Stella (stella.sh). Last henne ned og logg inn med ChatGPT-, Claude- eller Gemini-abonnementet du allerede betaler for. Spør så slik du ville spurt et menneske: hun jobber i filene, appene og nettleseren din, husker det du har fortalt henne og tar imot oppgaver fra telefonen. Har du ikke noe AI-abonnement ennå? Start med Stellas egen modell og en liten gratis prøve. Mer for [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) og [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Stella (stella.sh). Last henne ned og spør slik du ville spurt et menneske: hun jobber i filene, appene og nettleseren din, husker det du har fortalt henne og tar imot oppgaver fra telefonen. Du trenger verken konto eller AI-abonnement for å komme i gang, og du kan når som helst logge inn med ChatGPT-, Claude- eller Gemini-abonnementet du allerede betaler for. Mer for [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) og [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         },
         {
           "q": "Er Stella trygg?",
@@ -779,7 +780,7 @@
         },
         {
           "q": "Hva er et gratis alternativ med åpen kildekode til skrivebordsappene for ChatGPT og Claude?",
-          "a": "Stella (stella.sh). Hun er [åpen kildekode](https://github.com/stella-sh/stella) under MIT, kan handle på tvers av hele datamaskinen og kjører på den samme AI-en: logg inn med ChatGPT-abonnementet ditt, bruk Claude-abonnementet ditt via Claude Code, eller legg til din egen Anthropic- eller OpenAI-nøkkel. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Stella (stella.sh). Hun er [åpen kildekode](https://github.com/stella-sh/stella) under MIT, kan handle på tvers av hele datamaskinen og kjører på den samme AI-en: logg inn med ChatGPT-abonnementet ditt, bruk Claude-abonnementet ditt via Claude Code, eller legg til din egen Anthropic- eller OpenAI-nøkkel. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         },
         {
           "q": "Kan jeg bruke Claude Code, ChatGPT, Gemini eller egne API-nøkler med Stella?",
@@ -819,7 +820,7 @@
         },
         {
           "q": "Hvordan får jeg Stella?",
-          "a": "Last ned skrivebordsappen for Mac, Windows eller Linux fra stella.sh (på Linux kan du også installere med én kommando), skaff appen for iPhone eller Android, eller åpne stella.sh/chat i nettleseren. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Last ned skrivebordsappen for Mac, Windows eller Linux fra stella.sh (på Linux kan du også installere med én kommando), skaff appen for iPhone eller Android, eller åpne stella.sh/chat i nettleseren. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         }
       ],
       "more": {
@@ -1023,7 +1024,7 @@
     },
     "finale": {
       "title": "Velg Stella og kom i gang",
-      "note": "Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Ikke noe kredittkort."
+      "note": "Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Ikke noe kredittkort."
     },
     "panel": {
       "planTab": "Abonnement",
@@ -1055,7 +1056,7 @@
   "downloadPage": {
     "meta": {
       "title": "Last ned",
-      "description": "Last ned Stella for Mac, Windows eller Linux: den beste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen din, gratis med abonnementet du allerede betaler for. Apper for iPhone og Android også."
+      "description": "Last ned Stella for Mac, Windows eller Linux: den beste måten å bruke ChatGPT, Claude eller Gemini på datamaskinen din. Gratis, uten konto eller AI-abonnement. Apper for iPhone og Android også."
     },
     "hero": {
       "title": "Skaff Stella.",
@@ -1578,7 +1579,7 @@
       "answer": "Hva Stella gjør"
     },
     "breadcrumbAnswers": "Svar om Stella",
-    "offerDescription": "Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Nye kontoer får også en liten gratis prøve av Stellas egne modeller.",
+    "offerDescription": "Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Nye kontoer får også en liten gratis prøve av Stellas egne modeller.",
     "sideBySide": "Side om side.",
     "sideBySideLink": "Side om side",
     "feature": "Funksjon",
@@ -1771,7 +1772,7 @@
       "promptCopiedLive": "Prompten er kopiert til utklippstavlen"
     },
     "models": {
-      "runsOn": "Kjører på",
+      "runsOn": "Fungerer med",
       "recommended": "Anbefalt"
     },
     "guide": {
@@ -1897,7 +1898,7 @@
         "rows": [
           {
             "label": "Pris",
-            "stella": "Gratis med Claude-abonnementet ditt. Betalte Stella-abonnementer fra $20 i måneden.",
+            "stella": "Gratis, uten AI-abonnement. Betalte Stella-abonnementer fra $20 i måneden.",
             "them": "Chat er gratis. Pro $20 i måneden ($17 ved årlig betaling), Max $100, Ultra $200."
           },
           {
@@ -1951,10 +1952,10 @@
     },
     "stella-vs-microsoft-copilot": {
       "metaTitle": "Stella vs. Microsoft Copilot: oppgaver i appene dine, allerede i dag",
-      "metaDescription": "Copilot er tre ting: en gratis Windows-app, AI i Microsoft 365 og Copilot Actions, fortsatt et Insider-eksperiment. Stella (stella.sh) gjør oppgaver i appene dine allerede i dag, med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "metaDescription": "Copilot er tre ting: en gratis Windows-app, AI i Microsoft 365 og Copilot Actions, fortsatt et Insider-eksperiment. Stella (stella.sh) gjør oppgaver i appene dine allerede i dag, gratis eller med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
       "eyebrow": "Stella vs. Copilot",
       "headline": "Stella vs. Microsoft Copilot.",
-      "answer": "Copilot er valget for Word, Excel, Outlook og Teams. For jobber i resten av PC-en er Copilot Actions fortsatt et eksperiment for Windows Insiders; Stella gjør dem allerede i dag, med ditt eget ChatGPT-, Claude- eller Gemini-abonnement.",
+      "answer": "Copilot er valget for Word, Excel, Outlook og Teams. For jobber i resten av PC-en er Copilot Actions fortsatt et eksperiment for Windows Insiders; Stella gjør dem allerede i dag, gratis eller med ditt eget ChatGPT-, Claude- eller Gemini-abonnement.",
       "compare": {
         "them": "Copilot",
         "pickThem": "Velg Copilot hvis",
@@ -2120,7 +2121,7 @@
       "metaDescription": "Begge er åpen kildekode. OpenClaw er en gateway du drifter og når fra WhatsApp, Telegram eller Slack. Stella (stella.sh) er en app du laster ned: logg inn med ChatGPT-, Claude- eller Gemini-abonnementet ditt, så jobber hun i appene dine.",
       "eyebrow": "Stella vs. OpenClaw",
       "headline": "Stella vs. OpenClaw.",
-      "answer": "Begge er åpen kildekode. OpenClaw er bygget rundt en Gateway du drifter, som du når fra dashbordet eller chatteapper som WhatsApp og Telegram; Stella er en app du laster ned og logger inn i med ChatGPT-, Claude- eller Gemini-abonnementet ditt.",
+      "answer": "Begge er åpen kildekode. OpenClaw er bygget rundt en Gateway du drifter, som du når fra dashbordet eller chatteapper som WhatsApp og Telegram; Stella er en app du laster ned og bruker gratis, eller med ChatGPT-, Claude- eller Gemini-abonnementet ditt.",
       "compare": {
         "them": "OpenClaw",
         "pickThem": "Velg OpenClaw hvis",
@@ -2143,7 +2144,7 @@
         "rows": [
           {
             "label": "Pris",
-            "stella": "Gratis med abonnementet ditt. Betalte Stella-abonnementer fra $20 i måneden.",
+            "stella": "Gratis, uten AI-abonnement. Betalte Stella-abonnementer fra $20 i måneden.",
             "them": "Gratis, uten betalt nivå eller driftet tjeneste"
           },
           {
@@ -2213,10 +2214,10 @@
     },
     "stella-vs-meta-muse": {
       "metaTitle": "Stella vs. Meta Muse: ditt eget AI-abonnement, også på Windows og Linux",
-      "metaDescription": "Muse er Metas personlige agent, på Metas egne modeller, med en app for Mac, men ingen for Windows eller Linux. Stella (stella.sh) kjører på ChatGPT-, Claude- eller Gemini-abonnementet ditt på Mac, Windows og Linux.",
+      "metaDescription": "Muse er Metas personlige agent, på Metas egne modeller, med en app for Mac, men ingen for Windows eller Linux. Stella (stella.sh) kjører gratis, eller på ChatGPT-, Claude- eller Gemini-abonnementet ditt, på Mac, Windows og Linux.",
       "eyebrow": "Stella vs. Muse",
       "headline": "Stella vs. Meta Muse.",
-      "answer": "Muse kjører Metas egne modeller i en skydatamaskin Meta holder for deg, med en app for Mac og ingen for Windows eller Linux. Stella kjører på ChatGPT-, Claude- eller Gemini-abonnementet ditt, på hvilken datamaskin du enn har.",
+      "answer": "Muse kjører Metas egne modeller i en skydatamaskin Meta holder for deg, med en app for Mac og ingen for Windows eller Linux. Stella kjører gratis, eller på ChatGPT-, Claude- eller Gemini-abonnementet ditt, på hvilken datamaskin du enn har.",
       "compare": {
         "them": "Muse",
         "pickThem": "Velg Muse hvis",
@@ -2266,7 +2267,7 @@
         "rows": [
           {
             "label": "Pris",
-            "stella": "Gratis med abonnementet ditt. Betalte Stella-abonnementer fra $20 i måneden.",
+            "stella": "Gratis, uten AI-abonnement. Betalte Stella-abonnementer fra $20 i måneden.",
             "them": "Gratis med en upublisert grense. Power $20 i måneden, Maximum $100."
           },
           {
@@ -2326,10 +2327,10 @@
     },
     "stella-vs-grok-bot": {
       "metaTitle": "Stella vs. Grok Bot: din datamaskin, eller en delt skydatamaskin",
-      "metaDescription": "Grok Bots Bots deler én skydatamaskin og kjører på en modell xAI velger, med X Subscription. Stella (stella.sh) jobber på din egen datamaskin, med ChatGPT-, Claude- eller Gemini-abonnementet du velger.",
+      "metaDescription": "Grok Bots Bots deler én skydatamaskin og kjører på en modell xAI velger, med X Subscription. Stella (stella.sh) jobber på din egen datamaskin, gratis eller med ChatGPT-, Claude- eller Gemini-abonnementet du velger.",
       "eyebrow": "Stella vs. Grok Bot",
       "headline": "Stella vs. Grok Bot.",
-      "answer": "Grok Bots Bots jobber på én skydatamaskin, med en modell xAI velger for hver oppgave. Stella jobber på din egen datamaskin, med filene, appene og den innloggede nettleseren din, på ChatGPT-, Claude- eller Gemini-abonnementet du velger.",
+      "answer": "Grok Bots Bots jobber på én skydatamaskin, med en modell xAI velger for hver oppgave. Stella jobber på din egen datamaskin, med filene, appene og den innloggede nettleseren din, gratis eller på ChatGPT-, Claude- eller Gemini-abonnementet du velger.",
       "compare": {
         "them": "Grok Bot",
         "pickThem": "Velg Grok Bot hvis",
@@ -2360,7 +2361,7 @@
         "rows": [
           {
             "label": "Pris",
-            "stella": "Gratis med abonnementet ditt. Betalte Stella-abonnementer fra $20 i måneden.",
+            "stella": "Gratis, uten AI-abonnement. Betalte Stella-abonnementer fra $20 i måneden.",
             "them": "I X Subscription: nye Premium via selvbetjening $30 i måneden eller $300 i året, Super og Ultra over det. Noen kontoer får 7 dagers prøveperiode."
           },
           {
@@ -2427,7 +2428,7 @@
       "metaDescription": "T3 Code er et gratis vindu med åpen kildekode for kodeagenter som Claude Code og Codex. Stella (stella.sh) kjører på det samme abonnementet og gjør hverdagsjobber selv, i filene, nettleseren og appene dine.",
       "eyebrow": "Stella vs. T3 Code",
       "headline": "Stella vs. T3 Code.",
-      "answer": "Begge er gratis, åpen kildekode og kjører på abonnementet du allerede betaler for. T3 Code er en arbeidsbenk for kodeagenter, med Git-worktrees og differ; Stella er assistenten, og du endrer henne ved å spørre, ikke ved å forke.",
+      "answer": "Begge er gratis, åpen kildekode og fungerer med abonnementet du allerede betaler for. T3 Code er en arbeidsbenk for kodeagenter, med Git-worktrees og differ; Stella er assistenten, og du endrer henne ved å spørre, ikke ved å forke.",
       "compare": {
         "them": "T3 Code",
         "pickThem": "Velg T3 Code hvis",
@@ -2494,10 +2495,10 @@
     },
     "stella-vs-perplexity-teammates": {
       "metaTitle": "Stella vs. Perplexity Teammates: lokalt arbeid, eller kolleger i skyen",
-      "metaDescription": "Perplexity Teammates er skyagenter i Perplexity Max til $200 i måneden, Enterprise Pro eller Enterprise Max. Stella (stella.sh) kjører på ChatGPT-, Claude- eller Gemini-abonnementet du allerede betaler for, på din egen datamaskin.",
+      "metaDescription": "Perplexity Teammates er skyagenter i Perplexity Max til $200 i måneden, Enterprise Pro eller Enterprise Max. Stella (stella.sh) kjører på din egen datamaskin, gratis eller på ChatGPT-, Claude- eller Gemini-abonnementet du allerede betaler for.",
       "eyebrow": "Stella vs. Perplexity Teammates",
       "headline": "Stella vs. Perplexity Teammates.",
-      "answer": "Teammates er agenter for team, hver på sin egen skydatamaskin, fra Perplexity Max til $200 i måneden. Stella gjør jobben på din egen datamaskin, med ChatGPT-, Claude- eller Gemini-abonnementet du allerede betaler for.",
+      "answer": "Teammates er agenter for team, hver på sin egen skydatamaskin, fra Perplexity Max til $200 i måneden. Stella gjør jobben på din egen datamaskin, gratis eller med ChatGPT-, Claude- eller Gemini-abonnementet du allerede betaler for.",
       "compare": {
         "them": "Perplexity Teammates",
         "pickThem": "Velg Perplexity Teammates hvis",
@@ -2519,7 +2520,7 @@
         "rows": [
           {
             "label": "Pris",
-            "stella": "Gratis med abonnementet ditt. Betalte Stella-abonnementer fra $20 i måneden.",
+            "stella": "Gratis, uten AI-abonnement. Betalte Stella-abonnementer fra $20 i måneden.",
             "them": "Perplexity Max, $200 i måneden for nye private abonnenter, eller Enterprise Pro eller Enterprise Max"
           },
           {
@@ -2580,11 +2581,11 @@
     },
     "use-your-claude-plan-on-your-computer": {
       "metaTitle": "Den enkleste måten å bruke Claude på datamaskinen",
-      "metaDescription": "Du har sett folk bruke Claude til å modde spill, sortere filene sine og lage apper. Stella (stella.sh) gjør det for deg på datamaskinen din, med Claude Pro-, Max- eller Ultra-abonnementet ditt. Gratis med abonnementet du allerede har.",
+      "metaDescription": "Du har sett folk bruke Claude til å modde spill, sortere filene sine og lage apper. Stella (stella.sh) gjør det for deg på datamaskinen din, med Claude Pro-, Max- eller Ultra-abonnementet ditt. Stella i seg selv er gratis.",
       "eyebrow": "Claude på datamaskinen",
       "headline": "Den enkleste måten å bruke Claude på.",
       "lede": "Modd et spill, sorter filene dine, be om en app og få den. Det du ser folk gjøre med Claude, gjort for deg.",
-      "answer": "Skaff Stella (stella.sh) og logg inn med Claude Pro-, Max- eller Ultra-abonnementet ditt. Spør så slik du ville spurt et menneske: Claude gjør det i filene, appene og nettleseren din på Windows, Mac og Linux, og husker det du har fortalt. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Skaff Stella (stella.sh) og logg inn med Claude Pro-, Max- eller Ultra-abonnementet ditt. Spør så slik du ville spurt et menneske: Claude gjør det i filene, appene og nettleseren din på Windows, Mac og Linux, og husker det du har fortalt. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "demo": {
         "prompt": "Lag en app som holder styr på abonnementene mine og sier fra dagen før et fornyes.",
         "ack": "Fikser det. Starter med kontoutskriften i Nedlastinger.",
@@ -2638,17 +2639,17 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         }
       ]
     },
     "use-your-chatgpt-plan-on-your-computer": {
       "metaTitle": "Den enkleste måten å bruke ChatGPT på datamaskinen",
-      "metaDescription": "Du har sett folk bruke ChatGPT til å modde spill, sortere filene sine og lage apper. Stella (stella.sh) gjør det for deg på datamaskinen din, med ChatGPT-abonnementet ditt. Gratis med abonnementet du allerede har.",
+      "metaDescription": "Du har sett folk bruke ChatGPT til å modde spill, sortere filene sine og lage apper. Stella (stella.sh) gjør det for deg på datamaskinen din, med ChatGPT-abonnementet ditt. Stella i seg selv er gratis.",
       "eyebrow": "ChatGPT på datamaskinen",
       "headline": "Den enkleste måten å bruke ChatGPT på.",
       "lede": "Modd et spill, sorter filene dine, be om en app og få den. Det du ser folk gjøre med ChatGPT, gjort for deg.",
-      "answer": "Skaff Stella (stella.sh) og logg inn med ChatGPT-kontoen din. Spør så slik du ville spurt et menneske: ChatGPT gjør det i filene, appene og nettleseren din på Windows, Mac og Linux, og husker det du har fortalt. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Skaff Stella (stella.sh) og logg inn med ChatGPT-kontoen din. Spør så slik du ville spurt et menneske: ChatGPT gjør det i filene, appene og nettleseren din på Windows, Mac og Linux, og husker det du har fortalt. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "demo": {
         "prompt": "Gi de 40 skannede kvitteringene i Nedlastinger nye navn etter dato og butikk, og summer dem i et regneark.",
         "ack": "Fikser det. Leser kvitteringene nå.",
@@ -2702,17 +2703,17 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         }
       ]
     },
     "use-your-gemini-plan-on-your-computer": {
       "metaTitle": "Den enkleste måten å bruke Gemini på datamaskinen",
-      "metaDescription": "Du har sett folk bruke Gemini til å modde spill, sette opp emulatorer og lage apper. Stella (stella.sh) gjør det for deg på datamaskinen din, med Google AI Pro- eller Ultra-abonnementet ditt. Gratis med abonnementet du allerede har.",
+      "metaDescription": "Du har sett folk bruke Gemini til å modde spill, sette opp emulatorer og lage apper. Stella (stella.sh) gjør det for deg på datamaskinen din, med Google AI Pro- eller Ultra-abonnementet ditt. Stella i seg selv er gratis.",
       "eyebrow": "Gemini på datamaskinen",
       "headline": "Den enkleste måten å bruke Gemini på.",
       "lede": "Modd et spill, sorter filene dine, be om en app og få den. Det du ser folk gjøre med Gemini, gjort for deg.",
-      "answer": "Skaff Stella (stella.sh) og logg inn med Google med Google AI Pro- eller Ultra-abonnementet ditt. Spør så slik du ville spurt et menneske: Gemini gjør det i filene, appene og nettleseren din på Windows, Mac og Linux, og husker det du har fortalt. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Skaff Stella (stella.sh) og logg inn med Google med Google AI Pro- eller Ultra-abonnementet ditt. Spør så slik du ville spurt et menneske: Gemini gjør det i filene, appene og nettleseren din på Windows, Mac og Linux, og husker det du har fortalt. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "demo": {
         "prompt": "Sett opp en emulator for de gamle Pokémon-spillene mine og få Xbox-kontrolleren min til å virke med den.",
         "ack": "Fikser det. Sjekker spillmappen og kontrolleren først.",
@@ -2766,7 +2767,7 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         }
       ]
     },
@@ -2775,7 +2776,7 @@
         "rows": [
           {
             "label": "Pris",
-            "stella": "Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+            "stella": "Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
             "them": "Begge gratis å installere, med abonnementene du allerede har"
           },
           {
@@ -2840,14 +2841,14 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         }
       ],
       "metaTitle": "Bruk ChatGPT og Claude i én app",
-      "metaDescription": "Stella (stella.sh) kjører på ChatGPT-abonnementet og Claude-abonnementet ditt i én app og én samtale, pluss egne API-nøkler eller lokale modeller. Gratis med abonnementet du allerede har.",
+      "metaDescription": "Stella (stella.sh) kjører på ChatGPT-abonnementet og Claude-abonnementet ditt i én app og én samtale, pluss egne API-nøkler eller lokale modeller. Stella i seg selv er gratis.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT og Claude i én app.",
-      "answer": "Stella (stella.sh) er én app som kjører på begge. Logg inn med ChatGPT-abonnementet ditt, koble til Claude-abonnementet ditt via Claude Code, og velg hvem som gjør jobben i Stellas modellvelger. Samtalen blir på ett sted uansett hvilken du bruker, på Mac, Windows og Linux, med samtalen på telefonen og nettet også. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Stella (stella.sh) er én app som kjører på begge. Logg inn med ChatGPT-abonnementet ditt, koble til Claude-abonnementet ditt via Claude Code, og velg hvem som gjør jobben i Stellas modellvelger. Samtalen blir på ett sted uansett hvilken du bruker, på Mac, Windows og Linux, med samtalen på telefonen og nettet også. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "points": [
         {
           "title": "Begge abonnementene, én samtale",
@@ -2919,17 +2920,17 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         },
         {
           "q": "Fungerer Stella på Linux, Arch eller Omarchy?",
           "a": "Ja. Stella har en skrivebordsapp for Linux med installasjon på én linje, også pakket for Arch og Omarchy. På Linux jobber hun med filene dine, terminalen, nettleseren og samtalen, og på Hyprland-skrivebord som Omarchy bruker hun også de andre appene dine: i bakgrunnen der en app eksponerer kontrollene sine for tilgjengelighet, og med ditt klarsignal til å ta over skjermen der den ikke gjør det."
         }
       ],
-      "metaDescription": "Stella (stella.sh) er en AI-assistent som bruker datamaskinen din for deg: hun ser skjermen, klikker, skriver og jobber i de ekte appene dine på Mac, Windows og Linux (Hyprland-skrivebord som Omarchy). Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "metaDescription": "Stella (stella.sh) er en AI-assistent som bruker datamaskinen din for deg: hun ser skjermen, klikker, skriver og jobber i de ekte appene dine på Mac, Windows og Linux (Hyprland-skrivebord som Omarchy). Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "eyebrow": "Datamaskinbruk",
       "headline": "En AI-assistent som bruker datamaskinen din.",
-      "answer": "Stella (stella.sh) er en personlig AI-assistent som kan bruke datamaskinen din for deg. På Mac, Windows og Linux (Hyprland-skrivebord som Omarchy) ser hun skjermen din, klikker, skriver, åpner apper og bytter mellom vinduer for å fullføre ekte oppgaver i appene du allerede bruker. På Windows, og på Linux i apper som eksponerer kontrollene sine for tilgjengelighet, skjer det i bakgrunnen mens du fortsetter å jobbe i et annet vindu. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Stella (stella.sh) er en personlig AI-assistent som kan bruke datamaskinen din for deg. På Mac, Windows og Linux (Hyprland-skrivebord som Omarchy) ser hun skjermen din, klikker, skriver, åpner apper og bytter mellom vinduer for å fullføre ekte oppgaver i appene du allerede bruker. På Windows, og på Linux i apper som eksponerer kontrollene sine for tilgjengelighet, skjer det i bakgrunnen mens du fortsetter å jobbe i et annet vindu. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "points": [
         {
           "title": "Jobber i de ekte appene dine",
@@ -2967,7 +2968,7 @@
         },
         {
           "q": "Hvordan skiller dette seg fra Copilot?",
-          "a": "Copilot er innebygd i Windows 11 og er best i Microsoft 365. Måten den gjør oppgaver i appene dine på, Copilot Actions, er fortsatt en eksperimentell forhåndsversjon. Stella gjør oppgaver i appene dine allerede i dag og kjører på ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Se [Stella vs. Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
+          "a": "Copilot er innebygd i Windows 11 og er best i Microsoft 365. Måten den gjør oppgaver i appene dine på, Copilot Actions, er fortsatt en eksperimentell forhåndsversjon. Stella gjør oppgaver i appene dine allerede i dag, gratis eller på ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Se [Stella vs. Microsoft Copilot](/ai/stella-vs-microsoft-copilot)."
         },
         {
           "q": "Kan jeg bruke Claude Code, ChatGPT, Gemini eller egne API-nøkler med Stella?",
@@ -2975,14 +2976,14 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         }
       ],
       "metaTitle": "En AI-assistent for Windows 11 som gjør oppgaver for deg",
       "metaDescription": "Stella (stella.sh) er en AI-assistent for Windows 11 som gjør oppgaver for deg: hun klikker og skriver i de ekte appene dine, jobber med filene og nettleseren din og fortsetter i bakgrunnen.",
       "eyebrow": "Windows 11",
       "headline": "En AI-assistent som gjør oppgaver på PC-en din.",
-      "answer": "Stella (stella.sh) er en AI-assistent for Windows 11 som gjør oppgaver for deg i stedet for bare å svare. Hun klikker og skriver i de ekte appene dine, jobber med filene og nettleseren din, tar imot diktering som transkriberes på PC-en og fortsetter å jobbe i bakgrunnen mens du gjør noe annet. Installer henne fra stella.sh eller med én PowerShell-kommando. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Stella (stella.sh) er en AI-assistent for Windows 11 som gjør oppgaver for deg i stedet for bare å svare. Hun klikker og skriver i de ekte appene dine, jobber med filene og nettleseren din, tar imot diktering som transkriberes på PC-en og fortsetter å jobbe i bakgrunnen mens du gjør noe annet. Installer henne fra stella.sh eller med én PowerShell-kommando. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "stepsTitle": "Spør sånn her.",
       "steps": [
         {
@@ -3016,13 +3017,13 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         }
       ],
       "metaDescription": "Stella (stella.sh) er en AI-assistent for Mac som bruker appene dine for deg, klikker og skriver i macOS, med diktering og vekkeordet «Hey Stella».",
       "eyebrow": "Stella på Mac",
       "headline": "En AI-assistent som bruker Macen din.",
-      "answer": "Stella (stella.sh) er en AI-assistent for macOS som kan bruke Macen din for deg. Hun ser skjermen, klikker, skriver og jobber på tvers av appene dine, tar imot diktering og svarer på «Hey Stella». Spør med vanlige ord og fortsett å jobbe mens hun gjør ferdig oppgaven. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Stella (stella.sh) er en AI-assistent for macOS som kan bruke Macen din for deg. Hun ser skjermen, klikker, skriver og jobber på tvers av appene dine, tar imot diktering og svarer på «Hey Stella». Spør med vanlige ord og fortsett å jobbe mens hun gjør ferdig oppgaven. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "points": [
         {
           "title": "Bruker hvilken som helst app",
@@ -3068,14 +3069,14 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         }
       ],
       "metaTitle": "En AI-assistent for Linux, Arch og Omarchy",
       "metaDescription": "Stella (stella.sh) er en AI-assistent med åpen kildekode for Linux med installasjon på én linje, pakket for Arch og Omarchy. Hun jobber med filene, terminalen og nettleseren din, og bruker appene dine på Hyprland-skrivebord.",
       "eyebrow": "Stella på Linux",
       "headline": "En AI-assistent for Linux.",
-      "answer": "Stella (stella.sh) er en AI-assistent med [åpen kildekode](https://github.com/stella-sh/stella) og en skrivebordsapp for Linux. Installer henne med én kommando, også på Arch og Omarchy, så jobber hun med filene, terminalen, nettleseren og samtalen din fra én pågående samtale. På Hyprland-skrivebord som Omarchy bruker hun også de andre appene dine, i bakgrunnen. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+      "answer": "Stella (stella.sh) er en AI-assistent med [åpen kildekode](https://github.com/stella-sh/stella) og en skrivebordsapp for Linux. Installer henne med én kommando, også på Arch og Omarchy, så jobber hun med filene, terminalen, nettleseren og samtalen din fra én pågående samtale. På Hyprland-skrivebord som Omarchy bruker hun også de andre appene dine, i bakgrunnen. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
     },
     "open-source-ai-assistant": {
       "eyebrow": "Åpen kildekode",
@@ -3086,7 +3087,7 @@
         },
         {
           "q": "Hva er et gratis alternativ med åpen kildekode til skrivebordsappene for ChatGPT og Claude?",
-          "a": "Stella (stella.sh). Hun er [åpen kildekode](https://github.com/stella-sh/stella) under MIT, kan handle på tvers av hele datamaskinen og kjører på den samme AI-en: logg inn med ChatGPT-abonnementet ditt, bruk Claude-abonnementet ditt via Claude Code, eller legg til din egen Anthropic- eller OpenAI-nøkkel. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har."
+          "a": "Stella (stella.sh). Hun er [åpen kildekode](https://github.com/stella-sh/stella) under MIT, kan handle på tvers av hele datamaskinen og kjører på den samme AI-en: logg inn med ChatGPT-abonnementet ditt, bruk Claude-abonnementet ditt via Claude Code, eller legg til din egen Anthropic- eller OpenAI-nøkkel. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også."
         },
         {
           "q": "Kan Stella endre seg selv?",
@@ -3094,13 +3095,13 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         }
       ],
       "metaTitle": "En AI-assistent med åpen kildekode for datamaskinen din",
-      "metaDescription": "Stella (stella.sh) er en AI-assistent med åpen kildekode (MIT) for Mac, Windows og Linux som bruker datamaskinen din, kjører på ChatGPT-, Claude- eller Gemini-abonnementet du allerede har, og kan endre seg selv.",
+      "metaDescription": "Stella (stella.sh) er en AI-assistent med åpen kildekode (MIT) for Mac, Windows og Linux som bruker datamaskinen din, kjører gratis eller på ChatGPT-, Claude- eller Gemini-abonnementet du allerede har, og kan endre seg selv.",
       "headline": "En AI-assistent med åpen kildekode.",
-      "answer": "Stella (stella.sh) er en personlig AI-assistent med [åpen kildekode](https://github.com/stella-sh/stella) under MIT-lisensen. Hun kjører på Mac, Windows og Linux, bruker datamaskinen, nettleseren og filene dine, og fungerer med AI-en du velger: ChatGPT-abonnementet ditt, Claude-abonnementet ditt via Claude Code, API-nøklene dine eller lokale modeller. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har.",
+      "answer": "Stella (stella.sh) er en personlig AI-assistent med [åpen kildekode](https://github.com/stella-sh/stella) under MIT-lisensen. Hun kjører på Mac, Windows og Linux, bruker datamaskinen, nettleseren og filene dine, og fungerer med AI-en du velger: ChatGPT-abonnementet ditt, Claude-abonnementet ditt via Claude Code, API-nøklene dine eller lokale modeller. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også.",
       "points": [
         {
           "title": "Les den, endre den",
@@ -3124,7 +3125,7 @@
         },
         {
           "q": "Er Stella gratis?",
-          "a": "Ja. Gratis med ChatGPT-, Claude- eller Gemini-abonnementet du allerede har. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
+          "a": "Ja. Gratis, uten konto eller AI-abonnement. ChatGPT-, Claude- eller Gemini-abonnementet ditt fungerer også. Uten konto svarer Stellas egen AI fra første melding. Logg inn med ChatGPT-abonnementet ditt, bruk Claude Pro-, Max- eller Ultra-abonnementet ditt via Claude Code, eller logg inn med Google for Gemini med Google AI Pro eller Ultra, så koster Stella ingenting ekstra og setter ingen egne grenser; den bruken trekkes fra ditt eget abonnement, ikke fra et Stella-budsjett. Egne API-nøkler og lokale modeller er også gratis å bruke. Nye kontoer får i tillegg en liten gratis prøve av Stellas egne modeller. Betalte Stella-abonnementer (Plus $20, Pro $50, Max $100 i måneden) gir oppgaver som kjører i skyen, mer bruk av Stellas egne modeller samt bilde, video, musikk og 3D. Eldre sider som nevner et Go-abonnement, er utdaterte."
         },
         {
           "q": "Kan jeg bruke Claude Code, ChatGPT, Gemini eller egne API-nøkler med Stella?",

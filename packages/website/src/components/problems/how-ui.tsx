@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CopyPromptButton } from "@/components/copy-prompt-button";
-import { DownloadButton, HeroAlso } from "@/components/download-button";
+import { DownloadButton, FreeNote, HeroAlso } from "@/components/download-button";
 import { AppOpensNote } from "@/components/catalog/app-ui";
 import cat from "@/components/catalog/catalog.module.css";
 import type { CatalogAppEntry } from "@/lib/catalog-apps";
@@ -38,6 +38,7 @@ export function HeroCta({
     <div className={[o.cta, h.heroCta, app ? cat.ctaWrap : ""].filter(Boolean).join(" ")}>
       <DownloadButton {...(guide ? { guide } : {})} {...(app ? { app: app.id } : {})} desktopOnly={desktopOnly} />
       {also ? <HeroAlso href={also.href}>{also.label}</HeroAlso> : null}
+      <FreeNote {...(guide ? { guide } : {})} desktopOnly={desktopOnly} />
       {app ? <AppOpensNote app={app} /> : null}
     </div>
   );

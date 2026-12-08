@@ -850,7 +850,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     },
     faq: [
       ["What's the best mod manager for Skyrim?", "Mod Organizer 2 keeps the game folder clean, and Vortex is the simplest. Stella can use either."],
-      ["Can ChatGPT mod Skyrim for me?", "In a browser, ChatGPT, Claude or Gemini can only list steps. Stella puts that same plan on your PC, so it gets the mods, checks them, installs them and fixes clashes."],
+      ["Can ChatGPT mod Skyrim for me?", "In a browser, ChatGPT, Claude or Gemini can only list steps. Stella puts that same AI on your PC, so it gets the mods, checks them, installs them and fixes clashes."],
       ["Where do I get Skyrim mods?", "Mostly from Nexus Mods. Stella uses your own account in your browser."],
       ["Can I mod Skyrim on Xbox or PS5?", "Yes, from the in-game Creations menu. Stella mods the PC game."],
     ],
@@ -3265,7 +3265,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       ["Which games can it make mods for?", "Minecraft, Stardew Valley, Skyrim, Balatro, RimWorld, GTA 5 and many more that take mods."],
       ["Do I need to code?", "No. You describe it and play it."],
       ["Can't ChatGPT make mods already?", "In a browser it writes code you then put together yourself. Stella runs that same ChatGPT, Claude or Gemini plan on your PC and puts the finished mod in your game."],
-      ["Is it really free?", "Yes, with the Claude, Gemini or ChatGPT plan you already have."],
+      ["Is it really free?", "Yes, with no account or AI plan needed. Your Claude, Gemini or ChatGPT plan works too."],
     ],
     byHand: [
       "Pick a game with an official or popular mod tool.",
