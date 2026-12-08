@@ -169,7 +169,6 @@
         "label": "Slip filer her"
       },
       "inlineView": {
-        "failed": "Kunne ikke vise denne widget.",
         "unfinished": "Denne widget blev ikke færdig.",
         "unavailable": "Widgets er ikke tilgængelige her.",
         "untitled": "Widget"

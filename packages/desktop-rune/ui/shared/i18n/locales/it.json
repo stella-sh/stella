@@ -173,7 +173,6 @@
         "label": "Trascina qui i file"
       },
       "inlineView": {
-        "failed": "Impossibile mostrare questo widget.",
         "unfinished": "Questo widget non è stato completato.",
         "unavailable": "I widget non sono disponibili qui.",
         "untitled": "Widget"

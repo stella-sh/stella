@@ -19,6 +19,7 @@ import { responseLanguageSection } from "@stella/runtime/kernel/runner/locale-pr
 import { StellaAgentDoc, type StellaAgentRole } from "./agent-doc.ts";
 import { messageIdsHook } from "./message-ids.ts";
 import { firstAnswersHook } from "./first-answers.ts";
+import { inlineViewGuardHook } from "./inline-view-guard.ts";
 import { processableImagesHook } from "./processable-images.ts";
 import {
   BUILT_IN_MODEL_SECTION,
@@ -298,7 +299,7 @@ export function stellaPromptExtension(sources: StellaContextSources, imageBudget
   ];
   return defineExtension({
     name: STELLA_PROMPT_EXTENSION,
-    hooks: [processableImagesHook, ...(imageBudgetHook ? [imageBudgetHook] : []), residentContextHook, firstAnswersHook, messageIdsHook],
+    hooks: [processableImagesHook, ...(imageBudgetHook ? [imageBudgetHook] : []), residentContextHook, firstAnswersHook, inlineViewGuardHook, messageIdsHook],
     sections: sections.map((s) => ({
       ...s,
       render: async (input: PromptInput, context: Context) => {

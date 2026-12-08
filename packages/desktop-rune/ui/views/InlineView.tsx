@@ -28,11 +28,11 @@ function rememberTree(filePath: string, tree: ViewChild): void {
   if (lastTrees.size > LAST_TREES_MAX) lastTrees.delete(lastTrees.keys().next().value!);
 }
 
-export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string }) {
+export const InlineView = memo(function InlineView({ conversationId, messageKey, index, title, source, onDropped }: { conversationId: string | null; messageKey: string; index: number; title: string; source: string; onDropped?: (index: number) => void }) {
   const t = useT();
   const filePath = useMemo(() => inlineViewPath(conversationId, messageKey, index, title), [conversationId, messageKey, index, title]);
   if (!globalThis.stella.views) return <InlineViewNote text={t("app.chat.inlineView.unavailable")} />;
-  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} />;
+  return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={isRemoteConversation(conversationId) ? conversationId : null} {...(onDropped ? { onDropped: () => onDropped(index) } : {})} />;
 });
 
 /** A built-in view drawn at full height inside a message, at its own path. */
@@ -41,7 +41,7 @@ export function InlineFixedView({ filePath, title, source }: { filePath: string;
   return <InlineViewRun filePath={filePath} title={title} source={source} driveOwner={null} maxHeight={UNCAPPED_H} />;
 }
 
-function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number }) {
+function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE_MAX_H, onDropped }: { filePath: string; title: string; source: string; driveOwner: string | null; maxHeight?: number; onDropped?: () => void }) {
   const t = useT();
   const tk = useTokens();
   const views = globalThis.stella.views!;
@@ -117,8 +117,13 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
 
   const problem = snapshot?.problem ?? null;
   const tree = snapshot?.tree ?? (problem ? null : (lastTrees.get(filePath) ?? null));
+  const dropped = Boolean(problem) && !tree;
+  useEffect(() => {
+    if (dropped) onDropped?.();
+  }, [dropped, onDropped]);
   if (!tree) {
-    if (problem) return <InlineViewNote text={t("app.chat.inlineView.failed")} onRetry={restart} scope={scope} />;
+    // A block that never drew is left out of the reply, never shown broken: Stella gets a compile error back and sends it again.
+    if (problem) return null;
     return <InlineViewPending />;
   }
   const keys = live && snapshot!.keys.length ? { focusable: true, keys: [...snapshot!.keys], onKey: (e: { chord: string }) => views.key(filePath, e.chord) } : {};

@@ -169,7 +169,6 @@
         "label": "Húzd ide a fájlokat"
       },
       "inlineView": {
-        "failed": "Ez a widget nem jeleníthető meg.",
         "unfinished": "Ez a widget nem készült el.",
         "unavailable": "A widgetek itt nem érhetők el.",
         "untitled": "Widget"

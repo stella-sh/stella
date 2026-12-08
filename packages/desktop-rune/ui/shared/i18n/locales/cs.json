@@ -177,7 +177,6 @@
         "label": "Přetáhněte soubory sem"
       },
       "inlineView": {
-        "failed": "Tento widget se nepodařilo zobrazit.",
         "unfinished": "Tento widget se nedokončil.",
         "unavailable": "Widgety tady nejsou k dispozici.",
         "untitled": "Widget"

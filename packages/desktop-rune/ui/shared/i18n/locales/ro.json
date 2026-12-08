@@ -173,7 +173,6 @@
         "label": "Trage fișierele aici"
       },
       "inlineView": {
-        "failed": "Acest widget nu a putut fi afișat.",
         "unfinished": "Acest widget nu s-a terminat.",
         "unavailable": "Widgeturile nu sunt disponibile aici.",
         "untitled": "Widget"

@@ -169,7 +169,6 @@
         "label": "Αφήστε τα αρχεία εδώ"
       },
       "inlineView": {
-        "failed": "Δεν ήταν δυνατή η εμφάνιση αυτού του widget.",
         "unfinished": "Αυτό το widget δεν ολοκληρώθηκε.",
         "unavailable": "Τα widget δεν είναι διαθέσιμα εδώ.",
         "untitled": "Widget"

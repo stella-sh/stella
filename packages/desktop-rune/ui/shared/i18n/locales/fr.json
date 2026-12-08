@@ -173,7 +173,6 @@
         "label": "Déposez les fichiers ici"
       },
       "inlineView": {
-        "failed": "Impossible d'afficher ce widget.",
         "unfinished": "Ce widget n'a pas fini.",
         "unavailable": "Les widgets ne sont pas disponibles ici.",
         "untitled": "Widget"

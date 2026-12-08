@@ -742,7 +742,9 @@ export const AssistantMessageRow = memo(
             return kind ? confirmedDriveEntry(file, kind) : file;
           });
     const tableWidth = useBubbleTableWidth(bodyText, surface.assistant);
-    const hasBody = !row.reminder && bodyText.trim().length > 0;
+    // A reply that is only blocks that couldn't draw shows no bubble (Stella gets the error and sends them again).
+    const [blankText, setBlankText] = useState<string | null>(null);
+    const hasBody = !row.reminder && bodyText.trim().length > 0 && blankText !== bodyText;
     const blocks = hasBody && hasInlineBlocks(bodyText);
     const widgets = blocks && hasInlineViews(bodyText);
     const prose = blocks ? stripInlineViews(bodyText) : bodyText;
@@ -791,7 +793,7 @@ export const AssistantMessageRow = memo(
             <row w="full" minW={0} align="start" gap={4} onSize={tableWidth.onSize}>
               <Surface slot="bubble.assistant" as="col" about={{ id: row.id, at: row.timestampMs, last }} w={widgets ? "full" : "fit"} maxW={surface.assistant.maxW} minW={0} py={surface.assistant.py} px={surface.assistant.px} radius={surface.assistant.radius} fill={tokens.c.chatAssistantBubbleFillTop} gradient={tokens.gradient.assistantBubble} onContextMenu={menu} onPress={guardPress}>
                 <ChatTextColor.Provider value={tokens.c.chatAssistantBubbleText}>
-                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} />}
+                  {row.welcome ? <WelcomeMessage mark={row.welcome} conversationId={conversationId ?? null} /> : <ReplyBody text={bodyText} conversationId={conversationId ?? null} messageKey={row.sourceMessageId ?? row.id} cacheKey={row.cacheKey} hiddenFilePaths={hiddenFileKeys} onContextMenu={menu} textWidth={tableWidth.textWidth} driveOwner={driveOwner} onBlank={setBlankText} />}
                   {evidencePaths.length > 0 ? <MessageAttachments filePaths={evidencePaths} conversationId={conversationId} part="documents" /> : null}
                   {pillFiles.length > 0 ? <FilePills files={pillFiles} variant="bubble" /> : null}
                 </ChatTextColor.Provider>
