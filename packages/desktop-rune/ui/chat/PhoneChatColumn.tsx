@@ -414,6 +414,15 @@ export const PhoneChatColumn = memo(function PhoneChatColumn({ conversation, com
   useEffect(() => {
     if (chatReady) (globalThis as { __stellaTrace?: { mark(name: string): void } }).__stellaTrace?.mark("chat.ready");
   }, [chatReady]);
+  // Dev trace (STELLA_TRACE=1): the newest message shown, so a launch or a return to the app shows
+  // when the latest message reached the screen (each mark gets a `.frame` mark once drawn).
+  const tail = messages.at(-1);
+  useEffect(() => {
+    const trace = (globalThis as { __stellaTrace?: { mark(name: string): void } }).__stellaTrace;
+    if (!trace || !tail) return;
+    const text = typeof tail.payload?.text === "string" ? tail.payload.text : "";
+    trace.mark(`chat.tail ${messages.length} ${text.slice(0, 16).replace(/\s+/g, " ")}`);
+  }, [tail?._id]);
 
   // The desktop stops a turn with Escape from its first moment and adds the square beside the working
   // mark only once a reply runs late. A phone has no Escape: that square is its only Stop, so it's
