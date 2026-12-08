@@ -216,6 +216,207 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-08",
+    release: 95,
+    title: "Attachments stay reliable",
+    summary: "Files you attach are kept safe until you send, and if one can't be read, the rest of your message still goes.",
+    tags: ["Fixes"],
+    highlights: [
+      { title: "Attachments stay reliable", text: "Stella keeps a copy of each file the moment you attach it, so a file that's moved or deleted before you send, like one dragged from Outlook or a zip, no longer stops your message. If a file still can't be read, only that one is left out and Stella tells you." },
+    ],
+    translations: {
+      ar: {
+        title: "مرفقات يمكنك الاعتماد عليها",
+        summary: "تبقى الملفات التي ترفقها محفوظة حتى ترسل، وإذا تعذّرت قراءة أحدها تُرسل بقية رسالتك على أي حال.",
+        highlights: [
+          { title: "مرفقات يمكنك الاعتماد عليها", text: "تحتفظ Stella بنسخة من كل ملف لحظة إرفاقه، فلم يعد نقل الملف الأصلي أو حذفه قبل الإرسال، كملف مسحوب من Outlook أو من ملف zip، يوقف رسالتك. وإذا تعذّرت قراءة ملف رغم ذلك، يُستبعد هذا الملف وحده وتخبرك Stella بذلك." },
+        ],
+      },
+      cs: {
+        title: "Přílohy, na které se můžete spolehnout",
+        summary: "Soubory, které přiložíte, zůstanou v bezpečí až do odeslání, a když některý nejde přečíst, zbytek zprávy se stejně odešle.",
+        highlights: [
+          { title: "Přílohy, na které se můžete spolehnout", text: "Stella si každý soubor zkopíruje hned, jak ho přiložíte, takže soubor přesunutý nebo smazaný před odesláním, třeba přetažený z Outlooku nebo ze zipu, už zprávu nezastaví. Pokud soubor přesto nejde přečíst, vynechá se jen ten jeden a Stella vám to řekne." },
+        ],
+      },
+      da: {
+        title: "Vedhæftede filer, du kan regne med",
+        summary: "Filer, du vedhæfter, bliver gemt sikkert, indtil du sender, og hvis én ikke kan læses, sendes resten af din besked alligevel.",
+        highlights: [
+          { title: "Vedhæftede filer, du kan regne med", text: "Stella gemmer en kopi af hver fil, i samme øjeblik du vedhæfter den, så en fil, der flyttes eller slettes, før du sender, fx en trukket fra Outlook eller en zip-fil, ikke længere stopper din besked. Kan en fil stadig ikke læses, udelades kun den, og Stella fortæller dig det." },
+        ],
+      },
+      de: {
+        title: "Anhänge, auf die Verlass ist",
+        summary: "Dateien, die du anhängst, bleiben bis zum Senden sicher, und wenn eine nicht gelesen werden kann, geht der Rest deiner Nachricht trotzdem raus.",
+        highlights: [
+          { title: "Anhänge, auf die Verlass ist", text: "Stella legt von jeder Datei eine Kopie an, sobald du sie anhängst. Wird das Original vor dem Senden verschoben oder gelöscht, etwa eine aus Outlook oder einer ZIP-Datei gezogene Datei, hält das deine Nachricht nicht mehr auf. Lässt sich eine Datei trotzdem nicht lesen, bleibt nur diese weg, und Stella sagt dir Bescheid." },
+        ],
+      },
+      el: {
+        title: "Συνημμένα που μπορείτε να εμπιστευτείτε",
+        summary: "Τα αρχεία που επισυνάπτετε φυλάσσονται με ασφάλεια μέχρι να στείλετε, και αν κάποιο δεν διαβάζεται, το υπόλοιπο μήνυμα στέλνεται κανονικά.",
+        highlights: [
+          { title: "Συνημμένα που μπορείτε να εμπιστευτείτε", text: "Η Stella κρατά αντίγραφο κάθε αρχείου τη στιγμή που το επισυνάπτετε, οπότε ένα αρχείο που μετακινείται ή διαγράφεται πριν στείλετε, όπως ένα που σύρατε από το Outlook ή από ένα zip, δεν σταματά πια το μήνυμά σας. Αν ένα αρχείο και πάλι δεν διαβάζεται, παραλείπεται μόνο αυτό και η Stella σας ενημερώνει." },
+        ],
+      },
+      es: {
+        title: "Archivos adjuntos en los que puedes confiar",
+        summary: "Los archivos que adjuntas se guardan a salvo hasta que envías, y si uno no se puede leer, el resto de tu mensaje se envía igualmente.",
+        highlights: [
+          { title: "Archivos adjuntos en los que puedes confiar", text: "Stella guarda una copia de cada archivo en cuanto lo adjuntas, así que un archivo que se mueve o se borra antes de enviar, como uno arrastrado desde Outlook o un zip, ya no detiene tu mensaje. Si aun así un archivo no se puede leer, solo se deja fuera ese y Stella te lo dice." },
+        ],
+      },
+      fi: {
+        title: "Liitteet, joihin voi luottaa",
+        summary: "Liittämäsi tiedostot pysyvät tallessa lähettämiseen asti, ja jos jotakin ei voi lukea, muu viesti lähtee silti.",
+        highlights: [
+          { title: "Liitteet, joihin voi luottaa", text: "Stella ottaa jokaisesta tiedostosta kopion heti, kun liität sen, joten ennen lähettämistä siirretty tai poistettu tiedosto, kuten Outlookista tai zip-tiedostosta vedetty, ei enää pysäytä viestiäsi. Jos tiedostoa ei silti voi lukea, vain se jätetään pois ja Stella kertoo siitä." },
+        ],
+      },
+      fr: {
+        title: "Des pièces jointes fiables",
+        summary: "Les fichiers que vous joignez sont mis à l'abri jusqu'à l'envoi, et si l'un d'eux ne peut pas être lu, le reste de votre message part quand même.",
+        highlights: [
+          { title: "Des pièces jointes fiables", text: "Stella garde une copie de chaque fichier dès que vous le joignez : un fichier déplacé ou supprimé avant l'envoi, comme un fichier glissé depuis Outlook ou une archive zip, ne bloque plus votre message. Si un fichier reste illisible, seul celui-ci est laissé de côté et Stella vous le signale." },
+        ],
+      },
+      he: {
+        title: "קבצים מצורפים שאפשר לסמוך עליהם",
+        summary: "קבצים שמצרפים נשמרים בבטחה עד השליחה, ואם אחד מהם לא ניתן לקריאה, שאר ההודעה נשלחת בכל זאת.",
+        highlights: [
+          { title: "קבצים מצורפים שאפשר לסמוך עליהם", text: "Stella שומרת עותק של כל קובץ ברגע שמצרפים אותו, כך שקובץ שהועבר או נמחק לפני השליחה, למשל קובץ שנגרר מ-Outlook או מקובץ zip, כבר לא עוצר את ההודעה. אם עדיין אי אפשר לקרוא קובץ, רק הוא נשאר בחוץ ו-Stella מספרת על כך." },
+        ],
+      },
+      hi: {
+        title: "अटैचमेंट जिन पर भरोसा किया जा सके",
+        summary: "आप जो फ़ाइलें अटैच करते हैं वे भेजने तक सुरक्षित रहती हैं, और अगर कोई फ़ाइल पढ़ी न जा सके, तो भी आपका बाकी संदेश चला जाता है।",
+        highlights: [
+          { title: "अटैचमेंट जिन पर भरोसा किया जा सके", text: "Stella हर फ़ाइल अटैच करते ही उसकी एक कॉपी रख लेती है, इसलिए भेजने से पहले दूसरी जगह ले जाई गई या मिटाई गई फ़ाइल, जैसे Outlook या किसी zip से खींची गई फ़ाइल, अब आपके संदेश को नहीं रोकती। अगर कोई फ़ाइल फिर भी पढ़ी न जा सके, तो सिर्फ़ वही छोड़ी जाती है और Stella आपको बता देती है।" },
+        ],
+      },
+      hu: {
+        title: "Mellékletek, amelyekre számíthatsz",
+        summary: "A csatolt fájlok biztonságban maradnak a küldésig, és ha valamelyik nem olvasható, az üzenet többi része akkor is elmegy.",
+        highlights: [
+          { title: "Mellékletek, amelyekre számíthatsz", text: "A Stella minden fájlról másolatot készít, amint csatolod, így ha az eredetit küldés előtt áthelyezik vagy törlik, például egy Outlookból vagy zip-fájlból áthúzott fájlt, az már nem akasztja meg az üzenetedet. Ha egy fájl mégsem olvasható, csak az marad ki, és a Stella szól róla." },
+        ],
+      },
+      id: {
+        title: "Lampiran yang bisa diandalkan",
+        summary: "File yang Anda lampirkan disimpan aman sampai Anda mengirim, dan jika satu tidak bisa dibaca, sisa pesan Anda tetap terkirim.",
+        highlights: [
+          { title: "Lampiran yang bisa diandalkan", text: "Stella menyimpan salinan setiap file saat Anda melampirkannya, jadi file yang dipindahkan atau dihapus sebelum Anda mengirim, seperti yang diseret dari Outlook atau dari zip, tidak lagi menghentikan pesan Anda. Jika sebuah file tetap tidak bisa dibaca, hanya file itu yang ditinggalkan dan Stella memberi tahu Anda." },
+        ],
+      },
+      it: {
+        title: "Allegati su cui contare",
+        summary: "I file che alleghi restano al sicuro fino all'invio, e se uno non si può leggere, il resto del messaggio parte comunque.",
+        highlights: [
+          { title: "Allegati su cui contare", text: "Stella conserva una copia di ogni file appena lo alleghi, così un file spostato o eliminato prima dell'invio, come uno trascinato da Outlook o da uno zip, non blocca più il messaggio. Se un file non si riesce comunque a leggere, viene escluso solo quello e Stella te lo dice." },
+        ],
+      },
+      ja: {
+        title: "添付ファイルが確実に届くように",
+        summary: "添付したファイルは送信まで安全に保たれ、読み込めないファイルがあってもメッセージの残りはそのまま送られます。",
+        highlights: [
+          { title: "添付ファイルが確実に届くように", text: "Stella は添付した瞬間に各ファイルのコピーを保存するため、送信前に元のファイルが移動・削除されても（Outlook や zip からドラッグしたファイルなど）、メッセージが止まることはなくなりました。それでも読み込めないファイルがあれば、そのファイルだけを除いて送り、Stella がお知らせします。" },
+        ],
+      },
+      ko: {
+        title: "믿을 수 있는 첨부 파일",
+        summary: "첨부한 파일은 보낼 때까지 안전하게 보관되고, 읽을 수 없는 파일이 있어도 나머지 메시지는 그대로 전송됩니다.",
+        highlights: [
+          { title: "믿을 수 있는 첨부 파일", text: "Stella는 파일을 첨부하는 순간 사본을 보관하므로, Outlook이나 zip에서 끌어온 파일처럼 보내기 전에 원본이 옮겨지거나 삭제되어도 더 이상 메시지가 막히지 않습니다. 그래도 읽을 수 없는 파일이 있으면 그 파일만 빼고 보내며 Stella가 알려 드립니다." },
+        ],
+      },
+      nb: {
+        title: "Vedlegg du kan stole på",
+        summary: "Filer du legger ved, holdes trygt til du sender, og hvis én ikke kan leses, sendes resten av meldingen likevel.",
+        highlights: [
+          { title: "Vedlegg du kan stole på", text: "Stella tar en kopi av hver fil i det øyeblikket du legger den ved, så en fil som flyttes eller slettes før du sender, for eksempel en dratt fra Outlook eller en zip-fil, stopper ikke lenger meldingen din. Hvis en fil fortsatt ikke kan leses, utelates bare den, og Stella sier ifra." },
+        ],
+      },
+      nl: {
+        title: "Bijlagen waar je op kunt rekenen",
+        summary: "Bestanden die je bijvoegt blijven veilig tot je verstuurt, en als er één niet gelezen kan worden, wordt de rest van je bericht toch verstuurd.",
+        highlights: [
+          { title: "Bijlagen waar je op kunt rekenen", text: "Stella bewaart een kopie van elk bestand zodra je het bijvoegt, dus een bestand dat vóór het versturen wordt verplaatst of verwijderd, zoals een bestand uit Outlook of een zip, houdt je bericht niet meer tegen. Kan een bestand toch niet worden gelezen, dan blijft alleen dat bestand weg en laat Stella het je weten." },
+        ],
+      },
+      pl: {
+        title: "Załączniki, na których można polegać",
+        summary: "Pliki, które załączasz, są bezpieczne aż do wysłania, a jeśli któregoś nie da się odczytać, reszta wiadomości i tak zostanie wysłana.",
+        highlights: [
+          { title: "Załączniki, na których można polegać", text: "Stella zapisuje kopię każdego pliku w chwili załączenia, więc plik przeniesiony lub usunięty przed wysłaniem, na przykład przeciągnięty z Outlooka lub z archiwum zip, nie blokuje już wiadomości. Jeśli pliku nadal nie da się odczytać, pomijany jest tylko on, a Stella Cię o tym informuje." },
+        ],
+      },
+      pt: {
+        title: "Anexos em que você pode confiar",
+        summary: "Os arquivos que você anexa ficam guardados até o envio, e se algum não puder ser lido, o resto da sua mensagem é enviado mesmo assim.",
+        highlights: [
+          { title: "Anexos em que você pode confiar", text: "A Stella guarda uma cópia de cada arquivo assim que você o anexa, então um arquivo movido ou apagado antes do envio, como um arrastado do Outlook ou de um zip, não impede mais sua mensagem. Se ainda assim um arquivo não puder ser lido, só ele fica de fora e a Stella avisa você." },
+        ],
+      },
+      ro: {
+        title: "Atașamente pe care te poți baza",
+        summary: "Fișierele pe care le atașezi sunt păstrate în siguranță până la trimitere, iar dacă unul nu poate fi citit, restul mesajului pleacă oricum.",
+        highlights: [
+          { title: "Atașamente pe care te poți baza", text: "Stella păstrează o copie a fiecărui fișier chiar în momentul în care îl atașezi, așa că un fișier mutat sau șters înainte de trimitere, cum ar fi unul tras din Outlook sau dintr-o arhivă zip, nu îți mai oprește mesajul. Dacă un fișier tot nu poate fi citit, doar acela este lăsat deoparte, iar Stella îți spune." },
+        ],
+      },
+      ru: {
+        title: "Вложения, на которые можно положиться",
+        summary: "Прикреплённые файлы надёжно сохраняются до отправки, а если какой-то из них не читается, остальное сообщение всё равно уходит.",
+        highlights: [
+          { title: "Вложения, на которые можно положиться", text: "Stella сохраняет копию каждого файла в момент прикрепления, поэтому файл, перемещённый или удалённый до отправки, например перетащенный из Outlook или из zip-архива, больше не останавливает сообщение. Если файл всё же не удаётся прочитать, пропускается только он, и Stella сообщает об этом." },
+        ],
+      },
+      sv: {
+        title: "Bilagor du kan lita på",
+        summary: "Filer du bifogar hålls säkra tills du skickar, och om en inte kan läsas skickas resten av meddelandet ändå.",
+        highlights: [
+          { title: "Bilagor du kan lita på", text: "Stella sparar en kopia av varje fil i samma stund som du bifogar den, så en fil som flyttas eller raderas innan du skickar, till exempel en som dragits från Outlook eller en zip-fil, stoppar inte längre ditt meddelande. Om en fil ändå inte kan läsas utelämnas bara den, och Stella berättar det för dig." },
+        ],
+      },
+      th: {
+        title: "ไฟล์แนบที่ไว้ใจได้",
+        summary: "ไฟล์ที่คุณแนบจะถูกเก็บไว้อย่างปลอดภัยจนกว่าจะส่ง และถ้ามีไฟล์ใดอ่านไม่ได้ ข้อความส่วนที่เหลือก็ยังส่งออกไปได้",
+        highlights: [
+          { title: "ไฟล์แนบที่ไว้ใจได้", text: "Stella จะเก็บสำเนาของแต่ละไฟล์ทันทีที่คุณแนบ ดังนั้นไฟล์ที่ถูกย้ายหรือลบก่อนส่ง เช่น ไฟล์ที่ลากมาจาก Outlook หรือจากไฟล์ zip จะไม่ทำให้ข้อความของคุณติดขัดอีกต่อไป ถ้ายังมีไฟล์ที่อ่านไม่ได้ จะเว้นไว้เฉพาะไฟล์นั้น และ Stella จะแจ้งให้คุณทราบ" },
+        ],
+      },
+      tr: {
+        title: "Güvenebileceğiniz ekler",
+        summary: "Eklediğiniz dosyalar siz gönderene kadar güvende tutulur ve biri okunamazsa mesajınızın geri kalanı yine de gider.",
+        highlights: [
+          { title: "Güvenebileceğiniz ekler", text: "Stella her dosyanın bir kopyasını eklediğiniz anda saklar; böylece gönderimden önce taşınan ya da silinen bir dosya, örneğin Outlook'tan veya bir zip'ten sürüklenen bir dosya, artık mesajınızı durdurmaz. Bir dosya yine de okunamazsa yalnızca o dosya dışarıda kalır ve Stella size haber verir." },
+        ],
+      },
+      vi: {
+        title: "Tệp đính kèm đáng tin cậy",
+        summary: "Các tệp bạn đính kèm được giữ an toàn cho đến khi gửi, và nếu một tệp không đọc được, phần còn lại của tin nhắn vẫn được gửi đi.",
+        highlights: [
+          { title: "Tệp đính kèm đáng tin cậy", text: "Stella lưu một bản sao của từng tệp ngay khi bạn đính kèm, nên một tệp bị di chuyển hoặc xóa trước khi gửi, như tệp kéo từ Outlook hay từ tệp zip, không còn làm tin nhắn của bạn bị dừng lại. Nếu một tệp vẫn không đọc được, chỉ tệp đó bị bỏ ra và Stella sẽ cho bạn biết." },
+        ],
+      },
+      "zh-Hans": {
+        title: "附件更可靠",
+        summary: "你附加的文件会被妥善保存到发送为止；即使某个文件无法读取，消息的其余部分也会照常发出。",
+        highlights: [
+          { title: "附件更可靠", text: "Stella 会在你附加文件的那一刻保存一份副本，因此在发送前原文件被移动或删除（例如从 Outlook 或 zip 中拖入的文件），也不会再让消息发不出去。如果某个文件仍然无法读取，只会略过那一个，并由 Stella 告诉你。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "附件更可靠",
+        summary: "你附加的檔案會妥善保存到送出為止；即使某個檔案無法讀取，訊息的其餘部分也會照常送出。",
+        highlights: [
+          { title: "附件更可靠", text: "Stella 會在你附加檔案的當下保存一份副本，因此在送出前原檔案被移動或刪除（例如從 Outlook 或 zip 拖入的檔案），也不會再讓訊息送不出去。如果某個檔案仍然無法讀取，只會略過那一個，並由 Stella 告訴你。" },
+        ],
+      },
+    },
+  },
+  {
     date: "2026-12-07",
     release: 94,
     at: "2026-12-07T23:09:12.000Z",
