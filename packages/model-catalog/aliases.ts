@@ -44,6 +44,7 @@ export type StellaDefaultEntry = {
 
 const DISPLAY_NAMES: Record<string, string> = {
   "meta/muse-ember": "Muse Ember",
+  "meta/muse-ember-1.1": "Muse Ember 1.1",
   "meta/muse-spark-1.3": "Muse Spark 1.3",
   "meta/muse-spark-1.3-contributor": "Muse Spark 1.3",
   "openai/gpt-6-luna": "GPT-6 Luna",

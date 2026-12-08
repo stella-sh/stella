@@ -143,6 +143,18 @@ export const STATIC_MANAGED_MODEL_PRICE_OVERRIDES: Record<
     modalitiesInput: ["text", "image", "video", "audio", "pdf"],
     modalitiesOutput: ["text"],
   },
+  // Meta list price. 1.1 is free on Meta until 2026-12-15; users pay this rate from the start.
+  "meta/muse-ember-1.1": {
+    sourceProvider: "meta",
+    sourceModelId: "muse-ember-1.1",
+    inputPerMillionUsd: 0.07,
+    outputPerMillionUsd: 0.35,
+    cacheReadPerMillionUsd: 0.002,
+    cacheWritePerMillionUsd: 0,
+    reasoningPerMillionUsd: 0.35,
+    modalitiesInput: ["text", "image", "video", "audio", "pdf"],
+    modalitiesOutput: ["text"],
+  },
   "openai/gpt-6.1-terra": {
     sourceProvider: "openrouter",
     sourceModelId: "openai/gpt-6.1-terra",
