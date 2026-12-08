@@ -69,10 +69,53 @@ export type CatalogApiResponse = {
 
 export { getProviderDisplayName };
 
+// Catalog names in collation order, each collated once per process: the catalog's lists are sorted again on every
+// update (merged, grouped, per provider), and a collator call per comparison is what made those sorts costly on an
+// interpreted VM right after the first key. Ranks give the collator's own order, strings it holds equal sharing one.
+let collator: Intl.Collator | undefined;
+const collated: string[] = [];
+const collatedRank = new Map<string, number>();
+
+function rankForCollation(texts: Iterable<string>): void {
+  const compare = (collator ??= new Intl.Collator()).compare;
+  let added = false;
+  for (const text of texts) {
+    if (collatedRank.has(text)) continue;
+    let lo = 0;
+    let hi = collated.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (compare(collated[mid]!, text) <= 0) lo = mid + 1;
+      else hi = mid;
+    }
+    collated.splice(lo, 0, text);
+    collatedRank.set(text, -1);
+    added = true;
+  }
+  if (!added) return;
+  let rank = 0;
+  for (let i = 0; i < collated.length; i++) {
+    if (i > 0 && compare(collated[i - 1]!, collated[i]!) !== 0) rank = i;
+    collatedRank.set(collated[i]!, rank);
+  }
+}
+
+function compareText(a: string, b: string): number {
+  const ra = collatedRank.get(a);
+  const rb = collatedRank.get(b);
+  if (ra !== undefined && rb !== undefined) return ra - rb;
+  return (collator ??= new Intl.Collator()).compare(a, b);
+}
+
+function sortCatalogModels(models: CatalogModel[]): CatalogModel[] {
+  rankForCollation(models.flatMap((model) => [model.providerName, model.name]));
+  return models.sort(compareCatalogModels);
+}
+
 function compareCatalogModels(a: CatalogModel, b: CatalogModel): number {
   if (a.provider === "stella" && b.provider !== "stella") return -1;
   if (a.provider !== "stella" && b.provider === "stella") return 1;
-  const providerSort = a.providerName.localeCompare(b.providerName);
+  const providerSort = compareText(a.providerName, b.providerName);
   if (providerSort) return providerSort;
   const aIsStellaPreset =
     a.provider === "stella" &&
@@ -86,7 +129,7 @@ function compareCatalogModels(a: CatalogModel, b: CatalogModel): number {
   if (!aIsStellaPreset && bIsStellaPreset) return 1;
   if (a.source === "stella" && b.source !== "stella") return -1;
   if (a.source !== "stella" && b.source === "stella") return 1;
-  return a.name.localeCompare(b.name);
+  return compareText(a.name, b.name);
 }
 
 export function normalizeStellaCatalogModels(
@@ -168,8 +211,8 @@ export function normalizeRuntimeCatalogModels(
         runtimeManagedById.get(model.provider)?.authManaged ?? false,
       runtimeCredentialless:
         runtimeManagedById.get(model.provider)?.credentialless ?? false,
-    }))
-    .sort(compareCatalogModels);
+    }));
+  sortCatalogModels(result);
   sortedCatalogLists.add(result);
   return result;
 }
@@ -199,7 +242,7 @@ export function mergeCatalogModels(
   for (const model of stellaModels) {
     byId.set(model.id, model);
   }
-  const merged = Array.from(byId.values()).sort(compareCatalogModels);
+  const merged = sortCatalogModels(Array.from(byId.values()));
   sortedCatalogLists.add(merged);
   return merged;
 }
@@ -230,7 +273,7 @@ export function groupCatalogModelsByProvider(
     return {
       provider,
       providerName: groupModels[0]?.providerName ?? getProviderDisplayName(provider),
-      models: alreadySorted ? groupModels : [...groupModels].sort(compareCatalogModels),
+      models: alreadySorted ? groupModels : sortCatalogModels([...groupModels]),
       runtimeManaged,
       runtimeManagedAuth,
       runtimeCredentialless,
@@ -240,7 +283,7 @@ export function groupCatalogModelsByProvider(
     groups.sort((a, b) => {
       if (a.provider === "stella" && b.provider !== "stella") return -1;
       if (a.provider !== "stella" && b.provider === "stella") return 1;
-      return a.providerName.localeCompare(b.providerName);
+      return compareText(a.providerName, b.providerName);
     });
   }
   return groups;

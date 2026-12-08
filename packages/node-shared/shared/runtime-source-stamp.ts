@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
 
 const RUNTIME_SOURCE_STAMP_FORMAT = 3;
@@ -54,9 +55,26 @@ const isStampedFile = (name: string): boolean =>
   STAMPED_SUFFIXES.has(path.extname(name).toLowerCase()) &&
   !name.includes(".test.");
 
+// Lines carry each file's path relative to the root as the walk builds it (roots are relative POSIX paths, entry
+// names have no separators), the same text `path.relative` gives without re-normalizing every path.
+const stampLine = (relPath: string, size: number, mtimeMs: number): string => `${relPath}\n${size}\n${mtimeMs}`;
+
+const digestStamp = (lines: string[]): string => {
+  lines.sort();
+  return createHash("sha256")
+    .update(`format:${RUNTIME_SOURCE_STAMP_FORMAT}\0`)
+    .update(lines.join("\0"))
+    .digest("hex");
+};
+
+type StampFile = { full: string; rel: string };
+
+const extraFiles = (stellaRoot: string): StampFile[] =>
+  STAMP_EXTRA_FILES.map((rel) => ({ full: path.join(stellaRoot, rel), rel: toPosix(rel) }));
+
 export const computeRuntimeSourceStamp = (stellaRoot: string): string => {
-  const files: string[] = [];
-  const walk = (dir: string, all: boolean): void => {
+  const files: StampFile[] = [];
+  const walk = (dir: string, rel: string, all: boolean): void => {
     let entries;
     try {
       entries = readdirSync(dir, { withFileTypes: true });
@@ -64,33 +82,76 @@ export const computeRuntimeSourceStamp = (stellaRoot: string): string => {
       return;
     }
     for (const entry of entries) {
-      const full = path.join(dir, entry.name);
+      const full = dir + path.sep + entry.name;
+      const relPath = `${rel}/${entry.name}`;
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIR_NAMES.has(entry.name)) walk(full, all);
+        if (!SKIPPED_DIR_NAMES.has(entry.name)) walk(full, relPath, all);
       } else if (entry.isFile() && (all || isStampedFile(entry.name))) {
-        files.push(full);
+        files.push({ full, rel: relPath });
       }
     }
   };
-  for (const rel of STAMP_ROOTS) walk(path.join(stellaRoot, rel), false);
-  for (const rel of STAMP_EXTRA_DIRS) walk(path.join(stellaRoot, rel), true);
-  for (const rel of STAMP_EXTRA_FILES) files.push(path.join(stellaRoot, rel));
+  for (const rel of STAMP_ROOTS) walk(path.join(stellaRoot, rel), rel, false);
+  for (const rel of STAMP_EXTRA_DIRS) walk(path.join(stellaRoot, rel), rel, true);
+  files.push(...extraFiles(stellaRoot));
   const lines: string[] = [];
   for (const file of files) {
     let size = -1;
     let mtimeMs = -1;
     try {
-      const stat = statSync(file);
+      const stat = statSync(file.full);
       size = stat.size;
       mtimeMs = Math.round(stat.mtimeMs);
     } catch {
       // Missing (an optional extra) or removed mid-walk: presence only.
     }
-    lines.push(`${toPosix(path.relative(stellaRoot, file))}\n${size}\n${mtimeMs}`);
+    lines.push(stampLine(file.rel, size, mtimeMs));
   }
-  lines.sort();
-  return createHash("sha256")
-    .update(`format:${RUNTIME_SOURCE_STAMP_FORMAT}\0`)
-    .update(lines.join("\0"))
-    .digest("hex");
+  return digestStamp(lines);
+};
+
+/**
+ * The same stamp as `computeRuntimeSourceStamp`, with the directory walk and every stat on the file system's own
+ * threads: a launch resolving the runtime's worker (right as its window takes the first key) keeps its JS thread free
+ * for input instead of stat-ing every runtime source file in one synchronous run.
+ */
+export const computeRuntimeSourceStampAsync = async (stellaRoot: string): Promise<string> => {
+  const lines: string[] = [];
+  const statLine = async (file: StampFile): Promise<void> => {
+    let size = -1;
+    let mtimeMs = -1;
+    try {
+      const info = await stat(file.full);
+      size = info.size;
+      mtimeMs = Math.round(info.mtimeMs);
+    } catch {
+      // Missing (an optional extra) or removed mid-walk: presence only.
+    }
+    lines.push(stampLine(file.rel, size, mtimeMs));
+  };
+  const walk = async (dir: string, rel: string, all: boolean): Promise<void> => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    const pending: Promise<void>[] = [];
+    for (const entry of entries) {
+      const full = dir + path.sep + entry.name;
+      const relPath = `${rel}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!SKIPPED_DIR_NAMES.has(entry.name)) pending.push(walk(full, relPath, all));
+      } else if (entry.isFile() && (all || isStampedFile(entry.name))) {
+        pending.push(statLine({ full, rel: relPath }));
+      }
+    }
+    await Promise.all(pending);
+  };
+  await Promise.all([
+    ...STAMP_ROOTS.map((rel) => walk(path.join(stellaRoot, rel), rel, false)),
+    ...STAMP_EXTRA_DIRS.map((rel) => walk(path.join(stellaRoot, rel), rel, true)),
+    ...extraFiles(stellaRoot).map(statLine),
+  ]);
+  return digestStamp(lines);
 };

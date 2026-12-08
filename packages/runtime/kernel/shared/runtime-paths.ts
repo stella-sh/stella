@@ -6,6 +6,7 @@ import {
   runtimeBytecodeLoaderPath,
   runtimeSourceEntryPath,
   computeRuntimeSourceStamp,
+  computeRuntimeSourceStampAsync,
   type RuntimeBytecodeVerdict,
 } from "./runtime-bytecode.js";
 import { checkRuntimeAot, readRuntimeAotBuild, runtimeAotDisabled, type RuntimeAotVerdict } from "./runtime-aot.js";
@@ -77,6 +78,8 @@ export function resolveBundledRuntimeFile(relativeToRuntimeRoot: string): string
 
 export function resolveRuntimeWorkerEntry(options?: {
   bunBinaryPath?: string;
+  /** The runtime sources' stamp when the caller has it (`resolveRuntimeWorkerEntryAsync`); else made here on demand. */
+  sourceStamp?: string;
 }): {
   path: string;
   executable?: { path: string; stamp: string };
@@ -88,7 +91,7 @@ export function resolveRuntimeWorkerEntry(options?: {
   if (!existsSync(source)) {
     return { path: resolveBundledRuntimeFile("worker/entry.js"), aot: null, bytecode: null };
   }
-  let cachedStamp: string | undefined;
+  let cachedStamp = options?.sourceStamp;
   const sourceStamp = () => (cachedStamp ??= computeRuntimeSourceStamp(root));
   const aot =
     !runtimeAotDisabled() && readRuntimeAotBuild(root)
@@ -109,4 +112,20 @@ export function resolveRuntimeWorkerEntry(options?: {
     return { path: runtimeBytecodeLoaderPath(root), aot, bytecode };
   }
   return { path: source, aot, bytecode };
+}
+
+/**
+ * `resolveRuntimeWorkerEntry` with the sources' stamp (when a build needs judging) made on the file system's threads
+ * first, so the JS thread isn't held while every runtime source file is stat-ed.
+ */
+export async function resolveRuntimeWorkerEntryAsync(options?: {
+  bunBinaryPath?: string;
+}): Promise<ReturnType<typeof resolveRuntimeWorkerEntry>> {
+  const root = getStellaAppDir();
+  const judgesBuild =
+    existsSync(runtimeSourceEntryPath(root)) &&
+    ((!runtimeAotDisabled() && Boolean(readRuntimeAotBuild(root))) ||
+      (process.env.STELLA_RUNTIME_FROM_SOURCE !== "1" && Boolean(readRuntimeBytecodeBuild(root))));
+  const sourceStamp = judgesBuild ? await computeRuntimeSourceStampAsync(root) : undefined;
+  return resolveRuntimeWorkerEntry({ ...options, ...(sourceStamp ? { sourceStamp } : {}) });
 }

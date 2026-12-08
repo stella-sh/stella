@@ -328,6 +328,13 @@ fn fs_module(fds: fs::fd::Fds) -> Module {
             let fds = fds.clone();
             move |_, a| fs::fsync(&*pinned(&fds, a.f64(0)? as i32, "fsync")?).map(|_| Value::Undefined).map_err(err)
         })
+        .task("fsyncAsync", {
+            let fds = fds.clone();
+            move |_, a| {
+                let file = fds.get(a.f64(0)? as i32);
+                job(move || fs::fsync(&*file.map_err(|e| fs::fd_err(e, "fsync"))?))
+            }
+        })
         .sync("ftruncate", {
             let fds = fds.clone();
             move |_, a| fs::ftruncate(&*pinned(&fds, a.f64(0)? as i32, "ftruncate")?, a.f64(1).unwrap_or(0.0) as u64).map(|_| Value::Undefined).map_err(err)

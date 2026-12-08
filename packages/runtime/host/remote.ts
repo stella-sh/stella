@@ -17,7 +17,7 @@ import {
 } from "@stella/contracts/protocol/runtime-client";
 import {
   getStellaAppDir,
-  resolveRuntimeWorkerEntry,
+  resolveRuntimeWorkerEntryAsync,
 } from "../kernel/shared/runtime-paths.js";
 import { pruneRuntimeAotExecutables } from "../kernel/shared/runtime-aot.js";
 import { requestRuntimeBytecodeBuild } from "./runtime-bytecode-build.js";
@@ -747,7 +747,7 @@ export class RemoteRuntimeHost {
     const stellaAppDir = this.options.initializeParams.stellaAppDir;
     const attached = await startOrAttachWorker({
       stellaAppDir,
-      ...this.resolveWorkerEntry(),
+      ...(await this.resolveWorkerEntry()),
       ...(this.bunBinaryPath() ? { bunBinaryPath: this.bunBinaryPath() } : {}),
       expectedProtocolVersion: STELLA_RUNTIME_CLIENT_PROTOCOL_VERSION,
       ...(process.versions.electron ? { hostExecutablePath: process.execPath } : {}),
@@ -991,10 +991,10 @@ export class RemoteRuntimeHost {
     );
   }
 
-  private resolveWorkerEntry(): { workerEntryPath: string; workerExecutable?: { path: string; stamp: string } } {
+  private async resolveWorkerEntry(): Promise<{ workerEntryPath: string; workerExecutable?: { path: string; stamp: string } }> {
     if (this.options.workerEntryPath) return { workerEntryPath: this.options.workerEntryPath };
     const bunBinaryPath = this.bunBinaryPath() ?? resolveBunBinaryPath();
-    const entry = resolveRuntimeWorkerEntry({ bunBinaryPath });
+    const entry = await resolveRuntimeWorkerEntryAsync({ bunBinaryPath });
     const aotReason =
       entry.aot && !entry.aot.usable && !["disabled", "failed"].includes(entry.aot.reason)
         ? entry.aot.reason

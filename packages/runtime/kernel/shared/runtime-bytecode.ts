@@ -12,9 +12,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
-import { computeRuntimeSourceStamp } from "../../../node-shared/shared/runtime-source-stamp.js";
+import {
+  computeRuntimeSourceStamp,
+  computeRuntimeSourceStampAsync,
+} from "../../../node-shared/shared/runtime-source-stamp.js";
 
-export { computeRuntimeSourceStamp };
+export { computeRuntimeSourceStamp, computeRuntimeSourceStampAsync };
 
 export const RUNTIME_BYTECODE_DIR_PARTS = [
   "packages",

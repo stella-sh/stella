@@ -240,8 +240,9 @@ export class FileHandle extends EventEmitter {
   async appendFile(data: Data, options?: Enc) { await this.writeFile(data, options); }
   async stat<O extends StatOpts = undefined>(options?: O) { return statsOf(N.fs.fstat(this._use("fstat")), options); }
   async truncate(len = 0) { N.fs.ftruncate(this._use("ftruncate"), len); }
-  async sync() { N.fs.fsync(this._use("fsync")); }
-  async datasync() { N.fs.fsync(this._use("fsync")); }
+  // The flush waits on the disk (milliseconds, more on a busy one): off the JS thread where the engine can.
+  async sync() { const fd = this._use("fsync"); if (N.fs.fsyncAsync) await N.fs.fsyncAsync(fd); else N.fs.fsync(fd); }
+  async datasync() { return this.sync(); }
   async chmod(mode: number) { N.fs.fchmod(this._use("fchmod"), mode); }
   createReadStream(options?: Omit<ReadStreamOptions, "fd">) { return createReadStream(null, { ...options, fd: this }); }
   createWriteStream(options?: Omit<WriteStreamOptions, "fd">) { return createWriteStream(null, { ...options, fd: this }); }

@@ -135,6 +135,8 @@ export interface FsNative {
   writeAll(fd: number, data: Bytes | string, offset: number, length: number, position: number): void;
   writeAllAsync(fd: number, data: Bytes | string, offset: number, length: number, position: number): Promise<void>;
   fsync(fd: number): void;
+  /** Absent on engines built before it; `fsync` then. */
+  fsyncAsync?(fd: number): Promise<void>;
   ftruncate(fd: number, length: number): void;
   fchmod(fd: number, mode: number): void;
   /** The first directory made, as Node returns for `recursive`. */
