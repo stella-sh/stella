@@ -2729,11 +2729,31 @@ const __sv_main = (() => {
       return String(value);
     }
   };
+  const LOG_WINDOW_MS = 1000;
+  const LOG_WINDOW_CHARS = 256 * 1024;
+  const LOG_LINE_CHARS = 8192;
+  let logWindowAt = 0;
+  let logWindowChars = 0;
+  let logsCut = false;
   const log = (level) =>
     function () {
+      const now = Date.now();
+      if (now - logWindowAt >= LOG_WINDOW_MS) {
+        logWindowAt = now;
+        logWindowChars = 0;
+        logsCut = false;
+      }
+      if (logWindowChars >= LOG_WINDOW_CHARS) {
+        if (!logsCut) post({ t: "log", level: "warn", text: "More console output this second was dropped: a view logs at most " + LOG_WINDOW_CHARS / 1024 + " KB a second." });
+        logsCut = true;
+        return;
+      }
       const parts = [];
       for (let i = 0; i < arguments.length; i++) parts.push(format(arguments[i]));
-      post({ t: "log", level, text: parts.join(" ") });
+      let text = parts.join(" ");
+      if (text.length > LOG_LINE_CHARS) text = text.slice(0, LOG_LINE_CHARS) + "…";
+      logWindowChars += text.length;
+      post({ t: "log", level, text });
     };
   const consoleShim = { log: log("log"), info: log("info"), warn: log("warn"), error: log("error"), debug: log("debug") };
 
