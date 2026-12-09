@@ -29,6 +29,11 @@ psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev
 # Direct device link (Iroh): the desktop engine's crate, so a phone pairs with a computer's Stella
 # without an account (the desktop's src/p2p.rs, included by path).
 stella-p2p = { path = "../../desktop-rune/p2p" }
+# Native HTML pages (`<htmlpage>`, the desktop's src/html_page.rs included by path): Blitz lays the page out, vello_cpu
+# paints it into the element's pixels and the embedded Hermes VM runs its scripts (`js`), so an inline HTML view in a
+# chat bubble needs no WebView. Hermes' static libraries come from `jsvm/hermes/build-hermes.ts --target <triple>`.
+stella-htmlpage = { path = "../../desktop-rune/engine/htmlpage", features = ["js"] }
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # The accessibility tree Rune builds (`src/mobile/a11y.rs`), kept between its updates and read
 # into the list VoiceOver and TalkBack move through.
 accesskit = "0.25.2"
@@ -51,6 +56,12 @@ ndk-context = "0.1.1"
 winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
 
 [patch.crates-io]
+# The desktop engine's vendored crates under Blitz (see its Cargo.toml): parley_engine 0.13 with its icu pins lifted,
+# Blitz with `vendor/blitz.patch`, anyrender_vello_cpu with `vendor/anyrender_vello_cpu.patch`.
+parley_engine_013 = { path = "../../desktop-rune/engine/vendor/parley_engine-0.13", package = "parley_engine" }
+blitz-dom = { path = "../../desktop-rune/engine/vendor/blitz-dom" }
+blitz-paint = { path = "../../desktop-rune/engine/vendor/blitz-paint" }
+anyrender_vello_cpu = { path = "../../desktop-rune/engine/vendor/anyrender_vello_cpu" }
 wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "204886ec597ddac45eff534cc3c6f60986899872" }
 naga = { git = "https://github.com/stella-sh/rune", rev = "204886ec597ddac45eff534cc3c6f60986899872" }
 winit = { git = "https://github.com/stella-sh/rune", rev = "204886ec597ddac45eff534cc3c6f60986899872" }

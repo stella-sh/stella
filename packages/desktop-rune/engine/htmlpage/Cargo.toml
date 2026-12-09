@@ -1,0 +1,61 @@
+[package]
+name = "stella-htmlpage"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[features]
+default = []
+# Page scripts run on the embedded Hermes VM (stella-jsvm); without it a page with scripts falls back.
+js = ["dep:stella-jsvm", "stella-jsvm/hermes"]
+
+[dependencies]
+blitz-dom = { version = "=0.3.0-beta.6", default-features = false, features = ["svg", "woff", "system-fonts", "floats", "text-transform-icu"] }
+blitz-html = { version = "=0.3.0-beta.6", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.6", default-features = false, features = ["svg"] }
+blitz-traits = { version = "=0.3.0-beta.6" }
+anyrender = "0.15.1"
+anyrender_vello_cpu = { version = "0.19.0", features = ["multithreading"] }
+kurbo = "0.13.1"
+peniko = "0.6.0"
+parley = { version = "0.13", default-features = false, features = ["std"] }
+bytemuck = "1"
+png = "0.18"
+stella-jsvm = { path = "../jsvm", optional = true }
+serde_json = "1"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+url = "2.5"
+regex = "1"
+data-url = "0.3"
+cursor-icon = "1"
+keyboard-types = "0.8"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+
+# malloc_trim / mallopt purge after pages close (glibc and Scudo keep freed memory otherwise).
+[target.'cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "android"))'.dependencies]
+libc = "0.2"
+
+# The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.
+[target.'cfg(target_os = "linux")'.dependencies]
+fontique = { version = "0.13", default-features = false, features = ["std", "system", "fontconfig-dlopen"] }
+
+
+[[example]]
+name = "htmlshot"
+
+[[example]]
+name = "pageshot"
+
+[[example]]
+name = "bridgeshot"
+
+[[example]]
+name = "inlinebench"
+
+# Used when this crate builds alone (its example); the engine carries the same patch in its own manifest.
+[patch.crates-io]
+parley_engine = { path = "../vendor/parley_engine-0.13" }
+blitz-dom = { path = "../vendor/blitz-dom" }
+blitz-paint = { path = "../vendor/blitz-paint" }
+anyrender_vello_cpu = { path = "../vendor/anyrender_vello_cpu" }

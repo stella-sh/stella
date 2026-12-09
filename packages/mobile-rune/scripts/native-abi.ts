@@ -26,6 +26,12 @@ export const nativeInputs = (platform: Platform) => [
   "packages/mobile-rune/engine/include",
   // The desktop engine's modules the phone engine includes by path, and its device-link crate.
   "packages/desktop-rune/engine/src",
+  "packages/desktop-rune/engine/htmlpage",
+  "packages/desktop-rune/engine/jsvm",
+  "packages/desktop-rune/engine/vendor/blitz-dom",
+  "packages/desktop-rune/engine/vendor/blitz-paint",
+  "packages/desktop-rune/engine/vendor/parley_engine-0.13",
+  "packages/desktop-rune/engine/vendor/anyrender_vello_cpu",
   "packages/desktop-rune/p2p",
   // The fonts the binary registers and the JS names by path.
   "packages/desktop-rune/ui/theme/fonts",

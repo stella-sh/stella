@@ -1,0 +1,46 @@
+diff -ruN a/src/image_renderer.rs b/src/image_renderer.rs
+--- a/src/image_renderer.rs
++++ b/src/image_renderer.rs
+@@ -45,7 +45,7 @@
+     }
+ 
+     fn resize(&mut self, width: u32, height: u32) {
+-        self.scene.render_ctx = RenderContext::new(width as u16, height as u16);
++        self.scene.render_ctx = RenderContext::new_with(width as u16, height as u16, crate::scene::render_settings(width as u16, height as u16));
+     }
+ 
+     fn reset(&mut self) {
+diff -ruN a/src/scene.rs b/src/scene.rs
+--- a/src/scene.rs
++++ b/src/scene.rs
+@@ -141,6 +141,21 @@
+     glyph_caching: bool,
+ }
+ 
++/// How a target of this size renders: a small one (under 1 Mpx) on the calling thread, a larger one on a pool of at most
++/// 4 threads. Each renderer has its own pool, so pages that each own one (inline HTML pages in a chat) would otherwise
++/// hold up to 8 threads apiece.
++pub(crate) fn render_settings(width: u16, height: u16) -> vello_cpu::RenderSettings {
++    #[allow(unused_mut)]
++    let mut settings = vello_cpu::RenderSettings::default();
++    #[cfg(feature = "multithreading")]
++    {
++        settings.num_threads = if (width as u32) * (height as u32) < 1_000_000 { 0 } else { settings.num_threads.min(4) };
++    }
++    #[cfg(not(feature = "multithreading"))]
++    let _ = (width, height);
++    settings
++}
++
+ impl VelloCpuScenePainter {
+     pub fn new(width: u16, height: u16) -> Self {
+         Self::with_image_cache_config(width, height, ImageCacheConfig::default())
+@@ -148,7 +163,7 @@
+ 
+     pub fn with_image_cache_config(width: u16, height: u16, config: ImageCacheConfig) -> Self {
+         Self {
+-            render_ctx: vello_cpu::RenderContext::new(width, height),
++            render_ctx: vello_cpu::RenderContext::new_with(width, height, render_settings(width, height)),
+             resources: vello_cpu::Resources::new(),
+             image_cache: ImageCache::new(config),
+             pattern_cache: HashMap::new(),

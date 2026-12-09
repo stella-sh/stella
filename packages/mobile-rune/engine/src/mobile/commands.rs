@@ -121,6 +121,8 @@ pub fn route(v: Value) {
                 reply(rid, Ok(Value::Null));
             }
         }
+        // A native HTML page's bridge (the desktop's html_page.rs): `htmlpage.post` `{ target | n, data }`.
+        c if c.starts_with("htmlpage.") => reply(rid, target(&v).ok_or_else(|| "no target".to_owned()).and_then(|n| crate::html_page::command(c, n, &v))),
         // The app's web views follow its window's light or dark on their own.
         #[cfg(not(target_os = "android"))]
         "webview.colorScheme" => reply(rid, Ok(Value::Null)),
