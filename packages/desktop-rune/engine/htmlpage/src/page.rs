@@ -46,6 +46,8 @@ pub struct PageConfig {
     pub height: u32,
     pub scale: f32,
     pub dark: bool,
+    /// Where the page paints nothing, the raster stays clear (a page laid on a chat bubble) instead of white or black.
+    pub transparent: bool,
     pub net: Arc<dyn NetProvider>,
     pub shell: Arc<Shell>,
 }
@@ -56,6 +58,7 @@ pub struct Page {
     size: (u32, u32),
     scale: f32,
     dark: bool,
+    transparent: bool,
     started: Instant,
     /// The last raster, straight-alpha RGBA, `size.0 * size.1 * 4` bytes.
     pub frame: Vec<u8>,
@@ -77,7 +80,7 @@ impl Page {
             ..Default::default()
         };
         let doc = HtmlDocument::from_html(&c.html, config).into_inner();
-        Page { doc, renderer: None, size: (c.width.max(1), c.height.max(1)), scale: c.scale, dark: c.dark, started: Instant::now(), frame: Vec::new(), shell: c.shell }
+        Page { doc, renderer: None, size: (c.width.max(1), c.height.max(1)), scale: c.scale, dark: c.dark, transparent: c.transparent, started: Instant::now(), frame: Vec::new(), shell: c.shell }
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -119,7 +122,8 @@ impl Page {
         self.doc.is_animating()
     }
 
-    /// Paints the viewport into [`Page::frame`] (opaque: the page lies on white, as in a browser).
+    /// Paints the viewport into [`Page::frame`] (opaque: the page lies on white, as in a browser; or, `transparent`, clear
+    /// where it paints nothing).
     pub fn render(&mut self) {
         let (w, h) = self.size;
         let renderer = self.renderer.get_or_insert_with(|| VelloCpuImageRenderer::new(w, h));
@@ -131,6 +135,18 @@ impl Page {
         let doc = &mut self.doc;
         let scale = self.scale as f64;
         renderer.render(|scene| blitz_paint::paint_scene(scene, doc, scale, w, h, 0, 0), &mut self.frame);
+        if self.transparent {
+            // Premultiplied to the straight alpha the embedder shows.
+            for px in self.frame.chunks_exact_mut(4) {
+                let a = px[3] as u16;
+                if a != 0 && a != 255 {
+                    px[0] = ((px[0] as u16 * 255 + a / 2) / a).min(255) as u8;
+                    px[1] = ((px[1] as u16 * 255 + a / 2) / a).min(255) as u8;
+                    px[2] = ((px[2] as u16 * 255 + a / 2) / a).min(255) as u8;
+                }
+            }
+            return;
+        }
         // Premultiplied over the canvas colour.
         let base: u16 = if self.dark { 0 } else { 255 };
         for px in self.frame.chunks_exact_mut(4) {
@@ -164,6 +180,28 @@ impl Page {
 
     pub fn cursor(&self) -> Option<CursorIcon> {
         *self.shell.cursor.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Drops the renderer and the raster buffer (a sleeping page); the next [`Page::render`] makes them again.
+    pub fn release_raster(&mut self) {
+        self.renderer = None;
+        self.frame = Vec::new();
+    }
+
+    /// The document's height in CSS pixels: the bottom of the body's margin box or of what overflows the body,
+    /// whichever is lower (the root's own height when there's no body).
+    pub fn content_height(&self) -> f32 {
+        let doc = &self.doc;
+        let Some(root) = doc.try_root_element() else { return 0.0 };
+        let body = root.children.iter().filter_map(|&id| doc.get_node(id)).find(|n| n.element_data().is_some_and(|e| &*e.name.local == "body"));
+        match body {
+            Some(b) => {
+                let l = *b.final_layout();
+                let over = (b.scroll_height() as f32).max(l.size.height);
+                l.location.y + over + l.margin.bottom
+            }
+            None => (root.scroll_height() as f32).max(root.final_layout().size.height),
+        }
     }
 
     /// Bytes the page's raster keeps (frame plus the renderer's own target).
