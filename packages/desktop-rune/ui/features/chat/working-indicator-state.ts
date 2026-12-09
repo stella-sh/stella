@@ -16,6 +16,9 @@ export const INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS = 2000;
 
 export const INLINE_WORKING_INDICATOR_SHOW_DELAY_MS = 300;
 
+/** How long the model must think with nothing to say before the dots replace a label: a beat between two tool calls keeps it. */
+export const WORKING_INDICATOR_DOTS_SETTLE_MS = 400;
+
 export const WORKING_INDICATOR_HANDOFF_MS = 240;
 
 export const WORKING_INDICATOR_COMPACTING_TEXT = "Compacting";
