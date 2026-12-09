@@ -577,7 +577,14 @@ type SqliteLaneNative = {
   laneRequest(lane: number, dbId: number, op: ThreadRequest["op"], text: string | null, params: SqliteValue[] | null, autoCheckpointPages: number | null): Promise<unknown>;
   laneClose(lane: number): void;
 };
-type DatabaseThreadConfig = { busyTimeoutMs: number; autoCheckpointPages: number; journalSizeLimitBytes: number; pageCacheKiB: number; cacheSize: number };
+type DatabaseThreadConfig = {
+  busyTimeoutMs: number;
+  autoCheckpointPages: number;
+  journalSizeLimitBytes: number;
+  pageCacheKiB: number;
+  cacheSize: number;
+  sqliteStorageUrl?: string | undefined;
+};
 
 /** The engine's own SQLite thread when the Host runs in the engine VM: same requests, no second JS runtime. */
 const sqliteLane = ((): SqliteLaneNative | null => {
@@ -681,6 +688,8 @@ class DatabaseWorker {
   ): Promise<T> {
     if (this.stopped) return Promise.reject(this.stopped);
     if (this.lane !== null && sqliteLane) {
+      // The engine's lane runs plain statements only; SqliteStorage itself lives in the Bun worker thread.
+      if (op.startsWith("storage.")) return Promise.reject(new Error(`The engine's SQLite lane can't run ${op}; SqliteStorage needs the Bun host`));
       this.lanePending++;
       const settled = sqliteLane.laneRequest(
         this.lane,
@@ -705,7 +714,7 @@ class DatabaseWorker {
     if (options?.sql !== undefined) message.sql = options.sql;
     if (options?.params?.length) message.params = options.params;
     if (options?.payload !== undefined) message.payload = options.payload;
-    this.worker.postMessage(message);
+    worker.postMessage(message);
     return promise;
   }
 
