@@ -345,6 +345,10 @@ export const webEngine: Engine = {
     };
   })(),
   location: () => unsupported("location.get"),
+  htmlpage: {
+    // The browser build has no <htmlpage> (it is drawn by the native engine).
+    post: () => unsupported("htmlpage.post"),
+  },
   webview: {
     post: async (id, data, origin) => { frameOf(id)?.contentWindow?.postMessage(data, origin ?? "*"); },
     eval: () => unsupported("webview.eval"),

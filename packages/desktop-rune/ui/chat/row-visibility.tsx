@@ -7,9 +7,12 @@ export type RowVisibilityStore = {
   update(first: number, last: number): void;
   subscribe(listener: () => void): () => void;
   isVisible(index: number): boolean;
+  /** Within NEAR_ROWS of the screen: what a scroll reaches next (an inline page keeps its picture ready there). */
+  isNear(index: number): boolean;
 };
 
 const OVERSCAN_ROWS = 1;
+const NEAR_ROWS = 4;
 
 export function createRowVisibilityStore(): RowVisibilityStore {
   let ready = false;
@@ -33,6 +36,10 @@ export function createRowVisibilityStore(): RowVisibilityStore {
     isVisible(index: number) {
       if (!ready) return true;
       return index >= first - OVERSCAN_ROWS && index <= last + OVERSCAN_ROWS;
+    },
+    isNear(index: number) {
+      if (!ready) return true;
+      return index >= first - NEAR_ROWS && index <= last + NEAR_ROWS;
     },
   };
 }
@@ -79,6 +86,16 @@ export const ChatColumnWidthContext = createContext<ColumnWidthStore>(DEFAULT_CO
 
 const NOOP_SUBSCRIBE = () => () => {};
 const ALWAYS_TRUE = () => true;
+
+/** Within a few rows of the screen (always true outside a chat's rows). */
+export function useChatRowNear(): boolean {
+  const store = useContext(ChatRowVisibilityContext);
+  const index = useContext(ChatRowIndexContext);
+  return useSyncExternalStore(
+    store && index !== null ? store.subscribe : NOOP_SUBSCRIBE,
+    store && index !== null ? () => store.isNear(index) : ALWAYS_TRUE,
+  );
+}
 
 /** Whether the enclosing chat timeline row is inside (or within 1 row of) the scroll viewport. */
 export function useChatRowVisible(): boolean {

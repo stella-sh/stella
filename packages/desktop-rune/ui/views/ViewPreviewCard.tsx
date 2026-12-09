@@ -273,14 +273,15 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const open = useCallback(() => onOpen(), [onOpen]);
-  // The phone has no engine page to draw a still with: its WebView shows the page, laid out at the
-  // still's width and scaled to the tile, with calls refused. The WebView leaves out whatever Rune
+  // A phone engine without `<htmlpage>` (the 1.1.9 binary) has no engine page to draw a still
+  // with: its WebView shows the page, laid out at the still's width and scaled to the tile, with
+  // calls refused. The WebView leaves out whatever Rune
   // paints over it, so the tile's border is the box's own, under the page, which sits 1 pt inside.
   // The tile's press (and the chat's scroll) stays Rune's through the clear press area over the
   // page, which comes only once the page has shown: the engine hides a native view whose every
   // probe point finds something else on top until it has once found the view itself there
   // (mobile native.rs check_covers); after that an element in its own layer doesn't hide it.
-  const phonePage = page && onScreen && onPhone() ? page : null;
+  const phonePage = page && onScreen && onPhone() && !nativeHtmlViews() ? page : null;
   // A native view sits over everything Rune draws, and glass (the top bar, the composer) doesn't
   // cut it out: the page hides while the tile runs under either, and the tile's fill shows there.
   const safeTop = usePhoneSafeTop();
