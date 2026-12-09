@@ -25,6 +25,7 @@ import { ClaudeCliInstallStatus } from "@/global/claude/ClaudeCliInstallStatus";
 import { EngineConnectPrompt } from "@/global/cloud/EngineConnectPrompt";
 import { BrandIcon, Button, Icon, IconButton, Icons, Notice, type IconData, type NoticeAction } from "../kit";
 import { APP_TRACKING, derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
+import { ComposerAlignedRow, NOTICE_RADIUS, noticeSurface } from "./composer-notice-frame";
 
 const KIND_ICON: Record<ComposerNoticeKind, IconData> = {
   "sign-in": Icons.stella.LogIn,
@@ -33,8 +34,6 @@ const KIND_ICON: Record<ComposerNoticeKind, IconData> = {
   provider: Icons.stella.KeyRound,
   setup: Icons.stella.Download,
 };
-
-const NARROW_W = 600;
 
 function useNoticeLook() {
   const t = useTokens();
@@ -49,23 +48,32 @@ const SUB = look(fontSize.sm, 400, { lh: 1.35 });
 const FINE = look(fontSize.sm, 400, { lh: 1.4 });
 
 function NoticeRow({ compact, children }: { compact: boolean; children: ReactNode }) {
-  const [narrow, setNarrow] = useState(false);
   if (compact) return <col w="full" mb={8}>{children}</col>;
   return (
-    <row w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>
-      <col w="full" maxW={800} enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}>
+    <ComposerAlignedRow>
+      <col w="full">{children}</col>
+    </ComposerAlignedRow>
+  );
+}
+
+/** A notice's card over the chat: as wide as the composer's glass, on a solid surface so scrolled messages never show through. */
+function NoticeCard({ compact, children }: { compact: boolean; children: ReactNode }) {
+  const surface = noticeSurface(useTokens());
+  return (
+    <NoticeRow compact={compact}>
+      <col w="full" py={compact ? 6 : 8} pl={compact ? 10 : 14} pr={compact ? 6 : 8} radius={compact ? radius.xl : NOTICE_RADIUS} fill={surface.fill} border={surface.border} shadows={surface.shadows}>
         {children}
       </col>
-    </row>
+    </NoticeRow>
   );
 }
 
 function ChooserFrame({ compact, label, dismiss, children }: { compact: boolean; label?: string; dismiss: { label: string; onPress: () => void }; children: ReactNode }) {
-  const t = useTokens();
+  const surface = noticeSurface(useTokens());
   const py = compact ? 10 : 12;
   return (
     <NoticeRow compact={compact}>
-      <col role="group" label={label} w="full" gap={10} align="stretch" pt={py + 1} pb={py + 1} pl={(compact ? 10 : 14) + 1} pr={(compact ? 10 : 14) + 1} border={t.c.border} radius={compact ? radius.xl : radius["2xl"]} fill={t.c.surfaceRaised} shadows={t.shadow.subtle}>
+      <col role="group" label={label} w="full" gap={10} align="stretch" pt={py + 1} pb={py + 1} pl={(compact ? 10 : 14) + 1} pr={(compact ? 10 : 14) + 1} border={surface.border} radius={compact ? radius.xl : NOTICE_RADIUS} fill={surface.fill} shadows={surface.shadows}>
         {children}
         <box absolute={{ top: compact ? 7 : 9, right: compact ? 7 : 9 }}>
           <IconButton icon={Icons.stella.X} label={dismiss.label} size="sm" onPress={dismiss.onPress} />
@@ -103,7 +111,13 @@ export const ComposerNotice = memo(function ComposerNotice({ compact = false, co
     return compact ? null : <ComposerQuietLine conversationId={conversationId ?? null} spacious={spacious} hidden={quietHidden} />;
   }
   if (notice.connectPlan) return <ConnectPlanNotice key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
-  if (notice.claudeSignIn) return <ClaudeSignInNotice key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
+  if (notice.claudeSignIn) {
+    return (
+      <NoticeCard key={notice.id} compact={compact}>
+        <ClaudeSignInNotice notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />
+      </NoticeCard>
+    );
+  }
 
   const run = (action: ComposerNoticeAction) => {
     dismissComposerNotice(notice.id);
@@ -114,7 +128,7 @@ export const ComposerNotice = memo(function ComposerNotice({ compact = false, co
   if (notice.action) actions.push({ id: "composer-notice-primary", label: notice.action.label, variant: "primary", onPress: () => run(notice.action!) });
 
   return (
-    <NoticeRow compact={compact}>
+    <NoticeCard compact={compact}>
       <Notice
         id="composer-notice"
         icon={KIND_ICON[notice.kind]}
@@ -127,7 +141,7 @@ export const ComposerNotice = memo(function ComposerNotice({ compact = false, co
       >
         <NoticeText title={notice.title} description={notice.description} />
       </Notice>
-    </NoticeRow>
+    </NoticeCard>
   );
 });
 
@@ -307,17 +321,15 @@ function ComposerQuietLine({ conversationId, spacious, hidden }: { conversationI
   const lighterText = useLighterModelNotice();
   const signedOutWebsite = useSignedOutWebsite();
   const authLoadingOnWeb = useAuthState().isLoading && platformCapabilities.website;
-  const [narrow, setNarrow] = useState(false);
-  const mb = spacious ? 12 : 8;
   if (signedOutWebsite) return <SignedOutWebsiteLine spacious={spacious} hidden={hidden} />;
   if (authLoadingOnWeb) return null;
   if (lighterText) {
     return (
-      <row w="full" justify="center" px={narrow ? 8 : 48} mb={mb} opacity={hidden ? 0 : 1} inert={hidden} motion={{ dur: 0.14 }} onSize={(r) => setNarrow(r.w < NARROW_W)}>
-        <text role="status" maxW={800} {...FINE} tracking={APP_TRACKING} color={tokens.c.textWeak} align="center">
+      <QuietRow spacious={spacious} hidden={hidden}>
+        <text role="status" {...FINE} tracking={APP_TRACKING} color={tokens.c.textWeak} align="center" shrink minW={0}>
           {lighterText}
         </text>
-      </row>
+      </QuietRow>
     );
   }
   return <ConnectPlanPill conversationId={conversationId} spacious={spacious} hidden={hidden} />;
@@ -345,14 +357,15 @@ function SignedOutWebsiteLine({ spacious, hidden }: { spacious: boolean; hidden:
   );
 }
 
+/** A one-line note above the composer: its own small solid surface, centred in the composer's column. */
 function QuietRow({ spacious, hidden, children }: { spacious: boolean; hidden: boolean; children: ReactNode }) {
-  const [narrow, setNarrow] = useState(false);
+  const surface = noticeSurface(useTokens());
   return (
-    <row w="full" justify="center" px={narrow ? 8 : 48} mb={spacious ? 12 : 8} opacity={hidden ? 0 : 1} inert={hidden} motion={{ dur: 0.14 }} onSize={(r) => setNarrow(r.w < NARROW_W)}>
-      <row w="fit" maxW={800} minW={0} enter={{ opacity: 0, y: 6, dur: 0.2, bounce: 0 }}>
+    <ComposerAlignedRow mb={spacious ? 12 : 8} hidden={hidden}>
+      <row w="fit" minW={0} minH={32} align="center" py={2} pl={12} pr={4} radius={NOTICE_RADIUS} fill={surface.fill} border={surface.border} shadows={surface.shadows}>
         {children}
       </row>
-    </row>
+    </ComposerAlignedRow>
   );
 }
 

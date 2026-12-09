@@ -4,10 +4,11 @@ import { useHeldRemoteSend } from "@/features/cloud/use-remote-away";
 import { withdrawHeldRemoteSends } from "@/features/cloud/conversation-outbox";
 import { useChatComputer } from "../global/devices/use-devices";
 import { Icons, Notice, type NoticeAction } from "../kit";
-import { radius, useTokens } from "../theme";
+import { useTokens } from "../theme";
 import { useState } from "react";
 import { ComputerMemoryDialog } from "./ComputerMemoryDialog";
 import { floatingCard } from "./surfaces";
+import { ComposerAlignedRow, NOTICE_RADIUS } from "./composer-notice-frame";
 
 export function ComputerLinkNotice({ conversationId }: { conversationId: string | null }) {
   const t = useT();
@@ -40,13 +41,15 @@ export function ComputerLinkNotice({ conversationId }: { conversationId: string 
   actions.push({ id: "computer-link-back", label: t("devices.chat.back"), variant: "ghost", onPress: () => void navigate({ to: "/chat", search: {} }) });
 
   return (
-    <row w="full" justify="center" px={48} mb={10}>
-      <row w="full" maxW={800} py={6} pl={14} pr={8} radius={radius["2xl"]} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows}>
-        <Notice id="computer-link-notice" icon={Icons.stella.Monitor} size="sm" actions={actions}>
-          {text}
-        </Notice>
-      </row>
+    <>
+      <ComposerAlignedRow>
+        <row w="full" py={6} pl={14} pr={8} radius={NOTICE_RADIUS} fx={glass.fx} fill={glass.fill} border={glass.border} shadows={glass.shadows}>
+          <Notice id="computer-link-notice" icon={Icons.stella.Monitor} size="sm" actions={actions}>
+            {text}
+          </Notice>
+        </row>
+      </ComposerAlignedRow>
       {memoryOpen && conversationId ? <ComputerMemoryDialog conversationId={conversationId} name={computer.name} onClose={() => setMemoryOpen(false)} /> : null}
-    </row>
+    </>
   );
 }
