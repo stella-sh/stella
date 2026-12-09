@@ -17,7 +17,9 @@
 #include "llvh/Support/SHA1.h"
 #include "llvh/Support/raw_ostream.h"
 #include <cstdio>
-#if defined(__linux__) || defined(__APPLE__)
+// Bionic has backtrace only from API 33; the Android build targets 30.
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+#define STH_BACKTRACE 1
 #include <execinfo.h>
 #endif
 #include <mutex>
@@ -69,7 +71,7 @@ void (*fatalHook)(const char *) = nullptr;
 
 void onTerminate() {
   fprintf(stderr, "[js] a C++ exception escaped the VM guard; native stack:\n");
-#if defined(__linux__) || defined(__APPLE__)
+#ifdef STH_BACKTRACE
   void *frames[96];
   int n = backtrace(frames, 96);
   backtrace_symbols_fd(frames, n, 2);
