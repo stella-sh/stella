@@ -33,6 +33,8 @@ function rememberHeight(filePath: string, h: number): void {
   if (htmlHeights.size > HTML_HEIGHTS_MAX) htmlHeights.delete(htmlHeights.keys().next().value!);
 }
 const HTML_MIN_H = 24;
+/** STELLA_INLINE_HTML_SLEEP=0 keeps every inline page running wherever it is (to compare against). */
+const htmlSleepOff = (): boolean => typeof process !== "undefined" && process.env?.STELLA_INLINE_HTML_SLEEP === "0";
 function rememberTree(filePath: string, tree: ViewChild): void {
   lastTrees.delete(filePath);
   lastTrees.set(filePath, tree);
@@ -88,8 +90,8 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     const release = views.subscribe(filePath, themeRef.current, (next) => {
       if (next.tree) rememberTree(filePath, next.tree);
       setSnapshot(next);
-    }, { shown: shownRef.current });
-    if (!shownRef.current) release.setShown?.(false);
+    }, { shown: shownRef.current || htmlSleepOff() });
+    if (!shownRef.current && !htmlSleepOff()) release.setShown?.(false);
     hold.current = release;
     return () => {
       hold.current = null;
@@ -97,7 +99,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     };
   }, [views, filePath, activated]);
   useEffect(() => {
-    hold.current?.setShown?.(shown);
+    hold.current?.setShown?.(shown || htmlSleepOff());
   }, [shown]);
   useEffect(() => {
     views.theme(filePath, theme);
@@ -147,7 +149,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
         snapshot={snapshot as ViewSnapshot & { html: string }}
         theme={theme}
         textColor={bubbleText}
-        sleep={shown ? 0 : near ? 1 : 2}
+        sleep={htmlSleepOff() || shown ? 0 : near ? 1 : 2}
         maxHeight={maxHeight}
         scope={scope}
         onCompact={onCompact}

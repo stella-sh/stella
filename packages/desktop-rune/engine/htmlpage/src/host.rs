@@ -275,6 +275,7 @@ pub(crate) fn freeze() {
     c.animating = false;
     c.tick_gen += 1;
     c.page.release_raster();
+    trim_soon();
     let mut released = false;
     let mut st = gate.lock();
     loop {
@@ -352,6 +353,29 @@ pub(crate) fn want_frames() {
     {
         c.animating = true;
         tick_while_animating(c.runner.clone(), c.tick_gen);
+    }
+}
+
+/// Gives freed memory back to the system soon after pages close or let their rasters go: glibc keeps what a page's
+/// threads freed in its arenas otherwise (a chat that closed 50 pages kept ~300 MB). Debounced; one trim per quiet half
+/// second. Other platforms' allocators return it themselves.
+pub(crate) fn trim_soon() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    {
+        use std::sync::OnceLock;
+        static TRIM: OnceLock<Sender<()>> = OnceLock::new();
+        let tx = TRIM.get_or_init(|| {
+            let (tx, rx) = channel::<()>();
+            let _ = std::thread::Builder::new().name("html-page-trim".into()).spawn(move || {
+                while rx.recv().is_ok() {
+                    while rx.recv_timeout(Duration::from_millis(500)).is_ok() {}
+                    // SAFETY: malloc_trim only walks the allocator's own arenas.
+                    unsafe { libc::malloc_trim(0) };
+                }
+            });
+            tx
+        });
+        let _ = tx.send(());
     }
 }
 
@@ -600,6 +624,7 @@ impl Drop for PageHost {
             if !p.is_null() {
                 // SAFETY: the Box this thread made in `open`; nothing else holds it once CTX is cleared.
                 drop(unsafe { Box::from_raw(p) });
+                trim_soon();
             }
         }));
         #[cfg(feature = "js")]
