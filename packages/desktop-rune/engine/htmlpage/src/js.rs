@@ -20,10 +20,14 @@ use crate::host::{self, PageState, Task};
 const PAGE_JS: &str = include_str!("page.js");
 static PAGE_JS_KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Where page VMs keep compiled bytecode (the page shim's): `STELLA_HTMLPAGE_CACHE`, else the user's cache folder.
+/// Where page VMs keep compiled bytecode (the page shim's): `STELLA_HTMLPAGE_CACHE`, else the folder the app set
+/// ([`crate::set_cache_dir`]), else the user's cache folder.
 fn bytecode_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = std::env::var_os("STELLA_HTMLPAGE_CACHE") {
         return Some(d.into());
+    }
+    if let Some(d) = crate::cache_dir() {
+        return Some(d.join("htmlpage-bytecode"));
     }
     let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
     let caches = if cfg!(target_vendor = "apple") { home.join("Library").join("Caches") } else { std::env::var_os("XDG_CACHE_HOME").map(Into::into).unwrap_or_else(|| home.join(".cache")) };

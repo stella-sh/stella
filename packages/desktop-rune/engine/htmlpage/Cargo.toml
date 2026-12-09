@@ -32,8 +32,8 @@ cursor-icon = "1"
 keyboard-types = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 
-# malloc_trim after pages close (glibc keeps freed arena memory otherwise).
-[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+# malloc_trim / mallopt purge after pages close (glibc and Scudo keep freed memory otherwise).
+[target.'cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "android"))'.dependencies]
 libc = "0.2"
 
 # The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.

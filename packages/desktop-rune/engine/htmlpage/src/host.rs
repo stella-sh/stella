@@ -73,11 +73,23 @@ pub enum Input {
     Down { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
     Up { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
     Leave,
+    /// One finger on a touchscreen (the primary pointer, a finger to Blitz): a drag pans what scrolls under it (with a
+    /// fling) unless `touch-action` says otherwise, and a tap clicks. `Cancel` lets go without a click (the
+    /// embedder gave the touch to something else, a chat scrolling around the page).
+    Touch { phase: TouchPhase, x: f32, y: f32, mods: u32 },
     /// Pixel deltas, positive to scroll content down/right.
     Wheel { x: f32, y: f32, dx: f64, dy: f64, mods: u32 },
     /// `key`: a DOM key name ("Enter", "ArrowLeft") or the produced text.
     Key { down: bool, key: String, text: Option<String>, mods: u32, repeat: bool },
     Paste(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchPhase {
+    Down,
+    Move,
+    Up,
+    Cancel,
 }
 
 /// How much of a page runs while it isn't seen (an inline page scrolled away).
@@ -358,9 +370,9 @@ pub(crate) fn want_frames() {
 
 /// Gives freed memory back to the system soon after pages close or let their rasters go: glibc keeps what a page's
 /// threads freed in its arenas otherwise (a chat that closed 50 pages kept ~300 MB). Debounced; one trim per quiet half
-/// second. Other platforms' allocators return it themselves.
+/// second. On Android, Scudo holds freed blocks in its caches until purged. Other platforms' allocators return it themselves.
 pub(crate) fn trim_soon() {
-    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "android"))]
     {
         use std::sync::OnceLock;
         static TRIM: OnceLock<Sender<()>> = OnceLock::new();
@@ -370,7 +382,19 @@ pub(crate) fn trim_soon() {
                 while rx.recv().is_ok() {
                     while rx.recv_timeout(Duration::from_millis(500)).is_ok() {}
                     // SAFETY: malloc_trim only walks the allocator's own arenas.
+                    #[cfg(target_env = "gnu")]
                     unsafe { libc::malloc_trim(0) };
+                    // SAFETY: bionic's mallopt purge only releases free memory. M_PURGE_ALL (-104, Android 14+) also
+                    // empties the per-thread caches; older releases refuse it, so M_PURGE (-101) follows.
+                    #[cfg(target_os = "android")]
+                    unsafe {
+                        unsafe extern "C" {
+                            fn mallopt(param: libc::c_int, value: libc::c_int) -> libc::c_int;
+                        }
+                        if mallopt(-104, 0) == 0 {
+                            mallopt(-101, 0);
+                        }
+                    }
                 }
             });
             tx
@@ -422,8 +446,20 @@ fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> Bl
     }
 }
 
+fn finger(x: f32, y: f32, pressed: bool, mods: u32) -> BlitzPointerEvent {
+    let mut p = pointer(x, y, Some(Button::Left), if pressed { 1 } else { 0 }, mods);
+    p.id = BlitzPointerId::finger(0);
+    p
+}
+
 fn ui_event(input: Input) -> Option<UiEvent> {
     Some(match input {
+        Input::Touch { phase, x, y, mods } => match phase {
+            TouchPhase::Down => UiEvent::PointerDown(finger(x, y, true, mods)),
+            TouchPhase::Move => UiEvent::PointerMove(finger(x, y, true, mods)),
+            TouchPhase::Up => UiEvent::PointerUp(finger(x, y, false, mods)),
+            TouchPhase::Cancel => UiEvent::PointerCancel(finger(x, y, false, mods)),
+        },
         Input::Move { x, y, buttons, mods } => UiEvent::PointerMove(pointer(x, y, None, buttons, mods)),
         Input::Down { x, y, button, buttons, mods } => UiEvent::PointerDown(pointer(x, y, Some(button), buttons, mods)),
         Input::Up { x, y, button, buttons, mods } => UiEvent::PointerUp(pointer(x, y, Some(button), buttons, mods)),
