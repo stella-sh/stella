@@ -8,6 +8,7 @@ import { isViewKind, viewIndexId, type IndexedViewSource, type ViewIndexSetDataR
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import type { ToolContext, ToolDefinition } from "../types.js";
 import { htmlCanvasSlug } from "./html-def.js";
+import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { checkViewHelper, readViewHelper, tryViewHelper, viewHelperExists, viewHelperOf, writeViewHelper, type ViewHelperArgs } from "./view-helper.js";
 import { VIEW_TOOL_DESCRIPTION, VIEW_TOOL_NAME, VIEW_TOOL_PARAMETERS } from "./view-def.js";
 import { keepViewShot, shootViewHere, viewShotImage, viewShotText, withViewShot, type ViewShotOutcome } from "./view-shot.js";
@@ -355,15 +356,16 @@ export const createViewTool = (options: ViewToolOptions): ToolDefinition => {
       const restored = shown || edited ? null : await restoredSinceLastCall(stellaDataDir, filePath, source, context);
       if (restored) return restored;
 
+      const html = isHtmlViewSource(source);
       const [{ compileView, lintView }, { iconProblems }, { viewTypeProblems, viewPropsNotice }] = await Promise.all([
         import("@stella/views/compile"),
         import("@stella/views/icons"),
         import("@stella/views/typecheck"),
       ]);
-      const problems = [...lintView(source), ...iconProblems(source)].map((p) => withLine(`line ${p.line ?? "?"}: ${p.message}`, p.line, source));
-      const compiled = compileView(source, `${slug}.view.tsx`);
-      if (!compiled.ok) problems.unshift(withLine(`line ${compiled.error.line ?? "?"}${compiled.error.column ? `:${compiled.error.column}` : ""}: ${compiled.error.message}`, compiled.error.line, source));
-      const misused = (await viewTypeProblems(source)).map((p) => withLine(`line ${p.line}: ${p.message}`, p.line, source));
+      const problems = html ? htmlViewProblems(source) : [...lintView(source), ...iconProblems(source)].map((p) => withLine(`line ${p.line ?? "?"}: ${p.message}`, p.line, source));
+      const compiled = html ? null : compileView(source, `${slug}.view.tsx`);
+      if (compiled && !compiled.ok) problems.unshift(withLine(`line ${compiled.error.line ?? "?"}${compiled.error.column ? `:${compiled.error.column}` : ""}: ${compiled.error.message}`, compiled.error.line, source));
+      const misused = html ? [] : (await viewTypeProblems(source)).map((p) => withLine(`line ${p.line}: ${p.message}`, p.line, source));
       if (problems.length > 0) return { error: brokenView(title, [...problems, ...misused], edited ? "with these edits it has problems" : "it has problems", edited !== null) };
 
       let helper: ViewHelperArgs | null = null;

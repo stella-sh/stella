@@ -1,4 +1,5 @@
 import type { TSchema } from "@sinclair/typebox";
+import { htmlViewProblems, isHtmlViewSource } from "@stella/views/html-view";
 import { indexedViewKind, isViewKind, viewIndexId, type IndexedViewSource, type ViewIndexSetDataResult } from "@stella/contracts/backend/view-index";
 import { SHOWN_ARGS_KEY } from "@stella/contracts/code-nested-tools";
 import { compileView, lintView } from "@stella/views/compile";
@@ -51,6 +52,7 @@ export const cloudViewDrivePath = (conversationId: string, slug: string): string
   conversationId.trim() ? conversationViewRelPath(conversationId.trim(), slug) : `${CLOUD_VIEW_DRIVE_DIR}/${slug}.view.tsx`;
 
 export const viewSourceProblems = async (source: string, fileName: string): Promise<{ problems: string[]; misused: string[]; notice: string }> => {
+  if (isHtmlViewSource(source)) return { problems: htmlViewProblems(source), misused: [], notice: "" };
   const lines = source.split("\n");
   const withLine = (text: string, line: number | undefined) => {
     const code = line ? lines[line - 1]?.trim() : "";

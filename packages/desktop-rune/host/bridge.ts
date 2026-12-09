@@ -278,6 +278,10 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       analyze: (path: string, hz = 30) =>
         request<{ hz: number; duration: number; level: number[]; low: number[]; high: number[] }>("media.analyze", { path, hz }),
     },
+    htmlpage: {
+      /** Sends `data` (JSON) to the page's `window.__stellaBridge.receive`; held until the page opens and sets it. */
+      post: (target: string, data: unknown) => request("htmlpage.post", { target, data }),
+    },
     webview: {
       post: (target: string, data: unknown, origin?: string) => request("webview.post", { target, data, origin }),
       eval: (target: string, js: string) => request("webview.eval", { target, js }),

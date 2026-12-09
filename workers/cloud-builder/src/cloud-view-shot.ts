@@ -7,6 +7,7 @@ import {
 } from "@stella/contracts/view-share";
 import type { CloudViewShotResponse } from "@stella/executor-cloud/cloud-view-protocol";
 import { meteredCapture } from "./browser-billing.js";
+import { injectHtmlViewBridge, isHtmlViewSource } from "@stella/views/html-view";
 
 type ShotEnv = Pick<Cloudflare.Env, "OWNER_GATES"> & Partial<Pick<Cloudflare.Env, "BROWSER_GATEWAY">> & { CANVAS_SHARE_BASE_URL?: string };
 
@@ -47,12 +48,24 @@ export const renderCloudViewShot = async (
   const gateway = env.BROWSER_GATEWAY;
   const origin = env.CANVAS_SHARE_BASE_URL;
   if (!gateway || !origin) return { missing: "the cloud browser isn't set up here" };
-  const page = await pageTemplate(origin);
-  if (!page) return { missing: "the cloud couldn't load the page that draws views" };
-  const payload: SharedViewPayload = { v: 1, title: view.title, source: view.source, createdAt: Date.now(), ...(view.data !== undefined ? { data: view.data } : {}) };
-  const html = page
-    .replaceAll(VIEW_SHARE_TITLE_MARKER, () => escapeHtml(view.title || "Stella View"))
-    .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(payload)));
+  let html: string;
+  if (isHtmlViewSource(view.source)) {
+    // An HTML view is its own page: drawn as written, with a still bridge (no calls) and its data.
+    html = injectHtmlViewBridge(view.source, {
+      storage: {},
+      data: view.data ?? null,
+      theme: { dark: SHOT_DARK, accent: "#4878db", platform: "web" },
+      title: view.title,
+      live: false,
+    });
+  } else {
+    const page = await pageTemplate(origin);
+    if (!page) return { missing: "the cloud couldn't load the page that draws views" };
+    const payload: SharedViewPayload = { v: 1, title: view.title, source: view.source, createdAt: Date.now(), ...(view.data !== undefined ? { data: view.data } : {}) };
+    html = page
+      .replaceAll(VIEW_SHARE_TITLE_MARKER, () => escapeHtml(view.title || "Stella View"))
+      .replace(VIEW_SHARE_PAYLOAD_MARKER, () => sharedViewPayloadScript(JSON.stringify(payload)));
+  }
   if (html.length > MAX_PAGE_BYTES) return { missing: "the view and its data are too big to draw in the cloud" };
   let metered: Awaited<ReturnType<typeof meteredCapture>>;
   try {

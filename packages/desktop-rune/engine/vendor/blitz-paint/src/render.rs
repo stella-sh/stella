@@ -862,8 +862,10 @@ fn svg_viewport_affine(svg: &blitz_dom::node::SvgImageData, width: f32, height: 
     Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
 }
 
-/// Ensure that the `resized_image` field has a correctly sized image
-fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
+/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
+/// `Pad`, or filtering wraps its opposite edge in (a faint line along the top of a canvas whose drawing touches its
+/// bottom).
+fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality, extend: peniko::Extend) -> peniko::ImageBrush {
     peniko::ImageBrush {
         image: ImageData {
             data: image.data.clone(),
@@ -873,8 +875,8 @@ fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> pe
             alpha_type: peniko::ImageAlphaType::Alpha,
         },
         sampler: ImageSampler {
-            x_extend: peniko::Extend::Repeat,
-            y_extend: peniko::Extend::Repeat,
+            x_extend: extend,
+            y_extend: extend,
             quality,
             alpha: 1.0,
         },
@@ -1478,7 +1480,7 @@ impl ElementCx<'_, '_> {
                 x_offset.px(),
                 y_offset.px(),
                 |scene| {
-                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
+                    scene.draw_image(to_peniko_image(image, quality, peniko::Extend::Pad).as_ref(), transform);
                 },
             );
         }

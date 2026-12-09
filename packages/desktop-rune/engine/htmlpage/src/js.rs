@@ -334,6 +334,13 @@ fn module() -> Module {
             uncaught(a.string(0)?);
             Ok(Value::Undefined)
         })
+        .sync("bridgePost", |_, a| {
+            let json = a.string(0)?;
+            if let Some(state) = host::ctx().filter(|c| !c.failed).map(|c| c.embed.state.clone()) {
+                state(PageState::Message(json));
+            }
+            Ok(Value::Undefined)
+        })
         .sync("fail", |_, a| {
             host::fail(format!("unsupported: {}", a.string(0)?));
             Ok(Value::Undefined)
@@ -1390,6 +1397,12 @@ pub(crate) fn before_frame() {
     if CANVAS_DIRTY.replace(false) {
         call(vec!["canvas".into()]);
     }
+}
+
+/// A message from the embedder (JSON text) for `__stellaBridge.receive`. Errors receive throws take the uncaught path,
+/// which falls back only while the page loads (before its first frame).
+pub(crate) fn message(json: String) {
+    call(vec!["message".into(), Value::String(json)]);
 }
 
 pub(crate) fn resized() {

@@ -4,7 +4,7 @@ import { ViewLiveDataSync, newestViewData, sameViewData, type TimedViewData, typ
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, sep } from "node:path";
 import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewRelease, type ViewRun, type ViewSnapshot, type ViewStorage, type ViewVm } from "@stella/views/session";
-import type { ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
+import type { ViewCallMethod, ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
 import { VIEW_HEADS, VIEW_HEAD_PROBE, setViewCompileStore } from "@stella/views/compile";
 import { createViewCompileStore } from "./compile-store";
 import { hostWindows } from "../platform/browser-window";
@@ -1374,6 +1374,18 @@ export function createViewsHost(engine: Engine, on: On) {
     key: (filePath: string, chord: string) => withEntry(filePath, (e) => {
       e.used = true;
       return e.session.key(chord);
+    }),
+    /** A call from an HTML view's page (its `window.stella`), answered by the view's session. */
+    call: async (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> => {
+      const entry = entries.get(filePath);
+      if (!entry) throw new Error("This view isn't open.");
+      entry.used = true;
+      return await entry.session.call(method as ViewCallMethod, args, progress);
+    },
+    /** The person pressed something in an HTML view's page (seen by the renderer, not reported by the page). */
+    press: (filePath: string) => withEntry(filePath, (e) => {
+      e.used = true;
+      e.session.press();
     }),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(theme)),

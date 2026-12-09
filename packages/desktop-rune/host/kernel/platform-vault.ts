@@ -1264,6 +1264,9 @@ export class ViewsHostVault {
       snapshot: (filePath: string) => call((v) => v.snapshot(filePath), null),
       dispatch: (filePath: string, handler: number, value?: unknown) => call((v) => v.dispatch(filePath, handler, value), undefined),
       key: (filePath: string, chord: string) => call((v) => v.key(filePath, chord), undefined),
+      call: (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void) =>
+        self.current ? call((v) => v.call(filePath, method, args, progress)) : Promise.reject(new Error("Stella on this computer is still starting. Try again in a moment.")),
+      press: (filePath: string) => call((v) => v.press(filePath), undefined),
       viewport: (filePath: string, width: number, height: number) => call((v) => v.viewport(filePath, width, height), undefined),
       theme: (filePath: string, theme: any) => call((v) => v.theme(filePath, theme), undefined),
       restart: (filePath: string) => call((v) => v.restart(filePath), undefined),
