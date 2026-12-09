@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { CANVAS_HOST_FILE, CANVAS_HOST_HTML, CANVAS_HOST_RESPONSE_POLICY } from "@stella/contracts/canvas-host";
 import { VIEW_SHARE_ASSET_PREFIX, VIEW_SHARE_META_MARKER, VIEW_SHARE_OG_IMAGE_PATH, VIEW_SHARE_PAGE_PATH, VIEW_SHARE_PAYLOAD_MARKER, VIEW_SHARE_TITLE_MARKER } from "@stella/contracts/view-share";
 import { font } from "../../ui/theme/scale";
 import { buildFonts, buildViewWorker, REPO, viteCompat, WEB, webPlugin } from "../build-plugin";
@@ -110,10 +111,32 @@ ${headPreloads}
 `;
 fs.writeFileSync(path.join(outRoot, VIEW_SHARE_PAGE_PATH.replace(/^\//u, "")), html);
 fs.copyFileSync(path.join(REPO, "packages", "desktop-rune", "public", "stella-logo.svg"), path.join(outDir, "stella-logo.svg"));
+// An HTML view's page runs in this host (web/dom/hosted-html.ts), a sandboxed opaque origin under the
+// canvas policy: the shared page's own policy refuses inline scripts, and the view's page must not
+// reach the visitor's storage on this origin.
+fs.writeFileSync(path.join(outDir, CANVAS_HOST_FILE), CANVAS_HOST_HTML);
+const hostPath = `${VIEW_SHARE_ASSET_PREFIX}${CANVAS_HOST_FILE}`;
 fs.copyFileSync(path.join(WEB, "share", "og-view.png"), path.join(outRoot, VIEW_SHARE_OG_IMAGE_PATH.replace(/^\//u, "")));
 fs.writeFileSync(
   path.join(outRoot, "_headers"),
-  `${VIEW_SHARE_ASSET_PREFIX}*\n  Cache-Control: public, max-age=31536000, immutable\n  X-Content-Type-Options: nosniff\n${VIEW_SHARE_PAGE_PATH}\n  Cache-Control: no-cache\n${VIEW_SHARE_OG_IMAGE_PATH}\n  Cache-Control: public, max-age=86400\n  X-Content-Type-Options: nosniff\n`,
+  [
+    `${VIEW_SHARE_ASSET_PREFIX}*`,
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "  X-Content-Type-Options: nosniff",
+    // Unhashed names: a deploy must reach them at once.
+    VIEW_SHARE_PAGE_PATH,
+    "  ! Cache-Control",
+    "  Cache-Control: no-cache",
+    hostPath,
+    "  ! Cache-Control",
+    "  Cache-Control: no-cache",
+    `  Content-Security-Policy: ${CANVAS_HOST_RESPONSE_POLICY}`,
+    "  Referrer-Policy: no-referrer",
+    VIEW_SHARE_OG_IMAGE_PATH,
+    "  Cache-Control: public, max-age=86400",
+    "  X-Content-Type-Options: nosniff",
+    "",
+  ].join("\n"),
 );
 
 let bytes = 0;
