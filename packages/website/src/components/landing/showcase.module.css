@@ -1,8 +1,6 @@
 .show {
-  --peek: 12svh;
   position: relative;
-  margin-top: calc(-1 * var(--peek));
-  padding: 0 0 clamp(120px, 18svh, 220px);
+  padding: clamp(40px, 6svh, 72px) 0 clamp(120px, 18svh, 220px);
   color: #fff;
 }
 
@@ -15,6 +13,13 @@
   font-weight: 820;
   line-height: 0.86;
   letter-spacing: -0.062em;
+  color: #0a0a0d;
+  transition: color 900ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* The page turns dark only once this section reaches mid-screen, so the title follows the backdrop like the hero's. */
+:global([data-scene="dark"]) .title {
+  color: #ffffff;
 }
 
 .title span {
@@ -38,12 +43,6 @@
   opacity: 1;
   filter: none;
   transform: none;
-}
-
-@media (max-width: 700px) {
-  .show {
-    --peek: 0px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
