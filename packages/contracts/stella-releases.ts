@@ -216,6 +216,234 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-09",
+    release: 100,
+    title: "Views drawn as full pages",
+    summary: "The Views, Apps and reports Stella makes are now full pages with drawings and charts, and Stella draws them itself, so they open in a blink.",
+    tags: ["New", "Improvements"],
+    highlights: [
+      { title: "Full pages, drawn by Stella", text: "Views, Apps and reports can now be whole pages with their own layout, drawings and charts. Stella draws them itself instead of starting a browser in the background, so they open almost at once and use less memory." },
+      { title: "Your pages open faster", text: "Reports and web pages saved in your files open right inside Stella much faster, buttons and menus on them work, and they follow your light or dark look." },
+    ],
+    translations: {
+      ar: {
+        title: "عروض مرسومة كصفحات كاملة",
+        summary: "العروض والتطبيقات والتقارير التي تصنعها Stella أصبحت صفحات كاملة فيها رسوم ومخططات، وStella ترسمها بنفسها، فتُفتح في لحظة.",
+        highlights: [
+          { title: "صفحات كاملة ترسمها Stella", text: "يمكن الآن أن تكون العروض والتطبيقات والتقارير صفحات كاملة بتخطيطها ورسومها ومخططاتها. ترسمها Stella بنفسها بدل تشغيل متصفح في الخلفية، فتُفتح فورًا تقريبًا وتستهلك ذاكرة أقل." },
+          { title: "صفحاتك تُفتح أسرع", text: "التقارير وصفحات الويب المحفوظة في ملفاتك تُفتح داخل Stella أسرع بكثير، وتعمل أزرارها وقوائمها، وتتبع مظهرك الفاتح أو الداكن." },
+        ],
+      },
+      cs: {
+        title: "Zobrazení kreslená jako celé stránky",
+        summary: "Zobrazení, aplikace a zprávy, které Stella vytváří, jsou teď celé stránky s kresbami a grafy a Stella je kreslí sama, takže se otevřou okamžitě.",
+        highlights: [
+          { title: "Celé stránky, které kreslí Stella", text: "Zobrazení, aplikace a zprávy teď mohou být celé stránky s vlastním rozvržením, kresbami a grafy. Stella je kreslí sama, místo aby na pozadí spouštěla prohlížeč, takže se otevřou téměř hned a spotřebují méně paměti." },
+          { title: "Vaše stránky se otevírají rychleji", text: "Zprávy a webové stránky uložené ve vašich souborech se otevírají přímo ve Stelle mnohem rychleji, jejich tlačítka a nabídky fungují a řídí se vaším světlým nebo tmavým vzhledem." },
+        ],
+      },
+      da: {
+        title: "Visninger tegnet som hele sider",
+        summary: "De visninger, apps og rapporter Stella laver, er nu hele sider med tegninger og diagrammer, og Stella tegner dem selv, så de åbner på et øjeblik.",
+        highlights: [
+          { title: "Hele sider, tegnet af Stella", text: "Visninger, apps og rapporter kan nu være hele sider med deres eget layout, tegninger og diagrammer. Stella tegner dem selv i stedet for at starte en browser i baggrunden, så de åbner næsten med det samme og bruger mindre hukommelse." },
+          { title: "Dine sider åbner hurtigere", text: "Rapporter og websider gemt i dine filer åbner meget hurtigere direkte i Stella, knapper og menuer på dem virker, og de følger dit lyse eller mørke udseende." },
+        ],
+      },
+      de: {
+        title: "Ansichten als ganze Seiten gezeichnet",
+        summary: "Die Ansichten, Apps und Berichte, die Stella erstellt, sind jetzt ganze Seiten mit Zeichnungen und Diagrammen, und Stella zeichnet sie selbst, sodass sie im Nu öffnen.",
+        highlights: [
+          { title: "Ganze Seiten, von Stella gezeichnet", text: "Ansichten, Apps und Berichte können jetzt ganze Seiten mit eigenem Layout, Zeichnungen und Diagrammen sein. Stella zeichnet sie selbst, statt im Hintergrund einen Browser zu starten, sodass sie fast sofort öffnen und weniger Speicher brauchen." },
+          { title: "Deine Seiten öffnen schneller", text: "Berichte und Webseiten in deinen Dateien öffnen direkt in Stella viel schneller, ihre Schaltflächen und Menüs funktionieren, und sie folgen deinem hellen oder dunklen Erscheinungsbild." },
+        ],
+      },
+      el: {
+        title: "Προβολές σχεδιασμένες ως ολόκληρες σελίδες",
+        summary: "Οι προβολές, οι εφαρμογές και οι αναφορές που φτιάχνει η Stella είναι πλέον ολόκληρες σελίδες με σχέδια και γραφήματα, και η Stella τις σχεδιάζει μόνη της, οπότε ανοίγουν αμέσως.",
+        highlights: [
+          { title: "Ολόκληρες σελίδες από τη Stella", text: "Οι προβολές, οι εφαρμογές και οι αναφορές μπορούν πλέον να είναι ολόκληρες σελίδες με δική τους διάταξη, σχέδια και γραφήματα. Η Stella τις σχεδιάζει μόνη της αντί να ανοίγει πρόγραμμα περιήγησης στο παρασκήνιο, έτσι ανοίγουν σχεδόν αμέσως και χρησιμοποιούν λιγότερη μνήμη." },
+          { title: "Οι σελίδες σας ανοίγουν γρηγορότερα", text: "Οι αναφορές και οι ιστοσελίδες στα αρχεία σας ανοίγουν μέσα στη Stella πολύ γρηγορότερα, τα κουμπιά και τα μενού τους λειτουργούν και ακολουθούν τη φωτεινή ή σκοτεινή εμφάνισή σας." },
+        ],
+      },
+      es: {
+        title: "Vistas dibujadas como páginas completas",
+        summary: "Las vistas, apps e informes que crea Stella ahora son páginas completas con dibujos y gráficos, y Stella las dibuja ella misma, así que se abren al instante.",
+        highlights: [
+          { title: "Páginas completas, dibujadas por Stella", text: "Las vistas, apps e informes ahora pueden ser páginas completas con su propio diseño, dibujos y gráficos. Stella las dibuja ella misma en lugar de abrir un navegador en segundo plano, así que se abren casi al momento y usan menos memoria." },
+          { title: "Tus páginas se abren más rápido", text: "Los informes y páginas web guardados en tus archivos se abren dentro de Stella mucho más rápido, sus botones y menús funcionan y siguen tu aspecto claro u oscuro." },
+        ],
+      },
+      fi: {
+        title: "Näkymät piirrettyinä kokonaisina sivuina",
+        summary: "Stellan tekemät näkymät, sovellukset ja raportit ovat nyt kokonaisia sivuja piirroksineen ja kaavioineen, ja Stella piirtää ne itse, joten ne aukeavat hetkessä.",
+        highlights: [
+          { title: "Kokonaisia sivuja, Stellan piirtämiä", text: "Näkymät, sovellukset ja raportit voivat nyt olla kokonaisia sivuja omalla asettelullaan, piirroksillaan ja kaavioillaan. Stella piirtää ne itse sen sijaan, että käynnistäisi selaimen taustalla, joten ne aukeavat lähes heti ja vievät vähemmän muistia." },
+          { title: "Sivusi aukeavat nopeammin", text: "Tiedostoihisi tallennetut raportit ja verkkosivut aukeavat suoraan Stellassa paljon nopeammin, niiden painikkeet ja valikot toimivat, ja ne seuraavat vaaleaa tai tummaa ulkoasuasi." },
+        ],
+      },
+      fr: {
+        title: "Des vues dessinées comme des pages entières",
+        summary: "Les vues, apps et rapports que crée Stella sont désormais des pages entières avec dessins et graphiques, et Stella les dessine elle-même : ils s'ouvrent en un clin d'œil.",
+        highlights: [
+          { title: "Des pages entières, dessinées par Stella", text: "Les vues, apps et rapports peuvent maintenant être des pages entières avec leur propre mise en page, leurs dessins et leurs graphiques. Stella les dessine elle-même au lieu de lancer un navigateur en arrière-plan : ils s'ouvrent presque aussitôt et utilisent moins de mémoire." },
+          { title: "Vos pages s'ouvrent plus vite", text: "Les rapports et pages web enregistrés dans vos fichiers s'ouvrent directement dans Stella bien plus vite, leurs boutons et menus fonctionnent, et ils suivent votre apparence claire ou sombre." },
+        ],
+      },
+      he: {
+        title: "תצוגות שמצוירות כדפים מלאים",
+        summary: "התצוגות, האפליקציות והדוחות ש-Stella יוצרת הם עכשיו דפים מלאים עם ציורים ותרשימים, ו-Stella מציירת אותם בעצמה, כך שהם נפתחים ברגע.",
+        highlights: [
+          { title: "דפים מלאים ש-Stella מציירת", text: "תצוגות, אפליקציות ודוחות יכולים עכשיו להיות דפים מלאים עם פריסה, ציורים ותרשימים משלהם. Stella מציירת אותם בעצמה במקום להפעיל דפדפן ברקע, כך שהם נפתחים כמעט מיד וצורכים פחות זיכרון." },
+          { title: "הדפים שלך נפתחים מהר יותר", text: "דוחות ודפי אינטרנט ששמורים בקבצים שלך נפתחים בתוך Stella הרבה יותר מהר, הכפתורים והתפריטים שבהם עובדים, והם מתאימים את עצמם למראה הבהיר או הכהה שלך." },
+        ],
+      },
+      hi: {
+        title: "पूरे पेज के रूप में बने व्यू",
+        summary: "Stella जो व्यू, ऐप और रिपोर्ट बनाती है, वे अब चित्रों और चार्ट वाले पूरे पेज हैं, और Stella उन्हें खुद बनाती है, इसलिए वे पल भर में खुलते हैं।",
+        highlights: [
+          { title: "पूरे पेज, Stella के बनाए हुए", text: "व्यू, ऐप और रिपोर्ट अब अपने लेआउट, चित्रों और चार्ट वाले पूरे पेज हो सकते हैं। Stella उन्हें बैकग्राउंड में ब्राउज़र चलाने के बजाय खुद बनाती है, इसलिए वे लगभग तुरंत खुलते हैं और कम मेमोरी लेते हैं।" },
+          { title: "आपके पेज तेज़ी से खुलते हैं", text: "आपकी फ़ाइलों में सेव रिपोर्ट और वेब पेज Stella के अंदर ही बहुत तेज़ी से खुलते हैं, उनके बटन और मेनू काम करते हैं, और वे आपके लाइट या डार्क रूप के हिसाब से दिखते हैं।" },
+        ],
+      },
+      hu: {
+        title: "Teljes oldalként rajzolt nézetek",
+        summary: "A Stella által készített nézetek, alkalmazások és jelentések mostantól rajzokkal és diagramokkal teli teljes oldalak, és a Stella maga rajzolja őket, így egy pillanat alatt megnyílnak.",
+        highlights: [
+          { title: "Teljes oldalak, a Stella rajzolja", text: "A nézetek, alkalmazások és jelentések mostantól saját elrendezésű, rajzokat és diagramokat tartalmazó teljes oldalak is lehetnek. A Stella maga rajzolja meg őket ahelyett, hogy a háttérben böngészőt indítana, így szinte azonnal megnyílnak, és kevesebb memóriát használnak." },
+          { title: "Az oldalaid gyorsabban nyílnak meg", text: "A fájljaid között mentett jelentések és weboldalak sokkal gyorsabban nyílnak meg közvetlenül a Stellában, a gombjaik és menüik működnek, és követik a világos vagy sötét megjelenésedet." },
+        ],
+      },
+      id: {
+        title: "Tampilan yang digambar sebagai halaman penuh",
+        summary: "Tampilan, aplikasi, dan laporan yang dibuat Stella kini berupa halaman penuh dengan gambar dan grafik, dan Stella menggambarnya sendiri, jadi terbuka dalam sekejap.",
+        highlights: [
+          { title: "Halaman penuh, digambar oleh Stella", text: "Tampilan, aplikasi, dan laporan kini bisa berupa halaman penuh dengan tata letak, gambar, dan grafiknya sendiri. Stella menggambarnya sendiri alih-alih menjalankan browser di latar belakang, jadi terbuka hampir seketika dan memakai lebih sedikit memori." },
+          { title: "Halamanmu terbuka lebih cepat", text: "Laporan dan halaman web yang tersimpan di filemu terbuka langsung di Stella jauh lebih cepat, tombol dan menunya berfungsi, dan mengikuti tampilan terang atau gelapmu." },
+        ],
+      },
+      it: {
+        title: "Viste disegnate come pagine intere",
+        summary: "Le viste, le app e i report che Stella crea ora sono pagine intere con disegni e grafici, e Stella li disegna da sé, così si aprono in un attimo.",
+        highlights: [
+          { title: "Pagine intere, disegnate da Stella", text: "Viste, app e report ora possono essere pagine intere con impaginazione, disegni e grafici propri. Stella li disegna da sé invece di avviare un browser in background, così si aprono quasi subito e usano meno memoria." },
+          { title: "Le tue pagine si aprono più in fretta", text: "I report e le pagine web salvati nei tuoi file si aprono direttamente in Stella molto più in fretta, i loro pulsanti e menu funzionano e seguono il tuo aspetto chiaro o scuro." },
+        ],
+      },
+      ja: {
+        title: "ページ全体として描かれるビュー",
+        summary: "Stella が作るビュー、アプリ、レポートは、図やグラフを含むページ全体になり、Stella が自分で描くので一瞬で開きます。",
+        highlights: [
+          { title: "Stella が描くページ全体", text: "ビュー、アプリ、レポートを、独自のレイアウトや図、グラフを持つページ全体として作れるようになりました。裏でブラウザを起動せずに Stella が自分で描くので、ほぼ瞬時に開き、メモリも少なくて済みます。" },
+          { title: "ページがより速く開く", text: "ファイルに保存したレポートやウェブページが Stella の中でずっと速く開き、ボタンやメニューも動き、ライト/ダークの見た目に合わせて表示されます。" },
+        ],
+      },
+      ko: {
+        title: "전체 페이지로 그려지는 뷰",
+        summary: "Stella가 만드는 뷰, 앱, 보고서가 이제 그림과 차트가 담긴 전체 페이지가 되었고, Stella가 직접 그려서 순식간에 열립니다.",
+        highlights: [
+          { title: "Stella가 그리는 전체 페이지", text: "뷰, 앱, 보고서를 이제 자체 레이아웃과 그림, 차트를 갖춘 전체 페이지로 만들 수 있습니다. 백그라운드에서 브라우저를 띄우는 대신 Stella가 직접 그리기 때문에 거의 바로 열리고 메모리도 덜 씁니다." },
+          { title: "페이지가 더 빨리 열립니다", text: "파일에 저장된 보고서와 웹 페이지가 Stella 안에서 훨씬 빨리 열리고, 버튼과 메뉴가 작동하며, 라이트 또는 다크 모양을 따릅니다." },
+        ],
+      },
+      nb: {
+        title: "Visninger tegnet som hele sider",
+        summary: "Visningene, appene og rapportene Stella lager, er nå hele sider med tegninger og diagrammer, og Stella tegner dem selv, så de åpnes på et øyeblikk.",
+        highlights: [
+          { title: "Hele sider, tegnet av Stella", text: "Visninger, apper og rapporter kan nå være hele sider med egen layout, tegninger og diagrammer. Stella tegner dem selv i stedet for å starte en nettleser i bakgrunnen, så de åpnes nesten med en gang og bruker mindre minne." },
+          { title: "Sidene dine åpnes raskere", text: "Rapporter og nettsider som er lagret i filene dine, åpnes mye raskere rett i Stella, knappene og menyene på dem virker, og de følger det lyse eller mørke utseendet ditt." },
+        ],
+      },
+      nl: {
+        title: "Weergaven getekend als hele pagina's",
+        summary: "De weergaven, apps en rapporten die Stella maakt, zijn nu hele pagina's met tekeningen en grafieken, en Stella tekent ze zelf, dus ze openen in een oogwenk.",
+        highlights: [
+          { title: "Hele pagina's, getekend door Stella", text: "Weergaven, apps en rapporten kunnen nu hele pagina's zijn met hun eigen opmaak, tekeningen en grafieken. Stella tekent ze zelf in plaats van op de achtergrond een browser te starten, dus ze openen bijna meteen en gebruiken minder geheugen." },
+          { title: "Je pagina's openen sneller", text: "Rapporten en webpagina's in je bestanden openen veel sneller direct in Stella, hun knoppen en menu's werken en ze volgen je lichte of donkere weergave." },
+        ],
+      },
+      pl: {
+        title: "Widoki rysowane jako całe strony",
+        summary: "Widoki, aplikacje i raporty, które tworzy Stella, są teraz całymi stronami z rysunkami i wykresami, a Stella rysuje je sama, więc otwierają się w mgnieniu oka.",
+        highlights: [
+          { title: "Całe strony rysowane przez Stellę", text: "Widoki, aplikacje i raporty mogą teraz być całymi stronami z własnym układem, rysunkami i wykresami. Stella rysuje je sama, zamiast uruchamiać przeglądarkę w tle, więc otwierają się niemal od razu i zużywają mniej pamięci." },
+          { title: "Twoje strony otwierają się szybciej", text: "Raporty i strony internetowe zapisane w Twoich plikach otwierają się bezpośrednio w Stelli znacznie szybciej, ich przyciski i menu działają, a wygląd dopasowuje się do jasnego lub ciemnego motywu." },
+        ],
+      },
+      pt: {
+        title: "Visualizações desenhadas como páginas inteiras",
+        summary: "As visualizações, apps e relatórios que a Stella cria agora são páginas inteiras com desenhos e gráficos, e a Stella as desenha sozinha, então abrem num instante.",
+        highlights: [
+          { title: "Páginas inteiras, desenhadas pela Stella", text: "Visualizações, apps e relatórios agora podem ser páginas inteiras com layout, desenhos e gráficos próprios. A Stella as desenha sozinha em vez de abrir um navegador em segundo plano, então abrem quase na hora e usam menos memória." },
+          { title: "Suas páginas abrem mais rápido", text: "Relatórios e páginas da web salvos nos seus arquivos abrem dentro da Stella muito mais rápido, seus botões e menus funcionam e seguem sua aparência clara ou escura." },
+        ],
+      },
+      ro: {
+        title: "Vizualizări desenate ca pagini întregi",
+        summary: "Vizualizările, aplicațiile și rapoartele pe care le face Stella sunt acum pagini întregi cu desene și grafice, iar Stella le desenează singură, așa că se deschid într-o clipă.",
+        highlights: [
+          { title: "Pagini întregi, desenate de Stella", text: "Vizualizările, aplicațiile și rapoartele pot fi acum pagini întregi cu aspect, desene și grafice proprii. Stella le desenează singură în loc să pornească un browser în fundal, așa că se deschid aproape imediat și folosesc mai puțină memorie." },
+          { title: "Paginile tale se deschid mai repede", text: "Rapoartele și paginile web salvate în fișierele tale se deschid direct în Stella mult mai repede, butoanele și meniurile lor funcționează și urmează aspectul tău luminos sau întunecat." },
+        ],
+      },
+      ru: {
+        title: "Виды, нарисованные как целые страницы",
+        summary: "Виды, приложения и отчёты, которые создаёт Stella, теперь — целые страницы с рисунками и графиками, и Stella рисует их сама, поэтому они открываются мгновенно.",
+        highlights: [
+          { title: "Целые страницы, нарисованные Stella", text: "Виды, приложения и отчёты теперь могут быть целыми страницами со своей вёрсткой, рисунками и графиками. Stella рисует их сама, а не запускает браузер в фоне, поэтому они открываются почти сразу и занимают меньше памяти." },
+          { title: "Ваши страницы открываются быстрее", text: "Отчёты и веб-страницы, сохранённые в ваших файлах, открываются прямо в Stella гораздо быстрее, их кнопки и меню работают, а оформление следует светлой или тёмной теме." },
+        ],
+      },
+      sv: {
+        title: "Vyer ritade som hela sidor",
+        summary: "Vyerna, apparna och rapporterna Stella gör är nu hela sidor med teckningar och diagram, och Stella ritar dem själv, så de öppnas på ett ögonblick.",
+        highlights: [
+          { title: "Hela sidor, ritade av Stella", text: "Vyer, appar och rapporter kan nu vara hela sidor med egen layout, teckningar och diagram. Stella ritar dem själv i stället för att starta en webbläsare i bakgrunden, så de öppnas nästan direkt och använder mindre minne." },
+          { title: "Dina sidor öppnas snabbare", text: "Rapporter och webbsidor som sparats i dina filer öppnas mycket snabbare direkt i Stella, deras knappar och menyer fungerar och de följer ditt ljusa eller mörka utseende." },
+        ],
+      },
+      th: {
+        title: "มุมมองที่วาดเป็นหน้าเต็ม",
+        summary: "มุมมอง แอป และรายงานที่ Stella สร้างตอนนี้เป็นหน้าเต็มที่มีภาพวาดและกราฟ และ Stella วาดเองทั้งหมด จึงเปิดได้ในพริบตา",
+        highlights: [
+          { title: "หน้าเต็มที่ Stella วาดเอง", text: "มุมมอง แอป และรายงานตอนนี้เป็นหน้าเต็มที่มีเลย์เอาต์ ภาพวาด และกราฟของตัวเองได้ Stella วาดเองแทนการเปิดเบราว์เซอร์อยู่เบื้องหลัง จึงเปิดได้แทบทันทีและใช้หน่วยความจำน้อยลง" },
+          { title: "หน้าของคุณเปิดเร็วขึ้น", text: "รายงานและหน้าเว็บที่บันทึกไว้ในไฟล์ของคุณเปิดใน Stella ได้เร็วขึ้นมาก ปุ่มและเมนูบนหน้าใช้งานได้ และแสดงตามธีมสว่างหรือมืดของคุณ" },
+        ],
+      },
+      tr: {
+        title: "Tam sayfa olarak çizilen görünümler",
+        summary: "Stella'nın hazırladığı görünümler, uygulamalar ve raporlar artık çizimler ve grafikler içeren tam sayfalar ve Stella bunları kendisi çiziyor, böylece göz açıp kapayıncaya kadar açılıyorlar.",
+        highlights: [
+          { title: "Stella'nın çizdiği tam sayfalar", text: "Görünümler, uygulamalar ve raporlar artık kendi düzeni, çizimleri ve grafikleri olan tam sayfalar olabilir. Stella arka planda bir tarayıcı başlatmak yerine bunları kendisi çizer; böylece neredeyse anında açılır ve daha az bellek kullanırlar." },
+          { title: "Sayfaların daha hızlı açılıyor", text: "Dosyalarında kayıtlı raporlar ve web sayfaları doğrudan Stella'da çok daha hızlı açılır, düğmeleri ve menüleri çalışır ve açık ya da koyu görünümüne uyar." },
+        ],
+      },
+      vi: {
+        title: "Chế độ xem được vẽ thành trang đầy đủ",
+        summary: "Các chế độ xem, ứng dụng và báo cáo Stella tạo giờ là những trang đầy đủ với hình vẽ và biểu đồ, và Stella tự vẽ chúng nên chúng mở ra trong nháy mắt.",
+        highlights: [
+          { title: "Trang đầy đủ do Stella vẽ", text: "Chế độ xem, ứng dụng và báo cáo giờ có thể là những trang đầy đủ với bố cục, hình vẽ và biểu đồ riêng. Stella tự vẽ chúng thay vì chạy trình duyệt ở chế độ nền, nên chúng mở gần như ngay lập tức và dùng ít bộ nhớ hơn." },
+          { title: "Trang của bạn mở nhanh hơn", text: "Báo cáo và trang web lưu trong tệp của bạn mở ngay trong Stella nhanh hơn nhiều, các nút và menu trên đó hoạt động, và chúng theo giao diện sáng hoặc tối của bạn." },
+        ],
+      },
+      "zh-Hans": {
+        title: "以整页绘制的视图",
+        summary: "Stella 制作的视图、应用和报告现在是带有图画和图表的完整页面，而且由 Stella 亲自绘制，一眨眼就能打开。",
+        highlights: [
+          { title: "由 Stella 绘制的完整页面", text: "视图、应用和报告现在可以是拥有自己布局、图画和图表的完整页面。Stella 亲自绘制它们，而不是在后台启动浏览器，所以几乎瞬间打开，占用的内存也更少。" },
+          { title: "你的页面打开得更快", text: "保存在你文件里的报告和网页在 Stella 中打开得快得多，上面的按钮和菜单都能用，并跟随你的浅色或深色外观。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "以整頁繪製的檢視",
+        summary: "Stella 製作的檢視、App 和報告現在是帶有圖畫和圖表的完整頁面，而且由 Stella 親自繪製，一眨眼就能開啟。",
+        highlights: [
+          { title: "由 Stella 繪製的完整頁面", text: "檢視、App 和報告現在可以是擁有自己版面、圖畫和圖表的完整頁面。Stella 親自繪製它們，而不是在背景啟動瀏覽器，所以幾乎瞬間開啟，佔用的記憶體也更少。" },
+          { title: "你的頁面開得更快", text: "儲存在你檔案裡的報告和網頁在 Stella 中開啟得快得多，上面的按鈕和選單都能用，並跟隨你的淺色或深色外觀。" },
+        ],
+      },
+    },
+  },  {
     date: "2026-12-08",
     release: 99,
     at: "2026-12-08T19:05:58.000Z",
