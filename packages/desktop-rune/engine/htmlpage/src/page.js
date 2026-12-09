@@ -17,6 +17,31 @@
   DOMException.prototype = Object.create(Error.prototype);
   DOMException.prototype.constructor = DOMException;
   g.DOMException = DOMException;
+  // ---------- Stella bridge ----------
+  // The embedder and the page talk in JSON: post() sends to the embedder; receive, once the page sets it, gets each
+  // message the embedder sent. Messages that came before receive was set wait (the newest 256) and go to the first
+  // function assigned, in order.
+  var bridgeMessage = (function () {
+    var waiting = [], recv = null;
+    function deliver(v) { try { recv(v); } catch (e) { report(e); } }
+    function flush() { while (recv && waiting.length) deliver(waiting.shift()); }
+    var bridge = {};
+    Object.defineProperty(bridge, "post", { enumerable: true, value: function (data) {
+      var s;
+      try { s = JSON.stringify(data); } catch (e) { return; }
+      if (typeof s === "string") N.bridgePost(s);
+    } });
+    Object.defineProperty(bridge, "receive", { enumerable: true, get: function () { return recv; }, set: function (f) { recv = typeof f === "function" ? f : null; flush(); } });
+    Object.defineProperty(g, "__stellaBridge", { value: bridge, enumerable: false, writable: false, configurable: false });
+    return function (json) {
+      var v;
+      try { v = JSON.parse(json); } catch (e) { return; }
+      if (recv && !waiting.length) { deliver(v); return; }
+      waiting.push(v);
+      if (waiting.length > 256) waiting.shift();
+      flush();
+    };
+  })();
   function unsupported(what) { N.fail(what); throw DOMException(what + " is not supported here", "NotSupportedError"); }
 
   function kebab(p) { if (p.indexOf("-") >= 0 || p.slice(0, 2) === "--") return p; if (p === "cssFloat") return "float"; var s = p.replace(/[A-Z]/g, function (c) { return "-" + c.toLowerCase(); }); if (/^(webkit|moz|ms)-/.test(s)) s = "-" + s; return s; }
@@ -1885,6 +1910,7 @@
         case "event": N.result(engineEvent(a, b, c, d, e, f)); break;
         case "frame": frame(); break;
         case "canvas": flushCanvases(); break;
+        case "message": bridgeMessage(a); break;
         case "resize": mqUpdate(); fireSimple(win, "resize", false, false, UIEvent); break;
         case "ready": readyState = "interactive"; fireSimple(document, "readystatechange", false, false); fireSimple(document, "DOMContentLoaded", true, false); break;
         case "load":

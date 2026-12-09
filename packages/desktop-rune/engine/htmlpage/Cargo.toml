@@ -42,6 +42,9 @@ name = "htmlshot"
 [[example]]
 name = "pageshot"
 
+[[example]]
+name = "bridgeshot"
+
 # Used when this crate builds alone (its example); the engine carries the same patch in its own manifest.
 [patch.crates-io]
 parley_engine = { path = "../vendor/parley_engine-0.13" }

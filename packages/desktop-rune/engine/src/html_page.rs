@@ -2,17 +2,23 @@
 //! scripts) as a pixel surface in Rune's own frame, instead of an OS WebView. The page opens once the
 //! element has a size; a page the engine can't draw (refused by the check, or failing while it loads)
 //! is reported as `pageState` `{ state: "fallback", reason }` and the UI shows it in a `<webview>`.
+//!
+//! The UI and the page talk through `window.__stellaBridge`: `htmlpage.post` `{ target | n, data }` reaches the page's
+//! `receive` (queued here until the page opens), and the page's `post(data)` arrives as `pageMessage` `{ data }`.
+//! `pagePress` goes out on each primary-button press and non-modifier key down the element gets from real input, never
+//! from page scripts, so the UI can tell a user acted.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{El, KeyEvent, PointerButton, Tx, el};
 use serde_json::{Value, json};
 use stella_htmlpage::{Button, Embed, Input, Open, PageHost, PageState};
 
 use crate::engine::Engine;
-use crate::props::Props;
+use crate::props::{Kind, Props};
 use crate::windows::Win;
 
 struct Slot {
@@ -23,6 +29,30 @@ struct Slot {
     /// The document and where it resolves its links, until it opens.
     doc: Option<(String, Option<String>, bool)>,
     refused: bool,
+    /// Messages (JSON text) for the page, posted before it opened; delivered right after it does.
+    outbox: Vec<String>,
+    /// Whether what the open page reports still belongs to this slot: cleared when it's replaced or forgotten, so a
+    /// closing page's late messages and states don't reach the UI.
+    live: Arc<AtomicBool>,
+}
+
+/// Messages a page may post to the UI, as JSON text; larger ones are dropped.
+const MAX_MESSAGE: usize = 1 << 20;
+/// Messages kept for a page that hasn't opened yet; the oldest go first.
+const MAX_OUTBOX: usize = 256;
+
+impl Slot {
+    fn retire(&mut self) {
+        self.live.store(false, Ordering::Release);
+        self.live = Arc::new(AtomicBool::new(true));
+        self.host = None;
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.live.store(false, Ordering::Release);
+    }
 }
 
 thread_local! {
@@ -35,8 +65,13 @@ pub fn forget(n: u32) {
 }
 
 fn event(n: u32, state: Value) {
-    let mut v = json!({ "t": "ev", "n": n, "e": "pageState", "seq": 0, "at": crate::metrics::epoch_ms() });
-    if let (Some(o), Value::Object(extra)) = (v.as_object_mut(), state) {
+    emit(n, "pageState", state);
+}
+
+/// An event from any thread (the page's own, for what the page reports).
+fn emit(n: u32, name: &str, extra: Value) {
+    let mut v = json!({ "t": "ev", "n": n, "e": name, "seq": 0, "at": crate::metrics::epoch_ms() });
+    if let (Some(o), Value::Object(extra)) = (v.as_object_mut(), extra) {
         o.extend(extra);
     }
     crate::windows::send_any_thread(v);
@@ -55,24 +90,77 @@ fn open(n: u32, slot: &mut Slot) {
     let html = if html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();
+    let live = slot.live.clone();
     let embed = Embed {
         frame: Arc::new(move |w, h, rgba| pixels.set(w, h, rgba)),
-        state: Arc::new(move |s| match s {
-            PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
-            PageState::Painted { .. } | PageState::Cursor(_) => {}
-            PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
-            PageState::Navigate(url) => event(n, json!({ "state": "navigate", "url": url })),
+        state: Arc::new(move |s| {
+            if !live.load(Ordering::Acquire) {
+                return;
+            }
+            match s {
+                PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
+                PageState::Painted { .. } | PageState::Cursor(_) => {}
+                PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
+                PageState::Navigate(url) => event(n, json!({ "state": "navigate", "url": url })),
+                PageState::Message(text) if text.len() <= MAX_MESSAGE => {
+                    if let Ok(data) = serde_json::from_str::<Value>(&text) {
+                        emit(n, "pageMessage", json!({ "data": data }));
+                    }
+                }
+                PageState::Message(_) => {}
+            }
         }),
         custom: None,
         remote: true,
         clipboard: None,
     };
     match PageHost::open(Open { html, base_url: base, width, height, scale, dark }, embed) {
-        Ok(host) => slot.host = Some(host),
+        Ok(host) => {
+            for json in slot.outbox.drain(..) {
+                host.post(json);
+            }
+            slot.host = Some(host);
+        }
         Err(reasons) => {
             slot.refused = true;
+            slot.outbox.clear();
             event(n, json!({ "state": "fallback", "reason": reasons.join(", ") }));
         }
+    }
+}
+
+/// `htmlpage.post` `{ target | n, data }`: `data` goes to the page's `__stellaBridge.receive` as it is (JSON).
+pub fn command(cmd: &str, n: u32, v: &Value) -> Result<Value, String> {
+    match cmd {
+        "htmlpage.post" => {
+            let json = v.get("data").cloned().unwrap_or(Value::Null).to_string();
+            if !crate::engine::read(|e| e.tree.get(n).is_some_and(|node| node.kind == Kind::HtmlPage)) {
+                return Err("no such htmlpage".into());
+            }
+            PAGES.with(|m| {
+                let mut m = m.borrow_mut();
+                let slot = m.entry(n).or_insert_with(Slot::new);
+                match &slot.host {
+                    Some(host) => host.post(json),
+                    // A page the engine refused is shown in a <webview>, which the UI posts to instead.
+                    None if slot.refused => {}
+                    None => {
+                        if slot.outbox.len() >= MAX_OUTBOX {
+                            slot.outbox.remove(0);
+                        }
+                        slot.outbox.push(json);
+                    }
+                }
+            });
+            Ok(Value::Null)
+        }
+        other => Err(format!("unknown command {other}")),
+    }
+}
+
+impl Slot {
+    fn new() -> Slot {
+        Slot { key: 0, host: None, pixels: rune::Pixels::new(), size: (0, 0, 1.0), doc: None, refused: false, outbox: Vec::new(), live: Arc::new(AtomicBool::new(true)) }
     }
 }
 
@@ -124,7 +212,10 @@ fn bit(b: PointerButton) -> u8 {
     }
 }
 
-fn key(n: u32, down: bool, ev: &KeyEvent, tx: &Tx) -> bool {
+fn key(n: u32, down: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if down && !matches!(ev.key, rune::Key::Modifier { .. }) {
+        press(n, tx);
+    }
     let text = match &ev.key {
         rune::Key::Text(t) if !ev.is_command_chord() => Some(t.clone()),
         _ => None,
@@ -138,6 +229,11 @@ fn key(n: u32, down: bool, ev: &KeyEvent, tx: &Tx) -> bool {
     true
 }
 
+/// A user pressed something in the page: sent only from the element's real input handlers.
+fn press(n: u32, tx: &mut Tx) {
+    crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
+}
+
 pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let focus_key = crate::view::rune_key(n, p);
     let html = p.html.clone().unwrap_or_default();
@@ -146,10 +242,15 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let k = key_of(&html, base.as_deref(), dark);
     let pixels = PAGES.with(|m| {
         let mut m = m.borrow_mut();
-        let slot = m.entry(n).or_insert_with(|| Slot { key: 0, host: None, pixels: rune::Pixels::new(), size: (0, 0, 1.0), doc: None, refused: false });
+        let slot = m.entry(n).or_insert_with(Slot::new);
         if slot.key != k {
+            // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
+            // posted before it.
+            if slot.key != 0 {
+                slot.outbox.clear();
+            }
             slot.key = k;
-            slot.host = None;
+            slot.retire();
             slot.refused = false;
             slot.doc = Some((html, base, dark));
             if slot.size.0 > 0 {
@@ -185,6 +286,9 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             let m = mods(tx);
             match d.phase {
                 rune::Phase::Down => {
+                    if b == PointerButton::Primary {
+                        press(n, tx);
+                    }
                     tx.focus(focus_key.clone(), false);
                     send(n, Input::Down { x: d.x, y: d.y, button: button(b), buttons: bit(b), mods: m });
                 }

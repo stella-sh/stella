@@ -1,6 +1,6 @@
 diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
---- a/blitz-dom/assets/default.css	2026-12-08 19:50:05.720658845 -0700
-+++ b/blitz-dom/assets/default.css	2026-12-08 19:50:05.724468110 -0700
+--- a/blitz-dom/assets/default.css	2026-12-08 20:09:34.480339711 -0700
++++ b/blitz-dom/assets/default.css	2026-12-08 20:09:34.478337767 -0700
 @@ -71,6 +71,15 @@
      margin: 3px 3px 3px 4px;
  }
@@ -51,8 +51,8 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
  
  input:focus,
 diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
---- a/blitz-dom/src/document.rs	2026-12-08 19:50:05.720710895 -0700
-+++ b/blitz-dom/src/document.rs	2026-12-08 19:50:05.724515750 -0700
+--- a/blitz-dom/src/document.rs	2026-12-08 20:09:34.480599410 -0700
++++ b/blitz-dom/src/document.rs	2026-12-08 20:09:34.478796406 -0700
 @@ -340,6 +340,14 @@
      pub(crate) click_count: u16,
      /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
@@ -103,8 +103,8 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
          // Non-atomic inline elements have no layout box of their own: return
          // the union of their per-line-box fragment rects.
 diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
---- a/blitz-dom/src/events/driver.rs	2026-12-08 19:50:05.720805724 -0700
-+++ b/blitz-dom/src/events/driver.rs	2026-12-08 19:50:05.724600510 -0700
+--- a/blitz-dom/src/events/driver.rs	2026-12-08 20:09:34.481280818 -0700
++++ b/blitz-dom/src/events/driver.rs	2026-12-08 20:09:34.478416967 -0700
 @@ -227,6 +227,11 @@
          // Events queued on the document since a driver last ran come before the new event
          self.flush_pending_events();
@@ -118,8 +118,8 @@ diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
  
          // A non-hovering pointer (finger) ends hover once it is lifted or cancelled
 diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
---- a/blitz-dom/src/events/keyboard.rs	2026-12-08 19:50:05.720805724 -0700
-+++ b/blitz-dom/src/events/keyboard.rs	2026-12-08 19:50:05.724600510 -0700
+--- a/blitz-dom/src/events/keyboard.rs	2026-12-08 20:09:34.481399048 -0700
++++ b/blitz-dom/src/events/keyboard.rs	2026-12-08 20:09:34.478416967 -0700
 @@ -58,6 +58,12 @@
              return;
          }
@@ -134,8 +134,8 @@ diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
          let Some(element_data) = node.element_data_mut() else {
              return;
 diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
---- a/blitz-dom/src/events/pointer.rs	2026-12-08 19:50:05.720805724 -0700
-+++ b/blitz-dom/src/events/pointer.rs	2026-12-08 19:50:05.724600510 -0700
+--- a/blitz-dom/src/events/pointer.rs	2026-12-08 20:09:34.481488107 -0700
++++ b/blitz-dom/src/events/pointer.rs	2026-12-08 20:09:34.478416967 -0700
 @@ -12,7 +12,7 @@
      navigation::NavigationOptions,
  };
@@ -251,8 +251,8 @@ diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
                  // the details' `open` attribute (expand/collapse).
                  local_name!("summary") => {
 diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.rs
---- a/blitz-dom/src/layout/construct.rs	2026-12-08 19:50:05.721429952 -0700
-+++ b/blitz-dom/src/layout/construct.rs	2026-12-08 19:50:05.724775539 -0700
+--- a/blitz-dom/src/layout/construct.rs	2026-12-08 20:09:34.481659927 -0700
++++ b/blitz-dom/src/layout/construct.rs	2026-12-08 20:09:34.478516327 -0700
 @@ -438,6 +438,12 @@
      if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
          // Handle text inputs
@@ -287,8 +287,8 @@ diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.r
  
  fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {
 diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
---- a/blitz-dom/src/layout/damage.rs	2026-12-08 19:50:05.721429952 -0700
-+++ b/blitz-dom/src/layout/damage.rs	2026-12-08 19:50:05.724775539 -0700
+--- a/blitz-dom/src/layout/damage.rs	2026-12-08 20:09:34.481840376 -0700
++++ b/blitz-dom/src/layout/damage.rs	2026-12-08 20:09:34.478516327 -0700
 @@ -515,6 +515,9 @@
                  } else {
                      node.insert_damage(ALL_DAMAGE);
@@ -311,8 +311,8 @@ diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
              }
          }
 diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/build.rs
---- a/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:50:05.721479542 -0700
-+++ b/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:50:05.724812539 -0700
+--- a/blitz-dom/src/layout/inline/build.rs	2026-12-08 20:09:34.481979006 -0700
++++ b/blitz-dom/src/layout/inline/build.rs	2026-12-08 20:09:34.478516327 -0700
 @@ -21,6 +21,51 @@
      stylo_to_parley,
  };
@@ -467,8 +467,8 @@ diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/b
                          }
                      }
 diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/layout.rs
---- a/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:50:05.721479542 -0700
-+++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:50:05.724812539 -0700
+--- a/blitz-dom/src/layout/inline/layout.rs	2026-12-08 20:09:34.482093826 -0700
++++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-08 20:09:34.478516327 -0700
 @@ -520,6 +520,10 @@
          let inline_box_count = inline_layout.layout.inline_boxes().len();
          for index in 0..inline_box_count {
@@ -512,8 +512,8 @@ diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/
                      ibox_order += 1;
                      if inputs.run_mode == RunMode::PerformLayout {
 diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod.rs
---- a/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:50:05.721479542 -0700
-+++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:50:05.724812539 -0700
+--- a/blitz-dom/src/layout/inline/mod.rs	2026-12-08 20:09:34.482324645 -0700
++++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-08 20:09:34.478516327 -0700
 @@ -1,4 +1,4 @@
 -mod build;
 +pub(crate) mod build;
@@ -521,8 +521,8 @@ diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod
  
  pub(crate) use build::build_inline_layout_into;
 diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
---- a/blitz-dom/src/layout/mod.rs	2026-12-08 19:50:05.721479542 -0700
-+++ b/blitz-dom/src/layout/mod.rs	2026-12-08 19:50:05.724812539 -0700
+--- a/blitz-dom/src/layout/mod.rs	2026-12-08 20:09:34.482383315 -0700
++++ b/blitz-dom/src/layout/mod.rs	2026-12-08 20:09:34.478516327 -0700
 @@ -285,6 +285,25 @@
          let font_size = font_styles.map(|s| s.0);
          let resolved_line_height = font_styles.map(|s| s.1);
@@ -618,8 +618,8 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                      }
                  }
 diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
---- a/blitz-dom/src/lib.rs	2026-12-08 19:50:05.721479542 -0700
-+++ b/blitz-dom/src/lib.rs	2026-12-08 19:50:05.724812539 -0700
+--- a/blitz-dom/src/lib.rs	2026-12-08 20:09:34.482547554 -0700
++++ b/blitz-dom/src/lib.rs	2026-12-08 20:09:34.478796406 -0700
 @@ -58,6 +58,7 @@
  mod resolved_style;
  /// Scrolling of nodes and the viewport, and scroll animations.
@@ -639,8 +639,8 @@ diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
  pub use crate::layout::replaced::IntrinsicSizes;
  pub use crate::layout::text_transform::{full_size_kana, full_width};
 diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
---- a/blitz-dom/src/mutator.rs	2026-12-08 19:50:05.721479542 -0700
-+++ b/blitz-dom/src/mutator.rs	2026-12-08 19:50:05.724812539 -0700
+--- a/blitz-dom/src/mutator.rs	2026-12-08 20:09:34.482656404 -0700
++++ b/blitz-dom/src/mutator.rs	2026-12-08 20:09:34.478796406 -0700
 @@ -1316,6 +1316,7 @@
                  SpecialElementData::TableRoot(_) => {}
                  SpecialElementData::TextInput(_) => {}
@@ -650,8 +650,8 @@ diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
                  SpecialElementData::FileInput(_) => {}
                  SpecialElementData::None => {}
 diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
---- a/blitz-dom/src/node/element.rs	2026-12-08 19:50:05.721676391 -0700
-+++ b/blitz-dom/src/node/element.rs	2026-12-08 19:50:05.725020868 -0700
+--- a/blitz-dom/src/node/element.rs	2026-12-08 20:09:34.483009313 -0700
++++ b/blitz-dom/src/node/element.rs	2026-12-08 20:09:34.478670766 -0700
 @@ -387,6 +387,8 @@
      TextInput(TextInputData),
      /// Checkbox checked state
@@ -717,8 +717,8 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
 +    if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
 +}
 diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
---- a/blitz-dom/src/node/mod.rs	2026-12-08 19:50:05.721676391 -0700
-+++ b/blitz-dom/src/node/mod.rs	2026-12-08 19:50:05.725020868 -0700
+--- a/blitz-dom/src/node/mod.rs	2026-12-08 20:09:34.483176502 -0700
++++ b/blitz-dom/src/node/mod.rs	2026-12-08 20:09:34.478670766 -0700
 @@ -19,6 +19,7 @@
  };
  pub(crate) use element::parse_classes;
@@ -728,8 +728,8 @@ diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
      ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
      SpecialElementType, Status,
 diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
---- a/blitz-dom/src/node/node.rs	2026-12-08 19:50:05.721676391 -0700
-+++ b/blitz-dom/src/node/node.rs	2026-12-08 19:50:05.725020868 -0700
+--- a/blitz-dom/src/node/node.rs	2026-12-08 20:09:34.483250112 -0700
++++ b/blitz-dom/src/node/node.rs	2026-12-08 20:09:34.478670766 -0700
 @@ -491,7 +491,7 @@
          }
      }
@@ -751,8 +751,8 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
                          }
                          let x0 = inline_box.x;
 diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
---- a/blitz-dom/src/node/text.rs	2026-12-08 19:50:05.721676391 -0700
-+++ b/blitz-dom/src/node/text.rs	2026-12-08 19:50:05.725020868 -0700
+--- a/blitz-dom/src/node/text.rs	2026-12-08 20:09:34.483555461 -0700
++++ b/blitz-dom/src/node/text.rs	2026-12-08 20:09:34.478670766 -0700
 @@ -104,6 +104,8 @@
      /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
      /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
@@ -805,8 +805,8 @@ diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
          &mut self,
          font_ctx: &mut FontContext,
 diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
---- a/blitz-dom/src/resolve.rs	2026-12-08 19:50:05.721676391 -0700
-+++ b/blitz-dom/src/resolve.rs	2026-12-08 19:50:05.725020868 -0700
+--- a/blitz-dom/src/resolve.rs	2026-12-08 20:09:34.483679531 -0700
++++ b/blitz-dom/src/resolve.rs	2026-12-08 20:09:34.478796406 -0700
 @@ -79,6 +79,9 @@
          self.resolve_stylist(current_time_for_animations);
          timer.record_time("style");
@@ -819,7 +819,7 @@ diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
          // everything.
 diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 --- a/blitz-dom/src/select.rs	1969-12-31 17:00:00.000000000 -0700
-+++ b/blitz-dom/src/select.rs	2026-12-08 19:50:05.725266387 -0700
++++ b/blitz-dom/src/select.rs	2026-12-08 20:09:34.478796406 -0700
 @@ -0,0 +1,510 @@
 +//! `<select>` (single choice, no `size`): the closed control shows the selected option's label,
 +//! laid out here and drawn by blitz-paint next to a chevron when `appearance` isn't `none`.
@@ -1332,9 +1332,21 @@ diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 +    }
 +}
 \ No newline at end of file
+diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/background.rs
+--- a/blitz-paint/src/render/background.rs	2026-12-08 20:01:56.000000000 -0700
++++ b/blitz-paint/src/render/background.rs	2026-12-08 20:09:34.479143155 -0700
+@@ -587,7 +587,7 @@
+                 scene.fill(
+                     peniko::Fill::NonZero,
+                     transform,
+-                    to_peniko_image(image_data, quality).as_ref(),
++                    to_peniko_image(image_data, quality, peniko::Extend::Repeat).as_ref(),
+                     None,
+                     &tile_rect,
+                     AntiAliasing::Enabled,
 diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/form_controls.rs
---- a/blitz-paint/src/render/form_controls.rs	2026-12-08 19:50:05.723346625 -0700
-+++ b/blitz-paint/src/render/form_controls.rs	2026-12-08 19:50:05.725805865 -0700
+--- a/blitz-paint/src/render/form_controls.rs	2026-12-08 20:09:34.483916620 -0700
++++ b/blitz-paint/src/render/form_controls.rs	2026-12-08 20:09:34.479143155 -0700
 @@ -11,6 +11,10 @@
          if self.element.name.local != local_name!("input") {
              return;
@@ -1491,8 +1503,8 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
 +}
 \ No newline at end of file
 diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
---- a/blitz-paint/src/render.rs	2026-12-08 19:50:05.723346625 -0700
-+++ b/blitz-paint/src/render.rs	2026-12-08 19:50:05.725720326 -0700
+--- a/blitz-paint/src/render.rs	2026-12-08 20:09:34.484020180 -0700
++++ b/blitz-paint/src/render.rs	2026-12-08 20:09:34.479143155 -0700
 @@ -262,6 +262,9 @@
              viewport_clip_rect,
          );
@@ -1526,7 +1538,31 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
                                  cx.draw_text_input_text(scene, content_position);
                                  cx.draw_inline_layout(scene, content_position);
                                  cx.draw_marker(scene, content_position);
-@@ -1049,6 +1059,7 @@
+@@ -852,8 +862,10 @@
+     Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
+ }
+ 
+-/// Ensure that the `resized_image` field has a correctly sized image
+-fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
++/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
++/// `Pad`, or filtering wraps its opposite edge in (a faint line along the top of a canvas whose drawing touches its
++/// bottom).
++fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality, extend: peniko::Extend) -> peniko::ImageBrush {
+     peniko::ImageBrush {
+         image: ImageData {
+             data: image.data.clone(),
+@@ -863,8 +875,8 @@
+             alpha_type: peniko::ImageAlphaType::Alpha,
+         },
+         sampler: ImageSampler {
+-            x_extend: peniko::Extend::Repeat,
+-            y_extend: peniko::Extend::Repeat,
++            x_extend: extend,
++            y_extend: extend,
+             quality,
+             alpha: 1.0,
+         },
+@@ -1049,6 +1061,7 @@
                  self.context.dom,
                  transform,
                  self.node.id,
@@ -1534,7 +1570,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              );
  
              // Render text selection highlight (if any) using cached selection ranges
-@@ -1134,6 +1145,25 @@
+@@ -1134,6 +1147,25 @@
                  };
              }
  
@@ -1560,9 +1596,18 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              // Render text
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
+@@ -1448,7 +1480,7 @@
+                 x_offset.px(),
+                 y_offset.px(),
+                 |scene| {
+-                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
++                    scene.draw_image(to_peniko_image(image, quality, peniko::Extend::Pad).as_ref(), transform);
+                 },
+             );
+         }
 diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
---- a/blitz-paint/src/text.rs	2026-12-08 19:50:05.723346625 -0700
-+++ b/blitz-paint/src/text.rs	2026-12-08 19:50:05.725805865 -0700
+--- a/blitz-paint/src/text.rs	2026-12-08 20:09:34.484435088 -0700
++++ b/blitz-paint/src/text.rs	2026-12-08 20:09:34.479143155 -0700
 @@ -5,6 +5,8 @@
  use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
  use peniko::Fill;

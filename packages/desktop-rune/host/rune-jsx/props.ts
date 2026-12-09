@@ -450,7 +450,13 @@ export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallbac
 export type HtmlPageProps = BoxProps & {
   html?: string; url?: string; dark?: boolean;
   onPageState?: (e: HtmlPageState) => void;
+  /** What the page sent with `window.__stellaBridge.post(data)` (JSON; over 1 MiB is dropped). Send back with `engine.htmlpage.post`. */
+  onPageMessage?: (e: HtmlPageMessage) => void;
+  /** A user pressed in the page (primary button down, or a key that isn't a bare modifier); only real input sends it, never page scripts. */
+  onPagePress?: () => void;
 };
+
+export type HtmlPageMessage = { data: unknown };
 
 export type WebviewProps = BoxProps & {
   url?: string; html?: string; transparent?: boolean; devtools?: boolean; userAgent?: string;

@@ -746,6 +746,10 @@ pub fn run(st: &mut Win, tx: &mut Tx, rid: Option<u64>, v: Value) {
                 #[cfg(not(feature = "webview"))]
                 return Err("built without webviews".into());
             }
+            c if c.starts_with("htmlpage.") => {
+                let n = target(&v).ok_or("no target")?;
+                return crate::html_page::command(c, n, &v);
+            }
             c if c.starts_with("control.") => return crate::control::command(st, tx, rid, c, &v),
             "resize" => tx.resize_window((f(&v, "w").unwrap_or(1280.0), f(&v, "h").unwrap_or(820.0))),
             "resizeAnim" => crate::control::resize_anim(&v),

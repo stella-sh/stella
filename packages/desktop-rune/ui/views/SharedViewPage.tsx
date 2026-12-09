@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Button, StellaMark } from "../kit";
 import { fontSize, look, ThemeScope, useTokens } from "../theme";
 import { ViewRoot } from "./ViewRenderer";
+import { HtmlViewFrame } from "./HtmlViewFrame";
+import type { ViewSnapshot } from "@stella/views/session";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 
 const FOOTER = look(fontSize.xs, 400);
@@ -65,7 +66,7 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   useEffect(() => {
     if (snapshot?.problem || snapshot?.status === "failed") dismissBoot();
   }, [snapshot?.problem, snapshot?.status]);
-  const drawn = !!snapshot?.tree || snapshot?.firstRenderMs != null;
+  const drawn = !!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null;
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
@@ -96,7 +97,9 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
       <col grow={1} minH={0} w="full" maxW={960} {...keys}>
         <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-          {snapshot?.tree ? (
+          {snapshot?.html && !snapshot.tree ? (
+            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={snapshot as ViewSnapshot & { html: string }} theme={theme} title={title || undefined} />
+          ) : snapshot?.tree ? (
             <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
           ) : problem ? (
             <col grow={1} center>

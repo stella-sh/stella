@@ -28,6 +28,8 @@ pub enum PageState {
     Cursor(Option<CursorIcon>),
     /// A link or form asked to go somewhere else.
     Navigate(String),
+    /// The page called `__stellaBridge.post(data)`: `data` as JSON text.
+    Message(String),
 }
 
 pub struct Embed {
@@ -376,6 +378,30 @@ impl PageHost {
             }
             c.dirty = true;
             pump();
+        }));
+    }
+
+    /// Delivers a message (JSON text) to the page's `__stellaBridge.receive`, from any thread. Messages that arrive
+    /// before the page set `receive` wait in the page (the newest 256) and go to it, in order, once it does. A page
+    /// without scripts has nobody to receive them and drops them.
+    pub fn post(&self, json: String) {
+        self.runner.post(Box::new(move || {
+            let Some(c) = ctx() else { return };
+            if c.failed {
+                return;
+            }
+            #[cfg(feature = "js")]
+            {
+                crate::js::message(json);
+                // What receive changed paints as after input: microtasks and timers run on the VM's loop after this
+                // task, and their DOM changes schedule their own pump.
+                if let Some(c) = ctx() {
+                    c.dirty = true;
+                }
+                pump();
+            }
+            #[cfg(not(feature = "js"))]
+            drop(json);
         }));
     }
 

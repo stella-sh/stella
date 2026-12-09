@@ -10,6 +10,7 @@ import { useRegisterViewerShare } from "../shell/workspace-stage/viewer-share";
 import { ViewShareBar } from "../shell/display/canvas-tab/CanvasShareBar";
 import { useCanvasShare } from "@/features/canvas-share/canvas-share-context";
 import { ViewRoot } from "./ViewRenderer";
+import { HtmlViewFrame } from "./HtmlViewFrame";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
 import { openOwnViewDriveLink } from "./view-drive-links";
 import { noteViewScreen } from "./ViewPreviewCard";
@@ -117,6 +118,14 @@ function ViewSurface({ filePath, shareable = true }: { filePath: string; shareab
       {body}
     </col>
   );
+  if (snapshot?.html && !snapshot.tree) {
+    const page = snapshot as ViewSnapshot & { html: string };
+    return frame(
+      <col id={`${scope}-tab`} grow={1} minH={0} fill={tk.c.background} w="full">
+        <HtmlViewFrame key={target} id={`${scope}-page`} filePath={target} snapshot={page} theme={theme} title={title || undefined} />
+      </col>,
+    );
+  }
   if (!snapshot?.tree) {
     if (problem) {
       return frame(
