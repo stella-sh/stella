@@ -42,7 +42,7 @@ dependencies = [
 [[package]]
 name = "accesskit_atspi_common"
 version = "0.21.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -65,7 +65,7 @@ dependencies = [
 [[package]]
 name = "accesskit_macos"
 version = "0.27.2"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -96,7 +96,7 @@ dependencies = [
 [[package]]
 name = "accesskit_windows"
 version = "0.35.2"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "accesskit",
  "accesskit_consumer",
@@ -3615,7 +3615,7 @@ dependencies = [
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "arrayvec",
  "bit-set",
@@ -4747,7 +4747,7 @@ checksum = "9c4482d912d7671a7cd2089794f90ef3bb5f5f8c738230fb0fcd50fa020f0ed3"
 [[package]]
 name = "parley_engine"
 version = "0.12.0"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "fontique",
  "harfrust",
@@ -5100,6 +5100,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "procwatch"
+version = "0.1.0"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5433,7 +5441,7 @@ dependencies = [
 [[package]]
 name = "rune"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "accesskit",
  "accesskit_android",
@@ -5450,7 +5458,6 @@ dependencies = [
  "bytemuck",
  "console_error_panic_hook",
  "futures-lite",
- "half",
  "image",
  "jni-sys 0.3.1",
  "js-sys",
@@ -5467,6 +5474,7 @@ dependencies = [
  "parley",
  "png",
  "pollster",
+ "procwatch",
  "raw-window-handle",
  "rune-core",
  "rune-edit",
@@ -5474,6 +5482,7 @@ dependencies = [
  "rune-image",
  "rune-media",
  "rune-motion",
+ "rune-paint",
  "rune-spell",
  "rune-staging",
  "rune-taffy",
@@ -5508,7 +5517,7 @@ dependencies = [
 [[package]]
 name = "rune-core"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "js-sys",
  "libc",
@@ -5527,7 +5536,7 @@ dependencies = [
 [[package]]
 name = "rune-edit"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "js-sys",
  "parley",
@@ -5541,7 +5550,7 @@ dependencies = [
 [[package]]
 name = "rune-fx"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "bytemuck",
  "rune-motion",
@@ -5552,7 +5561,7 @@ dependencies = [
 [[package]]
 name = "rune-gpu"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "blake3",
  "bytemuck",
@@ -5567,7 +5576,6 @@ dependencies = [
  "pollster",
  "raw-window-metal",
  "rune-core",
- "rune-motion",
  "rune-staging",
  "wayland-client",
  "wayland-protocols",
@@ -5580,7 +5588,7 @@ dependencies = [
 [[package]]
 name = "rune-headless"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "rune",
 ]
@@ -5588,7 +5596,7 @@ dependencies = [
 [[package]]
 name = "rune-highlights"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "unicode-ident",
  "wasmparser",
@@ -5597,7 +5605,7 @@ dependencies = [
 [[package]]
 name = "rune-image"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "blake3",
  "image",
@@ -5617,14 +5625,15 @@ dependencies = [
 [[package]]
 name = "rune-justify"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 
 [[package]]
 name = "rune-kit"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "icu_normalizer",
+ "procwatch",
  "pulldown-cmark",
  "rune",
  "rune-headless",
@@ -5637,7 +5646,7 @@ dependencies = [
 [[package]]
 name = "rune-light"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "bytemuck",
  "rune-staging",
@@ -5647,7 +5656,7 @@ dependencies = [
 [[package]]
 name = "rune-media"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "ash",
  "blake3",
@@ -5688,20 +5697,32 @@ dependencies = [
 [[package]]
 name = "rune-mermaid"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
+ "procwatch",
  "rune",
 ]
 
 [[package]]
 name = "rune-motion"
 version = "0.1.0"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
+
+[[package]]
+name = "rune-paint"
+version = "0.0.1"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
+dependencies = [
+ "bytemuck",
+ "half",
+ "rune-core",
+ "rune-motion",
+]
 
 [[package]]
 name = "rune-spell"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "js-sys",
  "objc2-app-kit 0.3.2",
@@ -5720,7 +5741,7 @@ dependencies = [
 [[package]]
 name = "rune-staging"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "wgpu",
  "windows",
@@ -5729,7 +5750,7 @@ dependencies = [
 [[package]]
 name = "rune-taffy"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "stacker",
  "taffy",
@@ -5738,18 +5759,20 @@ dependencies = [
 [[package]]
 name = "rune-text"
 version = "0.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "bytemuck",
  "fontique",
  "icu_properties",
  "icu_segmenter",
+ "libc",
  "memmap2",
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-core-text",
  "parley",
  "parley_engine",
+ "procwatch",
  "rune-core",
  "rune-image",
  "rune-justify",
@@ -5770,7 +5793,7 @@ dependencies = [
 [[package]]
 name = "rune-tiny-skia-path"
 version = "0.11.4"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "arrayref",
  "bytemuck",
@@ -5970,7 +5993,7 @@ dependencies = [
 [[package]]
 name = "sctk-adwaita"
 version = "0.10.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "ab_glyph",
  "log",
@@ -7946,7 +7969,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -8401,7 +8424,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/stella-sh/rune?rev=ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a#ed09c0f32bd7e29e880d9d5b1321bdac04c7c95a"
+source = "git+https://github.com/stella-sh/rune?rev=cfab8b65245f958f8e915ecef1498904042822c6#cfab8b65245f958f8e915ecef1498904042822c6"
 dependencies = [
  "ahash",
  "android-activity",
