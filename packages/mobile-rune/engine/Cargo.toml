@@ -15,10 +15,10 @@ path = "src/lib.rs"
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
-rune = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6", features = ["tooling"] }
-rune-kit = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6", features = ["markdown", "mermaid"] }
-rune-fx = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-rune-light = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
+rune = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d", features = ["tooling"] }
+rune-kit = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d", features = ["markdown", "mermaid"] }
+rune-fx = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+rune-light = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
 wgpu = { version = "~30.0.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -51,14 +51,14 @@ ndk-context = "0.1.1"
 winit = { version = "0.30.13", default-features = false, features = ["android-native-activity"] }
 
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-naga = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-winit = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-parley_engine = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
-accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "cfab8b65245f958f8e915ecef1498904042822c6" }
+wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+naga = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+winit = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+sctk-adwaita = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+parley_engine = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+accesskit_windows = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+accesskit_atspi_common = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
+accesskit_macos = { git = "https://github.com/stella-sh/rune", rev = "88eae7302a1c1851fbfcb48b3fdfff8c98b8e63d" }
 
 [profile.release]
 codegen-units = 16
