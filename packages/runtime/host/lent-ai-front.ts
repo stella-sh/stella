@@ -42,6 +42,21 @@ export class LentAiFront {
   private readonly links = new Set<Link>();
   private waker: ((reason: string) => void) | null = null;
   private targetWait: HostTimerHandle | null = null;
+  private preferredPort = 0;
+
+  /** What a hibernating host hands to its next generation: the port borrowers know and the registration they read. */
+  hibernateState(): { port: number; published: LentAiRegistration } | null {
+    const address = this.server?.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    return port && this.published ? { port, published: this.published } : null;
+  }
+
+  /** The next generation takes the front back on the same port (the engine carried its listener) before any borrower calls. */
+  restoreFromHibernate(state: { port: number; published: LentAiRegistration }): void {
+    this.preferredPort = state.port;
+    this.published = state.published;
+    void this.listen().catch(() => {});
+  }
 
   async register(value: unknown): Promise<{ url: string }> {
     if (!isRegistration(value)) throw new Error("A lent AI registration needs a port, a token and a file.");
@@ -108,7 +123,7 @@ export class LentAiFront {
         this.listening = null;
         reject(error);
       });
-      server.listen(0, "127.0.0.1", () => {
+      server.listen(this.preferredPort, "127.0.0.1", () => {
         const address = server.address();
         this.server = server;
         resolve(typeof address === "object" && address ? address.port : 0);

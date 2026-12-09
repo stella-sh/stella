@@ -3,7 +3,9 @@ import path from "node:path";
 import { DirectoryLinkError, linkDirectory, removeScratchDir } from "@stella/node-shared/app-source/dir-links.js";
 import { git, gitRaw, run } from "@stella/node-shared/app-source/git.js";
 import { classifyDepsStatic, inspectStagedPackages, type DepTarget } from "./dep-classify.js";
-import { installs } from "./update-plan.js";
+import { installs, LAUNCHER_MANIFEST } from "./update-plan.js";
+import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { manifestEscapes } from "@stella/node-shared/app-source/draft-deps.js";
 
 export type GateResult = { ok: true; bootBundles?: string } | { ok: false; output: string };
@@ -139,7 +141,8 @@ const linksWorkspace = async (dir: string, workspace: (target: string) => Promis
 };
 
 /** Links `cwd`'s installed packages into `scratch`, with every workspace package resolving to the scratch tree's own
- * copy. The root folder stays one link when it holds no workspace package. */
+ * copy. The root folder stays one link when it holds no workspace package, so package files keep the ids they have in
+ * `cwd` (the transpiler names them by the root's real `node_modules`). */
 export const linkNodeModules = async (cwd: string, scratch: string) => {
   const source = (await realPath(cwd)) ?? path.resolve(cwd);
   const workspace = async (target: string) => {
@@ -253,10 +256,52 @@ export type ScratchBuild =
 
 export type KeepBootBundles = { into: string; env: Record<string, string | undefined>; log: Log; bun?: string };
 
+export type WarmUnits = { engine: string; log: Log };
+
+/** This engine's VM hosts the app and boots the version being applied: a restart that changes neither the engine nor
+ * the installed packages. */
+export const engineRunsNextBoot = (mode: string, paths: string[], install: boolean): boolean =>
+  hostRunsInEngine() && mode === "restart" && !install && !paths.includes(LAUNCHER_MANIFEST);
+
 const BOOT_BUNDLES = path.join("packages", "desktop-rune", "scripts", "build-boot-bundles.ts");
 const ADOPT_BOOT_BUNDLES = path.join("packages", "desktop-rune", "scripts", "adopt-boot-bundles.ts");
 const BOOT_CACHE = path.join("packages", "desktop-rune", ".cache");
 const BOOT_BUNDLES_TIMEOUT_MS = 3 * 60_000;
+const RUNE = path.join("packages", "desktop-rune");
+const GRAPH_CONFIGS = path.join(RUNE, ".cache", "js-graphs", "boot-configs");
+const WARM_UNITS_TIMEOUT_MS = 3 * 60_000;
+
+/** Compiles the boot graphs of `checkout` with the engine that will run them and keeps their snapshots, so the next
+ * launch loads every unit instead of transforming and compiling. `unitsInto`: a checkout whose unit cache receives the
+ * units (a staged tree warming the live one). */
+export const warmEngineUnits = async (
+  engine: string,
+  checkout: string,
+  log: Log,
+  options: ScratchOptions & { unitsInto?: string; timeoutMs?: number } = {},
+): Promise<boolean> => {
+  const startedAt = Date.now();
+  const rune = path.join(checkout, RUNE);
+  try {
+    const result = await run(engine, ["--warm-units", rune], {
+      cwd: rune,
+      env: options.unitsInto ? { STELLA_JS_UNIT_ROOT: path.join(options.unitsInto, RUNE) } : {},
+      timeoutMs: options.timeoutMs ?? WARM_UNITS_TIMEOUT_MS,
+      background: options.background,
+      signal: options.signal,
+    });
+    log("app-source.units-warmed", {
+      code: result.code,
+      ms: Date.now() - startedAt,
+      staged: Boolean(options.unitsInto),
+      output: `${result.stdout}\n${result.stderr}`.trim().slice(-OUTPUT_LIMIT),
+    });
+    return result.code === 0;
+  } catch (error) {
+    log("app-source.units-warmed", { code: -1, ms: Date.now() - startedAt, message: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+};
 
 const isFile = (file: string) => fs.stat(file).then((s) => s.isFile(), () => false);
 
@@ -277,9 +322,9 @@ const keepBootBundlesFrom = async (
   const startedAt = Date.now();
   const script = path.join(scratch, BOOT_BUNDLES);
   if (!(await isFile(script))) return undefined;
-  const bun = keep.bun ?? process.execPath;
+  const bun = keep.bun ?? bunExecutable();
   try {
-    const result = await run(bun, [script, ...(bun === process.execPath ? ["--ui-only"] : []), "--record"], {
+    const result = await run(bun, [script, ...(bun === bunExecutable() ? ["--ui-only"] : []), "--record"], {
       cwd: scratch,
       env: keep.env,
       timeoutMs: BOOT_BUNDLES_TIMEOUT_MS,
@@ -318,7 +363,7 @@ export const adoptBootBundles = async (cwd: string, kept: string, log: Log): Pro
   const script = path.join(cwd, ADOPT_BOOT_BUNDLES);
   try {
     if (!(await isFile(script))) return false;
-    const result = await run(process.execPath, [script, kept], { cwd, timeoutMs: 60_000 });
+    const result = await run(bunExecutable(), [script, kept], { cwd, timeoutMs: 60_000 });
     const line = result.stdout.trim().split("\n").pop() ?? "";
     type Detail = { checkMs?: number; moveMs?: number; recordMs?: number; read?: number; vouched?: number; moved?: boolean };
     let outcome: Record<string, { adopted: boolean; why?: string; detail?: Detail }> = {};
@@ -360,6 +405,7 @@ export const buildOnScratch = async (args: {
   background?: boolean;
   signal?: AbortSignal;
   keepBootBundles?: KeepBootBundles;
+  warmUnits?: WarmUnits;
   installPackages?: boolean;
   /**
    * When the build against the linked packages fails, build once more with the commit's own packages
@@ -382,7 +428,7 @@ export const buildOnScratch = async (args: {
     }
     await copyEnvFiles(cwd, scratch);
     const builder = path.join(scratch, RUNE_HOST_BUILDER);
-    const result = await run(process.execPath, [builder], {
+    const result = await run(bunExecutable(), [builder], {
       cwd: path.dirname(builder),
       timeoutMs: BUILD_TIMEOUT_MS,
       ...options,
@@ -409,6 +455,10 @@ export const buildOnScratch = async (args: {
     }
     const ms = Date.now() - startedAt;
     const bootBundles = args.keepBootBundles ? await keepBootBundlesFrom(scratch, args.keepBootBundles, options, attempt.filter && attempt.skipped > 0) : undefined;
+    if (args.warmUnits) {
+      await fs.cp(path.join(cwd, GRAPH_CONFIGS), path.join(scratch, GRAPH_CONFIGS), { recursive: true }).catch(() => {});
+      await warmEngineUnits(args.warmUnits.engine, scratch, args.warmUnits.log, { ...options, unitsInto: cwd });
+    }
     return { ok: true, ms, ...(bootBundles ? { bootBundles } : {}) };
   } finally {
     await removeScratchDir(scratch);
@@ -472,7 +522,7 @@ export const checkMergedUpdate = async (
   commit: string,
   scratch: string,
   log: Log,
-  options: { background?: boolean; signal?: AbortSignal; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles } = {},
+  options: { background?: boolean; signal?: AbortSignal; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles; warmUnits?: WarmUnits } = {},
 ): Promise<GateResult> => {
   const files = options.files ?? (await changedFiles(cwd, "HEAD", commit));
   if (files && !(await touchesBundleInputs(cwd, files))) {

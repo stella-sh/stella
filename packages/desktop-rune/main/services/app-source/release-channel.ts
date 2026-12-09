@@ -8,12 +8,18 @@ import {
 } from "@stella/contracts/backend/protocol";
 import { REQUEST_BUDGET_MS } from "@stella/contracts/request-deadline";
 import { steadyNow } from "@stella/contracts/server-clock";
+import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds";
 
 const PING_INTERVAL_MS = 30_000;
 const SILENCE_LIMIT_MS = 2 * PING_INTERVAL_MS + 5_000;
 const PROBE_ANSWER_MS = 5_000;
 const MIN_RECONNECT_MS = 1_000;
 const MAX_RECONNECT_MS = 5 * 60_000;
+const HIBERNATE_KEY = "release-channel";
+
+type CarriedReleaseSocket = { sockets: Array<{ handle: number; url: string }>; baseUrl: string };
+type EngineWebSocket = WebSocket & { carry?(): boolean; _id?: number };
+type EngineWebSocketClass = { adopt?(handle: number, url: string): WebSocket | null };
 
 export type ReleaseChannelOptions = {
   onPublished: (version: string | null, versions: { [branch: string]: string | null } | null) => void;
@@ -30,9 +36,20 @@ export class ReleaseChannel {
   private connectTimer: NodeJS.Timeout | null = null;
   private heardAt = 0;
   private attempt = 0;
+  private reconnectAt = 0;
+  private readonly dropHold: () => void;
 
   constructor(options: ReleaseChannelOptions) {
     this.options = options;
+    this.dropHold = registerHibernateHold({
+      key: HIBERNATE_KEY,
+      blocker: () => this.hibernateBlocker(),
+      wakeAt: () => (this.reconnectTimer ? this.reconnectAt : null),
+      carry: () => this.carryForHibernate(),
+      aborted: () => {
+        if (this.socket?.readyState === WebSocket.OPEN) this.startPing(this.socket);
+      },
+    });
   }
 
   follow(baseUrl: string | null) {
@@ -41,10 +58,37 @@ export class ReleaseChannel {
     this.baseUrl = next;
     this.attempt = 0;
     this.close();
-    if (next) this.connect();
+    if (next && !this.adoptCarried(next)) this.connect();
+  }
+
+  private adoptCarried(baseUrl: string): boolean {
+    const carried = takeHibernateCarry(HIBERNATE_KEY) as CarriedReleaseSocket | undefined;
+    const held = carried?.sockets[0];
+    if (!held || carried.baseUrl !== baseUrl || this.socket) return false;
+    const socket = (WebSocket as unknown as EngineWebSocketClass).adopt?.(held.handle, held.url) ?? null;
+    if (!socket) return false;
+    this.socket = socket;
+    this.wire(socket);
+    this.heardAt = steadyNow();
+    this.startPing(socket);
+    return true;
+  }
+
+  private carryForHibernate(): CarriedReleaseSocket | undefined {
+    const socket = this.socket as EngineWebSocket | null;
+    const baseUrl = this.baseUrl;
+    if (!socket || !baseUrl || socket.readyState !== WebSocket.OPEN || typeof socket._id !== "number" || socket.carry?.() !== true) return undefined;
+    return { sockets: [{ handle: socket._id, url: socket.url }], baseUrl };
+  }
+
+  private hibernateBlocker(): string | null {
+    if (this.socket?.readyState === WebSocket.CONNECTING) return "connecting";
+    if (this.probeTimer) return "probing";
+    return null;
   }
 
   dispose() {
+    this.dropHold();
     this.baseUrl = null;
     this.close();
   }
@@ -82,6 +126,10 @@ export class ReleaseChannel {
       this.heardAt = steadyNow();
       this.startPing(socket);
     };
+    this.wire(socket);
+  }
+
+  private wire(socket: WebSocket) {
     socket.onmessage = (event) => {
       this.heardAt = steadyNow();
       if (event.data === SOCKET_KEEPALIVE_PONG) return;
@@ -116,6 +164,11 @@ export class ReleaseChannel {
 
   private startPing(socket: WebSocket) {
     this.stopPing();
+    const engineSocket = socket as WebSocket & { keepalive?(intervalMs: number, text: string, options?: { pong?: string; silenceMs?: number; onSilent?: () => void }): void };
+    if (engineSocket.keepalive) {
+      engineSocket.keepalive(PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING, { pong: SOCKET_KEEPALIVE_PONG, silenceMs: SILENCE_LIMIT_MS, onSilent: () => this.probe(socket) });
+      return;
+    }
     this.pingTimer = setInterval(() => {
       if (steadyNow() - this.heardAt > SILENCE_LIMIT_MS) this.probe(socket);
       try {
@@ -158,6 +211,7 @@ export class ReleaseChannel {
     const base = Math.min(MAX_RECONNECT_MS, MIN_RECONNECT_MS * 2 ** this.attempt);
     this.attempt += 1;
     const delay = base / 2 + Math.random() * (base / 2);
+    this.reconnectAt = Date.now() + delay;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = null;
       this.connect();

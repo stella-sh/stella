@@ -4,8 +4,10 @@ import type { ViewName } from "@stella/contracts/backend/api";
 import type { TokenProvider } from "@stella/contracts/backend/client";
 import {
   leaseBackendClient,
+  sharedBackendClients,
   type BackendClientLease,
 } from "@stella/contracts/backend/shared-client";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type {
   BackendLiveEvent,
   BackendLiveUnwatchRequest,
@@ -152,7 +154,21 @@ export const createBackendLiveApi = (options: BackendLiveApiOptions) => {
 
   powerMonitor.on("resume", nudge);
 
+  const dropHibernateHold = registerHibernateHold({
+    key: "backend-live",
+    blocker: () => (sharedBackendClients().some((client) => client.liveSocketConnecting) ? "connecting" : null),
+    wakeAt: () => {
+      const due = sharedBackendClients().flatMap((client) => client.liveReconnectDueAt ?? []);
+      return due.length ? Math.min(...due) : null;
+    },
+    carry: () => {
+      for (const client of sharedBackendClients()) client.carryLiveSocket();
+      return undefined;
+    },
+  });
+
   const dispose = () => {
+    dropHibernateHold();
     powerMonitor.removeListener("resume", nudge);
     disposed = true;
     for (const window of windows.values()) {

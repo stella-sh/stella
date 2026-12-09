@@ -3,6 +3,7 @@ import type { EventEmitter } from "node:events";
 import * as nodeFs from "node:fs";
 import * as nodeHttp from "node:http";
 import * as nodeNet from "node:net";
+import { setHibernateHoldOwner } from "@stella/node-shared/shared/hibernate-holds";
 import { nativeClearInterval, nativeClearTimeout, nativeSetInterval, nativeSetTimeout } from "./native-timers";
 
 type Disposer = () => void;
@@ -25,6 +26,8 @@ export const currentHostScope = (): HostGenerationScope | null => {
   const s = scopeStorage.getStore();
   return s && s !== KERNEL_SCOPE_SENTINEL ? s : null;
 };
+
+setHibernateHoldOwner(() => currentHostScope());
 
 export function runInHostScope<T>(scope: HostGenerationScope | null, fn: () => T): T {
   return scopeStorage.run(scope ?? KERNEL_SCOPE_SENTINEL, fn);

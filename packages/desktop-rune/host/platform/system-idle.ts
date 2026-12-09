@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { engineNative } from "@stella/node-shared/shared/engine-native";
 
 export type SystemIdleReading = {
   /** Milliseconds since the last keyboard or mouse input anywhere on this computer (a lower bound on Wayland). */
@@ -283,6 +284,14 @@ const gnomeIdleMs = () =>
 
 type NativeReader = { read: () => number | null; close: () => void };
 
+const engineReader = (platform: NonNullable<ReturnType<typeof engineNative>>["platform"]) => async (): Promise<NativeReader | null> => ({
+  read: () => {
+    const seconds = platform.systemIdleSeconds();
+    return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1000) : null;
+  },
+  close: () => {},
+});
+
 const x11Reader = async (): Promise<NativeReader | null> => {
   const { dlopen, FFIType, read } = await import("bun:ffi");
   const x11 = dlopen("libX11.so.6", {
@@ -377,10 +386,12 @@ export const createSystemIdle = (log: Log): SystemIdle => {
           if (reader && disposed) reader.close();
           return reader && !disposed ? { reader, source } : null;
         };
-        if (process.platform === "darwin") return await make(macReader, "macos");
-        if (process.platform === "win32") return await make(windowsReader, "windows");
+        const platform = engineNative()?.platform;
+        const reader = (own: () => Promise<NativeReader | null>) => (platform ? engineReader(platform) : own);
+        if (process.platform === "darwin") return await make(reader(macReader), "macos");
+        if (process.platform === "win32") return await make(reader(windowsReader), "windows");
         if (process.platform === "linux" && !process.env.WAYLAND_DISPLAY && process.env.DISPLAY) {
-          return await make(x11Reader, "x11");
+          return await make(reader(x11Reader), "x11");
         }
       } catch (error) {
         log("system-idle.native-unavailable", { message: error instanceof Error ? error.message : String(error) });

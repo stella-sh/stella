@@ -774,6 +774,7 @@ pub fn video(n: u32, p: &Props) -> El {
                     pl
                 });
                 m.insert(n, (src.clone(), pl.clone()));
+                share(n, &pl);
                 pl
             }
         }
@@ -804,6 +805,7 @@ pub fn audio(n: u32, p: &Props) -> El {
                     pl
                 });
                 m.insert(n, (src.clone(), pl.clone()));
+                share(n, &pl);
                 pl
             }
         }
@@ -814,11 +816,25 @@ pub fn audio(n: u32, p: &Props) -> El {
     el()
 }
 
+static SHARED_PLAYERS: std::sync::Mutex<Vec<(u32, Player)>> = std::sync::Mutex::new(Vec::new());
+
+fn share(n: u32, player: &Player) {
+    let mut shared = SHARED_PLAYERS.lock().unwrap_or_else(|e| e.into_inner());
+    shared.retain(|(k, _)| *k != n);
+    shared.push((n, player.clone()));
+}
+
+/// Whether an audio or video element is playing, from any thread.
+pub fn playing() -> bool {
+    SHARED_PLAYERS.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(_, p)| p.is_playing())
+}
+
 pub fn player(n: u32) -> Option<Player> {
     PLAYERS.with(|m| m.borrow().get(&n).map(|(_, p)| p.clone()))
 }
 
 pub fn forget(n: u32) {
+    SHARED_PLAYERS.lock().unwrap_or_else(|e| e.into_inner()).retain(|(k, _)| *k != n);
     if let Some((src, player)) = PLAYERS.with(|m| m.borrow_mut().remove(&n)) {
         let playing = player.is_playing();
         player.pause();

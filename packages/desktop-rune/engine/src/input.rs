@@ -46,18 +46,21 @@ pub struct InputState {
     pub rev: u64,
     pub last_prop_ver: u64,
     pub last_sel_sent: Option<(usize, usize)>,
+    /// The text is the person's (typed, pasted or restored for them), not a value the host set.
+    pub user: bool,
 }
 
 impl InputState {
     pub fn new(value: &str) -> Self {
         let mut edit = TextEdit::new(value);
         edit.set_caret(value.len());
-        InputState { edit, sent: VecDeque::new(), rev: 0, last_prop_ver: 0, last_sel_sent: None }
+        InputState { edit, sent: VecDeque::new(), rev: 0, last_prop_ver: 0, last_sel_sent: None, user: false }
     }
 
     /// `seen` is the report the host's controlled value last matched: reports before it can't come
     /// back as late echoes (the host stopped echoing them), so a value equal to one of them is a real
     /// change, such as clearing the field after the user once emptied it.
+    /// True when it replaced what the field held.
     pub fn control(&mut self, value: Option<&str>, prop_ver: u64, seen: Option<u64>) -> bool {
         if self.last_prop_ver == prop_ver {
             return false;
@@ -91,6 +94,7 @@ impl InputState {
         }
         self.sent.clear();
         self.last_sel_sent = None;
+        self.user = false;
     }
 
     pub fn paste(&mut self, text: &str) -> String {
@@ -104,6 +108,7 @@ impl InputState {
     }
 
     fn report(&mut self) -> String {
+        self.user = true;
         let v = self.edit.text.clone();
         self.rev = REPORT_REV.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
         self.sent.push_back((self.rev, v.clone()));
@@ -151,6 +156,7 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
             let (a, b) = selection16(&st.edit);
             st.last_sel_sent = Some((a, b));
             let rev = st.rev;
+            crate::unsaved_input::note(n, state(s, n));
             crate::swap_view::typed(s.node, n, &v);
             crate::metrics::METRICS.lock().unwrap_or_else(|e| e.into_inner()).typing_input = tx.input_time().map(crate::metrics::epoch_of);
             element_event(n, "input", json!({ "value": v, "start": a, "end": b, "rev": rev }), Some(tx));
@@ -163,6 +169,7 @@ pub fn build(s: &Win, n: u32, p: &Props) -> El {
             if crate::last_frame::is_ours(n) {
                 st.restore("");
                 try_touch(n);
+                crate::unsaved_input::note(n, state(s, n));
                 crate::swap_view::typed(s.node, n, "");
             }
             element_event(n, "submit", json!({ "value": v }), Some(tx));

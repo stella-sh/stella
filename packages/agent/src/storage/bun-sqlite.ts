@@ -572,8 +572,24 @@ const threadError = (error: ThreadError): Error => {
 
 let nextDbId = 1;
 
+type SqliteLaneNative = {
+  laneOpen(config: DatabaseThreadConfig): number;
+  laneRequest(lane: number, dbId: number, op: ThreadRequest["op"], text: string | null, params: SqliteValue[] | null, autoCheckpointPages: number | null): Promise<unknown>;
+  laneClose(lane: number): void;
+};
+type DatabaseThreadConfig = { busyTimeoutMs: number; autoCheckpointPages: number; journalSizeLimitBytes: number; pageCacheKiB: number; cacheSize: number };
+
+/** The engine's own SQLite thread when the Host runs in the engine VM: same requests, no second JS runtime. */
+const sqliteLane = ((): SqliteLaneNative | null => {
+  const sqlite = (globalThis as { __stellaNative?: { sqlite?: Partial<SqliteLaneNative> } }).__stellaNative?.sqlite;
+  return sqlite?.laneOpen && sqlite.laneRequest && sqlite.laneClose ? (sqlite as SqliteLaneNative) : null;
+})();
+
 class DatabaseWorker {
-  private readonly worker: Worker;
+  private readonly worker: Worker | null = null;
+  private readonly lane: number | null = null;
+  private lanePending = 0;
+  private readonly stop: (reason: Error) => void;
   private readonly waiting = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
   private readonly listeners = new Map<number, (worker: DatabaseWorker) => void>();
   private nextId = 0;
@@ -581,28 +597,7 @@ class DatabaseWorker {
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(onPoolExit: (worker: DatabaseWorker) => void) {
-    this.worker = new Worker(THREAD_SOURCE, {
-      eval: true,
-      name: "sqlite-database",
-      workerData: {
-        busyTimeoutMs: BUSY_TIMEOUT_MS,
-        autoCheckpointPages: WAL_AUTO_CHECKPOINT_PAGES,
-        journalSizeLimitBytes: JOURNAL_SIZE_LIMIT_BYTES,
-        pageCacheKiB: PAGE_CACHE_KIB,
-        cacheSize: STATEMENT_CACHE_SIZE,
-        sqliteStorageUrl: resolveSqliteStorageUrl(),
-      },
-    });
-    this.worker.unref();
-    this.worker.on("message", (reply: ThreadReply) => {
-      const waiter = this.waiting.get(reply.id);
-      if (!waiter) return;
-      this.waiting.delete(reply.id);
-      if (this.waiting.size === 0) this.worker.unref();
-      if (reply.error) waiter.reject(threadError(reply.error));
-      else waiter.resolve(reply.value);
-    });
-    const stop = (reason: Error) => {
+    this.stop = (reason: Error) => {
       if (this.stopped) return;
       this.stopped = reason;
       this.clearIdleTimer();
@@ -613,10 +608,34 @@ class DatabaseWorker {
       onPoolExit(this);
       for (const onStopped of callbacks) onStopped(this);
     };
-    this.worker.on("error", (error) =>
+    const config: DatabaseThreadConfig = {
+      busyTimeoutMs: BUSY_TIMEOUT_MS,
+      autoCheckpointPages: WAL_AUTO_CHECKPOINT_PAGES,
+      journalSizeLimitBytes: JOURNAL_SIZE_LIMIT_BYTES,
+      pageCacheKiB: PAGE_CACHE_KIB,
+      cacheSize: STATEMENT_CACHE_SIZE,
+      sqliteStorageUrl: resolveSqliteStorageUrl(),
+    };
+    if (sqliteLane) {
+      this.lane = sqliteLane.laneOpen(config);
+      return;
+    }
+    const worker = new Worker(THREAD_SOURCE, { eval: true, name: "sqlite-database", workerData: config });
+    this.worker = worker;
+    worker.unref();
+    worker.on("message", (reply: ThreadReply) => {
+      const waiter = this.waiting.get(reply.id);
+      if (!waiter) return;
+      this.waiting.delete(reply.id);
+      if (this.waiting.size === 0) worker.unref();
+      if (reply.error) waiter.reject(threadError(reply.error));
+      else waiter.resolve(reply.value);
+    });
+    const stop = this.stop;
+    worker.on("error", (error) =>
       stop(new Error(`The SQLite database thread failed: ${error instanceof Error ? error.message : String(error)}`)),
     );
-    this.worker.on("exit", (code) => stop(new Error(`The SQLite database thread exited (${code}).`)));
+    worker.on("exit", (code) => stop(new Error(`The SQLite database thread exited (${code}).`)));
   }
 
   get alive(): boolean {
@@ -650,7 +669,7 @@ class DatabaseWorker {
     this.clearIdleTimer();
     this.idleTimer = setTimeout(() => {
       this.idleTimer = undefined;
-      if (this.listeners.size === 0 && this.waiting.size === 0) onExpire();
+      if (this.listeners.size === 0 && this.waiting.size === 0 && this.lanePending === 0) onExpire();
     }, IDLE_WORKER_TTL_MS);
     this.idleTimer.unref();
   }
@@ -661,10 +680,25 @@ class DatabaseWorker {
     options?: { path?: string; autoCheckpointPages?: number; sql?: string; params?: SqliteValue[]; payload?: unknown },
   ): Promise<T> {
     if (this.stopped) return Promise.reject(this.stopped);
+    if (this.lane !== null && sqliteLane) {
+      this.lanePending++;
+      const settled = sqliteLane.laneRequest(
+        this.lane,
+        dbId,
+        op,
+        options?.path ?? options?.sql ?? null,
+        options?.params?.length ? options.params : null,
+        options?.autoCheckpointPages ?? null,
+      ) as Promise<T>;
+      return settled.finally(() => {
+        this.lanePending--;
+      });
+    }
+    const worker = this.worker!;
     const id = this.nextId++;
     const { promise, resolve, reject } = Promise.withResolvers<T>();
     this.waiting.set(id, { resolve: resolve as (value: unknown) => void, reject });
-    if (this.waiting.size === 1) this.worker.ref();
+    if (this.waiting.size === 1) worker.ref();
     const message: ThreadRequest = { id, dbId, op };
     if (options?.path !== undefined) message.path = options.path;
     if (options?.autoCheckpointPages !== undefined) message.autoCheckpointPages = options.autoCheckpointPages;
@@ -677,8 +711,13 @@ class DatabaseWorker {
 
   terminate(): Promise<unknown> {
     this.clearIdleTimer();
+    if (this.lane !== null && sqliteLane) {
+      sqliteLane.laneClose(this.lane);
+      this.stop(new Error("SQLite database is closed"));
+      return Promise.resolve(0);
+    }
     this.stopped ??= new Error("SQLite database is closed");
-    return this.worker.terminate();
+    return this.worker!.terminate();
   }
 }
 
@@ -990,8 +1029,10 @@ export async function openBunSqliteDatabase(path: string): Promise<SqliteDatabas
   try {
     await adapter.open();
     return adapter;
-  } catch {
+  } catch (error) {
     await adapter.close().catch(ignore);
+    const lane = sqliteLane ? "engine sqlite lane" : "database worker";
+    console.error(`[bun-sqlite] ${path}: the ${lane} failed to open (${error instanceof Error ? error.message : String(error)}); SQLite now runs on the calling thread`);
     return openInThread(path);
   }
 }

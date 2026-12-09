@@ -1,4 +1,6 @@
 import { createRequire } from "node:module";
+import { bunExecutable } from "./bun-executable";
+import { engineNative, hostRunsInEngine } from "./engine-native";
 // safeStorage with Chromium os_crypt's formats, so values Electron Stella encrypted stay readable
 // outside Electron (Rune's host, the launcher's Repair runner):
 // Linux "v11" (AES-128-CBC, key from the Secret Service item "<app> Safe Storage"),
@@ -99,7 +101,7 @@ const secretTool = (label: string, attrs: string[]): LinuxKeyStore => ({
  * `secret-tool` (stock Ubuntu). Run by Bun, which runs its TypeScript as it is.
  */
 const secretServiceHelper = (label: string, attrs: string[]): LinuxKeyStore => {
-  const bun = process.versions.bun ? process.execPath : "bun";
+  const bun = process.versions.bun || hostRunsInEngine() ? bunExecutable() : "bun";
   const helper = fileURLToPath(new URL("./os-crypt-secret-service.ts", import.meta.url));
   return {
     read() {
@@ -216,6 +218,14 @@ const loadDpapiFfi = (): DpapiFfi | null => {
 };
 
 const dpapi = (mode: "Protect" | "Unprotect", data: Buffer): Buffer | null => {
+  const platform = engineNative()?.platform;
+  if (platform) {
+    try {
+      return Buffer.from(mode === "Protect" ? platform.protectData(data, null) : platform.unprotectData(data, null));
+    } catch {
+      return null;
+    }
+  }
   const native = loadDpapiFfi();
   if (native) {
     return mode === "Protect" ? native.protect(data) : native.unprotect(data);

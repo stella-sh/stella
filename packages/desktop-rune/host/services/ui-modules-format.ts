@@ -10,8 +10,13 @@ export type ModulesRequest = {
   deps: string | null;
   helpers?: Record<string, string> | null;
   syncToken?: string | null;
+  /** Leave out the code of units the engine's bytecode cache holds, compiling the rest there (`js_modules.rs`). */
+  omitCached?: boolean;
 };
 export type ModulesBuild = {
+  /** Unit code names app modules under this root relative to it; graph keys are full ids. */
+  root?: string;
+  packages?: string;
   entry: string;
   graph: Record<string, ModuleNode>;
   delta?: boolean;
@@ -21,12 +26,15 @@ export type ModulesBuild = {
   code: Record<string, string>;
   names: Record<string, string[]>;
   exports?: Record<string, string[]>;
+  hooks?: Record<string, { all: string; decls: Array<[string, string]> }>;
   helpers?: HelpersInfo;
-  deps: DepsInfo & { code?: string };
+  deps: DepsInfo & { code?: string; chunks?: Record<string, string> };
   inputs: string[];
 };
 
 export type ModulesBootFile = {
+  root?: string;
+  packages?: string;
   entry: string;
   graph: Record<string, ModuleNode>;
   deps: DepsInfo;
@@ -39,6 +47,7 @@ export type ModulesBootFile = {
 export type ModulesLines = Record<string, { url: string; starts: Record<string, number> }>;
 export const MODULES_LINES = "ui-modules.json";
 export const DEPS_KEY = "stella:deps";
+export const DEPS_CHUNK_PREFIX = "stella:deps/";
 export const HELPERS_KEY = "stella:helpers";
 
 export const declaredExports = (source: string): string[] => {

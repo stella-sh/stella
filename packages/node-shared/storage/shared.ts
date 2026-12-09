@@ -80,6 +80,8 @@ export type SqliteDriverDatabase = {
   exec(sql: string): void;
   prepare(sql: string): SqliteDriverStatement;
   close(): void;
+  /** The engine VM's sqlite: WAL checkpoints on a native thread; returns the function that hands them back to SQLite. */
+  checkpointOffThread?(): () => void;
 };
 
 const MAX_CACHED_STATEMENTS = 512;
@@ -141,6 +143,11 @@ export class SqliteConnection implements SqliteDatabase {
   private readonly closeHooks: Array<() => void> = [];
 
   constructor(private readonly driver: SqliteDriverDatabase) {}
+
+  /** Native off-thread WAL checkpoints when the driver has them (the engine VM), else null. */
+  checkpointOffThread(): (() => void) | null {
+    return this.driver.checkpointOffThread ? this.driver.checkpointOffThread() : null;
+  }
 
   beforeClose(hook: () => void): void {
     this.closeHooks.push(hook);

@@ -6,6 +6,8 @@ import { request } from "../bridge";
 import { portalShortcut } from "./portal-shortcut-ids";
 import { NativeImage, nativeImage } from "./native-image";
 import { app } from "./app";
+import { engineKeep, engineKept, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import type { BrowserWindow } from "./browser-window";
 import {
   hostDialogs,
@@ -213,9 +215,9 @@ export const powerSaveBlocker = {
 };
 
 export const globalShortcut = {
-  register(accelerator: string, callback: () => void): boolean {
+  register(accelerator: string, callback: () => void, owner?: string): boolean {
     const named = process.platform === "linux" ? portalShortcut(accelerator) : null;
-    const registered = (e: EngineApi) => (named ? request<boolean>("shortcut.register", { accelerator, ...named }) : e.shortcut.register(accelerator));
+    const registered = () => request<boolean>("shortcut.register", { accelerator, owner, ...named });
     return shortcutVault.register(accelerator, callback, () => viaEngine("shortcut.register", registered, () => true));
   },
   registerAll(accelerators: string[], callback: () => void) { for (const a of accelerators) globalShortcut.register(a, callback); },
@@ -502,10 +504,18 @@ export class Tray extends EventEmitter {
 
 const notifications = new Map<string, Notification>();
 let nextNotification = 1;
+const NOTIFICATION_RUN_KEY = "notification-run";
+const notificationRun = (() => {
+  const kept = engineKept(NOTIFICATION_RUN_KEY);
+  if (kept) return kept;
+  const run = `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`;
+  engineKeep(NOTIFICATION_RUN_KEY, run);
+  return run;
+})();
 
 export class Notification extends EventEmitter {
   static isSupported() { return true; }
-  readonly id = `n${nextNotification++}`;
+  readonly id = `n${notificationRun}.${engineVmGeneration()}.${nextNotification++}`;
   title: string;
   subtitle: string;
   body: string;
@@ -521,7 +531,9 @@ export class Notification extends EventEmitter {
     this.urgency = options.urgency ?? "normal";
     this.icon = typeof options.icon === "string" ? options.icon : undefined;
   }
+  shownAt = 0;
   show() {
+    this.shownAt = Date.now();
     notifications.set(this.id, this);
     void viaEngine("notify", (e) => e.notify({ id: this.id, title: this.title, body: this.body, icon: this.icon, silent: this.silent, urgency: this.urgency }), () => {
       console.error(`[notification] ${this.title}: ${this.body}`);
@@ -537,4 +549,21 @@ export class Notification extends EventEmitter {
   }
 }
 
-onEngine("notification", (event) => notifications.get(event.id)?.handleEngineEvent(event.action));
+const CLICK_HOLD_MS = 10 * 60_000;
+registerHibernateHold({
+  key: "notifications",
+  blocker: () => {
+    const now = Date.now();
+    for (const n of notifications.values()) if (n.listenerCount("click") > 0 && now - n.shownAt < CLICK_HOLD_MS) return "notification awaiting click";
+    return null;
+  },
+});
+
+onEngine("notification", (event) => {
+  const n = notifications.get(event.id);
+  if (n) {
+    n.handleEngineEvent(event.action);
+    return;
+  }
+  if (event.action === "click") app.emit("activate", {}, true);
+});

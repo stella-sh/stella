@@ -124,6 +124,7 @@ pub fn command(s: &mut Win, tx: &mut Tx, rid: Option<u64>, cmd: &str, v: &Value)
             };
             #[cfg(all(target_os = "linux", feature = "webview"))]
             let events = crate::webview_input::route(s.node, events);
+            let events = crate::dormant_input::scripted(events);
             if events.is_empty() {
                 return Ok(Value::Null);
             }

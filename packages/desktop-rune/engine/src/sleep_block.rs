@@ -17,6 +17,14 @@ type Job = (Option<u64>, Op);
 enum Op {
     Block { id: u32, display: bool, reason: String },
     Unblock { id: u32 },
+    UnblockAll,
+}
+
+static HELD: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// Whether the host holds any power block.
+pub fn active() -> bool {
+    !HELD.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
 }
 
 fn id(v: &Value) -> Result<u32, String> {
@@ -33,6 +41,26 @@ pub fn command(rid: Option<u64>, cmd: &str, v: &Value) {
         Ok(id) => Op::Unblock { id },
         Err(e) => return crate::engine::reply(rid, Err(e)),
     };
+    {
+        let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+        match &op {
+            Op::Block { id, .. } if !held.contains(id) => held.push(*id),
+            Op::Unblock { id } => held.retain(|h| h != id),
+            _ => {}
+        }
+    }
+    if send((rid, op)).is_err() {
+        crate::engine::reply(rid, Err("power: the blocker thread stopped".into()));
+    }
+}
+
+/// A fresh host VM generation numbers its blockers from scratch: lift every hold the dead one left.
+pub fn release_all() {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    let _ = send((None, Op::UnblockAll));
+}
+
+fn send(job: Job) -> Result<(), std::sync::mpsc::SendError<Job>> {
     static WORKER: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
     let worker = WORKER.get_or_init(|| {
         let (send, receive) = channel::<Job>();
@@ -46,15 +74,17 @@ pub fn command(rid: Option<u64>, cmd: &str, v: &Value) {
                         json!(true)
                     }),
                     Op::Unblock { id } => Ok(json!(held.remove(&id).is_some())),
+                    Op::UnblockAll => {
+                        held.clear();
+                        Ok(json!(true))
+                    }
                 };
                 crate::engine::reply_any_thread(rid, result);
             }
         });
         Mutex::new(send)
     });
-    if worker.lock().unwrap_or_else(|e| e.into_inner()).send((rid, op)).is_err() {
-        crate::engine::reply(rid, Err("power: the blocker thread stopped".into()));
-    }
+    worker.lock().unwrap_or_else(|e| e.into_inner()).send(job)
 }
 
 #[cfg(windows)]

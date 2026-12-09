@@ -1,5 +1,6 @@
 import { bootMark } from "./services/boot-trace";
 import type { EngineSettling } from "./services/main-boot";
+import { engineHostReady, engineVmGeneration } from "@stella/node-shared/shared/engine-native";
 import { watch, statSync, type FSWatcher } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -23,6 +24,10 @@ import { WebContents } from "./platform/web-contents";
 import { app as platformApp } from "./platform/app";
 import { runAsKernel } from "./kernel/host-scope";
 import { requestSharedExeBuild, sharedExeStarted } from "./services/shared-exe";
+import { restoreHibernation, startHibernation } from "./services/hibernation";
+import { wakeFilterAccepts, wakeHostOnChange, type WakeFilter } from "@stella/node-shared/shared/hibernate-holds";
+import { engineUiRestored } from "@stella/node-shared/shared/engine-native";
+import { CHAT_RESTORED_EVENT } from "@stella/contracts/ui-state";
 import {
   desktopApiVault,
   domActionHooks,
@@ -92,11 +97,15 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     gSym[APPEARANCE_REV_SYMBOL] = Number(gSym[APPEARANCE_REV_SYMBOL] ?? 0) + 1;
   });
 
+  const rebootedInPlace = engineVmGeneration() > 1;
+  restoreHibernation();
   const opensOnContent =
     process.platform === "win32" ||
     ((process.platform === "linux" || process.platform === "darwin") &&
       (process.env.STELLA_RUNE_ENGINE_FEATURES ?? "").split(/[\s,]+/).includes("open-on-content"));
-  if (opensOnContent && process.env.STELLA_RUNE_LAUNCH_FRAME !== "1" && (await ui.hasBootBundle())) {
+  if (rebootedInPlace) {
+    bootMark("launch-frame-skipped");
+  } else if (opensOnContent && process.env.STELLA_RUNE_LAUNCH_FRAME !== "1" && (await ui.hasBootBundle())) {
     const monaSans = join(import.meta.dir, "../ui/theme/fonts/mona-sans.ttf");
     void engine.fonts({ files: [monaSans] }).catch(() => {});
     bootMark("launch-frame-skipped");
@@ -140,6 +149,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       open: (url, target, features) => { openWindowFrom(win, url, target, features); return null; },
       reload: () => contents.reload(),
     });
+    globalThis.addEventListener(CHAT_RESTORED_EVENT, engineUiRestored);
 
     const g = globalThis as Record<string, unknown>;
     g.desktop = stableApi;
@@ -165,7 +175,9 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     });
 
     servicesBooted = true;
+    engineHostReady();
     bootMark("services-booted");
+    startHibernation();
   } else {
     const { dark, reducedMotion } = await engine.appearance.get().catch(() => ({ dark: true, reducedMotion: false }));
     installDom({
@@ -173,6 +185,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       appearance: { dark, reducedMotion: reducedMotion === true },
       viewport: { width: Number(process.env.STELLA_RUNE_W ?? 1400), height: Number(process.env.STELLA_RUNE_H ?? 940), devicePixelRatio: 1 },
     });
+    engineHostReady();
   }
 
   stopAppearanceRevWatch();
@@ -211,7 +224,13 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     const real = domHost()?.appearance();
     return !committed || !real || committed.dark === real.dark;
   };
-  if (settling) bridge.holdFrames();
+  if (settling) {
+    bridge.holdFramesUntil(() => {
+      if (settling.now() !== "same" || !committedSystemAppearance()) return false;
+      bootMark("ui-settled");
+      return true;
+    });
+  }
   render(root(), { t0: t_boot });
   bootMark("ui-rendered");
   if (settling) {
@@ -226,7 +245,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
     const poll = () => {
       if (released) return;
-      if (settling.answered()) {
+      if (settling.now()) {
         flushPendingUpdates();
         if (committedSystemAppearance()) return release();
       }
@@ -234,13 +253,14 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
     };
     poll();
     void settling.settled
-      .then((timedOut) => (timedOut ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
+      .then((timedOut) => (timedOut || engineVmGeneration() > 1 ? new Promise((resolve) => setTimeout(resolve, 0)) : Bun.sleep(SETTLE_CAP_MS)))
       .finally(release);
   }
   sharedExeStarted();
   setTimeout(() => requestSharedExeBuild("boot"), 40_000).unref();
   scheduleHostShrink(8_000, true);
   if (!options.bundled) setTimeout(() => void import("./services/host-bundle").then((b) => b.buildHostBundle()), 10_000).unref();
+  if (rebootedInPlace) console.error(`[host] VM generation ${engineVmGeneration()} rebooted in place: UI rendered ${(now() - t_boot).toFixed(1)} ms after the host started`);
   console.error(`[ui] boot ${(t_loaded - t_boot).toFixed(1)} ms load+bundle (${ui.bootFrom() ?? "?"}), first commit ${(now() - t_loaded).toFixed(1)} ms, ${stats.ops} ops / ${stats.bytes} bytes`);
 
   let watcherPaused = false;
@@ -250,8 +270,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
   let t_seen = 0;
   const builtMtime = new Map<string, number>();
   let appDirWatcher: FSWatcher | null = null;
-  /** A UI source file whose save hot-swaps the UI: .ts, .tsx or .json outside node_modules, never a View. */
-  const isUiSource = (name: string) => /\.(tsx?|json)$/.test(name) && !/\.view\.(tsx|ts|jsx|js)$/i.test(name) && !name.split(/[\\/]/).includes("node_modules");
+  const UI_SOURCE: WakeFilter = { suffixes: [".ts", ".tsx", ".json"], skipSuffixes: [".view.tsx", ".view.ts", ".view.jsx", ".view.js"], skipDirs: ["node_modules"] };
   const loadedSince = () => Math.min(uiLoadedAt, (ui.bootBuildStartedAt() ?? uiLoadedAt) - 100);
   let reconciledEarlySaves = false;
   const reconcileEarlySaves = () => {
@@ -269,7 +288,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
         if (!entry.isFile()) continue;
         const parent = entry.parentPath ?? APP_DIR;
         const rel = parent === APP_DIR ? entry.name : join(parent.slice(APP_DIR.length + 1), entry.name);
-        if (!isUiSource(rel)) continue;
+        if (!wakeFilterAccepts(UI_SOURCE, rel)) continue;
         const info = await stat(join(APP_DIR, rel)).catch(() => null);
         if (!info || info.mtimeMs <= newestMtime || builtMtime.get(rel) === info.mtimeMs) continue;
         newestMtime = info.mtimeMs;
@@ -290,7 +309,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
         if (!watcherPaused) void reconcileSaves();
         return;
       }
-      if (!isUiSource(file)) return;
+      if (!wakeFilterAccepts(UI_SOURCE, file)) return;
       if (watcherPaused) {
         if (heldWhilePaused++ === 0) console.error(`[ui] hot swap held while an update moves the checkout (${file})`);
         return;
@@ -304,6 +323,7 @@ export async function runHost(options: { bundled?: boolean; runtimeBootFile?: st
       if (pending) clearTimeout(pending);
       pending = setTimeout(swap, 4);
     });
+    wakeHostOnChange(appDirWatcher, UI_SOURCE);
     // Catch any UI file saved between initial load and deferred watcher attach.
     reconcileEarlySaves();
   };
