@@ -127,6 +127,7 @@ fn init_android_context(env: &JNIEnv, vm: &JavaVM, context: &JObject) {
 
 /// Gives Rune the app's cache directory (`Context.getCacheDir()`), where it keeps the Vulkan
 /// pipeline cache between launches, so a warm launch reuses the pipelines an earlier one compiled.
+/// HTML pages keep their compiled page shim in its `stella` folder (Android has no HOME for their usual one).
 /// Runs before `sme_init` and the first `LayerHost`, as Rune requires; a JNI call that fails
 /// leaves the cache off for this run and clears its exception.
 fn set_pipeline_cache_dir(env: &mut JNIEnv, context: &JObject) {
@@ -138,6 +139,9 @@ fn set_pipeline_cache_dir(env: &mut JNIEnv, context: &JObject) {
         let _ = env.exception_clear();
     }
     if let Some(dir) = dir {
+        // In a folder of its own: the bytecode cache trusts a folder only when its parent is private, and Android's
+        // cache dir is group-writable (the app's own cache group).
+        stella_htmlpage::set_cache_dir(std::path::Path::new(&dir).join("stella"));
         rune::embed::set_pipeline_cache_dir(dir);
     }
 }

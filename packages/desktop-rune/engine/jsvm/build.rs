@@ -92,6 +92,17 @@ fn hermes() {
         }
         println!("cargo:rustc-link-lib=static={}", lib["name"].as_str().unwrap());
     }
+    if target.contains("apple-ios") {
+        // rustc links iOS for 10.0 unless told otherwise, which can't resolve what Hermes built for its own minimum calls
+        // (___chkstk_darwin).
+        println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
+        let min = manifest["cmake"]["CMAKE_OSX_DEPLOYMENT_TARGET"].as_str().unwrap_or("16.0");
+        let major = |v: &str| v.split('.').next().and_then(|m| m.parse::<u32>().ok()).unwrap_or(0);
+        let set = std::env::var("IPHONEOS_DEPLOYMENT_TARGET").unwrap_or_default();
+        if major(&set) < major(min) {
+            panic!("Hermes for {target} is built for iOS {min}: set IPHONEOS_DEPLOYMENT_TARGET={min} (or newer) for this build");
+        }
+    }
     if target.contains("apple") {
         println!("cargo:rustc-link-lib=dylib=c++");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
