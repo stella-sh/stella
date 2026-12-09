@@ -96,8 +96,6 @@ const COMPOSER_SHELL_INSET = 24;
  * bridge round trip later.
  */
 const COMPOSER_CAPPED_PAD_X = COMPOSER_PAD_X + COMPOSER_SHELL_INSET;
-/** `.composer-shell` / `.composer-context-peek-anchor` max-width: `min(50rem, 100% - 48px)` of the padded `.composer` column. */
-const composerShellMaxW = (composerW: number) => (composerW > 0 ? Math.min(COMPOSER_MAX_W, composerW - COMPOSER_CAPPED_PAD_X * 2) : COMPOSER_MAX_W);
 const MENU_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Escape", "Enter"];
 const STOP_KEYS = ["Escape"];
 const NO_KEYS: string[] = [];
