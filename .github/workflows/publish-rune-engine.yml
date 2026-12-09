@@ -125,12 +125,6 @@ jobs:
             export CC=clang-cl CXX=clang-cl
             # The runner's MSVC STL (14.52+) asserts Clang 22 or newer; its clang-cl is 20, which compiles Hermes fine.
             export CFLAGS="${CFLAGS:-} -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" CXXFLAGS="${CXXFLAGS:-} -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
-            # The ARM64 runner's CMake 4 has no ASM_ARMASM linker module (Boost.Context's armasm step fails to configure).
-            if [ "${{ matrix.target }}" = aarch64-pc-windows-msvc ]; then
-              python -m pip install --quiet "cmake==3.31.6"
-              export PATH="$(cygpath -u "$(python -c 'import sysconfig; print(sysconfig.get_path("scripts"))')"):$PATH"
-            fi
-            cmake --version | head -1
           fi
           bun jsvm/hermes/build-hermes.ts --target ${{ matrix.target }} --jobs 4
 
