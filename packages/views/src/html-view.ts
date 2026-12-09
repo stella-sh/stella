@@ -67,6 +67,16 @@ export function htmlViewProblems(source: string): string[] {
   return problems;
 }
 
+/** An inline block's page stays small: it's part of a message (draw on a <canvas>, don't inline data). */
+export const INLINE_HTML_MAX_BYTES = 96 * 1024;
+
+/** Why a reply's ```view block that is a whole HTML document wouldn't draw, or none. */
+export function inlineHtmlViewProblems(source: string): string[] {
+  const problems = htmlViewProblems(source);
+  if (source.length > INLINE_HTML_MAX_BYTES) problems.push(`It is ${Math.round(source.length / 1024)} KB; a \`\`\`view block in a reply can be at most ${INLINE_HTML_MAX_BYTES / 1024} KB. Keep it small, or make it a saved view.`);
+  return problems;
+}
+
 const safeJson = (value: unknown): string =>
   JSON.stringify(value === undefined ? null : value)
     .replace(/</gu, "\\u003c")

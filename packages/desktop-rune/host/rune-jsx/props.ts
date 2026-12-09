@@ -443,12 +443,28 @@ export type ListProps = BoxProps & {
 export type WebviewMessage = { data: unknown; targetOrigin: string };
 export type WebviewRequest = { rid: number; scheme: string; url: string; method: string; headers: Record<string, string>; body: string | null };
 
-/** What a native HTML page reports: its first frame, that it must leave for a `<webview>`, or a link it was asked to follow. */
-export type HtmlPageState = { state: "painted"; ms: number } | { state: "fallback"; reason: string } | { state: "navigate"; url: string };
+/**
+ * What a native HTML page reports: its first frame (physical `w`×`h`), the first frame at a new size (`resized`), its
+ * document height in CSS px (`content`), that it must leave for a `<webview>`, or a link it was asked to follow.
+ */
+export type HtmlPageState =
+  | { state: "painted"; ms: number; w?: number; h?: number }
+  | { state: "resized"; w: number; h: number }
+  | { state: "content"; h: number }
+  | { state: "fallback"; reason: string }
+  | { state: "navigate"; url: string };
 
 /** An HTML document drawn by the engine itself (Blitz + Hermes), with no WebView: `html`, or a `file:` `url` to read. `url` is also what relative links resolve against. */
 export type HtmlPageProps = BoxProps & {
   html?: string; url?: string; dark?: boolean;
+  /** Clear where the page paints nothing (a page on a chat bubble), instead of white (black when dark). */
+  transparent?: boolean;
+  /**
+   * While the page isn't seen: 0 runs; 1 frozen (no timers, frames or animations) with its picture kept, so a scroll back
+   * slides a picture that is already there; 2 frozen with its picture let go, and closed until wanted again unless it
+   * was pressed or posted to.
+   */
+  pageSleep?: 0 | 1 | 2;
   onPageState?: (e: HtmlPageState) => void;
   /** What the page sent with `window.__stellaBridge.post(data)` (JSON; over 1 MiB is dropped). Send back with `engine.htmlpage.post`. */
   onPageMessage?: (e: HtmlPageMessage) => void;

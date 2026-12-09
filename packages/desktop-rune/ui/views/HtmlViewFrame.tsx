@@ -43,6 +43,23 @@ export type HtmlViewFrameProps = {
   still?: boolean;
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
+  /**
+   * A page inside a chat message: laid on the bubble (`transparent`, the bubble's text colour and font, no body margin),
+   * `h` tall, reporting its document height to `onContent` and each frame painted at a new size to `onFramed`.
+   */
+  inline?: { textColor: string; h: number; sleep: 0 | 1 | 2; onContent: (h: number) => void; onFramed: () => void };
+};
+
+/** The bubble's look under an inline page's own CSS (which wins: it comes after). */
+const inlineBase = (textColor: string): string =>
+  `<style data-stella-inline>html,body{margin:0;padding:0;background:transparent;color:${textColor};font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.45}</style>`;
+
+const withInlineBase = (html: string, textColor: string): string => {
+  const head = /<head\b[^>]*>/iu.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + inlineBase(textColor) + html.slice(head.index + head[0].length);
+  const root = /<html\b[^>]*>/iu.exec(html);
+  if (root) return html.slice(0, root.index + root[0].length) + `<head>${inlineBase(textColor)}</head>` + html.slice(root.index + root[0].length);
+  return inlineBase(textColor) + html;
 };
 
 /**
@@ -51,7 +68,7 @@ export type HtmlViewFrameProps = {
  * view's session (`stella.views.call`), presses the renderer saw grant the session its gesture,
  * and saved values, data and the theme reach the page as messages.
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, inline }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
   const native = !refused && nativeHtmlViews();
@@ -62,13 +79,16 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   const nonce = useRef<string | null>(null);
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
+  const inlineRef = useRef(inline);
+  inlineRef.current = inline;
+  const inlineText = inline?.textColor ?? null;
 
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
     const storage = { ...(s.storage ?? {}) };
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
-    return injectHtmlViewBridge(snapshot.html, {
+    return injectHtmlViewBridge(inlineText === null ? snapshot.html : withInlineBase(snapshot.html, inlineText), {
       storage,
       data: s.data ?? null,
       theme: th,
@@ -78,7 +98,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       ...(still ? { live: false } : {}),
     });
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
-  }, [snapshot.html, theme.dark, native, still, kind, title]);
+  }, [snapshot.html, theme.dark, native, still, kind, title, inlineText]);
 
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
@@ -163,8 +183,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     return (
       <htmlpage
         id={`${id}-native`}
-        grow={1}
-        minH={0}
+        {...(inline ? { h: inline.h, transparent: true, pageSleep: inline.sleep } : { grow: 1, minH: 0 })}
         w="full"
         html={html}
         dark={theme.dark}
@@ -177,8 +196,13 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           } else if (e.state === "navigate") {
             if (!still && /^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
           } else if (e.state === "painted") {
-            console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""})`);
+            console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
+            inlineRef.current?.onFramed();
+          } else if (e.state === "resized") {
+            inlineRef.current?.onFramed();
+          } else if (e.state === "content") {
+            inlineRef.current?.onContent(e.h);
           }
         }}
         onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
@@ -192,8 +216,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   return (
     <webview
       id={id}
-      grow={1}
-      minH={0}
+      {...(inline ? { h: inline.h } : { grow: 1, minH: 0 })}
       w="full"
       label={title ?? "View"}
       transparent
