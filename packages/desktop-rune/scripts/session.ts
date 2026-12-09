@@ -1998,7 +1998,8 @@ async function warden() {
     if (owner && !stillRuns(owner, thorough)) { await end(`its owner (${owner.pid}: ${owner.exe}) ended`, gen!.state !== "running"); continue; }
     if (gen!.state === "failed") { await end("its start failed", true); continue; }
     if (gen!.state === "starting") {
-      if (!stillRuns(gen!.starter, thorough)) await end("its start was cut short", true);
+      // The check can take seconds on Windows; a start that finished meanwhile is no longer "starting".
+      if (!stillRuns(gen!.starter, thorough) && readGen()?.state === "starting") await end("its start was cut short", true);
       continue;
     }
     if (process.platform !== "linux") continue;
