@@ -32,6 +32,7 @@
     },
     "aarch64-pc-windows-msvc": {
       "HERMESVM_ALLOW_JIT": "0",
+      "HERMES_ALLOW_BOOST_CONTEXT": "0",
       "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
     }
   }
