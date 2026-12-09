@@ -29,7 +29,7 @@ stella-native = { path = "native", optional = true }
 cpal = "0.15.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 wry = { version = "0.58", optional = true, default-features = false, features = ["os-webview"] }
-psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "219b28079f079e798b0eaa077c38eadadc589c68", default-features = false, features = ["locale"] }
+psychoscript-mobile = { git = "https://github.com/1missthesun/psychoscript", rev = "c1903fd6139fdd3906df0787105b04caa0d9df46", default-features = false, features = ["locale"] }
 
 
 
