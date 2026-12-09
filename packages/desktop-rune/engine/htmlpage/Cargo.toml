@@ -32,6 +32,10 @@ cursor-icon = "1"
 keyboard-types = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 
+# malloc_trim after pages close (glibc keeps freed arena memory otherwise).
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
 # The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.
 [target.'cfg(target_os = "linux")'.dependencies]
 fontique = { version = "0.13", default-features = false, features = ["std", "system", "fontconfig-dlopen"] }
