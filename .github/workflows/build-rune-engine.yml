@@ -138,6 +138,14 @@ jobs:
             # On Ubuntu 22.04's glibc and libraries, so the engine starts on 22.04, Debian 12 and newer.
             ENGINE_FEATURES=hermes ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine "$PROFILE" ${{ matrix.target }}
           else
+            if [ "$RUNNER_OS" = Windows ]; then
+              # msvc-dev-cmd's environment makes rustc run link.exe from PATH, where Git's /usr/bin/link comes first.
+              msvc_link=$(which -a link.exe | grep -i '/msvc/' | head -1)
+              [ -n "$msvc_link" ] || { echo "no MSVC link.exe on PATH"; exit 1; }
+              triple=$(echo '${{ matrix.target }}' | tr 'a-z-' 'A-Z_')
+              export "CARGO_TARGET_${triple}_LINKER=$(cygpath -w "$msvc_link")"
+              echo "linker: $msvc_link"
+            fi
             cargo build --locked --profile "$PROFILE" --target ${{ matrix.target }} --features hermes
           fi
           echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"

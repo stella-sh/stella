@@ -18,7 +18,7 @@ INBOX = {
     "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "comctl32.dll", "crypt32.dll",
     "d3d11.dll", "dwmapi.dll", "dwrite.dll", "dxgi.dll", "gdi32.dll", "imm32.dll", "iphlpapi.dll",
     "kernel32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll", "setupapi.dll", "shell32.dll", "shlwapi.dll",
-    "uiautomationcore.dll", "user32.dll", "uxtheme.dll", "ws2_32.dll",
+    "uiautomationcore.dll", "user32.dll", "uxtheme.dll", "winmm.dll", "ws2_32.dll",
     "api-ms-win-core-path-l1-1-0.dll", "api-ms-win-core-synch-l1-2-0.dll", "api-ms-win-core-winrt-error-l1-1-0.dll",
     "api-ms-win-core-winrt-l1-1-0.dll", "api-ms-win-shcore-scaling-l1-1-1.dll",
 }
