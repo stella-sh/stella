@@ -101,6 +101,14 @@ button {
     font-family: system-ui, sans-serif;
 }
 
+/* Chrome's `font: -webkit-small-control` size for form controls */
+input,
+select,
+button,
+textarea {
+    font-size: 13.333px;
+}
+
 textarea {
     font-family: monospace;
 }
@@ -129,6 +137,17 @@ select {
     letter-spacing: initial;
     word-spacing: initial;
     line-height: initial;
+    appearance: auto;
+    display: inline-block;
+    box-sizing: border-box;
+    border: 1px solid #767676;
+    border-radius: 4px;
+    padding: 1px 0 1px 4px;
+    background-color: white;
+    color: black;
+    font-size: 13.333px;
+    white-space: pre;
+    cursor: default;
 }
 
 input:focus,

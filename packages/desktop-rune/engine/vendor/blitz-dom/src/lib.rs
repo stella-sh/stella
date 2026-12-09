@@ -58,6 +58,7 @@ mod resolve;
 mod resolved_style;
 /// Scrolling of nodes and the viewport, and scroll animations.
 mod scrolling;
+mod select;
 mod selection;
 /// Implementations that interact with servo's style engine
 mod stylo;
@@ -85,6 +86,7 @@ mod accessibility;
 
 pub use crate::layout::LayoutPassState;
 pub use crate::layout::inline::build::spacer_owner;
+pub use select::{POPUP_PAD_Y, POPUP_ROW_PAD_X, PopupRow, SELECT_ARROW_SPACE, SelectData, SelectOption, SelectPopup};
 pub use node::{range_fraction, range_state, range_value_string, snap_range};
 pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
 pub use crate::layout::replaced::IntrinsicSizes;

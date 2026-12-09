@@ -58,6 +58,12 @@ pub(crate) fn handle_key_or_input_event(
             return;
         }
 
+        if let KeyboardOrTextInputEvent::KeyPress(key) = &event
+            && doc.select_keypress(node_id, key)
+        {
+            return;
+        }
+
         let node = &mut doc.nodes[node_id];
         let Some(element_data) = node.element_data_mut() else {
             return;

@@ -285,6 +285,25 @@ impl LayoutPassState<'_> {
         let font_size = font_styles.map(|s| s.0);
         let resolved_line_height = font_styles.map(|s| s.1);
 
+        let scale = self.doc.viewport.scale();
+        let node = &mut self.doc.nodes[dom_node_id(node_id)];
+        let select_size = match node.element_data().map(|e| &e.special_data) {
+            Some(SpecialElementData::Select(select)) => {
+                let arrow = if node.primary_styles().is_some_and(|s| {
+                    s.get_box().slow_clone_appearance() != style::values::specified::box_::Appearance::None
+                }) {
+                    crate::select::SELECT_ARROW_SPACE
+                } else {
+                    0.0
+                };
+                Some((
+                    select.max_label_width + arrow,
+                    (select.label.height() / scale).max(resolved_line_height.unwrap_or(0.0)),
+                ))
+            }
+            _ => None,
+        };
+
         match &mut node.data {
             NodeData::Text(data) => {
                 // With the new "inline context" architecture all text nodes should be wrapped in an "inline layout context"
@@ -320,6 +339,16 @@ impl LayoutPassState<'_> {
                 // })
             }
             NodeData::Element(element_data) | NodeData::AnonymousBlock(element_data) => {
+                // A dropdown select: its widest option's label beside the chevron, one line high.
+                if let Some((width, height)) = select_size {
+                    return compute_leaf_layout(
+                        inputs,
+                        &node.layout_style(),
+                        resolve_calc_value,
+                        |_known_size, _available_space| taffy::Size { width, height },
+                    );
+                }
+
                 // TODO: deduplicate with single-line text input
                 if *element_data.name.local == *"textarea" {
                     let rows = element_data

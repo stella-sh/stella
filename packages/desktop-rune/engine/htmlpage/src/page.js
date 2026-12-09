@@ -902,8 +902,8 @@
     });
   });
   function options(sel) { return wrapAll(N.qsa(sel._id, "option")); }
-  function selectedIndex(sel) { var o = options(sel); for (var i = 0; i < o.length; i++) if (o[i]._sel === true || (o[i]._sel === undefined && N.attr(o[i]._id, "selected") != null)) return i; return o.length && !sel.multiple ? 0 : -1; }
-  function setSelected(sel, idx) { var o = options(sel); for (var i = 0; i < o.length; i++) { o[i]._sel = i === idx; if (i === idx) setAttr(o[i], "selected", ""); else if (N.attr(o[i]._id, "selected") != null) removeAttr(o[i], "selected"); } }
+  function selectedIndex(sel) { var o = options(sel); for (var i = 0; i < o.length; i++) if (N.attr(o[i]._id, "selected") != null) return i; if (sel.multiple) return -1; for (var j = 0; j < o.length; j++) if (!o[j].disabled) return j; return -1; }
+  function setSelected(sel, idx) { var o = options(sel); for (var i = 0; i < o.length; i++) { if (i === idx) setAttr(o[i], "selected", ""); else if (N.attr(o[i]._id, "selected") != null) removeAttr(o[i], "selected"); } }
   htmlClass("HTMLSelectElement", ["select"], function (p) {
     formControl(p);
     getters(p, {
@@ -1839,7 +1839,7 @@
     else if (/^(mouse|click|dblclick|contextmenu|auxclick)/.test(type)) C = MouseEvent;
     else if (type === "wheel") C = WheelEvent;
     else if (/^key/.test(type)) C = KeyboardEvent;
-    else if (type === "input" || type === "beforeinput") C = g.InputEvent;
+    else if ((type === "input" || type === "beforeinput") && target._tag !== "select") C = g.InputEvent;
     else if (/^(focus|blur)/.test(type)) C = g.FocusEvent;
     else if (/^touch/.test(type)) C = g.TouchEvent;
     if (C === PointerEvent || C === MouseEvent || C === WheelEvent) {
@@ -1862,7 +1862,7 @@
       if (btn && (btn._tag !== "button" || btn.type === "submit") && !btn.disabled) { var f = formOf(btn); if (f && !submitForm(f, btn, true)) prevented = true; else if (f && N.attr(f._id, "action") == null) prevented = true; }
     }
     if (!prevented && type === "keydown" && text === "Enter" && target._tag === "input") { var f2 = formOf(target); if (f2) { if (!submitForm(f2, null, true) || N.attr(f2._id, "action") == null) prevented = true; } }
-    if (type === "input" && isToggle(target)) fireSimple(target, "change", true, false);
+    if (type === "input" && (isToggle(target) || target._tag === "select")) fireSimple(target, "change", true, false);
     if (type === "input" && target._tag === "input" && inputType(target) === "range") rangeActive = target;
     if ((type === "pointerup" || type === "mouseup") && rangeActive) { var ra = rangeActive; rangeActive = null; fireSimple(ra, "change", true, false); }
     if (type === "focus" && target instanceof Element && (target._tag === "input" || target._tag === "textarea")) focusValue.set(target._id, target.value);
