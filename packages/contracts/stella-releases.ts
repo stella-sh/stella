@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-09",
     release: 100,
+    at: "2026-12-09T05:31:55.000Z",
     title: "Views drawn as full pages",
     summary: "The Views, Apps and reports Stella makes are now full pages with drawings and charts, and Stella draws them itself, so they open in a blink.",
     tags: ["New", "Improvements"],
