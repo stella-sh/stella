@@ -1,6 +1,7 @@
-import { existsSync, rmSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, realpathSync, rmSync, watch, type FSWatcher } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement, type ComponentType } from "react";
 import { command, engine, engineApi, now, onEngineEvent, request, type ElementInfo } from "../bridge";
 import { createScopedRoot, pressedByKeys, type ScopedRoot } from "../reconciler";
@@ -49,6 +50,44 @@ const GONE_SETTLE_MS = 500;
 
 let opened = 0;
 
+const realOrSelf = (dir: string) => {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return path.resolve(dir);
+  }
+};
+
+/** What a draft's build and its lazy imports may read: the draft, and the approved package set its node_modules links to. */
+const draftReadRoots = (worktree: string) => [...new Set([realOrSelf(worktree), realOrSelf(path.join(worktree, "node_modules"))])];
+
+const insideAny = (roots: string[], file: string) => {
+  let real: string;
+  try {
+    real = realpathSync(file);
+  } catch {
+    return false;
+  }
+  return roots.some((root) => real === root || real.startsWith(root.endsWith(path.sep) ? root : root + path.sep));
+};
+
+/** The draft's own app-folder relocation (`__stellaAppPath`/`__stellaAppUrl`) and computed `import()`, limited to its read set. */
+const draftRelocation = (worktree: string, roots: string[]) => {
+  const hostImport = (globalThis as { __stellaImport?: (specifier: unknown) => Promise<unknown> }).__stellaImport;
+  return {
+    __stellaAppPath: (relative: string) => path.join(worktree, relative),
+    __stellaAppUrl: (relative: string) => pathToFileURL(path.join(worktree, relative)).href,
+    __stellaImport: (specifier: unknown) => {
+      const id = String(specifier);
+      const file = id.startsWith("file:") ? fileURLToPath(id) : id;
+      if (!path.isAbsolute(file) || !insideAny(roots, file)) {
+        return Promise.reject(Object.assign(new Error(`A draft preview can't import ${id}: only files in the draft and its packages`), { code: "ERR_MODULE_NOT_FOUND" }));
+      }
+      return hostImport ? hostImport(file) : import(file);
+    },
+  };
+};
+
 type Frame = { seq: number; png: Uint8Array<ArrayBuffer> | null; hash: bigint | number; width: number; height: number; elements: PageElement[] };
 export type PageElement = { key: string; role: string; label: string | null; text: string | null; rect: [number, number, number, number]; focused: boolean; focusable: boolean };
 
@@ -69,6 +108,7 @@ class Preview {
   private readonly root: ScopedRoot;
   private readonly snapshot: WindowSnapshot;
   private readonly globals: Record<string, unknown>;
+  private readonly readRoots: string[];
   private readonly watchers: FSWatcher[] = [];
   private readonly shotPath: string;
   private readonly store: Store = createStore({} as AppState);
@@ -136,13 +176,14 @@ class Preview {
       browser: false,
       drawsNothing: false,
     };
+    this.readRoots = draftReadRoots(worktree);
     this.globals = this.createGlobals();
     const ui = path.join(worktree, "packages/desktop-rune");
     this.loader = createUiLoader({
       entry: path.join(ui, "ui/App.tsx"),
       tsconfig: path.join(ui, "tsconfig.build.json"),
       external: UI_EXTERNALS,
-      builder: path.join(ui, "host/services/ui-build-child.ts"),
+      confinedTo: this.readRoots,
       requireFrom: HOST_ENTRY,
       firstGeneration: n * GENERATIONS_PER_PREVIEW,
       globals: () => this.globals,
@@ -236,14 +277,15 @@ class Preview {
     };
     scopeUiFacing(stella, READS);
     const sessionStorage = new MemoryStorage();
-    const windowOwn: Record<PropertyKey, unknown> = { ...events(windowEvents), localStorage, sessionStorage, desktop, stella };
+    const relocation = draftRelocation(this.worktree, this.readRoots);
+    const windowOwn: Record<PropertyKey, unknown> = { ...events(windowEvents), localStorage, sessionStorage, desktop, stella, ...relocation };
     const documentOwn: Record<PropertyKey, unknown> = { ...events(documentEvents) };
     const window = shadow(g, windowOwn);
     const document = shadow(g.document, documentOwn);
     for (const key of ["window", "self", "globalThis", "top", "parent", "frames"]) windowOwn[key] = window;
     windowOwn.document = document;
     documentOwn.defaultView = window;
-    return { window, self: window, globalThis: window, document, localStorage, sessionStorage, desktop, stella, ...events(windowEvents) };
+    return { window, self: window, globalThis: window, document, localStorage, sessionStorage, desktop, stella, ...relocation, ...events(windowEvents) };
   }
 
   build(): Promise<void> {

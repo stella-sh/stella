@@ -1,19 +1,38 @@
 import path from "node:path";
-import { statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { buildFolder, currentBuild, discardFolder, pathOf, recordBuild, stampAll, stampOf } from "./source-stamps";
 import { uiBuildMode } from "./ui-mode";
+import { transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 
 export const UI_CACHE_DIR = path.resolve(import.meta.dir, "../../.cache/ui");
-const BUILD_TOOLS = ["../vite-compat.ts", "workspace-packages.ts", "ui-build-child.ts", "ui-modules-build.ts", "ui-modules-format.ts", "ui-cache.ts", "source-stamps.ts", "ui-env.ts", "ui-mode.ts", "../../tsconfig.build.json", "../../../../scripts/lib/module-paths.mjs"].map((f) => path.resolve(import.meta.dir, f));
+const BUILD_TOOLS = ["../vite-compat.ts", "workspace-packages.ts", "ui-build-child.ts", "ui-modules-build.ts", "ui-modules-format.ts", "ui-modules-oxc.ts", "ui-cache.ts", "source-stamps.ts", "ui-env.ts", "ui-mode.ts", "../../tsconfig.build.json", "../../../../scripts/lib/module-paths.mjs"].map((f) => path.resolve(import.meta.dir, f)).concat(uiTranspiler() === "oxc" ? [transpilerBinary()].filter((f): f is string => !!f) : []);
 
 export type UiCacheSpec = { entry: string; tsconfig: string; external: string[]; modules?: boolean };
 
 const REPO_ROOT = path.resolve(import.meta.dir, "../../../..");
 const fromRoot = (file: string) => path.relative(REPO_ROOT, file).split(path.sep).join("/");
 
+const real = (dir: string) => {
+  try {
+    return realpathSync.native(dir);
+  } catch {
+    return dir;
+  }
+};
+
+/** This tree's root and package folder as the oxc transpiler names them (real paths, ending in a separator). */
+export const treeRoots = (): { root: string; packages: string } => {
+  const root = real(REPO_ROOT);
+  return { root: root + path.sep, packages: real(path.join(root, "node_modules")) + path.sep };
+};
+
+/** A boot file the oxc transpiler made as modules names app files relative to its root, so the loader moves it to the
+ * tree it runs in; any other boot file names this tree's paths, so it holds for this tree only. */
+const relocatable = (spec: UiCacheSpec) => !!spec.modules && uiTranspiler() === "oxc";
+
 export function uiCacheKey(spec: UiCacheSpec): string {
   const env = Object.entries(process.env).filter(([k]) => k.startsWith("VITE_") || k === "STELLA_UI_BASE_URL").sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify({ bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, env });
+  return JSON.stringify({ bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, transpiler: uiTranspiler(), env, ...(relocatable(spec) ? {} : { root: treeRoots().root }) });
 }
 
 export async function validUiCache(): Promise<{ file: string; key: string } | null> {

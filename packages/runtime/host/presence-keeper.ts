@@ -11,6 +11,16 @@ export type PresenceSink = (events: HeldSocketEvent[]) => Promise<"delivered" | 
 
 type HeldSocket = { socket: WebSocket; heardAt: number };
 
+/** A presence socket the engine kept open while the host VM hibernated: the next generation adopts it by its native handle. */
+export type CarriedPresenceSocket = { id: string; handle: number; url: string; protocol: string };
+
+type EngineWebSocket = WebSocket & {
+  _id?: number;
+  carry?(): boolean;
+  keepalive?(intervalMs: number, text: string, options?: { pong?: string; silenceMs?: number }): void;
+};
+type EngineWebSocketClass = { adopt?(handle: number, url: string, protocol?: string): WebSocket | null };
+
 const textOf = (data: unknown): string => {
   if (typeof data === "string") return data;
   if (data instanceof ArrayBuffer) return new TextDecoder().decode(data);
@@ -33,6 +43,39 @@ export class PresenceKeeper {
 
   get pendingEvents(): number {
     return this.pending.length + (this.inFlight?.length ?? 0);
+  }
+
+  /** Hands the open sockets to the engine for a hibernation: it pings them and drops pongs itself, and any other frame, a
+   * close or silence wakes the host. Sockets it cannot carry close (the worker reconciles them on wake). */
+  carryForHibernate(): CarriedPresenceSocket[] {
+    const carried: CarriedPresenceSocket[] = [];
+    for (const [id, held] of [...this.sockets]) {
+      const socket = held.socket as EngineWebSocket;
+      if (socket.readyState === WebSocket.OPEN && typeof socket._id === "number" && socket.carry?.()) {
+        socket.keepalive?.(DEVICE_PRESENCE_PING_INTERVAL_MS, SOCKET_KEEPALIVE_PING, { pong: SOCKET_KEEPALIVE_PONG, silenceMs: SILENCE_MS });
+        carried.push({ id, handle: socket._id, url: socket.url, protocol: socket.protocol });
+      } else {
+        this.sockets.delete(id);
+        try {
+          held.socket.close(RECONCILE_CLOSE_CODE, "presence_not_carried");
+        } catch {}
+      }
+    }
+    return carried;
+  }
+
+  adoptCarried(carried: CarriedPresenceSocket[]): void {
+    const Class = globalThis.WebSocket as unknown as EngineWebSocketClass;
+    for (const c of carried) {
+      const socket = Class.adopt?.(c.handle, c.url, c.protocol);
+      if (!socket) {
+        this.emit({ id: c.id, kind: "close", code: 1006, reason: "presence_not_adopted" });
+        continue;
+      }
+      (socket as EngineWebSocket).keepalive?.(0, "");
+      socket.binaryType = "arraybuffer";
+      this.wire(c.id, { socket, heardAt: Date.now() });
+    }
   }
 
   handle(op: HeldSocketOp): void {

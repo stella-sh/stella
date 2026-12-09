@@ -5,6 +5,9 @@ import { getWorkspaceMap, WORKSPACE_SPECIFIER } from "../../../host/services/wor
 
 const RUNE = "packages/desktop-rune";
 
+/** Files the engine reads at VM boot outside any import graph. */
+const BOOT_READS = ["packages/hermes-host/boot/linker.js"];
+
 const IMPORT_SPECIFIERS = [
   /\b(?:import|export)\s+(?!type\b)[^'";]*?\bfrom\s*["']([^"']+)["']/g,
   /\bimport\s*["']([^"']+)["']/g,
@@ -52,7 +55,8 @@ const resolveIn = async (root: string, from: string, spec: string): Promise<stri
 
 /**
  * The app files that stay loaded in the host's kernel for the life of the process, as repo-relative paths: the
- * static and literal dynamic imports reachable from the kernel modules. A swap replaces none of them.
+ * static and literal dynamic imports reachable from the kernel modules of either host (Bun's `main.tsx`, the
+ * engine VM's `hermes-main.ts`), and the boot linker the engine reads. A swap replaces none of them.
  */
 export const residentKernelPaths = async (root: string): Promise<Set<string>> => {
   const seen = new Set<string>();
@@ -75,7 +79,8 @@ export const residentKernelPaths = async (root: string): Promise<Set<string>> =>
       if (target && !target.includes(`${path.sep}node_modules${path.sep}`) && !seen.has(target)) pending.push(target);
     }
   }
-  return new Set([...seen].map((file) => normalizeRepoPath(path.relative(root, file))).filter((rel) => !rel.startsWith("..")));
+  const relative = [...seen].map((file) => normalizeRepoPath(path.relative(root, file))).filter((rel) => !rel.startsWith(".."));
+  return new Set([...relative, ...BOOT_READS]);
 };
 
 const memo = new Map<string, Promise<Set<string>>>();

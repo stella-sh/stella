@@ -115,38 +115,81 @@ pub fn view(s: &Win, cx: &mut Cx<Win>) -> El {
         Some(slot) => root.child(slot),
         None => root,
     };
+    let catching = crate::dormant_input::holding();
+    CATCHER_BUILT.with_borrow_mut(|m| m.insert(node, catching));
+    let root = if catching { root.child(crate::dormant_input::catcher()) } else { root };
     note_state(node, dark, reduced, maximized, full, accent, a11y);
     settle_rect(node, cx);
     let root = root.motion(rune::Spring::NONE);
     root.on_window_focus(move |s: &mut Win, focused: bool, _tx: &mut Tx| {
-        if s.node != 0 {
-            engine::with(|e| e.windows.entry(s.node).or_default().focused = focused);
-            window_event(s.node, if focused { "focus" } else { "blur" }, json!({}));
+        if let Some(key) = os_key(s) {
+            crate::js_host::note_attention(&key, true, focused);
+        }
+        let node = node_now(s);
+        if node != 0 {
+            engine::with(|e| e.windows.entry(node).or_default().focused = focused);
+            window_event(node, if focused { "focus" } else { "blur" }, json!({}));
+        }
+    })
+    .on_hover_change(move |s: &mut Win, hovered: bool, _tx: &mut Tx| {
+        if let Some(key) = os_key(s) {
+            crate::js_host::note_attention(&key, false, hovered);
         }
     })
     .on_layout(move |s: &mut Win, r: [f32; 4]| {
         if s.node == 0 {
             return;
         }
-        let (w, h, changed) = engine::with(|e| {
+        let (w, h, changed, initial) = engine::with(|e| {
             let k = e.tree.get(s.node).and_then(|n| n.props.zoom).unwrap_or(1.0);
             let (w, h) = (r[2] * k, r[3] * k);
             let slot = e.windows.entry(s.node).or_default();
             let size = Some((w, h));
             let changed = slot.size != size;
-            if changed && slot.size.is_some() {
+            let initial = slot.size.is_none();
+            if changed && !initial {
                 slot.resized_at = Some(std::time::Instant::now());
             }
             slot.size = size;
-            (w, h, changed)
+            (w, h, changed, initial)
         });
         if changed {
-            window_event(s.node, "resize", json!({ "w": w, "h": h }));
+            window_event(s.node, "resize", if initial { json!({ "w": w, "h": h, "initial": true }) } else { json!({ "w": w, "h": h }) });
         }
     })
 }
 
+/// The OS window a window's state belongs to, which stays the same while a woken host's UI rebinds it to new nodes.
+pub fn os_key(s: &Win) -> Option<String> {
+    engine::read(|e| {
+        let handle = if s.main { e.main_handle.as_ref() } else { e.windows.get(&e.window_now(s.node)).and_then(|w| w.handle.as_ref()) };
+        handle.map(|h| h.key().to_owned())
+    })
+}
+
+/// Rebuilds every window's view on this (the windows') thread.
+pub fn repaint_all() {
+    engine::with(|e| {
+        for slot in e.windows.values_mut() {
+            slot.dirty = true;
+        }
+    });
+    wake_all();
+}
+
+/// Wakes the window whose OS window is `key`.
+pub fn wake_os(key: &str) {
+    let waker = engine::read(|e| {
+        e.windows.values().find(|w| w.handle.as_ref().is_some_and(|h| h.key() == key)).and_then(|w| w.waker.clone()).or_else(|| e.main_handle.as_ref().filter(|h| h.key() == key).and_then(|_| e.main_waker.lock().unwrap_or_else(|x| x.into_inner()).clone()))
+    });
+    match waker {
+        Some(w) => w(),
+        None => wake_all(),
+    }
+}
+
 thread_local! {
+    static CATCHER_BUILT: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
     static SEEN: std::cell::RefCell<HashMap<u32, (bool, bool, bool)>> = std::cell::RefCell::new(HashMap::new());
     static MINIMIZED: std::cell::RefCell<HashMap<u32, bool>> = std::cell::RefCell::new(HashMap::new());
     static MINIMIZE_ON_SHOW: std::cell::RefCell<HashMap<u32, ParkedMinimize>> = std::cell::RefCell::new(HashMap::new());
@@ -231,6 +274,7 @@ fn note_state(node: u32, dark: bool, reduced: bool, maximized: bool, full: bool,
         ev["t"] = json!("appearance");
         engine::send(ev);
     }
+    note_boot_window_state();
     if node == 0 {
         return;
     }
@@ -317,8 +361,15 @@ fn intern_title(s: &str) -> (&'static str, bool) {
     ("Stella", false)
 }
 
+/// The node a native window shows now: a woken host generation rebinds windows to fresh nodes, and a focus or hover
+/// change can arrive before the window's next frame catches `s.node` up (noted under the gone node, it stayed attended).
+fn node_now(s: &Win) -> u32 {
+    engine::read(|e| if s.main { e.main_node.unwrap_or(s.node) } else { e.window_now(s.node) })
+}
+
 fn forget_window_locals(node: u32) {
     SEEN.with(|m| m.borrow_mut().remove(&node));
+    CATCHER_BUILT.with_borrow_mut(|m| m.remove(&node));
     MINIMIZED.with(|m| m.borrow_mut().remove(&node));
     MINIMIZE_ON_SHOW.with(|m| m.borrow_mut().remove(&node));
     SHOWN_AT.with(|m| m.borrow_mut().remove(&node));
@@ -728,7 +779,7 @@ fn open(node: u32, p: &Props) {
     let spec = WindowSpec::new(format!("w{node}"), app_spec(p))
         .options(options(p))
         .state(Win { node, main: false, inputs: HashMap::new(), bg: None })
-        .map_app(move |a| decorate(a, &props, Some(node)));
+        .map_app(move |a| decorate(a, &props, Some(node)).on_key_capture(crate::dormant_input::key_capture));
     let handle = rune::open_window(spec);
     engine::with(|e| {
         let slot = e.windows.entry(node).or_default();
@@ -762,6 +813,7 @@ fn applied_at_open(p: &Props) -> Applied {
 }
 
 fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
+    let taking_over = REBOUND_RESTORE.get();
     let mut freed: Vec<(u32, engine::WinSlot)> = Vec::new();
     for node in removed {
         let slot = engine::with(|e| {
@@ -770,11 +822,11 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
             }
             e.windows.remove(&node)
         });
+        crate::last_frame::removed(node);
         if let Some(slot) = slot {
             if !crate::last_frame::is_ours(node) {
                 window_event(node, "closed", json!({}));
             }
-            crate::last_frame::removed(node);
             freed.push((node, slot));
         }
     }
@@ -791,6 +843,7 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
         let same = |s: &engine::WinSlot| s.handle.is_some() && if bind_main { s.is_main } else { !s.is_main && key.is_some() && s.baked == key };
         if let Some(i) = freed.iter().position(|(_, s)| same(s)) {
             let (old, mut slot) = freed.swap_remove(i);
+            slot.shown_through_wake = (taking_over && slot.applied.visible == Some(true)).then(std::time::Instant::now);
             slot.dirty = true;
             slot.committed = false;
             slot.size = None;
@@ -843,6 +896,11 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
                 slot.applied = Applied { dark: Some(None), size: opened.map(|o| o.0), size_limits: opened.map(|o| o.1), ..Applied::default() };
                 slot.swap_view = swap_view;
             });
+            let focused = engine::read(|e| e.main_handle.as_ref().is_some_and(|h| crate::js_host::focused(h.key())));
+            if focused {
+                engine::with(|e| e.windows.entry(node).or_default().focused = true);
+                window_event(node, "focus", json!({}));
+            }
             if crate::last_frame::is_ours(node) {
                 let field = engine::read(|e| {
                     e.tree.nodes.iter().find(|(n, x)| crate::last_frame::is_ours(**n) && x.kind == crate::props::Kind::Input && x.props.auto_focus && e.tree.window_of(**n) == Some(node)).map(|(n, _)| *n)
@@ -866,6 +924,7 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
         #[cfg(feature = "webview")]
         crate::webview::close_window(node);
         if let Some(h) = slot.handle {
+            crate::js_host::window_gone(h.key());
             if slot.is_main {
                 h.hide();
             } else {
@@ -881,13 +940,105 @@ fn windows_changed(added: Vec<u32>, removed: Vec<u32>) {
 thread_local! {
     static HELD: std::cell::Cell<Vec<Msg>> = const { std::cell::Cell::new(Vec::new()) };
     static BRIDGE_CLOSED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static RETIRE_BELOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// The rebooted host's UI just took over its windows: their remembered fields, focus and scroll go back in.
+    static REBOUND_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// After a VM death the dead host's windows keep their last frame until the fresh host's UI binds a main window;
+/// then they leave in the same pass, so every OS window the new UI asks for again is rebound instead of reopened.
+fn retire_dead_host(added: &[u32], gone: &mut Vec<u32>) {
+    let below = RETIRE_BELOW.get();
+    if below == 0 {
+        return;
+    }
+    let binds_main = engine::read(|e| added.iter().any(|n| *n >= below && e.tree.get(*n).is_some_and(|x| matches!(x.props.kind.as_deref(), None | Some("main")))));
+    if !binds_main {
+        return;
+    }
+    RETIRE_BELOW.set(0);
+    crate::dormant_input::taken_over();
+    REBOUND_RESTORE.set(true);
+    if let Some(after) = crate::js_host::took_over() {
+        eprintln!("stella-engine: the rebooted host's UI took over its windows {:.0} ms after the VM died", after.as_secs_f64() * 1000.0);
+    }
+    let dead_blobs = engine::with(|e| {
+        crate::swap_view::remember(e);
+        let dead: Vec<u32> = e.tree.get(0).map(|root| root.children.iter().copied().filter(|c| *c < below && !crate::last_frame::is_ours(*c)).collect()).unwrap_or_default();
+        for child in dead {
+            e.tree.apply(Op::Remove { parent: 0, child });
+            gone.push(child);
+        }
+        let blobs: Vec<u32> = e.blobs.keys().copied().filter(|id| *id < below && !crate::last_frame::is_ours(*id)).collect();
+        for id in &blobs {
+            e.blobs.remove(id);
+        }
+        e.blobs.shrink_to_fit();
+        blobs
+    });
+    for id in &dead_blobs {
+        crate::media::forget_blob(*id);
+    }
+    crate::protocol::forget_texts_below(below);
+    eprintln!("stella-engine: released {} blobs of the dead host", dead_blobs.len());
+    crate::trim::schedule();
 }
 
 const SWAP_SETTLE: std::time::Duration = std::time::Duration::from_millis(600);
 
+/// A window the woken host took over while it was on screen stays shown until that host first shows it (a host builds
+/// its windows hidden and shows them once ready), so the OS window is not unmapped mid-wake and keys typed into it are
+/// not lost; a hide the woken host keeps asking for lands after this wait.
+const WAKE_SHOW_WAIT: std::time::Duration = std::time::Duration::from_millis(2000);
+
+fn holds_shown(node: u32, visible: Option<bool>) -> bool {
+    let held = engine::with(|e| {
+        let slot = e.windows.get_mut(&node)?;
+        let at = slot.shown_through_wake?;
+        let left = WAKE_SHOW_WAIT.checked_sub(at.elapsed()).filter(|_| visible == Some(false));
+        if left.is_none() {
+            slot.shown_through_wake = None;
+        }
+        left
+    });
+    let Some(left) = held else { return false };
+    let _ = std::thread::Builder::new().name("wake-show".into()).spawn(move || {
+        std::thread::sleep(left);
+        let waker = engine::with(|e| {
+            let slot = e.windows.get_mut(&node)?;
+            slot.dirty = true;
+            slot.waker.clone()
+        });
+        if let Some(w) = waker {
+            w();
+        }
+    });
+    true
+}
+
 pub const RESIZE_ECHO: std::time::Duration = std::time::Duration::from_millis(250);
 
+/// The displays and appearance the main window reported once it opened, as JSON for the first generation's first render (`rune.windowState`).
+pub static BOOT_WINDOW_STATE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+static BOOT_WINDOW_STATE_DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn note_boot_window_state() {
+    if BOOT_WINDOW_STATE_DONE.load(std::sync::atomic::Ordering::Relaxed) || !engine::read(|e| e.main_handle.is_some()) {
+        return;
+    }
+    let displays = crate::commands::displays();
+    if displays.as_array().is_none_or(|list| list.is_empty()) {
+        return;
+    }
+    let appearance = system_dark().is_some().then(appearance);
+    BOOT_WINDOW_STATE_DONE.store(appearance.is_some(), std::sync::atomic::Ordering::Relaxed);
+    let state = json!({ "displays": displays, "appearance": appearance });
+    *BOOT_WINDOW_STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some(state.to_string());
+}
+
 fn drain(polling: u32) {
+    note_boot_window_state();
     if drain_bridge(polling) {
         crate::commands::host_gone();
     }
@@ -915,6 +1066,18 @@ fn drain_bridge(polling: u32) -> bool {
         return host_left;
     }
     held.extend(batches);
+    if let Some(at) = held.iter().rposition(|m| matches!(m, Msg::Reset(_))) {
+        for m in &mut held[..at] {
+            if let Msg::Batch(ops, _) = m {
+                ops.retain(|op| !matches!(op, Op::Cmd(_)));
+            }
+        }
+        if let Msg::Reset(base) = held.remove(at) {
+            RETIRE_BELOW.set(base);
+            crate::js_host::end_dead_generation();
+        }
+        held.retain(|m| !matches!(m, Msg::Reset(_)));
+    }
     let mut cmds: Vec<serde_json::Value> = Vec::new();
     let mut added = Vec::new();
     let mut gone = Vec::new();
@@ -995,11 +1158,18 @@ fn drain_bridge(polling: u32) -> bool {
         added.retain(|a| *a != live);
         added.push(live);
     }
+    retire_dead_host(&added, &mut gone);
     engine::with(|e| e.tree.settle());
     if crate::boot_probe::enabled() {
         engine::with(|e| crate::boot_probe::after_batch(e));
     }
     windows_changed(added, gone);
+    if REBOUND_RESTORE.replace(false) {
+        let restore: Vec<u32> = engine::read(|e| e.windows.iter().filter(|(_, s)| s.swap_view.as_ref().is_some_and(|v| !v.armed())).map(|(n, _)| *n).collect());
+        for node in restore {
+            self::queue(node, None, json!({ "cmd": "view.restore" }));
+        }
+    }
     if let Some((_, live)) = handed {
         self::queue(live, None, json!({ "cmd": "view.restore" }));
         self::queue(live, None, json!({ "cmd": "lastFrame.replay" }));
@@ -1007,6 +1177,7 @@ fn drain_bridge(polling: u32) -> bool {
     let removed = engine::with(|e| {
         let removed = std::mem::take(&mut e.tree.removed);
         for n in &removed {
+            crate::unsaved_input::forget(*n);
             e.scrolled.remove(n);
             for slot in e.windows.values_mut() {
                 slot.typed.remove(n);
@@ -1153,7 +1324,7 @@ fn apply_window_props(node: u32, tx: &mut Tx) {
     }
     if let Some(h) = &handle {
         let visible = Some(opens(&p));
-        if visible != applied.visible {
+        if visible != applied.visible && !holds_shown(node, visible) {
             let opening = visible == Some(true)
                 && engine::read(|e| e.main_node == Some(node))
                 && OPENS_ON_CONTENT.swap(false, std::sync::atomic::Ordering::AcqRel);
@@ -1320,6 +1491,8 @@ fn sync_inputs(s: &mut Win) {
             Some(st) => {
                 if st.control(value.as_deref(), prop_ver, seen) {
                     touched.push(id);
+                    crate::swap_view::typed(s.node, id, &st.edit.text);
+                    crate::unsaved_input::note(id, st);
                 }
             }
             None => {
@@ -1403,6 +1576,15 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     if engine::read(|e| e.ts_dead && e.windows.is_empty()) {
         return false;
     }
+    if CATCHER_BUILT.with_borrow(|m| m.get(&node).copied()).is_some_and(|built| built != crate::dormant_input::holding()) {
+        engine::with(|e| {
+            if let Some(slot) = e.windows.get_mut(&node)
+                && slot.applied.visible != Some(false)
+            {
+                slot.dirty = true;
+            }
+        });
+    }
     let taken = engine::with(|e| {
         let settling = e.swap_settle.is_some_and(|(until, input)| std::time::Instant::now() < until && crate::swap_view::USER_INPUT.load(std::sync::atomic::Ordering::Relaxed) == input);
         let slot = e.windows.get_mut(&node)?;
@@ -1458,6 +1640,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }
     minimize_when_shown(node, tx);
     crate::control::tick(s, tx);
+    crate::dormant_input::poll(s, tx);
     if s.main {
         crate::views::poll(tx);
         #[cfg(all(feature = "webview", target_os = "windows"))]

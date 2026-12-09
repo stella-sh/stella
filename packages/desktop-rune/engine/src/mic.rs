@@ -9,6 +9,21 @@ pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
 }
 
 #[cfg(not(target_os = "macos"))]
+pub use imp::active;
+
+/// Whether a microphone session, or a prepared one, is open.
+#[cfg(target_os = "macos")]
+pub fn active() -> bool {
+    false
+}
+
+/// Ends the microphone session, and a prepared one, a dead host generation started.
+pub fn revoke() {
+    #[cfg(not(target_os = "macos"))]
+    imp::revoke();
+}
+
+#[cfg(not(target_os = "macos"))]
 mod imp {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{FromSample, SampleFormat, SizedSample};
@@ -51,6 +66,14 @@ mod imp {
     #[cfg(windows)]
     static PREPARE_IDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+    pub fn active() -> bool {
+        #[cfg(windows)]
+        if PREPARED.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+            return true;
+        }
+        CURRENT.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     pub fn command(cmd: &str, v: &Value) {
         if cmd == "mic.prepare" {
             #[cfg(windows)]
@@ -68,6 +91,15 @@ mod imp {
             }
             _ => {}
         }
+    }
+
+    pub fn revoke() {
+        if let Some((generation, stop)) = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            eprintln!("stella-engine: microphone session {generation} stopped: the host that started it is gone");
+            let _ = stop.send(());
+        }
+        #[cfg(windows)]
+        PREPARED.lock().unwrap_or_else(|e| e.into_inner()).take();
     }
 
     fn emit(generation: u64, mut event: Value) {

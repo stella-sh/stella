@@ -92,7 +92,14 @@ function fdOut(): number {
   return outFd;
 }
 
+/** The engine's in-process link when the host runs inside the engine's VM (INTERFACES.md "T2a hermes-core"). */
+const inProcessEngine = (globalThis as { __stellaNative?: { rune?: { send(frame: Uint8Array): void; listen(fn: (chunk: Uint8Array | ArrayBuffer) => void): void } } }).__stellaNative?.rune ?? null;
+
 function writeAll(frame: Uint8Array) {
+  if (inProcessEngine) {
+    inProcessEngine.send(frame);
+    return;
+  }
   const fd = fdOut();
   let off = 0;
   while (off < frame.length) off += writeSync(fd, frame, off, frame.length - off);
@@ -187,6 +194,14 @@ export function scheduleDirectCommit() {
   joinTask();
 }
 
+let heldUntil: (() => boolean) | null = null;
+
+/** Holds frames as `holdFrames` does, and lets each commit meanwhile release them once `ready` says so. */
+export function holdFramesUntil(ready: () => boolean) {
+  holdFrames();
+  heldUntil = ready;
+}
+
 export function holdFrames() {
   if (!held) {
     if (pendingDirectCommit) {
@@ -201,6 +216,7 @@ export function holdFrames() {
 export const lastHeldAt = () => heldAt;
 export const framesHeld = () => held !== null;
 export function releaseFrames() {
+  heldUntil = null;
   if (held && len > 4) flushBufNow();
   const q = held;
   held = null;
@@ -218,6 +234,10 @@ export function flushFrame(commit = true) {
     stats.commits++;
     u8(OP.COMMIT); u32(++generation); u32(commitCtx.ack); f64(commitCtx.t0 || now()); u8(commitCtx.kind);
     commitCtx.ack = 0; commitCtx.t0 = 0; commitCtx.kind = 0;
+    if (held && heldUntil?.()) {
+      releaseFrames();
+      return;
+    }
   }
   if (len === accountedLen) return;
   if (taskScheduled && !held && !swapCommit && len < (1 << 18)) {
@@ -245,7 +265,10 @@ export function command(v: Record<string, unknown>) {
   flushFrame(false);
 }
 
-export const ID_BASE = (globalThis as { __runeIdBase?: number }).__runeIdBase ?? 1;
+export const ID_BASE =
+  (globalThis as { __runeIdBase?: number }).__runeIdBase ??
+  (globalThis as { __stellaNative?: { rune?: { idBase?: () => number } } }).__stellaNative?.rune?.idBase?.() ??
+  1;
 
 let nextRid = ID_BASE;
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -527,6 +550,10 @@ export async function listen(extra?: (e: EngineEvent) => void) {
     if (res.error) emitLines(dec.decode(data.subarray(res.read)));
   };
 
+  if (inProcessEngine) {
+    inProcessEngine.listen((chunk) => onChunk(chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk)));
+    return;
+  }
   const inFd = Number(process.env.STELLA_RUNE_BRIDGE_IN_FD ?? 0);
   const stream = inFd === 0 ? Bun.stdin.stream() : Bun.file(inFd).stream();
   for await (const chunk of stream) onChunk(chunk);

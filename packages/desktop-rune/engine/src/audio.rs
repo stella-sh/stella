@@ -1,19 +1,39 @@
-use serde_json::Value;
+use serde_json::{Value, json};
+
+#[cfg(target_os = "macos")]
+mod avplayer;
+#[cfg(target_os = "macos")]
+use avplayer as imp;
+
+/// Whether any player is loaded.
+pub use imp::active;
+
+/// Stops every player a dead host generation started.
+pub fn revoke() {
+    imp::revoke();
+}
 
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
-    #[cfg(not(target_os = "macos"))]
     imp::command(cmd, rid, v);
-    #[cfg(target_os = "macos")]
-    {
-        let _ = v;
-        crate::engine::reply(rid, Err(format!("{cmd}: macOS plays audio through AVFoundation in the host")));
+}
+
+fn emit(id: &str, kind: &str, message: Option<String>) {
+    let mut event = json!({ "t": "audio", "id": id, "kind": kind });
+    if let Some(message) = message {
+        event["message"] = message.into();
     }
+    crate::windows::send_any_thread(event);
+}
+
+fn requested_device(v: &Value) -> Option<String> {
+    v.as_str().filter(|d| !d.is_empty() && *d != "default").map(str::to_owned)
 }
 
 #[cfg(not(target_os = "macos"))]
 mod imp {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::{FromSample, SizedSample};
+    use super::{emit, requested_device};
     use serde_json::{Value, json};
     use std::collections::{HashMap, VecDeque};
     use std::fs::File;
@@ -60,7 +80,17 @@ mod imp {
     }
 
     static PLAYERS: Mutex<Option<HashMap<String, Player>>> = Mutex::new(None);
+
+    pub fn active() -> bool {
+        PLAYERS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|p| !p.is_empty())
+    }
     static NEXT_TOKEN: AtomicU64 = AtomicU64::new(1);
+
+    pub fn revoke() {
+        for (_, player) in players(std::mem::take) {
+            player.stop();
+        }
+    }
 
     fn players<R>(f: impl FnOnce(&mut HashMap<String, Player>) -> R) -> R {
         let mut guard = PLAYERS.lock().unwrap_or_else(|e| e.into_inner());
@@ -155,18 +185,6 @@ mod imp {
             "audio.devices" => crate::engine::reply(rid, Ok(devices())),
             _ => crate::engine::reply(rid, Err(format!("{cmd}: unknown audio command"))),
         }
-    }
-
-    fn emit(id: &str, kind: &str, message: Option<String>) {
-        let mut event = json!({ "t": "audio", "id": id, "kind": kind });
-        if let Some(message) = message {
-            event["message"] = message.into();
-        }
-        crate::windows::send_any_thread(event);
-    }
-
-    fn requested_device(v: &Value) -> Option<String> {
-        v.as_str().filter(|d| !d.is_empty() && *d != "default").map(str::to_owned)
     }
 
     fn play(rid: Option<u64>, v: &Value) {

@@ -968,19 +968,6 @@ mod disk {
         }
     }
 }
-fn deliver(v: &Value) -> Result<Value, String> {
-    let id = id_of(v)?;
-    let live = with_runs(|runs| runs.get(&id).map(|r| r.live.clone())).ok_or_else(|| format!("views.deliver: no run {id}"))?;
-    if let Some(messages) = v.get("messages").and_then(|m| m.as_array()) {
-        for message in messages {
-            #[cfg(not(any(target_os = "ios", target_os = "android")))]
-            live.deliver_json(message).map_err(|e| message_of(&e))?;
-            #[cfg(any(target_os = "ios", target_os = "android"))]
-            live.deliver(message.to_string()).map_err(|e| message_of(&e))?;
-        }
-    }
-    Ok(Value::Null)
-}
 
 #[cfg(not(feature = "views-bytecode-cache"))]
 mod disk {
@@ -1014,12 +1001,24 @@ mod disk {
         None
     }
 }
+fn deliver(v: &Value) -> Result<Value, String> {
+    let id = id_of(v)?;
+    let live = with_runs(|runs| runs.get(&id).map(|r| r.live.clone())).ok_or_else(|| format!("views.deliver: no run {id}"))?;
+    if let Some(messages) = v.get("messages").and_then(|m| m.as_array()) {
+        for message in messages {
+            #[cfg(not(any(target_os = "ios", target_os = "android")))]
+            live.deliver_json(message).map_err(|e| message_of(&e))?;
+            #[cfg(any(target_os = "ios", target_os = "android"))]
+            live.deliver(message.to_string()).map_err(|e| message_of(&e))?;
+        }
+    }
+    Ok(Value::Null)
+}
 
 fn message_of(error: &PsychoScriptError) -> String {
     message(error)
 }
 
-#[allow(dead_code)]
 pub fn stop_all() {
     with_starting(|starting| starting.clear());
     let runs: Vec<Run> = with_runs(|runs| runs.drain().map(|(_, r)| r).collect());

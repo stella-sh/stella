@@ -1,0 +1,38 @@
+{
+  "repo": "https://github.com/1missthesun/hermes",
+  "branch": "stella-sub100",
+  "rev": "5c2ab2b34",
+  "fullRev": "5c2ab2b34acee7aac37e8ae524da9aaa87e4eb07",
+  "cmake": {
+    "CMAKE_BUILD_TYPE": "Release",
+    "HERMES_ENABLE_NAPI": "ON",
+    "HERMES_ENABLE_TEST_SUITE": "OFF",
+    "HERMES_ENABLE_DEBUGGER": "OFF",
+    "HERMESVM_EXCEPTION_ON_OOM": "ON",
+    "HERMESVM_GCKIND": "HADES",
+    "HERMES_ENABLE_INTL": "OFF",
+    "HERMESVM_LOG_HEAP_SEGMENT_SIZE": "23"
+  },
+  "targets": {
+    "x86_64-unknown-linux-gnu": { "HERMESVM_ALLOW_JIT": "1" },
+    "aarch64-unknown-linux-gnu": { "HERMESVM_ALLOW_JIT": "1" },
+    "aarch64-apple-darwin": {
+      "HERMESVM_ALLOW_JIT": "1",
+      "CMAKE_OSX_ARCHITECTURES": "arm64",
+      "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"
+    },
+    "x86_64-apple-darwin": {
+      "HERMESVM_ALLOW_JIT": "0",
+      "CMAKE_OSX_ARCHITECTURES": "x86_64",
+      "CMAKE_OSX_DEPLOYMENT_TARGET": "11.0"
+    },
+    "x86_64-pc-windows-msvc": {
+      "HERMESVM_ALLOW_JIT": "1",
+      "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+    },
+    "aarch64-pc-windows-msvc": {
+      "HERMESVM_ALLOW_JIT": "0",
+      "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+    }
+  }
+}

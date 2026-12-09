@@ -429,12 +429,12 @@ pub struct LightSpec {
     pub shafts_over: Option<f32>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
-#[serde(untagged)]
+#[derive(Clone, Debug)]
 pub enum AmbientP {
     Grey(f32),
     Rgb([f32; 3]),
 }
+crate::props::deserialize_one_of!(AmbientP, "a grey level or [r, g, b]", |v| crate::props::json_f32(&v).map(AmbientP::Grey).or_else(|| serde_json::from_value(v).ok().map(AmbientP::Rgb)));
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]

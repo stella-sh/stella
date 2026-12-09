@@ -1,5 +1,12 @@
 use serde_json::Value;
 
+pub use imp::active;
+
+/// Ends the wake-word listener a dead host generation started.
+pub fn revoke() {
+    imp::revoke();
+}
+
 pub fn command(cmd: &str, rid: Option<u64>, v: &Value) {
     imp::command(cmd, v);
     crate::engine::reply(rid, Ok(Value::Null));
@@ -38,6 +45,18 @@ mod imp {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Whether the wake-word listener runs.
+    pub fn active() -> bool {
+        CURRENT.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
+    pub fn revoke() {
+        if let Some((generation, stop)) = CURRENT.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            eprintln!("stella-engine: wake-word listener {generation} stopped: the host that started it is gone");
+            let _ = stop.send(());
         }
     }
 

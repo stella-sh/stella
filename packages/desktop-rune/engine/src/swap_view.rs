@@ -250,6 +250,12 @@ pub fn arm(s: &mut Win, tx: &mut rune::Tx) {
     place(s, tx, false);
 }
 
+impl View {
+    pub fn armed(&self) -> bool {
+        self.armed.is_some()
+    }
+}
+
 pub fn waiting(window: u32) -> bool {
     engine::read(|e| e.windows.get(&window).and_then(|s| s.swap_view.as_ref()).is_some_and(|v| v.armed.is_some()))
 }
@@ -286,6 +292,7 @@ pub fn place(s: &mut Win, tx: &mut rune::Tx, changed: bool) {
                     crate::engine::try_touch(n);
                     let (a, b) = crate::view::selection16(&st.edit);
                     st.last_sel_sent = Some((a, b));
+                    crate::unsaved_input::note(n, st);
                     crate::engine::element_event(n, "input", json!({ "value": field.value, "start": a, "end": b, "rev": st.rev }), Some(tx));
                 }
                 placed.insert(n, field.value);

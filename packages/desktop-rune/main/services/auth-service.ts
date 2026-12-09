@@ -1,5 +1,6 @@
 import { BackendRequestError, noteFreshTokenTime } from "@stella/contracts/backend/client";
 import { serverNow } from "@stella/contracts/server-clock";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 import {
   DESKTOP_AUTH_STORAGE_SCOPE as AUTH_STORAGE_SCOPE,
   DESKTOP_AUTH_STORAGE_FILE as AUTH_STORAGE_FILE,
@@ -1737,6 +1738,9 @@ export class AuthService {
     }
   }
 
+  private hostAuthRefreshDueAt = 0;
+  private dropHibernateHold: (() => void) | null = null;
+
   private clearHostAuthTokenRefreshTimer() {
     if (!this.hostAuthTokenRefreshTimer) {
       return;
@@ -1748,6 +1752,12 @@ export class AuthService {
   private armHostAuthTokenRefresh(delayMs: number) {
     this.clearHostAuthTokenRefreshTimer();
     if (this.exited) return;
+    this.hostAuthRefreshDueAt = Date.now() + Math.max(0, delayMs);
+    this.dropHibernateHold ??= registerHibernateHold({
+      key: "auth-refresh",
+      blocker: () => null,
+      wakeAt: () => (this.hostAuthTokenRefreshTimer ? this.hostAuthRefreshDueAt : null),
+    });
     const timer = setTimeout(
       () => {
         this.hostAuthTokenRefreshTimer = null;

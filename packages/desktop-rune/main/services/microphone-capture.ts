@@ -8,6 +8,9 @@ const FRAME_HEADER_BYTES = 9;
 const FRAME_AUDIO = 1;
 const FRAME_EVENT = 2;
 const RESPAWN_BACKOFF_MS = 5_000;
+// The helper is a live child process, which keeps an idle host from hibernating; with no capture for this long it
+// exits, and the next prepare (window focus) or capture starts it again.
+const IDLE_EXIT_MS = 60_000;
 const MAX_HELD_BYTES = 60 * 32_000;
 
 export type CaptureEvent =
@@ -43,8 +46,13 @@ export class MacHelperMicrophoneCapture {
   private current: Capture | null = null;
   private retryAt = 0;
   private disposed = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly isAllowed: () => boolean) {}
+
+  get capturing(): boolean {
+    return this.current !== null;
+  }
 
   prepare(): boolean {
     return this.isAllowed() && this.ensureChild() !== null;
@@ -58,6 +66,7 @@ export class MacHelperMicrophoneCapture {
     const child = this.ensureChild();
     if (!child) return false;
     this.abandonCurrent("Another dictation started.");
+    this.cancelIdleExit();
     const capture: Capture = {
       id,
       generation: (this.generation += 1),
@@ -105,6 +114,7 @@ export class MacHelperMicrophoneCapture {
 
   dispose(): void {
     this.disposed = true;
+    this.cancelIdleExit();
     const child = this.child;
     this.child = null;
     child?.stdin.end();
@@ -116,6 +126,25 @@ export class MacHelperMicrophoneCapture {
     capture.unclaimedTimer = null;
     capture.held = [];
     if (this.current === capture) this.current = null;
+    if (!this.current) this.scheduleIdleExit();
+  }
+
+  private cancelIdleExit(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  private scheduleIdleExit(): void {
+    this.cancelIdleExit();
+    if (!this.child || this.current) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      const child = this.child;
+      if (!child || this.current) return;
+      this.child = null;
+      child.stdin.end();
+      child.kill();
+    }, IDLE_EXIT_MS);
   }
 
   private abandonCurrent(message: string): void {
@@ -148,6 +177,7 @@ export class MacHelperMicrophoneCapture {
     }
     this.child = child;
     this.buffered = Buffer.alloc(0);
+    this.scheduleIdleExit();
     child.stdin.on("error", () => undefined);
     child.stdout.on("data", (chunk: Buffer) => this.onData(child, chunk));
     child.on("error", (error) => this.noteGone(child, error.message));

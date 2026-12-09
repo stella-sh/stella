@@ -1,6 +1,11 @@
-import { readdirSync, watch, type FSWatcher } from "node:fs";
+import { readdirSync, readFileSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
+import { wakeHostOnChange, type WakeFilter } from "@stella/node-shared/shared/hibernate-holds";
+import { DRAFT_REF_PREFIX } from "@stella/node-shared/app-source/git.js";
 import { DRAFT_AGENTS_DIR } from "./checkout-guard.js";
+
+/** Refs whose change the app-source service acts on besides the checked-out branch; others (other people's branches and remotes in a shared repository) never wake a hibernated host. */
+const WAKE_REFS = [DRAFT_REF_PREFIX.replace(/\/$/, ""), "refs/stella", "refs/tags", "refs/remotes/stella-upstream", "refs/remotes/stella-fork"];
 
 export function watchGitState(
   gitDir: string,
@@ -15,18 +20,63 @@ export function watchGitState(
   const refs = path.join(commonDir, "refs");
   const worktrees = path.join(commonDir, "worktrees");
   const drafts = path.join(commonDir, DRAFT_AGENTS_DIR);
+  const stellaRefs = path.join(refs, "stella");
 
   const changed = () => {
     if (closed) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      if (!closed) onChange();
+      if (closed) return;
+      rewake();
+      onChange();
     }, settleMs);
     timer.unref?.();
   };
 
-  const add = (dir: string, accept: (name: string) => boolean, onEvent?: (name: string) => void) => {
+  const checkedOut = () => {
+    try {
+      const head = readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
+      return head.startsWith("ref: ") ? [head.slice(5)] : [];
+    } catch {
+      return [];
+    }
+  };
+  const refsWake = (dir: string): WakeFilter | null => {
+    if (dir === stellaRefs) return { skipSuffixes: [".lock", "incoming"] };
+    const rel = path.relative(commonDir, dir).split(path.sep).join("/");
+    const names = new Set<string>();
+    for (const ref of [...WAKE_REFS, ...checkedOut()]) {
+      if (rel === ref || rel.startsWith(`${ref}/`)) return { skipSuffixes: [".lock"] };
+      if (ref.startsWith(`${rel}/`)) names.add(ref.slice(rel.length + 1).split("/")[0]!);
+    }
+    return names.size > 0 ? { names: [...names] } : null;
+  };
+  const draftWorktrees = () => {
+    try {
+      return readdirSync(worktrees).filter((name) => {
+        try {
+          return readFileSync(path.join(worktrees, name, "HEAD"), "utf8").startsWith(`ref: ${DRAFT_REF_PREFIX}`);
+        } catch {
+          return false;
+        }
+      });
+    } catch {
+      return [];
+    }
+  };
+  const rewake = () => {
+    for (const [dir, watcher] of watchers) {
+      const wake = dir === worktrees ? worktreesWake() : dir.startsWith(refs) ? refsWake(dir) : undefined;
+      if (wake) wakeHostOnChange(watcher, wake);
+    }
+  };
+  const worktreesWake = (): WakeFilter | null => {
+    const names = draftWorktrees();
+    return names.length > 0 ? { names } : null;
+  };
+
+  const add = (dir: string, accept: (name: string) => boolean, onEvent?: (name: string) => void, wake: WakeFilter | null = { skipSuffixes: [".lock"] }) => {
     if (closed || watchers.has(dir)) return;
     let watcher: FSWatcher;
     try {
@@ -43,10 +93,9 @@ export function watchGitState(
       watcher.close();
       if (watchers.get(dir) === watcher) watchers.delete(dir);
     });
-    watchers.set(dir, watcher);
+    watchers.set(dir, wake ? wakeHostOnChange(watcher, wake) : watcher);
   };
 
-  const stellaRefs = path.join(refs, "stella");
   const addRefs = (dir: string) => {
     const isStellaRefs = dir === stellaRefs;
     add(
@@ -57,6 +106,7 @@ export function watchGitState(
         if (name && watchers.has(path.join(dir, name))) return;
         scanRefs(dir);
       },
+      refsWake(dir),
     );
     scanRefs(dir);
   };
@@ -75,12 +125,12 @@ export function watchGitState(
 
   const root = new Set(["HEAD", "packed-refs", "refs", "worktrees", DRAFT_AGENTS_DIR]);
   add(commonDir, (name) => root.has(name), (name) => {
-    if (name === "worktrees") add(worktrees, () => true);
+    if (name === "worktrees") add(worktrees, () => true, undefined, worktreesWake());
     else if (name === DRAFT_AGENTS_DIR) add(drafts, () => true);
     else if (name === "refs") addRefs(refs);
-  });
-  if (path.resolve(gitDir) !== path.resolve(commonDir)) add(gitDir, (name) => name === "HEAD");
-  add(worktrees, () => true);
+  }, { names: [...root] });
+  if (path.resolve(gitDir) !== path.resolve(commonDir)) add(gitDir, (name) => name === "HEAD", undefined, { names: ["HEAD"] });
+  add(worktrees, () => true, undefined, worktreesWake());
   add(drafts, () => true);
   addRefs(refs);
   options.log?.("app-source.git-watch", { dirs: watchers.size });

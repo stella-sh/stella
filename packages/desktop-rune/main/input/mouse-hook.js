@@ -1,11 +1,16 @@
 import { uIOhook } from '../../host/platform/uiohook.ts';
 import { areGlobalShortcutsSuspended } from '../api/global-shortcuts.js';
+import { registerHibernateHold } from '@stella/node-shared/shared/hibernate-holds';
 const getUiohook = () => uIOhook;
 const LEFT_ALT = 56;
 const RIGHT_ALT = 3640;
 const ALT_KEYCODES = new Set([LEFT_ALT, RIGHT_ALT]);
 const ALT_TAP_MAX_MS = 400;
 const CAPTURE_EVENT_TYPES = ['mousemove', 'mousedown', 'mouseup', 'wheel', 'keydown', 'keyup'];
+// A hibernating host carries the listener for the Option tap alone (engine inputhook.rs), so a capture that needs every
+// event keeps the host awake.
+const capturing = new Set();
+registerHibernateHold({ key: 'input-capture', blocker: () => (capturing.size > 0 ? 'listening' : null) });
 export class MouseHookManager {
     started = false;
     disposed = false;
@@ -24,6 +29,7 @@ export class MouseHookManager {
             return false;
         const uiohook = getUiohook();
         this.captureListener = listener;
+        capturing.add(this);
         for (const type of CAPTURE_EVENT_TYPES) {
             uiohook.on(type, this.captureHandlers[type]);
         }
@@ -45,6 +51,7 @@ export class MouseHookManager {
         if (!this.captureListener && !this.captureHookStarted)
             return;
         this.captureListener = null;
+        capturing.delete(this);
         const uiohook = getUiohook();
         for (const type of CAPTURE_EVENT_TYPES) {
             uiohook.off(type, this.captureHandlers[type]);

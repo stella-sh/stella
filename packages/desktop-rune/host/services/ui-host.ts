@@ -11,6 +11,7 @@ import type { P2pApi } from "@stella/contracts/p2p";
 import { p2pApi } from "./p2p";
 import { localOwnerApi, type LocalOwnerApi } from "./local-owner";
 import { scheduleHostShrink } from "./memory-trim";
+import { engineNative, type EngineNative } from "@stella/node-shared/shared/engine-native";
 import { canPlayAudioStream, playAudioStream, type AudioStreamPlayback } from "../platform/audio-player";
 
 export type ImagePreview = { dataUrl: string; width: number; height: number };
@@ -78,21 +79,42 @@ async function imagePreview(file: string, maxEdge: number): Promise<ImagePreview
 
 async function decodePreview(file: string, maxEdge: number): Promise<ImagePreview | null> {
   try {
-    const bytes = await Bun.file(file).bytes();
-    const img = new Bun.Image(bytes);
-    const { width, height } = await img.metadata();
-    if (!(width > 0 && height > 0)) return null;
-    const scale = Math.min(1, maxEdge / Math.max(width, height, 1));
-    const preview = scale < 1 ? img.resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))) : img;
-    const opaque = /\.jpe?g$/i.test(file);
-    const dataUrl = await (opaque ? preview.jpeg({ quality: 80 }) : preview.webp()).dataurl();
-    scheduleHostShrink();
-    return { dataUrl, width, height };
+    const image = engineNative()?.image;
+    const preview = image ? await previewOnEngine(image, file, maxEdge) : await previewOnBun(file, maxEdge);
+    if (preview) scheduleHostShrink();
+    return preview;
   } catch {
     return null;
   }
 }
 
+const previewScale = (width: number, height: number, maxEdge: number) => Math.min(1, maxEdge / Math.max(width, height, 1));
+const opaquePreview = (file: string) => /\.jpe?g$/i.test(file);
+
+async function previewOnEngine(image: EngineNative["image"], file: string, maxEdge: number): Promise<ImagePreview | null> {
+  const info = image.probe(file);
+  if (!info) return null;
+  const turned = info.orientation >= 5 && info.orientation <= 8;
+  const width = turned ? info.height : info.width;
+  const height = turned ? info.width : info.height;
+  if (!(width > 0 && height > 0)) return null;
+  const scale = previewScale(width, height, maxEdge);
+  const resize = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)), fit: "fill" as const };
+  const opaque = opaquePreview(file);
+  const bytes = await image.transformAsync(file, { resize }, opaque ? { format: "jpeg", quality: 80 } : { format: "webp" });
+  return { dataUrl: `data:image/${opaque ? "jpeg" : "webp"};base64,${Buffer.from(bytes).toString("base64")}`, width, height };
+}
+
+async function previewOnBun(file: string, maxEdge: number): Promise<ImagePreview | null> {
+  const bytes = await Bun.file(file).bytes();
+  const img = new Bun.Image(bytes);
+  const { width, height } = await img.metadata();
+  if (!(width > 0 && height > 0)) return null;
+  const scale = previewScale(width, height, maxEdge);
+  const preview = scale < 1 ? img.resize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))) : img;
+  const dataUrl = await (opaquePreview(file) ? preview.jpeg({ quality: 80 }) : preview.webp()).dataurl();
+  return { dataUrl, width, height };
+}
 const STANDARD_SCHEMES = new Set(["http", "https", "file", "data", "blob", "about", "javascript", "ws", "wss"]);
 
 const contentsById = (id: number) => {

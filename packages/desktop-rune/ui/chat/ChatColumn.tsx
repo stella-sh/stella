@@ -393,7 +393,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   );
 
   return (
-    <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch">
+    <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
           <col absolute={PAUSED_BANNER_ABS} raise={2}>

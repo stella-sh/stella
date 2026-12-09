@@ -5,6 +5,7 @@ mod audio;
 mod backdrop;
 mod boot_probe;
 mod capture;
+mod dormant_input;
 mod inputhook;
 mod commands;
 mod control;
@@ -18,6 +19,11 @@ mod engine;
 mod font_files;
 mod fx;
 mod input;
+mod js_host;
+#[cfg(feature = "js-vm")]
+mod graph_snapshot;
+#[cfg(feature = "js-vm")]
+mod js_modules;
 mod keys;
 mod last_frame;
 #[cfg(target_os = "macos")]
@@ -45,6 +51,7 @@ mod text_services;
 mod to_host;
 mod trim;
 mod tree;
+mod unsaved_input;
 mod view;
 mod views;
 mod wake;
@@ -73,7 +80,7 @@ use crate::windows::Win;
 struct Boot {
     rx: mpsc::Receiver<protocol::Msg>,
     to_host: Box<dyn std::io::Write + Send>,
-    child: Child,
+    child: Option<Child>,
     waker: Arc<Mutex<Option<Waker>>>,
 }
 
@@ -223,6 +230,19 @@ pub fn exit_deadline(after: std::time::Duration, code: i32) {
     }
 }
 
+/// Ends the process once output is flushed, without libc exit handlers: the VM host's threads (JSC GC and JIT workers, the window thread) are still running while static destructors would tear their state down.
+pub fn end_process(code: i32) -> ! {
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+    let _ = std::io::stderr().flush();
+    #[cfg(unix)]
+    // SAFETY: flushes every C stdio stream; no stream is being closed concurrently.
+    unsafe {
+        libc::fflush(std::ptr::null_mut());
+    }
+    exit_now(code)
+}
+
 fn exit_now(code: i32) -> ! {
     #[cfg(unix)]
     {
@@ -328,6 +348,72 @@ fn end_host_on_signals() {
     if let Err(e) = spawned {
         eprintln!("stella-engine: no quit-signal thread: {e}");
     }
+}
+
+/// The host in the engine's VM quits through its own `process.on(signal)` listeners, under the same deadline as a Bun host.
+#[cfg(all(unix, feature = "js-vm"))]
+fn end_vm_host_on_signals() {
+    let spawned = std::thread::Builder::new().name("stella-quit-signals".into()).spawn(|| {
+        let sig = wait_quit_signal();
+        exit_deadline(EXIT_DEADLINE, 128 + sig);
+        let _ = std::thread::Builder::new().name("stella-second-signal".into()).spawn(|| {
+            let again = wait_quit_signal();
+            eprintln!("stella-engine: a second quit signal ({again}); ending now");
+            exit_now(128 + again);
+        });
+        p2p::close();
+        let name = match sig {
+            libc::SIGINT => "SIGINT",
+            libc::SIGHUP => "SIGHUP",
+            _ => "SIGTERM",
+        };
+        if !deliver_quit(name, || std::thread::sleep(std::time::Duration::from_millis(20))) {
+            end_process(128 + sig);
+        }
+    });
+    if let Err(e) = spawned {
+        eprintln!("stella-engine: no quit-signal thread: {e}");
+    }
+}
+
+/// An OS or native quit with the host in the engine's VM: the host quits through its own quit listeners (cleanup, then
+/// `cmd:quit`, which ends the process), with the bridge served meanwhile, under the same deadline as a signal.
+#[cfg(feature = "js-vm")]
+fn quit_vm_host() -> ! {
+    exit_deadline(EXIT_DEADLINE, 0);
+    let serve = || {
+        windows::drain_now();
+        to_host::flush(std::time::Duration::from_millis(50));
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    if !deliver_quit("SIGTERM", serve) {
+        end_process(0);
+    }
+    loop {
+        serve();
+    }
+}
+
+/// Hands a quit to the host's own listeners. While the host is hibernated, being disposed or booting again, the quit is
+/// latched: the host is woken and `serve` runs until a generation booted after the hibernation listens for `name`, so its
+/// quit cleanup runs. False when nothing listens or the host did not come back in time.
+#[cfg(feature = "js-vm")]
+fn deliver_quit(name: &'static str, serve: impl Fn()) -> bool {
+    if js_host::quit_must_wait() {
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        loop {
+            js_host::wake("quit");
+            if !js_host::quit_must_wait() && js_host::quit_sink_current(name) {
+                break;
+            }
+            if std::time::Instant::now() >= until {
+                eprintln!("stella-engine: the hibernated host did not wake to quit in time");
+                return false;
+            }
+            serve();
+        }
+    }
+    stella_native::core::deliver_signal(name)
 }
 
 #[cfg(unix)]
@@ -450,9 +536,9 @@ fn process_alive(pid: u32) -> bool {
     }
 }
 #[cfg(not(target_os = "macos"))]
-const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev";
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream local-dictation local-dictation-v2 wake-word fx-prewarm open-on-content warm-gpu-cache scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server";
 #[cfg(target_os = "macos")]
-const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev";
+const ENGINE_FEATURES: &str = "layer-pages mic-prepare webview-sync-safe audio-stream wake-word fx-prewarm open-on-content scroll-edge views-native-raf views-direct-canvas input-echo-rev transpile-server";
 
 pub fn rune_root() -> String {
     std::env::var("STELLA_RUNE_ROOT").unwrap_or_else(|_| {
@@ -463,9 +549,16 @@ pub fn rune_root() -> String {
 
 fn spawn_ts() -> Boot {
     let root = rune_root();
+    #[cfg(feature = "js-vm")]
+    if js_host::wanted() {
+        let (rx, to_host, waker) = js_host::boot(&root);
+        #[cfg(unix)]
+        end_vm_host_on_signals();
+        return Boot { rx, to_host, child: None, waker };
+    }
     let bun = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root)).unwrap_or_else(|| "bun".into());
-    let host = format!("{root}/host/main.tsx");
-    let exe = shared_exe(&root);
+    let host = js_host::entry_override().unwrap_or_else(|| format!("{root}/host/main.tsx"));
+    let exe = if js_host::entry_override().is_some() { None } else { shared_exe(&root) };
     let (child, from_host, to_host) = match exe.as_deref().map(|exe| spawn_host(&mut host_command(&root, &bun, &host, Some(exe)))) {
         Some(Ok(spawned)) => {
             if let Some(exe) = exe.clone() {
@@ -493,7 +586,7 @@ fn spawn_ts() -> Boot {
         trim::active();
         views::take_fast(ops)
     })).expect("bridge thread");
-    Boot { rx, to_host, child, waker }
+    Boot { rx, to_host, child: Some(child), waker }
 }
 
 static HOST_EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
@@ -528,25 +621,49 @@ fn host_command(root: &str, bun: &str, host: &str, exe: Option<&std::path::Path>
         None => Command::new(bun),
     };
     cmd.arg(host).args(std::env::args_os().skip(1)).current_dir(&root).stderr(Stdio::inherit());
-    cmd.env("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES);
+    cmd.envs(host_env());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    cmd
+}
+
+/// What the engine tells its host on top of its own environment, as a child's env (Bun host) or in-process (`STELLA_JS_HOST`).
+fn host_env() -> Vec<(&'static str, std::ffi::OsString)> {
+    let mut env = vec![("STELLA_RUNE_ENGINE_FEATURES", ENGINE_FEATURES.into())];
     if let Ok(exe) = std::env::current_exe() {
+        env.push(("STELLA_RUNE_ENGINE_EXE", exe.clone().into_os_string()));
+        let bundled = exe.to_string_lossy().contains(".app/Contents/MacOS/");
         // TCC prompts name the responsible app: only a bundled engine (Stella.app) may ask.
-        if cfg!(target_os = "macos") && std::env::var_os("STELLA_RUNE_MEDIA_PROMPTS").is_none() && exe.to_string_lossy().contains(".app/Contents/MacOS/") {
-            cmd.env("STELLA_RUNE_MEDIA_PROMPTS", "1");
+        if cfg!(target_os = "macos") && std::env::var_os("STELLA_RUNE_MEDIA_PROMPTS").is_none() && bundled {
+            env.push(("STELLA_RUNE_MEDIA_PROMPTS", "1".into()));
         }
         // The Keychain trusts the signed Stella.app, not /usr/bin/security: the host reads
         // safeStorage's key through this executable (`keychain.rs`) so it opens without a prompt.
-        if cfg!(target_os = "macos") && exe.to_string_lossy().contains(".app/Contents/MacOS/") {
-            cmd.env("STELLA_RUNE_KEYCHAIN_HELPER", &exe);
+        if cfg!(target_os = "macos") && bundled {
+            env.push(("STELLA_RUNE_KEYCHAIN_HELPER", exe.into_os_string()));
         }
     }
-    cmd
+    env
+}
+
+/// The in-engine host reads its environment from this process: give it what a Bun host gets, and the Bun its tools run on.
+#[cfg(feature = "js-vm")]
+fn export_host_env() {
+    let root = rune_root();
+    let mut env = host_env();
+    if std::env::var_os("STELLA_BUN_PATH").is_none()
+        && let Some(bun) = std::env::var("STELLA_RUNE_BUN").ok().filter(|b| !b.is_empty()).or_else(|| pinned_bun(&root))
+    {
+        env.push(("STELLA_BUN_PATH", bun.into()));
+    }
+    for (name, value) in env {
+        // SAFETY: called from main before any other thread is started.
+        unsafe { std::env::set_var(name, value) };
+    }
 }
 
 fn hidden_until_content(mut options: rune::WindowOptions, p: &props::Props) -> rune::WindowOptions {
@@ -620,6 +737,20 @@ fn main() {
         }
         _ => {}
     }
+    if std::env::args().nth(1).as_deref() == Some("--transpile-server") {
+        stella_transpile::serve_stdio();
+        return;
+    }
+    #[cfg(feature = "js-vm")]
+    if std::env::args().nth(1).as_deref() == Some("--warm-units") {
+        let root = std::env::args().nth(2).unwrap_or_else(rune_root);
+        std::process::exit(js_modules::warm_units(std::path::Path::new(&root)));
+    }
+    #[cfg(feature = "js-vm")]
+    if std::env::args().nth(1).as_deref() == Some("--graph-status") {
+        let root = std::env::args().nth(2).unwrap_or_else(rune_root);
+        std::process::exit(js_modules::graph_status(std::path::Path::new(&root)));
+    }
     #[cfg(windows)]
     dx12_pipeline_store();
     // Headless background pre-warm for staged updates, without a Bun host: on Windows it warms
@@ -650,6 +781,10 @@ fn main() {
     trim::init();
     #[cfg(target_os = "linux")]
     driver_env::narrow();
+    #[cfg(feature = "js-vm")]
+    if js_host::wanted() {
+        export_host_env();
+    }
     #[cfg(unix)]
     catch_quit_signals();
     // DXBC for the engine's own WGSL pipelines (light blit, swap effects), so DX12 doesn't compile
@@ -692,7 +827,7 @@ fn main() {
         });
     }
     let boot = spawn_ts();
-    boot_probe::mark("host-spawned");
+    boot_probe::mark(if js_host::active() { "vm-up" } else { "host-spawned" });
     {
         rune::render::warm_gpu(wgpu::Features::empty());
         let root = rune_root();
@@ -706,7 +841,7 @@ fn main() {
     engine::set_out(boot.to_host);
     engine::with(|e| {
         e.rx = Some(boot.rx);
-        e.child = Some(boot.child);
+        e.child = boot.child;
         e.main_waker = boot.waker;
     });
     let env_size = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f32>().ok());
@@ -743,7 +878,7 @@ fn main() {
     windows::main_opened(&p, min);
     let mut spec = windows::app_spec(&p);
     spec.min_size = Some(min);
-    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts();
+    let app = App::new(spec).init(|| Win { node: 0, main: true, inputs: Default::default(), bg: None }).keep_running().allow_unmodified_shortcuts().on_key_capture(dormant_input::key_capture);
     let app = match release_gpu_after() {
         Some(after) => app.release_gpu_after(after),
         None => app,
@@ -787,7 +922,7 @@ fn main() {
     rune::url_schemes(schemes.split(',').map(str::trim).filter(|s| !s.is_empty()));
     let app = app.on_open_url(|_s: &mut Win, url: &str, _tx| engine::send(serde_json::json!({ "t": "open-url", "url": url })));
     let app = app.on_reopen(|s: &mut Win, visible, _tx| {
-        if !s.main || engine::read(|e| e.child.is_none()) {
+        if !s.main || (engine::read(|e| e.child.is_none()) && !js_host::active()) {
             return false;
         }
         engine::send(serde_json::json!({ "t": "reopen", "visible": visible }));
@@ -828,6 +963,7 @@ fn main() {
                 slot.handle = Some(h);
             }
         });
+        windows::note_boot_window_state();
         if let Some(n) = engine::read(|e| e.main_node) {
             engine::wake(n);
         }
@@ -858,6 +994,10 @@ fn main() {
         to_host::flush(std::time::Duration::from_millis(200));
         if let Some(c) = engine::with(|e| e.child.take()) {
             end_host(c);
+        }
+        #[cfg(feature = "js-vm")]
+        if js_host::active() {
+            quit_vm_host();
         }
     })
     .run();

@@ -7,6 +7,7 @@ import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewR
 import type { ViewMessage, ViewPost, ViewTheme } from "@stella/views/protocol";
 import { VIEW_HEADS, VIEW_HEAD_PROBE, setViewCompileStore } from "@stella/views/compile";
 import { createViewCompileStore } from "./compile-store";
+import { hostWindows } from "../platform/browser-window";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
 import { latestConversationViews, supersedesConversationView, viewOwnedBy, type ConversationView, type ViewToolEvent } from "@stella/views/conversation";
 import {
@@ -58,6 +59,7 @@ import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "../../u
 import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
 import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
+import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
 
 type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
@@ -169,6 +171,8 @@ function engineVm(engine: Engine, on: On, preludes: ReturnType<typeof enginePrel
       hooks?.onRunStarted?.(id);
       const run: ViewRun = {
         deliver: (messages: ViewMessage[]) => engine.views.deliver(id, messages),
+        pause: () => void engine.views.pause(id).catch(() => undefined),
+        resume: () => void engine.views.resume(id).catch(() => undefined),
         stop: () => {
           off();
           finish();
@@ -574,6 +578,8 @@ type Entry = {
   liveWrittenAt: number;
   waiting?: string | null;
   status?: ReturnType<typeof statusWriter>;
+  /** The person acted on the running view, so its run holds state a fresh one would not have. */
+  used?: boolean;
   appSurfaces?: number;
   helperHold?: (() => void) | null;
   activeRunId?: string | null;
@@ -700,6 +706,19 @@ type Message = { toolEvents?: readonly ViewToolEvent[] };
 
 export function createViewsHost(engine: Engine, on: On) {
   const entries = new Map<string, Entry>();
+  const appHidden = () => !hostWindows.all().some((w) => !w.isDestroyed() && w.isVisible());
+  let parked = appHidden();
+  const stopParking = hostWindows.subscribe(() => {
+    if (parked === (parked = appHidden())) return;
+    for (const entry of entries.values()) entry.session.setParked(parked);
+  });
+  const dropHibernateHold = registerHibernateHold({
+    key: "views",
+    blocker: () => {
+      const used = [...entries.values()].filter((e) => e.used).length;
+      return used ? `in use=${used}` : null;
+    },
+  });
   const entriesBySessionId = new Map<string, Entry>();
   const known = new Map<string, ConversationView>();
   const scanned = new WeakMap<readonly ViewToolEvent[], Map<string, ConversationView>>();
@@ -1022,6 +1041,7 @@ export function createViewsHost(engine: Engine, on: On) {
         seen = { first: s.firstRenderMs, swap: s.swapMs, problem: s.problem?.message ?? null };
       }, { passive: true });
     }
+    session.setParked(parked);
     entries.set(filePath, entry);
     entriesBySessionId.set(session.id, entry);
     if (!remote) watchFile(entry);
@@ -1087,6 +1107,7 @@ export function createViewsHost(engine: Engine, on: On) {
     const session = new ViewSession({ id: hash(key), title: version.title, vm, features: FEATURES, storage, capabilities: caps, theme, data, requestFrame, now });
     const entry: Entry = { session, filePath: key, storage, viewId: null, unwatch: null, refs: 0, shown: 0, closeTimer: null, fullCloseAt: 0, lastSource: null, lastData: null, sourceHash: "", remote: true, preview: version.source, live: null, liveOff: null, liveWrittenAt: 0 };
     session.setVisible(false);
+    session.setParked(parked);
     entries.set(key, entry);
     entriesBySessionId.set(session.id, entry);
     readSource(entry);
@@ -1346,8 +1367,14 @@ export function createViewsHost(engine: Engine, on: On) {
     isShown: (filePath: string): boolean => (entries.get(filePath)?.shown ?? 0) > 0,
     onShot: (listener: (job: ViewShotJob) => void): (() => void) => shots.onRequest(listener),
     finishShot: (id: string, drawn: DrawnViewShot): Promise<void> => shots.finish(id, drawn),
-    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => e.session.dispatch(handler, value)),
-    key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
+    dispatch: (filePath: string, handler: number, value?: unknown) => withEntry(filePath, (e) => {
+      e.used = true;
+      return e.session.dispatch(handler, value);
+    }),
+    key: (filePath: string, chord: string) => withEntry(filePath, (e) => {
+      e.used = true;
+      return e.session.key(chord);
+    }),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(theme)),
     restart: (filePath: string) => withEntry(filePath, (e) => void e.session.restart()),
@@ -1433,6 +1460,8 @@ export function createViewsHost(engine: Engine, on: On) {
       readSource(e);
     }),
     dispose() {
+      dropHibernateHold();
+      stopParking();
       clearTimeout(prewarm);
       try { outputsWatcher?.(); } catch {}
       shots.dispose();
