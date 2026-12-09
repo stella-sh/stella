@@ -402,6 +402,7 @@ fn drain() {
         crate::surface::forget(*n);
         crate::native::forget(*n);
         crate::stage::forget(*n);
+        crate::html_page::forget(*n);
         #[cfg(any(target_os = "ios", target_os = "android"))]
         crate::webview::forget(*n);
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -574,7 +575,8 @@ fn poll_inner(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
     }) {
         mark_dirty();
     }
-    let decoded = crate::media::decoded_since_built();
+    let mut decoded = crate::media::decoded_since_built();
+    decoded.extend(crate::html_page::refits());
     let sized = !decoded.is_empty();
     if sized {
         engine::with(|e| decoded.into_iter().for_each(|n| e.tree.touch(n)));

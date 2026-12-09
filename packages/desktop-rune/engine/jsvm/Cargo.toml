@@ -1,0 +1,30 @@
+[package]
+name = "stella-jsvm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+links = "stella_jsvm"
+
+[features]
+default = []
+hermes = []
+jsc = []
+
+[dependencies]
+memmap2 = "0.9"
+sha2 = "0.11"
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
+
+[build-dependencies]
+sha2 = "0.11"
+serde_json = "1"
+
+[[example]]
+name = "jsrun"

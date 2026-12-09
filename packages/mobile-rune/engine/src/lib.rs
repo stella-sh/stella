@@ -14,7 +14,8 @@
 //!
 //! Tree, props, styles, text, markdown, media, effects (`rune-fx` Liquid Glass) and the hot-swap
 //! view, Stella Views' program runs (`views.rs`, PsychoScript) and the direct device link
-//! (`p2p.rs`, crate stella-p2p) are the desktop modules themselves, included by path. Only
+//! (`p2p.rs`, crate stella-p2p) and native HTML pages (`html_page.rs`, `<htmlpage>`: crate stella-htmlpage, Blitz
+//! with Hermes for page scripts) are the desktop modules themselves, included by path. Only
 //! windowing, commands, native text fields and the transport live in `mobile/`.
 
 #![allow(dead_code)]
@@ -25,6 +26,8 @@ mod backdrop;
 mod engine;
 #[path = "../../../desktop-rune/engine/src/fx.rs"]
 mod fx;
+#[path = "../../../desktop-rune/engine/src/html_page.rs"]
+mod html_page;
 #[path = "../../../desktop-rune/engine/src/keys.rs"]
 mod keys;
 #[path = "../../../desktop-rune/engine/src/markdown.rs"]
