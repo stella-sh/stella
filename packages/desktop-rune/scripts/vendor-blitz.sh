@@ -2,7 +2,8 @@
 # Re-makes engine/vendor/blitz-dom and engine/vendor/blitz-paint: Blitz exactly as published on crates.io at
 # <version>, plus engine/vendor/blitz.patch (native HTML pages: inline elements' margin/border/padding take room
 # in the line and paint their background, gradients and `background-clip: text`; text fields lay out number
-# inputs, show placeholders and take values set from script; sliders draw and drag; the document lends its
+# inputs, show placeholders and take values set from script; sliders draw and drag; `<select>` shows its option and opens a
+# dropdown list; form controls take Chrome's default font size; the document lends its
 # fonts to canvas text). Run it when Blitz is bumped, then build: a patch that no longer applies fails here.
 # Usage: scripts/vendor-blitz.sh <version>     e.g. scripts/vendor-blitz.sh 0.3.0-beta.6
 set -euo pipefail

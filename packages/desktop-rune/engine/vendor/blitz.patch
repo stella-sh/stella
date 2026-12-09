@@ -1,6 +1,6 @@
 diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
---- a/blitz-dom/assets/default.css	2026-12-08 19:33:02.746616672 -0700
-+++ b/blitz-dom/assets/default.css	2026-12-08 19:33:02.749816473 -0700
+--- a/blitz-dom/assets/default.css	2026-12-08 19:50:05.720658845 -0700
++++ b/blitz-dom/assets/default.css	2026-12-08 19:50:05.724468110 -0700
 @@ -71,6 +71,15 @@
      margin: 3px 3px 3px 4px;
  }
@@ -17,27 +17,69 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
  input[type="radio"] {
      width: 14px;
      height: 14px;
+@@ -92,6 +101,14 @@
+     font-family: system-ui, sans-serif;
+ }
+ 
++/* Chrome's `font: -webkit-small-control` size for form controls */
++input,
++select,
++button,
++textarea {
++    font-size: 13.333px;
++}
++
+ textarea {
+     font-family: monospace;
+ }
+@@ -120,6 +137,17 @@
+     letter-spacing: initial;
+     word-spacing: initial;
+     line-height: initial;
++    appearance: auto;
++    display: inline-block;
++    box-sizing: border-box;
++    border: 1px solid #767676;
++    border-radius: 4px;
++    padding: 1px 0 1px 4px;
++    background-color: white;
++    color: black;
++    font-size: 13.333px;
++    white-space: pre;
++    cursor: default;
+ }
+ 
+ input:focus,
 diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
---- a/blitz-dom/src/document.rs	2026-12-08 19:33:02.746642712 -0700
-+++ b/blitz-dom/src/document.rs	2026-12-08 19:33:02.749839233 -0700
-@@ -340,6 +340,8 @@
+--- a/blitz-dom/src/document.rs	2026-12-08 19:50:05.720710895 -0700
++++ b/blitz-dom/src/document.rs	2026-12-08 19:50:05.724515750 -0700
+@@ -340,6 +340,14 @@
      pub(crate) click_count: u16,
      /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
      pub(crate) drag_mode: DragMode,
 +    /// The slider whose thumb a held pointer is dragging.
 +    pub(crate) range_drag: Option<NodeId>,
++    /// The open `<select>` dropdown.
++    pub(crate) select_popup: Option<crate::select::SelectPopup>,
++    /// Selects with a laid-out label, re-synced every resolve.
++    pub(crate) select_nodes: std::collections::HashSet<NodeId>,
++    /// The next pointer release belongs to a press that closed the dropdown.
++    pub(crate) select_swallow_up: bool,
      /// The scrollbar thumb currently under the pointer, if any
      pub(crate) hovered_scrollbar: Option<crate::node::ScrollbarRef>,
      /// When each scroll container's overlay scrollbars were last shown
-@@ -560,6 +562,7 @@
+@@ -560,6 +568,10 @@
              focus_node_id: None,
              active_node_id: None,
              mousedown_node_id: None,
 +            range_drag: None,
++            select_popup: None,
++            select_nodes: Default::default(),
++            select_swallow_up: false,
              has_active_animations: false,
              subdoc_is_animating: false,
              has_canvas: false,
-@@ -2736,6 +2739,22 @@
+@@ -2736,6 +2748,22 @@
      }
  
      /// Computes the size and position of the `Node` relative to the viewport
@@ -60,9 +102,40 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
      pub fn get_client_bounding_rect(&self, node_id: NodeId) -> Option<BoundingRect> {
          // Non-atomic inline elements have no layout box of their own: return
          // the union of their per-line-box fragment rects.
+diff -ruN a/blitz-dom/src/events/driver.rs b/blitz-dom/src/events/driver.rs
+--- a/blitz-dom/src/events/driver.rs	2026-12-08 19:50:05.720805724 -0700
++++ b/blitz-dom/src/events/driver.rs	2026-12-08 19:50:05.724600510 -0700
+@@ -227,6 +227,11 @@
+         // Events queued on the document since a driver last ran come before the new event
+         self.flush_pending_events();
+ 
++        // An open `<select>` dropdown takes the pointer over it and the keyboard
++        if self.doc.inner_mut().select_popup_event(&event) {
++            return;
++        }
++
+         let doc = self.doc.inner();
+ 
+         // A non-hovering pointer (finger) ends hover once it is lifted or cancelled
+diff -ruN a/blitz-dom/src/events/keyboard.rs b/blitz-dom/src/events/keyboard.rs
+--- a/blitz-dom/src/events/keyboard.rs	2026-12-08 19:50:05.720805724 -0700
++++ b/blitz-dom/src/events/keyboard.rs	2026-12-08 19:50:05.724600510 -0700
+@@ -58,6 +58,12 @@
+             return;
+         }
+ 
++        if let KeyboardOrTextInputEvent::KeyPress(key) = &event
++            && doc.select_keypress(node_id, key)
++        {
++            return;
++        }
++
+         let node = &mut doc.nodes[node_id];
+         let Some(element_data) = node.element_data_mut() else {
+             return;
 diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
---- a/blitz-dom/src/events/pointer.rs	2026-12-08 19:33:02.746693022 -0700
-+++ b/blitz-dom/src/events/pointer.rs	2026-12-08 19:33:02.749887923 -0700
+--- a/blitz-dom/src/events/pointer.rs	2026-12-08 19:50:05.720805724 -0700
++++ b/blitz-dom/src/events/pointer.rs	2026-12-08 19:50:05.724600510 -0700
 @@ -12,7 +12,7 @@
      navigation::NavigationOptions,
  };
@@ -130,7 +203,7 @@ diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
      let mut changed = doc.set_pointer_hover_to(event.id, x, y);
  
      // Check if we've moved enough to be considered a selection drag (2px threshold).
-@@ -444,6 +488,14 @@
+@@ -444,6 +488,24 @@
      // but not DOM children), so we use the hit result for text selection.
      let actual_target = hit.node_id;
  
@@ -142,10 +215,20 @@ diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
 +        return;
 +    }
 +
++    // A press on a dropdown select opens its list.
++    if button == MouseEventButton::Main
++        && crate::select::is_dropdown_select(doc, actual_target)
++        && doc.nodes[actual_target].element_data().is_some_and(|e| e.attr(local_name!("disabled")).is_none())
++    {
++        doc.set_focus_to(actual_target);
++        doc.open_select_popup(actual_target);
++        return;
++    }
++
      // Check what kind of element we're dealing with and extract needed info
      enum ClickTarget {
          TextInput {
-@@ -575,6 +627,9 @@
+@@ -575,6 +637,9 @@
      // locally for use within this function
      let drag_mode = doc.drag_mode.take();
  
@@ -155,10 +238,35 @@ diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
      // Don't dispatch click if we were doing a text selection drag or panning
      // the document with a touch. Nor for a prevented touch or pen: that may be a
      // prevented `touchend`, which does suppress the click.
+@@ -671,6 +736,11 @@
+ 
+                     break 'matched true;
+                 }
++                // A select or slider took focus when pressed; its click keeps it
++                local_name!("select") => break 'matched true,
++                local_name!("input") if el.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range")) => {
++                    break 'matched true;
++                }
+                 // Activating the first <summary> of a <details> element toggles
+                 // the details' `open` attribute (expand/collapse).
+                 local_name!("summary") => {
 diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.rs
---- a/blitz-dom/src/layout/construct.rs	2026-12-08 19:33:02.746811992 -0700
-+++ b/blitz-dom/src/layout/construct.rs	2026-12-08 19:33:02.749985253 -0700
-@@ -970,6 +970,19 @@
+--- a/blitz-dom/src/layout/construct.rs	2026-12-08 19:50:05.721429952 -0700
++++ b/blitz-dom/src/layout/construct.rs	2026-12-08 19:50:05.724775539 -0700
+@@ -438,6 +438,12 @@
+     if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
+         // Handle text inputs
+         let tag_name = el.name.local.as_ref();
++        if tag_name == "select" && crate::select::is_dropdown_select(doc, container_node_id) {
++            if crate::select::sync_select(doc, container_node_id, true) {
++                doc.select_nodes.insert(container_node_id);
++            }
++            return;
++        }
+         if matches!(tag_name, "input" | "textarea") {
+             let type_attr: Option<&str> = doc.nodes[container_node_id]
+                 .data
+@@ -970,6 +976,19 @@
      if !is_multiline {
          editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
      }
@@ -179,9 +287,19 @@ diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.r
  
  fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {
 diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
---- a/blitz-dom/src/layout/damage.rs	2026-12-08 19:33:02.746811992 -0700
-+++ b/blitz-dom/src/layout/damage.rs	2026-12-08 19:33:02.749985253 -0700
-@@ -522,6 +522,10 @@
+--- a/blitz-dom/src/layout/damage.rs	2026-12-08 19:50:05.721429952 -0700
++++ b/blitz-dom/src/layout/damage.rs	2026-12-08 19:50:05.724775539 -0700
+@@ -515,6 +515,9 @@
+                 } else {
+                     node.insert_damage(ALL_DAMAGE);
+                 }
++            } else if matches!(element.special_data, crate::node::SpecialElementData::Select(_)) {
++                // Reconstructing a select lays its labels out again
++                node.insert_damage(ALL_DAMAGE);
+             } else if let Some(input) = element.text_input_data_mut() {
+                 input.editor.set_scale(scale);
+                 // A textarea's text is laid out again once layout knows its width.
+@@ -522,6 +525,10 @@
                      let mut font_ctx = font_ctx.lock().unwrap();
                      input.editor.refresh_layout(&mut font_ctx, layout_ctx);
                  }
@@ -193,8 +311,8 @@ diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
              }
          }
 diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/build.rs
---- a/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:33:02.746837392 -0700
-+++ b/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:33:02.750005623 -0700
+--- a/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:50:05.721479542 -0700
++++ b/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:50:05.724812539 -0700
 @@ -21,6 +21,51 @@
      stylo_to_parley,
  };
@@ -349,8 +467,8 @@ diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/b
                          }
                      }
 diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/layout.rs
---- a/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:33:02.746837392 -0700
-+++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:33:02.750005623 -0700
+--- a/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:50:05.721479542 -0700
++++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:50:05.724812539 -0700
 @@ -520,6 +520,10 @@
          let inline_box_count = inline_layout.layout.inline_boxes().len();
          for index in 0..inline_box_count {
@@ -394,8 +512,8 @@ diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/
                      ibox_order += 1;
                      if inputs.run_mode == RunMode::PerformLayout {
 diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod.rs
---- a/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:33:02.746837392 -0700
-+++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:33:02.750005623 -0700
+--- a/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:50:05.721479542 -0700
++++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:50:05.724812539 -0700
 @@ -1,4 +1,4 @@
 -mod build;
 +pub(crate) mod build;
@@ -403,9 +521,52 @@ diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod
  
  pub(crate) use build::build_inline_layout_into;
 diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
---- a/blitz-dom/src/layout/mod.rs	2026-12-08 19:33:02.746837392 -0700
-+++ b/blitz-dom/src/layout/mod.rs	2026-12-08 19:33:02.750005623 -0700
-@@ -366,6 +366,10 @@
+--- a/blitz-dom/src/layout/mod.rs	2026-12-08 19:50:05.721479542 -0700
++++ b/blitz-dom/src/layout/mod.rs	2026-12-08 19:50:05.724812539 -0700
+@@ -285,6 +285,25 @@
+         let font_size = font_styles.map(|s| s.0);
+         let resolved_line_height = font_styles.map(|s| s.1);
+ 
++        let scale = self.doc.viewport.scale();
++        let node = &mut self.doc.nodes[dom_node_id(node_id)];
++        let select_size = match node.element_data().map(|e| &e.special_data) {
++            Some(SpecialElementData::Select(select)) => {
++                let arrow = if node.primary_styles().is_some_and(|s| {
++                    s.get_box().slow_clone_appearance() != style::values::specified::box_::Appearance::None
++                }) {
++                    crate::select::SELECT_ARROW_SPACE
++                } else {
++                    0.0
++                };
++                Some((
++                    select.max_label_width + arrow,
++                    (select.label.height() / scale).max(resolved_line_height.unwrap_or(0.0)),
++                ))
++            }
++            _ => None,
++        };
++
+         match &mut node.data {
+             NodeData::Text(data) => {
+                 // With the new "inline context" architecture all text nodes should be wrapped in an "inline layout context"
+@@ -320,6 +339,16 @@
+                 // })
+             }
+             NodeData::Element(element_data) | NodeData::AnonymousBlock(element_data) => {
++                // A dropdown select: its widest option's label beside the chevron, one line high.
++                if let Some((width, height)) = select_size {
++                    return compute_leaf_layout(
++                        inputs,
++                        &node.layout_style(),
++                        resolve_calc_value,
++                        |_known_size, _available_space| taffy::Size { width, height },
++                    );
++                }
++
+                 // TODO: deduplicate with single-line text input
+                 if *element_data.name.local == *"textarea" {
+                     let rows = element_data
+@@ -366,6 +395,10 @@
                                  &mut doc.font_ctx.lock().unwrap(),
                                  &mut doc.layout_ctx,
                              );
@@ -416,7 +577,7 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                          }
                      }
                      return output;
-@@ -400,21 +404,33 @@
+@@ -400,21 +433,33 @@
                                  },
                              );
                          }
@@ -457,21 +618,66 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                      }
                  }
 diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
---- a/blitz-dom/src/lib.rs	2026-12-08 19:33:02.746837392 -0700
-+++ b/blitz-dom/src/lib.rs	2026-12-08 19:33:02.750005623 -0700
-@@ -84,6 +84,8 @@
+--- a/blitz-dom/src/lib.rs	2026-12-08 19:50:05.721479542 -0700
++++ b/blitz-dom/src/lib.rs	2026-12-08 19:50:05.724812539 -0700
+@@ -58,6 +58,7 @@
+ mod resolved_style;
+ /// Scrolling of nodes and the viewport, and scroll animations.
+ mod scrolling;
++mod select;
+ mod selection;
+ /// Implementations that interact with servo's style engine
+ mod stylo;
+@@ -84,6 +85,9 @@
  mod accessibility;
  
  pub use crate::layout::LayoutPassState;
 +pub use crate::layout::inline::build::spacer_owner;
++pub use select::{POPUP_PAD_Y, POPUP_ROW_PAD_X, PopupRow, SELECT_ARROW_SPACE, SelectData, SelectOption, SelectPopup};
 +pub use node::{range_fraction, range_state, range_value_string, snap_range};
  pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
  pub use crate::layout::replaced::IntrinsicSizes;
  pub use crate::layout::text_transform::{full_size_kana, full_width};
+diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
+--- a/blitz-dom/src/mutator.rs	2026-12-08 19:50:05.721479542 -0700
++++ b/blitz-dom/src/mutator.rs	2026-12-08 19:50:05.724812539 -0700
+@@ -1316,6 +1316,7 @@
+                 SpecialElementData::TableRoot(_) => {}
+                 SpecialElementData::TextInput(_) => {}
+                 SpecialElementData::CheckboxInput(_) => {}
++                SpecialElementData::Select(_) => {}
+                 #[cfg(feature = "file-input")]
+                 SpecialElementData::FileInput(_) => {}
+                 SpecialElementData::None => {}
 diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
---- a/blitz-dom/src/node/element.rs	2026-12-08 19:33:02.746951411 -0700
-+++ b/blitz-dom/src/node/element.rs	2026-12-08 19:33:02.750184812 -0700
-@@ -1167,3 +1167,38 @@
+--- a/blitz-dom/src/node/element.rs	2026-12-08 19:50:05.721676391 -0700
++++ b/blitz-dom/src/node/element.rs	2026-12-08 19:50:05.725020868 -0700
+@@ -387,6 +387,8 @@
+     TextInput(TextInputData),
+     /// Checkbox checked state
+     CheckboxInput(bool),
++    /// A dropdown `<select>`'s options and laid-out label
++    Select(Box<crate::select::SelectData>),
+     /// Selected files
+     #[cfg(feature = "file-input")]
+     FileInput(FileData),
+@@ -407,6 +409,7 @@
+             Self::TableRoot(data) => Self::TableRoot(data.clone()),
+             Self::TextInput(data) => Self::TextInput(data.clone()),
+             Self::CheckboxInput(data) => Self::CheckboxInput(*data),
++            Self::Select(data) => Self::Select(data.clone()),
+             #[cfg(feature = "file-input")]
+             Self::FileInput(data) => Self::FileInput(data.clone()),
+             Self::None => Self::None,
+@@ -966,6 +969,7 @@
+             SpecialElementData::TableRoot(_) => f.write_str("NodeSpecificData::TableRoot"),
+             SpecialElementData::TextInput(_) => f.write_str("NodeSpecificData::TextInput"),
+             SpecialElementData::CheckboxInput(_) => f.write_str("NodeSpecificData::CheckboxInput"),
++            SpecialElementData::Select(_) => f.write_str("NodeSpecificData::Select"),
+             #[cfg(feature = "file-input")]
+             SpecialElementData::FileInput(_) => f.write_str("NodeSpecificData::FileInput"),
+             SpecialElementData::None => f.write_str("NodeSpecificData::None"),
+@@ -1167,3 +1171,38 @@
          assert_eq!(bubbled, -50.0);
      }
  }
@@ -511,8 +717,8 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
 +    if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
 +}
 diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
---- a/blitz-dom/src/node/mod.rs	2026-12-08 19:33:02.746951411 -0700
-+++ b/blitz-dom/src/node/mod.rs	2026-12-08 19:33:02.750184812 -0700
+--- a/blitz-dom/src/node/mod.rs	2026-12-08 19:50:05.721676391 -0700
++++ b/blitz-dom/src/node/mod.rs	2026-12-08 19:50:05.725020868 -0700
 @@ -19,6 +19,7 @@
  };
  pub(crate) use element::parse_classes;
@@ -522,8 +728,8 @@ diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
      ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
      SpecialElementType, Status,
 diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
---- a/blitz-dom/src/node/node.rs	2026-12-08 19:33:02.746951411 -0700
-+++ b/blitz-dom/src/node/node.rs	2026-12-08 19:33:02.750184812 -0700
+--- a/blitz-dom/src/node/node.rs	2026-12-08 19:50:05.721676391 -0700
++++ b/blitz-dom/src/node/node.rs	2026-12-08 19:50:05.725020868 -0700
 @@ -491,7 +491,7 @@
          }
      }
@@ -545,8 +751,8 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
                          }
                          let x0 = inline_box.x;
 diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
---- a/blitz-dom/src/node/text.rs	2026-12-08 19:33:02.746951411 -0700
-+++ b/blitz-dom/src/node/text.rs	2026-12-08 19:33:02.750184812 -0700
+--- a/blitz-dom/src/node/text.rs	2026-12-08 19:50:05.721676391 -0700
++++ b/blitz-dom/src/node/text.rs	2026-12-08 19:50:05.725020868 -0700
 @@ -104,6 +104,8 @@
      /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
      /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
@@ -598,9 +804,537 @@ diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
      pub fn set_text(
          &mut self,
          font_ctx: &mut FontContext,
+diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
+--- a/blitz-dom/src/resolve.rs	2026-12-08 19:50:05.721676391 -0700
++++ b/blitz-dom/src/resolve.rs	2026-12-08 19:50:05.725020868 -0700
+@@ -79,6 +79,9 @@
+         self.resolve_stylist(current_time_for_animations);
+         timer.record_time("style");
+ 
++        // Selects whose options or selection changed since show the new label
++        self.sync_selects();
++
+         // Non-incremental mode is "every node is damaged every frame": mark the
+         // whole tree and let the same damage pipeline reconstruct and relayout
+         // everything.
+diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
+--- a/blitz-dom/src/select.rs	1969-12-31 17:00:00.000000000 -0700
++++ b/blitz-dom/src/select.rs	2026-12-08 19:50:05.725266387 -0700
+@@ -0,0 +1,510 @@
++//! `<select>` (single choice, no `size`): the closed control shows the selected option's label,
++//! laid out here and drawn by blitz-paint next to a chevron when `appearance` isn't `none`.
++//! Pressing it opens a dropdown list the document owns (never part of the DOM) and draws above
++//! the page; until it closes, the pointer over it and the keyboard go to it rather than the page.
++//! Picking an option moves the `selected` attribute to it and fires `input` at the select
++//! (page scripts follow with `change`).
++
++use std::hash::{Hash, Hasher};
++
++use blitz_traits::events::{BlitzInputEvent, BlitzKeyEvent, DomEventData, UiEvent};
++use keyboard_types::{Key, Modifiers, NamedKey};
++use markup5ever::{QualName, local_name, ns};
++use parley::{FontWeight, Layout};
++
++use crate::BaseDocument;
++use crate::layout::damage::ALL_DAMAGE;
++use crate::node::{NodeData, SpecialElementData, TextBrush};
++use blitz_traits::node_id::NodeId;
++
++/// Room the chevron takes at the end of the content box, in CSS px.
++pub const SELECT_ARROW_SPACE: f32 = 20.0;
++/// Horizontal padding of a dropdown row, in CSS px.
++pub const POPUP_ROW_PAD_X: f32 = 12.0;
++/// Space above the first and below the last row, in CSS px.
++pub const POPUP_PAD_Y: f32 = 4.0;
++const POPUP_MAX_ROWS: usize = 20;
++
++#[derive(Clone, Debug)]
++pub struct SelectOption {
++    /// The `<option>` (or, for a group heading, the `<optgroup>`).
++    pub id: NodeId,
++    pub label: String,
++    pub value: String,
++    pub disabled: bool,
++    pub hidden: bool,
++    /// An `<optgroup>` heading: shown in the list but never picked.
++    pub group: bool,
++}
++
++impl SelectOption {
++    fn pickable(&self) -> bool {
++        !self.disabled && !self.hidden && !self.group
++    }
++}
++
++pub struct SelectData {
++    pub options: Vec<SelectOption>,
++    /// Index into `options` of the selected option.
++    pub selected: Option<usize>,
++    /// The selected option's label in the select's font (device pixels).
++    pub label: Layout<TextBrush>,
++    /// The widest label, in CSS px (the select's intrinsic content width less the chevron).
++    pub max_label_width: f32,
++    sig: u64,
++}
++
++impl Clone for SelectData {
++    fn clone(&self) -> Self {
++        Self {
++            options: self.options.clone(),
++            selected: self.selected,
++            label: self.label.clone(),
++            max_label_width: self.max_label_width,
++            sig: self.sig,
++        }
++    }
++}
++
++pub struct PopupRow {
++    pub option: usize,
++    pub layout: Layout<TextBrush>,
++    pub disabled: bool,
++    pub group: bool,
++    pub selected: bool,
++}
++
++/// An open dropdown list. Geometry is in CSS px, relative to the viewport.
++pub struct SelectPopup {
++    pub select: NodeId,
++    pub x: f32,
++    pub y: f32,
++    pub width: f32,
++    pub height: f32,
++    pub row_height: f32,
++    pub rows: Vec<PopupRow>,
++    pub hovered: Option<usize>,
++    /// How far the rows are scrolled up, in CSS px.
++    pub scroll: f32,
++}
++
++impl SelectPopup {
++    fn content_height(&self) -> f32 {
++        self.rows.len() as f32 * self.row_height + 2.0 * POPUP_PAD_Y
++    }
++
++    fn contains(&self, x: f32, y: f32) -> bool {
++        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
++    }
++
++    /// The row at viewport point `y`.
++    fn row_at(&self, y: f32) -> Option<usize> {
++        let offset = y - self.y - POPUP_PAD_Y + self.scroll;
++        if offset < 0.0 {
++            return None;
++        }
++        let row = (offset / self.row_height) as usize;
++        (row < self.rows.len()).then_some(row)
++    }
++
++    fn pickable(&self, row: usize) -> bool {
++        self.rows.get(row).is_some_and(|r| !r.disabled && !r.group)
++    }
++
++    fn scroll_into_view(&mut self, row: usize) {
++        let top = row as f32 * self.row_height;
++        let view = self.height - 2.0 * POPUP_PAD_Y;
++        if top < self.scroll {
++            self.scroll = top;
++        } else if top + self.row_height > self.scroll + view {
++            self.scroll = top + self.row_height - view;
++        }
++    }
++}
++
++fn collapse_ws(s: &str) -> String {
++    s.split_whitespace().collect::<Vec<_>>().join(" ")
++}
++
++pub(crate) fn is_dropdown_select(doc: &BaseDocument, id: NodeId) -> bool {
++    doc.get_node(id).and_then(|n| n.element_data()).is_some_and(|e| {
++        e.name.local == local_name!("select")
++            && e.attr(local_name!("multiple")).is_none()
++            && e.attr(local_name!("size")).and_then(|s| s.trim().parse::<u32>().ok()).is_none_or(|s| s <= 1)
++    })
++}
++
++fn collect_options(doc: &BaseDocument, select: NodeId) -> Vec<SelectOption> {
++    fn option(doc: &BaseDocument, id: NodeId, group_disabled: bool) -> Option<SelectOption> {
++        let node = doc.get_node(id)?;
++        let el = node.element_data()?;
++        let text = collapse_ws(&node.text_content());
++        let label = el.attr(local_name!("label")).map(collapse_ws).filter(|l| !l.is_empty()).unwrap_or_else(|| text.clone());
++        Some(SelectOption {
++            id,
++            value: el.attr(local_name!("value")).map(str::to_owned).unwrap_or(text),
++            label,
++            disabled: group_disabled || el.attr(local_name!("disabled")).is_some(),
++            hidden: el.attr(local_name!("hidden")).is_some(),
++            group: false,
++        })
++    }
++    let mut out = Vec::new();
++    let Some(node) = doc.get_node(select) else { return out };
++    for &child in &node.children {
++        let Some(el) = doc.get_node(child).and_then(|n| n.element_data()) else { continue };
++        if el.name.local == local_name!("option") {
++            out.extend(option(doc, child, false));
++        } else if el.name.local == local_name!("optgroup") {
++            let disabled = el.attr(local_name!("disabled")).is_some();
++            out.push(SelectOption {
++                id: child,
++                label: el.attr(local_name!("label")).map(collapse_ws).unwrap_or_default(),
++                value: String::new(),
++                disabled: true,
++                hidden: el.attr(local_name!("hidden")).is_some(),
++                group: true,
++            });
++            for &grandchild in &doc.nodes[child].children {
++                if doc.get_node(grandchild).and_then(|n| n.element_data()).is_some_and(|e| e.name.local == local_name!("option")) {
++                    out.extend(option(doc, grandchild, disabled));
++                }
++            }
++        }
++    }
++    out
++}
++
++/// The option a select shows: the first marked `selected`, else the first that isn't disabled.
++fn selected_index(doc: &BaseDocument, options: &[SelectOption]) -> Option<usize> {
++    let marked = options.iter().position(|o| {
++        !o.group && doc.get_node(o.id).and_then(|n| n.element_data()).is_some_and(|e| e.attr(local_name!("selected")).is_some())
++    });
++    marked.or_else(|| options.iter().position(|o| !o.group && !o.disabled))
++}
++
++fn layout_text(doc: &mut BaseDocument, select: NodeId, text: &str, bold: bool) -> Option<Layout<TextBrush>> {
++    let node = &doc.nodes[select];
++    let style = node.primary_styles()?;
++    let mut parley_style = crate::stylo_to_parley::style(node.id, &style);
++    parley_style.white_space_collapse = parley::WhiteSpaceCollapse::Preserve;
++    parley_style.text_wrap_mode = parley::TextWrapMode::NoWrap;
++    if bold {
++        parley_style.font_weight = FontWeight::BOLD;
++    }
++    let mut font_ctx = doc.font_ctx.lock().unwrap();
++    let mut builder = doc.layout_ctx.tree_builder(&mut font_ctx, doc.viewport.scale(), true, &parley_style);
++    // An empty label still takes a line's height.
++    builder.push_text(if text.is_empty() { "\u{200B}" } else { text });
++    let mut layout = builder.build().0;
++    layout.break_all_lines(None);
++    Some(layout)
++}
++
++/// Brings a select's options, selection and label up to date. With `force` (its box was just
++/// constructed, so its font may have changed) the label is laid out again even if nothing changed.
++/// Returns whether its label or intrinsic width changed.
++pub(crate) fn sync_select(doc: &mut BaseDocument, select: NodeId, force: bool) -> bool {
++    if !is_dropdown_select(doc, select) {
++        return false;
++    }
++    let options = collect_options(doc, select);
++    let selected = selected_index(doc, &options);
++    let sig = {
++        let mut h = std::collections::hash_map::DefaultHasher::new();
++        for o in &options {
++            (o.id, &o.label, o.disabled, o.hidden, o.group).hash(&mut h);
++        }
++        selected.hash(&mut h);
++        h.finish()
++    };
++    let existing = doc.nodes[select].element_data().and_then(|e| match &e.special_data {
++        SpecialElementData::Select(data) => Some(data.sig),
++        _ => None,
++    });
++    if !force && existing == Some(sig) {
++        return false;
++    }
++
++    let scale = doc.viewport.scale();
++    let label_text = selected.map(|i| options[i].label.clone()).unwrap_or_default();
++    let Some(label) = layout_text(doc, select, &label_text, false) else { return false };
++    let mut max_label_width: f32 = 0.0;
++    for o in options.iter().filter(|o| !o.hidden && !o.group) {
++        if let Some(l) = layout_text(doc, select, &o.label, false) {
++            max_label_width = max_label_width.max(l.calculate_content_widths().max / scale);
++        }
++    }
++    let width_changed = !matches!(&doc.nodes[select].element_data().map(|e| &e.special_data),
++        Some(SpecialElementData::Select(d)) if d.max_label_width == max_label_width);
++
++    let node = &mut doc.nodes[select];
++    let Some(el) = node.element_data_mut() else { return false };
++    el.special_data = SpecialElementData::Select(Box::new(SelectData { options, selected, label, max_label_width, sig }));
++    if !force {
++        if width_changed {
++            node.clear_layout_cache();
++            node.insert_damage(ALL_DAMAGE);
++        }
++        node.mark_ancestors_dirty();
++        doc.shell_provider.request_redraw();
++    }
++    true
++}
++
++impl BaseDocument {
++    /// The open `<select>` dropdown, for painting.
++    pub fn select_popup(&self) -> Option<&SelectPopup> {
++        self.select_popup.as_ref()
++    }
++
++    /// Re-syncs every select the document has laid out (their options or selection may have
++    /// changed through attributes, children or text since). Runs once per resolve, after styling.
++    pub(crate) fn sync_selects(&mut self) {
++        let ids: Vec<NodeId> = self.select_nodes.iter().copied().collect();
++        for id in ids {
++            let alive = self.get_node(id).is_some_and(|n| {
++                matches!(&n.data, NodeData::Element(e) if matches!(e.special_data, SpecialElementData::Select(_)))
++            });
++            if !alive {
++                self.select_nodes.remove(&id);
++                continue;
++            }
++            sync_select(self, id, false);
++        }
++        if let Some(popup) = &self.select_popup
++            && !self.select_nodes.contains(&popup.select)
++        {
++            self.select_popup = None;
++        }
++    }
++
++    pub(crate) fn open_select_popup(&mut self, select: NodeId) {
++        sync_select(self, select, false);
++        let Some(rect) = self.get_client_bounding_rect(select) else { return };
++        let Some(SpecialElementData::Select(data)) = self.nodes[select].element_data().map(|e| &e.special_data) else { return };
++        let options: Vec<(usize, SelectOption)> =
++            data.options.iter().cloned().enumerate().filter(|(_, o)| !o.hidden).collect();
++        let selected = data.selected;
++        if options.is_empty() {
++            return;
++        }
++        let scale = self.viewport.scale();
++        let mut rows = Vec::with_capacity(options.len());
++        let mut widest: f32 = 0.0;
++        let mut line: f32 = 0.0;
++        for (i, o) in options {
++            let Some(layout) = layout_text(self, select, &o.label, o.group) else { return };
++            widest = widest.max(layout.calculate_content_widths().max / scale);
++            line = line.max(layout.height() / scale);
++            rows.push(PopupRow { option: i, layout, disabled: o.disabled, group: o.group, selected: Some(i) == selected });
++        }
++        let row_height = (line + 8.0).round();
++        let (vw, vh) = (
++            self.viewport.window_size.0 as f32 / scale,
++            self.viewport.window_size.1 as f32 / scale,
++        );
++        let width = (rect.width as f32).max(widest + 2.0 * POPUP_ROW_PAD_X);
++        let full = rows.len() as f32 * row_height + 2.0 * POPUP_PAD_Y;
++        let cap = POPUP_MAX_ROWS as f32 * row_height + 2.0 * POPUP_PAD_Y;
++        let below = vh - (rect.y + rect.height) as f32 - 4.0;
++        let above = rect.y as f32 - 4.0;
++        let want = full.min(cap);
++        let (y, height) = if want <= below || below >= above {
++            ((rect.y + rect.height) as f32 + 2.0, want.min(below.max(row_height + 2.0 * POPUP_PAD_Y)))
++        } else {
++            let h = want.min(above);
++            (rect.y as f32 - 2.0 - h, h)
++        };
++        let x = (rect.x as f32).min(vw - width).max(0.0);
++        let hovered = rows.iter().position(|r| r.selected);
++        let mut popup = SelectPopup { select, x, y, width, height, row_height, rows, hovered, scroll: 0.0 };
++        if let Some(h) = hovered {
++            popup.scroll_into_view(h);
++        }
++        self.select_popup = Some(popup);
++        self.shell_provider.request_redraw();
++    }
++
++    fn close_select_popup(&mut self) {
++        if self.select_popup.take().is_some() {
++            self.shell_provider.request_redraw();
++        }
++    }
++
++    /// Makes `option` (an index into the select's options) the selected one; fires `input` when
++    /// that changes the selection.
++    pub(crate) fn pick_select_option(&mut self, select: NodeId, option: usize) {
++        let Some(SpecialElementData::Select(data)) = self.nodes[select].element_data().map(|e| &e.special_data) else { return };
++        let Some(chosen) = data.options.get(option).filter(|o| o.pickable()).cloned() else { return };
++        if data.selected == Some(option) {
++            return;
++        }
++        let others: Vec<NodeId> = data.options.iter().filter(|o| !o.group && o.id != chosen.id).map(|o| o.id).collect();
++        let selected_attr = QualName::new(None, ns!(), local_name!("selected"));
++        {
++            let mut m = self.mutate();
++            for id in others {
++                m.clear_attribute(id, selected_attr.clone());
++            }
++            m.set_attribute(chosen.id, selected_attr, "");
++        }
++        sync_select(self, select, false);
++        self.queue_ua_event(select, DomEventData::Input(BlitzInputEvent { value: chosen.value }));
++        self.shell_provider.request_redraw();
++    }
++
++    /// The next pickable option after (`dir` 1) or before (`dir` -1) the selected one.
++    fn step_select(&mut self, select: NodeId, dir: i32, to_end: bool) {
++        let Some(SpecialElementData::Select(data)) = self.nodes[select].element_data().map(|e| &e.special_data) else { return };
++        let n = data.options.len() as i32;
++        let target = if to_end {
++            let mut range: Box<dyn Iterator<Item = i32>> = if dir > 0 { Box::new((0..n).rev()) } else { Box::new(0..n) };
++            range.find(|&i| data.options[i as usize].pickable())
++        } else {
++            let mut i = data.selected.map(|s| s as i32).unwrap_or(-1);
++            loop {
++                i += dir;
++                if i < 0 || i >= n {
++                    break None;
++                }
++                if data.options[i as usize].pickable() {
++                    break Some(i);
++                }
++            }
++        };
++        if let Some(i) = target {
++            self.pick_select_option(select, i as usize);
++        }
++    }
++
++    /// A key pressed on a focused, closed select: arrows step through its options (as Chrome on
++    /// Linux and Windows does), Space, Enter or Alt+Down open it. Returns whether it was used.
++    pub(crate) fn select_keypress(&mut self, select: NodeId, event: &BlitzKeyEvent) -> bool {
++        if !event.state.is_pressed() || !is_dropdown_select(self, select) || self.select_popup.is_some() {
++            return false;
++        }
++        if self.nodes[select].element_data().is_some_and(|e| e.attr(local_name!("disabled")).is_some()) {
++            return false;
++        }
++        match &event.key {
++            Key::Named(NamedKey::ArrowDown) if event.modifiers.contains(Modifiers::ALT) => self.open_select_popup(select),
++            Key::Named(NamedKey::ArrowDown | NamedKey::ArrowRight) => self.step_select(select, 1, false),
++            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowLeft) => self.step_select(select, -1, false),
++            Key::Named(NamedKey::Home | NamedKey::PageUp) => self.step_select(select, -1, true),
++            Key::Named(NamedKey::End | NamedKey::PageDown) => self.step_select(select, 1, true),
++            Key::Named(NamedKey::Enter) => self.open_select_popup(select),
++            Key::Character(c) if c == " " => self.open_select_popup(select),
++            _ => return false,
++        }
++        true
++    }
++
++    /// Routes `event` to the open dropdown. Returns whether it took the event (then the page
++    /// never sees it).
++    pub(crate) fn select_popup_event(&mut self, event: &UiEvent) -> bool {
++        // The release of a press that closed the list (outside it) is the list's too.
++        if self.select_swallow_up {
++            if let UiEvent::PointerUp(_) | UiEvent::PointerCancel(_) = event {
++                self.select_swallow_up = false;
++                return true;
++            }
++        }
++        let Some(popup) = self.select_popup.as_mut() else { return false };
++        match event {
++            UiEvent::PointerMove(e) => {
++                let (x, y) = (e.coords.client_x, e.coords.client_y);
++                if !popup.contains(x, y) {
++                    return false;
++                }
++                let row = popup.row_at(y).filter(|&r| popup.pickable(r));
++                if row.is_some() && row != popup.hovered {
++                    popup.hovered = row;
++                    self.shell_provider.request_redraw();
++                }
++                true
++            }
++            UiEvent::PointerDown(e) => {
++                if !popup.contains(e.coords.client_x, e.coords.client_y) {
++                    self.close_select_popup();
++                    self.select_swallow_up = true;
++                }
++                true
++            }
++            UiEvent::PointerUp(e) => {
++                let (x, y) = (e.coords.client_x, e.coords.client_y);
++                if !popup.contains(x, y) {
++                    // The release of the press that opened the list.
++                    return false;
++                }
++                if let Some(row) = popup.row_at(y).filter(|&r| popup.pickable(r)) {
++                    let (select, option) = (popup.select, popup.rows[row].option);
++                    self.close_select_popup();
++                    self.pick_select_option(select, option);
++                }
++                true
++            }
++            UiEvent::PointerCancel(_) => true,
++            UiEvent::Wheel(e) => {
++                if !popup.contains(e.coords.client_x, e.coords.client_y) {
++                    self.close_select_popup();
++                    return false;
++                }
++                let dy = match e.delta {
++                    blitz_traits::events::BlitzWheelDelta::Pixels(_, y) => y as f32,
++                    blitz_traits::events::BlitzWheelDelta::Lines(_, y) => y as f32 * popup.row_height,
++                };
++                let max = (popup.content_height() - popup.height).max(0.0);
++                popup.scroll = (popup.scroll - dy).clamp(0.0, max);
++                self.shell_provider.request_redraw();
++                true
++            }
++            UiEvent::KeyDown(k) => {
++                let n = popup.rows.len();
++                let step = |popup: &SelectPopup, from: Option<usize>, dir: isize| -> Option<usize> {
++                    let mut i = from.map(|f| f as isize).unwrap_or(if dir > 0 { -1 } else { n as isize });
++                    loop {
++                        i += dir;
++                        if i < 0 || i >= n as isize {
++                            return from;
++                        }
++                        if popup.pickable(i as usize) {
++                            return Some(i as usize);
++                        }
++                    }
++                };
++                let hovered = popup.hovered;
++                let confirm = matches!(&k.key, Key::Named(NamedKey::Enter)) || matches!(&k.key, Key::Character(c) if c == " ");
++                if confirm {
++                    let pick = hovered.map(|h| (popup.select, popup.rows[h].option));
++                    self.close_select_popup();
++                    if let Some((select, option)) = pick {
++                        self.pick_select_option(select, option);
++                    }
++                    return true;
++                }
++                let next = match &k.key {
++                    Key::Named(NamedKey::ArrowDown) => step(popup, hovered, 1),
++                    Key::Named(NamedKey::ArrowUp) => step(popup, hovered, -1),
++                    Key::Named(NamedKey::Home | NamedKey::PageUp) => step(popup, None, 1),
++                    Key::Named(NamedKey::End | NamedKey::PageDown) => step(popup, None, -1),
++                    Key::Named(NamedKey::Escape | NamedKey::Tab) => {
++                        self.close_select_popup();
++                        return true;
++                    }
++                    _ => return true,
++                };
++                if next != hovered {
++                    popup.hovered = next;
++                    if let Some(r) = next {
++                        popup.scroll_into_view(r);
++                    }
++                    self.shell_provider.request_redraw();
++                }
++                true
++            }
++            UiEvent::KeyUp(_) | UiEvent::Ime(_) | UiEvent::Paste(_) | UiEvent::AppleStandardKeybinding(_) => true,
++            _ => false,
++        }
++    }
++}
+\ No newline at end of file
 diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/form_controls.rs
---- a/blitz-paint/src/render/form_controls.rs	2026-12-08 19:33:02.747375250 -0700
-+++ b/blitz-paint/src/render/form_controls.rs	2026-12-08 19:33:02.750619291 -0700
+--- a/blitz-paint/src/render/form_controls.rs	2026-12-08 19:50:05.723346625 -0700
++++ b/blitz-paint/src/render/form_controls.rs	2026-12-08 19:50:05.725805865 -0700
 @@ -11,6 +11,10 @@
          if self.element.name.local != local_name!("input") {
              return;
@@ -643,10 +1377,133 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
  fn draw_checkbox(
      scene: &mut impl PaintScene,
      checked: bool,
+@@ -164,3 +192,111 @@
+         );
+     }
+ }
++
++impl ElementCx<'_, '_> {
++    /// A dropdown select: the selected option's label at the start of the content box (clipped
++    /// short of the chevron) and, unless `appearance: none`, a chevron at its end.
++    pub(super) fn draw_select(&self, scene: &mut impl PaintScene) {
++        let blitz_dom::node::SpecialElementData::Select(data) = &self.element.special_data else {
++            return;
++        };
++        let s = self.scale;
++        let content = self.frame.content_box();
++        let has_arrow = self.style.get_box().slow_clone_appearance() != style::values::specified::box_::Appearance::None;
++        let arrow = if has_arrow { blitz_dom::SELECT_ARROW_SPACE as f64 * s } else { 0.0 };
++        let mut color = self.style.clone_color().as_srgb_color();
++        if self.node.attr(local_name!("disabled")).is_some() {
++            color = color.multiply_alpha(0.5);
++        }
++
++        let label_h = data.label.height() as f64;
++        let y = content.y0 + ((content.height() - label_h) / 2.0).max(0.0);
++        let clip = kurbo::Rect::new(content.x0, self.frame.padding_box().y0, (content.x1 - arrow).max(content.x0), self.frame.padding_box().y1);
++        scene.push_clip_layer(Fill::NonZero, self.transform, &clip);
++        let transform = self.transform * Affine::translate((content.x0, y));
++        let mut ctx = self.context.draw_text_context.borrow_mut();
++        crate::text::stroke_text(
++            scene,
++            data.label.lines(),
++            self.context.dom,
++            transform,
++            crate::text::TextPaintOptions { scale: s, brush_override: Some(color) },
++            self.node.id,
++            &mut ctx,
++        );
++        drop(ctx);
++        scene.pop_layer();
++
++        if has_arrow {
++            let cx = content.x1 - 7.0 * s;
++            let cy = content.center().y;
++            let (hw, hh) = (4.0 * s, 2.25 * s);
++            let mut path = BezPath::new();
++            path.move_to((cx - hw, cy - hh));
++            path.line_to((cx, cy + hh));
++            path.line_to((cx + hw, cy - hh));
++            let stroke = Stroke { width: 1.5 * s, join: Join::Round, start_cap: Cap::Round, end_cap: Cap::Round, ..Default::default() };
++            scene.stroke(&stroke, self.transform, color, None, &path, AntiAliasing::Enabled);
++        }
++    }
++}
++
++impl super::BlitzDomPainter<'_, '_> {
++    /// The open dropdown list of a `<select>`, above everything else on the page.
++    pub(crate) fn draw_select_popup(&self, scene: &mut impl PaintScene) {
++        let Some(popup) = self.dom.select_popup() else { return };
++        let Some(node) = self.dom.get_node(popup.select) else { return };
++        let Some(style) = node.primary_styles() else { return };
++        let s = self.scale;
++        let color = style.clone_color().as_srgb_color();
++        let origin = Affine::translate((self.initial_x, self.initial_y));
++        let rect = kurbo::Rect::new(
++            popup.x as f64 * s,
++            popup.y as f64 * s,
++            (popup.x + popup.width) as f64 * s,
++            (popup.y + popup.height) as f64 * s,
++        );
++        let radius = 6.0 * s;
++        let corner = Vec2::new(radius, radius);
++        let shape = anyrender::NonUniformRoundedRect::new(
++            rect,
++            anyrender::NonUniformRoundedRectRadii { top_left: corner, top_right: corner, bottom_right: corner, bottom_left: corner },
++        );
++        scene.draw_box_shadow(origin, &shape, Vec2::new(0.0, 4.0 * s), 0.0, 8.0 * s, Color::from_rgba8(15, 23, 40, 46), anyrender::BoxShadowKind::Outset);
++        let rounded = RoundedRect::from_rect(rect, radius);
++        scene.fill(Fill::NonZero, origin, Color::WHITE, None, &rounded, AntiAliasing::Enabled);
++
++        scene.push_clip_layer(Fill::NonZero, origin, &rounded);
++        let row_h = popup.row_height as f64 * s;
++        let top = rect.y0 + blitz_dom::POPUP_PAD_Y as f64 * s - popup.scroll as f64 * s;
++        let pad_x = blitz_dom::POPUP_ROW_PAD_X as f64 * s;
++        let accent = Color::from_rgba8(0, 117, 255, 255);
++        let mut ctx = self.draw_text_context.borrow_mut();
++        for (i, row) in popup.rows.iter().enumerate() {
++            let y0 = top + i as f64 * row_h;
++            if y0 + row_h < rect.y0 || y0 > rect.y1 {
++                continue;
++            }
++            if popup.hovered == Some(i) {
++                let hl = RoundedRect::new(rect.x0 + 4.0 * s, y0, rect.x1 - 4.0 * s, y0 + row_h, 4.0 * s);
++                scene.fill(Fill::NonZero, origin, accent.multiply_alpha(0.12), None, &hl, AntiAliasing::Enabled);
++            }
++            let text_color = if row.disabled && !row.group { color.multiply_alpha(0.4) } else if row.selected { accent } else { color };
++            let indent = if !row.group && popup.rows.iter().any(|r| r.group) { 8.0 * s } else { 0.0 };
++            let ty = y0 + (row_h - row.layout.height() as f64) / 2.0;
++            let transform = origin * Affine::translate((rect.x0 + pad_x + indent, ty));
++            crate::text::stroke_text(
++                scene,
++                row.layout.lines(),
++                self.dom,
++                transform,
++                crate::text::TextPaintOptions { scale: s, brush_override: Some(text_color) },
++                popup.select,
++                &mut ctx,
++            );
++        }
++        drop(ctx);
++        scene.pop_layer();
++        scene.stroke(&Stroke::new(1.0 * s), origin, Color::from_rgba8(15, 23, 40, 38), None, &rounded, AntiAliasing::Enabled);
++    }
++}
+\ No newline at end of file
 diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
---- a/blitz-paint/src/render.rs	2026-12-08 19:33:02.747375250 -0700
-+++ b/blitz-paint/src/render.rs	2026-12-08 19:33:02.750619291 -0700
-@@ -634,7 +634,13 @@
+--- a/blitz-paint/src/render.rs	2026-12-08 19:50:05.723346625 -0700
++++ b/blitz-paint/src/render.rs	2026-12-08 19:50:05.725720326 -0700
+@@ -262,6 +262,9 @@
+             viewport_clip_rect,
+         );
+ 
++        // An open `<select>` list sits above the page
++        self.draw_select_popup(scene);
++
+         // Render debug overlay
+         if self.dom.devtools().highlight_hover {
+             if let Some(node_id) = self.dom.as_ref().get_hover_node_id() {
+@@ -634,7 +637,13 @@
              None,
          );
  
@@ -661,7 +1518,15 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
  
          cx.draw_outline(scene);
          if paints_own_box {
-@@ -1049,6 +1055,7 @@
+@@ -738,6 +747,7 @@
+                                 cx.draw_custom_widget(scene);
+                                 cx.draw_sub_document(scene);
+                                 cx.draw_input(scene);
++                                cx.draw_select(scene);
+                                 cx.draw_text_input_text(scene, content_position);
+                                 cx.draw_inline_layout(scene, content_position);
+                                 cx.draw_marker(scene, content_position);
+@@ -1049,6 +1059,7 @@
                  self.context.dom,
                  transform,
                  self.node.id,
@@ -669,7 +1534,7 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              );
  
              // Render text selection highlight (if any) using cached selection ranges
-@@ -1134,6 +1141,25 @@
+@@ -1134,6 +1145,25 @@
                  };
              }
  
@@ -696,8 +1561,8 @@ diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
              let mut draw_text_context = self.context.draw_text_context.borrow_mut();
              crate::text::stroke_text(
 diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
---- a/blitz-paint/src/text.rs	2026-12-08 19:33:02.747375250 -0700
-+++ b/blitz-paint/src/text.rs	2026-12-08 19:33:02.750619291 -0700
+--- a/blitz-paint/src/text.rs	2026-12-08 19:50:05.723346625 -0700
++++ b/blitz-paint/src/text.rs	2026-12-08 19:50:05.725805865 -0700
 @@ -5,6 +5,8 @@
  use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
  use peniko::Fill;

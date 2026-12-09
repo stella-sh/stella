@@ -496,6 +496,16 @@ pub(crate) fn handle_pointerdown(
         return;
     }
 
+    // A press on a dropdown select opens its list.
+    if button == MouseEventButton::Main
+        && crate::select::is_dropdown_select(doc, actual_target)
+        && doc.nodes[actual_target].element_data().is_some_and(|e| e.attr(local_name!("disabled")).is_none())
+    {
+        doc.set_focus_to(actual_target);
+        doc.open_select_popup(actual_target);
+        return;
+    }
+
     // Check what kind of element we're dealing with and extract needed info
     enum ClickTarget {
         TextInput {
@@ -724,6 +734,11 @@ pub(crate) fn handle_click(doc: &mut BaseDocument, target: NodeId, event: &Blitz
 
                     doc.set_focus_to(node_id);
 
+                    break 'matched true;
+                }
+                // A select or slider took focus when pressed; its click keeps it
+                local_name!("select") => break 'matched true,
+                local_name!("input") if el.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range")) => {
                     break 'matched true;
                 }
                 // Activating the first <summary> of a <details> element toggles

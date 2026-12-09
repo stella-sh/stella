@@ -227,6 +227,11 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         // Events queued on the document since a driver last ran come before the new event
         self.flush_pending_events();
 
+        // An open `<select>` dropdown takes the pointer over it and the keyboard
+        if self.doc.inner_mut().select_popup_event(&event) {
+            return;
+        }
+
         let doc = self.doc.inner();
 
         // A non-hovering pointer (finger) ends hover once it is lifted or cancelled
