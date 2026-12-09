@@ -36,6 +36,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { preHydrateImportProblems } from "./lib/pre-hydrate-imports.mjs";
 import { ENGINE_SOURCE_DIRS, engineKeyOf, enginePinProblems } from "./lib/release-approval.mjs";
 
 const args = process.argv.slice(2);
@@ -63,6 +64,26 @@ const readJson = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const toPosix = (value) => value.replace(/\\/g, "/");
 const seconds = (since) => ((performance.now() - since) / 1000).toFixed(1);
 
+// The single UI boot bundle names app files as `__stellaAppPath(relative)`/`__stellaAppUrl(relative)` with the build
+// folder only as their unset fallback (scripts/lib/module-paths.mjs, host/vite-compat.ts): every other mention of that
+// folder in it, a sample of each, is a path that breaks once the bundle is unpacked anywhere else.
+const STRING = String.raw`"(?:[^"\\]|\\.)*"`;
+const APP_ROOT_FALLBACKS = [
+  new RegExp(String.raw`__stellaAppPath\s*\?\?\s*\(\s*\(?\s*relative\s*\)?\s*=>\s*${STRING}\s*\+\s*relative\s*\)`, "g"),
+  new RegExp(String.raw`__stellaApp(?:Path|Url)\s*\?\s*globalThis\.__stellaApp(?:Path|Url)\(\s*${STRING}\s*\)\s*:\s*${STRING}`, "g"),
+];
+const bootFilePaths = (code, root) => {
+  let rest = code.replace(/\n\/\/# sourceURL=[^\n]*\s*$/, "");
+  for (const fallback of APP_ROOT_FALLBACKS) rest = rest.replace(fallback, "");
+  const forms = [...new Set([root, JSON.stringify(root).slice(1, -1), toPosix(root), pathToFileURL(root).href])];
+  const found = [];
+  for (const form of forms) {
+    for (let at = rest.indexOf(form); at >= 0 && found.length < 5; at = rest.indexOf(form, at + form.length)) {
+      found.push(rest.slice(Math.max(0, at - 80), at + form.length + 60));
+    }
+  }
+  return found;
+};
 const commit =
   option("commit") ||
   spawnSync("git", ["rev-parse", "HEAD"], { cwd: tree, encoding: "utf8" }).stdout?.trim() ||
@@ -361,7 +382,24 @@ try {
   if (pipeErr) abort(`compressing ${file} failed: ${pipeErr instanceof Error ? pipeErr.message : String(pipeErr)}`);
   fs.renameSync(archiveTmp, archive);
   archiveTmp = "";
-  const bytes = fs.statSync(archive).size;
+
+  // A first install runs this archive, unpacked wherever its launcher puts it, before hydrate installs any workspace
+  // package: unpack it and check that it boots from what it carries.
+  const fresh = path.join(work, "fresh");
+  fs.mkdirSync(fresh);
+  const unpacked = spawnSync(tarBin, ["-xzf", archive, "-C", fresh], { stdio: ["ignore", "ignore", "inherit"], env: tarEnv });
+  if (unpacked.status !== 0) abort(`tar -xzf ${file} exited ${unpacked.status ?? unpacked.signal}`);
+  const { files: hostFiles, unresolved } = preHydrateImportProblems(fresh);
+  if (unresolved.length) {
+    const listed = unresolved.map(({ from, specifier, chain }) => `  ${from} imports ${specifier} (${chain.join(" -> ")})`).join("\n");
+    abort(`The host's first imports reach packages a fresh install only has after hydrate; reach them by relative path (or after hydrate):\n${listed}`);
+  }
+  const uiBoot = readJson(path.join(fresh, "packages", "desktop-rune", ".cache", "ui", "current.json"));
+  const uiKey = JSON.parse(uiBoot.key);
+  if ("root" in uiKey) abort(`The UI boot file is keyed to the folder it was built in (${uiKey.root}), so no install can take it.`);
+  const builtAt = bootFilePaths(fs.readFileSync(path.join(fresh, "packages", "desktop-rune", ".cache", "ui", uiBoot.file), "utf8"), app);
+  if (builtAt.length) abort(`The UI boot file names the folder it was built in outside __stellaAppPath/__stellaAppUrl, so it breaks in any other:\n${builtAt.map((at) => `  …${at}…`).join("\n")}`);
+  log(`a fresh install boots from it: ${hostFiles} host files reach no package hydrate installs, the UI boot file holds in any folder`);  const bytes = fs.statSync(archive).size;
   const count = treeFiles.length + outputs.length + early.length;
   const manifestFile = path.join(outDir, "app-bundle.json");
   const manifest = fs.existsSync(manifestFile) ? readJson(manifestFile) : { format: 1, commit, platforms: {} };
