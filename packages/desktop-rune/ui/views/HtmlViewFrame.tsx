@@ -30,6 +30,18 @@ const withLayoutWidth = (html: string, width: number): string => {
 };
 
 /**
+ * An inline page in the phone's WebView lays out at the bubble's width, as the engine lays it out, instead of WebKit's
+ * 980 px desktop default scaled down; a page that names its own viewport keeps it.
+ */
+const withDeviceWidth = (html: string): string => {
+  if (/<meta\b[^>]*\bname\s*=\s*["']?viewport/iu.test(html)) return html;
+  const meta = `<meta name="viewport" content="width=device-width, initial-scale=1">`;
+  const head = /<head\b[^>]*>/iu.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + meta + html.slice(head.index + head[0].length);
+  return meta + html;
+};
+
+/**
  * The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. The phone's
  * engine always has it (its bundle only ever runs on the binary it was built with, js/polyfills.ts).
  */
@@ -122,7 +134,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
     const doc = inlineText === null ? snapshot.html : withInlineBase(snapshot.html, inlineText);
-    const page = still && !native && layoutWidth && platform ? withLayoutWidth(doc, layoutWidth) : doc;
+    const page = native || !platform ? doc : still && layoutWidth ? withLayoutWidth(doc, layoutWidth) : inlineText !== null ? withDeviceWidth(doc) : doc;
     return injectHtmlViewBridge(page, {
       storage,
       data: s.data ?? null,
@@ -179,10 +191,26 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     }
   }, [theme, insets, post]);
 
+  // A WebView has no paint report: for an inline page, the document height it sends (on load and as it changes) stands
+  // in for the native page's `content` state, and the frame after the bubble took that height for `resized`.
+  const [webH, setWebH] = useState<number | null>(null);
+  useEffect(() => {
+    if (webH !== null) inlineRef.current?.onContent(webH);
+  }, [webH]);
+  const inlineH = inline?.h;
+  useEffect(() => {
+    if (webH !== null) inlineRef.current?.onFramed();
+  }, [webH, inlineH]);
+
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
-      if (!isHtmlViewPageMessage(m) || still || !views) return;
+      if (!isHtmlViewPageMessage(m)) return;
+      if (m.type === "stella:view-ready" || m.type === "stella:view-size") {
+        if (fromWebview && typeof m.height === "number" && m.height > 0) setWebH(Math.ceil(m.height));
+        return;
+      }
+      if (still || !views) return;
       if (m.type === "stella:view-hello") {
         if (fromWebview && nonce.current === null && typeof m.nonce === "string" && m.nonce.length >= 16) nonce.current = m.nonce;
         return;
@@ -250,6 +278,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
   // A still in the WebView only on the phone, laid out at `layoutWidth` and scaled by the WebView (calls refused):
   // Rune's own scale doesn't reach a native WebView.
   if (still && (!platform || !layoutWidth)) return null;
+  // An inline page far off screen lets its WebView go (each is a process of its own) and keeps its place; it loads
+  // again when it comes near. The engine's pages do the same at this level (`pageSleep` 2).
+  if (inline?.sleep === 2) return <box w="full" h={inline.h} />;
   return (
     <webview
       id={id}
