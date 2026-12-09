@@ -2,13 +2,14 @@
 // session) under the chat's script policy, which refuses a page's inline scripts. The page runs in
 // the canvas host instead (`canvas-host.html`, built beside index.html): a sandboxed opaque origin
 // under the canvas policy, as desktop-ui's web build hosts canvases. The host page asks for its
-// HTML once it has loaded and says when it has written it.
+// HTML once it has loaded and says when it has written it. The host page sits at the build's base
+// (BASE_URL: the web chat's `./`, a shared view page's `/_view/`), not beside the page's own path.
 
 import { CANVAS_FRAME_SANDBOX, CANVAS_HOST_FILE, canvasHostMessageType } from "@stella/contracts/canvas-host";
 
 export { CANVAS_FRAME_SANDBOX as HOSTED_SANDBOX };
 
-export const hostedPageUrl = (): string => new URL(CANVAS_HOST_FILE, document.baseURI).href;
+export const hostedPageUrl = (): string => new URL(CANVAS_HOST_FILE, new URL(import.meta.env.BASE_URL || "./", document.baseURI)).href;
 
 const LEADING_PREAMBLE = /^﻿?\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype[^>]*>)?/i;
 
