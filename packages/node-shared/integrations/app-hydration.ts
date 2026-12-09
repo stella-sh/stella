@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import { sleep } from "../shared/effect-timers.js";
 
 export const APP_HYDRATION_ENV = "STELLA_APP_HYDRATION";
 
@@ -86,7 +85,7 @@ export const waitForAppHydration = async (
       throw new AppHydrationError("Stella couldn't read its setup status. Restart Stella to finish installing.");
     }
     waited = true;
-    await sleep(POLL_MS);
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }
   throw new AppHydrationError("Stopped waiting for Stella to finish installing.");
 };
