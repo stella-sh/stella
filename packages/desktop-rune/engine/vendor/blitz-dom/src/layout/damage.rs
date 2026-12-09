@@ -515,6 +515,9 @@ impl BaseDocument {
                 } else {
                     node.insert_damage(ALL_DAMAGE);
                 }
+            } else if matches!(element.special_data, crate::node::SpecialElementData::Select(_)) {
+                // Reconstructing a select lays its labels out again
+                node.insert_damage(ALL_DAMAGE);
             } else if let Some(input) = element.text_input_data_mut() {
                 input.editor.set_scale(scale);
                 // A textarea's text is laid out again once layout knows its width.

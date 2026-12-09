@@ -342,6 +342,12 @@ pub struct BaseDocument {
     pub(crate) drag_mode: DragMode,
     /// The slider whose thumb a held pointer is dragging.
     pub(crate) range_drag: Option<NodeId>,
+    /// The open `<select>` dropdown.
+    pub(crate) select_popup: Option<crate::select::SelectPopup>,
+    /// Selects with a laid-out label, re-synced every resolve.
+    pub(crate) select_nodes: std::collections::HashSet<NodeId>,
+    /// The next pointer release belongs to a press that closed the dropdown.
+    pub(crate) select_swallow_up: bool,
     /// The scrollbar thumb currently under the pointer, if any
     pub(crate) hovered_scrollbar: Option<crate::node::ScrollbarRef>,
     /// When each scroll container's overlay scrollbars were last shown
@@ -563,6 +569,9 @@ impl BaseDocument {
             active_node_id: None,
             mousedown_node_id: None,
             range_drag: None,
+            select_popup: None,
+            select_nodes: Default::default(),
+            select_swallow_up: false,
             has_active_animations: false,
             subdoc_is_animating: false,
             has_canvas: false,
