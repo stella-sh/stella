@@ -7,11 +7,13 @@ import { compileView, describeError, withPosition, type CompiledView } from "./c
 import { hostZone } from "./zone";
 import { shareTree } from "./share";
 import { viewSourceHash } from "./paths";
+import { isHtmlViewSource } from "./html-view";
 import { GESTURE_MS, INLINE_VIEW_METHODS, VIEW_GESTURE_RULES, containCanvasCommands, containTree, gestureRefusal, inlineViewRefusal } from "./call-policy";
 import { inlineViewModule } from "./shorthand";
 import {
   VIEW_LIMITS,
   VIEW_PROTOCOL,
+  VIEW_CALL_METHODS,
   type ViewCallMethod,
   type ViewChild,
   type ViewNode,
@@ -148,6 +150,11 @@ export type ViewSnapshot = {
   swapMs: number | null;
   /** The content hash (`viewSourceHash`) of the source that drew `tree`; absent from hosts older than it. */
   sourceHash?: string;
+  /** An HTML view: the document, drawn by the platform's HTML renderer instead of a tree. Its calls come through `call`. */
+  html?: string;
+  /** An HTML view's saved values and data, for its page (a TSX view gets these in its VM). */
+  storage?: Record<string, unknown>;
+  data?: unknown;
 };
 
 /** Each compiled view's source hash, taken once per compile rather than per frame. */
@@ -432,6 +439,7 @@ export class ViewSession {
   /** Recent gesture-gated calls by method, for their rate limits. */
   private gestureCalls = new Map<ViewCallMethod, number[]>();
   private gestures: { tree: ViewChild | null; ids: Set<number> } | null = null;
+  private htmlMode = false;
   readonly logs: ViewLog[] = [];
 
   constructor(options: ViewSessionOptions) {
@@ -446,7 +454,8 @@ export class ViewSession {
           if (value === undefined || value === null) delete this.storageCache[key];
           else this.storageCache[key] = value;
         }
-        if (this.run) this.run.deliver([{ t: "storage", key, value }]);
+        if (this.htmlMode) this.publishHtmlState();
+        else if (this.run) this.run.deliver([{ t: "storage", key, value }]);
         else this.storageWhileStarting.set(key, value);
       }) ?? null;
     this.unsubscribeStorageProblems =
@@ -543,6 +552,14 @@ export class ViewSession {
       return;
     }
     this.loadStartedAt = this.options.now();
+    if (!this.options.inline && isHtmlViewSource(source)) {
+      await this.loadHtml(source, fileName);
+      return;
+    }
+    if (this.htmlMode) {
+      this.htmlMode = false;
+      this.snapshot = { ...this.snapshot, html: undefined, storage: undefined, data: undefined };
+    }
     this.source = source;
     this.fileName = fileName;
     const compiled = compileView(this.options.inline ? inlineViewModule(source) : source, fileName);
@@ -559,6 +576,90 @@ export class ViewSession {
     this.view = compiled.view;
     this.freshIfStateBreaks = Boolean(options.freshIfStateBreaks && restore);
     await this.start(compiled.view, restore ?? undefined);
+  }
+
+  /** An HTML view has no VM: the session keeps its source, values and data for the page and answers its calls. */
+  private async loadHtml(source: string, fileName: string) {
+    if (this.htmlMode && source === this.source && fileName === this.fileName) {
+      if (this.snapshot.problem?.phase === "file") this.publish({ problem: null });
+      return;
+    }
+    this.source = source;
+    this.fileName = fileName;
+    this.view = null;
+    this.runToken++;
+    const previous = this.run;
+    this.run = null;
+    previous?.stop();
+    this.cancelCanvasSettle();
+    this.refMap.clear();
+    this.canvasNodes.clear();
+    this.latestCanvas.clear();
+    if (!this.storageCache) this.storageCache = await this.options.storage.load().catch(() => ({}));
+    if (this.disposed || this.source !== source) return;
+    for (const [key, value] of this.storageWhileStarting) {
+      if (value === undefined || value === null) delete this.storageCache[key];
+      else this.storageCache[key] = value;
+    }
+    this.storageWhileStarting.clear();
+    const first = !this.htmlMode && this.snapshot.firstRenderMs === null;
+    this.htmlMode = true;
+    let elapsed = this.options.now() - this.loadStartedAt;
+    // The status file settles on a changed time: two loads in the same millisecond still read as a new render.
+    if (elapsed === (first ? this.snapshot.firstRenderMs : this.snapshot.swapMs)) elapsed += 0.001;
+    this.publish({
+      status: "running",
+      tree: null,
+      html: source,
+      storage: { ...this.storageCache },
+      data: this.data,
+      rev: this.snapshot.rev + 1,
+      problem: null,
+      keys: [],
+      sourceHash: viewSourceHash(source),
+      ...(first ? { firstRenderMs: elapsed } : { swapMs: elapsed }),
+    });
+  }
+
+  private publishHtmlState() {
+    if (!this.htmlMode) return;
+    this.publish({ storage: { ...(this.storageCache ?? {}) }, data: this.data, rev: this.snapshot.rev + 1 });
+  }
+
+  /** A call from an HTML view's page (`window.stella`): the same rules and capabilities a TSX view's calls have. */
+  async call(method: ViewCallMethod, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> {
+    if (!this.htmlMode) throw new Error("only an HTML view's page calls the session directly");
+    if (!(VIEW_CALL_METHODS as readonly string[]).includes(method)) throw new Error(`${String(method)} isn't a view call`);
+    const list = Array.isArray(args) ? args : [];
+    if (method === "storage.set" || method === "storage.remove" || method === "storage.clear") {
+      const storage = this.options.storage;
+      if (method === "storage.set") {
+        const key = String(list[0]);
+        if (this.storageCache) this.storageCache[key] = list[1];
+        await storage.set(key, list[1]);
+      } else if (method === "storage.remove") {
+        if (this.storageCache) delete this.storageCache[String(list[0])];
+        await storage.remove(String(list[0]));
+      } else {
+        this.storageCache = {};
+        await storage.clear();
+      }
+      this.publishHtmlState();
+      return undefined;
+    }
+    const capability = this.options.capabilities[method];
+    if (!capability) throw new Error(`${method} isn't available here`);
+    this.takeGesture(method);
+    return await capability(list, { viewId: this.id, title: this.options.title, progress: (v) => progress?.(v) });
+  }
+
+  /** The person pressed something in an HTML view's page (a real press the renderer saw, never the page's word). */
+  press() {
+    if (this.htmlMode) this.grantGesture();
+  }
+
+  get isHtml(): boolean {
+    return this.htmlMode;
   }
 
   private async saveState(): Promise<ViewHookState | null> {
@@ -905,11 +1006,16 @@ export class ViewSession {
 
   setData(data: unknown) {
     this.data = data;
-    this.deliver({ t: "data", data });
+    if (this.htmlMode) this.publishHtmlState();
+    else this.deliver({ t: "data", data });
   }
 
   /** Starts the current source again from scratch (after a crash, or "Restart"). */
   async restart(): Promise<void> {
+    if (this.htmlMode) {
+      this.publish({ rev: this.snapshot.rev + 1, problem: null, status: "running" });
+      return;
+    }
     if (!this.view) return;
     this.freshIfStateBreaks = false;
     this.loadStartedAt = this.options.now();

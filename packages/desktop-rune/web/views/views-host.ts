@@ -6,6 +6,7 @@
 // kept in IndexedDB (storage.ts), and the capabilities are the browser's (capabilities.ts). Data
 // is the newer of the version's own and the account's live data (`@stella/views/live-data`), which
 // a `view({ slug, data })` from anywhere replaces without a new version.
+import type { ViewCallMethod } from "@stella/views/protocol";
 import { ViewSession, type ViewCanvasListener, type ViewCapabilities, type ViewDispatchOptions, type ViewRelease, type ViewSnapshot } from "@stella/views/session";
 import type { ViewTheme } from "@stella/views/protocol";
 import { VIEW_HOST_FEATURES } from "@stella/views/protocol";
@@ -341,6 +342,12 @@ export function createWebViewsHost(options: WebViewsHostOptions = {}) {
     snapshot: (filePath: string): ViewSnapshot | null => entries.get(filePath)?.session.current ?? null,
     dispatch: (filePath: string, handler: number, value?: unknown, opts?: ViewDispatchOptions) => withEntry(filePath, (e) => e.session.dispatch(handler, value, opts)),
     key: (filePath: string, chord: string) => withEntry(filePath, (e) => e.session.key(chord)),
+    call: async (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void): Promise<unknown> => {
+      const entry = entries.get(filePath);
+      if (!entry) throw new Error("This view isn't open.");
+      return await entry.session.call(method as ViewCallMethod, args, progress);
+    },
+    press: (filePath: string) => withEntry(filePath, (e) => e.session.press()),
     viewport: (filePath: string, width: number, height: number) => withEntry(filePath, (e) => e.session.setViewport(width, height)),
     theme: (filePath: string, theme: ViewTheme) => withEntry(filePath, (e) => e.session.setTheme(asWeb(theme))),
     restart: (filePath: string) => withEntry(filePath, (e) => void e.session.restart()),
