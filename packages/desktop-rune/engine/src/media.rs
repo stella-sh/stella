@@ -559,7 +559,7 @@ fn keep_raster(h: u64, r: Raster) {
 fn raster_kept(n: u32, svg: &str, px: u32, h: u64, into: &rune::Pixels) {
     if let Some((w, ht, rgba)) = cached_raster(h) {
         into.set(w, ht, rgba.as_ref().clone());
-        return;
+        return landed(n, h);
     }
     match rune::image::svg_rgba(svg.as_bytes(), px) {
         Ok((w, ht, rgba)) => {
@@ -567,6 +567,30 @@ fn raster_kept(n: u32, svg: &str, px: u32, h: u64, into: &rune::Pixels) {
             into.set(w, ht, rgba);
         }
         Err(e) => eprintln!("stella-engine: vector {n}: {}", e.0),
+    }
+    landed(n, h);
+}
+
+/// Vector rasters that landed in their element's pixels (on any thread) since the last frame: `(node, raster key)`.
+static LANDED: std::sync::Mutex<Vec<(u32, u64)>> = std::sync::Mutex::new(Vec::new());
+
+fn landed(n: u32, h: u64) {
+    LANDED.lock().unwrap_or_else(|e| e.into_inner()).push((n, h));
+    crate::windows::wake_all();
+}
+
+/// Tells each `<vector svg>` listening for `drawn` that the raster of the drawing it shows now is in its pixels (or
+/// couldn't be made), so it draws from the next frame on: a host that swaps one drawing for another keeps the old one
+/// up until then instead of showing nothing while the new one rasterizes off the UI thread.
+pub fn tell_drawn() {
+    let landed = std::mem::take(&mut *LANDED.lock().unwrap_or_else(|e| e.into_inner()));
+    for (n, h) in landed {
+        if RASTERS.with(|m| m.borrow().get(&n).map(|e| e.0)) != Some(h) {
+            continue;
+        }
+        if crate::engine::read(|e| e.tree.get(n).is_some_and(|node| node.props.listens("drawn"))) {
+            crate::engine::element_event(n, "drawn", serde_json::json!({}), None);
+        }
     }
 }
 
@@ -647,7 +671,8 @@ struct RasterQueue {
 
 fn raster_later(n: u32, svg: String, px: u32, h: u64, into: rune::Pixels) {
     if let Some((w, ht, rgba)) = cached_raster(h) {
-        return into.set(w, ht, rgba.as_ref().clone());
+        into.set(w, ht, rgba.as_ref().clone());
+        return landed(n, h);
     }
     static QUEUE: std::sync::OnceLock<Option<Arc<RasterQueue>>> = std::sync::OnceLock::new();
     let queue = QUEUE.get_or_init(|| {
