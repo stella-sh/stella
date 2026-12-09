@@ -170,10 +170,26 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     }
   }, [theme, insets, post]);
 
+  // A WebView has no paint report: for an inline page, the document height it sends (on load and as it changes) stands
+  // in for the native page's `content` state, and the frame after the bubble took that height for `resized`.
+  const [webH, setWebH] = useState<number | null>(null);
+  useEffect(() => {
+    if (webH !== null) inlineRef.current?.onContent(webH);
+  }, [webH]);
+  const inlineH = inline?.h;
+  useEffect(() => {
+    if (webH !== null) inlineRef.current?.onFramed();
+  }, [webH, inlineH]);
+
   const onPage = useCallback(
     (raw: unknown, fromWebview: boolean) => {
       const m = messageData(raw);
-      if (!isHtmlViewPageMessage(m) || still || !views) return;
+      if (!isHtmlViewPageMessage(m)) return;
+      if (m.type === "stella:view-ready" || m.type === "stella:view-size") {
+        if (fromWebview && typeof m.height === "number" && m.height > 0) setWebH(Math.ceil(m.height));
+        return;
+      }
+      if (still || !views) return;
       if (m.type === "stella:view-hello") {
         if (fromWebview && nonce.current === null && typeof m.nonce === "string" && m.nonce.length >= 16) nonce.current = m.nonce;
         return;
@@ -240,6 +256,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
     );
   }
   if (still) return null;
+  // An inline page far off screen lets its WebView go (each is a process of its own) and keeps its place; it loads
+  // again when it comes near. The engine's pages do the same at this level (`pageSleep` 2).
+  if (inline?.sleep === 2) return <box w="full" h={inline.h} />;
   return (
     <webview
       id={id}
