@@ -268,15 +268,15 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
-        {page && onScreen && onPhone() ? (
-          // The phone has no engine page to draw a still with: its WebView shows the page, laid out
-          // at the still's width and scaled to the tile, with calls refused; the tile's press stays Rune's.
-          <col absolute={TILE_FILL} inert>
-            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg} />
-          </col>
-        ) : page && onScreen && nativeHtmlViews() ? (
+        {page && onScreen && nativeHtmlViews() ? (
           <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
             <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still />
+          </col>
+        ) : page && onScreen && onPhone() ? (
+          // A phone engine without native pages: its WebView shows the page, laid out at the still's
+          // width and scaled to the tile, with calls refused; the tile's press stays Rune's.
+          <col absolute={TILE_FILL} inert>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg} />
           </col>
         ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>

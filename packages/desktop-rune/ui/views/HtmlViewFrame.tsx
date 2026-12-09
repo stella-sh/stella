@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
 import { injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
-import type { WebviewMessage } from "../../host/rune-jsx/props";
+import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
+import { openExternalUrl } from "@/platform/desktop/open-external";
 import { onPhone } from "../shell/phone";
 
 type Theme = HtmlViewInit["theme"];
@@ -28,7 +29,10 @@ const withLayoutWidth = (html: string, width: number): string => {
   return meta + stripped;
 };
 
-/** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. */
+/**
+ * The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. The phone's
+ * engine always has it (its bundle only ever runs on the binary it was built with, js/polyfills.ts).
+ */
 export const nativeHtmlViews = (): boolean =>
   (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");
 
@@ -58,26 +62,52 @@ export type HtmlViewFrameProps = {
   title?: string;
   kind?: "view" | "app";
   insets?: HtmlViewInsets;
-  /** A picture of the view (a card): never live. Only the phone draws one (in its WebView, calls refused). */
+  /** A picture of the view (a card): never live. Drawn by the engine, or on the phone in its WebView (calls refused). */
   still?: boolean;
-  /** On the phone, a still lays its page out this wide (CSS px) and the WebView scales it to its box. */
+  /** On the phone, a still in the WebView lays its page out this wide (CSS px) and the WebView scales it to its box. */
   layoutWidth?: number;
   /** Rounds the phone's WebView (a card's tile), which Rune's clip doesn't reach. */
   radius?: number;
+  /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
+  onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
+  /**
+   * A page inside a chat message: laid on the bubble (`transparent`, the bubble's text colour and font, no body margin),
+   * `h` tall, reporting its document height to `onContent` and each frame painted at a new size to `onFramed`.
+   */
+  inline?: { textColor: string; h: number; sleep: 0 | 1 | 2; onContent: (h: number) => void; onFramed: () => void };
+};
+
+/** The bubble's look under an inline page's own CSS (which wins: it comes after). */
+const inlineBase = (textColor: string): string =>
+  `<style data-stella-inline>html,body{margin:0;padding:0;background:transparent;color:${textColor};font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:14px;line-height:1.45}</style>`;
+
+const withInlineBase = (html: string, textColor: string): string => {
+  const head = /<head\b[^>]*>/iu.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + inlineBase(textColor) + html.slice(head.index + head[0].length);
+  const root = /<html\b[^>]*>/iu.exec(html);
+  if (root) return html.slice(0, root.index + root[0].length) + `<head>${inlineBase(textColor)}</head>` + html.slice(root.index + root[0].length);
+  return inlineBase(textColor) + html;
 };
 
 /**
- * An HTML view's page: the view's document with `window.stella` put in first, in the platform's
- * WebView (this engine has no `<htmlpage>`; on the phone, iOS NativeWebViews.swift / Android
- * NativeWebViews.kt). Calls from the page go to the view's session (`stella.views.call`), presses
- * the WebView saw grant the session its gesture, and saved values, data and the theme reach the
- * page as messages (`webview.post` → `window.__stellaBridge.receive`).
+ * An HTML view's page: the view's document with `window.stella` put in first, drawn by the engine (`<htmlpage>`: Blitz
+ * + Hermes, no WebView) or, where the engine can't take it, by the platform's WebView (on the phone, iOS
+ * NativeWebViews.swift / Android NativeWebViews.kt). Calls from the page go to the view's session
+ * (`stella.views.call`), presses the renderer saw grant the session its gesture, and saved values, data and the theme
+ * reach the page as messages (`htmlpage.post` / `webview.post` → `window.__stellaBridge.receive`).
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kind, insets, still = false, layoutWidth, radius, onPainted, inline }: HtmlViewFrameProps) {
   // A page on the phone hears its own platform, so it can lay out for touch.
   const platform = phonePlatform();
   const theme = useMemo<Theme>(() => (platform && given.platform !== platform ? { ...given, platform } : given), [given, platform]);
   const views = globalThis.stella.views;
+  const [refused, setRefused] = useState<string | null>(null);
+  const native = !refused && nativeHtmlViews();
+  const onPaintedRef = useRef(onPainted);
+  onPaintedRef.current = onPainted;
+  const inlineRef = useRef(inline);
+  inlineRef.current = inline;
+  const inlineText = inline?.textColor ?? null;
   const latest = useRef({ snapshot, theme, insets });
   latest.current = { snapshot, theme, insets };
   /** What the page holds: the values it was started with, its own changes and what it was sent since. */
@@ -89,7 +119,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     const storage = { ...(s.storage ?? {}) };
     known.current = { storage: { ...storage }, data: s.data ?? null, theme: th, insets: ins };
     nonce.current = null;
-    const page = still && layoutWidth && platform ? withLayoutWidth(snapshot.html, layoutWidth) : snapshot.html;
+    const doc = inlineText === null ? snapshot.html : withInlineBase(snapshot.html, inlineText);
+    const page = still && !native && layoutWidth && platform ? withLayoutWidth(doc, layoutWidth) : doc;
     return injectHtmlViewBridge(page, {
       storage,
       data: s.data ?? null,
@@ -100,13 +131,18 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
       ...(still ? { live: false } : {}),
     });
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
-  }, [snapshot.html, theme.dark, still, kind, title, layoutWidth, platform]);
+  }, [snapshot.html, theme.dark, native, still, kind, title, layoutWidth, platform, inlineText]);
 
   const post = useCallback(
     (message: HtmlViewHostMessage) => {
-      void stella.engine.webview.post(id, message).catch(() => undefined);
+      const engine = stella.engine as unknown as {
+        htmlpage?: { post(id: string, data: unknown): Promise<void> };
+        webview: { post(id: string, data: unknown): Promise<void> };
+      };
+      const sent = native ? engine.htmlpage?.post(`${id}-native`, message) : engine.webview.post(id, message);
+      void sent?.catch(() => undefined);
     },
-    [id],
+    [id, native],
   );
 
   useEffect(() => {
@@ -176,13 +212,46 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme: given, title, kin
     [views, filePath, post, still],
   );
 
-  // A still needs the engine's page everywhere but the phone, whose WebView draws the card's page (calls refused).
-  if (still && !platform) return null;
+  if (native) {
+    return (
+      <htmlpage
+        id={`${id}-native`}
+        {...(inline ? { h: inline.h, transparent: true, pageSleep: inline.sleep } : { grow: 1, minH: 0 })}
+        w="full"
+        html={html}
+        dark={theme.dark}
+        {...(still ? { inert: true } : {})}
+        onPageState={(e: HtmlPageState) => {
+          if (e.state === "fallback") {
+            console.info(`[html-view] ${filePath} opens in the WebView: ${e.reason}`);
+            onPaintedRef.current?.({ native: false, reason: e.reason });
+            setRefused(e.reason);
+          } else if (e.state === "navigate") {
+            if (!still && /^https?:\/\//iu.test(e.url)) openExternalUrl(e.url);
+          } else if (e.state === "painted") {
+            console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""}${inline ? ", inline" : ""})`);
+            onPaintedRef.current?.({ native: true, ms: e.ms });
+            inlineRef.current?.onFramed();
+          } else if (e.state === "resized") {
+            inlineRef.current?.onFramed();
+          } else if (e.state === "content") {
+            inlineRef.current?.onContent(e.h);
+          }
+        }}
+        onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
+        onPagePress={() => {
+          if (!still) views?.press?.(filePath);
+        }}
+      />
+    );
+  }
+  // A still in the WebView only on the phone, laid out at `layoutWidth` and scaled by the WebView (calls refused):
+  // Rune's own scale doesn't reach a native WebView.
+  if (still && (!platform || !layoutWidth)) return null;
   return (
     <webview
       id={id}
-      grow={1}
-      minH={0}
+      {...(inline ? { h: inline.h } : { grow: 1, minH: 0 })}
       w="full"
       {...(radius ? { radius } : {})}
       label={title ?? "View"}
