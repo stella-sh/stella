@@ -1,5 +1,5 @@
 //! The compatibility check a page passes before it opens natively: a scan of its HTML for what this
-//! engine doesn't draw (canvas, video, iframes, WebGL), script libraries built on those, and ES modules.
+//! engine doesn't draw (video, iframes, WebGL), script libraries built on those, and ES modules.
 //! What the scan can't see (a script that throws, an API the bridge doesn't have) is caught while the page
 //! loads, see `js`.
 
@@ -31,7 +31,6 @@ fn rules() -> &'static [Rule] {
     RULES.get_or_init(|| {
         let r = |why: &'static str, re: &str| Rule { why, re: Regex::new(re).expect("check rule") };
         vec![
-            r("canvas", r"(?i)<canvas[\s>]|\.getContext\s*\("),
             r("video", r"(?i)<video[\s>]"),
             r("audio controls", r"(?i)<audio[^>]*\scontrols"),
             r("iframe", r"(?i)<iframe[\s>]"),
@@ -40,7 +39,7 @@ fn rules() -> &'static [Rule] {
             r("ES module script", r#"(?i)<script[^>]*type\s*=\s*["']?module"#),
             r(
                 "chart library",
-                r"(?i)chart(\.umd)?(\.min)?\.js|chart\.js@|new\s+Chart\s*\(|echarts|highcharts|apexcharts|plotly|vega(-lite)?(\.min)?\.js|chartist|uplot",
+                r"(?i)echarts|highcharts|apexcharts|plotly|vega(-lite)?(\.min)?\.js|chartist|uplot",
             ),
             r("D3", r#"(?i)d3(\.v\d)?(\.min)?\.js|["']d3@|\bd3\.(select|scale|axis|line|arc|pie|forceSimulation)"#),
             r("map library", r"(?i)leaflet(\.min)?\.js|mapbox-gl|maplibre|openlayers"),

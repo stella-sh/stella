@@ -1,0 +1,1018 @@
+diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
+--- a/blitz-dom/assets/default.css	2026-12-08 19:33:02.746616672 -0700
++++ b/blitz-dom/assets/default.css	2026-12-08 19:33:02.749816473 -0700
+@@ -71,6 +71,15 @@
+     margin: 3px 3px 3px 4px;
+ }
+ 
++input[type="range" i] {
++    border: none;
++    padding: 0;
++    margin: 2px;
++    background-color: transparent;
++    color: #0075ff;
++    cursor: default;
++}
++
+ input[type="radio"] {
+     width: 14px;
+     height: 14px;
+diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
+--- a/blitz-dom/src/document.rs	2026-12-08 19:33:02.746642712 -0700
++++ b/blitz-dom/src/document.rs	2026-12-08 19:33:02.749839233 -0700
+@@ -340,6 +340,8 @@
+     pub(crate) click_count: u16,
+     /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
+     pub(crate) drag_mode: DragMode,
++    /// The slider whose thumb a held pointer is dragging.
++    pub(crate) range_drag: Option<NodeId>,
+     /// The scrollbar thumb currently under the pointer, if any
+     pub(crate) hovered_scrollbar: Option<crate::node::ScrollbarRef>,
+     /// When each scroll container's overlay scrollbars were last shown
+@@ -560,6 +562,7 @@
+             focus_node_id: None,
+             active_node_id: None,
+             mousedown_node_id: None,
++            range_drag: None,
+             has_active_animations: false,
+             subdoc_is_animating: false,
+             has_canvas: false,
+@@ -2736,6 +2739,22 @@
+     }
+ 
+     /// Computes the size and position of the `Node` relative to the viewport
++    /// Sets what a text field or textarea shows (as setting its `value` from script does), laying
++    /// it out again; false when `node_id` isn't one.
++    pub fn set_text_input_value(&mut self, node_id: NodeId, value: &str) -> bool {
++        let Some(node) = self.nodes.get_mut(node_id) else { return false };
++        let Some(input) = node.element_data_mut().and_then(|e| e.text_input_data_mut()) else { return false };
++        input.set_text(&mut self.font_ctx.lock().unwrap(), &mut self.layout_ctx, value);
++        node.mark_ancestors_dirty();
++        true
++    }
++
++    /// The fonts the document's text is shaped with (its `@font-face` fonts registered), for
++    /// embedders that shape text of their own (canvas `fillText`).
++    pub fn font_ctx(&self) -> Arc<Mutex<parley::FontContext>> {
++        self.font_ctx.clone()
++    }
++
+     pub fn get_client_bounding_rect(&self, node_id: NodeId) -> Option<BoundingRect> {
+         // Non-atomic inline elements have no layout box of their own: return
+         // the union of their per-line-box fragment rects.
+diff -ruN a/blitz-dom/src/events/pointer.rs b/blitz-dom/src/events/pointer.rs
+--- a/blitz-dom/src/events/pointer.rs	2026-12-08 19:33:02.746693022 -0700
++++ b/blitz-dom/src/events/pointer.rs	2026-12-08 19:33:02.749887923 -0700
+@@ -12,7 +12,7 @@
+     navigation::NavigationOptions,
+ };
+ use keyboard_types::Modifiers;
+-use markup5ever::local_name;
++use markup5ever::{QualName, local_name, ns};
+ use style::values::computed::{Overflow, TouchAction, UserSelect};
+ use style_dom::ElementState;
+ use taffy::AbsoluteAxis;
+@@ -202,6 +202,41 @@
+     (allow_x, allow_y)
+ }
+ 
++/// The `<input type=range>` under (page) `x`, if `id` is one that isn't disabled.
++fn range_input(doc: &BaseDocument, id: NodeId) -> bool {
++    doc.get_node(id)
++        .and_then(|n| n.element_data())
++        .is_some_and(|e| {
++            e.name.local == local_name!("input")
++                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
++                && e.attr(local_name!("disabled")).is_none()
++        })
++}
++
++/// Moves a slider's value to where (page) `x` falls on its track and queues an `input` event when
++/// it changed.
++pub(crate) fn set_range_from_x(doc: &mut BaseDocument, id: NodeId, x: f32) {
++    let Some(rect) = doc.get_client_bounding_rect(id) else { return };
++    let scroll = doc.viewport_scroll();
++    let Some(node) = doc.get_node(id) else { return };
++    let Some(el) = node.element_data() else { return };
++    let layout = node.final_layout();
++    let left = rect.x + scroll.x + (layout.padding.left + layout.border.left) as f64;
++    let width = layout.content_box_width() as f64;
++    let thumb_r = (8.0f64).min(layout.content_box_height() as f64 / 2.0).max(2.0);
++    let span = (width - 2.0 * thumb_r).max(1.0);
++    let frac = ((x as f64 - left - thumb_r) / span).clamp(0.0, 1.0);
++    let (min, max, step, old) = crate::node::range_state(el);
++    let value = crate::node::snap_range(min, max, step, min + (max - min) * frac);
++    if value == old && el.attr(local_name!("value")).is_some() {
++        return;
++    }
++    let text = crate::node::range_value_string(value);
++    doc.mutate().set_attribute(id, QualName::new(None, ns!(), local_name!("value")), &text);
++    doc.queue_ua_event(id, DomEventData::Input(BlitzInputEvent { value: text }));
++    doc.shell_provider.request_redraw();
++}
++
+ pub(crate) fn handle_pointermove(
+     doc: &mut BaseDocument,
+     target: NodeId,
+@@ -211,6 +246,15 @@
+     let y = event.page_y();
+     let buttons = event.buttons;
+ 
++    if let Some(id) = doc.range_drag {
++        if buttons == MouseEventButtons::None {
++            doc.range_drag = None;
++        } else {
++            set_range_from_x(doc, id, x);
++            return true;
++        }
++    }
++
+     let mut changed = doc.set_pointer_hover_to(event.id, x, y);
+ 
+     // Check if we've moved enough to be considered a selection drag (2px threshold).
+@@ -444,6 +488,14 @@
+     // but not DOM children), so we use the hit result for text selection.
+     let actual_target = hit.node_id;
+ 
++    // A press on a slider moves its thumb there and drags it until release.
++    if button == MouseEventButton::Main && range_input(doc, actual_target) {
++        doc.range_drag = Some(actual_target);
++        set_range_from_x(doc, actual_target, x);
++        doc.set_focus_to(actual_target);
++        return;
++    }
++
+     // Check what kind of element we're dealing with and extract needed info
+     enum ClickTarget {
+         TextInput {
+@@ -575,6 +627,9 @@
+     // locally for use within this function
+     let drag_mode = doc.drag_mode.take();
+ 
++    // A slider drag ends here (page scripts fire its `change` on this release).
++    doc.range_drag = None;
++
+     // Don't dispatch click if we were doing a text selection drag or panning
+     // the document with a touch. Nor for a prevented touch or pen: that may be a
+     // prevented `touchend`, which does suppress the click.
+diff -ruN a/blitz-dom/src/layout/construct.rs b/blitz-dom/src/layout/construct.rs
+--- a/blitz-dom/src/layout/construct.rs	2026-12-08 19:33:02.746811992 -0700
++++ b/blitz-dom/src/layout/construct.rs	2026-12-08 19:33:02.749985253 -0700
+@@ -970,6 +970,19 @@
+     if !is_multiline {
+         editor.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
+     }
++    let placeholder = node.attr(local_name!("placeholder")).map(str::to_owned);
++    let SpecialElementData::TextInput(text_input_data) =
++        &mut doc.nodes[input_element_id].data.downcast_element_mut().unwrap().special_data
++    else {
++        unreachable!();
++    };
++    text_input_data.sync_placeholder(
++        placeholder.as_deref(),
++        doc.viewport.scale_f64() as f32,
++        None,
++        &mut doc.font_ctx.lock().unwrap(),
++        &mut doc.layout_ctx,
++    );
+ }
+ 
+ fn create_checkbox_input(doc: &mut BaseDocument, input_element_id: NodeId) {
+diff -ruN a/blitz-dom/src/layout/damage.rs b/blitz-dom/src/layout/damage.rs
+--- a/blitz-dom/src/layout/damage.rs	2026-12-08 19:33:02.746811992 -0700
++++ b/blitz-dom/src/layout/damage.rs	2026-12-08 19:33:02.749985253 -0700
+@@ -522,6 +522,10 @@
+                     let mut font_ctx = font_ctx.lock().unwrap();
+                     input.editor.refresh_layout(&mut font_ctx, layout_ctx);
+                 }
++                if let Some(p) = input.placeholder.as_mut() {
++                    p.set_scale(scale);
++                    p.refresh_layout(&mut font_ctx.lock().unwrap(), layout_ctx);
++                }
+                 node.insert_damage(ONLY_RELAYOUT);
+             }
+         }
+diff -ruN a/blitz-dom/src/layout/inline/build.rs b/blitz-dom/src/layout/inline/build.rs
+--- a/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:33:02.746837392 -0700
++++ b/blitz-dom/src/layout/inline/build.rs	2026-12-08 19:33:02.750005623 -0700
+@@ -21,6 +21,51 @@
+     stylo_to_parley,
+ };
+ 
++/// Inline boxes that stand for the inline-start / inline-end edges (margin, border and padding) of an
++/// inline element whose content flows in the line: their id is the element's id with [`SPACER_BIT`] set
++/// (and [`SPACER_END_BIT`] for the end edge). They are sized when built and have no node of their own.
++pub(crate) const SPACER_BIT: u64 = 1 << 63;
++pub(crate) const SPACER_END_BIT: u64 = 1 << 62;
++
++/// The element an edge spacer stands for, if `id` is one.
++pub fn spacer_owner(id: u64) -> Option<NodeId> {
++    (id & SPACER_BIT != 0).then(|| NodeId::from_u64(id & !(SPACER_BIT | SPACER_END_BIT)))
++}
++
++/// The CSS px an inline element's margin, border and padding take on its left (`end` false) or right side.
++fn inline_edge(style: &style::properties::ComputedValues, end: bool) -> f32 {
++    use style::values::computed::CSSPixelLength;
++    let zero = CSSPixelLength::new(0.0);
++    let m = style.get_margin();
++    let p = style.get_padding();
++    let b = style.get_border();
++    let margin = match if end { &m.margin_right } else { &m.margin_left } {
++        style::values::generics::length::GenericMargin::LengthPercentage(lp) => lp.resolve(zero).px(),
++        _ => 0.0,
++    };
++    let padding = (if end { &p.padding_right } else { &p.padding_left }).0.resolve(zero).px();
++    let (bw, bs) = if end { (b.border_right_width.0, b.border_right_style) } else { (b.border_left_width.0, b.border_left_style) };
++    let border = if bs.none_or_hidden() { 0.0 } else { bw.to_f32_px() };
++    margin + padding + border
++}
++
++fn push_edge_spacer(builder: &mut TreeBuilder<TextBrush>, node: &crate::Node, scale: f32, end: bool) {
++    let Some(style) = node.primary_styles() else { return };
++    let width = inline_edge(&style, end);
++    if !(width > 0.0) || !width.is_finite() {
++        return;
++    }
++    builder.push_inline_box(InlineBox {
++        id: node.id.as_u64() | SPACER_BIT | if end { SPACER_END_BIT } else { 0 },
++        kind: InlineBoxKind::InFlow,
++        index: 0,
++        width: width * scale,
++        height: 0.0,
++        baseline: None,
++        vertical_align: Default::default(),
++    });
++}
++
+ pub(crate) fn build_inline_layout_into(
+     nodes: &crate::NodeTree,
+     layout_ctx: &mut LayoutContext<TextBrush>,
+@@ -93,7 +138,7 @@
+             &mut text_transformer,
+             nodes,
+             before_id,
+-            &text_transform,
++            &text_transform, scale,
+         );
+     }
+     for child_id in root_node.children.iter().copied() {
+@@ -102,7 +147,7 @@
+             &mut text_transformer,
+             nodes,
+             child_id,
+-            &text_transform,
++            &text_transform, scale,
+         );
+     }
+     if let Some(after_id) = root_node.after() {
+@@ -111,7 +156,7 @@
+             &mut text_transformer,
+             nodes,
+             after_id,
+-            &text_transform,
++            &text_transform, scale,
+         );
+     }
+ 
+@@ -124,6 +169,7 @@
+         nodes: &crate::NodeTree,
+         node_id: NodeId,
+         parent_text_transform: &CaseTransform,
++        scale: f32,
+     ) {
+         let node = &nodes[node_id];
+ 
+@@ -184,7 +230,7 @@
+                                 text_transformer,
+                                 nodes,
+                                 before_id,
+-                                &text_transform,
++                                &text_transform, scale,
+                             );
+                         }
+                         for child_id in node.children.iter().copied() {
+@@ -194,7 +240,7 @@
+                                 text_transformer,
+                                 nodes,
+                                 child_id,
+-                                &text_transform,
++                                &text_transform, scale,
+                             );
+                         }
+                         if let Some(after_id) = node.after() {
+@@ -203,7 +249,7 @@
+                                 text_transformer,
+                                 nodes,
+                                 after_id,
+-                                &text_transform,
++                                &text_transform, scale,
+                             );
+                         }
+                         builder.pop_style_span();
+@@ -251,6 +297,7 @@
+                                 });
+ 
+                             builder.push_style_span(style);
++                            push_edge_spacer(builder, node, scale, false);
+ 
+                             if let Some(before_id) = node.before() {
+                                 build_inline_layout_recursive(
+@@ -258,7 +305,7 @@
+                                     text_transformer,
+                                     nodes,
+                                     before_id,
+-                                    &text_transform,
++                                    &text_transform, scale,
+                                 );
+                             }
+ 
+@@ -268,7 +315,7 @@
+                                     text_transformer,
+                                     nodes,
+                                     child_id,
+-                                    &text_transform,
++                                    &text_transform, scale,
+                                 );
+                             }
+                             if let Some(after_id) = node.after() {
+@@ -277,10 +324,11 @@
+                                     text_transformer,
+                                     nodes,
+                                     after_id,
+-                                    &text_transform,
++                                    &text_transform, scale,
+                                 );
+                             }
+ 
++                            push_edge_spacer(builder, node, scale, true);
+                             builder.pop_style_span();
+                         }
+                     }
+diff -ruN a/blitz-dom/src/layout/inline/layout.rs b/blitz-dom/src/layout/inline/layout.rs
+--- a/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:33:02.746837392 -0700
++++ b/blitz-dom/src/layout/inline/layout.rs	2026-12-08 19:33:02.750005623 -0700
+@@ -520,6 +520,10 @@
+         let inline_box_count = inline_layout.layout.inline_boxes().len();
+         for index in 0..inline_box_count {
+             inline_layout.layout.edit_inline_box(index, |ibox| {
++                // Edge spacers keep the width they were built with.
++                if super::build::spacer_owner(ibox.id).is_some() {
++                    return;
++                }
+                 let style = self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
+                 let margin = style
+                     .margin()
+@@ -636,6 +640,9 @@
+                     AvailableSpace::MinContent => {
+                         let mut width: f32 = 0.0;
+                         for ibox in inline_layout.layout.inline_boxes() {
++                            if super::build::spacer_owner(ibox.id).is_some() {
++                                continue;
++                            }
+                             let (is_floated, width_style, margin) = {
+                                 let style =
+                                     self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
+@@ -674,6 +681,9 @@
+                         let mut right_band: f32 = 0.0;
+                         let mut width: f32 = 0.0;
+                         for ibox in inline_layout.layout.inline_boxes() {
++                            if super::build::spacer_owner(ibox.id).is_some() {
++                                continue;
++                            }
+                             let (float, clear, width_style, margin) = {
+                                 let style =
+                                     self.child_layout_style(&self.nodes[NodeId::from_u64(ibox.id)]);
+@@ -1130,6 +1140,10 @@
+                     line_has_in_flow_content |= run.advance() > 0.0;
+                 }
+                 if let parley::layout::PositionedLayoutItem::InlineBox(ibox) = item {
++                    if super::build::spacer_owner(ibox.id).is_some() {
++                        line_has_in_flow_content |= ibox.width > 0.0;
++                        continue;
++                    }
+                     let order = ibox_order;
+                     ibox_order += 1;
+                     if inputs.run_mode == RunMode::PerformLayout {
+diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod.rs
+--- a/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:33:02.746837392 -0700
++++ b/blitz-dom/src/layout/inline/mod.rs	2026-12-08 19:33:02.750005623 -0700
+@@ -1,4 +1,4 @@
+-mod build;
++pub(crate) mod build;
+ mod layout;
+ 
+ pub(crate) use build::build_inline_layout_into;
+diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
+--- a/blitz-dom/src/layout/mod.rs	2026-12-08 19:33:02.746837392 -0700
++++ b/blitz-dom/src/layout/mod.rs	2026-12-08 19:33:02.750005623 -0700
+@@ -366,6 +366,10 @@
+                                 &mut doc.font_ctx.lock().unwrap(),
+                                 &mut doc.layout_ctx,
+                             );
++                            if let Some(p) = input.placeholder.as_mut() {
++                            p.set_width(Some(content_width * scale));
++                            p.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
++                        }
+                         }
+                     }
+                     return output;
+@@ -400,21 +404,33 @@
+                                 },
+                             );
+                         }
+-                        None | Some("text" | "password" | "email" | "tel" | "url" | "search") => {
++                        None | Some("text" | "password" | "email" | "tel" | "url" | "search" | "number") => {
++                            // As browsers size a text field: `size` average characters (20 by default).
++                            let chars = element_data
++                                .attr(local_name!("size"))
++                                .and_then(|v| v.trim().parse::<f32>().ok())
++                                .filter(|v| *v > 0.0)
++                                .unwrap_or(20.0);
++                            let width = chars * font_size.unwrap_or(16.0) * 0.6;
+                             return compute_leaf_layout(
+                                 inputs,
+                                 &node.layout_style(),
+                                 resolve_calc_value,
+                                 |_known_size, _available_space| taffy::Size {
+-                                    width: match inputs.available_space.width {
+-                                        AvailableSpace::Definite(limit) => limit.min(300.0),
+-                                        AvailableSpace::MinContent => 0.0,
+-                                        AvailableSpace::MaxContent => 300.0,
+-                                    },
++                                    width,
+                                     height: resolved_line_height.unwrap_or(16.0),
+                                 },
+                             );
+                         }
++                        Some("range") => {
++                            // A slider's default size (Chrome: 129 x 16).
++                            return compute_leaf_layout(
++                                inputs,
++                                &node.layout_style(),
++                                resolve_calc_value,
++                                |_known_size, _available_space| taffy::Size { width: 129.0, height: 16.0 },
++                            );
++                        }
+                         _ => {}
+                     }
+                 }
+diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
+--- a/blitz-dom/src/lib.rs	2026-12-08 19:33:02.746837392 -0700
++++ b/blitz-dom/src/lib.rs	2026-12-08 19:33:02.750005623 -0700
+@@ -84,6 +84,8 @@
+ mod accessibility;
+ 
+ pub use crate::layout::LayoutPassState;
++pub use crate::layout::inline::build::spacer_owner;
++pub use node::{range_fraction, range_state, range_value_string, snap_range};
+ pub use crate::layout::paint_tree::{HoistedPaintChild, StackingContext, hoisted_child_position};
+ pub use crate::layout::replaced::IntrinsicSizes;
+ pub use crate::layout::text_transform::{full_size_kana, full_width};
+diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
+--- a/blitz-dom/src/node/element.rs	2026-12-08 19:33:02.746951411 -0700
++++ b/blitz-dom/src/node/element.rs	2026-12-08 19:33:02.750184812 -0700
+@@ -1167,3 +1167,38 @@
+         assert_eq!(bubbled, -50.0);
+     }
+ }
++
++
++/// `min`, `max`, `step` and the current value of an `<input type=range>` (value clamped and on a step).
++pub fn range_state(el: &ElementData) -> (f64, f64, f64, f64) {
++    let num = |n: &str| el.attr(LocalName::from(n)).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite());
++    let min = num("min").unwrap_or(0.0);
++    let max = num("max").unwrap_or(100.0).max(min);
++    let step = el.attr(LocalName::from("step")).filter(|s| s.trim().eq_ignore_ascii_case("any")).map(|_| 0.0).or(num("step")).filter(|s| *s >= 0.0).unwrap_or(1.0);
++    let value = num("value").unwrap_or(if max < min { min } else { min + (max - min) / 2.0 });
++    (min, max, step, snap_range(min, max, step, value))
++}
++
++/// `value` clamped to `min..=max` and moved to the nearest step from `min`.
++pub fn snap_range(min: f64, max: f64, step: f64, value: f64) -> f64 {
++    let mut v = value.clamp(min, max);
++    if step > 0.0 {
++        v = min + ((v - min) / step).round() * step;
++        if v > max {
++            v -= step;
++        }
++        v = v.clamp(min, max);
++    }
++    v
++}
++
++/// Where the thumb of an `<input type=range>` sits, from 0 (min) to 1 (max).
++pub fn range_fraction(el: &ElementData) -> f64 {
++    let (min, max, _, value) = range_state(el);
++    if max > min { (value - min) / (max - min) } else { 0.0 }
++}
++
++/// A step-snapped value as a string, the way `input.value` reports it.
++pub fn range_value_string(v: f64) -> String {
++    if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { format!("{v}") }
++}
+diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
+--- a/blitz-dom/src/node/mod.rs	2026-12-08 19:33:02.746951411 -0700
++++ b/blitz-dom/src/node/mod.rs	2026-12-08 19:33:02.750184812 -0700
+@@ -19,6 +19,7 @@
+ };
+ pub(crate) use element::parse_classes;
+ pub use element::{
++    range_fraction, range_state, range_value_string, snap_range,
+     CanvasData, DocumentData, ElementData, ImageData, ImageResourceData, LayoutData,
+     ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
+     SpecialElementType, Status,
+diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
+--- a/blitz-dom/src/node/node.rs	2026-12-08 19:33:02.746951411 -0700
++++ b/blitz-dom/src/node/node.rs	2026-12-08 19:33:02.750184812 -0700
+@@ -491,7 +491,7 @@
+         }
+     }
+ 
+-    pub(crate) fn display_style(&self) -> Option<StyloDisplay> {
++    pub fn display_style(&self) -> Option<StyloDisplay> {
+         let display = self.primary_styles().as_ref()?.clone_display();
+         Some(
+             if self.element_data().is_some_and(|el| el.is_button_input()) {
+@@ -1917,7 +1917,9 @@
+                         union(&mut line_rect, x0, y0, x1, y1);
+                     }
+                     PositionedLayoutItem::InlineBox(inline_box) => {
+-                        if !is_in_target(NodeId::from_u64(inline_box.id)) {
++                        let owner = crate::layout::inline::build::spacer_owner(inline_box.id)
++                            .unwrap_or(NodeId::from_u64(inline_box.id));
++                        if !is_in_target(owner) {
+                             continue;
+                         }
+                         let x0 = inline_box.x;
+diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
+--- a/blitz-dom/src/node/text.rs	2026-12-08 19:33:02.746951411 -0700
++++ b/blitz-dom/src/node/text.rs	2026-12-08 19:33:02.750184812 -0700
+@@ -104,6 +104,8 @@
+     /// `final_layout`. Paint draws text from the unrounded origin so that it keeps its sub-pixel
+     /// position while box edges stay snapped. Set by the `writing-mode` layout pass; zero otherwise.
+     pub content_box_subpixel_offset: taffy::Point<f32>,
++    /// The `placeholder` attribute laid out with the editor's styles, shown while the value is empty.
++    pub placeholder: Option<Box<parley::PlainEditor<TextBrush>>>,
+ }
+ 
+ // FIXME: Implement Clone for PlainEditor
+@@ -121,9 +123,41 @@
+             is_multiline,
+             scroll_offset: 0.0,
+             content_box_subpixel_offset: taffy::Point::ZERO,
++            placeholder: None,
+         }
+     }
+ 
++    /// Lays out `text` (the `placeholder` attribute) with the editor's styles, scale and width.
++    pub fn sync_placeholder(
++        &mut self,
++        text: Option<&str>,
++        scale: f32,
++        width: Option<f32>,
++        font_ctx: &mut FontContext,
++        layout_ctx: &mut LayoutContext<TextBrush>,
++    ) {
++        let Some(text) = text.filter(|t| !t.is_empty()) else {
++            self.placeholder = None;
++            return;
++        };
++        // Reading the styles goes through `edit_styles`, which drops the editor's layout: lay it out again.
++        let had_layout = self.editor.try_layout().is_some();
++        let styles = self.editor.edit_styles().clone();
++        if had_layout {
++            self.editor.refresh_layout(font_ctx, layout_ctx);
++        }
++        let p = self.placeholder.get_or_insert_with(|| Box::new(parley::PlainEditor::new(16.0)));
++        // A placeholder shows as one line; line breaks in the attribute are dropped.
++        let text = if self.is_multiline { text.to_owned() } else { text.replace(['\n', '\r'], "") };
++        if p.raw_text() != text.as_str() {
++            p.set_text(&text);
++        }
++        *p.edit_styles() = styles;
++        p.set_scale(scale);
++        p.set_width(width);
++        p.refresh_layout(font_ctx, layout_ctx);
++    }
++
+     pub fn set_text(
+         &mut self,
+         font_ctx: &mut FontContext,
+diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/form_controls.rs
+--- a/blitz-paint/src/render/form_controls.rs	2026-12-08 19:33:02.747375250 -0700
++++ b/blitz-paint/src/render/form_controls.rs	2026-12-08 19:33:02.750619291 -0700
+@@ -11,6 +11,10 @@
+         if self.element.name.local != local_name!("input") {
+             return;
+         }
++        if self.node.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range")) {
++            self.draw_range(scene);
++            return;
++        }
+         let Some(checked) = self.element.checkbox_input_checked() else {
+             return;
+         };
+@@ -45,6 +49,30 @@
+     }
+ }
+ 
++impl ElementCx<'_, '_> {
++    /// A slider: a 4px track filled up to the value in the accent colour (the element's `color`,
++    /// blue by default) and a round thumb at the value.
++    fn draw_range(&self, scene: &mut impl PaintScene) {
++        let disabled = self.node.attr(local_name!("disabled")).is_some();
++        let frac = blitz_dom::range_fraction(self.element);
++        let accent = if disabled { Color::from_rgba8(178, 178, 178, 255) } else { self.style.clone_color().as_srgb_color() };
++        let content = self.frame.content_box();
++        let s = self.scale;
++        let thumb_r = (8.0 * s).min(content.height() / 2.0).max(2.0 * s);
++        let cy = content.center().y;
++        let x0 = content.x0 + thumb_r;
++        let x1 = (content.x1 - thumb_r).max(x0);
++        let tx = x0 + (x1 - x0) * frac;
++        let track_h = 4.0 * s;
++        let track = RoundedRect::new(content.x0, cy - track_h / 2.0, content.x1, cy + track_h / 2.0, track_h / 2.0);
++        scene.fill(Fill::NonZero, self.transform, Color::from_rgba8(239, 239, 239, 255), None, &track, AntiAliasing::Enabled);
++        scene.stroke(&Stroke::new(1.0 * s), self.transform, Color::from_rgba8(178, 178, 178, 255), None, &track, AntiAliasing::Enabled);
++        let filled = RoundedRect::new(content.x0, cy - track_h / 2.0, tx.max(content.x0 + track_h), cy + track_h / 2.0, track_h / 2.0);
++        scene.fill(Fill::NonZero, self.transform, accent, None, &filled, AntiAliasing::Enabled);
++        scene.fill(Fill::NonZero, self.transform, accent, None, &Circle::new((tx, cy), thumb_r), AntiAliasing::Enabled);
++    }
++}
++
+ fn draw_checkbox(
+     scene: &mut impl PaintScene,
+     checked: bool,
+diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
+--- a/blitz-paint/src/render.rs	2026-12-08 19:33:02.747375250 -0700
++++ b/blitz-paint/src/render.rs	2026-12-08 19:33:02.750619291 -0700
+@@ -634,7 +634,13 @@
+             None,
+         );
+ 
+-        let paints_own_box = !node.is_inline_with_only_block_children();
++        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
++        // `::-webkit-slider-*` parts a page would style instead aren't supported).
++        let native_range = node.element_data().is_some_and(|e| {
++            e.name.local == local_name!("input")
++                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
++        });
++        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
+ 
+         cx.draw_outline(scene);
+         if paints_own_box {
+@@ -1049,6 +1055,7 @@
+                 self.context.dom,
+                 transform,
+                 self.node.id,
++                self.scale,
+             );
+ 
+             // Render text selection highlight (if any) using cached selection ranges
+@@ -1134,6 +1141,25 @@
+                 };
+             }
+ 
++            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
++            // `::placeholder` isn't styled here).
++            if input_data.editor.raw_text().is_empty()
++                && let Some(layout) = input_data.placeholder.as_ref().and_then(|p| p.try_layout())
++            {
++                let color = self.style.get_inherited_text().color.as_srgb_color();
++                let color = color.multiply_alpha(0.54);
++                let mut draw_text_context = self.context.draw_text_context.borrow_mut();
++                crate::text::stroke_text(
++                    scene,
++                    layout.lines(),
++                    self.context.dom,
++                    transform,
++                    TextPaintOptions { scale: self.scale, brush_override: Some(color) },
++                    self.node.id,
++                    &mut draw_text_context,
++                );
++            }
++
+             // Render text
+             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+             crate::text::stroke_text(
+diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
+--- a/blitz-paint/src/text.rs	2026-12-08 19:33:02.747375250 -0700
++++ b/blitz-paint/src/text.rs	2026-12-08 19:33:02.750619291 -0700
+@@ -5,6 +5,8 @@
+ use parley::{Affinity, Cursor, GlyphRun, Layout, Line, PositionedLayoutItem, Selection};
+ use peniko::Fill;
+ use std::sync::Arc;
++use style::properties::generated::longhands::background_clip::single_value::computed_value::T as StyloBackgroundClip;
++use style::values::computed::Image as ComputedImage;
+ 
+ use crate::color::{Color, ToColorColor as _};
+ use crate::text_decorations::{
+@@ -16,65 +18,269 @@
+ 
+ /// Draw the backgrounds of inline elements (e.g. `<span style="background: ...">`).
+ ///
+-/// Each glyph run carries the node id of the innermost inline element it belongs to
+-/// (via its brush). We look up that node's `background-color` and, if non-transparent,
+-/// fill a rectangle covering the run's advance and its font's ascent/descent so that the
+-/// background sits behind the text.
++/// Each inline element gets one fragment per line: the union of its glyph runs, its descendants'
++/// runs and inline boxes, and the edge spacers layout gave it for its own inline-start / inline-end
++/// margin, border and padding (the margin left out). Vertically the fragment spans the content area
++/// of its fonts plus its padding and border. The fragment gets the element's background colour,
++/// its gradient layers (clipped to its glyphs with `background-clip: text`), border-radius on the
++/// sides it starts or ends on, and a solid border.
+ ///
+-/// The inline root's own background is painted separately (as a normal block box), so
+-/// runs belonging to the root are skipped to avoid drawing it twice.
+-pub(crate) fn draw_inline_backgrounds<'a>(
+-    scene: &mut impl PaintScene,
++/// The inline root's own background is painted separately (as a normal block box), so it gets no
++/// fragment here.
++pub(crate) fn draw_inline_backgrounds<'a, S: PaintScene>(
++    scene: &mut S,
+     lines: impl Iterator<Item = Line<'a, TextBrush>>,
+     doc: &BaseDocument,
+     transform: Affine,
+     inline_root_id: NodeId,
++    scale: f64,
+ ) {
++    struct Frag {
++        id: NodeId,
++        x0: f64,
++        x1: f64,
++        y0: f64,
++        y1: f64,
++        start: Option<f64>,
++        end: Option<f64>,
++    }
++    fn touch(frags: &mut Vec<Frag>, id: NodeId, x0: f64, x1: f64, y0: f64, y1: f64) -> usize {
++        let i = match frags.iter().position(|f| f.id == id) {
++            Some(i) => i,
++            None => {
++                frags.push(Frag { id, x0, x1, y0, y1, start: None, end: None });
++                frags.len() - 1
++            }
++        };
++        let f = &mut frags[i];
++        f.x0 = f.x0.min(x0);
++        f.x1 = f.x1.max(x1);
++        f.y0 = f.y0.min(y0);
++        f.y1 = f.y1.max(y1);
++        i
++    }
++    // The inline elements `id` sits in, up to (not including) the inline root, outermost first. The walk
++    // stops at the first box that isn't inline-level: an anonymous block's root isn't a DOM ancestor.
++    fn chain(doc: &BaseDocument, id: NodeId, root: NodeId, out: &mut Vec<NodeId>) {
++        out.clear();
++        let mut walk = Some(id);
++        while let Some(n) = walk {
++            if n == root {
++                break;
++            }
++            let Some(node) = doc.get_node(n) else { break };
++            if node.is_element() {
++                let inline = node.display_style().is_some_and(|d| {
++                    d.outside() == style::values::specified::box_::DisplayOutside::Inline
++                        && d.inside() == style::values::specified::box_::DisplayInside::Flow
++                });
++                if !inline {
++                    break;
++                }
++                out.push(n);
++            }
++            walk = node.parent;
++        }
++        out.reverse();
++    }
++    fn has_bg(doc: &BaseDocument, id: NodeId) -> bool {
++        let Some(styles) = doc.get_node(id).and_then(|n| n.primary_styles()) else { return false };
++        let bg = styles.get_background();
++        let border = styles.get_border();
++        bg.background_color.resolve_to_absolute(&styles.clone_color()).as_srgb_color() != Color::TRANSPARENT
++            || bg.background_image.0.iter().any(|i| matches!(i, ComputedImage::Gradient(_)))
++            || [border.border_top_style, border.border_bottom_style, border.border_left_style, border.border_right_style].iter().any(|s| !s.none_or_hidden())
++    }
++
++    let mut path = Vec::new();
++    let mut frags: Vec<Frag> = Vec::new();
++    let mut wanted: Vec<(NodeId, bool)> = Vec::new();
++    let mut wants = |id: NodeId| -> bool {
++        if let Some(w) = wanted.iter().find(|w| w.0 == id) {
++            return w.1;
++        }
++        let w = has_bg(doc, id);
++        wanted.push((id, w));
++        w
++    };
+     for line in lines {
++        frags.clear();
++        let lm = line.metrics();
+         for item in line.items() {
+-            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+-                continue;
+-            };
+-
+-            let node_id = glyph_run.style().brush.id;
+-            if node_id == inline_root_id {
+-                continue;
++            match item {
++                PositionedLayoutItem::GlyphRun(glyph_run) => {
++                    let metrics = glyph_run.run().font_metrics();
++                    let x0 = glyph_run.offset() as f64;
++                    let x1 = x0 + glyph_run.advance() as f64;
++                    let baseline = glyph_run.baseline() as f64;
++                    let (y0, y1) = (baseline - metrics.ascent as f64, baseline + metrics.descent as f64);
++                    chain(doc, glyph_run.style().brush.id, inline_root_id, &mut path);
++                    for &id in &path {
++                        if wants(id) {
++                            touch(&mut frags, id, x0, x1, y0, y1);
++                        }
++                    }
++                }
++                PositionedLayoutItem::InlineBox(ibox) => {
++                    let (x0, x1) = (ibox.x as f64, (ibox.x + ibox.width) as f64);
++                    let base = lm.baseline as f64;
++                    match blitz_dom::spacer_owner(ibox.id) {
++                        Some(owner) => {
++                            let end = ibox.id & (1 << 62) != 0;
++                            chain(doc, owner, inline_root_id, &mut path);
++                            for &id in &path {
++                                if !wants(id) {
++                                    continue;
++                                }
++                                let (y0, y1) = (base - 1.0, base);
++                                let i = touch(&mut frags, id, x0, x1, y0, y1);
++                                if id == owner {
++                                    // The border box starts after the margin (and ends before it).
++                                    let margin = doc
++                                        .get_node(owner)
++                                        .and_then(|n| n.primary_styles())
++                                        .map(|s| {
++                                            let m = s.get_margin();
++                                            let side = if end { &m.margin_right } else { &m.margin_left };
++                                            match side {
++                                                style::values::generics::length::GenericMargin::LengthPercentage(lp) => {
++                                                    lp.resolve(style::values::computed::CSSPixelLength::new(0.0)).px() as f64 * scale
++                                                }
++                                                _ => 0.0,
++                                            }
++                                        })
++                                        .unwrap_or(0.0);
++                                    if end {
++                                        frags[i].end = Some(x1 - margin);
++                                    } else {
++                                        frags[i].start = Some(x0 + margin);
++                                    }
++                                }
++                            }
++                        }
++                        None => {
++                            let Some(parent) = doc.get_node(NodeId::from_u64(ibox.id)).and_then(|n| n.parent) else { continue };
++                            chain(doc, parent, inline_root_id, &mut path);
++                            for &id in &path {
++                                if wants(id) {
++                                    touch(&mut frags, id, x0, x1, ibox.y as f64, (ibox.y + ibox.height) as f64);
++                                }
++                            }
++                        }
++                    }
++                }
+             }
++        }
+ 
+-            let Some(styles) = doc.get_node(node_id).and_then(|node| node.primary_styles()) else {
++        for f in frags.iter() {
++            let Some(styles) = doc.get_node(f.id).and_then(|node| node.primary_styles()) else { continue };
++            let zero = style::values::computed::CSSPixelLength::new(0.0);
++            let p = styles.get_padding();
++            let b = styles.get_border();
++            let side = |w: f64, s: style::values::computed::BorderStyle| if s.none_or_hidden() { 0.0 } else { w * scale };
++            let (bt, bb, bl, br) = (
++                side(b.border_top_width.0.to_f64_px(), b.border_top_style),
++                side(b.border_bottom_width.0.to_f64_px(), b.border_bottom_style),
++                side(b.border_left_width.0.to_f64_px(), b.border_left_style),
++                side(b.border_right_width.0.to_f64_px(), b.border_right_style),
++            );
++            let pt = p.padding_top.0.resolve(zero).px() as f64 * scale;
++            let pb = p.padding_bottom.0.resolve(zero).px() as f64 * scale;
++            let x0 = f.start.unwrap_or(f.x0);
++            let x1 = f.end.unwrap_or(f.x1);
++            if !(x1 > x0) {
+                 continue;
++            }
++            let rect = Rect::new(x0, f.y0 - pt - bt, x1, f.y1 + pb + bb);
++            let (w, h) = (rect.width(), rect.height());
++            let radius = |r: &style::values::computed::BorderCornerRadius, on: bool| -> f64 {
++                if on { (r.0.width.0.resolve(style::values::computed::CSSPixelLength::new((w / scale) as f32)).px() as f64 * scale).min(w / 2.0).min(h / 2.0) } else { 0.0 }
+             };
++            let (has_start, has_end) = (f.start.is_some(), f.end.is_some());
++            let radii = kurbo::RoundedRectRadii::new(
++                radius(&b.border_top_left_radius, has_start),
++                radius(&b.border_top_right_radius, has_end),
++                radius(&b.border_bottom_right_radius, has_end),
++                radius(&b.border_bottom_left_radius, has_start),
++            );
++            let shape = kurbo::RoundedRect::from_rect(rect, radii);
+ 
++            let bg = styles.get_background();
+             let current_color = styles.clone_color();
+-            let bg_color = styles
+-                .get_background()
+-                .background_color
+-                .resolve_to_absolute(&current_color)
+-                .as_srgb_color();
+-            if bg_color == Color::TRANSPARENT {
+-                continue;
++            let clips = &bg.background_clip.0;
++            let text_clip = |i: usize| clips.get(i % clips.len().max(1)).is_some_and(|c| *c == StyloBackgroundClip::Text);
++            let layers = bg.background_image.0.len();
++            let color_text_clip = text_clip(layers.saturating_sub(1));
++            let bg_color = bg.background_color.resolve_to_absolute(&current_color).as_srgb_color();
++
++            let paint_layers = |scene: &mut S, want_text: bool| {
++                if color_text_clip == want_text && bg_color != Color::TRANSPARENT {
++                    paint_fill(scene, transform, bg_color, &shape);
++                }
++                for i in (0..layers).rev() {
++                    if text_clip(i) != want_text {
++                        continue;
++                    }
++                    if let ComputedImage::Gradient(gradient) = &bg.background_image.0[i] {
++                        let local = Rect::new(0.0, 0.0, w, h);
++                        let (gradient, gt) = crate::gradient::to_peniko_gradient(gradient, local, local, scale, &current_color);
++                        scene.fill(
++                            Fill::NonZero,
++                            transform * Affine::translate((rect.x0, rect.y0)),
++                            anyrender::Paint::Gradient(&gradient),
++                            gt,
++                            &kurbo::RoundedRect::from_rect(local, radii),
++                            AntiAliasing::Enabled,
++                        );
++                    }
++                }
++            };
++            paint_layers(scene, false);
++            if color_text_clip || (0..layers).any(text_clip) {
++                scene.push_layer(Fill::NonZero, peniko::Mix::Normal, 1.0 - f32::EPSILON, transform, &rect, None, None);
++                paint_layers(scene, true);
++                scene.push_layer(
++                    Fill::NonZero,
++                    peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestIn),
++                    1.0,
++                    transform,
++                    &rect.inflate(2.0, 2.0),
++                    None,
++                    None,
++                );
++                for glyph_run in glyph_runs(&line) {
++                    chain(doc, glyph_run.style().brush.id, inline_root_id, &mut path);
++                    if path.contains(&f.id) {
++                        draw_glyph_run(scene, &glyph_run, Color::BLACK, transform);
++                    }
++                }
++                scene.pop_layer();
++                scene.pop_layer();
+             }
+ 
+-            let metrics = glyph_run.run().font_metrics();
+-            let x = glyph_run.offset() as f64;
+-            let w = glyph_run.advance() as f64;
+-            let baseline = glyph_run.baseline() as f64;
+-            let y0 = baseline - metrics.ascent as f64;
+-            let y1 = baseline + metrics.descent as f64;
+-            let rect = Rect::new(x, y0, x + w, y1);
+-
+-            scene.fill(
+-                Fill::NonZero,
+-                transform,
+-                bg_color,
+-                None,
+-                &rect,
+-                AntiAliasing::Enabled,
+-            );
++            // Border: the sides this line's fragment has.
++            let col = |c: &style::values::computed::Color| c.resolve_to_absolute(&current_color).as_srgb_color();
++            let (lw, rw) = (if has_start { bl } else { 0.0 }, if has_end { br } else { 0.0 });
++            if bt > 0.0 || bb > 0.0 || lw > 0.0 || rw > 0.0 {
++                let uniform = bt == bb && bt == lw && bt == rw && col(&b.border_top_color) == col(&b.border_left_color);
++                if uniform && (radii.top_left > 0.0 || radii.top_right > 0.0) {
++                    let inset = kurbo::RoundedRect::from_rect(rect.inset(-bt / 2.0), radii);
++                    scene.stroke(&kurbo::Stroke::new(bt), transform, col(&b.border_top_color), None, &inset, AntiAliasing::Enabled);
++                } else {
++                    let r = rect;
++                    if bt > 0.0 { paint_fill(scene, transform, col(&b.border_top_color), &Rect::new(r.x0, r.y0, r.x1, r.y0 + bt)); }
++                    if bb > 0.0 { paint_fill(scene, transform, col(&b.border_bottom_color), &Rect::new(r.x0, r.y1 - bb, r.x1, r.y1)); }
++                    if lw > 0.0 { paint_fill(scene, transform, col(&b.border_left_color), &Rect::new(r.x0, r.y0, r.x0 + lw, r.y1)); }
++                    if rw > 0.0 { paint_fill(scene, transform, col(&b.border_right_color), &Rect::new(r.x1 - rw, r.y0, r.x1, r.y1)); }
++                }
++            }
+         }
+     }
+ }
+ 
++fn paint_fill(scene: &mut impl PaintScene, transform: Affine, color: Color, shape: &impl kurbo::Shape) {
++    scene.fill(Fill::NonZero, transform, color, None, shape, AntiAliasing::Enabled);
++}
+ /// Per glyph run values recorded while walking a line, so the line can be painted in
+ /// passes (shadows beneath, then glyphs) without re-resolving styles.
+ pub(crate) struct RunRecord {

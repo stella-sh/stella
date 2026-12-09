@@ -3,6 +3,8 @@
 //! scripts. A page that uses what this engine can't draw yet is refused by [`check`] before it opens,
 //! or by the script bridge while it loads, and the caller shows it in the OS WebView instead.
 
+#[cfg(feature = "js")]
+mod canvas;
 pub mod check;
 pub mod host;
 pub mod net;
