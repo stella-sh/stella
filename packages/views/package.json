@@ -10,6 +10,7 @@
     "./compile": "./src/compile.ts",
     "./shorthand": "./src/shorthand.ts",
     "./session": "./src/session.ts",
+    "./html-view": "./src/html-view.ts",
     "./runtime": "./src/runtime.gen.ts",
     "./types/view.d.ts": "./types/view.d.ts",
     "./files": "./src/files.ts",

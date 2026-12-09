@@ -16,7 +16,10 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
+import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import type { ViewSnapshot } from "@stella/views/session";
 import { openOwnViewDriveLink } from "./view-drive-links";
+import { onPhone } from "../shell/phone";
 
 /** The tile is a page tile's size, so it sits in the reply's media row like one. */
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
@@ -174,6 +177,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   // view tiles composites one quad per tile rather than every scaled node in it.
   const [settled, setSettled] = useState(() => stills.has(key));
   const [failed, setFailed] = useState(false);
+  const [page, setPage] = useState<(ViewSnapshot & { html: string }) | null>(null);
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -235,6 +239,10 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     // A run another surface already shows (the open panel) keeps that surface's room.
     const running = Boolean(views.snapshot(filePath)?.tree);
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
+      if (snapshot.html && !snapshot.tree) {
+        setPage(snapshot as ViewSnapshot & { html: string });
+        return;
+      }
       if (!snapshot.tree) {
         if (snapshot.problem) setFailed(true);
         return;
@@ -260,7 +268,17 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   return (
     <col w={VIEW_TILE_W} gap={5}>
       <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
-        {still ? (
+        {page && onScreen && onPhone() ? (
+          // The phone has no engine page to draw a still with: its WebView shows the page, laid out
+          // at the still's width and scaled to the tile, with calls refused; the tile's press stays Rune's.
+          <col absolute={TILE_FILL} inert>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg} />
+          </col>
+        ) : page && onScreen && nativeHtmlViews() ? (
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still />
+          </col>
+        ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
             <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
               <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
