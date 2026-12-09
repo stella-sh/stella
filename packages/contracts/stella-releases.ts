@@ -217,6 +217,263 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-09",
+    release: 101,
+    title: "A steadier Stella, and pages you can share",
+    summary: "Stella's working mark no longer flickers, full-page Views you share open from their link, and a View that misbehaves can't slow Stella down.",
+    tags: ["Improvements", "Fixes"],
+    highlights: [
+      { title: "A steady working mark", text: "The Stella mark that shows while she works no longer flickers or blanks out when her status changes. It moves smoothly from one pose to the next." },
+      { title: "Shared pages open from their link", text: "Full-page Views and Apps you share now open from their link in any browser, filling the page edge to edge." },
+      { title: "Views stay in their lane", text: "A View that uses too much memory or writes endless log lines now stops or quiets down with a clear message, and Stella stays quick around it." },
+    ],
+    translations: {
+      es: {
+        title: "Una Stella más estable y páginas que puedes compartir",
+        summary: "La marca de trabajo de Stella ya no parpadea, las vistas de página completa que compartes se abren desde su enlace y una vista que falla no puede ralentizar a Stella.",
+        highlights: [
+          { title: "Una marca de trabajo estable", text: "La marca de Stella que aparece mientras trabaja ya no parpadea ni desaparece cuando cambia su estado. Pasa con suavidad de una pose a la siguiente." },
+          { title: "Las páginas compartidas se abren desde su enlace", text: "Las vistas y apps de página completa que compartes ahora se abren desde su enlace en cualquier navegador y ocupan toda la página." },
+          { title: "Las vistas no se pasan de la raya", text: "Una vista que usa demasiada memoria o escribe registros sin fin ahora se detiene o se calma con un mensaje claro, y Stella sigue rápida a su alrededor." },
+        ],
+      },
+      fr: {
+        title: "Une Stella plus stable, et des pages à partager",
+        summary: "Le repère de travail de Stella ne clignote plus, les vues pleine page que vous partagez s'ouvrent depuis leur lien, et une vue qui se comporte mal ne peut plus ralentir Stella.",
+        highlights: [
+          { title: "Un repère de travail stable", text: "Le repère de Stella affiché pendant qu'elle travaille ne clignote plus et ne disparaît plus quand son statut change. Il passe en douceur d'une pose à l'autre." },
+          { title: "Les pages partagées s'ouvrent depuis leur lien", text: "Les vues et apps pleine page que vous partagez s'ouvrent maintenant depuis leur lien dans n'importe quel navigateur, en occupant toute la page." },
+          { title: "Les vues restent à leur place", text: "Une vue qui utilise trop de mémoire ou écrit des journaux sans fin s'arrête ou se calme désormais avec un message clair, et Stella reste rapide autour d'elle." },
+        ],
+      },
+      de: {
+        title: "Eine ruhigere Stella und Seiten zum Teilen",
+        summary: "Stellas Arbeitszeichen flackert nicht mehr, ganzseitige Ansichten, die du teilst, öffnen über ihren Link, und eine fehlerhafte Ansicht kann Stella nicht mehr ausbremsen.",
+        highlights: [
+          { title: "Ein ruhiges Arbeitszeichen", text: "Das Stella-Zeichen, das erscheint, während sie arbeitet, flackert nicht mehr und verschwindet nicht, wenn sich ihr Status ändert. Es wechselt weich von einer Pose zur nächsten." },
+          { title: "Geteilte Seiten öffnen über ihren Link", text: "Ganzseitige Ansichten und Apps, die du teilst, öffnen jetzt über ihren Link in jedem Browser und füllen die ganze Seite." },
+          { title: "Ansichten bleiben in ihren Grenzen", text: "Eine Ansicht, die zu viel Speicher braucht oder endlos Protokollzeilen schreibt, stoppt oder wird jetzt mit einer klaren Meldung leiser, und Stella bleibt dabei schnell." },
+        ],
+      },
+      it: {
+        title: "Una Stella più stabile e pagine da condividere",
+        summary: "Il segno di lavoro di Stella non sfarfalla più, le viste a pagina intera che condividi si aprono dal loro link e una vista che si comporta male non può rallentare Stella.",
+        highlights: [
+          { title: "Un segno di lavoro stabile", text: "Il segno di Stella che appare mentre lavora non sfarfalla più e non scompare quando cambia il suo stato. Passa con fluidità da una posa all'altra." },
+          { title: "Le pagine condivise si aprono dal loro link", text: "Le viste e le app a pagina intera che condividi ora si aprono dal loro link in qualsiasi browser e riempiono tutta la pagina." },
+          { title: "Le viste restano al loro posto", text: "Una vista che usa troppa memoria o scrive log senza fine ora si ferma o si calma con un messaggio chiaro, e Stella resta veloce intorno a lei." },
+        ],
+      },
+      pt: {
+        title: "Uma Stella mais estável e páginas para partilhar",
+        summary: "O sinal de trabalho da Stella já não pisca, as vistas de página inteira que partilhas abrem a partir do link e uma vista com problemas já não consegue tornar a Stella lenta.",
+        highlights: [
+          { title: "Um sinal de trabalho estável", text: "O sinal da Stella que aparece enquanto ela trabalha já não pisca nem desaparece quando o estado muda. Passa suavemente de uma pose para a seguinte." },
+          { title: "Páginas partilhadas abrem a partir do link", text: "As vistas e apps de página inteira que partilhas abrem agora a partir do link em qualquer navegador, ocupando a página toda." },
+          { title: "As vistas ficam no seu lugar", text: "Uma vista que usa memória a mais ou escreve registos sem fim agora para ou acalma com uma mensagem clara, e a Stella continua rápida à volta dela." },
+        ],
+      },
+      nl: {
+        title: "Een rustigere Stella en pagina's om te delen",
+        summary: "Stella's werkteken knippert niet meer, weergaven als volledige pagina die je deelt openen via hun link, en een weergave die misgaat kan Stella niet meer vertragen.",
+        highlights: [
+          { title: "Een rustig werkteken", text: "Het Stella-teken dat verschijnt terwijl ze werkt, knippert niet meer en valt niet weg als haar status verandert. Het gaat soepel van de ene pose naar de volgende." },
+          { title: "Gedeelde pagina's openen via hun link", text: "Weergaven en apps als volledige pagina die je deelt, openen nu via hun link in elke browser en vullen de hele pagina." },
+          { title: "Weergaven blijven binnen de lijntjes", text: "Een weergave die te veel geheugen gebruikt of eindeloos logregels schrijft, stopt nu of wordt rustiger met een duidelijke melding, en Stella blijft er snel omheen." },
+        ],
+      },
+      ru: {
+        title: "Более спокойная Stella и страницы, которыми можно поделиться",
+        summary: "Знак работы Stella больше не мерцает, полностраничные представления, которыми вы делитесь, открываются по ссылке, а сбойное представление больше не может замедлить Stella.",
+        highlights: [
+          { title: "Ровный знак работы", text: "Знак Stella, который виден, пока она работает, больше не мерцает и не пропадает при смене статуса. Он плавно переходит из одной позы в другую." },
+          { title: "Общие страницы открываются по ссылке", text: "Полностраничные представления и приложения, которыми вы делитесь, теперь открываются по ссылке в любом браузере и занимают всю страницу." },
+          { title: "Представления знают меру", text: "Представление, которое берёт слишком много памяти или пишет бесконечные строки журнала, теперь останавливается или затихает с понятным сообщением, а Stella остаётся быстрой." },
+        ],
+      },
+      ja: {
+        title: "より安定した Stella と、共有できるページ",
+        summary: "Stella の作業中マークがちらつかなくなり、共有したページ全体のビューはリンクから開けるようになり、不具合のあるビューが Stella を遅くすることもなくなりました。",
+        highlights: [
+          { title: "落ち着いた作業中マーク", text: "Stella が作業中に表示されるマークは、状態が変わってもちらついたり消えたりしなくなりました。ポーズから次のポーズへなめらかに移ります。" },
+          { title: "共有したページはリンクから開く", text: "共有したページ全体のビューやアプリは、どのブラウザでもリンクから開き、ページいっぱいに表示されるようになりました。" },
+          { title: "ビューは決まりを守る", text: "メモリを使いすぎたりログを延々と書き続けたりするビューは、わかりやすいメッセージとともに止まるか静かになり、Stella はその間も軽快なままです。" },
+        ],
+      },
+      "zh-Hans": {
+        title: "更稳定的 Stella，以及可以分享的页面",
+        summary: "Stella 的工作标志不再闪烁，你分享的整页视图可以通过链接打开，出问题的视图也不会再拖慢 Stella。",
+        highlights: [
+          { title: "稳定的工作标志", text: "Stella 工作时显示的标志在状态变化时不再闪烁或消失，而是从一个姿态平滑过渡到下一个。" },
+          { title: "分享的页面可通过链接打开", text: "你分享的整页视图和应用现在可以在任何浏览器中通过链接打开，并铺满整个页面。" },
+          { title: "视图守好自己的边界", text: "占用内存过多或不停写日志的视图，现在会停下或安静下来并给出清楚的提示，Stella 依然保持流畅。" },
+        ],
+      },
+      "zh-Hant": {
+        title: "更穩定的 Stella，以及可以分享的頁面",
+        summary: "Stella 的工作標誌不再閃爍，你分享的整頁檢視可以透過連結開啟，出問題的檢視也不會再拖慢 Stella。",
+        highlights: [
+          { title: "穩定的工作標誌", text: "Stella 工作時顯示的標誌在狀態改變時不再閃爍或消失，而是從一個姿態平順過渡到下一個。" },
+          { title: "分享的頁面可透過連結開啟", text: "你分享的整頁檢視和應用程式現在可以在任何瀏覽器中透過連結開啟，並填滿整個頁面。" },
+          { title: "檢視守好自己的界線", text: "佔用太多記憶體或不停寫入記錄的檢視，現在會停止或安靜下來並給出清楚的訊息，Stella 依然保持流暢。" },
+        ],
+      },
+      ko: {
+        title: "더 안정된 Stella, 그리고 공유할 수 있는 페이지",
+        summary: "Stella의 작업 표시가 더 이상 깜박이지 않고, 공유한 전체 페이지 보기는 링크로 열리며, 문제가 있는 보기가 Stella를 느리게 만들지 못합니다.",
+        highlights: [
+          { title: "안정된 작업 표시", text: "Stella가 작업하는 동안 보이는 표시가 상태가 바뀌어도 깜박이거나 사라지지 않습니다. 한 자세에서 다음 자세로 부드럽게 넘어갑니다." },
+          { title: "공유한 페이지가 링크로 열립니다", text: "공유한 전체 페이지 보기와 앱이 이제 어느 브라우저에서나 링크로 열리고 페이지를 가득 채웁니다." },
+          { title: "보기는 정해진 선을 지킵니다", text: "메모리를 너무 많이 쓰거나 로그를 끝없이 쓰는 보기는 이제 분명한 메시지와 함께 멈추거나 조용해지고, Stella는 그동안에도 빠르게 움직입니다." },
+        ],
+      },
+      pl: {
+        title: "Spokojniejsza Stella i strony do udostępniania",
+        summary: "Znak pracy Stelli już nie migocze, udostępnione widoki pełnostronicowe otwierają się z linku, a źle działający widok nie spowolni Stelli.",
+        highlights: [
+          { title: "Spokojny znak pracy", text: "Znak Stelli widoczny, gdy pracuje, nie migocze już ani nie znika, gdy zmienia się jej status. Płynnie przechodzi z jednej pozy do następnej." },
+          { title: "Udostępnione strony otwierają się z linku", text: "Udostępniane widoki i aplikacje pełnostronicowe otwierają się teraz z linku w każdej przeglądarce i wypełniają całą stronę." },
+          { title: "Widoki trzymają się granic", text: "Widok, który zużywa za dużo pamięci albo bez końca pisze dziennik, teraz zatrzymuje się lub cichnie z jasnym komunikatem, a Stella pozostaje przy tym szybka." },
+        ],
+      },
+      sv: {
+        title: "En lugnare Stella och sidor du kan dela",
+        summary: "Stellas arbetsmärke flimrar inte längre, helsidesvyer du delar öppnas från sin länk och en vy som krånglar kan inte göra Stella långsam.",
+        highlights: [
+          { title: "Ett lugnt arbetsmärke", text: "Stellamärket som syns medan hon arbetar flimrar inte längre och försvinner inte när hennes status ändras. Det glider mjukt från en pose till nästa." },
+          { title: "Delade sidor öppnas från sin länk", text: "Helsidesvyer och appar som du delar öppnas nu från sin länk i vilken webbläsare som helst och fyller hela sidan." },
+          { title: "Vyer håller sig inom ramarna", text: "En vy som använder för mycket minne eller skriver loggrader i all oändlighet stannar nu eller tystnar med ett tydligt meddelande, och Stella förblir snabb runt den." },
+        ],
+      },
+      nb: {
+        title: "En roligere Stella og sider du kan dele",
+        summary: "Stellas arbeidsmerke flimrer ikke lenger, helsidevisninger du deler, åpnes fra lenken sin, og en visning som oppfører seg rart, kan ikke gjøre Stella treg.",
+        highlights: [
+          { title: "Et rolig arbeidsmerke", text: "Stella-merket som vises mens hun jobber, flimrer ikke lenger og forsvinner ikke når statusen endres. Det glir mykt fra én positur til den neste." },
+          { title: "Delte sider åpnes fra lenken sin", text: "Helsidevisninger og apper du deler, åpnes nå fra lenken sin i hvilken som helst nettleser og fyller hele siden." },
+          { title: "Visninger holder seg innenfor", text: "En visning som bruker for mye minne eller skriver loggeliner uten stopp, stanser nå eller roer seg med en tydelig melding, og Stella holder seg rask rundt den." },
+        ],
+      },
+      da: {
+        title: "En roligere Stella og sider, du kan dele",
+        summary: "Stellas arbejdsmærke flimrer ikke længere, helsidevisninger, du deler, åbner fra deres link, og en visning, der driller, kan ikke gøre Stella langsom.",
+        highlights: [
+          { title: "Et roligt arbejdsmærke", text: "Stella-mærket, der vises, mens hun arbejder, flimrer ikke længere og forsvinder ikke, når hendes status skifter. Det glider blødt fra én positur til den næste." },
+          { title: "Delte sider åbner fra deres link", text: "Helsidevisninger og apps, du deler, åbner nu fra deres link i enhver browser og fylder hele siden." },
+          { title: "Visninger holder sig inden for rammerne", text: "En visning, der bruger for meget hukommelse eller skriver loglinjer uden ende, stopper nu eller falder til ro med en tydelig besked, og Stella forbliver hurtig omkring den." },
+        ],
+      },
+      fi: {
+        title: "Rauhallisempi Stella ja jaettavia sivuja",
+        summary: "Stellan työmerkki ei enää välky, jakamasi koko sivun näkymät aukeavat linkistään, eikä huonosti toimiva näkymä voi hidastaa Stellaa.",
+        highlights: [
+          { title: "Rauhallinen työmerkki", text: "Stellan merkki, joka näkyy hänen työskennellessään, ei enää välky tai katoa tilan vaihtuessa. Se siirtyy pehmeästi asennosta seuraavaan." },
+          { title: "Jaetut sivut aukeavat linkistään", text: "Jakamasi koko sivun näkymät ja sovellukset aukeavat nyt linkistään missä tahansa selaimessa ja täyttävät koko sivun." },
+          { title: "Näkymät pysyvät rajoissaan", text: "Näkymä, joka käyttää liikaa muistia tai kirjoittaa lokia loputtomiin, pysähtyy tai hiljenee nyt selkeän viestin kera, ja Stella pysyy nopeana sen ympärillä." },
+        ],
+      },
+      cs: {
+        title: "Klidnější Stella a stránky ke sdílení",
+        summary: "Značka práce Stelly už nebliká, celostránková zobrazení, která sdílíte, se otevřou z odkazu, a zlobivé zobrazení už Stellu nezpomalí.",
+        highlights: [
+          { title: "Klidná značka práce", text: "Značka Stelly, která se ukazuje, když pracuje, už nebliká a nemizí, když se změní její stav. Plynule přechází z jedné pózy do další." },
+          { title: "Sdílené stránky se otevřou z odkazu", text: "Celostránková zobrazení a aplikace, které sdílíte, se teď otevřou z odkazu v libovolném prohlížeči a vyplní celou stránku." },
+          { title: "Zobrazení se drží v mezích", text: "Zobrazení, které spotřebuje příliš paměti nebo donekonečna zapisuje do protokolu, se teď zastaví nebo ztiší s jasnou zprávou a Stella zůstává rychlá." },
+        ],
+      },
+      el: {
+        title: "Μια πιο σταθερή Stella και σελίδες για κοινοποίηση",
+        summary: "Το σήμα εργασίας της Stella δεν τρεμοπαίζει πια, οι προβολές πλήρους σελίδας που μοιράζεστε ανοίγουν από τον σύνδεσμό τους και μια προβολή που δυσλειτουργεί δεν μπορεί να καθυστερήσει τη Stella.",
+        highlights: [
+          { title: "Ένα σταθερό σήμα εργασίας", text: "Το σήμα της Stella που εμφανίζεται όσο δουλεύει δεν τρεμοπαίζει και δεν εξαφανίζεται πια όταν αλλάζει η κατάστασή της. Περνά ομαλά από τη μία πόζα στην επόμενη." },
+          { title: "Οι κοινόχρηστες σελίδες ανοίγουν από τον σύνδεσμό τους", text: "Οι προβολές και οι εφαρμογές πλήρους σελίδας που μοιράζεστε ανοίγουν πλέον από τον σύνδεσμό τους σε οποιοδήποτε πρόγραμμα περιήγησης και γεμίζουν όλη τη σελίδα." },
+          { title: "Οι προβολές μένουν στα όριά τους", text: "Μια προβολή που χρησιμοποιεί υπερβολική μνήμη ή γράφει ατελείωτες γραμμές καταγραφής πλέον σταματά ή ησυχάζει με ένα σαφές μήνυμα, και η Stella μένει γρήγορη γύρω της." },
+        ],
+      },
+      tr: {
+        title: "Daha sakin bir Stella ve paylaşabileceğin sayfalar",
+        summary: "Stella'nın çalışma işareti artık titremiyor, paylaştığın tam sayfa görünümler bağlantılarından açılıyor ve sorunlu bir görünüm Stella'yı yavaşlatamıyor.",
+        highlights: [
+          { title: "Sakin bir çalışma işareti", text: "Stella çalışırken görünen işaret, durumu değiştiğinde artık titremiyor ya da kaybolmuyor. Bir pozdan diğerine yumuşakça geçiyor." },
+          { title: "Paylaşılan sayfalar bağlantılarından açılır", text: "Paylaştığın tam sayfa görünümler ve uygulamalar artık her tarayıcıda bağlantılarından açılıyor ve sayfanın tamamını kaplıyor." },
+          { title: "Görünümler sınırlarını biliyor", text: "Çok fazla bellek kullanan ya da durmadan günlük satırı yazan bir görünüm artık açık bir mesajla duruyor ya da sessizleşiyor ve Stella çevresinde hızlı kalıyor." },
+        ],
+      },
+      ro: {
+        title: "O Stella mai liniștită și pagini pe care le poți partaja",
+        summary: "Semnul de lucru al Stellei nu mai pâlpâie, vizualizările pe toată pagina pe care le partajezi se deschid din link și o vizualizare care se poartă urât nu mai poate încetini Stella.",
+        highlights: [
+          { title: "Un semn de lucru liniștit", text: "Semnul Stellei care apare cât timp lucrează nu mai pâlpâie și nu mai dispare când i se schimbă starea. Trece lin de la o poziție la următoarea." },
+          { title: "Paginile partajate se deschid din link", text: "Vizualizările și aplicațiile pe toată pagina pe care le partajezi se deschid acum din link în orice browser și umplu toată pagina." },
+          { title: "Vizualizările își știu limitele", text: "O vizualizare care folosește prea multă memorie sau scrie la nesfârșit în jurnal acum se oprește sau se liniștește cu un mesaj clar, iar Stella rămâne rapidă în jurul ei." },
+        ],
+      },
+      hu: {
+        title: "Nyugodtabb Stella és megosztható oldalak",
+        summary: "Stella munkajelzése már nem villog, a megosztott teljes oldalas nézetek a linkjükről nyílnak meg, és egy rosszul működő nézet nem lassíthatja le Stellát.",
+        highlights: [
+          { title: "Nyugodt munkajelzés", text: "A Stella-jel, amely munka közben látszik, már nem villog és nem tűnik el, amikor változik az állapota. Simán vált egyik pózból a következőbe." },
+          { title: "A megosztott oldalak a linkjükről nyílnak meg", text: "A megosztott teljes oldalas nézetek és alkalmazások most bármelyik böngészőben megnyílnak a linkjükről, és kitöltik az egész oldalt." },
+          { title: "A nézetek a helyükön maradnak", text: "Az a nézet, amely túl sok memóriát használ vagy vég nélkül naplósorokat ír, most egy világos üzenettel leáll vagy elcsendesedik, Stella pedig közben is gyors marad." },
+        ],
+      },
+      ar: {
+        title: "Stella أكثر ثباتًا، وصفحات يمكنك مشاركتها",
+        summary: "علامة العمل في Stella لم تعد تومض، والعروض بصفحة كاملة التي تشاركها تُفتح من رابطها، والعرض الذي يتعطل لم يعد يستطيع إبطاء Stella.",
+        highlights: [
+          { title: "علامة عمل ثابتة", text: "علامة Stella التي تظهر أثناء عملها لم تعد تومض أو تختفي عندما تتغير حالتها، بل تنتقل بسلاسة من وضعية إلى التالية." },
+          { title: "الصفحات المشتركة تُفتح من رابطها", text: "العروض والتطبيقات بصفحة كاملة التي تشاركها تُفتح الآن من رابطها في أي متصفح وتملأ الصفحة كلها." },
+          { title: "العروض تلتزم حدودها", text: "العرض الذي يستهلك ذاكرة كبيرة أو يكتب سطور سجل بلا نهاية يتوقف الآن أو يهدأ مع رسالة واضحة، وتبقى Stella سريعة من حوله." },
+        ],
+      },
+      hi: {
+        title: "ज़्यादा स्थिर Stella, और शेयर करने लायक पेज",
+        summary: "Stella का काम वाला निशान अब नहीं टिमटिमाता, आपके शेयर किए पूरे पेज वाले व्यू उनके लिंक से खुलते हैं, और गड़बड़ करने वाला व्यू Stella को धीमा नहीं कर सकता।",
+        highlights: [
+          { title: "स्थिर काम वाला निशान", text: "Stella के काम करते समय दिखने वाला निशान अब उसकी स्थिति बदलने पर न टिमटिमाता है न गायब होता है। वह एक मुद्रा से अगली मुद्रा में आराम से जाता है।" },
+          { title: "शेयर किए पेज उनके लिंक से खुलते हैं", text: "आपके शेयर किए पूरे पेज वाले व्यू और ऐप अब किसी भी ब्राउज़र में उनके लिंक से खुलते हैं और पूरा पेज भर देते हैं।" },
+          { title: "व्यू अपनी हद में रहते हैं", text: "जो व्यू बहुत ज़्यादा मेमोरी लेता है या बिना रुके लॉग लिखता रहता है, वह अब साफ़ संदेश के साथ रुक जाता है या शांत हो जाता है, और Stella उसके आसपास तेज़ बनी रहती है।" },
+        ],
+      },
+      id: {
+        title: "Stella yang lebih tenang, dan halaman yang bisa kamu bagikan",
+        summary: "Tanda kerja Stella tidak lagi berkedip, tampilan halaman penuh yang kamu bagikan terbuka dari tautannya, dan tampilan yang bermasalah tidak bisa lagi membuat Stella lambat.",
+        highlights: [
+          { title: "Tanda kerja yang tenang", text: "Tanda Stella yang muncul saat ia bekerja tidak lagi berkedip atau hilang ketika statusnya berubah. Ia berpindah mulus dari satu pose ke pose berikutnya." },
+          { title: "Halaman yang dibagikan terbuka dari tautannya", text: "Tampilan dan aplikasi halaman penuh yang kamu bagikan kini terbuka dari tautannya di browser mana pun dan memenuhi seluruh halaman." },
+          { title: "Tampilan tahu batasnya", text: "Tampilan yang memakai terlalu banyak memori atau menulis baris log tanpa henti kini berhenti atau mereda dengan pesan yang jelas, dan Stella tetap cepat di sekitarnya." },
+        ],
+      },
+      vi: {
+        title: "Stella ổn định hơn, và những trang bạn có thể chia sẻ",
+        summary: "Dấu hiệu làm việc của Stella không còn nhấp nháy, các chế độ xem toàn trang bạn chia sẻ mở được từ liên kết, và một chế độ xem gặp lỗi không thể làm Stella chậm đi.",
+        highlights: [
+          { title: "Dấu hiệu làm việc ổn định", text: "Dấu hiệu Stella hiện ra khi cô ấy làm việc không còn nhấp nháy hay biến mất khi trạng thái thay đổi. Nó chuyển mượt mà từ tư thế này sang tư thế tiếp theo." },
+          { title: "Trang chia sẻ mở từ liên kết", text: "Các chế độ xem và ứng dụng toàn trang bạn chia sẻ giờ mở được từ liên kết trên mọi trình duyệt và lấp đầy cả trang." },
+          { title: "Chế độ xem biết giới hạn", text: "Một chế độ xem dùng quá nhiều bộ nhớ hoặc ghi nhật ký không ngừng giờ sẽ dừng hoặc lắng xuống kèm thông báo rõ ràng, và Stella vẫn nhanh xung quanh nó." },
+        ],
+      },
+      th: {
+        title: "Stella ที่นิ่งขึ้น และหน้าที่คุณแชร์ได้",
+        summary: "สัญลักษณ์ตอนทำงานของ Stella ไม่กะพริบอีกต่อไป มุมมองแบบเต็มหน้าที่คุณแชร์เปิดได้จากลิงก์ และมุมมองที่ทำงานผิดพลาดไม่ทำให้ Stella ช้าลงอีก",
+        highlights: [
+          { title: "สัญลักษณ์ตอนทำงานที่นิ่ง", text: "สัญลักษณ์ Stella ที่แสดงขณะเธอทำงานไม่กะพริบหรือหายไปเมื่อสถานะเปลี่ยนอีกต่อไป แต่เปลี่ยนจากท่าหนึ่งไปอีกท่าอย่างนุ่มนวล" },
+          { title: "หน้าที่แชร์เปิดได้จากลิงก์", text: "มุมมองและแอปแบบเต็มหน้าที่คุณแชร์ ตอนนี้เปิดได้จากลิงก์ในทุกเบราว์เซอร์และเต็มทั้งหน้า" },
+          { title: "มุมมองอยู่ในขอบเขตของตัวเอง", text: "มุมมองที่ใช้หน่วยความจำมากเกินไปหรือเขียนบันทึกไม่หยุด ตอนนี้จะหยุดหรือเงียบลงพร้อมข้อความที่ชัดเจน และ Stella ยังเร็วเหมือนเดิม" },
+        ],
+      },
+      he: {
+        title: "Stella יציבה יותר, ודפים שאפשר לשתף",
+        summary: "סימן העבודה של Stella כבר לא מהבהב, תצוגות של עמוד מלא שאתה משתף נפתחות מהקישור שלהן, ותצוגה שמתנהגת לא טוב כבר לא יכולה להאט את Stella.",
+        highlights: [
+          { title: "סימן עבודה יציב", text: "הסימן של Stella שמופיע בזמן שהיא עובדת כבר לא מהבהב ולא נעלם כשהסטטוס שלה משתנה. הוא עובר בצורה חלקה מתנוחה אחת לבאה." },
+          { title: "דפים משותפים נפתחים מהקישור שלהם", text: "תצוגות ואפליקציות של עמוד מלא שאתה משתף נפתחות עכשיו מהקישור שלהן בכל דפדפן וממלאות את כל הדף." },
+          { title: "תצוגות נשארות בגבולות שלהן", text: "תצוגה שצורכת יותר מדי זיכרון או כותבת שורות יומן בלי סוף נעצרת עכשיו או נרגעת עם הודעה ברורה, ו-Stella נשארת מהירה סביבה." },
+        ],
+      },
+    },
+  },
+  {
+    date: "2026-12-09",
     release: 100,
     at: "2026-12-09T05:31:55.000Z",
     title: "Views drawn as full pages",
