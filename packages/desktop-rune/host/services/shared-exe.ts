@@ -3,8 +3,8 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { setPriority } from "node:os";
 import path from "node:path";
 import { dlopen, FFIType, ptr } from "bun:ffi";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { hostRunsInEngine } from "../../../node-shared/shared/engine-native";
+import { bunExecutable } from "../../../node-shared/shared/bun-executable";
 
 type SharedExe = { readonly exePath: string; readonly stamp: string; readonly fresh: boolean };
 
@@ -23,7 +23,7 @@ export function holdSharedExe(): void {
   if (!exe) return;
   const marker = path.join(DIR, `.held-${path.basename(exe.exePath)}-${process.pid}`);
   try { writeFileSync(marker, ""); } catch {}
-  void import("@stella/node-shared/shared/shared-exe").then((shared) => shared.heldRuntimeAotExecutables(DIR)).catch(() => {});
+  void import("../../../node-shared/shared/shared-exe").then((shared) => shared.heldRuntimeAotExecutables(DIR)).catch(() => {});
   process.once("exit", (code) => {
     try { rmSync(marker, { force: true }); } catch {}
     if (code === 0 && !started) {
@@ -174,11 +174,11 @@ async function runSharedExeBuild(reason: string): Promise<void> {
   const script = path.join(REPO_ROOT, "packages", "runtime", "scripts", "build-worker-aot.mjs");
   const bun = bunExecutable();
   if (!existsSync(script) || !existsSync(bun)) return;
-  const hydration = await import("@stella/node-shared/integrations/app-hydration");
+  const hydration = await import("../../../node-shared/integrations/app-hydration");
   await hydration.waitForAppHydration().catch(() => undefined);
   const [{ currentHostBootFiles, hostPartCurrent, readSharedExeRecord }, stamps] = await Promise.all([
-    import("@stella/node-shared/shared/shared-exe"),
-    import("@stella/node-shared/shared/runtime-source-stamp"),
+    import("../../../node-shared/shared/shared-exe"),
+    import("../../../node-shared/shared/runtime-source-stamp"),
   ]);
   sourceStamp = stamps.computeRuntimeSourceStamp;
   if (!currentHostBootFiles(REPO_ROOT) || hostPartCurrent(REPO_ROOT, readSharedExeRecord(REPO_ROOT))) return;
