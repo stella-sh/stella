@@ -1559,6 +1559,7 @@ pub fn poll(s: &mut Win, _now: f64, tx: &mut Tx) -> bool {
         });
         wake_dirty(s.node);
     }
+    crate::media::tell_drawn();
     let decoded = crate::media::decoded_since_built();
     let sized = !decoded.is_empty();
     if sized {

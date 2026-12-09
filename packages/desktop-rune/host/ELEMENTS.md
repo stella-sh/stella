@@ -384,7 +384,10 @@ Text inside is lit with the surface it sits on.
   later, which the phone's engine pins). Gradients and `transform` aren't drawn here: bake transforms into `d`.
   Or pass `svg`, a whole `<svg>` document with gradients, `clipPath` and transforms. It is
   rasterized at 2x into the element's own pixels on each change and replaced in place. A
-  72 pt rig at 60 Hz costs about 2 ms of frame CPU at p95.
+  72 pt rig at 60 Hz costs about 2 ms of frame CPU at p95. Big drawings rasterize off the UI
+  thread, so a new element shows nothing for a frame or more: `onDrawn` (engine feature
+  `vector-drawn`) fires once its current drawing's raster is in, for a host that keeps the old
+  drawing up until the new one can show.
 - `video` / `audio`: `src`, `fit`, `autoplay`, `muted`, `loopMedia`, `volume` (0–1). Commands:
   `engine.media.play / pause / seek / state`.
 

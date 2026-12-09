@@ -66,7 +66,11 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
   useEffect(() => {
     if (snapshot?.problem || snapshot?.status === "failed") dismissBoot();
   }, [snapshot?.problem, snapshot?.status]);
-  const drawn = !!snapshot?.tree || !!snapshot?.html || snapshot?.firstRenderMs != null;
+  // An HTML view is drawn once its page is on screen, not when its source arrives (the boot screen and the cloud's picture wait for it).
+  const [pageShown, setPageShown] = useState(false);
+  const onPageShown = useCallback(() => setPageShown(true), []);
+  const page = snapshot?.html && !snapshot.tree ? (snapshot as ViewSnapshot & { html: string }) : null;
+  const drawn = page ? pageShown : !!snapshot?.tree || snapshot?.firstRenderMs != null;
   useEffect(() => {
     if (!drawn || document.documentElement.dataset.viewReady) return;
     dismissBoot();
@@ -95,18 +99,23 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
 
   return (
     <col grow={1} w="full" minH={0} fill={tk.c.background} align="center">
-      <col grow={1} minH={0} w="full" maxW={960} {...keys}>
-        <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
-          {snapshot?.html && !snapshot.tree ? (
-            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={snapshot as ViewSnapshot & { html: string }} theme={theme} title={title || undefined} />
-          ) : snapshot?.tree ? (
-            <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
-          ) : problem ? (
-            <col grow={1} center>
-              <ViewFailed onRetry={() => views?.restart(filePath)} />
-            </col>
-          ) : null}
-        </col>
+      {/* An HTML view is a whole page with its own margins and background, drawn edge to edge as in Stella's tab; a kit view sits in the page's column. */}
+      <col grow={1} minH={0} w="full" {...(page ? {} : { maxW: 960 })} {...keys}>
+        {page ? (
+          <col grow={1} minH={0} w="full">
+            <HtmlViewFrame id="shared-view-page" filePath={filePath} snapshot={page} theme={theme} title={title || undefined} onShown={onPageShown} />
+          </col>
+        ) : (
+          <col grow={1} minH={0} w="full" px={20} pt={24} pb={12}>
+            {snapshot?.tree ? (
+              <ViewRoot tree={snapshot.tree} dispatch={dispatch} scope="shared-view" onSize={onSize} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} />
+            ) : problem ? (
+              <col grow={1} center>
+                <ViewFailed onRetry={() => views?.restart(filePath)} />
+              </col>
+            ) : null}
+          </col>
+        )}
         {snapshot?.tree && viewStopped(snapshot) ? <ViewStoppedNote id="shared-view-stopped" px={20} onRetry={() => views?.restart(filePath)} /> : null}
         {/* The page's own footer (the cloud's picture of a view leaves it out: workers/browser-gateway/src/view-capture.ts). */}
         {/* For a visitor without Stella: where it came from, and a way to have one of their own. */}

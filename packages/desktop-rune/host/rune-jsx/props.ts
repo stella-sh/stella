@@ -363,6 +363,12 @@ export type VectorProps = BoxProps & {
   cache?: boolean;
   /** A whole `<svg>` document (gradients, clipPath, transforms), rasterized at 2x into this element on each change, replaced in place. Takes precedence over `paths`. */
   svg?: string;
+  /**
+   * With `svg`: once the raster of its current drawing is in its pixels (or couldn't be made), so it draws from the next
+   * frame on. A new element shows nothing until then, since big drawings rasterize off the UI thread. Engines with
+   * the `vector-drawn` feature only.
+   */
+  onDrawn?: () => void;
 };
 
 export type SurfacePointer = { kind: "move" | "down" | "up" | "leave"; x: number; y: number; button: "left" | "right" | "middle" | "back" | "forward" | "other" | null; buttons: number; clicks: number; mods: Mods };

@@ -43,6 +43,8 @@ export type HtmlViewFrameProps = {
   still?: boolean;
   /** The page painted (natively) or must leave for the WebView, for a still that waits on it. */
   onPainted?: (state: { native: true; ms: number } | { native: false; reason: string }) => void;
+  /** The page is on screen: painted by the engine, or written into the WebView. */
+  onShown?: () => void;
 };
 
 /**
@@ -51,7 +53,7 @@ export type HtmlViewFrameProps = {
  * view's session (`stella.views.call`), presses the renderer saw grant the session its gesture,
  * and saved values, data and the theme reach the page as messages.
  */
-export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted }: HtmlViewFrameProps) {
+export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, insets, still = false, onPainted, onShown }: HtmlViewFrameProps) {
   const views = globalThis.stella.views;
   const [refused, setRefused] = useState<string | null>(null);
   const native = !refused && nativeHtmlViews();
@@ -62,6 +64,8 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
   const nonce = useRef<string | null>(null);
   const onPaintedRef = useRef(onPainted);
   onPaintedRef.current = onPainted;
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
 
   const html = useMemo(() => {
     const { snapshot: s, theme: th, insets: ins } = latest.current;
@@ -179,6 +183,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
           } else if (e.state === "painted") {
             console.info(`[html-view] ${filePath} painted natively in ${Math.round(e.ms)} ms (${theme.dark ? "dark" : "light"}${still ? ", still" : ""})`);
             onPaintedRef.current?.({ native: true, ms: e.ms });
+            onShownRef.current?.();
           }
         }}
         onPageMessage={(e: { data: unknown }) => onPage(e.data, false)}
@@ -199,6 +204,9 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       transparent
       html={html}
       onMessage={(m: WebviewMessage) => onPage(m.data, true)}
+      onLoad={(e: { phase: string }) => {
+        if (e.phase === "finished") onShownRef.current?.();
+      }}
     />
   );
 }

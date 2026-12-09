@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
-import { pinnedBunPath, pinnedBunVersion } from "@stella/node-shared/shared/bun-executable";
+import { pinnedBunPath, pinnedBunVersion } from "../../../node-shared/shared/bun-executable";
 
-export { launcherRoot, pinnedBunPath, pinnedBunVersion } from "@stella/node-shared/shared/bun-executable";
+export { launcherRoot, pinnedBunPath, pinnedBunVersion } from "../../../node-shared/shared/bun-executable";
 
 const runningPinned = (version: string) => typeof Bun !== "undefined" && Bun.version === version;
 

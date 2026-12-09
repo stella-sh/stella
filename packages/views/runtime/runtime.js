@@ -2729,11 +2729,33 @@ const __sv_main = (() => {
       return String(value);
     }
   };
+  const LOG_WINDOW_MS = 1000;
+  const LOG_WINDOW_CHARS = 256 * 1024;
+  const LOG_LINE_CHARS = 8192;
+  const logWindows = { log: { at: 0, chars: 0, cut: false }, alert: { at: 0, chars: 0, cut: false } };
   const log = (level) =>
     function () {
+      const w = level === "warn" || level === "error" ? logWindows.alert : logWindows.log;
+      const now = Date.now();
+      if (!(now - w.at < LOG_WINDOW_MS && now >= w.at)) {
+        w.at = now;
+        w.chars = 0;
+        w.cut = false;
+      }
+      if (w.chars >= LOG_WINDOW_CHARS) {
+        if (!w.cut) post({ t: "log", level: "warn", text: "More console output this second was dropped: a view logs at most " + LOG_WINDOW_CHARS / 1024 + " KB a second." });
+        w.cut = true;
+        return;
+      }
       const parts = [];
-      for (let i = 0; i < arguments.length; i++) parts.push(format(arguments[i]));
-      post({ t: "log", level, text: parts.join(" ") });
+      for (let i = 0; i < arguments.length && w.chars < LOG_WINDOW_CHARS; i++) {
+        const part = format(arguments[i]);
+        w.chars += part.length + 1;
+        parts.push(part);
+      }
+      let text = parts.join(" ");
+      if (text.length > LOG_LINE_CHARS) text = text.slice(0, LOG_LINE_CHARS) + "…";
+      post({ t: "log", level, text });
     };
   const consoleShim = { log: log("log"), info: log("info"), warn: log("warn"), error: log("error"), debug: log("debug") };
 

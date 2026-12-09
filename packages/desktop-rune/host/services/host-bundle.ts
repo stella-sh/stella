@@ -4,8 +4,8 @@ import path from "node:path";
 import type { Subprocess } from "bun";
 import { requestSharedExeBuild } from "./shared-exe";
 import { currentBuild } from "./source-stamps";
-import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
-import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
+import { hostRunsInEngine } from "../../../node-shared/shared/engine-native";
+import { bunExecutable } from "../../../node-shared/shared/bun-executable";
 
 export const HOST_CACHE_DIR = path.resolve(import.meta.dir, "../../.cache/host");
 const BUILDER = path.join(import.meta.dir, "host-bundle-build.ts");

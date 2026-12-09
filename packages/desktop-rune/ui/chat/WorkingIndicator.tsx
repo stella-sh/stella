@@ -1,5 +1,5 @@
 import { steadyNow } from "@stella/contracts/server-clock";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { StellaCharacter } from "../kit/StellaCharacter";
@@ -11,6 +11,7 @@ import {
   pickWorkingIndicatorToolPose,
   INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS,
   WORKING_INDICATOR_COMPACTING_TEXT,
+  WORKING_INDICATOR_DOTS_SETTLE_MS,
   WORKING_INDICATOR_LONG_THINKING_MS,
   WORKING_INDICATOR_LONG_TOOL_MS,
   WORKING_INDICATOR_POSE_ROTATE_MS,
@@ -74,27 +75,40 @@ export function WorkingIndicator({
     const timer = setInterval(() => setPoseEpoch((epoch) => epoch + 1), WORKING_INDICATOR_POSE_ROTATE_MS);
     return () => clearInterval(timer);
   }, [animationPaused]);
-  const previousPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
-
   const waiting = !toolName && !compacting ? waitingOn : undefined;
   const thinking = !toolName && Boolean(isReasoning) && !compacting && !waiting;
   const stretchMs = useStretchElapsedMs(toolName ? `tool:${toolCallId ?? toolName}` : thinking ? "thinking" : null);
   const thinkingText = thinking ? getWorkingIndicatorThinkingText(stretchMs) : "";
   const longTool = Boolean(toolName) && stretchMs >= WORKING_INDICATOR_LONG_TOOL_MS;
 
+  // The pose belongs to its stretch (a tool call, a labelled think, a pose turn), never to the words beside it:
+  // a new status line keeps the pose, and a new stretch only steps away from the one before it.
+  const lastPoseRef = useRef<WorkingIndicatorCharacterState | undefined>(undefined);
+  const poseSeed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
+  const reasoning = !toolName?.trim() && Boolean(isReasoning);
+  const labelledThinking = reasoning && Boolean(thinkingText || compacting || waiting);
+  const characterState = useMemo(() => {
+    const basePose = getWorkingIndicatorCharacterState({ toolName, isReasoning, seed: poseSeed, avoid: lastPoseRef.current });
+    return basePose === "thinking" && labelledThinking ? pickWorkingIndicatorToolPose(poseSeed, lastPoseRef.current) : basePose;
+  }, [toolName, isReasoning, poseSeed, labelledThinking]);
+  useLayoutEffect(() => {
+    lastPoseRef.current = characterState;
+  }, [characterState]);
+
   const liveDisplay = useMemo(() => {
-    const seed = `${toolCallId ?? reasoningSeed ?? ""}:${poseEpoch}`;
-    const basePose = getWorkingIndicatorCharacterState({ toolName, isReasoning, seed, avoid: previousPoseRef.current });
-    const reasoning = basePose === "thinking";
-    const characterState = reasoning && (thinkingText || compacting || waiting) ? pickWorkingIndicatorToolPose(seed, previousPoseRef.current) : basePose;
     return {
       reasoning,
       status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? computeStillStatus(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
       characterState,
     };
-  }, [status, waiting, toolName, toolCallId, isReasoning, reasoningSeed, poseEpoch, thinkingText, compacting, longTool]);
-  previousPoseRef.current = liveDisplay.characterState;
-  const held = useMinimumVisibleValue(liveDisplay, liveDisplay.reasoning ? 0 : minimumVisibleMs, (a, b) => a.status === b.status && a.characterState === b.characterState);
+  }, [reasoning, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState]);
+  const liveDotsOnly = liveDisplay.characterState === "thinking" && !liveDisplay.status && !compacting;
+  const held = useMinimumVisibleValue(
+    liveDisplay,
+    liveDisplay.reasoning ? 0 : minimumVisibleMs,
+    (a, b) => a.status === b.status && a.characterState === b.characterState,
+    liveDotsOnly ? WORKING_INDICATOR_DOTS_SETTLE_MS : 0,
+  );
   const dotsOnly = held.characterState === "thinking" && !held.status && !compacting;
   const surface = useChatSurfaceLook();
 

@@ -5,7 +5,9 @@ import { uiBuildMode } from "./ui-mode";
 import { transpilerBinary, uiTranspiler } from "./ui-modules-oxc";
 
 export const UI_CACHE_DIR = path.resolve(import.meta.dir, "../../.cache/ui");
-const BUILD_TOOLS = ["../vite-compat.ts", "workspace-packages.ts", "ui-build-child.ts", "ui-modules-build.ts", "ui-modules-format.ts", "ui-modules-oxc.ts", "ui-cache.ts", "source-stamps.ts", "ui-env.ts", "ui-mode.ts", "../../tsconfig.build.json", "../../../../scripts/lib/module-paths.mjs"].map((f) => path.resolve(import.meta.dir, f)).concat(uiTranspiler() === "oxc" ? [transpilerBinary()].filter((f): f is string => !!f) : []);
+const BUILD_TOOLS = ["../vite-compat.ts", "workspace-packages.ts", "ui-build-child.ts", "ui-modules-build.ts", "ui-modules-format.ts", "ui-modules-oxc.ts", "ui-cache.ts", "source-stamps.ts", "ui-env.ts", "ui-mode.ts", "../../tsconfig.build.json", "../../../../scripts/lib/module-paths.mjs"].map((f) => path.resolve(import.meta.dir, f));
+/** What made a boot file besides its inputs: the oxc transpiler is the engine binary, for modules it built. */
+const buildTools = (spec: UiCacheSpec) => (spec.modules && uiTranspiler() === "oxc" ? BUILD_TOOLS.concat([transpilerBinary()].filter((f): f is string => !!f)) : BUILD_TOOLS);
 
 export type UiCacheSpec = { entry: string; tsconfig: string; external: string[]; modules?: boolean };
 
@@ -26,13 +28,20 @@ export const treeRoots = (): { root: string; packages: string } => {
   return { root: root + path.sep, packages: real(path.join(root, "node_modules")) + path.sep };
 };
 
-/** A boot file the oxc transpiler made as modules names app files relative to its root, so the loader moves it to the
- * tree it runs in; any other boot file names this tree's paths, so it holds for this tree only. */
-const relocatable = (spec: UiCacheSpec) => !!spec.modules && uiTranspiler() === "oxc";
+/** Who makes a boot file and whether it holds in any tree. The single bundle is always Bun.build's, whatever transpiler
+ * builds modules, and reaches app files only through `__stellaAppPath`/`__stellaAppUrl` (main.tsx's defineAppRoot), so
+ * it holds in any tree: an app bundle's, built elsewhere, boots a fresh install before hydrate. A modules boot file is
+ * the transpiler's: oxc's names app files relative to its root (the loader moves it to this tree), Bun's names this
+ * tree's paths, so it holds for this tree only. */
+const bootFileOrigin = (spec: UiCacheSpec): { transpiler?: "bun" | "oxc"; root?: string } => {
+  if (!spec.modules) return {};
+  const transpiler = uiTranspiler();
+  return transpiler === "oxc" ? { transpiler } : { transpiler, root: treeRoots().root };
+};
 
 export function uiCacheKey(spec: UiCacheSpec): string {
   const env = Object.entries(process.env).filter(([k]) => k.startsWith("VITE_") || k === "STELLA_UI_BASE_URL").sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify({ bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, transpiler: uiTranspiler(), env, ...(relocatable(spec) ? {} : { root: treeRoots().root }) });
+  return JSON.stringify({ bun: `${Bun.version}+${Bun.revision}`, platform: process.platform, arch: process.arch, mode: uiBuildMode(), entry: fromRoot(spec.entry), tsconfig: fromRoot(spec.tsconfig), external: spec.external, modules: !!spec.modules, env, ...bootFileOrigin(spec) });
 }
 
 export async function validUiCache(): Promise<{ file: string; key: string } | null> {
@@ -43,11 +52,11 @@ export async function validUiCache(): Promise<{ file: string; key: string } | nu
 
 export async function writeUiCache(spec: UiCacheSpec, inputs: string[], build: (outdir: string, footer: string) => Promise<{ inputs: string[]; file: string } | null>): Promise<boolean> {
   const startedAt = Date.now();
-  const before = await stampAll(inputs, BUILD_TOOLS);
+  const before = await stampAll(inputs, buildTools(spec));
   if (!before) return false;
   const folder = await buildFolder(UI_CACHE_DIR);
   const built = await build(folder.path, `//# sourceURL=${spec.entry}?swap=1`).catch(() => null);
-  const after = built ? await stampAll(built.inputs, BUILD_TOOLS) : null;
+  const after = built ? await stampAll(built.inputs, buildTools(spec)) : null;
   const writtenSince = (key: string) => {
     try { return !(statSync(pathOf(key)).mtimeMs < startedAt); } catch { return true; }
   };

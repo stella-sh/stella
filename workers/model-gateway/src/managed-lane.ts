@@ -1214,11 +1214,12 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
         ? (MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS[route.resolvedModel] ?? REASONING_EFFORT_MIN_OUTPUT_TOKENS)[catalogEffort]
         : 0,
     );
-    if (!(maxCostMicroCents > 0)) {
+    // $0 is a real price (a provider's free promo window); only negative or non-finite costs are broken config.
+    if (!(Number.isFinite(maxCostMicroCents) && maxCostMicroCents >= 0)) {
       throw new GatewayError(
         500,
         "internal",
-        `Model "${route.resolvedModel}" has a non-positive price.`,
+        `Model "${route.resolvedModel}" has an invalid price.`,
       );
     }
 
