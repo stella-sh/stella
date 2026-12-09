@@ -29,54 +29,111 @@ Without the tool (`STELLA_VIEWS=1` only), the view reaches only this computer: w
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-  :root { --ink: #0f1728; --muted: #44546c; --page: #ffffff; --blue: #4878db; }
-  .stella-dark { --ink: #eef1f6; --muted: #98a3b5; --page: #0c0e13; --blue: #6f9cf3; }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: 20px 20px calc(24px + var(--stella-inset-bottom, 0px)); }
-  h1 { font-size: 26px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1.5px solid var(--ink); }
-  .hero { font-size: 48px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; }
-  .muted { color: var(--muted); }
-  canvas { display: block; width: 100%; height: 140px; margin: 18px 0; }
-  button { font: inherit; font-weight: 600; padding: 9px 14px; margin-right: 8px; border-radius: 8px; border-width: 1px; border-style: solid; border-color: var(--ink); background: var(--page); color: var(--ink); }
+  :root {
+    --display: "Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --page: #f6f7f9; --surface: #ffffff; --line: #e3e6eb; --ink: #0f1728; --muted: #5d687a;
+    --blue: #4878db; --coral: #e5484d;
+  }
+  .stella-dark {
+    --page: #0e1014; --surface: #171a20; --line: #272b34; --ink: #eef1f6; --muted: #98a3b5;
+    --blue: #6f9cf3; --coral: #ff6b61;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 var(--sans); }
+  main { max-width: 1040px; margin: 0 auto; padding: 20px 16px calc(24px + var(--stella-inset-bottom, 0px)); }
+  h1 { font: 700 24px/1.15 var(--display); letter-spacing: -0.02em; margin: 0; }
+  h2 { font: 600 15px/1.3 var(--display); letter-spacing: -0.01em; margin: 0 0 12px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 2px 0 16px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+  .layout { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .label { color: var(--muted); font-size: 13px; }
+  .value { font: 700 28px/1.1 var(--display); letter-spacing: -0.02em; margin-top: 4px; }
+  .value.bad { color: var(--coral); }
+  canvas { display: block; width: 100%; height: 150px; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .row:first-child { border-top: none; }
+  .empty { color: var(--muted); font-size: 14px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { font: 600 14px/1 var(--sans); padding: 10px 14px; border-radius: 8px; border-width: 1px; border-style: solid; border-color: var(--line); background: var(--surface); color: var(--ink); }
   button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  @media (min-width: 760px) {
+    main { padding: 28px 28px calc(32px + var(--stella-inset-bottom, 0px)); }
+    h1 { font-size: 28px; }
+    .layout { grid-template-columns: 2fr 1fr; }
+    canvas { height: 220px; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>Water</h1>
-  <div class="hero" id="today">0</div>
-  <div class="muted">glasses today, goal 8</div>
-  <canvas id="week"></canvas>
-  <button class="primary" id="add">Add a glass</button>
-  <button id="share">Send my week to the chat</button>
+  <div class="sub">Goal: 8 glasses a day</div>
+  <div class="stats">
+    <div class="card"><div class="label">Today</div><div class="value" id="today">0</div></div>
+    <div class="card"><div class="label">Average</div><div class="value" id="avg">0</div></div>
+    <div class="card"><div class="label">Days on goal</div><div class="value" id="streak">0</div></div>
+  </div>
+  <div class="layout">
+    <section class="card">
+      <h2>Last 7 days</h2>
+      <canvas id="week"></canvas>
+      <div class="actions">
+        <button class="primary" id="add">Add a glass</button>
+        <button id="share">Send my week to the chat</button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Today</h2>
+      <div id="list"></div>
+    </section>
+  </div>
 </main>
 <script>
-  var DAY = 86400000;
+  var DAY = 86400000, GOAL = 8;
   var key = function (t) { var d = new Date(t); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); };
   var log = stella.storage.get("log") || {};
+  var count = function (t) { return (log[key(t)] || []).length; };
   function week() {
     var out = [];
-    for (var i = 6; i >= 0; i--) { var t = Date.now() - i * DAY; out.push({ label: new Date(t).toLocaleDateString(undefined, { weekday: "short" }), v: log[key(t)] || 0 }); }
+    for (var i = 6; i >= 0; i--) { var t = Date.now() - i * DAY; out.push({ label: new Date(t).toLocaleDateString(undefined, { weekday: "short" }), v: count(t) }); }
     return out;
   }
   function draw() {
     var c = document.getElementById("week"), w = c.clientWidth, h = c.clientHeight, dpr = window.devicePixelRatio || 1;
     c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     var g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    var dark = stella.theme.dark, ink = dark ? "#eef1f6" : "#0f1728", muted = dark ? "#98a3b5" : "#44546c", blue = dark ? "#6f9cf3" : "#4878db";
-    var days = week(), max = 8, plot = h - 22, step = w / days.length, goal = plot - plot * Math.min(1, 8 / max);
+    var dark = stella.theme.dark, line = dark ? "#272b34" : "#e3e6eb", muted = dark ? "#98a3b5" : "#5d687a", blue = dark ? "#6f9cf3" : "#4878db";
+    var days = week(), max = Math.max(GOAL + 2, Math.max.apply(null, days.map(function (d) { return d.v; }))), plot = h - 22, step = w / days.length;
+    var y = function (v) { return Math.round(plot - plot * v / max) + 0.5; };
+    g.strokeStyle = line; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, y(0)); g.lineTo(w, y(0)); g.stroke();
+    g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, y(GOAL)); g.lineTo(w, y(GOAL)); g.stroke(); g.setLineDash([]);
+    g.font = "11px system-ui, sans-serif"; g.textAlign = "center";
     days.forEach(function (d, i) {
-      var bh = plot * Math.min(1, d.v / max);
-      g.fillStyle = blue; g.fillRect(i * step + 6, plot - bh, step - 12, bh);
-      g.fillStyle = muted; g.font = "11px system-ui, sans-serif"; g.textAlign = "center";
-      g.fillText(d.label, i * step + step / 2, h - 6);
+      var bw = Math.min(28, step * 0.55), x = i * step + (step - bw) / 2, bh = plot * d.v / max;
+      if (bh > 0) { g.fillStyle = blue; g.beginPath(); g.roundRect(x, plot - bh, bw, bh, [4, 4, 0, 0]); g.fill(); }
+      g.fillStyle = muted; g.fillText(d.label, i * step + step / 2, h - 6);
     });
-    g.strokeStyle = ink; g.lineWidth = 1; g.beginPath(); g.moveTo(0, plot + 0.5); g.lineTo(w, plot + 0.5); g.stroke();
-    g.setLineDash([3, 3]); g.beginPath(); g.moveTo(0, goal + 0.5); g.lineTo(w, goal + 0.5); g.stroke(); g.setLineDash([]);
+    g.textAlign = "right"; g.fillText("Goal " + GOAL, w - 2, y(GOAL) - 4);
   }
-  function render() { document.getElementById("today").textContent = log[key(Date.now())] || 0; draw(); }
+  function render() {
+    var days = week(), today = log[key(Date.now())] || [];
+    document.getElementById("today").textContent = today.length;
+    document.getElementById("avg").textContent = (days.reduce(function (s, d) { return s + d.v; }, 0) / 7).toFixed(1);
+    document.getElementById("streak").textContent = days.filter(function (d) { return d.v >= GOAL; }).length;
+    var list = document.getElementById("list");
+    list.innerHTML = today.length ? "" : '<div class="empty">Nothing yet today.</div>';
+    today.slice().reverse().forEach(function (t, i) {
+      var row = document.createElement("div"); row.className = "row";
+      row.innerHTML = "<span>Glass " + (today.length - i) + '</span><span class="label">' + new Date(t).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) + "</span>";
+      list.appendChild(row);
+    });
+    draw();
+  }
   document.getElementById("add").addEventListener("click", function () {
-    log[key(Date.now())] = (log[key(Date.now())] || 0) + 1;
+    var k = key(Date.now()); log[k] = (log[k] || []).concat(Date.now());
     stella.storage.set("log", log); stella.haptic("light"); render();
   });
   document.getElementById("share").addEventListener("click", function () {
@@ -123,25 +180,17 @@ Views made before HTML (a `.view.tsx` source with `export default function`, suc
 
 ## Design
 
-Design it like a top information designer would for this exact content, in Stella's editorial-graphic look: a well-set page of bold type, ink rules and precise charts.
+Design it like a top product designer would for this exact content, in Stella's own product look: clean, modern UI with a calm page, a few well-made surfaces, crisp type and precise charts.
 
 - **First screen** answers what the user needs to know or decide; detail folds behind a click (`<details>` or a toggle), never the answer or what they must act on.
 - **Shapes are drawn:** a trend, split, comparison or sequence is a chart or table, not prose.
-- **Narrow-first:** it shows in the side panel (about 420–480 px), on phones (about 390) and up to 960 when expanded. One column, `max-width` around 640 and centred, nothing that needs a wide screen.
-- **Type:** the system sans (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`); headlines and hero figures in it bold and tight (`font-weight: 800; letter-spacing: -0.02em`, line-height about 1.1), with a short plain caption under each figure. Hierarchy from size, weight and space. Labels are plain sentence case: no monospace or uppercase kickers. No web fonts.
-- **Light and dark:** set ink and page colours as CSS variables with a `.stella-dark` override (as in the example) and pick canvas colours from `stella.theme.dark`. Never a hardcoded white page alone.
-- **Structure:** a 1.5 px ink rule under the header and above the key, hairlines between sections, generous whitespace. No cards in cards, tinted boxes, coloured side rails, pills with dots, glows, gradient blobs or rainbow palettes. Colour is for data and the one primary action.
-- **Data colours**, flat and solid (no gradients):
-  - **Now / primary:** Stella blue, `#4878db` light / `#6f9cf3` dark.
-  - **Before / baseline / target:** diagonal hatching in ink with a thin outline; a comparison bar is solid to the value with the hatched remainder running on to the baseline.
-  - **Bad** (failed, over budget, negative): coral, `#e5484d` light / `#ff6b61` dark, sparingly.
-  - **Keys:** small square swatches (blue, hatched, coral) beside plain labels, in one row under the chart.
-- **Pick the chart for the question:** a trend is an area or line with a 7-day average; now vs before is solid bars over hatched prior bars; progress toward a goal is a pacing bar with a threshold tick; a conversion path is a funnel; money in vs out is diverging bars around zero; incidents are coral marks on a timeline; stat tiles carry a sparkline.
-- **Every chart:** a readable date axis (`Mon 3`, `Nov 12`; 10–11 px, muted), room to breathe (about 140 px for a main chart, 56 for a mini), a pointer readout of the exact value and date (on `pointermove`, find the index, draw a faint band and the value), gridlines only at zero, half and max as hairlines, and a compact chart with more detail opens larger on press.
-- **Hatching on a canvas:**
-  ```js
-  function hatch(g, x, y, w, h, ink, gap) { gap = gap || 4; g.save(); g.strokeStyle = ink; g.lineWidth = 0.9; g.beginPath(); g.rect(x, y, w, h); g.clip(); g.beginPath(); for (var k = -h; k < w; k += gap) { g.moveTo(x + k, y + h); g.lineTo(x + k + h, y); } g.stroke(); g.restore(); g.save(); g.strokeStyle = ink; g.lineWidth = 0.9; g.strokeRect(x + 0.45, y + 0.45, w - 0.9, h - 0.9); g.restore(); }
-  ```
+- **Responsive, narrow-first:** it opens in the side panel (about 420–480 px), on phones (about 390) and expanded to 960 px and wider. Build the narrow layout first, then let it open up with `@media (min-width: …)`: stat tiles in a row, the main chart beside a side card, a table gaining columns. Centre it with a `max-width` around 1040. Nothing scrolls sideways at 390.
+- **Type:** Mona Sans for headings, titles and hero figures, through the stack `"Mona Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`, weight 600–700 and slightly tight (`letter-spacing: -0.02em`, line-height about 1.15). Stella provides Mona Sans to the page on desktop (no `@font-face` or web font needed); elsewhere the stack falls back cleanly to the system sans. Body text in the system sans (`system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`), 14–15 px. Numbers in body text, tables, lists, counters and readouts get `font-variant-numeric: tabular-nums` so they line up and don't jump; Mona Sans hero figures keep its normal digits (its tabular ones are monospaced with a dotted zero). Hierarchy from size, weight and space; labels are plain sentence case, with no monospace or uppercase kickers.
+- **Light and dark surfaces:** set page, surface, line (hairline border), ink and muted colours as CSS variables on `:root` with a `.stella-dark` override (as in the example), and pick canvas colours from `stella.theme.dark`. Never a hardcoded white page alone.
+- **Surfaces and space:** a clean page with subtle elevated cards: a step off the page colour, a 1 px hairline border, 10–12 px radius, 14–16 px inside, 10–16 px between. Cards group what belongs together (stat tiles, a chart with its controls, a side list); one level only, no cards in cards, no heavy shadows. A document can also be plain sections on the page, separated by space and hairlines.
+- **Colour:** Stella's five accents, flat and solid: `#00aad8`, `#3493d9`, `#4878db` (Stella blue, `#6f9cf3` in dark), `#7449c5`, `#be57a4`. Stella blue is the main series and the one primary action; the others are further series or categories, in that order. Coral (`#e5484d` light / `#ff6b61` dark) only for errors, failures and negatives. Everything else is neutral ink, muted and line colours. No gradients, glows, blobs, neon or rainbow palettes, no coloured side rails or coloured outlines, and no pills with status dots (a plain small dot beside text is fine).
+- **Pick the chart for the question:** a trend is a line or area with a 7-day average; now vs before is accent bars beside muted baseline bars (the line colour); progress toward a goal is a pacing bar with a threshold tick; a conversion path is a funnel; money in vs out is diverging bars around zero (coral for out); incidents are coral marks on a timeline; stat tiles carry a sparkline.
+- **Every chart:** a readable date axis (`Mon 3`, `Nov 12`; 10–11 px, muted), room to breathe (about 150 px for a main chart, taller when wide; 56 for a mini), a pointer readout of the exact value and date (on `pointermove`, find the index, draw a faint band and the value), gridlines only at zero, the goal or half and max as hairlines, slightly rounded bar tops (`roundRect`), and a compact chart with more detail opens larger on press. Keys are small square swatches beside plain labels, in one row under the chart.
 - **Labels:** no subtext that restates its label.
-- **Documents:** a report or plan is a view too: headline and answer first, prose in paragraphs, figures in tables and charts, the rest folded.
+- **Documents:** a report or plan is a view too: headline and answer first, prose in paragraphs, figures in stat tiles, tables and charts, the rest folded.
 - **The user's taste wins:** their own brand, references or a look they ask for replace these defaults.

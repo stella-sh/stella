@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ViewSnapshot } from "@stella/views/session";
-import { injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
+import { htmlViewFontFaces, injectHtmlViewBridge, isHtmlViewPageMessage, type HtmlViewHostMessage, type HtmlViewInit, type HtmlViewInsets } from "@stella/views/html-view";
 import type { HtmlPageState, WebviewMessage } from "../../host/rune-jsx/props";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { MONA_SANS_FILE } from "../theme/fonts";
 
 type Theme = HtmlViewInit["theme"];
 
@@ -12,6 +13,27 @@ const engineFeatures = (): Set<string> =>
 /** The engine draws HTML views itself (Blitz + Hermes, with the page bridge) unless STELLA_NATIVE_HTML=0. */
 export const nativeHtmlViews = (): boolean =>
   (typeof process === "undefined" || process.env?.STELLA_NATIVE_HTML !== "0") && engineFeatures().has("html-page-bridge");
+
+/** A local file path as a `file:` URL (POSIX or Windows), or null for anything else (a web asset URL). */
+const fileUrl = (file: string): string | null => {
+  const posix = file.replace(/\\/gu, "/");
+  const drive = /^[A-Za-z]:\//u.test(posix);
+  if (!drive && !posix.startsWith("/")) return null;
+  const parts = posix.split("/").map((part, i) => (drive && i === 0 ? part : encodeURIComponent(part)));
+  return `file://${drive ? "/" : ""}${parts.join("/")}`;
+};
+
+/** Stella's Mona Sans for pages the engine draws (it reads the app's own font file), so views can name it; the WebView and the web keep the page's fallback fonts. */
+const nativeFontFaces = (() => {
+  let faces: string | undefined;
+  return () => {
+    if (faces === undefined) {
+      const url = fileUrl(MONA_SANS_FILE);
+      faces = url ? htmlViewFontFaces(url) : "";
+    }
+    return faces;
+  };
+})();
 
 const sameValue = (a: unknown, b: unknown): boolean => {
   if (a === b) return true;
@@ -80,7 +102,7 @@ export function HtmlViewFrame({ id, filePath, snapshot, theme, title, kind, inse
       ...(kind ? { kind } : {}),
       ...(title ? { title } : {}),
       ...(still ? { live: false } : {}),
-    });
+    }, native ? nativeFontFaces() : "");
     // The page restarts only for new source, a theme flip or a renderer change; everything else reaches it as a message.
   }, [snapshot.html, theme.dark, native, still, kind, title]);
 

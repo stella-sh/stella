@@ -74,11 +74,19 @@ const safeJson = (value: unknown): string =>
     .replace(/\u2029/gu, "\\u2029");
 
 /**
- * The document with the bridge as its first script (so `window.stella` and the saved values are
- * there when the page's own scripts run). Insert-only: the page's text is otherwise as written.
+ * The `@font-face` for Stella's own Mona Sans at `url` (where this platform keeps the file), put in ahead of the page
+ * so a page that names "Mona Sans" in its font stack draws in it; a page's own rule for the name still applies.
  */
-export function injectHtmlViewBridge(html: string, init: HtmlViewInit): string {
-  const tag = `<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
+export const htmlViewFontFaces = (monaSansUrl: string): string =>
+  `<style data-stella-view-fonts>@font-face{font-family:"Mona Sans";src:url(${JSON.stringify(monaSansUrl)});font-weight:200 900;font-style:normal}</style>`;
+
+/**
+ * The document with the bridge as its first script (so `window.stella` and the saved values are
+ * there when the page's own scripts run), after `before` (such as {@link htmlViewFontFaces}).
+ * Insert-only: the page's text is otherwise as written.
+ */
+export function injectHtmlViewBridge(html: string, init: HtmlViewInit, before = ""): string {
+  const tag = `${before}<script data-stella-view-bridge>window.__stellaViewInit=${safeJson(init)};\n${HTML_VIEW_BRIDGE}</script>`;
   const head = /<head\b[^>]*>/iu.exec(html);
   if (head) return html.slice(0, head.index + head[0].length) + tag + html.slice(head.index + head[0].length);
   const root = /<html\b[^>]*>/iu.exec(html);

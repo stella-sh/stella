@@ -11,10 +11,9 @@ What the user looks at or uses inside Stella (a report, explainer, dashboard, in
 
 ## Stella's look
 
-For what you make to show inside Stella (views, apps, reports, charts, data graphics), start from Stella's editorial-graphic look unless the user has a brand, references or a look of their own; their websites and media follow their brand.
+For what you make to show inside Stella (views, apps, reports, charts, data graphics), start from Stella's own product look, clean and modern, unless the user has a brand, references or a look of their own; their websites and media follow their brand.
 
-- **Type:** Mona Sans, bold and tightly tracked, for headlines and hero figures, with normal proportional digits (`tabular-nums` makes its zeros dotted); Manrope for body text. A view loads no web fonts: there, the system sans, bold and tight for headlines. No monospace labels or kickers, never Martian Mono; mono is for real code only.
-- **Ink:** `#0F1728` (muted `#44546C`) on `#FFFFFF` in light mode, the theme's own ink and surface in dark: always both.
-- **Data:** flat Stella blue `#4878db` for the primary or current series (no gradients, flat solid colours), diagonal hatching for the comparison or baseline, coral only for failures, small square swatches in the key.
-- **Space:** strong ink rules, hairline dividers and whitespace instead of boxes. No glow tiles, gradient blobs, neon or rainbow palettes.
+- **Type:** Mona Sans for headings, titles and hero figures, weight 600–700 and slightly tight, with its normal digits (its tabular ones are monospaced with a dotted zero); a clean system sans for body text, with `tabular-nums` for numbers in text, tables and readouts. A view gets Mona Sans from Stella: name it first in the stack, falling back to `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`. No monospace labels or kickers, never Martian Mono; mono is for real code only.
+- **Surfaces:** light and dark, always both: a clean near-white or near-black page with subtle elevated cards (a step off the page, hairline border, 10–12 px radius), one level deep, with crisp spacing and clear hierarchy. Responsive from a 420 px side panel to 960 px and wider.
+- **Colour:** Stella's five flat accents, `#00aad8`, `#3493d9`, `#4878db` (Stella blue, the main series and primary action; `#6f9cf3` in dark), `#7449c5`, `#be57a4`, and coral (`#e5484d`, `#ff6b61` in dark) only for errors and negatives. Flat solid colour only: no gradients, glow tiles, blobs, neon or rainbow palettes, no coloured side rails and no pills with status dots.
 - **Charts:** fit the chart to the data, with a readable date axis, hover readouts and press-to-expand on compact ones; `stella-views` has the details.
