@@ -18,6 +18,17 @@ use stella_jsvm::{Args, Config, Control, Event, FnId, Host, HostHandle, JsError,
 use crate::host::{self, PageState, Task};
 
 const PAGE_JS: &str = include_str!("page.js");
+static PAGE_JS_KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Where page VMs keep compiled bytecode (the page shim's): `STELLA_HTMLPAGE_CACHE`, else the user's cache folder.
+fn bytecode_dir() -> Option<std::path::PathBuf> {
+    if let Some(d) = std::env::var_os("STELLA_HTMLPAGE_CACHE") {
+        return Some(d.into());
+    }
+    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    let caches = if cfg!(target_vendor = "apple") { home.join("Library").join("Caches") } else { std::env::var_os("XDG_CACHE_HOME").map(Into::into).unwrap_or_else(|| home.join(".cache")) };
+    Some(caches.join("stella").join("htmlpage-bytecode"))
+}
 
 /// The VM serving one page. Stopping it ends its thread once the tasks queued before have run.
 pub(crate) struct Vm {
@@ -1042,6 +1053,7 @@ pub(crate) fn start() -> Result<Arc<Vm>, String> {
         name: "html-page".into(),
         init_heap_mb: 1,
         max_heap_mb: 512,
+        cache_dir: bytecode_dir(),
         modules: vec![Arc::new(module())],
         on_event: Arc::new(|_, e| match e {
             Event::Error { error, kind } => uncaught(format!("{kind}: {error}")),
@@ -1185,7 +1197,9 @@ pub(crate) fn boot() -> Result<(), String> {
     }
     // SAFETY: as in `call`.
     let ctl = unsafe { &mut *p };
-    ctl.load_unit(None, "stella:page.js", PAGE_JS.as_bytes()).map_err(|e| format!("page shim: {e}"))?;
+    // Keyed, so its bytecode compiles once and every page maps the same copy from the cache instead of compiling its own.
+    let key = PAGE_JS_KEY.get_or_init(|| format!("stella-page-js-{:016x}", xxhash_rust::xxh3::xxh3_64(PAGE_JS.as_bytes())));
+    ctl.load_unit(Some(key), "stella:page.js", PAGE_JS.as_bytes()).map_err(|e| format!("page shim: {e}"))?;
     let d = &c.page.doc;
     let mut now = Vec::new();
     let mut later = Vec::new();
@@ -1387,11 +1401,12 @@ pub(crate) fn after_resolve() {
     }
 }
 
-/// Animation frame callbacks, then intersection and resize observers, before the frame is resolved.
-pub(crate) fn before_frame() {
+/// Animation frame callbacks (only on the animation ticker's frames, `tick`, so a callback's own DOM changes don't
+/// run it again at once), then intersection and resize observers, before the frame is resolved.
+pub(crate) fn before_frame(tick: bool) {
     let (frames, observing, booting) = ST.with_borrow(|s| (s.frames, s.observing, s.booting));
-    if (frames || observing) && !booting {
-        call(vec!["frame".into()]);
+    if !booting && ((frames && tick) || observing) {
+        call(vec!["frame".into(), Value::Bool(frames && tick)]);
     }
     // Canvas drawing (from the frame callbacks just run, or earlier tasks) lands in this frame.
     if CANVAS_DIRTY.replace(false) {

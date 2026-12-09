@@ -53,7 +53,7 @@ fn main() {
         clipboard: None,
     };
     let t0 = Instant::now();
-    let host = match PageHost::open(Open { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark: false }, embed) {
+    let host = match PageHost::open(Open { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark: false, transparent: false }, embed) {
         Ok(p) => p,
         Err(r) => {
             println!("fallback: {}", r.join("; "));
@@ -75,7 +75,7 @@ fn main() {
                 return true;
             }
             match rx.recv_timeout(wait) {
-                Ok(PageState::Painted { first: f, ms }) => {
+                Ok(PageState::Painted { first: f, ms, .. }) => {
                     if f {
                         println!("first paint: {ms:.1} ms");
                         first = true;

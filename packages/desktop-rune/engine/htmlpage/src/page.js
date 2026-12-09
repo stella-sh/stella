@@ -1894,9 +1894,9 @@
     if (type === "blur" && focusValue.has(target._id)) { var was = focusValue.get(target._id); focusValue.delete(target._id); if (target.value !== was) fireSimple(target, "change", true, false); }
     return (prevented ? 1 : 0) | (ev._stop ? 2 : 0) | 4;
   }
-  function frame() {
+  function frame(raf) {
     var now = performance.now();
-    if (rafs.length) {
+    if (raf && rafs.length) {
       var batch = rafs; rafs = [];
       for (var i = 0; i < batch.length; i++) { try { batch[i].f(now); } catch (e) { report(e); } }
     }
@@ -1908,7 +1908,7 @@
     try {
       switch (kind) {
         case "event": N.result(engineEvent(a, b, c, d, e, f)); break;
-        case "frame": frame(); break;
+        case "frame": frame(a !== false); break;
         case "canvas": flushCanvases(); break;
         case "message": bridgeMessage(a); break;
         case "resize": mqUpdate(); fireSimple(win, "resize", false, false, UIEvent); break;

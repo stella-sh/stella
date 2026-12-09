@@ -116,6 +116,9 @@ parley_engine_013 = { path = "vendor/parley_engine-0.13", package = "parley_engi
 # margins/padding, form controls, inline background-clip: text); re-made by `scripts/vendor-blitz.sh`.
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
+# anyrender_vello_cpu as published plus `vendor/anyrender_vello_cpu.patch` (a page under 1 Mpx renders on its own
+# thread instead of a pool of 8 per page); re-made by `scripts/vendor-anyrender-vello-cpu.sh`.
+anyrender_vello_cpu = { path = "vendor/anyrender_vello_cpu" }
 wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "83caa7b91fc558658cbb314c6581c3233c48e183" }
 wgpu-core = { git = "https://github.com/stella-sh/rune", rev = "83caa7b91fc558658cbb314c6581c3233c48e183" }
 naga = { git = "https://github.com/stella-sh/rune", rev = "83caa7b91fc558658cbb314c6581c3233c48e183" }

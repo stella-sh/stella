@@ -838,6 +838,9 @@ pub struct Props {
 
     pub url: Option<String>,
     pub html: Option<String>,
+    /// `<htmlpage>` while it isn't seen: 0 runs, 1 frozen with its picture kept, 2 frozen with its picture let go (and,
+    /// for a page nobody touched, closed until it's wanted again).
+    pub page_sleep: Option<u8>,
     pub transparent: bool,
     pub devtools: bool,
     pub user_agent: Option<String>,
