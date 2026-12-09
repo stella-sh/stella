@@ -35,7 +35,9 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
-  | { type: "stella:view-ready"; height?: number };
+  | { type: "stella:view-ready"; height?: number }
+  /** The document's height (CSS px) changed after it loaded, for a host that sizes the page's box to it. */
+  | { type: "stella:view-size"; height: number };
 
 /** What the page is sent. */
 export type HtmlViewHostMessage =
@@ -50,7 +52,7 @@ export type HtmlViewHostMessage =
 export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
   if (!data || typeof data !== "object") return false;
   const type = (data as { type?: unknown }).type;
-  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready";
+  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready" || type === "stella:view-size";
 };
 
 /** Why an HTML view can't be saved, or none. */
@@ -504,7 +506,24 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   var ready = function () {
     var body = document.body;
     try { document.documentElement.setAttribute("data-view-ready", "true"); } catch (e) {}
-    toHost({ type: "stella:view-ready", height: body && body.scrollHeight ? body.scrollHeight : 0 });
+    var sent = body && body.scrollHeight ? body.scrollHeight : 0;
+    toHost({ type: "stella:view-ready", height: sent });
+    // Later changes of the document's height (content drawn after load), once per frame, so a host sizing the page's
+    // box to its content (an inline page in a chat bubble) follows it.
+    if (!body || typeof ResizeObserver !== "function") return;
+    var pending = false;
+    new ResizeObserver(function () {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(function () {
+        pending = false;
+        var h = body.scrollHeight;
+        if (h && h !== sent) {
+          sent = h;
+          toHost({ type: "stella:view-size", height: h });
+        }
+      });
+    }).observe(body);
   };
   if (document.readyState === "complete") setTimeout(ready, 0);
   else window.addEventListener("load", ready);
