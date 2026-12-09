@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-09",
     release: 101,
+    at: "2026-12-09T08:35:56.000Z",
     title: "A steadier Stella, and pages you can share",
     summary: "Stella's working mark no longer flickers, full-page Views you share open from their link, and a View that misbehaves can't slow Stella down.",
     tags: ["Improvements", "Fixes"],
