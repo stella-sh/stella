@@ -16,6 +16,20 @@ pub use check::{Verdict, scan};
 pub use host::{Button, Embed, Input, Open, PageHost, PageState, Sleep, TouchPhase};
 pub use page::{Page, PageConfig, Shell};
 
+static CACHE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Sets the folder page VMs keep compiled bytecode in, for an app with no `HOME` (Android: its cache dir). Call
+/// before the first page opens; the first call wins. `STELLA_HTMLPAGE_CACHE` still overrides it.
+pub fn set_cache_dir(dir: impl Into<std::path::PathBuf>) {
+    let _ = CACHE_DIR.set(dir.into());
+}
+
+/// The folder [`set_cache_dir`] gave, if any.
+#[cfg_attr(not(feature = "js"), allow(dead_code))]
+pub(crate) fn cache_dir() -> Option<&'static std::path::Path> {
+    CACHE_DIR.get().map(|d| d.as_path())
+}
+
 /// Whether page scripts asked for animation frames (requestAnimationFrame).
 pub(crate) fn js_wants_frames() -> bool {
     #[cfg(feature = "js")]
