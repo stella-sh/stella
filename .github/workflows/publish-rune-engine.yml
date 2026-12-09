@@ -123,6 +123,8 @@ jobs:
           else
             command -v ninja >/dev/null || choco install -y ninja
             export CC=clang-cl CXX=clang-cl
+            # The runner's MSVC STL (14.52+) asserts Clang 22 or newer; its clang-cl is 20, which compiles Hermes fine.
+            export CFLAGS="${CFLAGS:-} -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" CXXFLAGS="${CXXFLAGS:-} -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
           fi
           bun jsvm/hermes/build-hermes.ts --target ${{ matrix.target }} --jobs 4
 
