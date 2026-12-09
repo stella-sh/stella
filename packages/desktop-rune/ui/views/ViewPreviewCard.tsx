@@ -16,7 +16,13 @@ import { derive, fontSize, mixOklch, radius, useTokens } from "../theme";
 import { MEDIA_TILE_HEIGHT } from "../chat/evidence/MediaTile";
 import { useChatRowVisible } from "../chat/row-visibility";
 import { ViewRoot } from "./ViewRenderer";
+import { HtmlViewFrame, nativeHtmlViews } from "./HtmlViewFrame";
+import type { ViewSnapshot } from "@stella/views/session";
 import { openOwnViewDriveLink } from "./view-drive-links";
+import { onPhone, usePhoneSafeTop } from "../shell/phone";
+import { PHONE_TOPBAR_H } from "../shell/metrics";
+import { useComposerAreaTop } from "../shell/workspace-stage/viewer-geometry";
+import type { Layout } from "../../host/rune-jsx/props";
 
 /** The tile is a page tile's size, so it sits in the reply's media row like one. */
 export const VIEW_TILE_W = EVIDENCE_TILE_WIDTH.page;
@@ -29,6 +35,11 @@ const SCALE = VIEW_TILE_W / DESIGN_W;
 const SETTLE_MS = 900;
 const STILLS_MAX = 96;
 const TILE_FILL = { left: 0, top: 0, right: 0, bottom: 0 } as const;
+const PAGE_IN_BORDER = { left: 1, top: 1, right: 1, bottom: 1 } as const;
+/** How long after its page loads a phone card's press area comes over it (the page has shown by then). */
+const PAGE_ARM_MS = 300;
+/** The page shows and hides at once as the tile meets the bars (a native view can't fade). */
+const PAGE_SHOW = { dur: 0 } as const;
 const NOOP = () => undefined;
 /** The still is a picture: nothing in it opens a dialog, takes focus or plays. */
 const STILL = { still: true } as const;
@@ -174,6 +185,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   // view tiles composites one quad per tile rather than every scaled node in it.
   const [settled, setSettled] = useState(() => stills.has(key));
   const [failed, setFailed] = useState(false);
+  const [page, setPage] = useState<(ViewSnapshot & { html: string }) | null>(null);
   const theme = useMemo(() => ({ dark: tk.dark, accent: tk.c.interactive, platform: "desktop" as const }), [tk]);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -235,6 +247,10 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
     // A run another surface already shows (the open panel) keeps that surface's room.
     const running = Boolean(views.snapshot(filePath)?.tree);
     release = views.subscribe(filePath, themeRef.current, (snapshot) => {
+      if (snapshot.html && !snapshot.tree) {
+        setPage(snapshot as ViewSnapshot & { html: string });
+        return;
+      }
       if (!snapshot.tree) {
         if (snapshot.problem) setFailed(true);
         return;
@@ -257,10 +273,57 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
   const hover = derive(tk, "view-preview-card", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const scope = useMemo(() => `view-still-${filePath.replace(/[^\w-]/gu, "_").slice(-60)}`, [filePath]);
   const open = useCallback(() => onOpen(), [onOpen]);
+  // The phone has no engine page to draw a still with: its WebView shows the page, laid out at the
+  // still's width and scaled to the tile, with calls refused. The WebView leaves out whatever Rune
+  // paints over it, so the tile's border is the box's own, under the page, which sits 1 pt inside.
+  // The tile's press (and the chat's scroll) stays Rune's through the clear press area over the
+  // page, which comes only once the page has shown: the engine hides a native view whose every
+  // probe point finds something else on top until it has once found the view itself there
+  // (mobile native.rs check_covers); after that an element in its own layer doesn't hide it.
+  const phonePage = page && onScreen && onPhone() ? page : null;
+  // A native view sits over everything Rune draws, and glass (the top bar, the composer) doesn't
+  // cut it out: the page hides while the tile runs under either, and the tile's fill shows there.
+  const safeTop = usePhoneSafeTop();
+  const composerTop = useComposerAreaTop();
+  const tileRect = useRef<Layout | null>(null);
+  const [pageClear, setPageClear] = useState(false);
+  const clearOf = useCallback(
+    (rect: Layout | null) => !!rect && rect.y >= safeTop + PHONE_TOPBAR_H && rect.y + rect.h <= (composerTop ?? window.innerHeight),
+    [safeTop, composerTop],
+  );
+  const onTileLayout = useCallback(
+    (rect: Layout) => {
+      tileRect.current = rect;
+      const clear = clearOf(rect);
+      setPageClear((was) => (was === clear ? was : clear));
+    },
+    [clearOf],
+  );
+  useEffect(() => setPageClear(clearOf(tileRect.current)), [clearOf]);
+  const [pageLoaded, setPageLoaded] = useState(false);
+  const [pageArmed, setPageArmed] = useState(false);
+  useEffect(() => {
+    setPageLoaded(false);
+    setPageArmed(false);
+  }, [phonePage?.html, filePath, tk.dark, Boolean(phonePage)]);
+  useEffect(() => {
+    if (!phonePage || pageArmed || !pageLoaded || !pageClear) return;
+    const timer = setTimeout(() => setPageArmed(true), PAGE_ARM_MS);
+    return () => clearTimeout(timer);
+  }, [phonePage, pageArmed, pageLoaded, pageClear]);
+  const onPageLoaded = useCallback(() => setPageLoaded(true), []);
   return (
     <col w={VIEW_TILE_W} gap={5}>
-      <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background}>
-        {still ? (
+      <box w="full" h={MEDIA_TILE_HEIGHT} radius={radius.lg} clip={radius.lg} fill={tk.c.background} {...(phonePage ? { border: tk.c.panelSurfaceBorder, onLayout: onTileLayout } : {})}>
+        {phonePage ? (
+          <col absolute={PAGE_IN_BORDER} inert hidden={!pageClear} motion={PAGE_SHOW}>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={phonePage} theme={theme} still layoutWidth={DESIGN_W} radius={radius.lg - 1} onLoaded={onPageLoaded} />
+          </col>
+        ) : page && onScreen && nativeHtmlViews() ? (
+          <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} scale={SCALE} origin={[0, 0]} inert>
+            <HtmlViewFrame id={`${scope}-page`} filePath={filePath} snapshot={page} theme={theme} still />
+          </col>
+        ) : still ? (
           <box absolute={TILE_FILL} clip={radius.lg} cache={settled} inert>
             <col absolute={{ left: 0, top: 0 }} w={DESIGN_W} h={DESIGN_H} pad={DESIGN_PAD} scale={SCALE} origin={[0, 0]} inert enter={{ opacity: 0, dur: 0.2, bounce: 0 }}>
               <ViewRoot tree={still} dispatch={NOOP} scope={scope} maxHeight={DESIGN_H - DESIGN_PAD * 2} front={false} mode={STILL} openDrive={openOwnViewDriveLink} />
@@ -271,7 +334,7 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
             <Icon icon={withStroke(Icons.stella.AppWindowMac, 1.6)} size={22} color={failed ? tk.c.textMuted : tk.c.border} />
           </box>
         )}
-        <box
+        {phonePage && !pageArmed ? null : <box
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           role="button"
           focusable
@@ -281,8 +344,8 @@ export const ViewPreviewCard = memo(function ViewPreviewCard({ filePath, title, 
           hoverFill={hover.hover}
           focusRing={{ color: tk.c.ring, width: 2, offset: -2 }}
           onPress={open}
-        />
-        <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.lg} border={tk.c.panelSurfaceBorder} inert />
+        />}
+        {phonePage ? null : <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={radius.lg} border={tk.c.panelSurfaceBorder} inert />}
       </box>
       <text size={fontSize.xs} lineHeight={fontSize.xs * 1.3} color={tk.c.mutedForeground} nowrap truncate>
         {title}

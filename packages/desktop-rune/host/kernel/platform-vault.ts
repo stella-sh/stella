@@ -1287,6 +1287,9 @@ export class ViewsHostVault {
         self.lastRemoteHelpers = remote;
         call((v) => v.connectRemoteHelpers(remote), undefined);
       },
+      call: (filePath: string, method: string, args: unknown[], progress?: (value: unknown) => void) =>
+        self.current ? call((v) => v.call(filePath, method, args, progress)) : Promise.reject(new Error("Stella on this computer is still starting. Try again in a moment.")),
+      press: (filePath: string) => call((v) => v.press(filePath), undefined),
     };
   }
 
