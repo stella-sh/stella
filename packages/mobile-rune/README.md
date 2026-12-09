@@ -20,6 +20,8 @@ packages/mobile-rune/scripts/build-ios.sh [--skip-engine] [--skip-js] [--dist]
 
 - Dev builds use the dev backend and include the debug driver. `--dist` uses prod.
 - A cold engine build takes about 11–25 minutes. It uses `CARGO_TARGET_DIR=~/projects/.rune-target-mobile`.
+- The engine links Hermes (native HTML pages' scripts) from static libraries the script builds once per target with `packages/desktop-rune/engine/jsvm/hermes/build-hermes.ts` into `~/.cache/stella-hermes` (a few minutes; needs access to the pinned Hermes fork).
+- Inline HTML views draw natively (`<htmlpage>`). `STELLA_INLINE_HTML_SLEEP=0` keeps every page awake instead of sleeping off-screen ones; `STELLA_NATIVE_HTML=0` shows them in WebViews instead (the fallback for pages the engine refuses).
 - Launch environment variables (via `SIMCTL_CHILD_*`):
   - `STELLA_PHONE_UI=probe|desktop` picks the probe screen or the plain desktop layout.
   - `STELLA_OTT=<token>` signs in. Mint the token with `.agents/skills/verify-stella/scripts/mobile-test-session.mjs`.

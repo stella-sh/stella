@@ -30,6 +30,10 @@ app="$out/StellaRune.app"
 mkdir -p "$out"
 
 if [[ $skip_engine == 0 ]]; then
+  # Native HTML pages run their scripts in Hermes, linked from static libraries built per target (the first time
+  # only: a later run finds them in ~/.cache/stella-hermes and returns at once). The engine's IPHONEOS_DEPLOYMENT_TARGET
+  # must be at least the Hermes pin's (16.0, jsvm/hermes/pin.json).
+  bun "$repo/packages/desktop-rune/engine/jsvm/hermes/build-hermes.ts" --target "$rust_target" >/dev/null
   (cd "$here/engine" && IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_DIR="$target_dir" cargo build --profile "$profile" --target "$rust_target")
 fi
 lib="$target_dir/$rust_target/$profile/libstella_mobile_engine.a"
