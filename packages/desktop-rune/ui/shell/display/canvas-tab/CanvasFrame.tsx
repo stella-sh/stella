@@ -261,7 +261,7 @@ export function CanvasFrame({
             setNativeRefused(true);
           } else if (e.state === "navigate") {
             openExternalUrl(e.url);
-          } else {
+          } else if (e.state === "painted") {
             console.info(`[html-page] ${native.url} painted natively ${Math.round(performance.now() - mountedAt.current)} ms after mount (page ${Math.round(e.ms)} ms)`);
           }
         }}

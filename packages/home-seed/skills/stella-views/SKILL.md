@@ -176,7 +176,7 @@ Only for what the page can't do: running a program installed on this computer (f
 
 ## Existing TSX views
 
-Views made before HTML (a `.view.tsx` source with `export default function`, such as Business Pulse) still open and still save. To change one, use `read: true` and `edits` on its TSX source as it is; rebuild it as HTML only when the user asks for a rebuild. The ```view blocks drawn inside a chat reply are a different thing: bare JSX with the kit (see `view_kit`), not a view.
+Views made before HTML (a `.view.tsx` source with `export default function`, such as Business Pulse) still open and still save. To change one, use `read: true` and `edits` on its TSX source as it is; rebuild it as HTML only when the user asks for a rebuild. The ```view blocks drawn inside a chat reply are small HTML documents too (sized to their content, at most 96 KB, laid on the reply's bubble, `stella.storage`/`send`/`sound`/`haptic`/`openUrl` only), but they belong to that message, not a view; older replies' blocks in bare JSX with the kit still draw (`view_kit` looks up the kit to change one).
 
 ## Design
 
