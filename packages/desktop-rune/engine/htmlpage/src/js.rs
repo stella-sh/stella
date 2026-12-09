@@ -53,6 +53,8 @@ thread_local! {
     static EVDOC: Cell<*mut BaseDocument> = const { Cell::new(std::ptr::null_mut()) };
     static LAYOUT_DIRTY: Cell<bool> = const { Cell::new(true) };
     static ST: RefCell<State> = RefCell::new(State::default());
+    /// A canvas has drawing calls waiting: the next frame replays them first.
+    static CANVAS_DIRTY: Cell<bool> = const { Cell::new(false) };
 }
 
 fn err(m: impl Into<String>) -> JsError {
@@ -453,6 +455,7 @@ fn module() -> Module {
     let m = attr_natives(m);
     let m = layout_natives(m);
     let m = form_natives(m);
+    let m = canvas_natives(m);
     m.promise("fetch", |_, a, r| {
         let d = doc()?;
         let url = resolve_url(d, &a.string(0)?)?;
@@ -941,6 +944,7 @@ fn form_natives(m: Module) -> Module {
         let id = nid(a, 0)?;
         let v = a.string(1)?;
         d.mutate().set_attribute(id, qual("value"), &v);
+        d.set_text_input_value(id, &v);
         changed();
         Ok(Value::Undefined)
     })
@@ -982,6 +986,47 @@ fn form_natives(m: Module) -> Module {
     })
     .sync("active", |_, _| Ok(opt_id(doc()?.get_focussed_node_id())))
     .sync("hovered", |_, _| Ok(opt_id(doc()?.get_hover_node_id())))
+}
+
+fn canvas_natives(m: Module) -> Module {
+    m.sync("canvasDirty", |_, _| {
+        CANVAS_DIRTY.set(true);
+        host::invalidate();
+        Ok(Value::Undefined)
+    })
+    .sync("canvasRun", |_, a| {
+        let id = nid(a, 0)?;
+        let raw = a.bytes(1)?;
+        let ops: Vec<f64> = raw.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap_or([0; 8]))).collect();
+        let strs = a.string(2)?;
+        let d = doc()?;
+        if crate::canvas::run(d, id, &ops, &strs) {
+            changed();
+        }
+        Ok(Value::Undefined)
+    })
+    .sync("canvasRead", |_, a| {
+        let (x, y, w, h) = (a.f64(1)? as i64, a.f64(2)? as i64, a.f64(3)?.max(0.0) as u32, a.f64(4)?.max(0.0) as u32);
+        if (w as u64) * (h as u64) > 1 << 28 {
+            return Err(JsError::type_error("getImageData: too large"));
+        }
+        Ok(Value::U8Array(crate::canvas::read(nid(a, 0)?, x, y, w, h)))
+    })
+    .sync("canvasWrite", |_, a| {
+        let id = nid(a, 0)?;
+        let data = a.bytes(1)?.to_vec();
+        let (w, h, x, y) = (a.u32(2)?, a.u32(3)?, a.f64(4)? as i64, a.f64(5)? as i64);
+        crate::canvas::write(doc()?, id, &data, w, h, x, y);
+        changed();
+        Ok(Value::Undefined)
+    })
+    .sync("canvasHit", |_, a| Ok(Value::Bool(crate::canvas::hit(nid(a, 0)?, a.u32(1)?, a.f64(2)?, a.f64(3)?, a.bool(4)?))))
+    .sync("canvasMeasure", |_, a| {
+        let m = crate::canvas::measure(doc()?, &a.string(0)?, a.f64(1)? as f32, a.f64(2)? as f32, &a.string(3)?);
+        Ok(Value::F64Array(m.to_vec()))
+    })
+    .sync("canvasPng", |_, a| Ok(Value::U8Array(crate::canvas::png(nid(a, 0)?))))
+    .sync("pendingLoads", |_, _| Ok(Value::Number(host::ctx().map_or(0.0, |c| c.pending.load(std::sync::atomic::Ordering::Acquire) as f64))))
 }
 
 /// Starts the Hermes host one page's scripts run on; its thread is the page's thread.
@@ -1340,6 +1385,10 @@ pub(crate) fn before_frame() {
     let (frames, observing, booting) = ST.with_borrow(|s| (s.frames, s.observing, s.booting));
     if (frames || observing) && !booting {
         call(vec!["frame".into()]);
+    }
+    // Canvas drawing (from the frame callbacks just run, or earlier tasks) lands in this frame.
+    if CANVAS_DIRTY.replace(false) {
+        call(vec!["canvas".into()]);
     }
 }
 
