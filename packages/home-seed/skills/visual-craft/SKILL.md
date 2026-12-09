@@ -15,6 +15,6 @@ For what you make to show inside Stella (views, apps, reports, charts, data grap
 
 - **Type:** Mona Sans, bold and tightly tracked, for headlines and hero figures, with normal proportional digits (`tabular-nums` makes its zeros dotted); Manrope for body text. No monospace labels or kickers, never Martian Mono; mono is for real code only.
 - **Ink:** `#0F1728` (muted `#44546C`) on `#FFFFFF` in light mode, the theme's own ink and surface in dark: always both.
-- **Data:** the Stella gradient `#00aad8 → #3493d9 → #4878db → #7449c5 → #be57a4` for the primary or current series, diagonal hatching for the comparison or baseline, coral only for failures, small square swatches in the key.
+- **Data:** flat Stella blue `#4878db` for the primary or current series (no gradients, flat solid colours), diagonal hatching for the comparison or baseline, coral only for failures, small square swatches in the key.
 - **Space:** strong ink rules, hairline dividers and whitespace instead of boxes. No glow tiles, gradient blobs, neon or rainbow palettes.
 - **Charts:** fit the chart to the data, with a readable date axis, hover readouts and press-to-expand on compact ones; `stella-views` has the details.
