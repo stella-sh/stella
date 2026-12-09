@@ -49,6 +49,7 @@ const MODELS_DEV_PREFERRED_ALIASES: Record<string, string[]> = {
   "google/gemini-3.1-flash-lite": ["openrouter/google/gemini-3.1-flash-lite"],
   "meta/muse-spark-1.3-contributor": ["openrouter/meta/muse-spark-1.3-contributor"],
   "meta/muse-spark-1.3": ["openrouter/meta/muse-spark-1.3"],
+  "meta/muse-ember-1.1": ["meta/muse-ember-1.1"],
 };
 
 const stripSnapshotSuffix = (model: string): string | null => {
@@ -70,6 +71,9 @@ const splitPath = (value: string) => {
   const slash = value.indexOf("/");
   return slash < 0 ? null : { provider: value.slice(0, slash), modelId: value.slice(slash + 1) };
 };
+
+const hasPositivePrice = (cost: ModelsDevModelEntry["cost"]): boolean =>
+  (publishedRate(cost?.input) ?? 0) > 0 && (publishedRate(cost?.output) ?? 0) > 0;
 
 const resolveModelsDevModel = (data: ModelsDevApi, model: string) => {
   const candidates: string[] = [];
@@ -93,7 +97,9 @@ const resolveModelsDevModel = (data: ModelsDevApi, model: string) => {
   for (const candidate of new Set(candidates)) {
     const parsed = splitPath(candidate);
     const entry = parsed ? data[parsed.provider]?.models?.[parsed.modelId] : undefined;
-    if (parsed && entry) return { sourceProvider: parsed.provider, sourceModelId: parsed.modelId, entry };
+    // A listing with no positive input or output rate is a free promotion on that provider (e.g. Vercel's $0 Muse Ember
+    // 1.1), not what Stella pays or charges: skip it, so the next source or the static price is used.
+    if (parsed && entry && hasPositivePrice(entry.cost)) return { sourceProvider: parsed.provider, sourceModelId: parsed.modelId, entry };
   }
   return null;
 };
@@ -242,7 +248,9 @@ export async function readManagedModelPrices(env: Pick<Cloudflare.Env, "DB">): P
   let updatedAt = 0;
   const modelIds = [...new Set([...listManagedModelIds(), ...Object.keys(STATIC_MANAGED_MODEL_PRICE_OVERRIDES)])].sort();
   for (const model of modelIds) {
-    const row = lookupCandidates(model).map((candidate) => stored.get(candidate)).find(Boolean);
+    const row = lookupCandidates(model)
+      .map((candidate) => stored.get(candidate))
+      .find((stored) => stored && stored.input_per_million_usd > 0 && stored.output_per_million_usd > 0);
     if (row) {
       prices.push({
         model,
