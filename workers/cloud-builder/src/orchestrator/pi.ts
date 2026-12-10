@@ -2403,7 +2403,13 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
     };
     const messages = isSlackConversationId(authority.conversationId)
       ? []
-      : [createCloudMessagesTool({ ownerInternal, conversationId: authority.conversationId })];
+      : [
+          createCloudMessagesTool({
+            ownerInternal,
+            conversationId: authority.conversationId,
+            ...(delivery?.threadId ? { task: delivery.threadId } : {}),
+          }),
+        ];
     return [code, web, ...schedules, ...messages];
   }
 

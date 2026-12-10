@@ -14,6 +14,7 @@ const WORLD_DRIVE = `${WORLD_ROOT}/drive`;
 export const createCloudMessagesTool = (context: {
   ownerInternal: OwnerInternalCall;
   conversationId: string;
+  task?: string;
 }): CloudCodeSourceAgentTool => ({
   name: MESSAGES_TOOL_DESCRIPTOR.name,
   label: MESSAGES_TOOL_DESCRIPTOR.label,
@@ -29,6 +30,7 @@ export const createCloudMessagesTool = (context: {
         drivePath: (path) => drivePathUnder(WORLD_DRIVE, path.trim()) ?? (path.trim().replace(/^\/+/u, "") || null),
         conversationId: context.conversationId,
         clientId: `stella:${toolCallId}`,
+        ...(context.task ? { task: context.task } : {}),
       });
       return { content: [{ type: "text", text }], details: null };
     } catch (error) {

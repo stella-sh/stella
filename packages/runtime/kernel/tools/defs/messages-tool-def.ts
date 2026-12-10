@@ -64,6 +64,8 @@ export type MessagesToolIo = {
   upload?: (url: string, headers: Record<string, string>, bytes: Uint8Array, contentType: string) => Promise<void>;
   conversationId?: string;
   clientId?: string;
+  /** The calling task's thread id, so the backend can hold a task to what it was started for. */
+  task?: string;
 };
 
 const DRIVE_LINK_PREFIX = "stella://drive/";
@@ -174,8 +176,12 @@ const send = async (io: MessagesToolIo, args: Record<string, unknown>): Promise<
 };
 
 /** One run of the Messages tool, the same on a computer, in a cloud task and in cloud Stella; only `io` differs. */
-export const runMessagesTool = async (rawArgs: unknown, io: MessagesToolIo): Promise<string> => {
-  const args = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
+export const runMessagesTool = async (rawArgs: unknown, given: MessagesToolIo): Promise<string> => {
+  const { task: _modelTask, ...args } = (rawArgs && typeof rawArgs === "object" ? rawArgs : {}) as Record<string, unknown>;
+  const task = given.task;
+  const io: MessagesToolIo = task
+    ? { ...given, call: async (name, callArgs) => await given.call(name, name === "shares.saveView" ? callArgs : { ...callArgs, task }) }
+    : given;
   if (args.action === "send") return await send(io, args);
   const { files: _files, view: _view, ...rest } = args;
   return text(await io.call("social.tool", rest));

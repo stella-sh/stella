@@ -1,4 +1,4 @@
-import { setStellaActivity, setStellaNotice, socialStellaHooks, type StellaMention } from "./social-core.js";
+import { setStellaActivity, setStellaNotice, socialStellaHooks, socialToolGuards, type StellaMention } from "./social-core.js";
 import { cloudSandboxAccess } from "./billing.js";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import { inertText } from "@stella/contracts/inert-text";
@@ -42,7 +42,28 @@ export const MESSAGES_STELLA_CLOUD_THREAD_MIGRATION: Migration = {
   ],
 };
 
-const TABLES = ["messages_stella"] as const;
+export const MESSAGES_STELLA_TASKS_MIGRATION: Migration = {
+  id: "messages-stella.3-tasks",
+  statements: [
+    `CREATE TABLE messages_stella_tasks (
+       thread_id TEXT PRIMARY KEY,
+       conversation_id TEXT NOT NULL,
+       created_at INTEGER NOT NULL
+     )`,
+  ],
+};
+
+const TABLES = ["messages_stella", "messages_stella_tasks"] as const;
+
+/** A name or title other people chose, as one quoted line with fence markers and direction overrides defused. */
+const quoteName = (value: string): string =>
+  JSON.stringify(
+    value
+      .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gu, " ")
+      .replace(/\[(?=\s*(?:End )?External Content)/giu, "(")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
 
 type Row = {
   conversation_id: string;
@@ -100,8 +121,7 @@ const quoted = (text: string): string =>
     .map((line) => `> ${line}`)
     .join("\n");
 
-/** A name or title other people chose, as one quoted, inert string. */
-const named = (title: string): string => JSON.stringify(inertText(title.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim()));
+const named = (title: string): string => quoteName(inertText(title));
 
 const whereItIs = (mention: MentionJob): string =>
   mention.kind === "dm"
@@ -129,7 +149,7 @@ Others may have written there since you last read it.`;
 const description = (mention: MentionJob): string => {
   const title = mention.title.trim() || "a conversation";
   const short = title.length > DESCRIPTION_TITLE_MAX ? `${title.slice(0, DESCRIPTION_TITLE_MAX - 1)}…` : title;
-  return `Messages: ${quoteName(short)}`;
+  return `Messages: ${named(short)}`;
 };
 
 const showWorking = async (ctx: OwnerContext, conversationId: string, working: boolean): Promise<void> => {
@@ -173,7 +193,15 @@ const startTask = async (
   place: Exclude<Place, { kind: "nowhere" }>,
 ): Promise<Started> => {
   const clientMsgId = `${CLIENT_MSG_PREFIX}${crypto.randomUUID()}`;
-  if (place.kind === "cloud") markUnreported(ctx.db, scheduledAgentThreadId(clientMsgId), ctx.now);
+  if (place.kind === "cloud") {
+    markUnreported(ctx.db, scheduledAgentThreadId(clientMsgId), ctx.now);
+    ctx.db.run(
+      "INSERT OR REPLACE INTO messages_stella_tasks (thread_id, conversation_id, created_at) VALUES (?, ?, ?)",
+      scheduledAgentThreadId(clientMsgId),
+      mention.conversationId,
+      ctx.now,
+    );
+  }
   const started: ScheduledTurnStarted = await ctx.host.startScheduledTurn({
     ownerGeneration: mention.ownerGeneration,
     conversationId: mainConversationId ?? crypto.randomUUID(),
@@ -195,7 +223,16 @@ const startTask = async (
   const threadId = started.agentThreadId ?? started.dispatchId ?? null;
   // A computer that can't take the dispatch hands it to the cloud, where its thread id derives from the dispatch id.
   const cloudThreadId = started.agentThreadId || !started.dispatchId ? null : scheduledAgentThreadId(started.dispatchId);
-  for (const id of [threadId, cloudThreadId]) if (id) markUnreported(ctx.db, id, ctx.now);
+  for (const id of [threadId, cloudThreadId]) {
+    if (!id) continue;
+    markUnreported(ctx.db, id, ctx.now);
+    ctx.db.run(
+      "INSERT OR REPLACE INTO messages_stella_tasks (thread_id, conversation_id, created_at) VALUES (?, ?, ?)",
+      id,
+      mention.conversationId,
+      ctx.now,
+    );
+  }
   return { threadId, cloudThreadId, clientMsgId };
 };
 
@@ -312,6 +349,17 @@ export const stellaMentioned = (ctx: OwnerContext, mention: StellaMention): void
 
 socialStellaHooks.push(stellaMentioned);
 
+const SCOPED_ACTIONS = new Set(["read", "send", "resolve", "attach"]);
+
+socialToolGuards.push((ctx, { task, action, conversationId }) => {
+  const scope = ctx.db.one<{ conversation_id: string }>(
+    "SELECT conversation_id FROM messages_stella_tasks WHERE thread_id = ?",
+    task,
+  )?.conversation_id;
+  if (!scope || (SCOPED_ACTIONS.has(action) && conversationId === scope)) return null;
+  return `Not done: this task was started by a mention in conversation ${scope}, and it can only read and send there.`;
+});
+
 const settleJobId = (conversationId: string): string => `stella-mention-settle:${conversationId}`;
 
 const queueSettle = (db: OwnerDb, now: number, settle: { conversationId: string; threadId?: string }): void => {
@@ -363,7 +411,7 @@ const runSettle = async (ctx: OwnerContext, payload: unknown): Promise<void> => 
 
 export const messagesStellaDomain = {
   name: "messages-stella",
-  migrations: [MESSAGES_STELLA_MIGRATION, MESSAGES_STELLA_CLOUD_THREAD_MIGRATION],
+  migrations: [MESSAGES_STELLA_MIGRATION, MESSAGES_STELLA_CLOUD_THREAD_MIGRATION, MESSAGES_STELLA_TASKS_MIGRATION],
   jobs: {
     [MENTION_JOB]: { run: runMention, maxAttempts: 3 },
     [SETTLE_JOB]: { run: runSettle, maxAttempts: 3 },

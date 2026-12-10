@@ -74,6 +74,7 @@ export const createMessagesTool = (options: MessagesToolOptions): ToolDefinition
           },
           ...(conversationId ? { conversationId } : {}),
           clientId: `stella:${toolCallIdentity(context)}`,
+          ...(context.agentId && context.agentType !== "orchestrator" ? { task: context.agentId } : {}),
         });
         return { result };
       } catch (error) {
