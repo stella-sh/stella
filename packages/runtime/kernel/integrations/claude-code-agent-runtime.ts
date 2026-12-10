@@ -138,6 +138,8 @@ export const runClaudeCodeAgentTextCompletion = async (args: {
     const result = await runClaudeCodeTurn({
       runId,
       sessionKey,
+      // A one-shot without a caller's session is never resumed: its CLI transcript isn't kept anywhere.
+      ...(args.sessionKey ? {} : { persistSession: false }),
       modelId,
       ...(effortLevel ? { effortLevel } : {}),
       prompt: buildPromptFromMessages(args.context.messages),

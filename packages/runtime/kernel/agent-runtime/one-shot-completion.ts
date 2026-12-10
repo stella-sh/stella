@@ -17,6 +17,7 @@ import {
   scheduleClaudeCodeSessionCloseWhenIdle,
 } from "../integrations/claude-code-session-runtime.js";
 import { createRuntimeLogger } from "../debug.js";
+import { withStellaModelCatalogMetadata } from "../stella-model-catalog.js";
 import { isStandInActive } from "@stella/contracts/stand-in";
 import type {
   RuntimeOneShotCompletionRequest,
@@ -176,6 +177,29 @@ export const runOneShotCompletion = async (args: {
         })
       ) {
         continue;
+      }
+    }
+    // A worker that has just woken hasn't loaded the model catalog yet, and Stella's model gateway address comes
+    // from it: without it the route has no credential, and a one-shot right after a wake fails as "gateway not
+    // configured".
+    if (
+      candidateRoute?.route === "stella" &&
+      runtime.siteBaseUrl?.trim() &&
+      !getRememberedStellaGatewayOrigin(runtime.siteBaseUrl.trim())
+    ) {
+      try {
+        candidateRoute = await withStellaModelCatalogMetadata({
+          route: candidateRoute,
+          agentType: request.agentType,
+          site,
+          backendUrl: runtime.siteBaseUrl,
+          stellaDataDir: runtime.stellaDataDir,
+          ...(request.reasoningEffort && request.reasoningEffort !== "none"
+            ? { reasoningEffort: request.reasoningEffort }
+            : {}),
+        });
+      } catch (error) {
+        lastRouteError = error;
       }
     }
     const candidateUsesClaudeCode = shouldUseClaudeCodeAgentRuntime({

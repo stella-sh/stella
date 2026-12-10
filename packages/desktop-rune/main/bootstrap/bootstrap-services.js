@@ -239,20 +239,34 @@ export const createBootstrapServices = (options) => {
         hasConnectedAccount: () => authService.getHostHasConnectedAccount(),
         signedOut: () => !authService.hasStoredAccount(),
         memoryEnabled: () => loadLocalPreferences(config.stellaDataDirPath).memoryEnabled,
-        dispatchAgentBrief: async (brief) => {
+        // A merge is one model call on the route merge agents used (the general agent's), at low effort: it leaves no
+        // conversation, report or agent behind.
+        completeMerge: async ({ requestId, systemPrompt, userText, maxOutputTokens, signal }) => {
             const runner = lifecycle.getRunner();
-            const conversationId = uiStateService.state.conversationId;
-            if (!runner || !conversationId) {
-                throw new Error("Stella isn't ready to start an agent yet.");
+            if (!runner) {
+                throw new Error("Stella isn't ready to merge memory yet.");
             }
-            const { threadId } = await runner.createBackgroundAgent({
-                conversationId,
-                threadId: brief.threadId,
-                description: brief.description,
-                prompt: brief.prompt,
-                agentType: "general",
-            });
-            return { threadId };
+            signal.throwIfAborted();
+            const cancel = () => {
+                void Promise.resolve()
+                    .then(() => runner.cancelOneShotCompletion({ requestId }))
+                    .catch(() => undefined);
+            };
+            signal.addEventListener("abort", cancel, { once: true });
+            try {
+                const { text } = await runner.runOneShotCompletion({
+                    agentType: "general",
+                    systemPrompt,
+                    userText,
+                    maxOutputTokens,
+                    reasoningEffort: "low",
+                    requestId,
+                });
+                return text;
+            }
+            finally {
+                signal.removeEventListener("abort", cancel);
+            }
         },
         stopAgent: async (threadId) => {
             const runner = lifecycle.getRunner();

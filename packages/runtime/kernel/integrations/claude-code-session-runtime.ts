@@ -156,6 +156,8 @@ export type ClaudeCodeTurnRequest = {
   cliBridgeSocketPath?: string;
   vanilla?: boolean;
   forkSession?: boolean;
+  /** False: the CLI keeps no session transcript on disk (a one-shot that is never resumed). */
+  persistSession?: boolean;
   denyTools?: boolean;
   effortLevel?: string;
   prompt: string;
@@ -3366,6 +3368,9 @@ class ClaudeCodeSessionRuntime {
     if (useResume) {
       args.push("--resume", session.sessionId);
       if (request.forkSession) args.push("--fork-session", "--no-session-persistence");
+      else if (request.persistSession === false) args.push("--no-session-persistence");
+    } else if (request.persistSession === false) {
+      args.push("--no-session-persistence");
     }
     return args;
   }
@@ -3387,6 +3392,7 @@ class ClaudeCodeSessionRuntime {
       request.settingSources ?? null,
       Boolean(request.forkSession),
       Boolean(request.denyTools),
+      request.persistSession === false,
     ]);
   }
   async ensureMcpHost(
