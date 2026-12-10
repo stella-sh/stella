@@ -6,7 +6,7 @@ import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, IconButton, Icons, Segmented, Tabs, TextField } from "../../../kit";
 import { radius, useTokens } from "../../../theme";
 import { ChannelGlyph, TeamAvatar } from "../PersonAvatar";
-import { socialCall, useSocialInbox } from "../social-source";
+import { socialCall, useActionClientId, useSocialInbox } from "../social-source";
 import { isTeamAdmin, stepOutOfTeam, teamAdmin, type TeamSettingsTab } from "./team-admin";
 import { useBans, useBrowseChannels, useInvites, useMembers } from "./team-data";
 import { isGeneralChannel } from "./BrowseChannelsDialog";
@@ -301,10 +301,11 @@ function InvitesTab({ team }: { team: SocialCommunity }) {
   const [expiry, setExpiry] = useState<ExpiryChoice>("7d");
   const [uses, setUses] = useState<UsesChoice>("none");
   const { busy, error, run } = useAction();
+  const creating = useActionClientId();
   const list = [...made, ...(invites.data ?? []).filter((i) => !made.some((m) => m.code === i.code))].filter((i) => !revoked.has(i.code) && inviteIsLive(i));
   const make = () =>
     void run("make", async () => {
-      const invite = await socialCall("social.createInvite", { communityId: team.id, ...inviteArgs(expiry, uses) });
+      const invite = await creating.once((clientId) => socialCall("social.createInvite", { communityId: team.id, ...inviteArgs(expiry, uses), clientId }));
       setMade((prev) => [invite, ...prev]);
     });
   const revoke = (code: string) =>

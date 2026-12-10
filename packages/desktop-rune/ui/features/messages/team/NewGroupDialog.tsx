@@ -5,7 +5,7 @@ import { useT, useTPlural } from "@/shared/i18n";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, TextField } from "../../../kit";
 import { useTokens } from "../../../theme";
 import { messagesNav } from "../messages-nav";
-import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
+import { socialCall, useActionClientId, useSocialContacts, useSocialInbox } from "../social-source";
 import { teamAdmin } from "./team-admin";
 import { loadTeammates } from "./team-data";
 import type { PreparedPicture } from "../profile/profile-picture";
@@ -24,6 +24,7 @@ export function NewGroupDialog() {
   const [picture, setPicture] = useState<PreparedPicture | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const { busy, error, run } = useAction();
+  const creating = useActionClientId();
   const teams = useMemo(() => inbox?.communities ?? [], [inbox?.communities]);
   const teamKey = teams.map((c) => c.id).join(",");
   useEffect(() => {
@@ -60,7 +61,7 @@ export function NewGroupDialog() {
     });
   const create = () =>
     void run("create", async () => {
-      const made = await socialCall("social.createGroup", { memberIds: [...selected], ...(name.trim() ? { title: name.trim() } : {}) });
+      const made = await creating.once((clientId) => socialCall("social.createGroup", { memberIds: [...selected], ...(name.trim() ? { title: name.trim() } : {}), clientId }));
       await saveDraftPicture({ kind: "group", conversationId: made.conversationId, name: name.trim() }, picture, t("messages.team.picture.failed"));
       if (made.notAdded.length > 0) {
         setLeftOut({ conversationId: made.conversationId, names: made.notAdded.map((id) => people.find((p) => p.id === id)?.name ?? t("messages.someone")) });

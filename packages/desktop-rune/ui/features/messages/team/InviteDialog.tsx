@@ -3,7 +3,7 @@ import type { SocialCommunity, SocialInvite } from "@stella/contracts/backend/so
 import { useT, useLocale } from "@/shared/i18n";
 import { Button, Dialog, DialogCloseButton, DialogHeader, DialogTitle, Icons, Select } from "../../../kit";
 import { useTokens } from "../../../theme";
-import { socialCall, useSocialContacts } from "../social-source";
+import { socialCall, useActionClientId, useSocialContacts } from "../social-source";
 import { isTeamAdmin, teamAdmin } from "./team-admin";
 import { useInvites, useMembers } from "./team-data";
 import { BODY, CopyField, EmptyLine, ErrorLine, NotAddedLine, FieldLabel, Hairline, PersonRow, SearchField, matchesPerson, useAction } from "./team-ui";
@@ -105,14 +105,15 @@ function LinkSection({ team }: { team: SocialCommunity }) {
   const [expiry, setExpiry] = useState<ExpiryChoice>("7d");
   const [uses, setUses] = useState<UsesChoice>("none");
   const { busy, error, run } = useAction();
+  const creating = useActionClientId();
   const current = made ?? invites.data?.find((invite) => inviteIsLive(invite)) ?? null;
   useEffect(() => {
     if (!invites.data || current || busy) return;
-    void run("make", async () => setMade(await socialCall("social.createInvite", { communityId: team.id, ...inviteArgs("7d", "none") })));
-  }, [invites.data, current, busy, run, team.id]);
+    void run("make", async () => setMade(await creating.once((clientId) => socialCall("social.createInvite", { communityId: team.id, ...inviteArgs("7d", "none"), clientId }))));
+  }, [invites.data, current, busy, run, team.id, creating]);
   const makeNew = () =>
     void run("make", async () => {
-      setMade(await socialCall("social.createInvite", { communityId: team.id, ...inviteArgs(expiry, uses) }));
+      setMade(await creating.once((clientId) => socialCall("social.createInvite", { communityId: team.id, ...inviteArgs(expiry, uses), clientId })));
       setEditing(false);
     });
   return (
