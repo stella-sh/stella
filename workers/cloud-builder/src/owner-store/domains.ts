@@ -37,6 +37,7 @@ import { activityDomain } from "./domains/activity.js";
 import { presenceDomain } from "./domains/presence.js";
 import { alwaysOnDomain } from "./domains/always-on.js";
 import { socialDomain } from "./domains/social.js";
+import { socialEmotesDomain } from "./domains/social-emotes.js";
 import { socialCallsDomain } from "./domains/social-calls.js";
 import { messagesStellaDomain } from "./domains/messages-stella.js";
 import { RATE_LIMIT_MIGRATION } from "./rate-limit.js";
@@ -95,6 +96,7 @@ export const ownerDomains: OwnerDomain[] = [
   freeComputerDomain,
   alwaysOnDomain,
   socialDomain,
+  socialEmotesDomain,
   socialCallsDomain,
   messagesStellaDomain,
 ];

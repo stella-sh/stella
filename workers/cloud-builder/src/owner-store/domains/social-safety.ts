@@ -12,6 +12,8 @@ import type { JobDef, OwnerContext } from "../registry.js";
 import { readOwnerState } from "./account.js";
 import { livePushTokens, sendPushTickets } from "./devices.js";
 import { feedbackInbox } from "./feedback.js";
+import { emoteMaker } from "./social-emotes.js";
+import { pictureUrl } from "./social-core.js";
 import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, socialPushHooks, type MeRow, type SocialPushInput } from "./social-core.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
@@ -45,12 +47,14 @@ export type ReportSnapshotMessage = {
   deleted: boolean;
   system: string | null;
   reported: boolean;
+  emotes?: Record<string, string>;
 };
 
 export type ReportSnapshot = {
   conversation?: { kind: "dm" | "group" | "channel"; title: string };
   person?: { id: string; handle: string; name: string; bio: string };
   community?: { id: string; name: string; memberCount: number; ownerId: string | null };
+  emote?: { pictureId: string; url: string };
   messages: ReportSnapshotMessage[];
   handles: Record<string, string>;
 };
@@ -97,6 +101,7 @@ const snapshotMessages = (messages: HubMessage[], reportedSeq: number | null): R
     deleted: message.deleted,
     system: message.system ? message.system.event : null,
     reported: message.seq === reportedSeq,
+    ...(message.emotes && Object.keys(message.emotes).length ? { emotes: message.emotes } : {}),
   }));
 
 const handlesOf = (people: Array<{ id: string; handle: string }>, extra: Array<{ id: string; handle: string }> = []): Record<string, string> =>
@@ -181,12 +186,34 @@ const resolveCommunity = async (ctx: OwnerContext, me: MeRow, communityId: strin
   };
 };
 
+const resolveEmote = async (ctx: OwnerContext, me: MeRow, target: Extract<SocialReportTarget, { kind: "emote" }>): Promise<Resolved> => {
+  const maker = await emoteMaker(ctx.env, target.pictureId);
+  if (!maker) throw new RpcError("NOT_FOUND", "That emote isn't available anymore.");
+  if (maker.personId === me.person_id) throw new RpcError("BAD_REQUEST", "That's your own emote.");
+  const handle = await d1(ctx.env).prepare("SELECT handle FROM social_profiles WHERE person_id = ?").bind(maker.personId).first<{ handle: string }>();
+  const ref = target.conversationId ? conversationRef(ctx.db, target.conversationId) : null;
+  return {
+    targetPerson: maker.personId,
+    targetOwner: maker.ownerId,
+    conversationId: target.conversationId ?? null,
+    seq: null,
+    communityId: ref && hubKindOf(ref.hubId) === "community" ? ref.hubId : null,
+    snapshot: {
+      emote: { pictureId: target.pictureId, url: pictureUrl(ctx.env, target.pictureId) },
+      messages: [],
+      handles: { [me.person_id]: me.handle, ...(handle ? { [maker.personId]: handle.handle } : {}) },
+    },
+  };
+};
+
 const resolveTarget = (ctx: OwnerContext, me: MeRow, target: SocialReportTarget): Promise<Resolved> =>
   target.kind === "message"
     ? resolveMessage(ctx, me, target)
     : target.kind === "person"
       ? resolvePerson(ctx, me, target.personId)
-      : resolveCommunity(ctx, me, target.communityId);
+      : target.kind === "emote"
+        ? resolveEmote(ctx, me, target)
+        : resolveCommunity(ctx, me, target.communityId);
 
 const testAccountEmail = async (env: Cloudflare.Env, ownerId: string): Promise<string | null> => {
   if (!testAccountsEnabled(env)) return null;
@@ -340,7 +367,7 @@ export const reportSubject = (snapshot: ReportSnapshot, row: Pick<ReportRow, "ta
   const target =
     row.target_kind === "community"
       ? `team "${snapshot.community?.name ?? ""}"`
-      : `${row.target_kind === "message" ? "message by" : "person"} @${row.target_person ? (snapshot.handles[row.target_person] ?? "unknown") : "unknown"}`;
+      : `${row.target_kind === "message" ? "message by" : row.target_kind === "emote" ? "emote by" : "person"} @${row.target_person ? (snapshot.handles[row.target_person] ?? "unknown") : "unknown"}`;
   return `${row.reason}: ${target}`;
 };
 
@@ -362,7 +389,9 @@ const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: { all: 
         ? `team "${snapshot.community?.name ?? ""}" (${row.community_id}), ${snapshot.community?.memberCount ?? 0} members, owner ${who(snapshot, snapshot.community?.ownerId ?? null)}`
         : row.target_kind === "message"
           ? `a message by ${who(snapshot, row.target_person)} in ${where ?? "a conversation"}`
-          : `the person ${who(snapshot, row.target_person)}`,
+          : row.target_kind === "emote"
+            ? `an emote made by ${who(snapshot, row.target_person)}: ${snapshot.emote?.url ?? ""}`
+            : `the person ${who(snapshot, row.target_person)}`,
     ],
     ...(snapshot.person
       ? ([
@@ -377,7 +406,7 @@ const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: { all: 
   ];
   const transcript = snapshot.messages.map((message) => messageLine(snapshot, message));
   const review = `Review: GET /api/admin/social/report?id=${row.id} · decide: POST /api/admin/social/standing or /api/admin/social/report/dismiss${
-    row.target_kind === "community" ? " or /api/admin/social/team/remove" : ""
+    row.target_kind === "community" ? " or /api/admin/social/team/remove" : row.target_kind === "emote" ? " or /api/admin/social/emote/remove (the picture stops drawing everywhere)" : ""
   } (DEPLOY.md, "Messages reports").`;
   const text = [
     ...facts.map(([label, value]) => `${label}: ${value}`),

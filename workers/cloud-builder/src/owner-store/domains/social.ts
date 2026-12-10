@@ -304,6 +304,7 @@ export const socialDomain = {
           const record = (value ?? {}) as { kind?: unknown };
           if (record.kind === "message") return object({ kind: literal("message"), conversationId: conversation(), seq: seq() })(value, path);
           if (record.kind === "person") return object({ kind: literal("person"), personId: person() })(value, path);
+          if (record.kind === "emote") return object({ kind: literal("emote"), pictureId: string({ pattern: /^[a-z2-7]{26}$/u, max: 26 }), conversationId: optional(conversation()) })(value, path);
           return object({ kind: literal("community"), communityId: hub() })(value, path);
         },
         reason: literal(...SOCIAL_REPORT_REASONS),

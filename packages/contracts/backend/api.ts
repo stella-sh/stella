@@ -33,6 +33,7 @@ import type { PresenceCalls, PresenceViews } from "./presence.js";
 import type { AlwaysOnOutcomeCalls } from "./always-on-outcomes.js";
 import type { SocialCalls, SocialViews } from "./social.js";
 import type { SocialCallCalls, SocialCallViews } from "./social-calls.js";
+import type { SocialEmoteCalls, SocialEmoteViews } from "./social-emotes.js";
 
 type SystemCalls = {
   "system.ping": { args: Record<string, never>; result: { now: number } };
@@ -71,7 +72,8 @@ export type BackendCalls = SystemCalls &
   PresenceCalls &
   AlwaysOnOutcomeCalls &
   SocialCalls &
-  SocialCallCalls;
+  SocialCallCalls &
+  SocialEmoteCalls;
 export type BackendViews = ConversationViews &
   AccountViews &
   AppSourceViews &
@@ -99,7 +101,8 @@ export type BackendViews = ConversationViews &
   ActivityViews &
   PresenceViews &
   SocialViews &
-  SocialCallViews;
+  SocialCallViews &
+  SocialEmoteViews;
 
 export type CallName = keyof BackendCalls & string;
 export type ViewName = keyof BackendViews & string;

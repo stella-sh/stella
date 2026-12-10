@@ -629,6 +629,10 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
     method: "POST",
     run: async (request, _url, env) => (await import("../social/admin.js")).setStandingRoute(request, env as unknown as Cloudflare.Env),
   },
+  "/api/admin/social/emote/remove": {
+    method: "POST",
+    run: async (request, _url, env) => (await import("../social/emote-admin.js")).removeEmotePicture(request, env as unknown as Cloudflare.Env),
+  },
   "/api/admin/social/team/remove": {
     method: "POST",
     run: async (request, _url, env) => (await import("../social/admin.js")).removeTeam(request, env as unknown as Cloudflare.Env),

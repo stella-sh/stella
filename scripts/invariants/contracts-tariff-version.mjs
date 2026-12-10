@@ -6,6 +6,7 @@ const FILE = "packages/contracts/billing-tariffs.ts";
 
 const RATES_HASH_BY_VERSION = {
   "2026-11-16.1": "0a10324d3428",
+  "2026-12-10.1": "d5a59ee64d66",
 };
 
 const withoutComments = (source) => {
