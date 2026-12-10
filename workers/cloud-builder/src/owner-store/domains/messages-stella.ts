@@ -260,6 +260,10 @@ const taskThread = (db: OwnerDbReader, row: Row) => {
 const sendToTask = async (ctx: OwnerContext, mention: MentionJob, row: Row): Promise<"delivered" | "gone"> => {
   const thread = taskThread(ctx.db, row);
   if (!thread || ENDED.has(thread.status)) return "gone";
+  if (thread.executor_device_id) {
+    const devices = await ctx.host.deviceDestinations().catch(() => []);
+    if (!devices.some((device) => device.deviceId === thread.executor_device_id && device.online)) return "gone";
+  }
   try {
     await deliverAgentMessage(ctx, {
       ownerGeneration: mention.ownerGeneration,
