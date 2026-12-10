@@ -4879,6 +4879,13 @@
         "channelCount": {
           "other": "{count} channels of {max}"
         }
+      },
+      "picture": {
+        "add": "Add picture",
+        "change": "Change picture",
+        "remove": "Remove picture",
+        "filter": "Images",
+        "failed": "Couldn't set the picture"
       }
     },
     "title": "メッセージ",
