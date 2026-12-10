@@ -14,7 +14,7 @@ import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import { chatAtEnd, chatFit } from "../../../../desktop-rune/ui/chat/chat-at-end";
 import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/PersonAvatar";
 import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
-import { socialCall, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { glyph } from "../icons";
@@ -117,22 +117,8 @@ function MessageText({ text, color }: { text: string; color: string }) {
   );
 }
 
-function useAttachmentUrl(conversationId: string, attachmentId: string): string | undefined {
-  const [url, setUrl] = useState<string | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    void socialCall("social.attachmentUrl", { conversationId, attachmentId })
-      .then((r) => live && setUrl(r.url))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [conversationId, attachmentId]);
-  return url;
-}
-
 function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
-  const src = useAttachmentUrl(conversationId, attachment.id);
+  const src = useAttachmentSource(conversationId, attachment.id);
   const c = useRn();
   const w = 240;
   const h = attachment.width && attachment.height ? Math.min(320, Math.round((w * attachment.height) / attachment.width)) : 240;
@@ -144,7 +130,7 @@ function FileAttachment({ conversationId, attachment, mine }: { conversationId: 
   const l = useLook();
   const kb = attachment.bytes > 1_000_000 ? `${(attachment.bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(attachment.bytes / 1000))} KB`;
   return (
-    <row role="button" label={attachment.name} focusable h={52} px={12} gap={10} align="center" radius={radius["2xl"]} fill={mine ? l.mine : l.theirs} maxW={260} pressScale={0.97} onPress={() => void socialCall("social.attachmentUrl", { conversationId, attachmentId: attachment.id }).then((r) => openExternalUrl(r.url)).catch(() => notifyError())}>
+    <row role="button" label={attachment.name} focusable h={52} px={12} gap={10} align="center" radius={radius["2xl"]} fill={mine ? l.mine : l.theirs} maxW={260} pressScale={0.97} onPress={() => void attachmentUrl(conversationId, attachment.id).then((url) => (url ? openExternalUrl(url) : notifyError()))}>
       <Icon icon={glyph("doc")} size={22} color={mine ? l.mineText : c.text} />
       <col minW={0} shrink>
         <text {...rt(15, 600, -0.2, 19)} color={mine ? l.mineText : c.text} maxLines={1}>
@@ -176,6 +162,33 @@ function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversation
       ))}
     </row>
   );
+}
+
+/**
+ * `social.thread` arrives whole on every change (a new message, someone typing), so every message and person in it
+ * is a new object each time. Keep the ones that didn't change, so the rows memoized on them don't draw again.
+ */
+function useSteady<T>(items: readonly T[] | undefined, keyOf: (item: T) => string | number): T[] {
+  const held = useRef(new Map<string | number, { json: string; item: T }>());
+  return useMemo(() => {
+    const next = new Map<string | number, { json: string; item: T }>();
+    const out = (items ?? []).map((item) => {
+      const key = keyOf(item);
+      const json = JSON.stringify(item);
+      const kept = held.current.get(key);
+      const steady = kept && kept.json === json ? kept.item : item;
+      next.set(key, { json, item: steady });
+      return steady;
+    });
+    held.current = next;
+    return out;
+  }, [items]);
+}
+
+function useSteadyPeople(people: Record<string, SocialPerson> | undefined): Record<string, SocialPerson> {
+  const list = useMemo(() => Object.values(people ?? {}), [people]);
+  const steady = useSteady(list, (p) => p.id);
+  return useMemo(() => Object.fromEntries(steady.map((p) => [p.id, p])), [steady]);
 }
 
 type Editing = { conversationId: string; seq: number; text: string } | null;
@@ -385,14 +398,15 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const [older, setOlder] = useState<{ messages: SocialMessage[]; people: Record<string, SocialPerson>; hasOlder: boolean } | null>(null);
   const [windowed, setWindowed] = useState<{ messages: SocialMessage[]; people: Record<string, SocialPerson>; target: number } | null>(null);
   const loading = useRef(false);
-  const live = thread?.messages ?? [];
+  const live = useSteady(thread?.messages, (m) => m.seq);
+  const threadPeople = useSteadyPeople(thread?.people);
   const messages = useMemo(() => {
     if (windowed) return windowed.messages;
     if (!older) return live;
     const first = live[0]?.seq ?? Number.MAX_SAFE_INTEGER;
     return [...older.messages.filter((m) => m.seq < first), ...live];
   }, [live, older, windowed]);
-  const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...(thread?.people ?? {}) }), [older, windowed, thread]);
+  const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...threadPeople }), [older, windowed, threadPeople]);
   const hasOlder = windowed ? true : older ? older.hasOlder : (thread?.hasOlder ?? false);
   const rows = useMemo(() => buildRows(messages, unreadFrom ?? null), [messages, unreadFrom]);
 
