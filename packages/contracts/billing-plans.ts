@@ -1,14 +1,33 @@
-export const BILLING_PLANS = ["free", "plus", "pro", "max"] as const;
+/**
+ * Stella is free and runs on the user's own AI. The one plan sold is Stella Cloud ("cloud"), for what costs Stella
+ * money to run. Plus, Pro and Max are no longer sold: whoever subscribes to one keeps it unchanged, Stella's hosted
+ * models included, for as long as the subscription lasts.
+ */
+export const BILLING_PLANS = ["free", "cloud", "plus", "pro", "max"] as const;
 export type BillingPlan = (typeof BILLING_PLANS)[number];
 
-export const PAID_BILLING_PLANS = ["plus", "pro", "max"] as const;
+export const PAID_BILLING_PLANS = ["cloud", "plus", "pro", "max"] as const;
 export type PaidBillingPlan = (typeof PAID_BILLING_PLANS)[number];
+
+/** Plans a new checkout can start. */
+export const SOLD_BILLING_PLANS = ["cloud"] as const;
+export type SoldBillingPlan = (typeof SOLD_BILLING_PLANS)[number];
+
+/** Plans kept only for the people already subscribed to them. */
+export const LEGACY_BILLING_PLANS = ["plus", "pro", "max"] as const;
+export type LegacyBillingPlan = (typeof LEGACY_BILLING_PLANS)[number];
 
 export const isBillingPlan = (value: unknown): value is BillingPlan =>
   typeof value === "string" && (BILLING_PLANS as readonly string[]).includes(value);
 
 export const isPaidBillingPlan = (value: unknown): value is PaidBillingPlan =>
   typeof value === "string" && (PAID_BILLING_PLANS as readonly string[]).includes(value);
+
+export const isSoldBillingPlan = (value: unknown): value is SoldBillingPlan =>
+  typeof value === "string" && (SOLD_BILLING_PLANS as readonly string[]).includes(value);
+
+export const isLegacyBillingPlan = (value: unknown): value is LegacyBillingPlan =>
+  typeof value === "string" && (LEGACY_BILLING_PLANS as readonly string[]).includes(value);
 
 export const normalizeBillingPlan = (value: unknown): BillingPlan => {
   if (isBillingPlan(value)) return value;
@@ -117,9 +136,13 @@ export type PlanDefinition = {
   currency: "usd";
   interval: "month" | null;
   budget: PlanBudget;
-  emailOnlyBudgetShare?: number;
+  /** False for a plan that is no longer sold; its subscribers keep it. */
+  sold: boolean;
+  /** Stella's own hosted models. Only the legacy plans have them; every other account runs on its own AI. */
+  hostedModels: boolean;
   cloudContainers: boolean;
   mediaGeneration: boolean;
+  liveVoice: boolean;
   limits: {
     modelRequestsAtOnce: number;
     modelRequestsPerMinute: number;
@@ -163,6 +186,7 @@ export const formatStorageSize = (bytes: number): string => {
 
 const DRIVE_BYTES = {
   free: 2 * GB,
+  cloud: 200 * GB,
   plus: 100 * GB,
   pro: 500 * GB,
   max: 2 * TB,
@@ -176,12 +200,19 @@ const driveLine = (plan: keyof typeof DRIVE_BYTES): string =>
  * cards name no per-feature allowance (no voice minutes): Pro and Max are
  * stated as multiples of Plus's budget, which hold for any mix of use.
  */
-const PAID_PLAN_INCLUDES = [
+const LEGACY_PLAN_INCLUDES = [
   "Stella's models included",
   "Live voice included",
   "Image, video, music and 3D included",
   "Cloud included, so tasks keep running with your computer off",
 ] as const;
+
+const LEGACY_PLAN_TAGLINE = "No longer sold. Yours for as long as you stay subscribed.";
+
+/** What Stella Cloud's monthly allowance is capped at, in what Stella pays its providers. Keeps every subscriber above cost. */
+export const STELLA_CLOUD_MONTHLY_COST_CAP_USD = 12;
+
+const NO_BUDGET: PlanBudget = { rollingUsd: 0, rollingWindowHours: 5, weeklyUsd: 0, monthlyUsd: 0, oneTimeUsd: 0 };
 
 /** Every paid plan: a quarter of its monthly allowance per 5 hours, half per week. */
 const paidBudget = (monthlyUsd: number): PlanBudget => ({
@@ -198,16 +229,12 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 0,
     currency: "usd",
     interval: null,
-    budget: {
-      rollingUsd: 0.5,
-      rollingWindowHours: 5,
-      weeklyUsd: 0.5,
-      monthlyUsd: 0.5,
-      oneTimeUsd: 0.5,
-    },
-    emailOnlyBudgetShare: 0.4,
+    sold: true,
+    hostedModels: false,
+    budget: NO_BUDGET,
     cloudContainers: false,
     mediaGeneration: false,
+    liveVoice: false,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.free,
       modelRequestsPerMinute: 360,
@@ -220,12 +247,43 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 24,
       readAloudCharsPerDay: 60_000,
     },
-    tagline: "Try Stella",
+    tagline: "Stella on your own AI",
     includes: [
-      "One-time trial of Stella's models",
-      "Dictation and read-aloud",
-      "Bring your own models and keys",
+      "The whole app on desktop, phone and web",
+      "Runs on your Claude, ChatGPT or Gemini plan, an API key or a local model",
+      "Messages, shared Views and Apps",
       driveLine("free"),
+    ],
+  },
+  cloud: {
+    id: "cloud",
+    label: "Stella Cloud",
+    monthlyPriceCents: 2_000,
+    currency: "usd",
+    interval: "month",
+    sold: true,
+    hostedModels: false,
+    budget: paidBudget(STELLA_CLOUD_MONTHLY_COST_CAP_USD),
+    cloudContainers: true,
+    mediaGeneration: true,
+    liveVoice: true,
+    limits: {
+      modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
+      modelRequestsPerMinute: 600,
+      modelBudgetChunkUsd: 1,
+      modelHoldFloorUsd: 0.3,
+      driveBytes: DRIVE_BYTES.cloud,
+      driveFileBytes: 100 * MB,
+      crewPreviewBytes: 1 * GB,
+      scheduleFiresPerDay: 60,
+      readAloudCharsPerDay: 300_000,
+    },
+    tagline: "Stella keeps working with your computer off",
+    includes: [
+      "Tasks and schedules run in the cloud on your own AI",
+      driveLine("cloud"),
+      "Live voice",
+      "Image, video, music and 3D",
     ],
   },
   plus: {
@@ -234,9 +292,12 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 2_000,
     currency: "usd",
     interval: "month",
+    sold: false,
+    hostedModels: true,
     budget: paidBudget(20),
     cloudContainers: true,
     mediaGeneration: true,
+    liveVoice: true,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
       modelRequestsPerMinute: 600,
@@ -249,8 +310,8 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 60,
       readAloudCharsPerDay: 300_000,
     },
-    tagline: "Smarter Stella",
-    includes: [...PAID_PLAN_INCLUDES, driveLine("plus")],
+    tagline: LEGACY_PLAN_TAGLINE,
+    includes: [...LEGACY_PLAN_INCLUDES, driveLine("plus")],
   },
   pro: {
     id: "pro",
@@ -258,9 +319,12 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 5_000,
     currency: "usd",
     interval: "month",
+    sold: false,
+    hostedModels: true,
     budget: paidBudget(50),
     cloudContainers: true,
     mediaGeneration: true,
+    liveVoice: true,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
       modelRequestsPerMinute: 1_000,
@@ -272,8 +336,8 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 120,
       readAloudCharsPerDay: 1_000_000,
     },
-    tagline: "Smarter Stella, more use",
-    includes: ["2.5x the usage of Plus", "Run many tasks at once", ...PAID_PLAN_INCLUDES, driveLine("pro")],
+    tagline: LEGACY_PLAN_TAGLINE,
+    includes: ["2.5x the usage of Plus", "Run many tasks at once", ...LEGACY_PLAN_INCLUDES, driveLine("pro")],
   },
   max: {
     id: "max",
@@ -281,9 +345,12 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
     monthlyPriceCents: 10_000,
     currency: "usd",
     interval: "month",
+    sold: false,
+    hostedModels: true,
     budget: paidBudget(100),
     cloudContainers: true,
     mediaGeneration: true,
+    liveVoice: true,
     limits: {
       modelRequestsAtOnce: MODEL_REQUESTS_AT_ONCE.paid,
       modelRequestsPerMinute: 1_500,
@@ -295,39 +362,45 @@ export const PLAN_CATALOG: Readonly<Record<BillingPlan, PlanDefinition>> = {
       scheduleFiresPerDay: 240,
       readAloudCharsPerDay: 2_000_000,
     },
-    tagline: "Smarter Stella, highest use",
-    includes: ["5x the usage of Plus", ...PAID_PLAN_INCLUDES, driveLine("max")],
+    tagline: LEGACY_PLAN_TAGLINE,
+    includes: ["5x the usage of Plus", ...LEGACY_PLAN_INCLUDES, driveLine("max")],
   },
 };
 
 export const PLAN_ORDER: readonly BillingPlan[] = BILLING_PLANS;
 
+/** The plans a pricing page lists: what anyone can pick today. */
+export const SOLD_PLAN_ORDER: readonly BillingPlan[] = BILLING_PLANS.filter((plan) => PLAN_CATALOG[plan].sold);
+
 export const planRank = (plan: BillingPlan): number => PLAN_ORDER.indexOf(plan);
 
-export const nextPlanUp = (plan: BillingPlan): PaidBillingPlan | null => {
-  const next = PLAN_ORDER[planRank(plan) + 1];
-  return next && isPaidBillingPlan(next) ? next : null;
-};
+/** The plan to offer someone who needs more than `plan` gives. Only Free has one: Stella Cloud. */
+export const nextPlanUp = (plan: BillingPlan): SoldBillingPlan | null => (plan === "free" ? "cloud" : null);
+
+export const planHasHostedModels = (plan: unknown): boolean => PLAN_CATALOG[normalizeBillingPlan(plan)].hostedModels;
 
 export const planLabel = (plan: unknown): string => PLAN_CATALOG[normalizeBillingPlan(plan)].label;
 
 export const formatPlanPrice = (cents: number): string =>
   cents % 100 === 0 ? `$${cents / 100}` : `$${(cents / 100).toFixed(2)}`;
 
+/** What Stella Cloud's monthly allowance pays for. */
 export const BUDGET_COVERS = [
-  "Stella's models",
-  "Tasks Stella works on for you",
+  "Tasks that run in the cloud",
   "Image, video, music and 3D",
-  "Voice, read-aloud and dictation",
+  "Live voice and read-aloud",
   "Web search, maps and the cloud browser",
   "Hosted apps and previews",
 ] as const;
+
+/** What a legacy plan's allowance pays for: Stella Cloud's list plus Stella's hosted models. */
+export const LEGACY_BUDGET_COVERS = ["Stella's models", ...BUDGET_COVERS] as const;
 
 export const INCLUDED_IN_EVERY_PLAN = [
   "Desktop, web and mobile apps",
   "Change Stella by asking it",
   "Work with your files and apps",
   "Use your own Claude, ChatGPT or Gemini plan",
-  "Bring your own models and keys",
-  "Top up with extra credit anytime",
+  "Bring your own API keys and local models",
+  "Messages, shared Views and Apps",
 ] as const;
