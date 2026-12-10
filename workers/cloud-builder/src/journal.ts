@@ -371,7 +371,10 @@ const SEARCH_REINDEX_KEY = "searchReindex";
 // The one-time vocabulary backfill (schema 15): indexed messages up to ceilingSeq, done through throughSeq.
 const SEARCH_VOCAB_KEY = "searchVocab";
 type SearchVocabBackfill = { ceilingSeq: number; throughSeq: number };
-const SEARCH_VOCAB_BATCH = 200;
+// One backfill slice: about 100 ms of work. Counted in rows and bytes, not time: a Worker's clock
+// doesn't move while it computes.
+const SEARCH_VOCAB_SLICE_ROWS = 300;
+const SEARCH_VOCAB_SLICE_BYTES = 1_500_000;
 const DOCUMENT_COUNT_TTL_MS = 5 * 60_000;
 type SearchReindex = {
   ceilingSeq: number;
@@ -851,55 +854,52 @@ export class Journal {
 
   /**
    * One slice of the schema-15 backfill: files the words of already indexed messages in the
-   * vocabulary (and joins their dictated names) for about `budgetMs`. True while more is left.
+   * vocabulary (and joins their dictated names). True while more is left.
    */
-  async searchVocabStep(budgetMs: number): Promise<boolean> {
+  async searchVocabStep(): Promise<boolean> {
     const state = await this.ctx.storage.get<SearchVocabBackfill>(SEARCH_VOCAB_KEY);
     if (!state) return false;
     if (this.isDeleted()) {
       await this.ctx.storage.delete(SEARCH_VOCAB_KEY);
       return false;
     }
-    const started = Date.now();
     const crypto = this.ensureCrypto();
     let through = state.throughSeq;
     let done = false;
+    let bytes = 0;
     this.transactionSync(() => {
-      while (Date.now() - started < budgetMs) {
-        const rows = this.sql
-          .exec<{ seq: number; enc_text: SqlStorageValue; role: string; turn_id: string; created_at: number }>(
-            `SELECT t.seq AS seq, t.enc_text AS enc_text, f.role AS role, f.turn_id AS turn_id, f.created_at AS created_at
-               FROM journal_fts_text t JOIN journal_fts f ON f.rowid = t.seq
-              WHERE t.seq > ? AND t.seq <= ?
-              ORDER BY t.seq LIMIT ?`,
-            through,
-            state.ceilingSeq,
-            SEARCH_VOCAB_BATCH,
-          )
-          .toArray();
-        for (const row of rows) {
-          let text: string | null = null;
-          try {
-            text = openSideText(crypto, row.enc_text, (stored) => (crypto ? crypto.decryptText(stored) : stored));
-          } catch {
-            text = null;
-          }
-          if (text) {
-            this.transcriptSearch.learnIndexed({
-              seq: row.seq,
-              text,
-              kind: String(row.role),
-              turnId: String(row.turn_id),
-              createdAt: Number(row.created_at),
-            });
-          }
-          through = row.seq;
+      const rows = this.sql
+        .exec<{ seq: number; enc_text: SqlStorageValue; role: string; turn_id: string; created_at: number }>(
+          `SELECT t.seq AS seq, t.enc_text AS enc_text, f.role AS role, f.turn_id AS turn_id, f.created_at AS created_at
+             FROM journal_fts_text t JOIN journal_fts f ON f.rowid = t.seq
+            WHERE t.seq > ? AND t.seq <= ?
+            ORDER BY t.seq LIMIT ?`,
+          through,
+          state.ceilingSeq,
+          SEARCH_VOCAB_SLICE_ROWS,
+        )
+        .toArray();
+      for (const row of rows) {
+        if (bytes >= SEARCH_VOCAB_SLICE_BYTES) return;
+        let text: string | null = null;
+        try {
+          text = openSideText(crypto, row.enc_text, (stored) => (crypto ? crypto.decryptText(stored) : stored));
+        } catch {
+          text = null;
         }
-        if (rows.length < SEARCH_VOCAB_BATCH) {
-          done = true;
-          break;
+        if (text) {
+          bytes += text.length;
+          this.transcriptSearch.learnIndexed({
+            seq: row.seq,
+            text,
+            kind: String(row.role),
+            turnId: String(row.turn_id),
+            createdAt: Number(row.created_at),
+          });
         }
+        through = row.seq;
       }
+      if (rows.length < SEARCH_VOCAB_SLICE_ROWS) done = true;
     });
     if (done || through >= state.ceilingSeq) {
       await this.ctx.storage.delete(SEARCH_VOCAB_KEY);

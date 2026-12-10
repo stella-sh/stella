@@ -57,8 +57,7 @@ import type { OrchestratorOwner } from "./owner.js";
 import { SlackRelay } from "../slack/relay.js";
 import { ownerGateStub } from "../rpc-release.js";
 
-// The search vocabulary backfill works in slices this long, this far apart, so turns are never held up for long.
-const SEARCH_VOCAB_STEP_MS = 100;
+// The search vocabulary backfill works in short slices this far apart, so turns are never held up for long.
 const SEARCH_VOCAB_PAUSE_MS = 250;
 
 export abstract class OrchestratorSessionCore extends DurableObject<Env> {
@@ -388,7 +387,7 @@ export abstract class OrchestratorSessionCore extends DurableObject<Env> {
 
   /** One slice of the search vocabulary backfill (journal schema 15); the alarm comes back for the rest. */
   protected async searchVocabBackfill(): Promise<void> {
-    if (!(await this.journal.searchVocabStep(SEARCH_VOCAB_STEP_MS))) return;
+    if (!(await this.journal.searchVocabStep())) return;
     await this.armAlarmNoLaterThan(Date.now() + SEARCH_VOCAB_PAUSE_MS);
   }
 
