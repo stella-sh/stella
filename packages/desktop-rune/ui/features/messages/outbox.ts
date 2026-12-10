@@ -7,7 +7,7 @@ import { attachmentContentType } from "@stella/contracts/attachment-content-type
 import { viewAtom } from "@/platform/view-state/view-state";
 import { readBackendAccountOwner, subscribeBackendAccount, LOCAL_OWNER } from "@/platform/backend/backend-client";
 import { getAuthSessionSnapshot, subscribeAuthSession } from "@/global/auth/services/auth-session";
-import { getOrCreateDeviceId } from "@/platform/desktop/device-id";
+import { getDeviceIdOrNull } from "@/platform/desktop/device-id";
 import { keptPathFor } from "../../chat/attachment-snapshot";
 import { forgetAttachmentUrls, newClientId, socialCall } from "./social-source";
 
@@ -413,12 +413,12 @@ async function drive(conversationId: string, clientId: string) {
     }
     if (gen !== generation || !findEntry(conversationId, clientId)) return;
     try {
-      const deviceId = await getOrCreateDeviceId();
+      const deviceId = await getDeviceIdOrNull();
       const sent = await socialCall("social.send", {
         conversationId,
         clientId,
         text: entry.text,
-        deviceId,
+        ...(deviceId ? { deviceId } : {}),
         ...(attachmentIds.length ? { attachmentIds } : {}),
         ...(entry.replyTo ? { replyToSeq: entry.replyTo.seq } : {}),
       });
