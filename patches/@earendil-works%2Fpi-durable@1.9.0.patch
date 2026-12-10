@@ -78,7 +78,7 @@ index 118ab7a8ef5ad4604ca2b9306c78c93f8ecdaaf7..ea34d39b9d7d427afdcb1ec2749d0b89
  //# sourceMappingURL=node.js.map
 \ No newline at end of file
 diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
-index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..ea15cfeb91ad575ef4dbe6ac0b62ac2f335e4915 100644
+index a3b43dff65f73927f288e84478acc4f2d7d1fb7c..e5bef983311c1cf3642444b31ddef080f66638f5 100644
 --- a/dist/harness/compaction.js
 +++ b/dist/harness/compaction.js
 @@ -7,6 +7,18 @@ import { addCompactionStatus, compactionStatus, cutOffCount, cutOffTooOften, fai
@@ -100,7 +100,7 @@ index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..ea15cfeb91ad575ef4dbe6ac0b62ac2f
  /** Longest tool result text a serialized summary source keeps. */
  const TOOL_RESULT_MAX_CHARS = 2000;
  const SUMMARY_PREFIX = "The conversation history before this point was compacted into the following summary:\n\n<summary>\n";
-@@ -238,7 +250,7 @@ export function selectCut(view, keepRecentTokens) {
+@@ -239,7 +251,7 @@ export function selectCut(view, keepRecentTokens) {
      let cut;
      for (let index = contributions.length - 1; index >= start; index--) {
          for (const message of contributions[index])
@@ -109,7 +109,7 @@ index c403297c5dc7f4e7738f3928225ffb7baf0a7e79..ea15cfeb91ad575ef4dbe6ac0b62ac2f
          if (kept < keepRecentTokens)
              continue;
          cut = candidates.find((candidate) => candidate >= index) ?? candidates.at(-1);
-@@ -297,10 +309,10 @@ export function estimateContext(view, extra) {
+@@ -298,10 +310,10 @@ export function estimateContext(view, extra) {
      }
      const from = measured === undefined ? 0 : view.messages.lastIndexOf(measured) + 1;
      let tokens = measured === undefined ? 0 : calculateContextTokens(measured.usage);
@@ -197,19 +197,19 @@ index b64a1ec8e42ad346b29e92c5e90c1bae6e657230..2c4c23da5c23ecc3001b10f9537208d3
  /** The visible range of `bounds`: from the head marker's head, or transcript start, through the tail. */
  function rangeQuery(bounds) {
 diff --git a/dist/harness/generation.js b/dist/harness/generation.js
-index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680cf3415c3 100644
+index e456da6c6d234a6898d34e230f16862e3ea074d0..71600f459bfd6028fbbaf0e0971826cb637ebe3b 100644
 --- a/dist/harness/generation.js
 +++ b/dist/harness/generation.js
 @@ -6,13 +6,14 @@ import { AssistantEntry, ResetEntry, SystemEntry, UserEntry } from "../entries.j
  import { defineTask } from "../tasks.js";
  import { addTools, agentHooks, sectionExtension } from "./agent.js";
- import { compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
+ import { CompactionTask, compactionPolicy, createCompaction, estimateContext, selectCut } from "./compaction.js";
 -import { applyBoundary, hasQueuedReset, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
 +import { readContext } from "./context.js";
 +import { applyBoundary, hasQueuedReset, InboxDoc, prepareBoundary, withdrawQueuedInputs } from "./inbox.js";
  import { cutOffCount, cutOffTooOften, endRun, LiveDoc, PROGRESS_COMMIT, salvageable, } from "./live.js";
  import { PartialChanges } from "./partial-changes.js";
- import { planSystemEntries, renderSections, replaySections } from "./prompt.js";
+ import { planSystemEntry, renderSections, replaySections } from "./prompt.js";
  import { ensureProviderSessionId } from "./provider.js";
  import { endedByCrashes } from "./scheduler.js";
 -import { appendToolResult, harnessError, ToolTask } from "./tool.js";
@@ -218,7 +218,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
  import { optionalExtension } from "./util.js";
  const DEFAULT_POLL_AFTER_MS = 5000;
 @@ -104,9 +105,13 @@ export const GenerationTask = defineTask({
-                 for (const entry of entries)
+                 if (entry !== undefined)
                      cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
                  // Checked in this commit, so a compaction admitted during preparation counts.
 -                if (threshold === "background" && (await tx.doc(LiveDoc, conversationId)).compactions === undefined) {
@@ -272,7 +272,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
  }
  /**
   * Which threshold compaction preparation starts before its request (spec §8.3): `blocking` above
-@@ -927,9 +942,11 @@ async function startToolRound(runtime, request, message, calls, context) {
+@@ -932,9 +947,11 @@ async function startToolRound(runtime, request, message, calls, context) {
      const messages = request.messages ?? (await runtime.context(conversationId, context, { at: request.cutoff })).messages;
      const offered = new Set(getCurrentTools(messages).map((tool) => tool.name));
      // Read as the round starts; a tool is resolved as its tool task resolves it.
@@ -286,7 +286,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
      await runtime.commit(async (tx) => {
          const live = await tx.doc(LiveDoc, conversationId);
          const entry = await appendAssistant(tx, conversationId, message);
-@@ -943,9 +960,15 @@ async function startToolRound(runtime, request, message, calls, context) {
+@@ -948,9 +965,15 @@ async function startToolRound(runtime, request, message, calls, context) {
                  slots.push({ callId: call.id, name: call.name, status: "pending", ...unoffered });
                  continue;
              }
@@ -304,7 +304,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
          }
          delete live.generation;
          live.tools = slots;
-@@ -1008,10 +1031,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1013,10 +1036,60 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
      // The last handoff in call order wins.
      const handoff = ordered.findLast((control) => control?.handoff !== undefined)?.handoff;
      // Read from the phase's agent, as every agent field; a `configure()` during the round applies at its end.
@@ -344,14 +344,14 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
 +                    kind: "extension",
 +                    ...optionalExtension(sectionExtension(agent, section.key)),
 +                }), context);
-+                const entries = planSystemEntries(view, desired, agent.tools, runtime.now());
-+                const threshold = thresholdCompaction(view, entries, resolved.contextWindow, compactionPolicy(settings, model, agent.compaction));
++                const entry = planSystemEntry(view, desired, agent.tools, runtime.now());
++                const threshold = thresholdCompaction(view, entry, resolved.contextWindow, compactionPolicy(settings, model, agent.compaction));
 +                if (threshold !== "blocking") {
 +                    prepped = {
 +                        model,
 +                        thinkingLevel,
 +                        streamOptions: settings.stream,
-+                        entries,
++                        entry,
 +                        threshold,
 +                        tail: view.entries.at(-1)?.id,
 +                    };
@@ -366,7 +366,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
          if (added.length > 0)
              await addTools(tx, conversationId, added);
          const live = await tx.doc(LiveDoc, conversationId);
-@@ -1060,7 +1133,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
+@@ -1065,7 +1138,32 @@ async function endToolRound(runtime, assistant, tools, taskTerminates, context)
                  delete live.nestedTools;
                  if (live.run?.taskId === runtime.taskId)
                      live.run.inputs.push(...users);
@@ -378,8 +378,8 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
 +                    latestBefore === prepped.tail &&
 +                    live.generation?.message === undefined) {
 +                    let cutoff = latestBefore;
-+                    for (const entry of prepped.entries)
-+                        cutoff = (await tx.appendEntry(SystemEntry, conversationId, entry)).id;
++                    if (prepped.entry !== undefined)
++                        cutoff = (await tx.appendEntry(SystemEntry, conversationId, prepped.entry)).id;
 +                    if (prepped.threshold === "background" && live.compactions === undefined) {
 +                        await createCompaction(tx, conversationId, { reason: "threshold" });
 +                    }
@@ -400,7 +400,7 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
              }
          }
          return { status: "terminal", outcome: { status: "completed", result: { entryId: assistant } } };
-@@ -1079,16 +1177,70 @@ async function appendAssistant(tx, conversationId, message) {
+@@ -1084,16 +1182,70 @@ async function appendAssistant(tx, conversationId, message) {
   * takes `pi.live.run`. Removes `runFailure`, unless `keepFailure`: a run started in the commit that ended the failed one
   * keeps its failure.
   */
@@ -442,16 +442,16 @@ index cb9461c181f2aba124f5a0e57f8f45251026544f..eaed78d2af0a83de9f4288353d240680
 +        kind: "extension",
 +        ...optionalExtension(sectionExtension(agent, section.key)),
 +    }), context);
-+    const entries = planSystemEntries(view, desired, agent.tools, now);
++    const entry = planSystemEntry(view, desired, agent.tools, now);
 +    const userMessage = { role: "user", content: draft.content, timestamp: now };
-+    const threshold = thresholdCompaction(view, [...entries, { model: [userMessage] }], resolved.contextWindow, compactionPolicy(settings, model, agent.compaction));
++    const threshold = thresholdCompaction(view, { model: [...(entry?.model ?? []), userMessage] }, resolved.contextWindow, compactionPolicy(settings, model, agent.compaction));
 +    if (threshold !== undefined)
 +        return undefined;
 +    return {
 +        model,
 +        thinkingLevel,
 +        streamOptions: settings.stream,
-+        entries,
++        entry,
 +        tail: view.entries.at(-1)?.id,
 +    };
 +}
@@ -571,7 +571,7 @@ index 64e6e6e8761cab44477f2477028851b64a03c475..66012465c3de6d87cdf1b243293e0c4b
                  if (invocation.mode === "run" && found.abortRequested) {
                      throw new Error(`Task ${invocation.taskId} has a durable abort mark`);
 diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
-index 908492f520c857c8198355820ad9de96fc6ff713..51eaa5dff3c140aae1fe1690cc860f77f20872c7 100644
+index b9de656e15e2c02caee9d1cf64b5805e8ac68426..768a8029564a3a9bb9fbb92e63eb5e9c09048c7e 100644
 --- a/dist/harness/submissions.js
 +++ b/dist/harness/submissions.js
 @@ -3,6 +3,7 @@ import { copyJson } from "@earendil-works/chord/json";
@@ -615,7 +615,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..51eaa5dff3c140aae1fe1690cc860f77
          return new SubmissionHandle(id, this);
      }
      /**
-@@ -165,7 +174,7 @@ function checkInputEntry(entry) {
+@@ -168,7 +177,7 @@ function checkInputEntry(entry) {
   * input's own) and starts a run, and an idle write appends its entry and settles `done`, or `stale` when its head
   * reaches before the active range.
   */
@@ -624,7 +624,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..51eaa5dff3c140aae1fe1690cc860f77
      if (draft.type === "input" && draft.entry !== undefined)
          checkInputEntry(draft.entry);
      if (draft.requestId !== undefined) {
-@@ -256,10 +265,28 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
+@@ -259,10 +268,28 @@ export async function admitSubmission(tx, conversationId, draft, now, queueModes
          const write = { ...fields, type: "write", status: "done", entry: entry.id };
          return { id: (await tx.createSubmission(write)).id, status: "done" };
      }
@@ -635,8 +635,8 @@ index 908492f520c857c8198355820ad9de96fc6ff713..51eaa5dff3c140aae1fe1690cc860f77
 -    await startRun(tx, conversationId, live, { inputs: [id], first: entry.id });
 +    if (prepped !== undefined && latestBefore === prepped.tail && live.generation?.message === undefined) {
 +        let cutoff = entry.id;
-+        for (const sysEntry of prepped.entries)
-+            cutoff = (await tx.appendEntry(SystemEntry, conversationId, sysEntry)).id;
++        if (prepped.entry !== undefined)
++            cutoff = (await tx.appendEntry(SystemEntry, conversationId, prepped.entry)).id;
 +        live.generation = { attempt: 1 };
 +        const initialCheckpoint = {
 +            phase: "request",
@@ -656,7 +656,7 @@ index 908492f520c857c8198355820ad9de96fc6ff713..51eaa5dff3c140aae1fe1690cc860f77
  //# sourceMappingURL=submissions.js.map
 \ No newline at end of file
 diff --git a/dist/harness/tool.js b/dist/harness/tool.js
-index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..58b53eeca6d97676242d5faa2df0e3b02c1c5191 100644
+index 83571ac4fc60e7675e73267a30a2c77ea23c9e91..a3e4ce98cf5a9ba396b4361b6a129df742f5fdc5 100644
 --- a/dist/harness/tool.js
 +++ b/dist/harness/tool.js
 @@ -101,7 +101,11 @@ export const ToolTask = defineTask({
