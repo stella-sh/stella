@@ -107,9 +107,20 @@ for (let page = 1; page <= 3; page += 1) {
   runs.push(...batch);
   if (batch.length < 100) break;
 }
+// Only runs of this gate's workflow count: an older build-rune-engine.yml (a branch cut from a line that predates it)
+// has no phone or htmlpage jobs and may fail in setup for reasons that say nothing about the tree.
+const gateWorkflow = new Map();
+const runsGateWorkflow = (commit) => {
+  if (!gateWorkflow.has(commit)) {
+    const file = ensureCommit(commit) ? git("show", `${commit}:.github/workflows/${WORKFLOW}`) : { ok: false, out: "" };
+    gateWorkflow.set(commit, file.ok && file.out.includes("engine-pin-gate.mjs"));
+  }
+  return gateWorkflow.get(commit);
+};
 const keyCache = new Map();
 const matching = [];
 for (const workflowRun of runs) {
+  if (!runsGateWorkflow(workflowRun.head_sha)) continue;
   const titled = /^Build Rune Engine for ([0-9a-f]{7,40})\b/.exec(workflowRun.display_title ?? "");
   const commit = workflowRun.event === "workflow_dispatch" && titled ? titled[1] : workflowRun.head_sha;
   if (!keyCache.has(commit)) keyCache.set(commit, ensureCommit(commit) ? keysOf(commit) : null);
