@@ -2308,7 +2308,9 @@
         "deletionScheduled": "Smazání vašeho účtu je naplánováno. Až bude hotovo, pošleme vám e-mail.",
         "signInBeforeDelete": "Před smazáním účtu se přihlaste."
       },
-      "signedInToStellaAs": "Přihlášeno do Stelly jako {email}"
+      "signedInToStellaAs": "Přihlášeno do Stelly jako {email}",
+      "aiManage": "Spravovat",
+      "aiSummary": "Claude, ChatGPT a Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Výběr modelu asistenta",
@@ -2426,48 +2428,49 @@
       "useLabel": "Prohlížeč k použití"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Přidat přístupový klíč",
+      "description": "Přihlaste se do Stelly na webu přístupovým klíčem místo odkazu z e-mailu. Přihlašování na počítači a v mobilu se nemění.",
+      "loadError": "Přístupové klíče se nepodařilo načíst nebo změnit. Zkuste to znovu.",
+      "remove": "Odebrat",
+      "title": "Přístupové klíče",
+      "unnamed": "Přístupový klíč",
       "confirmTitle": "Odebrat tento přístupový klíč?",
       "confirmBody": "Už se s ním nebudete moct přihlásit."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Toto zařízení",
+      "description": "Všechna zařízení přihlášená k vašemu účtu. Odhlaste ta, která nepoznáváte.",
+      "loadError": "Relace se nepodařilo načíst nebo změnit. Zkuste to znovu.",
+      "revoke": "Odhlásit",
+      "revoking": "Odhlašování…",
+      "title": "Přihlášená zařízení",
       "confirmTitle": "Odhlásit {device}?",
-      "confirmBody": "Toto zařízení se bude muset znovu přihlásit, aby mohlo používat váš účet."
+      "confirmBody": "Toto zařízení se bude muset znovu přihlásit, aby mohlo používat váš účet.",
+      "unknownDevice": "Neznámé zařízení"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Šifrováno ve Stella Cloud, nikdy se nepoužívá k trénování modelů, neprodává se ani nezobrazuje v reklamách. Zaměstnanci Stelly obsah vašich zpráv nevidí.",
+      "exportAction": "Stáhnout",
+      "exportDone": "Export vašich dat byl stažen.",
+      "exportError": "Vaše data se nepodařilo exportovat. Zkuste to znovu.",
+      "exportLabel": "Stáhnout moje data",
+      "exporting": "Připravuje se…",
+      "logAccessed": "Přístup podpory využit",
+      "logGranted": "Přístup podpory udělen",
+      "logRevoked": "Přístup podpory ukončen",
+      "supportActive": "Zapnuto do",
+      "supportError": "Přístup podpory se nepodařilo změnit. Zkuste to znovu.",
+      "supportGrant": "Udělit na 24 hodin",
+      "supportLabel": "Přístup podpory",
+      "supportOff": "Vypnuto. Zapněte to jen na žádost podpory Stelly, kvůli případu, který spolu řešíte.",
+      "supportRevoke": "Ukončit hned",
+      "title": "Vaše data ve Stella Cloud"
     },
     "telemetry": {
       "accountError": "Telemetrie je na tomto zařízení vypnutá. Váš účet se zatím nepodařilo aktualizovat; Stella to bude zkoušet dál.",
       "description": "Údaje o používání a spolehlivosti. Nikdy vaše zprávy ani soubory.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Telemetrii se nepodařilo změnit. Zkuste to znovu.",
+      "title": "Sdílet anonymní údaje o používání"
     },
     "chatStorage": {
       "description": "Synchronizuje chaty mezi zařízeními. Vypnuto je ponechá v tomto počítači.",
@@ -2491,8 +2494,8 @@
     },
     "companion": {
       "description": "Malá Stella plovoucí nad vaší plochou.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Společníka na ploše se nepodařilo aktualizovat.",
+      "title": "Společník na ploše"
     },
     "connectedProviders": {
       "apiKey": "Klíč API",
@@ -2582,7 +2585,7 @@
       "cliMissing": "Nainstalujte Claude Code do tohoto počítače, abyste tu mohli používat Claude.",
       "connecting": "Připojování…",
       "enablePlanUsage": "Povolit používání tarifu ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Povolit používání tarifu ChatGPT v cloudu",
       "errorGeneric": "Nepovedlo se to. Zkuste to znovu.",
       "finish": "Připojit",
       "moreLabel": "Možnosti pro {name}",
@@ -2673,22 +2676,22 @@
       "saveMessageSound": "Nastavení zvuku zpráv se nepodařilo uložit."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "K tomuto účtu zatím není přihlášený žádný počítač.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Počítače u tohoto účtu se nepodařilo načíst.",
+        "update": "Změna se neprovedla. Zkuste to znovu."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Čeká se tam na odpověď",
+        "declined": "Tam odmítnuto",
+        "enabled": "Přijímá práci",
+        "notEnabled": "Nepovoleno"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Tento počítač",
+      "title": "Vaše počítače",
+      "unnamed": "Počítač"
     },
     "language": {
       "description": "Pro aplikaci a odpovědi Stelly.",
@@ -2747,7 +2750,7 @@
         "addTitle": "Oblíbené — připnout nahoru",
         "remove": "Odebrat z oblíbených"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Nepodařilo se načíst modely",
       "local": {
         "hint": "Jakýkoli místní server kompatibilní s OpenAI, např. Ollama.",
         "modelNameAriaLabel": "Název místního modelu",
@@ -2769,7 +2772,7 @@
       },
       "refresh": "Obnovit katalog modelů",
       "restrictedPlan": "Není dostupné v plánu {plan}",
-      "retry": "Retry",
+      "retry": "Zkusit znovu",
       "saving": "Ukládání…",
       "searchAriaLabel": "Hledat modely",
       "searchPlaceholder": "Hledat modely…",
@@ -2817,9 +2820,9 @@
       "title": "Upozornit mě, když mě Stella potřebuje"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Spustit znovu",
       "description": "Projděte úvodní nastavení znovu. Vaše data zůstanou.",
-      "title": "Onboarding"
+      "title": "Úvodní nastavení"
     },
     "permissions": {
       "accessibility": {
@@ -3028,11 +3031,11 @@
       "description": "Hodnoty ze soukromých žádostí, které jste si nechali zapamatovat, uložené v zabezpečeném úložišti vašich zařízení, dokud je nesmažete. Stella je používá, aniž by je kdy četla.",
       "empty": "Na tomto počítači nejsou uložené žádné soukromé hodnoty.",
       "saved": "Uloženo {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Smazat",
+      "deleteAll": "Smazat vše",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Uložené hodnoty se nepodařilo načíst.",
+        "delete": "Hodnotu se nepodařilo smazat. Zkuste to znovu.",
         "rename": "Hodnotu se nepodařilo přejmenovat. Zkuste to znovu.",
         "devices": "Nepodařilo se to. Zkuste to znovu."
       },
@@ -3610,6 +3613,11 @@
       "searchApps": "Hledat v aplikacích a zobrazeních",
       "noMatches": "Žádné shody",
       "browseAll": "Zobrazit vše"
+    },
+    "accountMenu": {
+      "planUsage": "Tarif a využití",
+      "theme": "Motiv",
+      "phone": "Stella v tvém telefonu"
     }
   },
   "sidebar": {

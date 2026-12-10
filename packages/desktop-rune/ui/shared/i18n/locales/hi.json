@@ -2288,7 +2288,9 @@
         "deletionScheduled": "आपका खाता हटाने के लिए शेड्यूल है। पूरा होने पर हम आपको ईमेल करेंगे।",
         "signInBeforeDelete": "अपना खाता हटाने से पहले साइन इन करें।"
       },
-      "signedInToStellaAs": "Stella में {email} के रूप में साइन इन"
+      "signedInToStellaAs": "Stella में {email} के रूप में साइन इन",
+      "aiManage": "प्रबंधित करें",
+      "aiSummary": "Claude, ChatGPT और Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "सहायक मॉडल पिकर",
@@ -2406,48 +2408,49 @@
       "useLabel": "इस्तेमाल होने वाला ब्राउज़र"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "पासकी जोड़ें",
+      "description": "वेब पर Stella में ईमेल लिंक की जगह पासकी से साइन इन करें। डेस्कटॉप और मोबाइल साइन-इन पहले जैसा ही रहेगा।",
+      "loadError": "पासकी लोड या बदली नहीं जा सकीं। फिर से कोशिश करें।",
+      "remove": "हटाएँ",
+      "title": "पासकी",
+      "unnamed": "पासकी",
       "confirmTitle": "यह पासकी हटाएँ?",
       "confirmBody": "आप इससे फिर साइन इन नहीं कर पाएँगे।"
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "यह डिवाइस",
+      "description": "आपके खाते में साइन इन सभी डिवाइस। जिन्हें आप नहीं पहचानते, उन्हें साइन आउट करें।",
+      "loadError": "सेशन लोड या बदले नहीं जा सके। फिर से कोशिश करें।",
+      "revoke": "साइन आउट करें",
+      "revoking": "साइन आउट हो रहा है…",
+      "title": "साइन इन किए गए डिवाइस",
       "confirmTitle": "{device} से साइन आउट करें?",
-      "confirmBody": "आपका खाता इस्तेमाल करने के लिए उस डिवाइस को फिर से साइन इन करना होगा।"
+      "confirmBody": "आपका खाता इस्तेमाल करने के लिए उस डिवाइस को फिर से साइन इन करना होगा।",
+      "unknownDevice": "अज्ञात डिवाइस"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Stella Cloud में एन्क्रिप्टेड; कभी मॉडल ट्रेन करने में इस्तेमाल नहीं होता, न बेचा जाता है, न विज्ञापनों में दिखाया जाता है। Stella के कर्मचारी आपके संदेशों की सामग्री नहीं देख सकते।",
+      "exportAction": "डाउनलोड करें",
+      "exportDone": "आपका डेटा एक्सपोर्ट डाउनलोड हो गया।",
+      "exportError": "आपका डेटा एक्सपोर्ट नहीं हो सका। फिर से कोशिश करें।",
+      "exportLabel": "मेरा डेटा डाउनलोड करें",
+      "exporting": "तैयार हो रहा है…",
+      "logAccessed": "सपोर्ट एक्सेस इस्तेमाल हुआ",
+      "logGranted": "सपोर्ट एक्सेस दिया गया",
+      "logRevoked": "सपोर्ट एक्सेस समाप्त हुआ",
+      "supportActive": "इस समय तक चालू:",
+      "supportError": "सपोर्ट एक्सेस नहीं बदला जा सका। फिर से कोशिश करें।",
+      "supportGrant": "24 घंटे के लिए दें",
+      "supportLabel": "सपोर्ट एक्सेस",
+      "supportOff": "बंद। इसे तभी चालू करें जब Stella सपोर्ट किसी ऐसे मामले के लिए कहे जिस पर आप साथ मिलकर काम कर रहे हों।",
+      "supportRevoke": "अभी समाप्त करें",
+      "title": "Stella Cloud में आपका डेटा"
     },
     "telemetry": {
       "accountError": "इस डिवाइस पर टेलीमेट्री बंद है। आपका खाता अभी अपडेट नहीं हो सका; Stella कोशिश करती रहेगी।",
       "description": "उपयोग और विश्वसनीयता डेटा। आपके संदेश या फ़ाइलें कभी नहीं।",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "टेलीमेट्री नहीं बदली जा सकी। फिर से कोशिश करें।",
+      "title": "गुमनाम उपयोग मेट्रिक्स साझा करें"
     },
     "chatStorage": {
       "description": "डिवाइसों में चैट सिंक करें। बंद होने पर वे इसी कंप्यूटर पर रहती हैं।",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "आपके डेस्कटॉप पर तैरती एक छोटी Stella।",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "डेस्कटॉप साथी अपडेट नहीं हो सका।",
+      "title": "डेस्कटॉप साथी"
     },
     "connectedProviders": {
       "apiKey": "API कुंजी",
@@ -2562,7 +2565,7 @@
       "cliMissing": "यहाँ Claude इस्तेमाल करने के लिए इस कंप्यूटर पर Claude Code इंस्टॉल करें।",
       "connecting": "कनेक्ट हो रहा है…",
       "enablePlanUsage": "ChatGPT प्लान का उपयोग चालू करें",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "क्लाउड में ChatGPT प्लान का उपयोग चालू करें",
       "errorGeneric": "यह काम नहीं किया। फिर से कोशिश करें।",
       "finish": "कनेक्ट करें",
       "moreLabel": "{name} के विकल्प",
@@ -2653,22 +2656,22 @@
       "saveMessageSound": "संदेश ध्वनि सेटिंग अपडेट नहीं हो सकी।"
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "अभी तक कोई कंप्यूटर इस खाते में साइन इन नहीं है।",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "इस खाते के कंप्यूटर पढ़े नहीं जा सके।",
+        "update": "वह बदलाव पूरा नहीं हुआ। फिर से कोशिश करें।"
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "ऑफ़लाइन",
+      "online": "ऑनलाइन",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "वहाँ जवाब का इंतज़ार है",
+        "declined": "वहाँ अस्वीकार किया गया",
+        "enabled": "काम स्वीकार कर रहा है",
+        "notEnabled": "चालू नहीं है"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "यह कंप्यूटर",
+      "title": "आपके कंप्यूटर",
+      "unnamed": "कंप्यूटर"
     },
     "language": {
       "description": "ऐप और Stella के जवाबों के लिए।",
@@ -2727,7 +2730,7 @@
         "addTitle": "पसंदीदा — ऊपर पिन करें",
         "remove": "पसंदीदा से हटाएँ"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "मॉडल लोड नहीं हो सके",
       "local": {
         "hint": "कोई भी लोकल OpenAI-संगत सर्वर, जैसे Ollama।",
         "modelNameAriaLabel": "स्थानीय मॉडल का नाम",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "मॉडल सूची ताज़ा करें",
       "restrictedPlan": "{plan} प्लान पर उपलब्ध नहीं",
-      "retry": "Retry",
+      "retry": "फिर कोशिश करें",
       "saving": "सहेजा जा रहा है…",
       "searchAriaLabel": "मॉडल खोजें",
       "searchPlaceholder": "मॉडल खोजें…",
@@ -2797,9 +2800,9 @@
       "title": "जब Stella को मेरी ज़रूरत हो, मुझे सूचित करें"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "फिर चलाएँ",
       "description": "ऑनबोर्डिंग फिर से चलाएँ। आपका डेटा बना रहेगा।",
-      "title": "Onboarding"
+      "title": "ऑनबोर्डिंग"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "निजी अनुरोधों के वे मान जिन्हें आपने याद रखने के लिए चुना, आपके डिवाइस के सुरक्षित स्टोरेज में तब तक रखे जाते हैं जब तक आप उन्हें हटा न दें। Stella इन्हें कभी पढ़े बिना इस्तेमाल करती है।",
       "empty": "इस कंप्यूटर पर कोई निजी मान सहेजा नहीं गया है।",
       "saved": "सहेजा गया {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "मिटाएँ",
+      "deleteAll": "सभी मिटाएँ",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "सहेजे गए मान लोड नहीं हो सके।",
+        "delete": "यह मान मिटाया नहीं जा सका। फिर से कोशिश करें।",
         "rename": "इस मान का नाम नहीं बदला जा सका। फिर से कोशिश करें।",
         "devices": "यह पूरा नहीं हुआ। फिर से कोशिश करें।"
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "ऐप्स और व्यू खोजें",
       "noMatches": "कोई मिलान नहीं",
       "browseAll": "सभी देखें"
+    },
+    "accountMenu": {
+      "planUsage": "प्लान और उपयोग",
+      "theme": "थीम",
+      "phone": "आपके फ़ोन पर Stella"
     }
   },
   "sidebar": {

@@ -2288,7 +2288,9 @@
         "deletionScheduled": "Tilisi on ajoitettu poistettavaksi. Lähetämme sähköpostia, kun se on valmis.",
         "signInBeforeDelete": "Kirjaudu sisään ennen tilisi poistamista."
       },
-      "signedInToStellaAs": "Kirjautunut Stellaan tilillä {email}"
+      "signedInToStellaAs": "Kirjautunut Stellaan tilillä {email}",
+      "aiManage": "Hallitse",
+      "aiSummary": "Claude, ChatGPT ja Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Avustajan mallivalitsin",
@@ -2406,48 +2408,49 @@
       "useLabel": "Käytettävä selain"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Lisää pääsyavain",
+      "description": "Kirjaudu Stellaan verkossa pääsyavaimella sähköpostilinkin sijaan. Kirjautuminen tietokoneella ja mobiilissa pysyy ennallaan.",
+      "loadError": "Pääsyavaimia ei voitu ladata tai muuttaa. Yritä uudelleen.",
+      "remove": "Poista",
+      "title": "Pääsyavaimet",
+      "unnamed": "Pääsyavain",
       "confirmTitle": "Poistetaanko tämä pääsyavain?",
       "confirmBody": "Et voi enää kirjautua sillä."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Tämä laite",
+      "description": "Kaikki tilillesi kirjautuneet laitteet. Kirjaa ulos ne, joita et tunnista.",
+      "loadError": "Istuntoja ei voitu ladata tai muuttaa. Yritä uudelleen.",
+      "revoke": "Kirjaa ulos",
+      "revoking": "Kirjataan ulos…",
+      "title": "Kirjautuneet laitteet",
       "confirmTitle": "Kirjataanko {device} ulos?",
-      "confirmBody": "Laitteen täytyy kirjautua uudelleen käyttääkseen tiliäsi."
+      "confirmBody": "Laitteen täytyy kirjautua uudelleen käyttääkseen tiliäsi.",
+      "unknownDevice": "Tuntematon laite"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Salattu Stella Cloudissa. Tietojasi ei koskaan käytetä mallien kouluttamiseen, myydä tai näytetä mainoksissa. Stellan henkilökunta ei näe viestiesi sisältöä.",
+      "exportAction": "Lataa",
+      "exportDone": "Tietojesi vienti on ladattu.",
+      "exportError": "Tietojesi vienti epäonnistui. Yritä uudelleen.",
+      "exportLabel": "Lataa tietoni",
+      "exporting": "Valmistellaan…",
+      "logAccessed": "Tuen pääsyä käytetty",
+      "logGranted": "Tuen pääsy myönnetty",
+      "logRevoked": "Tuen pääsy päättynyt",
+      "supportActive": "Päällä, päättyy",
+      "supportError": "Tuen pääsyä ei voitu muuttaa. Yritä uudelleen.",
+      "supportGrant": "Myönnä 24 tunniksi",
+      "supportLabel": "Tuen pääsy",
+      "supportOff": "Pois päältä. Ota käyttöön vain, jos Stellan tuki pyytää sitä tapaukseen, jota selvitätte yhdessä.",
+      "supportRevoke": "Lopeta nyt",
+      "title": "Tietosi Stella Cloudissa"
     },
     "telemetry": {
       "accountError": "Telemetria on pois päältä tällä laitteella. Tiliäsi ei vielä voitu päivittää; Stella yrittää edelleen.",
       "description": "Käyttö- ja luotettavuustiedot. Ei koskaan viestejäsi tai tiedostojasi.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Telemetriaa ei voitu muuttaa. Yritä uudelleen.",
+      "title": "Jaa anonyymejä käyttötietoja"
     },
     "chatStorage": {
       "description": "Synkronoi keskustelut laitteiden välillä. Pois päältä ne pysyvät tällä tietokoneella.",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "Pieni Stella, joka leijuu työpöytäsi päällä.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Työpöytäkumppanin päivitys epäonnistui.",
+      "title": "Työpöytäkumppani"
     },
     "connectedProviders": {
       "apiKey": "API-avain",
@@ -2562,7 +2565,7 @@
       "cliMissing": "Asenna Claude Code tälle tietokoneelle käyttääksesi Claudea täällä.",
       "connecting": "Yhdistetään…",
       "enablePlanUsage": "Ota ChatGPT-tilauksen käyttö käyttöön",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Ota ChatGPT-tilauksen käyttö käyttöön pilvessä",
       "errorGeneric": "Se ei onnistunut. Yritä uudelleen.",
       "finish": "Yhdistä",
       "moreLabel": "Tilin {name} valinnat",
@@ -2653,22 +2656,22 @@
       "saveMessageSound": "Viestin ääniasetusta ei voitu päivittää."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Yksikään tietokone ei ole vielä kirjautunut tälle tilille.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Tämän tilin tietokoneita ei voitu ladata.",
+        "update": "Muutos ei onnistunut. Yritä uudelleen."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "Ei verkossa",
+      "online": "Verkossa",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Odottaa vastausta siellä",
+        "declined": "Hylätty siellä",
+        "enabled": "Ottaa töitä vastaan",
+        "notEnabled": "Ei käytössä"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Tämä tietokone",
+      "title": "Tietokoneesi",
+      "unnamed": "Tietokone"
     },
     "language": {
       "description": "Sovellukselle ja Stellan vastauksille.",
@@ -2727,7 +2730,7 @@
         "addTitle": "Suosikki — kiinnitä ylös",
         "remove": "Poista suosikeista"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Mallien lataaminen epäonnistui",
       "local": {
         "hint": "Mikä tahansa paikallinen OpenAI-yhteensopiva palvelin, kuten Ollama.",
         "modelNameAriaLabel": "Paikallisen mallin nimi",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "Päivitä malliluettelo",
       "restrictedPlan": "Ei saatavilla tilauksessa {plan}",
-      "retry": "Retry",
+      "retry": "Yritä uudelleen",
       "saving": "Tallennetaan…",
       "searchAriaLabel": "Hae malleja",
       "searchPlaceholder": "Hae malleja…",
@@ -2797,9 +2800,9 @@
       "title": "Ilmoita, kun Stella tarvitsee minua"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Aloita uudelleen",
       "description": "Käy käyttöönotto uudelleen läpi. Tietosi säilyvät.",
-      "title": "Onboarding"
+      "title": "Käyttöönotto"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "Yksityisistä pyynnöistä muistettavaksi valitsemasi arvot, tallessa laitteidesi suojatussa tallennustilassa, kunnes poistat ne. Stella käyttää niitä lukematta niitä koskaan.",
       "empty": "Tällä tietokoneella ei ole tallennettuja yksityisiä arvoja.",
       "saved": "Tallennettu {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Poista",
+      "deleteAll": "Poista kaikki",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Tallennettujen arvojen lataaminen epäonnistui.",
+        "delete": "Arvon poistaminen epäonnistui. Yritä uudelleen.",
         "rename": "Arvon nimeäminen uudelleen epäonnistui. Yritä uudelleen.",
         "devices": "Se ei onnistunut. Yritä uudelleen."
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "Hae sovelluksista ja näkymistä",
       "noMatches": "Ei osumia",
       "browseAll": "Näytä kaikki"
+    },
+    "accountMenu": {
+      "planUsage": "Tilaus ja käyttö",
+      "theme": "Teema",
+      "phone": "Stella puhelimellasi"
     }
   },
   "sidebar": {

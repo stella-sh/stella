@@ -173,11 +173,11 @@ export function AccountTab({ onSignOut, onOpenLegal }: AccountTabProps) {
               {t("settings.tabs.ai")}
             </text>
             <text w="full" {...s.settingsRowSublabel}>
-              Claude, ChatGPT, and Gemini
+              {t("settings.account.aiSummary")}
             </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button size="sm" onPress={() => settingsDialog.openAt("ai")}>Manage
+            <Button size="sm" onPress={() => settingsDialog.openAt("ai")}>{t("settings.account.aiManage")}
             </Button>
           </row>
         </SettingsRow>

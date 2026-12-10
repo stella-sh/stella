@@ -2288,7 +2288,9 @@
         "deletionScheduled": "Your account is scheduled for deletion. We'll email you when it's done.",
         "signInBeforeDelete": "Sign in before deleting your account."
       },
-      "signedInToStellaAs": "Signed in to Stella as {email}"
+      "signedInToStellaAs": "Signed in to Stella as {email}",
+      "aiManage": "Manage",
+      "aiSummary": "Claude, ChatGPT, and Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Assistant model picker",
@@ -2423,7 +2425,8 @@
       "revoking": "Signing out…",
       "title": "Signed-in devices",
       "confirmTitle": "Sign out {device}?",
-      "confirmBody": "That device will need to sign in again to use your account."
+      "confirmBody": "That device will need to sign in again to use your account.",
+      "unknownDevice": "Unknown device"
     },
     "yourData": {
       "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
@@ -3574,6 +3577,11 @@
       "searchApps": "Search Apps and Views",
       "noMatches": "No matches",
       "browseAll": "Browse all"
+    },
+    "accountMenu": {
+      "planUsage": "Plan & usage",
+      "theme": "Theme",
+      "phone": "Stella on your phone"
     }
   },
   "sidebar": {

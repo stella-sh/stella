@@ -2298,7 +2298,9 @@
         "deletionScheduled": "L'eliminazione del tuo account è programmata. Ti invieremo un'email quando sarà completata.",
         "signInBeforeDelete": "Accedi prima di eliminare il tuo account."
       },
-      "signedInToStellaAs": "Accesso a Stella come {email}"
+      "signedInToStellaAs": "Accesso a Stella come {email}",
+      "aiManage": "Gestisci",
+      "aiSummary": "Claude, ChatGPT e Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Selettore del modello dell'assistente",
@@ -2416,48 +2418,49 @@
       "useLabel": "Browser da usare"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
+      "add": "Aggiungi una passkey",
+      "description": "Accedi a Stella sul web con una passkey invece che con un link via email. L'accesso da desktop e da mobile non cambia.",
+      "loadError": "Impossibile caricare o modificare le passkey. Riprova.",
+      "remove": "Rimuovi",
+      "title": "Passkey",
       "unnamed": "Passkey",
       "confirmTitle": "Rimuovere questa passkey?",
       "confirmBody": "Non potrai più accedere con questa."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Questo dispositivo",
+      "description": "Tutti i dispositivi che hanno eseguito l'accesso al tuo account. Disconnetti quelli che non riconosci.",
+      "loadError": "Impossibile caricare o modificare le sessioni. Riprova.",
+      "revoke": "Disconnetti",
+      "revoking": "Disconnessione…",
+      "title": "Dispositivi connessi",
       "confirmTitle": "Disconnettere {device}?",
-      "confirmBody": "Quel dispositivo dovrà accedere di nuovo per usare il tuo account."
+      "confirmBody": "Quel dispositivo dovrà accedere di nuovo per usare il tuo account.",
+      "unknownDevice": "Dispositivo sconosciuto"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Crittografati in Stella Cloud, mai usati per addestrare modelli, venduti o mostrati nelle pubblicità. Il personale di Stella non può vedere il contenuto dei tuoi messaggi.",
+      "exportAction": "Scarica",
+      "exportDone": "L'esportazione dei tuoi dati è stata scaricata.",
+      "exportError": "Impossibile esportare i tuoi dati. Riprova.",
+      "exportLabel": "Scarica i miei dati",
+      "exporting": "Preparazione…",
+      "logAccessed": "Accesso dell'assistenza utilizzato",
+      "logGranted": "Accesso dell'assistenza concesso",
+      "logRevoked": "Accesso dell'assistenza terminato",
+      "supportActive": "Attivo fino al",
+      "supportError": "Impossibile modificare l'accesso dell'assistenza. Riprova.",
+      "supportGrant": "Concedi per 24 ore",
+      "supportLabel": "Accesso dell'assistenza",
+      "supportOff": "Disattivato. Attivalo solo se l'assistenza di Stella te lo chiede, per un caso su cui state lavorando insieme.",
+      "supportRevoke": "Termina ora",
+      "title": "I tuoi dati in Stella Cloud"
     },
     "telemetry": {
       "accountError": "La telemetria è disattivata su questo dispositivo. Non è stato ancora possibile aggiornare il tuo account; Stella continuerà a provare.",
       "description": "Dati di utilizzo e affidabilità. Mai i tuoi messaggi o file.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Impossibile modificare la telemetria. Riprova.",
+      "title": "Condividi metriche di utilizzo anonime"
     },
     "chatStorage": {
       "description": "Sincronizza le chat tra dispositivi. Se disattivato, restano su questo computer.",
@@ -2481,8 +2484,8 @@
     },
     "companion": {
       "description": "Una piccola Stella che fluttua sulla tua scrivania.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Impossibile aggiornare la compagna da scrivania.",
+      "title": "Compagna da scrivania"
     },
     "connectedProviders": {
       "apiKey": "Chiave API",
@@ -2572,7 +2575,7 @@
       "cliMissing": "Installa Claude Code su questo computer per usare Claude qui.",
       "connecting": "Connessione…",
       "enablePlanUsage": "Attiva l'uso del piano ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Attiva l'uso del piano ChatGPT nel cloud",
       "errorGeneric": "Non ha funzionato. Riprova.",
       "finish": "Connetti",
       "moreLabel": "Opzioni per {name}",
@@ -2663,21 +2666,21 @@
       "saveMessageSound": "Impossibile aggiornare l'impostazione del suono dei messaggi."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Nessun computer ha ancora eseguito l'accesso a questo account.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Impossibile leggere i computer di questo account.",
+        "update": "La modifica non è andata a buon fine. Riprova."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "In attesa di una risposta lì",
+        "declined": "Rifiutato lì",
+        "enabled": "Accetta lavoro",
+        "notEnabled": "Non abilitato"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
+      "thisComputer": "Questo computer",
+      "title": "I tuoi computer",
       "unnamed": "Computer"
     },
     "language": {
@@ -2737,7 +2740,7 @@
         "addTitle": "Preferito — fissa in alto",
         "remove": "Rimuovi dai preferiti"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Impossibile caricare i modelli",
       "local": {
         "hint": "Qualsiasi server locale compatibile con OpenAI, come Ollama.",
         "modelNameAriaLabel": "Nome del modello locale",
@@ -2759,7 +2762,7 @@
       },
       "refresh": "Aggiorna catalogo dei modelli",
       "restrictedPlan": "Non disponibile con il piano {plan}",
-      "retry": "Retry",
+      "retry": "Riprova",
       "saving": "Salvataggio…",
       "searchAriaLabel": "Cerca modelli",
       "searchPlaceholder": "Cerca modelli…",
@@ -2807,7 +2810,7 @@
       "title": "Avvisami quando Stella ha bisogno di me"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Ripeti",
       "description": "Ripeti l’onboarding. I tuoi dati restano.",
       "title": "Onboarding"
     },
@@ -3018,11 +3021,11 @@
       "description": "I valori delle richieste private che hai scelto di ricordare, conservati nello spazio sicuro dei tuoi dispositivi finché non li elimini. Stella li usa senza mai leggerli.",
       "empty": "Nessun valore privato salvato su questo computer.",
       "saved": "Salvato {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Elimina",
+      "deleteAll": "Elimina tutti",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Impossibile caricare i valori salvati.",
+        "delete": "Impossibile eliminare il valore. Riprova.",
         "rename": "Impossibile rinominare il valore. Riprova.",
         "devices": "Non è andato a buon fine. Riprova."
       },
@@ -3592,6 +3595,11 @@
       "searchApps": "Cerca app e viste",
       "noMatches": "Nessun risultato",
       "browseAll": "Sfoglia tutto"
+    },
+    "accountMenu": {
+      "planUsage": "Piano e utilizzo",
+      "theme": "Tema",
+      "phone": "Stella sul tuo telefono"
     }
   },
   "sidebar": {

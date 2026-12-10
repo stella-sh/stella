@@ -2288,7 +2288,9 @@
         "deletionScheduled": "Ο λογαριασμός σας έχει προγραμματιστεί για διαγραφή. Θα σας στείλουμε email όταν ολοκληρωθεί.",
         "signInBeforeDelete": "Συνδεθείτε πριν διαγράψετε τον λογαριασμό σας."
       },
-      "signedInToStellaAs": "Συνδεδεμένος στη Stella ως {email}"
+      "signedInToStellaAs": "Συνδεδεμένος στη Stella ως {email}",
+      "aiManage": "Διαχείριση",
+      "aiSummary": "Claude, ChatGPT και Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Επιλογέας μοντέλου βοηθού",
@@ -2406,48 +2408,49 @@
       "useLabel": "Πρόγραμμα περιήγησης προς χρήση"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Προσθήκη κλειδιού πρόσβασης",
+      "description": "Συνδεθείτε στη Stella στο web με κλειδί πρόσβασης αντί για σύνδεσμο email. Η σύνδεση σε υπολογιστή και κινητό δεν αλλάζει.",
+      "loadError": "Δεν ήταν δυνατή η φόρτωση ή η αλλαγή των κλειδιών πρόσβασης. Δοκιμάστε ξανά.",
+      "remove": "Κατάργηση",
+      "title": "Κλειδιά πρόσβασης",
+      "unnamed": "Κλειδί πρόσβασης",
       "confirmTitle": "Κατάργηση αυτού του κλειδιού πρόσβασης;",
       "confirmBody": "Δεν θα μπορείτε πλέον να συνδέεστε με αυτό."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Αυτή η συσκευή",
+      "description": "Όλες οι συσκευές που είναι συνδεδεμένες στον λογαριασμό σας. Αποσυνδέστε όσες δεν αναγνωρίζετε.",
+      "loadError": "Δεν ήταν δυνατή η φόρτωση ή η αλλαγή των συνεδριών. Δοκιμάστε ξανά.",
+      "revoke": "Αποσύνδεση",
+      "revoking": "Αποσύνδεση…",
+      "title": "Συνδεδεμένες συσκευές",
       "confirmTitle": "Αποσύνδεση της συσκευής {device};",
-      "confirmBody": "Η συσκευή θα πρέπει να συνδεθεί ξανά για να χρησιμοποιήσει τον λογαριασμό σας."
+      "confirmBody": "Η συσκευή θα πρέπει να συνδεθεί ξανά για να χρησιμοποιήσει τον λογαριασμό σας.",
+      "unknownDevice": "Άγνωστη συσκευή"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Κρυπτογραφημένα στο Stella Cloud· δεν χρησιμοποιούνται ποτέ για εκπαίδευση μοντέλων, δεν πωλούνται και δεν εμφανίζονται σε διαφημίσεις. Το προσωπικό της Stella δεν βλέπει το περιεχόμενο των μηνυμάτων σας.",
+      "exportAction": "Λήψη",
+      "exportDone": "Η εξαγωγή των δεδομένων σας λήφθηκε.",
+      "exportError": "Δεν ήταν δυνατή η εξαγωγή των δεδομένων σας. Δοκιμάστε ξανά.",
+      "exportLabel": "Λήψη των δεδομένων μου",
+      "exporting": "Προετοιμασία…",
+      "logAccessed": "Η πρόσβαση υποστήριξης χρησιμοποιήθηκε",
+      "logGranted": "Η πρόσβαση υποστήριξης παραχωρήθηκε",
+      "logRevoked": "Η πρόσβαση υποστήριξης έληξε",
+      "supportActive": "Ενεργή έως",
+      "supportError": "Δεν ήταν δυνατή η αλλαγή της πρόσβασης υποστήριξης. Δοκιμάστε ξανά.",
+      "supportGrant": "Παραχώρηση για 24 ώρες",
+      "supportLabel": "Πρόσβαση υποστήριξης",
+      "supportOff": "Ανενεργή. Ενεργοποιήστε την μόνο αν το ζητήσει η υποστήριξη της Stella, για μια υπόθεση που δουλεύετε μαζί.",
+      "supportRevoke": "Τερματισμός τώρα",
+      "title": "Τα δεδομένα σας στο Stella Cloud"
     },
     "telemetry": {
       "accountError": "Η τηλεμετρία είναι απενεργοποιημένη σε αυτή τη συσκευή. Δεν ήταν ακόμη δυνατή η ενημέρωση του λογαριασμού σας· η Stella θα συνεχίσει να προσπαθεί.",
       "description": "Δεδομένα χρήσης και αξιοπιστίας. Ποτέ τα μηνύματα ή τα αρχεία σας.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Δεν ήταν δυνατή η αλλαγή της τηλεμετρίας. Δοκιμάστε ξανά.",
+      "title": "Κοινοποίηση ανώνυμων μετρήσεων χρήσης"
     },
     "chatStorage": {
       "description": "Συγχρονισμός συνομιλιών μεταξύ συσκευών. Όταν είναι ανενεργό, μένουν σε αυτόν τον υπολογιστή.",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "Μια μικρή Stella που αιωρείται πάνω από την επιφάνεια εργασίας σας.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Δεν ήταν δυνατή η ενημέρωση του συντρόφου επιφάνειας εργασίας.",
+      "title": "Σύντροφος επιφάνειας εργασίας"
     },
     "connectedProviders": {
       "apiKey": "Κλειδί API",
@@ -2562,7 +2565,7 @@
       "cliMissing": "Εγκαταστήστε το Claude Code σε αυτόν τον υπολογιστή για να χρησιμοποιείτε το Claude εδώ.",
       "connecting": "Σύνδεση…",
       "enablePlanUsage": "Ενεργοποίηση χρήσης προγράμματος ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Ενεργοποίηση χρήσης προγράμματος ChatGPT στο cloud",
       "errorGeneric": "Δεν λειτούργησε. Δοκιμάστε ξανά.",
       "finish": "Σύνδεση",
       "moreLabel": "Επιλογές για {name}",
@@ -2653,22 +2656,22 @@
       "saveMessageSound": "Δεν ήταν δυνατή η ενημέρωση της ρύθμισης ήχου μηνυμάτων."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Κανένας υπολογιστής δεν είναι ακόμη συνδεδεμένος σε αυτόν τον λογαριασμό.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Δεν ήταν δυνατή η φόρτωση των υπολογιστών αυτού του λογαριασμού.",
+        "update": "Η αλλαγή δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "Εκτός σύνδεσης",
+      "online": "Σε σύνδεση",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Αναμονή απάντησης εκεί",
+        "declined": "Απορρίφθηκε εκεί",
+        "enabled": "Δέχεται εργασίες",
+        "notEnabled": "Μη ενεργοποιημένο"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Αυτός ο υπολογιστής",
+      "title": "Οι υπολογιστές σας",
+      "unnamed": "Υπολογιστής"
     },
     "language": {
       "description": "Για την εφαρμογή και τις απαντήσεις της Stella.",
@@ -2727,7 +2730,7 @@
         "addTitle": "Αγαπημένο — καρφίτσωμα στην κορυφή",
         "remove": "Κατάργηση από αγαπημένα"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Δεν ήταν δυνατή η φόρτωση των μοντέλων",
       "local": {
         "hint": "Οποιοσδήποτε τοπικός διακομιστής συμβατός με OpenAI, όπως το Ollama.",
         "modelNameAriaLabel": "Όνομα τοπικού μοντέλου",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "Ανανέωση καταλόγου μοντέλων",
       "restrictedPlan": "Μη διαθέσιμο στο πρόγραμμα {plan}",
-      "retry": "Retry",
+      "retry": "Δοκιμή ξανά",
       "saving": "Αποθήκευση…",
       "searchAriaLabel": "Αναζήτηση μοντέλων",
       "searchPlaceholder": "Αναζήτηση μοντέλων…",
@@ -2797,9 +2800,9 @@
       "title": "Ειδοποίησέ με όταν η Stella με χρειάζεται"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Επανάληψη",
       "description": "Επανάληψη της αρχικής ρύθμισης. Τα δεδομένα σας μένουν.",
-      "title": "Onboarding"
+      "title": "Αρχική ρύθμιση"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "Τιμές από ιδιωτικά αιτήματα που επιλέξατε να απομνημονευτούν, φυλαγμένες στον ασφαλή χώρο αποθήκευσης των συσκευών σας μέχρι να τις διαγράψετε. Η Stella τις χρησιμοποιεί χωρίς να τις διαβάζει ποτέ.",
       "empty": "Δεν υπάρχουν αποθηκευμένες ιδιωτικές τιμές σε αυτόν τον υπολογιστή.",
       "saved": "Αποθηκεύτηκε {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Διαγραφή",
+      "deleteAll": "Διαγραφή όλων",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Δεν ήταν δυνατή η φόρτωση των αποθηκευμένων τιμών.",
+        "delete": "Δεν ήταν δυνατή η διαγραφή της τιμής. Δοκιμάστε ξανά.",
         "rename": "Δεν ήταν δυνατή η μετονομασία της τιμής. Δοκιμάστε ξανά.",
         "devices": "Δεν ολοκληρώθηκε. Δοκιμάστε ξανά."
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "Αναζήτηση σε εφαρμογές και προβολές",
       "noMatches": "Κανένα αποτέλεσμα",
       "browseAll": "Προβολή όλων"
+    },
+    "accountMenu": {
+      "planUsage": "Πρόγραμμα και χρήση",
+      "theme": "Θέμα",
+      "phone": "Η Stella στο κινητό σου"
     }
   },
   "sidebar": {

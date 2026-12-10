@@ -2308,7 +2308,9 @@
         "deletionScheduled": "Usunięcie Twojego konta zostało zaplanowane. Wyślemy Ci e-mail, gdy się zakończy.",
         "signInBeforeDelete": "Zaloguj się przed usunięciem konta."
       },
-      "signedInToStellaAs": "Zalogowano do Stelli jako {email}"
+      "signedInToStellaAs": "Zalogowano do Stelli jako {email}",
+      "aiManage": "Zarządzaj",
+      "aiSummary": "Claude, ChatGPT i Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Wybór modelu asystenta",
@@ -2426,48 +2428,49 @@
       "useLabel": "Przeglądarka do użycia"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Dodaj klucz dostępu",
+      "description": "Loguj się do Stelli w internecie kluczem dostępu zamiast linkiem z e-maila. Logowanie na komputerze i telefonie pozostaje bez zmian.",
+      "loadError": "Nie udało się wczytać ani zmienić kluczy dostępu. Spróbuj ponownie.",
+      "remove": "Usuń",
+      "title": "Klucze dostępu",
+      "unnamed": "Klucz dostępu",
       "confirmTitle": "Usunąć ten klucz dostępu?",
       "confirmBody": "Nie będzie można się już nim logować."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "To urządzenie",
+      "description": "Wszystkie urządzenia zalogowane na Twoje konto. Wyloguj te, których nie rozpoznajesz.",
+      "loadError": "Nie udało się wczytać ani zmienić sesji. Spróbuj ponownie.",
+      "revoke": "Wyloguj",
+      "revoking": "Wylogowywanie…",
+      "title": "Zalogowane urządzenia",
       "confirmTitle": "Wylogować {device}?",
-      "confirmBody": "To urządzenie będzie musiało zalogować się ponownie, aby korzystać z Twojego konta."
+      "confirmBody": "To urządzenie będzie musiało zalogować się ponownie, aby korzystać z Twojego konta.",
+      "unknownDevice": "Nieznane urządzenie"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Zaszyfrowane w Stella Cloud, nigdy nieużywane do trenowania modeli, niesprzedawane i niepokazywane w reklamach. Pracownicy Stelli nie widzą treści Twoich wiadomości.",
+      "exportAction": "Pobierz",
+      "exportDone": "Pobrano eksport Twoich danych.",
+      "exportError": "Nie udało się wyeksportować Twoich danych. Spróbuj ponownie.",
+      "exportLabel": "Pobierz moje dane",
+      "exporting": "Przygotowywanie…",
+      "logAccessed": "Użyto dostępu dla wsparcia",
+      "logGranted": "Przyznano dostęp dla wsparcia",
+      "logRevoked": "Zakończono dostęp dla wsparcia",
+      "supportActive": "Włączony do",
+      "supportError": "Nie udało się zmienić dostępu dla wsparcia. Spróbuj ponownie.",
+      "supportGrant": "Przyznaj na 24 godziny",
+      "supportLabel": "Dostęp dla wsparcia",
+      "supportOff": "Wyłączony. Włącz tylko wtedy, gdy poprosi o to wsparcie Stelli w sprawie, nad którą razem pracujecie.",
+      "supportRevoke": "Zakończ teraz",
+      "title": "Twoje dane w Stella Cloud"
     },
     "telemetry": {
       "accountError": "Telemetria jest wyłączona na tym urządzeniu. Nie udało się jeszcze zaktualizować Twojego konta; Stella będzie próbować dalej.",
       "description": "Dane o użyciu i niezawodności. Nigdy Twoich wiadomości ani plików.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Nie udało się zmienić telemetrii. Spróbuj ponownie.",
+      "title": "Udostępniaj anonimowe dane o użyciu"
     },
     "chatStorage": {
       "description": "Synchronizuj czaty między urządzeniami. Wyłączone zostają na tym komputerze.",
@@ -2491,8 +2494,8 @@
     },
     "companion": {
       "description": "Mała Stella unosząca się nad pulpitem.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Nie udało się zaktualizować towarzyszki na pulpicie.",
+      "title": "Towarzyszka na pulpicie"
     },
     "connectedProviders": {
       "apiKey": "Klucz API",
@@ -2582,7 +2585,7 @@
       "cliMissing": "Zainstaluj Claude Code na tym komputerze, aby używać tu Claude.",
       "connecting": "Łączenie…",
       "enablePlanUsage": "Włącz korzystanie z planu ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Włącz korzystanie z planu ChatGPT w chmurze",
       "errorGeneric": "Nie udało się. Spróbuj ponownie.",
       "finish": "Połącz",
       "moreLabel": "Opcje dla {name}",
@@ -2673,22 +2676,22 @@
       "saveMessageSound": "Nie udało się zaktualizować ustawienia dźwięku wiadomości."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Na tym koncie nie jest jeszcze zalogowany żaden komputer.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Nie udało się wczytać komputerów na tym koncie.",
+        "update": "Ta zmiana się nie powiodła. Spróbuj ponownie."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Czeka tam na odpowiedź",
+        "declined": "Odrzucono tam",
+        "enabled": "Przyjmuje zadania",
+        "notEnabled": "Nie włączono"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Ten komputer",
+      "title": "Twoje komputery",
+      "unnamed": "Komputer"
     },
     "language": {
       "description": "Dla aplikacji i odpowiedzi Stelli.",
@@ -2747,7 +2750,7 @@
         "addTitle": "Ulubione — przypnij na górze",
         "remove": "Usuń z ulubionych"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Nie udało się wczytać modeli",
       "local": {
         "hint": "Dowolny lokalny serwer zgodny z OpenAI, np. Ollama.",
         "modelNameAriaLabel": "Nazwa lokalnego modelu",
@@ -2769,7 +2772,7 @@
       },
       "refresh": "Odśwież katalog modeli",
       "restrictedPlan": "Niedostępne w planie {plan}",
-      "retry": "Retry",
+      "retry": "Spróbuj ponownie",
       "saving": "Zapisywanie…",
       "searchAriaLabel": "Szukaj modeli",
       "searchPlaceholder": "Szukaj modeli…",
@@ -2817,9 +2820,9 @@
       "title": "Powiadamiaj, gdy Stella mnie potrzebuje"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Powtórz",
       "description": "Przejdź wprowadzenie ponownie. Twoje dane zostają.",
-      "title": "Onboarding"
+      "title": "Wprowadzenie"
     },
     "permissions": {
       "accessibility": {
@@ -3028,11 +3031,11 @@
       "description": "Wartości z prywatnych próśb, które wybrano do zapamiętania, przechowywane w bezpiecznym magazynie Twoich urządzeń, dopóki ich nie usuniesz. Stella używa ich, nigdy ich nie czytając.",
       "empty": "Na tym komputerze nie ma zapisanych wartości prywatnych.",
       "saved": "Zapisano {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Usuń",
+      "deleteAll": "Usuń wszystkie",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Nie udało się wczytać zapisanych wartości.",
+        "delete": "Nie udało się usunąć tej wartości. Spróbuj ponownie.",
         "rename": "Nie udało się zmienić nazwy tej wartości. Spróbuj ponownie.",
         "devices": "Nie udało się. Spróbuj ponownie."
       },
@@ -3610,6 +3613,11 @@
       "searchApps": "Szukaj aplikacji i widoków",
       "noMatches": "Brak wyników",
       "browseAll": "Przeglądaj wszystko"
+    },
+    "accountMenu": {
+      "planUsage": "Plan i wykorzystanie",
+      "theme": "Motyw",
+      "phone": "Stella na twoim telefonie"
     }
   },
   "sidebar": {

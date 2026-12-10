@@ -2288,7 +2288,9 @@
         "deletionScheduled": "Hesabınız silinmek üzere planlandı. Tamamlandığında size e-posta göndereceğiz.",
         "signInBeforeDelete": "Hesabınızı silmeden önce giriş yapın."
       },
-      "signedInToStellaAs": "Stella'ya {email} olarak giriş yapıldı"
+      "signedInToStellaAs": "Stella'ya {email} olarak giriş yapıldı",
+      "aiManage": "Yönet",
+      "aiSummary": "Claude, ChatGPT ve Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Asistan modeli seçici",
@@ -2406,48 +2408,49 @@
       "useLabel": "Kullanılacak tarayıcı"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
-      "unnamed": "Passkey",
+      "add": "Geçiş anahtarı ekle",
+      "description": "Web'de Stella'ya e-posta bağlantısı yerine geçiş anahtarıyla oturum aç. Masaüstü ve mobil oturum açma değişmez.",
+      "loadError": "Geçiş anahtarları yüklenemedi veya değiştirilemedi. Tekrar dene.",
+      "remove": "Kaldır",
+      "title": "Geçiş anahtarları",
+      "unnamed": "Geçiş anahtarı",
       "confirmTitle": "Bu geçiş anahtarı kaldırılsın mı?",
       "confirmBody": "Artık bununla oturum açamayacaksın."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Bu cihaz",
+      "description": "Hesabında oturum açmış tüm cihazlar. Tanımadıklarının oturumunu kapat.",
+      "loadError": "Oturumlar yüklenemedi veya değiştirilemedi. Tekrar dene.",
+      "revoke": "Oturumu kapat",
+      "revoking": "Oturum kapatılıyor…",
+      "title": "Oturum açılmış cihazlar",
       "confirmTitle": "{device} oturumu kapatılsın mı?",
-      "confirmBody": "Bu cihazın hesabını kullanmak için yeniden oturum açması gerekecek."
+      "confirmBody": "Bu cihazın hesabını kullanmak için yeniden oturum açması gerekecek.",
+      "unknownDevice": "Bilinmeyen cihaz"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Stella Cloud'da şifrelenir; asla model eğitmek için kullanılmaz, satılmaz veya reklamlarda gösterilmez. Stella çalışanları mesajlarınızın içeriğini göremez.",
+      "exportAction": "İndir",
+      "exportDone": "Dışa aktarılan verileriniz indirildi.",
+      "exportError": "Verileriniz dışa aktarılamadı. Tekrar deneyin.",
+      "exportLabel": "Verilerimi indir",
+      "exporting": "Hazırlanıyor…",
+      "logAccessed": "Destek erişimi kullanıldı",
+      "logGranted": "Destek erişimi verildi",
+      "logRevoked": "Destek erişimi sonlandırıldı",
+      "supportActive": "Açık, bitiş:",
+      "supportError": "Destek erişimi değiştirilemedi. Tekrar deneyin.",
+      "supportGrant": "24 saatliğine ver",
+      "supportLabel": "Destek erişimi",
+      "supportOff": "Kapalı. Yalnızca Stella desteği, birlikte üzerinde çalıştığınız bir vaka için isterse açın.",
+      "supportRevoke": "Şimdi sonlandır",
+      "title": "Stella Cloud'daki verileriniz"
     },
     "telemetry": {
       "accountError": "Telemetri bu cihazda kapalı. Hesabınız henüz güncellenemedi; Stella denemeye devam edecek.",
       "description": "Kullanım ve güvenilirlik verileri. Mesajlarınız veya dosyalarınız asla dahil değildir.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Telemetri değiştirilemedi. Tekrar deneyin.",
+      "title": "Anonim kullanım ölçümlerini paylaş"
     },
     "chatStorage": {
       "description": "Sohbetleri cihazlar arasında eşitle. Kapalıyken bu bilgisayarda kalır.",
@@ -2471,8 +2474,8 @@
     },
     "companion": {
       "description": "Masaüstünün üzerinde süzülen küçük bir Stella.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Masaüstü arkadaşı güncellenemedi.",
+      "title": "Masaüstü arkadaşı"
     },
     "connectedProviders": {
       "apiKey": "API anahtarı",
@@ -2562,7 +2565,7 @@
       "cliMissing": "Claude'u burada kullanmak için bu bilgisayara Claude Code yükle.",
       "connecting": "Bağlanıyor…",
       "enablePlanUsage": "ChatGPT planı kullanımını etkinleştir",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Bulutta ChatGPT planı kullanımını etkinleştir",
       "errorGeneric": "Olmadı. Tekrar dene.",
       "finish": "Bağlan",
       "moreLabel": "{name} seçenekleri",
@@ -2653,22 +2656,22 @@
       "saveMessageSound": "Mesaj sesi ayarı güncellenemedi."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Bu hesapta henüz oturum açmış bir bilgisayar yok.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Bu hesaptaki bilgisayarlar okunamadı.",
+        "update": "Değişiklik uygulanamadı. Tekrar deneyin."
       },
-      "offline": "Offline",
-      "online": "Online",
+      "offline": "Çevrimdışı",
+      "online": "Çevrimiçi",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Orada yanıt bekleniyor",
+        "declined": "Orada reddedildi",
+        "enabled": "İş kabul ediyor",
+        "notEnabled": "Etkin değil"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Bu bilgisayar",
+      "title": "Bilgisayarlarınız",
+      "unnamed": "Bilgisayar"
     },
     "language": {
       "description": "Uygulama ve Stella'nın yanıtları için.",
@@ -2727,7 +2730,7 @@
         "addTitle": "Favori — en üste sabitle",
         "remove": "Favorilerden çıkar"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Modeller yüklenemedi",
       "local": {
         "hint": "Ollama gibi, OpenAI uyumlu herhangi bir yerel sunucu.",
         "modelNameAriaLabel": "Yerel model adı",
@@ -2749,7 +2752,7 @@
       },
       "refresh": "Model kataloğunu yenile",
       "restrictedPlan": "{plan} planında kullanılamaz",
-      "retry": "Retry",
+      "retry": "Tekrar dene",
       "saving": "Kaydediliyor…",
       "searchAriaLabel": "Modellerde ara",
       "searchPlaceholder": "Modellerde ara…",
@@ -2797,9 +2800,9 @@
       "title": "Stella bana ihtiyaç duyduğunda bildir"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Yeniden çalıştır",
       "description": "Başlangıç turunu yeniden çalıştır. Verilerin korunur.",
-      "title": "Onboarding"
+      "title": "Başlangıç turu"
     },
     "permissions": {
       "accessibility": {
@@ -3008,11 +3011,11 @@
       "description": "Özel isteklerden hatırlanmasını seçtiğin değerler; sen silene kadar cihazlarının güvenli depolamasında saklanır. Stella bunları hiç okumadan kullanır.",
       "empty": "Bu bilgisayarda kayıtlı gizli değer yok.",
       "saved": "Kaydedildi: {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Sil",
+      "deleteAll": "Tümünü sil",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Kayıtlı değerler yüklenemedi.",
+        "delete": "Bu değer silinemedi. Tekrar deneyin.",
         "rename": "Bu değer yeniden adlandırılamadı. Tekrar deneyin.",
         "devices": "Olmadı. Tekrar deneyin."
       },
@@ -3574,6 +3577,11 @@
       "searchApps": "Uygulamalarda ve görünümlerde ara",
       "noMatches": "Eşleşme yok",
       "browseAll": "Tümüne göz at"
+    },
+    "accountMenu": {
+      "planUsage": "Plan ve kullanım",
+      "theme": "Tema",
+      "phone": "Telefonunda Stella"
     }
   },
   "sidebar": {

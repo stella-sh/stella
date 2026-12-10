@@ -2278,7 +2278,9 @@
         "deletionScheduled": "Akun Anda dijadwalkan untuk dihapus. Kami akan mengirim email setelah selesai.",
         "signInBeforeDelete": "Masuk sebelum menghapus akun Anda."
       },
-      "signedInToStellaAs": "Masuk ke Stella sebagai {email}"
+      "signedInToStellaAs": "Masuk ke Stella sebagai {email}",
+      "aiManage": "Kelola",
+      "aiSummary": "Claude, ChatGPT, dan Gemini"
     },
     "agentModelPicker": {
       "assistantPickerAriaLabel": "Pemilih model asisten",
@@ -2396,48 +2398,49 @@
       "useLabel": "Browser yang digunakan"
     },
     "passkeys": {
-      "add": "Add a passkey",
-      "description": "Sign in to Stella on the web with a passkey instead of an email link. Desktop and mobile sign-in are unchanged.",
-      "loadError": "Couldn't load or change passkeys. Try again.",
-      "remove": "Remove",
-      "title": "Passkeys",
+      "add": "Tambahkan passkey",
+      "description": "Masuk ke Stella di web dengan passkey, bukan tautan email. Proses masuk di desktop dan seluler tidak berubah.",
+      "loadError": "Tidak dapat memuat atau mengubah passkey. Coba lagi.",
+      "remove": "Hapus",
+      "title": "Passkey",
       "unnamed": "Passkey",
       "confirmTitle": "Hapus passkey ini?",
       "confirmBody": "Anda tidak akan bisa masuk dengannya lagi."
     },
     "sessions": {
-      "current": "This device",
-      "description": "Every device signed in to your account. Sign out any you don't recognize.",
-      "loadError": "Couldn't load or change sessions. Try again.",
-      "revoke": "Sign out",
-      "revoking": "Signing out…",
-      "title": "Signed-in devices",
+      "current": "Perangkat ini",
+      "description": "Semua perangkat yang masuk ke akun Anda. Keluarkan yang tidak Anda kenali.",
+      "loadError": "Tidak dapat memuat atau mengubah sesi. Coba lagi.",
+      "revoke": "Keluarkan",
+      "revoking": "Mengeluarkan…",
+      "title": "Perangkat yang masuk",
       "confirmTitle": "Keluarkan {device}?",
-      "confirmBody": "Perangkat itu perlu masuk lagi untuk menggunakan akun Anda."
+      "confirmBody": "Perangkat itu perlu masuk lagi untuk menggunakan akun Anda.",
+      "unknownDevice": "Perangkat tidak dikenal"
     },
     "yourData": {
-      "description": "Encrypted in Stella Cloud, never used to train models, sold, or shown in ads. Stella staff have no view of your message content.",
-      "exportAction": "Download",
-      "exportDone": "Your data export downloaded.",
-      "exportError": "Couldn't export your data. Try again.",
-      "exportLabel": "Download my data",
-      "exporting": "Preparing…",
-      "logAccessed": "Support access used",
-      "logGranted": "Support access granted",
-      "logRevoked": "Support access ended",
-      "supportActive": "On until",
-      "supportError": "Couldn't change support access. Try again.",
-      "supportGrant": "Grant for 24 hours",
-      "supportLabel": "Support access",
-      "supportOff": "Off. Only turn this on if Stella support asks, for a case you're working on together.",
-      "supportRevoke": "End now",
-      "title": "Your data in Stella Cloud"
+      "description": "Dienkripsi di Stella Cloud, tidak pernah dipakai untuk melatih model, dijual, atau ditampilkan dalam iklan. Staf Stella tidak dapat melihat isi pesan Anda.",
+      "exportAction": "Unduh",
+      "exportDone": "Ekspor data Anda telah diunduh.",
+      "exportError": "Tidak dapat mengekspor data Anda. Coba lagi.",
+      "exportLabel": "Unduh data saya",
+      "exporting": "Menyiapkan…",
+      "logAccessed": "Akses dukungan digunakan",
+      "logGranted": "Akses dukungan diberikan",
+      "logRevoked": "Akses dukungan diakhiri",
+      "supportActive": "Aktif hingga",
+      "supportError": "Tidak dapat mengubah akses dukungan. Coba lagi.",
+      "supportGrant": "Berikan selama 24 jam",
+      "supportLabel": "Akses dukungan",
+      "supportOff": "Nonaktif. Aktifkan hanya jika tim dukungan Stella memintanya, untuk kasus yang sedang Anda tangani bersama.",
+      "supportRevoke": "Akhiri sekarang",
+      "title": "Data Anda di Stella Cloud"
     },
     "telemetry": {
       "accountError": "Telemetri nonaktif di perangkat ini. Akun Anda belum dapat diperbarui; Stella akan terus mencoba.",
       "description": "Data penggunaan dan keandalan. Tidak pernah pesan atau file Anda.",
-      "error": "Couldn’t change telemetry. Try again.",
-      "title": "Share anonymous usage metrics"
+      "error": "Tidak dapat mengubah telemetri. Coba lagi.",
+      "title": "Bagikan metrik penggunaan anonim"
     },
     "chatStorage": {
       "description": "Sinkronkan chat antar perangkat. Jika nonaktif, chat tetap di komputer ini.",
@@ -2461,8 +2464,8 @@
     },
     "companion": {
       "description": "Stella kecil yang melayang di atas desktop Anda.",
-      "error": "Couldn't update the desktop companion.",
-      "title": "Desktop companion"
+      "error": "Tidak dapat memperbarui pendamping desktop.",
+      "title": "Pendamping desktop"
     },
     "connectedProviders": {
       "apiKey": "Kunci API",
@@ -2552,7 +2555,7 @@
       "cliMissing": "Instal Claude Code di komputer ini untuk menggunakan Claude di sini.",
       "connecting": "Menghubungkan…",
       "enablePlanUsage": "Aktifkan penggunaan paket ChatGPT",
-      "enablePlanUsageCloud": "Enable ChatGPT plan use in the cloud",
+      "enablePlanUsageCloud": "Aktifkan penggunaan paket ChatGPT di cloud",
       "errorGeneric": "Tidak berhasil. Coba lagi.",
       "finish": "Hubungkan",
       "moreLabel": "Opsi untuk {name}",
@@ -2643,22 +2646,22 @@
       "saveMessageSound": "Gagal memperbarui pengaturan suara pesan."
     },
     "executionDevices": {
-      "empty": "No computer is signed in to this account yet.",
+      "empty": "Belum ada komputer yang masuk ke akun ini.",
       "errors": {
-        "load": "Unable to read the computers on this account.",
-        "update": "That change didn't go through. Try again."
+        "load": "Tidak dapat membaca komputer di akun ini.",
+        "update": "Perubahan itu tidak berhasil. Coba lagi."
       },
       "offline": "Offline",
       "online": "Online",
       "state": {
-        "asking": "Waiting for an answer there",
-        "declined": "Declined there",
-        "enabled": "Accepting work",
-        "notEnabled": "Not enabled"
+        "asking": "Menunggu jawaban di sana",
+        "declined": "Ditolak di sana",
+        "enabled": "Menerima pekerjaan",
+        "notEnabled": "Tidak diaktifkan"
       },
-      "thisComputer": "This computer",
-      "title": "Your computers",
-      "unnamed": "Computer"
+      "thisComputer": "Komputer ini",
+      "title": "Komputer Anda",
+      "unnamed": "Komputer"
     },
     "language": {
       "description": "Untuk aplikasi dan balasan Stella.",
@@ -2717,7 +2720,7 @@
         "addTitle": "Favorit — sematkan di atas",
         "remove": "Hapus dari favorit"
       },
-      "loadFailed": "Couldn't load models",
+      "loadFailed": "Tidak dapat memuat model",
       "local": {
         "hint": "Server lokal apa pun yang kompatibel dengan OpenAI, seperti Ollama.",
         "modelNameAriaLabel": "Nama model lokal",
@@ -2739,7 +2742,7 @@
       },
       "refresh": "Segarkan katalog model",
       "restrictedPlan": "Tidak tersedia pada paket {plan}",
-      "retry": "Retry",
+      "retry": "Coba lagi",
       "saving": "Menyimpan…",
       "searchAriaLabel": "Cari model",
       "searchPlaceholder": "Cari model…",
@@ -2787,9 +2790,9 @@
       "title": "Beri tahu saya saat Stella membutuhkan saya"
     },
     "onboardingReplay": {
-      "action": "Replay",
+      "action": "Ulangi",
       "description": "Jalankan orientasi lagi. Data Anda tetap ada.",
-      "title": "Onboarding"
+      "title": "Orientasi"
     },
     "permissions": {
       "accessibility": {
@@ -2998,11 +3001,11 @@
       "description": "Nilai dari permintaan pribadi yang Anda pilih untuk diingat, disimpan di penyimpanan aman perangkat Anda sampai Anda menghapusnya. Stella menggunakannya tanpa pernah membacanya.",
       "empty": "Tidak ada nilai pribadi yang tersimpan di komputer ini.",
       "saved": "Disimpan {saved}",
-      "delete": "Delete",
-      "deleteAll": "Delete all",
+      "delete": "Hapus",
+      "deleteAll": "Hapus semua",
       "errors": {
-        "load": "Couldn’t load stored values.",
-        "delete": "Couldn’t delete that value. Try again.",
+        "load": "Tidak dapat memuat nilai tersimpan.",
+        "delete": "Tidak dapat menghapus nilai itu. Coba lagi.",
         "rename": "Tidak dapat mengganti nama nilai itu. Coba lagi.",
         "devices": "Gagal. Coba lagi."
       },
@@ -3554,6 +3557,11 @@
       "searchApps": "Cari aplikasi dan tampilan",
       "noMatches": "Tidak ada yang cocok",
       "browseAll": "Lihat semua"
+    },
+    "accountMenu": {
+      "planUsage": "Paket & penggunaan",
+      "theme": "Tema",
+      "phone": "Stella di ponselmu"
     }
   },
   "sidebar": {
