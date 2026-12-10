@@ -5040,7 +5040,7 @@
       "delete": "حذف",
       "report": "الإبلاغ عن الرسالة…",
       "block": "حظر {name}",
-      "remove": "Remove message"
+      "remove": "إزالة الرسالة"
     },
     "header": {
       "call": "بدء مكالمة",
@@ -5059,17 +5059,17 @@
       "pinned": "ثبّت {name} رسالة",
       "callStarted": "بدأ {name} مكالمة",
       "callEnded": "انتهت المكالمة",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "أنشأتَ هذه المجموعة",
+      "youAdded": "أضفتَ {people}",
+      "addedYou": "أضافك {name}",
+      "addedYouAnd": "أضافك {name} أنت و{people}",
+      "youJoined": "انضممتَ",
+      "youLeft": "غادرتَ",
+      "youRemoved": "أزلتَ {person}",
+      "removedYou": "أزالك {name}",
+      "youRenamed": "غيّرتَ الاسم إلى {title}",
+      "youPinned": "ثبّتَّ رسالة",
+      "youCallStarted": "بدأتَ مكالمة"
     },
     "activity": {
       "typingOne": "{name} يكتب",
@@ -5080,13 +5080,13 @@
       "person": "رسالة إلى {name}",
       "group": "رسالة إلى {name}",
       "channel": "رسالة إلى #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "لا يمكنك إرسال رسائل هنا"
     },
     "empty": {
       "title": "لا توجد محادثة مفتوحة",
       "body": "اختر شخصًا من القائمة، أو أضف صديقًا للبدء.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "لا توجد محادثات بعد",
+      "firstBody": "أضف صديقًا باسم المستخدم (@) الخاص به أو شارك رابط دعوتك."
     },
     "addFriend": {
       "title": "إضافة صديق",
@@ -5101,64 +5101,64 @@
       "copied": "تم النسخ",
       "pending": "بانتظار قبول {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "لم ينجح ذلك. حاول مرة أخرى.",
+    "sendFailed": "تعذّر الإرسال. رسالتك عادت إلى مربع الكتابة.",
+    "uploadFailed": "تعذّر رفع الملف. حاول مرة أخرى.",
+    "editing": "تعديل",
+    "cancelEdit": "إلغاء التعديل",
+    "jumpLatest": "الانتقال إلى الأحدث",
     "jumpNew": {
-      "few": "{count} new messages",
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages",
-      "two": "{count} new messages",
-      "zero": "{count} new messages"
+      "few": "{count} رسائل جديدة",
+      "many": "{count} رسالة جديدة",
+      "one": "رسالة جديدة واحدة",
+      "other": "{count} رسالة جديدة",
+      "two": "رسالتان جديدتان",
+      "zero": "لا رسائل جديدة"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "هذه بداية محادثتك مع {name}",
+      "group": "هذه بداية {name}",
+      "channel": "مرحبًا بك في #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "الرسائل تحتاج إلى حساب Stella",
+      "body": "سجّل الدخول لمراسلة الأصدقاء والمجموعات والفرق.",
+      "action": "تسجيل الدخول"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "رسالة جديدة",
+      "group": "مجموعة جديدة",
+      "team": "فريق جديد"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "رسالة جديدة",
+      "search": "البحث في الأصدقاء",
+      "none": "لا يوجد أصدقاء مطابقون",
+      "noFriends": "أضف صديقًا أولًا، ثم راسله من هنا."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "إلغاء",
+      "deleteTitle": "حذف هذه الرسالة؟",
+      "deleteBody": "ستُحذف لدى كل من في المحادثة.",
+      "blockTitle": "حظر {name}؟",
+      "blockBody": "لن يتمكن من مراسلتك أو إضافتك أو رؤية متى تكون نشطًا. لن ترى رسائله. ولن يتم إخباره.",
+      "blockConfirm": "حظر",
+      "reportTitle": "إبلاغ",
+      "reportMessage": "الإبلاغ عن الرسالة",
+      "reportBody": "يراجع فريق الأمان في Stella البلاغات. لن يعرف الشخص من أبلغ عنه.",
+      "reportNote": "أي شيء آخر يجب أن نعرفه (اختياري)",
+      "reportSend": "إرسال البلاغ",
+      "reported": "شكرًا. تم إرسال بلاغك.",
+      "alsoBlock": "حظر {name} أيضًا"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "رسائل مزعجة",
+      "harassment": "تحرش أو تنمّر",
+      "sexual": "محتوى جنسي",
+      "violence": "عنف أو تهديد",
+      "self_harm": "إيذاء النفس",
+      "illegal": "شيء غير قانوني",
+      "other": "سبب آخر"
     },
     "emoji": {
       "title": "الرموز التعبيرية",

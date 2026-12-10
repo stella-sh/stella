@@ -4918,7 +4918,7 @@
       "delete": "Smazat",
       "report": "Nahlásit zprávu…",
       "block": "Zablokovat {name}",
-      "remove": "Remove message"
+      "remove": "Odebrat zprávu"
     },
     "header": {
       "call": "Zavolat",
@@ -4937,17 +4937,17 @@
       "pinned": "{name} připnul(a) zprávu",
       "callStarted": "{name} zahájil(a) hovor",
       "callEnded": "Hovor skončil",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Vytvořil(a) jsi tuto skupinu",
+      "youAdded": "Přidal(a) jsi {people}",
+      "addedYou": "{name} tě přidal(a)",
+      "addedYouAnd": "{name} přidal(a) tebe a {people}",
+      "youJoined": "Připojil(a) ses",
+      "youLeft": "Odešel/odešla jsi",
+      "youRemoved": "Odebral(a) jsi {person}",
+      "removedYou": "{name} tě odebral(a)",
+      "youRenamed": "Změnil(a) jsi název na {title}",
+      "youPinned": "Připnul(a) jsi zprávu",
+      "youCallStarted": "Zahájil(a) jsi hovor"
     },
     "activity": {
       "typingOne": "{name} píše",
@@ -4958,13 +4958,13 @@
       "person": "Zpráva pro {name}",
       "group": "Zpráva pro {name}",
       "channel": "Zpráva do #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Sem nemůžeš posílat zprávy"
     },
     "empty": {
       "title": "Žádná otevřená konverzace",
       "body": "Vyber někoho vlevo nebo si přidej přítele a začni.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Zatím žádné konverzace",
+      "firstBody": "Přidej si přítele podle jeho @uživatelského jména nebo sdílej svůj odkaz s pozvánkou."
     },
     "addFriend": {
       "title": "Přidat přítele",
@@ -4979,62 +4979,62 @@
       "copied": "Zkopírováno",
       "pending": "Čeká se, až {name} přijme"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Nepovedlo se. Zkus to znovu.",
+    "sendFailed": "Odeslání se nezdařilo. Tvoje zpráva je zpátky v poli.",
+    "uploadFailed": "Soubor se nepodařilo nahrát. Zkus to znovu.",
+    "editing": "Úprava",
+    "cancelEdit": "Zrušit úpravu",
+    "jumpLatest": "Přejít na nejnovější",
     "jumpNew": {
-      "few": "{count} new messages",
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "few": "{count} nové zprávy",
+      "many": "{count} nové zprávy",
+      "one": "{count} nová zpráva",
+      "other": "{count} nových zpráv"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Tady začíná tvoje konverzace s {name}",
+      "group": "Tady začíná {name}",
+      "channel": "Vítej v #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Zprávy vyžadují účet Stella",
+      "body": "Přihlas se a piš přátelům, skupinám a týmům.",
+      "action": "Přihlásit se"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nová zpráva",
+      "group": "Nová skupina",
+      "team": "Nový tým"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nová zpráva",
+      "search": "Hledat přátele",
+      "none": "Žádní odpovídající přátelé",
+      "noFriends": "Nejdřív si přidej přítele, pak mu tady napiš."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Zrušit",
+      "deleteTitle": "Smazat tuto zprávu?",
+      "deleteBody": "Zmizí všem v konverzaci.",
+      "blockTitle": "Zablokovat {name}?",
+      "blockBody": "Nebude ti moct psát, přidat si tě ani vidět, kdy jsi aktivní. Ty neuvidíš jeho zprávy. Nedozví se to.",
+      "blockConfirm": "Zablokovat",
+      "reportTitle": "Nahlásit",
+      "reportMessage": "Nahlásit zprávu",
+      "reportBody": "Hlášení kontroluje bezpečnostní tým Stelly. Nahlášená osoba se nedozví, kdo ji nahlásil.",
+      "reportNote": "Ještě něco, co bychom měli vědět (nepovinné)",
+      "reportSend": "Odeslat hlášení",
+      "reported": "Díky. Hlášení bylo odesláno.",
+      "alsoBlock": "Také zablokovat {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Obtěžování nebo šikana",
+      "sexual": "Sexuální obsah",
+      "violence": "Násilí nebo výhrůžky",
+      "self_harm": "Sebepoškozování",
+      "illegal": "Něco nezákonného",
+      "other": "Něco jiného"
     },
     "emoji": {
       "title": "Emoji",

@@ -4857,7 +4857,7 @@
       "delete": "מחק",
       "report": "דיווח על ההודעה…",
       "block": "חסימת {name}",
-      "remove": "Remove message"
+      "remove": "הסרת ההודעה"
     },
     "header": {
       "call": "התחלת שיחה",
@@ -4876,17 +4876,17 @@
       "pinned": "{name} הצמיד/ה הודעה",
       "callStarted": "{name} התחיל/ה שיחה",
       "callEnded": "השיחה הסתיימה",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "יצרת את הקבוצה",
+      "youAdded": "הוספת את {people}",
+      "addedYou": "{name} הוסיף/ה אותך",
+      "addedYouAnd": "{name} הוסיף/ה אותך ואת {people}",
+      "youJoined": "הצטרפת",
+      "youLeft": "עזבת",
+      "youRemoved": "הסרת את {person}",
+      "removedYou": "{name} הסיר/ה אותך",
+      "youRenamed": "שינית את השם ל-{title}",
+      "youPinned": "הצמדת הודעה",
+      "youCallStarted": "התחלת שיחה"
     },
     "activity": {
       "typingOne": "{name} מקליד/ה",
@@ -4897,13 +4897,13 @@
       "person": "הודעה ל-{name}",
       "group": "הודעה ל-{name}",
       "channel": "הודעה ב-#{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "אי אפשר לשלוח הודעות כאן"
     },
     "empty": {
       "title": "אין צ׳אט פתוח",
       "body": "בחרו מישהו מהרשימה, או הוסיפו חבר כדי להתחיל.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "עדיין אין צ׳אטים",
+      "firstBody": "הוסיפו חבר לפי שם המשתמש (@) שלו, או שתפו את קישור ההזמנה שלכם."
     },
     "addFriend": {
       "title": "הוספת חבר",
@@ -4918,61 +4918,61 @@
       "copied": "הועתק",
       "pending": "ממתין לאישור של {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "זה לא עבד. נסו שוב.",
+    "sendFailed": "השליחה נכשלה. ההודעה חזרה לתיבת הכתיבה.",
+    "uploadFailed": "לא הצלחנו להעלות את הקובץ. נסו שוב.",
+    "editing": "עריכה",
+    "cancelEdit": "ביטול העריכה",
+    "jumpLatest": "מעבר לאחרונות",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages",
-      "two": "{count} new messages"
+      "one": "הודעה חדשה אחת",
+      "other": "{count} הודעות חדשות",
+      "two": "{count} הודעות חדשות"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "כאן מתחיל הצ׳אט שלכם עם {name}",
+      "group": "כאן מתחילה {name}",
+      "channel": "ברוכים הבאים ל-#{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "להודעות צריך חשבון Stella",
+      "body": "התחברו כדי לשלוח הודעות לחברים, לקבוצות ולצוותים.",
+      "action": "התחברות"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "הודעה חדשה",
+      "group": "קבוצה חדשה",
+      "team": "צוות חדש"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "הודעה חדשה",
+      "search": "חיפוש חברים",
+      "none": "אין חברים תואמים",
+      "noFriends": "קודם מוסיפים חבר, ואז אפשר לשלוח לו הודעה כאן."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "ביטול",
+      "deleteTitle": "למחוק את ההודעה?",
+      "deleteBody": "היא תוסר אצל כל המשתתפים בצ׳אט.",
+      "blockTitle": "לחסום את {name}?",
+      "blockBody": "לא תהיה לו/ה אפשרות לשלוח לכם הודעות, להוסיף אתכם או לראות מתי אתם פעילים. אתם לא תראו את ההודעות שלו/ה. הוא/היא לא יקבלו הודעה על כך.",
+      "blockConfirm": "חסימה",
+      "reportTitle": "דיווח",
+      "reportMessage": "דיווח על הודעה",
+      "reportBody": "צוות הבטיחות של Stella בודק דיווחים. האדם לא יידע מי דיווח עליו.",
+      "reportNote": "עוד משהו שכדאי שנדע (לא חובה)",
+      "reportSend": "שליחת הדיווח",
+      "reported": "תודה. הדיווח נשלח.",
+      "alsoBlock": "לחסום גם את {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "ספאם",
+      "harassment": "הטרדה או בריונות",
+      "sexual": "תוכן מיני",
+      "violence": "אלימות או איומים",
+      "self_harm": "פגיעה עצמית",
+      "illegal": "משהו לא חוקי",
+      "other": "משהו אחר"
     },
     "emoji": {
       "title": "אמוג׳י",

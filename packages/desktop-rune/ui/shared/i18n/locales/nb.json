@@ -4796,7 +4796,7 @@
       "delete": "Slett",
       "report": "Rapporter melding…",
       "block": "Blokker {name}",
-      "remove": "Remove message"
+      "remove": "Fjern melding"
     },
     "header": {
       "call": "Start anrop",
@@ -4815,17 +4815,17 @@
       "pinned": "{name} festet en melding",
       "callStarted": "{name} startet et anrop",
       "callEnded": "Anropet er avsluttet",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Du opprettet denne gruppen",
+      "youAdded": "Du la til {people}",
+      "addedYou": "{name} la deg til",
+      "addedYouAnd": "{name} la til deg og {people}",
+      "youJoined": "Du ble med",
+      "youLeft": "Du forlot samtalen",
+      "youRemoved": "Du fjernet {person}",
+      "removedYou": "{name} fjernet deg",
+      "youRenamed": "Du endret navnet til {title}",
+      "youPinned": "Du festet en melding",
+      "youCallStarted": "Du startet et anrop"
     },
     "activity": {
       "typingOne": "{name} skriver",
@@ -4836,13 +4836,13 @@
       "person": "Melding til {name}",
       "group": "Melding til {name}",
       "channel": "Melding i #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Du kan ikke sende meldinger her"
     },
     "empty": {
       "title": "Ingen samtale åpen",
       "body": "Velg noen til venstre, eller legg til en venn for å komme i gang.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Ingen samtaler ennå",
+      "firstBody": "Legg til en venn med @brukernavnet deres, eller del invitasjonslenken din."
     },
     "addFriend": {
       "title": "Legg til en venn",
@@ -4857,60 +4857,60 @@
       "copied": "Kopiert",
       "pending": "Venter på at {name} skal godta"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Det gikk ikke. Prøv igjen.",
+    "sendFailed": "Kunne ikke sende. Meldingen din ligger i tekstfeltet igjen.",
+    "uploadFailed": "Kunne ikke laste opp filen. Prøv igjen.",
+    "editing": "Redigerer",
+    "cancelEdit": "Avbryt redigering",
+    "jumpLatest": "Gå til nyeste",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} ny melding",
+      "other": "{count} nye meldinger"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Dette er starten på samtalen din med {name}",
+      "group": "Dette er starten på {name}",
+      "channel": "Velkommen til #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Meldinger krever en Stella-konto",
+      "body": "Logg på for å skrive til venner, grupper og team.",
+      "action": "Logg på"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Ny melding",
+      "group": "Ny gruppe",
+      "team": "Nytt team"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Ny melding",
+      "search": "Søk etter venner",
+      "none": "Ingen venner samsvarer",
+      "noFriends": "Legg til en venn først, så kan du skrive til dem her."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Avbryt",
+      "deleteTitle": "Slette denne meldingen?",
+      "deleteBody": "Den fjernes for alle i samtalen.",
+      "blockTitle": "Blokkere {name}?",
+      "blockBody": "Personen kan ikke sende deg meldinger, legge deg til eller se når du er aktiv. Du ser ikke meldingene deres. De får ikke beskjed.",
+      "blockConfirm": "Blokker",
+      "reportTitle": "Rapporter",
+      "reportMessage": "Rapporter melding",
+      "reportBody": "Stellas sikkerhetsteam går gjennom rapporter. Personen får ikke vite hvem som rapporterte dem.",
+      "reportNote": "Noe annet vi bør vite (valgfritt)",
+      "reportSend": "Send rapport",
+      "reported": "Takk. Rapporten din er sendt.",
+      "alsoBlock": "Blokker også {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Søppelpost",
+      "harassment": "Trakassering eller mobbing",
+      "sexual": "Seksuelt innhold",
+      "violence": "Vold eller trusler",
+      "self_harm": "Selvskading",
+      "illegal": "Noe ulovlig",
+      "other": "Noe annet"
     },
     "emoji": {
       "title": "Emoji",

@@ -4733,7 +4733,7 @@
       "delete": "ลบ",
       "report": "รายงานข้อความ…",
       "block": "บล็อก {name}",
-      "remove": "Remove message"
+      "remove": "นำข้อความออก"
     },
     "header": {
       "call": "เริ่มการโทร",
@@ -4752,17 +4752,17 @@
       "pinned": "{name} ปักหมุดข้อความ",
       "callStarted": "{name} เริ่มการโทร",
       "callEnded": "การโทรสิ้นสุดแล้ว",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "คุณสร้างกลุ่มนี้",
+      "youAdded": "คุณเพิ่ม {people}",
+      "addedYou": "{name} เพิ่มคุณ",
+      "addedYouAnd": "{name} เพิ่มคุณและ {people}",
+      "youJoined": "คุณเข้าร่วมแล้ว",
+      "youLeft": "คุณออกไปแล้ว",
+      "youRemoved": "คุณนำ {person} ออก",
+      "removedYou": "{name} นำคุณออก",
+      "youRenamed": "คุณเปลี่ยนชื่อเป็น {title}",
+      "youPinned": "คุณปักหมุดข้อความ",
+      "youCallStarted": "คุณเริ่มการโทร"
     },
     "activity": {
       "typingOne": "{name} กำลังพิมพ์",
@@ -4773,13 +4773,13 @@
       "person": "ส่งข้อความถึง {name}",
       "group": "ส่งข้อความถึง {name}",
       "channel": "ส่งข้อความใน #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "คุณส่งข้อความที่นี่ไม่ได้"
     },
     "empty": {
       "title": "ไม่มีการสนทนาที่เปิดอยู่",
       "body": "เลือกใครสักคนทางซ้าย หรือเพิ่มเพื่อนเพื่อเริ่มต้น",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "ยังไม่มีการสนทนา",
+      "firstBody": "เพิ่มเพื่อนด้วย @ชื่อผู้ใช้ หรือแชร์ลิงก์เชิญของคุณ"
     },
     "addFriend": {
       "title": "เพิ่มเพื่อน",
@@ -4794,59 +4794,59 @@
       "copied": "คัดลอกแล้ว",
       "pending": "รอ {name} ยอมรับ"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "ไม่สำเร็จ ลองอีกครั้ง",
+    "sendFailed": "ส่งไม่ได้ ข้อความของคุณกลับไปอยู่ในช่องพิมพ์แล้ว",
+    "uploadFailed": "อัปโหลดไฟล์ไม่ได้ ลองอีกครั้ง",
+    "editing": "กำลังแก้ไข",
+    "cancelEdit": "ยกเลิกการแก้ไข",
+    "jumpLatest": "ไปที่ล่าสุด",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "ข้อความใหม่ {count} ข้อความ"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "นี่คือจุดเริ่มต้นการสนทนาของคุณกับ {name}",
+      "group": "นี่คือจุดเริ่มต้นของ {name}",
+      "channel": "ยินดีต้อนรับสู่ #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "ข้อความต้องใช้บัญชี Stella",
+      "body": "ลงชื่อเข้าใช้เพื่อส่งข้อความถึงเพื่อน กลุ่ม และทีม",
+      "action": "ลงชื่อเข้าใช้"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "ข้อความใหม่",
+      "group": "กลุ่มใหม่",
+      "team": "ทีมใหม่"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "ข้อความใหม่",
+      "search": "ค้นหาเพื่อน",
+      "none": "ไม่มีเพื่อนที่ตรงกัน",
+      "noFriends": "เพิ่มเพื่อนก่อน แล้วส่งข้อความหาเขาได้ที่นี่"
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "ยกเลิก",
+      "deleteTitle": "ลบข้อความนี้ไหม",
+      "deleteBody": "ข้อความจะถูกลบสำหรับทุกคนในการสนทนา",
+      "blockTitle": "บล็อก {name} ไหม",
+      "blockBody": "เขาจะส่งข้อความหาคุณ เพิ่มคุณ หรือดูว่าคุณใช้งานอยู่ไม่ได้ คุณจะไม่เห็นข้อความของเขา และเขาจะไม่ได้รับแจ้ง",
+      "blockConfirm": "บล็อก",
+      "reportTitle": "รายงาน",
+      "reportMessage": "รายงานข้อความ",
+      "reportBody": "ทีมความปลอดภัยของ Stella จะตรวจสอบรายงาน ผู้ถูกรายงานจะไม่รู้ว่าใครเป็นคนรายงาน",
+      "reportNote": "มีอะไรอีกที่เราควรรู้ (ไม่บังคับ)",
+      "reportSend": "ส่งรายงาน",
+      "reported": "ขอบคุณ ส่งรายงานของคุณแล้ว",
+      "alsoBlock": "บล็อก {name} ด้วย"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "สแปม",
+      "harassment": "การคุกคามหรือกลั่นแกล้ง",
+      "sexual": "เนื้อหาทางเพศ",
+      "violence": "ความรุนแรงหรือการข่มขู่",
+      "self_harm": "การทำร้ายตัวเอง",
+      "illegal": "สิ่งที่ผิดกฎหมาย",
+      "other": "อื่นๆ"
     },
     "emoji": {
       "title": "อีโมจิ",

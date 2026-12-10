@@ -4733,7 +4733,7 @@
       "delete": "삭제",
       "report": "메시지 신고…",
       "block": "{name}님 차단",
-      "remove": "Remove message"
+      "remove": "메시지 삭제"
     },
     "header": {
       "call": "통화 시작",
@@ -4752,17 +4752,17 @@
       "pinned": "{name}님이 메시지를 고정했어요",
       "callStarted": "{name}님이 통화를 시작했어요",
       "callEnded": "통화가 종료됐어요",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "내가 이 그룹을 만들었어요",
+      "youAdded": "내가 {people}님을 추가했어요",
+      "addedYou": "{name}님이 나를 추가했어요",
+      "addedYouAnd": "{name}님이 나와 {people}님을 추가했어요",
+      "youJoined": "내가 참여했어요",
+      "youLeft": "내가 나갔어요",
+      "youRemoved": "내가 {person}님을 내보냈어요",
+      "removedYou": "{name}님이 나를 내보냈어요",
+      "youRenamed": "내가 이름을 '{title}'(으)로 바꿨어요",
+      "youPinned": "내가 메시지를 고정했어요",
+      "youCallStarted": "내가 통화를 시작했어요"
     },
     "activity": {
       "typingOne": "{name}님이 입력 중",
@@ -4773,13 +4773,13 @@
       "person": "{name}님에게 메시지 보내기",
       "group": "{name}에 메시지 보내기",
       "channel": "#{name}에 메시지 보내기",
-      "readOnly": "You can't send messages here"
+      "readOnly": "여기에는 메시지를 보낼 수 없어요"
     },
     "empty": {
       "title": "열린 대화가 없어요",
       "body": "왼쪽에서 대화 상대를 고르거나 친구를 추가해 시작하세요.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "아직 대화가 없어요",
+      "firstBody": "@사용자 이름으로 친구를 추가하거나 초대 링크를 공유하세요."
     },
     "addFriend": {
       "title": "친구 추가",
@@ -4794,59 +4794,59 @@
       "copied": "복사됨",
       "pending": "{name}님의 수락을 기다리는 중"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "실패했어요. 다시 시도하세요.",
+    "sendFailed": "보내지 못했어요. 메시지가 입력창에 다시 들어가 있어요.",
+    "uploadFailed": "파일을 업로드하지 못했어요. 다시 시도하세요.",
+    "editing": "수정 중",
+    "cancelEdit": "수정 취소",
+    "jumpLatest": "최신 메시지로 이동",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "새 메시지 {count}개"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "{name}님과의 대화가 여기서 시작돼요",
+      "group": "{name}의 시작이에요",
+      "channel": "#{name}에 오신 걸 환영해요"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "메시지를 쓰려면 Stella 계정이 필요해요",
+      "body": "로그인하고 친구, 그룹, 팀에 메시지를 보내세요.",
+      "action": "로그인"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "새 메시지",
+      "group": "새 그룹",
+      "team": "새 팀"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "새 메시지",
+      "search": "친구 검색",
+      "none": "일치하는 친구가 없어요",
+      "noFriends": "먼저 친구를 추가한 다음 여기서 메시지를 보내세요."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "취소",
+      "deleteTitle": "이 메시지를 삭제할까요?",
+      "deleteBody": "대화에 있는 모든 사람에게서 삭제돼요.",
+      "blockTitle": "{name}님을 차단할까요?",
+      "blockBody": "상대는 나에게 메시지를 보내거나, 나를 추가하거나, 내 활동 상태를 볼 수 없어요. 나도 상대의 메시지를 볼 수 없어요. 상대에게는 알리지 않아요.",
+      "blockConfirm": "차단",
+      "reportTitle": "신고",
+      "reportMessage": "메시지 신고",
+      "reportBody": "Stella 안전팀이 신고를 검토해요. 누가 신고했는지는 상대에게 알리지 않아요.",
+      "reportNote": "더 알려 줄 내용(선택 사항)",
+      "reportSend": "신고 보내기",
+      "reported": "감사합니다. 신고가 접수됐어요.",
+      "alsoBlock": "{name}님도 차단"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "스팸",
+      "harassment": "괴롭힘 또는 따돌림",
+      "sexual": "성적인 콘텐츠",
+      "violence": "폭력 또는 위협",
+      "self_harm": "자해",
+      "illegal": "불법적인 내용",
+      "other": "기타"
     },
     "emoji": {
       "title": "이모지",

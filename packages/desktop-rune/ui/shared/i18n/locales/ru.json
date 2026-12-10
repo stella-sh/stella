@@ -4918,7 +4918,7 @@
       "delete": "Удалить",
       "report": "Пожаловаться на сообщение…",
       "block": "Заблокировать {name}",
-      "remove": "Remove message"
+      "remove": "Убрать сообщение"
     },
     "header": {
       "call": "Позвонить",
@@ -4937,17 +4937,17 @@
       "pinned": "{name} закрепил(а) сообщение",
       "callStarted": "{name} начал(а) звонок",
       "callEnded": "Звонок завершён",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Ты создал(а) эту группу",
+      "youAdded": "Ты добавил(а) {people}",
+      "addedYou": "{name} добавил(а) тебя",
+      "addedYouAnd": "{name} добавил(а) тебя и {people}",
+      "youJoined": "Ты теперь участник",
+      "youLeft": "Ты вышел(а)",
+      "youRemoved": "Ты удалил(а) {person}",
+      "removedYou": "{name} удалил(а) тебя",
+      "youRenamed": "Ты изменил(а) название на «{title}»",
+      "youPinned": "Ты закрепил(а) сообщение",
+      "youCallStarted": "Ты начал(а) звонок"
     },
     "activity": {
       "typingOne": "{name} печатает",
@@ -4958,13 +4958,13 @@
       "person": "Сообщение для {name}",
       "group": "Сообщение в {name}",
       "channel": "Сообщение в #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Здесь нельзя отправлять сообщения"
     },
     "empty": {
       "title": "Разговор не выбран",
       "body": "Выбери кого-нибудь слева или добавь друга, чтобы начать.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Разговоров пока нет",
+      "firstBody": "Добавь друга по @имени или поделись своей ссылкой-приглашением."
     },
     "addFriend": {
       "title": "Добавить друга",
@@ -4979,62 +4979,62 @@
       "copied": "Скопировано",
       "pending": "Ждём, пока {name} примет заявку"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Не получилось. Попробуй ещё раз.",
+    "sendFailed": "Не удалось отправить. Сообщение снова в поле ввода.",
+    "uploadFailed": "Не удалось загрузить файл. Попробуй ещё раз.",
+    "editing": "Редактирование",
+    "cancelEdit": "Отменить редактирование",
+    "jumpLatest": "К последним",
     "jumpNew": {
-      "few": "{count} new messages",
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "few": "{count} новых сообщения",
+      "many": "{count} новых сообщений",
+      "one": "{count} новое сообщение",
+      "other": "{count} новых сообщения"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Это начало вашего разговора с {name}",
+      "group": "Это начало группы «{name}»",
+      "channel": "Добро пожаловать в #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Для сообщений нужен аккаунт Stella",
+      "body": "Войди, чтобы писать друзьям, в группы и команды.",
+      "action": "Войти"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Новое сообщение",
+      "group": "Новая группа",
+      "team": "Новая команда"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Новое сообщение",
+      "search": "Поиск друзей",
+      "none": "Друзей с таким именем нет",
+      "noFriends": "Сначала добавь друга, а потом напиши ему здесь."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Отмена",
+      "deleteTitle": "Удалить это сообщение?",
+      "deleteBody": "Оно исчезнет у всех участников разговора.",
+      "blockTitle": "Заблокировать {name}?",
+      "blockBody": "Этот человек не сможет писать тебе, добавлять тебя и видеть, когда ты в сети. Ты не будешь видеть его сообщения. Ему об этом не сообщат.",
+      "blockConfirm": "Заблокировать",
+      "reportTitle": "Пожаловаться",
+      "reportMessage": "Пожаловаться на сообщение",
+      "reportBody": "Жалобы проверяет команда безопасности Stella. Человек не узнает, кто на него пожаловался.",
+      "reportNote": "Что ещё нам стоит знать (необязательно)",
+      "reportSend": "Отправить жалобу",
+      "reported": "Спасибо. Жалоба отправлена.",
+      "alsoBlock": "Также заблокировать {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Спам",
+      "harassment": "Оскорбления или травля",
+      "sexual": "Сексуальный контент",
+      "violence": "Насилие или угрозы",
+      "self_harm": "Самоповреждение",
+      "illegal": "Что-то незаконное",
+      "other": "Другое"
     },
     "emoji": {
       "title": "Эмодзи",

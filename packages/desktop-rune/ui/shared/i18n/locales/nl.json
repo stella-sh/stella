@@ -4796,7 +4796,7 @@
       "delete": "Verwijderen",
       "report": "Bericht melden…",
       "block": "{name} blokkeren",
-      "remove": "Remove message"
+      "remove": "Bericht verwijderen"
     },
     "header": {
       "call": "Bellen",
@@ -4815,17 +4815,17 @@
       "pinned": "{name} heeft een bericht vastgezet",
       "callStarted": "{name} is een oproep gestart",
       "callEnded": "Oproep beëindigd",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Je hebt deze groep gemaakt",
+      "youAdded": "Je hebt {people} toegevoegd",
+      "addedYou": "{name} heeft je toegevoegd",
+      "addedYouAnd": "{name} heeft jou en {people} toegevoegd",
+      "youJoined": "Je doet nu mee",
+      "youLeft": "Je bent vertrokken",
+      "youRemoved": "Je hebt {person} verwijderd",
+      "removedYou": "{name} heeft je verwijderd",
+      "youRenamed": "Je hebt de naam gewijzigd in {title}",
+      "youPinned": "Je hebt een bericht vastgezet",
+      "youCallStarted": "Je bent een oproep gestart"
     },
     "activity": {
       "typingOne": "{name} is aan het typen",
@@ -4836,13 +4836,13 @@
       "person": "Bericht aan {name}",
       "group": "Bericht aan {name}",
       "channel": "Bericht in #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Je kunt hier geen berichten sturen"
     },
     "empty": {
       "title": "Geen gesprek geopend",
       "body": "Kies links iemand, of voeg een vriend toe om te beginnen.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Nog geen gesprekken",
+      "firstBody": "Voeg een vriend toe via zijn @gebruikersnaam of deel je uitnodigingslink."
     },
     "addFriend": {
       "title": "Vriend toevoegen",
@@ -4857,60 +4857,60 @@
       "copied": "Gekopieerd",
       "pending": "Wachten tot {name} accepteert"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "sendFailed": "Versturen mislukt. Je bericht staat weer in het tekstvak.",
+    "uploadFailed": "Het bestand kon niet worden geüpload. Probeer het opnieuw.",
+    "editing": "Bewerken",
+    "cancelEdit": "Bewerken annuleren",
+    "jumpLatest": "Naar nieuwste",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} nieuw bericht",
+      "other": "{count} nieuwe berichten"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Dit is het begin van je gesprek met {name}",
+      "group": "Dit is het begin van {name}",
+      "channel": "Welkom in #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Voor Berichten heb je een Stella-account nodig",
+      "body": "Log in om vrienden, groepen en teams berichten te sturen.",
+      "action": "Inloggen"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nieuw bericht",
+      "group": "Nieuwe groep",
+      "team": "Nieuw team"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nieuw bericht",
+      "search": "Vrienden zoeken",
+      "none": "Geen vrienden gevonden",
+      "noFriends": "Voeg eerst een vriend toe en stuur hem dan hier een bericht."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Annuleren",
+      "deleteTitle": "Dit bericht verwijderen?",
+      "deleteBody": "Het wordt voor iedereen in het gesprek verwijderd.",
+      "blockTitle": "{name} blokkeren?",
+      "blockBody": "Deze persoon kan je geen berichten sturen, je niet toevoegen en niet zien wanneer je actief bent. Jij ziet de berichten van deze persoon niet. Diegene krijgt geen melding.",
+      "blockConfirm": "Blokkeren",
+      "reportTitle": "Melden",
+      "reportMessage": "Bericht melden",
+      "reportBody": "Het veiligheidsteam van Stella bekijkt meldingen. De persoon hoort niet wie de melding heeft gedaan.",
+      "reportNote": "Nog iets wat we moeten weten (optioneel)",
+      "reportSend": "Melding versturen",
+      "reported": "Bedankt. Je melding is verstuurd.",
+      "alsoBlock": "{name} ook blokkeren"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Intimidatie of pesten",
+      "sexual": "Seksuele inhoud",
+      "violence": "Geweld of bedreigingen",
+      "self_harm": "Zelfbeschadiging",
+      "illegal": "Iets illegaals",
+      "other": "Iets anders"
     },
     "emoji": {
       "title": "Emoji",

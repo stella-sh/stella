@@ -4796,7 +4796,7 @@
       "delete": "Radera",
       "report": "Rapportera meddelande…",
       "block": "Blockera {name}",
-      "remove": "Remove message"
+      "remove": "Ta bort meddelande"
     },
     "header": {
       "call": "Starta samtal",
@@ -4815,17 +4815,17 @@
       "pinned": "{name} fäste ett meddelande",
       "callStarted": "{name} startade ett samtal",
       "callEnded": "Samtalet avslutades",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Du skapade den här gruppen",
+      "youAdded": "Du lade till {people}",
+      "addedYou": "{name} lade till dig",
+      "addedYouAnd": "{name} lade till dig och {people}",
+      "youJoined": "Du gick med",
+      "youLeft": "Du lämnade",
+      "youRemoved": "Du tog bort {person}",
+      "removedYou": "{name} tog bort dig",
+      "youRenamed": "Du döpte om den till {title}",
+      "youPinned": "Du fäste ett meddelande",
+      "youCallStarted": "Du startade ett samtal"
     },
     "activity": {
       "typingOne": "{name} skriver",
@@ -4836,13 +4836,13 @@
       "person": "Meddelande till {name}",
       "group": "Meddelande till {name}",
       "channel": "Meddelande i #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Du kan inte skicka meddelanden här"
     },
     "empty": {
       "title": "Ingen konversation öppen",
       "body": "Välj någon till vänster, eller lägg till en vän för att börja.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Inga konversationer än",
+      "firstBody": "Lägg till en vän via hens @användarnamn eller dela din inbjudningslänk."
     },
     "addFriend": {
       "title": "Lägg till en vän",
@@ -4857,60 +4857,60 @@
       "copied": "Kopierat",
       "pending": "Väntar på att {name} ska acceptera"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Det gick inte. Försök igen.",
+    "sendFailed": "Kunde inte skicka. Ditt meddelande ligger kvar i textrutan.",
+    "uploadFailed": "Filen kunde inte laddas upp. Försök igen.",
+    "editing": "Redigerar",
+    "cancelEdit": "Avbryt redigering",
+    "jumpLatest": "Gå till senaste",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} nytt meddelande",
+      "other": "{count} nya meddelanden"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Det här är början på din konversation med {name}",
+      "group": "Det här är början på {name}",
+      "channel": "Välkommen till #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Meddelanden kräver ett Stella-konto",
+      "body": "Logga in för att skriva till vänner, grupper och team.",
+      "action": "Logga in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nytt meddelande",
+      "group": "Ny grupp",
+      "team": "Nytt team"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nytt meddelande",
+      "search": "Sök bland vänner",
+      "none": "Inga vänner matchar",
+      "noFriends": "Lägg till en vän först och skriv sedan till hen här."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Avbryt",
+      "deleteTitle": "Radera det här meddelandet?",
+      "deleteBody": "Det tas bort för alla i konversationen.",
+      "blockTitle": "Blockera {name}?",
+      "blockBody": "Personen kan inte skriva till dig, lägga till dig eller se när du är aktiv. Du ser inte personens meddelanden. Personen får inte veta det.",
+      "blockConfirm": "Blockera",
+      "reportTitle": "Rapportera",
+      "reportMessage": "Rapportera meddelande",
+      "reportBody": "Stellas säkerhetsteam granskar rapporter. Personen får inte veta vem som rapporterade.",
+      "reportNote": "Något mer vi borde veta (valfritt)",
+      "reportSend": "Skicka rapport",
+      "reported": "Tack. Din rapport har skickats.",
+      "alsoBlock": "Blockera även {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Skräppost",
+      "harassment": "Trakasserier eller mobbning",
+      "sexual": "Sexuellt innehåll",
+      "violence": "Våld eller hot",
+      "self_harm": "Självskada",
+      "illegal": "Något olagligt",
+      "other": "Något annat"
     },
     "emoji": {
       "title": "Emoji",

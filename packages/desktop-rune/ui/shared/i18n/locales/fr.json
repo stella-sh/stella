@@ -4857,7 +4857,7 @@
       "delete": "Supprimer",
       "report": "Signaler le message…",
       "block": "Bloquer {name}",
-      "remove": "Remove message"
+      "remove": "Retirer le message"
     },
     "header": {
       "call": "Lancer un appel",
@@ -4876,17 +4876,17 @@
       "pinned": "{name} a épinglé un message",
       "callStarted": "{name} a lancé un appel",
       "callEnded": "Appel terminé",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Tu as créé ce groupe",
+      "youAdded": "Tu as ajouté {people}",
+      "addedYou": "{name} t’a ajouté",
+      "addedYouAnd": "{name} t’a ajouté avec {people}",
+      "youJoined": "Tu as rejoint la conversation",
+      "youLeft": "Tu as quitté la conversation",
+      "youRemoved": "Tu as retiré {person}",
+      "removedYou": "{name} t’a retiré",
+      "youRenamed": "Tu as changé le nom en {title}",
+      "youPinned": "Tu as épinglé un message",
+      "youCallStarted": "Tu as lancé un appel"
     },
     "activity": {
       "typingOne": "{name} est en train d’écrire",
@@ -4897,13 +4897,13 @@
       "person": "Écrire à {name}",
       "group": "Écrire à {name}",
       "channel": "Écrire dans #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Tu ne peux pas envoyer de messages ici"
     },
     "empty": {
       "title": "Aucune conversation ouverte",
       "body": "Choisis quelqu’un à gauche, ou ajoute un ami pour commencer.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Aucune conversation pour l’instant",
+      "firstBody": "Ajoute un ami grâce à son @pseudo ou partage ton lien d’invitation."
     },
     "addFriend": {
       "title": "Ajouter un ami",
@@ -4918,61 +4918,61 @@
       "copied": "Copié",
       "pending": "En attente de l’acceptation de {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Ça n’a pas marché. Réessaie.",
+    "sendFailed": "Envoi impossible. Ton message est de retour dans la zone de saisie.",
+    "uploadFailed": "Impossible d’envoyer le fichier. Réessaie.",
+    "editing": "Modification",
+    "cancelEdit": "Annuler la modification",
+    "jumpLatest": "Aller aux plus récents",
     "jumpNew": {
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "many": "{count} de nouveaux messages",
+      "one": "{count} nouveau message",
+      "other": "{count} nouveaux messages"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "C’est le début de ta conversation avec {name}",
+      "group": "C’est le début de {name}",
+      "channel": "Bienvenue dans #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Les messages nécessitent un compte Stella",
+      "body": "Connecte-toi pour écrire à tes amis, groupes et équipes.",
+      "action": "Se connecter"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nouveau message",
+      "group": "Nouveau groupe",
+      "team": "Nouvelle équipe"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nouveau message",
+      "search": "Rechercher des amis",
+      "none": "Aucun ami ne correspond",
+      "noFriends": "Ajoute d’abord un ami, puis écris-lui ici."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Annuler",
+      "deleteTitle": "Supprimer ce message ?",
+      "deleteBody": "Il sera supprimé pour tous les membres de la conversation.",
+      "blockTitle": "Bloquer {name} ?",
+      "blockBody": "Cette personne ne pourra plus t’écrire, t’ajouter ni voir quand tu es actif. Tu ne verras plus ses messages. Elle n’en sera pas informée.",
+      "blockConfirm": "Bloquer",
+      "reportTitle": "Signaler",
+      "reportMessage": "Signaler le message",
+      "reportBody": "L’équipe de sécurité de Stella examine les signalements. La personne ne saura pas qui l’a signalée.",
+      "reportNote": "Autre chose à nous dire ? (facultatif)",
+      "reportSend": "Envoyer le signalement",
+      "reported": "Merci. Ton signalement a été envoyé.",
+      "alsoBlock": "Bloquer aussi {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Harcèlement ou intimidation",
+      "sexual": "Contenu sexuel",
+      "violence": "Violence ou menaces",
+      "self_harm": "Automutilation",
+      "illegal": "Quelque chose d’illégal",
+      "other": "Autre chose"
     },
     "emoji": {
       "title": "Emoji",

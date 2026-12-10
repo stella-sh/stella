@@ -4736,7 +4736,7 @@
       "delete": "Xóa",
       "report": "Báo cáo tin nhắn…",
       "block": "Chặn {name}",
-      "remove": "Remove message"
+      "remove": "Gỡ tin nhắn"
     },
     "header": {
       "call": "Bắt đầu cuộc gọi",
@@ -4755,17 +4755,17 @@
       "pinned": "{name} đã ghim một tin nhắn",
       "callStarted": "{name} đã bắt đầu cuộc gọi",
       "callEnded": "Cuộc gọi đã kết thúc",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Bạn đã tạo nhóm này",
+      "youAdded": "Bạn đã thêm {people}",
+      "addedYou": "{name} đã thêm bạn",
+      "addedYouAnd": "{name} đã thêm bạn và {people}",
+      "youJoined": "Bạn đã tham gia",
+      "youLeft": "Bạn đã rời đi",
+      "youRemoved": "Bạn đã xóa {person}",
+      "removedYou": "{name} đã xóa bạn",
+      "youRenamed": "Bạn đã đổi tên thành {title}",
+      "youPinned": "Bạn đã ghim một tin nhắn",
+      "youCallStarted": "Bạn đã bắt đầu cuộc gọi"
     },
     "activity": {
       "typingOne": "{name} đang nhập",
@@ -4776,13 +4776,13 @@
       "person": "Nhắn tin cho {name}",
       "group": "Nhắn tin trong {name}",
       "channel": "Nhắn tin trong #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Bạn không thể gửi tin nhắn ở đây"
     },
     "empty": {
       "title": "Chưa mở cuộc trò chuyện nào",
       "body": "Chọn một người ở bên trái hoặc thêm bạn để bắt đầu.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Chưa có cuộc trò chuyện nào",
+      "firstBody": "Thêm bạn bằng @tên người dùng của họ hoặc chia sẻ liên kết mời của bạn."
     },
     "addFriend": {
       "title": "Thêm bạn",
@@ -4797,59 +4797,60 @@
       "copied": "Đã sao chép",
       "pending": "Đang chờ {name} chấp nhận"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Không thành công. Hãy thử lại.",
+    "sendFailed": "Không gửi được. Tin nhắn đã quay lại ô soạn thảo.",
+    "uploadFailed": "Không tải tệp lên được. Hãy thử lại.",
+    "editing": "Đang chỉnh sửa",
+    "cancelEdit": "Hủy chỉnh sửa",
+    "jumpLatest": "Đến tin mới nhất",
     "jumpNew": {
-      "other": "{count} new messages"
+      "one": "{count} tin nhắn mới",
+      "other": "{count} tin nhắn mới"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Đây là khởi đầu cuộc trò chuyện của bạn với {name}",
+      "group": "Đây là khởi đầu của {name}",
+      "channel": "Chào mừng đến với #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Tin nhắn cần tài khoản Stella",
+      "body": "Đăng nhập để nhắn tin với bạn bè, nhóm và đội nhóm.",
+      "action": "Đăng nhập"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Tin nhắn mới",
+      "group": "Nhóm mới",
+      "team": "Đội nhóm mới"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Tin nhắn mới",
+      "search": "Tìm bạn bè",
+      "none": "Không có bạn nào khớp",
+      "noFriends": "Hãy thêm bạn trước, rồi nhắn tin cho họ tại đây."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Hủy",
+      "deleteTitle": "Xóa tin nhắn này?",
+      "deleteBody": "Tin nhắn sẽ bị xóa với mọi người trong cuộc trò chuyện.",
+      "blockTitle": "Chặn {name}?",
+      "blockBody": "Họ sẽ không thể nhắn tin, thêm bạn hay biết khi nào bạn hoạt động. Bạn sẽ không thấy tin nhắn của họ. Họ sẽ không được thông báo.",
+      "blockConfirm": "Chặn",
+      "reportTitle": "Báo cáo",
+      "reportMessage": "Báo cáo tin nhắn",
+      "reportBody": "Đội an toàn của Stella xem xét các báo cáo. Người bị báo cáo sẽ không biết ai đã báo cáo họ.",
+      "reportNote": "Điều gì khác chúng tôi nên biết (không bắt buộc)",
+      "reportSend": "Gửi báo cáo",
+      "reported": "Cảm ơn bạn. Báo cáo đã được gửi.",
+      "alsoBlock": "Chặn luôn {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Quấy rối hoặc bắt nạt",
+      "sexual": "Nội dung tình dục",
+      "violence": "Bạo lực hoặc đe dọa",
+      "self_harm": "Tự gây hại",
+      "illegal": "Điều gì đó bất hợp pháp",
+      "other": "Lý do khác"
     },
     "emoji": {
       "title": "Biểu tượng cảm xúc",

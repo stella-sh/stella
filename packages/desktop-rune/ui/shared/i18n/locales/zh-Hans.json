@@ -4733,7 +4733,7 @@
       "delete": "删除",
       "report": "举报消息…",
       "block": "屏蔽 {name}",
-      "remove": "Remove message"
+      "remove": "移除消息"
     },
     "header": {
       "call": "发起通话",
@@ -4752,17 +4752,17 @@
       "pinned": "{name} 置顶了一条消息",
       "callStarted": "{name} 发起了通话",
       "callEnded": "通话已结束",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "你创建了此群组",
+      "youAdded": "你添加了 {people}",
+      "addedYou": "{name} 添加了你",
+      "addedYouAnd": "{name} 添加了你和 {people}",
+      "youJoined": "你已加入",
+      "youLeft": "你已离开",
+      "youRemoved": "你移除了 {person}",
+      "removedYou": "{name} 移除了你",
+      "youRenamed": "你将名称改为“{title}”",
+      "youPinned": "你置顶了一条消息",
+      "youCallStarted": "你发起了通话"
     },
     "activity": {
       "typingOne": "{name} 正在输入",
@@ -4773,13 +4773,13 @@
       "person": "发消息给 {name}",
       "group": "在 {name} 中发消息",
       "channel": "在 #{name} 中发消息",
-      "readOnly": "You can't send messages here"
+      "readOnly": "你无法在此发送消息"
     },
     "empty": {
       "title": "未打开任何对话",
       "body": "从左侧选择一个人，或添加好友开始聊天。",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "还没有对话",
+      "firstBody": "通过 @用户名 添加好友，或分享你的邀请链接。"
     },
     "addFriend": {
       "title": "添加好友",
@@ -4794,59 +4794,59 @@
       "copied": "已复制",
       "pending": "等待 {name} 接受"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "操作未成功，请重试。",
+    "sendFailed": "发送失败，消息已放回输入框。",
+    "uploadFailed": "文件上传失败，请重试。",
+    "editing": "正在编辑",
+    "cancelEdit": "取消编辑",
+    "jumpLatest": "跳到最新",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "{count} 条新消息"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "这是你和 {name} 对话的开始",
+      "group": "这是 {name} 的开始",
+      "channel": "欢迎来到 #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "使用消息需要 Stella 账号",
+      "body": "登录后即可给好友、群组和团队发消息。",
+      "action": "登录"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "新消息",
+      "group": "新建群组",
+      "team": "新建团队"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "新消息",
+      "search": "搜索好友",
+      "none": "没有匹配的好友",
+      "noFriends": "先添加好友，然后在这里给对方发消息。"
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "取消",
+      "deleteTitle": "删除这条消息？",
+      "deleteBody": "对话中的所有人都将看不到这条消息。",
+      "blockTitle": "屏蔽 {name}？",
+      "blockBody": "对方将无法给你发消息、添加你或看到你何时在线。你也不会看到对方的消息。对方不会收到通知。",
+      "blockConfirm": "屏蔽",
+      "reportTitle": "举报",
+      "reportMessage": "举报消息",
+      "reportBody": "Stella 安全团队会审核举报。被举报的人不会知道是谁举报的。",
+      "reportNote": "还有什么需要我们了解的（可选）",
+      "reportSend": "提交举报",
+      "reported": "谢谢，你的举报已提交。",
+      "alsoBlock": "同时屏蔽 {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "垃圾信息",
+      "harassment": "骚扰或欺凌",
+      "sexual": "色情内容",
+      "violence": "暴力或威胁",
+      "self_harm": "自我伤害",
+      "illegal": "违法内容",
+      "other": "其他"
     },
     "emoji": {
       "title": "表情符号",

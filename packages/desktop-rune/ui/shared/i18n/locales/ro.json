@@ -4857,7 +4857,7 @@
       "delete": "Șterge",
       "report": "Raportează mesajul…",
       "block": "Blochează {name}",
-      "remove": "Remove message"
+      "remove": "Elimină mesajul"
     },
     "header": {
       "call": "Începe un apel",
@@ -4876,17 +4876,17 @@
       "pinned": "{name} a fixat un mesaj",
       "callStarted": "{name} a început un apel",
       "callEnded": "Apel încheiat",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Ai creat acest grup",
+      "youAdded": "Ai adăugat: {people}",
+      "addedYou": "{name} te-a adăugat",
+      "addedYouAnd": "{name} te-a adăugat pe tine și pe {people}",
+      "youJoined": "Te-ai alăturat",
+      "youLeft": "Ai ieșit",
+      "youRemoved": "Ai eliminat: {person}",
+      "removedYou": "{name} te-a eliminat",
+      "youRenamed": "Ai schimbat numele în {title}",
+      "youPinned": "Ai fixat un mesaj",
+      "youCallStarted": "Ai început un apel"
     },
     "activity": {
       "typingOne": "{name} scrie",
@@ -4897,13 +4897,13 @@
       "person": "Mesaj către {name}",
       "group": "Mesaj către {name}",
       "channel": "Mesaj în #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Nu poți trimite mesaje aici"
     },
     "empty": {
       "title": "Nicio conversație deschisă",
       "body": "Alege pe cineva din stânga sau adaugă un prieten ca să începi.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Încă nu ai conversații",
+      "firstBody": "Adaugă un prieten după @numele lui de utilizator sau trimite linkul tău de invitație."
     },
     "addFriend": {
       "title": "Adaugă un prieten",
@@ -4918,61 +4918,61 @@
       "copied": "Copiat",
       "pending": "Se așteaptă ca {name} să accepte"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Nu a mers. Încearcă din nou.",
+    "sendFailed": "Nu s-a putut trimite. Mesajul tău e din nou în caseta de text.",
+    "uploadFailed": "Fișierul nu a putut fi încărcat. Încearcă din nou.",
+    "editing": "Editezi",
+    "cancelEdit": "Anulează editarea",
+    "jumpLatest": "Mergi la cele mai noi",
     "jumpNew": {
-      "few": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "few": "{count} mesaje noi",
+      "one": "{count} mesaj nou",
+      "other": "{count} de mesaje noi"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Acesta este începutul conversației tale cu {name}",
+      "group": "Acesta este începutul grupului {name}",
+      "channel": "Bun venit pe #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Mesajele au nevoie de un cont Stella",
+      "body": "Conectează-te ca să le scrii prietenilor, grupurilor și echipelor.",
+      "action": "Conectează-te"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Mesaj nou",
+      "group": "Grup nou",
+      "team": "Echipă nouă"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Mesaj nou",
+      "search": "Caută prieteni",
+      "none": "Niciun prieten nu se potrivește",
+      "noFriends": "Adaugă mai întâi un prieten, apoi scrie-i aici."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Anulează",
+      "deleteTitle": "Ștergi acest mesaj?",
+      "deleteBody": "Va fi eliminat pentru toți din conversație.",
+      "blockTitle": "Blochezi {name}?",
+      "blockBody": "Persoana nu îți va mai putea scrie, nu te va putea adăuga și nu va vedea când ești activ. Tu nu îi vei vedea mesajele. Nu va fi anunțată.",
+      "blockConfirm": "Blochează",
+      "reportTitle": "Raportează",
+      "reportMessage": "Raportează mesajul",
+      "reportBody": "Echipa de siguranță Stella verifică raportările. Persoana nu va afla cine a raportat-o.",
+      "reportNote": "Altceva ce ar trebui să știm (opțional)",
+      "reportSend": "Trimite raportarea",
+      "reported": "Mulțumim. Raportarea a fost trimisă.",
+      "alsoBlock": "Blochează și {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Hărțuire sau bullying",
+      "sexual": "Conținut sexual",
+      "violence": "Violență sau amenințări",
+      "self_harm": "Autovătămare",
+      "illegal": "Ceva ilegal",
+      "other": "Altceva"
     },
     "emoji": {
       "title": "Emoji",

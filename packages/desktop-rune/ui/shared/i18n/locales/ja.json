@@ -4733,7 +4733,7 @@
       "delete": "削除",
       "report": "メッセージを報告…",
       "block": "{name} をブロック",
-      "remove": "Remove message"
+      "remove": "メッセージを削除"
     },
     "header": {
       "call": "通話を開始",
@@ -4752,17 +4752,17 @@
       "pinned": "{name} がメッセージをピン留めしました",
       "callStarted": "{name} が通話を開始しました",
       "callEnded": "通話が終了しました",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "あなたがこのグループを作成しました",
+      "youAdded": "あなたが {people} を追加しました",
+      "addedYou": "{name} があなたを追加しました",
+      "addedYouAnd": "{name} があなたと {people} を追加しました",
+      "youJoined": "あなたが参加しました",
+      "youLeft": "あなたが退出しました",
+      "youRemoved": "あなたが {person} を削除しました",
+      "removedYou": "{name} があなたを削除しました",
+      "youRenamed": "あなたが名前を「{title}」に変更しました",
+      "youPinned": "あなたがメッセージをピン留めしました",
+      "youCallStarted": "あなたが通話を開始しました"
     },
     "activity": {
       "typingOne": "{name} が入力中",
@@ -4773,13 +4773,13 @@
       "person": "{name} にメッセージを送信",
       "group": "{name} にメッセージを送信",
       "channel": "#{name} にメッセージを送信",
-      "readOnly": "You can't send messages here"
+      "readOnly": "ここにはメッセージを送信できません"
     },
     "empty": {
       "title": "開いている会話はありません",
       "body": "左から相手を選ぶか、友達を追加して始めましょう。",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "まだ会話はありません",
+      "firstBody": "@ユーザー名で友達を追加するか、招待リンクを共有しましょう。"
     },
     "addFriend": {
       "title": "友達を追加",
@@ -4794,59 +4794,59 @@
       "copied": "コピーしました",
       "pending": "{name} の承認待ち"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "うまくいきませんでした。もう一度お試しください。",
+    "sendFailed": "送信できませんでした。メッセージは入力欄に戻っています。",
+    "uploadFailed": "ファイルをアップロードできませんでした。もう一度お試しください。",
+    "editing": "編集中",
+    "cancelEdit": "編集をキャンセル",
+    "jumpLatest": "最新へ移動",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "新着メッセージ {count} 件"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "{name} との会話はここから始まります",
+      "group": "{name} はここから始まります",
+      "channel": "#{name} へようこそ"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "メッセージには Stella アカウントが必要です",
+      "body": "サインインして、友達やグループ、チームとメッセージをやり取りしましょう。",
+      "action": "サインイン"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "新しいメッセージ",
+      "group": "新しいグループ",
+      "team": "新しいチーム"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "新しいメッセージ",
+      "search": "友達を検索",
+      "none": "一致する友達はいません",
+      "noFriends": "まず友達を追加すると、ここからメッセージを送れます。"
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "キャンセル",
+      "deleteTitle": "このメッセージを削除しますか？",
+      "deleteBody": "会話の全員の画面から削除されます。",
+      "blockTitle": "{name} をブロックしますか？",
+      "blockBody": "相手はあなたにメッセージを送ったり、あなたを追加したり、あなたがアクティブかどうかを見たりできなくなります。あなたにも相手のメッセージは表示されません。相手には通知されません。",
+      "blockConfirm": "ブロック",
+      "reportTitle": "報告",
+      "reportMessage": "メッセージを報告",
+      "reportBody": "報告は Stella の安全チームが確認します。誰が報告したかは相手に知らされません。",
+      "reportNote": "ほかに伝えたいこと（任意）",
+      "reportSend": "報告を送信",
+      "reported": "ありがとうございます。報告を送信しました。",
+      "alsoBlock": "{name} もブロックする"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "スパム",
+      "harassment": "嫌がらせやいじめ",
+      "sexual": "性的なコンテンツ",
+      "violence": "暴力や脅迫",
+      "self_harm": "自傷行為",
+      "illegal": "違法な行為",
+      "other": "その他"
     },
     "emoji": {
       "title": "絵文字",

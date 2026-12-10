@@ -4796,7 +4796,7 @@
       "delete": "Törlés",
       "report": "Üzenet jelentése…",
       "block": "{name} letiltása",
-      "remove": "Remove message"
+      "remove": "Üzenet eltávolítása"
     },
     "header": {
       "call": "Hívás indítása",
@@ -4815,17 +4815,17 @@
       "pinned": "{name} kitűzött egy üzenetet",
       "callStarted": "{name} hívást indított",
       "callEnded": "A hívás véget ért",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Létrehoztad ezt a csoportot",
+      "youAdded": "Hozzáadtad: {people}",
+      "addedYou": "{name} hozzáadott",
+      "addedYouAnd": "{name} hozzáadott téged és őket: {people}",
+      "youJoined": "Csatlakoztál",
+      "youLeft": "Kiléptél",
+      "youRemoved": "Eltávolítottad: {person}",
+      "removedYou": "{name} eltávolított",
+      "youRenamed": "Átnevezted erre: {title}",
+      "youPinned": "Kitűztél egy üzenetet",
+      "youCallStarted": "Hívást indítottál"
     },
     "activity": {
       "typingOne": "{name} éppen ír",
@@ -4836,13 +4836,13 @@
       "person": "Üzenet neki: {name}",
       "group": "Üzenet ide: {name}",
       "channel": "Üzenet ide: #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Ide nem küldhetsz üzenetet"
     },
     "empty": {
       "title": "Nincs megnyitott beszélgetés",
       "body": "Válassz valakit a bal oldalon, vagy adj hozzá egy barátot a kezdéshez.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Még nincsenek beszélgetések",
+      "firstBody": "Adj hozzá egy barátot a @felhasználóneve alapján, vagy oszd meg a meghívólinkedet."
     },
     "addFriend": {
       "title": "Barát hozzáadása",
@@ -4857,60 +4857,60 @@
       "copied": "Másolva",
       "pending": "Várakozás, hogy {name} elfogadja"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Nem sikerült. Próbáld újra.",
+    "sendFailed": "Nem sikerült elküldeni. Az üzeneted újra a szövegmezőben van.",
+    "uploadFailed": "Nem sikerült feltölteni a fájlt. Próbáld újra.",
+    "editing": "Szerkesztés",
+    "cancelEdit": "Szerkesztés megszakítása",
+    "jumpLatest": "Ugrás a legújabbakra",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} új üzenet",
+      "other": "{count} új üzenet"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Itt kezdődik a beszélgetésed vele: {name}",
+      "group": "Itt kezdődik: {name}",
+      "channel": "Üdv a(z) #{name} csatornán"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Az Üzenetekhez Stella-fiók kell",
+      "body": "Jelentkezz be, hogy írhass barátoknak, csoportoknak és csapatoknak.",
+      "action": "Bejelentkezés"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Új üzenet",
+      "group": "Új csoport",
+      "team": "Új csapat"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Új üzenet",
+      "search": "Barátok keresése",
+      "none": "Nincs ilyen barát",
+      "noFriends": "Először adj hozzá egy barátot, aztán itt írhatsz neki."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Mégse",
+      "deleteTitle": "Törlöd ezt az üzenetet?",
+      "deleteBody": "A beszélgetés minden tagjánál eltűnik.",
+      "blockTitle": "Letiltod: {name}?",
+      "blockBody": "Nem tud majd üzenni neked, hozzáadni téged, és nem látja, mikor vagy aktív. Te nem látod az üzeneteit. Nem kap értesítést erről.",
+      "blockConfirm": "Letiltás",
+      "reportTitle": "Jelentés",
+      "reportMessage": "Üzenet jelentése",
+      "reportBody": "A jelentéseket a Stella biztonsági csapata vizsgálja. A személy nem tudja meg, ki jelentette.",
+      "reportNote": "Bármi más, amit tudnunk kellene (nem kötelező)",
+      "reportSend": "Jelentés küldése",
+      "reported": "Köszönjük. A jelentésedet elküldtük.",
+      "alsoBlock": "{name} letiltása is"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Kéretlen tartalom",
+      "harassment": "Zaklatás vagy megfélemlítés",
+      "sexual": "Szexuális tartalom",
+      "violence": "Erőszak vagy fenyegetés",
+      "self_harm": "Önsértés",
+      "illegal": "Valami illegális",
+      "other": "Valami más"
     },
     "emoji": {
       "title": "Emoji",

@@ -4733,7 +4733,7 @@
       "delete": "Hapus",
       "report": "Laporkan pesan…",
       "block": "Blokir {name}",
-      "remove": "Remove message"
+      "remove": "Hapus pesan"
     },
     "header": {
       "call": "Mulai panggilan",
@@ -4752,17 +4752,17 @@
       "pinned": "{name} menyematkan pesan",
       "callStarted": "{name} memulai panggilan",
       "callEnded": "Panggilan berakhir",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Kamu membuat grup ini",
+      "youAdded": "Kamu menambahkan {people}",
+      "addedYou": "{name} menambahkanmu",
+      "addedYouAnd": "{name} menambahkanmu dan {people}",
+      "youJoined": "Kamu bergabung",
+      "youLeft": "Kamu keluar",
+      "youRemoved": "Kamu mengeluarkan {person}",
+      "removedYou": "{name} mengeluarkanmu",
+      "youRenamed": "Kamu mengubah nama menjadi {title}",
+      "youPinned": "Kamu menyematkan pesan",
+      "youCallStarted": "Kamu memulai panggilan"
     },
     "activity": {
       "typingOne": "{name} sedang mengetik",
@@ -4773,13 +4773,13 @@
       "person": "Kirim pesan ke {name}",
       "group": "Kirim pesan ke {name}",
       "channel": "Kirim pesan ke #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Kamu tidak bisa mengirim pesan di sini"
     },
     "empty": {
       "title": "Tidak ada percakapan yang terbuka",
       "body": "Pilih seseorang di kiri, atau tambahkan teman untuk memulai.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Belum ada percakapan",
+      "firstBody": "Tambahkan teman lewat @nama pengguna mereka atau bagikan tautan undanganmu."
     },
     "addFriend": {
       "title": "Tambah teman",
@@ -4794,59 +4794,59 @@
       "copied": "Disalin",
       "pending": "Menunggu {name} menerima"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Gagal. Coba lagi.",
+    "sendFailed": "Gagal mengirim. Pesanmu kembali ke kotak teks.",
+    "uploadFailed": "File gagal diunggah. Coba lagi.",
+    "editing": "Mengedit",
+    "cancelEdit": "Batalkan edit",
+    "jumpLatest": "Lompat ke terbaru",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "{count} pesan baru"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Ini awal percakapanmu dengan {name}",
+      "group": "Ini awal dari {name}",
+      "channel": "Selamat datang di #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Pesan memerlukan akun Stella",
+      "body": "Masuk untuk mengirim pesan ke teman, grup, dan tim.",
+      "action": "Masuk"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Pesan baru",
+      "group": "Grup baru",
+      "team": "Tim baru"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Pesan baru",
+      "search": "Cari teman",
+      "none": "Tidak ada teman yang cocok",
+      "noFriends": "Tambahkan teman dulu, lalu kirimi mereka pesan di sini."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Batal",
+      "deleteTitle": "Hapus pesan ini?",
+      "deleteBody": "Pesan akan dihapus untuk semua orang di percakapan.",
+      "blockTitle": "Blokir {name}?",
+      "blockBody": "Mereka tidak bisa mengirimimu pesan, menambahkanmu, atau melihat kapan kamu aktif. Kamu tidak akan melihat pesan mereka. Mereka tidak diberi tahu.",
+      "blockConfirm": "Blokir",
+      "reportTitle": "Laporkan",
+      "reportMessage": "Laporkan pesan",
+      "reportBody": "Tim keamanan Stella meninjau laporan. Orang tersebut tidak diberi tahu siapa yang melaporkannya.",
+      "reportNote": "Hal lain yang perlu kami ketahui (opsional)",
+      "reportSend": "Kirim laporan",
+      "reported": "Terima kasih. Laporanmu sudah terkirim.",
+      "alsoBlock": "Blokir juga {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Pelecehan atau perundungan",
+      "sexual": "Konten seksual",
+      "violence": "Kekerasan atau ancaman",
+      "self_harm": "Menyakiti diri sendiri",
+      "illegal": "Sesuatu yang ilegal",
+      "other": "Lainnya"
     },
     "emoji": {
       "title": "Emoji",

@@ -4796,7 +4796,7 @@
       "delete": "Διαγραφή",
       "report": "Αναφορά μηνύματος…",
       "block": "Αποκλεισμός: {name}",
-      "remove": "Remove message"
+      "remove": "Αφαίρεση μηνύματος"
     },
     "header": {
       "call": "Έναρξη κλήσης",
@@ -4815,17 +4815,17 @@
       "pinned": "{name} καρφίτσωσε ένα μήνυμα",
       "callStarted": "{name} ξεκίνησε μια κλήση",
       "callEnded": "Η κλήση έληξε",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Δημιούργησες αυτό το γκρουπ",
+      "youAdded": "Πρόσθεσες: {people}",
+      "addedYou": "{name} σε πρόσθεσε",
+      "addedYouAnd": "{name} πρόσθεσε εσένα και: {people}",
+      "youJoined": "Μπήκες",
+      "youLeft": "Αποχώρησες",
+      "youRemoved": "Αφαίρεσες: {person}",
+      "removedYou": "{name} σε αφαίρεσε",
+      "youRenamed": "Άλλαξες το όνομα σε {title}",
+      "youPinned": "Καρφίτσωσες ένα μήνυμα",
+      "youCallStarted": "Ξεκίνησες μια κλήση"
     },
     "activity": {
       "typingOne": "{name} πληκτρολογεί",
@@ -4836,13 +4836,13 @@
       "person": "Μήνυμα προς {name}",
       "group": "Μήνυμα προς {name}",
       "channel": "Μήνυμα στο #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Δεν μπορείς να στείλεις μηνύματα εδώ"
     },
     "empty": {
       "title": "Καμία ανοιχτή συνομιλία",
       "body": "Διάλεξε κάποιον στα αριστερά ή πρόσθεσε έναν φίλο για να ξεκινήσεις.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Δεν υπάρχουν συνομιλίες ακόμα",
+      "firstBody": "Πρόσθεσε έναν φίλο με το @όνομα χρήστη του ή μοιράσου τον σύνδεσμο πρόσκλησής σου."
     },
     "addFriend": {
       "title": "Προσθήκη φίλου",
@@ -4857,60 +4857,60 @@
       "copied": "Αντιγράφηκε",
       "pending": "Αναμονή αποδοχής από {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Δεν έγινε. Δοκίμασε ξανά.",
+    "sendFailed": "Η αποστολή απέτυχε. Το μήνυμά σου είναι ξανά στο πλαίσιο κειμένου.",
+    "uploadFailed": "Δεν ήταν δυνατή η μεταφόρτωση του αρχείου. Δοκίμασε ξανά.",
+    "editing": "Επεξεργασία",
+    "cancelEdit": "Ακύρωση επεξεργασίας",
+    "jumpLatest": "Μετάβαση στα πιο πρόσφατα",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} νέο μήνυμα",
+      "other": "{count} νέα μηνύματα"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Εδώ ξεκινά η συνομιλία σου με {name}",
+      "group": "Εδώ ξεκινά το {name}",
+      "channel": "Καλώς ήρθες στο #{name}"
     },
     "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
+      "title": "Τα Μηνύματα χρειάζονται λογαριασμό Stella",
+      "body": "Συνδέσου για να στέλνεις μηνύματα σε φίλους, γκρουπ και ομάδες.",
+      "action": "Σύνδεση"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Νέο μήνυμα",
+      "group": "Νέο γκρουπ",
+      "team": "Νέα ομάδα"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Νέο μήνυμα",
+      "search": "Αναζήτηση φίλων",
+      "none": "Κανένας φίλος δεν ταιριάζει",
+      "noFriends": "Πρόσθεσε πρώτα έναν φίλο και μετά στείλε του μήνυμα εδώ."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Ακύρωση",
+      "deleteTitle": "Διαγραφή αυτού του μηνύματος;",
+      "deleteBody": "Θα αφαιρεθεί για όλους στη συνομιλία.",
+      "blockTitle": "Αποκλεισμός: {name};",
+      "blockBody": "Δεν θα μπορεί να σου στέλνει μηνύματα, να σε προσθέτει ή να βλέπει πότε είσαι ενεργός/ή. Δεν θα βλέπεις τα μηνύματά του/της. Δεν θα ενημερωθεί.",
+      "blockConfirm": "Αποκλεισμός",
+      "reportTitle": "Αναφορά",
+      "reportMessage": "Αναφορά μηνύματος",
+      "reportBody": "Η ομάδα ασφαλείας της Stella εξετάζει τις αναφορές. Το άτομο δεν θα μάθει ποιος το ανέφερε.",
+      "reportNote": "Κάτι άλλο που πρέπει να ξέρουμε (προαιρετικό)",
+      "reportSend": "Αποστολή αναφοράς",
+      "reported": "Ευχαριστούμε. Η αναφορά σου στάλθηκε.",
+      "alsoBlock": "Αποκλεισμός και του/της {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Ανεπιθύμητο περιεχόμενο",
+      "harassment": "Παρενόχληση ή εκφοβισμός",
+      "sexual": "Σεξουαλικό περιεχόμενο",
+      "violence": "Βία ή απειλές",
+      "self_harm": "Αυτοτραυματισμός",
+      "illegal": "Κάτι παράνομο",
+      "other": "Κάτι άλλο"
     },
     "emoji": {
       "title": "Emoji",
