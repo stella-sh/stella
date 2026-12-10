@@ -67,7 +67,7 @@ fn main() {
     };
     let pss_before = pss_mb();
     let t0 = Instant::now();
-    let host = match PageHost::open(Open { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark, transparent: false }, embed) {
+    let host = match PageHost::open(Open { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark }, embed) {
         Ok(p) => p,
         Err(reasons) => {
             println!("{{\"native\":false,\"stage\":\"scan\",\"reason\":{},\"openMs\":{:.2}}}", esc(&reasons.join("; ")), t0.elapsed().as_secs_f64() * 1000.0);
@@ -91,7 +91,7 @@ fn main() {
                 return;
             }
             match rx.recv_timeout(wait) {
-                Ok(PageState::Painted { first, ms, .. }) => {
+                Ok(PageState::Painted { first, ms }) => {
                     *frames += 1;
                     if first {
                         *first_ms = Some(ms);

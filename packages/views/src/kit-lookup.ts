@@ -1,6 +1,5 @@
 // What a reply's ```view block can use, for Stella to look up on demand instead of carrying the docs in her prompt:
 // one component's props (from the kit's own type file) with a small example, and a check of a block before it is sent.
-import { inlineHtmlViewProblems, isHtmlViewSource } from "./html-view";
 import { compileView, lintView } from "./compile";
 import { iconProblems } from "./icons";
 import { KIT_TYPES } from "./kit-texts.js";
@@ -224,8 +223,6 @@ const lineOf = (source: string, line: number | undefined): string => {
  * the kit doesn't have, an import from elsewhere, a wrong icon) and, with `props`, the props the kit would ignore.
  */
 export async function checkInlineView(source: string, options: { props?: boolean } = {}): Promise<InlineViewCheck> {
-  // A whole HTML document is drawn as a page (natively, or in the WebView), not compiled: it has the page checks.
-  if (isHtmlViewSource(source)) return { problems: inlineHtmlViewProblems(source), warnings: [] };
   const module = inlineViewModule(source);
   const problems: string[] = [];
   const compiled = compileView(module, "reply.view.tsx");

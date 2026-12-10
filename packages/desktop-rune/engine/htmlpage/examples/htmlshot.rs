@@ -27,7 +27,7 @@ fn main() {
     let net = Arc::new(Net::new(Arc::new(|| {}), None, true));
     let pending = net.pending.clone();
     let shell = Arc::new(Shell { redraw: Arc::new(|| {}), cursor: Mutex::new(None), clipboard: None });
-    let mut page = Page::new(PageConfig { html, base_url: Some(base), transparent: false, width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark: false, net, shell });
+    let mut page = Page::new(PageConfig { html, base_url: Some(base), width: (w as f32 * scale) as u32, height: (h as f32 * scale) as u32, scale, dark: false, net, shell });
     let t_parse = t0.elapsed();
     page.resolve();
     let t_resolve = t0.elapsed();

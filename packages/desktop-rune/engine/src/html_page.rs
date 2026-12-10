@@ -7,14 +7,6 @@
 //! `receive` (queued here until the page opens), and the page's `post(data)` arrives as `pageMessage` `{ data }`.
 //! `pagePress` goes out on each primary-button press and non-modifier key down the element gets from real input, never
 //! from page scripts, so the UI can tell a user acted.
-//!
-//! `pageSleep` lets a page the UI scrolled away stop costing anything: 1 freezes it (its thread waits; no timers, frames,
-//! animations or paints) and drops its renderer, keeping the picture Rune shows, so scrolling back slides a picture that
-//! is already there; 2 lets the picture go too. A page nobody pressed or posted to since it opened is closed at 2 and
-//! opened again from its document when it's wanted (a page first built at 2 isn't opened until then), so a chat with
-//! any number of pages keeps only the ones near the screen. `pageState` `{ state: "content", h }` reports the
-//! document's height (CSS px) for a page sized to its content, and `{ state: "resized", w, h }` the first frame
-//! painted at a new size.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -23,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{El, KeyEvent, PointerButton, Tx, el};
 use serde_json::{Value, json};
-use stella_htmlpage::{Button, Embed, Input, Open, PageHost, PageState, Sleep};
+use stella_htmlpage::{Button, Embed, Input, Open, PageHost, PageState};
 
 use crate::engine::Engine;
 use crate::props::{Kind, Props};
@@ -34,22 +26,14 @@ struct Slot {
     host: Option<PageHost>,
     pixels: rune::Pixels,
     size: (u32, u32, f32),
-    /// The document, where it resolves its links, dark and transparent, until it opens.
-    doc: Option<(String, Option<String>, bool, bool)>,
+    /// The document and where it resolves its links, until it opens.
+    doc: Option<(String, Option<String>, bool)>,
     refused: bool,
     /// Messages (JSON text) for the page, posted before it opened; delivered right after it does.
     outbox: Vec<String>,
     /// Whether what the open page reports still belongs to this slot: cleared when it's replaced or forgotten, so a
     /// closing page's late messages and states don't reach the UI.
     live: Arc<AtomicBool>,
-    /// The document as last given, to open again after a close at sleep 2.
-    src: Option<(String, Option<String>, bool, bool)>,
-    sleep: Sleep,
-    /// The document's height (CSS px, f32 bits) as the page last reported it, so a wheel over a page that fits goes on to
-    /// what scrolls around it (a chat).
-    content_h: Arc<std::sync::atomic::AtomicU32>,
-    /// Pressed or posted to since it opened: its state is its own, so it's frozen at sleep 2, never closed.
-    touched: bool,
 }
 
 /// Messages a page may post to the UI, as JSON text; larger ones are dropped.
@@ -62,26 +46,6 @@ impl Slot {
         self.live.store(false, Ordering::Release);
         self.live = Arc::new(AtomicBool::new(true));
         self.host = None;
-        self.touched = false;
-    }
-
-    /// Applies the sleep level the UI asked for: freezes or wakes the open page, closes an untouched one at 2, and opens
-    /// a closed one that's wanted again.
-    fn apply_sleep(&mut self, n: u32, level: Sleep) {
-        self.sleep = level;
-        if self.refused {
-            return;
-        }
-        match &self.host {
-            Some(_) if level == Sleep::Released && !self.touched => {
-                self.retire();
-                self.pixels.set(0, 0, Vec::new());
-                self.doc = self.src.clone();
-            }
-            Some(host) => host.sleep(level),
-            None if level != Sleep::Released && self.doc.is_some() && self.size.0 > 0 => open(n, self),
-            None => {}
-        }
     }
 }
 
@@ -113,26 +77,20 @@ fn emit(n: u32, name: &str, extra: Value) {
     crate::windows::send_any_thread(v);
 }
 
-fn key_of(html: &str, base: Option<&str>, dark: bool, transparent: bool) -> u64 {
+fn key_of(html: &str, base: Option<&str>, dark: bool) -> u64 {
     let mut h = xxhash_rust::xxh3::Xxh3::new();
     h.update(html.as_bytes());
     h.update(base.unwrap_or("").as_bytes());
-    h.update(&[dark as u8, transparent as u8]);
+    h.update(&[dark as u8]);
     h.digest()
 }
 
 fn open(n: u32, slot: &mut Slot) {
-    if slot.sleep == Sleep::Released {
-        // Opened when it's wanted (sleep below 2).
-        return;
-    }
-    let Some((html, base, dark, transparent)) = slot.doc.take() else { return };
+    let Some((html, base, dark)) = slot.doc.take() else { return };
     let html = if html.is_empty() { base.as_deref().and_then(stella_htmlpage::net::read_file_url).unwrap_or_default() } else { html };
     let (width, height, scale) = slot.size;
     let pixels = slot.pixels.clone();
     let live = slot.live.clone();
-    let painted_size = std::sync::Mutex::new((0u32, 0u32));
-    let content_h = slot.content_h.clone();
     let embed = Embed {
         frame: Arc::new(move |w, h, rgba| pixels.set(w, h, rgba)),
         state: Arc::new(move |s| {
@@ -140,22 +98,8 @@ fn open(n: u32, slot: &mut Slot) {
                 return;
             }
             match s {
-                PageState::Painted { first, ms, w, h } => {
-                    let mut last = painted_size.lock().unwrap_or_else(|e| e.into_inner());
-                    let resized = *last != (w, h);
-                    *last = (w, h);
-                    drop(last);
-                    if first {
-                        event(n, json!({ "state": "painted", "ms": ms, "w": w, "h": h }));
-                    } else if resized {
-                        event(n, json!({ "state": "resized", "w": w, "h": h }));
-                    }
-                }
-                PageState::Content { h } => {
-                    content_h.store(h.to_bits(), Ordering::Release);
-                    event(n, json!({ "state": "content", "h": h }));
-                }
-                PageState::Cursor(_) => {}
+                PageState::Painted { first: true, ms } => event(n, json!({ "state": "painted", "ms": ms })),
+                PageState::Painted { .. } | PageState::Cursor(_) => {}
                 PageState::Fallback(reason) => event(n, json!({ "state": "fallback", "reason": reason })),
                 PageState::Navigate(url) => event(n, json!({ "state": "navigate", "url": url })),
                 PageState::Message(text) if text.len() <= MAX_MESSAGE => {
@@ -170,16 +114,10 @@ fn open(n: u32, slot: &mut Slot) {
         remote: true,
         clipboard: None,
     };
-    match PageHost::open(Open { html, base_url: base, width, height, scale, dark, transparent }, embed) {
+    match PageHost::open(Open { html, base_url: base, width, height, scale, dark }, embed) {
         Ok(host) => {
-            if !slot.outbox.is_empty() {
-                slot.touched = true;
-            }
             for json in slot.outbox.drain(..) {
                 host.post(json);
-            }
-            if slot.sleep != Sleep::Awake {
-                host.sleep(slot.sleep);
             }
             slot.host = Some(host);
         }
@@ -203,10 +141,7 @@ pub fn command(cmd: &str, n: u32, v: &Value) -> Result<Value, String> {
                 let mut m = m.borrow_mut();
                 let slot = m.entry(n).or_insert_with(Slot::new);
                 match &slot.host {
-                    Some(host) => {
-                        slot.touched = true;
-                        host.post(json);
-                    }
+                    Some(host) => host.post(json),
                     // A page the engine refused is shown in a <webview>, which the UI posts to instead.
                     None if slot.refused => {}
                     None => {
@@ -225,20 +160,7 @@ pub fn command(cmd: &str, n: u32, v: &Value) -> Result<Value, String> {
 
 impl Slot {
     fn new() -> Slot {
-        Slot {
-            key: 0,
-            host: None,
-            pixels: rune::Pixels::new(),
-            size: (0, 0, 1.0),
-            doc: None,
-            refused: false,
-            outbox: Vec::new(),
-            live: Arc::new(AtomicBool::new(true)),
-            src: None,
-            sleep: Sleep::Awake,
-            content_h: Arc::new(std::sync::atomic::AtomicU32::new(f32::INFINITY.to_bits())),
-            touched: false,
-        }
+        Slot { key: 0, host: None, pixels: rune::Pixels::new(), size: (0, 0, 1.0), doc: None, refused: false, outbox: Vec::new(), live: Arc::new(AtomicBool::new(true)) }
     }
 }
 
@@ -309,7 +231,6 @@ fn key(n: u32, down: bool, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// A user pressed something in the page: sent only from the element's real input handlers.
 fn press(n: u32, tx: &mut Tx) {
-    with_slot(n, |s| s.touched = true);
     crate::engine::element_event(n, "pagePress", json!({}), Some(tx));
 }
 
@@ -318,18 +239,11 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
     let html = p.html.clone().unwrap_or_default();
     let base = p.url.clone();
     let dark = p.dark.unwrap_or(false);
-    let transparent = p.transparent;
-    let k = key_of(&html, base.as_deref(), dark, transparent);
-    let level = match p.page_sleep.unwrap_or(0) {
-        0 => Sleep::Awake,
-        1 => Sleep::Paused,
-        _ => Sleep::Released,
-    };
+    let k = key_of(&html, base.as_deref(), dark);
     let pixels = PAGES.with(|m| {
         let mut m = m.borrow_mut();
         let slot = m.entry(n).or_insert_with(Slot::new);
         if slot.key != k {
-            slot.sleep = level;
             // A page re-opened for new html, url or dark starts with nothing queued; the first open keeps what was
             // posted before it.
             if slot.key != 0 {
@@ -338,13 +252,10 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             slot.key = k;
             slot.retire();
             slot.refused = false;
-            slot.src = Some((html.clone(), base.clone(), dark, transparent));
-            slot.doc = Some((html, base, dark, transparent));
+            slot.doc = Some((html, base, dark));
             if slot.size.0 > 0 {
                 open(n, slot);
             }
-        } else if slot.sleep != level {
-            slot.apply_sleep(n, level);
         }
         slot.pixels.clone()
     });
@@ -395,14 +306,6 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
                 Some((lx, ly)) => (lx as f64 * 40.0, ly as f64 * 40.0),
                 None => (w.dx as f64, w.dy as f64),
             };
-            // A page whose document fits has nothing to scroll up or down: the wheel scrolls what holds it.
-            let fits = with_slot(n, |s| {
-                let content = f32::from_bits(s.content_h.load(Ordering::Acquire));
-                content <= s.size.1 as f32 / s.size.2.max(0.01) + 1.0
-            });
-            if fits == Some(true) && dy.abs() >= dx.abs() {
-                return false;
-            }
             send(n, Input::Wheel { x: w.x, y: w.y, dx: -dx, dy: -dy, mods: mods(tx) });
             true
         })

@@ -92,58 +92,15 @@ fn hermes() {
         }
         println!("cargo:rustc-link-lib=static={}", lib["name"].as_str().unwrap());
     }
-    if target.contains("apple-ios") {
-        // rustc links iOS for 10.0 unless told otherwise, which can't resolve what Hermes built for its own minimum calls
-        // (___chkstk_darwin).
-        println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
-        let min = manifest["cmake"]["CMAKE_OSX_DEPLOYMENT_TARGET"].as_str().unwrap_or("16.0");
-        let major = |v: &str| v.split('.').next().and_then(|m| m.parse::<u32>().ok()).unwrap_or(0);
-        let set = std::env::var("IPHONEOS_DEPLOYMENT_TARGET").unwrap_or_default();
-        if major(&set) < major(min) {
-            panic!("Hermes for {target} is built for iOS {min}: set IPHONEOS_DEPLOYMENT_TARGET={min} (or newer) for this build");
-        }
-    }
     if target.contains("apple") {
         println!("cargo:rustc-link-lib=dylib=c++");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
-    } else if target.contains("android") {
-        // The NDK's static libc++ (Hermes is built with ANDROID_STL=c++_static), and liblog for Hermes' logging.
-        println!("cargo:rustc-link-lib=c++_static");
-        println!("cargo:rustc-link-lib=c++abi");
-        println!("cargo:rustc-link-lib=log");
-        // The NDK's libc++abi keeps its thread-locals in emulated TLS (`__emutls_get_address`, built for the NDK's
-        // lowest API), which lives in compiler-rt's builtins; rustc links Android with -nodefaultlibs, so name them.
-        if let Some(builtins) = android_builtins(&target) {
-            println!("cargo:rustc-link-search=native={}", builtins.parent().unwrap().display());
-            let name = builtins.file_stem().unwrap().to_string_lossy();
-            println!("cargo:rustc-link-lib=static={}", name.strip_prefix("lib").unwrap_or(&name));
-        }
     } else if target.contains("linux") {
         println!("cargo:rustc-link-lib=dylib=stdc++");
     } else if target.contains("windows") {
         println!("cargo:rustc-link-lib=dylib=winmm");
     }
     println!("cargo:rustc-env=STELLA_HERMES_REV={}", manifest["srcHead"].as_str().unwrap_or("unknown"));
-}
-
-/// compiler-rt's builtins archive for an Android target, as the target's C compiler names it (`-print-libgcc-file-name`).
-fn android_builtins(target: &str) -> Option<PathBuf> {
-    let under = target.replace('-', "_");
-    println!("cargo:rerun-if-env-changed=CC_{under}");
-    println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
-    let cc = std::env::var_os(format!("CC_{under}")).or_else(|| std::env::var_os("TARGET_CC")).map(PathBuf::from).or_else(|| {
-        let ndk = PathBuf::from(std::env::var_os("ANDROID_NDK_HOME").or_else(|| std::env::var_os("ANDROID_NDK_ROOT"))?);
-        let host = if cfg!(target_os = "macos") { "darwin-x86_64" } else { "linux-x86_64" };
-        Some(ndk.join("toolchains/llvm/prebuilt").join(host).join("bin").join(format!("{target}30-clang")))
-    })?;
-    let out = std::process::Command::new(&cc).arg("-print-libgcc-file-name").output().ok()?;
-    let path = PathBuf::from(String::from_utf8(out.stdout).ok()?.trim());
-    if path.is_file() {
-        Some(path)
-    } else {
-        println!("cargo:warning=no compiler-rt builtins from {} (-print-libgcc-file-name gave {})", cc.display(), path.display());
-        None
-    }
 }
 
 fn key(here: &Path, target: &str) -> String {
@@ -157,8 +114,7 @@ fn key(here: &Path, target: &str) -> String {
     let jsc_pin: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(here.join("..").join("jsc").join("pin.json")).unwrap()).unwrap();
     let mimalloc = &jsc_pin["mimalloc"];
     h.update(format!("{version}\0{target}"));
-    // glibc Linux only: Android triples contain "linux" too.
-    if target.ends_with("-linux-gnu") {
+    if target.contains("linux") {
         h.update(format!("\0{}\0{}", mimalloc["url"].as_str().unwrap(), mimalloc["sha256"].as_str().unwrap()));
     }
     h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()

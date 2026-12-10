@@ -6,7 +6,7 @@ use std::cell::Cell;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use blitz_traits::events::{
@@ -21,11 +21,8 @@ use crate::page::{CursorIcon, Page, PageConfig, Shell};
 /// What a page tells its embedder.
 #[derive(Debug, Clone)]
 pub enum PageState {
-    /// A frame went out; `first` once, with the time from [`PageHost::open`] to it; `w`×`h` its physical size.
-    Painted { first: bool, ms: f64, w: u32, h: u32 },
-    /// The document's height in CSS pixels changed (the bottom of its body's margin box, or of what overflows it),
-    /// for an embedder that sizes the page to its content.
-    Content { h: f32 },
+    /// A frame went out; `first` once, with the time from [`PageHost::open`] to it.
+    Painted { first: bool, ms: f64 },
     /// The page can't stay native (a script failed while loading, or used what this engine lacks).
     Fallback(String),
     Cursor(Option<CursorIcon>),
@@ -36,8 +33,7 @@ pub enum PageState {
 }
 
 pub struct Embed {
-    /// A new raster: physical width, height, straight-alpha RGBA, handed over (the page keeps no copy of it). An empty
-    /// raster (0×0) means the page let its picture go while it sleeps ([`Sleep::Released`]).
+    /// A new raster: physical width, height, straight-alpha RGBA.
     pub frame: Arc<dyn Fn(u32, u32, Vec<u8>) + Send + Sync>,
     pub state: Arc<dyn Fn(PageState) + Send + Sync>,
     /// Loads for schemes other than data:, file: and http(s):.
@@ -55,8 +51,6 @@ pub struct Open {
     pub height: u32,
     pub scale: f32,
     pub dark: bool,
-    /// Clear where the page paints nothing (see [`PageConfig::transparent`](crate::PageConfig)).
-    pub transparent: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -73,60 +67,11 @@ pub enum Input {
     Down { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
     Up { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
     Leave,
-    /// One finger on a touchscreen (the primary pointer, a finger to Blitz): a drag pans what scrolls under it (with a
-    /// fling) unless `touch-action` says otherwise, and a tap clicks. `Cancel` lets go without a click (the
-    /// embedder gave the touch to something else, a chat scrolling around the page).
-    Touch { phase: TouchPhase, x: f32, y: f32, mods: u32 },
     /// Pixel deltas, positive to scroll content down/right.
     Wheel { x: f32, y: f32, dx: f64, dy: f64, mods: u32 },
     /// `key`: a DOM key name ("Enter", "ArrowLeft") or the produced text.
     Key { down: bool, key: String, text: Option<String>, mods: u32, repeat: bool },
     Paste(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TouchPhase {
-    Down,
-    Move,
-    Up,
-    Cancel,
-}
-
-/// How much of a page runs while it isn't seen (an inline page scrolled away).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sleep {
-    /// Runs and paints.
-    Awake,
-    /// Frozen: no timers, animation frames, CSS animations or paints; its renderer is dropped, the last picture stays.
-    /// A page asked to pause before its first frame paints that frame first.
-    Paused,
-    /// Frozen like `Paused`, and the picture goes too (an empty raster to the embedder). Back to `Paused` paints one
-    /// frame and freezes again; back to `Awake` runs on.
-    Released,
-}
-
-/// Where a page's thread waits while it sleeps.
-#[derive(Default)]
-struct GateState {
-    level: Option<Sleep>,
-    closed: bool,
-    /// A freeze task is queued or running on the page's thread.
-    frozen: bool,
-}
-
-#[derive(Default)]
-pub(crate) struct Gate {
-    state: Mutex<GateState>,
-    cv: Condvar,
-}
-
-impl Gate {
-    fn lock(&self) -> std::sync::MutexGuard<'_, GateState> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
-    }
-    fn level(st: &GateState) -> Sleep {
-        st.level.unwrap_or(Sleep::Awake)
-    }
 }
 
 pub(crate) type Task = Box<dyn FnOnce() + Send>;
@@ -165,19 +110,10 @@ pub(crate) struct Ctx {
     pub animating: bool,
     /// Page scripts are still loading: nothing is painted until they, DOMContentLoaded and load have run.
     pub booting: bool,
-    pub gate: Arc<Gate>,
-    /// Asked to sleep before the first frame: freeze right after painting it.
-    pub freeze_after_paint: bool,
-    /// The animation ticker that may run: a ticker from before a freeze stops instead of doubling the new one.
-    pub tick_gen: u64,
-    /// The content height last reported, CSS pixels.
-    pub content_h: f32,
 }
 
 thread_local! {
     static CTX: Cell<*mut Ctx> = const { Cell::new(std::ptr::null_mut()) };
-    /// The pump running is the animation ticker's frame.
-    static TICK: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The page served on this thread, while one is.
@@ -216,10 +152,8 @@ pub(crate) fn pump() {
     if c.failed || c.booting {
         return;
     }
-    // Frame callbacks and animations advance on the ticker's frames (and the first); other pumps paint what changed.
-    let tick = TICK.get() || !c.painted;
     #[cfg(feature = "js")]
-    crate::js::before_frame(tick);
+    crate::js::before_frame();
     let Some(c) = ctx() else { return };
     c.page.resolve();
     #[cfg(feature = "js")]
@@ -238,115 +172,35 @@ pub(crate) fn pump() {
         return;
     }
     let animating = c.page.animating();
-    if !(c.dirty || (animating && tick) || !c.painted) {
-        if animating && !c.animating {
-            c.animating = true;
-            tick_while_animating(c.runner.clone(), c.tick_gen);
-        }
+    if !(c.dirty || animating || !c.painted) {
         return;
     }
     c.dirty = false;
-    paint(c);
-    let content = c.page.content_height();
-    if (content - c.content_h).abs() >= 0.5 {
-        c.content_h = content;
-        (c.embed.state)(PageState::Content { h: content });
-    }
-    if c.freeze_after_paint {
-        c.freeze_after_paint = false;
-        freeze();
-        return;
-    }
+    c.page.render();
+    let (w, h) = c.page.size();
+    (c.embed.frame)(w, h, c.page.frame.clone());
+    let first = !c.painted;
+    c.painted = true;
+    (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
     if animating && !c.animating {
         c.animating = true;
-        tick_while_animating(c.runner.clone(), c.tick_gen);
+        tick_while_animating(c.runner.clone());
     }
     c.animating = animating;
 }
 
-/// Renders and hands the raster over.
-fn paint(c: &mut Ctx) {
-    c.page.render();
-    let (w, h) = c.page.size();
-    (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
-    let first = !c.painted;
-    c.painted = true;
-    (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0, w, h });
-}
-
-/// Runs on the page's thread while it sleeps: holds it (so no timer, frame callback, CSS animation, input or message
-/// runs; they wait in order) until [`PageHost::sleep`] wakes it or the page closes. What arrives meanwhile runs after.
-pub(crate) fn freeze() {
-    let Some(c) = ctx() else { return };
-    let gate = c.gate.clone();
-    if !c.painted && !c.failed {
-        // The first frame first: a page asleep before it ever painted would come back blank.
-        c.freeze_after_paint = true;
-        return;
-    }
-    c.animating = false;
-    c.tick_gen += 1;
-    c.page.release_raster();
-    trim_soon();
-    let mut released = false;
-    let mut st = gate.lock();
-    loop {
-        let level = Gate::level(&st);
-        if st.closed || level == Sleep::Awake {
-            st.frozen = false;
-            break;
-        }
-        drop(st);
-        if let Some(c) = ctx() {
-            match level {
-                Sleep::Released if !released => {
-                    (c.embed.frame)(0, 0, Vec::new());
-                    released = true;
-                }
-                Sleep::Paused if released => {
-                    c.page.resolve();
-                    paint(c);
-                    c.page.release_raster();
-                    released = false;
-                }
-                _ => {}
-            }
-        }
-        st = gate.lock();
-        while !st.closed && Gate::level(&st) == level {
-            st = gate.cv.wait(st).unwrap_or_else(|e| e.into_inner());
-        }
-    }
-    let closed = st.closed;
-    drop(st);
-    if closed {
-        return;
-    }
-    if let Some(c) = ctx() {
-        c.dirty = true;
-    }
-    pump();
-    #[cfg(feature = "js")]
-    if crate::js_wants_frames() {
-        want_frames();
-    }
-}
-
 /// Re-pumps every 16 ms while the document animates (CSS transitions and animations, rAF).
-fn tick_while_animating(runner: Runner, generation: u64) {
+fn tick_while_animating(runner: Runner) {
     std::thread::spawn(move || {
         loop {
             std::thread::sleep(Duration::from_millis(16));
             let (tx, rx) = channel::<bool>();
             let ok = runner.post(Box::new(move || {
-                if ctx().is_none_or(|c| c.tick_gen != generation) {
-                    let _ = tx.send(false);
-                    return;
-                }
-                let more = ctx().map(|c| c.animating || crate::js_wants_frames());
-                TICK.set(true);
+                let more = ctx().map(|c| {
+                    c.dirty = true;
+                    c.animating || crate::js_wants_frames()
+                });
                 pump();
-                TICK.set(false);
                 let _ = tx.send(more.unwrap_or(false) && ctx().is_some_and(|c| c.animating || crate::js_wants_frames()));
             }));
             if !ok || !rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
@@ -361,45 +215,9 @@ fn tick_while_animating(runner: Runner, generation: u64) {
 pub(crate) fn want_frames() {
     if let Some(c) = ctx()
         && !c.animating
-        && Gate::level(&c.gate.lock()) == Sleep::Awake
     {
         c.animating = true;
-        tick_while_animating(c.runner.clone(), c.tick_gen);
-    }
-}
-
-/// Gives freed memory back to the system soon after pages close or let their rasters go: glibc keeps what a page's
-/// threads freed in its arenas otherwise (a chat that closed 50 pages kept ~300 MB). Debounced; one trim per quiet half
-/// second. On Android, Scudo holds freed blocks in its caches until purged. Other platforms' allocators return it themselves.
-pub(crate) fn trim_soon() {
-    #[cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "android"))]
-    {
-        use std::sync::OnceLock;
-        static TRIM: OnceLock<Sender<()>> = OnceLock::new();
-        let tx = TRIM.get_or_init(|| {
-            let (tx, rx) = channel::<()>();
-            let _ = std::thread::Builder::new().name("html-page-trim".into()).spawn(move || {
-                while rx.recv().is_ok() {
-                    while rx.recv_timeout(Duration::from_millis(500)).is_ok() {}
-                    // SAFETY: malloc_trim only walks the allocator's own arenas.
-                    #[cfg(target_env = "gnu")]
-                    unsafe { libc::malloc_trim(0) };
-                    // SAFETY: bionic's mallopt purge only releases free memory. M_PURGE_ALL (-104, Android 14+) also
-                    // empties the per-thread caches; older releases refuse it, so M_PURGE (-101) follows.
-                    #[cfg(target_os = "android")]
-                    unsafe {
-                        unsafe extern "C" {
-                            fn mallopt(param: libc::c_int, value: libc::c_int) -> libc::c_int;
-                        }
-                        if mallopt(-104, 0) == 0 {
-                            mallopt(-101, 0);
-                        }
-                    }
-                }
-            });
-            tx
-        });
-        let _ = tx.send(());
+        tick_while_animating(c.runner.clone());
     }
 }
 
@@ -424,7 +242,6 @@ impl NavigationProvider for Nav {
 pub struct PageHost {
     runner: Runner,
     closed: Arc<AtomicBool>,
-    gate: Arc<Gate>,
 }
 
 fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> BlitzPointerEvent {
@@ -446,20 +263,8 @@ fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> Bl
     }
 }
 
-fn finger(x: f32, y: f32, pressed: bool, mods: u32) -> BlitzPointerEvent {
-    let mut p = pointer(x, y, Some(Button::Left), if pressed { 1 } else { 0 }, mods);
-    p.id = BlitzPointerId::finger(0);
-    p
-}
-
 fn ui_event(input: Input) -> Option<UiEvent> {
     Some(match input {
-        Input::Touch { phase, x, y, mods } => match phase {
-            TouchPhase::Down => UiEvent::PointerDown(finger(x, y, true, mods)),
-            TouchPhase::Move => UiEvent::PointerMove(finger(x, y, true, mods)),
-            TouchPhase::Up => UiEvent::PointerUp(finger(x, y, false, mods)),
-            TouchPhase::Cancel => UiEvent::PointerCancel(finger(x, y, false, mods)),
-        },
         Input::Move { x, y, buttons, mods } => UiEvent::PointerMove(pointer(x, y, None, buttons, mods)),
         Input::Down { x, y, button, buttons, mods } => UiEvent::PointerDown(pointer(x, y, Some(button), buttons, mods)),
         Input::Up { x, y, button, buttons, mods } => UiEvent::PointerUp(pointer(x, y, Some(button), buttons, mods)),
@@ -502,8 +307,6 @@ impl PageHost {
             return Err(verdict.reasons);
         }
         let closed = Arc::new(AtomicBool::new(false));
-        let gate = Arc::new(Gate::default());
-        let g2 = gate.clone();
         let opened = Instant::now();
         let runner = start_runner(verdict.scripts)?;
         let r2 = runner.clone();
@@ -527,25 +330,9 @@ impl PageHost {
             let net = Arc::new(crate::net::Net::new(wake.clone(), embed.custom.clone(), embed.remote));
             let pending = net.pending.clone();
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
-            let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, transparent: o.transparent, net, shell });
+            let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
-            let c = Box::new(Ctx {
-                page,
-                embed,
-                opened,
-                painted: false,
-                dirty: true,
-                failed: false,
-                pending,
-                runner: r2,
-                pump_queued,
-                animating: false,
-                booting: false,
-                gate: g2,
-                freeze_after_paint: false,
-                tick_gen: 0,
-                content_h: 0.0,
-            });
+            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
@@ -556,30 +343,7 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed, gate })
-    }
-
-    /// Freezes the page or lets it run again (see [`Sleep`]). Cheap to call with the level it already has.
-    pub fn sleep(&self, level: Sleep) {
-        let mut st = self.gate.lock();
-        if st.closed || st.level.unwrap_or(Sleep::Awake) == level {
-            return;
-        }
-        st.level = Some(level);
-        let post = level != Sleep::Awake && !st.frozen;
-        if post {
-            st.frozen = true;
-        }
-        drop(st);
-        self.gate.cv.notify_all();
-        if post {
-            // The VM gives back what it can before it stops: a collection runs ahead of the freeze.
-            #[cfg(feature = "js")]
-            if let Runner::Js(vm) = &self.runner {
-                vm.handle.collect();
-            }
-            self.runner.post(Box::new(freeze));
-        }
+        Ok(PageHost { runner, closed })
     }
 
     pub fn resize(&self, width: u32, height: u32, scale: f32, dark: bool) {
@@ -652,15 +416,11 @@ impl Drop for PageHost {
         if self.closed.swap(true, Ordering::AcqRel) {
             return;
         }
-        // A sleeping page's thread waits on its gate: let it go so the close below can run.
-        self.gate.lock().closed = true;
-        self.gate.cv.notify_all();
         self.runner.post(Box::new(|| {
             let p = CTX.with(|p| p.replace(std::ptr::null_mut()));
             if !p.is_null() {
                 // SAFETY: the Box this thread made in `open`; nothing else holds it once CTX is cleared.
                 drop(unsafe { Box::from_raw(p) });
-                trim_soon();
             }
         }));
         #[cfg(feature = "js")]

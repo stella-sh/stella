@@ -1,10 +1,10 @@
 export const VIEW_KIT_TOOL_NAME = "view_kit";
 
 export const VIEW_KIT_TOOL_DESCRIPTION =
-  "Checks a ```view block in your reply before you send it, or looks up the older TSX kit's components.\n\n" +
-  "With `check` (a block's source, as it goes between the fences): for a block that is an HTML document (what you write now), says what would keep the page from drawing (not a whole document, too large, external or module scripts, iframes, WebSocket, Worker or WebGL); for an older bare-JSX block, checks it the way the chat compiles it (syntax, names the kit doesn't have, imports, icons) and which props the kit would ignore. " +
-  "With `name` (a component, hook or `stella`): its props from the TSX kit's types and an example, only to change an older block. " +
-  "With neither: every name the TSX kit has, by kind.";
+  "The kit for a ```view block in your reply: one component's props and an example, or a check of a block.\n\n" +
+  "With `name` (a component, hook or `stella`): its props from the kit's own types, the shared types they use, and a small example written as a reply's block. " +
+  "With `check` (a block's source, as it goes between the fences): checks it the way the chat compiles it and says what would keep it from drawing (a syntax error, a name the kit doesn't have, an import from elsewhere, a wrong icon) and which props the kit would ignore. " +
+  "With neither: every name the kit has, by kind.";
 
 export const VIEW_KIT_TOOL_PARAMETERS: Record<string, unknown> = {
   type: "object",

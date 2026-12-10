@@ -56,8 +56,6 @@ struct Shared {
     /// Bumped by `clear`: publishes queued before it are dropped.
     epoch: AtomicU64,
     publisher: Mutex<Option<Sender<Job>>>,
-    /// One gate per unit being compiled: VMs that miss the same unit at once wait for the first compile.
-    compiling: Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 /// The mapped packs, the units found damaged (served again only once rewritten), the artifacts whose checksum this
@@ -82,7 +80,7 @@ fn shared_for(dir: &Path) -> Arc<Shared> {
         .entry(dir.to_path_buf())
         .or_insert_with(|| {
             let root = fsafe::trusted_root(dir);
-            Arc::new(Shared { disk_off: AtomicBool::new(root.as_os_str().is_empty()), root, store: Mutex::default(), publish_failures: AtomicU64::new(0), epoch: AtomicU64::new(0), publisher: Mutex::new(None), compiling: Mutex::default() })
+            Arc::new(Shared { disk_off: AtomicBool::new(root.as_os_str().is_empty()), root, store: Mutex::default(), publish_failures: AtomicU64::new(0), epoch: AtomicU64::new(0), publisher: Mutex::new(None) })
         })
         .clone()
 }
@@ -1086,21 +1084,8 @@ impl BytecodeCache {
         if let Some(s) = self.find(key, source) {
             return Ok(s);
         }
-        // Single-flight: a chat opening many pages on a cold cache had every VM compile the same shared unit at once,
-        // each holding its VM (and its stop) for seconds on a phone.
-        let hashed = self.key(key.map_or(source, str::as_bytes));
-        let gate = self.shared.compiling.lock().unwrap_or_else(|e| e.into_inner()).entry(hashed.clone()).or_default().clone();
-        let held = gate.lock().unwrap_or_else(|e| e.into_inner());
-        let r = match self.find(key, source) {
-            Some(s) => Ok(s),
-            None => compile(source).and_then(|bytes| self.put(hashed.clone(), &bytes).map_err(|e| Failure::Js(e.into()))),
-        };
-        drop(held);
-        let mut compiling = self.shared.compiling.lock().unwrap_or_else(|e| e.into_inner());
-        if compiling.get(&hashed).is_some_and(|g| Arc::ptr_eq(g, &gate) && Arc::strong_count(g) == 2) {
-            compiling.remove(&hashed);
-        }
-        r
+        let bytes = compile(source)?;
+        self.put(self.key(key.map_or(source, str::as_bytes)), &bytes).map_err(|e| Failure::Js(e.into()))
     }
 
     /// Compiles one unit now (on the calling thread) and returns it; it is published in the background.

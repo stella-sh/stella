@@ -194,20 +194,7 @@ pub(crate) fn trim_malloc() {
         // SAFETY: glibc's malloc_trim only releases free memory.
         unsafe { malloc_trim(0) };
     }
-    #[cfg(target_os = "android")]
-    {
-        unsafe extern "C" {
-            fn mallopt(param: i32, value: i32) -> i32;
-        }
-        // SAFETY: bionic's purge only releases free memory. M_PURGE_ALL (-104, Android 14+) also empties the per-thread
-        // caches; older releases refuse it (0), so M_PURGE (-101) follows.
-        unsafe {
-            if mallopt(-104, 0) == 0 {
-                mallopt(-101, 0);
-            }
-        }
-    }
-    #[cfg(target_vendor = "apple")]
+    #[cfg(target_os = "macos")]
     {
         unsafe extern "C" {
             fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;

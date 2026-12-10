@@ -311,6 +311,8 @@ dependencies = [
 [[package]]
 name = "anyrender_vello_cpu"
 version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d67fb8c73caa477541d7a52914bc534feca89d8c20f8a09c9ebe5d32646f8f7"
 dependencies = [
  "anyrender",
  "bytemuck",
@@ -9520,7 +9522,6 @@ dependencies = [
  "fontique 0.13.0",
  "keyboard-types",
  "kurbo",
- "libc",
  "parley 0.13.0",
  "peniko",
  "png",
@@ -9529,7 +9530,6 @@ dependencies = [
  "stella-jsvm",
  "ureq",
  "url",
- "xxhash-rust",
 ]
 
 [[package]]

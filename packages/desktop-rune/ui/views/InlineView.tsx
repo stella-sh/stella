@@ -5,11 +5,10 @@ import type { ViewRelease, ViewSnapshot } from "@stella/views/session";
 import { useT } from "@/shared/i18n";
 import { Icon, IconButton, Icons, showToast, useRetainedSurfaceActive, useSurfaceCovered } from "../kit";
 import { assistantBubbleSurface, fontSize, look, mix, radius, SurfaceScope, useTokens } from "../theme";
-import { useChatRowNear, useChatRowVisible } from "../chat/row-visibility";
+import { useChatRowVisible } from "../chat/row-visibility";
 import { BUBBLE_FEATURES, useChatSurfaceLook, useChatTextColor } from "../chat/chat-text";
 import { inlineViewPath } from "../chat/inline-views";
 import { ViewRoot, type ViewBodyText } from "./ViewRenderer";
-import { HtmlViewFrame } from "./HtmlViewFrame";
 import { viewStopped } from "./ViewProblemNote";
 import { useViewFront } from "./view-front";
 import { viewDriveOpener } from "./view-drive-links";
@@ -24,17 +23,6 @@ const LAST_TREES_MAX = 64;
 const SEALED = { sealed: true } as const;
 
 const lastTrees = new Map<string, ViewChild>();
-/** Inline HTML pages' document heights (CSS px) by path, so a page opened again (scrolled back, the chat reopened) takes its height at once. */
-const HTML_HEIGHTS_MAX = 512;
-const htmlHeights = new Map<string, number>();
-function rememberHeight(filePath: string, h: number): void {
-  htmlHeights.delete(filePath);
-  htmlHeights.set(filePath, h);
-  if (htmlHeights.size > HTML_HEIGHTS_MAX) htmlHeights.delete(htmlHeights.keys().next().value!);
-}
-const HTML_MIN_H = 24;
-/** STELLA_INLINE_HTML_SLEEP=0 keeps every inline page running wherever it is (to compare against). */
-const htmlSleepOff = (): boolean => typeof process !== "undefined" && process.env?.STELLA_INLINE_HTML_SLEEP === "0";
 function rememberTree(filePath: string, tree: ViewChild): void {
   lastTrees.delete(filePath);
   lastTrees.set(filePath, tree);
@@ -76,7 +64,6 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   const bodyText = useMemo<ViewBodyText>(() => ({ ...surface.text, features: BUBBLE_FEATURES, color: bubbleText }), [surface.text, bubbleText]);
 
   const inViewport = useChatRowVisible();
-  const near = useChatRowNear();
   const shown = useRetainedSurfaceActive() && !useSurfaceCovered() && inViewport;
   const [activated, setActivated] = useState(() => shown || views.snapshot(filePath) !== null);
   useEffect(() => {
@@ -90,8 +77,8 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     const release = views.subscribe(filePath, themeRef.current, (next) => {
       if (next.tree) rememberTree(filePath, next.tree);
       setSnapshot(next);
-    }, { shown: shownRef.current || htmlSleepOff() });
-    if (!shownRef.current && !htmlSleepOff()) release.setShown?.(false);
+    }, { shown: shownRef.current });
+    if (!shownRef.current) release.setShown?.(false);
     hold.current = release;
     return () => {
       hold.current = null;
@@ -99,7 +86,7 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
     };
   }, [views, filePath, activated]);
   useEffect(() => {
-    hold.current?.setShown?.(shown || htmlSleepOff());
+    hold.current?.setShown?.(shown);
   }, [shown]);
   useEffect(() => {
     views.theme(filePath, theme);
@@ -142,20 +129,6 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
   useEffect(() => {
     if (tree) onCompact?.(small);
   }, [tree, small, onCompact]);
-  if (snapshot?.html && !snapshot.tree) {
-    return (
-      <InlineHtmlView
-        filePath={filePath}
-        snapshot={snapshot as ViewSnapshot & { html: string }}
-        theme={theme}
-        textColor={bubbleText}
-        sleep={htmlSleepOff() || shown ? 0 : near ? 1 : 2}
-        maxHeight={maxHeight}
-        scope={scope}
-        onCompact={onCompact}
-      />
-    );
-  }
   if (!tree) {
     // A block that never drew is left out of the reply, never shown broken; its error goes back to Stella (the reply guard or the row's report), who sends it fixed.
     if (problem) return null;
@@ -168,55 +141,6 @@ function InlineViewRun({ filePath, title, source, driveOwner, maxHeight = INLINE
         <ViewRoot tree={balancedTree} dispatch={dispatch} scope={scope} onSize={onSize} front={front} subscribeCanvas={subscribeCanvas} bindCanvas={bindCanvas} maxHeight={maxHeight} bodyText={bodyText} mode={SEALED} openDrive={openDrive} />
       </SurfaceScope>
       {viewStopped(snapshot) ? <InlineViewNote text={t("app.apps.viewStopped")} onRetry={restart} scope={scope} /> : null}
-    </col>
-  );
-}
-
-/**
- * An inline view that is a whole HTML document, drawn natively on the bubble and sized to its content (up to
- * `maxHeight`; taller pages scroll inside). Off screen it sleeps: frozen with its picture kept near the screen (a scroll
- * back slides that picture), its picture let go farther away (and, untouched, the page closed until it's near again).
- * Until its first frame at its own height it shows the pending skeleton, so the bubble never flashes a page at the
- * wrong size.
- */
-function InlineHtmlView({ filePath, snapshot, theme, textColor, sleep, maxHeight, scope, onCompact }: { filePath: string; snapshot: ViewSnapshot & { html: string }; theme: { dark: boolean; accent: string; platform: "desktop" }; textColor: string; sleep: 0 | 1 | 2; maxHeight: number; scope: string; onCompact?: (compact: boolean) => void }) {
-  const tk = useTokens();
-  const fit = useCallback((c: number) => Math.max(HTML_MIN_H, Math.min(maxHeight, Math.ceil(c))), [maxHeight]);
-  const [contentH, setContentH] = useState<number | null>(() => htmlHeights.get(filePath) ?? null);
-  const [ready, setReady] = useState(false);
-  const h = contentH === null ? maxHeight : fit(contentH);
-  const live = useRef({ h, contentH, framed: false });
-  live.current.h = h;
-  live.current.contentH = contentH;
-  useEffect(() => {
-    onCompact?.(false);
-  }, [onCompact]);
-  const onContent = useCallback(
-    (c: number) => {
-      rememberHeight(filePath, c);
-      live.current.contentH = c;
-      setContentH(c);
-      // Already painted at this height: nothing more is coming to wait for.
-      if (live.current.framed && fit(c) === live.current.h) setReady(true);
-    },
-    [filePath, fit],
-  );
-  const onFramed = useCallback(() => {
-    live.current.framed = true;
-    const c = live.current.contentH;
-    if (c !== null && fit(c) === live.current.h) setReady(true);
-  }, [fit]);
-  const inline = useMemo(() => ({ textColor, h, sleep, onContent, onFramed }), [textColor, h, sleep, onContent, onFramed]);
-  return (
-    <col id={scope} w="full" py={4}>
-      <box w="full" h={ready ? h : (contentH === null ? PENDING_H : h)} clip={radius.md}>
-        <HtmlViewFrame id={`${scope}-html`} filePath={filePath} snapshot={snapshot} theme={theme} inline={inline} />
-        {ready ? null : (
-          <col absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} fill={assistantBubbleSurface(tk)}>
-            <InlineViewPending />
-          </col>
-        )}
-      </box>
     </col>
   );
 }

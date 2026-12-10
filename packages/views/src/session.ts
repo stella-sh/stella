@@ -497,8 +497,7 @@ export class ViewSession {
       return;
     }
     this.loadStartedAt = this.options.now();
-    // Inline blocks in a reply can be whole HTML documents too: the chat draws them natively, sized to their content.
-    if (isHtmlViewSource(source)) {
+    if (!this.options.inline && isHtmlViewSource(source)) {
       await this.loadHtml(source, fileName);
       return;
     }
@@ -582,7 +581,6 @@ export class ViewSession {
       this.publishHtmlState();
       return undefined;
     }
-    if (this.options.inline && !INLINE_VIEW_METHODS.has(method)) throw new Error(inlineViewRefusal(method));
     const capability = this.options.capabilities[method];
     if (!capability) throw new Error(`${method} isn't available here`);
     this.takeGesture(method);

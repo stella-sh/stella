@@ -4,27 +4,19 @@ export type RowVisibilityStore = {
   update(first: number, last: number, rowIds: readonly string[]): void;
   subscribe(listener: () => void): () => void;
   isVisible(rowId: string): boolean;
-  /** Within NEAR_ROWS of the screen: what a scroll reaches next (an inline page keeps its picture ready there). */
-  isNear(rowId: string): boolean;
 };
 
 const OVERSCAN_ROWS = 1;
-const NEAR_ROWS = 4;
 
 export function createRowVisibilityStore(): RowVisibilityStore {
   let visible: Set<string> | null = null;
-  let near: Set<string> | null = null;
   const listeners = new Set<() => void>();
-  const same = (a: Set<string> | null, b: Set<string>) => a !== null && a.size === b.size && [...b].every((id) => a.has(id));
   return {
     update(first: number, last: number, rowIds: readonly string[]) {
       const next = new Set<string>();
       for (let index = Math.max(0, first - OVERSCAN_ROWS); index <= last + OVERSCAN_ROWS && index < rowIds.length; index += 1) next.add(rowIds[index]!);
-      const nextNear = new Set<string>();
-      for (let index = Math.max(0, first - NEAR_ROWS); index <= last + NEAR_ROWS && index < rowIds.length; index += 1) nextNear.add(rowIds[index]!);
-      if (same(visible, next) && same(near, nextNear)) return;
+      if (visible && visible.size === next.size && [...next].every((id) => visible!.has(id))) return;
       visible = next;
-      near = nextNear;
       for (const listener of listeners) listener();
     },
     subscribe(listener: () => void) {
@@ -35,9 +27,6 @@ export function createRowVisibilityStore(): RowVisibilityStore {
     },
     isVisible(rowId: string) {
       return visible === null || visible.has(rowId);
-    },
-    isNear(rowId: string) {
-      return near === null || near.has(rowId);
     },
   };
 }
@@ -155,16 +144,6 @@ export function useChatRowHydrated(rowId: string, eager: boolean): boolean {
   return useSyncExternalStore(
     !eager && store ? (cb) => store.subscribe(rowId, cb) : NOOP_SUBSCRIBE,
     eager || !store ? ALWAYS_TRUE : () => store.isHydrated(rowId),
-  );
-}
-
-/** Within a few rows of the screen (always true outside a chat's rows). */
-export function useChatRowNear(): boolean {
-  const store = useContext(ChatRowVisibilityContext);
-  const rowId = useContext(ChatRowIdContext);
-  return useSyncExternalStore(
-    store && rowId !== null ? store.subscribe : NOOP_SUBSCRIBE,
-    store && rowId !== null ? () => store.isNear(rowId) : ALWAYS_TRUE,
   );
 }
 

@@ -24,17 +24,12 @@ bytemuck = "1"
 png = "0.18"
 stella-jsvm = { path = "../jsvm", optional = true }
 serde_json = "1"
-xxhash-rust = { version = "0.8", features = ["xxh3"] }
 url = "2.5"
 regex = "1"
 data-url = "0.3"
 cursor-icon = "1"
 keyboard-types = "0.8"
 ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
-
-# malloc_trim / mallopt purge after pages close (glibc and Scudo keep freed memory otherwise).
-[target.'cfg(any(all(target_os = "linux", target_env = "gnu"), target_os = "android"))'.dependencies]
-libc = "0.2"
 
 # The engine opens fontconfig at run time (Rune's fontique does), and the sys crate's dlopen feature is shared.
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -50,12 +45,8 @@ name = "pageshot"
 [[example]]
 name = "bridgeshot"
 
-[[example]]
-name = "inlinebench"
-
 # Used when this crate builds alone (its example); the engine carries the same patch in its own manifest.
 [patch.crates-io]
 parley_engine = { path = "../vendor/parley_engine-0.13" }
 blitz-dom = { path = "../vendor/blitz-dom" }
 blitz-paint = { path = "../vendor/blitz-paint" }
-anyrender_vello_cpu = { path = "../vendor/anyrender_vello_cpu" }

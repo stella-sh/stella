@@ -35,9 +35,7 @@ export type HtmlViewPageMessage =
   | { type: "stella:view-hello"; nonce: string }
   | { type: "stella:view-press"; nonce: string }
   | { type: "stella:view-call"; id: number; method: string; args: unknown[]; progress?: boolean }
-  | { type: "stella:view-ready"; height?: number }
-  /** The document's height (CSS px) changed after it loaded, for a host that sizes the page's box to it. */
-  | { type: "stella:view-size"; height: number };
+  | { type: "stella:view-ready"; height?: number };
 
 /** What the page is sent. */
 export type HtmlViewHostMessage =
@@ -52,7 +50,7 @@ export type HtmlViewHostMessage =
 export const isHtmlViewPageMessage = (data: unknown): data is HtmlViewPageMessage => {
   if (!data || typeof data !== "object") return false;
   const type = (data as { type?: unknown }).type;
-  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready" || type === "stella:view-size";
+  return type === "stella:view-hello" || type === "stella:view-press" || type === "stella:view-call" || type === "stella:view-ready";
 };
 
 /** Why an HTML view can't be saved, or none. */
@@ -66,16 +64,6 @@ export function htmlViewProblems(source: string): string[] {
   if (/<script\b[^>]*\btype\s*=\s*["']?module/iu.test(source)) problems.push("ES module scripts (type=\"module\") don't run in a view: use a plain <script>.");
   if (/<iframe\b/iu.test(source)) problems.push("<iframe> doesn't work in a view.");
   if (/\bnew\s+WebSocket\b|\bnew\s+Worker\b|getContext\(\s*["']webgl/iu.test(source)) problems.push("WebSocket, Worker and WebGL don't work in a view; use stella.fetch and a 2D <canvas>.");
-  return problems;
-}
-
-/** An inline block's page stays small: it's part of a message (draw on a <canvas>, don't inline data). */
-export const INLINE_HTML_MAX_BYTES = 96 * 1024;
-
-/** Why a reply's ```view block that is a whole HTML document wouldn't draw, or none. */
-export function inlineHtmlViewProblems(source: string): string[] {
-  const problems = htmlViewProblems(source);
-  if (source.length > INLINE_HTML_MAX_BYTES) problems.push(`It is ${Math.round(source.length / 1024)} KB; a \`\`\`view block in a reply can be at most ${INLINE_HTML_MAX_BYTES / 1024} KB. Keep it small, or make it a saved view.`);
   return problems;
 }
 
@@ -514,24 +502,7 @@ export const HTML_VIEW_BRIDGE = String.raw`(function () {
   var ready = function () {
     var body = document.body;
     try { document.documentElement.setAttribute("data-view-ready", "true"); } catch (e) {}
-    var sent = body && body.scrollHeight ? body.scrollHeight : 0;
-    toHost({ type: "stella:view-ready", height: sent });
-    // Later changes of the document's height (content drawn after load), once per frame, so a host sizing the page's
-    // box to its content (an inline page in a chat bubble) follows it.
-    if (!body || typeof ResizeObserver !== "function") return;
-    var pending = false;
-    new ResizeObserver(function () {
-      if (pending) return;
-      pending = true;
-      requestAnimationFrame(function () {
-        pending = false;
-        var h = body.scrollHeight;
-        if (h && h !== sent) {
-          sent = h;
-          toHost({ type: "stella:view-size", height: h });
-        }
-      });
-    }).observe(body);
+    toHost({ type: "stella:view-ready", height: body && body.scrollHeight ? body.scrollHeight : 0 });
   };
   if (document.readyState === "complete") setTimeout(ready, 0);
   else window.addEventListener("load", ready);
