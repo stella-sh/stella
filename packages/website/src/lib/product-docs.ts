@@ -316,7 +316,7 @@ MIT licence: https://github.com/stella-sh/stella.
 const planLine = (id: (typeof SOLD_PLAN_ORDER)[number]): string => {
   const plan = PLAN_CATALOG[id];
   const extras = plan.cloudContainers ? plan.includes : [...plan.includes, "tasks on your own computers"];
-  return `- **${plan.label}** — ${planPriceLabel(id)}: ${plan.tagline.toLowerCase()}; ${extras.join("; ")}.`;
+  return `- **${plan.label}** — ${planPriceLabel(id)}: ${plan.tagline}; ${extras.join("; ")}.`;
 };
 
 const PLANS_PRIVACY_SELF_HOST = (): string => `## Plans

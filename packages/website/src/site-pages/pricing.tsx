@@ -19,7 +19,7 @@ import pg from "@/components/landing/page.module.css";
 import f from "@/components/landing/faq.module.css";
 import { BudgetVisual, PaceVisual } from "@/app/(site)/pricing/budget-visuals";
 import pr from "@/app/(site)/pricing/pricing.module.css";
-import { localizeHref, type Locale } from "@/i18n/config";
+import type { Locale } from "@/i18n/config";
 import { fmt, rich } from "@/i18n/format";
 import { MessagesScope } from "@/i18n/scope";
 import { getMessages, localeAlternates } from "@/i18n/server";

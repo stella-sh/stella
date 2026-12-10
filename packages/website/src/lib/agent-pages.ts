@@ -184,7 +184,7 @@ const PRICING_MD = `${header(
   "Stella is free and runs on your own AI. Stella Cloud, $20 a month, keeps it working with your computer off.",
 )}
 ## Plans
-${SOLD_PLAN_ORDER.map((id) => `- **${PLAN_CATALOG[id].label}** — ${planPriceLabel(id)}, ${PLAN_CATALOG[id].tagline.toLowerCase()}. Includes: ${PLAN_CATALOG[id].includes.join("; ")}.`).join("\n")}
+${SOLD_PLAN_ORDER.map((id) => `- **${PLAN_CATALOG[id].label}** — ${planPriceLabel(id)}: ${PLAN_CATALOG[id].tagline}. Includes: ${PLAN_CATALOG[id].includes.join("; ")}.`).join("\n")}
 
 Stella doesn't sell AI or include a model in either plan: you bring one.
 

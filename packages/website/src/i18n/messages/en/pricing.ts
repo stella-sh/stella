@@ -30,12 +30,13 @@ export const pricing = {
   meta: {
     title: "Pricing",
     description: "Stella is free on your own AI. Plans: {plans}.",
-    /** One plan in the description list, e.g. "Stella Cloud — $20/mo, stella keeps working with your computer off". */
+    /** One plan in the description list, e.g. "Stella Cloud — $20/mo, Stella keeps working with your computer off". */
     planSummary: "{plan} — {price}, {tagline}",
-    /** Lowercase taglines as they read mid-sentence in the description. */
-    planSummaryTaglines: Object.fromEntries(
-      SOLD_PLAN_ORDER.map((id) => [id, PLAN_CATALOG[id].tagline.toLowerCase()]),
-    ) as Record<"free" | "cloud", string>,
+    /** Taglines as they read mid-sentence in the description (both start with "Stella"). */
+    planSummaryTaglines: Object.fromEntries(SOLD_PLAN_ORDER.map((id) => [id, PLAN_CATALOG[id].tagline])) as Record<
+      "free" | "cloud",
+      string
+    >,
   },
   pricePerMonth: "{price}/mo",
   plans: {
