@@ -15,6 +15,7 @@ import { localOwnerApi, type LocalOwnerApi } from "./local-owner";
 import { scheduleHostShrink } from "./memory-trim";
 import { engineNative, type EngineNative } from "@stella/node-shared/shared/engine-native";
 import { canPlayAudioStream, playAudioStream, type AudioStreamPlayback } from "../platform/audio-player";
+import { disposeFileUploads, spoolFile, uploadFile, type FileUpload, type FileUploadRequest } from "./file-upload";
 
 export type ImagePreview = { dataUrl: string; width: number; height: number };
 
@@ -32,6 +33,11 @@ export type UiHost = {
   canPlayAudioStream(): boolean;
   playAudioStream(options: { volume: number; deviceId: string | null; format?: string }): AudioStreamPlayback | null;
   imagePreview(file: string, maxEdge: number): Promise<ImagePreview | null>;
+  /** Files sent to signed URLs from a worker thread (Messages attachments). */
+  uploads: {
+    file(request: FileUploadRequest, onProgress?: (sent: number) => void): FileUpload;
+    spool(dataUrl: string, path: string): Promise<{ bytes: number }>;
+  };
   windows: { subscribe(listener: () => void): () => void; snapshot(): WindowSnapshot[] };
   apiFor(windowId: string): DesktopApi | null;
   p2p: P2pApi;
@@ -189,6 +195,7 @@ function nextViewEvent(contentsId: number): Promise<void> {
 }
 
 export function disposeUiHost(): void {
+  disposeFileUploads();
   WebContents.host.evaluateWeb = undefined;
   for (const waiter of pendingEvals.values()) {
     waiter.reject(new Error("Host generation swapped."));
@@ -240,6 +247,7 @@ export function createUiHost(): UiHost {
     canPlayAudioStream,
     playAudioStream,
     imagePreview,
+    uploads: { file: uploadFile, spool: spoolFile },
     windows: { subscribe: hostWindows.subscribe, snapshot: hostWindows.snapshot },
     apiFor(windowId) {
       const win = hostWindows.get(windowId);

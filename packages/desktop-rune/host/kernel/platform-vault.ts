@@ -1099,6 +1099,10 @@ export class UiHostVault {
       canPlayAudioStream: () => call((h) => h.canPlayAudioStream?.() === true, false),
       playAudioStream: (options: { volume: number; deviceId: string | null; format?: string }) => call((h) => h.playAudioStream?.(options) ?? null, null),
       imagePreview: (file: string, maxEdge: number) => callAsync("host.imagePreview", (h) => h.imagePreview(file, maxEdge)),
+      uploads: {
+        file: (request: unknown, onProgress?: (sent: number) => void) => call((h) => h.uploads.file(request, onProgress)),
+        spool: (dataUrl: string, path: string) => callAsync("host.uploads.spool", (h) => h.uploads.spool(dataUrl, path)),
+      },
       windows: {
         subscribe: (listener: () => void) => persistSub((h) => h.windows.subscribe(listener)),
         snapshot: () => {
