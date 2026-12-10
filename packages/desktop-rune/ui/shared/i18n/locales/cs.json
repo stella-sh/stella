@@ -4833,7 +4833,9 @@
       "friendsWaiting": "Přátelé, čekající žádosti: {count}",
       "sentRequests": "Odeslané",
       "notAdded": "{name} teď nejde přidat",
-      "notAddedSomeone": "Někoho teď nejde přidat"
+      "notAddedSomeone": "Někoho teď nejde přidat",
+      "notSent": "Neodesláno",
+      "retry": "Zkusit znovu"
     },
     "profile": {
       "title": "Tvůj profil",

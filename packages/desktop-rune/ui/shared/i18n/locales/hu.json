@@ -4703,7 +4703,9 @@
       "friendsWaiting": "Barátok, {count} kérelem vár",
       "sentRequests": "Elküldve",
       "notAdded": "{name} most nem adható hozzá",
-      "notAddedSomeone": "Valaki most nem adható hozzá"
+      "notAddedSomeone": "Valaki most nem adható hozzá",
+      "notSent": "Nincs elküldve",
+      "retry": "Újra"
     },
     "profile": {
       "title": "A profilod",

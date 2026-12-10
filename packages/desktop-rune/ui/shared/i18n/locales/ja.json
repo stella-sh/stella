@@ -4637,7 +4637,9 @@
       "friendsWaiting": "友達、承認待ちのリクエスト {count} 件",
       "sentRequests": "送信済み",
       "notAdded": "現在、{name} を追加できません",
-      "notAddedSomeone": "現在、追加できない人がいます"
+      "notAddedSomeone": "現在、追加できない人がいます",
+      "notSent": "未送信",
+      "retry": "再試行"
     },
     "profile": {
       "title": "あなたのプロフィール",

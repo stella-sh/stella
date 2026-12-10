@@ -4963,7 +4963,9 @@
       "friendsWaiting": "الأصدقاء، طلبات بالانتظار: {count}",
       "sentRequests": "المُرسَلة",
       "notAdded": "لا يمكن إضافة {name} حاليًا",
-      "notAddedSomeone": "لا يمكن إضافة أحد الأشخاص حاليًا"
+      "notAddedSomeone": "لا يمكن إضافة أحد الأشخاص حاليًا",
+      "notSent": "لم تُرسَل",
+      "retry": "إعادة المحاولة"
     },
     "profile": {
       "title": "ملفك الشخصي",

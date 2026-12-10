@@ -4637,7 +4637,9 @@
       "friendsWaiting": "Teman, {count} permintaan menunggu",
       "sentRequests": "Terkirim",
       "notAdded": "{name} tidak bisa ditambahkan saat ini",
-      "notAddedSomeone": "Seseorang tidak bisa ditambahkan saat ini"
+      "notAddedSomeone": "Seseorang tidak bisa ditambahkan saat ini",
+      "notSent": "Tidak terkirim",
+      "retry": "Coba lagi"
     },
     "profile": {
       "title": "Profilmu",

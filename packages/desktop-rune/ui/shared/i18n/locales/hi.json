@@ -4703,7 +4703,9 @@
       "friendsWaiting": "दोस्त, {count} रिक्वेस्ट बाकी",
       "sentRequests": "भेजी गई",
       "notAdded": "{name} को अभी जोड़ा नहीं जा सकता",
-      "notAddedSomeone": "एक व्यक्ति को अभी जोड़ा नहीं जा सकता"
+      "notAddedSomeone": "एक व्यक्ति को अभी जोड़ा नहीं जा सकता",
+      "notSent": "नहीं भेजा गया",
+      "retry": "फिर कोशिश करें"
     },
     "profile": {
       "title": "आपकी प्रोफ़ाइल",

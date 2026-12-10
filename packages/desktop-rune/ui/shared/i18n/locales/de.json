@@ -4703,7 +4703,9 @@
       "friendsWaiting": "Freunde, {count} offene Anfragen",
       "sentRequests": "Gesendet",
       "notAdded": "{name} kann gerade nicht hinzugefügt werden",
-      "notAddedSomeone": "Jemand kann gerade nicht hinzugefügt werden"
+      "notAddedSomeone": "Jemand kann gerade nicht hinzugefügt werden",
+      "notSent": "Nicht gesendet",
+      "retry": "Erneut versuchen"
     },
     "profile": {
       "title": "Dein Profil",

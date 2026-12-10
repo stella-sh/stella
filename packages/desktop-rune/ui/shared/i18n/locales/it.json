@@ -4768,7 +4768,9 @@
       "friendsWaiting": "Amici, {count} richieste in attesa",
       "sentRequests": "Inviate",
       "notAdded": "Al momento non è possibile aggiungere {name}",
-      "notAddedSomeone": "Al momento non è possibile aggiungere una persona"
+      "notAddedSomeone": "Al momento non è possibile aggiungere una persona",
+      "notSent": "Non inviato",
+      "retry": "Riprova"
     },
     "profile": {
       "title": "Il tuo profilo",
