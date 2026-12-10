@@ -64,6 +64,7 @@ function scoreOf(item: Item, raw: string): number {
   if (nickname.startsWith(q)) return 95;
   if (handle.startsWith(q)) return 90;
   if (words(item.title).some((w) => w.startsWith(q))) return 80;
+  if (q.length < 2) return -1;
   if (title.includes(q)) return 60;
   if (handle.includes(q) || nickname.includes(q)) return 50;
   if (q.length >= 2 && isSubsequence(q, title.replace(/\s+/gu, ""))) return 25;
