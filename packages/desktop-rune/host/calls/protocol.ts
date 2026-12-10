@@ -49,6 +49,24 @@ export type CallPageDevices = {
   cameras: Array<{ id: string; label: string }>;
 };
 
+/** Connection quality over the last few seconds, from the peer connection's stats. */
+export type CallPageStats = {
+  at: number;
+  /** Round trip to the SFU on the selected candidate pair. */
+  rttMs: number | null;
+  /** The worst jitter of the audio received. */
+  jitterMs: number | null;
+  lossPct: number | null;
+  sendKbps: number;
+  recvKbps: number;
+  /** Received audio the decoder had to make up (loss concealment). */
+  audioConcealedPct: number | null;
+  /** Each video tile received, by tile key (`<key>:camera` or `<key>:screen`). */
+  video: Array<{ key: string; w: number; h: number; fps: number; decodeMsPerFrame: number | null }>;
+  /** The largest video this device sends, and what limits it (`none`, `cpu`, `bandwidth`, `other`). */
+  encoder: { w: number; h: number; fps: number; limitedBy: string } | null;
+};
+
 export type CallPageConnection = "connecting" | "connected" | "reconnecting" | "failed" | "closed";
 
 export type ToCallPage =
@@ -79,6 +97,8 @@ export type FromCallPage =
   | { t: "ended"; media: "camera" | "screen"; reason: string }
   /** A tile was clicked (focus it) or double-clicked. */
   | { t: "tile"; key: string; action: "focus" | "unfocus" }
+  /** Every 5 seconds while connected. */
+  | ({ t: "stats" } & CallPageStats)
   | { t: "log"; level: "debug" | "warn" | "error"; text: string };
 
 export type { SocialCallSdp };

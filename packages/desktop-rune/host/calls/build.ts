@@ -1,15 +1,13 @@
-// Builds the call page (page/main.ts) into one script. Run as a child (`bun build.ts` prints the
-// bundle) so the host never loads browser code; `buildCallPage()` is the host's way to get it.
-
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 
-const SELF = join(import.meta.dir, "build.ts");
+const ENTRY = join(import.meta.dir, "page/main.ts");
 
+/** The call page's script, built in a child process (Bun.build would otherwise run on the host's thread). */
 export const buildCallPage = () =>
   new Promise<string>((resolve, reject) => {
-    const child = spawn(bunExecutable(), [SELF], { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(bunExecutable(), [import.meta.path], { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     const err: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
@@ -21,8 +19,11 @@ export const buildCallPage = () =>
     });
   });
 
+export const callPageHtml = (script: string) =>
+  `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Stella call</title></head><body><script>${script.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
+
 if (import.meta.main) {
-  const result = await Bun.build({ entrypoints: [join(import.meta.dir, "page/main.ts")], target: "browser", format: "iife", minify: true });
+  const result = await Bun.build({ entrypoints: [ENTRY], target: "browser", format: "iife", minify: true });
   if (!result.success) {
     process.stderr.write(result.logs.map(String).join("\n"));
     process.exit(1);
