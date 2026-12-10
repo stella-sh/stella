@@ -3430,7 +3430,7 @@
       "group": "{name} seni Stella'da {group} grubuna davet etti",
       "groupUntitled": "{name} seni Stella'da bir gruba davet etti",
       "team": "{name} seni Stella'da {team} ekibine davet etti",
-      "description": "Stella'da aç. Windows, Mac, Linux, iPhone ve Android'de ücretsiz."
+      "description": "Stella'da aç. Windows, Mac, Linux, iPhone ve Android için ücretsiz."
     },
     "members": {
       "one": "{count} üye",
@@ -3442,12 +3442,12 @@
     "untitledGroup": "Bir grup",
     "open": "Stella'da aç",
     "browser": "Tarayıcıda devam et",
-    "noApp": "Stella yok mu? <link>İndir</link>",
-    "noAppPhone": "Stella yok mu? <link>Uygulamayı al</link>",
+    "noApp": "Stella'n yok mu? <link>İndir</link>",
+    "noAppPhone": "Stella'n yok mu? <link>Uygulamayı al</link>",
     "missing": {
       "title": "Bu daveti açmak için Stella'yı edin",
-      "desktop": "Kurduğunda davet seni bekliyor olacak.",
-      "phone": "Kurulum bitince bu bağlantıyı yeniden aç.",
+      "desktop": "Kurduktan sonra davet seni bekliyor olacak.",
+      "phone": "Kurduktan sonra bu bağlantıyı yeniden aç.",
       "terminal": "Ya da terminalden kur",
       "otherSystems": "Diğer sistemler",
       "copyLink": "Bağlantıyı kopyala"
@@ -3458,9 +3458,9 @@
       "home": "Stella'ya git"
     },
     "busy": {
-      "title": "Birazdan tekrar dene",
+      "title": "Birazdan yeniden dene",
       "body": "Bu davet şu anda yüklenemiyor.",
-      "retry": "Tekrar dene"
+      "retry": "Yeniden dene"
     }
   }
 }

@@ -3426,7 +3426,7 @@
   },
   "invite": {
     "meta": {
-      "friend": "{name} เชิญคุณเป็นเพื่อนบน Stella",
+      "friend": "{name} ชวนคุณเป็นเพื่อนกันบน Stella",
       "group": "{name} เชิญคุณเข้า {group} บน Stella",
       "groupUntitled": "{name} เชิญคุณเข้ากลุ่มบน Stella",
       "team": "{name} เชิญคุณเข้า {team} บน Stella",
@@ -3436,12 +3436,12 @@
       "one": "สมาชิก {count} คน",
       "other": "สมาชิก {count} คน"
     },
-    "friendBody": "<b>{name}</b> เชิญคุณเป็นเพื่อน",
+    "friendBody": "<b>{name}</b> ชวนคุณเป็นเพื่อนกัน",
     "groupBody": "<b>{name}</b> เชิญคุณเข้ากลุ่มนี้",
     "teamBody": "<b>{name}</b> เชิญคุณเข้าร่วมทีมนี้",
     "untitledGroup": "กลุ่ม",
     "open": "เปิดใน Stella",
-    "browser": "ไปต่อในเบราว์เซอร์",
+    "browser": "ใช้ต่อในเบราว์เซอร์",
     "noApp": "ยังไม่มี Stella? <link>ดาวน์โหลด</link>",
     "noAppPhone": "ยังไม่มี Stella? <link>รับแอป</link>",
     "missing": {

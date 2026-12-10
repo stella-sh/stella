@@ -3439,27 +3439,27 @@
     "friendBody": "<b>{name}</b> 邀請你成為好友。",
     "groupBody": "<b>{name}</b> 邀請你加入這個群組。",
     "teamBody": "<b>{name}</b> 邀請你加入這個團隊。",
-    "untitledGroup": "一個群組",
+    "untitledGroup": "群組",
     "open": "在 Stella 中開啟",
     "browser": "在瀏覽器中繼續",
-    "noApp": "還沒有 Stella？<link>立即下載</link>",
+    "noApp": "還沒有 Stella？<link>下載</link>",
     "noAppPhone": "還沒有 Stella？<link>取得 App</link>",
     "missing": {
       "title": "安裝 Stella 來開啟這個邀請",
-      "desktop": "安裝後，邀請就在那裡等你。",
-      "phone": "安裝完成後，再開啟一次這個連結。",
-      "terminal": "或者在終端機中安裝",
+      "desktop": "安裝後，邀請會在那裡等你。",
+      "phone": "安裝後，請再次開啟這個連結。",
+      "terminal": "或從終端機安裝",
       "otherSystems": "其他系統",
       "copyLink": "複製連結"
     },
     "invalid": {
-      "title": "這個邀請無效",
+      "title": "這個邀請無法使用",
       "body": "請向傳送者要一個新連結。",
       "home": "前往 Stella"
     },
     "busy": {
       "title": "請稍後再試",
-      "body": "暫時無法載入這個邀請。",
+      "body": "現在無法載入這個邀請。",
       "retry": "重試"
     }
   }

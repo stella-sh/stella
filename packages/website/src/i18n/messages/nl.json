@@ -3433,28 +3433,28 @@
   },
   "invite": {
     "meta": {
-      "friend": "{name} heeft je uitgenodigd om vrienden te worden op Stella",
-      "group": "{name} heeft je uitgenodigd voor {group} op Stella",
-      "groupUntitled": "{name} heeft je uitgenodigd voor een groep op Stella",
-      "team": "{name} heeft je uitgenodigd voor {team} op Stella",
-      "description": "Open hem in Stella. Gratis op Windows, Mac, Linux, iPhone en Android."
+      "friend": "{name} nodigt je uit om vrienden te worden op Stella",
+      "group": "{name} nodigt je uit voor {group} op Stella",
+      "groupUntitled": "{name} nodigt je uit voor een groep op Stella",
+      "team": "{name} nodigt je uit voor {team} op Stella",
+      "description": "Open hem in Stella. Gratis voor Windows, Mac, Linux, iPhone en Android."
     },
     "members": {
       "one": "{count} lid",
       "other": "{count} leden"
     },
-    "friendBody": "<b>{name}</b> heeft je uitgenodigd om vrienden te worden.",
-    "groupBody": "<b>{name}</b> heeft je uitgenodigd voor deze groep.",
-    "teamBody": "<b>{name}</b> heeft je uitgenodigd voor dit team.",
+    "friendBody": "<b>{name}</b> nodigt je uit om vrienden te worden.",
+    "groupBody": "<b>{name}</b> nodigt je uit voor deze groep.",
+    "teamBody": "<b>{name}</b> nodigt je uit voor dit team.",
     "untitledGroup": "Een groep",
     "open": "Openen in Stella",
     "browser": "Verder in je browser",
-    "noApp": "Nog geen Stella? <link>Download het</link>",
-    "noAppPhone": "Nog geen Stella? <link>Download de app</link>",
+    "noApp": "Heb je Stella nog niet? <link>Downloaden</link>",
+    "noAppPhone": "Heb je Stella nog niet? <link>App downloaden</link>",
     "missing": {
-      "title": "Haal Stella om deze uitnodiging te openen",
-      "desktop": "Installeer Stella en de uitnodiging staat voor je klaar.",
-      "phone": "Open deze link opnieuw zodra Stella is geïnstalleerd.",
+      "title": "Download Stella om deze uitnodiging te openen",
+      "desktop": "Na de installatie staat de uitnodiging voor je klaar.",
+      "phone": "Open deze link opnieuw na de installatie.",
       "terminal": "Of installeer via een terminal",
       "otherSystems": "Andere systemen",
       "copyLink": "Link kopiëren"

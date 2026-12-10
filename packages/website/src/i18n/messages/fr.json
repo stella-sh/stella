@@ -3442,13 +3442,13 @@
     "untitledGroup": "Un groupe",
     "open": "Ouvrir dans Stella",
     "browser": "Continuer dans le navigateur",
-    "noApp": "Vous n’avez pas Stella ? <link>Téléchargez-la</link>",
+    "noApp": "Vous n’avez pas Stella ? <link>Télécharger</link>",
     "noAppPhone": "Vous n’avez pas Stella ? <link>Obtenir l’app</link>",
     "missing": {
       "title": "Installez Stella pour ouvrir cette invitation",
-      "desktop": "Installez-la, l’invitation vous attendra.",
-      "phone": "Une fois installée, rouvrez ce lien.",
-      "terminal": "Ou installez-la depuis un terminal",
+      "desktop": "Une fois Stella installée, l’invitation vous attend.",
+      "phone": "Une fois Stella installée, rouvrez ce lien.",
+      "terminal": "Ou installez depuis un terminal",
       "otherSystems": "Autres systèmes",
       "copyLink": "Copier le lien"
     },
@@ -3459,7 +3459,7 @@
     },
     "busy": {
       "title": "Réessayez dans un instant",
-      "body": "Cette invitation ne peut pas s’afficher pour le moment.",
+      "body": "Impossible de charger cette invitation pour le moment.",
       "retry": "Réessayer"
     }
   }

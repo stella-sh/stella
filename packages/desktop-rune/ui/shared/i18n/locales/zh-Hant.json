@@ -6423,9 +6423,9 @@
         "join": "加入團隊",
         "done": "完成",
         "teamFrom": "{name} 邀請你加入這個團隊。",
-        "groupBody": "你被邀請加入這個群組。",
+        "groupBody": "你受邀加入這個群組。",
         "groupFrom": "{name} 邀請你加入這個群組。",
-        "groupJoined": "你已經在這個群組中。",
+        "groupJoined": "你已經在這個群組裡了。",
         "joinGroup": "加入群組",
         "notNow": "以後再說",
         "groupUntitled": "群組"

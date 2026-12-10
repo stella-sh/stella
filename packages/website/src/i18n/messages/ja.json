@@ -3426,30 +3426,30 @@
   },
   "invite": {
     "meta": {
-      "friend": "{name} から Stella で友達の招待が届きました",
-      "group": "{name} から Stella の {group} への招待が届きました",
-      "groupUntitled": "{name} から Stella のグループへの招待が届きました",
-      "team": "{name} から Stella の {team} への招待が届きました",
-      "description": "Stella で開きましょう。Windows、Mac、Linux、iPhone、Android で無料。"
+      "friend": "{name} さんから Stella での友達招待が届いています",
+      "group": "{name} さんから Stella の {group} への招待が届いています",
+      "groupUntitled": "{name} さんから Stella のグループへの招待が届いています",
+      "team": "{name} さんから Stella の {team} への招待が届いています",
+      "description": "Stella で開いてください。Windows、Mac、Linux、iPhone、Android で無料。"
     },
     "members": {
       "one": "メンバー {count} 人",
       "other": "メンバー {count} 人"
     },
-    "friendBody": "<b>{name}</b> から友達の招待が届きました。",
-    "groupBody": "<b>{name}</b> からこのグループへの招待が届きました。",
-    "teamBody": "<b>{name}</b> からこのチームへの招待が届きました。",
+    "friendBody": "<b>{name}</b> さんから友達招待が届いています。",
+    "groupBody": "<b>{name}</b> さんからこのグループへの招待が届いています。",
+    "teamBody": "<b>{name}</b> さんからこのチームへの招待が届いています。",
     "untitledGroup": "グループ",
     "open": "Stella で開く",
     "browser": "ブラウザで続ける",
-    "noApp": "Stella をお持ちでない方は <link>ダウンロード</link>",
-    "noAppPhone": "Stella をお持ちでない方は <link>アプリを入手</link>",
+    "noApp": "Stella をお持ちでない場合は <link>ダウンロード</link>",
+    "noAppPhone": "Stella をお持ちでない場合は <link>アプリを入手</link>",
     "missing": {
-      "title": "Stella を入手してこの招待を開く",
-      "desktop": "インストールすると、招待が届いています。",
-      "phone": "インストール後、もう一度このリンクを開いてください。",
+      "title": "この招待を開くには Stella を入手してください",
+      "desktop": "インストールすると、招待が待っています。",
+      "phone": "インストールしたら、このリンクをもう一度開いてください。",
       "terminal": "ターミナルからインストールすることもできます",
-      "otherSystems": "ほかのシステム",
+      "otherSystems": "その他のシステム",
       "copyLink": "リンクをコピー"
     },
     "invalid": {
@@ -3460,7 +3460,7 @@
     "busy": {
       "title": "少し待ってからもう一度お試しください",
       "body": "今はこの招待を読み込めません。",
-      "retry": "もう一度試す"
+      "retry": "再試行"
     }
   }
 }

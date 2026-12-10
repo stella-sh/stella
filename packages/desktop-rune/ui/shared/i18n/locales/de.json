@@ -6508,9 +6508,9 @@
         "teamJoined": "Du bist bereits in diesem Team.",
         "join": "Team beitreten",
         "done": "Fertig",
-        "teamFrom": "{name} hat dich in dieses Team eingeladen.",
-        "groupBody": "Du wurdest in diese Gruppe eingeladen.",
-        "groupFrom": "{name} hat dich in diese Gruppe eingeladen.",
+        "teamFrom": "{name} lädt dich ein, diesem Team beizutreten.",
+        "groupBody": "Du wurdest eingeladen, dieser Gruppe beizutreten.",
+        "groupFrom": "{name} lädt dich ein, dieser Gruppe beizutreten.",
         "groupJoined": "Du bist schon in dieser Gruppe.",
         "joinGroup": "Gruppe beitreten",
         "notNow": "Nicht jetzt",
@@ -6765,7 +6765,7 @@
         "noOneToAdd": "Noch niemand zum Hinzufügen. Füge zuerst Freunde hinzu oder tritt einem Team bei.",
         "open": "Gruppe öffnen",
         "linkOff": "Deaktivieren",
-        "linkHint": "Alle mit dem Link können der Gruppe beitreten.",
+        "linkHint": "Alle mit dem Link können dieser Gruppe beitreten.",
         "linkMake": "Link erstellen"
       },
       "leaveChannel": {

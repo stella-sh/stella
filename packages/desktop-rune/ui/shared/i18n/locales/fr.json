@@ -6589,12 +6589,12 @@
         "teamJoined": "Tu fais déjà partie de cette équipe.",
         "join": "Rejoindre l’équipe",
         "done": "Terminé",
-        "teamFrom": "{name} vous invite à rejoindre cette équipe.",
-        "groupBody": "Vous êtes invité à rejoindre ce groupe.",
-        "groupFrom": "{name} vous invite à rejoindre ce groupe.",
-        "groupJoined": "Vous êtes déjà dans ce groupe.",
+        "teamFrom": "{name} t’invite à rejoindre cette équipe.",
+        "groupBody": "Tu as été invité à rejoindre ce groupe.",
+        "groupFrom": "{name} t’invite à rejoindre ce groupe.",
+        "groupJoined": "Tu fais déjà partie de ce groupe.",
         "joinGroup": "Rejoindre le groupe",
-        "notNow": "Pas maintenant",
+        "notNow": "Plus tard",
         "groupUntitled": "Groupe"
       },
       "blocked": {

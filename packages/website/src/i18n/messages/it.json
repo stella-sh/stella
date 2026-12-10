@@ -3426,29 +3426,29 @@
   },
   "invite": {
     "meta": {
-      "friend": "{name} ti ha invitato a fare amicizia su Stella",
-      "group": "{name} ti ha invitato in {group} su Stella",
-      "groupUntitled": "{name} ti ha invitato in un gruppo su Stella",
-      "team": "{name} ti ha invitato in {team} su Stella",
+      "friend": "{name} ti invita a diventare amici su Stella",
+      "group": "{name} ti invita in {group} su Stella",
+      "groupUntitled": "{name} ti invita in un gruppo su Stella",
+      "team": "{name} ti invita in {team} su Stella",
       "description": "Aprilo in Stella. Gratis su Windows, Mac, Linux, iPhone e Android."
     },
     "members": {
       "one": "{count} membro",
       "other": "{count} membri"
     },
-    "friendBody": "<b>{name}</b> ti ha invitato a fare amicizia.",
-    "groupBody": "<b>{name}</b> ti ha invitato in questo gruppo.",
-    "teamBody": "<b>{name}</b> ti ha invitato a entrare in questo team.",
+    "friendBody": "<b>{name}</b> ti invita a diventare amici.",
+    "groupBody": "<b>{name}</b> ti invita in questo gruppo.",
+    "teamBody": "<b>{name}</b> ti invita a unirti a questo team.",
     "untitledGroup": "Un gruppo",
     "open": "Apri in Stella",
     "browser": "Continua nel browser",
-    "noApp": "Non hai Stella? <link>Scaricala</link>",
+    "noApp": "Non hai Stella? <link>Scaricalo</link>",
     "noAppPhone": "Non hai Stella? <link>Scarica l’app</link>",
     "missing": {
       "title": "Scarica Stella per aprire questo invito",
-      "desktop": "Installala e l’invito ti aspetterà lì.",
-      "phone": "Dopo l’installazione, riapri questo link.",
-      "terminal": "Oppure installala dal terminale",
+      "desktop": "Una volta installato, l’invito ti aspetta.",
+      "phone": "Una volta installato, riapri questo link.",
+      "terminal": "Oppure installalo dal terminale",
       "otherSystems": "Altri sistemi",
       "copyLink": "Copia link"
     },
@@ -3458,8 +3458,8 @@
       "home": "Vai a Stella"
     },
     "busy": {
-      "title": "Riprova tra un attimo",
-      "body": "Al momento questo invito non si carica.",
+      "title": "Riprova tra un momento",
+      "body": "Al momento non è possibile caricare questo invito.",
       "retry": "Riprova"
     }
   }

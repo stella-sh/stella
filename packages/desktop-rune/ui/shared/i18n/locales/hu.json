@@ -6765,7 +6765,7 @@
         "noOneToAdd": "Még nincs kit hozzáadni. Előbb adj hozzá barátokat, vagy csatlakozz egy csapathoz.",
         "open": "Csoport megnyitása",
         "linkOff": "Kikapcsolás",
-        "linkHint": "A linkkel bárki csatlakozhat a csoporthoz.",
+        "linkHint": "Bárki, akinél megvan a link, csatlakozhat ehhez a csoporthoz.",
         "linkMake": "Link létrehozása"
       },
       "leaveChannel": {

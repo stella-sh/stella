@@ -3441,12 +3441,12 @@
     "teamBody": "<b>{name}</b> mời bạn tham gia đội nhóm này.",
     "untitledGroup": "Một nhóm",
     "open": "Mở trong Stella",
-    "browser": "Tiếp tục trong trình duyệt",
-    "noApp": "Chưa có Stella? <link>Tải về</link>",
+    "browser": "Tiếp tục trên trình duyệt",
+    "noApp": "Chưa có Stella? <link>Tải xuống</link>",
     "noAppPhone": "Chưa có Stella? <link>Tải ứng dụng</link>",
     "missing": {
       "title": "Cài Stella để mở lời mời này",
-      "desktop": "Cài xong, lời mời sẽ chờ sẵn cho bạn.",
+      "desktop": "Cài xong, lời mời sẽ chờ bạn.",
       "phone": "Cài xong, hãy mở lại liên kết này.",
       "terminal": "Hoặc cài từ terminal",
       "otherSystems": "Hệ điều hành khác",
@@ -3459,7 +3459,7 @@
     },
     "busy": {
       "title": "Thử lại sau giây lát",
-      "body": "Hiện chưa tải được lời mời này.",
+      "body": "Hiện không tải được lời mời này.",
       "retry": "Thử lại"
     }
   }

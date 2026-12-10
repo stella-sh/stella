@@ -6512,7 +6512,7 @@
         "groupBody": "Du er inviteret til denne gruppe.",
         "groupFrom": "{name} har inviteret dig til denne gruppe.",
         "groupJoined": "Du er allerede i denne gruppe.",
-        "joinGroup": "Bliv en del af gruppen",
+        "joinGroup": "Bliv medlem",
         "notNow": "Ikke nu",
         "groupUntitled": "Gruppe"
       },
@@ -6765,7 +6765,7 @@
         "noOneToAdd": "Ingen at tilføje endnu. Tilføj venner, eller gå med i et team først.",
         "open": "Åbn gruppe",
         "linkOff": "Slå fra",
-        "linkHint": "Alle med linket kan blive en del af gruppen.",
+        "linkHint": "Alle med linket kan blive medlem af gruppen.",
         "linkMake": "Lav et link"
       },
       "leaveChannel": {

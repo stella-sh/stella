@@ -3437,7 +3437,7 @@
       "group": "{name} convidou você para {group} no Stella",
       "groupUntitled": "{name} convidou você para um grupo no Stella",
       "team": "{name} convidou você para {team} no Stella",
-      "description": "Abra no Stella. Grátis no Windows, Mac, Linux, iPhone e Android."
+      "description": "Abra no Stella. Grátis para Windows, Mac, Linux, iPhone e Android."
     },
     "members": {
       "one": "{count} membro",
@@ -3452,8 +3452,8 @@
     "noApp": "Não tem o Stella? <link>Baixe agora</link>",
     "noAppPhone": "Não tem o Stella? <link>Baixe o app</link>",
     "missing": {
-      "title": "Instale o Stella para abrir este convite",
-      "desktop": "Instale e o convite vai estar esperando por você.",
+      "title": "Baixe o Stella para abrir este convite",
+      "desktop": "Depois de instalar, o convite estará esperando por você.",
       "phone": "Depois de instalar, abra este link de novo.",
       "terminal": "Ou instale pelo terminal",
       "otherSystems": "Outros sistemas",
@@ -3461,12 +3461,12 @@
     },
     "invalid": {
       "title": "Este convite não funciona",
-      "body": "Peça um link novo a quem enviou.",
+      "body": "Peça um link novo para quem enviou.",
       "home": "Ir para o Stella"
     },
     "busy": {
-      "title": "Tente de novo em instantes",
-      "body": "Este convite não pode ser carregado agora.",
+      "title": "Tente de novo daqui a pouco",
+      "body": "Não foi possível carregar este convite agora.",
       "retry": "Tentar de novo"
     }
   }
