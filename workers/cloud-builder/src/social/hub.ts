@@ -1130,10 +1130,12 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     );
   }
 
-  async focus(input: { personId: string; channelId: string | null; until: number }): Promise<HubResult<null>> {
+  /** `clearsUntil`: a clear that arrives after a newer focus (calls can land out of order) leaves that newer focus alone. */
+  async focus(input: { personId: string; channelId: string | null; until: number; clearsUntil?: number }): Promise<HubResult<null>> {
     return await this.guard(() => {
       const member = this.member(input.personId);
       if (!member || member.state !== "active") return null;
+      if (input.channelId === null && input.clearsUntil !== undefined && member.focus_until > input.clearsUntil) return null;
       if (input.channelId !== null) {
         const channel = this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ? AND deleted = 0", input.channelId);
         if (!channel || !this.canReadChannel(input.personId, channel)) return null;

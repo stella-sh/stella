@@ -2046,7 +2046,7 @@ export const focus = async (ctx: OwnerContext, args: Args<"social.focus">): Prom
     const stillOpen = previous && ctx.db.one("SELECT 1 AS x FROM social_focus WHERE conversation_id = ? AND at > ?", previous.conversation_id, ctx.now - HUB_FOCUS_MS);
     if (previous && !stillOpen) {
       const ref = parseConversationId(previous.conversation_id);
-      if (ref) await hubStub(ctx.env, ref.hubId).focus({ personId: me.person_id, channelId: null, until: 0 }).catch(() => undefined);
+      if (ref) await hubStub(ctx.env, ref.hubId).focus({ personId: me.person_id, channelId: null, until: 0, clearsUntil: ctx.now + HUB_FOCUS_MS }).catch(() => undefined);
     }
     return { ok: true };
   }
