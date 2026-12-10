@@ -274,6 +274,12 @@ export const createBootstrapServices = (options) => {
             const outcome = await runner.stopAgent(threadId);
             return outcome !== "refused";
         },
+        eraseAgentThreads: async (threadPrefix) => {
+            const runner = lifecycle.getRunner();
+            if (!runner) throw new Error("Stella isn't ready to erase yet. Try again in a moment.");
+            await runner.eraseAgentThreads(threadPrefix);
+            await localChatHistoryService.eraseCloudConversationCacheAgentThreads(threadPrefix);
+        },
         broadcast: (status) => {
             memorySyncStatus.broadcast(options.getAllWindows(), status);
         },

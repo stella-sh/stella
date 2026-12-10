@@ -846,6 +846,36 @@ export class CloudConversationCacheStore {
     return { purgedConversations };
   }
 
+  /**
+   * Drops every cached conversation (any account) whose records name an agent thread starting with `threadPrefix`; the
+   * conversation loads again from the cloud.
+   */
+  eraseAgentThreadRecords(value: unknown): CloudConversationCachePurgeResult {
+    const threadPrefix = (value as { threadPrefix?: unknown } | null)?.threadPrefix;
+    if (typeof threadPrefix !== "string" || threadPrefix.length < 4) {
+      throw new TypeError("threadPrefix is required.");
+    }
+    this.db.exec("PRAGMA secure_delete = ON");
+    const purgedConversations = this.withImmediateTransaction(() => {
+      const holding = this.cached
+        .prepare(
+          `SELECT DISTINCT account_scope, owner_generation, conversation_id
+             FROM cloud_conversation_cache_records WHERE instr(record_json, ?) > 0`,
+        )
+        .all(threadPrefix) as Array<Pick<CacheMetaRow, "account_scope" | "owner_generation" | "conversation_id">>;
+      for (const row of holding) {
+        this.deleteExact({
+          accountScope: row.account_scope,
+          ownerGeneration: row.owner_generation,
+          conversationId: row.conversation_id,
+        } as CloudConversationCacheAuthority);
+      }
+      return holding.length;
+    });
+    if (purgedConversations > 0) this.clearSnapshotCache();
+    return { purgedConversations };
+  }
+
   activateAuthority(value: unknown): CloudConversationCachePurgeResult {
     const authority = parseCloudConversationCacheLifecycleAuthority(value);
     const purgedConversations = this.withImmediateTransaction(() => {

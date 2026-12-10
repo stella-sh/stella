@@ -538,6 +538,8 @@ export type MemorySyncServiceOptions = {
   }) => Promise<string>;
   /** Stops a merge agent an older build started. */
   stopAgent: (threadId: string) => Promise<boolean>;
+  /** Removes every trace of the agent threads whose ids start with the prefix from this computer's chats. */
+  eraseAgentThreads: (threadPrefix: string) => Promise<void>;
   broadcast: (status: MemorySyncStatus) => void;
   log?: (event: string, data?: Record<string, unknown>) => void;
 };
@@ -728,6 +730,7 @@ export class MemorySyncService {
         }
       }
       for (const runner of finished) await this.stopRunner(runner);
+      await this.options.eraseAgentThreads(MEMORY_MERGE_AGENT_PREFIX);
       this.preserved = [];
       await fs.rm(path.join(this.stateDir, CONFLICTS_DIR), { recursive: true, force: true });
       await fs.rm(path.join(this.stateDir, ANCESTORS_DIR), { recursive: true, force: true });

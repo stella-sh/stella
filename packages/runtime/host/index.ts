@@ -2642,6 +2642,13 @@ export class StellaRuntimeHost {
     );
     return result?.outcome ?? "refused";
   }
+  async eraseAgentThreads(threadPrefix: string): Promise<{ chats: number; threads: string[]; claudeSessions: number }> {
+    return await this.requestWorker<{ chats: number; threads: string[]; claudeSessions: number }>(
+      METHOD_NAMES.INTERNAL_WORKER_ERASE_AGENT_THREADS,
+      { threadPrefix },
+      { ensureWorker: true, recordActivity: true, retryOnceOnDisconnect: false },
+    );
+  }
   async createBackgroundAgent(payload: unknown) {
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_CREATE_BACKGROUND_AGENT,

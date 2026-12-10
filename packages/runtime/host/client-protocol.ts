@@ -58,6 +58,7 @@ export const RUNTIME_HOST_CALLS = [
   "createBackgroundAgent",
   "messageAgent",
   "stopAgent",
+  "eraseAgentThreads",
   "persistVoiceTranscript",
   "voiceOrchestratorChat",
   "voiceOrchestratorConfig",

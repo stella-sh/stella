@@ -3018,6 +3018,106 @@ export class Journal {
       .map((row) => row.r2_key);
   }
 
+  /** Message and card rows still in the hot table, in order. */
+  hotMessageRows(): JournalRow[] {
+    return this.selectRows(`WHERE kind IN ('message', 'card') ORDER BY seq`);
+  }
+
+  /** A stored row's message, decoded; a spilled one reads as its stub. */
+  rowMessage(row: Pick<JournalRow, "payload_json">): unknown {
+    try {
+      return JSON.parse(this.decodePayload(row.payload_json));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The row with its message emptied: hidden, out of the model's context, holding nothing of what it said. A card
+   * becomes such an empty user message in a turn of its own. The writer key stays, so a late copy can't come back.
+   */
+  erasedRow(row: JournalRow): JournalRow {
+    if (row.kind === "card") {
+      const encoded = this.encodePayload(JSON.stringify({ role: "user", content: [], timestamp: row.created_at }));
+      return {
+        ...row,
+        kind: "message",
+        role: "user",
+        turn_id: `erased:${row.seq}`,
+        payload_json: encoded,
+        bytes: utf8Length(encoded),
+        tokens: 0,
+        hidden: 1,
+        model_skip: 1,
+        open_calls: 0,
+        spill_key: null,
+        client_msg_id: null,
+      };
+    }
+    const payload =
+      row.role === "toolResult"
+        ? { role: "toolResult", toolCallId: row.tool_call_id ?? "erased", toolName: "erased", content: [], isError: false, timestamp: row.created_at }
+        : row.role === "assistant"
+          ? { role: "assistant", content: [], stopReason: "stop", timestamp: row.created_at }
+          : { role: row.role ?? "user", content: [], timestamp: row.created_at };
+    const encoded = this.encodePayload(JSON.stringify(payload));
+    return { ...row, payload_json: encoded, bytes: utf8Length(encoded), tokens: 0, hidden: 1, model_skip: 1, open_calls: 0, spill_key: null, client_msg_id: null };
+  }
+
+  /** Empties hot message and card rows (`erasedRow`), drops them from search and queues their spilled bodies for deletion. */
+  eraseHotMessages(seqs: readonly number[], now: number): number {
+    let erased = 0;
+    for (const seq of seqs) {
+      const row = this.selectRows(`WHERE seq = ? AND kind IN ('message', 'card')`, seq)[0];
+      if (!row) continue;
+      const next = this.erasedRow(row);
+      this.sql.exec(
+        `UPDATE journal SET kind = ?, role = ?, turn_id = ?, payload_json = ?, bytes = ?, tokens = 0, hidden = 1, model_skip = 1,
+                open_calls = 0, spill_key = NULL, client_msg_id = NULL
+          WHERE seq = ?`,
+        next.kind,
+        next.role,
+        next.turn_id,
+        next.payload_json,
+        next.bytes,
+        seq,
+      );
+      this.sql.exec(
+        `UPDATE meta SET hot_bytes = MAX(0, hot_bytes + ?), hot_tokens = MAX(0, hot_tokens - ?) WHERE id = 0`,
+        next.bytes - row.bytes,
+        row.tokens,
+      );
+      if (row.spill_key) this.queueErasedSpill(row.spill_key, now);
+      this.transcriptSearch.remove(seq);
+      erased += 1;
+    }
+    return erased;
+  }
+
+  queueErasedSpill(key: string, now: number): void {
+    this.sql.exec(`DELETE FROM spills WHERE r2_key = ?`, key);
+    this.sql.exec(`INSERT OR IGNORE INTO purge_queue (r2_key, queued_at) VALUES (?, ?)`, key, now);
+  }
+
+  forgetSearchRow(seq: number): void {
+    this.transcriptSearch.remove(seq);
+  }
+
+  committedSegments(): SegmentRow[] {
+    return this.sql
+      .exec<SegmentRow>(`SELECT * FROM segments WHERE state = 'committed' ORDER BY first_seq`)
+      .toArray();
+  }
+
+  /** A new epoch for the same records: every client drops what it holds of this conversation and loads it again. */
+  async renewEpoch(): Promise<number> {
+    this.sql.exec(`UPDATE meta SET epoch = epoch + 1 WHERE id = 0`);
+    const epoch = this.meta().epoch;
+    await this.ctx.storage.put(EPOCH_WITNESS_KEY, epoch);
+    this.agentActivity = null;
+    this.ctx.storage.kv?.delete(AGENT_ACTIVITY_CHECKPOINT_KEY);
+    return epoch;
+  }
   recordSpill(key: string, bytes: number, now: number): void {
     if (!key) return;
     this.sql.exec(
