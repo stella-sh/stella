@@ -46,6 +46,7 @@ import {
   type UserAskSummary,
   type UserAskTier,
   USER_ASK_CLOUD_ORIGIN_DEVICE_ID,
+  userAskComputerBound,
 } from "@stella/contracts/user-ask";
 import { expoPushEnabled } from "../../push-expo.js";
 import {
@@ -290,7 +291,11 @@ const requireAccountCaller = (caller: OwnerCaller | null): OwnerCaller => {
 const parseDetail = (row: AskRow): UserAskDetail => {
   const stored = JSON.parse(row.detail) as UserAskDetail;
   return stored.kind === "question"
-    ? { kind: "question", questions: normalizeUserAskQuestions(stored) }
+    ? {
+        kind: "question",
+        questions: normalizeUserAskQuestions(stored),
+        ...(stored.computerBound === true ? { computerBound: true as const } : {}),
+      }
     : stored;
 };
 
@@ -431,6 +436,7 @@ const questionParser = object({
 const questionDetailParser = object({
   kind: literal("question"),
   questions: array(questionParser, { max: USER_ASK_MAX_QUESTIONS }),
+  computerBound: optional(boolean()),
 });
 
 const legacyQuestionDetailParser = object({
@@ -465,6 +471,7 @@ const secureInputDetailParser = object({
       usingSaved: optional(boolean()),
     }),
   ),
+  computerBound: optional(boolean()),
 });
 
 const base64UrlChars = (bytes: number) => Math.ceil((bytes * 4) / 3);
@@ -822,7 +829,7 @@ const recordPush = (ctx: OwnerContext, row: AskRow, tier: UserAskTier): void => 
   );
 };
 
-type PushOutcome = "sent" | "no_push_target" | "send_failed" | "held_cap" | "notifications_off";
+type PushOutcome = "sent" | "no_push_target" | "send_failed" | "held_cap" | "notifications_off" | "computer_bound";
 
 type PushReason = "open" | "away" | "repeat";
 
@@ -940,7 +947,10 @@ const pushAsk = async (
   repeat = 0,
 ): Promise<PushOutcome> => {
   const tier = userAskTierOf(row.urgency);
-  const outcome: PushOutcome = !readAskNotifications(ctx.db)
+  // A computer-bound card needs hands at the computer that asked: it stays on that screen, never on a phone.
+  const outcome: PushOutcome = userAskComputerBound(parseDetail(row))
+    ? "computer_bound"
+    : !readAskNotifications(ctx.db)
     ? "notifications_off"
     : pushesInWindow(ctx) >= PUSH_BUDGET_PER_HOUR
       ? "held_cap"
@@ -956,6 +966,7 @@ const pushAsk = async (
     tier === "urgent" &&
     outcome !== "no_push_target" &&
     outcome !== "notifications_off" &&
+    outcome !== "computer_bound" &&
     repeat < URGENT_REPEAT_DELAYS_MS.length
   ) {
     ctx.jobs.schedule(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UserAsk } from "@stella/contracts/user-ask";
 import {
   EMPTY_USER_ASK_DRAFT,
@@ -18,12 +18,12 @@ import { useT } from "@/shared/i18n";
 import { answerUserAsk, recordUserAskAnswer } from "@/features/user-ask/user-ask-store";
 import { Button, Icon, IconButton, Icons, withStroke } from "../../kit";
 import { fontSize, useTokens, radius } from "../../theme";
-import { AskTextArea, UserAskError, UserAskFrame, UserAskTiming, useUserAskLook } from "./UserAskCard";
+import { AskTextArea, USER_ASK_UNARMED_OPACITY, UserAskError, UserAskFrame, UserAskTiming, useUserAskArmed, useUserAskLook } from "./UserAskCard";
 
 const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const DECK_KEYS = ["ArrowLeft", "ArrowRight", ...DIGITS];
 
-function OptionRow({ label, hint, selected, isDefault, busy, divider, onPress, onHover }: { label: string; hint?: string; selected: boolean; isDefault: boolean; busy: boolean; divider: boolean; onPress: () => void; onHover: (inside: boolean) => void }) {
+function OptionRow({ label, hint, selected, isDefault, busy, armed, divider, onPress, onHover }: { label: string; hint?: string; selected: boolean; isDefault: boolean; busy: boolean; armed: boolean; divider: boolean; onPress: () => void; onHover: (inside: boolean) => void }) {
   const t = useT();
   const tokens = useTokens();
   const look = useUserAskLook();
@@ -42,13 +42,13 @@ function OptionRow({ label, hint, selected, isDefault, busy, divider, onPress, o
       align="center"
       radius={radius.xl}
       fill={selected ? tokens.c.selectFill : undefined}
-      hoverFill={busy || selected ? undefined : look.optionHover}
+      hoverFill={busy || !armed || selected ? undefined : look.optionHover}
       focusRing={{ width: 2, offset: -2, color: tokens.c.ring }}
-      opacity={busy ? 0.6 : 1}
-      cursor={busy ? undefined : "pointer"}
-      motion={{ dur: 0.12, bounce: 0 }}
+      opacity={busy ? 0.6 : armed ? 1 : USER_ASK_UNARMED_OPACITY}
+      cursor={busy || !armed ? undefined : "pointer"}
+      motion={{ dur: armed ? 0.2 : 0.12, bounce: 0 }}
       onHover={onHover}
-      onPress={busy ? undefined : onPress}
+      onPress={busy || !armed ? undefined : onPress}
     >
       {divider ? <box absolute={{ top: 0, left: 12, right: 12 }} h={1} fill={look.divider} inert /> : null}
       <col grow={1} gap={2} minW={0}>
@@ -71,7 +71,7 @@ function OptionRow({ label, hint, selected, isDefault, busy, divider, onPress, o
   );
 }
 
-function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTextFocus }: { entry: UserAskDeckEntry; draft: UserAskDraft; busy: boolean; onPick: (choiceId: string) => void; onType: (text: string) => void; onConfirmText: () => void; onTextFocus: (focused: boolean) => void }) {
+function DeckQuestion({ entry, draft, busy, armed, onPick, onType, onConfirmText, onTextFocus }: { entry: UserAskDeckEntry; draft: UserAskDraft; busy: boolean; armed: boolean; onPick: (choiceId: string) => void; onType: (text: string) => void; onConfirmText: () => void; onTextFocus: (focused: boolean) => void }) {
   const t = useT();
   const tokens = useTokens();
   const look = useUserAskLook();
@@ -104,6 +104,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
             selected={draft.choiceId === option.id}
             isDefault={option.id === question.defaultChoiceId}
             busy={busy}
+            armed={armed}
             divider={index > 0 && !quiet(index) && !quiet(index - 1)}
             onPress={() => onPick(option.id)}
             onHover={(inside) => setHovered((current) => (inside ? index : current === index ? null : current))}
@@ -117,7 +118,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
             disabled={busy}
             onChange={onType}
             onEnter={() => {
-              if (typed) onConfirmText();
+              if (typed && armed) onConfirmText();
             }}
             onFocus={(focused) => {
               setOtherFocused(focused);
@@ -126,7 +127,7 @@ function DeckQuestion({ entry, draft, busy, onPick, onType, onConfirmText, onTex
           />
           {typed ? (
             <box mb={3} shrink={false} enter={{ opacity: 0, scale: 0.85, dur: 0.14, bounce: 0 }}>
-              <IconButton variant="primary" size="lg" icon={withStroke(Icons.stella.Check, 2.5)} label={t("userAsk.question.confirm")} busy={busy} onPress={onConfirmText} />
+              <IconButton variant="primary" size="lg" icon={withStroke(Icons.stella.Check, 2.5)} label={t("userAsk.question.confirm")} busy={busy} onPress={() => armed && onConfirmText()} />
             </box>
           ) : null}
         </row>
@@ -144,6 +145,11 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
+  // The card arms when it appears, and again when a question replaces the shown one without the user moving there
+  // (an answered ask closed elsewhere, a new ask taking its place), so a tap meant for the old one can't answer it.
+  const [arming, setArming] = useState(0);
+  const userMoved = useRef(false);
+  const shownKey = useRef<string | null>(null);
 
   const found = entries.findIndex((entry) => entry.key === currentKey);
   const index = found >= 0 ? found : (nextUnansweredIndex(entries, drafts, -1) ?? 0);
@@ -154,6 +160,15 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
   useEffect(() => {
     if (entryKey && entryKey !== currentKey) setCurrentKey(entryKey);
   }, [currentKey, entryKey]);
+  useEffect(() => {
+    if (!entryKey || entryKey === shownKey.current) return;
+    const before = shownKey.current;
+    shownKey.current = entryKey;
+    const moved = userMoved.current;
+    userMoved.current = false;
+    if (before !== null && !moved) setArming((count) => count + 1);
+  }, [entryKey]);
+  const armed = useUserAskArmed(arming);
   const complete = userAskDeckComplete(entries, drafts);
 
   const submit = useCallback(
@@ -177,14 +192,16 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
   const goTo = useCallback(
     (nextIndex: number) => {
       const target = entries[nextIndex];
-      if (target) setCurrentKey(target.key);
+      if (!target) return;
+      userMoved.current = true;
+      setCurrentKey(target.key);
     },
     [entries],
   );
 
   const commit = useCallback(
     (draft: UserAskDraft) => {
-      if (!entry || busy) return;
+      if (!entry || busy || !armed) return;
       const nextDrafts = { ...drafts, [entry.key]: draft };
       setDrafts(nextDrafts);
       const next = nextUnansweredIndex(entries, nextDrafts, index);
@@ -194,13 +211,14 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
       }
       goTo(next);
     },
-    [busy, drafts, entries, entry, goTo, index, submit],
+    [armed, busy, drafts, entries, entry, goTo, index, submit],
   );
 
   if (!entry) return null;
   const draft = drafts[entry.key] ?? EMPTY_USER_ASK_DRAFT;
 
   const onKey = ({ key }: { key: string }) => {
+    if (!armed) return;
     if (key === "ArrowLeft" && index > 0) return goTo(index - 1);
     if (key === "ArrowRight" && index < total - 1) return goTo(index + 1);
     const option = DIGITS.includes(key) ? entry.question.options[Number(key) - 1] : undefined;
@@ -214,6 +232,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
         entry={entry}
         draft={draft}
         busy={busy}
+        armed={armed}
         onPick={(choiceId) => commit(pickUserAskOption(draft, choiceId))}
         onType={(text) => setDrafts((current) => ({ ...current, [entry.key]: typeUserAskText(text) }))}
         onConfirmText={() => commit(typeUserAskText(draft.text))}
@@ -233,7 +252,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
             <IconButton icon={Icons.stella.ChevronRight} label={t("userAsk.question.next")} disabled={index === total - 1} onPress={() => goTo(index + 1)} />
           </row>
         ) : null}
-        <row grow={1} w={0} minW={0} align="center" justify="end" gap={8}>
+        <row grow={1} w={0} minW={0} align="center" justify="end" gap={8} opacity={armed ? 1 : USER_ASK_UNARMED_OPACITY} motion={{ dur: 0.2, bounce: 0 }}>
           <Button
             variant={draft.skipped ? "secondary" : "ghost"}
             icon={draft.skipped ? Icons.stella.Check : undefined}
@@ -244,7 +263,7 @@ export function UserAskDeck({ asks }: { asks: readonly UserAsk[] }) {
             {draft.skipped ? t("userAsk.question.skipped") : t("userAsk.question.skip")}
           </Button>
           {total > 1 && complete ? (
-            <Button variant="primary" busy={busy} label={busy ? t("userAsk.question.sending") : t("userAsk.question.submit")} onPress={() => void submit(drafts)}>
+            <Button variant="primary" busy={busy} label={busy ? t("userAsk.question.sending") : t("userAsk.question.submit")} onPress={() => armed && void submit(drafts)}>
               {t("userAsk.question.submit")}
             </Button>
           ) : null}

@@ -6,7 +6,7 @@ import type {
   UserAskAnswerFieldValue,
 } from "@stella/contracts/user-ask";
 import type { UserAskRecord } from "@stella/contracts/user-ask-deck";
-import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer } from "@stella/contracts/user-ask";
+import { USER_ASK_CLOUD_ORIGIN_DEVICE_ID, userAskAwaitsAnswer, userAskShowsOn } from "@stella/contracts/user-ask";
 import { getDesktopApi } from "@/platform/desktop/api";
 import { isWebsiteHost } from "@/platform/capabilities";
 import { backendClient, backendUrl } from "@/platform/backend/backend-client";
@@ -114,9 +114,11 @@ const replaceAsks = (rows: unknown) => {
   emit();
 };
 
+// Relayed asks come from another device; a computer-bound one stays on the screen of the computer that asked.
 const relayedRows = (rows: unknown): readonly UserAsk[] =>
   (Array.isArray(rows) ? rows : [])
     .filter(isUsableAsk)
+    .filter((ask) => userAskShowsOn(ask, undefined))
     .map((ask) => ({ ...ask, relayed: true }));
 
 const webAsksRequest = async (

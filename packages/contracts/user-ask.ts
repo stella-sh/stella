@@ -286,6 +286,7 @@ export type UserAskQuestion = Readonly<{
 export type UserAskQuestionDetail = Readonly<{
   kind: "question";
   questions: readonly UserAskQuestion[];
+  computerBound?: true;
 }>;
 
 export type UserAskSecureInputDetail = Readonly<{
@@ -294,6 +295,7 @@ export type UserAskSecureInputDetail = Readonly<{
   detail?: string;
   fields: readonly UserAskField[];
   save?: UserAskSaveTarget;
+  computerBound?: true;
 }>;
 
 export const userAskFieldIsRememberable = (field: UserAskField): boolean =>
@@ -307,6 +309,23 @@ export const userAskOffersRemember = (detail: UserAskDetail): boolean =>
   );
 
 export type UserAskDetail = UserAskQuestionDetail | UserAskSecureInputDetail;
+
+/**
+ * A computer-bound card needs the person at the computer that asked (a CAPTCHA or sign-in in its browser, a dialog on
+ * its screen): it shows only on that computer's screen, and never pushes to a phone or shows on other devices.
+ */
+export const userAskComputerBound = (detail: UserAskDetail | null | undefined): boolean => detail?.computerBound === true;
+
+/** A card's detail as an older backend accepts it (its detail parser refuses fields it doesn't know). */
+export const userAskDetailForOlderBackend = (detail: UserAskDetail): UserAskDetail => {
+  if (detail.computerBound !== true) return detail;
+  const { computerBound: _bound, ...rest } = detail;
+  return rest as UserAskDetail;
+};
+
+/** Whether a card from `originDeviceId` shows on `deviceId` (undefined: a phone or the web, which hold no asks). */
+export const userAskShowsOn = (ask: Pick<UserAsk, "detail" | "originDeviceId">, deviceId: string | undefined): boolean =>
+  !userAskComputerBound(ask.detail) || (deviceId !== undefined && deviceId === ask.originDeviceId);
 
 export const USER_ASK_CLOUD_ORIGIN_DEVICE_ID = "stella-cloud";
 

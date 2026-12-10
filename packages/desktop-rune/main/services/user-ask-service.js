@@ -43,6 +43,9 @@ import {
   userAskTitleOf,
   userAskTtlMs,
   validateUserAskResponses,
+  userAskComputerBound,
+  userAskDetailForOlderBackend,
+  userAskShowsOn,
 } from "@stella/contracts/user-ask";
 import { protectValue } from "@stella/node-shared/shared/protected-storage";
 import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs";
@@ -467,6 +470,9 @@ export class UserAskService {
                 this.closeOrphanedOwnAsk(ask.askId);
                 continue;
             }
+            if (!userAskShowsOn(ask, deviceId || undefined)) {
+                continue;
+            }
             seen.add(ask.askId);
             const current = this.mirrored.get(ask.askId);
             if (current && current.revision >= ask.revision) {
@@ -560,6 +566,10 @@ export class UserAskService {
             }
             record.watchingPresence = false;
             this.showAskBanner(record.ask, "away");
+            if (userAskComputerBound(record.ask.detail)) {
+                this.options.log?.("user_ask_push", { askId: record.ask.askId, reason: "away", outcome: "computer_bound" });
+                continue;
+            }
             void this.tellCloudUserAway(record.ask.askId);
         }
     }
@@ -725,7 +735,7 @@ export class UserAskService {
             blocking,
             timeoutMs,
             kind: "question",
-            detail: { kind: "question", questions },
+            detail: { kind: "question", questions, ...(request.computerBound === true ? { computerBound: true } : {}) },
         });
     }
     async requestSecureInput(request) {
@@ -777,6 +787,7 @@ export class UserAskService {
                 purpose: request.purpose,
                 ...(request.detail ? { detail: request.detail } : {}),
                 fields: askFields,
+                ...(request.computerBound === true ? { computerBound: true } : {}),
                 ...(save
                     ? {
                         save: {
@@ -2081,9 +2092,18 @@ export class UserAskService {
         return cloudPublishSettled(response);
     }
     async sendAskOpen(ask) {
-        const present = this.asks.get(ask.askId)?.present === true;
-        const response = await this.postAskOpen(ask, present);
-        if (present && response?.status === 400) {
+        // A computer-bound card is published as "present": the cloud never pushes it, and this computer never
+        // reports the user away for it (userLeft). An older cloud refuses its detail field: send it without.
+        const bound = userAskComputerBound(ask.detail);
+        const present = bound || this.asks.get(ask.askId)?.present === true;
+        if (bound) {
+            this.options.log?.("user_ask_push", { askId: ask.askId, reason: "open", outcome: "computer_bound" });
+        }
+        let response = await this.postAskOpen(ask, present);
+        if (bound && response?.status === 400) {
+            response = await this.postAskOpen({ ...ask, detail: userAskDetailForOlderBackend(ask.detail) }, present);
+        }
+        if (present && !bound && response?.status === 400) {
             return cloudPublishSettled(await this.postAskOpen(ask, false));
         }
         return cloudPublishSettled(response);

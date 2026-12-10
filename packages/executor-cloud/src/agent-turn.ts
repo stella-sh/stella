@@ -29,6 +29,8 @@ import {
   type ToolUpdateCallback,
 } from "@stella/runtime/kernel/tools/types.js";
 import { openAgentInbox } from "./agent-inbox.js";
+import { STELLA_MESSAGE_TARGET } from "@stella/contracts/agent-directory";
+import { createCloudStellaFirst, isStellaFirstTool, type CloudStellaFirst } from "./cloud-stella-first.js";
 import {
   CLOUD_AGENT_MESSAGE_PATH,
   type CloudAgentMessageRequest,
@@ -417,7 +419,12 @@ export const runAgentTurn = (
       const brief = cloudAgentBrief(history, input.prompt, history[0]?.seq === 1);
       const nestedSends = new Map<string, number>();
       const nestedHelperCalls = new Map<string, number>();
+      let stellaFirst: CloudStellaFirst | undefined;
       const agentTool = async (rpc: Extract<CodeKeeperRpc, { op: "agent-tool" }>): Promise<AgentToolReply> => {
+        if (isStellaFirstTool(rpc.name)) {
+          if (!stellaFirst) return { text: `${rpc.name} isn't ready yet in this turn; try again.`, isError: true };
+          return await stellaFirst.screen(rpc.name, rpc.args, rpc.callId);
+        }
         const replyOf = (result: Awaited<ReturnType<typeof messenger.run>>): AgentToolReply =>
           result.error !== undefined
             ? { text: result.error, isError: true }
@@ -565,6 +572,27 @@ export const runAgentTurn = (
         });
         return receipt;
       };
+      const admit = ({ messageId }: { messageId?: string }) => {
+        if (!messageId || admitted.has(messageId)) return;
+        admitted.add(messageId);
+        unconfirmed.add(messageId);
+        void sendReceipts();
+      };
+      stellaFirst = createCloudStellaFirst({
+        inbox,
+        admit,
+        tellStella: async (key, note) => {
+          const request: CloudAgentMessageRequest = { turnId: input.turnId, callId: key, to: STELLA_MESSAGE_TARGET, message: note };
+          const response = await postJson(CLOUD_AGENT_MESSAGE_PATH, request);
+          const body = (await response.json().catch(() => null)) as CloudAgentMessageResponse | null;
+          if (!body?.ok) throw new Error(body?.error ?? `the message was refused (${response.status})`);
+          return true;
+        },
+        run: async (name, args, requestId, signal) =>
+          await keeper.call(requestId, name, args, { ...context, requestId }, signal),
+        log: (line) => console.warn(line),
+      });
+      const screenedInbox = stellaFirst.inbox;
       let llmCalls = 0;
       let inputTokens = 0;
       let outputTokens = 0;
@@ -627,24 +655,19 @@ export const runAgentTurn = (
               onSteps: liveSteps.changed,
               inbox: {
                 take: async () => {
-                  const taken = await inbox.take();
+                  const taken = await screenedInbox.take();
                   turnInputs.push(...taken.map(({ text }) => text));
                   turnLog.push(...taken.map(({ text }) => ({ role: "user", content: text })));
                   return taken;
                 },
                 close: async () => {
-                  const late = await inbox.close();
+                  const late = await screenedInbox.close();
                   turnInputs.push(...late.map(({ text }) => text));
                   turnLog.push(...late.map(({ text }) => ({ role: "user", content: text })));
                   return late;
                 },
                 reopen: () => inbox.reopen(),
-                admit: ({ messageId }) => {
-                  if (!messageId || admitted.has(messageId)) return;
-                  admitted.add(messageId);
-                  unconfirmed.add(messageId);
-                  void sendReceipts();
-                },
+                admit,
               },
               quietEnd: {
                 done: () => messenger.report() !== undefined,

@@ -15,6 +15,9 @@ import {
 
 export const ASK_USER_TOOL_NAME = "ask_user";
 
+export const AT_COMPUTER_DESCRIPTION =
+  "True when answering needs the person at this computer (a CAPTCHA or sign-in in its browser, a dialog on its screen): the card shows only on this computer's screen and never pushes to their phone. A task that just used this computer's browser or screen and asks about it gets this by default; pass false when the answer could come from anywhere.";
+
 export const ASK_USER_TOOL_LABEL = "Ask the user";
 
 export const ASK_USER_TOOL_WORKING_TEXT = "Asking";
@@ -85,6 +88,10 @@ export const ASK_USER_TOOL_PARAMETERS: Record<string, unknown> = {
       type: "boolean",
       description: "Wait with no default, reaching the user urgently (sound, repeated phone pushes). For hard-to-undo actions only.",
     },
+    at_computer: {
+      type: "boolean",
+      description: AT_COMPUTER_DESCRIPTION,
+    },
   },
   required: ["questions"],
 };
@@ -95,6 +102,8 @@ export type PreparedAskUser =
       questions: readonly UserAskQuestion[];
       blocking: boolean;
       timeoutMs?: number;
+      /** The caller's at_computer, when it gave one. */
+      atComputer?: boolean;
     }
   | { ok: false; error: string };
 
@@ -131,6 +140,7 @@ export const prepareAskUser = (
     ok: true,
     questions,
     blocking,
+    ...(typeof args.at_computer === "boolean" ? { atComputer: args.at_computer } : {}),
     ...(blocking
       ? {}
       : { timeoutMs: clampUserAskTimeoutMs(args.timeout_ms ?? args.timeoutMs) }),

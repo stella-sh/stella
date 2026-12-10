@@ -54,6 +54,11 @@ export const createRequestSecureInputTool = (
         description:
           "Only look in the saved values: return the saved value, or `not_saved` with the names of what is saved, and never show the user a card.",
       },
+      at_computer: {
+        type: "boolean",
+        description:
+          "True when only someone at this computer can give it (a code shown on its screen, a sign-in in its browser): the card shows only on this computer's screen and never pushes to their phone.",
+      },
       replace_saved: {
         type: "boolean",
         description:
