@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "이 뷰가 아직 계정에 도착하지 않았습니다. 잠시 후 다시 시도하세요.",
         "madeWithStella": "Stella로 제작",
-        "makeYourOwn": "나만의 것 만들기",
+        "openInStella": "Stella에서 열기",
         "makeYourOwnAsk": "“{title}”의 내 사본을 만들어 줘: {url}"
       },
       "driveTrash": {

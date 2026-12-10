@@ -4952,7 +4952,7 @@
       "viewShare": {
         "notSynced": "Toto zobrazení se ještě nedostalo do vašeho účtu. Zkuste to za chvíli znovu.",
         "madeWithStella": "Vytvořeno se Stellou",
-        "makeYourOwn": "Vytvořte si vlastní",
+        "openInStella": "Otevřít ve Stelle",
         "makeYourOwnAsk": "Vytvoř mi vlastní kopii „{title}“: {url}"
       },
       "driveTrash": {

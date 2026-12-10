@@ -4907,7 +4907,7 @@
       "viewShare": {
         "notSynced": "Esta vista aún no ha llegado a tu cuenta. Vuelve a intentarlo en un momento.",
         "madeWithStella": "Hecho con Stella",
-        "makeYourOwn": "Crea el tuyo",
+        "openInStella": "Abrir en Stella",
         "makeYourOwnAsk": "Hazme mi propia copia de «{title}»: {url}"
       },
       "driveTrash": {

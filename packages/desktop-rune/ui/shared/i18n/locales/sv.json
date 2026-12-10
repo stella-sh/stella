@@ -4886,7 +4886,7 @@
       "viewShare": {
         "notSynced": "Den här vyn har inte nått ditt konto än. Försök igen om en stund.",
         "madeWithStella": "Skapad med Stella",
-        "makeYourOwn": "Gör din egen",
+        "openInStella": "Öppna i Stella",
         "makeYourOwnAsk": "Gör en egen kopia av ”{title}” åt mig: {url}"
       },
       "driveTrash": {

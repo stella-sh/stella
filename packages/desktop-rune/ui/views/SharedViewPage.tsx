@@ -6,16 +6,11 @@ import { ViewRoot } from "./ViewRenderer";
 import { HtmlViewFrame } from "./HtmlViewFrame";
 import type { ViewSnapshot } from "@stella/views/session";
 import { ViewFailed, ViewStoppedNote, viewStopped } from "./ViewProblemNote";
+import { SHARED_VIEW_OPEN_SUFFIX } from "@stella/contracts/view-share";
 
 const FOOTER = look(fontSize.xs, 400);
 const STELLA_URL = "https://stella.sh";
 const ASK_TITLE_MAX = 90;
-
-function makeYourOwnUrl(request: string): string {
-  const url = new URL("/download", STELLA_URL);
-  url.searchParams.set("ask", request);
-  return url.toString();
-}
 
 function dismissBoot() {
   document.getElementById("boot")?.remove();
@@ -90,10 +85,14 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
     [views, filePath],
   );
   const problem = snapshot?.problem ?? null;
-  const makeYourOwn = useCallback(() => {
+  const openInStella = useCallback(() => {
     const name = title.trim().length > ASK_TITLE_MAX ? `${title.trim().slice(0, ASK_TITLE_MAX - 1).trimEnd()}…` : title.trim();
-    const page = `${location.origin}${location.pathname}`;
-    window.open(makeYourOwnUrl(t("shell.display.viewShare.makeYourOwnAsk", { title: name || "Stella View", url: page })), "_blank", "noopener,noreferrer");
+    const page = `${location.origin}${location.pathname.replace(/\/+$/u, "")}`;
+    const open = new URL(`${page}${SHARED_VIEW_OPEN_SUFFIX}`);
+    open.searchParams.set("ask", t("shell.display.viewShare.makeYourOwnAsk", { title: name || "Stella View", url: page }));
+    const ref = new URLSearchParams(location.search).get("ref");
+    if (ref) open.searchParams.set("ref", ref);
+    location.assign(open.toString());
   }, [t, title]);
   const keys = snapshot?.keys.length ? { focusable: true, autoFocus: true, keys: [...snapshot.keys], onKey: (e: { chord: string }) => views?.key(filePath, e.chord) } : {};
 
@@ -132,8 +131,8 @@ function SharedView({ filePath, title, isPrivate }: { filePath: string; title: s
             />
           </row>
           {isPrivate ? null : (
-          <Button id="shared-view-make-your-own" variant="primary" size="lg" onPress={makeYourOwn}>
-            {t("shell.display.viewShare.makeYourOwn")}
+          <Button id="shared-view-open-in-stella" variant="primary" size="lg" onPress={openInStella}>
+            {t("shell.display.viewShare.openInStella")}
           </Button>
           )}
         </row>

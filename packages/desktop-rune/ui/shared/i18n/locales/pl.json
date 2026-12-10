@@ -4952,7 +4952,7 @@
       "viewShare": {
         "notSynced": "Ten widok nie dotarł jeszcze do Twojego konta. Spróbuj ponownie za chwilę.",
         "madeWithStella": "Stworzone w Stelli",
-        "makeYourOwn": "Stwórz własny",
+        "openInStella": "Otwórz w Stelli",
         "makeYourOwnAsk": "Zrób mi własną kopię „{title}”: {url}"
       },
       "driveTrash": {

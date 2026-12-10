@@ -4952,7 +4952,7 @@
       "viewShare": {
         "notSynced": "Это представление ещё не попало в ваш аккаунт. Попробуйте ещё раз через минуту.",
         "madeWithStella": "Сделано в Stella",
-        "makeYourOwn": "Сделать свою",
+        "openInStella": "Открыть в Stella",
         "makeYourOwnAsk": "Сделай мне мою копию «{title}»: {url}"
       },
       "driveTrash": {

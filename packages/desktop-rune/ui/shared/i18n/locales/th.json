@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "มุมมองนี้ยังไม่ถึงบัญชีของคุณ ลองอีกครั้งในอีกสักครู่",
         "madeWithStella": "สร้างด้วย Stella",
-        "makeYourOwn": "สร้างของคุณเอง",
+        "openInStella": "เปิดใน Stella",
         "makeYourOwnAsk": "สร้างสำเนาของ “{title}” ให้ฉัน: {url}"
       },
       "driveTrash": {

@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "此檢視尚未同步到你的帳戶。請稍後再試。",
         "madeWithStella": "以 Stella 製作",
-        "makeYourOwn": "製作你自己的",
+        "openInStella": "在 Stella 中開啟",
         "makeYourOwnAsk": "幫我做一份「{title}」的副本：{url}"
       },
       "driveTrash": {

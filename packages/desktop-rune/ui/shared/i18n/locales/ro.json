@@ -4919,7 +4919,7 @@
       "viewShare": {
         "notSynced": "Această vizualizare nu a ajuns încă în contul tău. Încearcă din nou peste un moment.",
         "madeWithStella": "Creat cu Stella",
-        "makeYourOwn": "Creează-ți propria",
+        "openInStella": "Deschide în Stella",
         "makeYourOwnAsk": "Fă-mi propria copie a „{title}”: {url}"
       },
       "driveTrash": {

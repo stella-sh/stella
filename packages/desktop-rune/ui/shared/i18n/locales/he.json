@@ -4919,7 +4919,7 @@
       "viewShare": {
         "notSynced": "התצוגה הזו עדיין לא הגיעה לחשבון שלך. אפשר לנסות שוב בעוד רגע.",
         "madeWithStella": "נוצר עם Stella",
-        "makeYourOwn": "צרו משלכם",
+        "openInStella": "פתיחה ב-Stella",
         "makeYourOwnAsk": "צור לי עותק משלי של „{title}”: {url}"
       },
       "driveTrash": {

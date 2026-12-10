@@ -4886,7 +4886,7 @@
       "viewShare": {
         "notSynced": "यह व्यू अभी आपके खाते तक नहीं पहुँचा है। थोड़ी देर में फिर से कोशिश करें।",
         "madeWithStella": "Stella से बनाया गया",
-        "makeYourOwn": "अपना बनाएँ",
+        "openInStella": "Stella में खोलें",
         "makeYourOwnAsk": "मेरे लिए “{title}” की अपनी कॉपी बनाओ: {url}"
       },
       "driveTrash": {

@@ -5018,7 +5018,7 @@
       "viewShare": {
         "notSynced": "لم يصل هذا العرض إلى حسابك بعد. حاول مرة أخرى بعد لحظة.",
         "madeWithStella": "صُنع باستخدام Stella",
-        "makeYourOwn": "اصنع نسختك",
+        "openInStella": "افتح في Stella",
         "makeYourOwnAsk": "أنشئ لي نسختي الخاصة من «{title}»: {url}"
       },
       "driveTrash": {

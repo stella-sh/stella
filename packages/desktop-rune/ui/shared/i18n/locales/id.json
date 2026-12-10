@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "Tampilan ini belum sampai ke akunmu. Coba lagi sebentar lagi.",
         "madeWithStella": "Dibuat dengan Stella",
-        "makeYourOwn": "Buat milikmu",
+        "openInStella": "Buka di Stella",
         "makeYourOwnAsk": "Buatkan salinan saya sendiri dari “{title}”: {url}"
       },
       "driveTrash": {

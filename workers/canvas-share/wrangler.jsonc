@@ -5,6 +5,11 @@
   "compatibility_date": "2026-08-30",
   "compatibility_flags": ["nodejs_compat"],
 
+  "rules": [
+    { "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true },
+    { "type": "Text", "globs": ["**/*.svg"], "fallthrough": true }
+  ],
+
   "assets": {
     "directory": "./view-assets",
     "binding": "ASSETS",
@@ -18,6 +23,11 @@
       "binding": "SHARES_BUCKET",
       "bucket_name": "stella-canvas-shares"
     }
+  ],
+
+  // The stella.sh site's event counter (packages/website/site-events.mjs): share views and opens-in-Stella as fork/*.
+  "analytics_engine_datasets": [
+    { "binding": "SITE_EVENTS", "dataset": "stella_site_events" }
   ],
 
   "vars": {

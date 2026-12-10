@@ -4886,7 +4886,7 @@
       "viewShare": {
         "notSynced": "Ez a nézet még nem érkezett meg a fiókodba. Próbáld újra egy pillanat múlva.",
         "madeWithStella": "Stellával készült",
-        "makeYourOwn": "Készítsd el a sajátod",
+        "openInStella": "Megnyitás a Stellában",
         "makeYourOwnAsk": "Készíts nekem saját másolatot erről: „{title}” {url}"
       },
       "driveTrash": {

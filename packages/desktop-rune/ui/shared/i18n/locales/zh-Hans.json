@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "此视图尚未同步到你的账户。请稍后再试。",
         "madeWithStella": "用 Stella 制作",
-        "makeYourOwn": "制作你自己的",
+        "openInStella": "在 Stella 中打开",
         "makeYourOwnAsk": "帮我做一份“{title}”的副本：{url}"
       },
       "driveTrash": {

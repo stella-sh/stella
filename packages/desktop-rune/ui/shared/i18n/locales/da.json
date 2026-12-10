@@ -4886,7 +4886,7 @@
       "viewShare": {
         "notSynced": "Denne visning er ikke nået til din konto endnu. Prøv igen om et øjeblik.",
         "madeWithStella": "Lavet med Stella",
-        "makeYourOwn": "Lav din egen",
+        "openInStella": "Åbn i Stella",
         "makeYourOwnAsk": "Lav min egen kopi af “{title}”: {url}"
       },
       "driveTrash": {

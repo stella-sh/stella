@@ -4886,7 +4886,7 @@
       "viewShare": {
         "notSynced": "Bu görünüm henüz hesabına ulaşmadı. Birazdan tekrar dene.",
         "madeWithStella": "Stella ile yapıldı",
-        "makeYourOwn": "Kendininkini yap",
+        "openInStella": "Stella'da aç",
         "makeYourOwnAsk": "Bana “{title}” için kendi kopyamı yap: {url}"
       },
       "driveTrash": {

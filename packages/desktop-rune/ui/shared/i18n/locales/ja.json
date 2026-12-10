@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "このビューはまだアカウントに届いていません。少ししてからもう一度お試しください。",
         "madeWithStella": "Stella で作成",
-        "makeYourOwn": "自分用に作る",
+        "openInStella": "Stellaで開く",
         "makeYourOwnAsk": "「{title}」の自分用のコピーを作って: {url}"
       },
       "driveTrash": {

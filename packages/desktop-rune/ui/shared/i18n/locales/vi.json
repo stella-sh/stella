@@ -4853,7 +4853,7 @@
       "viewShare": {
         "notSynced": "Chế độ xem này chưa đến tài khoản của bạn. Hãy thử lại sau giây lát.",
         "madeWithStella": "Tạo bằng Stella",
-        "makeYourOwn": "Tạo bản của bạn",
+        "openInStella": "Mở trong Stella",
         "makeYourOwnAsk": "Tạo cho tôi bản sao riêng của “{title}”: {url}"
       },
       "driveTrash": {
