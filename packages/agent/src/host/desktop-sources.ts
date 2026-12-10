@@ -281,12 +281,13 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
     ...(options.placement ? { placement: options.placement } : {}),
     executionContext: async () => {
       const loaded = await options.executionContext?.();
+      // Every access the loader found goes through (email, emotes, Always-on…): only the devices and where Stella runs are this computer's own.
+      const { devices = [], devicesKnown = false, destination: _loadedDestination, placement: _placement, ...access }: Partial<ExecutionContextSnapshot> = loaded ?? {};
       return createExecutionContextSnapshot({
-        devices: loaded?.devicesKnown ? loaded.devices : null,
+        ...access,
+        devices: devicesKnown ? devices : null,
         destination: options.destination,
-        media: loaded?.media ?? options.media?.(),
-        emotes: loaded?.emotes,
-        alwaysOn: loaded?.alwaysOn,
+        media: access.media ?? options.media?.(),
       });
     },
     locale: async () => options.locale?.(),
