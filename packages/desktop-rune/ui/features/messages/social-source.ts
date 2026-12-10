@@ -56,12 +56,27 @@ function retainThread(conversationId: string): void {
   }
 }
 
+const PREFETCHED_THREADS = 3;
+const prefetchedThreads = new Map<string, () => void>();
+
+/** Starts loading a conversation the pointer is on, so a click usually finds its messages already here. Kept apart from the opened ones, so passing over rows never pushes those out. */
+export function prefetchThread(conversationId: string): void {
+  if (retainedThreads.has(conversationId) || prefetchedThreads.has(conversationId)) return;
+  prefetchedThreads.set(conversationId, backendClient.watch("social.thread", { conversationId, activity: false }, () => {}, () => {}));
+  for (const [id, stop] of prefetchedThreads) {
+    if (prefetchedThreads.size <= PREFETCHED_THREADS) break;
+    prefetchedThreads.delete(id);
+    stop();
+  }
+}
+
 let lastOwner = readBackendAccountOwner();
 subscribeBackendAccount(() => {
   const owner = readBackendAccountOwner();
   if (owner === lastOwner) return;
-  for (const stop of retainedThreads.values()) stop();
+  for (const stop of [...retainedThreads.values(), ...prefetchedThreads.values()]) stop();
   retainedThreads.clear();
+  prefetchedThreads.clear();
   if (storedInbox && (lastOwner !== null || (owner !== null && owner !== storedInbox.owner))) {
     storedInbox = null;
     clearTimeout(inboxWrite);

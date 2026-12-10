@@ -13,7 +13,7 @@ export type MessagesNav = {
   open: boolean;
   conversationId: string | null;
   addFriendOpen: boolean;
-  replyTo: { conversationId: string; seq: number; authorName?: string; text?: string } | null;
+  replyTo: { conversationId: string; seq: number; authorName?: string; text?: string; attachments?: { count: number; image: boolean; name: string } } | null;
   editing: { conversationId: string; seq: number } | null;
   /** A message to bring into view and highlight; `nonce` repeats a jump to the same message. */
   jump: { conversationId: string; seq: number; nonce: number } | null;

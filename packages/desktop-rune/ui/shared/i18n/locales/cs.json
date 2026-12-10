@@ -4928,7 +4928,9 @@
       "typingOne": "{name} píše",
       "typingMany": "{names} píšou",
       "stellaWorking": "Stella ({name}) píše odpověď",
-      "stellaNeedsComputer": "Stella potřebuje zapnutý počítač, aby tu mohla odpovědět"
+      "stellaNeedsComputer": "Stella potřebuje zapnutý počítač, aby tu mohla odpovědět",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Zpráva pro {name}",

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import type { SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
-import { useLocale, useT } from "@/shared/i18n";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { WorkingDots } from "../../../../desktop-rune/ui/kit";
 import { StellaCharacter } from "../../../../desktop-rune/ui/kit/StellaCharacter";
@@ -22,7 +22,7 @@ import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/mes
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "../../../../desktop-rune/ui/features/messages/people-text";
 import { useChatSurfaceLook } from "../../../../desktop-rune/ui/chat/chat-text";
 import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
-import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
+import { attachmentPreview, fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
 import { messagesOutbox, outboxEntryOf, useOutboxEntries, withOutbox } from "../../../../desktop-rune/ui/features/messages/outbox";
 import { refreshTeamEmotes, rememberEmote, useMessageEmotes, useMyEmotes, useQuickReactionEmotes, useTeamEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
 import { addToTeam } from "../../../../desktop-rune/ui/features/messages/emotes/EmoteParts";
@@ -555,13 +555,14 @@ function ActivityLine({ conversationId, fallback, people: threadPeople, meId, no
   const typing = others.filter((a) => a.kind === "typing").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
   const stella = others.filter((a) => a.kind === "stella").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
   if (typing.length === 0 && stella.length === 0) {
-    // Seen only by me: my Stella couldn't answer a mention here because none of my computers is on.
-    if (notice !== "needs_computer") return null;
+    // Seen only by me: why my Stella couldn't answer a mention here (cleared by its next reply).
+    if (!notice) return null;
+    const noticeText = notice === "needs_computer" ? t("messages.activity.stellaNeedsComputer") : notice === "timed_out" ? t("messages.activity.stellaTimedOut") : t("messages.activity.stellaFailed");
     return (
       <row id="people-stella-notice" gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} minH={28}>
         <StellaCharacter size={14} eyeColor={c.background} />
         <text {...SMALL} size={13} color={c.textMuted} grow={1} minW={0} maxLines={2}>
-          {t("messages.activity.stellaNeedsComputer")}
+          {noticeText}
         </text>
       </row>
     );
@@ -976,6 +977,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
       }
     })();
   }, [chatContext, conversationId, editingHere, message, nav.replyTo, setMessage, t, thread]);
+  const tPlural = useTPlural();
   const target = nav.replyTo?.conversationId === conversationId ? thread?.messages.find((m) => m.seq === nav.replyTo?.seq) : undefined;
   // Starting a reply or an edit from the message menu brings the keyboard up, as a phone's messages app does.
   const [focusRequestId, setFocusRequestId] = useState(0);
@@ -999,7 +1001,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
       setFocusRequestId((n) => n + 1);
     }
   };
-  const banner = editingHere ? { label: t("messages.phone.editing"), text: peoplePlainText(editingHere.original), cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: peoplePlainText(target.text) || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
+  const banner = editingHere ? { label: t("messages.phone.editing"), text: peoplePlainText(editingHere.original), cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: peoplePlainText(target.text) || (target.attachments.length ? attachmentPreview({ count: target.attachments.length, image: target.attachments[0]!.contentType.startsWith("image/"), name: target.attachments[0]!.name }, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : t("messages.photo")), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
   return (
     <col w="full">
       {maker !== null ? (

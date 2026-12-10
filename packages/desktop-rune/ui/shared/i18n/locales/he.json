@@ -4864,7 +4864,9 @@
       "typingOne": "{name} מקליד/ה",
       "typingMany": "{names} מקלידים",
       "stellaWorking": "Stella של {name} כותבת תשובה",
-      "stellaNeedsComputer": "כדי ש-Stella תענה כאן, המחשב שלכם צריך להיות דלוק"
+      "stellaNeedsComputer": "כדי ש-Stella תענה כאן, המחשב שלכם צריך להיות דלוק",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "הודעה ל-{name}",

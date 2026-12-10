@@ -4800,7 +4800,9 @@
       "typingOne": "{name} πληκτρολογεί",
       "typingMany": "{names} πληκτρολογούν",
       "stellaWorking": "Η Stella ({name}) γράφει απάντηση",
-      "stellaNeedsComputer": "Η Stella χρειάζεται τον υπολογιστή σου ανοιχτό για να απαντήσει εδώ"
+      "stellaNeedsComputer": "Η Stella χρειάζεται τον υπολογιστή σου ανοιχτό για να απαντήσει εδώ",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Μήνυμα προς {name}",

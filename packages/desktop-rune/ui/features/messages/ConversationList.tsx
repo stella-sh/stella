@@ -8,7 +8,7 @@ import { StellaCharacter } from "../../kit/StellaCharacter";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav } from "./messages-nav";
-import { useSocialInbox, useSocialInboxProblem } from "./social-source";
+import { prefetchThread, useSocialInbox, useSocialInboxProblem } from "./social-source";
 import { MyProfileButton, useNeedsProfile } from "./profile";
 import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
@@ -118,11 +118,11 @@ function PreviewText({ text, emotes, color }: { text: string; emotes: Record<str
   );
 }
 /** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */
-function Row({ id, label, selected, onPress, picture, title, beside, preview, previewEmotes, strong, trailing }: { id: string; label: string; selected: boolean; onPress: () => void; picture: React.ReactNode; title: string; beside?: React.ReactNode; preview: string; previewEmotes?: Record<string, string>; strong: boolean; trailing?: React.ReactNode }) {
+function Row({ id, label, selected, onPress, onHover, picture, title, beside, preview, previewEmotes, strong, trailing }: { id: string; label: string; selected: boolean; onPress: () => void; onHover?: (inside: boolean) => void; picture: React.ReactNode; title: string; beside?: React.ReactNode; preview: string; previewEmotes?: Record<string, string>; strong: boolean; trailing?: React.ReactNode }) {
   const tk = useTokens();
   const l = listLook(tk);
   return (
-    <row id={id} role="button" selected={selected} label={label} focusable w="full" h={ROW_H} px={8} gap={10} align="center" radius={radius.lg} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }} onPress={onPress}>
+    <row id={id} role="button" selected={selected} label={label} focusable w="full" h={ROW_H} px={8} gap={10} align="center" radius={radius.lg} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} hoverGroup focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.lg }} onPress={onPress} onHover={onHover}>
       {picture}
       <col grow={1} minW={0}>
         <row w="full" align="center" gap={6}>
@@ -180,6 +180,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
       label={c.title}
       selected={selected}
       onPress={() => pick(c.id)}
+      onHover={(inside) => inside && prefetchThread(c.id)}
       picture={c.kind === "group" ? <GroupAvatar size={AVATAR} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={AVATAR} presence={c.peer?.presence} ring={selected ? undefined : tk.c.background} />}
       title={c.title}
       beside={
@@ -207,7 +208,7 @@ const ChannelRow = memo(function ChannelRow({ c, selected }: { c: SocialConversa
   const unread = c.notify === "none" ? 0 : c.unread;
   const strong = unread > 0 || c.mentioned;
   return (
-    <row id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`} role="button" selected={selected} label={c.title} focusable w="full" h={32} pl={12} pr={8} gap={8} align="center" radius={radius.md} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} onPress={() => pick(c.id)}>
+    <row id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`} role="button" selected={selected} label={c.title} focusable w="full" h={32} pl={12} pr={8} gap={8} align="center" radius={radius.md} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} onPress={() => pick(c.id)} onHover={(inside) => inside && prefetchThread(c.id)}>
       <ChannelGlyph size={14} isPrivate={c.private} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} />
       <text {...TITLE} size={fontSize.base} weight={strong ? 600 : 450} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
         {c.title}

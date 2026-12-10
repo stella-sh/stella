@@ -4800,7 +4800,9 @@
       "typingOne": "{name} skriver",
       "typingMany": "{names} skriver",
       "stellaWorking": "{name}s Stella skriver et svar",
-      "stellaNeedsComputer": "Stella trenger at datamaskinen din er på for å svare her"
+      "stellaNeedsComputer": "Stella trenger at datamaskinen din er på for å svare her",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Melding til {name}",

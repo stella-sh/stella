@@ -4734,7 +4734,9 @@
       "typingOne": "{name} 正在輸入",
       "typingMany": "{names} 正在輸入",
       "stellaWorking": "{name} 的 Stella 正在撰寫回覆",
-      "stellaNeedsComputer": "你的電腦需要開機，Stella 才能在這裡回覆"
+      "stellaNeedsComputer": "你的電腦需要開機，Stella 才能在這裡回覆",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "傳訊息給 {name}",

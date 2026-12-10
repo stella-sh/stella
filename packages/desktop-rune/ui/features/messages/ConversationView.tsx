@@ -3,7 +3,6 @@ import type { ScrollPos } from "../../rune";
 import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { StellaCharacter } from "../../kit/StellaCharacter";
@@ -13,7 +12,7 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { attachmentUrl, socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
 import { useTileSource } from "./attachment-pictures";
 import { ChatRowHydrationContext, useChatRowHydrated, type RowHydrationStore } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
@@ -23,6 +22,7 @@ import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
+import { openReceivedFile } from "./received-files";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -262,13 +262,19 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   );
 }
 
+/** A picture's drawn size, known from its width and height before it loads (the row estimate uses it too, so a jump lands where it means to). */
+function imageTileSize(attachment: { width?: number; height?: number }): { w: number; h: number } {
+  const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
+  const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
+  return { w, h };
+}
+
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
   const local = messagesOutbox.thumb(attachment.id);
   const remote = useTileSource(conversationId, local ? null : attachment.id);
   const src = local ?? remote;
-  const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
-  const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
+  const { w, h } = imageTileSize(attachment);
   return (
     <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
       {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => void openAttachment(conversationId, attachment)} /> : null}
@@ -277,10 +283,11 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
   );
 }
 
-async function openAttachment(conversationId: string, attachment: SocialMessage["attachments"][number]) {
-  const url = await attachmentUrl(conversationId, attachment.id);
-  if (url) openExternalUrl(url);
-}
+const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
+
+/** What a reply bar names when the message has no words: its one picture, its file, or how many. */
+const replyAttachments = (m: SocialMessage) =>
+  m.attachments.length > 0 ? { count: m.attachments.length, image: m.attachments[0]!.contentType.startsWith("image/"), name: m.attachments[0]!.name } : undefined;
 
 /** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it. */
 function openFile(conversationId: string, attachment: SocialMessage["attachments"][number], from: string) {
@@ -358,7 +365,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
         ))}
       </row>
       <MenuSeparator />
-      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })}>
+      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text, attachments: replyAttachments(m) })}>
         {t("messages.actions.reply")}
       </MenuItem>
       {canPin(inbox, conversationId) ? (
@@ -425,7 +432,7 @@ function HoverActions({ m, conversationId, mine, author, open, setOpen, picker, 
   return (
     <row gap={0} align="center" justify="center" w={ACTIONS_W} shrink={false} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
-      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })} />
+      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text, attachments: replyAttachments(m) })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
       <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} communityId={communityId} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji, sendable.find((e) => `:${e.name}:` === emoji)?.url)} />
     </row>
@@ -587,6 +594,11 @@ function LiveActivity({
   return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} notice={notice} />;
 }
 const NO_ACTIVITY: SocialThread["activity"] = [];
+const NOTICE_KEY = {
+  needs_computer: "messages.activity.stellaNeedsComputer",
+  failed: "messages.activity.stellaFailed",
+  timed_out: "messages.activity.stellaTimedOut",
+} as const satisfies Record<NonNullable<SocialThread["stellaNotice"]>, string>;
 
 export function ActivityLine({
   activity: all,
@@ -605,12 +617,12 @@ export function ActivityLine({
   const typing = activity.filter((a) => a.kind === "typing").map((a) => nameInText(people[a.personId], t("messages.someone")));
   const stella = activity.filter((a) => a.kind === "stella").map((a) => nameInText(people[a.personId], t("messages.someone")));
   if (typing.length === 0 && stella.length === 0) {
-    if (notice !== "needs_computer") return null;
+    if (!notice) return null;
     return (
       <row gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
         <StellaCharacter size={14} eyeColor={tk.c.surfaceBase} />
         <text {...SMALL} color={tk.c.textWeak} nowrap>
-          {t("messages.activity.stellaNeedsComputer")}
+          {t(NOTICE_KEY[notice])}
         </text>
       </row>
     );
@@ -774,8 +786,9 @@ function estimatedRowHeight(row: Row, showName: boolean): number {
   if (row.kind === "system") return 30;
   if (row.kind === "call") return 56;
   const m = row.message;
-  const lines = Math.max(1, Math.min(24, Math.ceil(m.text.length / 60)));
-  return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + (m.attachments.length > 0 ? 220 : 0) + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
+  const lines = m.text ? Math.max(1, Math.min(24, Math.ceil(m.text.length / 60))) : 0;
+  const files = m.attachments.reduce((sum, a) => sum + 6 + (a.contentType.startsWith("image/") ? imageTileSize(a).h : 52), 0);
+  return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + files + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
 }
 
 const KEEP_BUILT_ROWS = 24;
@@ -981,6 +994,8 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       setTimeout(() => {
         centre();
         setTimeout(centre, 220);
+        // Pictures and link cards above can still settle after the first two; one more catches them.
+        setTimeout(centre, 700);
         setHighlight(jump.seq);
         setTimeout(() => setHighlight((h) => (h === jump.seq ? null : h)), 1600);
       }, 60);

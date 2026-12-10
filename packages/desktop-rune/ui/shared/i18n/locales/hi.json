@@ -4800,7 +4800,9 @@
       "typingOne": "{name} टाइप कर रहे हैं",
       "typingMany": "{names} टाइप कर रहे हैं",
       "stellaWorking": "{name} की Stella जवाब लिख रही है",
-      "stellaNeedsComputer": "यहाँ जवाब देने के लिए Stella को आपका कंप्यूटर चालू चाहिए"
+      "stellaNeedsComputer": "यहाँ जवाब देने के लिए Stella को आपका कंप्यूटर चालू चाहिए",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "{name} को मैसेज करें",

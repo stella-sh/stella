@@ -4888,7 +4888,9 @@
       "typingOne": "{name} is typing",
       "typingMany": "{names} are typing",
       "stellaWorking": "{name}'s Stella is working on a reply",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella needs your computer on to reply here",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Message {name}",

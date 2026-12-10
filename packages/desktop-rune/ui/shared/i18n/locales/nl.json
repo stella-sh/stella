@@ -4800,7 +4800,9 @@
       "typingOne": "{name} is aan het typen",
       "typingMany": "{names} zijn aan het typen",
       "stellaWorking": "De Stella van {name} werkt aan een antwoord",
-      "stellaNeedsComputer": "Stella heeft je computer aan nodig om hier te antwoorden"
+      "stellaNeedsComputer": "Stella heeft je computer aan nodig om hier te antwoorden",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Bericht aan {name}",

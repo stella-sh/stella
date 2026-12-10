@@ -5056,7 +5056,9 @@
       "typingOne": "{name} يكتب",
       "typingMany": "{names} يكتبون",
       "stellaWorking": "Stella الخاصة بـ{name} تكتب ردًا",
-      "stellaNeedsComputer": "تحتاج Stella إلى أن يكون جهاز الكمبيوتر لديك قيد التشغيل لترد هنا"
+      "stellaNeedsComputer": "تحتاج Stella إلى أن يكون جهاز الكمبيوتر لديك قيد التشغيل لترد هنا",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "رسالة إلى {name}",
