@@ -7,6 +7,8 @@ import { HUB_ID_PATTERN, hubKindOf, type HubResult } from "./protocol.js";
 const LIST_DEFAULT = 50;
 const LIST_MAX = 200;
 const DAY = 24 * 60 * 60_000;
+const REVIEWED_RETENTION_MS = 180 * DAY;
+const PRUNE_BATCH = 500;
 const STATUSES = new Set(["open", "reviewed", "dismissed"]);
 
 type ModerationRow = { owner_id: string; standing: string; reason: string; updated_at: number; updated_by: string; reviewed_at: number | null };
@@ -42,7 +44,7 @@ const reportSummary = (row: ReportRow & { target_handle?: string | null; standin
     communityId: row.community_id,
     standing: row.target_owner ? standingOf(row.standing) : null,
   },
-  reporter: { personId: row.reporter_person, ownerId: row.reporter_owner },
+  reporter: { personId: row.reporter_person, ownerId: row.reporter_owner, countsTowardLimit: row.counts === 1 },
   reviewedAt: row.reviewed_at,
   emailed: row.notified_at !== null,
 });
@@ -95,11 +97,12 @@ export const readReport = async (url: URL, env: Cloudflare.Env): Promise<Respons
           .prepare(
             `SELECT COUNT(*) AS reports, COUNT(DISTINCT reporter_owner) AS reporters,
                     COUNT(DISTINCT CASE WHEN created_at > ?2 THEN reporter_owner END) AS reporters_day,
+                    COUNT(DISTINCT CASE WHEN created_at > ?2 AND counts = 1 THEN reporter_owner END) AS counting_day,
                     SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open
                FROM social_reports WHERE target_owner = ?1 AND target_kind <> 'community'`,
           )
           .bind(row.target_owner, Date.now() - DAY)
-          .first<{ reports: number; reporters: number; reporters_day: number; open: number }>()
+          .first<{ reports: number; reporters: number; reporters_day: number; counting_day: number; open: number }>()
       : null,
   ]);
   return json({
@@ -109,7 +112,13 @@ export const readReport = async (url: URL, env: Cloudflare.Env): Promise<Respons
       ? { standing: standingOf(moderation.standing), reason: moderation.reason, updatedAt: moderation.updated_at, updatedBy: moderation.updated_by, reviewedAt: moderation.reviewed_at }
       : null,
     aboutThisAccount: totals
-      ? { reports: totals.reports, reporters: totals.reporters, reportersLastDay: totals.reporters_day, open: totals.open ?? 0 }
+      ? {
+          reports: totals.reports,
+          reporters: totals.reporters,
+          reportersLastDay: totals.reporters_day,
+          countingReportersLastDay: totals.counting_day,
+          open: totals.open ?? 0,
+        }
       : null,
   });
 };
@@ -209,4 +218,23 @@ export const forgetSocialModeration = (db: D1Database, ownerId: string, guard?: 
     db.prepare(`UPDATE social_reports SET target_owner = NULL WHERE target_owner = ?${extra}`).bind(ownerId, ...params),
     db.prepare(`DELETE FROM social_moderation WHERE owner_id = ?${extra}`).bind(ownerId, ...params),
   ];
+};
+/** Daily: a report that was dismissed or acted on is deleted, snapshot included, 180 days after its review; open ones stay. */
+export const pruneSocialReports = async (env: Cloudflare.Env): Promise<number> => {
+  if (!env.DB) return 0;
+  const cutoff = Date.now() - REVIEWED_RETENTION_MS;
+  let removed = 0;
+  for (;;) {
+    const result = await env.DB.prepare(
+      `DELETE FROM social_reports WHERE id IN (
+         SELECT id FROM social_reports WHERE status <> 'open' AND reviewed_at IS NOT NULL AND reviewed_at < ? LIMIT ?)`,
+    )
+      .bind(cutoff, PRUNE_BATCH)
+      .run();
+    const changes = result.meta.changes ?? 0;
+    removed += changes;
+    if (changes < PRUNE_BATCH) break;
+  }
+  if (removed > 0) console.log(JSON.stringify({ event: "social_reports_pruned", removed }));
+  return removed;
 };

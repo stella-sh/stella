@@ -591,8 +591,13 @@ store. A report filed by a test account (`@test.stella.local`, with
 `STELLA_TEST_ACCOUNTS=1`) is logged as `social_report_emailed` instead of
 mailed. The reported person is never told. Five different accounts reporting
 one person's messages or profile within a day (team reports don't count, nor
-reports from before the last review) set D1 `social_moderation` to `limited`:
-they keep talking where they already are but can't add people, start groups
+reports from before the last review) set D1 `social_moderation` to `limited`.
+Only reporters whose account is at least 7 days old or verified past email
+(identity level 2 or more) count; reports from newer email-only accounts are
+stored and reviewable with `countsTowardLimit: false`. Test accounts count as
+established unless their email contains `+newreporter`
+(`x+newreporter@test.stella.local`), which applies the real rule. A limited account
+keeps talking where it already is but can't add people, start groups
 or teams, or join teams. `suspended` makes Messages read-only. D1 is the
 source of truth; the account's gate copies it on every change.
 
@@ -611,6 +616,10 @@ curl -s -X POST -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" -d '{"report
 # Delete a team for everyone (messages and files erased) and turn off its invite links
 curl -s -X POST -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" -d '{"communityId":"c…"}' "$BACKEND/api/admin/social/team/remove"
 ```
+
+Retention: a report that was dismissed or acted on (`status` not `open`) is
+deleted with its snapshot 180 days after `reviewed_at` by the daily cron
+(`social_reports_pruned` in the logs); open reports stay until reviewed.
 
 Deleting an account keeps reports about or by it (the snapshot stays for
 review) but forgets which account filed them and drops its moderation row.
