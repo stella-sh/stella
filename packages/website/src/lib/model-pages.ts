@@ -76,7 +76,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Ask for a fix, a patch or a cleaner version and it builds a new copy next to the original. Your file stays as it was.",
       },
     ],
-    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk", "reverse-engineering/edit-save-file", "reverse-engineering/decompile-unity-game", "reverse-engineering/is-this-exe-safe"],
+    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk", "reverse-engineering/edit-save-file", "reverse-engineering/decompile-unity-game"],
     questions: [
       { q: "Can Claude decompile an EXE?", a: "Yes, through Stella. It runs the decompiler on your computer and gives you code you can read, change and build again." },
       { q: "Can Claude use Ghidra?", a: "Yes. Stella opens Ghidra for Claude and Claude explains what it finds." },
@@ -388,7 +388,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "See what a program does, check if it's safe, edit a save file or patch a game. It builds new copies and leaves your originals alone.",
       },
     ],
-    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk", "reverse-engineering/is-this-exe-safe", "reverse-engineering/edit-save-file", "reverse-engineering/extract-unity-game-assets"],
+    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk", "reverse-engineering/edit-save-file", "reverse-engineering/extract-unity-game-assets"],
     questions: [
       { q: "Can AI decompile an EXE?", a: "Yes. Stella gives you back code you can read, change and build again. See [decompile an EXE](/how/reverse-engineering/decompile-exe-to-source-code)." },
       { q: "Can AI use Ghidra?", a: "Yes. Stella works in Ghidra for you and explains what it finds." },

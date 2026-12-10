@@ -82,13 +82,6 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
     h: 960,
     phone: true,
   },
-  "reverse-engineering/extract-renpy-rpa": {
-    id: "guide-reverse-engineering-extract-renpy-rpa",
-    caption: "A Ren'Py game's archive, unpacked into 60 pictures and a readable script.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
 };
 
 export const RUN_CLIPS = {

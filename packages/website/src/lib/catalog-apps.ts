@@ -355,7 +355,6 @@ const PAGES: CatalogAppPage[] = [
   },
   {
     id: "renpy-extractor",
-    held: true,
     line: "Open a Ren’Py game’s folder and unpack its .rpa archives: images, music, scripts and the rest.",
     metaTitle: "Extract Ren’Py .rpa archives, free",
     metaDescription:
@@ -382,7 +381,6 @@ const PAGES: CatalogAppPage[] = [
     shot: shot("renpy-extractor", "Ren’Py Extractor showing a game’s 51 files from three archives, sorted into images, audio and scripts, after unpacking them, with Show the files and Decompile 4 scripts buttons."),
   },  {
     id: "minecraft-shader-checker",
-    held: true,
     line: "Find why the Shader Packs button is missing in Minecraft, and fix it: the right Iris and Sodium, from Modrinth.",
     metaTitle: "Minecraft shaders not working? Free Shader Checker",
     metaDescription:
@@ -407,7 +405,6 @@ const PAGES: CatalogAppPage[] = [
   },
   {
     id: "exe-inspector",
-    held: true,
     line: "Pick an EXE, DLL or MSI and see who made it and what’s inside, without running it.",
     metaTitle: "Is this EXE safe? Free EXE Inspector",
     metaDescription:

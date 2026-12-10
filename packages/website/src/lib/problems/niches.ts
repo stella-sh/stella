@@ -18,7 +18,7 @@ export const NICHES: Niche[] = [
       { title: "Grand Theft Auto and Red Dead.", slugs: ["mod-gta-5", "gta-5-mods-not-working", "install-script-hook-v", "mod-gta-san-andreas", "mod-rdr2"] },
       { title: "Skyrim, Fallout and Starfield.", slugs: ["mod-skyrim", "install-skse"] },
       { title: "Big adventures.", slugs: ["cyberpunk-mods-not-working-after-2-5", "mod-resident-evil-4"] },
-      { title: "Minecraft.", slugs: ["install-minecraft-mods", "install-sodium-iris-minecraft-1-21-fabric", "install-minecraft-shaders", "make-a-minecraft-mod", "install-minecraft-resource-pack", "allocate-more-ram-to-minecraft", "back-up-minecraft-worlds"] },
+      { title: "Minecraft.", slugs: ["install-minecraft-mods", "make-a-minecraft-mod", "install-minecraft-resource-pack", "allocate-more-ram-to-minecraft", "back-up-minecraft-worlds"] },
       { title: "Sims 4.", slugs: ["install-wickedwhims", "sims-4-tray-files"] },
       { title: "Cosy, building and survival.", slugs: ["stardew-valley-recolor-mods", "cozy-minecraft-texture-packs", "disney-dreamlight-valley-mods", "coral-island-mods"] },
       { title: "Mod managers and making your own.", slugs: ["ai-mod-maker", "install-bepinex", "steam-deck-mods"] },
@@ -346,10 +346,10 @@ export const NICHES: Niche[] = [
     sections: [
       {
         title: "Programs.",
-        slugs: ["decompile-exe-to-source-code", "decompile-dotnet-dll-to-csharp", "decompile-python-exe", "patch-exe-file", "is-this-exe-safe", "extract-files-from-exe-installer"],
+        slugs: ["decompile-exe-to-source-code", "decompile-dotnet-dll-to-csharp", "decompile-python-exe", "patch-exe-file"],
       },
       { title: "Android, Java and scripts.", slugs: ["decompile-apk", "edit-apk", "decompile-jar-file", "extract-electron-asar", "decompile-lua"] },
-      { title: "Games.", slugs: ["edit-save-file", "extract-unity-game-assets", "decompile-unity-game", "decompile-godot-game", "extract-renpy-rpa", "extract-pak-files"] },
+      { title: "Games.", slugs: ["edit-save-file", "extract-unity-game-assets", "decompile-unity-game", "decompile-godot-game", "extract-pak-files"] },
     ],
   },
 ];

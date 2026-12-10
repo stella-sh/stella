@@ -378,6 +378,11 @@ export const REMOVED_AI_PAGES = [
 ];
 
 export const MERGED_PAGES: Record<string, string> = {
+  "/how/reverse-engineering/extract-renpy-rpa": "/apps/renpy-extractor",
+  "/how/game-mods/install-minecraft-shaders": "/apps/minecraft-shader-checker",
+  "/how/game-mods/install-sodium-iris-minecraft-1-21-fabric": "/apps/minecraft-shader-checker",
+  "/how/reverse-engineering/is-this-exe-safe": "/apps/exe-inspector",
+  "/how/reverse-engineering/extract-files-from-exe-installer": "/apps/exe-inspector",
   "/how/chats-data-exports/see-who-doesnt-follow-you-back-on-instagram": "/apps/instagram-unfollowers",
   "/how/chats-data-exports/see-your-spotify-listening-history": "/apps/spotify-history",
   "/how/torrenting/speed-up-qbittorrent": "/apps/qbittorrent-speed-fixer",

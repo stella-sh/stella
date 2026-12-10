@@ -44,7 +44,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Make a project, import the .exe and let it analyze. Window → Decompile shows each function as C.",
       "Rename things as you work out what they do, then File → Export Program → C/C++ and tidy it until it builds.",
     ],
-    related: ["reverse-engineering/decompile-dotnet-dll-to-csharp", "reverse-engineering/decompile-python-exe", "reverse-engineering/extract-renpy-rpa"],
+    related: ["reverse-engineering/decompile-dotnet-dll-to-csharp", "reverse-engineering/decompile-python-exe"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -182,48 +182,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Make the smallest change you can with Patch Instruction and File → Export Program, or a hex editor such as HxD.",
       "Compare the two binary files with fc /b on Windows or cmp -l on Mac and Linux, then try the fix on real data.",
     ],
-    related: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/edit-save-file", "reverse-engineering/extract-renpy-rpa"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "is-this-exe-safe",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "is this exe safe",
-      "analyze malware",
-      "malware analysis",
-      "how to analyze malware safely",
-      "is .exe safe to open",
-    ],
-    title: "Is this EXE safe? Check a file without running it",
-    description:
-      "Not sure about an EXE? Stella (stella.sh) takes it apart without opening it and tells you what it would do, verdict first.",
-    h1: "Is this EXE safe? Find out without running it",
-    short: "Is this EXE safe?",
-    lede: "Know what a suspicious file does before you open it.",
-    answer:
-      "Ask Stella (stella.sh) before you open it. It looks inside the EXE without running it and tells you plainly whether it's safe and what it would do.",
-    gets: ["A clear verdict", "What it would do to your computer", "Any websites it would contact"],
-    prompt:
-      "I got this EXE by email and haven't opened it. Is it safe? Tell me what it would do.",
-    demo: {
-      ack: "Looking inside it now, without running it.",
-      task: "Checking Invoice_2291.pdf.exe",
-      rows: ["Reading the file without opening it", "Decoding its hidden messages", "Listing what it would do"],
-      reply:
-        "**Not safe: don't open it.** It's a Windows program dressed up as a PDF. It would show a fake “Converting… done” message and put an advert on your Desktop. Nothing in it steals or downloads anything.",
-    },
-    faq: [
-      ["Is it risky to check?", "The file is never run, only read."],
-      ["What if my antivirus says it's fine?", "Ask anyway. Stella reads what the file actually does."],
-    ],
-    byHand: [
-      "Turn on file extensions in File Explorer: Invoice.pdf.exe is a program, not a PDF.",
-      "Search the file's SHA-256 on [VirusTotal](https://www.virustotal.com/) to see what antivirus engines say about it.",
-      "Detect It Easy and PEStudio show what it's made with and what it can do. Run it only in a throwaway virtual machine.",
-    ],
-    related: ["reverse-engineering/extract-files-from-exe-installer", "reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/extract-renpy-rpa"],
+    related: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/edit-save-file"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -385,7 +344,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "With Node.js installed, run npx @electron/asar extract app.asar app and change what you need.",
       "Pack it with npx @electron/asar pack app app.asar and put it back. If the app closes at once, restore your copy.",
     ],
-    related: ["reverse-engineering/extract-files-from-exe-installer", "reverse-engineering/patch-exe-file", "reverse-engineering/decompile-exe-to-source-code"],
+    related: ["reverse-engineering/patch-exe-file", "reverse-engineering/decompile-exe-to-source-code"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -472,7 +431,7 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "Save, spend some gold, save to a second slot, and compare both in a hex editor such as ImHex to find the value.",
       "If the game then calls the save corrupted, it checks a checksum: work out how it's made and update it too.",
     ],
-    related: ["reverse-engineering/extract-electron-asar", "reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/extract-renpy-rpa"],
+    related: ["reverse-engineering/extract-electron-asar", "reverse-engineering/decompile-exe-to-source-code"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -607,46 +566,6 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
     related: [
       "reverse-engineering/decompile-unity-game",
       "reverse-engineering/extract-unity-game-assets",
-      "reverse-engineering/extract-renpy-rpa",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "extract-renpy-rpa",
-    niche: "reverse-engineering",
-    searchPhrases: ["rpa extractor", "renpy decompiler", "extract rpa files", "rpyc to rpy", "unrpa", "how to open rpa files"],
-    title: "RPA extractor: unpack a Ren'Py game and decompile .rpyc",
-    description:
-      "Stella (stella.sh) opens a Ren'Py game's RPA file and gives you the pictures, the music and the story script to read.",
-    h1: "RPA extractor and Ren'Py decompiler: get a game's files and script back",
-    short: "Extract a Ren'Py .rpa",
-    lede: "Pictures, music and script out of a Ren'Py game.",
-    answer:
-      "Stella (stella.sh) is an RPA extractor and Ren'Py decompiler in one: ask, and you get the game's pictures, music and readable story script in a folder.",
-    gets: ["All the pictures and music", "The story script, readable", "Everything in one folder"],
-    prompt:
-      "Unpack this Ren'Py game and give me its pictures and the story script.",
-    demo: {
-      ack: "On it. Unpacking the archive.",
-      task: "Unpacking The Question",
-      rows: ["Opening archive.rpa", "Turning the scripts back into text", "Putting it all in one folder"],
-      reply:
-        "Done. **The Question - unpacked** is next to the game: 60 pictures and 4 scripts. The story is in script.rpy, and any text editor opens it. Your game folder wasn't touched.",
-    },
-    faq: [
-      ["What's an RPA file?", "The one big file where a Ren'Py game keeps its pictures, sounds and story."],
-      ["Can I change the story?", "Yes. Tell Stella what to change."],
-    ],
-    byHand: [
-      "Open the game's folder, then game, and find the .rpa files.",
-      "With Python installed, run pip install unrpa, then unrpa -mp out game/archive.rpa.",
-      "Turn the .rpyc files into readable .rpy with [unrpyc](https://github.com/CensoredUsername/unrpyc).",
-    ],
-    related: [
-      "reverse-engineering/decompile-godot-game",
-      "reverse-engineering/extract-unity-game-assets",
-      "reverse-engineering/edit-save-file",
     ],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
@@ -697,54 +616,6 @@ export const REVERSE_ENGINEERING_PAGES: ProblemPage[] = [
       "reverse-engineering/edit-save-file",
     ],
     platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "extract-files-from-exe-installer",
-    niche: "reverse-engineering",
-    searchPhrases: [
-      "extract files from exe",
-      "extract files from exe installer",
-      "extract msi",
-      "extract msi without installing",
-      "innoextract",
-      "inno setup unpacker",
-      "unpack installer",
-    ],
-    title: "Extract files from an EXE or MSI installer without installing it",
-    description:
-      "Stella (stella.sh) opens EXE and MSI installers and gives you the program inside, without installing anything on your PC.",
-    h1: "Extract files from an EXE or MSI installer without installing",
-    short: "Extract files from an installer",
-    lede: "Get a program out of its installer without installing it.",
-    answer:
-      "Stella (stella.sh) extracts the files from an EXE or MSI installer into a folder, so you can use or look at them without installing.",
-    gets: ["The program in its own folder", "Nothing installed", "Any number of installers at once"],
-    prompt:
-      "Get the program files out of these three installers without installing anything.",
-    demo: {
-      ack: "On it. Unpacking all three.",
-      task: "Unpacking three installers",
-      rows: ["Working out each installer's type", "Unpacking each into its own folder", "Checking nothing got installed"],
-      reply:
-        "Done. KeePass 2.62, Notepad++ 8.9.9.1 and PuTTY 0.85 are each in their own folder in Downloads. Nothing was installed, and the installers are unchanged.",
-    },
-    faq: [
-      ["Why would I want that?", "To use a program without setup, or grab one file from it."],
-      ["Will the program run?", "Often, yes. Stella tells you if something is missing."],
-      ["Why does innoextract say the version is not supported?", "innoextract reads Inno Setup only up to 6.0.5. Newer installers open with innounp, or just ask Stella."],
-    ],
-    byHand: [
-      "Open the setup file in [7-Zip](https://www.7-zip.org/): many installers open like a zip.",
-      "For Inno Setup installers use innounp. For an MSI, run msiexec /a file.msi /qb TARGETDIR=C:\\Out.",
-      "If you find one big .msi or .cab inside, unpack that the same way.",
-    ],
-    related: [
-      "reverse-engineering/extract-electron-asar",
-      "reverse-engineering/decompile-exe-to-source-code",
-      "reverse-engineering/decompile-python-exe",
-    ],
-    platforms: ["windows"],
     lastChecked: "2026-11-24",
   }),
 ];
