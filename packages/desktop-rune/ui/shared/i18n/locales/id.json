@@ -1421,7 +1421,6 @@
       },
       "plan": {
         "title": "Paket",
-        "lede": "Stella yang sama di setiap paket. Paket lebih besar memberi lebih banyak penggunaan.",
         "perMonth": "{price}/bln",
         "checkoutHint": "Pembayaran terbuka di browser. Anggaranmu langsung berlaku.",
         "changeHint": "Kamu akan mengonfirmasi perubahan di browser.",
@@ -1441,17 +1440,14 @@
         "noCard": "Tanpa kartu"
       },
       "includes": {
-        "voice": "Dikte dan bacakan",
         "drive": "Penyimpanan Drive {size}",
-        "byok": "Gunakan model dan kunci Anda sendiri",
         "models": "Termasuk model Stella",
         "liveVoice": "Termasuk suara langsung",
         "mediaIncluded": "Termasuk gambar, video, musik, dan 3D",
         "cloud": "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
         "proUsage": "2,5x penggunaan Plus",
         "maxUsage": "5x penggunaan Plus",
-        "manyTasks": "Jalankan banyak tugas sekaligus",
-        "pooled": "Satu anggaran untuk semuanya, dengan campuran apa pun. Pro dan Max melipatgandakan seluruh anggaran."
+        "manyTasks": "Jalankan banyak tugas sekaligus"
       },
       "credit": {
         "title": "Kredit tambahan",
@@ -1545,8 +1541,6 @@
       "connect": "Hubungkan paket AI-mu",
       "connectChatGpt": "Hubungkan ChatGPT",
       "plans": "Lihat paket",
-      "noPlan": "Belum punya paket AI?",
-      "plus": "Ambil Stella Plus · {price}/bln",
       "otherWays": "Gunakan kunci API atau model lokal",
       "waiting": "Selesaikan masuk di browsermu.",
       "claudeCliMissing": "Pasang Claude Code dulu, lalu coba lagi.",
@@ -1565,10 +1559,7 @@
       "orConnect": "Atau hubungkan paket yang sudah kamu punya",
       "orConnectChatGpt": "Atau hubungkan paket ChatGPT-mu",
       "planReady": "Paket {plan} kamu sudah aktif.",
-      "planSending": "Paket {plan} kamu sudah aktif. Mengirim pesanmu…",
-      "starterLead": "Kamu memakai AI pemula. Punya Claude, ChatGPT, atau Gemini?",
-      "starterLeadChatGpt": "Kamu memakai AI pemula. Punya ChatGPT?",
-      "starterAction": "Hubungkan tanpa biaya tambahan"
+      "planSending": "Paket {plan} kamu sudah aktif. Mengirim pesanmu…"
     },
     "providerError": {
       "chooseModel": "Pilih model",
@@ -3944,9 +3935,7 @@
         "dialogBody": "Modelnya berhenti berfungsi di sini sampai Anda menghubungkannya lagi.",
         "confirm": "Keluar"
       },
-      "use": "Gunakan",
-      "starterNote": "Pemula",
-      "plansLead": "Pakai paket Claude, ChatGPT, atau Gemini kamu tanpa biaya tambahan"
+      "use": "Gunakan"
     },
     "motion": {
       "reduceMotion": {

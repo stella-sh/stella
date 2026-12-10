@@ -1421,7 +1421,6 @@
       },
       "plan": {
         "title": "套餐",
-        "lede": "每个套餐都是同一个 Stella。更高的套餐提供更多用量。",
         "perMonth": "{price}/月",
         "checkoutHint": "结账页面会在浏览器中打开。预算立即生效。",
         "changeHint": "你将在浏览器中确认更改。",
@@ -1441,17 +1440,14 @@
         "noCard": "无需银行卡"
       },
       "includes": {
-        "voice": "听写和朗读",
         "drive": "{size} Drive 存储空间",
-        "byok": "使用你自己的模型和密钥",
         "models": "包含 Stella 的模型",
         "liveVoice": "包含实时语音",
         "mediaIncluded": "包含图片、视频、音乐和 3D",
         "cloud": "包含云端，电脑关机时任务也能继续运行",
         "proUsage": "Plus 的 2.5 倍用量",
         "maxUsage": "Plus 的 5 倍用量",
-        "manyTasks": "同时运行多个任务",
-        "pooled": "一份预算涵盖一切，可任意搭配。Pro 和 Max 按倍数增加整份预算。"
+        "manyTasks": "同时运行多个任务"
       },
       "credit": {
         "title": "额外额度",
@@ -1545,8 +1541,6 @@
       "connect": "连接你的 AI 订阅",
       "connectChatGpt": "连接 ChatGPT",
       "plans": "查看方案",
-      "noPlan": "没有 AI 订阅？",
-      "plus": "开通 Stella Plus · {price}/月",
       "otherWays": "使用 API 密钥或本地模型",
       "waiting": "请在浏览器中完成登录。",
       "claudeCliMissing": "请先安装 Claude Code，然后重试。",
@@ -1565,10 +1559,7 @@
       "orConnect": "或连接你已有的订阅",
       "orConnectChatGpt": "或连接你的 ChatGPT 订阅",
       "planReady": "你的 {plan} 方案已生效。",
-      "planSending": "你的 {plan} 方案已生效。正在发送你的消息…",
-      "starterLead": "你正在用入门 AI。有 Claude、ChatGPT 或 Gemini？",
-      "starterLeadChatGpt": "你正在用入门 AI。有 ChatGPT？",
-      "starterAction": "连接，无需额外付费"
+      "planSending": "你的 {plan} 方案已生效。正在发送你的消息…"
     },
     "providerError": {
       "chooseModel": "选择模型",
@@ -3944,9 +3935,7 @@
         "dialogBody": "在你重新连接之前，它的模型在这里将无法使用。",
         "confirm": "退出登录"
       },
-      "use": "使用",
-      "starterNote": "入门",
-      "plansLead": "使用你的 Claude、ChatGPT 或 Gemini 套餐，无需额外付费"
+      "use": "使用"
     },
     "motion": {
       "reduceMotion": {

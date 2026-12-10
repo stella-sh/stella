@@ -1442,7 +1442,6 @@
       },
       "plan": {
         "title": "Forfait",
-        "lede": "Le même Stella dans chaque forfait. Les forfaits supérieurs offrent plus d'utilisation.",
         "perMonth": "{price}/mois",
         "checkoutHint": "Le paiement s'ouvre dans ton navigateur. Ton budget commence tout de suite.",
         "changeHint": "Tu confirmeras le changement dans ton navigateur.",
@@ -1462,17 +1461,14 @@
         "noCard": "Sans carte bancaire"
       },
       "includes": {
-        "voice": "Dictée et lecture à voix haute",
         "drive": "{size} de stockage Drive",
-        "byok": "Vos propres modèles et clés",
         "models": "Modèles de Stella inclus",
         "liveVoice": "Voix en direct incluse",
         "mediaIncluded": "Image, vidéo, musique et 3D inclus",
         "cloud": "Cloud inclus, pour que les tâches continuent ordinateur éteint",
         "proUsage": "2,5 fois l'utilisation de Plus",
         "maxUsage": "5 fois l'utilisation de Plus",
-        "manyTasks": "Lancez de nombreuses tâches à la fois",
-        "pooled": "Un seul budget pour tout, dans n'importe quelle proportion. Pro et Max multiplient tout le budget."
+        "manyTasks": "Lancez de nombreuses tâches à la fois"
       },
       "credit": {
         "title": "Crédit supplémentaire",
@@ -1566,8 +1562,6 @@
       "connect": "Connecter ton abonnement IA",
       "connectChatGpt": "Connecter ChatGPT",
       "plans": "Voir les offres",
-      "noPlan": "Pas d'abonnement IA ?",
-      "plus": "Prendre Stella Plus · {price}/mois",
       "otherWays": "Utiliser une clé API ou un modèle local",
       "waiting": "Termine la connexion dans ton navigateur.",
       "claudeCliMissing": "Installe d'abord Claude Code, puis réessaie.",
@@ -1586,10 +1580,7 @@
       "orConnect": "Ou connecte un abonnement que tu as déjà",
       "orConnectChatGpt": "Ou connecte ton abonnement ChatGPT",
       "planReady": "Ton forfait {plan} est actif.",
-      "planSending": "Ton forfait {plan} est actif. Envoi de ton message…",
-      "starterLead": "Vous utilisez l'IA Découverte. Vous avez Claude, ChatGPT ou Gemini ?",
-      "starterLeadChatGpt": "Vous utilisez l'IA Découverte. Vous avez ChatGPT ?",
-      "starterAction": "Connecter pour 0 $ de plus"
+      "planSending": "Ton forfait {plan} est actif. Envoi de ton message…"
     },
     "providerError": {
       "chooseModel": "Choisir un modèle",
@@ -3977,9 +3968,7 @@
         "dialogBody": "Ses modèles cessent de fonctionner ici jusqu’à ce que vous le reconnectiez.",
         "confirm": "Se déconnecter"
       },
-      "use": "Utiliser",
-      "starterNote": "Découverte",
-      "plansLead": "Utilisez votre forfait Claude, ChatGPT ou Gemini pour 0 $ de plus"
+      "use": "Utiliser"
     },
     "motion": {
       "reduceMotion": {

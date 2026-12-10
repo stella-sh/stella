@@ -1460,7 +1460,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Ta sama Stella w każdym planie. Większe plany dają więcej użycia.",
         "perMonth": "{price}/mies.",
         "checkoutHint": "Płatność otworzy się w przeglądarce. Budżet zaczyna działać od razu.",
         "changeHint": "Potwierdzisz zmianę w przeglądarce.",
@@ -1480,17 +1479,14 @@
         "noCard": "Bez karty"
       },
       "includes": {
-        "voice": "Dyktowanie i czytanie na głos",
         "drive": "{size} miejsca na Drive",
-        "byok": "Własne modele i klucze",
         "models": "Modele Stella w cenie",
         "liveVoice": "Rozmowa głosowa na żywo w cenie",
         "mediaIncluded": "Obrazy, wideo, muzyka i 3D w cenie",
         "cloud": "Chmura w cenie, więc zadania działają dalej przy wyłączonym komputerze",
         "proUsage": "2,5× więcej użycia niż Plus",
         "maxUsage": "5× więcej użycia niż Plus",
-        "manyTasks": "Uruchamiaj wiele zadań naraz",
-        "pooled": "Jeden budżet na wszystko, w dowolnych proporcjach. Pro i Max mnożą cały budżet."
+        "manyTasks": "Uruchamiaj wiele zadań naraz"
       },
       "credit": {
         "title": "Dodatkowe środki",
@@ -1584,8 +1580,6 @@
       "connect": "Połącz swój plan AI",
       "connectChatGpt": "Połącz ChatGPT",
       "plans": "Zobacz plany",
-      "noPlan": "Nie masz planu AI?",
-      "plus": "Weź Stella Plus · {price}/mies.",
       "otherWays": "Użyj klucza API lub modelu lokalnego",
       "waiting": "Dokończ logowanie w przeglądarce.",
       "claudeCliMissing": "Najpierw zainstaluj Claude Code, potem spróbuj ponownie.",
@@ -1604,10 +1598,7 @@
       "orConnect": "Albo połącz plan, który już masz",
       "orConnectChatGpt": "Albo połącz swój plan ChatGPT",
       "planReady": "Twój plan {plan} jest aktywny.",
-      "planSending": "Twój plan {plan} jest aktywny. Wysyłanie wiadomości…",
-      "starterLead": "Korzystasz z AI na start. Masz Claude, ChatGPT lub Gemini?",
-      "starterLeadChatGpt": "Korzystasz z AI na start. Masz ChatGPT?",
-      "starterAction": "Połącz bez dopłat"
+      "planSending": "Twój plan {plan} jest aktywny. Wysyłanie wiadomości…"
     },
     "providerError": {
       "chooseModel": "Wybierz model",
@@ -4001,9 +3992,7 @@
         "dialogBody": "Jego modele przestaną tu działać, dopóki nie połączysz go ponownie.",
         "confirm": "Wyloguj się"
       },
-      "use": "Użyj",
-      "starterNote": "Na start",
-      "plansLead": "Użyj swojego planu Claude, ChatGPT lub Gemini bez dopłat"
+      "use": "Użyj"
     },
     "motion": {
       "reduceMotion": {

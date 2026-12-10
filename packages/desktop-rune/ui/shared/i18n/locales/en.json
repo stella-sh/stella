@@ -1435,7 +1435,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Plus gives you a smarter Stella in chat. Pro and Max are smarter everywhere, with more use.",
         "perMonth": "{price}/mo",
         "checkoutHint": "Checkout opens in your browser. Your budget starts right away.",
         "changeHint": "You'll confirm the change in your browser.",
@@ -1460,9 +1459,7 @@
         "switchBody": "{to} replaces your {from} plan for good. {from} is no longer sold, so you can't switch back, and Stella's own models end with it. You confirm the change in your browser."
       },
       "includes": {
-        "voice": "Dictation and read-aloud",
         "drive": "{size} of Drive storage",
-        "byok": "Bring your own models and keys",
         "models": "Stella's models included",
         "liveVoice": "Live voice included",
         "mediaIncluded": "Image, video, music and 3D included",
@@ -1470,7 +1467,6 @@
         "proUsage": "2.5x the usage of Plus",
         "maxUsage": "5x the usage of Plus",
         "manyTasks": "Run many tasks at once",
-        "pooled": "One budget for everything, in any mix. Pro and Max multiply the whole budget.",
         "wholeApp": "The whole app on desktop, phone and web",
         "ownAi": "Runs on your Claude, ChatGPT or Gemini plan, an API key or a local model",
         "shared": "Messages, shared Views and Apps",
@@ -1572,8 +1568,6 @@
       "connect": "Connect your AI plan",
       "connectChatGpt": "Connect ChatGPT",
       "plans": "Choose a plan",
-      "noPlan": "No AI plan?",
-      "plus": "Get Stella Plus · {price}/mo",
       "otherWays": "Use an API key or a local model",
       "waiting": "Finish signing in with your browser.",
       "claudeCliMissing": "Install Claude Code first, then try again.",
@@ -1592,10 +1586,7 @@
       "orConnect": "Or connect a plan you already have",
       "orConnectChatGpt": "Or connect your ChatGPT plan",
       "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
-      "starterLead": "You're on Starter AI. Have Claude, ChatGPT, or Gemini?",
-      "starterLeadChatGpt": "You're on Starter AI. Have ChatGPT?",
-      "starterAction": "Connect for $0 extra"
+      "planSending": "Your {plan} plan is active. Sending your message…"
     },
     "providerError": {
       "chooseModel": "Choose model",
@@ -4027,9 +4018,7 @@
         "dialogBody": "Its models stop working here until you connect it again.",
         "confirm": "Sign out"
       },
-      "use": "Use",
-      "starterNote": "Starter",
-      "plansLead": "Use your Claude, ChatGPT, or Gemini plan for $0 extra"
+      "use": "Use"
     },
     "motion": {
       "reduceMotion": {

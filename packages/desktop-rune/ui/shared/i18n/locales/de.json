@@ -1434,7 +1434,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Dieselbe Stella in jedem Plan. Größere Pläne geben dir mehr Nutzung.",
         "perMonth": "{price}/Monat",
         "checkoutHint": "Der Checkout öffnet sich in deinem Browser. Dein Budget gilt sofort.",
         "changeHint": "Du bestätigst die Änderung in deinem Browser.",
@@ -1454,17 +1453,14 @@
         "noCard": "Keine Karte nötig"
       },
       "includes": {
-        "voice": "Diktieren und Vorlesen",
         "drive": "{size} Drive-Speicher",
-        "byok": "Eigene Modelle und Schlüssel nutzen",
         "models": "Stellas Modelle inklusive",
         "liveVoice": "Live-Sprachgespräche inklusive",
         "mediaIncluded": "Bild, Video, Musik und 3D inklusive",
         "cloud": "Cloud inklusive, damit Aufgaben bei ausgeschaltetem Computer weiterlaufen",
         "proUsage": "2,5-fache Nutzung von Plus",
         "maxUsage": "5-fache Nutzung von Plus",
-        "manyTasks": "Viele Aufgaben gleichzeitig ausführen",
-        "pooled": "Ein Budget für alles, in jeder Mischung. Pro und Max vervielfachen das ganze Budget."
+        "manyTasks": "Viele Aufgaben gleichzeitig ausführen"
       },
       "credit": {
         "title": "Zusatzguthaben",
@@ -1558,8 +1554,6 @@
       "connect": "KI-Abo verbinden",
       "connectChatGpt": "ChatGPT verbinden",
       "plans": "Abos ansehen",
-      "noPlan": "Kein KI-Abo?",
-      "plus": "Stella Plus holen · {price}/Monat",
       "otherWays": "API-Schlüssel oder lokales Modell verwenden",
       "waiting": "Schließ die Anmeldung in deinem Browser ab.",
       "claudeCliMissing": "Installiere zuerst Claude Code und versuch es dann noch einmal.",
@@ -1578,10 +1572,7 @@
       "orConnect": "Oder verbinde ein Abo, das du schon hast",
       "orConnectChatGpt": "Oder verbinde dein ChatGPT-Abo",
       "planReady": "Dein {plan}-Abo ist aktiv.",
-      "planSending": "Dein {plan}-Abo ist aktiv. Deine Nachricht wird gesendet…",
-      "starterLead": "Du nutzt die Starter-KI. Du hast Claude, ChatGPT oder Gemini?",
-      "starterLeadChatGpt": "Du nutzt die Starter-KI. Du hast ChatGPT?",
-      "starterAction": "Für 0 $ extra verbinden"
+      "planSending": "Dein {plan}-Abo ist aktiv. Deine Nachricht wird gesendet…"
     },
     "providerError": {
       "chooseModel": "Modell auswählen",
@@ -3963,9 +3954,7 @@
         "dialogBody": "Seine Modelle funktionieren hier nicht mehr, bis du es wieder verbindest.",
         "confirm": "Abmelden"
       },
-      "use": "Verwenden",
-      "starterNote": "Starter",
-      "plansLead": "Nutze dein Claude-, ChatGPT- oder Gemini-Abo für 0 $ extra"
+      "use": "Verwenden"
     },
     "motion": {
       "reduceMotion": {

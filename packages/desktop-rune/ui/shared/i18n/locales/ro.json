@@ -1447,7 +1447,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Aceeași Stella în fiecare plan. Planurile mai mari oferă mai multă utilizare.",
         "perMonth": "{price}/lună",
         "checkoutHint": "Plata se deschide în browser. Bugetul începe imediat.",
         "changeHint": "Vei confirma schimbarea în browser.",
@@ -1467,17 +1466,14 @@
         "noCard": "Fără card"
       },
       "includes": {
-        "voice": "Dictare și citire cu voce tare",
         "drive": "{size} spațiu Drive",
-        "byok": "Folosește propriile modele și chei",
         "models": "Modelele Stella incluse",
         "liveVoice": "Voce live inclusă",
         "mediaIncluded": "Imagine, video, muzică și 3D incluse",
         "cloud": "Cloud inclus, ca sarcinile să continue cu calculatorul oprit",
         "proUsage": "De 2,5 ori utilizarea din Plus",
         "maxUsage": "De 5 ori utilizarea din Plus",
-        "manyTasks": "Rulează multe sarcini deodată",
-        "pooled": "Un singur buget pentru tot, în orice combinație. Pro și Max înmulțesc întregul buget."
+        "manyTasks": "Rulează multe sarcini deodată"
       },
       "credit": {
         "title": "Credit suplimentar",
@@ -1571,8 +1567,6 @@
       "connect": "Conectează abonamentul AI",
       "connectChatGpt": "Conectează ChatGPT",
       "plans": "Vezi planurile",
-      "noPlan": "Nu ai un abonament AI?",
-      "plus": "Ia Stella Plus · {price}/lună",
       "otherWays": "Folosește o cheie API sau un model local",
       "waiting": "Termină conectarea în browser.",
       "claudeCliMissing": "Instalează mai întâi Claude Code, apoi încearcă din nou.",
@@ -1591,10 +1585,7 @@
       "orConnect": "Sau conectează un abonament pe care îl ai deja",
       "orConnectChatGpt": "Sau conectează abonamentul tău ChatGPT",
       "planReady": "Planul tău {plan} este activ.",
-      "planSending": "Planul tău {plan} este activ. Se trimite mesajul…",
-      "starterLead": "Folosești AI-ul de început. Ai Claude, ChatGPT sau Gemini?",
-      "starterLeadChatGpt": "Folosești AI-ul de început. Ai ChatGPT?",
-      "starterAction": "Conectează fără cost suplimentar"
+      "planSending": "Planul tău {plan} este activ. Se trimite mesajul…"
     },
     "providerError": {
       "chooseModel": "Alege modelul",
@@ -3982,9 +3973,7 @@
         "dialogBody": "Modelele sale nu vor mai funcționa aici până nu îl conectezi din nou.",
         "confirm": "Deconectare"
       },
-      "use": "Folosește",
-      "starterNote": "Început",
-      "plansLead": "Folosește-ți planul Claude, ChatGPT sau Gemini fără cost suplimentar"
+      "use": "Folosește"
     },
     "motion": {
       "reduceMotion": {

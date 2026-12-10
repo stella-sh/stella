@@ -1421,7 +1421,6 @@
       },
       "plan": {
         "title": "Gói",
-        "lede": "Cùng một Stella trong mọi gói. Gói lớn hơn cho bạn dùng nhiều hơn.",
         "perMonth": "{price}/tháng",
         "checkoutHint": "Trang thanh toán mở trong trình duyệt. Ngân sách bắt đầu ngay.",
         "changeHint": "Bạn sẽ xác nhận thay đổi trong trình duyệt.",
@@ -1441,17 +1440,14 @@
         "noCard": "Không cần thẻ"
       },
       "includes": {
-        "voice": "Đọc chính tả và đọc to",
         "drive": "{size} dung lượng Drive",
-        "byok": "Dùng mô hình và khóa của riêng bạn",
         "models": "Đã gồm các mô hình của Stella",
         "liveVoice": "Đã gồm giọng nói trực tiếp",
         "mediaIncluded": "Đã gồm hình ảnh, video, nhạc và 3D",
         "cloud": "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
         "proUsage": "Gấp 2,5 lần mức dùng của Plus",
         "maxUsage": "Gấp 5 lần mức dùng của Plus",
-        "manyTasks": "Chạy nhiều tác vụ cùng lúc",
-        "pooled": "Một ngân sách cho mọi thứ, kết hợp tùy ý. Pro và Max nhân cả ngân sách lên."
+        "manyTasks": "Chạy nhiều tác vụ cùng lúc"
       },
       "credit": {
         "title": "Tín dụng bổ sung",
@@ -1545,8 +1541,6 @@
       "connect": "Kết nối gói AI của bạn",
       "connectChatGpt": "Kết nối ChatGPT",
       "plans": "Xem các gói",
-      "noPlan": "Chưa có gói AI?",
-      "plus": "Dùng Stella Plus · {price}/tháng",
       "otherWays": "Dùng khóa API hoặc mô hình cục bộ",
       "waiting": "Hoàn tất đăng nhập trong trình duyệt.",
       "claudeCliMissing": "Hãy cài Claude Code trước rồi thử lại.",
@@ -1565,10 +1559,7 @@
       "orConnect": "Hoặc kết nối gói bạn đang có",
       "orConnectChatGpt": "Hoặc kết nối gói ChatGPT của bạn",
       "planReady": "Gói {plan} của bạn đã được kích hoạt.",
-      "planSending": "Gói {plan} của bạn đã được kích hoạt. Đang gửi tin nhắn…",
-      "starterLead": "Bạn đang dùng AI khởi đầu. Bạn có Claude, ChatGPT hoặc Gemini?",
-      "starterLeadChatGpt": "Bạn đang dùng AI khởi đầu. Bạn có ChatGPT?",
-      "starterAction": "Kết nối không tốn thêm phí"
+      "planSending": "Gói {plan} của bạn đã được kích hoạt. Đang gửi tin nhắn…"
     },
     "providerError": {
       "chooseModel": "Chọn mô hình",
@@ -3944,9 +3935,7 @@
         "dialogBody": "Các mô hình của nó sẽ ngừng hoạt động ở đây cho đến khi bạn kết nối lại.",
         "confirm": "Đăng xuất"
       },
-      "use": "Dùng",
-      "starterNote": "Khởi đầu",
-      "plansLead": "Dùng gói Claude, ChatGPT hoặc Gemini của bạn mà không tốn thêm tiền"
+      "use": "Dùng"
     },
     "motion": {
       "reduceMotion": {

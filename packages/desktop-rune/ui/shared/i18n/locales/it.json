@@ -1440,7 +1440,6 @@
       },
       "plan": {
         "title": "Piano",
-        "lede": "Lo stesso Stella in ogni piano. I piani più grandi danno più utilizzo.",
         "perMonth": "{price}/mese",
         "checkoutHint": "Il pagamento si apre nel browser. Il tuo budget parte subito.",
         "changeHint": "Confermerai la modifica nel browser.",
@@ -1460,17 +1459,14 @@
         "noCard": "Nessuna carta richiesta"
       },
       "includes": {
-        "voice": "Dettatura e lettura ad alta voce",
         "drive": "{size} di spazio su Drive",
-        "byok": "Usa i tuoi modelli e le tue chiavi",
         "models": "Modelli di Stella inclusi",
         "liveVoice": "Voce dal vivo inclusa",
         "mediaIncluded": "Immagini, video, musica e 3D inclusi",
         "cloud": "Cloud incluso, così le attività continuano a computer spento",
         "proUsage": "2,5 volte l'utilizzo di Plus",
         "maxUsage": "5 volte l'utilizzo di Plus",
-        "manyTasks": "Esegui molte attività insieme",
-        "pooled": "Un solo budget per tutto, in qualsiasi combinazione. Pro e Max moltiplicano l'intero budget."
+        "manyTasks": "Esegui molte attività insieme"
       },
       "credit": {
         "title": "Credito extra",
@@ -1564,8 +1560,6 @@
       "connect": "Collega il tuo piano IA",
       "connectChatGpt": "Collega ChatGPT",
       "plans": "Vedi i piani",
-      "noPlan": "Nessun piano IA?",
-      "plus": "Passa a Stella Plus · {price}/mese",
       "otherWays": "Usa una chiave API o un modello locale",
       "waiting": "Completa l'accesso nel browser.",
       "claudeCliMissing": "Installa prima Claude Code, poi riprova.",
@@ -1584,10 +1578,7 @@
       "orConnect": "Oppure connetti un piano che hai già",
       "orConnectChatGpt": "Oppure connetti il tuo piano ChatGPT",
       "planReady": "Il tuo piano {plan} è attivo.",
-      "planSending": "Il tuo piano {plan} è attivo. Invio del messaggio…",
-      "starterLead": "Stai usando l'IA di base. Hai Claude, ChatGPT o Gemini?",
-      "starterLeadChatGpt": "Stai usando l'IA di base. Hai ChatGPT?",
-      "starterAction": "Collega a 0 $ in più"
+      "planSending": "Il tuo piano {plan} è attivo. Invio del messaggio…"
     },
     "providerError": {
       "chooseModel": "Scegli modello",
@@ -3973,9 +3964,7 @@
         "dialogBody": "I suoi modelli smettono di funzionare qui finché non lo ricolleghi.",
         "confirm": "Esci"
       },
-      "use": "Usa",
-      "starterNote": "Base",
-      "plansLead": "Usa il tuo piano Claude, ChatGPT o Gemini a 0 $ in più"
+      "use": "Usa"
     },
     "motion": {
       "reduceMotion": {
