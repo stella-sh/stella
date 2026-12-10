@@ -282,7 +282,7 @@ export class BackendClient {
   peek<K extends ViewName>(
     view: K,
     args: ViewArgs<K>,
-  ): { hasValue: true; value: ViewResult<K> } | { hasValue: false } {
+  ): { hasValue: true; value: ViewResult<K> } | { hasValue: false; value?: undefined } {
     if (this.disposed) return { hasValue: false };
     const subscription = this.subscriptions.get(subscriptionKey(view, args));
     if (subscription?.hasValue) {
