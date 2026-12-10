@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Images",
-      "files": "Files"
+      "files": "Files",
+      "allFiles": "All files",
+      "typeFile": "{type} file"
     },
     "files": {
       "missingSource": "Missing source file.",

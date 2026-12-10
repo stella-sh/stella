@@ -2108,7 +2108,9 @@
     },
     "fileDialog": {
       "images": "الصور",
-      "files": "الملفات"
+      "files": "الملفات",
+      "allFiles": "كل الملفات",
+      "typeFile": "ملف {type}"
     },
     "files": {
       "missingSource": "الملف المصدر مفقود.",

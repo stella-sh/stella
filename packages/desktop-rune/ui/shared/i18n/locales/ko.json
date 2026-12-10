@@ -2038,7 +2038,9 @@
     },
     "fileDialog": {
       "images": "이미지",
-      "files": "파일"
+      "files": "파일",
+      "allFiles": "모든 파일",
+      "typeFile": "{type} 파일"
     },
     "files": {
       "missingSource": "원본 파일이 지정되지 않았습니다.",

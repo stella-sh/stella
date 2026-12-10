@@ -2038,7 +2038,9 @@
     },
     "fileDialog": {
       "images": "图像",
-      "files": "文件"
+      "files": "文件",
+      "allFiles": "所有文件",
+      "typeFile": "{type} 文件"
     },
     "files": {
       "missingSource": "缺少源文件。",

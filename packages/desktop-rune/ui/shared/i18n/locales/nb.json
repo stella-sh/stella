@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Bilder",
-      "files": "Filer"
+      "files": "Filer",
+      "allFiles": "Alle filer",
+      "typeFile": "{type}-fil"
     },
     "files": {
       "missingSource": "Kildefilen mangler.",

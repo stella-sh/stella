@@ -2059,7 +2059,9 @@
     },
     "fileDialog": {
       "images": "Imagens",
-      "files": "Arquivos"
+      "files": "Arquivos",
+      "allFiles": "Todos os arquivos",
+      "typeFile": "Arquivo {type}"
     },
     "files": {
       "missingSource": "Falta o arquivo de origem.",

@@ -2080,7 +2080,9 @@
     },
     "fileDialog": {
       "images": "Obrazy",
-      "files": "Pliki"
+      "files": "Pliki",
+      "allFiles": "Wszystkie pliki",
+      "typeFile": "Plik {type}"
     },
     "files": {
       "missingSource": "Brak pliku źródłowego.",

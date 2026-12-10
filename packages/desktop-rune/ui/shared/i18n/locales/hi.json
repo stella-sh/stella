@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "छवियाँ",
-      "files": "फ़ाइलें"
+      "files": "फ़ाइलें",
+      "allFiles": "सभी फ़ाइलें",
+      "typeFile": "{type} फ़ाइल"
     },
     "files": {
       "missingSource": "स्रोत फ़ाइल मौजूद नहीं है।",

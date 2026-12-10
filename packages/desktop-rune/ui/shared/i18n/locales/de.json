@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Bilder",
-      "files": "Dateien"
+      "files": "Dateien",
+      "allFiles": "Alle Dateien",
+      "typeFile": "{type}-Datei"
     },
     "files": {
       "missingSource": "Quelldatei fehlt.",

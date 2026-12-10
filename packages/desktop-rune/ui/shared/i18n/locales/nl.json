@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Afbeeldingen",
-      "files": "Bestanden"
+      "files": "Bestanden",
+      "allFiles": "Alle bestanden",
+      "typeFile": "{type}-bestand"
     },
     "files": {
       "missingSource": "Bronbestand ontbreekt.",

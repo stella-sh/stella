@@ -2066,7 +2066,9 @@
     },
     "fileDialog": {
       "images": "תמונות",
-      "files": "קבצים"
+      "files": "קבצים",
+      "allFiles": "כל הקבצים",
+      "typeFile": "קובץ {type}"
     },
     "files": {
       "missingSource": "קובץ המקור חסר.",

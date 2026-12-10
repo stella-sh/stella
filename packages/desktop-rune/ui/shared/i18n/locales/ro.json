@@ -2066,7 +2066,9 @@
     },
     "fileDialog": {
       "images": "Imagini",
-      "files": "Fișiere"
+      "files": "Fișiere",
+      "allFiles": "Toate fișierele",
+      "typeFile": "Fișier {type}"
     },
     "files": {
       "missingSource": "Lipsește fișierul sursă.",

@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Εικόνες",
-      "files": "Αρχεία"
+      "files": "Αρχεία",
+      "allFiles": "Όλα τα αρχεία",
+      "typeFile": "Αρχείο {type}"
     },
     "files": {
       "missingSource": "Λείπει το αρχείο προέλευσης.",

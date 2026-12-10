@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Kuvat",
-      "files": "Tiedostot"
+      "files": "Tiedostot",
+      "allFiles": "Kaikki tiedostot",
+      "typeFile": "{type}-tiedosto"
     },
     "files": {
       "missingSource": "Lähdetiedosto puuttuu.",

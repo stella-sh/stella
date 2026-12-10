@@ -2080,7 +2080,9 @@
     },
     "fileDialog": {
       "images": "Obrázky",
-      "files": "Soubory"
+      "files": "Soubory",
+      "allFiles": "Všechny soubory",
+      "typeFile": "Soubor {type}"
     },
     "files": {
       "missingSource": "Chybí zdrojový soubor.",

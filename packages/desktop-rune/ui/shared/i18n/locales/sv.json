@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Bilder",
-      "files": "Filer"
+      "files": "Filer",
+      "allFiles": "Alla filer",
+      "typeFile": "{type}-fil"
     },
     "files": {
       "missingSource": "Källfilen saknas.",

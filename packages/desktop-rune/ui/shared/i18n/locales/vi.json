@@ -2038,7 +2038,9 @@
     },
     "fileDialog": {
       "images": "Hình ảnh",
-      "files": "Tệp"
+      "files": "Tệp",
+      "allFiles": "Tất cả tệp",
+      "typeFile": "Tệp {type}"
     },
     "files": {
       "missingSource": "Thiếu tệp nguồn.",

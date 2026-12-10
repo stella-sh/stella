@@ -301,6 +301,20 @@ const sanitizeOptionalHttpUrl = (value, fieldName) => {
     }
     return parsed.toString();
 };
+/**
+ * The Save dialog's "Save as type" list on Windows for a file: its own type ("PNG file (*.png)"), then any file. Without
+ * one the box is blank; with it, a name typed without an extension gets the file's. Other systems' dialogs stay as they were.
+ * @param {string} fileName
+ * @returns {Array<{ name: string; extensions: string[] }> | undefined}
+ */
+const saveFiltersFor = (fileName) => {
+    if (process.platform !== "win32") return undefined;
+    const all = { name: `${t("desktop.fileDialog.allFiles")} (*.*)`, extensions: ["*"] };
+    const dot = fileName.lastIndexOf(".");
+    const extension = dot > 0 ? fileName.slice(dot + 1) : "";
+    if (!/^[\p{L}\p{N}_-]{1,16}$/u.test(extension)) return [all];
+    return [{ name: `${t("desktop.fileDialog.typeFile", { type: extension.toUpperCase() })} (*.${extension})`, extensions: [extension] }, all];
+};
 const LOCAL_PREFERENCES_FILE = "preferences.json";
 const readModelPreferencesStamp = (stellaAppDir) => {
     try {
@@ -832,6 +846,7 @@ export const createSystemApi = (options) => {
                         const owner = visibleDialogParent(caller.sender);
                         const saveOptions = {
                             defaultPath: defaultName,
+                            filters: saveFiltersFor(defaultName),
                         };
                         const result = owner
                             ? await dialog.showSaveDialog(owner, saveOptions)
@@ -870,7 +885,7 @@ export const createSystemApi = (options) => {
                         ? path.basename(defaultNameArg.trim())
                         : path.basename(decodeURIComponent(url.pathname)) || "download";
                     const owner = visibleDialogParent(caller.sender);
-                    const saveOptions = { defaultPath: defaultName };
+                    const saveOptions = { defaultPath: defaultName, filters: saveFiltersFor(defaultName) };
                     const result = owner
                         ? await dialog.showSaveDialog(owner, saveOptions)
                         : await dialog.showSaveDialog(saveOptions);

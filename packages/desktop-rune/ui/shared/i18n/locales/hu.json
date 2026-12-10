@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Képek",
-      "files": "Fájlok"
+      "files": "Fájlok",
+      "allFiles": "Minden fájl",
+      "typeFile": "{type}-fájl"
     },
     "files": {
       "missingSource": "Hiányzik a forrásfájl.",

@@ -2052,7 +2052,9 @@
     },
     "fileDialog": {
       "images": "Görseller",
-      "files": "Dosyalar"
+      "files": "Dosyalar",
+      "allFiles": "Tüm dosyalar",
+      "typeFile": "{type} dosyası"
     },
     "files": {
       "missingSource": "Kaynak dosya eksik.",

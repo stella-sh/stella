@@ -2080,7 +2080,9 @@
     },
     "fileDialog": {
       "images": "Изображения",
-      "files": "Файлы"
+      "files": "Файлы",
+      "allFiles": "Все файлы",
+      "typeFile": "Файл {type}"
     },
     "files": {
       "missingSource": "Нет исходного файла.",

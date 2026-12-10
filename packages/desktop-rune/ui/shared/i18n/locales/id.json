@@ -2038,7 +2038,9 @@
     },
     "fileDialog": {
       "images": "Gambar",
-      "files": "File"
+      "files": "File",
+      "allFiles": "Semua file",
+      "typeFile": "File {type}"
     },
     "files": {
       "missingSource": "File sumber tidak ada.",

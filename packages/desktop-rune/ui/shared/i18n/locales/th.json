@@ -2038,7 +2038,9 @@
     },
     "fileDialog": {
       "images": "รูปภาพ",
-      "files": "ไฟล์"
+      "files": "ไฟล์",
+      "allFiles": "ไฟล์ทั้งหมด",
+      "typeFile": "ไฟล์ {type}"
     },
     "files": {
       "missingSource": "ไม่ได้ระบุไฟล์ต้นทาง",
