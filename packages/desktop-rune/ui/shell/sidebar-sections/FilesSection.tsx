@@ -22,6 +22,10 @@ import { bucketByRecency } from "@/shared/lib/recency-buckets";
 import { fileMenu } from "@/platform/context-menu";
 import { useBackendValue, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 import { deleteFromDrive, openDriveTrashTab } from "@/features/cloud/drive-trash";
+import { folderKeepPath, keepMenuItems, useDriveKeep, useDriveKeepView } from "@/features/cloud/drive-keep";
+import { KeptMark } from "@/features/cloud/DriveKeepMark";
+import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
+import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { contextMenu } from "../../chat/context-menu";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { fileFromPath } from "../../chat/attach-paths";
@@ -92,7 +96,7 @@ const groupConsecutive = (items: readonly WorkItem[], groupOf: ReadonlyMap<strin
 const ROW_TEXT = look(fontSize.base, 400);
 const META_TEXT = look(fontSize.xs, 400);
 
-const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, leading, text, meta, metaTitle, trailing, compact, children, nested = false }: { title: string; label: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void; leading: ReactNode; text: string; meta: string; metaTitle?: string; trailing?: ReactNode; compact?: boolean; children?: ReactNode; nested?: boolean }) {
+const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, leading, text, badge, meta, metaTitle, trailing, compact, children, nested = false }: { title: string; label: string; onPress: () => void; onContextMenu?: (at: { x: number; y: number }) => void; leading: ReactNode; text: string; badge?: ReactNode; meta: string; metaTitle?: string; trailing?: ReactNode; compact?: boolean; children?: ReactNode; nested?: boolean }) {
   const t = useTokens();
   const l = filesLook(t);
   return (
@@ -100,9 +104,14 @@ const ItemRow = memo(function ItemRow({ title, label, onPress, onContextMenu, le
       <col role="button" label={label} title={title} focusable grow={1} minW={0} gap={compact ? 5 : 0} h={compact ? undefined : 30} py={compact ? 6 : 0} px={6} justify="center" radius={radius.sm} focusRing={{ width: 2, offset: 0, color: t.c.ring, radius: radius.sm }} onPress={onPress}>
         <row align="center" gap={8} minW={0}>
           {leading}
-          <text {...ROW_TEXT} grow={1} minW={0} color={t.c.textStrong} nowrap truncate>
+          <text {...ROW_TEXT} grow={badge ? undefined : 1} minW={0} color={t.c.textStrong} nowrap truncate>
             {text}
           </text>
+          {badge ? (
+            <row grow={1} minW={0}>
+              {badge}
+            </row>
+          ) : null}
           {meta ? (
             <text {...META_TEXT} shrink={false} color={t.c.textBase} title={metaTitle} hoverOpacity={[0, 1]} motion={{ dur: 0.12 }}>
               {meta}
@@ -197,6 +206,7 @@ const AgentGroupRow = memo(function AgentGroupRow({ id, hierarchy, conversationI
 
 const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEntry; onPick?: () => void }) {
   const tk = useTokens();
+  const keep = useDriveKeepView();
   const open = useCallback(() => {
     onPick?.();
     openDisplayPayloadTab(entry.payload);
@@ -207,14 +217,21 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
   const onDelete = useCallback(() => {
     if (entry.filePath) void deleteFromDrive([entry.filePath]);
   }, [entry.filePath]);
+  const keepRef = useRef(keep);
+  keepRef.current = keep;
   const onContextMenu = useMemo(
     () =>
       contextMenu(async () => {
-        const own = drive || !entry.filePath ? [[{ label: translateNow("contextMenu.open"), run: open }]] : await fileMenu(entry.filePath, { open, image: entry.kind === "image" })();
-        return drive ? [...own, [{ label: "Delete", run: onDelete }]] : [...own, [{ label: translateNow("contextMenu.removeFromList"), run: onRemove }]];
+        const opening = [{ label: translateNow("contextMenu.open"), run: open }];
+        if (drive && folder) opening.push({ label: "Show in folder", run: () => void openConversationFile(cloudDriveEntry({ path: folder, name: folder.split("/").pop() ?? folder, sizeBytes: 0, contentType: "", kind: "folder" }, Date.now())) });
+        const own = drive || !entry.filePath ? [opening] : await fileMenu(entry.filePath, { open, image: entry.kind === "image" })();
+        if (!drive) return [...own, [{ label: translateNow("contextMenu.removeFromList"), run: onRemove }]];
+        const keeping = entry.filePath ? keepMenuItems(keepRef.current, entry.filePath, folder) : [];
+        return [...own, ...(keeping.length > 0 ? [keeping] : []), [{ label: "Delete", run: onDelete }]];
       }),
-    [drive, entry.filePath, entry.kind, onDelete, onRemove, open],
+    [drive, entry.filePath, entry.kind, folder, onDelete, onRemove, open],
   );
+  const kept = drive && entry.filePath ? Boolean(keep.onDemand && keep.get(entry.filePath)?.kept) : false;
   return (
     <ItemRow
       title={entry.filePath ?? entry.title}
@@ -223,6 +240,7 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
       onContextMenu={onContextMenu}
       leading={<DisplayTabIcon kind={entry.kind} size={17} color={tk.c.textWeak} />}
       text={entry.title}
+      badge={kept ? <KeptMark /> : undefined}
       meta={drive ? (folder ? `Drive · ${folder.split("/").pop()}` : "Drive") : "File"}
       metaTitle={drive ? `Stella Drive${folder ? ` / ${folder}` : ""}` : undefined}
       trailing={drive ? <RowAction label={`Delete ${entry.title}`} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={`Remove ${entry.title}`} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
@@ -402,6 +420,17 @@ function WorkListBody({
 
   const embeddedSearch = embedded && showSearch;
   const dismissLayer = useDismissLayer();
+  // Which Drive files (and their folders) are kept on this computer, for the rows' marks and menus.
+  const keepPaths = useMemo(() => {
+    const found = new Set<string>();
+    for (const item of items) {
+      if (item.kind !== "file" || item.entry.source !== "drive") continue;
+      found.add(item.entry.filePath);
+      if (item.entry.folder) found.add(folderKeepPath(item.entry.folder));
+    }
+    return [...found].sort();
+  }, [items]);
+  useDriveKeep(keepPaths);
 
   return (
     <col

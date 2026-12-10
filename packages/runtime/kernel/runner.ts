@@ -145,7 +145,7 @@ export const createStellaHostRunner = (
   context.toolHost.setToolCallHooks(context.hookEmitter);
   process.env.STELLA_DRIVE = path.join(context.stellaDataDir, "drive");
   let driveSyncStopped = false;
-  let driveSyncHandle: { nudge: () => void; stop: () => Promise<void> } | null = null;
+  let driveSyncHandle: import("./drive-sync/drive-sync.js").DriveSync | null = null;
   let driveSyncStartPromise: Promise<void> | null = null;
   const resolveDriveAuth = () => {
     const baseUrl = context.state?.backendUrl?.trim();
@@ -730,6 +730,19 @@ export const createStellaHostRunner = (
     agentLogs: {
       append: async (args) => await context.backend.require().call("agentLogs.append", args),
       read: async (args) => await context.backend.require().call("agentLogs.read", args),
+    },
+    driveKeepState: async (paths) => {
+      if (!driveSyncHandle) return { onDemand: false, states: [] };
+      return driveSyncHandle.keepState(paths);
+    },
+    driveSetKept: async (paths, kept) => {
+      const sync = driveSyncHandle;
+      if (!sync) throw new Error("Stella Drive isn't syncing on this computer yet.");
+      // Recorded at once; downloads (or giving space back) carry on in the sync, and the Files page follows along.
+      void sync.setPinned(paths, kept).catch((error: unknown) => {
+        console.warn("[drive-sync] keep failed:", error instanceof Error ? error.message : String(error));
+      });
+      return { ok: true };
     },
     googleWorkspaceGetAuthStatus: async () => {
       const [{ listConnectorAccounts }, { GOOGLE_WORKSPACE_ACCOUNTS }] =

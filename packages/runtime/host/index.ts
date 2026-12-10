@@ -2893,6 +2893,20 @@ export class StellaRuntimeHost {
       { ensureWorker: false, recordActivity: true },
     );
   }
+  async driveKeepState(paths: string[]) {
+    return await this.requestWorker<import("@stella/contracts/drive-keep").DriveKeepSnapshot>(
+      METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE,
+      { paths },
+      { ensureWorker: true, recordActivity: false },
+    );
+  }
+  async driveSetKept(paths: string[], kept: boolean) {
+    return await this.requestWorker<{ ok: boolean }>(
+      METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT,
+      { paths, kept },
+      { ensureWorker: true, recordActivity: true },
+    );
+  }
   async resumeUpkeep() {
     return await this.requestWorker(
       METHOD_NAMES.INTERNAL_WORKER_UPKEEP_RESUME,
