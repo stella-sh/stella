@@ -115,12 +115,13 @@ const description = (mention: MentionJob): string => {
   return `Messages: ${short}`;
 };
 
-const clearActivity = async (ctx: OwnerContext, conversationId: string): Promise<void> => {
+const showWorking = async (ctx: OwnerContext, conversationId: string, working: boolean): Promise<void> => {
   try {
-    await setStellaActivity(ctx, conversationId, false);
+    await setStellaActivity(ctx, conversationId, working);
   } catch (error) {
-    log("error", "messages_stella_activity_clear_failed", {
+    log("error", "messages_stella_activity_failed", {
       conversationId,
+      working,
       message: error instanceof Error ? error.message : String(error),
     });
   }
@@ -185,7 +186,7 @@ const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversati
       place: place.kind,
       message: failure instanceof Error ? failure.message : String(failure),
     });
-    await clearActivity(ctx, mention.conversationId);
+    await showWorking(ctx, mention.conversationId, false);
     return;
   }
   writeRow(ctx.db, mention.conversationId, { threadId: started.threadId, clientMsgId: started.clientMsgId, startingSince: null }, ctx.now);
@@ -223,10 +224,8 @@ const runMention = async (ctx: OwnerContext, payload: unknown): Promise<void> =>
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable || snapshot.ownerGeneration !== mention.ownerGeneration) return;
   const mainConversationId = readMainConversationId(ctx.db);
-  if (!mainConversationId) {
-    await clearActivity(ctx, mention.conversationId);
-    return;
-  }
+  if (!mainConversationId) return;
+  await showWorking(ctx, mention.conversationId, true);
   const row = readRow(ctx.db, mention.conversationId);
   if (row && row.starting_since !== null && ctx.now - row.starting_since < STARTING_MAX_MS) {
     ctx.jobs.schedule(MENTION_JOB, ctx.now + STARTING_WAIT_MS, mention, { id: mentionJobId(mention) });
@@ -291,15 +290,7 @@ const runSettle = async (ctx: OwnerContext, payload: unknown): Promise<void> => 
     if (readRow(ctx.db, conversationId)?.thread_id !== threadId) return;
     working = ctx.db.one<{ status: string }>("SELECT status FROM agent_threads WHERE thread_id = ?", threadId)?.status === "running";
   }
-  try {
-    await setStellaActivity(ctx, conversationId, working);
-  } catch (error) {
-    log("error", "messages_stella_activity_failed", {
-      conversationId,
-      working,
-      message: error instanceof Error ? error.message : String(error),
-    });
-  }
+  await showWorking(ctx, conversationId, working);
 };
 
 export const messagesStellaDomain = {
