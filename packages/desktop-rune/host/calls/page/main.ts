@@ -388,6 +388,7 @@ const startScreen = async () => {
 };
 
 const stopScreen = () => {
+  if (screenWanted && !screen) send({ t: "ended", media: "screen", reason: "cancelled" });
   screenWanted = false;
   screen?.video.stop();
   screen?.audio?.stop();
