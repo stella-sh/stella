@@ -284,8 +284,9 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
     const now = Date.now();
     const durablePrompt = {
       role: "user",
-      content: [{ type: "text", text: report.prompt }],
+      content: [{ type: "text", text: turn.piAgent?.noReport ? (turn.piAgent.description ?? "") : report.prompt }],
       timestamp: now,
+      ...(turn.piAgent ? { taskStart: true } : {}),
       executionContext,
       ...(turn.originUserMessageId
         ? { originUserMessageId: turn.originUserMessageId }

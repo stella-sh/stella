@@ -305,6 +305,7 @@ export abstract class OwnerGateCloudDispatch extends OwnerGateDispatch {
               op: "start" as const,
               threadId: `thr-${row.dispatch_id.replace(/[^A-Za-z0-9]/g, "").slice(-24)}`,
               description: payload.scheduledAgent.description.slice(0, 1_000),
+              ...(payload.scheduledAgent.noReport ? { noReport: true as const } : {}),
             },
           }
         : {}),

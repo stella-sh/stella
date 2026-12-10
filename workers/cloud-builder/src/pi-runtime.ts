@@ -1,4 +1,5 @@
 import { isScheduleGoneText } from "@stella/contracts/agent-waiting";
+import { isTaskStartPrompt } from "@stella/contracts/turn-plane/turn-start";
 import { CLOUD_DRIVE_VIEW_MISSING_ERROR } from "@stella/contracts/cloud-tool-home";
 import { parseHandoffTokens } from "@stella/contracts/context-handoff";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
@@ -2905,6 +2906,7 @@ export class PiConversationRuntime {
           ran.set(record.turnId, own);
         }
         const message = record.payload as JournalMessage["message"] | null;
+        if (isTaskStartPrompt(message)) continue;
         if (own || !message || typeof message !== "object" || message.role !== record.role) continue;
         messages.push({ seq: record.seq, turnId: record.turnId, role: record.role, hidden: record.hidden === true, message });
       }

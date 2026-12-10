@@ -83,6 +83,10 @@ export type CloudPiAgentRequest = {
   noReport?: true;
 };
 
+/** The journaled prompt of a turn that only started a task; no conversation context imports it. */
+export const isTaskStartPrompt = (message: unknown): boolean =>
+  Boolean(message && typeof message === "object" && (message as { taskStart?: unknown }).taskStart === true);
+
 export const PI_AGENT_THREAD_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 
 export type CloudTurnStartRequest = {

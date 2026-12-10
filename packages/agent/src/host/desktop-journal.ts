@@ -46,7 +46,7 @@ import {
   type PiRemoteTurn,
   type PiUserMessage,
 } from "@stella/contracts/pi-chat";
-import { CLIENT_MSG_ID_PATTERN } from "@stella/contracts/turn-plane/turn-start";
+import { CLIENT_MSG_ID_PATTERN, isTaskStartPrompt } from "@stella/contracts/turn-plane/turn-start";
 import type { JournalCheckpointFirstKept } from "@stella/contracts/journal-checkpoint";
 import { PI_BRAIN_ELSEWHERE_CODE, type PiBrainRecord } from "@stella/contracts/turn-plane/pi-brain";
 import {
@@ -639,7 +639,7 @@ export async function journalMirror(args: {
             continue;
           }
         }
-        if (AGENT_OPERATION.test(record.clientMsgId ?? "")) continue;
+        if (AGENT_OPERATION.test(record.clientMsgId ?? "") || isTaskStartPrompt(record.payload)) continue;
         const message = asJournalMessage(record);
         if (!message) continue;
         if (!atPrompt && message.role !== "user") continue;
