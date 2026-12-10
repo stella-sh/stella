@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-10",
     release: 102,
+    at: "2026-12-10T05:51:12.122Z",
     title: "Always-on Stella, and pages that scroll right",
     summary: "With a top AI plan connected, Stella can follow up on open loops by herself, pages she draws scroll the right way, and Views get a fresh modern look.",
     tags: ["New", "Improvements", "Fixes"],
