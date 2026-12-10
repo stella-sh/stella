@@ -9,6 +9,7 @@ import {
   type SocialSystemEvent,
 } from "@stella/contracts/backend/social";
 import { ownerGateStub } from "../rpc-release.js";
+import { deletePictures, pictureIdOfUrl, REPLACED_PICTURE_GRACE_MS } from "./pictures.js";
 import {
   HubError,
   MAIN_CHANNEL,
@@ -99,6 +100,7 @@ type ChannelRow = { channel_id: string; name: string; created_at: number; delete
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS replaced_pictures (picture_id TEXT PRIMARY KEY, due_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS members (
      person_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, handle TEXT NOT NULL, name TEXT NOT NULL, avatar_url TEXT,
      role TEXT NOT NULL, state TEXT NOT NULL, joined_at INTEGER NOT NULL, left_at INTEGER,
@@ -323,7 +325,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   }
 
   private async armAlarm(): Promise<void> {
-    const next = this.one<{ at: number | null }>("SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL")?.at ?? null;
+    const next =
+      this.one<{ at: number | null }>(
+        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures)",
+      )?.at ?? null;
     if (next === null) return;
     const current = await this.ctx.storage.getAlarm();
     if (current === null || current > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
@@ -1041,7 +1046,13 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           this.setMeta("title", input.title.slice(0, SOCIAL_LIMITS.titleMaxChars));
           if (kind === "group") this.appendSystem(MAIN_CHANNEL, { event: "renamed", actorId: input.personId, title: input.title }, now, rev);
         }
-        if (input.pictureUrl !== undefined) this.setMeta("picture", input.pictureUrl ?? "");
+        if (input.pictureUrl !== undefined) {
+          const replaced = pictureIdOfUrl(this.meta("picture"));
+          this.setMeta("picture", input.pictureUrl ?? "");
+          if (replaced && replaced !== pictureIdOfUrl(input.pictureUrl)) {
+            this.run("INSERT OR REPLACE INTO replaced_pictures (picture_id, due_at) VALUES (?, ?)", replaced, now + REPLACED_PICTURE_GRACE_MS);
+          }
+        }
         this.flag(rev, now);
       });
       return null;
@@ -1102,9 +1113,22 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
+  private async dropReplacedPictures(all: boolean): Promise<void> {
+    const due = this.all<{ picture_id: string }>("SELECT picture_id FROM replaced_pictures WHERE ? OR due_at <= ? LIMIT 500", all ? 1 : 0, Date.now()).map((row) => row.picture_id);
+    if (!due.length) return;
+    await deletePictures(this.env, due);
+    this.run("DELETE FROM replaced_pictures WHERE picture_id IN (SELECT value FROM json_each(?))", JSON.stringify(due));
+  }
+
   private async eraseFiles(): Promise<void> {
     const bucket = this.env.DRIVE;
     if (!bucket) return;
+    const current = pictureIdOfUrl(this.meta("picture"));
+    if (current) {
+      await deletePictures(this.env, [current]);
+      this.setMeta("picture", "");
+    }
+    await this.dropReplacedPictures(true);
     const prefix = socialAttachmentKey(this.hubId(), "");
     let cursor: string | undefined;
     do {
@@ -1464,6 +1488,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     return this.meta("deleted") !== "1" && this.member(input.personId)?.state === "active";
   }
   override async alarm(): Promise<void> {
+    await this.dropReplacedPictures(false).catch(() => undefined);
     const now = Date.now();
     const due = this.all<{ person_id: string }>(
       "SELECT person_id FROM members WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?",

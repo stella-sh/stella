@@ -7,6 +7,7 @@ import {
   pictureIdOfUrl,
   PICTURE_MAX_SOURCE_BYTES,
   PictureRejected,
+  REPLACED_PICTURE_GRACE_MS,
   sniffImage,
   SOCIAL_INLINE_IMAGE_TYPES,
   storePicture,
@@ -36,7 +37,6 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const STAGING_TTL_MS = 24 * HOUR;
 const SEALED_KEEP_MS = 24 * HOUR;
-const REPLACED_PICTURE_GRACE_MS = 15 * MIN;
 const UPLOAD_URL_SECONDS = 60 * 60;
 const DOWNLOAD_URL_SECONDS = 2 * 60 * 60;
 const DOWNLOAD_URL_STEP_MS = 30 * MIN;

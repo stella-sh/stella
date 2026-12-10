@@ -7,6 +7,7 @@ export const SOCIAL_INLINE_IMAGE_TYPES: ReadonlySet<string> = new Set(["image/pn
 
 export const PICTURE_ID_PATTERN = /^[a-z2-7]{26}$/u;
 export const PICTURE_MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+export const REPLACED_PICTURE_GRACE_MS = 15 * 60_000;
 const PICTURE_EDGE = 512;
 const PICTURE_KEEP_BYTES = 1024 * 1024;
 const PICTURE_CACHE_CONTROL = "public, max-age=31536000, immutable";
