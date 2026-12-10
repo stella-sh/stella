@@ -15,7 +15,7 @@ import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
-import { messagesLinks } from "./messages-links";
+import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
 import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
@@ -162,14 +162,16 @@ export function MessageText({ m, color, mine = false }: { m: SocialMessage; colo
   return <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
 }
 export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean; conversationId: string }) {
+  const t = useT();
   const tk = useTokens();
+  const author = nameInText({ name: preview.authorName, handle: preview.authorHandle }, t("messages.someone"), true);
   const l = bubbleLook(tk);
   return (
-    <row role="button" label={preview.authorName} focusable w="fit" maxW="full" minW={0} gap={8} pl={8} pr={10} py={5} mb={4} radius={radius.lg} fill={l.quoteFill} align="stretch" onPress={() => messagesNav.jumpTo(conversationId, preview.seq)}>
+    <row role="button" label={author} focusable w="fit" maxW="full" minW={0} gap={8} pl={8} pr={10} py={5} mb={4} radius={radius.lg} fill={l.quoteFill} align="stretch" onPress={() => messagesNav.jumpTo(conversationId, preview.seq)}>
       <box w={2.5} radius={radius.xs} fill={mine ? mixOklch(tk.c.chatUserBubbleText, 45, "transparent") : l.quoteBar} shrink={false} />
       <col minW={0} shrink>
         <text {...NAME} size={fontSize.xs} color={mine ? tk.c.chatUserBubbleText : tk.c.textStrong} nowrap truncate>
-          {preview.authorName}
+          {author}
         </text>
         <text {...SMALL} size={fontSize.sm} color={mine ? mixOklch(tk.c.chatUserBubbleText, 75, "transparent") : tk.c.textWeak} maxLines={2} truncate dir={textDir(preview.text)}>
           {preview.text}
@@ -305,9 +307,11 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
       <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })}>
         {t("messages.actions.reply")}
       </MenuItem>
-      <MenuItem id="messages-action-pin" icon={MessagesIcons.Pin} onSelect={() => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch(() => showToast(t("messages.failed")))}>
-        {m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin")}
-      </MenuItem>
+      {canPin(inbox, conversationId) ? (
+        <MenuItem id="messages-action-pin" icon={MessagesIcons.Pin} onSelect={() => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch(() => showToast(t("messages.failed")))}>
+          {m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin")}
+        </MenuItem>
+      ) : null}
       {m.text ? (
         <MenuItem id="messages-action-copy" icon={Icons.stella.Copy} onSelect={() => void copyTextToClipboard(m.text)}>
           {t("messages.actions.copy")}

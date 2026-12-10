@@ -13,7 +13,7 @@ import { MyProfileButton, useNeedsProfile } from "./profile";
 import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
-import { handleBesideName } from "./person-name";
+import { handleBesideName, nameInText } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
 import { useStellaRow } from "./stella-row";
 import { CallMark, CallRailMark } from "../calls/CallMark";
@@ -68,7 +68,7 @@ function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnT
     return systemText(c.last, people, meId, t, c.kind);
   }
   const you = t("messages.list.you");
-  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : c.last.authorName.split(" ")[0]!, c.last.text);
+  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), c.last.text);
 }
 
 /** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */

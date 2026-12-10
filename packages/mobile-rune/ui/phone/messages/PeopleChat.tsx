@@ -16,6 +16,7 @@ import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/Pers
 import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
+import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { attachmentOwnerKey, browserAttachmentUploads, currentBrowserAttachmentOwner, setBrowserAttachmentOwner, useUnsentBrowserAttachments } from "../../../../desktop-rune/ui/features/cloud/browser-chat-attachments";
 import { glyph } from "../icons";
@@ -425,9 +426,8 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const inbox = useSocialInbox();
   const meId = inbox?.me?.id;
   const conversation = thread?.conversation ?? null;
-  // In a team only its owners and admins pin; in direct messages and groups anyone can.
-  const teamRole = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId)?.role : undefined;
-  const canPin = !conversation?.communityId || teamRole === "owner" || teamRole === "admin";
+  // In a team only its owners and admins pin; in direct messages and groups anyone can (the desktop's rule).
+  const canPin = canPinHere(inbox ?? undefined, conversationId);
   const scrollId = peopleScrollId(conversationId);
   // Where the unread line goes: fixed as the conversation opens.
   const [unreadFrom, setUnreadFrom] = useState<number | null | undefined>(undefined);
