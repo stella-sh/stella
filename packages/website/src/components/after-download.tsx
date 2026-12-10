@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useMessages } from "@/i18n/client";
 import { rich } from "@/i18n/format";
+import { cleanInviteCode, inviteDownloadFileName } from "@stella/contracts/install-source";
 import s from "./after-download.module.css";
 
 export const AFTER_DOWNLOAD_EVENT = "stella:installer-download";
@@ -14,19 +15,29 @@ export const showAfterDownload = (os: InstallerOs, href: string) => {
   window.dispatchEvent(new CustomEvent(AFTER_DOWNLOAD_EVENT, { detail: { os, href } }));
 };
 
-function useSteps(): Record<InstallerOs, ReactNode[]> {
+/** The name the file gets: a Windows download carrying an invite is served as Stella-invite-<code>.exe (download/[platform]/route.ts). */
+const windowsFileName = (href: string | undefined): string => {
+  try {
+    const invite = href ? cleanInviteCode(new URL(href, "https://stella.sh").searchParams.get("invite")) : null;
+    return invite ? inviteDownloadFileName(invite) : "Stella.exe";
+  } catch {
+    return "Stella.exe";
+  }
+};
+
+function useSteps(href: string | undefined): Record<InstallerOs, ReactNode[]> {
   const a = useMessages("common").afterDownload;
   const b = { b: (chunks: ReactNode, key: string) => <b key={key}>{chunks}</b> };
   return {
-    windows: [rich(a.windowsOpen, b), a.windowsSetup],
+    windows: [rich(a.windowsOpen, b, { file: windowsFileName(href) }), a.windowsSetup],
     mac: [rich(a.macOpen, b), a.macDrag, rich(a.macFirstOpen, b)],
   };
 }
 
 export function AfterDownloadHost() {
   const a = useMessages("common").afterDownload;
-  const STEPS = useSteps();
   const [shown, setShown] = useState<{ os: InstallerOs; href: string } | null>(null);
+  const STEPS = useSteps(shown?.href);
   const close = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);

@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella 正在下載",
       "close": "關閉",
-      "windowsOpen": "從下載資料夾開啟 <b>Stella.exe</b>。",
+      "windowsOpen": "從下載資料夾開啟 <b>{file}</b>。",
       "windowsSetup": "Stella 會自動完成安裝並開啟，不需要管理員密碼。",
       "macOpen": "從下載資料夾開啟 <b>Stella-macos.dmg</b>。",
       "macDrag": "把 Stella 拖到「應用程式」檔案夾。",

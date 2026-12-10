@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Η Stella κατεβαίνει",
       "close": "Κλείσιμο",
-      "windowsOpen": "Ανοίξτε το <b>Stella.exe</b> από τις λήψεις σας.",
+      "windowsOpen": "Ανοίξτε το <b>{file}</b> από τις λήψεις σας.",
       "windowsSetup": "Η Stella εγκαθίσταται και ανοίγει μόνη της. Δεν χρειάζεται κωδικός διαχειριστή.",
       "macOpen": "Ανοίξτε το <b>Stella-macos.dmg</b> από τις λήψεις σας.",
       "macDrag": "Σύρετε τη Stella στις Εφαρμογές.",

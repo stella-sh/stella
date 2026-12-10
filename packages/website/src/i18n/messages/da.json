@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella bliver downloadet",
       "close": "Luk",
-      "windowsOpen": "Åbn <b>Stella.exe</b> fra dine overførsler.",
+      "windowsOpen": "Åbn <b>{file}</b> fra dine overførsler.",
       "windowsSetup": "Stella installerer sig selv og åbner. Ingen administratoradgangskode nødvendig.",
       "macOpen": "Åbn <b>Stella-macos.dmg</b> fra dine overførsler.",
       "macDrag": "Træk Stella over i Programmer.",

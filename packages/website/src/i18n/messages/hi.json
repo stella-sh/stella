@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella डाउनलोड हो रही है",
       "close": "बंद करें",
-      "windowsOpen": "अपने डाउनलोड में से <b>Stella.exe</b> खोलें।",
+      "windowsOpen": "अपने डाउनलोड में से <b>{file}</b> खोलें।",
       "windowsSetup": "Stella अपने-आप सेट अप होकर खुल जाती है। एडमिन पासवर्ड की ज़रूरत नहीं।",
       "macOpen": "अपने डाउनलोड में से <b>Stella-macos.dmg</b> खोलें।",
       "macDrag": "Stella को Applications में खींचें।",
