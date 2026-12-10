@@ -1,5 +1,6 @@
 import {
   SOCIAL_CHANNEL_NAME_PATTERN,
+  SOCIAL_INVITE_CODE_PATTERN,
   SOCIAL_LIMITS,
   normalizeSocialChannelName,
   normalizeSocialHandle,
@@ -2544,9 +2545,11 @@ export const bans = async (ctx: OwnerContext, args: Args<"social.bans">): Promis
   return { people: people.filter((person) => person !== null) };
 };
 
+type InviteKind = "friend" | "community" | "group";
+
 type InviteRow = {
   code: string;
-  kind: "friend" | "community";
+  kind: InviteKind;
   target: string;
   created_by: string;
   created_at: number;
@@ -2556,7 +2559,24 @@ type InviteRow = {
   revoked_at: number | null;
 };
 
-const INVITE_CODE = /^[a-z2-7]{12}$/u;
+type InviteLookupRow = InviteRow & {
+  from_person: string | null;
+  from_handle: string | null;
+  from_name: string | null;
+  from_picture: string | null;
+  from_standing: string | null;
+};
+
+/** The maker of a link as people see them: name, handle and picture only. */
+type InviteFrom = Pick<ProfileRow, "person_id" | "handle" | "name" | "picture_key">;
+
+export type ResolvedInvite =
+  | { row: InviteRow; kind: "friend"; from: InviteFrom }
+  | { row: InviteRow; kind: "community" | "group"; from: InviteFrom; summary: HubSummary };
+
+const INVITE_CODE_LENGTH = 16;
+const INVITE_GONE = "That invite link isn't available anymore.";
+const inviteGone = (): RpcError => new RpcError("NOT_FOUND", INVITE_GONE);
 
 const inviteView = (env: Cloudflare.Env, row: InviteRow) => ({
   code: row.code,
@@ -2567,14 +2587,87 @@ const inviteView = (env: Cloudflare.Env, row: InviteRow) => ({
   uses: row.uses,
 });
 
+export const inviteCodeOf = (value: string): string | null => {
+  const code = value.trim().toLowerCase().replace(/[?#].*$/u, "").replace(/\/+$/u, "").split("/").at(-1) ?? "";
+  return SOCIAL_INVITE_CODE_PATTERN.test(code) ? code : null;
+};
+
+/**
+ * One query for every way a code can be unusable (unknown, turned off, expired, used up, its maker gone,
+ * limited or suspended), so none of them answers differently or in a different time from the others.
+ */
+const loadInvite = async (env: Cloudflare.Env, code: string, now: number): Promise<{ row: InviteRow; from: InviteFrom } | null> => {
+  const row = await d1(env)
+    .prepare(
+      `SELECT i.*, p.person_id AS from_person, p.handle AS from_handle, p.name AS from_name, p.picture_key AS from_picture, m.standing AS from_standing
+       FROM social_invites i LEFT JOIN social_profiles p ON p.person_id = i.created_by LEFT JOIN social_moderation m ON m.owner_id = p.owner_id
+       WHERE i.code = ?`,
+    )
+    .bind(code)
+    .first<InviteLookupRow>();
+  if (
+    !row ||
+    row.revoked_at !== null ||
+    (row.expires_at !== null && row.expires_at <= now) ||
+    (row.max_uses !== null && row.uses >= row.max_uses) ||
+    !row.from_person ||
+    row.from_standing === "limited" ||
+    row.from_standing === "suspended"
+  ) {
+    return null;
+  }
+  const { from_person, from_handle, from_name, from_picture, from_standing: _standing, ...invite } = row;
+  return { row: invite, from: { person_id: from_person, handle: from_handle ?? "", name: from_name ?? "", picture_key: from_picture } };
+};
+
+/** A link works only while its maker may still make it: a Team's admin or owner, a group's owner. */
+export const resolveInvite = async (env: Cloudflare.Env, code: string, now: number): Promise<ResolvedInvite | null> => {
+  const normalized = inviteCodeOf(code);
+  if (!normalized) return null;
+  const loaded = await loadInvite(env, normalized, now);
+  if (!loaded) return null;
+  if (loaded.row.kind === "friend") return { row: loaded.row, kind: "friend", from: loaded.from };
+  const kind = loaded.row.kind;
+  const summary = await hubValue(hubStub(env, loaded.row.target).summary({ personId: loaded.row.created_by })).catch((error: unknown) => {
+    if (error instanceof RpcError && (error.code === "NOT_FOUND" || error.code === "FORBIDDEN")) return null;
+    throw error;
+  });
+  if (!summary || summary.deleted || summary.me?.state !== "active") return null;
+  const role = summary.me.role;
+  if (kind === "community" ? role !== "admin" && role !== "owner" : role !== "owner") return null;
+  return { row: loaded.row, kind, from: loaded.from, summary };
+};
+
+export const invitePerson = (env: Cloudflare.Env, from: InviteFrom): SocialPerson => ({
+  id: from.person_id,
+  handle: from.handle,
+  name: from.name,
+  avatarUrl: from.picture_key ? pictureUrl(env, from.picture_key) : null,
+});
+
+const inviteSecret = (env: Cloudflare.Env): string => {
+  const values = env as unknown as Record<string, unknown>;
+  const secret = [values.BETTER_AUTH_SECRET_V2, values.BETTER_AUTH_SECRET].find((value) => typeof value === "string" && value.trim());
+  if (typeof secret !== "string") throw new RpcError("UNAVAILABLE", "Invite links aren't available right now.");
+  return secret.trim();
+};
+
+/** A repeat of the same create (same clientId) gets the same code; nobody without the server's key can work it out. */
+const replayedInviteCode = async (ctx: OwnerContext, target: string, clientId: string): Promise<string> => {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(inviteSecret(ctx.env)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`social-invite:${ctx.ownerId}:${target}:${clientId}`)));
+  const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
+  return Array.from(mac.slice(0, INVITE_CODE_LENGTH), (byte) => alphabet[byte & 31]).join("");
+};
+
 const insertInvite = async (
   ctx: OwnerContext,
-  kind: InviteRow["kind"],
+  kind: InviteKind,
   target: string,
   me: MeRow,
   maxUses: number | null,
   expiresAt: number | null,
-  code: string = randomBase32(12),
+  code: string = randomBase32(INVITE_CODE_LENGTH),
 ): Promise<InviteRow> => {
   const row: InviteRow = { code, kind, target, created_by: me.person_id, created_at: ctx.now, expires_at: expiresAt, max_uses: maxUses, uses: 0, revoked_at: null };
   await d1(ctx.env)
@@ -2584,16 +2677,35 @@ const insertInvite = async (
   return row;
 };
 
+const inviteLimits = (ctx: OwnerContext, args: { maxUses?: number; expiresInMs?: number }) => ({
+  maxUses: args.maxUses !== undefined ? Math.max(1, Math.min(10_000, Math.floor(args.maxUses))) : null,
+  expiresAt: args.expiresInMs !== undefined ? ctx.now + Math.max(5 * MIN, Math.min(365 * DAY, args.expiresInMs)) : null,
+});
+
+const liveRows = (rows: InviteRow[], now: number): InviteRow[] =>
+  rows.filter((row) => row.revoked_at === null && (row.expires_at === null || row.expires_at > now) && (row.max_uses === null || row.uses < row.max_uses));
+
 export const friendInvite = async (ctx: OwnerContext, args: Args<"social.friendInvite">): Promise<Result<"social.friendInvite">> => {
   const me = requireUnlimited(ctx);
-  const current = await d1(ctx.env)
-    .prepare("SELECT * FROM social_invites WHERE kind = 'friend' AND target = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 1")
-    .bind(me.person_id)
-    .first<InviteRow>();
-  if (current && !args.rotate) return inviteView(ctx.env, current);
+  const fresh = args.rotate === true || args.maxUses !== undefined || args.expiresInMs !== undefined;
+  if (!fresh) {
+    const rows = await d1(ctx.env)
+      .prepare("SELECT * FROM social_invites WHERE kind = 'friend' AND target = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 5")
+      .bind(me.person_id)
+      .all<InviteRow>();
+    const current = liveRows(rows.results ?? [], ctx.now)[0];
+    if (current) return inviteView(ctx.env, current);
+  }
   limit(ctx, "invite");
   await d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE kind = 'friend' AND target = ? AND revoked_at IS NULL").bind(ctx.now, me.person_id).run();
-  return inviteView(ctx.env, await insertInvite(ctx, "friend", me.person_id, me, null, null));
+  const { maxUses, expiresAt } = inviteLimits(ctx, args);
+  return inviteView(ctx.env, await insertInvite(ctx, "friend", me.person_id, me, maxUses, expiresAt));
+};
+
+export const revokeFriendInvite = async (ctx: OwnerContext): Promise<Result<"social.revokeFriendInvite">> => {
+  const me = requireWriter(ctx);
+  await d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE kind = 'friend' AND target = ? AND revoked_at IS NULL").bind(ctx.now, me.person_id).run();
+  return { ok: true };
 };
 
 /** Invite authority comes from the hub, not the gate's cached role, which can lag a demotion or kick. */
@@ -2602,115 +2714,135 @@ const requireTeamAdmin = async (ctx: OwnerContext, communityId: string, personId
   if (standing.state !== "active" || (standing.role !== "admin" && standing.role !== "owner")) throw new RpcError("FORBIDDEN", message);
 };
 
+type InviteTargetArgs = { communityId?: string; groupId?: string };
+
+/** The Team or group a link call is about, after checking the caller may manage its links. */
+const manageableTarget = async (ctx: OwnerContext, args: InviteTargetArgs, me: MeRow, verb: "make" | "see" | "revoke"): Promise<{ kind: "community" | "group"; hubId: string }> => {
+  if (args.communityId !== undefined) {
+    const message = `Only owners and admins can ${verb} invite links.`;
+    if (communityOf(ctx.db, args.communityId).role === "member") throw new RpcError("FORBIDDEN", message);
+    await requireTeamAdmin(ctx, args.communityId, me.person_id, message);
+    return { kind: "community", hubId: args.communityId };
+  }
+  const groupId = args.groupId ?? "";
+  if (hubKindOf(groupId) !== "group") throw new RpcError("BAD_REQUEST", "Invite links are for groups and teams.");
+  const standing = await hubValue(hubStub(ctx.env, groupId).standing({ personId: me.person_id }));
+  if (standing.state !== "active" || standing.role !== "owner") throw new RpcError("FORBIDDEN", `Only the group's owner can ${verb} invite links.`);
+  return { kind: "group", hubId: groupId };
+};
+
 export const createInvite = async (ctx: OwnerContext, args: Args<"social.createInvite">): Promise<Result<"social.createInvite">> => {
   const me = requireUnlimited(ctx);
-  const community = communityOf(ctx.db, args.communityId);
-  if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can make invite links.");
-  await requireTeamAdmin(ctx, args.communityId, me.person_id, "Only owners and admins can make invite links.");
-  const code = args.clientId ? await createdId(ctx, `invite:${args.communityId}`, args.clientId, 12) : undefined;
-  if (code) {
+  const target = await manageableTarget(ctx, args, me, "make");
+  const code = args.clientId ? await replayedInviteCode(ctx, target.hubId, args.clientId) : undefined;
+  const replay = async (): Promise<InviteRow | null> => {
+    if (!code) return null;
     const made = await d1(ctx.env).prepare("SELECT * FROM social_invites WHERE code = ?").bind(code).first<InviteRow>();
-    if (made) {
-      if (made.target !== args.communityId || made.created_by !== me.person_id) throw new RpcError("CONFLICT", "That clientId was already used.");
-      return inviteView(ctx.env, made);
-    }
-  }
+    if (made && (made.target !== target.hubId || made.created_by !== me.person_id)) throw new RpcError("CONFLICT", "That clientId was already used.");
+    return made;
+  };
+  const made = await replay();
+  if (made) return inviteView(ctx.env, made);
   limit(ctx, "invite");
-  const maxUses = args.maxUses !== undefined ? Math.max(1, Math.min(10_000, Math.floor(args.maxUses))) : null;
-  const expiresAt = args.expiresInMs !== undefined ? ctx.now + Math.max(5 * MIN, Math.min(365 * DAY, args.expiresInMs)) : null;
+  const { maxUses, expiresAt } = inviteLimits(ctx, args);
   try {
-    return inviteView(ctx.env, await insertInvite(ctx, "community", args.communityId, me, maxUses, expiresAt, code));
+    return inviteView(ctx.env, await insertInvite(ctx, target.kind, target.hubId, me, maxUses, expiresAt, code));
   } catch (error) {
-    const made = code ? await d1(ctx.env).prepare("SELECT * FROM social_invites WHERE code = ?").bind(code).first<InviteRow>() : null;
-    if (made && made.target === args.communityId && made.created_by === me.person_id) return inviteView(ctx.env, made);
+    const raced = await replay();
+    if (raced) return inviteView(ctx.env, raced);
     throw error;
   }
 };
 
 export const listInvites = async (ctx: OwnerContext, args: Args<"social.invites">): Promise<Result<"social.invites">> => {
   const me = requireMe(ctx);
-  const community = communityOf(ctx.db, args.communityId);
-  if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can see invite links.");
-  await requireTeamAdmin(ctx, args.communityId, me.person_id, "Only owners and admins can see invite links.");
+  const target = await manageableTarget(ctx, args, me, "see");
   const rows = await d1(ctx.env)
-    .prepare("SELECT * FROM social_invites WHERE kind = 'community' AND target = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 100")
-    .bind(args.communityId)
+    .prepare("SELECT * FROM social_invites WHERE kind = ? AND target = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 100")
+    .bind(target.kind, target.hubId)
     .all<InviteRow>();
-  return { invites: (rows.results ?? []).filter((row) => row.expires_at === null || row.expires_at > ctx.now).map((row) => inviteView(ctx.env, row)) };
+  return { invites: liveRows(rows.results ?? [], ctx.now).map((row) => inviteView(ctx.env, row)) };
 };
 
 export const revokeInvite = async (ctx: OwnerContext, args: Args<"social.revokeInvite">): Promise<Result<"social.revokeInvite">> => {
   const me = requireWriter(ctx);
-  const community = communityOf(ctx.db, args.communityId);
-  if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can revoke invite links.");
-  await requireTeamAdmin(ctx, args.communityId, me.person_id, "Only owners and admins can revoke invite links.");
-  await d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE code = ? AND target = ?").bind(ctx.now, args.code, args.communityId).run();
+  const target = await manageableTarget(ctx, args, me, "revoke");
+  await d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE code = ? AND kind = ? AND target = ? AND revoked_at IS NULL").bind(ctx.now, args.code, target.kind, target.hubId).run();
   return { ok: true };
 };
 
-const liveInvite = async (ctx: OwnerContext, code: string): Promise<InviteRow> => {
-  const normalized = code.trim().toLowerCase().split("/").at(-1) ?? "";
-  if (!INVITE_CODE.test(normalized)) throw new RpcError("NOT_FOUND", "That invite link isn't valid.");
-  const row = await d1(ctx.env).prepare("SELECT * FROM social_invites WHERE code = ?").bind(normalized).first<InviteRow>();
-  if (!row || row.revoked_at !== null || (row.expires_at !== null && row.expires_at <= ctx.now) || (row.max_uses !== null && row.uses >= row.max_uses)) {
-    throw new RpcError("NOT_FOUND", "That invite link has expired or was turned off.");
-  }
-  return row;
+/** What a signed-in person may see of a link: nothing at all when its maker is someone they blocked. */
+const inviteFor = async (ctx: OwnerContext, code: string): Promise<ResolvedInvite> => {
+  const invite = await resolveInvite(ctx.env, code, ctx.now);
+  if (!invite || contactOf(ctx.db, invite.row.created_by)?.blocked) throw inviteGone();
+  return invite;
 };
+
+const inviteTargetView = (invite: Extract<ResolvedInvite, { kind: "community" | "group" }>, summary: HubSummary = invite.summary) => ({
+  id: invite.row.target,
+  iconUrl: summary.pictureUrl,
+  memberCount: summary.memberCount,
+});
 
 export const previewInvite = async (ctx: OwnerContext, args: Args<"social.previewInvite">): Promise<Result<"social.previewInvite">> => {
   const me = requireMe(ctx);
   limit(ctx, "lookup");
-  const invite = await liveInvite(ctx, args.code);
-  if (invite.kind === "friend") {
-    const profile = await profileById(ctx.env, invite.target);
-    if (!profile) throw new RpcError("NOT_FOUND", "That invite link has expired or was turned off.");
-    return { kind: "friend", person: personOfProfile(ctx.env, profile), relation: relationOf(contactOf(ctx.db, invite.target), me, invite.target) };
+  const invite = await inviteFor(ctx, args.code);
+  const from = invitePerson(ctx.env, invite.from);
+  if (invite.kind === "friend") return { kind: "friend", person: from, relation: relationOf(contactOf(ctx.db, invite.row.target), me, invite.row.target) };
+  if (invite.kind === "community") {
+    const joined = ctx.db.one("SELECT 1 AS x FROM social_communities WHERE community_id = ?", invite.row.target) !== null;
+    return { kind: "community", community: { ...inviteTargetView(invite), name: invite.summary.title }, joined, from };
   }
-  const info = await hubValue(hubStub(ctx.env, invite.target).ownerOf());
-  if (info.deleted) throw new RpcError("NOT_FOUND", "That team no longer exists.");
-  const summary = await hubValue(hubStub(ctx.env, invite.target).summary({ personId: me.person_id }));
-  return {
-    kind: "community",
-    community: { id: invite.target, name: info.title, iconUrl: summary.pictureUrl, memberCount: info.memberCount },
-    joined: summary.me?.state === "active",
-  };
+  const joined = ctx.db.one("SELECT 1 AS x FROM social_inbox WHERE hub_id = ? AND can_send = 1", invite.row.target) !== null;
+  return { kind: "group", group: { ...inviteTargetView(invite), title: invite.summary.title }, joined, from };
+};
+
+/** Takes one use of a link that still has one; false when it was used up or turned off in between. */
+const claimInviteUse = async (env: Cloudflare.Env, code: string): Promise<boolean> => {
+  const claim = await d1(env)
+    .prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ? AND revoked_at IS NULL AND (max_uses IS NULL OR uses < max_uses)")
+    .bind(code)
+    .run();
+  return (claim.meta.changes ?? 0) > 0;
 };
 
 export const acceptInvite = async (ctx: OwnerContext, args: Args<"social.acceptInvite">): Promise<Result<"social.acceptInvite">> => {
   const me = requireUnlimited(ctx);
   limit(ctx, "lookup");
-  const invite = await liveInvite(ctx, args.code);
+  const invite = await inviteFor(ctx, args.code);
+  const from = invitePerson(ctx.env, invite.from);
   if (invite.kind === "friend") {
-    if (invite.target === me.person_id) throw new RpcError("BAD_REQUEST", "That's your own invite link.");
-    const target = await resolvePerson(ctx, invite.target);
-    const contact = contactOf(ctx.db, invite.target);
-    if (contact?.blocked) throw new RpcError("CONFLICT", "You blocked this person. Unblock them first.");
+    if (invite.row.target === me.person_id) throw new RpcError("BAD_REQUEST", "That's your own invite link.");
+    const target = await resolvePerson(ctx, invite.row.target);
+    const contact = contactOf(ctx.db, invite.row.target);
+    const wasFriend = contact?.relation === "friend";
+    if (!wasFriend && !(await claimInviteUse(ctx.env, invite.row.code))) throw inviteGone();
     rememberPerson(ctx, target.person, target.ownerId);
     const answer = (await peerCall(ctx.env, target.ownerId, "social.peerInviteAccepted", { from: peerSelf(ctx, me) }).catch(() => null)) as { friend: boolean } | null;
-    const wasFriend = contact?.relation === "friend";
-    if (answer?.friend) becomeFriends(ctx, invite.target);
-    else setRelation(ctx, invite.target, "outgoing");
-    if (!wasFriend) await d1(ctx.env).prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ?").bind(invite.code).run();
-    return { kind: "friend", person: target.person, relation: relationOf(contactOf(ctx.db, invite.target), me, invite.target) };
+    if (answer?.friend) becomeFriends(ctx, invite.row.target);
+    else setRelation(ctx, invite.row.target, "outgoing");
+    const relation = relationOf(contactOf(ctx.db, invite.row.target), me, invite.row.target);
+    if (relation !== "friend") return { kind: "friend", person: target.person, relation };
+    const dm = await openDm(ctx, { personId: invite.row.target }).catch(() => null);
+    return { kind: "friend", person: target.person, relation, ...(dm ? { conversationId: dm.conversationId } : {}) };
   }
-  const hub = hubStub(ctx.env, invite.target);
+  const hubId = invite.row.target;
+  const hub = hubStub(ctx.env, hubId);
   const standing = await hubValue(hub.standing({ personId: me.person_id }));
   let claimed = false;
   if (standing.state !== "active") {
-    if (standing.banned) throw new RpcError("FORBIDDEN", "You can't join this community.");
-    if (standing.full) throw new RpcError("CONFLICT", "This community is full.");
-    const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_communities WHERE community_id <> ?", invite.target)?.n ?? 0;
-    if (count >= SOCIAL_LIMITS.communitiesPerPersonMax) throw new RpcError("CONFLICT", `You can be on at most ${SOCIAL_LIMITS.communitiesPerPersonMax} teams.`);
-    const claim = await d1(ctx.env)
-      .prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ? AND revoked_at IS NULL AND (max_uses IS NULL OR uses < max_uses)")
-      .bind(invite.code)
-      .run();
-    if ((claim.meta.changes ?? 0) === 0) throw new RpcError("NOT_FOUND", "That invite link has expired or was turned off.");
+    if (standing.banned) throw new RpcError("FORBIDDEN", invite.kind === "group" ? "You can't join this group." : "You can't join this team.");
+    if (standing.full) throw new RpcError("CONFLICT", invite.kind === "group" ? "This group is full." : "This team is full.");
+    if (invite.kind === "community") {
+      const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_communities WHERE community_id <> ?", hubId)?.n ?? 0;
+      if (count >= SOCIAL_LIMITS.communitiesPerPersonMax) throw new RpcError("CONFLICT", `You can be on at most ${SOCIAL_LIMITS.communitiesPerPersonMax} teams.`);
+    }
+    if (!(await claimInviteUse(ctx.env, invite.row.code))) throw inviteGone();
     claimed = true;
   }
   const refund = async (): Promise<void> => {
-    if (claimed) await d1(ctx.env).prepare("UPDATE social_invites SET uses = uses - 1 WHERE code = ? AND uses > 0").bind(invite.code).run();
+    if (claimed) await d1(ctx.env).prepare("UPDATE social_invites SET uses = uses - 1 WHERE code = ? AND uses > 0").bind(invite.row.code).run();
   };
   const joined = await hub.join({ member: selfOrThrow(ctx) }).catch(async (error: unknown) => {
     await refund();
@@ -2722,15 +2854,18 @@ export const acceptInvite = async (ctx: OwnerContext, args: Args<"social.acceptI
   }
   const summary = joined.value;
   adoptSummary(ctx, me, summary);
+  if (invite.kind === "group") {
+    return { kind: "group", group: { ...inviteTargetView(invite, summary), title: summary.title }, joined: true, from, conversationId: hubId };
+  }
   const general = summary.channels.find((channel) => channel.general) ?? summary.channels[0];
   return {
     kind: "community",
-    community: { id: invite.target, name: summary.title, iconUrl: summary.pictureUrl, memberCount: summary.memberCount },
+    community: { ...inviteTargetView(invite, summary), name: summary.title },
     joined: true,
-    ...(general ? { conversationId: conversationIdOf(invite.target, general.id) } : {}),
+    from,
+    ...(general ? { conversationId: conversationIdOf(hubId, general.id) } : {}),
   };
 };
-
 const peerInviteAccepted = (ctx: OwnerContext, raw: unknown): { friend: boolean } => {
   const input = raw as { from: { person: SocialPerson; ownerId: string } };
   const me = readMe(ctx.db);

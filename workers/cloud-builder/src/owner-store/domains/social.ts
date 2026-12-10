@@ -25,6 +25,16 @@ const seq = () => number({ int: true, min: 1 });
 const notify = () => literal("all", "mentions", "none");
 const free = (max: number) => string({ max });
 
+/** A Team (`communityId`) or a group (`groupId`, its conversation id): exactly one. */
+const inviteTarget = <T extends Record<string, (value: unknown, path?: string) => unknown>>(fields: T) => {
+  const parse = object({ ...fields, communityId: optional(hub()), groupId: optional(hub()) });
+  return (value: unknown, path?: string) => {
+    const parsed = parse(value, path) as { communityId?: string; groupId?: string };
+    if ((parsed.communityId === undefined) === (parsed.groupId === undefined)) throw new RpcError("BAD_REQUEST", "Name a team (communityId) or a group (groupId).");
+    return parsed as never;
+  };
+};
+
 const toolArgs = (value: unknown, path?: string): Record<string, unknown> => {
   const parsed = json({ maxBytes: 64 * 1024 })(value, path);
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new RpcError("BAD_REQUEST", "Messages tool arguments must be an object.");
@@ -157,7 +167,12 @@ export const socialDomain = {
     "social.setNickname": { scope: "owner", parse: object({ personId: person(), nickname: nullable(free(200)) }), handler: core.setNickname },
     "social.block": { scope: "owner", parse: object({ personId: person() }), handler: core.block },
     "social.unblock": { scope: "owner", parse: object({ personId: person() }), handler: core.unblock },
-    "social.friendInvite": { scope: "owner", parse: object({ rotate: optional(boolean()) }), handler: core.friendInvite },
+    "social.friendInvite": {
+      scope: "owner",
+      parse: object({ rotate: optional(boolean()), maxUses: optional(number({ int: true, min: 1, max: 10_000 })), expiresInMs: optional(number({ int: true, min: 1 })) }),
+      handler: core.friendInvite,
+    },
+    "social.revokeFriendInvite": { scope: "owner", parse: empty(), handler: core.revokeFriendInvite },
     "social.openDm": { scope: "owner", parse: object({ personId: person() }), handler: core.openDm },
     "social.createGroup": {
       scope: "owner",
@@ -290,15 +305,15 @@ export const socialDomain = {
     "social.removeMessage": { scope: "owner", parse: object({ conversationId: conversation(), seq: seq() }), handler: removeMessage },
     "social.createInvite": {
       scope: "owner",
-      parse: object({
-        clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })), communityId: hub(),
+      parse: inviteTarget({
+        clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })),
         maxUses: optional(number({ int: true, min: 1, max: 10_000 })),
         expiresInMs: optional(number({ int: true, min: 1 })),
       }),
       handler: core.createInvite,
     },
-    "social.invites": { scope: "owner", parse: object({ communityId: hub() }), handler: core.listInvites },
-    "social.revokeInvite": { scope: "owner", parse: object({ communityId: hub(), code: free(64) }), handler: core.revokeInvite },
+    "social.invites": { scope: "owner", parse: inviteTarget({}), handler: core.listInvites },
+    "social.revokeInvite": { scope: "owner", parse: inviteTarget({ code: free(64) }), handler: core.revokeInvite },
     "social.previewInvite": { scope: "owner", parse: object({ code: free(300) }), handler: core.previewInvite },
     "social.acceptInvite": { scope: "owner", parse: object({ code: free(300) }), handler: core.acceptInvite },
     "social.report": {

@@ -1302,13 +1302,19 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
 
   async join(input: { member: HubIdentity; byPersonId?: string }): Promise<HubResult<HubSummary>> {
     return await this.guard(() => {
-      if (this.kind() !== "community") fail("BAD_REQUEST", "Only teams can be joined.");
-      if (input.byPersonId !== undefined) this.requireRole(input.byPersonId, "admin");
+      const kind = this.kind();
+      if (kind !== "community" && kind !== "group") fail("BAD_REQUEST", "Only teams and groups can be joined.");
+      if (input.byPersonId !== undefined) {
+        if (kind !== "community") fail("BAD_REQUEST", "Add people to a group instead.");
+        this.requireRole(input.byPersonId, "admin");
+      }
       if (this.deleted()) fail("NOT_FOUND", "This community no longer exists.");
       if (this.one("SELECT 1 AS x FROM bans WHERE person_id = ?", input.member.id)) fail("FORBIDDEN", "You can't join this community.");
       const current = this.member(input.member.id);
       if (current?.state === "active") return this.summaryFor(input.member.id);
-      if (this.activeCount() >= SOCIAL_LIMITS.communityMaxMembers) fail("CONFLICT", "This community is full.");
+      if (kind === "group" && current?.state === "removed") fail("FORBIDDEN", "You can't join this group.");
+      const cap = kind === "group" ? SOCIAL_LIMITS.groupMaxMembers : SOCIAL_LIMITS.communityMaxMembers;
+      if (this.activeCount() >= cap) fail("CONFLICT", kind === "group" ? "This group is full." : "This community is full.");
       const now = Date.now();
       this.ctx.storage.transactionSync(() => {
         const rev = this.nextRev();
@@ -1550,7 +1556,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         state: row?.state ?? null,
         role: row?.state === "active" ? row.role : null,
         banned: this.one("SELECT 1 AS x FROM bans WHERE person_id = ?", input.personId) !== null,
-        full: this.kind() === "community" && this.activeCount() >= SOCIAL_LIMITS.communityMaxMembers,
+        full: this.activeCount() >= (this.kind() === "group" ? SOCIAL_LIMITS.groupMaxMembers : SOCIAL_LIMITS.communityMaxMembers),
       };
     });
   }

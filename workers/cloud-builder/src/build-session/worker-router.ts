@@ -1027,6 +1027,11 @@ app.get("/.well-known/stella", async (c) => {
   const { discoveryRoute } = await import("../selfhost/discovery.js");
   return await discoveryRoute(c.env as unknown as Cloudflare.Env);
 });
+app.get("/api/social/invite/:code", async (c) => {
+  const { publicInviteResponse } = await import("../social/invite-public.js");
+  return await publicInviteResponse(c.req.raw, c.env as unknown as Cloudflare.Env, c.req.param("code"), (promise) => c.executionCtx.waitUntil(promise));
+});
+
 app.on(["GET", "HEAD"], "/api/social/picture/:id", async (c) => {
   const { pictureResponse } = await import("../social/pictures.js");
   return await pictureResponse(c.req.raw, c.env as unknown as Cloudflare.Env, c.req.param("id"), (promise) => c.executionCtx.waitUntil(promise));
