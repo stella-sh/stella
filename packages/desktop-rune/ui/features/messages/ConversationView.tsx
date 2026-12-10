@@ -3,7 +3,6 @@ import type { ScrollPos } from "../../rune";
 import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { StellaCharacter } from "../../kit/StellaCharacter";
@@ -13,7 +12,7 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { attachmentUrl, socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
 import { useTileSource } from "./attachment-pictures";
 import { ChatRowHydrationContext, useChatRowHydrated, type RowHydrationStore } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
@@ -23,6 +22,7 @@ import { useCommunityOf, useSendableEmotes } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
+import { openReceivedFile } from "./received-files";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -277,10 +277,7 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
   );
 }
 
-async function openAttachment(conversationId: string, attachment: SocialMessage["attachments"][number]) {
-  const url = await attachmentUrl(conversationId, attachment.id);
-  if (url) openExternalUrl(url);
-}
+const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
 
 /** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it. */
 function openFile(conversationId: string, attachment: SocialMessage["attachments"][number], from: string) {
