@@ -281,6 +281,8 @@ export function peoplePlainText(text: string): string {
     .replace(/^[ \t]*(?:>[ \t]?)+/gmu, "")
     .replace(/^([ \t]*)[-*+][ \t]+/gmu, "$1• ")
     .replace(/(\*\*|__|~~)(?=\S)([^\n]*?\S)\1/gu, "$2")
+    // Single-mark italics only where a word starts and ends (the rule PEOPLE_MARKDOWN_HINT uses), so snake_case and 2*3*4 stay as written.
+    .replace(/(^|[\s(])([*_])([^*_\s][^*_\n]*?)\2(?=$|[\s).,!?:;])/gmu, "$1$3")
     .replace(/`+([^`\n]+)`+/gu, "$1")
     .replace(/\s+/gu, " ")
     .trim();
