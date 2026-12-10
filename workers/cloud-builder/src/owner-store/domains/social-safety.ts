@@ -9,6 +9,7 @@ import { sendEmail, TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../..
 import { HUB_ID_PATTERN, MAIN_CHANNEL, hubKindOf, type HubMessage } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
 import type { JobDef, OwnerContext } from "../registry.js";
+import { readOwnerState } from "./account.js";
 import { livePushTokens, sendPushTickets } from "./devices.js";
 import { feedbackInbox } from "./feedback.js";
 import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, socialPushHooks, type MeRow, type SocialPushInput } from "./social-core.js";
@@ -19,6 +20,9 @@ type Result<K extends keyof SocialCalls> = SocialCalls[K]["result"];
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const AUTO_LIMIT_REPORTERS = 5;
+const ESTABLISHED_ACCOUNT_MS = 7 * DAY;
+const ESTABLISHED_IDENTITY_LEVEL = 2;
+const TEST_NEW_REPORTER = "+newreporter";
 const PUSH_STALE_MS = 10 * MIN;
 const PUSH_FOCUS_MS = MIN;
 const PUSH_RETRY_MS = [5_000, 30_000, 2 * MIN] as const;
@@ -69,6 +73,7 @@ export type ReportRow = {
   reviewed_at: number | null;
   notified_at: number | null;
   notify_attempts: number;
+  counts: number;
 };
 
 type Resolved = {
@@ -183,6 +188,28 @@ const resolveTarget = (ctx: OwnerContext, me: MeRow, target: SocialReportTarget)
       ? resolvePerson(ctx, me, target.personId)
       : resolveCommunity(ctx, me, target.communityId);
 
+const testAccountEmail = async (env: Cloudflare.Env, ownerId: string): Promise<string | null> => {
+  if (!testAccountsEnabled(env)) return null;
+  const row = await d1(env).prepare('SELECT "email" FROM "user" WHERE "id" = ?').bind(ownerId).first<{ email: string | null }>();
+  const email = row?.email?.trim().toLowerCase() ?? "";
+  return email.endsWith(TEST_ACCOUNT_EMAIL_SUFFIX) ? email : null;
+};
+
+/** A test account's report is logged instead of mailed, so test runs never reach the real feedback inbox. */
+const fromTestAccount = async (env: Cloudflare.Env, ownerId: string): Promise<boolean> => (await testAccountEmail(env, ownerId)) !== null;
+
+/**
+ * Only an account at least a week old or verified past email counts toward the automatic limit, so a handful of fresh
+ * sign-ups can't limit someone. Test accounts count as established unless their email carries `+newreporter`.
+ */
+const countsTowardLimit = async (ctx: OwnerContext, me: MeRow): Promise<boolean> => {
+  const level = ctx.caller?.identityLevel ?? readOwnerState(ctx.db).identityLevel;
+  if (level >= ESTABLISHED_IDENTITY_LEVEL) return true;
+  if (me.account_created_at > 0 && ctx.now - me.account_created_at >= ESTABLISHED_ACCOUNT_MS) return true;
+  const email = await testAccountEmail(ctx.env, ctx.ownerId);
+  return email !== null && !email.includes(TEST_NEW_REPORTER);
+};
+
 /** Reports about a person (their messages or their profile) from this many different accounts in a day limit them until a review. */
 const autoLimit = async (ctx: OwnerContext, targetOwner: string): Promise<void> => {
   const db = d1(ctx.env);
@@ -194,7 +221,7 @@ const autoLimit = async (ctx: OwnerContext, targetOwner: string): Promise<void> 
   const since = Math.max(ctx.now - DAY, moderation?.reviewed_at ?? 0);
   const count = await db
     .prepare(
-      "SELECT COUNT(DISTINCT reporter_owner) AS n FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND created_at > ?",
+      "SELECT COUNT(DISTINCT reporter_owner) AS n FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND counts = 1 AND created_at > ?",
     )
     .bind(targetOwner, since)
     .first<{ n: number }>();
@@ -235,10 +262,11 @@ export const report = async (ctx: OwnerContext, args: Args<"social.report">): Pr
     .first<{ id: string }>();
   if (!repeat) {
     const id = crypto.randomUUID();
+    const counts = await countsTowardLimit(ctx, me);
     await db
       .prepare(
         `INSERT INTO social_reports (id, reporter_person, reporter_owner, target_kind, target_person, target_owner, conversation_id, seq,
-           community_id, reason, note, snapshot, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+           community_id, reason, note, snapshot, status, created_at, counts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`,
       )
       .bind(
         id,
@@ -254,10 +282,11 @@ export const report = async (ctx: OwnerContext, args: Args<"social.report">): Pr
         note,
         JSON.stringify(resolved.snapshot),
         ctx.now,
+        counts ? 1 : 0,
       )
       .run();
     ctx.jobs.schedule(REPORT_MAIL_JOB, ctx.now, { reportId: id }, { id: `${REPORT_MAIL_JOB}:${id}` });
-    if (resolved.targetOwner && args.target.kind !== "community") await autoLimit(ctx, resolved.targetOwner);
+    if (counts && resolved.targetOwner && args.target.kind !== "community") await autoLimit(ctx, resolved.targetOwner);
   }
   if (args.block && resolved.targetPerson && resolved.targetPerson !== me.person_id) await block(ctx, { personId: resolved.targetPerson });
   return { ok: true };
@@ -315,7 +344,7 @@ export const reportSubject = (snapshot: ReportSnapshot, row: Pick<ReportRow, "ta
   return `${row.reason}: ${target}`;
 };
 
-const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: number) => {
+const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: { all: number; counting: number }) => {
   const snapshot = parseSnapshot(row.snapshot);
   const where = snapshot.conversation
     ? snapshot.conversation.kind === "dm"
@@ -341,8 +370,8 @@ const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: number)
           ["Their bio", snapshot.person.bio || "(none)"],
         ] as Array<[string, string]>)
       : []),
-    ["Reported by", who(snapshot, row.reporter_person)],
-    ...(row.target_kind !== "community" ? ([["People reporting this account, last day", String(reporters)]] as Array<[string, string]>) : []),
+    ["Reported by", `${who(snapshot, row.reporter_person)}${row.counts === 1 ? "" : ", a new email-only account (doesn't count toward the automatic limit)"}`],
+    ...(row.target_kind !== "community" ? ([["People reporting this account, last day", `${reporters.all} (${reporters.counting} counting toward the limit of ${AUTO_LIMIT_REPORTERS})`]] as Array<[string, string]>) : []),
     ["Sent", new Date(row.created_at).toUTCString()],
     ["Report id", row.id],
   ];
@@ -366,12 +395,6 @@ ${transcript.length ? `<pre style="font-size:13px;background:#f6f6f6;padding:12p
   return { subject: `${isProduction(env) ? "" : "[dev] "}Messages report: ${reportSubject(snapshot, row)}`, text, html };
 };
 
-/** A test account's report is logged instead of mailed, so test runs never reach the real feedback inbox. */
-const fromTestAccount = async (env: Cloudflare.Env, ownerId: string): Promise<boolean> => {
-  if (!testAccountsEnabled(env)) return false;
-  const row = await d1(env).prepare('SELECT "email" FROM "user" WHERE "id" = ?').bind(ownerId).first<{ email: string | null }>();
-  return Boolean(row?.email?.endsWith(TEST_ACCOUNT_EMAIL_SUFFIX));
-};
 
 const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
   const reportId = (payload as { reportId?: unknown }).reportId;
@@ -381,14 +404,16 @@ const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void
   const db = d1(ctx.env);
   const row = await db.prepare("SELECT * FROM social_reports WHERE id = ?").bind(reportId).first<ReportRow>();
   if (!row || row.notified_at !== null) return;
-  const reporters = row.target_owner
-    ? ((
-        await db
-          .prepare("SELECT COUNT(DISTINCT reporter_owner) AS n FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND created_at > ?")
-          .bind(row.target_owner, row.created_at - DAY)
-          .first<{ n: number }>()
-      )?.n ?? 1)
-    : 1;
+  const counted = row.target_owner
+    ? await db
+        .prepare(
+          `SELECT COUNT(DISTINCT reporter_owner) AS n, COUNT(DISTINCT CASE WHEN counts = 1 THEN reporter_owner END) AS counting
+             FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND created_at > ?`,
+        )
+        .bind(row.target_owner, row.created_at - DAY)
+        .first<{ n: number; counting: number }>()
+    : null;
+  const reporters = { all: counted?.n ?? 1, counting: counted?.counting ?? row.counts };
   const mail = buildReportMail(ctx.env, row, reporters);
   if (await fromTestAccount(ctx.env, row.reporter_owner)) {
     await db.prepare("UPDATE social_reports SET notified_at = ? WHERE id = ?").bind(Date.now(), row.id).run();
