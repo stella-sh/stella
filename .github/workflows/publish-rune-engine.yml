@@ -161,8 +161,9 @@ jobs:
         if: env.STORED_RUN == ''
         with:
           workspaces: packages/desktop-rune/engine
-          shared-key: engine
-          key: ${{ matrix.target }}-dist${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}
+          # rust-cache ignores `key` when `shared-key` is set, so the target and profile go in shared-key
+          # (v0-rust-<target>-<profile>-engine-<os>-<env hash>-<lockfile hash>, the key the "engine" job had before).
+          shared-key: ${{ matrix.target }}-dist${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}-engine
           cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '~/.cache/stella-hermes' }}
           save-if: false
 
