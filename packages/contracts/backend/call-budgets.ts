@@ -38,6 +38,14 @@ const SLOW_CALLS = new Set<string>([
   "engines.disconnect",
   "schedules.reminderDone",
   "schedules.reminderSnooze",
+  "social.tool",
+  "social.search",
+  "social.attachDriveFile",
+  "social.createGroup",
+  "social.addMembers",
+  "social.addCommunityMembers",
+  "social.acceptInvite",
+  "social.setProfile",
 ]);
 
 const LOOKUP_SUFFIXES = [
@@ -95,6 +103,19 @@ const IDEMPOTENT_CALLS = new Set<string>([
   "memory.files.read",
   "claudeSessions.readChunk",
   "skills.heads",
+  "social.send",
+  "social.markRead",
+  "social.focus",
+  "social.typing",
+  "social.setNotify",
+  "social.history",
+  "social.pins",
+  "social.members",
+  "social.lookup",
+  "social.handleAvailable",
+  "social.previewInvite",
+  "social.browseChannels",
+  "social.attachmentUrl",
 ]);
 
 const REPLAYED_BY_REQUEST_ID = new Set<string>(["schedules.reminderDone", "schedules.reminderSnooze"]);

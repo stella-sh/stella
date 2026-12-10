@@ -296,8 +296,9 @@ export type SocialCalls = {
     args: { query: string; conversationId?: string; communityId?: string; fromPersonId?: string; beforeAt?: number; limit?: number };
     result: { hits: SocialSearchHit[]; people: Record<string, SocialPerson>; nextBeforeAt: number | null };
   };
+  /** Without a conversation the upload can only become a picture (profile, group or team). */
   "social.attach": {
-    args: { conversationId: string; name: string; contentType: string; bytes: number; width?: number; height?: number };
+    args: { conversationId?: string; name: string; contentType: string; bytes: number; width?: number; height?: number };
     result: SocialAttachmentUpload;
   };
   "social.attachDriveFile": { args: { conversationId: string; path: string }; result: SocialAttachment };
@@ -332,7 +333,7 @@ export type SocialCalls = {
   };
 
   /** Stella's own tool, run where the account lives so desktop and cloud Stella behave the same. */
-  "social.tool": { args: Record<string, unknown>; result: { text: string } };
+  "social.tool": { args: Record<string, unknown>; result: { text: string; conversationId?: string } };
 };
 
 export type SocialViews = {
