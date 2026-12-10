@@ -1,31 +1,105 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/api";
 import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts/backend/social";
-import { backendClient } from "@/platform/backend/backend-client";
+import { backendClient, LOCAL_OWNER, readBackendAccountOwner, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { useBackendAccountEpoch, useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 
 type SocialCallName = Extract<CallName, `social.${string}`>;
 
-/** The account's Messages inbox (`social.inbox`, live). */
+const INBOX_KEY = "stella.messages.inbox";
+const storage = (): Storage | null => (typeof window === "undefined" ? null : window.localStorage);
+let storedInbox: { owner: string; inbox: SocialInbox } | null = (() => {
+  try {
+    const raw = storage()?.getItem(INBOX_KEY);
+    return raw ? (JSON.parse(raw) as { owner: string; inbox: SocialInbox }) : null;
+  } catch {
+    return null;
+  }
+})();
+let inboxWrite: ReturnType<typeof setTimeout> | undefined;
+
+function rememberInbox(inbox: SocialInbox): void {
+  const owner = readBackendAccountOwner();
+  if (!owner || owner === LOCAL_OWNER || storedInbox?.inbox === inbox) return;
+  storedInbox = { owner, inbox };
+  clearTimeout(inboxWrite);
+  inboxWrite = setTimeout(() => {
+    try {
+      if (storedInbox) storage()?.setItem(INBOX_KEY, JSON.stringify(storedInbox));
+    } catch {
+      /* a full store only costs the instant list at the next launch */
+    }
+  }, 1_000);
+}
+
+/** The last inbox this desktop saw, drawn until the live one arrives. Only the account that stored it sees it; while sign-in is still loading at launch the owner isn't known yet, and the stored one is the last account signed in (signing out or switching clears it). */
+function storedInboxFor(authLoading: boolean): SocialInbox | undefined {
+  if (!storedInbox) return undefined;
+  const owner = readBackendAccountOwner();
+  return owner === storedInbox.owner || (owner === null && authLoading) ? storedInbox.inbox : undefined;
+}
+
+const RETAINED_THREADS = 4;
+const retainedThreads = new Map<string, () => void>();
+
+/** Keeps the last few opened conversations subscribed, so switching back draws them in the first frame and they stay current meanwhile. */
+function retainThread(conversationId: string): void {
+  const held = retainedThreads.get(conversationId);
+  retainedThreads.delete(conversationId);
+  retainedThreads.set(conversationId, held ?? backendClient.watch("social.thread", { conversationId }, () => {}, () => {}));
+  for (const [id, stop] of retainedThreads) {
+    if (retainedThreads.size <= RETAINED_THREADS) break;
+    retainedThreads.delete(id);
+    stop();
+  }
+}
+
+let lastOwner = readBackendAccountOwner();
+subscribeBackendAccount(() => {
+  const owner = readBackendAccountOwner();
+  if (owner === lastOwner) return;
+  for (const stop of retainedThreads.values()) stop();
+  retainedThreads.clear();
+  if (storedInbox && (lastOwner !== null || (owner !== null && owner !== storedInbox.owner))) {
+    storedInbox = null;
+    clearTimeout(inboxWrite);
+    try {
+      storage()?.removeItem(INBOX_KEY);
+    } catch {
+      /* nothing stored to clear */
+    }
+  }
+  lastOwner = owner;
+});
+
+/** The account's Messages inbox (`social.inbox`, live), or the stored one until the live one arrives. */
 export function useSocialInbox(): SocialInbox | undefined {
-  return useBackendView("social.inbox", useSocialAvailable() ? {} : "skip").value;
+  const available = useSocialAvailable();
+  const { isLoading } = useAuthSessionState();
+  const live = useBackendView("social.inbox", available ? {} : "skip").value;
+  useEffect(() => {
+    if (live) rememberInbox(live);
+  }, [live]);
+  return available ? (live ?? storedInboxFor(isLoading)) : undefined;
 }
 
 /** One value picked from the inbox, so a component re-renders only when that value changes, not on every inbox update. `pick` must return a primitive (or a value kept the same while unchanged). Watches nothing while Messages can't be used. */
 export function useSocialInboxValue<T>(pick: (inbox: SocialInbox | undefined) => T): T {
   const available = useSocialAvailable();
+  const { isLoading } = useAuthSessionState();
   const epoch = useBackendAccountEpoch();
   const pickRef = useRef(pick);
   pickRef.current = pick;
-  const [value, setValue] = useState(() => pick(available ? backendClient.peek("social.inbox", {})?.value : undefined));
+  const known = () => backendClient.peek("social.inbox", {})?.value ?? storedInboxFor(isLoading);
+  const [value, setValue] = useState(() => pick(available ? known() : undefined));
   useEffect(() => {
     if (!available) {
       setValue(() => pickRef.current(undefined));
       return;
     }
-    setValue(() => pickRef.current(backendClient.peek("social.inbox", {})?.value));
+    setValue(() => pickRef.current(known()));
     return backendClient.watch("social.inbox", {}, (inbox) => setValue(() => pickRef.current(inbox)), () => {});
   }, [available, epoch]);
   return value;
@@ -49,6 +123,9 @@ export function useSocialContacts(): { friends: SocialContact[]; blocked: Social
 export function useSocialThread(conversationId: string | null): SocialThread | undefined {
   const available = useSocialAvailable();
   const state = useBackendView("social.thread", conversationId && available ? { conversationId } : "skip");
+  useEffect(() => {
+    if (conversationId && available) retainThread(conversationId);
+  }, [conversationId, available]);
   return state.value?.conversation?.id === conversationId ? state.value : undefined;
 }
 
