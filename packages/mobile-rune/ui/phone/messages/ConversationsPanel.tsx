@@ -1,4 +1,4 @@
-import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useContext, useEffect, useRef, useMemo, useState, type ReactNode } from "react";
 import type { MessageRecord } from "@stella/contracts/local-chat";
 import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
 import { ChatMessagesContext } from "@/context/chat-messages-context";
@@ -636,6 +636,20 @@ function AddFriendPage() {
   const tPlural = useTPlural();
   const incoming = inbox?.incomingRequests ?? [];
   const outgoing = inbox?.outgoingRequests ?? [];
+  // A request of theirs that leaves "Sent" without them becoming a friend (cancelled here, or declined) reads as none again.
+  const sentSeen = useRef<string | null>(null);
+  const foundSent = found ? outgoing.some((r) => r.id === found.id) : false;
+  useEffect(() => {
+    if (!found || !inbox) return;
+    if (foundSent) {
+      sentSeen.current = found.id;
+      return;
+    }
+    if (sentSeen.current === found.id && found.relation === "outgoing" && !friendsNow?.some((f) => f.id === found.id)) {
+      sentSeen.current = null;
+      setFound({ ...found, relation: "none" });
+    }
+  }, [foundSent, found, inbox, friendsNow]);
   return (
     <col w="full" gap={14}>
       {incoming.length ? (
@@ -659,15 +673,19 @@ function AddFriendPage() {
       <Field id="phone-messages-handle" value={handle} onChange={(v) => { setHandle(v); setFound(undefined); look.setError(null); }} placeholder={t("messages.addFriend.handlePlaceholder")} onSubmit={() => void find()} trailing={look.busy ? <Spinner color={c.textMuted} size={16} /> : undefined} />
       {found ? (
         <PersonCard person={found}>
-          {found.canMessage ? (
-            <Button id="phone-messages-found-message" size="sm" variant="primary" label={t("messages.phone.message")} onPress={() => void socialCall("social.openDm", { personId: found.id }).then((r) => openConversation(r.conversationId))} />
-          ) : found.relation === "outgoing" ? (
-            <text {...TEXT.listDetail} color={c.textMuted}>{t("messages.phone.requested")}</text>
-          ) : found.relation === "incoming" ? (
-            <Button id="phone-messages-found-accept" size="sm" variant="primary" label={t("messages.requests.accept")} onPress={() => void socialCall("social.respondFriend", { personId: found.id, accept: true }).then((r) => setFound({ ...found, relation: r.relation }))} />
-          ) : found.relation === "none" ? (
-            <Button id="phone-messages-found-request" size="sm" variant="primary" busy={send.busy} label={t("messages.addFriend.send")} onPress={() => void request()} />
-          ) : null}
+          {/* Friendship first, as on the desktop: someone you share a group with can be messaged and still be asked. */}
+          <row gap={8} align="center" wrap>
+            {found.relation === "outgoing" ? (
+              <text {...TEXT.listDetail} color={c.textMuted}>{t("messages.phone.requested")}</text>
+            ) : found.relation === "incoming" ? (
+              <Button id="phone-messages-found-accept" size="sm" variant="primary" label={t("messages.requests.accept")} onPress={() => void socialCall("social.respondFriend", { personId: found.id, accept: true }).then((r) => setFound({ ...found, relation: r.relation }))} />
+            ) : found.relation === "none" ? (
+              <Button id="phone-messages-found-request" size="sm" variant="primary" busy={send.busy} label={t("messages.addFriend.send")} onPress={() => void request()} />
+            ) : null}
+            {found.canMessage ? (
+              <Button id="phone-messages-found-message" size="sm" variant={found.relation === "friend" ? "primary" : "secondary"} label={t("messages.phone.message")} onPress={() => void socialCall("social.openDm", { personId: found.id }).then((r) => openConversation(r.conversationId))} />
+            ) : null}
+          </row>
         </PersonCard>
       ) : (
         <Button id="phone-messages-find" variant="primary" label={t("messages.phone.find")} busy={look.busy} disabled={!handle.trim()} onPress={() => void find()} />
