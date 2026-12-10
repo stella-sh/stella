@@ -1647,6 +1647,9 @@ class NodeReplKernel {
     this.cancelIdleTimer?.();
     this.cancelIdleTimer = null;
     const run = async () => {
+      // A worker drops what it is sent before it is ready (a standby worker reads only its bind until then), so a
+      // first cell sent while the worker still starts would never run.
+      await this.readyPromise;
       if (this.closed) {
         throw new KernelTerminatedError("Kernel closed.", "closed");
       }
