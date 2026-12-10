@@ -82,7 +82,7 @@ const askStella = async (
   context: Context,
   savedHere?: readonly Record<string, unknown>[],
 ): Promise<Screened> => {
-  const key = `stella-first:${String(api.taskId)}`;
+  const key = `stella-first:${String(api.conversationId)}:${String(api.taskId)}`;
   await setAsking(api, key, context);
   try {
     let reason = "no route to Stella";
