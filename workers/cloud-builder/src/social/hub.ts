@@ -481,6 +481,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       at: row.created_at,
       authorId: row.author_id,
       authorName: system ? "" : (author?.name ?? "Deleted account"),
+      authorHandle: system ? null : (author?.handle ?? null),
       text: system ? this.systemText(system) : socialMessagePreviewText({ text: row.text, attachments, deleted: row.deleted === 1 }),
       ...(system ? { system, names: this.namesIn(system) } : {}),
     };

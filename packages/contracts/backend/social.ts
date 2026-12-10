@@ -84,6 +84,8 @@ export type SocialMessagePreview = {
   at: number;
   authorId: string | null;
   authorName: string;
+  /** Shown next to the name so a look-alike name can't pass as someone else. */
+  authorHandle: string | null;
   /** English fallback; for a system event build the line from `system` and `names` like the timeline does. */
   text: string;
   system?: SocialSystemEvent | null;

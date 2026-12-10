@@ -417,7 +417,8 @@ const communityNotify = (db: OwnerDbReader, communityId: string | null): SocialN
 export const conversationView = (db: OwnerDbReader, row: InboxRow, me: MeRow | null, now: number): SocialConversation => {
   const peer = row.peer_id ? personView(db, row.peer_id, now) : null;
   const contact = row.peer_id ? contactOf(db, row.peer_id) : null;
-  const last = parse<SocialMessagePreview | null>(row.last_json, null);
+  const stored = parse<SocialMessagePreview | null>(row.last_json, null);
+  const last = stored ? { ...stored, authorHandle: stored.authorHandle ?? null } : null;
   const blocked = last?.authorId ? contactOf(db, last.authorId)?.blocked === 1 : false;
   const notify = row.notify === "all" && row.community_id ? communityNotify(db, row.community_id) : row.notify;
   const title =
@@ -1857,7 +1858,7 @@ export const send = async (
     message.seq,
     message.seq,
     message.createdAt,
-    JSON.stringify({ seq: message.seq, at: message.createdAt, authorId: me.person_id, authorName: me.name, text: text.replace(/\s+/gu, " ").slice(0, 140) }),
+    JSON.stringify({ seq: message.seq, at: message.createdAt, authorId: me.person_id, authorName: me.name, authorHandle: me.handle, text: text.replace(/\s+/gu, " ").slice(0, 140) }),
     conversationId,
   );
   if (!posted.repeated) {
