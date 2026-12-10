@@ -4703,7 +4703,9 @@
       "friendsWaiting": "Vrienden, {count} verzoeken in afwachting",
       "sentRequests": "Verstuurd",
       "notAdded": "{name} kan nu niet worden toegevoegd",
-      "notAddedSomeone": "Iemand kan nu niet worden toegevoegd"
+      "notAddedSomeone": "Iemand kan nu niet worden toegevoegd",
+      "notSent": "Niet verstuurd",
+      "retry": "Opnieuw proberen"
     },
     "profile": {
       "title": "Je profiel",

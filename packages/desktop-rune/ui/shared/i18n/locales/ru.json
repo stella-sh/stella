@@ -4833,7 +4833,9 @@
       "friendsWaiting": "Друзья, заявок в ожидании: {count}",
       "sentRequests": "Отправленные",
       "notAdded": "Сейчас нельзя добавить: {name}",
-      "notAddedSomeone": "Кого-то сейчас нельзя добавить"
+      "notAddedSomeone": "Кого-то сейчас нельзя добавить",
+      "notSent": "Не отправлено",
+      "retry": "Повторить"
     },
     "profile": {
       "title": "Твой профиль",

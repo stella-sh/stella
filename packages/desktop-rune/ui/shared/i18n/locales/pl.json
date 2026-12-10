@@ -4833,7 +4833,9 @@
       "friendsWaiting": "Znajomi, oczekujące zaproszenia: {count}",
       "sentRequests": "Wysłane",
       "notAdded": "Nie można teraz dodać: {name}",
-      "notAddedSomeone": "Kogoś nie można teraz dodać"
+      "notAddedSomeone": "Kogoś nie można teraz dodać",
+      "notSent": "Nie wysłano",
+      "retry": "Spróbuj ponownie"
     },
     "profile": {
       "title": "Twój profil",

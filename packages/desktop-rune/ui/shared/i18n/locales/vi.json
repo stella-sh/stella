@@ -4642,7 +4642,9 @@
       "friendsWaiting": "Bạn bè, {count} lời mời đang chờ",
       "sentRequests": "Đã gửi",
       "notAdded": "Hiện không thể thêm {name}",
-      "notAddedSomeone": "Hiện không thể thêm một người"
+      "notAddedSomeone": "Hiện không thể thêm một người",
+      "notSent": "Chưa gửi được",
+      "retry": "Thử lại"
     },
     "profile": {
       "title": "Hồ sơ của bạn",

@@ -4703,7 +4703,9 @@
       "friendsWaiting": "Arkadaşlar, bekleyen {count} istek",
       "sentRequests": "Gönderilenler",
       "notAdded": "{name} şu anda eklenemiyor",
-      "notAddedSomeone": "Biri şu anda eklenemiyor"
+      "notAddedSomeone": "Biri şu anda eklenemiyor",
+      "notSent": "Gönderilemedi",
+      "retry": "Tekrar dene"
     },
     "profile": {
       "title": "Profilin",

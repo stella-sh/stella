@@ -4637,7 +4637,9 @@
       "friendsWaiting": "친구, 대기 중인 요청 {count}개",
       "sentRequests": "보낸 요청",
       "notAdded": "지금은 {name}님을 추가할 수 없어요",
-      "notAddedSomeone": "지금은 누군가를 추가할 수 없어요"
+      "notAddedSomeone": "지금은 누군가를 추가할 수 없어요",
+      "notSent": "보내지 못했어요",
+      "retry": "다시 시도"
     },
     "profile": {
       "title": "내 프로필",

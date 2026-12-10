@@ -4703,7 +4703,9 @@
       "friendsWaiting": "Venner, {count} forespørsler venter",
       "sentRequests": "Sendt",
       "notAdded": "{name} kan ikke legges til akkurat nå",
-      "notAddedSomeone": "Noen kan ikke legges til akkurat nå"
+      "notAddedSomeone": "Noen kan ikke legges til akkurat nå",
+      "notSent": "Ikke sendt",
+      "retry": "Prøv igjen"
     },
     "profile": {
       "title": "Profilen din",
