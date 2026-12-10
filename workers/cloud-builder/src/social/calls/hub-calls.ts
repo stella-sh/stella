@@ -611,7 +611,7 @@ export class HubCalls {
       this.run("DELETE FROM calls WHERE channel_id = ?", channelId);
       if (this.host.kind() !== "community") {
         const answered = parse<string[]>(call.joined_ever, []).some((id) => id !== call!.started_by);
-        this.host.appendSystem(channelId, { event: "call_ended", durationMs: answered ? Math.max(1, now - call.started_at) : 0 }, now, call.hidden_from);
+        this.host.appendSystem(channelId, { event: "call_ended", durationMs: answered ? Math.max(1, now - call.started_at) : 0, startedBy: call.started_by }, now, call.hidden_from);
       } else this.host.touch(channelId, now);
       call = null;
     } else if (membership) this.host.touch(channelId, now);

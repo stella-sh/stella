@@ -183,7 +183,8 @@ export type SocialSystemEvent =
   | { event: "renamed"; actorId: string; title: string }
   | { event: "pinned"; actorId: string; seq: number }
   | { event: "call_started"; actorId: string }
-  | { event: "call_ended"; durationMs: number };
+  /** `durationMs` 0: nobody answered. `startedBy`: who placed the call (absent on calls before it was recorded). */
+  | { event: "call_ended"; durationMs: number; startedBy?: string };
 
 export type SocialMessage = {
   id: string;

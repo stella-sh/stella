@@ -148,8 +148,9 @@ export function systemText(m: { system?: SocialSystemEvent | null }, people: Rec
     case "call_started":
       return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: actor });
     case "call_ended":
-      // Nobody answered: the same words the server's own preview and the timeline's call line use.
-      return e.durationMs > 0 ? t("messages.system.callEnded") : t("calls.timeline.missed");
+      // Nobody answered: the timeline's call line's words, "No answer" for the person who called.
+      if (e.durationMs > 0) return t("messages.system.callEnded");
+      return e.startedBy !== undefined && e.startedBy === meId ? t("calls.timeline.noAnswer") : t("calls.timeline.missed");
   }
 }
 
