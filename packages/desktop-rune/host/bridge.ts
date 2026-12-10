@@ -132,7 +132,7 @@ export function engineApi(request: <T = void>(cmd: string, args?: Record<string,
       openFolder: (o: DialogOptions = {}) => request<string[] | null>("dialog.openFolder", o),
       saveFile: (o: DialogOptions = {}) => request<string | null>("dialog.saveFile", o),
     },
-    notify: (n: { id: string; title: string; body?: string; icon?: string; silent?: boolean; urgency?: string; actions?: { id: string; label: string }[] }) => request("notify", n),
+    notify: (n: { id: string; title: string; body?: string; icon?: string; silent?: boolean; urgency?: string; actions?: { id: string; label: string }[] }) => request<boolean>("notify", n),
     app: {
       /** The app badge: macOS shows `label` on the Dock icon ("3", "99+"; null or "" clears it); Windows shows the count over the main window's taskbar button. Resolves false where nothing shows it (Linux). */
       setBadge: (label: string | null, count?: number, description?: string) => request<boolean>("app.setBadge", { label: label ?? "", count, description }),
