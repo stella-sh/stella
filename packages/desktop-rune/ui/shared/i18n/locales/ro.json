@@ -5250,6 +5250,7 @@
       "hint": "Scrie ce vrei și apasă Enter",
       "making": "Se creează…",
       "ready": "Enter îl păstrează",
+      "readyTap": "Tap Keep to save it",
       "failed": "Emote-ul nu a putut fi creat",
       "name": "Numele emote-ului",
       "again": "Încă o dată",

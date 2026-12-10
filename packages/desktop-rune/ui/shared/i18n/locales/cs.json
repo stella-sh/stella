@@ -5314,6 +5314,7 @@
       "hint": "Napiš, co chceš, a stiskni Enter",
       "making": "Vytváří se…",
       "ready": "Enter ho ponechá",
+      "readyTap": "Tap Keep to save it",
       "failed": "Tento emote se nepodařilo vytvořit",
       "name": "Název emote",
       "again": "Znovu",

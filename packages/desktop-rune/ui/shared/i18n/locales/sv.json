@@ -5186,6 +5186,7 @@
       "hint": "Skriv vad du vill ha och tryck på Retur",
       "making": "Skapar…",
       "ready": "Retur behåller den",
+      "readyTap": "Tap Keep to save it",
       "failed": "Det gick inte att skapa den emoten",
       "name": "Emotens namn",
       "again": "Igen",

@@ -5186,6 +5186,7 @@
       "hint": "Kirjoita, mitä haluat, ja paina Enter",
       "making": "Tehdään…",
       "ready": "Enter pitää sen",
+      "readyTap": "Tap Keep to save it",
       "failed": "Emotea ei voitu tehdä",
       "name": "Emoten nimi",
       "again": "Uudestaan",

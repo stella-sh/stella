@@ -5186,6 +5186,7 @@
       "hint": "Type what you want and press Enter",
       "making": "Making it…",
       "ready": "Enter keeps it",
+      "readyTap": "Tap Keep to save it",
       "failed": "Couldn't make that emote",
       "name": "Emote name",
       "again": "Again",

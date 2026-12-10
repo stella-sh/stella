@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SocialMessage } from "@stella/contracts/backend/social";
 import { emoteNamesIn, SOCIAL_EMOTE_IN_TEXT, SOCIAL_EMOTE_LIMITS, suggestEmoteName, type SocialEmoteDraft } from "@stella/contracts/backend/social-emotes";
 import { useT } from "@/shared/i18n";
+import { isMobileRuneHost } from "@/platform/capabilities";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { Button, CHAT_TEXT, IconButton, Icons, MenuItem, MenuSeparator, markdownStyle, showToast, type ChatText } from "../../../kit";
 import { chromeGlass } from "../../../shell/glass";
@@ -252,7 +253,7 @@ export function EmoteMaker({ id, initialPrompt, communityId, onKept, onBack }: {
             </text>
           ) : (
             <text {...SMALL} color={tk.c.textWeak} maxLines={2} truncate>
-              {busy ? t("messages.emotes.making") : making.state === "ready" ? t("messages.emotes.ready") : t("messages.emotes.hint")}
+              {busy ? t("messages.emotes.making") : making.state === "ready" ? t(isMobileRuneHost() ? "messages.emotes.readyTap" : "messages.emotes.ready") : t("messages.emotes.hint")}
             </text>
           )}
           <row h={30} px={8} align="center" radius={radius.md} border={tk.c.borderWeak}>

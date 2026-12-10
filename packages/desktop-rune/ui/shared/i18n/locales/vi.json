@@ -5126,6 +5126,7 @@
       "hint": "Nhập điều bạn muốn rồi nhấn Enter",
       "making": "Đang tạo…",
       "ready": "Nhấn Enter để giữ",
+      "readyTap": "Tap Keep to save it",
       "failed": "Không tạo được emote đó",
       "name": "Tên emote",
       "again": "Lần nữa",

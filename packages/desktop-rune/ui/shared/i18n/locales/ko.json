@@ -5120,6 +5120,7 @@
       "hint": "원하는 것을 입력하고 Enter를 누르세요",
       "making": "만드는 중…",
       "ready": "Enter를 누르면 저장돼요",
+      "readyTap": "Tap Keep to save it",
       "failed": "이모트를 만들지 못했어요",
       "name": "이모트 이름",
       "again": "다시",

@@ -5186,6 +5186,7 @@
       "hint": "Typ wat je wilt en druk op Enter",
       "making": "Bezig met maken…",
       "ready": "Enter om te houden",
+      "readyTap": "Tap Keep to save it",
       "failed": "Die emote kon niet worden gemaakt",
       "name": "Naam van de emote",
       "again": "Nog een keer",

@@ -21,7 +21,7 @@ import {
 } from "./emoji/emoji-catalog";
 import { EmojiIcons } from "./emoji/emoji-icons";
 import { EmoteMaker, EmoteGlyph } from "./emotes/EmoteParts";
-import { useSendableEmotes } from "./emotes/emotes-store";
+import { rememberEmote, useSendableEmotes } from "./emotes/emotes-store";
 
 export type EmojiPickerProps = {
   /** The id of the element the picker hangs from (the react button, the composer's emoji button). */
@@ -151,6 +151,7 @@ function PickerBody({ id, onClose, onPick, communityId, makePrompt }: { id: stri
         communityId={communityId}
         onBack={() => setMaking(null)}
         onKept={(shortcode) => {
+          rememberEmote(shortcode);
           onPick(shortcode);
           onClose();
         }}
@@ -207,6 +208,7 @@ function EmojiGrid({ id, onClose, onPick, emotes, onMake }: { id: string; onClos
   const pick = useCallback(
     (value: string) => {
       rememberEmoji(value);
+      rememberEmote(value);
       onPick(value);
       onClose();
     },

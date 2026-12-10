@@ -5314,6 +5314,7 @@
       "hint": "Напиши, что хочешь, и нажми Enter",
       "making": "Создаём…",
       "ready": "Enter — оставить",
+      "readyTap": "Tap Keep to save it",
       "failed": "Не удалось создать эмоут",
       "name": "Название эмоута",
       "again": "Ещё раз",

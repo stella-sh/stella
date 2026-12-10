@@ -5186,6 +5186,7 @@
       "hint": "Γράψε τι θέλεις και πάτα Enter",
       "making": "Δημιουργείται…",
       "ready": "Το Enter το κρατάει",
+      "readyTap": "Tap Keep to save it",
       "failed": "Δεν ήταν δυνατή η δημιουργία του emote",
       "name": "Όνομα emote",
       "again": "Ξανά",

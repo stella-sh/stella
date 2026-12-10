@@ -5442,6 +5442,7 @@
       "hint": "اكتب ما تريده واضغط Enter",
       "making": "جارٍ الإنشاء…",
       "ready": "Enter للاحتفاظ به",
+      "readyTap": "Tap Keep to save it",
       "failed": "تعذّر إنشاء هذا الإيموت",
       "name": "اسم الإيموت",
       "again": "مرة أخرى",

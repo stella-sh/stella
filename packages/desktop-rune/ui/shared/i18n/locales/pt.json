@@ -5250,6 +5250,7 @@
       "hint": "Digite o que você quer e pressione Enter",
       "making": "Criando…",
       "ready": "Enter para ficar com ele",
+      "readyTap": "Tap Keep to save it",
       "failed": "Não foi possível criar esse emote",
       "name": "Nome do emote",
       "again": "De novo",

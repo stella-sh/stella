@@ -5120,6 +5120,7 @@
       "hint": "ほしいものを入力して Enter",
       "making": "作成中…",
       "ready": "Enter で保存",
+      "readyTap": "Tap Keep to save it",
       "failed": "エモートを作成できませんでした",
       "name": "エモート名",
       "again": "もう一度",

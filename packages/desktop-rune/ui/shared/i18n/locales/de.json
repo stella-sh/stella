@@ -5186,6 +5186,7 @@
       "hint": "Schreib, was du willst, und drück Enter",
       "making": "Wird erstellt…",
       "ready": "Enter behält es",
+      "readyTap": "Tap Keep to save it",
       "failed": "Dieses Emote konnte nicht erstellt werden",
       "name": "Name des Emotes",
       "again": "Noch mal",

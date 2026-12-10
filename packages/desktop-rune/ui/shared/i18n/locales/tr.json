@@ -5186,6 +5186,7 @@
       "hint": "Ne istediğini yaz ve Enter'a bas",
       "making": "Oluşturuluyor…",
       "ready": "Enter ile sakla",
+      "readyTap": "Tap Keep to save it",
       "failed": "Bu emote oluşturulamadı",
       "name": "Emote adı",
       "again": "Yine",

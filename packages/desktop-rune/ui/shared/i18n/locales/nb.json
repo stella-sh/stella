@@ -5186,6 +5186,7 @@
       "hint": "Skriv hva du vil ha, og trykk Enter",
       "making": "Lager den…",
       "ready": "Enter beholder den",
+      "readyTap": "Tap Keep to save it",
       "failed": "Kunne ikke lage den emoten",
       "name": "Navn på emoten",
       "again": "Igjen",

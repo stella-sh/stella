@@ -5186,6 +5186,7 @@
       "hint": "Skriv, hvad du vil have, og tryk på Enter",
       "making": "Laver den…",
       "ready": "Enter beholder den",
+      "readyTap": "Tap Keep to save it",
       "failed": "Den emote kunne ikke laves",
       "name": "Emotens navn",
       "again": "Igen",

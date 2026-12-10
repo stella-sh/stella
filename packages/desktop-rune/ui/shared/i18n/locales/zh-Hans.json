@@ -5120,6 +5120,7 @@
       "hint": "输入你想要的内容，然后按 Enter",
       "making": "正在制作…",
       "ready": "按 Enter 保留",
+      "readyTap": "Tap Keep to save it",
       "failed": "无法制作这个表情",
       "name": "表情名称",
       "again": "再来一个",

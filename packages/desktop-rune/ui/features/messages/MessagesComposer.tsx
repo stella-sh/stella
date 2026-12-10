@@ -11,7 +11,7 @@ import { messagesNav, useMessagesNav } from "./messages-nav";
 import { EmojiPicker } from "./EmojiPicker";
 import { emojiName, searchEmoji } from "./emoji/emoji-catalog";
 import { ColonSuggestions, colonChoices, replaceColonQuery, type ColonChoice } from "./emotes/EmoteParts";
-import { requestEmoteMaker, takeEmoteMakerPrompt, useEmoteMakerRequest, useSendableEmotes } from "./emotes/emotes-store";
+import { rememberEmote, requestEmoteMaker, takeEmoteMakerPrompt, useEmoteMakerRequest, useSendableEmotes } from "./emotes/emotes-store";
 import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
 import { useWindowKeys } from "../../shell/window-keys";
@@ -285,7 +285,10 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
       if (choice.make) {
         setMessage((prev) => replaceColonQuery(prev, ""));
         requestEmoteMaker(choice.make);
-      } else setMessage((prev) => replaceColonQuery(prev, choice.insert));
+      } else {
+        if (choice.url) rememberEmote(choice.insert.trim());
+        setMessage((prev) => replaceColonQuery(prev, choice.insert));
+      }
     },
     [setMessage],
   );

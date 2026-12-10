@@ -5250,6 +5250,7 @@
       "hint": "Scrivi cosa vuoi e premi Invio",
       "making": "Creazione in corso…",
       "ready": "Invio per tenerla",
+      "readyTap": "Tap Keep to save it",
       "failed": "Impossibile creare quell’emote",
       "name": "Nome dell’emote",
       "again": "Ancora",

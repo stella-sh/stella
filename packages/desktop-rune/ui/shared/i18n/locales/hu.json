@@ -5186,6 +5186,7 @@
       "hint": "Írd be, mit szeretnél, és nyomj Entert",
       "making": "Készül…",
       "ready": "Enterrel megtartod",
+      "readyTap": "Tap Keep to save it",
       "failed": "Nem sikerült elkészíteni az emote-ot",
       "name": "Az emote neve",
       "again": "Újra",

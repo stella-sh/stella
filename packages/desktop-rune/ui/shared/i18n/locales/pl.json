@@ -5314,6 +5314,7 @@
       "hint": "Wpisz, czego chcesz, i naciśnij Enter",
       "making": "Tworzenie…",
       "ready": "Enter, żeby zachować",
+      "readyTap": "Tap Keep to save it",
       "failed": "Nie udało się utworzyć tej emotki",
       "name": "Nazwa emotki",
       "again": "Jeszcze raz",
