@@ -1,8 +1,9 @@
-import { setStellaActivity, setStellaNotice, socialStellaHooks, socialToolGuards, type StellaMention } from "./social-core.js";
+import { history, readMe, setStellaActivity, setStellaNotice, socialStellaHooks, socialToolGuards, type StellaMention } from "./social-core.js";
 import { cloudSandboxAccess } from "./billing.js";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import { inertText } from "@stella/contracts/inert-text";
 import { log } from "../../build-session/shared/keys.js";
+import { stellaAsked } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
 import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, ScheduledTurnStarted } from "../registry.js";
 import { ScheduledTurnError, scheduledAgentThreadId } from "../scheduled-turn.js";
@@ -14,6 +15,9 @@ import { resolveCurrentDeviceId } from "./devices.js";
 
 const MENTION_JOB = "messagesStella.mention";
 const SETTLE_JOB = "messagesStella.settle";
+const WATCH_JOB = "messagesStella.watch";
+const START_BOUND_MS = 90_000;
+const ANSWER_BOUND_MS = 3 * 60_000;
 const CLIENT_MSG_PREFIX = "stella-mention-";
 const STARTING_WAIT_MS = 5_000;
 const STARTING_MAX_MS = 2 * 60_000;
@@ -53,6 +57,15 @@ export const MESSAGES_STELLA_TASKS_MIGRATION: Migration = {
   ],
 };
 
+export const MESSAGES_STELLA_ASKED_MIGRATION: Migration = {
+  id: "messages-stella.4-asked",
+  statements: [
+    "ALTER TABLE messages_stella ADD COLUMN asked_seq INTEGER",
+    "ALTER TABLE messages_stella ADD COLUMN asked_at INTEGER",
+    "ALTER TABLE messages_stella ADD COLUMN asked_by_handle INTEGER",
+  ],
+};
+
 const TABLES = ["messages_stella", "messages_stella_tasks"] as const;
 
 /** A name or title other people chose, as one quoted line with fence markers and direction overrides defused. */
@@ -71,8 +84,13 @@ type Row = {
   cloud_thread_id: string | null;
   client_msg_id: string | null;
   starting_since: number | null;
+  asked_seq: number | null;
+  asked_at: number | null;
+  asked_by_handle: number | null;
   updated_at: number;
 };
+
+type Notice = "needs_computer" | "failed" | "timed_out";
 
 const readRow = (db: OwnerDbReader, conversationId: string): Row | null =>
   db.one<Row>("SELECT * FROM messages_stella WHERE conversation_id = ?", conversationId);
@@ -236,10 +254,9 @@ const startTask = async (
   return { threadId, cloudThreadId, clientMsgId };
 };
 
-const notStarted = async (ctx: OwnerContext, conversationId: string, needsComputer: boolean): Promise<void> => {
+const notStarted = async (ctx: OwnerContext, conversationId: string, notice: Notice): Promise<void> => {
   writeRow(ctx.db, conversationId, { threadId: null, clientMsgId: null, startingSince: null }, ctx.now);
-  if (needsComputer) setStellaNotice(ctx, conversationId, "needs_computer");
-  await showWorking(ctx, conversationId, false);
+  await giveUp(ctx, conversationId, notice);
 };
 
 const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversationId: string | null): Promise<void> => {
@@ -248,7 +265,7 @@ const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversati
   const place = await placeTurn(ctx, mainConversationId, mention);
   if (place.kind === "nowhere") {
     log("info", "messages_stella_needs_computer", { conversationId: mention.conversationId });
-    await notStarted(ctx, mention.conversationId, true);
+    await notStarted(ctx, mention.conversationId, "needs_computer");
     return;
   }
   let started: Started | null = null;
@@ -273,9 +290,10 @@ const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversati
       place: place.kind,
       message: failure instanceof Error ? failure.message : String(failure),
     });
-    await notStarted(ctx, mention.conversationId, !cloudSandboxAccess(ctx).enabled);
+    await notStarted(ctx, mention.conversationId, cloudSandboxAccess(ctx).enabled ? "failed" : "needs_computer");
     return;
-  }  writeRow(
+  }
+  writeRow(
     ctx.db,
     mention.conversationId,
     { threadId: started.threadId, cloudThreadId: started.cloudThreadId, clientMsgId: started.clientMsgId, startingSince: null },
@@ -329,6 +347,7 @@ const runMention = async (ctx: OwnerContext, payload: unknown): Promise<void> =>
   const mainConversationId = readMainConversationId(ctx.db);
   await showWorking(ctx, mention.conversationId, true);
   const row = readRow(ctx.db, mention.conversationId);
+  if (row?.asked_seq !== mention.seq) asked(ctx.db, mention, ctx.now);
   if (row && row.starting_since !== null && ctx.now - row.starting_since < STARTING_MAX_MS) {
     ctx.jobs.schedule(MENTION_JOB, ctx.now + STARTING_WAIT_MS, mention, { id: mentionJobId(mention) });
     return;
@@ -381,7 +400,8 @@ export const stellaMentionRunSettled = (ctx: Pick<OwnerContext, "db" | "env" | "
   if (!row) return;
   if (taskThread(ctx.db, row)) return;
   writeRow(ctx.db, row.conversation_id, { threadId: null, clientMsgId: null, startingSince: null }, ctx.now);
-  if (!cloudSandboxAccess(ctx).enabled) setStellaNotice(ctx, row.conversation_id, "needs_computer");
+  setStellaNotice(ctx, row.conversation_id, cloudSandboxAccess(ctx).enabled ? "failed" : "needs_computer");
+  answered(ctx.db, row.conversation_id);
   queueSettle(ctx.db, ctx.now, { conversationId: row.conversation_id });
 };
 
@@ -394,7 +414,10 @@ agentChangeHooks.push((db, threadId, now, applied) => {
     threadId,
     threadId,
   );
-  for (const { conversation_id } of rows) queueSettle(db, now, { conversationId: conversation_id, threadId });
+  for (const { conversation_id } of rows) {
+    queueSettle(db, now, { conversationId: conversation_id, threadId });
+    if (status !== "running") queueWatch(db, now, conversation_id);
+  }
 });
 
 const runSettle = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
@@ -409,12 +432,76 @@ const runSettle = async (ctx: OwnerContext, payload: unknown): Promise<void> => 
   await showWorking(ctx, conversationId, working);
 };
 
+const queueWatch = (db: OwnerDb, at: number, conversationId: string): void => {
+  db.run(
+    `INSERT INTO owner_jobs (id, kind, run_at, payload, attempts) VALUES (?, ?, ?, ?, 0)
+     ON CONFLICT (id) DO UPDATE SET run_at = excluded.run_at, payload = excluded.payload, attempts = 0`,
+    `stella-mention-watch:${conversationId}`,
+    WATCH_JOB,
+    at,
+    JSON.stringify({ conversationId }),
+  );
+};
+
+const asked = (db: OwnerDb, mention: MentionJob, now: number): void => {
+  db.run(
+    `INSERT INTO messages_stella (conversation_id, asked_seq, asked_at, asked_by_handle, updated_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (conversation_id) DO UPDATE SET asked_seq = excluded.asked_seq, asked_at = excluded.asked_at,
+       asked_by_handle = excluded.asked_by_handle, updated_at = excluded.updated_at`,
+    mention.conversationId,
+    mention.seq,
+    now,
+    stellaAsked(mention.text) === "handle" ? 1 : 0,
+    now,
+  );
+  queueWatch(db, now + START_BOUND_MS, mention.conversationId);
+};
+
+const answered = (db: OwnerDb, conversationId: string): void => {
+  db.run("UPDATE messages_stella SET asked_seq = NULL, asked_at = NULL WHERE conversation_id = ?", conversationId);
+};
+
+const giveUp = async (ctx: OwnerContext, conversationId: string, notice: Notice): Promise<void> => {
+  setStellaNotice(ctx, conversationId, notice);
+  answered(ctx.db, conversationId);
+  await showWorking(ctx, conversationId, false);
+};
+
+const repliedSince = async (ctx: OwnerContext, conversationId: string, seq: number): Promise<boolean> => {
+  const me = readMe(ctx.db);
+  if (!me) return false;
+  const { messages } = await history(ctx, { conversationId, afterSeq: seq, limit: 100 });
+  return messages.some((message) => message.via === "stella" && message.authorId === me.person_id);
+};
+
+/** The sender alone hears when a mention got no reply: the task never started, failed, ended without answering an @stella, or ran past the bound. */
+const runWatch = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
+  const { conversationId } = (payload ?? {}) as { conversationId?: unknown };
+  if (typeof conversationId !== "string") return;
+  const row = readRow(ctx.db, conversationId);
+  if (row?.asked_seq == null || row.asked_at == null) return;
+  if (await repliedSince(ctx, conversationId, row.asked_seq)) return answered(ctx.db, conversationId);
+  const elapsed = ctx.now - row.asked_at;
+  const thread = taskThread(ctx.db, row);
+  const touched = thread !== null && thread.updated_at >= row.asked_at;
+  if (thread && ENDED.has(thread.status) && touched) return await giveUp(ctx, conversationId, "failed");
+  // Ending without a reply is Stella's choice only when she was named rather than addressed with @stella.
+  if (thread?.status === "completed" && touched) return row.asked_by_handle ? await giveUp(ctx, conversationId, "failed") : answered(ctx.db, conversationId);
+  if (thread?.status === "running") {
+    if (elapsed >= ANSWER_BOUND_MS) return await giveUp(ctx, conversationId, "timed_out");
+    return queueWatch(ctx.db, row.asked_at + ANSWER_BOUND_MS, conversationId);
+  }
+  if (elapsed >= START_BOUND_MS) return await giveUp(ctx, conversationId, "failed");
+  queueWatch(ctx.db, row.asked_at + START_BOUND_MS, conversationId);
+};
+
 export const messagesStellaDomain = {
   name: "messages-stella",
-  migrations: [MESSAGES_STELLA_MIGRATION, MESSAGES_STELLA_CLOUD_THREAD_MIGRATION, MESSAGES_STELLA_TASKS_MIGRATION],
+  migrations: [MESSAGES_STELLA_MIGRATION, MESSAGES_STELLA_CLOUD_THREAD_MIGRATION, MESSAGES_STELLA_TASKS_MIGRATION, MESSAGES_STELLA_ASKED_MIGRATION],
   jobs: {
     [MENTION_JOB]: { run: runMention, maxAttempts: 3 },
     [SETTLE_JOB]: { run: runSettle, maxAttempts: 3 },
+    [WATCH_JOB]: { run: runWatch, maxAttempts: 3 },
   },
   purge: (ctx) => {
     for (const table of TABLES) ctx.db.run(`DELETE FROM ${table}`);

@@ -5107,7 +5107,9 @@
       "typingOne": "{name} sta scrivendo",
       "typingMany": "{names} stanno scrivendo",
       "stellaWorking": "La Stella di {name} sta preparando una risposta",
-      "stellaNeedsComputer": "Stella ha bisogno del tuo computer acceso per rispondere qui"
+      "stellaNeedsComputer": "Stella ha bisogno del tuo computer acceso per rispondere qui",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Scrivi a {name}",

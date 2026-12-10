@@ -4979,7 +4979,9 @@
       "typingOne": "{name} が入力中",
       "typingMany": "{names} が入力中",
       "stellaWorking": "{name} の Stella が返信を作成中",
-      "stellaNeedsComputer": "ここで Stella が返信するには、あなたのコンピューターの電源が入っている必要があります"
+      "stellaNeedsComputer": "ここで Stella が返信するには、あなたのコンピューターの電源が入っている必要があります",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "{name} にメッセージを送信",

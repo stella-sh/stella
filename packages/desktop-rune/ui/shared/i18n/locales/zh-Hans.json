@@ -4979,7 +4979,9 @@
       "typingOne": "{name} 正在输入",
       "typingMany": "{names} 正在输入",
       "stellaWorking": "{name} 的 Stella 正在撰写回复",
-      "stellaNeedsComputer": "你的电脑需要开机，Stella 才能在这里回复"
+      "stellaNeedsComputer": "你的电脑需要开机，Stella 才能在这里回复",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "发消息给 {name}",

@@ -594,6 +594,11 @@ function LiveActivity({
   return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} notice={notice} />;
 }
 const NO_ACTIVITY: SocialThread["activity"] = [];
+const NOTICE_KEY = {
+  needs_computer: "messages.activity.stellaNeedsComputer",
+  failed: "messages.activity.stellaFailed",
+  timed_out: "messages.activity.stellaTimedOut",
+} as const satisfies Record<NonNullable<SocialThread["stellaNotice"]>, string>;
 
 export function ActivityLine({
   activity: all,
@@ -612,12 +617,12 @@ export function ActivityLine({
   const typing = activity.filter((a) => a.kind === "typing").map((a) => nameInText(people[a.personId], t("messages.someone")));
   const stella = activity.filter((a) => a.kind === "stella").map((a) => nameInText(people[a.personId], t("messages.someone")));
   if (typing.length === 0 && stella.length === 0) {
-    if (notice !== "needs_computer") return null;
+    if (!notice) return null;
     return (
       <row gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
         <StellaCharacter size={14} eyeColor={tk.c.surfaceBase} />
         <text {...SMALL} color={tk.c.textWeak} nowrap>
-          {t("messages.activity.stellaNeedsComputer")}
+          {t(NOTICE_KEY[notice])}
         </text>
       </row>
     );

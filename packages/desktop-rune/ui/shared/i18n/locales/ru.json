@@ -5170,7 +5170,9 @@
       "typingOne": "{name} печатает",
       "typingMany": "{names} печатают",
       "stellaWorking": "Stella ({name}) пишет ответ",
-      "stellaNeedsComputer": "Чтобы Stella ответила здесь, твой компьютер должен быть включён"
+      "stellaNeedsComputer": "Чтобы Stella ответила здесь, твой компьютер должен быть включён",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Сообщение для {name}",

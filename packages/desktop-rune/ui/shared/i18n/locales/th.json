@@ -4979,7 +4979,9 @@
       "typingOne": "{name} กำลังพิมพ์",
       "typingMany": "{names} กำลังพิมพ์",
       "stellaWorking": "Stella ของ {name} กำลังเขียนคำตอบ",
-      "stellaNeedsComputer": "Stella ต้องให้คอมพิวเตอร์ของคุณเปิดอยู่จึงจะตอบที่นี่ได้"
+      "stellaNeedsComputer": "Stella ต้องให้คอมพิวเตอร์ของคุณเปิดอยู่จึงจะตอบที่นี่ได้",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "ส่งข้อความถึง {name}",

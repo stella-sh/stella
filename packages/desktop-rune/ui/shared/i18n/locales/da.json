@@ -5044,7 +5044,9 @@
       "typingOne": "{name} skriver",
       "typingMany": "{names} skriver",
       "stellaWorking": "{name}s Stella skriver et svar",
-      "stellaNeedsComputer": "Stella skal have din computer tændt for at svare her"
+      "stellaNeedsComputer": "Stella skal have din computer tændt for at svare her",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Besked til {name}",

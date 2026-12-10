@@ -5170,7 +5170,9 @@
       "typingOne": "{name} pisze",
       "typingMany": "{names} piszą",
       "stellaWorking": "Stella ({name}) pisze odpowiedź",
-      "stellaNeedsComputer": "Stella potrzebuje włączonego komputera, żeby tu odpowiedzieć"
+      "stellaNeedsComputer": "Stella potrzebuje włączonego komputera, żeby tu odpowiedzieć",
+      "stellaFailed": "Stella couldn't reply here",
+      "stellaTimedOut": "Stella couldn't reply here in time"
     },
     "composer": {
       "person": "Wiadomość do {name}",

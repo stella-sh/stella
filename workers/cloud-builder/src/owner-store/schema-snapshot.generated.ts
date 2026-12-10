@@ -235,6 +235,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["messages-stella.1-threads","9a8995405b8dfe6d"],
     ["messages-stella.2-cloud-thread","3391469e10bab54e"],
     ["messages-stella.3-tasks","bdcbb979b9f25a23"],
+    ["messages-stella.4-asked","25242ba60708c633"],
   ],
   tables: [
     "owner_rate_limits",
@@ -621,7 +622,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE social_calls (conversation_id TEXT PRIMARY KEY, call_json TEXT NOT NULL, updated_at INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 0)",
     "CREATE TABLE social_call_rings (conversation_id TEXT PRIMARY KEY, call_id TEXT NOT NULL, ring_json TEXT NOT NULL, until INTEGER NOT NULL)",
     "CREATE TABLE social_call_mine (id INTEGER PRIMARY KEY CHECK (id = 1), conversation_id TEXT NOT NULL, call_id TEXT NOT NULL,\n       device_id TEXT NOT NULL, joined_at INTEGER NOT NULL)",
-    "CREATE TABLE messages_stella (\n       conversation_id TEXT PRIMARY KEY,\n       thread_id TEXT,\n       client_msg_id TEXT,\n       starting_since INTEGER,\n       updated_at INTEGER NOT NULL\n     , cloud_thread_id TEXT)",
+    "CREATE TABLE messages_stella (\n       conversation_id TEXT PRIMARY KEY,\n       thread_id TEXT,\n       client_msg_id TEXT,\n       starting_since INTEGER,\n       updated_at INTEGER NOT NULL\n     , cloud_thread_id TEXT, asked_seq INTEGER, asked_at INTEGER, asked_by_handle INTEGER)",
     "CREATE TABLE messages_stella_tasks (\n       thread_id TEXT PRIMARY KEY,\n       conversation_id TEXT NOT NULL,\n       created_at INTEGER NOT NULL\n     )",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",
