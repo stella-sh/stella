@@ -270,12 +270,23 @@ const sealedOf = (row: FileRow): SealedAttachment | null => {
 
 const notReady = (): RpcError => new RpcError("BAD_REQUEST", "One of the files isn't ready to send here. Attach it again.");
 
-const claim = (ctx: OwnerContext, attachmentId: string, hubId: string, clientId: string): { row: FileRow; done: SealedAttachment | null } => {
+const postedInHub = async (ctx: OwnerContext, hubId: string, attachmentId: string): Promise<boolean> => {
+  const me = readMe(ctx.db);
+  if (!me) return true;
+  const found = await hubStub(ctx.env, hubId).attachment({ personId: me.person_id, attachmentId }).catch(() => null);
+  return !found || found.ok || found.code !== "NOT_FOUND";
+};
+
+const claim = async (ctx: OwnerContext, attachmentId: string, hubId: string, clientId: string): Promise<{ row: FileRow; done: SealedAttachment | null }> => {
   const row = fileRow(ctx, attachmentId);
   if (!row || row.hub_id !== hubId || row.state === "picture") throw notReady();
   if (row.state === "sealed") {
     const sealed = sealedOf(row);
     if (sealed && row.client_id === clientId) return { row, done: sealed };
+    if (sealed && !(await postedInHub(ctx, hubId, attachmentId))) {
+      ctx.db.run("UPDATE social_files SET client_id = ? WHERE attachment_id = ? AND state = 'sealed'", clientId, attachmentId);
+      return { row, done: sealed };
+    }
     throw new RpcError("BAD_REQUEST", "That file was already sent. Attach it again to send it once more.");
   }
   if (row.state === "sealing" && row.client_id !== clientId) throw new RpcError("CONFLICT", "That file is being sent in another message.");
@@ -304,7 +315,7 @@ const finish = (ctx: OwnerContext, attachmentId: string, sealed: SealedAttachmen
 };
 
 const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string, clientId: string): Promise<SealedAttachment> => {
-  const { row, done } = claim(ctx, attachmentId, hubId, clientId);
+  const { row, done } = await claim(ctx, attachmentId, hubId, clientId);
   if (done) return done;
   try {
     const bucket = bucketOf(ctx);
