@@ -376,6 +376,18 @@ type SearchVocabBackfill = { ceilingSeq: number; throughSeq: number };
 const SEARCH_VOCAB_SLICE_ROWS = 300;
 const SEARCH_VOCAB_SLICE_BYTES = 1_500_000;
 const DOCUMENT_COUNT_TTL_MS = 5 * 60_000;
+
+/** SQLite's variable-length integer (big-endian, 7 bits a byte, a 9th byte of 8). */
+const sqliteVarint = (bytes: Uint8Array): number => {
+  let value = 0;
+  for (let at = 0; at < Math.min(bytes.length, 9); at += 1) {
+    const byte = bytes[at]!;
+    if (at === 8) return value * 256 + byte;
+    value = value * 128 + (byte & 0x7f);
+    if ((byte & 0x80) === 0) return value;
+  }
+  return value;
+};
 type SearchReindex = {
   ceilingSeq: number;
   reindexedThrough: number;
@@ -1189,9 +1201,22 @@ export class Journal {
   private indexedDocuments(): number {
     const now = Date.now();
     if (this.documentCount && now - this.documentCount.at < DOCUMENT_COUNT_TTL_MS) return this.documentCount.value;
-    const value = this.sql
-      .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM journal_fts_text`)
-      .one().count;
+    // FTS5 keeps the indexed row count as the first varint of its averages record (data id 1), which is
+    // what its own bm25() uses; reading it is one row instead of a scan of every message.
+    let value = 0;
+    try {
+      const block = this.sql
+        .exec<{ block: SqlStorageValue }>(`SELECT block FROM journal_fts_data WHERE id = 1`)
+        .toArray()[0]?.block;
+      if (block instanceof ArrayBuffer) value = sqliteVarint(new Uint8Array(block));
+    } catch {
+      value = 0;
+    }
+    if (!(value > 0)) {
+      value = this.sql
+        .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM journal_fts_text`)
+        .one().count;
+    }
     this.documentCount = { value, at: now };
     return value;
   }
