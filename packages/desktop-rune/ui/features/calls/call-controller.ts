@@ -70,7 +70,13 @@ export const callPage = new Proxy(noCallPage, {
 });
 
 const PREFS_KEY = "stella.calls.prefs";
-const DEVICE_ID = `d${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
+// What outlives a UI swap (this module evaluated again): this window's device id, the controller of a call in progress, and the page's post.
+type CallSession = { deviceId: string; controller?: CallController; post?: (message: unknown) => Promise<void> };
+const SESSION_KEY = Symbol.for("stella.calls.session");
+const session: CallSession = ((globalThis as { [SESSION_KEY]?: CallSession })[SESSION_KEY] ??= {
+  deviceId: `d${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`,
+});
+const DEVICE_ID = session.deviceId;
 const RECONNECT_GIVE_UP_MS = 60_000;
 
 const loadPrefs = (): CallPagePrefs => {
@@ -411,12 +417,13 @@ class CallController {
 }
 
 /** Set by CallWebView once its element exists (webview host). */
-export let callPagePost: (message: unknown) => Promise<void> = () => Promise.reject(new Error("The call page isn't mounted."));
+const callPagePost = (message: unknown): Promise<void> => (session.post ? session.post(message) : Promise.reject(new Error("The call page isn't mounted.")));
 export const setCallPagePost = (post: (message: unknown) => Promise<void>) => {
-  callPagePost = post;
+  session.post = post;
 };
 
-export const calls = new CallController();
+// A call in progress keeps its controller through a UI swap, so the swap doesn't drop the call's state; the new code takes over from the next call.
+export const calls: CallController = session.controller?.inCall() ? session.controller : (session.controller = new CallController());
 
 // Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs).
 
