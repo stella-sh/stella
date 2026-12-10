@@ -11,9 +11,14 @@ on:
         description: "Rebuild even if this engine version is already published"
         type: boolean
         default: false
+      reuse:
+        description: "Reuse the builds Build Rune Engine already made of this engine version (off: compile all six here)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: publish-rune-engine
@@ -23,6 +28,8 @@ env:
   CARGO_TERM_COLOR: always
   PUBLIC_BASE: ${{ vars.STELLA_RELEASES_URL || 'https://dl.stella.sh' }}/runtimes/stella-engine
   APPLE_TEAM: ${{ vars.STELLA_APPLE_TEAM_ID || '7UVYHQ763X' }}
+  # Same features as Build Rune Engine, whose stored builds of this engine version are reused.
+  ENGINE_FEATURES: hermes
 
 jobs:
   version:
@@ -30,11 +37,15 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
       published: ${{ steps.v.outputs.published }}
+      stored: ${{ steps.v.outputs.stored }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
       - id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REUSE: ${{ inputs.reuse }}
         run: |
           set -euo pipefail
           version="$(node scripts/engine-version.mjs HEAD)"
@@ -44,6 +55,15 @@ jobs:
             echo "published=true" >> "$GITHUB_OUTPUT"
             echo "stella-engine $version is already published: $PUBLIC_BASE/$version/manifest.json" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+          # The engine version is the engine's source tree, so a build Build Rune Engine (or an earlier run of this
+          # workflow) stored under it is this build: the platforms found are fetched, not compiled.
+          stored='{}'
+          if [[ "$REUSE" != "false" ]]; then
+            stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile dist --features "$ENGINE_FEATURES" \
+              linux-x64 linux-arm64 darwin-arm64 darwin-x64 win-x64 win-arm64)
+          fi
+          echo "stored=$stored" >> "$GITHUB_OUTPUT"
+          echo "Stored builds of $version reused: $stored" | tee -a "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: version
@@ -73,8 +93,12 @@ jobs:
             runner: windows-11-arm
             target: aarch64-pc-windows-msvc
             exe: .exe
-    runs-on: ${{ matrix.runner }}
+    # A stored build only needs fetching, which any Linux runner does in seconds.
+    runs-on: ${{ fromJSON(needs.version.outputs.stored)[matrix.platform] && 'ubuntu-24.04' || matrix.runner }}
     timeout-minutes: 60
+    env:
+      STORED_RUN: ${{ fromJSON(needs.version.outputs.stored)[matrix.platform] || '' }}
+      STORED_NAME: stella-engine-${{ matrix.platform }}-dist-hermes-${{ needs.version.outputs.version }}
     defaults:
       run:
         shell: bash
@@ -85,8 +109,18 @@ jobs:
           fetch-depth: 1
           sparse-checkout: packages/desktop-rune
 
+      - name: Stored build
+        if: env.STORED_RUN != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.STORED_NAME }}
+          run-id: ${{ env.STORED_RUN }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/stored
+
       # Rune and the Hermes fork are private, each readable with its own deploy key: one SSH host alias per key.
       - name: Rune and Hermes access
+        if: env.STORED_RUN == ''
         env:
           RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
           HERMES_DEPLOY_KEY: ${{ secrets.HERMES_DEPLOY_KEY }}
@@ -103,6 +137,7 @@ jobs:
           git config --global url."ssh://git@hermes.github.com/1missthesun/hermes".insteadOf "https://github.com/1missthesun/hermes"
 
       - uses: oven-sh/setup-bun@v2
+        if: env.STORED_RUN == ''
         with:
           bun-version: 1.4.4
 
@@ -114,8 +149,25 @@ jobs:
         with:
           arch: ${{ startsWith(matrix.target, 'aarch64') && 'arm64' || 'x64' }}
 
+      - name: Rust toolchain
+        if: env.STORED_RUN == ''
+        run: |
+          rustup toolchain install --profile minimal
+          rustup target add ${{ matrix.target }}
+
+      # Build Rune Engine's caches (same shared-key and key; master saves them), restored before the Hermes step
+      # so its build (~/.cache/stella-hermes, keyed by the pin) is reused too. This workflow only reads them.
+      - uses: Swatinem/rust-cache@v2
+        if: env.STORED_RUN == ''
+        with:
+          workspaces: packages/desktop-rune/engine
+          shared-key: engine
+          key: ${{ matrix.target }}-dist${{ runner.os == 'Linux' && '-ubuntu2204' || '' }}
+          cache-directories: ${{ runner.os == 'Linux' && '~/.cache/stella-linux-compat' || '~/.cache/stella-hermes' }}
+          save-if: false
+
       - name: Hermes
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && env.STORED_RUN == ''
         run: |
           set -euo pipefail
           if [ "$RUNNER_OS" = macOS ]; then
@@ -128,15 +180,12 @@ jobs:
           fi
           bun jsvm/hermes/build-hermes.ts --target ${{ matrix.target }} --jobs 4
 
-      - name: Rust toolchain
-        run: |
-          rustup toolchain install --profile minimal
-          rustup target add ${{ matrix.target }}
-
       - name: Build
+        if: env.STORED_RUN == ''
         run: |
+          start=$(date +%s)
           if [ "$RUNNER_OS" = Linux ]; then
-            ENGINE_FEATURES=hermes ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine dist ${{ matrix.target }}
+            ENGINE_TARGET_DIR="$PWD/target" linux-build/build.sh engine dist ${{ matrix.target }}
           else
             if [ "$RUNNER_OS" = Windows ]; then
               # msvc-dev-cmd's environment makes rustc run link.exe from PATH, where Git's /usr/bin/link comes first.
@@ -146,28 +195,57 @@ jobs:
               export "CARGO_TARGET_${triple}_LINKER=$(cygpath -w "$msvc_link")"
               echo "linker: $msvc_link"
             fi
-            cargo build --locked --profile dist --target ${{ matrix.target }} --features hermes
+            cargo build --locked --profile dist --target ${{ matrix.target }} --features "$ENGINE_FEATURES"
           fi
+          echo "BUILD_SECONDS=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       # The launcher installs only stella-engine.exe, and Windows refuses to start a program whose
       # imports name a missing DLL: no Visual C++ redistributable, no Media Foundation (Windows N).
       - name: Verify Windows imports
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.STORED_RUN == ''
         run: |
           set -euo pipefail
           py=python; command -v "$py" >/dev/null || py="py -3"
           $py ../scripts/ci/windows-imports.py "target/${{ matrix.target }}/dist/stella-engine.exe"
 
+      # raw-<platform> is the binary the jobs below sign and package. A stored build must be the one Build Rune
+      # Engine recorded for this engine version, profile and features; a fresh one is stored like Build Rune Engine
+      # stores its builds, so a later run (a rerun, a hotfix publish) reuses it.
       - name: Collect
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/out"
-          cp "target/${{ matrix.target }}/dist/stella-engine${{ matrix.exe }}" "$RUNNER_TEMP/out/"
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/stored"
+          name="stella-engine-${{ matrix.platform }}${{ matrix.exe }}"
+          sum() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+          if [ -n "$STORED_RUN" ]; then
+            cd "$RUNNER_TEMP/stored"
+            sum -c "$name.sha256"
+            jq -e --arg v "$VERSION" --arg f "$ENGINE_FEATURES" '.engineVersion == $v and .profile == "dist" and .features == $f' "$name.json"
+            cp "$name" "$RUNNER_TEMP/out/stella-engine${{ matrix.exe }}"
+            echo "### ${{ matrix.platform }}: reused stella-engine $VERSION from run $STORED_RUN (commit $(jq -r .sha "$name.json"))" >> "$GITHUB_STEP_SUMMARY"
+          else
+            cp "target/${{ matrix.target }}/dist/stella-engine${{ matrix.exe }}" "$RUNNER_TEMP/out/"
+            cp "target/${{ matrix.target }}/dist/stella-engine${{ matrix.exe }}" "$RUNNER_TEMP/stored/$name"
+            cd "$RUNNER_TEMP/stored"
+            sum "$name" > "$name.sha256"
+            bytes=$(wc -c < "$name" | tr -d ' ')
+            echo "{\"platform\":\"${{ matrix.platform }}\",\"profile\":\"dist\",\"features\":\"$ENGINE_FEATURES\",\"engineVersion\":\"$VERSION\",\"bytes\":$bytes,\"buildSeconds\":$BUILD_SECONDS,\"sha\":\"$GITHUB_SHA\"}" > "$name.json"
+            echo "### ${{ matrix.platform }}: compiled stella-engine $VERSION in ${BUILD_SECONDS}s" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
           name: raw-${{ matrix.platform }}
           path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: env.STORED_RUN == ''
+        with:
+          name: ${{ env.STORED_NAME }}
+          path: ${{ runner.temp }}/stored/
           if-no-files-found: error
 
       - name: Remove the Rune and Hermes keys
