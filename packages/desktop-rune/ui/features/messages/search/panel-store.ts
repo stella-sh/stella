@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { onMessagesAccountChange } from "../outbox";
 
 export type SearchScope = "conversation" | "team" | "everywhere";
 
@@ -13,7 +14,8 @@ export type MessagesPanelState = {
   switcherOpen: boolean;
 };
 
-let state: MessagesPanelState = { kind: null, scope: "conversation", query: "", fromPersonId: null, fromName: null, focusNonce: 0, switcherOpen: false };
+const INITIAL: MessagesPanelState = { kind: null, scope: "conversation", query: "", fromPersonId: null, fromName: null, focusNonce: 0, switcherOpen: false };
+let state: MessagesPanelState = INITIAL;
 const listeners = new Set<() => void>();
 
 const set = (patch: Partial<MessagesPanelState>) => {
@@ -25,6 +27,8 @@ const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
+
+onMessagesAccountChange(() => set(INITIAL));
 
 export const SIDE_PANEL_W = 360;
 

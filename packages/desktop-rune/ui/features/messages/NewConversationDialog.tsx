@@ -5,6 +5,7 @@ import { Dialog, DialogCloseButton, DialogHeader, DialogTitle, showToast, TextFi
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { messagesNav } from "./messages-nav";
 import { PersonAvatar } from "./PersonAvatar";
+import { onMessagesAccountChange } from "./outbox";
 import { socialCall, useSocialContacts } from "./social-source";
 
 let isOpen = false;
@@ -19,6 +20,7 @@ export const newConversation = {
     listeners.forEach((l) => l());
   },
 };
+onMessagesAccountChange(() => newConversation.close());
 const useIsOpen = () =>
   useSyncExternalStore(
     (l) => {

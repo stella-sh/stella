@@ -5,6 +5,7 @@ import { Button, Checkbox, ConfirmDialog, Dialog, DialogCloseButton, DialogDescr
 import { fontSize, look, radius, useTokens, mixOklch } from "../../theme";
 import { socialCall } from "./social-source";
 import { messagesNav } from "./messages-nav";
+import { onMessagesAccountChange } from "./outbox";
 
 type Open =
   | { kind: "delete"; conversationId: string; seq: number }
@@ -19,6 +20,8 @@ const set = (next: Open | null) => {
   current = next;
   listeners.forEach((l) => l());
 };
+
+onMessagesAccountChange(() => set(null));
 
 export const messageDialogs = {
   open: (target: Open) => set(target),
