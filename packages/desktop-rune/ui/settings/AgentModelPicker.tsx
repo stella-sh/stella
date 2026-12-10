@@ -22,8 +22,7 @@ import { useAntigravity } from "@/features/antigravity/use-antigravity";
 import { normalizeReasoningEffortLevel, reasoningEffortRunsAt } from "@stella/contracts/reasoning-effort";
 import { recordRecentModel } from "@/global/settings/lib/recent-models";
 import { getPlanLabel, isRestrictedModelOverrideAudience, } from "@/global/billing/audience";
-import { useAuthState } from "@/global/auth/BackendAuthProvider";
-import { isSelfHostedServer } from "@/platform/backend/server-discovery";
+import { useHostedModels } from "@/global/billing/hosted-models";
 import { EnginePlace, enginePlaceBadge } from "../global/execution-placement/EnginePlace";
 import { modelBlockedAt, planSignedInAt, useModelDestination } from "@/features/execution-placement/use-model-destination";
 import { AntigravityModelSection } from "../global/antigravity/AntigravityModelSection";
@@ -80,6 +79,7 @@ const CLAUDE_CODE_SECTION_KEY = "claude-code-engine";
 const ANTIGRAVITY_SECTION_KEY = "antigravity";
 const antigravityRows = (models: readonly string[] | undefined) => antigravityModelOptions(models).map((model) => ({ id: model.id, label: model.name, description: model.description }));
 const HIDDEN_CATALOG_PROVIDERS = ["chatgpt", ANTIGRAVITY_SECTION_KEY];
+const HIDDEN_WITHOUT_STELLA = [...HIDDEN_CATALOG_PROVIDERS, "stella"];
 const SECTION_ORDER = [
     "stella",
     CLAUDE_CODE_SECTION_KEY,
@@ -1012,8 +1012,10 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
     }, [chatGptConnection, claudeCodeCatalog, claudeCodeSectionOpen, committedEngine, onComputer, refresh, refreshChatGptAccountModels]);
     const restrictedStellaPicks = isRestrictedModelOverrideAudience(audience);
     const restrictedPlanLabel = audience ? getPlanLabel(audience) : null;
-    const { isAuthenticated } = useAuthState();
-    const starterTier = restrictedStellaPicks || (!isAuthenticated && !isSelfHostedServer());
+    // Stella's own models are listed only for an account that has them (a Plus, Pro or Max subscription, or credit
+    // from before they were retired); everyone else picks from their own AI.
+    const hostedModels = useHostedModels();
+    const hiddenProviders = hostedModels === true ? HIDDEN_CATALOG_PROVIDERS : HIDDEN_WITHOUT_STELLA;
     const tabItem = (key: string, label: string, title: string, isActive: boolean) => ({ value: key, label, title, isActive });
     const pickTab = (key: string) => {
         if (oauthPendingProvider) {
@@ -1061,7 +1063,7 @@ function DesktopAgentModelPicker({ active = true, onSelected, surface = "sidebar
             {destination.kind !== "here" && currentAnsweredElsewhere ? (<text w="full" {...sEnginePlace.enginePlaceLine} role="note">
                 {t("settings.modelPlace.currentElsewhere", { place: destination.placeStart })}
               </text>) : null}
-            <ProviderModelPanel destination={destination} value={current} defaultLabel={defaultLabel} currentLabel={currentLabel} groups={groups} disabled={!ready || pendingAgent !== null} restrictStellaPicks={restrictedStellaPicks} restrictedPlanLabel={restrictedPlanLabel} stellaNote={starterTier ? t("settings.modelPicker.starterNote") : null} plansLead={starterTier ? t("settings.modelPicker.plansLead") : null} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={handleSelect} hideSelectedTitle hideDefaultRow selectedRowExtra={reasoningControl} collapsibleGroups activeSectionKey={activeSectionKey} focusSection={focusSection} hiddenProviders={HIDDEN_CATALOG_PROVIDERS} sectionOrder={SECTION_ORDER} onExtraSectionExpanded={handleExtraSectionExpanded} onRefresh={handleCatalogRefresh} catalogError={catalogError} refreshing={refreshing ||
+            <ProviderModelPanel destination={destination} value={current} defaultLabel={defaultLabel} currentLabel={currentLabel} groups={groups} disabled={!ready || pendingAgent !== null} restrictStellaPicks={restrictedStellaPicks} restrictedPlanLabel={restrictedPlanLabel} ariaLabel={t("settings.agentModelPicker.assistantPickerAriaLabel")} onSelect={handleSelect} hideSelectedTitle hideDefaultRow selectedRowExtra={reasoningControl} collapsibleGroups activeSectionKey={activeSectionKey} focusSection={focusSection} hiddenProviders={hiddenProviders} sectionOrder={SECTION_ORDER} onExtraSectionExpanded={handleExtraSectionExpanded} onRefresh={handleCatalogRefresh} catalogError={catalogError} refreshing={refreshing ||
                 ((claudeCodeSectionOpen || committedEngine === "claude_code_local") &&
                     claudeCodeModelsLoading)} extraSections={[
                 {
