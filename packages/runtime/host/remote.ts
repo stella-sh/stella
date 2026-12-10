@@ -71,6 +71,9 @@ export type RemoteRuntimeHostOptions = {
   disableLocalScheduler?: boolean;
   workerEntryPath?: string;
   bunBinaryPath?: string;
+  /** A host swapped in during an update: a worker on other runtime sources is the update's to bring over (hot swap or
+   * restart), so attaching leaves it as it is instead of restarting it. */
+  keepsChangedRuntime?: boolean;
 };
 
 type Connection = {
@@ -123,6 +126,11 @@ const sameConfig = (a: RuntimeConfigureParams, b: RuntimeConfigureParams): boole
   }
   return true;
 };
+
+/** How long a host waits for a reused worker that runs other runtime sources to restart before using it anyway (it
+ * still restarts, after the reply it is giving). */
+const SOURCE_CHANGED_RESTART_WAIT_MS = 15_000;
+const SOURCE_CHANGED_CALL_TIMEOUT_MS = 5_000;
 
 const NOT_ADMITTED_RETRIES = 3;
 const NOT_ADMITTED_WAIT_MS = 20_000;
@@ -750,7 +758,7 @@ export class RemoteRuntimeHost {
     }
   }
 
-  private async connectOnce(): Promise<Connection> {
+  private async connectOnce(sourceRestarted = false): Promise<Connection> {
     const epoch = this.connectEpoch;
     const stellaAppDir = this.options.initializeParams.stellaAppDir;
     const attached = await startOrAttachWorker({
@@ -888,6 +896,18 @@ export class RemoteRuntimeHost {
         "The Stella runtime connection closed while attaching.",
       );
     }
+    if (
+      attached.sourceChanged &&
+      !sourceRestarted &&
+      !this.options.keepsChangedRuntime &&
+      (await this.restartChangedRuntime(connection, attached.sourceChanged))
+    ) {
+      this.wakeResume ??= wakeResume;
+      connection.retired = true;
+      handle.dispose();
+      attached.socket.destroy();
+      return await this.connectOnce(true);
+    }
     const previous = this.connection;
     if (previous && previous !== connection) {
       previous.retired = true;
@@ -928,6 +948,51 @@ export class RemoteRuntimeHost {
       () => undefined,
     );
     return connection;
+  }
+
+  /**
+   * A reused worker runs other runtime sources than this checkout (`sourceChanged`): it restarts now, the way an
+   * applied update restarts it, so what this host serves is the checked-out code. A worker that is giving a reply
+   * restarts once that reply ends, and the host uses it until then; otherwise the host waits for it to go and starts
+   * a fresh one (true), so no call reaches the old code.
+   */
+  private async restartChangedRuntime(
+    connection: Connection,
+    change: { workerStamp: string; checkoutStamp: string },
+  ): Promise<boolean> {
+    const request = (method: RuntimeHostCall, args: unknown[]) =>
+      connection.peer.request<unknown>(
+        RUNTIME_CLIENT_METHODS.CALL,
+        { method, args, attachmentId: connection.attachmentId } satisfies FencedRuntimeCallParams,
+        { timeoutMs: SOURCE_CHANGED_CALL_TIMEOUT_MS },
+      );
+    const health = (await request("health", []).catch(() => null)) as { replying?: unknown } | null;
+    const replying = health?.replying === true;
+    const startedAt = performance.now();
+    getFileLogger()?.process("host.runtime-source-changed", {
+      pid: connection.pid,
+      workerStamp: change.workerStamp,
+      checkoutStamp: change.checkoutStamp,
+      replying,
+    });
+    try {
+      await request("requestRuntimeRestart", [{ now: true }]);
+    } catch (error) {
+      getFileLogger()?.process("host.runtime-source-restart-failed", {
+        pid: connection.pid,
+        error: error instanceof Error ? error.message.slice(0, 200) : String(error),
+      });
+      return false;
+    }
+    if (replying) return false;
+    await waitForPeerClosed(connection.peer, SOURCE_CHANGED_RESTART_WAIT_MS);
+    const restarted = connection.peer.isClosed();
+    getFileLogger()?.process("host.runtime-source-restarted", {
+      pid: connection.pid,
+      restarted,
+      ms: Math.round(performance.now() - startedAt),
+    });
+    return restarted;
   }
 
   private noteChatWatch(request: unknown): void {
@@ -999,7 +1064,11 @@ export class RemoteRuntimeHost {
     );
   }
 
-  private async resolveWorkerEntry(): Promise<{ workerEntryPath: string; workerExecutable?: { path: string; stamp: string } }> {
+  private async resolveWorkerEntry(): Promise<{
+    workerEntryPath: string;
+    workerExecutable?: { path: string; stamp: string };
+    sourceStamp?: string;
+  }> {
     if (this.options.workerEntryPath) return { workerEntryPath: this.options.workerEntryPath };
     const bunBinaryPath = this.bunBinaryPath() ?? resolveBunBinaryPath();
     const entry = await resolveRuntimeWorkerEntryAsync({ bunBinaryPath });
@@ -1020,6 +1089,7 @@ export class RemoteRuntimeHost {
     return {
       workerEntryPath: entry.path,
       ...(entry.executable ? { workerExecutable: entry.executable } : {}),
+      ...(entry.sourceStamp ? { sourceStamp: entry.sourceStamp } : {}),
     };
   }
 

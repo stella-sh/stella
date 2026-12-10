@@ -120,12 +120,13 @@ export function resolveRuntimeWorkerEntry(options?: {
  */
 export async function resolveRuntimeWorkerEntryAsync(options?: {
   bunBinaryPath?: string;
-}): Promise<ReturnType<typeof resolveRuntimeWorkerEntry>> {
+}): Promise<ReturnType<typeof resolveRuntimeWorkerEntry> & { sourceStamp?: string }> {
   const root = getStellaAppDir();
   const judgesBuild =
     existsSync(runtimeSourceEntryPath(root)) &&
     ((!runtimeAotDisabled() && Boolean(readRuntimeAotBuild(root))) ||
       (process.env.STELLA_RUNTIME_FROM_SOURCE !== "1" && Boolean(readRuntimeBytecodeBuild(root))));
   const sourceStamp = judgesBuild ? await computeRuntimeSourceStampAsync(root) : undefined;
-  return resolveRuntimeWorkerEntry({ ...options, ...(sourceStamp ? { sourceStamp } : {}) });
+  const entry = resolveRuntimeWorkerEntry({ ...options, ...(sourceStamp ? { sourceStamp } : {}) });
+  return sourceStamp ? { ...entry, sourceStamp } : entry;
 }

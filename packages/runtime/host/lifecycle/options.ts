@@ -8,12 +8,19 @@ export type LifecycleConnection = {
   paths: RuntimePaths;
   spawned: boolean;
   identity?: RuntimeServerIdentity | null;
+  /** A live worker was reused, but it runs other runtime sources than the checkout has now (its reported build stamp
+   * differs): the client has it restart on the checkout's code before using it. */
+  sourceChanged?: RuntimeSourceChange;
 };
+
+export type RuntimeSourceChange = { workerStamp: string; checkoutStamp: string };
 
 export type LifecycleStartOptions = {
   stellaAppDir: string;
   workerEntryPath: string;
   workerExecutable?: { path: string; stamp: string };
+  /** The checkout's runtime source stamp when the caller already made it (`resolveRuntimeWorkerEntryAsync`). */
+  sourceStamp?: string;
   bunBinaryPath?: string;
   idleShutdownMs?: number;
   env?: NodeJS.ProcessEnv;

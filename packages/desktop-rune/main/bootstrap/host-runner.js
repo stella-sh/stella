@@ -395,6 +395,7 @@ export const initializeStellaHostRunner = async (context) => {
             stellaDataDirPath,
             stellaWorkspacePath: state.stellaWorkspacePath,
         },
+        ...(state.handover ? { keepsChangedRuntime: true } : {}),
         hostHandlers: createHostRunnerHandlers(context, {
             loadDeviceIdentity,
             loadDeviceSigner,
