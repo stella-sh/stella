@@ -130,7 +130,7 @@ export function ConnectPlanNotice({ notice, compact, onDismiss }: { notice: Comp
           </Button>
         </box>
       ))}
-      {plan.stella && !plan.plus ? (
+      {plan.stella ? (
         <box grow={1} basis={0} minW={0}>
           <Button id="connect-plan-stella" w="full" size={size} variant="primary" leading={<BrandIcon brand="stella" size={16} />} onPress={plan.stella.open}>
             {plan.stella.label}
@@ -255,21 +255,11 @@ export function ConnectPlanNotice({ notice, compact, onDismiss }: { notice: Comp
             </Button>
           ) : null}
         </row>
-      ) : plan.plus || plan.other ? (
-        <row w="full" align="center" justify="between" wrap gap={6} minW={0}>
-          {plan.plus ? (
-            <row align="center" gap={8} minW={0}>
-              <text {...fine}>{plan.plus.lead}</text>
-              <Button id="connect-plan-plus" variant="primary" size="sm" busy={plan.plus.busy} onPress={plan.plus.start}>
-                {plan.plus.label}
-              </Button>
-            </row>
-          ) : null}
-          {plan.other ? (
-            <Button id="connect-plan-other" variant="ghost" size="sm" onPress={plan.other.open}>
-              {plan.other.label}
-            </Button>
-          ) : null}
+      ) : plan.other ? (
+        <row w="full" align="center" justify="end" wrap gap={6} minW={0}>
+          <Button id="connect-plan-other" variant="ghost" size="sm" onPress={plan.other.open}>
+            {plan.other.label}
+          </Button>
         </row>
       ) : null}
     </ChooserFrame>

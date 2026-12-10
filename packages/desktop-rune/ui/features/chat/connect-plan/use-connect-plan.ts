@@ -31,6 +31,7 @@ import { geminiAssistantModel, routeAssistantToModel } from "./route-assistant";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import type { ConnectPlanOptionId } from "./connect-plan-types";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
+import { hostedModelsNow } from "@/global/billing/hosted-models";
 
 const K = "chat.connectPlan";
 
@@ -383,10 +384,9 @@ export function useConnectPlan({
     [busy, t],
   );
 
-  const leadWithPaidPlans =
-    (state.reason === "allowance" || state.reason === "allowance-near") &&
-    isAuthenticated &&
-    !isSelfHostedServer();
+  // Stella's models aren't sold any more: a model allowance that ran out is answered with the person's own AI, never
+  // a plan. (Stella Cloud is for what runs on Stella's servers, not models.)
+  const leadWithPaidPlans = false;
 
   const paidPlans = useMemo<PaidPlanOffer[]>(() => {
     if (!leadWithPaidPlans) return [];
@@ -403,7 +403,7 @@ export function useConnectPlan({
   }, [busy, formatMonthlyPrice, leadWithPaidPlans, pending, startPaidPlan, t]);
 
   const stella =
-    !leadWithPaidPlans && !isSelfHostedServer()
+    !leadWithPaidPlans && !isSelfHostedServer() && hostedModelsNow() === true
       ? {
           label: "Stella",
           open: () => {
@@ -414,21 +414,6 @@ export function useConnectPlan({
             }
             openSignInDialogFrom("connect_plan");
           },
-        }
-      : null;
-
-  const plus =
-    !leadWithPaidPlans &&
-    state.reason !== "no-engine" &&
-    state.reason !== "stronger-model" &&
-    isAuthenticated &&
-    !isSelfHostedServer()
-      ? {
-          lead: t(`${K}.noPlan`),
-          label: t(`${K}.plus`, { price: formatMonthlyPrice("plus") }),
-          busy: pending === "plus",
-          opened: checkoutOpened,
-          start: () => void startPaidPlan("plus"),
         }
       : null;
 
@@ -468,7 +453,6 @@ export function useConnectPlan({
     cancel,
     close,
     stella,
-    plus,
     other,
     fine: checkoutOpened ? t("billing.v3.notice.checkoutOpened") : null,
     waiting: t(`${K}.waiting`),

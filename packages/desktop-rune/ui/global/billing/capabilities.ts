@@ -7,7 +7,7 @@ import {
   type CapabilityAudience,
 } from "@stella/contracts/capabilities";
 import {
-  getPlanLabel,
+  getStellaPlanName,
   getRestrictionActionKind,
   type ManagedModelAudience,
 } from "./audience";
@@ -118,7 +118,7 @@ export const getCapabilityRestrictionDescription = (
   if (!restriction.minimumPlan) {
     return t("billing.capabilityRestriction.unavailable", { capability });
   }
-  const plan = getPlanLabel(restriction.minimumPlan);
+  const plan = getStellaPlanName(restriction.minimumPlan);
   return restriction.actionKind === "sign-in"
     ? t("billing.capabilityRestriction.signIn", { capability, plan })
     : t("billing.capabilityRestriction.upgrade", { capability, plan });

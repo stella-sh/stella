@@ -1,17 +1,18 @@
 import { getBillingReturnUrl } from "@/global/billing/billing-return-url";
-import { Button, Segmented } from "../../kit";
+import { Button, ConfirmDialog, Segmented } from "../../kit";
 import { useBillingScreen } from "./BillingScreen.styles";
 import { mixOklch, useTokens, type Style } from "../../theme";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { BillingStatus } from "@stella/contracts/backend/billing";
 import {
+  PAYING_SUBSCRIPTION_STATUSES,
   PLAN_CATALOG,
-  PLAN_ORDER,
+  SOLD_PLAN_ORDER,
   formatStorageSize,
+  isLegacyBillingPlan,
   isPaidBillingPlan,
   nextPlanUp,
   normalizeBillingPlan,
-  planRank,
   type BillingPlan,
   type PaidBillingPlan,
 } from "@stella/contracts/billing-plans";
@@ -82,7 +83,19 @@ const errorText = (error: unknown, fallback: string) =>
 
 const openSignInDialog = () => openSignInDialogFrom("billing");
 
-export const RECOMMENDED_PLAN: PaidBillingPlan = "pro";
+export const RECOMMENDED_PLAN: PaidBillingPlan = "cloud";
+
+/** "Stella Cloud" already says Stella; the legacy plans read "Stella Plus". */
+export const stellaPlanName = (plan: BillingPlan): string => {
+  const label = PLAN_CATALOG[plan].label;
+  return label.startsWith("Stella") ? label : `Stella ${label}`;
+};
+
+/** A Plus, Pro or Max subscription that is still paid: kept as it is, though no longer sold. */
+export const holdsLegacyPlan = (status: Pick<BillingStatus, "plan" | "subscriptionStatus"> | null | undefined): boolean =>
+  Boolean(status) &&
+  isLegacyBillingPlan(normalizeBillingPlan(status!.plan)) &&
+  PAYING_SUBSCRIPTION_STATUSES.has(status!.subscriptionStatus ?? "");
 
 export const planTagline = (plan: BillingPlan, t: Translate): string => t(`billing.v3.tagline.${plan}`);
 
@@ -90,7 +103,10 @@ export const planIncludesLines = (plan: BillingPlan, t: Translate): string[] => 
   const def = PLAN_CATALOG[plan];
   const drive = t("billing.v3.includes.drive", { size: formatStorageSize(def.limits.driveBytes) });
   if (plan === "free") {
-    return [t("billing.v3.includes.voice"), t("billing.v3.includes.byok")];
+    return [t("billing.v3.includes.wholeApp"), t("billing.v3.includes.ownAi"), t("billing.v3.includes.shared"), t("billing.v3.includes.dictation"), drive];
+  }
+  if (plan === "cloud") {
+    return [t("billing.v3.includes.cloudTasks"), drive, t("billing.v3.includes.liveVoicePlain"), t("billing.v3.includes.media")];
   }
   const included = [
     t("billing.v3.includes.models"),
@@ -279,7 +295,7 @@ export function BillingPanel() {
   if (!status) return <BillingSkeleton />;
 
   const plan = normalizeBillingPlan(status.plan);
-  const usageShown = Boolean(status.usage) && status.usagePolicy.kind === "managed_cost";
+  const usageShown = Boolean(status.usage) && status.usagePolicy.kind === "managed_cost" && (plan !== "free" || status.hostedModels !== false);
 
   return (
     <col {...s.billingPanel} onLayout={measure}>
@@ -296,7 +312,9 @@ export function BillingPanel() {
         ) : null}
         <UsageSection status={status} plan={plan} now={now} f={f} t={t} busy={busy} layout={layout} onCheckout={checkout} onPortal={portal} />
         <PlanSection status={status} plan={plan} f={f} t={t} busy={busy} layout={layout} first={!usageShown} onCheckout={checkout} onPortal={portal} />
-        <CreditSection status={status} f={f} t={t} busy={busy} layout={layout} onBuy={buyCredit} />
+        {plan === "cloud" || holdsLegacyPlan(status) ? (
+          <CreditSection status={status} f={f} t={t} busy={busy} layout={layout} onBuy={buyCredit} />
+        ) : null}
       </>
     </col>
   );
@@ -343,6 +361,9 @@ function UsageSection({
   const locale = useLocale();
   const usage = status.usage;
   if (!usage || status.usagePolicy.kind !== "managed_cost") return null;
+  // Free runs on the person's own AI: there is no allowance of Stella's to show (an account from before the change
+  // with credit or a free allowance still sees it).
+  if (plan === "free" && status.hostedModels === false) return null;
 
   const def = PLAN_CATALOG[plan];
   const oneTime = plan === "free" && usage.lifetimeLimitUsd !== null;
@@ -367,7 +388,7 @@ function UsageSection({
     <col {...s.billingSection} {...s.billingSectionFirst} {...s.billingSectionUsage}>
       <row {...s.billingUsageHeader}>
         <row {...s.billingUsageIdentity}>
-          <text role="heading" {...s.billingUsageTitle}>Stella {def.label}</text>
+          <text role="heading" {...s.billingUsageTitle}>{stellaPlanName(plan)}</text>
           <row {...s.billingUsageSummary}>
             <text {...s.billingUsagePct}>{f.percent(mainUsed, mainLimit)}</text>
             <text {...s.billingUsageSummaryText} {...s.billingMuted}>
@@ -377,6 +398,8 @@ function UsageSection({
         </row>
         {resetText ? <text {...s.billingUsageReset}>{resetText}</text> : null}
       </row>
+
+      {plan === "cloud" ? <text {...s.billingSectionLede}>{t("billing.v3.usage.cloudCovers")}</text> : null}
 
       <MeterTrack label={t("billing.v3.usage.title")} used={mainUsed} limit={mainLimit} reserved={reserved} />
 
@@ -419,8 +442,8 @@ function UsageSection({
           </col>
           <row {...s.billingCalloutActions}>
             {next ? (
-              <Button variant="primary" size="lg" disabled={busy !== null} onPress={() => (plan === "free" ? onCheckout(next) : onPortal())}>
-                {t("billing.v3.usage.upgradeTo", { plan: PLAN_CATALOG[next].label })}
+              <Button variant="primary" size="lg" disabled={busy !== null} onPress={() => onCheckout(next)}>
+                {t("billing.v3.plan.get", { plan: PLAN_CATALOG[next].label })}
               </Button>
             ) : null}
             {offerConnect ? (
@@ -479,31 +502,29 @@ function PlanSection({
 }) {
   const s = useBillingScreen();
   const isPaid = isPaidBillingPlan(plan);
+  const legacy = holdsLegacyPlan(status);
+  const [confirmSwitch, setConfirmSwitch] = useState(false);
   const periodEnd = status.currentPeriodEnd ? f.day(status.currentPeriodEnd) : null;
   const priceOf = (id: BillingPlan) => t("billing.v3.plan.perMonth", { price: f.amount(PLAN_CATALOG[id].monthlyPriceCents / 100) });
-  const suggested =
-    planRank(plan) < planRank(RECOMMENDED_PLAN) ? RECOMMENDED_PLAN : nextPlanUp(plan);
-  const cols = layout.narrow ? 2 : 4;
+  // What anyone can choose today (Free, Stella Cloud). Someone still paying for Plus, Pro or Max sees theirs first,
+  // as it is: no longer sold, kept while they stay subscribed.
+  const shown: readonly BillingPlan[] = legacy ? [plan, ...SOLD_PLAN_ORDER.filter((id) => id !== "free")] : SOLD_PLAN_ORDER;
+  const cols = layout.narrow ? 1 : shown.length;
 
   const actionFor = (id: BillingPlan): PlanAction | null => {
     if (id === plan) return null;
     const label = PLAN_CATALOG[id].label;
-    if (!isPaid && isPaidBillingPlan(id)) {
-      return { label: t("billing.v3.plan.get", { plan: label }), primary: id === suggested, onClick: () => onCheckout(id) };
-    }
-    if (planRank(id) > planRank(plan)) {
-      return { label: t("billing.v3.usage.upgradeTo", { plan: label }), primary: id === suggested, onClick: onPortal };
-    }
-    return { label: t("billing.v3.plan.switchTo", { plan: label }), primary: false, onClick: onPortal };
+    if (id === "free") return isPaid ? { label: t("billing.v3.plan.switchTo", { plan: label }), primary: false, onClick: onPortal } : null;
+    if (legacy) return { label: t("billing.v3.plan.switchTo", { plan: label }), primary: false, onClick: () => setConfirmSwitch(true) };
+    return { label: t("billing.v3.plan.get", { plan: label }), primary: true, onClick: () => onCheckout(id as PaidBillingPlan) };
   };
 
   return (
-    <Section id="billing-plans" first={first} title={t("billing.v3.plan.heading")} lede={t("billing.v3.includes.pooled")}>
+    <Section id="billing-plans" first={first} title={t(legacy ? "billing.v3.plan.headingYours" : "billing.v3.plan.heading")} lede={t("billing.v3.plan.ownAiLede")}>
       <row {...s.billingPlans} columns={cols} role="list">
-        {PLAN_ORDER.map((id, index) => {
+        {shown.map((id, index) => {
           const def = PLAN_CATALOG[id];
           const current = id === plan;
-          const recommended = id === RECOMMENDED_PLAN && !current;
           const action = actionFor(id);
           const column = index % cols;
           const sides: [number, number, number, number] = [index >= cols ? 1 : 0, 0, 0, column === 0 ? 0 : 1];
@@ -511,6 +532,7 @@ function PlanSection({
             <col
               {...s.billingPlan}
               key={id}
+              id={`billing-plan-${id}`}
               column={column}
               role="listitem"
               border={sides.some(Boolean) ? s.billingLine.fill : undefined}
@@ -521,7 +543,7 @@ function PlanSection({
             >
               <row {...s.billingPlanTop}>
                 <text {...s.billingPlanName}>{def.label}</text>
-                {recommended ? <text {...s.billingPlanTag}>{t("billing.v3.plan.recommended")}</text> : null}
+                {current && def.sold === false ? <text {...s.billingPlanTag}>{t("billing.v3.plan.yours")}</text> : null}
               </row>
               <text {...s.billingPlanTagline}>{planTagline(id, t)}</text>
               <row {...s.billingPlanPrice}>
@@ -530,7 +552,7 @@ function PlanSection({
               </row>
               <row {...s.billingPlanCta}>
                 {action ? (
-                  <Button variant={action.primary ? "primary" : "secondary"} size="lg" w="full" disabled={busy !== null} onPress={action.onClick}>
+                  <Button id={`billing-plan-${id}-action`} variant={action.primary ? "primary" : "secondary"} size="lg" w="full" disabled={busy !== null} onPress={action.onClick}>
                     {action.label}
                   </Button>
                 ) : (
@@ -571,10 +593,20 @@ function PlanSection({
           </Row>
         </col>
       ) : null}
+      {legacy ? (
+        <ConfirmDialog
+          id="billing-switch-to-cloud"
+          open={confirmSwitch}
+          onOpenChange={setConfirmSwitch}
+          title={t("billing.v3.plan.switchTitle", { plan: PLAN_CATALOG.cloud.label })}
+          body={t("billing.v3.plan.switchBody", { from: PLAN_CATALOG[plan].label, to: PLAN_CATALOG.cloud.label })}
+          confirmLabel={t("billing.v3.plan.switchTo", { plan: PLAN_CATALOG.cloud.label })}
+          onConfirm={() => onCheckout("cloud")}
+        />
+      ) : null}
     </Section>
   );
 }
-
 function CreditSection({
   status,
   f,

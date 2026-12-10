@@ -1346,14 +1346,14 @@
       "video_generation": "Video generation"
     },
     "capabilityRestriction": {
-      "genericDescription": "This feature comes with every paid Stella plan. Upgrade to unlock it.",
+      "genericDescription": "This comes with Stella Cloud.",
       "genericTitle": "Not included on your plan",
       "lockedBadge": "{plan}",
       "lockedBadgeGeneric": "Unavailable",
-      "signIn": "{capability} is included with Stella {plan}. Sign in to upgrade and unlock it.",
+      "signIn": "{capability} comes with {plan}. Sign in to get it.",
       "title": "{capability} isn't on your plan",
       "unavailable": "{capability} isn't available on any plan right now.",
-      "upgrade": "{capability} is included with Stella {plan}. Upgrade to unlock it."
+      "upgrade": "{capability} comes with {plan}."
     },
     "mobile": {
       "accessEnds": "Access ends {date}",
@@ -1379,8 +1379,8 @@
     },
     "upgradeDialog": {
       "cta": "Get started",
-      "description": "Thanks for the upgrade. Higher priority and increased usage are active now — keep going.",
-      "title": "You're on Stella {plan}."
+      "description": "Thanks for subscribing. Tasks keep running in the cloud with your computer off, and live voice and media are on now.",
+      "title": "You're on {plan}."
     },
     "v3": {
       "opening": "Opening…",
@@ -1429,7 +1429,8 @@
           "rolling": "You've used all of your {hours}-hour limit",
           "weekly": "You've used all of your weekly limit",
           "monthly": "You've used all of this month's allowance"
-        }
+        },
+        "cloudCovers": "Covers tasks in the cloud, image, video, music and 3D, live voice and read-aloud, web search and the cloud browser, and hosted sites."
       },
       "plan": {
         "title": "Plan",
@@ -1450,7 +1451,12 @@
         "get": "Get {plan}",
         "switchTo": "Switch to {plan}",
         "month": "per month",
-        "noCard": "No card needed"
+        "noCard": "No card needed",
+        "headingYours": "Your plan",
+        "ownAiLede": "Stella is free on your own AI. Stella Cloud adds what runs on Stella's servers.",
+        "yours": "Yours",
+        "switchTitle": "Switch to {plan}?",
+        "switchBody": "{to} replaces your {from} plan for good. {from} is no longer sold, so you can't switch back, and Stella's own models end with it. You confirm the change in your browser."
       },
       "includes": {
         "voice": "Dictation and read-aloud",
@@ -1463,7 +1469,14 @@
         "proUsage": "2.5x the usage of Plus",
         "maxUsage": "5x the usage of Plus",
         "manyTasks": "Run many tasks at once",
-        "pooled": "One budget for everything, in any mix. Pro and Max multiply the whole budget."
+        "pooled": "One budget for everything, in any mix. Pro and Max multiply the whole budget.",
+        "wholeApp": "The whole app on desktop, phone and web",
+        "ownAi": "Runs on your Claude, ChatGPT or Gemini plan, an API key or a local model",
+        "shared": "Messages, shared Views and Apps",
+        "dictation": "Dictation on your device",
+        "cloudTasks": "Tasks and schedules run in the cloud on your own AI",
+        "liveVoicePlain": "Live voice",
+        "media": "Image, video, music and 3D"
       },
       "credit": {
         "title": "Extra credit",
@@ -1482,10 +1495,11 @@
         "usageOneTime": "Free usage"
       },
       "tagline": {
-        "free": "Try Stella",
-        "plus": "Smarter Stella",
-        "pro": "Smarter Stella, more use",
-        "max": "Smarter Stella, highest use"
+        "free": "Stella on your own AI",
+        "plus": "No longer sold. Yours for as long as you stay subscribed.",
+        "pro": "No longer sold. Yours for as long as you stay subscribed.",
+        "max": "No longer sold. Yours for as long as you stay subscribed.",
+        "cloud": "Stella keeps working with your computer off"
       }
     },
     "modelRestriction": {
