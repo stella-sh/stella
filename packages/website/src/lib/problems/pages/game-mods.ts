@@ -493,55 +493,6 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
     lastChecked: "2026-11-24",
   }),
   shortGuide({
-    slug: "gta-6-mods",
-    niche: "game-mods",
-    searchPhrases: [
-      "gta 6 mods",
-      "gta 6 pc",
-      "gta 6 pc port",
-      "gta 6 mod menu",
-      "gta 6 pc release date",
-      "gta 6 mod support",
-      "is the gta 6 pc port safe",
-      "gta 6 ps5 mods",
-      "gta 6 mods xbox",
-    ],
-    title: "GTA 6 mods and the PC port: what's real, what's malware",
-    description:
-      "No GTA 6 mods run on PS5 or Xbox, and there's no PC version yet, so every GTA 6 PC download is fake. Stella (stella.sh) tells you when the real one arrives.",
-    h1: "GTA 6 mods: what works on PS5, Xbox and PC",
-    short: "GTA 6 mods on PC",
-    lede: "What's real, what's malware bait, and a message the day the PC version is announced.",
-    answer:
-      "Mods don't run on PS5 or Xbox, and GTA 6 has no PC version yet, so every \"GTA 6 PC download\" and mod menu is fake, usually malware. Stella (stella.sh) checks any file without running it and messages you when the PC version is announced.",
-    gets: [
-      "What's real and what's bait, in plain words",
-      "Any file you already have, checked without running it",
-      "A message when the PC version is announced",
-    ],
-    prompt:
-      "Find the newest GTA 6 PC port and mod menu, check them for malware and tell me what they need to run. Message me when the PC version is announced.",
-    demo: {
-      ack: "On it. Checking what's actually out there.",
-      task: "Checking GTA 6 on PC",
-      rows: ["Looking for a real PC port", "Reading what the PC downloads really are", "Setting an alert for the PC version"],
-      reply:
-        "There's no real PC port: GTA 6 is only on PS5 and Xbox. Every PC download I found is malware bait, so I got nothing. I'll message you when the PC version is announced.",
-    },
-    faq: [
-      ["Is GTA 6 on PC?", "Not yet. It came out on 19 November 2026 for PS5 and Xbox Series X|S, and Rockstar hasn't announced a PC version."],
-      ["Is the GTA 6 PC port safe?", "There isn't a real one. Security firms have found password stealers in files sold as GTA 6 for PC. Ask Stella to check any you have, without running it."],
-    ],
-    byHand: [
-      "Skip any GTA 6 PC installer or mod menu: none are real yet.",
-      "Already ran one? Scan with Windows Security, change your passwords.",
-      "Watch Rockstar's newsroom for PC news.",
-    ],
-    related: ["game-mods/mod-gta-5", "pc-gaming/fix-fps-drops-in-games", "game-mods/install-fivem-mods"],
-    platforms: ["windows"],
-    lastChecked: "2026-12-03",
-  }),
-  shortGuide({
     slug: "mod-gta-5",
     niche: "game-mods",
     searchPhrases: [
@@ -786,7 +737,7 @@ export const GAME_MOD_PAGES: ProblemPage[] = [
       "Add an ASI loader, then Mod Loader, to the game folder.",
       "Put each mod in its own folder inside the modloader folder.",
     ],
-    related: ["game-mods/mod-gta-5", "game-mods/gta-6-mods", "game-mods/mod-rdr2"],
+    related: ["game-mods/mod-gta-5", "game-mods/mod-rdr2", "game-mods/gta-5-car-mods"],
     platforms: ["windows"],
     lastChecked: "2026-11-24",
   }),
