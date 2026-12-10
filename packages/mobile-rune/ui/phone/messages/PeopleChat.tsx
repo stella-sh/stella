@@ -218,7 +218,7 @@ function useEditing(): Editing {
   return editing;
 }
 
-const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, canSend, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; canSend: boolean; highlight: boolean }) {
+const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, canSend, canPin, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; canSend: boolean; canPin: boolean; highlight: boolean }) {
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -246,7 +246,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
           actions: [
             ...(canSend ? [{ id: "reply", label: t("messages.actions.reply"), icon: "reply", run: () => messagesNav.replyTo({ conversationId, seq: m.seq }) }] : []),
             ...(m.text ? [{ id: "copy", label: t("messages.actions.copy"), icon: "copy", run: () => void rune().clipboard.writeText(m.text) }] : []),
-            ...(canSend ? [{ id: "pin", label: m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin"), icon: "pin", run: () => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch((e: unknown) => failed(t, e)) }] : []),
+            ...(canSend && canPin ? [{ id: "pin", label: m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin"), icon: "pin", run: () => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch((e: unknown) => failed(t, e)) }] : []),
             ...(mine && m.text && canSend ? [{ id: "edit", label: t("messages.actions.edit"), icon: "pencil", run: () => setEditing({ conversationId, seq: m.seq, text: m.text }) }] : []),
             ...(mine
               ? [{ id: "delete", label: t("messages.actions.delete"), icon: "trash", destructive: true, afterClose: true, run: () => void confirmDelete(conversationId, m.seq, t) }]
@@ -399,6 +399,9 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const inbox = useSocialInbox();
   const meId = inbox?.me?.id;
   const conversation = thread?.conversation ?? null;
+  // In a team only its owners and admins pin; in direct messages and groups anyone can.
+  const teamRole = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId)?.role : undefined;
+  const canPin = !conversation?.communityId || teamRole === "owner" || teamRole === "admin";
   const scrollId = peopleScrollId(conversationId);
   // Where the unread line goes: fixed as the conversation opens.
   const [unreadFrom, setUnreadFrom] = useState<number | null | undefined>(undefined);
@@ -539,7 +542,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
               </row>
             );
           const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} canSend={conversation.canSend} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
         })}
         {windowed ? (
           <row w="full" justify="center" pt={10}>
@@ -700,6 +703,12 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
     })();
   }, [chatContext, conversationId, editingHere, message, nav.replyTo, setMessage, t]);
   const target = nav.replyTo?.conversationId === conversationId ? thread?.messages.find((m) => m.seq === nav.replyTo?.seq) : undefined;
+  // Starting a reply or an edit from the message menu brings the keyboard up, as a phone's messages app does.
+  const [focusRequestId, setFocusRequestId] = useState(0);
+  const replyingSeq = nav.replyTo?.conversationId === conversationId ? nav.replyTo.seq : null;
+  useEffect(() => {
+    if (replyingSeq !== null || editingHere) setFocusRequestId((n) => n + 1);
+  }, [replyingSeq, editingHere?.seq]);
   const author = target?.authorId ? thread?.people[target.authorId] : undefined;
   const banner = editingHere ? { label: t("messages.phone.editing"), text: editingHere.text, cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: target.text || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
   return (
@@ -733,6 +742,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
           conversationId={conversationId}
           onSend={onSend}
           onStop={() => undefined}
+          focusRequestId={focusRequestId}
           people={people}
         />
       )}
