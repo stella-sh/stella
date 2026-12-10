@@ -844,7 +844,7 @@ function CreditSection({
         <p className="billing-centered-hint">Pay once with Stripe. No subscription.</p>
       </div>
       ) : (
-        <p className="billing-muted">Extra credit comes with {PLAN_CATALOG.cloud.label}.</p>
+        <p className="billing-centered-hint">Extra credit comes with {PLAN_CATALOG.cloud.label}.</p>
       )}
     </Section>
   );
