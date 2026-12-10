@@ -1,5 +1,5 @@
 import { Surface } from "../../looks/seams";
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { useComposerNotice } from "@/features/chat/composer-notice-store";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
@@ -22,6 +22,7 @@ const DIRECT_STARTERS: readonly { id: Extract<StarterTap, "downloads" | "compute
 export const STARTER_CHIPS_AVAILABLE = platformCapabilities.localFiles;
 
 const NARROW_W = 600;
+const CHIPS_MB = 10;
 
 function useStarterLook() {
   const t = useTokens();
@@ -32,7 +33,8 @@ function useStarterLook() {
   }));
 }
 
-export const StarterChips = memo(function StarterChips({ conversationId, menuOpen, setMenuOpen }: { conversationId: string | null } & TryOnMenu) {
+/** `onHeight`: the room the chips take above the composer (0 while they show nothing). */
+export const StarterChips = memo(function StarterChips({ conversationId, menuOpen, setMenuOpen, onHeight }: { conversationId: string | null; onHeight?: (height: number) => void } & TryOnMenu) {
   const t = useT();
   const { worn } = useLookState();
   const tokens = useTokens();
@@ -40,6 +42,10 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
   const notice = useComposerNotice(conversationId);
   const catalog = useCatalogLaunch();
   const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (notice) onHeight?.(0);
+  }, [notice, onHeight]);
+  useEffect(() => () => onHeight?.(0), [onHeight]);
   if (notice) return null;
 
   const lookLabel = t("app.chat.starters.look.label");
@@ -50,7 +56,10 @@ export const StarterChips = memo(function StarterChips({ conversationId, menuOpe
     : DIRECT_STARTERS.map((starter) => ({ id: starter.id, icon: starter.icon, label: t(`app.chat.starters.${starter.id}.label`), prompt: t(`app.chat.starters.${starter.id}.prompt`), tap: starter.id }));
 
   return (
-    <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={10} onSize={(r) => setNarrow(r.w < NARROW_W)}>
+    <row id="starter-chips" w="full" justify="center" px={narrow ? 8 : 48} mb={CHIPS_MB} onSize={(r) => {
+        setNarrow(r.w < NARROW_W);
+        onHeight?.(r.h + CHIPS_MB);
+      }}>
       <row role="group" label={t("app.chat.starters.label")} w="full" maxW={800} minW={0} justify="center" wrap gap={8} enter={{ opacity: 0, y: 6, dur: 0.24, bounce: 0 }} exit="fade">
         {starters.map((starter) => {
           const label = starter.label;
