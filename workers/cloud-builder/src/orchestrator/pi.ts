@@ -1,6 +1,7 @@
 import { doneResultJson, finishedAgainResultJson } from "@stella/contracts/agent-messaging";
 import { Effect } from "effect";
 import { releasingStub } from "../rpc-release.js";
+import { createCloudMessagesTool } from "../cloud-messages-tools.js";
 import { AGENT_STOPPED_REASON } from "@stella/contracts/agent-status";
 import { UNLISTED_SCHEDULES_WAKER, waitingResultJson } from "@stella/contracts/agent-waiting";
 import {
@@ -2400,7 +2401,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
         throw new Error("code runs in this task's workspace.");
       },
     };
-    return [code, web, ...schedules];
+    const messages = isSlackConversationId(authority.conversationId)
+      ? []
+      : [createCloudMessagesTool({ ownerInternal, conversationId: authority.conversationId })];
+    return [code, web, ...schedules, ...messages];
   }
 
   protected async awaitPiBrowserHandoff(
