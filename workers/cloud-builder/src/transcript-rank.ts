@@ -126,29 +126,34 @@ export const rankTranscript = (
     if (cached) return cached;
     const where = `journal_fts MATCH ?${beforeSeq !== null ? " AND rowid < ?" : ""}`;
     const binds: SqlStorageValue[] = beforeSeq !== null ? [match, beforeSeq] : [match];
-    const ids: number[] = [];
-    for (const [seq] of source.sql.exec<{ seq: number }>(`SELECT rowid AS seq FROM journal_fts WHERE ${where}`, ...binds).raw()) {
-      ids.push(Number(seq));
-    }
-    const df = ids.length;
-    const seqs = new Int32Array(df);
+    // Whole posting lists cross from SQLite as one JSON value each: row by row, a common word's tens
+    // of thousands of messages would cost more than everything else in the search.
+    const df = Number(
+      source.sql.exec<{ n: number }>(`SELECT count(*) AS n FROM journal_fts WHERE ${where}`, ...binds).one().n,
+    );
+    let seqs = new Int32Array(0);
     let scores: Float32Array | null = null;
     // BM25 for one occurrence in a message of average length.
     const flat = Math.max(1e-6, Math.log((documents - df + 0.5) / (df + 0.5)));
     if (df > 0 && df <= RANKED_DF) {
-      const rows = source.sql
-        .exec<{ seq: number; rank: number }>(`SELECT rowid AS seq, rank FROM journal_fts WHERE ${where} ORDER BY rowid`, ...binds)
-        .toArray();
-      scores = new Float32Array(rows.length);
-      rows.forEach((row, index) => {
-        seqs[index] = row.seq;
-        scores![index] = Math.max(1e-6, -Number(row.rank));
-      });
-    } else {
-      seqs.set(ids);
-      seqs.sort();
-    }
-    const has = (seq: number): boolean => {
+      const row = source.sql
+        .exec<{ seqs: string; ranks: string }>(
+          `SELECT json_group_array(seq) AS seqs, json_group_array(score) AS ranks
+             FROM (SELECT rowid AS seq, rank AS score FROM journal_fts WHERE ${where} ORDER BY rowid)`,
+          ...binds,
+        )
+        .one();
+      seqs = Int32Array.from(JSON.parse(row.seqs) as number[]);
+      scores = Float32Array.from(JSON.parse(row.ranks) as number[], (rank) => Math.max(1e-6, -rank));
+    } else if (df > 0) {
+      const row = source.sql
+        .exec<{ seqs: string }>(
+          `SELECT json_group_array(seq) AS seqs FROM (SELECT rowid AS seq FROM journal_fts WHERE ${where} ORDER BY rowid)`,
+          ...binds,
+        )
+        .one();
+      seqs = Int32Array.from(JSON.parse(row.seqs) as number[]);
+    }    const has = (seq: number): boolean => {
       let low = 0;
       let high = seqs.length - 1;
       while (low <= high) {
