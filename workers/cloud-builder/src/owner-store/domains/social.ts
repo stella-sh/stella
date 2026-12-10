@@ -343,6 +343,7 @@ export const socialDomain = {
   internal: {
     "social.hubDeliver": core.hubDeliver,
     "social.hubActivity": core.hubActivity,
+    "social.hubHead": core.hubHead,
     ...core.socialPeerInternals,
     ...core.socialPeerInternals2,
     "social.tool": socialTool,

@@ -36,10 +36,14 @@ import {
 
 const MESSAGE_BATCH = 100;
 const PEOPLE_BATCH = 200;
-/** Unread markers for unfocused channel members are batched: about ten deliveries a second per team at most, never slower than 30 s. */
-const CHANNEL_MARKER_MS = 30_000;
-const CHANNEL_MARKER_MIN_MS = 2_000;
-const CHANNEL_MARKER_PER_MEMBER_MS = 100;
+/**
+ * Members who don't have a channel open get its head (newest seq and preview) instead of a full delivery: one payload per
+ * channel, sent in parallel waves. A quiet channel's first message goes at once; later ones within HEAD_COALESCE_MS ride the next pass.
+ */
+const HEAD_COALESCE_MS = 3_000;
+const HEAD_PARALLEL = 64;
+/** Gate calls per alarm run; a bigger audience continues in the next run, right away. */
+const HEAD_BUDGET = 384;
 const DELIVERY_PASS = 64;
 const DELIVERY_PARALLEL = 16;
 const RETRY_BASE_MS = 2_000;
@@ -171,6 +175,12 @@ const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
     sql.exec(`CREATE TABLE IF NOT EXISTS reaction_emotes (
        channel_id TEXT NOT NULL, seq INTEGER NOT NULL, emoji TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
        PRIMARY KEY (channel_id, seq, emoji))`);
+  },
+  (sql) => {
+    // cursor: the last person reached by a pass still going; again: the head moved during that pass.
+    sql.exec(`CREATE TABLE IF NOT EXISTS heads (
+       channel_id TEXT PRIMARY KEY, due_at INTEGER, sent_at INTEGER NOT NULL DEFAULT 0, sent_json TEXT,
+       cursor TEXT NOT NULL DEFAULT '', again INTEGER NOT NULL DEFAULT 0)`);
   },
 ];
 
@@ -422,19 +432,24 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     if (!community || options.channelId === undefined) {
       this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE state = 'active' AND gone = 0", rev, now);
     } else {
-      const marker = now + Math.min(CHANNEL_MARKER_MS, Math.max(CHANNEL_MARKER_MIN_MS, this.activeCount() * CHANNEL_MARKER_PER_MEMBER_MS));
       this.run(
-        `UPDATE members SET want_rev = ?,
-           next_at = CASE WHEN (focus_channel = ? AND focus_until > ?) OR person_id IN (SELECT value FROM json_each(?)) THEN ?
-                          ELSE COALESCE(MIN(next_at, ?), ?) END
-         WHERE state = 'active' AND gone = 0 AND person_id IN (${this.channelAudience(options.channelId)})`,
+        `UPDATE members SET want_rev = ?, next_at = ?
+         WHERE state = 'active' AND gone = 0 AND person_id IN (${this.channelAudience(options.channelId)})
+           AND ((focus_channel = ? AND focus_until > ?) OR person_id IN (SELECT value FROM json_each(?)))`,
         rev,
+        now,
         options.channelId,
         now,
         JSON.stringify(options.mentions ?? []),
+      );
+      this.run(
+        `INSERT INTO heads (channel_id, due_at) VALUES (?, ?) ON CONFLICT (channel_id) DO UPDATE SET
+           again = CASE WHEN heads.cursor <> '' THEN 1 ELSE heads.again END,
+           due_at = CASE WHEN heads.cursor <> '' OR heads.due_at IS NOT NULL THEN heads.due_at ELSE MAX(?, heads.sent_at + ?) END`,
+        options.channelId,
         now,
-        marker,
-        marker,
+        now,
+        HEAD_COALESCE_MS,
       );
     }
     for (const personId of options.persons ?? []) {
@@ -445,7 +460,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   private async armAlarm(): Promise<void> {
     const delivery =
       this.one<{ at: number | null }>(
-        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity)",
+        "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity UNION ALL SELECT MIN(due_at) FROM heads)",
       )?.at ?? null;
     const calls = this.calls.nextAt();
     const next = delivery === null ? calls : calls === null ? delivery : Math.min(delivery, calls);
@@ -1805,7 +1820,94 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     for (let index = 0; index < due.length; index += DELIVERY_PARALLEL) {
       await Promise.all(due.slice(index, index + DELIVERY_PARALLEL).map((personId) => this.deliver(personId)));
     }
+    await this.sendHeads(now).catch((error: unknown) =>
+      console.error(JSON.stringify({ event: "social_heads_failed", message: error instanceof Error ? error.message : String(error) })),
+    );
     await this.armAlarm();
+  }
+
+  /** Runs inside the alarm, after deliveries: no delivery is in flight while it moves delivered_rev. */
+  private async sendHeads(now: number): Promise<void> {
+    let budget = HEAD_BUDGET;
+    const due = this.all<{ channel_id: string; sent_json: string | null; cursor: string; again: number }>(
+      "SELECT channel_id, sent_json, cursor, again FROM heads WHERE due_at IS NOT NULL AND due_at <= ? ORDER BY due_at LIMIT 8",
+      now,
+    );
+    const hubId = this.hubId();
+    for (const head of due) {
+      if (budget <= 0) break;
+      const channel = this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ?", head.channel_id);
+      if (!channel || channel.deleted || this.deleted()) {
+        this.run("DELETE FROM heads WHERE channel_id = ?", head.channel_id);
+        continue;
+      }
+      const last = channel.last_seq ? this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, channel.last_seq) : null;
+      const preview = last ? this.previewOf(last) : null;
+      const json = JSON.stringify({ seq: channel.last_seq, preview });
+      if (!head.cursor && json === head.sent_json) {
+        this.run("UPDATE heads SET due_at = NULL, again = 0 WHERE channel_id = ?", head.channel_id);
+        continue;
+      }
+      const rev = this.currentRev();
+      const rows = this.all<{ person_id: string; owner_id: string }>(
+        `SELECT person_id, owner_id FROM members
+         WHERE state = 'active' AND gone = 0 AND person_id IN (${this.channelAudience(channel.channel_id)}) AND person_id > ?
+           AND next_at IS NULL AND NOT (focus_channel = ? AND focus_until > ?)
+         ORDER BY person_id LIMIT ?`,
+        head.cursor,
+        channel.channel_id,
+        now,
+        budget,
+      );
+      const finished = rows.length < budget;
+      budget -= rows.length;
+      const payload = { hubId, channelId: channel.channel_id, lastSeq: channel.last_seq, lastAt: last?.created_at ?? channel.created_at, last: preview };
+      const started = Date.now();
+      const reached: string[] = [];
+      const missed: string[] = [];
+      const targets = rows.filter((row) => row.person_id !== last?.author_id);
+      for (const row of targets) if (row.person_id === last?.hidden_from) missed.push(row.person_id);
+      const send = targets.filter((row) => row.person_id !== last?.hidden_from);
+      for (let index = 0; index < send.length; index += HEAD_PARALLEL) {
+        await Promise.all(
+          send.slice(index, index + HEAD_PARALLEL).map(async (row) => {
+            try {
+              const response = (await ownerGateStub(this.env.OWNER_GATES, row.owner_id).socialInternal("social.hubHead", { ...payload, personId: row.person_id })) as
+                | { ok: true; value: { pull?: boolean } | null }
+                | { ok: false };
+              if (response.ok && !response.value?.pull) reached.push(row.person_id);
+              else missed.push(row.person_id);
+            } catch {
+              missed.push(row.person_id);
+            }
+          }),
+        );
+      }
+      if (rows.length >= 200) console.log(JSON.stringify({ event: "social_heads_sent", members: rows.length, reached: reached.length, ms: Date.now() - started, lagMs: started - now }));
+      // Nothing else was owed to a member with no delivery pending, so their delivery cursor can skip past what the head covered.
+      if (reached.length) {
+        this.run(
+          "UPDATE members SET delivered_rev = MAX(delivered_rev, ?) WHERE next_at IS NULL AND person_id IN (SELECT value FROM json_each(?))",
+          rev,
+          JSON.stringify(reached),
+        );
+      }
+      if (missed.length) {
+        const at = Date.now() + RETRY_BASE_MS;
+        this.run("UPDATE members SET next_at = COALESCE(MIN(next_at, ?), ?) WHERE person_id IN (SELECT value FROM json_each(?))", at, at, JSON.stringify(missed));
+      }
+      if (!finished) {
+        this.run("UPDATE heads SET cursor = ?, due_at = ? WHERE channel_id = ?", rows.at(-1)!.person_id, Date.now(), head.channel_id);
+      } else {
+        this.run(
+          "UPDATE heads SET cursor = '', sent_at = ?, sent_json = ?, due_at = CASE WHEN again = 1 THEN ? ELSE NULL END, again = 0 WHERE channel_id = ?",
+          now,
+          json,
+          now + HEAD_COALESCE_MS,
+          head.channel_id,
+        );
+      }
+    }
   }
 
   private buildDelivery(member: MemberRow, now: number): { delivery: HubDelivery; cut: number; more: boolean } {

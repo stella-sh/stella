@@ -1760,6 +1760,32 @@ export const hubDeliver = (ctx: OwnerContext, raw: unknown): { gone?: boolean; a
   return { ack: delivery.rev };
 };
 
+/** A channel's newest seq and preview for a member who doesn't have it open: moves the unread count and the list row, nothing else. */
+export const hubHead = (ctx: OwnerContext, raw: unknown): { pull?: boolean } | null => {
+  const input = raw as { hubId: string; channelId: string; personId: string; lastSeq: number; lastAt: number; last: SocialMessagePreview | null };
+  const me = readMe(ctx.db);
+  if (!me || me.person_id !== input.personId) return { pull: true };
+  const conversationId = conversationIdOf(input.hubId, input.channelId);
+  const row = ctx.db.one<{ last_seq: number; last_read_seq: number; unread: number; last_json: string | null }>(
+    "SELECT last_seq, last_read_seq, unread, last_json FROM social_inbox WHERE conversation_id = ?",
+    conversationId,
+  );
+  if (!row) return { pull: true };
+  const lastJson = input.last ? JSON.stringify(input.last) : null;
+  if (input.lastSeq < row.last_seq || (input.lastSeq === row.last_seq && lastJson === row.last_json)) return null;
+  const fresh = input.lastSeq - Math.max(row.last_seq, row.last_read_seq);
+  const unread = row.unread + Math.max(0, fresh);
+  ctx.db.run(
+    "UPDATE social_inbox SET last_seq = ?, last_json = ?, unread = ?, sort_at = MAX(sort_at, ?) WHERE conversation_id = ?",
+    input.lastSeq,
+    lastJson,
+    unread,
+    input.lastAt,
+    conversationId,
+  );
+  return null;
+};
+
 export const hubActivity = (ctx: OwnerContext, raw: unknown): null => {
   const input = raw as { hubId: string; channelId: string; personId: string; activity: HubActivity[] };
   const me = readMe(ctx.db);
