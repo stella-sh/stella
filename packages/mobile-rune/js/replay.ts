@@ -190,8 +190,12 @@ export function installReplay() {
       createdAt: a.createdAtMs,
       updatedAt: a.updatedAtMs,
     }));
-  const ledgerValue = (view: string, ownerId: string, conversationId: string) =>
-    view === "agentThreads.running" ? ledgerThreads(ownerId, conversationId) : { threads: ledgerThreads(ownerId, conversationId), hasMore: false };
+  const ledgerValue = (view: string, ownerId: string, conversationId: string) => {
+    const threads = ledgerThreads(ownerId, conversationId);
+    if (view === "agentThreads.running" || view === "agentThreads.recent") return threads;
+    if (view === "agentThreads.links") return threads.map((thread: { threadId: string }) => ({ threadId: thread.threadId }));
+    return { threads, hasMore: false };
+  };
 
   g.WebSocket = function (url: string, protocols?: string | string[]) {
     return /\/conversations\/[^/]+\/socket/.test(String(url)) ? new ReplaySocket(String(url)) : new Real(url, protocols);
@@ -230,14 +234,14 @@ function agentTitles(records: Rec[]): string[] {
 }
 
 /**
- * The agent ledger views (`agentThreads.running` / `.forConversation`) the backend's live socket is
+ * The agent ledger views (`agentThreads.running` / `.recent` / `.links` / `.forConversation`) the backend's live socket is
  * asked for, answered by the replay. The backend client keeps the socket class it found at load,
  * before the replay, so this works on that class (js/polyfills.ts) and on the native socket events.
  * A thread belongs to the signed-in owner, which the socket's own values name (`ownerId`), so the
  * replay's answer goes out again once that is known.
  */
 function answerLedgerViews(g: any, Socket: any, value: (view: string, ownerId: string, conversationId: string) => unknown) {
-  const LEDGER = new Set(["agentThreads.running", "agentThreads.forConversation"]);
+  const LEDGER = new Set(["agentThreads.running", "agentThreads.recent", "agentThreads.links", "agentThreads.forConversation"]);
   const subs = new Map<string, { socket: number; view: string; conversationId: string }>();
   let ownerId: string | null = null;
   const nativeEvent = g.__wsEvent;
