@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { useEffect, useMemo, useState } from "react";
 import type { DisplayTabPayload } from "@stella/contracts/desktop/display-payload";
 import { userFacingDriveFiles } from "@stella/contracts/drive-hidden-paths";
@@ -179,14 +181,41 @@ export const useSearchDriveFiles = <T extends DriveFile>(recent: T[], active: bo
   return loaded && loaded.key === recent ? loaded.files : (loaded?.files ?? recent);
 };
 
+// This computer's Drive folder (runtime drive-sync keeps the account's Drive in <data dir>/drive).
+const localDriveRoot = (): string | null => {
+  try {
+    return join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "drive");
+  } catch {
+    return null;
+  }
+};
+
+/** The Drive path a file in this computer's Drive folder stands for, or null for any other path. */
+const drivePathOfLocal = (filePath: string | undefined, root: string | null): string | null => {
+  if (!root || !filePath || filePath.length <= root.length + 1 || !filePath.startsWith(root)) return null;
+  const separator = filePath[root.length];
+  if (separator !== "/" && separator !== "\\") return null;
+  return filePath.slice(root.length + 1).split(/[\\/]/u).join("/");
+};
+
 const mergeEntries = (localEntries: readonly FileEntry[], driveFiles: readonly DriveFile[], ownCopyFolders: ReadonlySet<string>): readonly WorkFileEntry[] => {
-  if (driveFiles.length === 0) return localEntries;
-  const drive = driveWorkEntries(driveFiles).filter((entry) => {
+  const drive = driveFiles.length === 0 ? [] : driveWorkEntries(driveFiles).filter((entry) => {
     const folder = deviceFileCopyDigestFolderOf(entry.filePath);
     return !(folder && ownCopyFolders.has(folder));
   });
   const inDrive = new Set(drive.map((entry) => entry.filePath));
-  return [...localEntries.filter((entry) => !(entry.payload?.cloudDrivePath && inDrive.has(entry.payload.cloudDrivePath))), ...drive];
+  // This account's Drive files the list already has: the Drive's own entries, and ones opened as Drive files (all
+  // there is offline, before the Drive's list loads).
+  const shown = new Set(inDrive);
+  for (const entry of localEntries) {
+    if (entry.payload?.cloudDrivePath && !entry.payload.cloudDriveOwner) shown.add(entry.payload.cloudDrivePath);
+  }
+  const root = localDriveRoot();
+  // A file opened by its path in this computer's Drive folder is that Drive file: listed once, as the Drive's.
+  const listedElsewhere = (entry: FileEntry) =>
+    entry.payload?.cloudDrivePath ? inDrive.has(entry.payload.cloudDrivePath) : shown.has(drivePathOfLocal(entry.filePath, root) ?? "");
+  const local = localEntries.filter((entry) => !listedElsewhere(entry));
+  return drive.length === 0 && local.length === localEntries.length ? localEntries : [...local, ...drive];
 };
 
 /**

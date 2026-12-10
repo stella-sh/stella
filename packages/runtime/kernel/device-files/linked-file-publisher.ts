@@ -287,6 +287,8 @@ export const createLinkedFilePublisher = (deps: {
   getBackendUrl: () => string | null;
   getAuthToken: () => string | null;
   ownerScopeOf: (token: string) => string | null;
+  /** This computer's synced Stella Drive folder: a file in it is already in the Drive and is never copied again. */
+  driveFolder?: string;
   fetchImpl?: typeof fetch;
   onLog?: (event: string, fields: Record<string, unknown>) => void;
 }): LinkedFilePublisher => {
@@ -425,6 +427,15 @@ export const createLinkedFilePublisher = (deps: {
     return null;
   };
 
+  // The Drive path a file in this computer's synced Drive folder is, or null for any other file.
+  const drivePathInFolder = (sourcePath: string): string | null => {
+    const folder = deps.driveFolder ? path.resolve(deps.driveFolder) : null;
+    const resolved = path.resolve(sourcePath);
+    if (!folder || !resolved.startsWith(folder + path.sep)) return null;
+    const rel = resolved.slice(folder.length + 1).split(path.sep).join("/");
+    return rel.split("/").some((part) => part.startsWith(".")) ? null : rel;
+  };
+
   const publishPaths = async (
     paths: string[],
     job: { baseUrl: string; token: string; ownerScope: string },
@@ -518,6 +529,21 @@ export const createLinkedFilePublisher = (deps: {
             if (published.get(key) === signature) continue;
             if (!stillSameOwner()) return;
             const contentType = contentTypeFor(sourcePath);
+            // Already a Drive file (synced, or kept online only here): recorded as itself rather than copied into
+            // Devices/ (a second Drive file, listed twice). Not in the Drive yet (still uploading): left for a later link.
+            const inDrive = drivePathInFolder(sourcePath);
+            if (inDrive) {
+              const listed = await client
+                .call("drive.list", { prefix: inDrive, order: "path", limit: 1 })
+                .then((page) => page.files[0] ?? null, () => null);
+              if (listed?.path === inDrive && listed.sizeBytes === stat.size) {
+                fileSlots[slot] = {
+                  record: { sourcePath, drivePath: inDrive, sizeBytes: stat.size, contentType },
+                  settledEntry: [key, signature],
+                };
+              }
+              continue;
+            }
             const usablePreloaded =
               preloadedEntry && preloadedEntry.signature === signature
                 ? preloadedEntry
