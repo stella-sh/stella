@@ -4,12 +4,13 @@ import { emoteNamesIn, SOCIAL_EMOTE_IN_TEXT, SOCIAL_EMOTE_LIMITS, suggestEmoteNa
 import { useT } from "@/shared/i18n";
 import { isMobileRuneHost } from "@/platform/capabilities";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { Button, CHAT_TEXT, IconButton, Icons, MenuItem, MenuSeparator, markdownStyle, showToast, type ChatText } from "../../../kit";
+import { Button, CHAT_TEXT, IconButton, Icons, MenuItem, MenuSeparator, showToast } from "../../../kit";
 import { chromeGlass } from "../../../shell/glass";
-import { derive, fontSize, look, mixOklch, radius, useTokens } from "../../../theme";
+import { fontSize, look, mixOklch, radius, useTokens } from "../../../theme";
 import { socialCall } from "../social-source";
 import { messageDialogs } from "../MessageDialogs";
 import { MessagesIcons } from "../icons";
+import { PeopleMarkdown } from "../PeopleMarkdown";
 import { refreshTeamEmotes, useCommunityOf, useEmoteFiles, useMessageEmotes, useMyEmotes, useTeamEmotes } from "./emotes-store";
 
 const JUMBO = 48;
@@ -23,25 +24,11 @@ export function EmoteGlyph({ url, size, label }: { url: string; size: number; la
   return <image src={url} w={size} h={size} fit="contain" shrink={false} {...(label ? { role: "img", label } : {})} />;
 }
 
-const MARKDOWN_SPECIALS = /([\\`*_[\]<>#|~!])/gu;
-
-/** Plain text as markdown that reads the same, leaving `:name:` whole so the emote draws. */
-const plainAsMarkdown = (text: string) =>
-  text
-    .split(/(:[a-z0-9_]{2,32}:)/u)
-    .map((part, i) => (i % 2 ? part : part.replace(MARKDOWN_SPECIALS, "\\$1")))
-    .join("")
-    .replace(/\n/gu, "  \n");
-
-const emoteMdStyle = (t: Parameters<typeof markdownStyle>[0], chat: ChatText) =>
-  derive(t, `messages-emote-md:${chat.size}:${chat.color ?? ""}`, (t) => markdownStyle(t, chat, false));
-
 /**
  * A message's text when it uses emotes: only emotes draw large, as chat apps do; otherwise each `:name:` draws one line
  * tall inside the text. Until the pictures are on disk (or when none draws) it shows the usual text.
  */
-export const EmoteMessageText = memo(function EmoteMessageText({ m, color, communityId, rich, fallback }: { m: SocialMessage; color: string; communityId: string | null; rich: boolean; fallback: React.ReactNode }) {
-  const t = useTokens();
+export const EmoteMessageText = memo(function EmoteMessageText({ m, color, mine, communityId, fallback }: { m: SocialMessage; color: string; mine: boolean; communityId: string | null; fallback: React.ReactNode }) {
   const emotes = useMessageEmotes(m.emotes, communityId);
   const used = useMemo(() => (emotes ? emoteNamesIn(m.text).filter((name) => emotes[name]) : []), [emotes, m.text]);
   const drawn = useMemo(() => (used.length && emotes ? Object.fromEntries(used.map((name) => [name, emotes[name]!])) : null), [used, emotes]);
@@ -54,7 +41,6 @@ export const EmoteMessageText = memo(function EmoteMessageText({ m, color, commu
     return names.every((name) => name && drawn[name]) ? (names as string[]) : null;
   }, [drawn, m.text]);
   const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
-  const source = useMemo(() => (rich ? m.text : plainAsMarkdown(m.text)), [m.text, rich]);
   if (!drawn) return <>{fallback}</>;
   if (jumbo) {
     return (
@@ -66,7 +52,7 @@ export const EmoteMessageText = memo(function EmoteMessageText({ m, color, commu
     );
   }
   if (!files) return <>{fallback}</>;
-  return <markdown id={`social-emotes:${m.id}:${m.editedAt ?? 0}`} src={source} selectable mdStyle={emoteMdStyle(t, chat)} emotes={files} w="fit" maxW="full" />;
+  return <PeopleMarkdown id={`social-emotes:${m.id}:${m.editedAt ?? 0}`} text={m.text} chat={chat} mine={mine} emotes={files} />;
 });
 
 /** A reaction's glyph: the emote's picture when the message knows it, else the emoji (or `:name:`) as text. */

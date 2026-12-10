@@ -4919,7 +4919,9 @@
         "other": "친구 요청 {count}개"
       },
       "setUp": "메시지 설정",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "수락",
@@ -5041,6 +5043,9 @@
       "leaveTitle": "{title}에서 나갈까요?",
       "leaveBody": "더 이상 메시지를 받지 않아요. 나중에 누군가 다시 추가할 수 있어요.",
       "leaveConfirm": "나가기",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "{name}님 신고"
     },
     "reasons": {

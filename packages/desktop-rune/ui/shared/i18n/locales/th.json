@@ -4919,7 +4919,9 @@
         "other": "คำขอเป็นเพื่อน {count} รายการ"
       },
       "setUp": "ตั้งค่าข้อความ",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "ยอมรับ",
@@ -5041,6 +5043,9 @@
       "leaveTitle": "ออกจาก {title} ไหม",
       "leaveBody": "คุณจะไม่ได้รับข้อความจากที่นี่อีก แต่คนอื่นสามารถเพิ่มคุณกลับเข้ามาภายหลังได้",
       "leaveConfirm": "ออก",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "รายงาน {name}"
     },
     "reasons": {

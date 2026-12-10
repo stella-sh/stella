@@ -4984,7 +4984,9 @@
         "other": "{count} vänförfrågningar"
       },
       "setUp": "Konfigurera Meddelanden",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Acceptera",
@@ -5107,6 +5109,9 @@
       "leaveTitle": "Lämna {title}?",
       "leaveBody": "Du får inte längre meddelanden därifrån. Någon kan lägga till dig igen senare.",
       "leaveConfirm": "Lämna",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Rapportera {name}"
     },
     "reasons": {

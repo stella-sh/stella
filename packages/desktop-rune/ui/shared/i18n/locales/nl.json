@@ -4984,7 +4984,9 @@
         "other": "{count} vriendschapsverzoeken"
       },
       "setUp": "Berichten instellen",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Accepteren",
@@ -5107,6 +5109,9 @@
       "leaveTitle": "{title} verlaten?",
       "leaveBody": "Je krijgt de berichten niet meer. Iemand kan je later weer toevoegen.",
       "leaveConfirm": "Verlaten",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "{name} melden"
     },
     "reasons": {

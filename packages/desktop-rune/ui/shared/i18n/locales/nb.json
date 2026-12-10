@@ -4984,7 +4984,9 @@
         "other": "{count} venneforespørsler"
       },
       "setUp": "Konfigurer Meldinger",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Godta",
@@ -5107,6 +5109,9 @@
       "leaveTitle": "Forlate {title}?",
       "leaveBody": "Du får ikke flere meldinger derfra. Noen kan legge deg til igjen senere.",
       "leaveConfirm": "Forlat",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Rapporter {name}"
     },
     "reasons": {

@@ -5047,7 +5047,9 @@
         "other": "{count} richieste di amicizia"
       },
       "setUp": "Configura Messaggi",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Accetta",
@@ -5171,6 +5173,9 @@
       "leaveTitle": "Uscire da {title}?",
       "leaveBody": "Non riceverai più i suoi messaggi. Qualcuno potrà aggiungerti di nuovo più tardi.",
       "leaveConfirm": "Esci",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Segnala {name}"
     },
     "reasons": {

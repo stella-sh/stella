@@ -5047,7 +5047,9 @@
         "other": "{count} de cereri de prietenie"
       },
       "setUp": "Configurează Mesaje",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Acceptă",
@@ -5171,6 +5173,9 @@
       "leaveTitle": "Părăsești {title}?",
       "leaveBody": "Nu vei mai primi mesajele de acolo. Cineva te poate adăuga din nou mai târziu.",
       "leaveConfirm": "Părăsește",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Raportează {name}"
     },
     "reasons": {

@@ -4984,7 +4984,9 @@
         "other": "{count} αιτήματα φιλίας"
       },
       "setUp": "Ρύθμιση Μηνυμάτων",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Αποδοχή",
@@ -5107,6 +5109,9 @@
       "leaveTitle": "Αποχώρηση από {title};",
       "leaveBody": "Δεν θα λαμβάνεις πια τα μηνύματά του. Κάποιος μπορεί να σε προσθέσει ξανά αργότερα.",
       "leaveConfirm": "Αποχώρηση",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Αναφορά: {name}"
     },
     "reasons": {

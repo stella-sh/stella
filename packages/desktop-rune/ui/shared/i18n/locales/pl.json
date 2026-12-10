@@ -5110,7 +5110,9 @@
         "other": "{count} zaproszenia do znajomych"
       },
       "setUp": "Skonfiguruj Wiadomości",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Akceptuj",
@@ -5235,6 +5237,9 @@
       "leaveTitle": "Opuścić {title}?",
       "leaveBody": "Przestaniesz dostawać stamtąd wiadomości. Ktoś może później dodać cię z powrotem.",
       "leaveConfirm": "Opuść",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Zgłoś: {name}"
     },
     "reasons": {

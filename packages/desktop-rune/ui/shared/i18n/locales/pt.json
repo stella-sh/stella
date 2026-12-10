@@ -5047,7 +5047,9 @@
         "other": "{count} pedidos de amizade"
       },
       "setUp": "Configurar Mensagens",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Aceitar",
@@ -5171,6 +5173,9 @@
       "leaveTitle": "Sair de {title}?",
       "leaveBody": "Você vai deixar de receber as mensagens. Alguém pode adicionar você de novo depois.",
       "leaveConfirm": "Sair",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway",
       "reportPerson": "Denunciar {name}"
     },
     "reasons": {
