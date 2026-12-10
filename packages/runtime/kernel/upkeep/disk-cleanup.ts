@@ -16,6 +16,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import type { BackgroundUpkeepChoice } from "@stella/contracts/upkeep";
+import { forkDelayed, forkEvery } from "@stella/node-shared/shared/effect-timers.js";
 import { readPrivateJsonValueSync, writePrivateFileSync } from "@stella/node-shared/shared/private-fs.js";
 import { registerSleepHold } from "../shared/sleep-holds.js";
 import { leftoverTaskProcesses } from "../shared/task-processes.js";
@@ -128,10 +129,8 @@ export const watchDisk = (host: DiskCleanupHost): (() => void) => {
       running -= 1;
     });
   };
-  const first = setTimeout(check, FIRST_CHECK_MS);
-  const every = setInterval(check, CHECK_EVERY_MS);
-  first.unref?.();
-  every.unref?.();
+  const stopFirst = forkDelayed(FIRST_CHECK_MS, check);
+  const stopEvery = forkEvery(CHECK_EVERY_MS, check);
   const releaseSleepHold = registerSleepHold({
     key: "disk-cleanup",
     blocker: () => {
@@ -143,8 +142,8 @@ export const watchDisk = (host: DiskCleanupHost): (() => void) => {
     },
   });
   return () => {
-    clearTimeout(first);
-    clearInterval(every);
+    stopFirst();
+    stopEvery();
     releaseSleepHold();
   };
 };
