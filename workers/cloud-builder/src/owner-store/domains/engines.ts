@@ -9,7 +9,6 @@ import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts
 import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 import { chatGptPlanTypeOfIdToken, chatGptTierOfModels } from "@stella/contracts/always-on";
 import { CHATGPT_REPLACED_MODELS } from "@stella/contracts/engine-model-catalog";
-import { GATEWAY_DECISIONS_MODEL } from "@stella/contracts/gateway/api";
 import {
   DEFAULT_REASONING_EFFORT,
   REASONING_EFFORT_LEVELS,
@@ -751,8 +750,8 @@ export type OwnAiAskExecution = Extract<CloudExecutionSelection, { engine: "prov
 /**
  * What a short ask from the cloud (an App's `stella.ask`) runs on for an account without Stella's hosted models: the
  * cloud's own pick when it is an API key or the ChatGPT plan, else the newest pick on a connected key, else the ChatGPT
- * plan, else OpenRouter's decisions model (the email sorter's choice). A Claude plan runs only as Claude Code in a
- * container, so it can't answer one. Null when nothing connected can.
+ * plan. A Claude plan runs only as Claude Code in a container, so it can't answer one, and a key with no model picked
+ * has nothing to ask (as with its cloud turns). Null when nothing connected can.
  */
 export const ownAiAskExecution = (
   db: OwnerDbReader,
@@ -769,9 +768,7 @@ export const ownAiAskExecution = (
     const plan = lastPickOn(db, "chatgpt") ?? DEFAULT_CLOUD_CODEX_EXECUTION;
     if (plan.engine === "chatgpt") return plan;
   }
-  return providers.includes("openrouter")
-    ? { engine: "provider", provider: "openrouter", model: GATEWAY_DECISIONS_MODEL, reasoningEffort: "low" }
-    : null;
+  return null;
 };
 
 const writeSelection = (ctx: OwnerContext, execution: CloudExecutionSelection): void => {
