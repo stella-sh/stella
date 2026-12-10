@@ -146,6 +146,12 @@ export const readBackendAccountSubject = (): string | null =>
 /** Whether the backend client reaches this computer's own store (no one is signed in). */
 export const readLocalOwnerMode = (): boolean => localOwnerMode;
 
+/** Whose data the backend client reaches now: the account's subject, LOCAL_OWNER for this computer's own store, or null (as on master). */
+export const readBackendAccountOwner = (): string | null =>
+  localOwnerMode ? LOCAL_OWNER : accountKey !== null ? accountSubject : null;
+
+export const LOCAL_OWNER = "local";
+
 /**
  * A short-lived BackendClient bound to one concrete account epoch + subject (or local-owner mode).
  * Every token lookup, request send, and 401 retry verifies the same authority is still active, and

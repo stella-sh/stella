@@ -8,6 +8,7 @@ import { ChannelGlyph, GroupAvatar, PersonAvatar } from "../PersonAvatar";
 import { MessagesIcons } from "../icons";
 import { handleBesideName } from "../person-name";
 import { attachmentLine, hitTime, markedRuns, snippetAround } from "./hit-text";
+import { peoplePlainText } from "../people-text";
 
 const NAME = look(fontSize.sm, 600, { lh: 1.3 });
 const META = look(fontSize.xs, 400, { lh: 1.3 });
@@ -77,7 +78,7 @@ export const MessageCard = memo(function MessageCard({
   const tk = useTokens();
   const l = cardLook(tk);
   const name = message.authorId && message.authorId === meId ? t("messages.list.you") : (author?.name ?? t("messages.someone"));
-  const text = message.deleted ? t("messages.deleted") : message.text.trim() ? snippetAround(message.text, terms) : attachmentLine(message, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) });
+  const text = message.deleted ? t("messages.deleted") : message.text.trim() ? snippetAround(peoplePlainText(message.text), terms) : attachmentLine(message, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) });
   const handle = message.authorId && message.authorId === meId ? null : handleBesideName(author);
   const label = `${name}: ${text}`;
   return (

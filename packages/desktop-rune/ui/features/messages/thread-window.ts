@@ -30,6 +30,74 @@ function merge(base: SocialMessage[], extra: SocialMessage[]): SocialMessage[] {
   return [...seen.values()].sort(bySeq);
 }
 
+const reactionsKey = (m: SocialMessage) => m.reactions.map((r) => `${r.emoji}:${r.count}:${r.mine ? 1 : 0}`).join(",");
+/** Whether two copies of one message draw the same, so the older object (and the row built from it) can be kept. */
+function sameMessage(a: SocialMessage, b: SocialMessage): boolean {
+  return (
+    a.id === b.id &&
+    a.text === b.text &&
+    a.editedAt === b.editedAt &&
+    a.deleted === b.deleted &&
+    a.pinned === b.pinned &&
+    a.mentionsMe === b.mentionsMe &&
+    a.attachments.length === b.attachments.length &&
+    a.linkPreview?.url === b.linkPreview?.url &&
+    a.replyTo?.seq === b.replyTo?.seq &&
+    reactionsKey(a) === reactionsKey(b) &&
+    JSON.stringify(a.emotes ?? null) === JSON.stringify(b.emotes ?? null)
+  );
+}
+const samePerson = (a: SocialPerson, b: SocialPerson) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Every message seen in one conversation, by seq: live copies replace held ones, and ones that slid out of the live window stay, so loaded history has no holes. Unchanged messages and people keep their objects, so rows built from them don't re-render. */
+function createHeld() {
+  const messages = new Map<number, SocialMessage>();
+  const people = new Map<string, SocialPerson>();
+  let list: SocialMessage[] = [];
+  let peopleRecord: Record<string, SocialPerson> = {};
+  return {
+    absorb(live: SocialMessage[], pages: SocialMessage[], changed: SocialMessage[] = []): SocialMessage[] {
+      let dirty = false;
+      for (const m of pages) {
+        if (!messages.has(m.seq)) {
+          messages.set(m.seq, m);
+          dirty = true;
+        }
+      }
+      for (const m of [...changed, ...live]) {
+        const held = messages.get(m.seq);
+        if (!held || !sameMessage(held, m)) {
+          messages.set(m.seq, m);
+          dirty = true;
+        }
+      }
+      if (dirty || list.length !== messages.size) list = [...messages.values()].sort(bySeq);
+      return list;
+    },
+    share(m: SocialMessage): SocialMessage {
+      const held = messages.get(m.seq);
+      return held && sameMessage(held, m) ? held : m;
+    },
+    people(...sources: Record<string, SocialPerson>[]): Record<string, SocialPerson> {
+      let dirty = false;
+      for (const source of sources) {
+        for (const [id, p] of Object.entries(source)) {
+          const held = people.get(id);
+          if (!held || !samePerson(held, p)) {
+            people.set(id, p);
+            dirty = true;
+          }
+        }
+      }
+      if (dirty || Object.keys(peopleRecord).length !== people.size) peopleRecord = Object.fromEntries(people);
+      return peopleRecord;
+    },
+    reset() {
+      messages.clear();
+      list = [];
+    },
+  };
+}
 /** One conversation's loaded messages: older pages joined to the live newest ones, or a window around a jumped-to message. */
 export function useThreadWindow(conversationId: string): ThreadWindow | undefined {
   const thread = useSocialThread(conversationId);
@@ -38,12 +106,11 @@ export function useThreadWindow(conversationId: string): ThreadWindow | undefine
   const busy = useRef({ older: false, newer: false });
   const stateRef = useRef({ thread, older, around });
   stateRef.current = { thread, older, around };
+  const heldRef = useRef<{ conversationId: string; held: ReturnType<typeof createHeld> } | null>(null);
+  if (heldRef.current?.conversationId !== conversationId) heldRef.current = { conversationId, held: createHeld() };
+  const held = heldRef.current.held;
 
-  const liveMessages = useMemo(() => {
-    if (!thread) return [];
-    const first = thread.messages[0]?.seq ?? Number.POSITIVE_INFINITY;
-    return [...older.messages.filter((m) => m.seq < first), ...thread.messages];
-  }, [thread, older.messages]);
+  const liveMessages = useMemo(() => (thread ? held.absorb(thread.messages, older.messages, (thread as { changed?: SocialMessage[] }).changed) : []), [held, thread, older.messages]);
 
   const loadOlder = useCallback(async () => {
     const { thread: th, older: o, around: a } = stateRef.current;
@@ -114,16 +181,17 @@ export function useThreadWindow(conversationId: string): ThreadWindow | undefine
   );
 
   const toLatest = useCallback(() => {
+    held.reset();
     setAround(null);
     setOlder({ messages: [], people: {}, hasOlder: null });
-  }, []);
+  }, [held]);
 
   return useMemo(() => {
     if (!thread) return undefined;
-    const people = around ? { ...around.people, ...thread.people } : { ...older.people, ...thread.people };
+    const people = around ? held.people(around.people, thread.people) : held.people(older.people, thread.people);
     return {
       thread,
-      messages: around ? around.messages : liveMessages,
+      messages: around ? around.messages.map((m) => held.share(m)) : liveMessages,
       people,
       hasOlder: around ? around.hasOlder : (older.hasOlder ?? thread.hasOlder),
       detached: around !== null,
@@ -133,5 +201,5 @@ export function useThreadWindow(conversationId: string): ThreadWindow | undefine
       reveal,
       toLatest,
     };
-  }, [thread, around, older, liveMessages, loadOlder, loadNewer, reveal, toLatest]);
+  }, [held, thread, around, older, liveMessages, loadOlder, loadNewer, reveal, toLatest]);
 }

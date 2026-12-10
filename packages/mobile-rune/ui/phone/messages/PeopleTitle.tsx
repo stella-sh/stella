@@ -1,4 +1,5 @@
 import { memo, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { peoplePlainText } from "../../../../desktop-rune/ui/features/messages/people-text";
 import type { SocialCommunity, SocialConversation, SocialInvite, SocialMember, SocialMessage, SocialPerson, SocialSearchHit } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
@@ -317,7 +318,7 @@ function MessageLine({ m, people, onPress }: { m: SocialMessage; people: Record<
           <text {...rt(14, 700, -0.1, 18)} color={c.text} maxLines={1} shrink>{author?.name ?? ""}</text>
           <text {...rt(12, 500, 0, 18)} color={c.textWeaker}>{shortTime(m.createdAt)}</text>
         </row>
-        <text {...TEXT.listDetail} color={c.textMuted} maxLines={4}>{m.text || m.attachments[0]?.name || ""}</text>
+        <text {...TEXT.listDetail} color={c.textMuted} maxLines={4}>{peoplePlainText(m.text) || m.attachments[0]?.name || ""}</text>
       </col>
     </row>
   );

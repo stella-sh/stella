@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { rune } from "../../chat/engine";
 import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
@@ -13,7 +13,8 @@ import { MyProfileButton, useNeedsProfile } from "./profile";
 import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
-import { handleBesideName, nameInText } from "./person-name";
+import { groupTitleInText, handleBesideName, looksLikeStella, nameInText } from "./person-name";
+import { peoplePlainText } from "./people-text";
 import { newConversation } from "./NewConversationDialog";
 import { useStellaRow } from "./stella-row";
 import { CallMark, CallRailMark } from "../calls/CallMark";
@@ -69,7 +70,7 @@ function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnT
     return systemText(c.last, people, meId, t, c.kind);
   }
   const you = t("messages.list.you");
-  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), c.last.text);
+  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), peoplePlainText(c.last.text));
 }
 
 /** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */
@@ -129,7 +130,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
   const t = useT();
   const tk = useTokens();
   const unread = c.notify === "none" ? 0 : c.unread;
-  const guard = c.kind === "dm" ? handleBesideName(c.peer ?? undefined) : null;
+  const guard = c.kind === "dm" ? handleBesideName(c.peer ?? undefined) : looksLikeStella(c.title) ? t("messages.list.groupTag") : null;
   return (
     <Row
       id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`}
@@ -313,9 +314,32 @@ export const ConversationList = memo(function ConversationList({ selectedId, ste
   );
 });
 
+const NO_CONVERSATIONS: SocialConversation[] = [];
+
+/** The inbox's conversations newest first, each kept as the same object while unchanged, so only rows that changed re-render when the inbox is re-sent. */
+function useSortedConversations(list: SocialConversation[] | undefined): SocialConversation[] {
+  const held = useRef<{ byId: Map<string, { c: SocialConversation; json: string }>; out: SocialConversation[] }>({ byId: new Map(), out: NO_CONVERSATIONS });
+  return useMemo(() => {
+    if (!list) return NO_CONVERSATIONS;
+    const prev = held.current;
+    const byId = new Map<string, { c: SocialConversation; json: string }>();
+    const out = [...list]
+      .sort((a, b) => b.sortAt - a.sortAt)
+      .map((c) => {
+        const json = JSON.stringify(c);
+        const was = prev.byId.get(c.id);
+        const kept = was && was.json === json ? was.c : c;
+        byId.set(c.id, { c: kept, json });
+        return kept;
+      });
+    const same = out.length === prev.out.length && out.every((c, i) => c === prev.out[i]);
+    held.current = { byId, out: same ? prev.out : out };
+    return held.current.out;
+  }, [list]);
+}
 function PeopleRows({ inbox, selectedId }: { inbox: SocialInbox; selectedId: string | null }) {
   const t = useT();
-  const conversations = [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt);
+  const conversations = useSortedConversations(inbox.conversations);
   return (
     <>
       <list w="full" gap={1} estimate={ROW_H + 1} overscan={[8, 8]} growth={false}>
@@ -339,7 +363,7 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
   const tk = useTokens();
   const t = useT();
   const l = listLook(tk);
-  const conversations = ready && inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt) : [];
+  const conversations = useSortedConversations(ready ? inbox?.conversations : undefined);
   const item = (id: string, label: string, selected: boolean, onPress: () => void, child: React.ReactNode, count: number, quiet: boolean, mention: boolean, calls: SocialConversation[] = []) => (
     <box key={id} id={`messages-rail-${id.replace(/[^\w-]/gu, "_")}`} role="button" label={label} title={label} titleSide="right" focusable selected={selected} w={44} h={44} shrink={false} center radius={radius.xl} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} onPress={onPress}>
       {child}
@@ -358,12 +382,12 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
         {!ready ? item("setup", t("messages.list.setUp"), !stellaSelected, () => messagesNav.open(null), <Icon icon={MessagesIcons.UserPlus} size={16} color={tk.c.textWeak} />, 0, false, false) : null}
         <list w="full" align="center" gap={4} estimate={48} overscan={[8, 8]} growth={false}>
         {conversations.map((c) =>
-          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned, [c]),
+          item(c.id, c.kind === "dm" ? nameInText(c.peer, c.title, true) : groupTitleInText(c.title, t("messages.list.groupTag")), selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned, [c]),
         )}
         </list>
         {ready && inbox
           ? inbox.communities.map((team) =>
-              item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned), team.channels),
+              item(team.id, groupTitleInText(team.name, t("messages.list.teamTag")), team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned), team.channels),
             )
           : null}
       </col>

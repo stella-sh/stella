@@ -4493,7 +4493,9 @@
         "other": "{count} žádostí o přátelství"
       },
       "setUp": "Nastavit Zprávy",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Přijmout",
@@ -4683,7 +4685,10 @@
       "leaveTitle": "Opustit {title}?",
       "leaveBody": "Přestanou ti chodit odtud zprávy. Někdo tě může později přidat zpátky.",
       "leaveConfirm": "Opustit",
-      "reportPerson": "Nahlásit {name}"
+      "reportPerson": "Nahlásit {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Spam",
@@ -5243,7 +5248,8 @@
       "removeFromTeam": "Odebrat {name} z tohoto týmu",
       "report": "Nahlásit {name}",
       "added": "{name} je teď tvůj",
-      "addedToTeam": "{name} přidán do tohoto týmu"
+      "addedToTeam": "{name} přidán do tohoto týmu",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

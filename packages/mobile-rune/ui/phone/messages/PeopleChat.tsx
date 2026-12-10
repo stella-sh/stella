@@ -19,6 +19,11 @@ import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/message
 import { ColonSuggestions, colonChoices, EmoteMaker, EmoteMessageText, ReactionGlyph, replaceColonQuery, type ColonChoice } from "../../../../desktop-rune/ui/features/messages/emotes/EmoteParts";
 import { useSendableEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
 import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/messages/emoji/emoji-catalog";
+import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "../../../../desktop-rune/ui/features/messages/people-text";
+import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
+import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
+import { rememberEmote, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
+import { CHAT_TEXT } from "../../../../desktop-rune/ui/kit";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { attachmentOwnerKey, browserAttachmentUploads, currentBrowserAttachmentOwner, setBrowserAttachmentOwner, useUnsentBrowserAttachments } from "../../../../desktop-rune/ui/features/cloud/browser-chat-attachments";
@@ -129,8 +134,13 @@ const useLook = () => {
 };
 
 /** Text with @mentions and links picked out. */
-function MessageText({ text, color }: { text: string; color: string }) {
+function MessageText({ id, text: raw, color, mine = false }: { id: string; text: string; color: string; mine?: boolean }) {
   const tk = useTokens();
+  // A person's words: never Stella's chat Markdown. Formatting goes through the people renderer
+  // (no images, http(s)/mailto links only); plain words stay plain spans.
+  const text = cleanPeopleText(raw);
+  const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
+  if (PEOPLE_MARKDOWN_HINT.test(text)) return <PeopleMarkdown id={id} text={text} chat={chat} mine={mine} />;
   const parts = text.split(/(@[a-z0-9_]{3,20}|https?:\/\/\S+)/giu).filter(Boolean);
   return (
     <text {...BODY} color={color} wrapAnywhere spans={parts.map((p) => (p.startsWith("@") ? { t: p, c: tk.c.primary } : /^https?:/u.test(p) ? { t: p, c: tk.c.primary, href: p } : { t: p }))} />
@@ -149,16 +159,18 @@ function ImageAttachment({ conversationId, attachment }: { conversationId: strin
 function FileAttachment({ conversationId, attachment, mine }: { conversationId: string; attachment: SocialMessage["attachments"][number]; mine: boolean }) {
   const c = useRn();
   const l = useLook();
+  const name = fileNameParts(attachment.name);
   const kb = attachment.bytes > 1_000_000 ? `${(attachment.bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(attachment.bytes / 1000))} KB`;
   return (
     <row role="button" label={attachment.name} focusable h={52} px={12} gap={10} align="center" radius={radius["2xl"]} fill={mine ? l.mine : l.theirs} maxW={260} pressScale={0.97} onPress={() => void attachmentUrl(conversationId, attachment.id).then((url) => (url ? openExternalUrl(url) : notifyError()))}>
       <Icon icon={glyph("doc")} size={22} color={mine ? l.mineText : c.text} />
       <col minW={0} shrink>
-        <text {...rt(15, 600, -0.2, 19)} color={mine ? l.mineText : c.text} maxLines={1}>
-          {attachment.name}
+        {/* Cut in the middle so the real extension always shows. */}
+        <text {...rt(15, 600, -0.2, 19)} color={mine ? l.mineText : c.text} nowrap truncate="middle">
+          {`${name.stem}${name.ext ? `.${name.ext}` : ""}`}
         </text>
         <text {...SMALL} color={mine ? alpha(l.mineText, 0.7) : c.textMuted}>
-          {kb}
+          {[name.ext.toUpperCase(), kb].filter(Boolean).join(" · ")}
         </text>
       </col>
     </row>
@@ -296,6 +308,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   const images = m.deleted ? [] : m.attachments.filter((a) => a.contentType.startsWith("image/"));
   const files = m.deleted ? [] : m.attachments.filter((a) => !a.contentType.startsWith("image/"));
   const react = (emoji: string) => {
+    if (emoji.startsWith(":")) rememberEmote(emoji);
     const had = m.reactions.find((r) => r.emoji === emoji)?.mine ?? false;
     void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !had });
   };
@@ -338,7 +351,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
                   {m.replyTo.authorName}
                 </text>
                 <text {...SMALL} size={13} color={mine ? alpha(l.mineText, 0.75) : c.textMuted} maxLines={2}>
-                  {m.replyTo.text || t("messages.photo")}
+                  {peoplePlainText(m.replyTo.text) || t("messages.photo")}
                 </text>
               </col>
             </row>
@@ -349,7 +362,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             </text>
           ) : (
             // Emotes draw as pictures (only emotes: large); anything else reads as plain text.
-            <EmoteMessageText m={m} color={color} communityId={communityId} rich={false} fallback={<MessageText text={m.text} color={color} />} />
+            <EmoteMessageText m={m} color={color} mine={mine} communityId={communityId} fallback={<MessageText id={`people-text-${m.id}-${m.editedAt ?? 0}`} text={m.text} color={color} mine={mine} />} />
           )}
         </>
       )}
@@ -379,10 +392,11 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
           <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} />
         ))}
         {bubble}
-        {m.linkPreview && !m.deleted ? (
-          <col maxW={280} py={8} px={12} gap={2} radius={radius.xl} fill={l.chip} role="link" label={m.linkPreview.title} onPress={() => openExternalUrl(m.linkPreview!.url)}>
+        {m.linkPreview && !m.deleted && urlHost(m.linkPreview.url) ? (
+          <col maxW={280} py={8} px={12} gap={2} radius={radius.xl} fill={l.chip} role="link" label={m.linkPreview.title} onPress={() => openPersonLink(m.linkPreview!.url)}>
+            {/* The real host first: a card can't pass for another site under its own name. */}
             <text {...SMALL} color={c.textWeaker} maxLines={1}>
-              {m.linkPreview.siteName}
+              {[urlHost(m.linkPreview.url), m.linkPreview.siteName].filter(Boolean).join(" · ")}
             </text>
             <text {...rt(15, 600, -0.2, 19)} color={l.accent} maxLines={2}>
               {m.linkPreview.title}
@@ -503,7 +517,12 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const pending = usePending(conversationId);
   // Your emotes, then this Team's: offered as reactions in every message's menu.
   const sendable = useSendableEmotes(conversation?.communityId ?? null);
-  const reactionEmotes = useMemo(() => sendable.map((e) => ({ code: `:${e.name}:`, url: e.url })), [sendable]);
+  const recent = useQuickReactionEmotes(conversation?.communityId ?? null, 3);
+  const reactionEmotes = useMemo(() => {
+    const first = recent.map((e) => ({ code: e.emoji, url: e.url }));
+    const seen = new Set(first.map((e) => e.code));
+    return [...first, ...sendable.map((e) => ({ code: `:${e.name}:`, url: e.url })).filter((e) => !seen.has(e.code))];
+  }, [recent, sendable]);
   // Each sent message leaves the pending list once the live thread holds the server's copy.
   useEffect(() => {
     // A send whose answer was lost may still have landed: until messages carry their clientId, a
@@ -841,12 +860,13 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
   const pickColon = (choice: ColonChoice) => {
     if (choice.make) setMaker(choice.make);
     else {
+      if (choice.url) rememberEmote(choice.insert.trim());
       setMessage(replaceColonQuery(message, choice.insert));
       // The tap on the row took the keyboard's focus: give it back to keep typing.
       setFocusRequestId((n) => n + 1);
     }
   };
-  const banner = editingHere ? { label: t("messages.phone.editing"), text: editingHere.text, cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: target.text || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
+  const banner = editingHere ? { label: t("messages.phone.editing"), text: peoplePlainText(editingHere.text), cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: peoplePlainText(target.text) || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
   return (
     <col w="full">
       {maker !== null ? (

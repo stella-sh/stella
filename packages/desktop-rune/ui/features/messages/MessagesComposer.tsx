@@ -11,9 +11,11 @@ import { messagesNav, useMessagesNav } from "./messages-nav";
 import { EmojiPicker } from "./EmojiPicker";
 import { emojiName, searchEmoji } from "./emoji/emoji-catalog";
 import { ColonSuggestions, colonChoices, replaceColonQuery, type ColonChoice } from "./emotes/EmoteParts";
-import { requestEmoteMaker, takeEmoteMakerPrompt, useEmoteMakerRequest, useSendableEmotes } from "./emotes/emotes-store";
+import { rememberEmote, requestEmoteMaker, takeEmoteMakerPrompt, useEmoteMakerRequest, useSendableEmotes } from "./emotes/emotes-store";
 import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
+import { peoplePlainText } from "./people-text";
+import { groupTitleInText, nameInText } from "./person-name";
 import { useWindowKeys } from "../../shell/window-keys";
 import { newClientId, socialCall, useSocialInbox, useSocialThread } from "./social-source";
 import { getOrCreateDeviceId } from "@/platform/desktop/device-id";
@@ -201,8 +203,8 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     if (!conversation) return "";
     if (!conversation.canSend) return t("messages.composer.readOnly");
     if (conversation.kind === "channel") return t("messages.composer.channel", { name: conversation.title });
-    if (conversation.kind === "dm") return t("messages.composer.person", { name: conversation.title.split(" ")[0] });
-    return t("messages.composer.group", { name: conversation.title });
+    if (conversation.kind === "dm") return t("messages.composer.person", { name: nameInText(conversation.peer, conversation.title) });
+    return t("messages.composer.group", { name: groupTitleInText(conversation.title, t("messages.list.groupTag")) });
   }, [conversation, t]);
   const uploads = useMemo(() => uploadsFrom(chatContext), [chatContext]);
   const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
@@ -285,7 +287,10 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
       if (choice.make) {
         setMessage((prev) => replaceColonQuery(prev, ""));
         requestEmoteMaker(choice.make);
-      } else setMessage((prev) => replaceColonQuery(prev, choice.insert));
+      } else {
+        if (choice.url) rememberEmote(choice.insert.trim());
+        setMessage((prev) => replaceColonQuery(prev, choice.insert));
+      }
     },
     [setMessage],
   );
@@ -346,7 +351,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
       {editing ? (
         <ComposerBar id="messages-editing" label={t("messages.editing")} text={editTarget.current?.text ?? ""} cancelLabel={t("messages.cancelEdit")} onCancel={() => messagesNav.edit(null)} />
       ) : replyTarget ? (
-        <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={replyTarget.text || t("messages.photo")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
+        <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={peoplePlainText(replyTarget.text ?? "") || t("messages.photo")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
       ) : null}
       <MentionSuggestions choices={choices} active={active} onPick={pickMention} />
       <ColonSuggestions choices={colon} active={colonAt} onPick={pickColon} maxW={BAR_W} />

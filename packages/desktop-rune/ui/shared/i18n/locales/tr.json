@@ -4369,7 +4369,9 @@
         "other": "{count} arkadaşlık isteği"
       },
       "setUp": "Mesajlar'ı kur",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Kabul et",
@@ -4555,7 +4557,10 @@
       "leaveTitle": "{title} bırakılsın mı?",
       "leaveBody": "Artık oradan mesaj almayacaksın. Biri seni daha sonra yeniden ekleyebilir.",
       "leaveConfirm": "Ayrıl",
-      "reportPerson": "Bildir: {name}"
+      "reportPerson": "Bildir: {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Spam",
@@ -5109,7 +5114,8 @@
       "removeFromTeam": "{name} emote'unu bu ekipten kaldır",
       "report": "Bildir: {name}",
       "added": "{name} artık senin",
-      "addedToTeam": "{name} bu ekibe eklendi"
+      "addedToTeam": "{name} bu ekibe eklendi",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

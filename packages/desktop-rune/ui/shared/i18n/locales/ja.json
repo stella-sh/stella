@@ -4305,7 +4305,9 @@
         "other": "友達リクエスト {count} 件"
       },
       "setUp": "メッセージを設定",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "承認",
@@ -4490,7 +4492,10 @@
       "leaveTitle": "{title} から退出しますか？",
       "leaveBody": "今後メッセージは届かなくなります。あとで誰かがあなたを再び追加できます。",
       "leaveConfirm": "退出",
-      "reportPerson": "{name} を報告"
+      "reportPerson": "{name} を報告",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "スパム",
@@ -5041,7 +5046,8 @@
       "removeFromTeam": "{name} をこのチームから削除",
       "report": "{name} を報告",
       "added": "{name} があなたのものになりました",
-      "addedToTeam": "{name} をこのチームに追加しました"
+      "addedToTeam": "{name} をこのチームに追加しました",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

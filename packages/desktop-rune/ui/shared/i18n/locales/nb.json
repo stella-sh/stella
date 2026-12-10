@@ -4369,7 +4369,9 @@
         "other": "{count} venneforespørsler"
       },
       "setUp": "Konfigurer Meldinger",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Godta",
@@ -4555,7 +4557,10 @@
       "leaveTitle": "Forlate {title}?",
       "leaveBody": "Du får ikke flere meldinger derfra. Noen kan legge deg til igjen senere.",
       "leaveConfirm": "Forlat",
-      "reportPerson": "Rapporter {name}"
+      "reportPerson": "Rapporter {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Søppelpost",
@@ -5109,7 +5114,8 @@
       "removeFromTeam": "Fjern {name} fra dette teamet",
       "report": "Rapporter {name}",
       "added": "{name} er din nå",
-      "addedToTeam": "{name} er lagt til i teamet"
+      "addedToTeam": "{name} er lagt til i teamet",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

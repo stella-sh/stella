@@ -4457,7 +4457,9 @@
         "other": "{count} friend requests"
       },
       "setUp": "Set up Messages",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Accept",
@@ -4643,7 +4645,10 @@
       "leaveTitle": "Leave {title}?",
       "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
       "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "reportPerson": "Report {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Spam",
@@ -5197,7 +5202,8 @@
       "removeFromTeam": "Remove {name} from this team",
       "report": "Report {name}",
       "added": "{name} is yours now",
-      "addedToTeam": "{name} added to this team"
+      "addedToTeam": "{name} added to this team",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

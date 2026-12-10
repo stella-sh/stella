@@ -24,6 +24,7 @@ import { countLabel, UnreadBadge } from "./unread";
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName, useActionId, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
 import { systemLine, upload } from "./PeopleChat";
+import { peoplePlainText } from "../../../../desktop-rune/ui/features/messages/people-text";
 
 /** Says who couldn't be added to a group, channel or team: one line each, never why. */
 export function tellNotAdded(ids: readonly string[] | undefined, people: readonly { id: string; name: string; nickname?: string | null }[], t: ReturnType<typeof useT>): void {
@@ -337,7 +338,7 @@ function preview(conversation: SocialConversation, meId: string | undefined, t: 
   if (!last) return conversation.kind === "dm" && conversation.peer ? `@${conversation.peer.handle}` : "";
   // A conversation event reads as the timeline tells it ("You added Ana"), in the viewer's language.
   if (last.system) return systemLine(last.system, (id) => last.names?.[id], meId, t, conversation.kind);
-  const text = last.text || t("messages.photo");
+  const text = peoplePlainText(last.text) || t("messages.photo");
   if (last.authorId && last.authorId === meId) return `${t("messages.list.you")}: ${text}`;
   if (conversation.kind !== "dm" && last.authorName) {
     // A name that could pass for Stella carries its @handle here too.
@@ -884,7 +885,7 @@ function SearchPage() {
 export function SearchHitRow({ hit, author, onOpen }: { hit: SocialSearchHit; author: string | undefined; onOpen?: () => void }) {
   const c = useRn();
   return (
-    <col id={`phone-messages-hit-${hit.message.seq}`} role="button" label={hit.message.text} focusable w="full" py={10} gap={3} {...PRESS} onPress={() => {
+    <col id={`phone-messages-hit-${hit.message.seq}`} role="button" label={peoplePlainText(hit.message.text)} focusable w="full" py={10} gap={3} {...PRESS} onPress={() => {
       jumpTo(hit.conversationId, hit.message.seq);
       openConversation(hit.conversationId);
       onOpen?.();
@@ -899,7 +900,7 @@ export function SearchHitRow({ hit, author, onOpen }: { hit: SocialSearchHit; au
       </row>
       <text {...TEXT.listDetail} color={c.textMuted} maxLines={3}>
         {author ? `${firstName(author)}: ` : ""}
-        {hit.message.text}
+        {peoplePlainText(hit.message.text)}
       </text>
     </col>
   );

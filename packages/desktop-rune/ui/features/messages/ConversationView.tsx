@@ -6,23 +6,27 @@ import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
-import { Markdown as ChatMarkdown } from "../../chat/Markdown";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { useChatSurfaceLook } from "../../chat/chat-text";
 import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
-import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav";
-import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
+import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
+import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { ChatRowHydrationContext, createRowHydrationStore, useChatRowHydrated } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes/EmoteParts";
 import { useCommunityOf } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
+import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
+import { fileNameParts, runsCode } from "./attachment-name";
+import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
+import { useOnScreenConversation } from "./notify/on-screen";
 import { handleBesideName, nameInText } from "./person-name";
 import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
@@ -136,20 +140,12 @@ export function systemText(m: { system?: SocialSystemEvent | null }, people: Rec
   }
 }
 
-const MARKDOWN_HINT = /(^|\n)\s*([-*+] |\d+\. |#{1,6} |> |```)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)/u;
-const INVITE_LINK = /^https?:\/\/(?:www\.)?stella\.sh\/i\/[\w-]+/u;
-
-function onMessageLink(url: string) {
-  if (INVITE_LINK.test(url)) messagesLinks.openInvite(url);
-  else openExternalUrl(url);
-}
-
 /** In your own bubble the accent would vanish into the bubble fill, so mentions and links take the bubble's text colour there. */
 export function MessageText({ m, color, mine = false, conversationId }: { m: SocialMessage; color: string; mine?: boolean; conversationId?: string }) {
   const s = useChatSurfaceLook();
   const t = useTokens();
-  const text = m.text;
-  const rich = useMemo(() => MARKDOWN_HINT.test(text), [text]);
+  const text = useMemo(() => cleanPeopleText(m.text), [m.text]);
+  const rich = useMemo(() => PEOPLE_MARKDOWN_HINT.test(text), [text]);
   const communityId = useCommunityOf(conversationId);
   const spans = useMemo(
     () =>
@@ -161,8 +157,15 @@ export function MessageText({ m, color, mine = false, conversationId }: { m: Soc
             .map((p) => (p.startsWith("@") ? (mine ? { t: p, c: color, w: 650 } : { t: p, c: t.c.primary, w: 550 }) : /^https?:/u.test(p) ? (mine ? { t: p, c: color, u: color, href: p } : { t: p, c: t.c.primary, href: p }) : { t: p })),
     [rich, text, t.c.primary, mine, color],
   );
-  const plain = rich ? <col minW={0} dir={textDir(text)}><ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} /></col> : <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
-  if (m.emotes) return <EmoteMessageText m={m} color={color} communityId={communityId} rich={rich} fallback={plain} />;
+  const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
+  const plain = rich ? (
+    <col minW={0} dir={textDir(text)}>
+      <PeopleMarkdown id={`social:${m.id}:${m.editedAt ?? 0}`} text={text} chat={chat} mine={mine} />
+    </col>
+  ) : (
+    <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={openPersonLink} />
+  );
+  if (m.emotes) return <EmoteMessageText m={m} color={color} mine={mine} communityId={communityId} fallback={plain} />;
   return plain;
 }
 export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean; conversationId: string }) {
@@ -178,7 +181,7 @@ export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNull
           {author}
         </text>
         <text {...SMALL} size={fontSize.sm} color={mine ? mixOklch(tk.c.chatUserBubbleText, 75, "transparent") : tk.c.textWeak} maxLines={2} truncate dir={textDir(preview.text)}>
-          {preview.text}
+          {peoplePlainText(preview.text)}
         </text>
       </col>
     </row>
@@ -222,12 +225,16 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   const tk = useTokens();
   const l = bubbleLook(tk);
   const image = useAttachmentSource(conversationId, preview.imageAttachmentId);
+  const host = urlHost(preview.url);
+  if (!host) return null;
+  const site = cleanPeopleText(preview.siteName).replace(/\s+/gu, " ").trim();
+  const where = site && site.toLowerCase() !== host.replace(/^www\./u, "") && site.toLowerCase() !== host ? `${host} · ${site}` : host;
   return (
-    <col role="link" label={preview.title || preview.url} focusable w={340} maxW="full" mt={6} radius={radius.xl} fill={l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, l.card)} onPress={() => onMessageLink(preview.url)}>
+    <col role="link" label={`${preview.title || host} (${host})`} focusable w={340} maxW="full" mt={6} radius={radius.xl} fill={l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, l.card)} onPress={() => openPersonLink(preview.url)}>
       {image ? <image src={image} w="full" h={170} maxRasterPt={340} fit="cover" corners={[radius.xl, radius.xl, 0, 0]} /> : null}
       <col w="full" py={10} px={12} gap={3}>
         <text {...SMALL} color={tk.c.textWeaker} nowrap truncate>
-          {preview.siteName || new URL(preview.url).hostname}
+          {where}
         </text>
         {preview.title ? (
           <text {...NAME} size={fontSize.base} color={tk.c.primary} maxLines={2} truncate>
@@ -258,22 +265,48 @@ async function openAttachment(conversationId: string, attachment: SocialMessage[
   if (url) openExternalUrl(url);
 }
 
+/** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it. */
+function openFile(conversationId: string, attachment: SocialMessage["attachments"][number], from: string) {
+  const { stem, ext } = fileNameParts(attachment.name);
+  if (!runsCode(ext)) return void openAttachment(conversationId, attachment);
+  messageDialogs.open({ kind: "openFile", name: stem + ext, ext, from, open: () => void openAttachment(conversationId, attachment) });
+}
+
+const fileIcon = (ext: string, contentType: string) =>
+  runsCode(ext)
+    ? Icons.stella.AlertCircle
+    : contentType.startsWith("image/")
+      ? Icons.stella.Image
+      : contentType.startsWith("video/")
+        ? Icons.stella.Film
+        : contentType.startsWith("audio/")
+          ? Icons.stella.Music
+          : /^\.(zip|rar|7z|tar|gz|tgz|bz2|xz)$/u.test(ext)
+            ? Icons.stella.Archive
+            : /^\.(csv|xlsx?|ods|numbers)$/u.test(ext)
+              ? Icons.stella.FileSpreadsheet
+              : /^\.(pdf|docx?|odt|rtf|txt|md|pages)$/u.test(ext)
+                ? Icons.stella.FileText
+                : Icons.stella.File;
+
 const formatBytes = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);
 
-export function FileAttachment({ conversationId, attachment, mine }: { conversationId: string; attachment: SocialMessage["attachments"][number]; mine: boolean }) {
+export function FileAttachment({ conversationId, attachment, mine, from }: { conversationId: string; attachment: SocialMessage["attachments"][number]; mine: boolean; from: string }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
+  const { stem, ext } = fileNameParts(attachment.name);
+  const risky = runsCode(ext);
   return (
-    <row id={`messages-file-${attachment.id}`} role="button" focusable w={280} maxW="full" h={52} px={12} gap={10} align="center" radius={radius.xl} fill={mine ? l.chipMine : l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 12 : 6, l.card)} onPress={() => void openAttachment(conversationId, attachment)}>
-      <box w={30} h={30} center radius={radius.md} fill={mixOklch(tk.c.foreground, tk.dark ? 10 : 6, "transparent")}>
-        <Icon icon={Icons.stella.FileText} size={16} color={tk.c.textBase} />
+    <row id={`messages-file-${attachment.id}`} role="button" label={stem + ext} focusable w={280} maxW="full" h={52} px={12} gap={10} align="center" radius={radius.xl} fill={mine ? l.chipMine : l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 12 : 6, l.card)} onPress={() => openFile(conversationId, attachment, from)}>
+      <box w={30} h={30} center radius={radius.md} fill={risky ? mixOklch(tk.c.danger, tk.dark ? 18 : 12, "transparent") : mixOklch(tk.c.foreground, tk.dark ? 10 : 6, "transparent")}>
+        <Icon icon={fileIcon(ext, attachment.contentType)} size={16} color={risky ? tk.c.danger : tk.c.textBase} />
       </box>
       <col grow={1} minW={0}>
-        <text {...NAME} size={fontSize.base} color={tk.c.textStrong} nowrap truncate>
-          {attachment.name}
+        <text {...NAME} size={fontSize.base} color={tk.c.textStrong} nowrap truncate="middle">
+          {stem + ext}
         </text>
-        <text {...SMALL} color={tk.c.textWeaker} nowrap>
-          {formatBytes(attachment.bytes)}
+        <text {...SMALL} color={risky ? tk.c.danger : tk.c.textWeaker} nowrap>
+          {ext ? `${ext.slice(1).toUpperCase()} · ${formatBytes(attachment.bytes)}` : formatBytes(attachment.bytes)}
         </text>
       </col>
       <Icon icon={Icons.stella.Download} size={15} color={tk.c.textWeak} />
@@ -370,7 +403,7 @@ function HoverActions({ m, conversationId, mine, author, open, setOpen }: { m: S
   return (
     <row gap={0} align="center" px={2} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
-      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })} />
+      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
       <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} communityId={communityId} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} />
     </row>
@@ -435,7 +468,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
               <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
             ))}
             {files.map((a) => (
-              <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} />
+              <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} from={nameInText(author, t("messages.someone"))} />
             ))}
             {bubble}
           </col>
@@ -510,7 +543,7 @@ export function ActivityLine({ activity: all, people, meId }: { activity: Social
   const tk = useTokens();
   const activity = all.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = activity.filter((a) => a.kind === "typing").map((a) => nameInText(people[a.personId], t("messages.someone")));
-  const stella = activity.filter((a) => a.kind === "stella").map((a) => people[a.personId]?.name.split(" ")[0] ?? t("messages.someone"));
+  const stella = activity.filter((a) => a.kind === "stella").map((a) => nameInText(people[a.personId], t("messages.someone")));
   if (typing.length === 0 && stella.length === 0) return null;
   const label = stella.length > 0 ? t("messages.activity.stellaWorking", { name: stella[0] }) : typing.length === 1 ? t("messages.activity.typingOne", { name: typing[0] }) : t("messages.activity.typingMany", { names: typing.join(", ") });
   return (
@@ -661,21 +694,49 @@ const TOP_FADE = { size: 20, linear: true };
 
 /** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
 
+const INITIAL_HYDRATE_ROWS = 16;
+const HYDRATE_OVERSCAN_ROWS = 8;
+
+/** A row's drawn height before it is built, so offscreen rows hold about the right space. */
+function estimatedRowHeight(row: Row, showName: boolean): number {
+  if (row.kind === "day") return 40;
+  if (row.kind === "unread") return 38;
+  if (row.kind === "system") return 30;
+  if (row.kind === "call") return 56;
+  const m = row.message;
+  const lines = Math.max(1, Math.min(24, Math.ceil(m.text.length / 60)));
+  return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + (m.attachments.length > 0 ? 220 : 0) + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
+}
+
+/** Only rows near the viewport are built in full; the rest are sized boxes carrying the row's id, so jumps still find them. */
+function HydratedRow({ rowKey, id, h, eager, children }: { rowKey: string; id: string | undefined; h: number; eager: boolean; children: React.ReactElement }) {
+  const hydrated = useChatRowHydrated(rowKey, eager);
+  return hydrated ? children : <box id={id} w="full" h={h} />;
+}
+
+/** The same object while its content is unchanged, so memoized rows don't rebuild on every live update. */
+function useStableValue<T>(value: T): T {
+  const ref = useRef<{ value: T; json: string } | null>(null);
+  const json = JSON.stringify(value ?? null);
+  if (ref.current === null || ref.current.json !== json) ref.current = { value, json };
+  return ref.current.value;
+}
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
   const tPlural = useTPlural();
   const tk = useTokens();
   const l = bubbleLook(tk);
   const win = useThreadWindow(conversationId);
-  const inbox = useSocialInbox();
-  const nav = useMessagesNav();
-  const meId = inbox?.me?.id;
+  const meId = useSocialInboxValue((i) => i?.me?.id);
+  const navJump = useMessagesNavValue((n) => n.jump);
+  const navEditing = useMessagesNavValue((n) => n.editing);
   const conversation = win?.thread.conversation ?? null;
   const scrollId = `messages-timeline-${conversationId.replace(/[^\w-]/gu, "_")}`;
   const [readMark, setReadMark] = useState<{ lastReadSeq: number; unread: number } | null>(null);
   if (readMark === null && conversation) setReadMark({ lastReadSeq: conversation.lastReadSeq, unread: conversation.unread });
   const mark = readMark ?? { lastReadSeq: 0, unread: 0 };
-  const rows = useMemo(() => (win ? buildRows(win.messages, mark.lastReadSeq, mark.unread) : []), [win, mark.lastReadSeq, mark.unread]);
+  const winMessages = win?.messages;
+  const rows = useMemo(() => (winMessages ? buildRows(winMessages, mark.lastReadSeq, mark.unread) : []), [winMessages, mark.lastReadSeq, mark.unread]);
   const [away, setAway] = useState(false);
   const [highlight, setHighlight] = useState<number | null>(null);
   const atEndRef = useRef(true);
@@ -684,9 +745,12 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   winRef.current = win;
 
   const latestSeq = win?.thread.messages[win.thread.messages.length - 1]?.seq ?? 0;
+  const shown = useOnScreenConversation() === conversationId;
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
   const markRead = useCallback(() => {
     const w = winRef.current;
-    if (!w || w.detached || !w.thread.conversation) return;
+    if (!shownRef.current || !w || w.detached || !w.thread.conversation) return;
     const seq = w.thread.messages[w.thread.messages.length - 1]?.seq ?? 0;
     if (seq <= markedRef.current || (seq <= w.thread.conversation.lastReadSeq && w.thread.conversation.unread === 0)) return;
     markedRef.current = seq;
@@ -695,10 +759,11 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     });
   }, [conversationId]);
   useEffect(() => {
-    if (atEndRef.current) markRead();
-  }, [latestSeq, markRead]);
+    if (shown && atEndRef.current) markRead();
+  }, [latestSeq, shown, markRead]);
 
   useEffect(() => {
+    if (!shown) return;
     const say = () => void socialCall("social.focus", { conversationId }).catch(() => {});
     say();
     const timer = setInterval(say, 40_000);
@@ -706,20 +771,20 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       clearInterval(timer);
       void socialCall("social.focus", { conversationId: null }).catch(() => {});
     };
-  }, [conversationId]);
+  }, [conversationId, shown]);
 
   const landedRef = useRef(false);
   useEffect(() => {
     if (landedRef.current || !win || !readMark) return;
     landedRef.current = true;
-    if (readMark.unread <= 0 || nav.jump) return;
+    if (readMark.unread <= 0 || navJump) return;
     const firstUnread = readMark.lastReadSeq + 1;
     void win.reveal(firstUnread).then((found) => {
       if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "messages-unread-line", 120), 60);
     });
-  }, [win, readMark, nav.jump, scrollId]);
+  }, [win, readMark, navJump, scrollId]);
 
-  const jump = nav.jump && nav.jump.conversationId === conversationId ? nav.jump : null;
+  const jump = navJump && navJump.conversationId === conversationId ? navJump : null;
   const viewportRef = useRef(600);
   useEffect(() => {
     if (!jump || !win) return;
@@ -768,9 +833,71 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     } else void rune().scroll.to(scrollId, "end", { animate: true });
   }, [scrollId]);
 
-  if (!win || !conversation) return null;
-  const showNames = conversation.kind !== "dm";
-  const people = win.people;
+  const showNames = conversation ? conversation.kind !== "dm" : false;
+  const editingSeq = navEditing?.conversationId === conversationId ? navEditing.seq : null;
+  const people = win?.people;
+  const stableConversation = useStableValue(conversation);
+  const items = useMemo(() => {
+    if (!people) return [];
+    const draw = (row: Row): React.ReactElement => {
+      if (row.kind === "day") return <ChatTimeDivider timestampMs={row.at} />;
+      if (row.kind === "unread")
+        return (
+          <row id="messages-unread-line" w="full" align="center" gap={10} py={10}>
+            <box grow={1} h={1} fill={l.divider} />
+            <text {...SMALL} weight={600} color={l.unreadText} nowrap>
+              {t("messages.newMessages")}
+            </text>
+            <box grow={1} h={1} fill={l.divider} />
+          </row>
+        );
+      if (row.kind === "call") return <CallLine id={`messages-msg-${row.seq}`} started={row.started} ended={row.ended} people={people} meId={meId} conversation={stableConversation} />;
+      if (row.kind === "system")
+        return (
+          <row id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>
+            <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
+              {systemText(row.message, people, meId, t, stableConversation?.kind)}
+            </text>
+          </row>
+        );
+      const m = row.message;
+      return (
+        <MessageRow
+          m={m}
+          first={row.first}
+          last={row.last}
+          mine={m.authorId === meId}
+          author={m.authorId ? people[m.authorId] : undefined}
+          showName={showNames}
+          conversationId={conversationId}
+          highlight={highlight === m.seq}
+          editing={editingSeq === m.seq}
+        />
+      );
+    };
+    return rows.map((row) => {
+      const seq = row.kind === "message" || row.kind === "system" ? row.message.seq : row.kind === "call" ? row.seq : null;
+      const eager = row.kind === "day" || row.kind === "unread" || (seq !== null && (seq === highlight || seq === editingSeq));
+      return (
+        <HydratedRow key={row.key} rowKey={row.key} id={seq === null ? undefined : `messages-msg-${seq}`} h={estimatedRowHeight(row, showNames)} eager={eager}>
+          {draw(row)}
+        </HydratedRow>
+      );
+    });
+  }, [rows, people, meId, showNames, conversationId, highlight, editingSeq, stableConversation, t, tk, l]);
+  const rowHydration = useMemo(() => createRowHydrationStore(), []);
+  const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
+  rowHydration.reset(conversationId, rowKeys.slice(-INITIAL_HYDRATE_ROWS));
+  const rowKeysRef = useRef(rowKeys);
+  rowKeysRef.current = rowKeys;
+  const onVisibleRows = useCallback(
+    (r: { first: number; last: number; end: number }) => {
+      if (r.end > r.first) rowHydration.hydrateRange(r.first - HYDRATE_OVERSCAN_ROWS, r.last + HYDRATE_OVERSCAN_ROWS, rowKeysRef.current);
+    },
+    [rowHydration],
+  );
+
+  if (!win || !conversation || !people) return null;
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
@@ -784,50 +911,11 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
           ) : (
             <ConversationStart conversation={conversation} />
           )}
-          <list w="full" estimate={56} overscan={[12, 12]} growth={false}>
-            {rows.map((row) => {
-              if (row.kind === "day")
-                return (
-                  <box key={row.key} w="full">
-                    <ChatTimeDivider timestampMs={row.at} />
-                  </box>
-                );
-              if (row.kind === "unread")
-                return (
-                  <row key={row.key} id="messages-unread-line" w="full" align="center" gap={10} py={10}>
-                    <box grow={1} h={1} fill={l.divider} />
-                    <text {...SMALL} weight={600} color={l.unreadText} nowrap>
-                      {t("messages.newMessages")}
-                    </text>
-                    <box grow={1} h={1} fill={l.divider} />
-                  </row>
-                );
-              if (row.kind === "call") return <CallLine key={row.key} id={`messages-msg-${row.seq}`} started={row.started} ended={row.ended} people={people} meId={meId} conversation={conversation ?? null} />;
-              if (row.kind === "system")
-                return (
-                  <row key={row.key} id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>
-                    <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
-                      {systemText(row.message, people, meId, t, conversation?.kind)}
-                    </text>
-                  </row>
-                );
-              const m = row.message;
-              return (
-                <MessageRow
-                  key={row.key}
-                  m={m}
-                  first={row.first}
-                  last={row.last}
-                  mine={m.authorId === meId}
-                  author={m.authorId ? people[m.authorId] : undefined}
-                  showName={showNames}
-                  conversationId={conversationId}
-                  highlight={highlight === m.seq}
-                  editing={nav.editing?.conversationId === conversationId && nav.editing.seq === m.seq}
-                />
-              );
-            })}
-          </list>
+          <ChatRowHydrationContext.Provider value={rowHydration}>
+            <list w="full" estimate={56} overscan={[12, 12]} growth={false} onVisibleRows={onVisibleRows}>
+              {items}
+            </list>
+          </ChatRowHydrationContext.Provider>
           {win.detached ? null : <ActivityLine activity={win.thread.activity} people={people} meId={meId} />}
         </col>
       </col>

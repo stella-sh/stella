@@ -4369,7 +4369,9 @@
         "other": "{count} barátkérelem"
       },
       "setUp": "Üzenetek beállítása",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Elfogadás",
@@ -4555,7 +4557,10 @@
       "leaveTitle": "Kilépsz innen: {title}?",
       "leaveBody": "Nem kapsz többé innen üzeneteket. Később valaki újra hozzáadhat.",
       "leaveConfirm": "Kilépés",
-      "reportPerson": "{name} jelentése"
+      "reportPerson": "{name} jelentése",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Kéretlen tartalom",
@@ -5109,7 +5114,8 @@
       "removeFromTeam": "{name} eltávolítása ebből a csapatból",
       "report": "{name} jelentése",
       "added": "{name} mostantól a tiéd",
-      "addedToTeam": "{name} hozzáadva ehhez a csapathoz"
+      "addedToTeam": "{name} hozzáadva ehhez a csapathoz",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

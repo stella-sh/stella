@@ -4369,7 +4369,9 @@
         "other": "{count} venneanmodninger"
       },
       "setUp": "Konfigurer Beskeder",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Accepter",
@@ -4555,7 +4557,10 @@
       "leaveTitle": "Forlad {title}?",
       "leaveBody": "Du får ikke flere beskeder derfra. Nogen kan tilføje dig igen senere.",
       "leaveConfirm": "Forlad",
-      "reportPerson": "Rapportér {name}"
+      "reportPerson": "Rapportér {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Spam",
@@ -5109,7 +5114,8 @@
       "removeFromTeam": "Fjern {name} fra dette team",
       "report": "Rapportér {name}",
       "added": "{name} er din nu",
-      "addedToTeam": "{name} er føjet til dette team"
+      "addedToTeam": "{name} er føjet til dette team",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

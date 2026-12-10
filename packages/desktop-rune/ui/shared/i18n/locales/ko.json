@@ -4305,7 +4305,9 @@
         "other": "친구 요청 {count}개"
       },
       "setUp": "메시지 설정",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "수락",
@@ -4490,7 +4492,10 @@
       "leaveTitle": "{title}에서 나갈까요?",
       "leaveBody": "더 이상 메시지를 받지 않아요. 나중에 누군가 다시 추가할 수 있어요.",
       "leaveConfirm": "나가기",
-      "reportPerson": "{name}님 신고"
+      "reportPerson": "{name}님 신고",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "스팸",
@@ -5041,7 +5046,8 @@
       "removeFromTeam": "{name}을(를) 이 팀에서 삭제",
       "report": "{name} 신고",
       "added": "{name}이(가) 이제 내 거예요",
-      "addedToTeam": "{name}을(를) 이 팀에 추가했어요"
+      "addedToTeam": "{name}을(를) 이 팀에 추가했어요",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

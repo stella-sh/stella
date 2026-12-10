@@ -4305,7 +4305,9 @@
         "other": "{count} permintaan pertemanan"
       },
       "setUp": "Siapkan Pesan",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Terima",
@@ -4490,7 +4492,10 @@
       "leaveTitle": "Keluar dari {title}?",
       "leaveBody": "Kamu tidak akan menerima pesannya lagi. Seseorang bisa menambahkanmu kembali nanti.",
       "leaveConfirm": "Keluar",
-      "reportPerson": "Laporkan {name}"
+      "reportPerson": "Laporkan {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Spam",
@@ -5041,7 +5046,8 @@
       "removeFromTeam": "Hapus {name} dari tim ini",
       "report": "Laporkan {name}",
       "added": "{name} sekarang milikmu",
-      "addedToTeam": "{name} ditambahkan ke tim ini"
+      "addedToTeam": "{name} ditambahkan ke tim ini",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

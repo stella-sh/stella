@@ -4431,7 +4431,9 @@
         "other": "{count} pedidos de amizade"
       },
       "setUp": "Configurar Mensagens",
-      "jump": "Jump to a conversation"
+      "jump": "Jump to a conversation",
+      "groupTag": "group",
+      "teamTag": "Team"
     },
     "requests": {
       "accept": "Aceitar",
@@ -4619,7 +4621,10 @@
       "leaveTitle": "Sair de {title}?",
       "leaveBody": "Você vai deixar de receber as mensagens. Alguém pode adicionar você de novo depois.",
       "leaveConfirm": "Sair",
-      "reportPerson": "Denunciar {name}"
+      "reportPerson": "Denunciar {name}",
+      "openFileTitle": "Open “{name}”?",
+      "openFileBody": "{ext} files can run programs on this computer. Open it only if you trust {name} and expected this file.",
+      "openFileConfirm": "Open anyway"
     },
     "reasons": {
       "spam": "Spam",
@@ -5176,7 +5181,8 @@
       "removeFromTeam": "Remover {name} desta equipe",
       "report": "Denunciar {name}",
       "added": "{name} agora é seu",
-      "addedToTeam": "{name} adicionado a esta equipe"
+      "addedToTeam": "{name} adicionado a esta equipe",
+      "readyTap": "Tap Keep to save it"
     }
   }
 }

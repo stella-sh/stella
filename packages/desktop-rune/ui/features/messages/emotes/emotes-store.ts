@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { SocialEmote, SocialEmoteCalls } from "@stella/contracts/backend/social-emotes";
 import { useBackendView } from "@/platform/backend/use-backend-view";
+import { uiState } from "@/platform/ui-state";
 import { socialCall, useSocialInbox } from "../social-source";
 
 type TeamEmotes = SocialEmoteCalls["social.teamEmotes"]["result"];
@@ -200,4 +201,52 @@ export function useCommunityOf(conversationId: string | null | undefined): strin
     for (const team of inbox.communities) if (team.channels.some((c) => c.id === conversationId)) return team.id;
     return null;
   }, [conversationId, inbox]);
+}
+
+const RECENT_EMOTES_KEY = "stella.messages.emoteRecent";
+const RECENT_EMOTES_MAX = 12;
+const recentListeners = new Set<() => void>();
+let recentEmotes: { raw: string | null; list: readonly string[] } = { raw: null, list: [] };
+
+const readRecentEmotes = (): readonly string[] => {
+  const raw = uiState.getItem(RECENT_EMOTES_KEY);
+  if (raw === recentEmotes.raw) return recentEmotes.list;
+  let list: string[] = [];
+  try {
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) list = parsed.filter((v): v is string => typeof v === "string" && /^:[a-z0-9_]{2,32}:$/u.test(v)).slice(0, RECENT_EMOTES_MAX);
+  } catch {}
+  recentEmotes = { raw, list };
+  return list;
+};
+
+/** Notes an emote this person just used (`:name:`), newest first, for quick reactions. Anything else is ignored. */
+export function rememberEmote(value: string): void {
+  if (!/^:[a-z0-9_]{2,32}:$/u.test(value)) return;
+  uiState.setItem(RECENT_EMOTES_KEY, JSON.stringify([value, ...readRecentEmotes().filter((v) => v !== value)].slice(0, RECENT_EMOTES_MAX)));
+  for (const listener of recentListeners) listener();
+}
+
+const subscribeRecentEmotes = (listener: () => void) => {
+  recentListeners.add(listener);
+  return () => recentListeners.delete(listener);
+};
+
+/**
+ * Emotes to offer as one-tap reactions here: the ones this person used lately that still send from this conversation,
+ * then their own and the Team's, up to `max`.
+ */
+export function useQuickReactionEmotes(communityId: string | null | undefined, max = 3): Array<{ emoji: string; url: string }> {
+  const recent = useSyncExternalStore(subscribeRecentEmotes, readRecentEmotes);
+  const sendable = useSendableEmotes(communityId);
+  return useMemo(() => {
+    const byName = new Map(sendable.map((e) => [`:${e.name}:`, e.url]));
+    const out: Array<{ emoji: string; url: string }> = [];
+    for (const emoji of [...recent, ...byName.keys()]) {
+      const url = byName.get(emoji);
+      if (url && !out.some((e) => e.emoji === emoji)) out.push({ emoji, url });
+      if (out.length >= max) break;
+    }
+    return out;
+  }, [recent, sendable, max]);
 }

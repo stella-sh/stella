@@ -10,7 +10,8 @@ type Open =
   | { kind: "delete"; conversationId: string; seq: number }
   | { kind: "block"; personId: string; name: string }
   | { kind: "report"; target: SocialReportTarget; personId?: string; name: string }
-  | { kind: "leave"; conversationId: string; title: string };
+  | { kind: "leave"; conversationId: string; title: string }
+  | { kind: "openFile"; name: string; ext: string; from: string; open: () => void };
 
 let current: Open | null = null;
 const listeners = new Set<() => void>();
@@ -75,6 +76,17 @@ export function MessageDialogs() {
           if (open?.kind !== "leave") return;
           await socialCall("social.leave", { conversationId: open.conversationId });
           if (messagesNav.get().conversationId === open.conversationId) messagesNav.leaveConversation();
+        }}
+      />
+      <ConfirmDialog
+        id="messages-open-file-dialog"
+        open={open?.kind === "openFile"}
+        onOpenChange={close}
+        title={t("messages.dialogs.openFileTitle", { name: open?.kind === "openFile" ? open.name : "" })}
+        body={t("messages.dialogs.openFileBody", { ext: open?.kind === "openFile" ? open.ext : "", name: open?.kind === "openFile" ? open.from : "" })}
+        confirmLabel={t("messages.dialogs.openFileConfirm")}
+        onConfirm={() => {
+          if (open?.kind === "openFile") open.open();
         }}
       />
       {open?.kind === "report" ? <ReportDialog key={JSON.stringify(open.target)} open={open} /> : null}
