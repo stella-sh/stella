@@ -910,7 +910,12 @@ after the app-source publish; stella.sh after the website deploy.
    read from GitHub; 0 green, 1 red, 2 pending), then `--land`. Its
    dispatches build only those targets, a newer one for the same branch
    cancels the older, and it holds off while a publish runs or another
-   branch's gate run holds macOS runners (at most 2 of the 5). It then tells
+   branch's gate run holds macOS runners (at most 2 of the 5), and for
+   30 min after a publish fails. A publish (or a release line's Build Rune
+   Engine run) goes first anyway: `release-macos-priority.yml` cancels
+   feature Build Rune Engine runs holding or waiting for macOS while one of
+   its jobs waits, notes each (check "yielded to a release"), and re-runs
+   them when it succeeds. It then tells
    that namespace's backend, which pushes the version to connected desktops
    (pill within seconds); desktops don't poll, so if the notice fails, rerun
    the publish (it re-sends) or they see it at their next launch/reconnect.
