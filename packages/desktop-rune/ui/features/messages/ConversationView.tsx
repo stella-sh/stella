@@ -5,7 +5,7 @@ import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
+import { DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { useChatSurfaceLook } from "../../chat/chat-text";
@@ -168,7 +168,7 @@ export function MessageText({ m, color, mine = false, conversationId }: { m: Soc
             .map((p) => (p.startsWith("@") ? (mine ? { t: p, c: color, w: 650 } : { t: p, c: t.c.primary, w: 550 }) : /^https?:/u.test(p) ? (mine ? { t: p, c: color, u: color, href: p } : { t: p, c: t.c.primary, href: p }) : { t: p })),
     [rich, text, t.c.primary, mine, color],
   );
-  const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
+  const chat = useMemo(() => ({ ...s.markdown, color }), [s.markdown, color]);
   const plain = rich ? (
     <col minW={0} dir={textDir(text)}>
       <PeopleMarkdown id={`social:${m.id}:${m.editedAt ?? 0}`} text={text} chat={chat} mine={mine} />

@@ -4,7 +4,7 @@ import { emoteNamesIn, SOCIAL_EMOTE_IN_TEXT, SOCIAL_EMOTE_LIMITS, suggestEmoteNa
 import { useT } from "@/shared/i18n";
 import { isMobileRuneHost } from "@/platform/capabilities";
 import { translateNow } from "@/shared/i18n/active-translator";
-import { Button, CHAT_TEXT, IconButton, Icons, MenuItem, MenuSeparator, showToast } from "../../../kit";
+import { Button, IconButton, Icons, MenuItem, MenuSeparator, showToast } from "../../../kit";
 import { chromeGlass } from "../../../shell/glass";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../../theme";
 import { socialCall } from "../social-source";
@@ -12,6 +12,7 @@ import { messageDialogs } from "../MessageDialogs";
 import { MessagesIcons } from "../icons";
 import { PeopleMarkdown } from "../PeopleMarkdown";
 import { refreshTeamEmotes, useCommunityOf, useEmoteFiles, useMessageEmotes, useMyEmotes, useTeamEmotes } from "./emotes-store";
+import { useChatSurfaceLook } from "../../../chat/chat-text";
 
 const JUMBO = 48;
 const JUMBO_MAX = 12;
@@ -40,7 +41,8 @@ export const EmoteMessageText = memo(function EmoteMessageText({ m, color, mine,
     const names = parts.map((part) => /^:([a-z0-9_]{2,32}):$/u.exec(part)?.[1]);
     return names.every((name) => name && drawn[name]) ? (names as string[]) : null;
   }, [drawn, m.text]);
-  const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
+  const look = useChatSurfaceLook().markdown;
+  const chat = useMemo(() => ({ ...look, color }), [look, color]);
   if (!drawn) return <>{fallback}</>;
   if (jumbo) {
     return (
