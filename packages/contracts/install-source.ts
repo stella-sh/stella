@@ -1,3 +1,5 @@
+import { SOCIAL_INVITE_CODE_PATTERN } from "./backend/social.js";
+
 export const INSTALL_GUIDE_PATTERN = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
 
 export const INSTALL_SOURCE_PLANS = ["claude", "chatgpt", "gemini"] as const;
@@ -59,6 +61,36 @@ export const askLinkText = (raw: string, protocol = "stella"): string | null => 
     const url = new URL(raw.trim());
     if (url.protocol.toLowerCase() !== `${protocol.toLowerCase()}:` || url.hostname.toLowerCase() !== "ask") return null;
     return cleanAskText(url.searchParams.get("text"));
+  } catch {
+    return null;
+  }
+};
+
+/** A Messages invite code as it travels (`invite=` on a download, stella.sh/i/<code>), or null. */
+export const cleanInviteCode = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toLowerCase();
+  return SOCIAL_INVITE_CODE_PATTERN.test(code) ? code : null;
+};
+
+/** The invite a download came from: `invite=<code>` on a stella.sh address, or the stella.sh/i/<code> page itself. */
+export const installInviteFromUrl = (raw: string | null | undefined): string | null => {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw.trim());
+    if (!STELLA_HOSTS.has(url.hostname)) return null;
+    return cleanInviteCode(url.searchParams.get("invite")) ?? cleanInviteCode(/^\/i\/([^/]+)\/?$/.exec(url.pathname)?.[1]);
+  } catch {
+    return null;
+  }
+};
+
+/** `stella://invite/<code>`: an invite opened in an installed Stella. */
+export const inviteLinkCode = (raw: string, protocol = "stella"): string | null => {
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol.toLowerCase() !== `${protocol.toLowerCase()}:` || url.hostname.toLowerCase() !== "invite") return null;
+    return cleanInviteCode(url.pathname.replace(/^\/+|\/+$/g, "")) ?? cleanInviteCode(url.searchParams.get("code"));
   } catch {
     return null;
   }
