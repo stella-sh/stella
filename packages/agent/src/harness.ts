@@ -118,6 +118,8 @@ export type OpenStellaHarness = {
     | {
         status: StellaAgentRecord["status"];
         stopped?: true;
+        /** It sent its finished report (send_message with done: true) and has not been given work since. */
+        finished?: true;
         agentStatus: StellaAgentRecord["agentStatus"];
         attempt: number;
         lastText?: string;

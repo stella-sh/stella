@@ -48,6 +48,17 @@ export const resultFinishedAgain = (resultJson: string | null | undefined): bool
   }
 };
 
+/** Whether a stored result is a finished report (send_message with done: true), rather than an end while waiting. */
+export const resultReportedDone = (resultJson: string | null | undefined): boolean => {
+  if (!resultJson) return false;
+  try {
+    const parsed = JSON.parse(resultJson) as { done?: unknown } | null;
+    return Boolean(parsed && typeof parsed === "object" && parsed.done === true);
+  } catch {
+    return false;
+  }
+};
+
 const OTHER_INPUT_RE =
   /^\s*(?:<agent-message from="[^"\n]*" thread_id="[^"\n]*"(?: relation="(?!started you")[^"\n]*")?>|\[wake:|\[Agent |\[Task |\[Subagent |\[Your helper is waiting on you\]|\[Not delivered\]|Your helper "[^"\n]*" \(thread_id: [^)\n]*\) was stopped)/u;
 

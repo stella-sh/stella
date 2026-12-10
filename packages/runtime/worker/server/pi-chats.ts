@@ -1020,11 +1020,21 @@ export const piChatsFor = (
   return chats;
 };
 
+/**
+ * A task that sent its finished report, failed or was stopped is not reopened by work it left behind (a background
+ * command ending, a restart stopping one): only a message from someone starts it again.
+ */
+const endedForWakes = (status: { status: string; finished?: true } | undefined): boolean =>
+  !status || status.status === "error" || status.status === "canceled" || status.finished === true;
+
 export const piBackgroundExitTarget = (
   session: OpenSession,
   hostBus: HostBus.Interface,
 ): import("../../kernel/runner/types.js").BackgroundExitTarget => ({
-  status: async (agentId) => (await (await piChatsFor(session, hostBus)).agentStatus(agentId))?.status ?? "canceled",
+  status: async (agentId) => {
+    const status = await (await piChatsFor(session, hostBus)).agentStatus(agentId);
+    return status?.finished ? "finished" : (status?.status ?? "canceled");
+  },
   deliver: async ({ agentId, eventId, text }) =>
     (await (await piChatsFor(session, hostBus)).deliverAgentMessage(agentId, text, eventId)) !== "not_found",
 });
@@ -1160,6 +1170,12 @@ const tellTasksOfStoppedShells = async (
   const told = new Set<string>();
   for (const [agentId, shells] of byAgent) {
     const ended = endedByAgent.get(agentId) ?? [];
+    if (endedForWakes(await chats.agentStatus(agentId).catch(() => undefined))) {
+      console.info("[pi-chat] not telling an ended task of its background work the restart stopped", { agentId });
+      for (const shell of shells) told.add(shell.sessionId);
+      for (const exit of ended) told.add(exit.sessionId);
+      continue;
+    }
     const text = [
       shells.length > 0
         ? "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background work you had started before it finished, so it will not report.]"
@@ -1338,6 +1354,10 @@ const tellTasksOfStoppedClaudeCodeBackground = async (
   const byThread = new Map<string, StoppedClaudeCodeBackground[]>();
   for (const entry of stopped) byThread.set(entry.threadId, [...(byThread.get(entry.threadId) ?? []), entry]);
   for (const [threadId, entries] of byThread) {
+    if (endedForWakes(await chats.agentStatus(threadId).catch(() => undefined))) {
+      console.info("[pi-chat] not telling an ended task of its Claude Code background work the restart stopped", { threadId });
+      continue;
+    }
     const tasks = entries.flatMap((entry) => entry.tasks);
     const text = [
       "[wake: Stella restarted on this computer (an update, restart, quit or crash), and that stopped background work you had left running before it finished, so it will not report.]",

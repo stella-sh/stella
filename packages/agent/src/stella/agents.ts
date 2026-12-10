@@ -3821,6 +3821,7 @@ export function stellaAgents(host: StellaAgentsHost) {
     | {
         status: StellaAgentRecord["status"];
         stopped?: true;
+        finished?: true;
         agentStatus: AgentStatus;
         attempt: number;
         lastText?: string;
@@ -3835,7 +3836,12 @@ export function stellaAgents(host: StellaAgentsHost) {
     if (found.record.remote) {
       const run = remoteRunOf(found.record, found.given);
       return run.phase === "settled"
-        ? { status: run.outcome === "failed" ? "error" : "completed", agentStatus: run.outcome, attempt }
+        ? {
+            status: run.outcome === "failed" ? "error" : "completed",
+            agentStatus: run.outcome,
+            attempt,
+            ...(run.outcome === "completed" ? { finished: true as const } : {}),
+          }
         : { status: "running", agentStatus: "running", attempt };
     }
     const { recent, latest, standing } = await localView(harness, found.record, context);
@@ -3845,7 +3851,8 @@ export function stellaAgents(host: StellaAgentsHost) {
       .find((text) => text.length > 0);
     const shown = deviceAgentStatus(standing);
     const error = shown.agentStatus === "failed" && latest?.stopReason === "error" ? agentFailureText(latest) : undefined;
-    return { ...shown, attempt, ...(lastText ? { lastText } : {}), ...(error ? { error } : {}) };
+    const finished = shown.status === "completed" && found.record.finished === true;
+    return { ...shown, attempt, ...(finished ? { finished: true as const } : {}), ...(lastText ? { lastText } : {}), ...(error ? { error } : {}) };
   };
 
   const agentRecords = async (harness: Harness, context: Context): Promise<StellaAgentRecord[]> => {

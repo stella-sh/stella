@@ -4286,6 +4286,8 @@ export function desktopChats(options: DesktopChatsOptions) {
       | {
           conversationId: string;
           status: "running" | "waiting" | "completed" | "error" | "canceled";
+          /** It sent its finished report and has not been given work since. */
+          finished?: true;
           attempt: number;
           lastText?: string;
           waitingFor?: string;
@@ -4306,6 +4308,7 @@ export function desktopChats(options: DesktopChatsOptions) {
             : record.agentStatus === "canceled"
               ? record.agentStatus
               : record.status,
+        ...(record.finished && record.status === "completed" && record.agentStatus === "completed" ? { finished: true as const } : {}),
         attempt: record.attempt,
         ...(record.lastText ? { lastText: record.lastText } : {}),
         ...(record.waitingFor ? { waitingFor: record.waitingFor } : {}),

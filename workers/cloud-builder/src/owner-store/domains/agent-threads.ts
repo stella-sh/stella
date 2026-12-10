@@ -75,7 +75,7 @@ import {
   type AgentMoveSettlement,
   type AgentTaskWakersResult,
 } from "@stella/contracts/backend/agent-threads";
-import { completedResultJson, DONE_ACCEPTED_TEXT, doneNotToStarterText, doneWhileHelpersWorkText, finishedAgainResultJson, helperWait } from "@stella/contracts/agent-messaging";
+import { completedResultJson, resultReportedDone, DONE_ACCEPTED_TEXT, doneNotToStarterText, doneWhileHelpersWorkText, finishedAgainResultJson, helperWait } from "@stella/contracts/agent-messaging";
 import { CONVERSATION_TITLE_MAX } from "@stella/contracts/backend/conversations";
 import { readMainConversationId } from "./conversations.js";
 import { selectCloudModel } from "./engines.js";
@@ -2725,11 +2725,28 @@ export const deliverScheduledMessage = async (
     source: `schedule:${args.scheduleId}`,
   });
 
+/**
+ * A task that finished (sent its done report), failed or was stopped is not reopened by work it left behind: a background
+ * command ending, or a notice that a restart stopped it. NOT_FOUND tells the sandbox to settle that work as told.
+ */
+const endedForBackgroundWake = (thread: ThreadRow): boolean =>
+  thread.status === "failed" ||
+  thread.status === "canceled" ||
+  thread.status === "paused" ||
+  (thread.status === "completed" && resultWaitingFor(thread.result_json) === undefined && resultReportedDone(thread.result_json));
+
 export const deliverBackgroundWake = async (
   ctx: OwnerContext,
   args: { ownerGeneration: string; threadId: string; eventId: string; text: string },
-): Promise<AgentControlResult> =>
-  await deliverAgentMessage(ctx, {
+): Promise<AgentControlResult> => {
+  const to = isPlacementThreadId(args.threadId) ? (placementAliasThreadId(ctx.db, args.threadId) ?? args.threadId) : args.threadId;
+  const thread = readThread(ctx.db, to);
+  if (thread && endedForBackgroundWake(thread)) {
+    throw new RpcError("NOT_FOUND", `${to} has ended (${thread.status}), so its background work no longer wakes it.`, {
+      reason: "background_wake_task_ended",
+    });
+  }
+  return await deliverAgentMessage(ctx, {
     ownerGeneration: args.ownerGeneration,
     commandId: args.eventId,
     to: args.threadId,
@@ -2739,6 +2756,7 @@ export const deliverBackgroundWake = async (
     kind: "message",
     source: `background-exit:${args.threadId}`,
   });
+};
 
 export const deliverWorkspaceSaveNotice = async (
   ctx: OwnerContext,

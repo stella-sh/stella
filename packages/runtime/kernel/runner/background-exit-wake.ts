@@ -44,6 +44,11 @@ export type BackgroundExitWakeDeps = {
   now?: () => number;
 };
 export type BackgroundExitWake = ReturnType<typeof createBackgroundExitWake>;
+/**
+ * Thread statuses that end what a task's leftover background work may do: it finished (sent its done report), failed
+ * or was stopped. Its exits are settled as told rather than reopening it; a message from someone starts it again.
+ */
+const ENDED_STATUSES = new Set(["canceled", "finished", "error"]);
 const EXIT_LOG_DIRNAME = "background-exits";
 const EXIT_LOG_TTL_MS = 24 * 60 * 60 * 1000;
 const COALESCE_WINDOW_MS = 2_000;
@@ -286,7 +291,10 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
           release();
           return;
         }
-        if (status === "canceled") {
+        if (ENDED_STATUSES.has(status)) {
+          console.info(`[background-wake] not waking ${entry.agentId}: it has ended (${status}); ${exits.length} background exit(s) settled`);
+          for (const exit of exits) deps.ackShellExit(exit.sessionId);
+          entry.pendingDelivery = null;
           clearEntry(key, entry);
           return;
         }
@@ -351,7 +359,7 @@ export const createBackgroundExitWake = (deps: BackgroundExitWakeDeps) => {
     if (!shell) return;
     if (deps.getThreadStatus) {
       const status = await deps.getThreadStatus(entry.agentId, entry.conversationId).catch(() => undefined);
-      if (status === "canceled" || !isCurrent()) return;
+      if ((status !== undefined && ENDED_STATUSES.has(status)) || !isCurrent()) return;
     }
     const text = await buildIdleWakeText(shell, notice, now());
     if (!isCurrent()) return;
