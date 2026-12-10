@@ -3,11 +3,13 @@ import type { ReactNode } from "react";
 import { derive, font, fontSize, look, mix, radius, type Tokens, useTokens } from "../theme";
 import { Icon, type IconData } from "./icons";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost";
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "destructive";
 export type ButtonSize = "small" | "normal" | "large" | "sm" | "md" | "lg";
 
 export type ButtonProps = {
   id?: string;
+  /** Working: pressing does nothing and it reads dimmed (master's shows a spinner). */
+  busy?: boolean;
   variant?: ButtonVariant;
   size?: ButtonSize;
   disabled?: boolean;
@@ -39,6 +41,14 @@ function looks(t: Tokens, variant: ButtonVariant, disabled: boolean): Look {
       return disabled
         ? { fill: c.primary, border: c.border, text: c.primaryForeground, opacity: 0.5 }
         : { fill: c.primary, hover: c.primaryHover, press: c.primaryPress, border: c.border, text: c.primaryForeground };
+    case "destructive":
+      return disabled
+        ? { fill: c.destructive, text: c.destructiveForeground, opacity: 0.5 }
+        : { fill: c.destructive, hover: mix(c.foreground, 10, c.destructive), press: mix(c.foreground, 16, c.destructive), text: c.destructiveForeground, pressScale: 0.98 };
+    case "danger":
+      return disabled
+        ? { fill: c.muted, text: c.mutedForeground, shadows: t.shadow.xsBorder }
+        : { fill: c.buttonSecondaryBase, hover: mix(c.destructive, t.dark ? 16 : 10, c.buttonSecondaryBase), press: mix(c.destructive, t.dark ? 22 : 15, c.buttonSecondaryBase), text: c.destructive, shadows: t.shadow.xsBorder, pressScale: 0.98 };
     case "ghost":
       return disabled
         ? { text: c.mutedForeground, opacity: 0.7 }
@@ -53,10 +63,12 @@ function looks(t: Tokens, variant: ButtonVariant, disabled: boolean): Look {
 const MOTION_150 = { dur: 0.15 } as const;
 const PILL_TEXT_LG = look(fontSize.sm, 500, { em: 0 });
 const PILL_TEXT_SM = look(fontSize.xs, 500, { em: 0 });
-const focusRingFor = (t: Tokens) => derive(t, "focus-ring:2:2", (tk) => ({ width: 2, offset: 2, color: tk.c.ring }));
+export const DISABLED_OPACITY = 0.5;
+export const focusRingFor = (t: Tokens) => derive(t, "focus-ring:2:2", (tk) => ({ width: 2, offset: 2, color: tk.c.ring }));
 
 /** desktop-ui's `Button` (`[data-component="button"]`): primary, secondary (default) and ghost; small, normal, large. */
-export function Button({ id, variant = "secondary", size = "normal", disabled = false, icon, iconRight, title, label, w, onPress, children }: ButtonProps) {
+export function Button({ id, variant = "secondary", size = "normal", disabled: disabledProp = false, busy = false, icon, iconRight, title, label, w, onPress, children }: ButtonProps) {
+  const disabled = disabledProp || busy;
   const t = useTokens();
   const s = SIZES[size];
   const l = derive(t, `button:${variant}:${disabled}`, (t) => looks(t, variant, disabled));

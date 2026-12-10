@@ -5194,8 +5194,8 @@
       "mentions": "Только @упоминания",
       "none": "Никакие",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} в «{group}»",
+      "channelTitle": "{name} в {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5222,6 +5222,25 @@
       "signIn": "Войти",
       "failedTitle": "Сообщения не загрузились",
       "failedBody": "Проверь подключение и снова открой Сообщения."
+    },
+    "emotes": {
+      "make": "Создать эмоут",
+      "makeFrom": "Создать эмоут «{prompt}»",
+      "describe": "Опиши эмоут…",
+      "hint": "Напиши, что хочешь, и нажми Enter",
+      "making": "Создаём…",
+      "ready": "Enter — оставить",
+      "failed": "Не удалось создать эмоут",
+      "name": "Название эмоута",
+      "again": "Ещё раз",
+      "keep": "Оставить",
+      "back": "Назад к эмодзи",
+      "addToMine": "Добавить {name} к своим",
+      "addToTeam": "Добавить {name} в эту команду",
+      "removeFromTeam": "Убрать {name} из этой команды",
+      "report": "Пожаловаться на {name}",
+      "added": "{name} теперь твой",
+      "addedToTeam": "{name} добавлен в эту команду"
     }
   }
 }

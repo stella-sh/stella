@@ -15,7 +15,7 @@
 //     `packages/mobile-rune/js/replace/ui/features/messages/<file>` (js/build.ts swaps it in).
 //  3. Deep-merges the `messages` namespace of every desktop locale into ours: upstream wins where
 //     both have a key, phone-only keys (`messages.phone.*`) stay until upstream carries them.
-//  4. Makes sure `packages/contracts/backend/api.ts` joins SocialCalls/SocialViews.
+//  4. Makes sure `packages/contracts/backend/api.ts` joins every social*.ts contract's Social…Calls/Social…Views.
 //  5. Lists imports of the carried files that don't resolve on this branch (shared pieces to bring
 //     or stand in for), and the desktop UI files outside the feature that changed upstream since the
 //     last sync (to port by hand: the Composer's `people` prop was one).
@@ -110,16 +110,27 @@ for (const name of git("ls-tree", "--name-only", sha, `${localeDir}/`).split("\n
 const apiPath = join(root, "packages/contracts/backend/api.ts");
 let api = readFileSync(apiPath, "utf8");
 const apiBefore = api;
-if (!api.includes('from "./social.js"')) {
-  const lines = api.split("\n");
-  const lastImport = lines.reduce((at, line, i) => (line.startsWith("import ") ? i : at), -1);
-  lines.splice(lastImport + 1, 0, 'import type { SocialCalls, SocialViews } from "./social.js";');
-  api = lines.join("\n");
+// Every social*.ts contract that declares its own `Social…Calls` / `Social…Views` joins the backend's call and view maps.
+const contractsDir = join(root, "packages/contracts/backend");
+for (const file of readdirSync(contractsDir).filter((f) => /^social[\w-]*\.ts$/u.test(f)).sort()) {
+  const src = readFileSync(join(contractsDir, file), "utf8");
+  const names = [...src.matchAll(/^export type (Social\w*(?:Calls|Views)) = /gmu)].map((m) => m[1]!);
+  if (!names.length) continue;
+  const from = `./${file.replace(/\.ts$/u, ".js")}`;
+  if (!api.includes(`from "${from}"`)) {
+    const lines = api.split("\n");
+    const lastImport = lines.reduce((at, line, i) => (line.startsWith("import ") ? i : at), -1);
+    lines.splice(lastImport + 1, 0, `import type { ${names.join(", ")} } from "${from}";`);
+    api = lines.join("\n");
+  }
+  for (const name of names) {
+    if (new RegExp(`&\\s*${name}\\b`, "u").test(api)) continue;
+    const target = name.endsWith("Calls") ? "BackendCalls" : "BackendViews";
+    api = api.replace(new RegExp(`(export type ${target} = [\\s\\S]*?)(;\\n)`, "u"), `$1 &\n  ${name}$2`);
+  }
 }
-if (!/&\s*SocialCalls;/u.test(api)) api = api.replace(/(export type BackendCalls = [\s\S]*?)(;\n)/u, "$1 &\n  SocialCalls$2");
-if (!/&\s*SocialViews;/u.test(api)) api = api.replace(/(export type BackendViews = [\s\S]*?)(;\n)/u, "$1 &\n  SocialViews$2");
 if (api !== apiBefore) {
-  console.log("  api.ts: SocialCalls/SocialViews joined");
+  console.log("  api.ts: the social contracts' calls and views joined");
   if (!dry) writeFileSync(apiPath, api);
 }
 

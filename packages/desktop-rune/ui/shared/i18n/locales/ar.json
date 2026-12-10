@@ -5328,8 +5328,8 @@
       "mentions": "الإشارات (@) فقط",
       "none": "لا شيء",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} في {group}",
+      "channelTitle": "{name} في {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5356,6 +5356,25 @@
       "signIn": "تسجيل الدخول",
       "failedTitle": "لم يتم تحميل الرسائل",
       "failedBody": "تحقّق من اتصالك، ثم افتح الرسائل مجددًا."
+    },
+    "emotes": {
+      "make": "إنشاء إيموت",
+      "makeFrom": "إنشاء «{prompt}» كإيموت",
+      "describe": "صِف إيموت…",
+      "hint": "اكتب ما تريده واضغط Enter",
+      "making": "جارٍ الإنشاء…",
+      "ready": "Enter للاحتفاظ به",
+      "failed": "تعذّر إنشاء هذا الإيموت",
+      "name": "اسم الإيموت",
+      "again": "مرة أخرى",
+      "keep": "احتفظ به",
+      "back": "العودة إلى الرموز التعبيرية",
+      "addToMine": "إضافة {name} إلى إيموتاتك",
+      "addToTeam": "إضافة {name} إلى هذا الفريق",
+      "removeFromTeam": "إزالة {name} من هذا الفريق",
+      "report": "الإبلاغ عن {name}",
+      "added": "أصبح {name} لك الآن",
+      "addedToTeam": "تمت إضافة {name} إلى هذا الفريق"
     }
   }
 }

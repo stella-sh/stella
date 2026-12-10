@@ -5060,8 +5060,8 @@
       "mentions": "Μόνο @αναφορές",
       "none": "Καμία",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} στο {group}",
+      "channelTitle": "{name} στο {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5088,6 +5088,25 @@
       "signIn": "Σύνδεση",
       "failedTitle": "Τα μηνύματα δεν φορτώθηκαν",
       "failedBody": "Έλεγξε τη σύνδεσή σου και άνοιξε ξανά τα Μηνύματα."
+    },
+    "emotes": {
+      "make": "Δημιουργία emote",
+      "makeFrom": "Δημιουργία «{prompt}» ως emote",
+      "describe": "Περιέγραψε ένα emote…",
+      "hint": "Γράψε τι θέλεις και πάτα Enter",
+      "making": "Δημιουργείται…",
+      "ready": "Το Enter το κρατάει",
+      "failed": "Δεν ήταν δυνατή η δημιουργία του emote",
+      "name": "Όνομα emote",
+      "again": "Ξανά",
+      "keep": "Κράτα το",
+      "back": "Πίσω στα emoji",
+      "addToMine": "Προσθήκη {name} στα δικά σου",
+      "addToTeam": "Προσθήκη {name} σε αυτή την ομάδα",
+      "removeFromTeam": "Αφαίρεση {name} από αυτή την ομάδα",
+      "report": "Αναφορά: {name}",
+      "added": "Το {name} είναι πλέον δικό σου",
+      "addedToTeam": "Το {name} προστέθηκε στην ομάδα"
     }
   }
 }

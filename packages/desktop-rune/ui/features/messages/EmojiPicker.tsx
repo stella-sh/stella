@@ -20,6 +20,8 @@ import {
   type SkinTone,
 } from "./emoji/emoji-catalog";
 import { EmojiIcons } from "./emoji/emoji-icons";
+import { EmoteMaker, EmoteGlyph } from "./emotes/EmoteParts";
+import { useSendableEmotes } from "./emotes/emotes-store";
 
 export type EmojiPickerProps = {
   /** The id of the element the picker hangs from (the react button, the composer's emoji button). */
@@ -34,6 +36,10 @@ export type EmojiPickerProps = {
   side?: "top" | "bottom" | "left" | "right";
   align?: "start" | "center" | "end";
   id?: string;
+  /** The Team whose emotes show beside the viewer's own (the open conversation's). */
+  communityId?: string | null;
+  /** Opens on "Make an emote" with this description. */
+  makePrompt?: string | null;
 };
 
 type SectionId = "recent" | EmojiGroupId;
@@ -124,17 +130,37 @@ function buildGrid(sections: { id: SectionId; cells: Cell[] }[], labelled: boole
 }
 
 /** Every emoji (Unicode's set, as far as this computer's emoji font draws it) with search, sections, skin tones and recents. */
-export function EmojiPicker({ anchor, open, onClose, onPick, side = "top", align = "center", id = "emoji-picker" }: EmojiPickerProps) {
+export function EmojiPicker({ anchor, open, onClose, onPick, side = "top", align = "center", id = "emoji-picker", communityId = null, makePrompt = null }: EmojiPickerProps) {
   const t = useT();
   const onOpenChange = useCallback((next: boolean) => (next ? undefined : onClose()), [onClose]);
   return (
     <Popover id={id} open={open} onOpenChange={onOpenChange} anchorTo={anchor} side={side} align={align} sideOffset={8} width={WIDTH} padded={false} label={t("messages.emoji.title")}>
-      <PickerBody id={id} onClose={onClose} onPick={onPick} />
+      <PickerBody id={id} onClose={onClose} onPick={onPick} communityId={communityId} makePrompt={makePrompt} />
     </Popover>
   );
 }
 
-function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; onPick: (emoji: string) => void }) {
+function PickerBody({ id, onClose, onPick, communityId, makePrompt }: { id: string; onClose: () => void; onPick: (emoji: string) => void; communityId: string | null; makePrompt: string | null }) {
+  const [making, setMaking] = useState<string | null>(makePrompt);
+  const emotes = useSendableEmotes(communityId);
+  if (making !== null) {
+    return (
+      <EmoteMaker
+        id={`${id}-maker`}
+        initialPrompt={making}
+        communityId={communityId}
+        onBack={() => setMaking(null)}
+        onKept={(shortcode) => {
+          onPick(shortcode);
+          onClose();
+        }}
+      />
+    );
+  }
+  return <EmojiGrid id={id} onClose={onClose} onPick={onPick} emotes={emotes} onMake={setMaking} />;
+}
+
+function EmojiGrid({ id, onClose, onPick, emotes, onMake }: { id: string; onClose: () => void; onPick: (emoji: string) => void; emotes: Array<{ name: string; url: string; team: boolean }>; onMake: (prompt: string) => void }) {
   const t = useT();
   const tk = useTokens();
   const locale = useLocale();
@@ -148,6 +174,11 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
   const [pinnedSection, setPinnedSection] = useState<SectionId | null>(null);
   const scrollId = `${id}-grid`;
   const searching = query.trim().length > 0;
+  const [emoteHover, setEmoteHover] = useState<{ name: string; url: string } | null>(null);
+  const shownEmotes = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/^:|:$/gu, "");
+    return q ? emotes.filter((e) => e.name.includes(q)) : emotes;
+  }, [emotes, query]);
 
   useEffect(() => loadEmojiNames(locale), [locale]);
 
@@ -306,11 +337,31 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
               onKey={onKey}
               onInput={setQuery}
               onSubmit={() => {
-                if (activeCell) pick(activeCell.value);
+                if (shownEmotes[0] && searching) pick(`:${shownEmotes[0].name}:`);
+                else if (activeCell) pick(activeCell.value);
+                else if (searching) onMake(query.trim());
               }}
             />
           </row>
         )}
+        <box
+          id={`${id}-make`}
+          role="button"
+          label={t("messages.emotes.make")}
+          title={t("messages.emotes.make")}
+          focusable
+          w={32}
+          h={32}
+          center
+          shrink={false}
+          radius={FIELD_RADIUS}
+          hover={g.pill}
+          onPress={() => onMake(query.trim())}
+        >
+          <text size={TONE_GLYPH} lineHeight={TONE_GLYPH + 4}>
+            {"\u2728"}
+          </text>
+        </box>
         <box
           id={`${id}-tone`}
           role="button"
@@ -363,6 +414,7 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
           })}
         </row>
       )}
+      <EmoteStrip id={id} emotes={shownEmotes} onPick={pick} onHover={setEmoteHover} hoverFill={g.pill} />
       <box w="full" h={1} fill={tk.c.borderWeak} />
       {grid.cells.length === 0 ? (
         <col id={`${id}-empty`} w="full" h={gridH} center gap={6}>
@@ -372,6 +424,11 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
           <text {...EMPTY_TEXT} color={tk.c.textWeak}>
             {t("messages.emoji.noResults")}
           </text>
+          <box id={`${id}-make-from`} role="button" focusable mt={6} px={12} h={30} center radius={radius.lg} fill={g.pill} onPress={() => onMake(query.trim())}>
+            <text {...EMPTY_TEXT} color={tk.c.textStrong} nowrap>
+              {t("messages.emotes.makeFrom", { prompt: query.trim() })}
+            </text>
+          </box>
         </col>
       ) : (
         <col id={scrollId} w="full" h={gridH} scrollY noScrollAnchor px={GRID_PAD} pb={GRID_PAD}>
@@ -389,7 +446,14 @@ function PickerBody({ id, onClose, onPick }: { id: string; onClose: () => void; 
         </col>
       )}
       <row id={`${id}-footer`} w="full" h={48} px={14} gap={10} align="center" border={tk.c.borderWeak} borderSides={[1, 0, 0, 0]}>
-        {activeCell ? (
+        {emoteHover ? (
+          <>
+            <EmoteGlyph url={emoteHover.url} size={FOOTER_GLYPH} />
+            <text {...FOOTER_NAME} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate>
+              {`:${emoteHover.name}:`}
+            </text>
+          </>
+        ) : activeCell ? (
           <>
             <text size={FOOTER_GLYPH} lineHeight={FOOTER_GLYPH + 4} shrink={false}>
               {activeCell.value}
@@ -443,5 +507,36 @@ const CellRow = memo(function CellRow({ id, cells, first, active, locale, onHove
         </box>
       ))}
     </row>
+  );
+});
+const STRIP_ROWS = 2;
+
+/** The viewer's emotes, then the Team's, above the standard emoji. */
+const EmoteStrip = memo(function EmoteStrip({ id, emotes, onPick, onHover, hoverFill }: { id: string; emotes: Array<{ name: string; url: string; team: boolean }>; onPick: (value: string) => void; onHover: (emote: { name: string; url: string } | null) => void; hoverFill: string }) {
+  if (emotes.length === 0) return null;
+  const rows = Math.min(STRIP_ROWS, Math.ceil(emotes.length / COLS));
+  return (
+    <col id={`${id}-emotes`} w="full" h={rows * CELL + 4} scrollY px={GRID_PAD} pb={4}>
+      <row w="full" wrap>
+        {emotes.map((e) => (
+          <box
+            key={`${e.team ? "t" : "m"}:${e.name}`}
+            id={`${id}-emote-${e.name}`}
+            role="button"
+            label={`:${e.name}:`}
+            focusable
+            w={CELL}
+            h={CELL}
+            center
+            radius={radius.lg}
+            hover={hoverFill}
+            onHover={(inside) => onHover(inside ? e : null)}
+            onPress={() => onPick(`:${e.name}:`)}
+          >
+            <EmoteGlyph url={e.url} size={GLYPH + 4} />
+          </box>
+        ))}
+      </row>
+    </col>
   );
 });

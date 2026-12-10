@@ -5155,6 +5155,25 @@
       "signIn": "Accedi",
       "failedTitle": "I messaggi non si sono caricati",
       "failedBody": "Controlla la connessione, poi riapri Messaggi."
+    },
+    "emotes": {
+      "make": "Crea un’emote",
+      "makeFrom": "Crea “{prompt}” come emote",
+      "describe": "Descrivi un’emote…",
+      "hint": "Scrivi cosa vuoi e premi Invio",
+      "making": "Creazione in corso…",
+      "ready": "Invio per tenerla",
+      "failed": "Impossibile creare quell’emote",
+      "name": "Nome dell’emote",
+      "again": "Ancora",
+      "keep": "Tieni",
+      "back": "Torna alle emoji",
+      "addToMine": "Aggiungi {name} alle tue",
+      "addToTeam": "Aggiungi {name} a questo team",
+      "removeFromTeam": "Rimuovi {name} da questo team",
+      "report": "Segnala {name}",
+      "added": "{name} ora è tua",
+      "addedToTeam": "{name} aggiunta a questo team"
     }
   }
 }

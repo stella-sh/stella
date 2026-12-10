@@ -4992,8 +4992,8 @@
       "mentions": "Hanya @sebutan",
       "none": "Tidak ada",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} di {group}",
+      "channelTitle": "{name} di {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5020,6 +5020,25 @@
       "signIn": "Masuk",
       "failedTitle": "Pesan gagal dimuat",
       "failedBody": "Periksa koneksimu, lalu buka Pesan lagi."
+    },
+    "emotes": {
+      "make": "Buat emote",
+      "makeFrom": "Buat “{prompt}” sebagai emote",
+      "describe": "Jelaskan emote…",
+      "hint": "Ketik yang kamu mau lalu tekan Enter",
+      "making": "Membuat…",
+      "ready": "Enter untuk menyimpan",
+      "failed": "Emote itu gagal dibuat",
+      "name": "Nama emote",
+      "again": "Lagi",
+      "keep": "Simpan",
+      "back": "Kembali ke emoji",
+      "addToMine": "Tambahkan {name} ke milikmu",
+      "addToTeam": "Tambahkan {name} ke tim ini",
+      "removeFromTeam": "Hapus {name} dari tim ini",
+      "report": "Laporkan {name}",
+      "added": "{name} sekarang milikmu",
+      "addedToTeam": "{name} ditambahkan ke tim ini"
     }
   }
 }

@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
 import type { SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
-import { useT } from "@/shared/i18n";
+import { useLocale, useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
 import { WorkingDots } from "../../../../desktop-rune/ui/kit";
 import { StellaCharacter } from "../../../../desktop-rune/ui/kit/StellaCharacter";
@@ -16,6 +16,9 @@ import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/Pers
 import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
+import { ColonSuggestions, colonChoices, EmoteMaker, EmoteMessageText, ReactionGlyph, replaceColonQuery, type ColonChoice } from "../../../../desktop-rune/ui/features/messages/emotes/EmoteParts";
+import { useSendableEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
+import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/messages/emoji/emoji-catalog";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { attachmentOwnerKey, browserAttachmentUploads, currentBrowserAttachmentOwner, setBrowserAttachmentOwner, useUnsentBrowserAttachments } from "../../../../desktop-rune/ui/features/cloud/browser-chat-attachments";
@@ -158,7 +161,7 @@ function FileAttachment({ conversationId, attachment, mine }: { conversationId: 
   );
 }
 
-function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversationId: string; mine: boolean }) {
+function Reactions({ m, conversationId, mine, communityId }: { m: SocialMessage; conversationId: string; mine: boolean; communityId: string | null }) {
   const l = useLook();
   const c = useRn();
   if (m.reactions.length === 0) return null;
@@ -166,9 +169,7 @@ function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversation
     <row gap={4} wrap justify={mine ? "end" : "start"} mt={2}>
       {m.reactions.map((r) => (
         <row key={r.emoji} id={`people-reaction-${m.seq}-${r.emoji}`} role="button" label={`${r.emoji} ${r.count}`} selected={r.mine} focusable h={26} px={8} gap={4} align="center" radius={radius.full} fill={r.mine ? l.chipMine : l.chip} border={r.mine ? l.chipMineBorder : undefined} pressScale={0.92} onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine })}>
-          <text size={15} lineHeight={18}>
-            {r.emoji}
-          </text>
+          <ReactionGlyph emoji={r.emoji} m={m} communityId={communityId} />
           <text size={12} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? c.text : c.textMuted}>
             {String(r.count)}
           </text>
@@ -241,11 +242,12 @@ function usePending(conversationId: string): Pending[] {
   return useSyncExternalStore(subscribePending, () => pendingByConversation.get(conversationId) ?? NO_PENDING);
 }
 const PENDING_ID = "pending-";
+const COLON_QUERY = /(^|\s):([a-z0-9_]{1,32})$/u;
 const asMessage = (p: Pending, meId: string | undefined, seq: number): SocialMessage => ({
   id: PENDING_ID + p.key, seq, authorId: meId ?? null, text: p.text, attachments: [], replyTo: p.replyTo, reactions: [], mentionsMe: false, pinned: false, linkPreview: null, system: null, createdAt: p.createdAt, editedAt: null, deleted: false,
 });
 
-const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, canSend, canPin, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; canSend: boolean; canPin: boolean; highlight: boolean }) {
+const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean }) {
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -306,7 +308,8 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
               {t("messages.deleted")}
             </text>
           ) : (
-            <MessageText text={m.text} color={color} />
+            // Emotes draw as pictures (only emotes: large); anything else reads as plain text.
+            <EmoteMessageText m={m} color={color} communityId={communityId} rich={false} fallback={<MessageText text={m.text} color={color} />} />
           )}
         </>
       )}
@@ -349,7 +352,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             ) : null}
           </col>
         ) : null}
-        <Reactions m={m} conversationId={conversationId} mine={mine} />
+        <Reactions m={m} conversationId={conversationId} mine={mine} communityId={communityId} />
         {m.pinned || m.via === "stella" || marks ? (
           <row gap={8} align="center" px={6}>
             {m.pinned ? <Icon icon={glyph("pin")} size={11} color={c.textWeaker} /> : null}
@@ -577,7 +580,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
               </row>
             );
           const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
         })}
         {windowed ? (
           <row w="full" justify="center" pt={10}>
@@ -753,9 +756,38 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
     if (replyingSeq !== null || editingHere) setFocusRequestId((n) => n + 1);
   }, [replyingSeq, editingHere?.seq]);
   const author = target?.authorId ? thread?.people[target.authorId] : undefined;
+  // The `:` menu: your emotes, this Team's, standard emoji; "Make …" when nothing matches opens the maker.
+  const locale = useLocale();
+  const sendable = useSendableEmotes(conversation?.communityId ?? null);
+  const colon = useMemo(() => colonChoices(message, sendable, (q) => searchEmoji(q, locale, 8).map((e) => ({ glyph: e.glyph, name: `:${emojiName(e, locale).replace(/\s+/gu, "_")}:` }))), [message, sendable, locale]);
+  const [maker, setMaker] = useState<string | null>(null);
+  useEffect(() => setMaker(null), [conversationId]);
+  const pickColon = (choice: ColonChoice) => {
+    if (choice.make) setMaker(choice.make);
+    else setMessage(replaceColonQuery(message, choice.insert));
+  };
   const banner = editingHere ? { label: t("messages.phone.editing"), text: editingHere.text, cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: target.text || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
   return (
     <col w="full">
+      {maker !== null ? (
+        <col id="people-emote-maker" mx={16} mb={6} pad={12} radius={radius.xl} fill={c.surface} border={c.border}>
+          <EmoteMaker
+            id="phone-emote-maker"
+            initialPrompt={maker}
+            communityId={conversation?.communityId ?? null}
+            onKept={(code) => {
+              setMaker(null);
+              setMessage(COLON_QUERY.test(message) ? replaceColonQuery(message, `${code} `) : `${message}${message && !message.endsWith(" ") ? " " : ""}${code} `);
+              setFocusRequestId((n) => n + 1);
+            }}
+            onBack={() => setMaker(null)}
+          />
+        </col>
+      ) : colon.length ? (
+        <col px={16}>
+          <ColonSuggestions choices={colon} active={-1} onPick={pickColon} maxW={10_000} />
+        </col>
+      ) : null}
       {banner ? (
         <row id="people-composer-banner" mx={16} mb={4} pl={12} pr={4} h={38} gap={8} align="center" radius={radius.xl} fill={c.surface} border={c.border}>
           <box w={2.5} h={18} radius={radius.xs} fill={c.accent} />

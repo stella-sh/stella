@@ -11,6 +11,8 @@ export type TextFieldProps = {
   error?: string;
   variant?: "normal" | "ghost";
   multiline?: boolean;
+  /** A multiline field's starting height, in lines. */
+  rows?: number;
   secure?: boolean;
   readOnly?: boolean;
   autoFocus?: boolean;
@@ -20,7 +22,7 @@ export type TextFieldProps = {
 };
 
 /** desktop-ui's `TextField` (`[data-component="input"]`): label, a 32pt bordered field that trades its border for the focus ring, description, error. */
-export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "normal", multiline, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit }: TextFieldProps) {
+export function TextField({ id, value, placeholder, label, hideLabel, description, error, variant = "normal", multiline, rows, secure, readOnly, autoFocus, disabled, onValueChange, onSubmit }: TextFieldProps) {
   const t = useTokens();
   const c = t.c;
   const [focused, setFocused] = useState(false);
@@ -41,7 +43,7 @@ export function TextField({ id, value, placeholder, label, hideLabel, descriptio
       color={c.foreground}
       w="full"
       grow={1}
-      minH={variant === "ghost" ? undefined : multiline ? 20 : undefined}
+      minH={variant === "ghost" ? undefined : multiline ? (rows ? rows * 20 : 20) : undefined}
       onFocus={setFocused}
       onInput={onValueChange}
       onSubmit={onSubmit}

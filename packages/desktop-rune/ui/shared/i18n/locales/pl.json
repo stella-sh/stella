@@ -5194,8 +5194,8 @@
       "mentions": "Tylko @wzmianki",
       "none": "Żadne",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} w: {group}",
+      "channelTitle": "{name} w: {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5222,6 +5222,25 @@
       "signIn": "Zaloguj się",
       "failedTitle": "Wiadomości się nie wczytały",
       "failedBody": "Sprawdź połączenie i otwórz Wiadomości ponownie."
+    },
+    "emotes": {
+      "make": "Utwórz emotkę",
+      "makeFrom": "Utwórz emotkę „{prompt}”",
+      "describe": "Opisz emotkę…",
+      "hint": "Wpisz, czego chcesz, i naciśnij Enter",
+      "making": "Tworzenie…",
+      "ready": "Enter, żeby zachować",
+      "failed": "Nie udało się utworzyć tej emotki",
+      "name": "Nazwa emotki",
+      "again": "Jeszcze raz",
+      "keep": "Zachowaj",
+      "back": "Wróć do emoji",
+      "addToMine": "Dodaj {name} do swoich",
+      "addToTeam": "Dodaj {name} do tego zespołu",
+      "removeFromTeam": "Usuń {name} z tego zespołu",
+      "report": "Zgłoś {name}",
+      "added": "{name} jest teraz twoja",
+      "addedToTeam": "Dodano {name} do tego zespołu"
     }
   }
 }

@@ -5127,8 +5127,8 @@
       "mentions": "רק אזכורי @",
       "none": "שום דבר",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} ב-{group}",
+      "channelTitle": "{name} ב-{place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5155,6 +5155,25 @@
       "signIn": "התחברות",
       "failedTitle": "ההודעות לא נטענו",
       "failedBody": "בדקו את החיבור ואז פתחו שוב את ההודעות."
+    },
+    "emotes": {
+      "make": "יצירת אימוט",
+      "makeFrom": "יצירת „{prompt}” כאימוט",
+      "describe": "תארו אימוט…",
+      "hint": "כתבו מה אתם רוצים והקישו Enter",
+      "making": "יוצרים…",
+      "ready": "Enter שומר אותו",
+      "failed": "לא הצלחנו ליצור את האימוט",
+      "name": "שם האימוט",
+      "again": "שוב",
+      "keep": "לשמור",
+      "back": "חזרה לאימוג׳י",
+      "addToMine": "הוספת {name} לשלכם",
+      "addToTeam": "הוספת {name} לצוות הזה",
+      "removeFromTeam": "הסרת {name} מהצוות הזה",
+      "report": "דיווח על {name}",
+      "added": "{name} עכשיו שלכם",
+      "addedToTeam": "{name} נוסף לצוות הזה"
     }
   }
 }

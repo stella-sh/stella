@@ -5060,8 +5060,8 @@
       "mentions": "Bare @omtaler",
       "none": "Ingen",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} i {group}",
+      "channelTitle": "{name} i {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5088,6 +5088,25 @@
       "signIn": "Logg på",
       "failedTitle": "Meldinger ble ikke lastet inn",
       "failedBody": "Sjekk tilkoblingen, og åpne Meldinger igjen."
+    },
+    "emotes": {
+      "make": "Lag en emote",
+      "makeFrom": "Lag «{prompt}» som emote",
+      "describe": "Beskriv en emote…",
+      "hint": "Skriv hva du vil ha, og trykk Enter",
+      "making": "Lager den…",
+      "ready": "Enter beholder den",
+      "failed": "Kunne ikke lage den emoten",
+      "name": "Navn på emoten",
+      "again": "Igjen",
+      "keep": "Behold",
+      "back": "Tilbake til emoji",
+      "addToMine": "Legg {name} til dine",
+      "addToTeam": "Legg {name} til dette teamet",
+      "removeFromTeam": "Fjern {name} fra dette teamet",
+      "report": "Rapporter {name}",
+      "added": "{name} er din nå",
+      "addedToTeam": "{name} er lagt til i teamet"
     }
   }
 }

@@ -4992,8 +4992,8 @@
       "mentions": "@멘션만",
       "none": "받지 않음",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{group}의 {name}",
+      "channelTitle": "{place}의 {name}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5020,6 +5020,25 @@
       "signIn": "로그인",
       "failedTitle": "메시지를 불러오지 못했어요",
       "failedBody": "연결을 확인한 다음 메시지를 다시 여세요."
+    },
+    "emotes": {
+      "make": "이모트 만들기",
+      "makeFrom": "'{prompt}' 이모트 만들기",
+      "describe": "이모트를 설명하세요…",
+      "hint": "원하는 것을 입력하고 Enter를 누르세요",
+      "making": "만드는 중…",
+      "ready": "Enter를 누르면 저장돼요",
+      "failed": "이모트를 만들지 못했어요",
+      "name": "이모트 이름",
+      "again": "다시",
+      "keep": "저장",
+      "back": "이모지로 돌아가기",
+      "addToMine": "{name}을(를) 내 이모트에 추가",
+      "addToTeam": "{name}을(를) 이 팀에 추가",
+      "removeFromTeam": "{name}을(를) 이 팀에서 삭제",
+      "report": "{name} 신고",
+      "added": "{name}이(가) 이제 내 거예요",
+      "addedToTeam": "{name}을(를) 이 팀에 추가했어요"
     }
   }
 }

@@ -4992,8 +4992,8 @@
       "mentions": "เฉพาะ @การกล่าวถึง",
       "none": "ไม่แจ้งเตือน",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} ใน {group}",
+      "channelTitle": "{name} ใน {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5020,6 +5020,25 @@
       "signIn": "ลงชื่อเข้าใช้",
       "failedTitle": "โหลดข้อความไม่ได้",
       "failedBody": "ตรวจสอบการเชื่อมต่อ แล้วเปิดข้อความอีกครั้ง"
+    },
+    "emotes": {
+      "make": "สร้างอีโมต",
+      "makeFrom": "สร้าง “{prompt}” เป็นอีโมต",
+      "describe": "อธิบายอีโมต…",
+      "hint": "พิมพ์สิ่งที่ต้องการแล้วกด Enter",
+      "making": "กำลังสร้าง…",
+      "ready": "กด Enter เพื่อเก็บไว้",
+      "failed": "สร้างอีโมตนั้นไม่ได้",
+      "name": "ชื่ออีโมต",
+      "again": "อีกครั้ง",
+      "keep": "เก็บไว้",
+      "back": "กลับไปที่อีโมจิ",
+      "addToMine": "เพิ่ม {name} เป็นของคุณ",
+      "addToTeam": "เพิ่ม {name} ในทีมนี้",
+      "removeFromTeam": "นำ {name} ออกจากทีมนี้",
+      "report": "รายงาน {name}",
+      "added": "{name} เป็นของคุณแล้ว",
+      "addedToTeam": "เพิ่ม {name} ในทีมนี้แล้ว"
     }
   }
 }

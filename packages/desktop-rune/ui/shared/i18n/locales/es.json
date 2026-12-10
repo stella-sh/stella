@@ -5127,8 +5127,8 @@
       "mentions": "Solo @menciones",
       "none": "Ninguna",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} en {group}",
+      "channelTitle": "{name} en {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5155,6 +5155,25 @@
       "signIn": "Iniciar sesión",
       "failedTitle": "Los mensajes no se cargaron",
       "failedBody": "Comprueba tu conexión y vuelve a abrir Mensajes."
+    },
+    "emotes": {
+      "make": "Crear un emote",
+      "makeFrom": "Crear «{prompt}» como emote",
+      "describe": "Describe un emote…",
+      "hint": "Escribe lo que quieras y pulsa Intro",
+      "making": "Creándolo…",
+      "ready": "Intro para quedártelo",
+      "failed": "No se pudo crear ese emote",
+      "name": "Nombre del emote",
+      "again": "Otra vez",
+      "keep": "Quedármelo",
+      "back": "Volver a los emojis",
+      "addToMine": "Añadir {name} a los tuyos",
+      "addToTeam": "Añadir {name} a este equipo",
+      "removeFromTeam": "Quitar {name} de este equipo",
+      "report": "Denunciar {name}",
+      "added": "{name} ya es tuyo",
+      "addedToTeam": "{name} se añadió a este equipo"
     }
   }
 }

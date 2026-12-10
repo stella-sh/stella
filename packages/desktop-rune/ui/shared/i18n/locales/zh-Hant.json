@@ -4991,10 +4991,10 @@
       "all": "所有訊息",
       "mentions": "僅 @提及",
       "none": "無",
-      "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
-      "channelPlace": "#{channel} ({team})",
+      "withHandle": "{name}（@{handle}）",
+      "groupTitle": "{group} 中的 {name}",
+      "channelTitle": "{place} 中的 {name}",
+      "channelPlace": "#{channel}（{team}）",
       "channelOnly": "#{channel}"
     },
     "more": {
@@ -5020,6 +5020,25 @@
       "signIn": "登入",
       "failedTitle": "訊息無法載入",
       "failedBody": "請檢查網路連線，然後重新開啟訊息。"
+    },
+    "emotes": {
+      "make": "製作表情貼",
+      "makeFrom": "把「{prompt}」做成表情貼",
+      "describe": "描述一個表情貼…",
+      "hint": "輸入你想要的內容，然後按 Enter",
+      "making": "製作中…",
+      "ready": "按 Enter 保留",
+      "failed": "無法製作這個表情貼",
+      "name": "表情貼名稱",
+      "again": "再來一個",
+      "keep": "保留",
+      "back": "返回表情符號",
+      "addToMine": "把 {name} 加到我的表情貼",
+      "addToTeam": "把 {name} 加到這個團隊",
+      "removeFromTeam": "從這個團隊移除 {name}",
+      "report": "檢舉 {name}",
+      "added": "{name} 現在是你的了",
+      "addedToTeam": "已把 {name} 加到這個團隊"
     }
   }
 }

@@ -5060,8 +5060,8 @@
       "mentions": "Yalnızca @bahsetmeler",
       "none": "Hiçbiri",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} · {group}",
+      "channelTitle": "{name} · {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5088,6 +5088,25 @@
       "signIn": "Giriş yap",
       "failedTitle": "Mesajlar yüklenemedi",
       "failedBody": "Bağlantını kontrol et, sonra Mesajlar'ı yeniden aç."
+    },
+    "emotes": {
+      "make": "Emote oluştur",
+      "makeFrom": "“{prompt}” emote olarak oluştur",
+      "describe": "Bir emote tarif et…",
+      "hint": "Ne istediğini yaz ve Enter'a bas",
+      "making": "Oluşturuluyor…",
+      "ready": "Enter ile sakla",
+      "failed": "Bu emote oluşturulamadı",
+      "name": "Emote adı",
+      "again": "Yine",
+      "keep": "Sakla",
+      "back": "Emojilere dön",
+      "addToMine": "{name} emote'unu kendine ekle",
+      "addToTeam": "{name} emote'unu bu ekibe ekle",
+      "removeFromTeam": "{name} emote'unu bu ekipten kaldır",
+      "report": "Bildir: {name}",
+      "added": "{name} artık senin",
+      "addedToTeam": "{name} bu ekibe eklendi"
     }
   }
 }

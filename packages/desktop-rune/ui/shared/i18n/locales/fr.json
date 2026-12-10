@@ -5127,8 +5127,8 @@
       "mentions": "Seulement les @mentions",
       "none": "Aucune",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} dans {group}",
+      "channelTitle": "{name} dans {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5155,6 +5155,25 @@
       "signIn": "Se connecter",
       "failedTitle": "Les messages ne se sont pas chargés",
       "failedBody": "Vérifie ta connexion, puis rouvre Messages."
+    },
+    "emotes": {
+      "make": "Créer une émote",
+      "makeFrom": "Créer « {prompt} » en émote",
+      "describe": "Décris une émote…",
+      "hint": "Tape ce que tu veux et appuie sur Entrée",
+      "making": "Création…",
+      "ready": "Entrée pour la garder",
+      "failed": "Impossible de créer cette émote",
+      "name": "Nom de l’émote",
+      "again": "Encore",
+      "keep": "Garder",
+      "back": "Retour aux emoji",
+      "addToMine": "Ajouter {name} aux tiennes",
+      "addToTeam": "Ajouter {name} à cette équipe",
+      "removeFromTeam": "Retirer {name} de cette équipe",
+      "report": "Signaler {name}",
+      "added": "{name} est à toi maintenant",
+      "addedToTeam": "{name} ajoutée à cette équipe"
     }
   }
 }

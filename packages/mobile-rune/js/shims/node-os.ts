@@ -5,4 +5,6 @@ import { platform, tmpdir } from "../../../desktop-rune/web/shims/node-misc";
 export { platform, tmpdir };
 export const homedir = () => __native.env.documents.replace(/\/Documents\/?$/, "");
 export const hostname = () => __native.env.model || "phone";
-export default { tmpdir, platform, homedir, hostname };
+/** The OS version ("26.2"), as Node's release() gives the kernel's: enough for what reads a version from it (the emoji catalog). */
+export const release = () => __native.env.osVersion || "0";
+export default { tmpdir, platform, homedir, hostname, release };

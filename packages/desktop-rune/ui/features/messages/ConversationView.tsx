@@ -17,6 +17,8 @@ import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
+import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes/EmoteParts";
+import { useCommunityOf } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -143,11 +145,12 @@ function onMessageLink(url: string) {
 }
 
 /** In your own bubble the accent would vanish into the bubble fill, so mentions and links take the bubble's text colour there. */
-export function MessageText({ m, color, mine = false }: { m: SocialMessage; color: string; mine?: boolean }) {
+export function MessageText({ m, color, mine = false, conversationId }: { m: SocialMessage; color: string; mine?: boolean; conversationId?: string }) {
   const s = useChatSurfaceLook();
   const t = useTokens();
   const text = m.text;
   const rich = useMemo(() => MARKDOWN_HINT.test(text), [text]);
+  const communityId = useCommunityOf(conversationId);
   const spans = useMemo(
     () =>
       rich
@@ -158,8 +161,9 @@ export function MessageText({ m, color, mine = false }: { m: SocialMessage; colo
             .map((p) => (p.startsWith("@") ? (mine ? { t: p, c: color, w: 650 } : { t: p, c: t.c.primary, w: 550 }) : /^https?:/u.test(p) ? (mine ? { t: p, c: color, u: color, href: p } : { t: p, c: t.c.primary, href: p }) : { t: p })),
     [rich, text, t.c.primary, mine, color],
   );
-  if (rich) return <col minW={0} dir={textDir(text)}><ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} /></col>;
-  return <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
+  const plain = rich ? <col minW={0} dir={textDir(text)}><ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} /></col> : <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
+  if (m.emotes) return <EmoteMessageText m={m} color={color} communityId={communityId} rich={rich} fallback={plain} />;
+  return plain;
 }
 export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean; conversationId: string }) {
   const t = useT();
@@ -184,6 +188,7 @@ export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNull
 export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversationId: string; mine: boolean }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
+  const communityId = useCommunityOf(conversationId);
   if (m.reactions.length === 0) return null;
   return (
     <row gap={4} wrap justify={mine ? "end" : "start"} mt={4}>
@@ -203,9 +208,7 @@ export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conve
           border={r.mine ? l.chipMineBorder : tk.c.borderWeak}
           onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine })}
         >
-          <text size={fontSize.base} lineHeight={16}>
-            {r.emoji}
-          </text>
+          <ReactionGlyph emoji={r.emoji} m={m} communityId={communityId} />
           <text size={fontSize.xs} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? tk.c.textStrong : tk.c.textWeak}>
             {String(r.count)}
           </text>
@@ -221,7 +224,7 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   const image = useAttachmentSource(conversationId, preview.imageAttachmentId);
   return (
     <col role="link" label={preview.title || preview.url} focusable w={340} maxW="full" mt={6} radius={radius.xl} fill={l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, l.card)} onPress={() => onMessageLink(preview.url)}>
-      {image ? <image src={image} w="full" h={170} fit="cover" corners={[radius.xl, radius.xl, 0, 0]} /> : null}
+      {image ? <image src={image} w="full" h={170} maxRasterPt={340} fit="cover" corners={[radius.xl, radius.xl, 0, 0]} /> : null}
       <col w="full" py={10} px={12} gap={3}>
         <text {...SMALL} color={tk.c.textWeaker} nowrap truncate>
           {preview.siteName || new URL(preview.url).hostname}
@@ -317,6 +320,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
           {t("messages.actions.copy")}
         </MenuItem>
       ) : null}
+      {m.emotes && !m.deleted ? <EmoteMessageMenuItems m={m} conversationId={conversationId} /> : null}
       {mine ? (
         <>
           {m.text ? (
@@ -362,12 +366,13 @@ function HoverActions({ m, conversationId, mine, author, open, setOpen }: { m: S
   const l = bubbleLook(tk);
   const [picker, setPicker] = useState(false);
   const pickerAnchor = `messages-react-${m.seq}`;
+  const communityId = useCommunityOf(conversationId);
   return (
     <row gap={0} align="center" px={2} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
       <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
-      <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} />
+      <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} communityId={communityId} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} />
     </row>
   );
 }
@@ -394,7 +399,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           {t("messages.deleted")}
         </text>
       ) : (
-        <MessageText m={m} color={color} mine={mine} />
+        <MessageText m={m} color={color} mine={mine} conversationId={conversationId} />
       )}
     </col>
   ) : null;

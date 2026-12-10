@@ -5060,8 +5060,8 @@
       "mentions": "Csak @említések",
       "none": "Semmi",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} · {group}",
+      "channelTitle": "{name} · {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5088,6 +5088,25 @@
       "signIn": "Bejelentkezés",
       "failedTitle": "Az üzenetek nem töltődtek be",
       "failedBody": "Ellenőrizd a kapcsolatot, majd nyisd meg újra az Üzeneteket."
+    },
+    "emotes": {
+      "make": "Emote készítése",
+      "makeFrom": "„{prompt}” elkészítése emote-ként",
+      "describe": "Írj le egy emote-ot…",
+      "hint": "Írd be, mit szeretnél, és nyomj Entert",
+      "making": "Készül…",
+      "ready": "Enterrel megtartod",
+      "failed": "Nem sikerült elkészíteni az emote-ot",
+      "name": "Az emote neve",
+      "again": "Újra",
+      "keep": "Megtartás",
+      "back": "Vissza az emojikhoz",
+      "addToMine": "{name} hozzáadása a sajátjaidhoz",
+      "addToTeam": "{name} hozzáadása ehhez a csapathoz",
+      "removeFromTeam": "{name} eltávolítása ebből a csapatból",
+      "report": "{name} jelentése",
+      "added": "{name} mostantól a tiéd",
+      "addedToTeam": "{name} hozzáadva ehhez a csapathoz"
     }
   }
 }

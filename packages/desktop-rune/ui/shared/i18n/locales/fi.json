@@ -5060,8 +5060,8 @@
       "mentions": "Vain @maininnat",
       "none": "Ei mitään",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} · {group}",
+      "channelTitle": "{name} · {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5088,6 +5088,25 @@
       "signIn": "Kirjaudu sisään",
       "failedTitle": "Viestejä ei voitu ladata",
       "failedBody": "Tarkista yhteys ja avaa Viestit uudelleen."
+    },
+    "emotes": {
+      "make": "Tee emote",
+      "makeFrom": "Tee ”{prompt}” emotena",
+      "describe": "Kuvaile emote…",
+      "hint": "Kirjoita, mitä haluat, ja paina Enter",
+      "making": "Tehdään…",
+      "ready": "Enter pitää sen",
+      "failed": "Emotea ei voitu tehdä",
+      "name": "Emoten nimi",
+      "again": "Uudestaan",
+      "keep": "Pidä",
+      "back": "Takaisin emojeihin",
+      "addToMine": "Lisää {name} omiisi",
+      "addToTeam": "Lisää {name} tähän tiimiin",
+      "removeFromTeam": "Poista {name} tästä tiimistä",
+      "report": "Raportoi {name}",
+      "added": "{name} on nyt sinun",
+      "addedToTeam": "{name} lisättiin tähän tiimiin"
     }
   }
 }

@@ -4992,9 +4992,9 @@
       "mentions": "@メンションのみ",
       "none": "なし",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
-      "channelPlace": "#{channel} ({team})",
+      "groupTitle": "{group} の {name}",
+      "channelTitle": "{place} の {name}",
+      "channelPlace": "#{channel}（{team}）",
       "channelOnly": "#{channel}"
     },
     "more": {
@@ -5020,6 +5020,25 @@
       "signIn": "サインイン",
       "failedTitle": "メッセージを読み込めませんでした",
       "failedBody": "接続を確認してから、メッセージをもう一度開いてください。"
+    },
+    "emotes": {
+      "make": "エモートを作成",
+      "makeFrom": "「{prompt}」をエモートにする",
+      "describe": "エモートを説明…",
+      "hint": "ほしいものを入力して Enter",
+      "making": "作成中…",
+      "ready": "Enter で保存",
+      "failed": "エモートを作成できませんでした",
+      "name": "エモート名",
+      "again": "もう一度",
+      "keep": "保存",
+      "back": "絵文字に戻る",
+      "addToMine": "{name} を自分のものに追加",
+      "addToTeam": "{name} をこのチームに追加",
+      "removeFromTeam": "{name} をこのチームから削除",
+      "report": "{name} を報告",
+      "added": "{name} があなたのものになりました",
+      "addedToTeam": "{name} をこのチームに追加しました"
     }
   }
 }

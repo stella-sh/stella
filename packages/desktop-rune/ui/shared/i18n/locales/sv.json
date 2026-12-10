@@ -5060,8 +5060,8 @@
       "mentions": "Bara @omnämnanden",
       "none": "Inga",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} i {group}",
+      "channelTitle": "{name} i {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5088,6 +5088,25 @@
       "signIn": "Logga in",
       "failedTitle": "Meddelanden lästes inte in",
       "failedBody": "Kontrollera anslutningen och öppna Meddelanden igen."
+    },
+    "emotes": {
+      "make": "Skapa en emote",
+      "makeFrom": "Skapa ”{prompt}” som emote",
+      "describe": "Beskriv en emote…",
+      "hint": "Skriv vad du vill ha och tryck på Retur",
+      "making": "Skapar…",
+      "ready": "Retur behåller den",
+      "failed": "Det gick inte att skapa den emoten",
+      "name": "Emotens namn",
+      "again": "Igen",
+      "keep": "Behåll",
+      "back": "Tillbaka till emoji",
+      "addToMine": "Lägg till {name} bland dina",
+      "addToTeam": "Lägg till {name} i det här teamet",
+      "removeFromTeam": "Ta bort {name} från det här teamet",
+      "report": "Rapportera {name}",
+      "added": "{name} är din nu",
+      "addedToTeam": "{name} har lagts till i teamet"
     }
   }
 }

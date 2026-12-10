@@ -5194,8 +5194,8 @@
       "mentions": "Jen @zmínky",
       "none": "Žádná",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} v: {group}",
+      "channelTitle": "{name} v: {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5222,6 +5222,25 @@
       "signIn": "Přihlásit se",
       "failedTitle": "Zprávy se nenačetly",
       "failedBody": "Zkontroluj připojení a otevři Zprávy znovu."
+    },
+    "emotes": {
+      "make": "Vytvořit emote",
+      "makeFrom": "Vytvořit „{prompt}“ jako emote",
+      "describe": "Popiš emote…",
+      "hint": "Napiš, co chceš, a stiskni Enter",
+      "making": "Vytváří se…",
+      "ready": "Enter ho ponechá",
+      "failed": "Tento emote se nepodařilo vytvořit",
+      "name": "Název emote",
+      "again": "Znovu",
+      "keep": "Ponechat",
+      "back": "Zpět na emoji",
+      "addToMine": "Přidat {name} ke svým",
+      "addToTeam": "Přidat {name} do tohoto týmu",
+      "removeFromTeam": "Odebrat {name} z tohoto týmu",
+      "report": "Nahlásit {name}",
+      "added": "{name} je teď tvůj",
+      "addedToTeam": "{name} přidán do tohoto týmu"
     }
   }
 }

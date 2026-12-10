@@ -5127,8 +5127,8 @@
       "mentions": "Doar @mențiunile",
       "none": "Niciuna",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} în {group}",
+      "channelTitle": "{name} în {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
@@ -5155,6 +5155,25 @@
       "signIn": "Conectează-te",
       "failedTitle": "Mesajele nu s-au încărcat",
       "failedBody": "Verifică-ți conexiunea, apoi deschide din nou Mesaje."
+    },
+    "emotes": {
+      "make": "Creează un emote",
+      "makeFrom": "Creează „{prompt}” ca emote",
+      "describe": "Descrie un emote…",
+      "hint": "Scrie ce vrei și apasă Enter",
+      "making": "Se creează…",
+      "ready": "Enter îl păstrează",
+      "failed": "Emote-ul nu a putut fi creat",
+      "name": "Numele emote-ului",
+      "again": "Încă o dată",
+      "keep": "Păstrează",
+      "back": "Înapoi la emoji",
+      "addToMine": "Adaugă {name} la ale tale",
+      "addToTeam": "Adaugă {name} în această echipă",
+      "removeFromTeam": "Elimină {name} din această echipă",
+      "report": "Raportează {name}",
+      "added": "{name} e al tău acum",
+      "addedToTeam": "{name} a fost adăugat în echipă"
     }
   }
 }

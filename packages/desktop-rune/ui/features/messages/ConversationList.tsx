@@ -59,7 +59,7 @@ export function Badge({ count, quiet, mention }: { count: number; quiet?: boolea
   );
 }
 
-const withPrefix = (who: string, text: string) => (who ? `${who}: \u2068${text}\u2069` : text);
+const withPrefix = (who: string, text: string) => (who ? `\u2068${who}\u2069: \u2068${text}\u2069` : text);
 
 function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
   if (!c.last) return "";
@@ -316,9 +316,11 @@ function PeopleRows({ inbox, selectedId }: { inbox: SocialInbox; selectedId: str
   const conversations = [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt);
   return (
     <>
-      {conversations.map((c) => (
-        <ConversationRow key={c.id} c={c} selected={selectedId === c.id} meId={inbox.me?.id} />
-      ))}
+      <list w="full" gap={1} estimate={ROW_H + 1} overscan={[8, 8]} growth={false}>
+        {conversations.map((c) => (
+          <ConversationRow key={c.id} c={c} selected={selectedId === c.id} meId={inbox.me?.id} />
+        ))}
+      </list>
       {inbox.communities.length > 0 ? <SectionLabel label={t("messages.list.teams")} /> : null}
       {inbox.communities.map((team) => (
         <TeamBlock key={team.id} team={team} selectedId={selectedId} />
@@ -352,9 +354,11 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
       <col w="full" grow={1} minH={0} scrollY align="center" gap={4}>
         {item("stella", "Stella", stellaSelected, () => messagesNav.close(), <StellaCharacter size={24} state={stella.working ? "working" : "idle"} eyeColor={tk.c.surfaceBase} />, stellaSelected ? 0 : stella.unread, false, false)}
         {!ready ? item("setup", t("messages.list.setUp"), !stellaSelected, () => messagesNav.open(null), <Icon icon={MessagesIcons.UserPlus} size={16} color={tk.c.textWeak} />, 0, false, false) : null}
+        <list w="full" align="center" gap={4} estimate={48} overscan={[8, 8]} growth={false}>
         {conversations.map((c) =>
           item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned, [c]),
         )}
+        </list>
         {ready && inbox
           ? inbox.communities.map((team) =>
               item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned), team.channels),
