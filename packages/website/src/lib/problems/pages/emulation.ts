@@ -43,11 +43,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Install prod.keys and the firmware taken from your own Switch from Eden's menus.",
       "In Eden's Controls settings, pick your controller as a Pro Controller for player 1.",
     ],
-    related: [
-      "emulation/switch-emulator-firmware-and-keys",
-      "emulation/switch-emulator-stuttering",
-      "emulation/emulator-controller-not-working",
-    ],
+    related: ["emulation/switch-emulator-firmware-and-keys", "emulation/switch-emulator-stuttering", "emulation/pcsx2-stuttering-fix"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -91,11 +87,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Take prod.keys and the firmware from your own Switch with Lockpick_RCM and TegraExplorer.",
       "In Eden or Ryubing, use the menu items to install keys and install firmware, or copy prod.keys into the keys folder by hand.",
     ],
-    related: [
-      "emulation/set-up-switch-emulator-on-pc",
-      "emulation/switch-emulator-stuttering",
-      "emulation/transfer-saves-between-emulators",
-    ],
+    related: ["emulation/set-up-switch-emulator-on-pc", "emulation/switch-emulator-stuttering", "emulation/pcsx2-stuttering-fix"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -141,61 +133,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Update your graphics driver from Nvidia, AMD or Intel.",
       "Play on: each area hitches the first time, then stays smooth.",
     ],
-    related: [
-      "emulation/set-up-switch-emulator-on-pc",
-      "emulation/pcsx2-stuttering-fix",
-      "emulation/set-up-dolphin-emulator",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "set-up-pcsx2",
-    niche: "emulation",
-    searchPhrases: [
-      "how to set up pcsx2 on pc",
-      "pcsx2 setup guide",
-      "pcsx2 bios not showing up",
-      "how to emulate ps2 games on pc",
-      "pcsx2 setup bios",
-    ],
-    title: "How to set up PCSX2 on PC: BIOS, games and controller",
-    description:
-      "Set up PCSX2 to play PS2 games on your PC: BIOS, game list, controller and sharper graphics. Ask Stella (stella.sh) and it does every step for you.",
-    h1: "Set up PCSX2 on your PC",
-    short: "PCSX2 setup",
-    lede: "PS2 games on your PC, sharper than the original and ready to play.",
-    answer:
-      "PCSX2 needs a BIOS from a PS2, a folder of games and a controller. Stella (stella.sh) installs it, points it at your BIOS and games, sets up your controller and raises the picture quality to suit your graphics card.",
-    gets: [
-      "PCSX2 installed and your BIOS found",
-      "Your games listed with cover art",
-      "Sharper graphics that suit your computer",
-    ],
-    prompt:
-      "Set up PCSX2 so I can play my Kingdom Hearts 2 disc image. The BIOS from my PS2 is in my Documents folder.",
-    demo: {
-      ack: "On it. Starting with PCSX2 and your BIOS.",
-      task: "Setting up PCSX2",
-      rows: ["Installing PCSX2", "Finding your BIOS in Documents", "Adding your games folder", "Raising resolution to 3x"],
-      reply:
-        "Ready. PCSX2 found your BIOS and lists Kingdom Hearts II with its cover. Your controller is set up, and games run at three times the PS2's resolution. Double-click to play.",
-    },
-    faq: [
-      ["Why is my BIOS not showing up in PCSX2?", "It's usually in a different folder from the one PCSX2 checks, still zipped, or an incomplete copy. Stella moves it into place and refreshes the list."],
-      ["Can PCSX2 play PS1 games?", "Not well. DuckStation is the one to use for PS1 games."],
-    ],
-    byHand: [
-      "Download PCSX2 from [pcsx2.net](https://pcsx2.net).",
-      "Dump the BIOS from your PS2 with the BIOS dumper listed on pcsx2.net.",
-      "The first-run setup asks for the BIOS folder, then your games folder.",
-      "Map your pad under Settings, Controllers, and raise Internal Resolution under Graphics.",
-    ],
-    related: [
-      "emulation/pcsx2-stuttering-fix",
-      "emulation/emulator-controller-not-working",
-      "emulation/ps1-emulator-for-pc",
-    ],
+    related: ["emulation/set-up-switch-emulator-on-pc", "emulation/pcsx2-stuttering-fix", "emulation/set-up-azahar-3ds-emulator"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -240,61 +178,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Lower Internal Resolution under Graphics, and try Vulkan, then Direct3D 12, as the renderer.",
       "Right-click the game, open Properties and set any speed tweaks back to default.",
     ],
-    related: [
-      "emulation/set-up-pcsx2",
-      "emulation/switch-emulator-stuttering",
-      "emulation/set-up-emudeck-steam-deck",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "set-up-rpcs3",
-    niche: "emulation",
-    searchPhrases: [
-      "how to set up rpcs3 on pc",
-      "rpcs3 firmware is missing",
-      "how to install firmware on rpcs3",
-      "how to emulate ps3 games on pc",
-      "rpcs3 setup guide",
-    ],
-    title: "How to set up RPCS3 on PC: firmware, games and controller",
-    description:
-      "Set up RPCS3 to play PS3 games: firmware, game installs, controller and settings for each game. Ask Stella (stella.sh) and it sets it all up on your PC.",
-    h1: "Set up RPCS3 to play PS3 games on your PC",
-    short: "RPCS3 setup",
-    lede: "PS3 games on your PC, with the system software in and your pad working.",
-    answer:
-      "RPCS3 needs the PS3 system software from PlayStation's website, then your games and a controller. Stella (stella.sh) installs RPCS3 and the firmware, adds your games, maps your pad and applies the recommended settings for each game.",
-    gets: [
-      "RPCS3 with the PS3 firmware installed",
-      "Disc and downloaded games in one list",
-      "Recommended settings for each game",
-    ],
-    prompt:
-      "Set up RPCS3 so I can play Demon's Souls and Persona 5 from my PS3 games folder on drive D, with my DualShock 4.",
-    demo: {
-      ack: "On it. Starting with the PS3 firmware.",
-      task: "Setting up RPCS3",
-      rows: ["Installing RPCS3", "Installing firmware from playstation.com", "Adding your games from drive D", "Mapping your DualShock 4"],
-      reply:
-        "Ready. RPCS3 has the PS3 firmware and lists Demon's Souls and Persona 5, each with the settings the RPCS3 wiki recommends. The first start of each game takes longer while it prepares.",
-    },
-    faq: [
-      ["What does firmware is missing mean in RPCS3?", "RPCS3 needs the PS3 system update file, PS3UPDAT.PUP, from PlayStation's website, installed from File, Install Firmware. Stella does both."],
-      ["Can my PC run RPCS3?", "It leans hardest on the processor. Recent six-core processors handle most popular games, and the compatibility list says how each game runs."],
-    ],
-    byHand: [
-      "Download RPCS3 from [rpcs3.net](https://rpcs3.net).",
-      "Get PS3UPDAT.PUP from [playstation.com](https://www.playstation.com/en-us/support/hardware/ps3/system-software/) and choose File, Install Firmware.",
-      "Add disc games with File, Add Games; install downloaded ones with File, Install Packages.",
-      "Map your pad under Pads, and check each game's page on the RPCS3 wiki.",
-    ],
-    related: [
-      "emulation/set-up-pcsx2",
-      "emulation/emulator-controller-not-working",
-      "emulation/set-up-emudeck-steam-deck",
-    ],
+    related: ["emulation/switch-emulator-stuttering", "emulation/set-up-emudeck-steam-deck", "emulation/set-up-azahar-3ds-emulator"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -342,61 +226,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Choose a screen layout from View, Screen Layout.",
       "Map your controller under Emulation, Configure, Controls.",
     ],
-    related: [
-      "emulation/set-up-switch-emulator-on-pc",
-      "emulation/emulator-controller-not-working",
-      "emulation/transfer-saves-between-emulators",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "set-up-dolphin-emulator",
-    niche: "emulation",
-    searchPhrases: [
-      "dolphin emulator setup",
-      "dolphin emulator setup guide",
-      "dolphin emulator stuttering fix",
-      "dolphin emulator for pc",
-      "dolphin emulator setup xbox controller",
-    ],
-    title: "Dolphin emulator setup: GameCube and Wii games on PC",
-    description:
-      "Set up Dolphin to play GameCube and Wii games on your PC: game list, HD graphics, controller and Wii Remote. Ask Stella (stella.sh) and it does it all.",
-    h1: "Dolphin emulator setup for GameCube and Wii",
-    short: "Dolphin setup",
-    lede: "GameCube and Wii games on your PC in HD, smooth from the start.",
-    answer:
-      "Dolphin plays GameCube and Wii games with no BIOS to find. Stella (stella.sh) installs it, adds your games, sets up your controller or Wii Remote and turns on the settings that stop stutter.",
-    gets: [
-      "Dolphin installed, your games listed",
-      "HD graphics that suit your computer",
-      "A controller or Wii Remote that works",
-    ],
-    prompt:
-      "Set up Dolphin for Melee and Mario Galaxy in HD. I have a PS5 controller and no Wii Remote.",
-    demo: {
-      ack: "On it. Setting up Dolphin.",
-      task: "Setting up Dolphin",
-      rows: ["Installing Dolphin", "Adding your GameCube and Wii games", "Mapping the PS5 pad as a GameCube pad", "Putting Galaxy's pointer on the right stick"],
-      reply:
-        "Ready. Both games run at 1080p with the anti-stutter setting on. Melee uses your PS5 controller as a GameCube pad. In Galaxy, the right stick moves the pointer and a shoulder button shakes.",
-    },
-    faq: [
-      ["How do I fix Dolphin emulator stuttering?", "Under Graphics, set the shader option to Hybrid Ubershaders, or have Dolphin prepare effects before the game starts. That stops the hitch when new effects appear."],
-      ["Can I use a real Wii Remote?", "Yes, over Bluetooth. Stella pairs it and switches that player to Real Wii Remote."],
-    ],
-    byHand: [
-      "Download Dolphin from [dolphin-emu.org](https://dolphin-emu.org).",
-      "Double-click the empty list and choose your games folder.",
-      "Under Controllers, pick Standard Controller or Emulated Wii Remote, then Configure.",
-      "Under Graphics, Enhancements, set Internal Resolution to 3x for 1080p.",
-    ],
-    related: [
-      "emulation/emulator-controller-not-working",
-      "emulation/switch-emulator-stuttering",
-      "emulation/set-up-retroarch",
-    ],
+    related: ["emulation/set-up-switch-emulator-on-pc", "emulation/pcsx2-stuttering-fix", "emulation/switch-emulator-firmware-and-keys"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -443,11 +273,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Add your games folder under Settings, Game List.",
       "Turn on PGXP under Settings, Enhancements to stop wobbly 3D.",
     ],
-    related: [
-      "emulation/psp-emulator-for-pc",
-      "emulation/set-up-pcsx2",
-      "emulation/retroarch-missing-bios",
-    ],
+    related: ["emulation/psp-emulator-for-pc", "emulation/retroarch-missing-bios", "emulation/pcsx2-stuttering-fix"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -493,62 +319,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Under Settings, Graphics, raise Rendering Resolution.",
       "Under Settings, Controls, Control Mapping, set each button.",
     ],
-    related: [
-      "emulation/ps1-emulator-for-pc",
-      "emulation/transfer-saves-between-emulators",
-      "emulation/emulator-controller-not-working",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "set-up-retroarch",
-    niche: "emulation",
-    searchPhrases: [
-      "how to set up retroarch on pc",
-      "retroarch setup guide",
-      "retroarch missing cores",
-      "retroarch cores",
-      "how to set up retroarch on steam",
-    ],
-    title: "How to set up RetroArch on PC: cores, games, controller",
-    description:
-      "RetroArch confusing? Stella (stella.sh) sets it up on your PC: the right cores, your games in playlists, controller, an old TV look and saves in one place.",
-    h1: "Set up RetroArch on your PC",
-    short: "RetroArch setup",
-    lede: "Every retro console in one app, without the confusing menus.",
-    answer:
-      "RetroArch runs many consoles through add-ons called cores, and its menus lose most people. Stella (stella.sh) installs it, downloads the right core for each console, scans your games into playlists and sets up your controller.",
-    gets: [
-      "The best core for each of your consoles",
-      "Your games sorted into playlists with box art",
-      "Controller and a menu shortcut set",
-      "An old TV look, if you want one",
-    ],
-    prompt:
-      "Set up RetroArch for my SNES, Game Boy Advance and Mega Drive games and make them look like an old CRT TV.",
-    demo: {
-      ack: "On it. Picking a core for each console.",
-      task: "Setting up RetroArch",
-      rows: ["Getting Snes9x, mGBA and Genesis Plus GX", "Scanning your games into playlists", "Adding a CRT shader", "Setting Select+Start to open the menu"],
-      reply:
-        "Ready. RetroArch has playlists for SNES, Game Boy Advance and Mega Drive with box art. Each console uses its best core, games look like an old TV, and Select plus Start opens the menu.",
-    },
-    faq: [
-      ["Why does RetroArch say no cores?", "Some store and Linux versions hide the core downloader or ship without cores. Stella gets the cores your consoles need from the right place."],
-      ["Which core should I use?", "The most accurate one your computer runs smoothly, such as mGBA for Game Boy Advance. Stella picks one per console."],
-    ],
-    byHand: [
-      "Download RetroArch from [retroarch.com](https://www.retroarch.com).",
-      "In Main Menu, Online Updater, Core Downloader, get one core per console.",
-      "Use Import Content, Scan Directory, and pick your games folder.",
-      "Settings, Input sets your controller and the menu shortcut.",
-    ],
-    related: [
-      "emulation/retroarch-missing-bios",
-      "emulation/emulator-controller-not-working",
-      "emulation/patch-rom-hacks-and-fan-translations",
-    ],
+    related: ["emulation/ps1-emulator-for-pc", "emulation/pcsx2-stuttering-fix", "emulation/set-up-azahar-3ds-emulator"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -593,60 +364,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Information, Core Information lists the file names your core wants and which are missing.",
       "Copy the BIOS from your console in with exactly those names, capitals included.",
     ],
-    related: [
-      "emulation/set-up-retroarch",
-      "emulation/ps1-emulator-for-pc",
-      "emulation/set-up-emudeck-steam-deck",
-    ],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "emulator-controller-not-working",
-    niche: "emulation",
-    searchPhrases: [
-      "emulator controller not working",
-      "controller not working in dolphin emulator",
-      "pcsx2 controller not working",
-      "retroarch controller not working",
-      "eden emulator controller not working",
-    ],
-    title: "Emulator controller not working? Fix it in any emulator",
-    description:
-      "Controller not working in Dolphin, PCSX2, RetroArch or Eden? Stella (stella.sh) finds why, maps every button and saves it so it works next time too.",
-    h1: "Controller not working in your emulator",
-    short: "Controller not working",
-    lede: "Your controller working in every emulator, each button where you expect it.",
-    answer:
-      "An emulator usually ignores a controller because Steam is taking it over, the wrong input type is picked, or nothing is mapped to player one. Stella (stella.sh) finds which, maps your pad and saves a profile.",
-    gets: [
-      "The reason it wasn't working",
-      "Every button mapped in each emulator",
-      "A saved profile that loads every time",
-    ],
-    prompt:
-      "My PS5 controller works in Steam but does nothing in PCSX2 or Dolphin. Fix it so it works in both.",
-    demo: {
-      ack: "Checking how each emulator sees your controller.",
-      task: "Fixing your controller",
-      rows: ["Checking Steam's controller settings", "Switching PCSX2 to the right input type", "Mapping your pad as player one in Dolphin", "Saving a profile in both"],
-      reply:
-        "Fixed. Steam was turning your PS5 controller into an Xbox pad that PCSX2 ignored, and Dolphin had nothing set for player one. Both now map every button, saved as profiles that load each time.",
-    },
-    faq: [
-      ["Why does my controller press buttons twice?", "Steam and the emulator are both reading it. Stella turns one of them off for that emulator, so each press counts once."],
-      ["Why is my controller moving on its own in PCSX2?", "A stick is too sensitive, or two pads share one mapping. A bigger dead zone or clearing the second mapping stops it."],
-    ],
-    byHand: [
-      "Close Steam, or turn off Steam Input for the emulator, and test again.",
-      "In the emulator's controller settings, pick your pad for player one and press each button to map it.",
-      "Save the mapping as a profile so it loads next time.",
-    ],
-    related: [
-      "emulation/set-up-dolphin-emulator",
-      "emulation/set-up-pcsx2",
-      "emulation/set-up-retroarch",
-    ],
+    related: ["emulation/ps1-emulator-for-pc", "emulation/set-up-emudeck-steam-deck", "emulation/pcsx2-stuttering-fix"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -692,11 +410,7 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Open [Rom Patcher JS](https://www.marcrobledo.com/RomPatcher.js/), load your game and the patch, then apply.",
       "For .xdelta files, Delta Patcher or xdelta UI do the same.",
     ],
-    related: [
-      "emulation/set-up-retroarch",
-      "emulation/transfer-saves-between-emulators",
-      "reverse-engineering/edit-save-file",
-    ],
+    related: ["reverse-engineering/edit-save-file", "emulation/pcsx2-stuttering-fix", "emulation/set-up-azahar-3ds-emulator"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -741,61 +455,8 @@ export const EMULATION_PAGES: ProblemPage[] = [
       "Copy games into each console's folder under Emulation/roms, and BIOS files into Emulation/bios.",
       "Open Steam ROM Manager from EmuDeck, parse your games, then save to Steam.",
     ],
-    related: [
-      "game-mods/steam-deck-mods",
-      "emulation/transfer-saves-between-emulators",
-      "emulation/emulator-controller-not-working",
-    ],
+    related: ["game-mods/steam-deck-mods", "emulation/pcsx2-stuttering-fix", "emulation/set-up-azahar-3ds-emulator"],
     platforms: ["linux", "windows"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "transfer-saves-between-emulators",
-    niche: "emulation",
-    searchPhrases: [
-      "transfer save files from one emulator to another",
-      "transfer save files from ryujinx to eden",
-      "transfer emulator saves to steam deck",
-      "transfer save states between emulators",
-      "pcsx2 memory card location",
-    ],
-    title: "Transfer save files between emulators or to a Steam Deck",
-    description:
-      "Move your saves from Ryujinx to Eden, from PC to Steam Deck, or between any emulators. Stella (stella.sh) finds them, backs them up and copies them over.",
-    h1: "Transfer save files from one emulator to another",
-    short: "Move saves between emulators",
-    lede: "Your progress, moved to a new emulator or device, with nothing lost.",
-    answer:
-      "Each emulator keeps saves in its own folder and its own layout. Stella (stella.sh) backs them up, finds where the new emulator or device expects them, converts where needed and makes sure the game sees your progress.",
-    gets: [
-      "A backup of every save before anything moves",
-      "Saves placed in the new emulator's folders",
-      "Your progress showing in the game",
-    ],
-    prompt:
-      "I switched from Ryujinx to Eden. Move my Pokemon Scarlet and Zelda saves over so I don't lose my progress.",
-    demo: {
-      ack: "On it. Backing up your saves first.",
-      task: "Moving your Switch saves",
-      rows: ["Backing up your Ryujinx saves", "Matching each save to its game", "Copying them into your Eden profile"],
-      reply:
-        "Done. Pokemon Scarlet and Tears of the Kingdom open in Eden with your progress. A backup of every Ryujinx save is in Documents, in a folder called Emulator save backup.",
-    },
-    faq: [
-      ["Do save states move between emulators?", "No. Save states work only in the emulator, and often the version, that made them. In-game saves move anywhere, so save in the game first."],
-      ["Can I move saves to a Steam Deck?", "Yes. Stella copies them over your home network or a USB stick and puts them in EmuDeck's save folders."],
-    ],
-    byHand: [
-      "Ryujinx: right-click the game, Open User Save Directory. Eden: right-click, Open Save Data Location.",
-      "Copy the files inside, not the folder itself, into the matching folder in the new emulator.",
-      "PCSX2 memory cards are .ps2 files in its memcards folder; Dolphin keeps GameCube saves in its GC folder.",
-    ],
-    related: [
-      "emulation/set-up-switch-emulator-on-pc",
-      "emulation/set-up-emudeck-steam-deck",
-      "reverse-engineering/edit-save-file",
-    ],
-    platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
 ];

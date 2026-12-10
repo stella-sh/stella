@@ -37,7 +37,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "When a patch breaks your mods, say so. It reads the crash log, finds the mod at fault and updates or removes it. Want a mod nobody made yet? Describe it and Claude makes it.",
       },
     ],
-    guides: ["game-mods/mod-skyrim", "game-mods/gta-5-mods-not-working", "game-mods/ai-mod-maker", "game-mods/mod-baldurs-gate-3", "game-mods/install-minecraft-mods", "game-mods/mod-stardew-valley"],
+    guides: ["game-mods/mod-skyrim", "game-mods/gta-5-mods-not-working", "game-mods/ai-mod-maker", "game-mods/install-minecraft-mods"],
     questions: [
       { q: "Can Claude install mods for me?", a: "Yes, when it runs through Stella on your computer. Tell it the game and the mods, and they're in when you start the game." },
       { q: "Which Claude plan do I need?", a: "Pro, Max or Ultra, or a Team or Enterprise seat: any plan with Claude Code. Stella uses it through Claude Code, Anthropic's own tool, and sets that up for you." },
@@ -76,10 +76,10 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Ask for a fix, a patch or a cleaner version and it builds a new copy next to the original. Your file stays as it was.",
       },
     ],
-    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/use-ai-with-ghidra", "reverse-engineering/decompile-apk", "reverse-engineering/edit-save-file", "reverse-engineering/decompile-unity-game", "reverse-engineering/is-this-exe-safe"],
+    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk", "reverse-engineering/edit-save-file", "reverse-engineering/decompile-unity-game", "reverse-engineering/is-this-exe-safe"],
     questions: [
       { q: "Can Claude decompile an EXE?", a: "Yes, through Stella. It runs the decompiler on your computer and gives you code you can read, change and build again." },
-      { q: "Can Claude use Ghidra?", a: "Yes. Stella opens Ghidra for Claude and Claude explains what it finds. See [AI with Ghidra](/how/reverse-engineering/use-ai-with-ghidra)." },
+      { q: "Can Claude use Ghidra?", a: "Yes. Stella opens Ghidra for Claude and Claude explains what it finds." },
     ],
   },
   {
@@ -114,7 +114,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Starting from scratch? Ask for ComfyUI, a model that fits your card and a simple text-to-image workflow, and Claude sets up the lot.",
       },
     ],
-    guides: ["local-ai/comfyui-missing-custom-nodes",  "local-ai/install-comfyui",  "local-ai/fix-comfyui-workflow-errors",  "local-ai/add-models-and-loras-to-comfyui",  "local-ai/torch-not-compiled-with-cuda-enabled",  "local-ai/comfyui-out-of-memory"],
+    guides: ["local-ai/add-models-and-loras-to-comfyui", "local-ai/torch-not-compiled-with-cuda-enabled", "local-ai/make-comfyui-faster-low-vram", "pc-gaming/update-graphics-drivers"],
     questions: [
       { q: "Can Claude fix ComfyUI errors?", a: "Yes, through Stella on your computer. It reads the error, fixes the nodes, models or Python behind it and runs the workflow again." },
       { q: "Can Claude make a ComfyUI workflow?", a: "Yes. Describe what you want made and it builds the workflow, adds what's missing and runs it once." },
@@ -152,7 +152,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Say what's wrong in plain words. It changes the right setting, moves saves between emulators and puts fan translations on your games.",
       },
     ],
-    guides: ["emulation/set-up-pcsx2",  "emulation/set-up-switch-emulator-on-pc",  "emulation/set-up-retroarch",  "emulation/emulator-controller-not-working",  "emulation/switch-emulator-stuttering",  "emulation/transfer-saves-between-emulators"],
+    guides: ["emulation/set-up-switch-emulator-on-pc", "emulation/switch-emulator-stuttering", "emulation/pcsx2-stuttering-fix", "emulation/set-up-azahar-3ds-emulator"],
     questions: [
       { q: "Can Claude set up an emulator?", a: "Yes, through Stella on your computer. It installs the emulator, sets it up and maps your controller." },
       { q: "Do I need a Gemini plan for emulators?", a: "No. Your Claude plan sets up emulators just as well. Use the plan you already have." },
@@ -190,7 +190,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "\"My PC is loud.\" \"The second monitor is black.\" \"No sound in games.\" That's enough to start.",
       },
     ],
-    guides: ["pc-gaming/game-stuttering-on-pc",  "pc-gaming/fix-fps-drops-in-games",  "pc-gaming/update-graphics-drivers",  "pc-gaming/games-crashing-to-desktop",  "pc-gaming/pc-overheating-when-gaming",  "pc-gaming/no-sound-on-pc"],
+    guides: ["pc-gaming/update-graphics-drivers", "pc-gaming/black-screen-when-launching-games", "pc-gaming/hdr-washed-out-windows-11", "pc-gaming/d3dx9-43-dll-not-found"],
     questions: [
       { q: "Can AI fix my PC?", a: "Yes. Run Claude through Stella on your PC and it finds the cause of stutter, crashes or no sound and fixes it." },
       { q: "Does it work on Windows 11?", a: "Yes, Windows 10 and 11, and Mac and Linux too." },
@@ -228,7 +228,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "It finds why a torrent is stalled, fixes ports and settings, and moves everything to a new drive without breaking it.",
       },
     ],
-    guides: ["torrenting/set-up-qbittorrent", "torrenting/fix-qbittorrent-stalled", "torrenting/download-torrents-automatically-with-rss", "torrenting/rename-organize-downloads-for-plex", "torrenting/sonarr-radarr-prowlarr-setup", "torrenting/speed-up-qbittorrent"],
+    guides: ["torrenting/fix-qbittorrent-stalled", "torrenting/download-torrents-automatically-with-rss", "torrenting/sonarr-radarr-prowlarr-setup", "torrenting/speed-up-qbittorrent"],
     questions: [
       { q: "Which Google plan do I need?", a: "Google AI Pro or Ultra. Sign in with Google in Stella and Gemini is ready." },
       { q: "Can Gemini manage my torrents?", a: "Yes, through Stella. It adds, sorts, renames, unpacks and moves them, or fetches new ones every night." },
@@ -267,7 +267,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Ask for a patch, a mod or a cleaner build and it makes a new copy next to the original.",
       },
     ],
-    guides: ["reverse-engineering/decompile-apk", "reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/patch-exe-file", "reverse-engineering/edit-apk", "reverse-engineering/use-ai-with-ghidra", "reverse-engineering/reverse-engineer-a-file-format"],
+    guides: ["reverse-engineering/decompile-apk", "reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/patch-exe-file", "reverse-engineering/edit-apk"],
     questions: [
       { q: "Can Gemini decompile an APK?", a: "Yes, through Stella on your computer. It gives you the Java code back and explains it. See [decompile an APK](/how/reverse-engineering/decompile-apk)." },
       { q: "Which Google plan do I need?", a: "Google AI Pro or Ultra. Sign in with Google in Stella and Gemini is ready." },
@@ -305,7 +305,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Shader stutter, black screens, fan translations and moving saves between emulators: say what you want and it's done.",
       },
     ],
-    guides: ["emulation/set-up-retroarch",  "emulation/set-up-switch-emulator-on-pc",  "emulation/patch-rom-hacks-and-fan-translations",  "emulation/set-up-emudeck-steam-deck",  "emulation/set-up-rpcs3",  "emulation/set-up-dolphin-emulator"],
+    guides: ["emulation/set-up-switch-emulator-on-pc", "emulation/patch-rom-hacks-and-fan-translations", "emulation/set-up-emudeck-steam-deck", "emulation/pcsx2-stuttering-fix"],
     questions: [
       { q: "Can Gemini set up RetroArch?", a: "Yes, through Stella. It installs RetroArch and the cores, adds your games and maps your controller." },
       { q: "Which Google plan do I need?", a: "Google AI Pro or Ultra. Sign in with Google in Stella and Gemini is ready." },
@@ -350,7 +350,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     planCallout: true,
     run: "sims-4-mods",
     runTitle: "A real run.",
-    guides: ["game-mods/sims-4-duplicate-cc", "game-mods/stardew-valley-mods-not-working", "game-mods/mod-skyrim", "game-mods/mod-gta-5", "game-mods/gta-5-mods-not-working", "game-mods/mod-baldurs-gate-3", "game-mods/ai-mod-maker", "game-mods/install-minecraft-mods"],
+    guides: ["game-mods/mod-skyrim", "game-mods/mod-gta-5", "game-mods/gta-5-mods-not-working", "game-mods/ai-mod-maker", "game-mods/install-minecraft-mods"],
     questions: [
       { q: "Can AI make a mod?", a: "Yes. Describe it, play it and ask for changes. See [AI mod maker](/how/game-mods/ai-mod-maker)." },
     ],
@@ -388,10 +388,10 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "See what a program does, check if it's safe, edit a save file or patch a game. It builds new copies and leaves your originals alone.",
       },
     ],
-    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/use-ai-with-ghidra", "reverse-engineering/decompile-apk", "reverse-engineering/is-this-exe-safe", "reverse-engineering/edit-save-file", "reverse-engineering/extract-unity-game-assets"],
+    guides: ["reverse-engineering/decompile-exe-to-source-code", "reverse-engineering/decompile-apk", "reverse-engineering/is-this-exe-safe", "reverse-engineering/edit-save-file", "reverse-engineering/extract-unity-game-assets"],
     questions: [
       { q: "Can AI decompile an EXE?", a: "Yes. Stella gives you back code you can read, change and build again. See [decompile an EXE](/how/reverse-engineering/decompile-exe-to-source-code)." },
-      { q: "Can AI use Ghidra?", a: "Yes. Stella [works in Ghidra for you](/how/reverse-engineering/use-ai-with-ghidra) and explains what it finds." },
+      { q: "Can AI use Ghidra?", a: "Yes. Stella works in Ghidra for you and explains what it finds." },
     ],
   },
   {
@@ -426,7 +426,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "New episodes download by themselves, land in the right Plex folder with the right names, and keep seeding.",
       },
     ],
-    guides: ["torrenting/set-up-qbittorrent", "torrenting/fix-qbittorrent-stalled", "torrenting/speed-up-qbittorrent", "torrenting/download-torrents-automatically-with-rss", "torrenting/rename-organize-downloads-for-plex", "torrenting/sonarr-radarr-prowlarr-setup"],
+    guides: ["torrenting/fix-qbittorrent-stalled", "torrenting/speed-up-qbittorrent", "torrenting/download-torrents-automatically-with-rss", "torrenting/sonarr-radarr-prowlarr-setup"],
     questions: [
       { q: "Can AI manage my torrents?", a: "Yes. Ask Stella to add, sort, rename, unpack or move them, or to fetch new ones every night." },
       { q: "Which torrent app does it use?", a: "Yours, or it installs qBittorrent, which is free." },
@@ -464,7 +464,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Switch, PS1, PS2, PS3, PSP, 3DS, GameCube, Wii and RetroArch for the classics, plus Steam Deck.",
       },
     ],
-    guides: ["emulation/switch-emulator-stuttering",  "emulation/set-up-switch-emulator-on-pc",  "emulation/set-up-pcsx2",  "emulation/set-up-retroarch",  "emulation/set-up-emudeck-steam-deck",  "emulation/transfer-saves-between-emulators"],
+    guides: ["emulation/switch-emulator-stuttering", "emulation/set-up-switch-emulator-on-pc", "emulation/set-up-emudeck-steam-deck", "emulation/pcsx2-stuttering-fix"],
     questions: [
       { q: "Can AI set up an emulator for me?", a: "Yes. Tell Stella the console and the game, and it installs the emulator, sets it up and maps your controller." },
       { q: "Does it work on Steam Deck?", a: "Yes. Stella runs on Linux, including SteamOS desktop mode." },
@@ -503,7 +503,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "Ollama, LM Studio and other local chat models: it picks one that fits your computer and sets it up.",
       },
     ],
-    guides: ["local-ai/add-models-and-loras-to-comfyui",  "local-ai/install-comfyui",  "local-ai/comfyui-missing-custom-nodes",  "local-ai/run-flux-locally",  "local-ai/best-ollama-model-for-your-pc",  "local-ai/make-comfyui-faster-low-vram"],
+    guides: ["local-ai/add-models-and-loras-to-comfyui", "local-ai/make-comfyui-faster-low-vram", "local-ai/torch-not-compiled-with-cuda-enabled", "pc-gaming/update-graphics-drivers"],
     questions: [
       { q: "Can AI fix ComfyUI?", a: "Yes. Stella reads the error in your own ComfyUI, fixes the nodes, models or Python behind it and runs the workflow again." },
       { q: "Does it need a good graphics card?", a: "ComfyUI does. Stella picks models that fit the card you have." },
@@ -541,7 +541,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "\"Second monitor is black.\" \"Controller won't connect.\" \"Game closes on start.\" Say it like that.",
       },
     ],
-    guides: ["pc-gaming/pc-overheating-when-gaming",  "pc-gaming/undervolt-gpu",  "pc-gaming/fix-fps-drops-in-games",  "pc-gaming/second-monitor-not-detected",  "pc-gaming/controller-not-working-on-pc",  "pc-gaming/black-screen-when-launching-games"],
+    guides: ["pc-gaming/black-screen-when-launching-games", "pc-gaming/update-graphics-drivers", "pc-gaming/hdr-washed-out-windows-11", "pc-gaming/d3dx9-43-dll-not-found"],
     questions: [
       { q: "Can AI fix my computer?", a: "Yes. Stella runs on your PC and fixes drivers, settings and startup problems itself, then tells you what changed." },
       { q: "Does it work on Windows 11?", a: "Yes, Windows 10 and 11, and Mac and Linux too." },
