@@ -279,6 +279,10 @@ export function ImageAttachment({ conversationId, attachment }: { conversationId
 
 const openAttachment = (conversationId: string, attachment: SocialMessage["attachments"][number]) => openReceivedFile(conversationId, attachment);
 
+/** What a reply bar names when the message has no words: its one picture, its file, or how many. */
+const replyAttachments = (m: SocialMessage) =>
+  m.attachments.length > 0 ? { count: m.attachments.length, image: m.attachments[0]!.contentType.startsWith("image/"), name: m.attachments[0]!.name } : undefined;
+
 /** Opens a file through the system; a type that runs code asks first, naming what it is and who sent it. */
 function openFile(conversationId: string, attachment: SocialMessage["attachments"][number], from: string) {
   const { stem, ext } = fileNameParts(attachment.name);
@@ -355,7 +359,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
         ))}
       </row>
       <MenuSeparator />
-      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })}>
+      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text, attachments: replyAttachments(m) })}>
         {t("messages.actions.reply")}
       </MenuItem>
       {canPin(inbox, conversationId) ? (
@@ -422,7 +426,7 @@ function HoverActions({ m, conversationId, mine, author, open, setOpen, picker, 
   return (
     <row gap={0} align="center" justify="center" w={ACTIONS_W} shrink={false} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
-      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })} />
+      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text, attachments: replyAttachments(m) })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
       <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} communityId={communityId} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji, sendable.find((e) => `:${e.name}:` === emoji)?.url)} />
     </row>

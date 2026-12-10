@@ -3,7 +3,7 @@ import { AttachmentProgressContext, type AttachmentProgress } from "../../chat/a
 import type { SocialMessage, SocialPerson } from "@stella/contracts/backend/social";
 import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
-import { translateNow, useLocale, useT } from "@/shared/i18n";
+import { translateNow, useLocale, useT, useTPlural } from "@/shared/i18n";
 import { Composer } from "../../chat/Composer";
 import { IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
@@ -19,6 +19,7 @@ import { peoplePlainText } from "./people-text";
 import { groupTitleInText, nameInText } from "./person-name";
 import { useWindowKeys } from "../../shell/window-keys";
 import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
+import { attachmentPreview } from "./attachment-name";
 import { messagesOutbox, useComposerContext, useComposerUploads } from "./outbox";
 
 const SMALL = look(fontSize.sm, 400, { lh: 1.35 });
@@ -120,6 +121,7 @@ function MentionSuggestions({ choices, active, onPick }: { choices: MentionChoic
 /** `isDragOver` and `dropTextRef` come from the chat column's drop target, which routes files dropped on an open conversation here. */
 export const MessagesComposer = memo(function MessagesComposer({ conversationId, isDragOver, dropTextRef }: { conversationId: string; isDragOver?: boolean; dropTextRef?: MutableRefObject<((text: string) => void) | null> }) {
   const t = useT();
+  const tPlural = useTPlural();
   const thread = useSocialThread(conversationId);
   const inbox = useSocialInbox();
   const nav = useMessagesNav();
@@ -148,6 +150,8 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
     const key = `${conversationId}:${target.seq}`;
     setMessageState(failedEdits.get(key) ?? target.text);
     failedEdits.delete(key);
+    // Editing starts with the keyboard in the composer, the way the reply bar does.
+    setFocusAsk((n) => n + 1);
   }, [editing?.seq, conversationId]);
 
   const setMessage = useCallback(
@@ -214,6 +218,10 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
   }, [conversationId, message, nav.replyTo, setMessage, uploads.length, t]);
 
   const replyTarget = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
+  const replySeq = replyTarget?.seq;
+  useEffect(() => {
+    if (replySeq !== undefined) setFocusAsk((n) => n + 1);
+  }, [replySeq]);
   useWindowKeys(
     ["escape", "Escape"],
     () => {
@@ -317,7 +325,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
       {editing ? (
         <ComposerBar id="messages-editing" label={t("messages.editing")} text={editTarget.current?.text ?? ""} cancelLabel={t("messages.cancelEdit")} onCancel={() => messagesNav.edit(null)} />
       ) : replyTarget ? (
-        <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={peoplePlainText(replyTarget.text ?? "") || t("messages.photo")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
+        <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={peoplePlainText(replyTarget.text ?? "") || (replyTarget.attachments ? attachmentPreview(replyTarget.attachments, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : "")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
       ) : null}
       <MentionSuggestions choices={choices} active={active} onPick={pickMention} />
       <ColonSuggestions choices={colon} active={colonAt} onPick={pickColon} maxW={BAR_W} />
