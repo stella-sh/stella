@@ -1,7 +1,18 @@
 import type { CloudExecutionSelection } from "@stella/contracts/agent-engine";
 import { VIEW_ASK_SYSTEM } from "@stella/views/ask";
 import type { ManagedModelAudience } from "@stella/contracts/gateway/capability";
-import { VIEW_ASK_LIMITS, VIEW_FETCH_LIMITS, type ViewFetchArgs, type ViewFetchResult } from "@stella/contracts/backend/views";
+import {
+  VIEW_ASK_LIMITS,
+  VIEW_ASK_OWN_AI_NEEDED_MESSAGE,
+  VIEW_ASK_OWN_AI_REASON,
+  VIEW_ASK_PICK_MODEL_MESSAGE,
+  VIEW_FETCH_LIMITS,
+  type ViewFetchArgs,
+  type ViewFetchResult,
+} from "@stella/contracts/backend/views";
+import { isComputerOnlyProviderId } from "@stella/contracts/backend/providers";
+import { stellaOwnAiNeeded, stripStellaUsageLimitMark } from "@stella/contracts/stella-usage-limit";
+import { ownAiAskExecution, type OwnAiAskExecution } from "./engines.js";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
 import { relayViewFetch } from "../../http/view-fetch.js";
 import { ownerGateStub } from "../../rpc-release.js";
@@ -16,7 +27,8 @@ import type { Parser } from "../args.js";
 const MODEL = "stella/light";
 const RUN_BUDGET_MICRO_CENTS = 5_000_000;
 
-export type ViewAskGrant = { token: string; audience: ManagedModelAudience };
+/** `execution` is set when the ask runs on the account's own AI (its API key or ChatGPT plan), not Stella's model. */
+export type ViewAskGrant = { token: string; audience: ManagedModelAudience; execution?: OwnAiAskExecution };
 
 const EXECUTION: Extract<CloudExecutionSelection, { engine: "stella" }> = {
   engine: "stella",
@@ -25,7 +37,18 @@ const EXECUTION: Extract<CloudExecutionSelection, { engine: "stella" }> = {
   reasoningEffort: "low",
 };
 
+const ownAiRefusal = (message: string): RpcError =>
+  new RpcError("FORBIDDEN", message, { retryable: false, reason: VIEW_ASK_OWN_AI_REASON });
+
 const askGrant = async (ctx: OwnerContext): Promise<ViewAskGrant> => {
+  const snapshot = await ctx.host.snapshot();
+  // An account without Stella's hosted models asks on its own AI, the way its cloud turns run; with nothing connected
+  // that can answer from the cloud it is told so before an ask is counted.
+  const own = snapshot.allowance.ownAi ? ownAiAskExecution(ctx.db, snapshot) : null;
+  if (snapshot.allowance.ownAi && !own) {
+    const keyed = (snapshot.connectedProviders ?? []).some((provider) => !isComputerOnlyProviderId(provider));
+    throw ownAiRefusal(keyed ? VIEW_ASK_PICK_MODEL_MESSAGE : VIEW_ASK_OWN_AI_NEEDED_MESSAGE);
+  }
   enforceOwnerRateLimit(
     ctx.db,
     ctx.now,
@@ -34,19 +57,59 @@ const askGrant = async (ctx: OwnerContext): Promise<ViewAskGrant> => {
     "Views asked Stella too often. Try again in a few minutes.",
   );
   if (!ctx.env.MODEL_GATEWAY || !ctx.env.MODEL_GATEWAY_URL?.trim()) throw new RpcError("UNAVAILABLE", "Stella's model isn't reachable right now.");
-  const snapshot = await ctx.host.snapshot();
   const capability = await mintTurnCapability(ctx.env, {
     ownerId: ctx.ownerId,
     ownerGeneration: snapshot.ownerGeneration,
     turnId: `view-ask-${crypto.randomUUID()}`,
     conversationId: "view-ask",
-    execution: EXECUTION,
+    execution: own ?? EXECUTION,
     audience: snapshot.allowance.audience,
     budgetMicroCents: Math.min(snapshot.allowance.budgetMicroCents, RUN_BUDGET_MICRO_CENTS),
-    ...(snapshot.allowance.ownAi ? { ownAi: true as const } : {}),
     agentTypes: ["general"],
   });
-  return { token: capability.token, audience: snapshot.allowance.audience };
+  return { token: capability.token, audience: snapshot.allowance.audience, ...(own ? { execution: own } : {}) };
+};
+
+const RAW_STATUS = /^\s*(?:\d{3}\b[:\s-]*)+/u;
+
+/**
+ * A model error as the person reads it: the message inside a gateway or provider JSON body, never "402: {…}".
+ * `fallback` stands in when the text has nothing readable.
+ */
+export const readableModelError = (raw: string | null | undefined, fallback: string): string => {
+  const text = (raw ?? "").replace(/\s+/gu, " ").trim();
+  if (!text) return fallback;
+  const start = text.indexOf("{");
+  if (start >= 0) {
+    try {
+      const body = JSON.parse(text.slice(start)) as { error?: unknown; message?: unknown };
+      const error = body.error;
+      const inner =
+        typeof error === "string"
+          ? error
+          : error && typeof error === "object" && typeof (error as { message?: unknown }).message === "string"
+            ? (error as { message: string }).message
+            : typeof body.message === "string"
+              ? body.message
+              : "";
+      if (inner.trim()) return stripStellaUsageLimitMark(inner).slice(0, 300);
+    } catch {
+      const quoted = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/u.exec(text)?.[1];
+      if (quoted) return stripStellaUsageLimitMark(quoted.replace(/\\(.)/gu, "$1")).slice(0, 300);
+    }
+    return fallback;
+  }
+  const plain = stripStellaUsageLimitMark(text.replace(RAW_STATUS, ""));
+  return plain ? plain.slice(0, 300) : fallback;
+};
+
+/** What a refused or failed model call becomes: own-AI refusals keep their reason; 4xx refusals aren't retried. */
+const modelFailure = (message: string, status: number | null): RpcError => {
+  if (stellaOwnAiNeeded(message)) return ownAiRefusal(message);
+  if (status === 429) return new RpcError("RATE_LIMITED", message);
+  if (status === 400 || status === 413) return new RpcError("BAD_REQUEST", message, { retryable: false });
+  if (status !== null && status >= 400 && status < 500) return new RpcError("FORBIDDEN", message, { retryable: false });
+  return new RpcError("UNAVAILABLE", message);
 };
 
 export const runViewAskModel = async (
@@ -58,33 +121,63 @@ export const runViewAskModel = async (
   const gateway = env.MODEL_GATEWAY;
   const origin = env.MODEL_GATEWAY_URL?.trim() ?? "";
   if (!gateway || !origin) throw new RpcError("UNAVAILABLE", "Stella's model isn't reachable right now.");
-  const [{ createModels }, { stellaModel, stellaProvider }, { piModelSpec }] = await Promise.all([
-    import("@earendil-works/pi-ai/models"),
-    import("@stella/agent/provider/stella"),
-    import("../../orchestrator/support.js"),
-  ]);
-  const spec = piModelSpec("general", EXECUTION, grant.audience);
   const relayBaseUrl = gatewayRelayBaseUrl(origin);
+  // The gateway's own refusal (or the provider's, relayed for an own key), read where it is produced so the App
+  // shows its message and never the client library's "402: {…}".
+  let refusal: { message: string; status: number } | null = null;
+  const send = async (outgoingRequest: Request | string | URL, init?: RequestInit): Promise<Response> => {
+    const outgoing =
+      outgoingRequest instanceof Request ? new Request(outgoingRequest, init) : new Request(String(outgoingRequest), init);
+    outgoing.headers.set("authorization", `Bearer ${grant.token}`);
+    const response = await gateway.fetch(outgoing);
+    if (!response.ok) {
+      const body = await response.clone().text().catch(() => "");
+      refusal = { message: readableModelError(body, `The model answered ${response.status}.`), status: response.status };
+    }
+    return response;
+  };
+  const { createModels } = await import("@earendil-works/pi-ai/models");
   const models = createModels();
-  models.setProvider(
-    stellaProvider({
-      access: {
-        relayBaseUrl,
-        capability: async () => grant.token,
-        fetch: async (outgoingRequest, init) => {
-          const outgoing =
-            outgoingRequest instanceof Request
-              ? new Request(outgoingRequest, init)
-              : new Request(String(outgoingRequest), init);
-          outgoing.headers.set("authorization", `Bearer ${grant.token}`);
-          return await gateway.fetch(outgoing);
-        },
-      },
-      models: [spec],
-    }),
-  );
+  const execution = grant.execution;
+  let model;
+  let modelName: string;
+  if (!execution) {
+    const [{ stellaModel, stellaProvider }, { piModelSpec }] = await Promise.all([
+      import("@stella/agent/provider/stella"),
+      import("../../orchestrator/support.js"),
+    ]);
+    const spec = piModelSpec("general", EXECUTION, grant.audience);
+    models.setProvider(stellaProvider({ access: { relayBaseUrl, capability: async () => grant.token, fetch: send }, models: [spec] }));
+    model = stellaModel(spec, relayBaseUrl);
+    modelName = MODEL;
+  } else if (execution.engine === "chatgpt") {
+    const { chatGptModel, chatGptProvider } = await import("@stella/agent/provider/chatgpt");
+    const plan = chatGptModel(execution.model);
+    if (!plan) throw new RpcError("BAD_REQUEST", `${execution.model} isn't a ChatGPT plan model Stella can ask. Pick another in the model picker.`, { retryable: false });
+    models.setProvider(chatGptProvider({ models: [plan], transport: { baseUrl: relayBaseUrl, fetch: (request) => send(request) } }));
+    model = plan;
+    modelName = execution.model;
+  } else {
+    const { accountByokProvider, listedAccountProviderModel } = await import("@stella/agent/provider/account-byok");
+    const listed = await listedAccountProviderModel(execution.provider, execution.model);
+    if (!listed) {
+      throw new RpcError("BAD_REQUEST", `${execution.model} isn't a model Stella can reach on your ${execution.provider} key. Pick another in the model picker.`, {
+        retryable: false,
+      });
+    }
+    models.setProvider(
+      accountByokProvider({ providerId: execution.provider, models: [listed], transport: { gatewayOrigin: origin, fetch: (request) => send(request) } }),
+    );
+    model = { ...listed, provider: execution.provider };
+    modelName = execution.model;
+  }
   const system = args.system?.trim();
   const images = args.images ?? [];
+  if (images.length && !model.input.includes("image")) {
+    throw new RpcError("BAD_REQUEST", `This App sent an image, but ${modelName} doesn't read images. Pick a model that does, or ask without images.`, {
+      retryable: false,
+    });
+  }
   const context = {
     systemPrompt: system ? `${VIEW_ASK_SYSTEM}\n\n${system}` : VIEW_ASK_SYSTEM,
     messages: [
@@ -98,7 +191,6 @@ export const runViewAskModel = async (
     ],
   };
   const options = { maxTokens: VIEW_ASK_LIMITS.maxOutputTokens, signal: AbortSignal.timeout(VIEW_ASK_LIMITS.timeoutMs) };
-  const model = stellaModel(spec, relayBaseUrl);
   let answer;
   if (onDelta) {
     const stream = models.streamSimple(model, context, options);
@@ -110,11 +202,12 @@ export const runViewAskModel = async (
     answer = await models.completeSimple(model, context, options);
   }
   if (answer.stopReason === "error" || answer.stopReason === "aborted") {
-    const reason = (answer.errorMessage ?? "").replace(/\s+/gu, " ").trim().slice(0, 300);
-    throw new RpcError("UNAVAILABLE", reason || "Stella's model didn't answer.");
+    const fallback = answer.stopReason === "aborted" ? "The model took too long to answer." : execution ? "Your AI didn't answer." : "Stella's model didn't answer.";
+    const failed = refusal as { message: string; status: number } | null;
+    throw modelFailure(failed?.message ?? readableModelError(answer.errorMessage, fallback), failed?.status ?? null);
   }
   const text = answer.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("").trim();
-  return { text, model: MODEL };
+  return { text, model: modelName };
 };
 
 const ask = async (ctx: OwnerContext, args: { prompt: string; system?: string }): Promise<{ text: string; model: string }> => {
