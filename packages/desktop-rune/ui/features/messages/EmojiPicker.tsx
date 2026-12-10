@@ -134,7 +134,7 @@ export function EmojiPicker({ anchor, open, onClose, onPick, side = "top", align
   const t = useT();
   const onOpenChange = useCallback((next: boolean) => (next ? undefined : onClose()), [onClose]);
   return (
-    <Popover id={id} open={open} onOpenChange={onOpenChange} anchorTo={anchor} side={side} align={align} sideOffset={8} width={WIDTH} padded={false} label={t("messages.emoji.title")}>
+    <Popover id={id} open={open} onOpenChange={onOpenChange} anchorTo={anchor} side={side} align={align} sideOffset={8} width={WIDTH} padded={false} dense label={t("messages.emoji.title")}>
       <PickerBody id={id} onClose={onClose} onPick={onPick} communityId={communityId} makePrompt={makePrompt} />
     </Popover>
   );
