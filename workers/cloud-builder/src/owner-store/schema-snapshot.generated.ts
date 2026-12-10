@@ -224,6 +224,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["social.3-declines","925754742ddc9295"],
     ["social.4-blocks-me","8c2212a84d9b0e26"],
     ["social-calls.1-init","ba418d0948bfbb74"],
+    ["messages-stella.1-threads","9a8995405b8dfe6d"],
   ],
   tables: [
     "owner_rate_limits",
@@ -411,6 +412,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "social_calls",
     "social_call_rings",
     "social_call_mine",
+    "messages_stella",
   ],
   ddl: [
     "CREATE TABLE owner_rate_limits (\n       scope TEXT PRIMARY KEY,\n       window_start INTEGER NOT NULL,\n       count INTEGER NOT NULL\n     )",
@@ -598,6 +600,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE social_calls (conversation_id TEXT PRIMARY KEY, call_json TEXT NOT NULL, updated_at INTEGER NOT NULL)",
     "CREATE TABLE social_call_rings (conversation_id TEXT PRIMARY KEY, call_id TEXT NOT NULL, ring_json TEXT NOT NULL, until INTEGER NOT NULL)",
     "CREATE TABLE social_call_mine (id INTEGER PRIMARY KEY CHECK (id = 1), conversation_id TEXT NOT NULL, call_id TEXT NOT NULL,\n       device_id TEXT NOT NULL, joined_at INTEGER NOT NULL)",
+    "CREATE TABLE messages_stella (\n       conversation_id TEXT PRIMARY KEY,\n       thread_id TEXT,\n       client_msg_id TEXT,\n       starting_since INTEGER,\n       updated_at INTEGER NOT NULL\n     )",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",
     "CREATE INDEX agent_threads_conversation ON agent_threads (conversation_id, updated_at DESC)",
@@ -720,6 +723,8 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE INDEX social_contacts_relation ON social_contacts (relation)",
     "CREATE INDEX social_inbox_hub ON social_inbox (hub_id)",
     "CREATE INDEX social_files_expires ON social_files (expires_at)",
+    "CREATE INDEX messages_stella_thread ON messages_stella (thread_id) WHERE thread_id IS NOT NULL",
+    "CREATE INDEX messages_stella_client_msg ON messages_stella (client_msg_id) WHERE client_msg_id IS NOT NULL",
     "CREATE TRIGGER agent_threads_hold_ends AFTER UPDATE OF status, attempt_generation ON agent_threads\n           WHEN OLD.hold_reason IS NOT NULL AND NEW.hold_reason IS OLD.hold_reason\n             AND (NEW.status IS NOT OLD.status OR NEW.attempt_generation IS NOT OLD.attempt_generation)\n         BEGIN\n           UPDATE agent_threads SET hold_reason = NULL, hold_until = NULL WHERE thread_id = NEW.thread_id;\n         END",
     "CREATE TRIGGER drive_usage_insert AFTER INSERT ON drive_files\n     BEGIN\n       INSERT INTO drive_usage (space, files, bytes) VALUES (NEW.space, 1, NEW.size_bytes)\n       ON CONFLICT (space) DO UPDATE SET files = files + 1, bytes = bytes + excluded.bytes;\n     END",
     "CREATE TRIGGER drive_usage_delete AFTER DELETE ON drive_files\n     BEGIN\n       UPDATE drive_usage SET files = files - 1, bytes = bytes - OLD.size_bytes WHERE space = OLD.space;\n     END",
