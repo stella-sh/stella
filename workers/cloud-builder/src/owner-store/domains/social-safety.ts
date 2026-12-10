@@ -1,16 +1,405 @@
-import type { SocialCalls } from "@stella/contracts/backend/social";
+import {
+  SOCIAL_LIMITS,
+  type SocialCalls,
+  type SocialReportTarget,
+} from "@stella/contracts/backend/social";
+import { sendEmail, TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../../auth/config.js";
+import { HUB_ID_PATTERN, MAIN_CHANNEL, hubKindOf, type HubMessage } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
-import type { OwnerContext } from "../registry.js";
+import type { JobDef, OwnerContext } from "../registry.js";
+import { feedbackInbox } from "./feedback.js";
+import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, type MeRow } from "./social-core.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
 type Result<K extends keyof SocialCalls> = SocialCalls[K]["result"];
 
-export const report = async (_ctx: OwnerContext, _args: Args<"social.report">): Promise<Result<"social.report">> => {
-  throw new RpcError("UNAVAILABLE", "Reporting isn't available yet.");
+const MIN = 60_000;
+const DAY = 24 * 60 * MIN;
+const AUTO_LIMIT_REPORTERS = 5;
+const REPORT_MAIL_JOB = "social.reportMail";
+const STANDING_JOB = "social.standingSync";
+
+export type SocialStanding = "ok" | "limited" | "suspended";
+
+export const standingOf = (value: unknown): SocialStanding => (value === "limited" || value === "suspended" ? value : "ok");
+
+export type ReportSnapshotMessage = {
+  seq: number;
+  at: number;
+  authorId: string | null;
+  text: string;
+  attachments: Array<{ name: string; contentType: string; bytes: number }>;
+  via?: "stella";
+  edited: boolean;
+  deleted: boolean;
+  system: string | null;
+  reported: boolean;
 };
 
-export const setStanding = (ctx: OwnerContext, raw: unknown): null => {
-  const input = raw as { standing: "ok" | "limited" | "suspended" };
-  ctx.db.run("UPDATE social_me SET standing = ? WHERE id = 1", input.standing);
-  return null;
+export type ReportSnapshot = {
+  conversation?: { kind: "dm" | "group" | "channel"; title: string };
+  person?: { id: string; handle: string; name: string; bio: string };
+  community?: { id: string; name: string; memberCount: number; ownerId: string | null };
+  messages: ReportSnapshotMessage[];
+  handles: Record<string, string>;
+};
+
+export type ReportRow = {
+  id: string;
+  reporter_person: string;
+  reporter_owner: string;
+  target_kind: SocialReportTarget["kind"];
+  target_person: string | null;
+  target_owner: string | null;
+  conversation_id: string | null;
+  seq: number | null;
+  community_id: string | null;
+  reason: string;
+  note: string;
+  snapshot: string;
+  status: string;
+  created_at: number;
+  reviewed_at: number | null;
+  notified_at: number | null;
+  notify_attempts: number;
+};
+
+type Resolved = {
+  targetPerson: string | null;
+  targetOwner: string | null;
+  conversationId: string | null;
+  seq: number | null;
+  communityId: string | null;
+  snapshot: ReportSnapshot;
+};
+
+const snapshotMessages = (messages: HubMessage[], reportedSeq: number | null): ReportSnapshotMessage[] =>
+  messages.map((message) => ({
+    seq: message.seq,
+    at: message.createdAt,
+    authorId: message.authorId ?? (message.system && "actorId" in message.system ? message.system.actorId : null),
+    text: message.text,
+    attachments: message.attachments.map((file) => ({ name: file.name, contentType: file.contentType, bytes: file.bytes })),
+    ...(message.via ? { via: message.via } : {}),
+    edited: message.editedAt !== null,
+    deleted: message.deleted,
+    system: message.system ? message.system.event : null,
+    reported: message.seq === reportedSeq,
+  }));
+
+const handlesOf = (people: Array<{ id: string; handle: string }>, extra: Array<{ id: string; handle: string }> = []): Record<string, string> =>
+  Object.fromEntries([...people, ...extra].map((person) => [person.id, person.handle]));
+
+const conversationKind = (hubId: string): "dm" | "group" | "channel" => {
+  const kind = hubKindOf(hubId);
+  return kind === "community" ? "channel" : kind;
+};
+
+const resolveMessage = async (ctx: OwnerContext, me: MeRow, target: Extract<SocialReportTarget, { kind: "message" }>): Promise<Resolved> => {
+  const ref = conversationRef(ctx.db, target.conversationId);
+  const snap = await hubValue(hubStub(ctx.env, ref.hubId).snapshot({ personId: me.person_id, channelId: ref.channelId, seq: target.seq }));
+  if (!snap.authorId) throw new RpcError("BAD_REQUEST", "That message can't be reported.");
+  if (snap.authorId === me.person_id) throw new RpcError("BAD_REQUEST", "That's your own message.");
+  const kind = conversationKind(ref.hubId);
+  const title = kind === "channel" ? `${snap.title}/#${ref.row?.title ?? ""}` : kind === "group" ? snap.title : "";
+  return {
+    targetPerson: snap.authorId,
+    targetOwner: snap.authorOwnerId,
+    conversationId: target.conversationId,
+    seq: target.seq,
+    communityId: kind === "channel" ? ref.hubId : null,
+    snapshot: {
+      conversation: { kind, title },
+      messages: snapshotMessages(snap.messages, target.seq),
+      handles: handlesOf(snap.people, [{ id: me.person_id, handle: me.handle }]),
+    },
+  };
+};
+
+const resolvePerson = async (ctx: OwnerContext, me: MeRow, personId: string): Promise<Resolved> => {
+  if (personId === me.person_id) throw new RpcError("BAD_REQUEST", "That's you.");
+  const profile = await profileById(ctx.env, personId);
+  if (!profile) throw new RpcError("NOT_FOUND", "That person isn't on Messages.");
+  const resolved: Resolved = {
+    targetPerson: personId,
+    targetOwner: profile.owner_id,
+    conversationId: null,
+    seq: null,
+    communityId: null,
+    snapshot: {
+      person: { id: personId, handle: profile.handle, name: profile.name, bio: profile.bio },
+      messages: [],
+      handles: handlesOf([{ id: personId, handle: profile.handle }, { id: me.person_id, handle: me.handle }]),
+    },
+  };
+  const dm = ctx.db.one<{ dm_hub: string | null }>("SELECT dm_hub FROM social_contacts WHERE person_id = ?", personId)?.dm_hub;
+  const newest = dm
+    ? ctx.db.one<{ seq: number }>("SELECT seq FROM social_messages WHERE conversation_id = ? AND author_id = ? ORDER BY seq DESC LIMIT 1", dm, personId)
+    : null;
+  if (dm && newest) {
+    const snap = await hubStub(ctx.env, dm)
+      .snapshot({ personId: me.person_id, channelId: MAIN_CHANNEL, seq: newest.seq })
+      .catch(() => null);
+    if (snap?.ok) {
+      resolved.conversationId = dm;
+      resolved.snapshot.conversation = { kind: "dm", title: "" };
+      resolved.snapshot.messages = snapshotMessages(snap.value.messages, null);
+      resolved.snapshot.handles = { ...handlesOf(snap.value.people), ...resolved.snapshot.handles };
+    }
+  }
+  return resolved;
+};
+
+const resolveCommunity = async (ctx: OwnerContext, me: MeRow, communityId: string): Promise<Resolved> => {
+  if (!HUB_ID_PATTERN.test(communityId) || hubKindOf(communityId) !== "community") throw new RpcError("NOT_FOUND", "That team doesn't exist.");
+  const info = await hubValue(hubStub(ctx.env, communityId).ownerOf());
+  if (info.deleted || (!info.ownerId && info.memberCount === 0)) throw new RpcError("NOT_FOUND", "That team doesn't exist.");
+  const owner = info.personId ? await profileById(ctx.env, info.personId) : null;
+  return {
+    targetPerson: null,
+    targetOwner: info.ownerId,
+    conversationId: null,
+    seq: null,
+    communityId,
+    snapshot: {
+      community: { id: communityId, name: info.title, memberCount: info.memberCount, ownerId: info.personId },
+      messages: [],
+      handles: handlesOf(owner ? [{ id: owner.person_id, handle: owner.handle }] : [], [{ id: me.person_id, handle: me.handle }]),
+    },
+  };
+};
+
+const resolveTarget = (ctx: OwnerContext, me: MeRow, target: SocialReportTarget): Promise<Resolved> =>
+  target.kind === "message"
+    ? resolveMessage(ctx, me, target)
+    : target.kind === "person"
+      ? resolvePerson(ctx, me, target.personId)
+      : resolveCommunity(ctx, me, target.communityId);
+
+/** Reports about a person (their messages or their profile) from this many different accounts in a day limit them until a review. */
+const autoLimit = async (ctx: OwnerContext, targetOwner: string): Promise<void> => {
+  const db = d1(ctx.env);
+  const moderation = await db
+    .prepare("SELECT standing, reviewed_at FROM social_moderation WHERE owner_id = ?")
+    .bind(targetOwner)
+    .first<{ standing: string; reviewed_at: number | null }>();
+  if (moderation && standingOf(moderation.standing) !== "ok") return;
+  const since = Math.max(ctx.now - DAY, moderation?.reviewed_at ?? 0);
+  const count = await db
+    .prepare(
+      "SELECT COUNT(DISTINCT reporter_owner) AS n FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND created_at > ?",
+    )
+    .bind(targetOwner, since)
+    .first<{ n: number }>();
+  if ((count?.n ?? 0) < AUTO_LIMIT_REPORTERS) return;
+  await db
+    .prepare(
+      `INSERT INTO social_moderation (owner_id, standing, reason, updated_at, updated_by) VALUES (?, 'limited', ?, ?, 'auto')
+       ON CONFLICT (owner_id) DO UPDATE SET standing = 'limited', reason = excluded.reason, updated_at = excluded.updated_at, updated_by = 'auto'
+       WHERE social_moderation.standing = 'ok'`,
+    )
+    .bind(targetOwner, `${count?.n ?? 0} people reported this account within a day`, ctx.now)
+    .run();
+  console.log(JSON.stringify({ event: "social_auto_limited", reporters: count?.n ?? 0 }));
+  ctx.jobs.schedule(STANDING_JOB, ctx.now, { ownerId: targetOwner }, { id: `${STANDING_JOB}:${targetOwner}` });
+};
+
+export const report = async (ctx: OwnerContext, args: Args<"social.report">): Promise<Result<"social.report">> => {
+  const me = requireMe(ctx);
+  limit(ctx, "report");
+  const note = (args.note ?? "").trim().slice(0, SOCIAL_LIMITS.reportNoteMaxChars);
+  const resolved = await resolveTarget(ctx, me, args.target);
+  const db = d1(ctx.env);
+  const repeat = await db
+    .prepare(
+      `SELECT id FROM social_reports WHERE reporter_owner = ? AND target_kind = ? AND created_at > ?
+         AND COALESCE(target_person, '') = ? AND COALESCE(conversation_id, '') = ? AND COALESCE(seq, 0) = ? AND COALESCE(community_id, '') = ?
+       LIMIT 1`,
+    )
+    .bind(
+      ctx.ownerId,
+      args.target.kind,
+      ctx.now - DAY,
+      resolved.targetPerson ?? "",
+      resolved.conversationId ?? "",
+      resolved.seq ?? 0,
+      resolved.communityId ?? "",
+    )
+    .first<{ id: string }>();
+  if (!repeat) {
+    const id = crypto.randomUUID();
+    await db
+      .prepare(
+        `INSERT INTO social_reports (id, reporter_person, reporter_owner, target_kind, target_person, target_owner, conversation_id, seq,
+           community_id, reason, note, snapshot, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)`,
+      )
+      .bind(
+        id,
+        me.person_id,
+        ctx.ownerId,
+        args.target.kind,
+        resolved.targetPerson,
+        resolved.targetOwner,
+        resolved.conversationId,
+        resolved.seq,
+        resolved.communityId,
+        args.reason,
+        note,
+        JSON.stringify(resolved.snapshot),
+        ctx.now,
+      )
+      .run();
+    ctx.jobs.schedule(REPORT_MAIL_JOB, ctx.now, { reportId: id }, { id: `${REPORT_MAIL_JOB}:${id}` });
+    if (resolved.targetOwner && args.target.kind !== "community") await autoLimit(ctx, resolved.targetOwner);
+  }
+  if (args.block && resolved.targetPerson && resolved.targetPerson !== me.person_id) await block(ctx, { personId: resolved.targetPerson });
+  return { ok: true };
+};
+
+/** The account's standing always comes from D1, so a late or repeated push can never undo a newer decision. */
+export const setStanding = async (ctx: OwnerContext, _raw: unknown): Promise<{ standing: SocialStanding }> => {
+  const row = await d1(ctx.env).prepare("SELECT standing FROM social_moderation WHERE owner_id = ?").bind(ctx.ownerId).first<{ standing: string }>();
+  const standing = standingOf(row?.standing);
+  ctx.db.run("UPDATE social_me SET standing = ? WHERE id = 1 AND standing <> ?", standing, standing);
+  return { standing };
+};
+
+const syncStanding = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
+  const ownerId = (payload as { ownerId?: unknown }).ownerId;
+  if (typeof ownerId !== "string" || !ownerId) return;
+  await peerCall(ctx.env, ownerId, "social.setStanding", {});
+};
+
+const escapeHtml = (value: string): string =>
+  value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+const isProduction = (env: Cloudflare.Env): boolean => (env as unknown as Record<string, unknown>).TELEMETRY_ENVIRONMENT === "production";
+
+export const parseSnapshot = (text: string): ReportSnapshot => {
+  try {
+    const value = JSON.parse(text) as Partial<ReportSnapshot>;
+    return { ...value, messages: Array.isArray(value.messages) ? value.messages : [], handles: value.handles ?? {} };
+  } catch {
+    return { messages: [], handles: {} };
+  }
+};
+
+const who = (snapshot: ReportSnapshot, personId: string | null): string =>
+  personId ? `@${snapshot.handles[personId] ?? "unknown"} (${personId})` : "a deleted account";
+
+const stamp = (at: number): string => new Date(at).toISOString().replace("T", " ").slice(0, 16);
+
+const messageLine = (snapshot: ReportSnapshot, message: ReportSnapshotMessage): string => {
+  const author = message.authorId ? `@${snapshot.handles[message.authorId] ?? message.authorId}` : message.system ? "" : "(deleted account)";
+  const body = message.system
+    ? `[${message.system}]`
+    : message.deleted
+      ? "[deleted]"
+      : [message.text, ...message.attachments.map((file) => `[file: ${file.name}, ${file.contentType}, ${file.bytes} bytes]`)].filter(Boolean).join(" ");
+  const marks = [message.via === "stella" ? "via Stella" : "", message.edited ? "edited" : ""].filter(Boolean).join(", ");
+  return `${message.reported ? "►" : " "} #${message.seq} ${stamp(message.at)} ${author}${marks ? ` (${marks})` : ""}${author ? ":" : ""} ${body}`;
+};
+
+export const reportSubject = (snapshot: ReportSnapshot, row: Pick<ReportRow, "target_kind" | "target_person" | "reason">): string => {
+  const target =
+    row.target_kind === "community"
+      ? `team "${snapshot.community?.name ?? ""}"`
+      : `${row.target_kind === "message" ? "message by" : "person"} @${row.target_person ? (snapshot.handles[row.target_person] ?? "unknown") : "unknown"}`;
+  return `${row.reason}: ${target}`;
+};
+
+const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: number) => {
+  const snapshot = parseSnapshot(row.snapshot);
+  const where = snapshot.conversation
+    ? snapshot.conversation.kind === "dm"
+      ? "a direct conversation"
+      : snapshot.conversation.kind === "group"
+        ? `the group "${snapshot.conversation.title}"`
+        : `the team channel ${snapshot.conversation.title}`
+    : null;
+  const facts: Array<[string, string]> = [
+    ["Reason", row.reason],
+    ...(row.note ? ([["Note", row.note]] as Array<[string, string]>) : []),
+    [
+      "Reported",
+      row.target_kind === "community"
+        ? `team "${snapshot.community?.name ?? ""}" (${row.community_id}), ${snapshot.community?.memberCount ?? 0} members, owner ${who(snapshot, snapshot.community?.ownerId ?? null)}`
+        : row.target_kind === "message"
+          ? `a message by ${who(snapshot, row.target_person)} in ${where ?? "a conversation"}`
+          : `the person ${who(snapshot, row.target_person)}`,
+    ],
+    ...(snapshot.person
+      ? ([
+          ["Their name", snapshot.person.name],
+          ["Their bio", snapshot.person.bio || "(none)"],
+        ] as Array<[string, string]>)
+      : []),
+    ["Reported by", who(snapshot, row.reporter_person)],
+    ...(row.target_kind !== "community" ? ([["People reporting this account, last day", String(reporters)]] as Array<[string, string]>) : []),
+    ["Sent", new Date(row.created_at).toUTCString()],
+    ["Report id", row.id],
+  ];
+  const transcript = snapshot.messages.map((message) => messageLine(snapshot, message));
+  const review = `Review: GET /api/admin/social/report?id=${row.id} · decide: POST /api/admin/social/standing or /api/admin/social/report/dismiss${
+    row.target_kind === "community" ? " or /api/admin/social/team/remove" : ""
+  } (DEPLOY.md, "Messages reports").`;
+  const text = [
+    ...facts.map(([label, value]) => `${label}: ${value}`),
+    ...(transcript.length ? ["", `Messages${transcript.some((line) => line.startsWith("►")) ? " (► is the reported one)" : ""}:`, ...transcript] : []),
+    "",
+    review,
+  ].join("\n");
+  const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.5;color:#111">
+<table style="border-collapse:collapse">${facts
+    .map(([label, value]) => `<tr><td style="padding:2px 12px 2px 0;vertical-align:top;color:#555">${escapeHtml(label)}</td><td style="padding:2px 0;white-space:pre-wrap">${escapeHtml(value)}</td></tr>`)
+    .join("")}</table>
+${transcript.length ? `<pre style="font-size:13px;background:#f6f6f6;padding:12px;white-space:pre-wrap">${escapeHtml(transcript.join("\n"))}</pre>` : ""}
+<p style="font-size:13px;color:#555">${escapeHtml(review)}</p>
+</div>`;
+  return { subject: `${isProduction(env) ? "" : "[dev] "}Messages report: ${reportSubject(snapshot, row)}`, text, html };
+};
+
+/** A test account's report is logged instead of mailed, so test runs never reach the real feedback inbox. */
+const fromTestAccount = async (env: Cloudflare.Env, ownerId: string): Promise<boolean> => {
+  if (!testAccountsEnabled(env)) return false;
+  const row = await d1(env).prepare('SELECT "email" FROM "user" WHERE "id" = ?').bind(ownerId).first<{ email: string | null }>();
+  return Boolean(row?.email?.endsWith(TEST_ACCOUNT_EMAIL_SUFFIX));
+};
+
+const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void> => {
+  const reportId = (payload as { reportId?: unknown }).reportId;
+  if (typeof reportId !== "string") return;
+  const to = feedbackInbox(ctx.env);
+  if (!to) return;
+  const db = d1(ctx.env);
+  const row = await db.prepare("SELECT * FROM social_reports WHERE id = ?").bind(reportId).first<ReportRow>();
+  if (!row || row.notified_at !== null) return;
+  const reporters = row.target_owner
+    ? ((
+        await db
+          .prepare("SELECT COUNT(DISTINCT reporter_owner) AS n FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND created_at > ?")
+          .bind(row.target_owner, row.created_at - DAY)
+          .first<{ n: number }>()
+      )?.n ?? 1)
+    : 1;
+  const mail = buildReportMail(ctx.env, row, reporters);
+  if (await fromTestAccount(ctx.env, row.reporter_owner)) {
+    await db.prepare("UPDATE social_reports SET notified_at = ? WHERE id = ?").bind(Date.now(), row.id).run();
+    console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider: "test_account_log", subject: mail.subject, text: mail.text }));
+    return;
+  }
+  try {
+    const provider = await sendEmail(ctx.env, { to, ...mail });
+    await db.prepare("UPDATE social_reports SET notified_at = ?, notify_attempts = notify_attempts + 1 WHERE id = ?").bind(Date.now(), row.id).run();
+    console.log(JSON.stringify({ event: "social_report_emailed", id: row.id, provider }));
+  } catch (error) {
+    await db.prepare("UPDATE social_reports SET notify_attempts = notify_attempts + 1 WHERE id = ?").bind(row.id).run().catch(() => undefined);
+    console.error(JSON.stringify({ event: "social_report_email_failed", id: row.id, message: error instanceof Error ? error.message : String(error) }));
+    throw error;
+  }
+};
+
+export const socialSafetyJobs: Record<string, JobDef> = {
+  [REPORT_MAIL_JOB]: { run: sendReportMail, maxAttempts: 8 },
+  [STANDING_JOB]: { run: syncStanding, maxAttempts: 12 },
 };

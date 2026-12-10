@@ -53,7 +53,7 @@ const db = (env: Cloudflare.Env): D1Database => {
 const meta = (value: string | undefined): string | null =>
   value?.replace(/\s+/g, " ").trim().slice(0, META_MAX_CHARS) || null;
 
-const feedbackInbox = (env: Cloudflare.Env): string | null => {
+export const feedbackInbox = (env: Cloudflare.Env): string | null => {
   const value = (env as unknown as Record<string, unknown>).STELLA_FEEDBACK_TO;
   return typeof value === "string" && EMAIL_SHAPE.test(value.trim()) ? value.trim() : null;
 };

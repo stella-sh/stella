@@ -12,7 +12,7 @@ import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { hubKindOf, parseConversationId } from "../../social/protocol.js";
 import * as core from "./social-core.js";
 import { attach, attachDriveFile, attachmentUrl, purgeSocialFiles, SOCIAL_FILES_MIGRATION, socialFilesJobs } from "./social-files.js";
-import { report, setStanding } from "./social-safety.js";
+import { report, setStanding, socialSafetyJobs } from "./social-safety.js";
 import { socialTool } from "./social-tool.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
@@ -324,7 +324,7 @@ export const socialDomain = {
       read: (ctx, args) => core.readThread(ctx, args.conversationId),
     },
   },
-  jobs: { ...core.socialOpsJob, ...socialFilesJobs },
+  jobs: { ...core.socialOpsJob, ...socialFilesJobs, ...socialSafetyJobs },
   internal: {
     "social.hubDeliver": core.hubDeliver,
     "social.hubActivity": core.hubActivity,
