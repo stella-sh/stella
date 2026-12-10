@@ -1276,7 +1276,7 @@ export async function openBunSqliteStorage(path: string): Promise<Storage> {
   const release = await takeWriterLock(path);
   try {
     await snapshotBeforePiUpgrade(path);
-    if ((await stepBackPiSchema(path)) === "stepped-back") console.warn(`[pi] ${path}: stepped back from pi-durable 1.8's storage`);
+    if ((await stepBackPiSchema(path)) === "stepped-back") console.warn(`[pi] ${path}: stepped back from a newer pi-durable's storage`);
     try {
       return await BunSqliteThreadStorage.open(path, release);
     } catch {

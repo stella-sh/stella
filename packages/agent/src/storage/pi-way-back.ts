@@ -24,3 +24,26 @@ export function piWayBackStatements(storedVersion: number | undefined, supported
     `UPDATE durable_schema SET version = ${JSON_LITERAL_SCHEMA} WHERE singleton = 1`,
   ];
 }
+
+/**
+ * pi-durable 1.9 stores the `pi.live` document at version 4 (a retry backoff also records `from`, when it was
+ * scheduled). 1.8 reads only up to version 3 and throws on anything newer ("has newer version 4 than 3"), so a
+ * conversation that had a turn on 1.9 fails every later turn in a 1.8 build.
+ *
+ * Version 4 only adds that one field, which version 3 code never reads, and every revision after a base carries the
+ * base's version, so the way back is to label those revisions version 3 again, run before pi opens the store. It runs
+ * only in a build whose `pi.live` stops at version 3 (one whose Pi pin went back) and keeps everything written since
+ * the upgrade; 1.9's own migration (`from = at` when missing) keeps a `from` that is already there.
+ */
+export const PI_LIVE_RETRY_FROM = 4;
+
+const PI_LIVE_DOCUMENTS = `SELECT id FROM documents WHERE kind IN ('pi.live', '"pi.live"')`;
+
+export function piLiveWayBack(supportedLiveVersion: number): { pending: string; statements: readonly string[] } | undefined {
+  if (supportedLiveVersion !== PI_LIVE_RETRY_FROM - 1) return undefined;
+  const revisions = `FROM document_revisions WHERE version = ${PI_LIVE_RETRY_FROM} AND document_id IN (${PI_LIVE_DOCUMENTS})`;
+  return {
+    pending: `SELECT 1 AS found ${revisions} LIMIT 1`,
+    statements: [`UPDATE document_revisions SET version = ${supportedLiveVersion} WHERE version = ${PI_LIVE_RETRY_FROM} AND document_id IN (${PI_LIVE_DOCUMENTS})`],
+  };
+}

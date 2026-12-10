@@ -1,4 +1,4 @@
-import { piWayBackStatements } from "@stella/agent/storage/pi-way-back";
+import { piLiveWayBack, piWayBackStatements } from "@stella/agent/storage/pi-way-back";
 
 export type PiTableSnapshotStorage = {
   sql: { exec(query: string, ...bindings: unknown[]): { toArray(): Record<string, unknown>[] } };
@@ -56,15 +56,19 @@ export function snapshotPiTablesBeforeUpgrade(storage: PiTableSnapshotStorage): 
   return "taken";
 }
 
-export function stepBackPiTables(storage: PiTableSnapshotStorage, supportedVersion: number): "stepped-back" | "none" {
-  const statements = piWayBackStatements(schemaVersion(storage), supportedVersion);
-  if (!statements) return "none";
+export function stepBackPiTables(storage: PiTableSnapshotStorage, supportedVersion: number, supportedLiveVersion: number): "stepped-back" | "none" {
+  const stored = schemaVersion(storage);
+  if (stored === undefined) return "none";
+  const schema = piWayBackStatements(stored, supportedVersion);
+  const live = piLiveWayBack(supportedLiveVersion);
+  const liveStatements = live !== undefined && storage.sql.exec(live.pending).toArray().length > 0 ? live.statements : undefined;
+  if (!schema && !liveStatements) return "none";
   storage.transactionSync(() => {
-    for (const statement of statements) storage.sql.exec(statement);
+    for (const statement of schema ?? []) storage.sql.exec(statement);
+    for (const statement of liveStatements ?? []) storage.sql.exec(statement);
   });
   return "stepped-back";
 }
-
 export function restorePiTables(storage: PiTableSnapshotStorage): "restored" | "none" {
   if (!tableExists(storage, DEFINITIONS) || !tableExists(storage, "durable_metadata")) return "none";
   storage.transactionSync(() => {

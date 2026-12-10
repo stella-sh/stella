@@ -301,6 +301,23 @@ put back (revert the Pi 1.8 commit, not the way-back commit); cloud logs
 way-back commit in a release before the Pi 1.8 bump and plain rollbacks to
 that release work too.
 
+### Pi 1.9's `pi.live` version (desktop and cloud)
+
+pi-durable 1.9 stores each conversation's `pi.live` document at version 4 the
+first time a turn writes it (a retry backoff also records `from`). pi-durable
+1.8 throws on a newer document version, so **a build released before the Pi
+1.9 bump fails every turn of a conversation that had a turn on 1.9**. The
+SQLite schema stays at 3.
+
+The way back is `piLiveWayBack` in `packages/agent/src/storage/pi-way-back.ts`
+(run by `openBunSqliteStorage` and the cloud's `stepBackPiTables` before pi
+opens a store): in a build whose `pi.live` stops at version 3 it labels the
+version 4 revisions 3 again (the added field is never read by 3) and keeps
+everything written since. As for 1.8: a rollback is a build with this code and
+the Pi pin put back (revert the Pi 1.9 commit, not the way-back commit); cloud
+logs `pi_tables_stepped_back`, desktop `[pi] … stepped back`. Ship the way-back
+commit in a release before the Pi 1.9 bump and plain rollbacks to that release
+work too.
 ### Sandbox image and code bundle (cloud-builder)
 
 The sandbox image (`workers/cloud-builder/Dockerfile`) holds the OS, tools,
