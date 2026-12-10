@@ -51,6 +51,7 @@ import {
   type HubResult,
   type HubSummary,
 } from "../../social/protocol.js";
+import { pictureIdOfUrl } from "../../social/pictures.js";
 import { renderSocialPush, type SocialPushPart } from "../../social/push-text.js";
 
 type Calls = SocialCalls;
@@ -648,6 +649,7 @@ export const messageView = (message: HubMessage, me: MeRow | null): SocialMessag
   replyTo: message.replyTo,
   reactions: message.reactions.map((reaction) => ({
     emoji: reaction.emoji,
+    ...(reaction.emote ? { emote: reaction.emote } : {}),
     count: reaction.people.length,
     mine: me ? reaction.people.includes(me.person_id) : false,
   })),
@@ -2248,7 +2250,7 @@ export const deleteMessage = async (ctx: OwnerContext, args: Args<"social.delete
 
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const isReaction = (emoji: string): boolean => {
-  if (/^:[a-z0-9_]{2,32}:$/u.test(emoji)) return true;
+  if (/^:[a-z0-9_]{2,32}:$/u.test(emoji) || /^emote:[a-z2-7]{26}$/u.test(emoji)) return true;
   if (emoji.length > 32 || !/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(emoji)) return false;
   return [...GRAPHEMES.segment(emoji)].length === 1;
 };
@@ -2257,9 +2259,14 @@ export const react = async (ctx: OwnerContext, args: Args<"social.react">): Prom
   const me = requireWriter(ctx);
   if (!isReaction(args.emoji)) throw new RpcError("BAD_REQUEST", "That isn't a reaction.");
   const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
-  const emote = args.on ? /^:([a-z0-9_]{2,32}):$/u.exec(args.emoji)?.[1] : undefined;
-  const emoteUrl = emote ? (await emotesFor(ctx, hubId, args.emoji))[emote] : undefined;
-  await hubValue(hubStub(ctx.env, hubId).react({ personId: me.person_id, channelId, seq: args.seq, emoji: args.emoji, on: args.on, ...(emoteUrl ? { emoteUrl } : {}) }));
+  // `:name:` is the reactor's own emote (theirs, then this Team's), keyed by its picture so a same-named emote of
+  // someone else's is a different chip; joining or leaving a chip sends the chip's key.
+  const name = args.on ? /^:([a-z0-9_]{2,32}):$/u.exec(args.emoji)?.[1] : undefined;
+  const url = name ? (await emotesFor(ctx, hubId, args.emoji))[name] : undefined;
+  const pictureId = url ? pictureIdOfUrl(url) : null;
+  if (name && !pictureId) throw new RpcError("BAD_REQUEST", "That emote isn't available here.");
+  const emote = name && url && pictureId ? { key: `emote:${pictureId}`, name, url } : undefined;
+  await hubValue(hubStub(ctx.env, hubId).react({ personId: me.person_id, channelId, seq: args.seq, emoji: args.emoji, on: args.on, ...(emote ? { emote } : {}) }));
   return { ok: true };
 };
 

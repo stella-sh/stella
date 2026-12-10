@@ -142,6 +142,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS reactions (
      channel_id TEXT NOT NULL, seq INTEGER NOT NULL, emoji TEXT NOT NULL, person_id TEXT NOT NULL, at INTEGER NOT NULL,
      PRIMARY KEY (channel_id, seq, emoji, person_id))`,
+  `CREATE TABLE IF NOT EXISTS reaction_emotes (
+     channel_id TEXT NOT NULL, seq INTEGER NOT NULL, emoji TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
+     PRIMARY KEY (channel_id, seq, emoji))`,
   `CREATE TABLE IF NOT EXISTS attachments (
      attachment_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, seq INTEGER NOT NULL, r2_key TEXT NOT NULL,
      name TEXT NOT NULL, content_type TEXT NOT NULL, bytes INTEGER NOT NULL)`,
@@ -446,7 +449,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     if (current === null || current > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
   }
 
-  private messageOf(row: MessageRow, reactions: Map<string, Array<{ emoji: string; people: string[] }>>, attachments: SocialAttachment[]): HubMessage {
+  private messageOf(row: MessageRow, reactions: Map<string, Array<{ emoji: string; people: string[]; emote?: { name: string; url: string } }>>, attachments: SocialAttachment[]): HubMessage {
     let replyTo: SocialMessagePreview | null = null;
     if (row.reply_to !== null) {
       const target = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", row.channel_id, row.reply_to);
@@ -462,7 +465,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       text: row.deleted ? "" : row.text,
       attachments: row.deleted ? [] : attachments,
       replyTo,
-      reactions: row.deleted ? [] : (reactions.get(`${row.channel_id}:${row.seq}`) ?? []),
+      reactions: row.deleted ? [] : this.reactionsOf(row, reactions.get(`${row.channel_id}:${row.seq}`) ?? []),
       mentions: parseJson<string[]>(row.mentions, []),
       system: parseJson<SocialSystemEvent | null>(row.system, null),
       createdAt: row.created_at,
@@ -472,6 +475,16 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       linkPreview: row.deleted ? null : parseJson<HubLinkPreview | null>(row.link_preview, null),
       emotes: row.deleted ? {} : parseJson<Record<string, string>>(row.emotes, {}),
     };
+  }
+
+  /** A legacy `:name:` reaction draws from the message's own emotes, as it did before reactions carried theirs. */
+  private reactionsOf(row: MessageRow, list: Array<{ emoji: string; people: string[]; emote?: { name: string; url: string } }>) {
+    if (!row.emotes || !list.some((reaction) => !reaction.emote && reaction.emoji.startsWith(":"))) return list;
+    const inline = parseJson<Record<string, string>>(row.emotes, {});
+    return list.map((reaction) => {
+      const name = reaction.emote ? undefined : /^:([a-z0-9_]{2,32}):$/u.exec(reaction.emoji)?.[1];
+      return name && inline[name] ? { ...reaction, emote: { name, url: inline[name]! } } : reaction;
+    });
   }
 
   private namesIn(event: SocialSystemEvent): Record<string, string> {
@@ -539,7 +552,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     if (rows.length === 0) return [];
     const seqsByChannel = new Map<string, number[]>();
     for (const row of rows) seqsByChannel.set(row.channel_id, [...(seqsByChannel.get(row.channel_id) ?? []), row.seq]);
-    const reactions = new Map<string, Array<{ emoji: string; people: string[] }>>();
+    const reactions = new Map<string, Array<{ emoji: string; people: string[]; emote?: { name: string; url: string } }>>();
     const found = [...seqsByChannel].flatMap(([channelId, seqs]) =>
       this.all<{ channel_id: string; seq: number; emoji: string; people: string; first: number }>(
         `SELECT channel_id, seq, emoji, json_group_array(person_id) AS people, MIN(at) AS first FROM reactions
@@ -549,10 +562,20 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         JSON.stringify(seqs),
       ),
     );
+    const drawn = new Map<string, { name: string; url: string }>(
+      [...seqsByChannel].flatMap(([channelId, seqs]) =>
+        this.all<{ channel_id: string; seq: number; emoji: string; name: string; url: string }>(
+          "SELECT channel_id, seq, emoji, name, url FROM reaction_emotes WHERE channel_id = ? AND seq IN (SELECT value FROM json_each(?))",
+          channelId,
+          JSON.stringify(seqs),
+        ).map((row) => [`${row.channel_id}:${row.seq}:${row.emoji}`, { name: row.name, url: row.url }] as const),
+      ),
+    );
     for (const reaction of found.sort((a, b) => a.first - b.first)) {
       const key = `${reaction.channel_id}:${reaction.seq}`;
       const list = reactions.get(key) ?? [];
-      list.push({ emoji: reaction.emoji, people: parseJson<string[]>(reaction.people, []) });
+      const emote = drawn.get(`${key}:${reaction.emoji}`);
+      list.push({ emoji: reaction.emoji, people: parseJson<string[]>(reaction.people, []), ...(emote ? { emote } : {}) });
       reactions.set(key, list);
     }
     return rows.map((row) => {
@@ -901,12 +924,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         if (row.author_id !== input.personId || row.system) fail("FORBIDDEN", "You can only edit your own messages.");
         if (row.deleted) fail("CONFLICT", "That message was deleted.");
         if (!input.text.trim() && parseJson<unknown[]>(row.attachments, []).length === 0) fail("BAD_REQUEST", "A message needs text or an attachment.");
-        const reacted = Object.fromEntries(
-          Object.entries(parseJson<Record<string, string>>(row.emotes, {})).filter(([name]) =>
-            this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ?", row.channel_id, row.seq, `:${name}:`),
-          ),
-        );
-        const emotes = { ...reacted, ...(input.emotes ?? {}) };
+        this.keyLegacyEmoteReactions(row);
+        const emotes = input.emotes ?? {};
         this.run(
           "UPDATE messages SET text = ?, edited_at = ?, emotes = ? WHERE channel_id = ? AND seq = ?",
           input.text,
@@ -942,6 +961,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           row.seq,
         );
         this.run("DELETE FROM reactions WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        this.run("DELETE FROM reaction_emotes WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         this.run("DELETE FROM messages_fts WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         this.run("UPDATE messages SET pinned_at = NULL, link_preview = NULL WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         const keys = this.all<{ r2_key: string }>("SELECT r2_key FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
@@ -955,10 +975,30 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async react(input: { personId: string; channelId: string; seq: number; emoji: string; on: boolean; emoteUrl?: string }): Promise<HubResult<null>> {
+  /**
+   * Before reactions carried their own pictures, an emote reaction was `:name:` drawn from the message's map. When the
+   * map is about to change (an edit), those reactions take their picture with them, keyed by it like new ones.
+   */
+  private keyLegacyEmoteReactions(row: MessageRow) {
+    const inline = parseJson<Record<string, string>>(row.emotes, {});
+    for (const { emoji } of this.all<{ emoji: string }>("SELECT DISTINCT emoji FROM reactions WHERE channel_id = ? AND seq = ? AND emoji LIKE ':%'", row.channel_id, row.seq)) {
+      const name = /^:([a-z0-9_]{2,32}):$/u.exec(emoji)?.[1];
+      const url = name ? inline[name] : undefined;
+      const pictureId = url ? pictureIdOfUrl(url) : null;
+      if (!name || !url || !pictureId) continue;
+      const key = `emote:${pictureId}`;
+      this.run("INSERT OR IGNORE INTO reactions (channel_id, seq, emoji, person_id, at) SELECT channel_id, seq, ?, person_id, at FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ?", key, row.channel_id, row.seq, emoji);
+      this.run("DELETE FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ?", row.channel_id, row.seq, emoji);
+      this.run("INSERT OR IGNORE INTO reaction_emotes (channel_id, seq, emoji, name, url) VALUES (?, ?, ?, ?, ?)", row.channel_id, row.seq, key, name, url);
+    }
+  }
+
+  async react(input: { personId: string; channelId: string; seq: number; emoji: string; on: boolean; emote?: { key: string; name: string; url: string } }): Promise<HubResult<null>> {
     return await this.guard(() => {
       this.activeMember(input.personId);
       if (!this.canReadChannel(input.personId, this.channel(input.channelId))) fail("FORBIDDEN", "This channel is private.");
+      // Your own `:name:` joins an older `:name:` chip on this message if there is one; otherwise it is keyed by its picture.
+      if (input.on && input.emote && !this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ?", input.channelId, input.seq, input.emoji)) input.emoji = input.emote.key;
       const exists = this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ? AND person_id = ?", input.channelId, input.seq, input.emoji, input.personId);
       if (Boolean(exists) === input.on) return null;
       this.changeMessage(input.channelId, input.seq, (row) => {
@@ -968,18 +1008,19 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           if (!distinct.some((entry) => entry.emoji === input.emoji) && distinct.length >= SOCIAL_LIMITS.distinctReactionsPerMessage) {
             fail("BAD_REQUEST", "That message has as many different reactions as it can hold.");
           }
-          const emote = /^:([a-z0-9_]{2,32}):$/u.exec(input.emoji)?.[1];
-          if (emote) {
-            const emotes = parseJson<Record<string, string>>(row.emotes, {});
-            if (!emotes[emote]) {
-              if (!input.emoteUrl) fail("BAD_REQUEST", "That emote isn't available here.");
-              emotes[emote] = input.emoteUrl!;
-              this.run("UPDATE messages SET emotes = ? WHERE channel_id = ? AND seq = ?", JSON.stringify(emotes), row.channel_id, row.seq);
-            }
+          const held = distinct.some((entry) => entry.emoji === input.emoji);
+          if (input.emoji.startsWith("emote:")) {
+            if (!held && input.emote?.key !== input.emoji) fail("BAD_REQUEST", "That emote isn't available here.");
+            if (!held) this.run("INSERT OR REPLACE INTO reaction_emotes (channel_id, seq, emoji, name, url) VALUES (?, ?, ?, ?, ?)", row.channel_id, row.seq, input.emoji, input.emote!.name, input.emote!.url);
+          } else if (input.emoji.startsWith(":") && !held) {
+            fail("BAD_REQUEST", "That emote isn't available here.");
           }
           this.run("INSERT OR IGNORE INTO reactions (channel_id, seq, emoji, person_id, at) VALUES (?, ?, ?, ?, ?)", row.channel_id, row.seq, input.emoji, input.personId, Date.now());
         } else {
           this.run("DELETE FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ? AND person_id = ?", row.channel_id, row.seq, input.emoji, input.personId);
+          if (!this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ?", row.channel_id, row.seq, input.emoji)) {
+            this.run("DELETE FROM reaction_emotes WHERE channel_id = ? AND seq = ? AND emoji = ?", row.channel_id, row.seq, input.emoji);
+          }
         }
       });
       return null;
@@ -1375,6 +1416,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       await this.calls.drop(null).catch(() => undefined);
       this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE gone = 0 AND state = 'active'", rev, now);
       this.run("DELETE FROM reactions");
+      this.run("DELETE FROM reaction_emotes");
       this.run("DELETE FROM attachments");
       this.run("UPDATE messages SET text = '', attachments = '[]', deleted = 1");
       await this.eraseFiles().catch(() => undefined);

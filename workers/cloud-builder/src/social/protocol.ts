@@ -29,7 +29,7 @@ export type HubMessage = {
   text: string;
   attachments: SocialAttachment[];
   replyTo: SocialMessagePreview | null;
-  reactions: Array<{ emoji: string; people: string[] }>;
+  reactions: Array<{ emoji: string; people: string[]; emote?: { name: string; url: string } }>;
   mentions: string[];
   system: SocialSystemEvent | null;
   createdAt: number;
