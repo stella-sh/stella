@@ -414,7 +414,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       handle: row.handle,
       name: row.name,
       avatarUrl: row.avatar_url,
-      ...(row.show_active ? { activeAt: row.active_at, ...(row.status ? { status: row.status } : {}) } : { showActive: false }),
+      ...(row.show_active ? { activeAt: row.active_at } : { showActive: false }),
+      ...(row.status ? { status: row.status } : {}),
     };
   }
 

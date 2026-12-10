@@ -26,7 +26,7 @@ import { enforceOwnerRateLimit } from "../rate-limit.js";
 import { withWriteScope } from "../store.js";
 import type { OwnerContext, OwnerDb, OwnerDbReader, OwnerViewContext } from "../registry.js";
 import { readOwnerState } from "./account.js";
-import { readPresence } from "./presence.js";
+import { presenceActiveHooks, readPresence } from "./presence.js";
 import {
   MAIN_CHANNEL,
   conversationIdOf,
@@ -333,9 +333,8 @@ const personFrom = (
   handle: row.handle,
   name: row.name,
   avatarUrl: row.avatar_url,
-  ...(visible && row.show_active
-    ? { presence: presenceOf(row.active_at, now), ...(row.status ? { status: row.status } : {}) }
-    : {}),
+  ...(visible && row.show_active ? { presence: presenceOf(row.active_at, now) } : {}),
+  ...(visible && row.status ? { status: row.status } : {}),
 });
 
 export const personView = (db: OwnerDbReader, personId: string, now: number): SocialPerson | null => {
@@ -402,7 +401,8 @@ export const profileView = (me: MeRow, now: number): SocialProfile => ({
   handle: me.handle,
   name: me.name,
   avatarUrl: me.picture_url,
-  ...(me.show_active ? { presence: "online" as SocialPresence, ...(me.status ? { status: me.status } : {}) } : {}),
+  ...(me.show_active ? { presence: "online" as SocialPresence } : {}),
+  ...(me.status ? { status: me.status } : {}),
   bio: me.bio,
   requestPolicy: me.request_policy,
   showActive: me.show_active === 1,
@@ -1092,7 +1092,7 @@ const peerForget = (ctx: OwnerContext, raw: unknown): null => {
 };
 
 /** Presence leaves this gate only on a change people can see or every few minutes while active, never per heartbeat. */
-export const publishPresence = (ctx: OwnerContext, force = false): void => {
+export const publishPresence = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, force = false): void => {
   const me = readMe(ctx.db);
   if (!me) return;
   const presence = readPresence(ctx.db);
@@ -1108,6 +1108,8 @@ export const publishPresence = (ctx: OwnerContext, force = false): void => {
     queueOp(ctx, friend.owner_id, "social.peerProfile", { person });
   }
 };
+
+presenceActiveHooks.push((ctx) => publishPresence(ctx));
 
 export const socialPeerInternals = {
   "social.peerRequest": peerRequest,
