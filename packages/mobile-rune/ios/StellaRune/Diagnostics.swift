@@ -48,9 +48,7 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
   }
 
   /// The lag recorder's file for whoever is signed in now.
-  #if STELLA_DEV
   var lagURL: URL { lagDir.appendingPathComponent("\(ownerFolder).jsonl") }
-  #endif
 
   /// The account the JS side is signed in to (`diag.owner`): a hex tag of its server and user, or nil.
   func setOwner(_ tag: String?) {
@@ -104,9 +102,7 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
     started = true
     let fm = FileManager.default
     try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-    #if STELLA_DEV
     try? fm.createDirectory(at: lagDir, withIntermediateDirectories: true)
-    #endif
     expire()
     let prevLog = docs.appendingPathComponent("engine.prev.log")
     try? fm.removeItem(at: prevLog)
@@ -231,14 +227,9 @@ final class Diagnostics: NSObject, MXMetricManagerSubscriber {
       for file in files where old(url.appendingPathComponent(file)) { try? fm.removeItem(at: url.appendingPathComponent(file)) }
       if ((try? fm.contentsOfDirectory(atPath: url.path)) ?? []).isEmpty { try? fm.removeItem(at: url) }
     }
-    #if STELLA_DEV
     for name in (try? fm.contentsOfDirectory(atPath: lagDir.path)) ?? [] where old(lagDir.appendingPathComponent(name)) {
       try? fm.removeItem(at: lagDir.appendingPathComponent(name))
     }
-    #else
-    // A store build keeps no lag log (LagRecorder is dev-only): what an earlier build left goes.
-    try? fm.removeItem(at: lagDir)
-    #endif
   }
 
   // MARK: MetricKit

@@ -1,12 +1,13 @@
 import QuartzCore
 import UIKit
 
-#if STELLA_DEV
-/// Dev builds only (`STELLA_DEV`; a store build has none of it, nor its hooks in RuneView and
-/// JSRuntime, so it costs nothing and writes nothing on users' phones): notices when the app stops keeping up with the display and writes
-/// down why, so a lag that comes and goes on someone's phone names its own cause.
+/// In every build, TestFlight and the App Store included: notices when the app stops keeping up
+/// with the display and writes down why, so a lag that comes and goes on someone's phone names its
+/// own cause. It is the only frame-level evidence from real phones (MetricKit gives daily totals).
 ///
-/// Every display-link tick costs a few additions here. Ticks are summed into one-second buckets;
+/// Cheap by design: it runs only on display-link ticks (nothing while the app rests), and every tick
+/// costs a few additions here; the file is written only when an episode ends, on a state change and
+/// every 15 minutes of use, off the main thread. Ticks are summed into one-second buckets;
 /// when buckets go bad (frames arriving late, or the display running below the rate the app asks
 /// for) an episode opens, and when it ends one JSON line goes to `Documents/lag/<owner>.jsonl` (the signed-in account's own file, Diagnostics.swift) with:
 ///
@@ -503,4 +504,3 @@ final class LagRecorder {
     }
   }
 }
-#endif

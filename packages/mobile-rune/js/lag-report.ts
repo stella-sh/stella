@@ -33,7 +33,10 @@ export function installLagReport(): { leaving(): void; setVisible(v: boolean): v
 
   const reportTick = () => {
     const [busyMs, longestMs, longest, ws, stall = 0] = N.lagBusy!();
-    if (visible) {
+    // Two idle seconds (nothing ran here, nothing waited, nothing reached the engine) say nothing
+    // an episode needs: the recorder hears nothing rather than a row of zeros.
+    const idle = busyMs < 1 && stall < 1 && ws === 0 && stats.renders === last.renders && stats.ops === last.ops && stats.events === last.events;
+    if (visible && !idle) {
       const [timers, repeating] = (g.__timerCounts?.() as [number, number] | undefined) ?? [0, 0];
       N.lagJs!(
         JSON.stringify({

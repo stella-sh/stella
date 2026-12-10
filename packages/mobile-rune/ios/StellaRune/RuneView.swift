@@ -345,14 +345,12 @@ final class RuneView: UIView {
     // Keep the display link running across the frame while an rAF callback is in flight so it
     // doesn't pause and immediately unpause every vsync; once rAF stops, the next tick rests.
     let rests = !f.animating && !KeyboardWatch.shared.moving && fingers.isEmpty && !rafFired && !rafWanted
-    #if STELLA_DEV
     LagRecorder.shared.hold(.keyboard, KeyboardWatch.shared.moving)
     if fingers.isEmpty && !f.animating {
       LagRecorder.shared.hold(.scroll, false)
       LagRecorder.shared.hold(.drag, false)
     }
     LagRecorder.shared.tick(l, began: began, frame: f, touching: !fingers.isEmpty, keyboard: KeyboardWatch.shared.moving || KeyboardWatch.shared.liveValue > 0, continues: !rests, askedHz: paceTop)
-    #endif
     if rests {
       l.isPaused = true
       if f.wake_after >= 0 {
@@ -536,9 +534,8 @@ final class RuneView: UIView {
 
   private func track(_ id: UInt64, _ phase: UInt32, _ p: CGPoint) {
     if phase <= 1 { fingers.insert(id) } else { fingers.remove(id) }
-    // A finger that travels is a scroll (or a drawer's drag) for the dev builds' lag recorder,
-    // which counts it from here until the glide after it comes to rest.
-    #if STELLA_DEV
+    // A finger that travels is a scroll (or a drawer's drag) for the lag recorder, which counts
+    // it from here until the glide after it comes to rest.
     switch phase {
     case 0: dragFrom[id] = p
     case 1:
@@ -548,7 +545,6 @@ final class RuneView: UIView {
       }
     default: dragFrom[id] = nil
     }
-    #endif
   }
 
   private var dragFrom: [UInt64: CGPoint] = [:]
