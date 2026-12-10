@@ -1,4 +1,4 @@
-//! pageshot <in.html> <out.png> [--size WxH] [--scale S] [--dark] [--settle MS] [--click X,Y | --wheel DY | --key K | --wait MS]...
+//! pageshot <in.html> <out.png> [--size WxH] [--scale S] [--dark] [--settle MS] [--click X,Y | --wheel DY | --wheel-at X,Y,DY[,DX] | --key K | --wait MS]...
 //! Opens a page through the real PageHost (scripts on Hermes with `--features js`), waits for its first frame or its
 //! fallback, writes the settled frame to out.png and, after each action, out-1.png, out-2.png, …; prints one JSON line.
 use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -134,6 +134,12 @@ fn main() {
                 "--wheel" => {
                     let dy = val.parse::<f64>().unwrap();
                     host.input(Input::Wheel { x: w as f32 / 2.0, y: h as f32 / 2.0, dx: 0.0, dy, mods: 0, kind: Default::default(), phase: Default::default() });
+                }
+                "--wheel-at" => {
+                    // X,Y,DY[,DX]: a wheel over a point (CSS px), e.g. inside a scrolling box.
+                    let v: Vec<f64> = val.split(',').map(|s| s.parse().unwrap()).collect();
+                    host.input(Input::Move { x: v[0] as f32, y: v[1] as f32, buttons: 0, mods: 0 });
+                    host.input(Input::Wheel { x: v[0] as f32, y: v[1] as f32, dx: v.get(3).copied().unwrap_or(0.0), dy: v[2], mods: 0, kind: Default::default(), phase: Default::default() });
                 }
                 "--key" => {
                     host.input(Input::Key { down: true, key: val.clone(), text: (val.chars().count() == 1).then(|| val.clone()), mods: 0, repeat: false });

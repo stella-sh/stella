@@ -51,9 +51,9 @@ diff -ruN a/blitz-dom/assets/default.css b/blitz-dom/assets/default.css
  
  input:focus,
 diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
---- a/blitz-dom/src/document.rs	2026-12-08 20:09:34.480599410 -0700
-+++ b/blitz-dom/src/document.rs	2026-12-08 20:09:34.478796406 -0700
-@@ -340,6 +340,14 @@
+--- a/blitz-dom/src/document.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/document.rs	2026-12-09 20:26:14
+@@ -340,11 +340,21 @@
      pub(crate) click_count: u16,
      /// Whether we're currently in a text selection drag (moved 2px+ from mousedown)
      pub(crate) drag_mode: DragMode,
@@ -68,7 +68,14 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
      /// The scrollbar thumb currently under the pointer, if any
      pub(crate) hovered_scrollbar: Option<crate::node::ScrollbarRef>,
      /// When each scroll container's overlay scrollbars were last shown
-@@ -560,6 +568,10 @@
+     /// (scrolled, or the pointer left the thumb); drives their fade-out
+     pub(crate) scrollbar_activity: HashMap<NodeId, Instant>,
++    /// The `position: sticky` boxes the last layout pass placed, in tree order (see `layout::sticky`)
++    pub(crate) sticky_nodes: Vec<NodeId>,
+     /// Whether and what kind of scroll animation is currently in progress
+     pub(crate) scroll_animation: ScrollAnimationState,
+     /// Events which have been generated but not yet dispatched. Drained by the
+@@ -560,6 +570,10 @@
              focus_node_id: None,
              active_node_id: None,
              mousedown_node_id: None,
@@ -79,7 +86,26 @@ diff -ruN a/blitz-dom/src/document.rs b/blitz-dom/src/document.rs
              has_active_animations: false,
              subdoc_is_animating: false,
              has_canvas: false,
-@@ -2736,6 +2748,22 @@
+@@ -594,6 +608,7 @@
+             pointer_captures: SmallVec::new(),
+             hovered_scrollbar: None,
+             scrollbar_activity: HashMap::new(),
++            sticky_nodes: Vec::new(),
+             scroll_animation: ScrollAnimationState::None,
+             pending_events: EventQueue::default(),
+             resize_observers: HashMap::new(),
+@@ -2728,14 +2743,31 @@
+         let mut current = Some(node_id);
+         while let Some(id) = current {
+             let node = &self.nodes[id];
+-            pos.x += node.unrounded_layout().location.x - node.scroll_offset().x as f32;
+-            pos.y += node.unrounded_layout().location.y - node.scroll_offset().y as f32;
++            let sticky = node.sticky_offset();
++            pos.x += node.unrounded_layout().location.x + sticky.x - node.scroll_offset().x as f32;
++            pos.y += node.unrounded_layout().location.y + sticky.y - node.scroll_offset().y as f32;
+             current = node.containing_block();
+         }
+         (pos, *self.nodes[node_id].unrounded_layout())
      }
  
      /// Computes the size and position of the `Node` relative to the viewport
@@ -521,12 +547,21 @@ diff -ruN a/blitz-dom/src/layout/inline/mod.rs b/blitz-dom/src/layout/inline/mod
  
  pub(crate) use build::build_inline_layout_into;
 diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
---- a/blitz-dom/src/layout/mod.rs	2026-12-08 20:09:34.482383315 -0700
-+++ b/blitz-dom/src/layout/mod.rs	2026-12-08 20:09:34.478516327 -0700
-@@ -285,6 +285,25 @@
+--- a/blitz-dom/src/layout/mod.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/mod.rs	2026-12-09 20:26:14
+@@ -30,6 +30,7 @@
+ pub(crate) mod list;
+ pub(crate) mod paint_tree;
+ pub(crate) mod replaced;
++pub(crate) mod sticky;
+ pub(crate) mod table;
+ pub(crate) mod text_transform;
+ #[cfg(feature = "writing-mode")]
+@@ -284,6 +285,25 @@
+         });
          let font_size = font_styles.map(|s| s.0);
          let resolved_line_height = font_styles.map(|s| s.1);
- 
++
 +        let scale = self.doc.viewport.scale();
 +        let node = &mut self.doc.nodes[dom_node_id(node_id)];
 +        let select_size = match node.element_data().map(|e| &e.special_data) {
@@ -545,11 +580,10 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
 +            }
 +            _ => None,
 +        };
-+
+ 
          match &mut node.data {
              NodeData::Text(data) => {
-                 // With the new "inline context" architecture all text nodes should be wrapped in an "inline layout context"
-@@ -320,6 +339,16 @@
+@@ -320,6 +340,16 @@
                  // })
              }
              NodeData::Element(element_data) | NodeData::AnonymousBlock(element_data) => {
@@ -566,18 +600,19 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                  // TODO: deduplicate with single-line text input
                  if *element_data.name.local == *"textarea" {
                      let rows = element_data
-@@ -366,6 +395,10 @@
+@@ -366,7 +396,11 @@
                                  &mut doc.font_ctx.lock().unwrap(),
                                  &mut doc.layout_ctx,
                              );
 +                            if let Some(p) = input.placeholder.as_mut() {
 +                            p.set_width(Some(content_width * scale));
 +                            p.refresh_layout(&mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
-+                        }
                          }
++                        }
                      }
                      return output;
-@@ -400,21 +433,33 @@
+                 }
+@@ -400,21 +434,33 @@
                                  },
                              );
                          }
@@ -617,6 +652,319 @@ diff -ruN a/blitz-dom/src/layout/mod.rs b/blitz-dom/src/layout/mod.rs
                          _ => {}
                      }
                  }
+@@ -885,7 +931,14 @@
+     }
+ 
+     fn set_final_layout(&mut self, node_id: NodeId, layout: &Layout) {
+-        *self.node_from_id_mut(node_id).final_layout_mut() = *layout;
++        let node = self.node_from_id_mut(node_id);
++        let data = node.layout_data_mut();
++        data.final_layout = *layout;
++        // The location is layout's own again: `apply_sticky_positions` adds the sticky offset afresh.
++        data.sticky_offset = taffy::Point::ZERO;
++        if node.taffy_position() == taffy::Position::Sticky {
++            self.doc.sticky_nodes.push(dom_node_id(node_id));
++        }
+         self.clamp_node_scroll_offset(dom_node_id(node_id));
+     }
+ 
+diff -ruN a/blitz-dom/src/layout/sticky.rs b/blitz-dom/src/layout/sticky.rs
+--- a/blitz-dom/src/layout/sticky.rs	1969-12-31 17:00:00
++++ b/blitz-dom/src/layout/sticky.rs	2026-12-09 20:44:01
+@@ -0,0 +1,254 @@
++//! `position: sticky` (CSS Positioned Layout 3, "Sticky positioning").
++//!
++//! Taffy lays a sticky box out like a relative one with no offset: its insets are thresholds against the
++//! nearest scrollport, which layout knows nothing of. After every layout (the document resolves before
++//! every frame, so after every scroll too) [`BaseDocument::apply_sticky_positions`] moves each sticky box's
++//! `final_layout().location` by its sticky offset, so painting, hit testing and CSSOM geometry all see the
++//! box where it sticks. The offset applied is kept in `LayoutData::sticky_offset`: the layout pass resets it
++//! with the location it writes, and a pass without a relayout swaps the old offset for the new one.
++
++use blitz_traits::node_id::NodeId;
++use markup5ever::local_name;
++use style::values::computed::{CSSPixelLength, LengthPercentage, Overflow};
++use style::values::generics::position::GenericInset;
++use taffy::Point;
++
++use crate::BaseDocument;
++
++/// A rectangle as its four edges.
++#[derive(Clone, Copy, Debug)]
++struct Edges {
++    left: f32,
++    top: f32,
++    right: f32,
++    bottom: f32,
++}
++
++impl Edges {
++    fn shift(&mut self, dx: f32, dy: f32) {
++        self.left += dx;
++        self.right += dx;
++        self.top += dy;
++        self.bottom += dy;
++    }
++}
++
++/// A computed inset in CSS pixels against `basis` (the scrollport's size on that axis); `None` for `auto`.
++fn inset_px<P>(val: &GenericInset<P, LengthPercentage>, basis: f32) -> Option<f32> {
++    match val {
++        GenericInset::LengthPercentage(lp) => Some(lp.resolve(CSSPixelLength::new(basis)).px()),
++        _ => None,
++    }
++}
++
++/// The sticky offset on one axis: how far the box moves so that its start edge stays `start` inside the
++/// scrollport (`view_start`) and its end edge `end` inside it (`view_end`), without its margin box leaving
++/// its containing block (`cb_start..cb_end`). When both insets apply and conflict, the start inset wins.
++#[allow(clippy::too_many_arguments)]
++fn axis_offset(
++    start: Option<f32>,
++    end: Option<f32>,
++    view_start: f32,
++    view_end: f32,
++    box_start: f32,
++    box_end: f32,
++    margin_start: f32,
++    margin_end: f32,
++    cb_start: f32,
++    cb_end: f32,
++) -> f32 {
++    let room_forward = (cb_end - (box_end + margin_end)).max(0.0);
++    let room_back = (cb_start - (box_start - margin_start)).min(0.0);
++    let mut offset = 0.0f32;
++    if let Some(end) = end {
++        let want = view_end - end - box_end;
++        if want < 0.0 {
++            offset = want.max(room_back);
++        }
++    }
++    if let Some(start) = start {
++        let want = view_start + start - box_start;
++        if want > offset {
++            offset = want.min(room_forward).max(offset);
++        }
++    }
++    offset
++}
++
++impl BaseDocument {
++    /// Moves every sticky box (recorded by the last layout pass, in tree order so an outer sticky box has
++    /// moved before the ones inside it are measured) to where its insets hold it for the current scroll.
++    pub(crate) fn apply_sticky_positions(&mut self) {
++        if self.sticky_nodes.is_empty() {
++            return;
++        }
++        let ids = std::mem::take(&mut self.sticky_nodes);
++        for &id in &ids {
++            let offset = self.compute_sticky_offset(id).unwrap_or(Point::ZERO);
++            let Some(node) = self.nodes.get_mut(id) else {
++                continue;
++            };
++            let Some(data) = node.try_layout_data_mut() else {
++                continue;
++            };
++            let old = data.sticky_offset;
++            if old != offset {
++                data.final_layout.location.x += offset.x - old.x;
++                data.final_layout.location.y += offset.y - old.y;
++                data.sticky_offset = offset;
++            }
++        }
++        self.sticky_nodes = ids;
++    }
++
++    /// Whether `node_id` is the `<body>` whose `overflow` CSS hands to the viewport (the root element's
++    /// own is `visible`) and which isn't scrolling itself: the viewport scrolls in its place.
++    fn body_scrolls_viewport(&self, node_id: NodeId, root_id: NodeId) -> bool {
++        let node = &self.nodes[node_id];
++        if node.parent != Some(root_id)
++            || !node
++                .element_data()
++                .is_some_and(|e| e.name.local == local_name!("body"))
++        {
++            return false;
++        }
++        let root_visible = self.nodes[root_id].primary_styles().is_none_or(|s| {
++            s.get_box().overflow_x == Overflow::Visible
++                && s.get_box().overflow_y == Overflow::Visible
++        });
++        let (min, max) = node.scroll_range();
++        root_visible && min.x == 0.0 && min.y == 0.0 && max.x == 0.0 && max.y == 0.0
++    }
++
++    /// The offset that keeps sticky box `node_id` inside its nearest scrollport, or `None` when it has
++    /// no box or nothing to stick to.
++    fn compute_sticky_offset(&self, node_id: NodeId) -> Option<Point<f32>> {
++        let node = self.nodes.get(node_id)?;
++        let style = node.primary_styles()?;
++        if style.get_box().display.is_none() {
++            return None;
++        }
++        let root_id = self.try_root_element()?.id;
++        if node_id == root_id {
++            return None;
++        }
++        let layout = node.final_layout();
++        let applied = node.layout_data().sticky_offset;
++
++        // The box (where layout put it) and its containing block (its parent's content box), carried up
++        // into the coordinates of the nearest scroll container's content, or of the document.
++        let parent_id = node.containing_block()?;
++        let mut sticky = Edges {
++            left: layout.location.x - applied.x,
++            top: layout.location.y - applied.y,
++            right: layout.location.x - applied.x + layout.size.width,
++            bottom: layout.location.y - applied.y + layout.size.height,
++        };
++        let parent = self.nodes[parent_id].final_layout();
++        let mut cb = Edges {
++            left: parent.border.left + parent.padding.left,
++            top: parent.border.top + parent.padding.top,
++            right: parent.size.width
++                - parent.border.right
++                - parent.padding.right
++                - parent.scrollbar_size.width,
++            bottom: parent.size.height
++                - parent.border.bottom
++                - parent.padding.bottom
++                - parent.scrollbar_size.height,
++        };
++
++        let mut current = parent_id;
++        let scrollport = loop {
++            let ancestor = &self.nodes[current];
++            if current == root_id || self.body_scrolls_viewport(current, root_id) {
++                // The viewport: carry the boxes up to document coordinates.
++                let mut id = Some(current);
++                while let Some(cur) = id {
++                    let n = &self.nodes[cur];
++                    let l = n.final_layout().location;
++                    let s = n.scroll_offset();
++                    sticky.shift(l.x - s.x as f32, l.y - s.y as f32);
++                    cb.shift(l.x - s.x as f32, l.y - s.y as f32);
++                    id = n.containing_block();
++                }
++                let scroll = self.viewport_scroll();
++                let size = self.stylist.device().au_viewport_size();
++                break Edges {
++                    left: scroll.x as f32,
++                    top: scroll.y as f32,
++                    right: scroll.x as f32 + size.width.to_f32_px(),
++                    bottom: scroll.y as f32 + size.height.to_f32_px(),
++                };
++            }
++            let a = ancestor.final_layout();
++            if ancestor.is_scroll_container() {
++                // A scroll container: its border box is the content's coordinate space (its scroll offset
++                // moves the scrollport over it). When it is the containing block too, the box may travel
++                // its whole scrollable content, not just the part in view.
++                let s = ancestor.scroll_offset();
++                let (client_w, client_h) = (ancestor.client_width(), ancestor.client_height());
++                if current == parent_id {
++                    let (min, max) = ancestor.scroll_range();
++                    cb.left += min.x as f32;
++                    cb.top += min.y as f32;
++                    cb.right += max.x as f32;
++                    cb.bottom += max.y as f32;
++                }
++                break Edges {
++                    left: a.border.left + s.x as f32,
++                    top: a.border.top + s.y as f32,
++                    right: a.border.left + s.x as f32 + client_w,
++                    bottom: a.border.top + s.y as f32 + client_h,
++                };
++            }
++            // A fixed box doesn't move with the viewport's scroll: what's inside it sticks against the
++            // viewport as if it were never scrolled.
++            let is_fixed = ancestor.taffy_position() == taffy::Position::Fixed;
++            let l = a.location;
++            let s = ancestor.scroll_offset();
++            sticky.shift(l.x - s.x as f32, l.y - s.y as f32);
++            cb.shift(l.x - s.x as f32, l.y - s.y as f32);
++            let next = ancestor.containing_block()?;
++            if is_fixed && next == root_id {
++                let scroll = self.viewport_scroll();
++                sticky.shift(scroll.x as f32, scroll.y as f32);
++                cb.shift(scroll.x as f32, scroll.y as f32);
++            }
++            current = next;
++        };
++
++        let position = style.get_position();
++        let view_w = scrollport.right - scrollport.left;
++        let view_h = scrollport.bottom - scrollport.top;
++        let x = axis_offset(
++            inset_px(&position.left, view_w),
++            inset_px(&position.right, view_w),
++            scrollport.left,
++            scrollport.right,
++            sticky.left,
++            sticky.right,
++            layout.margin.left,
++            layout.margin.right,
++            cb.left,
++            cb.right,
++        );
++        let y = axis_offset(
++            inset_px(&position.top, view_h),
++            inset_px(&position.bottom, view_h),
++            scrollport.top,
++            scrollport.bottom,
++            sticky.top,
++            sticky.bottom,
++            layout.margin.top,
++            layout.margin.bottom,
++            cb.top,
++            cb.bottom,
++        );
++        // Whole pixels, as layout rounds every box.
++        Some(Point {
++            x: x.round(),
++            y: y.round(),
++        })
++    }
++}
+diff -ruN a/blitz-dom/src/layout/writing_mode.rs b/blitz-dom/src/layout/writing_mode.rs
+--- a/blitz-dom/src/layout/writing_mode.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/layout/writing_mode.rs	2026-12-09 20:26:14
+@@ -545,8 +545,9 @@
+         let mut current = Some(node_id);
+         while let Some(id) = current {
+             let node = &self.nodes[id];
+-            pos.x += node.unrounded_layout().location.x - node.scroll_offset().x as f32;
+-            pos.y += node.unrounded_layout().location.y - node.scroll_offset().y as f32;
++            let sticky = node.sticky_offset();
++            pos.x += node.unrounded_layout().location.x + sticky.x - node.scroll_offset().x as f32;
++            pos.y += node.unrounded_layout().location.y + sticky.y - node.scroll_offset().y as f32;
+             has_vertical |= node.layout_data().writing_mode.is_vertical();
+             current = node.containing_block();
+         }
+@@ -564,8 +565,9 @@
+             placer_size,
+             overflow.x.is_scroll_container() || overflow.y.is_scroll_container(),
+         );
+-        pos.x += layout.location.x - node.scroll_offset().x as f32;
+-        pos.y += layout.location.y - node.scroll_offset().y as f32;
++        let sticky = node.sticky_offset();
++        pos.x += layout.location.x + sticky.x - node.scroll_offset().x as f32;
++        pos.y += layout.location.y + sticky.y - node.scroll_offset().y as f32;
+         (pos, layout)
+     }
+ 
+@@ -603,8 +605,9 @@
+         } else {
+             (logical.location, logical.size)
+         };
+-        pos.x += location.x - placer.scroll_offset().x as f32;
+-        pos.y += location.y - placer.scroll_offset().y as f32;
++        let sticky = placer.sticky_offset();
++        pos.x += location.x + sticky.x - placer.scroll_offset().x as f32;
++        pos.y += location.y + sticky.y - placer.scroll_offset().y as f32;
+         (pos, placer.layout_data().writing_mode, size)
+     }
+ }
 diff -ruN a/blitz-dom/src/lib.rs b/blitz-dom/src/lib.rs
 --- a/blitz-dom/src/lib.rs	2026-12-08 20:09:34.482547554 -0700
 +++ b/blitz-dom/src/lib.rs	2026-12-08 20:09:34.478796406 -0700
@@ -650,9 +998,27 @@ diff -ruN a/blitz-dom/src/mutator.rs b/blitz-dom/src/mutator.rs
                  SpecialElementData::FileInput(_) => {}
                  SpecialElementData::None => {}
 diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
---- a/blitz-dom/src/node/element.rs	2026-12-08 20:09:34.483009313 -0700
-+++ b/blitz-dom/src/node/element.rs	2026-12-08 20:09:34.478670766 -0700
-@@ -387,6 +387,8 @@
+--- a/blitz-dom/src/node/element.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/element.rs	2026-12-09 20:26:14
+@@ -149,6 +149,9 @@
+     pub final_layout: Layout,
+     pub scroll_offset: crate::Point<f64>,
+     pub scrollable_overflow: KurboRect,
++    /// How far `position: sticky` has moved `final_layout.location` from where layout put it (see
++    /// `layout::sticky`).
++    pub sticky_offset: taffy::Point<f32>,
+     /// The writing mode this node's layout algorithm ran in (the root takes it from `<body>`),
+     /// recorded by the layout pass for CSSOM geometry lookups.
+     #[cfg(feature = "writing-mode")]
+@@ -163,6 +166,7 @@
+             final_layout: Layout::new(),
+             scroll_offset: crate::Point::ZERO,
+             scrollable_overflow: KurboRect::ZERO,
++            sticky_offset: taffy::Point { x: 0.0, y: 0.0 },
+             #[cfg(feature = "writing-mode")]
+             writing_mode: stylo_taffy::WritingMode::empty(),
+         }
+@@ -387,6 +391,8 @@
      TextInput(TextInputData),
      /// Checkbox checked state
      CheckboxInput(bool),
@@ -661,7 +1027,7 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
      /// Selected files
      #[cfg(feature = "file-input")]
      FileInput(FileData),
-@@ -407,6 +409,7 @@
+@@ -407,6 +413,7 @@
              Self::TableRoot(data) => Self::TableRoot(data.clone()),
              Self::TextInput(data) => Self::TextInput(data.clone()),
              Self::CheckboxInput(data) => Self::CheckboxInput(*data),
@@ -669,7 +1035,7 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
              #[cfg(feature = "file-input")]
              Self::FileInput(data) => Self::FileInput(data.clone()),
              Self::None => Self::None,
-@@ -966,6 +969,7 @@
+@@ -966,6 +973,7 @@
              SpecialElementData::TableRoot(_) => f.write_str("NodeSpecificData::TableRoot"),
              SpecialElementData::TextInput(_) => f.write_str("NodeSpecificData::TextInput"),
              SpecialElementData::CheckboxInput(_) => f.write_str("NodeSpecificData::CheckboxInput"),
@@ -677,7 +1043,7 @@ diff -ruN a/blitz-dom/src/node/element.rs b/blitz-dom/src/node/element.rs
              #[cfg(feature = "file-input")]
              SpecialElementData::FileInput(_) => f.write_str("NodeSpecificData::FileInput"),
              SpecialElementData::None => f.write_str("NodeSpecificData::None"),
-@@ -1167,3 +1171,38 @@
+@@ -1167,3 +1175,38 @@
          assert_eq!(bubbled, -50.0);
      }
  }
@@ -728,9 +1094,24 @@ diff -ruN a/blitz-dom/src/node/mod.rs b/blitz-dom/src/node/mod.rs
      ListItemLayout, ListItemLayoutPosition, Marker, RasterImageData, SpecialElementData,
      SpecialElementType, Status,
 diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
---- a/blitz-dom/src/node/node.rs	2026-12-08 20:09:34.483250112 -0700
-+++ b/blitz-dom/src/node/node.rs	2026-12-08 20:09:34.478670766 -0700
-@@ -491,7 +491,7 @@
+--- a/blitz-dom/src/node/node.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/node/node.rs	2026-12-09 20:26:14
+@@ -293,6 +293,14 @@
+     #[inline]
+     pub fn final_layout_mut(&mut self) -> &mut Layout {
+         &mut self.layout_data_mut().final_layout
++    }
++
++    /// How far `position: sticky` holds this box from where layout put it (already in
++    /// `final_layout().location`, not in `unrounded_layout()`).
++    #[inline]
++    pub fn sticky_offset(&self) -> taffy::Point<f32> {
++        self.try_layout_data()
++            .map_or(taffy::Point::ZERO, |data| data.sticky_offset)
+     }
+ 
+     #[inline]
+@@ -491,7 +499,7 @@
          }
      }
  
@@ -739,7 +1120,7 @@ diff -ruN a/blitz-dom/src/node/node.rs b/blitz-dom/src/node/node.rs
          let display = self.primary_styles().as_ref()?.clone_display();
          Some(
              if self.element_data().is_some_and(|el| el.is_button_input()) {
-@@ -1917,7 +1917,9 @@
+@@ -1917,7 +1925,9 @@
                          union(&mut line_rect, x0, y0, x1, y1);
                      }
                      PositionedLayoutItem::InlineBox(inline_box) => {
@@ -805,8 +1186,8 @@ diff -ruN a/blitz-dom/src/node/text.rs b/blitz-dom/src/node/text.rs
          &mut self,
          font_ctx: &mut FontContext,
 diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
---- a/blitz-dom/src/resolve.rs	2026-12-08 20:09:34.483679531 -0700
-+++ b/blitz-dom/src/resolve.rs	2026-12-08 20:09:34.478796406 -0700
+--- a/blitz-dom/src/resolve.rs	2006-07-23 18:21:28
++++ b/blitz-dom/src/resolve.rs	2026-12-09 20:26:14
 @@ -79,6 +79,9 @@
          self.resolve_stylist(current_time_for_animations);
          timer.record_time("style");
@@ -817,6 +1198,24 @@ diff -ruN a/blitz-dom/src/resolve.rs b/blitz-dom/src/resolve.rs
          // Non-incremental mode is "every node is damaged every frame": mark the
          // whole tree and let the same damage pipeline reconstruct and relayout
          // everything.
+@@ -108,6 +111,8 @@
+         self.resolve_layout();
+         self.clamp_viewport_scroll();
+         self.clamp_scroll_animation();
++        // Sticky boxes hold against the scroll as it now stands (layout put them where they'd be unscrolled)
++        self.apply_sticky_positions();
+         self.check_resize_observers();
+         timer.record_time("layout");
+         self.nodes.bump_geometry_generation();
+@@ -445,6 +450,8 @@
+         };
+ 
+         let root_element_id = crate::taffy_node_id(self.root_element().id);
++        // Refilled, in tree order, as the pass writes each box's final layout
++        self.sticky_nodes.clear();
+ 
+         // println!("\n\nRESOLVE LAYOUT\n===========\n");
+ 
 diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 --- a/blitz-dom/src/select.rs	1969-12-31 17:00:00.000000000 -0700
 +++ b/blitz-dom/src/select.rs	2026-12-08 20:09:34.478796406 -0700
@@ -1332,6 +1731,109 @@ diff -ruN a/blitz-dom/src/select.rs b/blitz-dom/src/select.rs
 +    }
 +}
 \ No newline at end of file
+diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
+--- a/blitz-paint/src/render.rs	2026-12-08 20:09:34.484020180 -0700
++++ b/blitz-paint/src/render.rs	2026-12-08 20:09:34.479143155 -0700
+@@ -262,6 +262,9 @@
+             viewport_clip_rect,
+         );
+ 
++        // An open `<select>` list sits above the page
++        self.draw_select_popup(scene);
++
+         // Render debug overlay
+         if self.dom.devtools().highlight_hover {
+             if let Some(node_id) = self.dom.as_ref().get_hover_node_id() {
+@@ -634,7 +637,13 @@
+             None,
+         );
+ 
+-        let paints_own_box = !node.is_inline_with_only_block_children();
++        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
++        // `::-webkit-slider-*` parts a page would style instead aren't supported).
++        let native_range = node.element_data().is_some_and(|e| {
++            e.name.local == local_name!("input")
++                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
++        });
++        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
+ 
+         cx.draw_outline(scene);
+         if paints_own_box {
+@@ -738,6 +747,7 @@
+                                 cx.draw_custom_widget(scene);
+                                 cx.draw_sub_document(scene);
+                                 cx.draw_input(scene);
++                                cx.draw_select(scene);
+                                 cx.draw_text_input_text(scene, content_position);
+                                 cx.draw_inline_layout(scene, content_position);
+                                 cx.draw_marker(scene, content_position);
+@@ -852,8 +862,10 @@
+     Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
+ }
+ 
+-/// Ensure that the `resized_image` field has a correctly sized image
+-fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
++/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
++/// `Pad`, or filtering wraps its opposite edge in (a faint line along the top of a canvas whose drawing touches its
++/// bottom).
++fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality, extend: peniko::Extend) -> peniko::ImageBrush {
+     peniko::ImageBrush {
+         image: ImageData {
+             data: image.data.clone(),
+@@ -863,8 +875,8 @@
+             alpha_type: peniko::ImageAlphaType::Alpha,
+         },
+         sampler: ImageSampler {
+-            x_extend: peniko::Extend::Repeat,
+-            y_extend: peniko::Extend::Repeat,
++            x_extend: extend,
++            y_extend: extend,
+             quality,
+             alpha: 1.0,
+         },
+@@ -1049,6 +1061,7 @@
+                 self.context.dom,
+                 transform,
+                 self.node.id,
++                self.scale,
+             );
+ 
+             // Render text selection highlight (if any) using cached selection ranges
+@@ -1134,6 +1147,25 @@
+                 };
+             }
+ 
++            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
++            // `::placeholder` isn't styled here).
++            if input_data.editor.raw_text().is_empty()
++                && let Some(layout) = input_data.placeholder.as_ref().and_then(|p| p.try_layout())
++            {
++                let color = self.style.get_inherited_text().color.as_srgb_color();
++                let color = color.multiply_alpha(0.54);
++                let mut draw_text_context = self.context.draw_text_context.borrow_mut();
++                crate::text::stroke_text(
++                    scene,
++                    layout.lines(),
++                    self.context.dom,
++                    transform,
++                    TextPaintOptions { scale: self.scale, brush_override: Some(color) },
++                    self.node.id,
++                    &mut draw_text_context,
++                );
++            }
++
+             // Render text
+             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
+             crate::text::stroke_text(
+@@ -1448,7 +1480,7 @@
+                 x_offset.px(),
+                 y_offset.px(),
+                 |scene| {
+-                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
++                    scene.draw_image(to_peniko_image(image, quality, peniko::Extend::Pad).as_ref(), transform);
+                 },
+             );
+         }
 diff -ruN a/blitz-paint/src/render/background.rs b/blitz-paint/src/render/background.rs
 --- a/blitz-paint/src/render/background.rs	2026-12-08 20:01:56.000000000 -0700
 +++ b/blitz-paint/src/render/background.rs	2026-12-08 20:09:34.479143155 -0700
@@ -1502,109 +2004,6 @@ diff -ruN a/blitz-paint/src/render/form_controls.rs b/blitz-paint/src/render/for
 +    }
 +}
 \ No newline at end of file
-diff -ruN a/blitz-paint/src/render.rs b/blitz-paint/src/render.rs
---- a/blitz-paint/src/render.rs	2026-12-08 20:09:34.484020180 -0700
-+++ b/blitz-paint/src/render.rs	2026-12-08 20:09:34.479143155 -0700
-@@ -262,6 +262,9 @@
-             viewport_clip_rect,
-         );
- 
-+        // An open `<select>` list sits above the page
-+        self.draw_select_popup(scene);
-+
-         // Render debug overlay
-         if self.dom.devtools().highlight_hover {
-             if let Some(node_id) = self.dom.as_ref().get_hover_node_id() {
-@@ -634,7 +637,13 @@
-             None,
-         );
- 
--        let paints_own_box = !node.is_inline_with_only_block_children();
-+        // A slider is drawn whole by `draw_input`: browsers ignore a native slider's box decorations (and the
-+        // `::-webkit-slider-*` parts a page would style instead aren't supported).
-+        let native_range = node.element_data().is_some_and(|e| {
-+            e.name.local == local_name!("input")
-+                && e.attr(local_name!("type")).is_some_and(|t| t.eq_ignore_ascii_case("range"))
-+        });
-+        let paints_own_box = !node.is_inline_with_only_block_children() && !native_range;
- 
-         cx.draw_outline(scene);
-         if paints_own_box {
-@@ -738,6 +747,7 @@
-                                 cx.draw_custom_widget(scene);
-                                 cx.draw_sub_document(scene);
-                                 cx.draw_input(scene);
-+                                cx.draw_select(scene);
-                                 cx.draw_text_input_text(scene, content_position);
-                                 cx.draw_inline_layout(scene, content_position);
-                                 cx.draw_marker(scene, content_position);
-@@ -852,8 +862,10 @@
-     Affine::new([t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
- }
- 
--/// Ensure that the `resized_image` field has a correctly sized image
--fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality) -> peniko::ImageBrush {
-+/// A raster as a brush. `extend` is `Repeat` for tiled backgrounds; an image drawn once (`<img>`, `<canvas>`) uses
-+/// `Pad`, or filtering wraps its opposite edge in (a faint line along the top of a canvas whose drawing touches its
-+/// bottom).
-+fn to_peniko_image(image: &RasterImageData, quality: peniko::ImageQuality, extend: peniko::Extend) -> peniko::ImageBrush {
-     peniko::ImageBrush {
-         image: ImageData {
-             data: image.data.clone(),
-@@ -863,8 +875,8 @@
-             alpha_type: peniko::ImageAlphaType::Alpha,
-         },
-         sampler: ImageSampler {
--            x_extend: peniko::Extend::Repeat,
--            y_extend: peniko::Extend::Repeat,
-+            x_extend: extend,
-+            y_extend: extend,
-             quality,
-             alpha: 1.0,
-         },
-@@ -1049,6 +1061,7 @@
-                 self.context.dom,
-                 transform,
-                 self.node.id,
-+                self.scale,
-             );
- 
-             // Render text selection highlight (if any) using cached selection ranges
-@@ -1134,6 +1147,25 @@
-                 };
-             }
- 
-+            // An empty field shows its placeholder (in the field's colour at reduced opacity, as
-+            // `::placeholder` isn't styled here).
-+            if input_data.editor.raw_text().is_empty()
-+                && let Some(layout) = input_data.placeholder.as_ref().and_then(|p| p.try_layout())
-+            {
-+                let color = self.style.get_inherited_text().color.as_srgb_color();
-+                let color = color.multiply_alpha(0.54);
-+                let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-+                crate::text::stroke_text(
-+                    scene,
-+                    layout.lines(),
-+                    self.context.dom,
-+                    transform,
-+                    TextPaintOptions { scale: self.scale, brush_override: Some(color) },
-+                    self.node.id,
-+                    &mut draw_text_context,
-+                );
-+            }
-+
-             // Render text
-             let mut draw_text_context = self.context.draw_text_context.borrow_mut();
-             crate::text::stroke_text(
-@@ -1448,7 +1480,7 @@
-                 x_offset.px(),
-                 y_offset.px(),
-                 |scene| {
--                    scene.draw_image(to_peniko_image(image, quality).as_ref(), transform);
-+                    scene.draw_image(to_peniko_image(image, quality, peniko::Extend::Pad).as_ref(), transform);
-                 },
-             );
-         }
 diff -ruN a/blitz-paint/src/text.rs b/blitz-paint/src/text.rs
 --- a/blitz-paint/src/text.rs	2026-12-08 20:09:34.484435088 -0700
 +++ b/blitz-paint/src/text.rs	2026-12-08 20:09:34.479143155 -0700

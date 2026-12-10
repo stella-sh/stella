@@ -4,7 +4,7 @@
 # in the line and paint their background, gradients and `background-clip: text`; text fields lay out number
 # inputs, show placeholders and take values set from script; sliders draw and drag; `<select>` shows its option and opens a
 # dropdown list; form controls take Chrome's default font size; the document lends its
-# fonts to canvas text). Run it when Blitz is bumped, then build: a patch that no longer applies fails here.
+# fonts to canvas text; `position: sticky` boxes hold against their scrollport, src/layout/sticky.rs). Run it when Blitz is bumped, then build: a patch that no longer applies fails here.
 # Usage: scripts/vendor-blitz.sh <version>     e.g. scripts/vendor-blitz.sh 0.3.0-beta.6
 set -euo pipefail
 cd "$(dirname "$0")/../engine"

@@ -353,6 +353,8 @@ pub struct BaseDocument {
     /// When each scroll container's overlay scrollbars were last shown
     /// (scrolled, or the pointer left the thumb); drives their fade-out
     pub(crate) scrollbar_activity: HashMap<NodeId, Instant>,
+    /// The `position: sticky` boxes the last layout pass placed, in tree order (see `layout::sticky`)
+    pub(crate) sticky_nodes: Vec<NodeId>,
     /// Whether and what kind of scroll animation is currently in progress
     pub(crate) scroll_animation: ScrollAnimationState,
     /// Events which have been generated but not yet dispatched. Drained by the
@@ -606,6 +608,7 @@ impl BaseDocument {
             pointer_captures: SmallVec::new(),
             hovered_scrollbar: None,
             scrollbar_activity: HashMap::new(),
+            sticky_nodes: Vec::new(),
             scroll_animation: ScrollAnimationState::None,
             pending_events: EventQueue::default(),
             resize_observers: HashMap::new(),
@@ -2740,8 +2743,9 @@ impl BaseDocument {
         let mut current = Some(node_id);
         while let Some(id) = current {
             let node = &self.nodes[id];
-            pos.x += node.unrounded_layout().location.x - node.scroll_offset().x as f32;
-            pos.y += node.unrounded_layout().location.y - node.scroll_offset().y as f32;
+            let sticky = node.sticky_offset();
+            pos.x += node.unrounded_layout().location.x + sticky.x - node.scroll_offset().x as f32;
+            pos.y += node.unrounded_layout().location.y + sticky.y - node.scroll_offset().y as f32;
             current = node.containing_block();
         }
         (pos, *self.nodes[node_id].unrounded_layout())

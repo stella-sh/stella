@@ -113,7 +113,7 @@ blocking = { path = "vendor/blocking" }
 # dictionary markers moved to V2; the 0.12 the rest of the engine uses stays Rune's fork below.
 parley_engine_013 = { path = "vendor/parley_engine-0.13", package = "parley_engine" }
 # Blitz as published plus `vendor/blitz.patch` (native HTML pages: <canvas> 2D backing stores, inline box
-# margins/padding, form controls, inline background-clip: text); re-made by `scripts/vendor-blitz.sh`.
+# margins/padding, form controls, inline background-clip: text, position: sticky); re-made by `scripts/vendor-blitz.sh`.
 blitz-dom = { path = "vendor/blitz-dom" }
 blitz-paint = { path = "vendor/blitz-paint" }
 wgpu-hal = { git = "https://github.com/stella-sh/rune", rev = "5142bdcbe00453584b00bb906a1594f299474359" }

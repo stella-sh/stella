@@ -30,6 +30,7 @@ pub(crate) mod inline;
 pub(crate) mod list;
 pub(crate) mod paint_tree;
 pub(crate) mod replaced;
+pub(crate) mod sticky;
 pub(crate) mod table;
 pub(crate) mod text_transform;
 #[cfg(feature = "writing-mode")]
@@ -930,7 +931,14 @@ impl RoundTree for LayoutPassState<'_> {
     }
 
     fn set_final_layout(&mut self, node_id: NodeId, layout: &Layout) {
-        *self.node_from_id_mut(node_id).final_layout_mut() = *layout;
+        let node = self.node_from_id_mut(node_id);
+        let data = node.layout_data_mut();
+        data.final_layout = *layout;
+        // The location is layout's own again: `apply_sticky_positions` adds the sticky offset afresh.
+        data.sticky_offset = taffy::Point::ZERO;
+        if node.taffy_position() == taffy::Position::Sticky {
+            self.doc.sticky_nodes.push(dom_node_id(node_id));
+        }
         self.clamp_node_scroll_offset(dom_node_id(node_id));
     }
 
