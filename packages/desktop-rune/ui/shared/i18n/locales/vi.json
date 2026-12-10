@@ -4517,124 +4517,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Hồ sơ của bạn",
+      "save": "Lưu",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Thiết lập hồ sơ của bạn",
+        "body": "Bạn bè và thành viên đội nhóm sẽ thấy tên, @tên người dùng và ảnh của bạn trong Tin nhắn.",
+        "continue": "Tiếp tục",
+        "findable": "Mọi người chỉ tìm được bạn bằng đúng @tên người dùng hoặc liên kết mời của bạn."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Đăng nhập để dùng Tin nhắn",
+        "body": "Tin nhắn dùng tài khoản Stella của bạn để liên lạc với bạn bè và thành viên đội nhóm.",
+        "action": "Đăng nhập"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Tên",
+        "placeholder": "Tên của bạn"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Tên người dùng",
+        "placeholder": "tennguoidung",
+        "invalid": "{min}–{max} ký tự: chữ cái, số hoặc dấu gạch dưới",
+        "taken": "@{handle} đã có người dùng",
+        "try": "Thử"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Trạng thái",
+        "placeholder": "Bạn đang làm gì?",
+        "clear": "Xóa trạng thái"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Thêm ảnh",
+        "change": "Đổi ảnh",
+        "remove": "Xóa",
+        "filter": "Hình ảnh",
+        "failed": "Không đặt được ảnh của bạn"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Quyền riêng tư",
+        "invite": "Liên kết mời của bạn",
+        "blocked": "Đã chặn"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Hiển thị khi tôi đang hoạt động",
+        "desc": "Bạn bè và thành viên đội nhóm sẽ thấy một dấu chấm khi bạn đang ở đây."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Ai có thể gửi lời mời kết bạn cho bạn",
+        "everyone": "Mọi người",
+        "shared": "Người trong các nhóm và đội nhóm của bạn",
+        "nobody": "Không ai cả"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Tin nhắn không gửi xác nhận đã đọc.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Bất kỳ ai có liên kết này đều có thể kết bạn với bạn.",
+        "rotate": "Liên kết mới",
+        "reset": "Liên kết cũ của bạn không còn dùng được",
+        "title": "Lời mời",
+        "failedTitle": "Lời mời này không dùng được",
+        "friendBody": "{name} mời bạn kết bạn.",
+        "friends": "Bạn và {name} là bạn bè.",
+        "requested": "Đang chờ {name} chấp nhận.",
+        "blocked": "Bạn đã chặn {name}. Hãy bỏ chặn trước.",
+        "yours": "Đây là liên kết mời của chính bạn.",
+        "teamBody": "Bạn được mời tham gia đội nhóm này.",
+        "teamJoined": "Bạn đã ở trong đội nhóm này rồi.",
+        "join": "Tham gia đội nhóm",
+        "done": "Xong"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Bạn chưa chặn ai.",
+        "hint": "Người bị chặn sẽ không được thông báo. Tin nhắn và lời mời của họ sẽ không đến được bạn."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Bạn",
+        "friend": "Bạn bè",
+        "outgoing": "Đã gửi lời mời",
+        "incoming": "Muốn kết bạn",
+        "blocked": "Đã chặn"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Nhắn tin",
+        "addFriend": "Thêm bạn",
+        "requested": "Đã gửi",
+        "cancelRequest": "Hủy lời mời",
+        "unblock": "Bỏ chặn",
+        "editProfile": "Chỉnh sửa hồ sơ",
+        "more": "Thêm",
+        "setNickname": "Đặt biệt danh",
+        "changeNickname": "Đổi biệt danh",
+        "nicknameLabel": "Biệt danh",
+        "nicknameHint": "Chỉ bạn thấy biệt danh này. Stella cũng biết.",
+        "remove": "Hủy kết bạn",
+        "removeTitle": "Hủy kết bạn với {name}?",
+        "removeBody": "Các tin nhắn trước đây vẫn được giữ lại.",
+        "block": "Chặn",
+        "report": "Báo cáo…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Không kết nối được với Stella. Hãy kiểm tra kết nối rồi thử lại.",
+        "generic": "Không thành công. Hãy thử lại.",
+        "handleTaken": "Tên người dùng đó đã có người dùng.",
+        "needsAccount": "Tin nhắn cần tài khoản Stella. Hãy đăng nhập trước.",
+        "suspended": "Hiện tài khoản của bạn có thể đọc Tin nhắn nhưng không thể gửi hay thay đổi gì.",
+        "limited": "Tài khoản của bạn không thể thêm người mới cho đến khi việc xem xét hoàn tất.",
+        "noProfile": "Hãy thiết lập hồ sơ trước.",
+        "rateLimited": "Thử quá nhiều lần. Hãy đợi một chút rồi thử lại.",
+        "unavailable": "Tin nhắn hiện không khả dụng.",
+        "picturesUnavailable": "Ảnh chưa khả dụng.",
+        "inviteGone": "Liên kết mời này đã hết hạn hoặc đã bị tắt.",
+        "notTakingRequests": "Họ hiện không nhận lời mời kết bạn.",
+        "cantMessage": "Bạn có thể nhắn tin cho bạn bè và người trong các đội nhóm của bạn.",
+        "youBlocked": "Bạn đã chặn người này. Hãy bỏ chặn trước.",
+        "ownInvite": "Đây là liên kết mời của chính bạn."
       }
     },
     "search": {
       "title": "Tìm kiếm",
-      "withPerson": "With {name}",
+      "withPerson": "Với {name}",
       "clear": "Xóa tìm kiếm",
       "placeholderIn": "Tìm trong {place}",
       "placeholderEverywhere": "Tìm trong tất cả tin nhắn",
@@ -4915,7 +4915,8 @@
       "direct": "Tin nhắn trực tiếp",
       "teams": "Đội nhóm",
       "friendsBadge": {
-        "other": "{count} friend requests"
+        "one": "{count} lời mời kết bạn",
+        "other": "{count} lời mời kết bạn"
       }
     },
     "requests": {
@@ -4967,8 +4968,8 @@
       "youRenamed": "Bạn đã đổi tên thành {title}",
       "youPinned": "Bạn đã ghim một tin nhắn",
       "youCallStarted": "Bạn đã bắt đầu cuộc gọi",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} đã tạo kênh này",
+      "youCreatedChannel": "Bạn đã tạo kênh này"
     },
     "activity": {
       "typingOne": "{name} đang nhập",
@@ -5040,10 +5041,10 @@
       "reportSend": "Gửi báo cáo",
       "reported": "Cảm ơn bạn. Báo cáo đã được gửi.",
       "alsoBlock": "Chặn luôn {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Rời {title}?",
+      "leaveBody": "Bạn sẽ không nhận tin nhắn từ đó nữa. Sau này ai đó có thể thêm lại bạn.",
+      "leaveConfirm": "Rời đi",
+      "reportPerson": "Báo cáo {name}"
     },
     "reasons": {
       "spam": "Spam",
@@ -5081,34 +5082,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Thông báo",
+      "all": "Tất cả tin nhắn",
+      "mentions": "Chỉ khi được @nhắc đến",
+      "none": "Không gì cả"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Xem hồ sơ",
+      "report": "Báo cáo {name}",
+      "groupSettings": "Thành viên và cài đặt",
+      "leaveGroup": "Rời nhóm",
+      "leaveChannel": "Rời kênh"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Bạn bè",
+      "waiting": "Đang chờ bạn",
+      "sent": "Đã gửi",
+      "cancel": "Hủy",
+      "handleOrLink": "@tên người dùng hoặc liên kết mời",
+      "openLink": "Mở lời mời",
+      "already": "Bạn bè",
+      "sentShort": "Đã gửi lời mời"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Bạn đã đăng xuất",
+      "signedOutBody": "Đăng nhập lại để xem tin nhắn của bạn.",
+      "signIn": "Đăng nhập",
+      "failedTitle": "Không tải được tin nhắn",
+      "failedBody": "Hãy kiểm tra kết nối rồi mở lại Tin nhắn."
     }
   }
 }

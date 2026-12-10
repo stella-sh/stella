@@ -4517,124 +4517,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "โปรไฟล์ของคุณ",
+      "save": "บันทึก",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "ตั้งค่าโปรไฟล์ของคุณ",
+        "body": "เพื่อนและเพื่อนร่วมทีมจะเห็นชื่อ @ชื่อผู้ใช้ และรูปของคุณในข้อความ",
+        "continue": "ดำเนินการต่อ",
+        "findable": "คนอื่นจะหาคุณเจอได้ด้วย @ชื่อผู้ใช้ที่ตรงกันทุกตัวอักษรหรือลิงก์เชิญของคุณเท่านั้น"
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "ลงชื่อเข้าใช้เพื่อใช้ข้อความ",
+        "body": "ข้อความใช้บัญชี Stella ของคุณเพื่อติดต่อกับเพื่อนและเพื่อนร่วมทีม",
+        "action": "ลงชื่อเข้าใช้"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "ชื่อ",
+        "placeholder": "ชื่อของคุณ"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "ชื่อผู้ใช้",
+        "placeholder": "ชื่อผู้ใช้",
+        "invalid": "ตัวอักษรภาษาอังกฤษ ตัวเลข หรือขีดล่าง {min}–{max} ตัว",
+        "taken": "@{handle} มีคนใช้แล้ว",
+        "try": "ลอง"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "สถานะ",
+        "placeholder": "ตอนนี้ทำอะไรอยู่",
+        "clear": "ล้างสถานะ"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "เพิ่มรูป",
+        "change": "เปลี่ยนรูป",
+        "remove": "นำออก",
+        "filter": "รูปภาพ",
+        "failed": "ตั้งรูปของคุณไม่ได้"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "ความเป็นส่วนตัว",
+        "invite": "ลิงก์เชิญของคุณ",
+        "blocked": "คนที่บล็อก"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "แสดงเมื่อฉันใช้งานอยู่",
+        "desc": "เพื่อนและเพื่อนร่วมทีมจะเห็นจุดเมื่อคุณอยู่ที่นี่"
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "ใครส่งคำขอเป็นเพื่อนถึงคุณได้บ้าง",
+        "everyone": "ทุกคน",
+        "shared": "คนในกลุ่มและทีมของคุณ",
+        "nobody": "ไม่มีใคร"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "ข้อความไม่ส่งการแจ้งว่าอ่านแล้ว",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "ใครก็ตามที่มีลิงก์นี้สามารถเพิ่มคุณเป็นเพื่อนได้",
+        "rotate": "ลิงก์ใหม่",
+        "reset": "ลิงก์เก่าของคุณใช้ไม่ได้แล้ว",
+        "title": "คำเชิญ",
+        "failedTitle": "คำเชิญนี้ใช้ไม่ได้",
+        "friendBody": "{name} เชิญคุณเป็นเพื่อน",
+        "friends": "คุณกับ {name} เป็นเพื่อนกันแล้ว",
+        "requested": "รอ {name} ยอมรับ",
+        "blocked": "คุณบล็อก {name} ไว้ ให้เลิกบล็อกก่อน",
+        "yours": "นี่คือลิงก์เชิญของคุณเอง",
+        "teamBody": "คุณได้รับเชิญให้เข้าร่วมทีมนี้",
+        "teamJoined": "คุณอยู่ในทีมนี้อยู่แล้ว",
+        "join": "เข้าร่วมทีม",
+        "done": "เสร็จ"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "คุณยังไม่ได้บล็อกใคร",
+        "hint": "คนที่ถูกบล็อกจะไม่ได้รับแจ้ง ข้อความและคำขอของเขาจะส่งไม่ถึงคุณ"
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "คุณ",
+        "friend": "เพื่อน",
+        "outgoing": "ส่งคำขอแล้ว",
+        "incoming": "อยากเป็นเพื่อนกับคุณ",
+        "blocked": "บล็อกแล้ว"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "ส่งข้อความ",
+        "addFriend": "เพิ่มเพื่อน",
+        "requested": "ส่งคำขอแล้ว",
+        "cancelRequest": "ยกเลิกคำขอ",
+        "unblock": "เลิกบล็อก",
+        "editProfile": "แก้ไขโปรไฟล์",
+        "more": "เพิ่มเติม",
+        "setNickname": "ตั้งชื่อเล่น",
+        "changeNickname": "เปลี่ยนชื่อเล่น",
+        "nicknameLabel": "ชื่อเล่น",
+        "nicknameHint": "มีแค่คุณที่เห็น และ Stella ก็รู้ด้วย",
+        "remove": "ลบเพื่อน",
+        "removeTitle": "ลบ {name} ออกจากเพื่อนไหม",
+        "removeBody": "ข้อความที่ผ่านมาจะยังอยู่",
+        "block": "บล็อก",
+        "report": "รายงาน…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "ติดต่อ Stella ไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+        "generic": "ไม่สำเร็จ ลองอีกครั้ง",
+        "handleTaken": "ชื่อผู้ใช้นี้มีคนใช้แล้ว",
+        "needsAccount": "ข้อความต้องใช้บัญชี Stella ลงชื่อเข้าใช้ก่อน",
+        "suspended": "ตอนนี้บัญชีของคุณอ่านข้อความได้ แต่ยังส่งหรือเปลี่ยนแปลงอะไรไม่ได้",
+        "limited": "บัญชีของคุณเพิ่มคนใหม่ไม่ได้จนกว่าการตรวจสอบจะเสร็จสิ้น",
+        "noProfile": "ตั้งค่าโปรไฟล์ของคุณก่อน",
+        "rateLimited": "ลองหลายครั้งเกินไป รอสักครู่แล้วลองอีกครั้ง",
+        "unavailable": "ข้อความยังใช้ไม่ได้ในตอนนี้",
+        "picturesUnavailable": "ยังใช้รูปไม่ได้",
+        "inviteGone": "ลิงก์เชิญนี้หมดอายุหรือถูกปิดไปแล้ว",
+        "notTakingRequests": "ตอนนี้อีกฝ่ายไม่รับคำขอเป็นเพื่อน",
+        "cantMessage": "คุณส่งข้อความถึงเพื่อนและคนในทีมของคุณได้",
+        "youBlocked": "คุณบล็อกคนนี้ไว้ ให้เลิกบล็อกก่อน",
+        "ownInvite": "นี่คือลิงก์เชิญของคุณเอง"
       }
     },
     "search": {
       "title": "ค้นหา",
-      "withPerson": "With {name}",
+      "withPerson": "กับ {name}",
       "clear": "ล้างการค้นหา",
       "placeholderIn": "ค้นหาใน {place}",
       "placeholderEverywhere": "ค้นหาในข้อความทั้งหมด",
@@ -4912,7 +4912,7 @@
       "direct": "ข้อความส่วนตัว",
       "teams": "ทีม",
       "friendsBadge": {
-        "other": "{count} friend requests"
+        "other": "คำขอเป็นเพื่อน {count} รายการ"
       }
     },
     "requests": {
@@ -4964,8 +4964,8 @@
       "youRenamed": "คุณเปลี่ยนชื่อเป็น {title}",
       "youPinned": "คุณปักหมุดข้อความ",
       "youCallStarted": "คุณเริ่มการโทร",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} สร้างช่องนี้",
+      "youCreatedChannel": "คุณสร้างช่องนี้"
     },
     "activity": {
       "typingOne": "{name} กำลังพิมพ์",
@@ -5036,10 +5036,10 @@
       "reportSend": "ส่งรายงาน",
       "reported": "ขอบคุณ ส่งรายงานของคุณแล้ว",
       "alsoBlock": "บล็อก {name} ด้วย",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "ออกจาก {title} ไหม",
+      "leaveBody": "คุณจะไม่ได้รับข้อความจากที่นี่อีก แต่คนอื่นสามารถเพิ่มคุณกลับเข้ามาภายหลังได้",
+      "leaveConfirm": "ออก",
+      "reportPerson": "รายงาน {name}"
     },
     "reasons": {
       "spam": "สแปม",
@@ -5077,34 +5077,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "การแจ้งเตือน",
+      "all": "ทุกข้อความ",
+      "mentions": "เฉพาะ @การกล่าวถึง",
+      "none": "ไม่แจ้งเตือน"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "ดูโปรไฟล์",
+      "report": "รายงาน {name}",
+      "groupSettings": "สมาชิกและการตั้งค่า",
+      "leaveGroup": "ออกจากกลุ่ม",
+      "leaveChannel": "ออกจากช่อง"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "เพื่อน",
+      "waiting": "รอคุณตอบ",
+      "sent": "ส่งแล้ว",
+      "cancel": "ยกเลิก",
+      "handleOrLink": "@ชื่อผู้ใช้ หรือลิงก์เชิญ",
+      "openLink": "เปิดคำเชิญ",
+      "already": "เป็นเพื่อนแล้ว",
+      "sentShort": "ส่งคำขอแล้ว"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "คุณออกจากระบบแล้ว",
+      "signedOutBody": "ลงชื่อเข้าใช้อีกครั้งเพื่อดูข้อความของคุณ",
+      "signIn": "ลงชื่อเข้าใช้",
+      "failedTitle": "โหลดข้อความไม่ได้",
+      "failedBody": "ตรวจสอบการเชื่อมต่อ แล้วเปิดข้อความอีกครั้ง"
     }
   }
 }

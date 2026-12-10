@@ -4635,124 +4635,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Il tuo profilo",
+      "save": "Salva",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Configura il tuo profilo",
+        "body": "Amici e compagni di team vedono il tuo nome, il tuo @nomeutente e la tua foto in Messaggi.",
+        "continue": "Continua",
+        "findable": "Gli altri possono trovarti solo con il tuo @nomeutente esatto o con il tuo link di invito."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Accedi per usare Messaggi",
+        "body": "Messaggi usa il tuo account Stella per metterti in contatto con amici e compagni di team.",
+        "action": "Accedi"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Nome",
+        "placeholder": "Il tuo nome"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Nome utente",
+        "placeholder": "nomeutente",
+        "invalid": "Da {min} a {max} lettere, numeri o trattini bassi",
+        "taken": "@{handle} è già in uso",
+        "try": "Prova"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Stato",
+        "placeholder": "Cosa stai facendo?",
+        "clear": "Cancella stato"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Aggiungi foto",
+        "change": "Cambia foto",
+        "remove": "Rimuovi",
+        "filter": "Immagini",
+        "failed": "Impossibile impostare la foto"
       },
       "sections": {
         "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "invite": "Il tuo link di invito",
+        "blocked": "Bloccati"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Mostra quando sono online",
+        "desc": "Amici e compagni di team vedono un pallino quando ci sei."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Chi può inviarti richieste di amicizia",
+        "everyone": "Tutti",
+        "shared": "Persone nei tuoi gruppi e team",
+        "nobody": "Nessuno"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Messaggi non invia conferme di lettura.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Chiunque abbia questo link può aggiungerti agli amici.",
+        "rotate": "Nuovo link",
+        "reset": "Il tuo vecchio link non funziona più",
+        "title": "Invito",
+        "failedTitle": "Questo invito non funziona",
+        "friendBody": "{name} ti invita a fare amicizia.",
+        "friends": "Tu e {name} siete amici.",
+        "requested": "In attesa che {name} accetti.",
+        "blocked": "Hai bloccato {name}. Prima sblocca questa persona.",
+        "yours": "Questo link di invito è il tuo.",
+        "teamBody": "Hai ricevuto un invito a entrare in questo team.",
+        "teamJoined": "Fai già parte di questo team.",
+        "join": "Entra nel team",
+        "done": "Fatto"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Non hai bloccato nessuno.",
+        "hint": "Le persone bloccate non vengono avvisate. I loro messaggi e le loro richieste non ti arrivano."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Tu",
+        "friend": "Amici",
+        "outgoing": "Richiesta inviata",
+        "incoming": "Vuole aggiungerti agli amici",
+        "blocked": "Bloccato"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Invia messaggio",
+        "addFriend": "Aggiungi agli amici",
+        "requested": "Richiesta inviata",
+        "cancelRequest": "Annulla richiesta",
+        "unblock": "Sblocca",
+        "editProfile": "Modifica profilo",
+        "more": "Altro",
+        "setNickname": "Imposta soprannome",
+        "changeNickname": "Cambia soprannome",
+        "nicknameLabel": "Soprannome",
+        "nicknameHint": "Lo vedi solo tu. Lo conosce anche Stella.",
+        "remove": "Rimuovi dagli amici",
+        "removeTitle": "Rimuovere {name} dagli amici?",
+        "removeBody": "I vostri messaggi precedenti restano.",
+        "block": "Blocca",
+        "report": "Segnala…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Impossibile raggiungere Stella. Controlla la connessione e riprova.",
+        "generic": "Non è andata. Riprova.",
+        "handleTaken": "Questo nome utente è già in uso.",
+        "needsAccount": "Per Messaggi serve un account Stella. Prima accedi.",
+        "suspended": "Il tuo account può leggere Messaggi, ma al momento non può inviare né modificare nulla.",
+        "limited": "Il tuo account non può aggiungere nuove persone finché non si conclude una verifica.",
+        "noProfile": "Prima configura il tuo profilo.",
+        "rateLimited": "Troppi tentativi. Aspetta un po’ e riprova.",
+        "unavailable": "Messaggi non è disponibile al momento.",
+        "picturesUnavailable": "Le foto non sono ancora disponibili.",
+        "inviteGone": "Questo link di invito è scaduto o è stato disattivato.",
+        "notTakingRequests": "Questa persona al momento non accetta richieste di amicizia.",
+        "cantMessage": "Puoi scrivere agli amici e alle persone dei tuoi team.",
+        "youBlocked": "Hai bloccato questa persona. Prima sbloccala.",
+        "ownInvite": "Questo link di invito è il tuo."
       }
     },
     "search": {
       "title": "Cerca",
-      "withPerson": "With {name}",
+      "withPerson": "Con {name}",
       "clear": "Cancella ricerca",
       "placeholderIn": "Cerca in {place}",
       "placeholderEverywhere": "Cerca in tutti i messaggi",
@@ -5040,9 +5040,9 @@
       "direct": "Messaggi diretti",
       "teams": "Team",
       "friendsBadge": {
-        "many": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "many": "{count} di richieste di amicizia",
+        "one": "{count} richiesta di amicizia",
+        "other": "{count} richieste di amicizia"
       }
     },
     "requests": {
@@ -5094,8 +5094,8 @@
       "youRenamed": "Hai cambiato il nome in {title}",
       "youPinned": "Hai fissato un messaggio",
       "youCallStarted": "Hai avviato una chiamata",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} ha creato questo canale",
+      "youCreatedChannel": "Hai creato questo canale"
     },
     "activity": {
       "typingOne": "{name} sta scrivendo",
@@ -5168,10 +5168,10 @@
       "reportSend": "Invia segnalazione",
       "reported": "Grazie. La tua segnalazione è stata inviata.",
       "alsoBlock": "Blocca anche {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Uscire da {title}?",
+      "leaveBody": "Non riceverai più i suoi messaggi. Qualcuno potrà aggiungerti di nuovo più tardi.",
+      "leaveConfirm": "Esci",
+      "reportPerson": "Segnala {name}"
     },
     "reasons": {
       "spam": "Spam",
@@ -5209,34 +5209,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Notifiche",
+      "all": "Tutti i messaggi",
+      "mentions": "Solo @menzioni",
+      "none": "Nessuna"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Vedi profilo",
+      "report": "Segnala {name}",
+      "groupSettings": "Membri e impostazioni",
+      "leaveGroup": "Esci dal gruppo",
+      "leaveChannel": "Esci dal canale"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Amici",
+      "waiting": "In attesa di te",
+      "sent": "Inviate",
+      "cancel": "Annulla",
+      "handleOrLink": "@nomeutente o link di invito",
+      "openLink": "Apri invito",
+      "already": "Amici",
+      "sentShort": "Richiesta inviata"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Sei disconnesso",
+      "signedOutBody": "Accedi di nuovo per vedere i tuoi messaggi.",
+      "signIn": "Accedi",
+      "failedTitle": "I messaggi non si sono caricati",
+      "failedBody": "Controlla la connessione, poi riapri Messaggi."
     }
   }
 }

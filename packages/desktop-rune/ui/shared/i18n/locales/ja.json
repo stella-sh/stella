@@ -4517,124 +4517,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "あなたのプロフィール",
+      "save": "保存",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "プロフィールを設定",
+        "body": "メッセージでは、友達やチームメンバーにあなたの名前、@ユーザー名、写真が表示されます。",
+        "continue": "続ける",
+        "findable": "ほかの人があなたを見つけられるのは、正確な @ユーザー名か招待リンクを使った場合だけです。"
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "メッセージを使うにはサインインしてください",
+        "body": "メッセージは Stella アカウントを使って、友達やチームメンバーとつながります。",
+        "action": "サインイン"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "名前",
+        "placeholder": "あなたの名前"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "ユーザー名",
+        "placeholder": "ユーザー名",
+        "invalid": "文字・数字・アンダースコアで {min}〜{max} 文字",
+        "taken": "@{handle} はすでに使われています",
+        "try": "候補"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "ステータス",
+        "placeholder": "いま何をしていますか？",
+        "clear": "ステータスを消去"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "写真を追加",
+        "change": "写真を変更",
+        "remove": "削除",
+        "filter": "画像",
+        "failed": "写真を設定できませんでした"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "プライバシー",
+        "invite": "あなたの招待リンク",
+        "blocked": "ブロック中"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "アクティブなときに表示する",
+        "desc": "あなたがここにいるとき、友達やチームメンバーにドットが表示されます。"
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "友達リクエストを送れる人",
+        "everyone": "全員",
+        "shared": "同じグループやチームの人",
+        "nobody": "誰も送れない"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "メッセージは既読を通知しません。",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "このリンクを知っている人は誰でも、あなたを友達に追加できます。",
+        "rotate": "新しいリンク",
+        "reset": "以前のリンクは使えなくなりました",
+        "title": "招待",
+        "failedTitle": "この招待は使えません",
+        "friendBody": "{name} から友達の招待が届きました。",
+        "friends": "あなたと {name} は友達です。",
+        "requested": "{name} の承認待ちです。",
+        "blocked": "{name} をブロックしています。先にブロックを解除してください。",
+        "yours": "これはあなた自身の招待リンクです。",
+        "teamBody": "このチームに招待されました。",
+        "teamJoined": "すでにこのチームに参加しています。",
+        "join": "チームに参加",
+        "done": "完了"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "ブロックしている人はいません。",
+        "hint": "ブロックした相手には通知されません。相手からのメッセージやリクエストは届きません。"
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "あなた",
+        "friend": "友達",
+        "outgoing": "リクエスト送信済み",
+        "incoming": "友達リクエストが届いています",
+        "blocked": "ブロック中"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "メッセージ",
+        "addFriend": "友達に追加",
+        "requested": "リクエスト済み",
+        "cancelRequest": "リクエストを取り消す",
+        "unblock": "ブロックを解除",
+        "editProfile": "プロフィールを編集",
+        "more": "その他",
+        "setNickname": "ニックネームを設定",
+        "changeNickname": "ニックネームを変更",
+        "nicknameLabel": "ニックネーム",
+        "nicknameHint": "あなただけに表示されます。Stella もこの名前を知っています。",
+        "remove": "友達から削除",
+        "removeTitle": "{name} を友達から削除しますか？",
+        "removeBody": "これまでのメッセージは残ります。",
+        "block": "ブロック",
+        "report": "報告…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Stella に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "generic": "うまくいきませんでした。もう一度お試しください。",
+        "handleTaken": "そのユーザー名はすでに使われています。",
+        "needsAccount": "メッセージには Stella アカウントが必要です。先にサインインしてください。",
+        "suspended": "現在、このアカウントではメッセージの閲覧はできますが、送信や変更はできません。",
+        "limited": "審査が完了するまで、このアカウントでは新しい人を追加できません。",
+        "noProfile": "先にプロフィールを設定してください。",
+        "rateLimited": "試行回数が多すぎます。しばらく待ってから、もう一度お試しください。",
+        "unavailable": "メッセージは現在ご利用いただけません。",
+        "picturesUnavailable": "写真はまだご利用いただけません。",
+        "inviteGone": "この招待リンクは期限切れか、無効になっています。",
+        "notTakingRequests": "相手は現在、友達リクエストを受け付けていません。",
+        "cantMessage": "メッセージを送れるのは、友達と同じチームの人です。",
+        "youBlocked": "この人をブロックしています。先にブロックを解除してください。",
+        "ownInvite": "これはあなた自身の招待リンクです。"
       }
     },
     "search": {
       "title": "検索",
-      "withPerson": "With {name}",
+      "withPerson": "{name} との会話",
       "clear": "検索をクリア",
       "placeholderIn": "{place} を検索",
       "placeholderEverywhere": "すべてのメッセージを検索",
@@ -4912,7 +4912,7 @@
       "direct": "ダイレクトメッセージ",
       "teams": "チーム",
       "friendsBadge": {
-        "other": "{count} friend requests"
+        "other": "友達リクエスト {count} 件"
       }
     },
     "requests": {
@@ -4964,8 +4964,8 @@
       "youRenamed": "あなたが名前を「{title}」に変更しました",
       "youPinned": "あなたがメッセージをピン留めしました",
       "youCallStarted": "あなたが通話を開始しました",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} がこのチャンネルを作成しました",
+      "youCreatedChannel": "あなたがこのチャンネルを作成しました"
     },
     "activity": {
       "typingOne": "{name} が入力中",
@@ -5036,10 +5036,10 @@
       "reportSend": "報告を送信",
       "reported": "ありがとうございます。報告を送信しました。",
       "alsoBlock": "{name} もブロックする",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "{title} から退出しますか？",
+      "leaveBody": "今後メッセージは届かなくなります。あとで誰かがあなたを再び追加できます。",
+      "leaveConfirm": "退出",
+      "reportPerson": "{name} を報告"
     },
     "reasons": {
       "spam": "スパム",
@@ -5077,34 +5077,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "通知",
+      "all": "すべてのメッセージ",
+      "mentions": "@メンションのみ",
+      "none": "なし"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "プロフィールを見る",
+      "report": "{name} を報告",
+      "groupSettings": "メンバーと設定",
+      "leaveGroup": "グループから退出",
+      "leaveChannel": "チャンネルから退出"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "友達",
+      "waiting": "あなたの返事待ち",
+      "sent": "送信済み",
+      "cancel": "取り消す",
+      "handleOrLink": "@ユーザー名または招待リンク",
+      "openLink": "招待を開く",
+      "already": "友達",
+      "sentShort": "リクエスト送信済み"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "サインアウトしています",
+      "signedOutBody": "メッセージを見るには、もう一度サインインしてください。",
+      "signIn": "サインイン",
+      "failedTitle": "メッセージを読み込めませんでした",
+      "failedBody": "接続を確認してから、メッセージをもう一度開いてください。"
     }
   }
 }

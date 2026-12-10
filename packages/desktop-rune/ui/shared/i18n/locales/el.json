@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Το προφίλ σου",
+      "save": "Αποθήκευση",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Ρύθμισε το προφίλ σου",
+        "body": "Οι φίλοι και τα μέλη των ομάδων σου βλέπουν το όνομα, το @όνομα χρήστη και την εικόνα σου στα Μηνύματα.",
+        "continue": "Συνέχεια",
+        "findable": "Οι άλλοι μπορούν να σε βρουν μόνο με το ακριβές @όνομα χρήστη σου ή με τον σύνδεσμο πρόσκλησής σου."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Συνδέσου για να χρησιμοποιήσεις τα Μηνύματα",
+        "body": "Τα Μηνύματα χρησιμοποιούν τον λογαριασμό σου στη Stella για να επικοινωνείς με φίλους και μέλη των ομάδων σου.",
+        "action": "Σύνδεση"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Όνομα",
+        "placeholder": "Το όνομά σου"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Όνομα χρήστη",
+        "placeholder": "όνομαχρήστη",
+        "invalid": "{min}–{max} γράμματα, αριθμοί ή κάτω παύλες",
+        "taken": "Το @{handle} χρησιμοποιείται ήδη",
+        "try": "Δοκίμασε"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Κατάσταση",
+        "placeholder": "Τι κάνεις τώρα;",
+        "clear": "Εκκαθάριση κατάστασης"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Προσθήκη εικόνας",
+        "change": "Αλλαγή εικόνας",
+        "remove": "Αφαίρεση",
+        "filter": "Εικόνες",
+        "failed": "Δεν ήταν δυνατός ο ορισμός της εικόνας σου"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Απόρρητο",
+        "invite": "Ο σύνδεσμος πρόσκλησής σου",
+        "blocked": "Αποκλεισμένοι"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Να φαίνεται πότε είμαι ενεργός/ή",
+        "desc": "Οι φίλοι και τα μέλη των ομάδων σου βλέπουν μια κουκκίδα όταν είσαι εδώ."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Ποιος μπορεί να σου στέλνει αιτήματα φιλίας",
+        "everyone": "Όλοι",
+        "shared": "Άτομα στα γκρουπ και τις ομάδες σου",
+        "nobody": "Κανείς"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Τα Μηνύματα δεν στέλνουν αποδεικτικά ανάγνωσης.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Όποιος έχει αυτόν τον σύνδεσμο μπορεί να σε προσθέσει ως φίλο.",
+        "rotate": "Νέος σύνδεσμος",
+        "reset": "Ο παλιός σου σύνδεσμος δεν λειτουργεί πια",
+        "title": "Πρόσκληση",
+        "failedTitle": "Αυτή η πρόσκληση δεν λειτουργεί",
+        "friendBody": "{name} σε προσκάλεσε να γίνετε φίλοι.",
+        "friends": "Εσύ και {name} είστε φίλοι.",
+        "requested": "Αναμονή αποδοχής από {name}.",
+        "blocked": "Έχεις αποκλείσει: {name}. Κάνε πρώτα άρση αποκλεισμού.",
+        "yours": "Αυτός είναι ο δικός σου σύνδεσμος πρόσκλησης.",
+        "teamBody": "Έχεις πρόσκληση να μπεις σε αυτή την ομάδα.",
+        "teamJoined": "Είσαι ήδη μέλος αυτής της ομάδας.",
+        "join": "Συμμετοχή στην ομάδα",
+        "done": "Τέλος"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Δεν έχεις αποκλείσει κανέναν.",
+        "hint": "Τα αποκλεισμένα άτομα δεν ενημερώνονται. Τα μηνύματα και τα αιτήματά τους δεν φτάνουν σε εσένα."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Εσύ",
+        "friend": "Φίλοι",
+        "outgoing": "Το αίτημα στάλθηκε",
+        "incoming": "Θέλει να γίνετε φίλοι",
+        "blocked": "Έχει αποκλειστεί"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Μήνυμα",
+        "addFriend": "Προσθήκη φίλου",
+        "requested": "Στάλθηκε αίτημα",
+        "cancelRequest": "Ακύρωση αιτήματος",
+        "unblock": "Άρση αποκλεισμού",
+        "editProfile": "Επεξεργασία προφίλ",
+        "more": "Περισσότερα",
+        "setNickname": "Ορισμός ψευδωνύμου",
+        "changeNickname": "Αλλαγή ψευδωνύμου",
+        "nicknameLabel": "Ψευδώνυμο",
+        "nicknameHint": "Το βλέπεις μόνο εσύ. Το γνωρίζει και η Stella.",
+        "remove": "Αφαίρεση φίλου",
+        "removeTitle": "Αφαίρεση από τους φίλους: {name};",
+        "removeBody": "Τα παλιά σας μηνύματα παραμένουν.",
+        "block": "Αποκλεισμός",
+        "report": "Αναφορά…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Δεν ήταν δυνατή η σύνδεση με τη Stella. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+        "generic": "Δεν έγινε. Δοκίμασε ξανά.",
+        "handleTaken": "Αυτό το όνομα χρήστη χρησιμοποιείται ήδη.",
+        "needsAccount": "Τα Μηνύματα χρειάζονται λογαριασμό Stella. Συνδέσου πρώτα.",
+        "suspended": "Ο λογαριασμός σου μπορεί να διαβάζει τα Μηνύματα, αλλά προς το παρόν δεν μπορεί να στείλει ή να αλλάξει τίποτα.",
+        "limited": "Ο λογαριασμός σου δεν μπορεί να προσθέσει νέα άτομα μέχρι να ολοκληρωθεί ένας έλεγχος.",
+        "noProfile": "Ρύθμισε πρώτα το προφίλ σου.",
+        "rateLimited": "Πάρα πολλές προσπάθειες. Περίμενε λίγο και δοκίμασε ξανά.",
+        "unavailable": "Τα Μηνύματα δεν είναι διαθέσιμα αυτή τη στιγμή.",
+        "picturesUnavailable": "Οι εικόνες δεν είναι ακόμα διαθέσιμες.",
+        "inviteGone": "Αυτός ο σύνδεσμος πρόσκλησης έχει λήξει ή έχει απενεργοποιηθεί.",
+        "notTakingRequests": "Αυτό το άτομο δεν δέχεται αιτήματα φιλίας αυτή τη στιγμή.",
+        "cantMessage": "Μπορείς να στέλνεις μηνύματα σε φίλους και σε άτομα στις ομάδες σου.",
+        "youBlocked": "Έχεις αποκλείσει αυτό το άτομο. Κάνε πρώτα άρση αποκλεισμού.",
+        "ownInvite": "Αυτός είναι ο δικός σου σύνδεσμος πρόσκλησης."
       }
     },
     "search": {
       "title": "Αναζήτηση",
-      "withPerson": "With {name}",
+      "withPerson": "Με {name}",
       "clear": "Εκκαθάριση αναζήτησης",
       "placeholderIn": "Αναζήτηση σε {place}",
       "placeholderEverywhere": "Αναζήτηση σε όλα τα μηνύματα",
@@ -4977,8 +4977,8 @@
       "direct": "Προσωπικά μηνύματα",
       "teams": "Ομάδες",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} αίτημα φιλίας",
+        "other": "{count} αιτήματα φιλίας"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Άλλαξες το όνομα σε {title}",
       "youPinned": "Καρφίτσωσες ένα μήνυμα",
       "youCallStarted": "Ξεκίνησες μια κλήση",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} δημιούργησε αυτό το κανάλι",
+      "youCreatedChannel": "Δημιούργησες αυτό το κανάλι"
     },
     "activity": {
       "typingOne": "{name} πληκτρολογεί",
@@ -5103,10 +5103,10 @@
       "reportSend": "Αποστολή αναφοράς",
       "reported": "Ευχαριστούμε. Η αναφορά σου στάλθηκε.",
       "alsoBlock": "Αποκλεισμός και του/της {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Αποχώρηση από {title};",
+      "leaveBody": "Δεν θα λαμβάνεις πια τα μηνύματά του. Κάποιος μπορεί να σε προσθέσει ξανά αργότερα.",
+      "leaveConfirm": "Αποχώρηση",
+      "reportPerson": "Αναφορά: {name}"
     },
     "reasons": {
       "spam": "Ανεπιθύμητο περιεχόμενο",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Ειδοποιήσεις",
+      "all": "Όλα τα μηνύματα",
+      "mentions": "Μόνο @αναφορές",
+      "none": "Καμία"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Προβολή προφίλ",
+      "report": "Αναφορά: {name}",
+      "groupSettings": "Μέλη και ρυθμίσεις",
+      "leaveGroup": "Αποχώρηση από το γκρουπ",
+      "leaveChannel": "Αποχώρηση από το κανάλι"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Φίλοι",
+      "waiting": "Σε περιμένουν",
+      "sent": "Σταλμένα",
+      "cancel": "Ακύρωση",
+      "handleOrLink": "@όνομα χρήστη ή σύνδεσμος πρόσκλησης",
+      "openLink": "Άνοιγμα πρόσκλησης",
+      "already": "Φίλοι",
+      "sentShort": "Το αίτημα στάλθηκε"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Έχεις αποσυνδεθεί",
+      "signedOutBody": "Συνδέσου ξανά για να δεις τα μηνύματά σου.",
+      "signIn": "Σύνδεση",
+      "failedTitle": "Τα μηνύματα δεν φορτώθηκαν",
+      "failedBody": "Έλεγξε τη σύνδεσή σου και άνοιξε ξανά τα Μηνύματα."
     }
   }
 }

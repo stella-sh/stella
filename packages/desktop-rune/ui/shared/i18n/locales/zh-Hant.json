@@ -4517,124 +4517,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "你的個人檔案",
+      "save": "儲存",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "設定你的個人檔案",
+        "body": "好友和團隊成員會在訊息中看到你的名字、@使用者名稱 和大頭貼。",
+        "continue": "繼續",
+        "findable": "別人只能透過你的完整 @使用者名稱 或邀請連結找到你。"
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "登入後即可使用訊息",
+        "body": "訊息會使用你的 Stella 帳號聯絡好友和團隊成員。",
+        "action": "登入"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "名字",
+        "placeholder": "你的名字"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "使用者名稱",
+        "placeholder": "使用者名稱",
+        "invalid": "{min}–{max} 個英文字母、數字或底線",
+        "taken": "@{handle} 已有人使用",
+        "try": "試試"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "狀態",
+        "placeholder": "在忙什麼？",
+        "clear": "清除狀態"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "新增大頭貼",
+        "change": "更換大頭貼",
+        "remove": "移除",
+        "filter": "圖片",
+        "failed": "無法設定大頭貼"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "隱私權",
+        "invite": "你的邀請連結",
+        "blocked": "已封鎖"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "顯示我的上線狀態",
+        "desc": "你在線上時，好友和團隊成員會看到一個圓點。"
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "誰可以傳送好友邀請給你",
+        "everyone": "所有人",
+        "shared": "與你同在群組或團隊的人",
+        "nobody": "沒有人"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "訊息不會傳送已讀回條。",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "任何拿到這個連結的人都可以加你為好友。",
+        "rotate": "新連結",
+        "reset": "舊連結已失效",
+        "title": "邀請",
+        "failedTitle": "這個邀請無效",
+        "friendBody": "{name} 邀請你成為好友。",
+        "friends": "你和 {name} 已是好友。",
+        "requested": "正在等待 {name} 接受。",
+        "blocked": "你已封鎖 {name}。請先解除封鎖。",
+        "yours": "這是你自己的邀請連結。",
+        "teamBody": "你受邀加入這個團隊。",
+        "teamJoined": "你已經在這個團隊中。",
+        "join": "加入團隊",
+        "done": "完成"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "你沒有封鎖任何人。",
+        "hint": "被封鎖的人不會收到通知。對方的訊息和邀請不會傳到你這裡。"
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "你",
+        "friend": "好友",
+        "outgoing": "已傳送邀請",
+        "incoming": "想加你為好友",
+        "blocked": "已封鎖"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "傳訊息",
+        "addFriend": "新增好友",
+        "requested": "已送出",
+        "cancelRequest": "取消邀請",
+        "unblock": "解除封鎖",
+        "editProfile": "編輯個人檔案",
+        "more": "更多",
+        "setNickname": "設定暱稱",
+        "changeNickname": "變更暱稱",
+        "nicknameLabel": "暱稱",
+        "nicknameHint": "只有你看得到。Stella 也知道。",
+        "remove": "刪除好友",
+        "removeTitle": "要刪除好友 {name} 嗎？",
+        "removeBody": "你們之前的訊息會保留。",
+        "block": "封鎖",
+        "report": "檢舉…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "無法連線到 Stella。請檢查網路連線後再試一次。",
+        "generic": "沒有成功，請再試一次。",
+        "handleTaken": "這個使用者名稱已有人使用。",
+        "needsAccount": "使用訊息需要 Stella 帳號。請先登入。",
+        "suspended": "你的帳號目前可以查看訊息，但無法傳送或變更任何內容。",
+        "limited": "審查完成前，你的帳號無法新增其他人。",
+        "noProfile": "請先設定你的個人檔案。",
+        "rateLimited": "嘗試次數過多。請稍候再試一次。",
+        "unavailable": "訊息目前無法使用。",
+        "picturesUnavailable": "大頭貼功能尚未開放。",
+        "inviteGone": "這個邀請連結已過期或已停用。",
+        "notTakingRequests": "對方目前不接受好友邀請。",
+        "cantMessage": "你可以傳訊息給好友和團隊中的人。",
+        "youBlocked": "你已封鎖這個人。請先解除封鎖。",
+        "ownInvite": "這是你自己的邀請連結。"
       }
     },
     "search": {
       "title": "搜尋",
-      "withPerson": "With {name}",
+      "withPerson": "與 {name}",
       "clear": "清除搜尋",
       "placeholderIn": "在 {place} 中搜尋",
       "placeholderEverywhere": "搜尋所有訊息",
@@ -4912,7 +4912,7 @@
       "direct": "私人訊息",
       "teams": "團隊",
       "friendsBadge": {
-        "other": "{count} friend requests"
+        "other": "{count} 個好友邀請"
       }
     },
     "requests": {
@@ -4964,8 +4964,8 @@
       "youRenamed": "你將名稱改為「{title}」",
       "youPinned": "你釘選了一則訊息",
       "youCallStarted": "你開始了通話",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} 建立了這個頻道",
+      "youCreatedChannel": "你建立了這個頻道"
     },
     "activity": {
       "typingOne": "{name} 正在輸入",
@@ -5036,10 +5036,10 @@
       "reportSend": "送出檢舉",
       "reported": "謝謝，你的檢舉已送出。",
       "alsoBlock": "同時封鎖 {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "要退出 {title} 嗎？",
+      "leaveBody": "你將不再收到這裡的訊息。之後別人可以再把你加回來。",
+      "leaveConfirm": "退出",
+      "reportPerson": "檢舉 {name}"
     },
     "reasons": {
       "spam": "垃圾訊息",
@@ -5077,34 +5077,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "通知",
+      "all": "所有訊息",
+      "mentions": "僅 @提及",
+      "none": "無"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "查看個人資料",
+      "report": "檢舉 {name}",
+      "groupSettings": "成員與設定",
+      "leaveGroup": "退出群組",
+      "leaveChannel": "退出頻道"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "好友",
+      "waiting": "等你回覆",
+      "sent": "已傳送",
+      "cancel": "收回",
+      "handleOrLink": "@使用者名稱或邀請連結",
+      "openLink": "開啟邀請",
+      "already": "已是好友",
+      "sentShort": "已傳送邀請"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "你已登出",
+      "signedOutBody": "請重新登入以查看你的訊息。",
+      "signIn": "登入",
+      "failedTitle": "訊息無法載入",
+      "failedBody": "請檢查網路連線，然後重新開啟訊息。"
     }
   }
 }

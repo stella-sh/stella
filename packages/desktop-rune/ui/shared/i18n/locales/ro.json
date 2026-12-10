@@ -4635,124 +4635,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Profilul tău",
+      "save": "Salvează",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Configurează-ți profilul",
+        "body": "Prietenii și colegii de echipă îți văd numele, @numele de utilizator și fotografia în Mesaje.",
+        "continue": "Continuă",
+        "findable": "Ceilalți te pot găsi doar după @numele tău de utilizator exact sau prin linkul tău de invitație."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Conectează-te ca să folosești Mesajele",
+        "body": "Mesajele folosesc contul tău Stella ca să ajungi la prieteni și la colegii de echipă.",
+        "action": "Conectează-te"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Nume",
+        "placeholder": "Numele tău"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Nume de utilizator",
+        "placeholder": "utilizator",
+        "invalid": "{min}–{max} caractere: litere, cifre sau liniuțe de subliniere",
+        "taken": "@{handle} este deja folosit",
+        "try": "Încearcă"
       },
       "status": {
         "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "placeholder": "Cu ce te ocupi acum?",
+        "clear": "Șterge statusul"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Adaugă fotografie",
+        "change": "Schimbă fotografia",
+        "remove": "Elimină",
+        "filter": "Imagini",
+        "failed": "Fotografia nu a putut fi setată"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Confidențialitate",
+        "invite": "Linkul tău de invitație",
+        "blocked": "Persoane blocate"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Arată când sunt online",
+        "desc": "Prietenii și colegii de echipă văd un punct când ești aici."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Cine îți poate trimite cereri de prietenie",
+        "everyone": "Oricine",
+        "shared": "Persoanele din grupurile și echipele tale",
+        "nobody": "Nimeni"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Mesajele nu trimit confirmări de citire.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Oricine are acest link te poate adăuga ca prieten.",
+        "rotate": "Link nou",
+        "reset": "Linkul tău vechi nu mai funcționează",
+        "title": "Invitație",
+        "failedTitle": "Această invitație nu funcționează",
+        "friendBody": "{name} te-a invitat să fiți prieteni.",
+        "friends": "Tu și {name} sunteți prieteni.",
+        "requested": "Se așteaptă ca {name} să accepte.",
+        "blocked": "Ai blocat {name}. Deblochează mai întâi persoana.",
+        "yours": "Acesta este propriul tău link de invitație.",
+        "teamBody": "Ai primit o invitație în această echipă.",
+        "teamJoined": "Faci deja parte din această echipă.",
+        "join": "Alătură-te echipei",
+        "done": "Gata"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Nu ai blocat pe nimeni.",
+        "hint": "Persoanele blocate nu sunt anunțate. Mesajele și cererile lor nu ajung la tine."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Tu",
+        "friend": "Prieteni",
+        "outgoing": "Cerere trimisă",
+        "incoming": "Vrea să fiți prieteni",
+        "blocked": "Ai blocat"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Mesaj",
+        "addFriend": "Adaugă prieten",
+        "requested": "Trimisă",
+        "cancelRequest": "Anulează cererea",
+        "unblock": "Deblochează",
+        "editProfile": "Editează profilul",
+        "more": "Mai mult",
+        "setNickname": "Adaugă pseudonim",
+        "changeNickname": "Schimbă pseudonimul",
+        "nicknameLabel": "Pseudonim",
+        "nicknameHint": "Doar tu vezi asta. Îl știe și Stella.",
+        "remove": "Elimină din prieteni",
+        "removeTitle": "Elimini {name} din prieteni?",
+        "removeBody": "Mesajele voastre de până acum rămân.",
+        "block": "Blochează",
+        "report": "Raportează…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Stella nu a putut fi contactată. Verifică-ți conexiunea și încearcă din nou.",
+        "generic": "Nu a mers. Încearcă din nou.",
+        "handleTaken": "Acest nume de utilizator este deja folosit.",
+        "needsAccount": "Mesajele au nevoie de un cont Stella. Conectează-te mai întâi.",
+        "suspended": "Contul tău poate citi Mesajele, dar deocamdată nu poate trimite sau modifica nimic.",
+        "limited": "Contul tău nu poate adăuga persoane noi până la încheierea unei verificări.",
+        "noProfile": "Configurează-ți mai întâi profilul.",
+        "rateLimited": "Prea multe încercări. Așteaptă puțin și încearcă din nou.",
+        "unavailable": "Mesajele nu sunt disponibile acum.",
+        "picturesUnavailable": "Fotografiile nu sunt disponibile încă.",
+        "inviteGone": "Acest link de invitație a expirat sau a fost dezactivat.",
+        "notTakingRequests": "Persoana nu primește cereri de prietenie momentan.",
+        "cantMessage": "Le poți scrie prietenilor și persoanelor din echipele tale.",
+        "youBlocked": "Ai blocat această persoană. Deblocheaz-o mai întâi.",
+        "ownInvite": "Acesta este propriul tău link de invitație."
       }
     },
     "search": {
       "title": "Căutare",
-      "withPerson": "With {name}",
+      "withPerson": "Cu {name}",
       "clear": "Șterge căutarea",
       "placeholderIn": "Caută în {place}",
       "placeholderEverywhere": "Caută în toate mesajele",
@@ -5040,9 +5040,9 @@
       "direct": "Mesaje directe",
       "teams": "Echipe",
       "friendsBadge": {
-        "few": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "few": "{count} cereri de prietenie",
+        "one": "{count} cerere de prietenie",
+        "other": "{count} de cereri de prietenie"
       }
     },
     "requests": {
@@ -5094,8 +5094,8 @@
       "youRenamed": "Ai schimbat numele în {title}",
       "youPinned": "Ai fixat un mesaj",
       "youCallStarted": "Ai început un apel",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} a creat acest canal",
+      "youCreatedChannel": "Ai creat acest canal"
     },
     "activity": {
       "typingOne": "{name} scrie",
@@ -5168,10 +5168,10 @@
       "reportSend": "Trimite raportarea",
       "reported": "Mulțumim. Raportarea a fost trimisă.",
       "alsoBlock": "Blochează și {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Părăsești {title}?",
+      "leaveBody": "Nu vei mai primi mesajele de acolo. Cineva te poate adăuga din nou mai târziu.",
+      "leaveConfirm": "Părăsește",
+      "reportPerson": "Raportează {name}"
     },
     "reasons": {
       "spam": "Spam",
@@ -5209,34 +5209,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Notificări",
+      "all": "Toate mesajele",
+      "mentions": "Doar @mențiunile",
+      "none": "Niciuna"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Vezi profilul",
+      "report": "Raportează {name}",
+      "groupSettings": "Membri și setări",
+      "leaveGroup": "Părăsește grupul",
+      "leaveChannel": "Părăsește canalul"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Prieteni",
+      "waiting": "Te așteaptă",
+      "sent": "Trimise",
+      "cancel": "Anulează",
+      "handleOrLink": "@utilizator sau link de invitație",
+      "openLink": "Deschide invitația",
+      "already": "Prieteni",
+      "sentShort": "Cerere trimisă"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Ești deconectat",
+      "signedOutBody": "Conectează-te din nou ca să-ți vezi mesajele.",
+      "signIn": "Conectează-te",
+      "failedTitle": "Mesajele nu s-au încărcat",
+      "failedBody": "Verifică-ți conexiunea, apoi deschide din nou Mesaje."
     }
   }
 }

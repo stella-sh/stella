@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Din profil",
+      "save": "Spara",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Ställ in din profil",
+        "body": "Vänner och teammedlemmar ser ditt namn, ditt @användarnamn och din bild i Meddelanden.",
+        "continue": "Fortsätt",
+        "findable": "Andra kan bara hitta dig via ditt exakta @användarnamn eller din inbjudningslänk."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Logga in för att använda Meddelanden",
+        "body": "Meddelanden använder ditt Stella-konto för att nå vänner och teammedlemmar.",
+        "action": "Logga in"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Namn",
+        "placeholder": "Ditt namn"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Användarnamn",
+        "placeholder": "användarnamn",
+        "invalid": "{min}–{max} bokstäver, siffror eller understreck",
+        "taken": "@{handle} är upptaget",
+        "try": "Prova"
       },
       "status": {
         "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "placeholder": "Vad har du för dig?",
+        "clear": "Rensa status"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Lägg till bild",
+        "change": "Byt bild",
+        "remove": "Ta bort",
+        "filter": "Bilder",
+        "failed": "Kunde inte ställa in din bild"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Integritet",
+        "invite": "Din inbjudningslänk",
+        "blocked": "Blockerade"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Visa när jag är aktiv",
+        "desc": "Vänner och teammedlemmar ser en prick när du är här."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Vilka som kan skicka vänförfrågningar till dig",
+        "everyone": "Alla",
+        "shared": "Personer i dina grupper och team",
+        "nobody": "Ingen"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Meddelanden skickar inga läskvitton.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Alla med den här länken kan lägga till dig som vän.",
+        "rotate": "Ny länk",
+        "reset": "Din gamla länk fungerar inte längre",
+        "title": "Inbjudan",
+        "failedTitle": "Den här inbjudan fungerar inte",
+        "friendBody": "{name} har bjudit in dig att bli vänner.",
+        "friends": "Du och {name} är vänner.",
+        "requested": "Väntar på att {name} ska acceptera.",
+        "blocked": "Du har blockerat {name}. Häv blockeringen först.",
+        "yours": "Det här är din egen inbjudningslänk.",
+        "teamBody": "Du har bjudits in till det här teamet.",
+        "teamJoined": "Du är redan med i det här teamet.",
+        "join": "Gå med i teamet",
+        "done": "Klar"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Du har inte blockerat någon.",
+        "hint": "Blockerade personer får inte veta det. Deras meddelanden och förfrågningar når dig inte."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Du",
+        "friend": "Vän",
+        "outgoing": "Förfrågan skickad",
+        "incoming": "Vill bli vänner",
+        "blocked": "Blockerad"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Meddelande",
+        "addFriend": "Lägg till vän",
+        "requested": "Skickad",
+        "cancelRequest": "Avbryt förfrågan",
+        "unblock": "Häv blockering",
+        "editProfile": "Redigera profil",
+        "more": "Mer",
+        "setNickname": "Ange smeknamn",
+        "changeNickname": "Ändra smeknamn",
+        "nicknameLabel": "Smeknamn",
+        "nicknameHint": "Bara du ser det här. Stella känner också till det.",
+        "remove": "Ta bort vän",
+        "removeTitle": "Ta bort {name} som vän?",
+        "removeBody": "Era tidigare meddelanden finns kvar.",
+        "block": "Blockera",
+        "report": "Rapportera…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Kunde inte nå Stella. Kontrollera anslutningen och försök igen.",
+        "generic": "Det gick inte. Försök igen.",
+        "handleTaken": "Det användarnamnet är upptaget.",
+        "needsAccount": "Meddelanden kräver ett Stella-konto. Logga in först.",
+        "suspended": "Ditt konto kan läsa Meddelanden men kan inte skicka eller ändra något just nu.",
+        "limited": "Ditt konto kan inte lägga till nya personer förrän en granskning är klar.",
+        "noProfile": "Ställ in din profil först.",
+        "rateLimited": "För många försök. Vänta en stund och försök igen.",
+        "unavailable": "Meddelanden är inte tillgängligt just nu.",
+        "picturesUnavailable": "Bilder är inte tillgängliga än.",
+        "inviteGone": "Den här inbjudningslänken har gått ut eller stängts av.",
+        "notTakingRequests": "Personen tar inte emot vänförfrågningar just nu.",
+        "cantMessage": "Du kan skriva till vänner och personer i dina team.",
+        "youBlocked": "Du har blockerat den här personen. Häv blockeringen först.",
+        "ownInvite": "Det här är din egen inbjudningslänk."
       }
     },
     "search": {
       "title": "Sök",
-      "withPerson": "With {name}",
+      "withPerson": "Med {name}",
       "clear": "Rensa sökning",
       "placeholderIn": "Sök i {place}",
       "placeholderEverywhere": "Sök i alla meddelanden",
@@ -4977,8 +4977,8 @@
       "direct": "Direktmeddelanden",
       "teams": "Team",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} vänförfrågan",
+        "other": "{count} vänförfrågningar"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Du döpte om den till {title}",
       "youPinned": "Du fäste ett meddelande",
       "youCallStarted": "Du startade ett samtal",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} skapade den här kanalen",
+      "youCreatedChannel": "Du skapade den här kanalen"
     },
     "activity": {
       "typingOne": "{name} skriver",
@@ -5103,10 +5103,10 @@
       "reportSend": "Skicka rapport",
       "reported": "Tack. Din rapport har skickats.",
       "alsoBlock": "Blockera även {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Lämna {title}?",
+      "leaveBody": "Du får inte längre meddelanden därifrån. Någon kan lägga till dig igen senare.",
+      "leaveConfirm": "Lämna",
+      "reportPerson": "Rapportera {name}"
     },
     "reasons": {
       "spam": "Skräppost",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Aviseringar",
+      "all": "Alla meddelanden",
+      "mentions": "Bara @omnämnanden",
+      "none": "Inga"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Visa profil",
+      "report": "Rapportera {name}",
+      "groupSettings": "Medlemmar och inställningar",
+      "leaveGroup": "Lämna gruppen",
+      "leaveChannel": "Lämna kanalen"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Vänner",
+      "waiting": "Väntar på dig",
+      "sent": "Skickade",
+      "cancel": "Avbryt",
+      "handleOrLink": "@användarnamn eller inbjudningslänk",
+      "openLink": "Öppna inbjudan",
+      "already": "Vänner",
+      "sentShort": "Förfrågan skickad"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Du är utloggad",
+      "signedOutBody": "Logga in igen för att se dina meddelanden.",
+      "signIn": "Logga in",
+      "failedTitle": "Meddelanden lästes inte in",
+      "failedBody": "Kontrollera anslutningen och öppna Meddelanden igen."
     }
   }
 }

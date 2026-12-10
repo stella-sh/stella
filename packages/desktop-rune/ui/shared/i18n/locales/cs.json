@@ -4693,124 +4693,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Tvůj profil",
+      "save": "Uložit",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Nastav si profil",
+        "body": "Přátelé a členové tvých týmů uvidí ve Zprávách tvoje jméno, @uživatelské jméno a obrázek.",
+        "continue": "Pokračovat",
+        "findable": "Lidé tě najdou jen podle přesného @uživatelského jména nebo přes tvůj odkaz s pozvánkou."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Přihlas se a používej Zprávy",
+        "body": "Zprávy tě s přáteli a členy tvých týmů spojují přes tvůj účet Stella.",
+        "action": "Přihlásit se"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Jméno",
+        "placeholder": "Tvoje jméno"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Uživatelské jméno",
+        "placeholder": "jmeno",
+        "invalid": "{min}–{max} písmen, číslic nebo podtržítek",
+        "taken": "@{handle} je už zabrané",
+        "try": "Zkus"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Stav",
+        "placeholder": "Co právě děláš?",
+        "clear": "Vymazat stav"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Přidat obrázek",
+        "change": "Změnit obrázek",
+        "remove": "Odebrat",
+        "filter": "Obrázky",
+        "failed": "Obrázek se nepodařilo nastavit"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Soukromí",
+        "invite": "Tvůj odkaz s pozvánkou",
+        "blocked": "Zablokovaní"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Zobrazovat, když jsem aktivní",
+        "desc": "Když jsi tady, přátelé a členové tvých týmů uvidí tečku."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Kdo ti může poslat žádost o přátelství",
+        "everyone": "Kdokoli",
+        "shared": "Lidé z tvých skupin a týmů",
+        "nobody": "Nikdo"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Zprávy neposílají potvrzení o přečtení.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Kdokoli s tímto odkazem si tě může přidat do přátel.",
+        "rotate": "Nový odkaz",
+        "reset": "Tvůj starý odkaz už nefunguje",
+        "title": "Pozvánka",
+        "failedTitle": "Tato pozvánka nefunguje",
+        "friendBody": "{name} tě zve do přátel.",
+        "friends": "Ty a {name} jste přátelé.",
+        "requested": "Čeká se, až {name} přijme.",
+        "blocked": "{name} máš mezi zablokovanými. Nejdřív tuto osobu odblokuj.",
+        "yours": "Tohle je tvůj vlastní odkaz s pozvánkou.",
+        "teamBody": "Máš pozvánku do tohoto týmu.",
+        "teamJoined": "V tomto týmu už jsi.",
+        "join": "Připojit se k týmu",
+        "done": "Hotovo"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Nikoho neblokuješ.",
+        "hint": "Zablokovaní se o tom nedozví. Jejich zprávy a žádosti se k tobě nedostanou."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Ty",
+        "friend": "Přátelé",
+        "outgoing": "Žádost odeslána",
+        "incoming": "Chce si tě přidat do přátel",
+        "blocked": "Blokuješ"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Napsat zprávu",
+        "addFriend": "Přidat do přátel",
+        "requested": "Požádáno",
+        "cancelRequest": "Zrušit žádost",
+        "unblock": "Odblokovat",
+        "editProfile": "Upravit profil",
+        "more": "Více",
+        "setNickname": "Nastavit přezdívku",
+        "changeNickname": "Změnit přezdívku",
+        "nicknameLabel": "Přezdívka",
+        "nicknameHint": "Vidíš ji jen ty. Zná ji i Stella.",
+        "remove": "Odebrat z přátel",
+        "removeTitle": "Odebrat {name} z přátel?",
+        "removeBody": "Vaše dosavadní zprávy zůstanou.",
+        "block": "Zablokovat",
+        "report": "Nahlásit…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Nepodařilo se spojit se Stellou. Zkontroluj připojení a zkus to znovu.",
+        "generic": "Nepovedlo se. Zkus to znovu.",
+        "handleTaken": "Toto uživatelské jméno je už zabrané.",
+        "needsAccount": "Zprávy vyžadují účet Stella. Nejdřív se přihlas.",
+        "suspended": "Tvůj účet může Zprávy číst, ale teď nemůže nic posílat ani měnit.",
+        "limited": "Tvůj účet nemůže přidávat nové lidi, dokud neskončí kontrola.",
+        "noProfile": "Nejdřív si nastav profil.",
+        "rateLimited": "Příliš mnoho pokusů. Chvíli počkej a zkus to znovu.",
+        "unavailable": "Zprávy teď nejsou dostupné.",
+        "picturesUnavailable": "Obrázky zatím nejsou dostupné.",
+        "inviteGone": "Platnost tohoto odkazu s pozvánkou vypršela nebo byl vypnut.",
+        "notTakingRequests": "Tato osoba teď žádosti o přátelství nepřijímá.",
+        "cantMessage": "Psát můžeš přátelům a lidem ze svých týmů.",
+        "youBlocked": "Tuto osobu blokuješ. Nejdřív ji odblokuj.",
+        "ownInvite": "Tohle je tvůj vlastní odkaz s pozvánkou."
       }
     },
     "search": {
       "title": "Hledat",
-      "withPerson": "With {name}",
+      "withPerson": "S: {name}",
       "clear": "Vymazat hledání",
       "placeholderIn": "Hledat: {place}",
       "placeholderEverywhere": "Hledat ve všech zprávách",
@@ -5103,10 +5103,10 @@
       "direct": "Přímé zprávy",
       "teams": "Týmy",
       "friendsBadge": {
-        "few": "{count} friend requests",
-        "many": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "few": "{count} žádosti o přátelství",
+        "many": "{count} žádosti o přátelství",
+        "one": "{count} žádost o přátelství",
+        "other": "{count} žádostí o přátelství"
       }
     },
     "requests": {
@@ -5158,8 +5158,8 @@
       "youRenamed": "Změnil(a) jsi název na {title}",
       "youPinned": "Připnul(a) jsi zprávu",
       "youCallStarted": "Zahájil(a) jsi hovor",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} vytvořil(a) tento kanál",
+      "youCreatedChannel": "Vytvořil(a) jsi tento kanál"
     },
     "activity": {
       "typingOne": "{name} píše",
@@ -5233,10 +5233,10 @@
       "reportSend": "Odeslat hlášení",
       "reported": "Díky. Hlášení bylo odesláno.",
       "alsoBlock": "Také zablokovat {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Opustit {title}?",
+      "leaveBody": "Přestanou ti chodit odtud zprávy. Někdo tě může později přidat zpátky.",
+      "leaveConfirm": "Opustit",
+      "reportPerson": "Nahlásit {name}"
     },
     "reasons": {
       "spam": "Spam",
@@ -5274,34 +5274,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Oznámení",
+      "all": "Všechny zprávy",
+      "mentions": "Jen @zmínky",
+      "none": "Žádná"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Zobrazit profil",
+      "report": "Nahlásit {name}",
+      "groupSettings": "Členové a nastavení",
+      "leaveGroup": "Opustit skupinu",
+      "leaveChannel": "Opustit kanál"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Přátelé",
+      "waiting": "Čekají na tebe",
+      "sent": "Odeslané",
+      "cancel": "Zrušit",
+      "handleOrLink": "@uživatelské jméno nebo odkaz s pozvánkou",
+      "openLink": "Otevřít pozvánku",
+      "already": "Přátelé",
+      "sentShort": "Žádost odeslána"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Jsi odhlášen(a)",
+      "signedOutBody": "Přihlas se znovu, abys viděl(a) své zprávy.",
+      "signIn": "Přihlásit se",
+      "failedTitle": "Zprávy se nenačetly",
+      "failedBody": "Zkontroluj připojení a otevři Zprávy znovu."
     }
   }
 }

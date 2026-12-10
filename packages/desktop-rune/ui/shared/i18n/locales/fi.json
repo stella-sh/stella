@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Profiilisi",
+      "save": "Tallenna",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Määritä profiilisi",
+        "body": "Ystävät ja tiimiläiset näkevät nimesi, @käyttäjänimesi ja kuvasi Viesteissä.",
+        "continue": "Jatka",
+        "findable": "Sinut voi löytää vain täsmällisellä @käyttäjänimelläsi tai kutsulinkilläsi."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Kirjaudu sisään käyttääksesi Viestejä",
+        "body": "Viestit käyttää Stella-tiliäsi, jotta tavoitat ystävät ja tiimiläiset.",
+        "action": "Kirjaudu sisään"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Nimi",
+        "placeholder": "Nimesi"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Käyttäjänimi",
+        "placeholder": "käyttäjänimi",
+        "invalid": "{min}–{max} kirjainta, numeroa tai alaviivaa",
+        "taken": "@{handle} on varattu",
+        "try": "Kokeile"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Tila",
+        "placeholder": "Mitä puuhaat?",
+        "clear": "Tyhjennä tila"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Lisää kuva",
+        "change": "Vaihda kuva",
+        "remove": "Poista",
+        "filter": "Kuvat",
+        "failed": "Kuvan asettaminen ei onnistunut"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Tietosuoja",
+        "invite": "Kutsulinkkisi",
+        "blocked": "Estetyt"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Näytä, kun olen aktiivinen",
+        "desc": "Ystävät ja tiimiläiset näkevät pisteen, kun olet paikalla."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Kuka voi lähettää sinulle ystäväpyyntöjä",
+        "everyone": "Kaikki",
+        "shared": "Ryhmiesi ja tiimiesi jäsenet",
+        "nobody": "Ei kukaan"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Viestit ei lähetä lukukuittauksia.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Kuka tahansa, jolla on tämä linkki, voi lisätä sinut ystäväkseen.",
+        "rotate": "Uusi linkki",
+        "reset": "Vanha linkkisi ei enää toimi",
+        "title": "Kutsu",
+        "failedTitle": "Tämä kutsu ei toimi",
+        "friendBody": "{name} kutsui sinut ystäväkseen.",
+        "friends": "Sinä ja {name} olette ystäviä.",
+        "requested": "Odotetaan, että {name} hyväksyy.",
+        "blocked": "Olet estänyt käyttäjän {name}. Poista esto ensin.",
+        "yours": "Tämä on oma kutsulinkkisi.",
+        "teamBody": "Sinut on kutsuttu liittymään tähän tiimiin.",
+        "teamJoined": "Olet jo tässä tiimissä.",
+        "join": "Liity tiimiin",
+        "done": "Valmis"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Et ole estänyt ketään.",
+        "hint": "Estetyille ei kerrota estosta. Heidän viestinsä ja pyyntönsä eivät tule sinulle perille."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Sinä",
+        "friend": "Ystävä",
+        "outgoing": "Pyyntö lähetetty",
+        "incoming": "Haluaa olla ystäväsi",
+        "blocked": "Estetty"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Lähetä viesti",
+        "addFriend": "Lisää ystävä",
+        "requested": "Pyydetty",
+        "cancelRequest": "Peru pyyntö",
+        "unblock": "Poista esto",
+        "editProfile": "Muokkaa profiilia",
+        "more": "Lisää",
+        "setNickname": "Aseta lempinimi",
+        "changeNickname": "Vaihda lempinimi",
+        "nicknameLabel": "Lempinimi",
+        "nicknameHint": "Vain sinä näet tämän. Myös Stella tietää sen.",
+        "remove": "Poista ystävä",
+        "removeTitle": "Poistetaanko {name} ystävistä?",
+        "removeBody": "Aiemmat viestinne säilyvät.",
+        "block": "Estä",
+        "report": "Raportoi…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Stellaan ei saatu yhteyttä. Tarkista yhteys ja yritä uudelleen.",
+        "generic": "Se ei onnistunut. Yritä uudelleen.",
+        "handleTaken": "Tämä käyttäjänimi on varattu.",
+        "needsAccount": "Viestit vaatii Stella-tilin. Kirjaudu ensin sisään.",
+        "suspended": "Tililläsi voi lukea Viestejä, mutta juuri nyt et voi lähettää tai muuttaa mitään.",
+        "limited": "Tililläsi ei voi lisätä uusia ihmisiä ennen kuin tarkistus on valmis.",
+        "noProfile": "Määritä ensin profiilisi.",
+        "rateLimited": "Liian monta yritystä. Odota hetki ja yritä uudelleen.",
+        "unavailable": "Viestit ei ole juuri nyt käytettävissä.",
+        "picturesUnavailable": "Kuvat eivät ole vielä käytettävissä.",
+        "inviteGone": "Tämä kutsulinkki on vanhentunut tai poistettu käytöstä.",
+        "notTakingRequests": "Hän ei ota juuri nyt vastaan ystäväpyyntöjä.",
+        "cantMessage": "Voit viestiä ystäville ja tiimiesi jäsenille.",
+        "youBlocked": "Olet estänyt tämän henkilön. Poista esto ensin.",
+        "ownInvite": "Tämä on oma kutsulinkkisi."
       }
     },
     "search": {
       "title": "Haku",
-      "withPerson": "With {name}",
+      "withPerson": "Henkilön {name} kanssa",
       "clear": "Tyhjennä haku",
       "placeholderIn": "Hae: {place}",
       "placeholderEverywhere": "Hae kaikista viesteistä",
@@ -4977,8 +4977,8 @@
       "direct": "Yksityisviestit",
       "teams": "Tiimit",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} ystäväpyyntö",
+        "other": "{count} ystäväpyyntöä"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Vaihdoit nimeksi {title}",
       "youPinned": "Kiinnitit viestin",
       "youCallStarted": "Aloitit puhelun",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} loi tämän kanavan",
+      "youCreatedChannel": "Loit tämän kanavan"
     },
     "activity": {
       "typingOne": "{name} kirjoittaa",
@@ -5103,10 +5103,10 @@
       "reportSend": "Lähetä raportti",
       "reported": "Kiitos. Raporttisi lähetettiin.",
       "alsoBlock": "Estä myös {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Poistutaanko: {title}?",
+      "leaveBody": "Et enää saa sen viestejä. Joku voi lisätä sinut myöhemmin takaisin.",
+      "leaveConfirm": "Poistu",
+      "reportPerson": "Raportoi {name}"
     },
     "reasons": {
       "spam": "Roskaposti",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Ilmoitukset",
+      "all": "Kaikki viestit",
+      "mentions": "Vain @maininnat",
+      "none": "Ei mitään"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Näytä profiili",
+      "report": "Raportoi {name}",
+      "groupSettings": "Jäsenet ja asetukset",
+      "leaveGroup": "Poistu ryhmästä",
+      "leaveChannel": "Poistu kanavalta"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Ystävät",
+      "waiting": "Odottaa sinua",
+      "sent": "Lähetetyt",
+      "cancel": "Peru",
+      "handleOrLink": "@käyttäjänimi tai kutsulinkki",
+      "openLink": "Avaa kutsu",
+      "already": "Ystäviä",
+      "sentShort": "Pyyntö lähetetty"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Olet kirjautunut ulos",
+      "signedOutBody": "Kirjaudu uudelleen sisään nähdäksesi viestisi.",
+      "signIn": "Kirjaudu sisään",
+      "failedTitle": "Viestejä ei voitu ladata",
+      "failedBody": "Tarkista yhteys ja avaa Viestit uudelleen."
     }
   }
 }

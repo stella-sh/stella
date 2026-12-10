@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Je profiel",
+      "save": "Opslaan",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Stel je profiel in",
+        "body": "Vrienden en teamgenoten zien je naam, @gebruikersnaam en foto in Berichten.",
+        "continue": "Doorgaan",
+        "findable": "Anderen kunnen je alleen vinden via je exacte @gebruikersnaam of je uitnodigingslink."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Log in om Berichten te gebruiken",
+        "body": "Berichten gebruikt je Stella-account om vrienden en teamgenoten te bereiken.",
+        "action": "Inloggen"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Naam",
+        "placeholder": "Je naam"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Gebruikersnaam",
+        "placeholder": "gebruikersnaam",
+        "invalid": "{min}–{max} letters, cijfers of underscores",
+        "taken": "@{handle} is al bezet",
+        "try": "Probeer"
       },
       "status": {
         "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "placeholder": "Waar ben je mee bezig?",
+        "clear": "Status wissen"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Foto toevoegen",
+        "change": "Foto wijzigen",
+        "remove": "Verwijderen",
+        "filter": "Afbeeldingen",
+        "failed": "Je foto kon niet worden ingesteld"
       },
       "sections": {
         "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "invite": "Jouw uitnodigingslink",
+        "blocked": "Geblokkeerd"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Laten zien wanneer ik actief ben",
+        "desc": "Vrienden en teamgenoten zien een stip als je er bent."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Wie je vriendschapsverzoeken mag sturen",
+        "everyone": "Iedereen",
+        "shared": "Mensen in je groepen en teams",
+        "nobody": "Niemand"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Berichten verstuurt geen leesbevestigingen.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Iedereen met deze link kan je als vriend toevoegen.",
+        "rotate": "Nieuwe link",
+        "reset": "Je oude link werkt niet meer",
+        "title": "Uitnodiging",
+        "failedTitle": "Deze uitnodiging werkt niet",
+        "friendBody": "{name} heeft je uitgenodigd om vrienden te worden.",
+        "friends": "Jij en {name} zijn vrienden.",
+        "requested": "Wachten tot {name} accepteert.",
+        "blocked": "Je hebt {name} geblokkeerd. Deblokkeer deze persoon eerst.",
+        "yours": "Dit is je eigen uitnodigingslink.",
+        "teamBody": "Je bent uitgenodigd voor dit team.",
+        "teamJoined": "Je zit al in dit team.",
+        "join": "Deelnemen aan team",
+        "done": "Klaar"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Je hebt niemand geblokkeerd.",
+        "hint": "Geblokkeerde personen krijgen geen melding. Hun berichten en verzoeken bereiken je niet."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Jij",
+        "friend": "Vrienden",
+        "outgoing": "Verzoek verstuurd",
+        "incoming": "Wil vrienden worden",
+        "blocked": "Geblokkeerd"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Bericht",
+        "addFriend": "Vriend toevoegen",
+        "requested": "Aangevraagd",
+        "cancelRequest": "Verzoek annuleren",
+        "unblock": "Deblokkeren",
+        "editProfile": "Profiel bewerken",
+        "more": "Meer",
+        "setNickname": "Bijnaam instellen",
+        "changeNickname": "Bijnaam wijzigen",
+        "nicknameLabel": "Bijnaam",
+        "nicknameHint": "Alleen jij ziet dit. Stella kent de bijnaam ook.",
+        "remove": "Vriend verwijderen",
+        "removeTitle": "{name} verwijderen als vriend?",
+        "removeBody": "Jullie eerdere berichten blijven staan.",
+        "block": "Blokkeren",
+        "report": "Melden…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Stella is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+        "generic": "Dat is niet gelukt. Probeer het opnieuw.",
+        "handleTaken": "Die gebruikersnaam is al bezet.",
+        "needsAccount": "Voor Berichten heb je een Stella-account nodig. Log eerst in.",
+        "suspended": "Je account kan Berichten lezen, maar op dit moment niets versturen of wijzigen.",
+        "limited": "Je account kan geen nieuwe mensen toevoegen totdat een controle is afgerond.",
+        "noProfile": "Stel eerst je profiel in.",
+        "rateLimited": "Te veel pogingen. Wacht even en probeer het opnieuw.",
+        "unavailable": "Berichten is nu niet beschikbaar.",
+        "picturesUnavailable": "Foto's zijn nog niet beschikbaar.",
+        "inviteGone": "Deze uitnodigingslink is verlopen of uitgeschakeld.",
+        "notTakingRequests": "Deze persoon accepteert op dit moment geen vriendschapsverzoeken.",
+        "cantMessage": "Je kunt berichten sturen naar vrienden en mensen in je teams.",
+        "youBlocked": "Je hebt deze persoon geblokkeerd. Deblokkeer deze persoon eerst.",
+        "ownInvite": "Dit is je eigen uitnodigingslink."
       }
     },
     "search": {
       "title": "Zoeken",
-      "withPerson": "With {name}",
+      "withPerson": "Met {name}",
       "clear": "Zoekopdracht wissen",
       "placeholderIn": "Zoeken in {place}",
       "placeholderEverywhere": "Alle berichten doorzoeken",
@@ -4977,8 +4977,8 @@
       "direct": "Privéberichten",
       "teams": "Teams",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} vriendschapsverzoek",
+        "other": "{count} vriendschapsverzoeken"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Je hebt de naam gewijzigd in {title}",
       "youPinned": "Je hebt een bericht vastgezet",
       "youCallStarted": "Je bent een oproep gestart",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} heeft dit kanaal gemaakt",
+      "youCreatedChannel": "Je hebt dit kanaal gemaakt"
     },
     "activity": {
       "typingOne": "{name} is aan het typen",
@@ -5103,10 +5103,10 @@
       "reportSend": "Melding versturen",
       "reported": "Bedankt. Je melding is verstuurd.",
       "alsoBlock": "{name} ook blokkeren",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "{title} verlaten?",
+      "leaveBody": "Je krijgt de berichten niet meer. Iemand kan je later weer toevoegen.",
+      "leaveConfirm": "Verlaten",
+      "reportPerson": "{name} melden"
     },
     "reasons": {
       "spam": "Spam",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Meldingen",
+      "all": "Alle berichten",
+      "mentions": "Alleen @vermeldingen",
+      "none": "Geen"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Profiel bekijken",
+      "report": "{name} melden",
+      "groupSettings": "Leden en instellingen",
+      "leaveGroup": "Groep verlaten",
+      "leaveChannel": "Kanaal verlaten"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Vrienden",
+      "waiting": "Wachten op jou",
+      "sent": "Verstuurd",
+      "cancel": "Annuleren",
+      "handleOrLink": "@gebruikersnaam of uitnodigingslink",
+      "openLink": "Uitnodiging openen",
+      "already": "Vrienden",
+      "sentShort": "Verzoek verstuurd"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Je bent uitgelogd",
+      "signedOutBody": "Log opnieuw in om je berichten te zien.",
+      "signIn": "Inloggen",
+      "failedTitle": "Berichten zijn niet geladen",
+      "failedBody": "Controleer je verbinding en open Berichten opnieuw."
     }
   }
 }

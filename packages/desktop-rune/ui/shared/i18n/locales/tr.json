@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Profilin",
+      "save": "Kaydet",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Profilini oluştur",
+        "body": "Arkadaşların ve ekip arkadaşların Mesajlar'da adını, @kullanıcı adını ve fotoğrafını görür.",
+        "continue": "Devam et",
+        "findable": "Başkaları seni yalnızca tam @kullanıcı adınla ya da davet bağlantınla bulabilir."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Mesajlar'ı kullanmak için giriş yap",
+        "body": "Mesajlar, arkadaşlarına ve ekip arkadaşlarına ulaşmak için Stella hesabını kullanır.",
+        "action": "Giriş yap"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Ad",
+        "placeholder": "Adın"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Kullanıcı adı",
+        "placeholder": "kullaniciadi",
+        "invalid": "{min}–{max} harf, rakam veya alt çizgi",
+        "taken": "@{handle} alınmış",
+        "try": "Şunu dene:"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Durum",
+        "placeholder": "Neler yapıyorsun?",
+        "clear": "Durumu temizle"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Fotoğraf ekle",
+        "change": "Fotoğrafı değiştir",
+        "remove": "Kaldır",
+        "filter": "Görseller",
+        "failed": "Fotoğrafın ayarlanamadı"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Gizlilik",
+        "invite": "Davet bağlantın",
+        "blocked": "Engellenenler"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Aktif olduğumda göster",
+        "desc": "Buradayken arkadaşların ve ekip arkadaşların bir nokta görür."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Sana kimler arkadaşlık isteği gönderebilir",
+        "everyone": "Herkes",
+        "shared": "Gruplarındaki ve ekiplerindeki kişiler",
+        "nobody": "Hiç kimse"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Mesajlar okundu bilgisi göndermez.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Bu bağlantıya sahip herkes seni arkadaş olarak ekleyebilir.",
+        "rotate": "Yeni bağlantı",
+        "reset": "Eski bağlantın artık çalışmıyor",
+        "title": "Davet",
+        "failedTitle": "Bu davet çalışmıyor",
+        "friendBody": "{name} seni arkadaş olmaya davet etti.",
+        "friends": "{name} ile arkadaşsınız.",
+        "requested": "Kabul etmesi bekleniyor: {name}",
+        "blocked": "{name} kişisini engelledin. Önce engeli kaldır.",
+        "yours": "Bu senin kendi davet bağlantın.",
+        "teamBody": "Bu ekibe katılmaya davet edildin.",
+        "teamJoined": "Zaten bu ekiptesin.",
+        "join": "Ekibe katıl",
+        "done": "Tamam"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Kimseyi engellemedin.",
+        "hint": "Engellenen kişilere bildirilmez. Mesajları ve istekleri sana ulaşmaz."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Sen",
+        "friend": "Arkadaş",
+        "outgoing": "İstek gönderildi",
+        "incoming": "Arkadaş olmak istiyor",
+        "blocked": "Engellendi"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Mesaj",
+        "addFriend": "Arkadaş ekle",
+        "requested": "Gönderildi",
+        "cancelRequest": "İsteği iptal et",
+        "unblock": "Engeli kaldır",
+        "editProfile": "Profili düzenle",
+        "more": "Daha fazla",
+        "setNickname": "Takma ad belirle",
+        "changeNickname": "Takma adı değiştir",
+        "nicknameLabel": "Takma ad",
+        "nicknameHint": "Bunu yalnızca sen görürsün. Stella da bilir.",
+        "remove": "Arkadaşlıktan çıkar",
+        "removeTitle": "{name} arkadaşlıktan çıkarılsın mı?",
+        "removeBody": "Geçmiş mesajlarınız kalır.",
+        "block": "Engelle",
+        "report": "Bildir…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Stella'ya ulaşılamadı. Bağlantını kontrol edip tekrar dene.",
+        "generic": "Olmadı. Tekrar dene.",
+        "handleTaken": "Bu kullanıcı adı alınmış.",
+        "needsAccount": "Mesajlar için Stella hesabı gerekir. Önce giriş yap.",
+        "suspended": "Hesabın şu anda Mesajlar'ı okuyabilir ama bir şey gönderemez veya değiştiremez.",
+        "limited": "Bir inceleme tamamlanana kadar hesabın yeni kişi ekleyemez.",
+        "noProfile": "Önce profilini oluştur.",
+        "rateLimited": "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.",
+        "unavailable": "Mesajlar şu anda kullanılamıyor.",
+        "picturesUnavailable": "Fotoğraflar henüz kullanılamıyor.",
+        "inviteGone": "Bu davet bağlantısının süresi dolmuş ya da bağlantı kapatılmış.",
+        "notTakingRequests": "Bu kişi şu anda arkadaşlık isteği kabul etmiyor.",
+        "cantMessage": "Arkadaşlarına ve ekiplerindeki kişilere mesaj gönderebilirsin.",
+        "youBlocked": "Bu kişiyi engelledin. Önce engeli kaldır.",
+        "ownInvite": "Bu senin kendi davet bağlantın."
       }
     },
     "search": {
       "title": "Ara",
-      "withPerson": "With {name}",
+      "withPerson": "{name} ile",
       "clear": "Aramayı temizle",
       "placeholderIn": "Ara: {place}",
       "placeholderEverywhere": "Tüm mesajlarda ara",
@@ -4977,8 +4977,8 @@
       "direct": "Doğrudan mesajlar",
       "teams": "Ekipler",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} arkadaşlık isteği",
+        "other": "{count} arkadaşlık isteği"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Adı “{title}” olarak değiştirdin",
       "youPinned": "Bir mesajı sabitledin",
       "youCallStarted": "Bir arama başlattın",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} bu kanalı oluşturdu",
+      "youCreatedChannel": "Bu kanalı oluşturdun"
     },
     "activity": {
       "typingOne": "{name} yazıyor",
@@ -5103,10 +5103,10 @@
       "reportSend": "Bildirimi gönder",
       "reported": "Teşekkürler. Bildirimin gönderildi.",
       "alsoBlock": "{name} kişisini de engelle",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "{title} bırakılsın mı?",
+      "leaveBody": "Artık oradan mesaj almayacaksın. Biri seni daha sonra yeniden ekleyebilir.",
+      "leaveConfirm": "Ayrıl",
+      "reportPerson": "Bildir: {name}"
     },
     "reasons": {
       "spam": "Spam",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Bildirimler",
+      "all": "Tüm mesajlar",
+      "mentions": "Yalnızca @bahsetmeler",
+      "none": "Hiçbiri"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Profili gör",
+      "report": "Bildir: {name}",
+      "groupSettings": "Üyeler ve ayarlar",
+      "leaveGroup": "Gruptan ayrıl",
+      "leaveChannel": "Kanaldan ayrıl"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Arkadaşlar",
+      "waiting": "Seni bekliyor",
+      "sent": "Gönderilen",
+      "cancel": "İptal et",
+      "handleOrLink": "@kullanıcı adı veya davet bağlantısı",
+      "openLink": "Daveti aç",
+      "already": "Arkadaşsınız",
+      "sentShort": "İstek gönderildi"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Oturumun kapalı",
+      "signedOutBody": "Mesajlarını görmek için yeniden giriş yap.",
+      "signIn": "Giriş yap",
+      "failedTitle": "Mesajlar yüklenemedi",
+      "failedBody": "Bağlantını kontrol et, sonra Mesajlar'ı yeniden aç."
     }
   }
 }

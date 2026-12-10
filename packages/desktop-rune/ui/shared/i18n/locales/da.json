@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Din profil",
+      "save": "Gem",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Opret din profil",
+        "body": "Venner og teammedlemmer ser dit navn, @brugernavn og billede i Beskeder.",
+        "continue": "Fortsæt",
+        "findable": "Andre kan kun finde dig via dit præcise @brugernavn eller dit invitationslink."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Log ind for at bruge Beskeder",
+        "body": "Beskeder bruger din Stella-konto til at nå venner og teammedlemmer.",
+        "action": "Log ind"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Navn",
+        "placeholder": "Dit navn"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Brugernavn",
+        "placeholder": "brugernavn",
+        "invalid": "{min}–{max} bogstaver, tal eller understregninger",
+        "taken": "@{handle} er optaget",
+        "try": "Prøv"
       },
       "status": {
         "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "placeholder": "Hvad laver du?",
+        "clear": "Ryd status"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Tilføj billede",
+        "change": "Skift billede",
+        "remove": "Fjern",
+        "filter": "Billeder",
+        "failed": "Dit billede kunne ikke gemmes"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Privatliv",
+        "invite": "Dit invitationslink",
+        "blocked": "Blokerede"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Vis, når jeg er aktiv",
+        "desc": "Venner og teammedlemmer ser en prik, når du er her."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Hvem kan sende dig venneanmodninger",
+        "everyone": "Alle",
+        "shared": "Personer i dine grupper og teams",
+        "nobody": "Ingen"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Beskeder sender ikke læsekvitteringer.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Alle med dette link kan tilføje dig som ven.",
+        "rotate": "Nyt link",
+        "reset": "Dit gamle link virker ikke længere",
+        "title": "Invitation",
+        "failedTitle": "Denne invitation virker ikke",
+        "friendBody": "{name} har inviteret dig til at blive venner.",
+        "friends": "Du og {name} er venner.",
+        "requested": "Venter på, at {name} accepterer.",
+        "blocked": "Du har blokeret {name}. Fjern blokeringen først.",
+        "yours": "Det her er dit eget invitationslink.",
+        "teamBody": "Du er blevet inviteret til dette team.",
+        "teamJoined": "Du er allerede med i dette team.",
+        "join": "Tilslut dig teamet",
+        "done": "Færdig"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Du har ikke blokeret nogen.",
+        "hint": "Blokerede personer får det ikke at vide. Deres beskeder og anmodninger når ikke frem til dig."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Dig",
+        "friend": "Ven",
+        "outgoing": "Anmodning sendt",
+        "incoming": "Vil gerne være venner",
+        "blocked": "Blokeret"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Send besked",
+        "addFriend": "Tilføj ven",
+        "requested": "Anmodet",
+        "cancelRequest": "Annuller anmodning",
+        "unblock": "Fjern blokering",
+        "editProfile": "Redigér profil",
+        "more": "Mere",
+        "setNickname": "Angiv kaldenavn",
+        "changeNickname": "Skift kaldenavn",
+        "nicknameLabel": "Kaldenavn",
+        "nicknameHint": "Kun du kan se det. Stella kender det også.",
+        "remove": "Fjern ven",
+        "removeTitle": "Fjern {name} som ven?",
+        "removeBody": "Jeres tidligere beskeder bliver liggende.",
+        "block": "Bloker",
+        "report": "Rapportér…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Kunne ikke få forbindelse til Stella. Tjek din forbindelse, og prøv igen.",
+        "generic": "Det virkede ikke. Prøv igen.",
+        "handleTaken": "Det brugernavn er optaget.",
+        "needsAccount": "Beskeder kræver en Stella-konto. Log ind først.",
+        "suspended": "Din konto kan læse Beskeder, men kan ikke sende eller ændre noget lige nu.",
+        "limited": "Din konto kan ikke tilføje nye personer, før en gennemgang er afsluttet.",
+        "noProfile": "Opret din profil først.",
+        "rateLimited": "For mange forsøg. Vent lidt, og prøv igen.",
+        "unavailable": "Beskeder er ikke tilgængelig lige nu.",
+        "picturesUnavailable": "Billeder er ikke tilgængelige endnu.",
+        "inviteGone": "Dette invitationslink er udløbet eller slået fra.",
+        "notTakingRequests": "Vedkommende tager ikke imod venneanmodninger lige nu.",
+        "cantMessage": "Du kan skrive til venner og personer i dine teams.",
+        "youBlocked": "Du har blokeret denne person. Fjern blokeringen først.",
+        "ownInvite": "Det her er dit eget invitationslink."
       }
     },
     "search": {
       "title": "Søg",
-      "withPerson": "With {name}",
+      "withPerson": "Med {name}",
       "clear": "Ryd søgning",
       "placeholderIn": "Søg i {place}",
       "placeholderEverywhere": "Søg i alle beskeder",
@@ -4977,8 +4977,8 @@
       "direct": "Direkte beskeder",
       "teams": "Teams",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} venneanmodning",
+        "other": "{count} venneanmodninger"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Du ændrede navnet til {title}",
       "youPinned": "Du fastgjorde en besked",
       "youCallStarted": "Du startede et opkald",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} oprettede denne kanal",
+      "youCreatedChannel": "Du oprettede denne kanal"
     },
     "activity": {
       "typingOne": "{name} skriver",
@@ -5103,10 +5103,10 @@
       "reportSend": "Send rapport",
       "reported": "Tak. Din rapport er sendt.",
       "alsoBlock": "Bloker også {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Forlad {title}?",
+      "leaveBody": "Du får ikke flere beskeder derfra. Nogen kan tilføje dig igen senere.",
+      "leaveConfirm": "Forlad",
+      "reportPerson": "Rapportér {name}"
     },
     "reasons": {
       "spam": "Spam",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Notifikationer",
+      "all": "Alle beskeder",
+      "mentions": "Kun @omtaler",
+      "none": "Ingen"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Se profil",
+      "report": "Rapportér {name}",
+      "groupSettings": "Medlemmer og indstillinger",
+      "leaveGroup": "Forlad gruppen",
+      "leaveChannel": "Forlad kanalen"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Venner",
+      "waiting": "Venter på dig",
+      "sent": "Sendt",
+      "cancel": "Annuller",
+      "handleOrLink": "@brugernavn eller invitationslink",
+      "openLink": "Åbn invitation",
+      "already": "Venner",
+      "sentShort": "Anmodning sendt"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Du er logget ud",
+      "signedOutBody": "Log ind igen for at se dine beskeder.",
+      "signIn": "Log ind",
+      "failedTitle": "Beskeder blev ikke indlæst",
+      "failedBody": "Tjek din forbindelse, og åbn Beskeder igen."
     }
   }
 }

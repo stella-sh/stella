@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "A profilod",
+      "save": "Mentés",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Állítsd be a profilodat",
+        "body": "A barátaid és a csapattársaid látják a nevedet, a @felhasználónevedet és a képedet az Üzenetekben.",
+        "continue": "Tovább",
+        "findable": "Csak a pontos @felhasználóneved vagy a meghívólinked alapján lehet rád találni."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Jelentkezz be az Üzenetek használatához",
+        "body": "Az Üzenetek a Stella-fiókodon keresztül ér el barátokat és csapattársakat.",
+        "action": "Bejelentkezés"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Név",
+        "placeholder": "A neved"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Felhasználónév",
+        "placeholder": "felhasználónév",
+        "invalid": "{min}–{max} betű, szám vagy aláhúzásjel",
+        "taken": "A(z) @{handle} már foglalt",
+        "try": "Próbáld ezt"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Állapot",
+        "placeholder": "Mit csinálsz éppen?",
+        "clear": "Állapot törlése"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Kép hozzáadása",
+        "change": "Kép cseréje",
+        "remove": "Eltávolítás",
+        "filter": "Képek",
+        "failed": "Nem sikerült beállítani a képedet"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Adatvédelem",
+        "invite": "A meghívólinked",
+        "blocked": "Letiltottak"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Látsszon, amikor aktív vagyok",
+        "desc": "A barátaid és a csapattársaid egy pöttyöt látnak, amikor itt vagy."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Ki küldhet neked barátkérelmet",
+        "everyone": "Bárki",
+        "shared": "A csoportjaid és csapataid tagjai",
+        "nobody": "Senki"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Az Üzenetek nem küld olvasási visszaigazolást.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Bárki, akinél ez a link van, felvehet a barátai közé.",
+        "rotate": "Új link",
+        "reset": "A régi linked már nem működik",
+        "title": "Meghívó",
+        "failedTitle": "Ez a meghívó nem működik",
+        "friendBody": "{name} meghívott, hogy legyetek barátok.",
+        "friends": "{name} és te barátok vagytok.",
+        "requested": "Várakozás, hogy {name} elfogadja.",
+        "blocked": "Letiltottad őt: {name}. Előbb oldd fel a tiltást.",
+        "yours": "Ez a saját meghívólinked.",
+        "teamBody": "Meghívtak, hogy csatlakozz ehhez a csapathoz.",
+        "teamJoined": "Már tagja vagy ennek a csapatnak.",
+        "join": "Csatlakozás a csapathoz",
+        "done": "Kész"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "Senkit sem tiltottál le.",
+        "hint": "A letiltott személyek nem kapnak erről értesítést. Az üzeneteik és a kérelmeik nem jutnak el hozzád."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Te",
+        "friend": "Barát",
+        "outgoing": "Kérelem elküldve",
+        "incoming": "Barátnak jelölt",
+        "blocked": "Letiltva"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Üzenet küldése",
+        "addFriend": "Barát hozzáadása",
+        "requested": "Elküldve",
+        "cancelRequest": "Kérelem visszavonása",
+        "unblock": "Tiltás feloldása",
+        "editProfile": "Profil szerkesztése",
+        "more": "Továbbiak",
+        "setNickname": "Becenév megadása",
+        "changeNickname": "Becenév módosítása",
+        "nicknameLabel": "Becenév",
+        "nicknameHint": "Csak te látod. A Stella is ismeri.",
+        "remove": "Barát eltávolítása",
+        "removeTitle": "Eltávolítod a barátaid közül: {name}?",
+        "removeBody": "A korábbi üzeneteitek megmaradnak.",
+        "block": "Letiltás",
+        "report": "Jelentés…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Nem sikerült elérni a Stellát. Ellenőrizd a kapcsolatot, és próbáld újra.",
+        "generic": "Nem sikerült. Próbáld újra.",
+        "handleTaken": "Ez a felhasználónév már foglalt.",
+        "needsAccount": "Az Üzenetekhez Stella-fiók kell. Előbb jelentkezz be.",
+        "suspended": "A fiókod olvashatja az Üzeneteket, de most nem küldhet és nem módosíthat semmit.",
+        "limited": "A fiókod nem vehet fel új embereket, amíg le nem zárul egy ellenőrzés.",
+        "noProfile": "Előbb állítsd be a profilodat.",
+        "rateLimited": "Túl sok próbálkozás. Várj egy kicsit, és próbáld újra.",
+        "unavailable": "Az Üzenetek most nem érhető el.",
+        "picturesUnavailable": "A képek még nem érhetők el.",
+        "inviteGone": "Ez a meghívólink lejárt, vagy kikapcsolták.",
+        "notTakingRequests": "Ő most nem fogad barátkérelmeket.",
+        "cantMessage": "Barátoknak és a csapataid tagjainak írhatsz.",
+        "youBlocked": "Letiltottad ezt a személyt. Előbb oldd fel a tiltást.",
+        "ownInvite": "Ez a saját meghívólinked."
       }
     },
     "search": {
       "title": "Keresés",
-      "withPerson": "With {name}",
+      "withPerson": "Vele: {name}",
       "clear": "Keresés törlése",
       "placeholderIn": "Keresés itt: {place}",
       "placeholderEverywhere": "Keresés az összes üzenetben",
@@ -4977,8 +4977,8 @@
       "direct": "Közvetlen üzenetek",
       "teams": "Csapatok",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} barátkérelem",
+        "other": "{count} barátkérelem"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "Átnevezted erre: {title}",
       "youPinned": "Kitűztél egy üzenetet",
       "youCallStarted": "Hívást indítottál",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} létrehozta ezt a csatornát",
+      "youCreatedChannel": "Létrehoztad ezt a csatornát"
     },
     "activity": {
       "typingOne": "{name} éppen ír",
@@ -5103,10 +5103,10 @@
       "reportSend": "Jelentés küldése",
       "reported": "Köszönjük. A jelentésedet elküldtük.",
       "alsoBlock": "{name} letiltása is",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Kilépsz innen: {title}?",
+      "leaveBody": "Nem kapsz többé innen üzeneteket. Később valaki újra hozzáadhat.",
+      "leaveConfirm": "Kilépés",
+      "reportPerson": "{name} jelentése"
     },
     "reasons": {
       "spam": "Kéretlen tartalom",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Értesítések",
+      "all": "Minden üzenet",
+      "mentions": "Csak @említések",
+      "none": "Semmi"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Profil megtekintése",
+      "report": "{name} jelentése",
+      "groupSettings": "Tagok és beállítások",
+      "leaveGroup": "Kilépés a csoportból",
+      "leaveChannel": "Kilépés a csatornából"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Barátok",
+      "waiting": "Rád várnak",
+      "sent": "Elküldve",
+      "cancel": "Visszavonás",
+      "handleOrLink": "@felhasználónév vagy meghívólink",
+      "openLink": "Meghívó megnyitása",
+      "already": "Barátok",
+      "sentShort": "Kérelem elküldve"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Ki vagy jelentkezve",
+      "signedOutBody": "Jelentkezz be újra az üzeneteid megtekintéséhez.",
+      "signIn": "Bejelentkezés",
+      "failedTitle": "Az üzenetek nem töltődtek be",
+      "failedBody": "Ellenőrizd a kapcsolatot, majd nyisd meg újra az Üzeneteket."
     }
   }
 }

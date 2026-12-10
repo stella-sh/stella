@@ -4693,124 +4693,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "Твой профиль",
+      "save": "Сохранить",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "Настрой профиль",
+        "body": "Друзья и участники твоих команд видят в сообщениях твоё имя, @имя пользователя и фото.",
+        "continue": "Продолжить",
+        "findable": "Найти тебя можно только по точному @имени пользователя или по твоей ссылке-приглашению."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "Войди, чтобы пользоваться сообщениями",
+        "body": "Сообщения используют твой аккаунт Stella для связи с друзьями и участниками команд.",
+        "action": "Войти"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "Имя",
+        "placeholder": "Твоё имя"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "Имя пользователя",
+        "placeholder": "имя",
+        "invalid": "{min}–{max} символов: латинские буквы, цифры или подчёркивания",
+        "taken": "Имя @{handle} уже занято",
+        "try": "Попробуй"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "Статус",
+        "placeholder": "Чем занимаешься?",
+        "clear": "Очистить статус"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "Добавить фото",
+        "change": "Сменить фото",
+        "remove": "Удалить",
+        "filter": "Изображения",
+        "failed": "Не удалось установить фото"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "Конфиденциальность",
+        "invite": "Твоя ссылка-приглашение",
+        "blocked": "Заблокированные"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "Показывать, когда я в сети",
+        "desc": "Друзья и участники твоих команд видят точку, когда ты здесь."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "Кто может отправлять тебе заявки в друзья",
+        "everyone": "Все",
+        "shared": "Участники твоих групп и команд",
+        "nobody": "Никто"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "Отчёты о прочтении в сообщениях не отправляются.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "Любой, у кого есть эта ссылка, может добавить тебя в друзья.",
+        "rotate": "Новая ссылка",
+        "reset": "Старая ссылка больше не работает",
+        "title": "Приглашение",
+        "failedTitle": "Это приглашение не работает",
+        "friendBody": "{name} приглашает тебя в друзья.",
+        "friends": "Ты и {name} — друзья.",
+        "requested": "Ждём, пока {name} примет заявку.",
+        "blocked": "{name} в списке заблокированных. Сначала разблокируй этого человека.",
+        "yours": "Это твоя собственная ссылка-приглашение.",
+        "teamBody": "Тебя приглашают в эту команду.",
+        "teamJoined": "Ты уже в этой команде.",
+        "join": "Вступить в команду",
+        "done": "Готово"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "У тебя нет заблокированных.",
+        "hint": "Заблокированным об этом не сообщают. Их сообщения и заявки до тебя не доходят."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "Это ты",
+        "friend": "В друзьях",
+        "outgoing": "Заявка отправлена",
+        "incoming": "Хочет добавить тебя в друзья",
+        "blocked": "Заблокирован(а)"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "Написать",
+        "addFriend": "Добавить друга",
+        "requested": "Отправлено",
+        "cancelRequest": "Отменить заявку",
+        "unblock": "Разблокировать",
+        "editProfile": "Изменить профиль",
+        "more": "Ещё",
+        "setNickname": "Задать псевдоним",
+        "changeNickname": "Изменить псевдоним",
+        "nicknameLabel": "Псевдоним",
+        "nicknameHint": "Это видишь только ты. Stella тоже его знает.",
+        "remove": "Удалить из друзей",
+        "removeTitle": "Удалить {name} из друзей?",
+        "removeBody": "Ваши прошлые сообщения останутся.",
+        "block": "Заблокировать",
+        "report": "Пожаловаться…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Не удалось связаться со Stella. Проверь подключение и попробуй ещё раз.",
+        "generic": "Не получилось. Попробуй ещё раз.",
+        "handleTaken": "Это имя пользователя уже занято.",
+        "needsAccount": "Для сообщений нужен аккаунт Stella. Сначала войди.",
+        "suspended": "Сейчас с твоего аккаунта можно читать сообщения, но нельзя ничего отправлять или менять.",
+        "limited": "С твоего аккаунта нельзя добавлять новых людей, пока не закончится проверка.",
+        "noProfile": "Сначала настрой профиль.",
+        "rateLimited": "Слишком много попыток. Подожди немного и попробуй ещё раз.",
+        "unavailable": "Сообщения сейчас недоступны.",
+        "picturesUnavailable": "Фото пока недоступны.",
+        "inviteGone": "Эта ссылка-приглашение устарела или была отключена.",
+        "notTakingRequests": "Этот человек сейчас не принимает заявки в друзья.",
+        "cantMessage": "Писать можно друзьям и участникам твоих команд.",
+        "youBlocked": "Этот человек у тебя заблокирован. Сначала разблокируй его.",
+        "ownInvite": "Это твоя собственная ссылка-приглашение."
       }
     },
     "search": {
       "title": "Поиск",
-      "withPerson": "With {name}",
+      "withPerson": "С {name}",
       "clear": "Очистить поиск",
       "placeholderIn": "Поиск: {place}",
       "placeholderEverywhere": "Поиск по всем сообщениям",
@@ -5103,10 +5103,10 @@
       "direct": "Личные сообщения",
       "teams": "Команды",
       "friendsBadge": {
-        "few": "{count} friend requests",
-        "many": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "few": "{count} заявки в друзья",
+        "many": "{count} заявок в друзья",
+        "one": "{count} заявка в друзья",
+        "other": "{count} заявки в друзья"
       }
     },
     "requests": {
@@ -5158,8 +5158,8 @@
       "youRenamed": "Ты изменил(а) название на «{title}»",
       "youPinned": "Ты закрепил(а) сообщение",
       "youCallStarted": "Ты начал(а) звонок",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} создал(а) этот канал",
+      "youCreatedChannel": "Ты создал(а) этот канал"
     },
     "activity": {
       "typingOne": "{name} печатает",
@@ -5233,10 +5233,10 @@
       "reportSend": "Отправить жалобу",
       "reported": "Спасибо. Жалоба отправлена.",
       "alsoBlock": "Также заблокировать {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "Выйти из «{title}»?",
+      "leaveBody": "Ты перестанешь получать оттуда сообщения. Позже тебя смогут добавить снова.",
+      "leaveConfirm": "Выйти",
+      "reportPerson": "Пожаловаться на {name}"
     },
     "reasons": {
       "spam": "Спам",
@@ -5274,34 +5274,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "Уведомления",
+      "all": "Все сообщения",
+      "mentions": "Только @упоминания",
+      "none": "Никакие"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "Открыть профиль",
+      "report": "Пожаловаться на {name}",
+      "groupSettings": "Участники и настройки",
+      "leaveGroup": "Выйти из группы",
+      "leaveChannel": "Выйти из канала"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "Друзья",
+      "waiting": "Ждут твоего ответа",
+      "sent": "Отправленные",
+      "cancel": "Отменить",
+      "handleOrLink": "@имя или ссылка-приглашение",
+      "openLink": "Открыть приглашение",
+      "already": "Друзья",
+      "sentShort": "Заявка отправлена"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "Ты вышел(а) из аккаунта",
+      "signedOutBody": "Войди снова, чтобы видеть свои сообщения.",
+      "signIn": "Войти",
+      "failedTitle": "Сообщения не загрузились",
+      "failedBody": "Проверь подключение и снова открой Сообщения."
     }
   }
 }

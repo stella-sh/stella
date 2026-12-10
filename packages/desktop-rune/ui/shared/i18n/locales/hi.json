@@ -4577,124 +4577,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "आपकी प्रोफ़ाइल",
+      "save": "सहेजें",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "अपनी प्रोफ़ाइल सेट अप करें",
+        "body": "दोस्तों और टीम के साथियों को मैसेज में आपका नाम, @यूज़रनेम और फ़ोटो दिखती है।",
+        "continue": "जारी रखें",
+        "findable": "लोग आपको सिर्फ़ आपके सटीक @यूज़रनेम या आपके इनवाइट लिंक से ढूँढ सकते हैं।"
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "मैसेज इस्तेमाल करने के लिए साइन इन करें",
+        "body": "दोस्तों और टीम के साथियों तक पहुँचने के लिए मैसेज आपके Stella अकाउंट का इस्तेमाल करता है।",
+        "action": "साइन इन करें"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "नाम",
+        "placeholder": "आपका नाम"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "यूज़रनेम",
+        "placeholder": "यूज़रनेम",
+        "invalid": "{min}–{max} अक्षर, अंक या अंडरस्कोर",
+        "taken": "@{handle} पहले से लिया जा चुका है",
+        "try": "आज़माएँ"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "स्टेटस",
+        "placeholder": "आप क्या कर रहे हैं?",
+        "clear": "स्टेटस साफ़ करें"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "फ़ोटो जोड़ें",
+        "change": "फ़ोटो बदलें",
+        "remove": "हटाएँ",
+        "filter": "चित्र",
+        "failed": "आपकी फ़ोटो सेट नहीं हो सकी"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "गोपनीयता",
+        "invite": "आपका इनवाइट लिंक",
+        "blocked": "ब्लॉक किए गए लोग"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "दिखाएँ कि मैं कब सक्रिय हूँ",
+        "desc": "जब आप यहाँ होते हैं, तो दोस्तों और टीम के साथियों को एक बिंदु दिखता है।"
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "आपको फ़्रेंड रिक्वेस्ट कौन भेज सकता है",
+        "everyone": "सभी",
+        "shared": "आपके ग्रुप और टीमों के लोग",
+        "nobody": "कोई नहीं"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "मैसेज में पढ़े जाने की रसीदें नहीं भेजी जातीं।",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "जिसके पास भी यह लिंक है, वह आपको दोस्त के रूप में जोड़ सकता है।",
+        "rotate": "नया लिंक",
+        "reset": "आपका पुराना लिंक अब काम नहीं करता",
+        "title": "इनवाइट",
+        "failedTitle": "यह इनवाइट काम नहीं कर रहा",
+        "friendBody": "{name} ने आपको दोस्त बनने के लिए इनवाइट किया है।",
+        "friends": "आप और {name} दोस्त हैं।",
+        "requested": "{name} के स्वीकार करने का इंतज़ार है।",
+        "blocked": "आपने {name} को ब्लॉक किया है। पहले उन्हें अनब्लॉक करें।",
+        "yours": "यह आपका अपना इनवाइट लिंक है।",
+        "teamBody": "आपको इस टीम में शामिल होने के लिए इनवाइट किया गया है।",
+        "teamJoined": "आप पहले से इस टीम में हैं।",
+        "join": "टीम में शामिल हों",
+        "done": "हो गया"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "आपने किसी को ब्लॉक नहीं किया है।",
+        "hint": "ब्लॉक किए गए लोगों को बताया नहीं जाता। उनके मैसेज और रिक्वेस्ट आप तक नहीं पहुँचते।"
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "आप",
+        "friend": "दोस्त",
+        "outgoing": "रिक्वेस्ट भेजी गई",
+        "incoming": "आपसे दोस्ती करना चाहते हैं",
+        "blocked": "ब्लॉक किया गया"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "मैसेज करें",
+        "addFriend": "दोस्त जोड़ें",
+        "requested": "रिक्वेस्ट भेज दी",
+        "cancelRequest": "रिक्वेस्ट रद्द करें",
+        "unblock": "अनब्लॉक करें",
+        "editProfile": "प्रोफ़ाइल बदलें",
+        "more": "और",
+        "setNickname": "उपनाम सेट करें",
+        "changeNickname": "उपनाम बदलें",
+        "nicknameLabel": "उपनाम",
+        "nicknameHint": "यह सिर्फ़ आपको दिखता है। Stella को भी यह पता है।",
+        "remove": "दोस्त हटाएँ",
+        "removeTitle": "{name} को दोस्तों से हटाएँ?",
+        "removeBody": "आपके पुराने मैसेज बने रहेंगे।",
+        "block": "ब्लॉक करें",
+        "report": "रिपोर्ट करें…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "Stella से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+        "generic": "यह नहीं हो पाया। फिर कोशिश करें।",
+        "handleTaken": "यह यूज़रनेम पहले से लिया जा चुका है।",
+        "needsAccount": "मैसेज के लिए Stella अकाउंट चाहिए। पहले साइन इन करें।",
+        "suspended": "आपका अकाउंट मैसेज पढ़ सकता है, लेकिन अभी कुछ भेज या बदल नहीं सकता।",
+        "limited": "समीक्षा पूरी होने तक आपका अकाउंट नए लोगों को नहीं जोड़ सकता।",
+        "noProfile": "पहले अपनी प्रोफ़ाइल सेट अप करें।",
+        "rateLimited": "बहुत ज़्यादा कोशिशें हो गईं। थोड़ा रुकें और फिर कोशिश करें।",
+        "unavailable": "मैसेज अभी उपलब्ध नहीं है।",
+        "picturesUnavailable": "फ़ोटो अभी उपलब्ध नहीं हैं।",
+        "inviteGone": "यह इनवाइट लिंक एक्सपायर हो गया है या बंद कर दिया गया है।",
+        "notTakingRequests": "वे अभी फ़्रेंड रिक्वेस्ट नहीं ले रहे हैं।",
+        "cantMessage": "आप दोस्तों और अपनी टीमों के लोगों को मैसेज कर सकते हैं।",
+        "youBlocked": "आपने इस व्यक्ति को ब्लॉक किया है। पहले उन्हें अनब्लॉक करें।",
+        "ownInvite": "यह आपका अपना इनवाइट लिंक है।"
       }
     },
     "search": {
       "title": "खोज",
-      "withPerson": "With {name}",
+      "withPerson": "{name} के साथ",
       "clear": "खोज साफ़ करें",
       "placeholderIn": "{place} में खोजें",
       "placeholderEverywhere": "सभी मैसेज में खोजें",
@@ -4977,8 +4977,8 @@
       "direct": "डायरेक्ट मैसेज",
       "teams": "टीमें",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
+        "one": "{count} फ़्रेंड रिक्वेस्ट",
+        "other": "{count} फ़्रेंड रिक्वेस्ट"
       }
     },
     "requests": {
@@ -5030,8 +5030,8 @@
       "youRenamed": "आपने नाम बदलकर {title} रखा",
       "youPinned": "आपने एक मैसेज पिन किया",
       "youCallStarted": "आपने कॉल शुरू की",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} ने यह चैनल बनाया",
+      "youCreatedChannel": "आपने यह चैनल बनाया"
     },
     "activity": {
       "typingOne": "{name} टाइप कर रहे हैं",
@@ -5103,10 +5103,10 @@
       "reportSend": "रिपोर्ट भेजें",
       "reported": "धन्यवाद। आपकी रिपोर्ट भेज दी गई।",
       "alsoBlock": "{name} को ब्लॉक भी करें",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "{title} छोड़ें?",
+      "leaveBody": "आपको इसके मैसेज मिलना बंद हो जाएँगे। बाद में कोई आपको फिर से जोड़ सकता है।",
+      "leaveConfirm": "छोड़ें",
+      "reportPerson": "{name} की रिपोर्ट करें"
     },
     "reasons": {
       "spam": "स्पैम",
@@ -5144,34 +5144,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "सूचनाएँ",
+      "all": "सभी मैसेज",
+      "mentions": "सिर्फ़ @मेंशन",
+      "none": "कुछ नहीं"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "प्रोफ़ाइल देखें",
+      "report": "{name} की रिपोर्ट करें",
+      "groupSettings": "सदस्य और सेटिंग",
+      "leaveGroup": "ग्रुप छोड़ें",
+      "leaveChannel": "चैनल छोड़ें"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "दोस्त",
+      "waiting": "आपका इंतज़ार",
+      "sent": "भेजी गई",
+      "cancel": "रद्द करें",
+      "handleOrLink": "@यूज़रनेम या इनवाइट लिंक",
+      "openLink": "इनवाइट खोलें",
+      "already": "दोस्त",
+      "sentShort": "रिक्वेस्ट भेजी गई"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "आप साइन आउट हैं",
+      "signedOutBody": "अपने मैसेज देखने के लिए फिर से साइन इन करें।",
+      "signIn": "साइन इन करें",
+      "failedTitle": "मैसेज लोड नहीं हुए",
+      "failedBody": "अपना कनेक्शन जाँचें, फिर मैसेज दोबारा खोलें।"
     }
   }
 }

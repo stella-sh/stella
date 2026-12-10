@@ -4635,124 +4635,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "הפרופיל שלכם",
+      "save": "שמירה",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "הגדרת הפרופיל",
+        "body": "חברים וחברי צוות רואים בהודעות את השם, שם המשתמש (@) והתמונה שלכם.",
+        "continue": "המשך",
+        "findable": "אפשר למצוא אתכם רק לפי שם המשתמש (@) המדויק או דרך קישור ההזמנה שלכם."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "התחברו כדי להשתמש בהודעות",
+        "body": "הודעות משתמשת בחשבון Stella שלכם כדי להגיע לחברים ולחברי צוות.",
+        "action": "התחברות"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "שם",
+        "placeholder": "השם שלכם"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "שם משתמש",
+        "placeholder": "שם_משתמש",
+        "invalid": "{min} עד {max} אותיות, ספרות או קווים תחתונים",
+        "taken": "@{handle} כבר תפוס",
+        "try": "נסו"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "סטטוס",
+        "placeholder": "מה אתם עושים עכשיו?",
+        "clear": "ניקוי הסטטוס"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "הוספת תמונה",
+        "change": "החלפת התמונה",
+        "remove": "הסרה",
+        "filter": "תמונות",
+        "failed": "לא הצלחנו להגדיר את התמונה"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "פרטיות",
+        "invite": "קישור ההזמנה שלכם",
+        "blocked": "חסומים"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "להציג מתי אני פעיל/ה",
+        "desc": "חברים וחברי צוות רואים נקודה כשאתם כאן."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "מי יכול לשלוח לכם בקשות חברות",
+        "everyone": "כולם",
+        "shared": "אנשים בקבוצות ובצוותים שלכם",
+        "nobody": "אף אחד"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "הודעות לא שולחת אישורי קריאה.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "כל מי שיש לו את הקישור הזה יכול להוסיף אתכם כחברים.",
+        "rotate": "קישור חדש",
+        "reset": "הקישור הישן שלכם כבר לא פעיל",
+        "title": "הזמנה",
+        "failedTitle": "ההזמנה הזו לא פעילה",
+        "friendBody": "{name} הזמין/ה אתכם להיות חברים.",
+        "friends": "אתם ו-{name} חברים.",
+        "requested": "ממתין לאישור של {name}.",
+        "blocked": "חסמת את {name}. צריך לבטל קודם את החסימה.",
+        "yours": "זה קישור ההזמנה שלכם עצמכם.",
+        "teamBody": "הוזמנת להצטרף לצוות הזה.",
+        "teamJoined": "אתם כבר בצוות הזה.",
+        "join": "הצטרפות לצוות",
+        "done": "סיום"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "לא חסמת אף אחד.",
+        "hint": "אנשים חסומים לא מקבלים על כך הודעה. ההודעות והבקשות שלהם לא מגיעות אליכם."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "אני",
+        "friend": "חבר/ה",
+        "outgoing": "הבקשה נשלחה",
+        "incoming": "שלח/ה לכם בקשת חברות",
+        "blocked": "חסום/ה"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "שליחת הודעה",
+        "addFriend": "הוספה לחברים",
+        "requested": "נשלחה בקשה",
+        "cancelRequest": "ביטול הבקשה",
+        "unblock": "ביטול החסימה",
+        "editProfile": "עריכת הפרופיל",
+        "more": "עוד",
+        "setNickname": "הגדרת כינוי",
+        "changeNickname": "שינוי הכינוי",
+        "nicknameLabel": "כינוי",
+        "nicknameHint": "רק אתם רואים את זה. גם Stella מכירה אותו.",
+        "remove": "הסרה מהחברים",
+        "removeTitle": "להסיר את {name} מהחברים?",
+        "removeBody": "ההודעות הקודמות שלכם יישארו.",
+        "block": "חסימה",
+        "report": "דיווח…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "לא הצלחנו להתחבר ל-Stella. בדקו את החיבור ונסו שוב.",
+        "generic": "זה לא עבד. נסו שוב.",
+        "handleTaken": "שם המשתמש הזה כבר תפוס.",
+        "needsAccount": "להודעות צריך חשבון Stella. קודם התחברו.",
+        "suspended": "החשבון שלכם יכול לקרוא הודעות, אבל כרגע אי אפשר לשלוח או לשנות דבר.",
+        "limited": "החשבון שלכם לא יכול להוסיף אנשים חדשים עד לסיום הבדיקה.",
+        "noProfile": "קודם הגדירו את הפרופיל שלכם.",
+        "rateLimited": "יותר מדי ניסיונות. חכו קצת ונסו שוב.",
+        "unavailable": "הודעות לא זמינות כרגע.",
+        "picturesUnavailable": "תמונות עדיין לא זמינות.",
+        "inviteGone": "קישור ההזמנה הזה פג או הושבת.",
+        "notTakingRequests": "האדם הזה לא מקבל כרגע בקשות חברות.",
+        "cantMessage": "אפשר לשלוח הודעות לחברים ולאנשים בצוותים שלכם.",
+        "youBlocked": "חסמת את האדם הזה. צריך לבטל קודם את החסימה.",
+        "ownInvite": "זה קישור ההזמנה שלכם עצמכם."
       }
     },
     "search": {
       "title": "חיפוש",
-      "withPerson": "With {name}",
+      "withPerson": "עם {name}",
       "clear": "ניקוי החיפוש",
       "placeholderIn": "חיפוש ב-{place}",
       "placeholderEverywhere": "חיפוש בכל ההודעות",
@@ -5040,9 +5040,9 @@
       "direct": "הודעות ישירות",
       "teams": "צוותים",
       "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests",
-        "two": "{count} friend requests"
+        "one": "בקשת חברות אחת",
+        "other": "{count} בקשות חברות",
+        "two": "{count} בקשות חברות"
       }
     },
     "requests": {
@@ -5094,8 +5094,8 @@
       "youRenamed": "שינית את השם ל-{title}",
       "youPinned": "הצמדת הודעה",
       "youCallStarted": "התחלת שיחה",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "{name} יצר/ה את הערוץ",
+      "youCreatedChannel": "יצרת את הערוץ"
     },
     "activity": {
       "typingOne": "{name} מקליד/ה",
@@ -5168,10 +5168,10 @@
       "reportSend": "שליחת הדיווח",
       "reported": "תודה. הדיווח נשלח.",
       "alsoBlock": "לחסום גם את {name}",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "לעזוב את {title}?",
+      "leaveBody": "לא תקבלו יותר הודעות משם. מישהו יוכל להוסיף אתכם שוב בהמשך.",
+      "leaveConfirm": "עזיבה",
+      "reportPerson": "דיווח על {name}"
     },
     "reasons": {
       "spam": "ספאם",
@@ -5209,34 +5209,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "התראות",
+      "all": "כל ההודעות",
+      "mentions": "רק אזכורי @",
+      "none": "שום דבר"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "צפייה בפרופיל",
+      "report": "דיווח על {name}",
+      "groupSettings": "משתתפים והגדרות",
+      "leaveGroup": "עזיבת הקבוצה",
+      "leaveChannel": "עזיבת הערוץ"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "חברים",
+      "waiting": "מחכים לכם",
+      "sent": "נשלחו",
+      "cancel": "ביטול",
+      "handleOrLink": "@שם משתמש או קישור הזמנה",
+      "openLink": "פתיחת ההזמנה",
+      "already": "חברים",
+      "sentShort": "הבקשה נשלחה"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "התנתקתם",
+      "signedOutBody": "התחברו שוב כדי לראות את ההודעות שלכם.",
+      "signIn": "התחברות",
+      "failedTitle": "ההודעות לא נטענו",
+      "failedBody": "בדקו את החיבור ואז פתחו שוב את ההודעות."
     }
   }
 }

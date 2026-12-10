@@ -4809,124 +4809,124 @@
   },
   "messages": {
     "profile": {
-      "title": "Your profile",
-      "save": "Save",
+      "title": "ملفك الشخصي",
+      "save": "حفظ",
       "setup": {
-        "title": "Set up your profile",
-        "body": "Friends and teammates see your name, @handle and picture in Messages.",
-        "continue": "Continue",
-        "findable": "People can find you only by your exact @handle or your invite link."
+        "title": "إعداد ملفك الشخصي",
+        "body": "يرى أصدقاؤك وزملاؤك في الفرق اسمك واسم المستخدم (@) وصورتك في الرسائل.",
+        "continue": "متابعة",
+        "findable": "لا يمكن العثور عليك إلا باسم المستخدم (@) الخاص بك بالضبط أو برابط دعوتك."
       },
       "signIn": {
-        "title": "Sign in to use Messages",
-        "body": "Messages uses your Stella account to reach friends and teammates.",
-        "action": "Sign in"
+        "title": "سجّل الدخول لاستخدام الرسائل",
+        "body": "تستخدم الرسائل حسابك في Stella للوصول إلى أصدقائك وزملائك في الفرق.",
+        "action": "تسجيل الدخول"
       },
       "name": {
-        "label": "Name",
-        "placeholder": "Your name"
+        "label": "الاسم",
+        "placeholder": "اسمك"
       },
       "handle": {
-        "label": "Handle",
-        "placeholder": "handle",
-        "invalid": "{min}–{max} letters, numbers or underscores",
-        "taken": "@{handle} is taken",
-        "try": "Try"
+        "label": "اسم المستخدم",
+        "placeholder": "اسم_المستخدم",
+        "invalid": "من {min} إلى {max} حرفًا أو رقمًا أو شرطة سفلية",
+        "taken": "@{handle} محجوز",
+        "try": "جرّب"
       },
       "status": {
-        "label": "Status",
-        "placeholder": "What are you up to?",
-        "clear": "Clear status"
+        "label": "الحالة",
+        "placeholder": "ماذا تفعل الآن؟",
+        "clear": "مسح الحالة"
       },
       "picture": {
-        "add": "Add picture",
-        "change": "Change picture",
-        "remove": "Remove",
-        "filter": "Images",
-        "failed": "Couldn't set your picture"
+        "add": "إضافة صورة",
+        "change": "تغيير الصورة",
+        "remove": "إزالة",
+        "filter": "الصور",
+        "failed": "تعذّر تعيين صورتك"
       },
       "sections": {
-        "privacy": "Privacy",
-        "invite": "Your invite link",
-        "blocked": "Blocked"
+        "privacy": "الخصوصية",
+        "invite": "رابط الدعوة الخاص بك",
+        "blocked": "المحظورون"
       },
       "showActive": {
-        "label": "Show when I'm active",
-        "desc": "Friends and teammates see a dot when you're here."
+        "label": "إظهار متى أكون نشطًا",
+        "desc": "يرى أصدقاؤك وزملاؤك في الفرق نقطة عندما تكون هنا."
       },
       "requests": {
-        "label": "Who can send you friend requests",
-        "everyone": "Everyone",
-        "shared": "People in your groups and teams",
-        "nobody": "No one"
+        "label": "من يمكنه إرسال طلبات صداقة إليك",
+        "everyone": "الجميع",
+        "shared": "الأشخاص في مجموعاتك وفرقك",
+        "nobody": "لا أحد"
       },
-      "privacyNote": "Messages doesn't send read receipts.",
+      "privacyNote": "الرسائل لا ترسل إيصالات قراءة.",
       "invite": {
-        "hint": "Anyone with this link can add you as a friend.",
-        "rotate": "New link",
-        "reset": "Your old link no longer works",
-        "title": "Invite",
-        "failedTitle": "This invite doesn't work",
-        "friendBody": "{name} invited you to be friends.",
-        "friends": "You and {name} are friends.",
-        "requested": "Waiting for {name} to accept.",
-        "blocked": "You blocked {name}. Unblock them first.",
-        "yours": "This is your own invite link.",
-        "teamBody": "You've been invited to join this team.",
-        "teamJoined": "You're already on this team.",
-        "join": "Join team",
-        "done": "Done"
+        "hint": "يمكن لأي شخص لديه هذا الرابط أن يضيفك صديقًا.",
+        "rotate": "رابط جديد",
+        "reset": "رابطك القديم لم يعد يعمل",
+        "title": "دعوة",
+        "failedTitle": "هذه الدعوة لا تعمل",
+        "friendBody": "دعاك {name} إلى الصداقة.",
+        "friends": "أنت و{name} صديقان.",
+        "requested": "بانتظار قبول {name}.",
+        "blocked": "لقد حظرتَ {name}. ألغِ الحظر أولًا.",
+        "yours": "هذا رابط دعوتك أنت.",
+        "teamBody": "تمت دعوتك للانضمام إلى هذا الفريق.",
+        "teamJoined": "أنت عضو في هذا الفريق بالفعل.",
+        "join": "الانضمام إلى الفريق",
+        "done": "تم"
       },
       "blocked": {
-        "none": "You haven't blocked anyone.",
-        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+        "none": "لم تحظر أحدًا.",
+        "hint": "لا يتم إخبار الأشخاص المحظورين. رسائلهم وطلباتهم لا تصل إليك."
       },
       "relation": {
-        "self": "You",
-        "friend": "Friend",
-        "outgoing": "Request sent",
-        "incoming": "Wants to be friends",
-        "blocked": "Blocked"
+        "self": "أنت",
+        "friend": "صديق",
+        "outgoing": "أُرسل الطلب",
+        "incoming": "يريد إضافتك صديقًا",
+        "blocked": "محظور"
       },
       "card": {
-        "message": "Message",
-        "addFriend": "Add friend",
-        "requested": "Requested",
-        "cancelRequest": "Cancel request",
-        "unblock": "Unblock",
-        "editProfile": "Edit profile",
-        "more": "More",
-        "setNickname": "Set nickname",
-        "changeNickname": "Change nickname",
-        "nicknameLabel": "Nickname",
-        "nicknameHint": "Only you see this. Stella knows it too.",
-        "remove": "Remove friend",
-        "removeTitle": "Remove {name} as a friend?",
-        "removeBody": "Your past messages stay.",
-        "block": "Block",
-        "report": "Report…"
+        "message": "مراسلة",
+        "addFriend": "إضافة صديق",
+        "requested": "تم الطلب",
+        "cancelRequest": "إلغاء الطلب",
+        "unblock": "إلغاء الحظر",
+        "editProfile": "تعديل الملف الشخصي",
+        "more": "المزيد",
+        "setNickname": "تعيين اسم مستعار",
+        "changeNickname": "تغيير الاسم المستعار",
+        "nicknameLabel": "الاسم المستعار",
+        "nicknameHint": "أنت فقط من يرى هذا. تعرفه Stella أيضًا.",
+        "remove": "إزالة الصديق",
+        "removeTitle": "إزالة {name} من الأصدقاء؟",
+        "removeBody": "ستبقى رسائلكما السابقة.",
+        "block": "حظر",
+        "report": "إبلاغ…"
       },
       "errors": {
-        "offline": "Couldn't reach Stella. Check your connection and try again.",
-        "generic": "That didn't work. Try again.",
-        "handleTaken": "That handle is taken.",
-        "needsAccount": "Messages needs a Stella account. Sign in first.",
-        "suspended": "Your account can read Messages but can't send or change anything right now.",
-        "limited": "Your account can't add new people until a review is done.",
-        "noProfile": "Set up your profile first.",
-        "rateLimited": "Too many tries. Wait a little and try again.",
-        "unavailable": "Messages isn't available right now.",
-        "picturesUnavailable": "Pictures aren't available yet.",
-        "inviteGone": "This invite link has expired or was turned off.",
-        "notTakingRequests": "They aren't taking friend requests right now.",
-        "cantMessage": "You can message friends and people on your teams.",
-        "youBlocked": "You blocked this person. Unblock them first.",
-        "ownInvite": "This is your own invite link."
+        "offline": "تعذّر الوصول إلى Stella. تحقّق من اتصالك ثم حاول مرة أخرى.",
+        "generic": "لم ينجح ذلك. حاول مرة أخرى.",
+        "handleTaken": "اسم المستخدم هذا محجوز.",
+        "needsAccount": "الرسائل تحتاج إلى حساب Stella. سجّل الدخول أولًا.",
+        "suspended": "يمكن لحسابك قراءة الرسائل، لكنه لا يستطيع الإرسال أو تغيير أي شيء حاليًا.",
+        "limited": "لا يمكن لحسابك إضافة أشخاص جدد حتى تنتهي المراجعة.",
+        "noProfile": "أعدّ ملفك الشخصي أولًا.",
+        "rateLimited": "محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مرة أخرى.",
+        "unavailable": "الرسائل غير متاحة حاليًا.",
+        "picturesUnavailable": "الصور غير متاحة بعد.",
+        "inviteGone": "انتهت صلاحية رابط الدعوة هذا أو تم إيقافه.",
+        "notTakingRequests": "هذا الشخص لا يستقبل طلبات صداقة حاليًا.",
+        "cantMessage": "يمكنك مراسلة أصدقائك والأشخاص في فرقك.",
+        "youBlocked": "لقد حظرتَ هذا الشخص. ألغِ الحظر عنه أولًا.",
+        "ownInvite": "هذا رابط دعوتك أنت."
       }
     },
     "search": {
       "title": "البحث",
-      "withPerson": "With {name}",
+      "withPerson": "مع {name}",
       "clear": "مسح البحث",
       "placeholderIn": "البحث في {place}",
       "placeholderEverywhere": "البحث في كل الرسائل",
@@ -5229,12 +5229,12 @@
       "direct": "الرسائل المباشرة",
       "teams": "الفرق",
       "friendsBadge": {
-        "few": "{count} friend requests",
-        "many": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests",
-        "two": "{count} friend requests",
-        "zero": "{count} friend requests"
+        "few": "{count} طلبات صداقة",
+        "many": "{count} طلب صداقة",
+        "one": "طلب صداقة واحد",
+        "other": "{count} طلب صداقة",
+        "two": "طلبا صداقة",
+        "zero": "لا طلبات صداقة"
       }
     },
     "requests": {
@@ -5286,8 +5286,8 @@
       "youRenamed": "غيّرتَ الاسم إلى {title}",
       "youPinned": "ثبّتَّ رسالة",
       "youCallStarted": "بدأتَ مكالمة",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
+      "createdChannel": "أنشأ {name} هذه القناة",
+      "youCreatedChannel": "أنشأتَ هذه القناة"
     },
     "activity": {
       "typingOne": "{name} يكتب",
@@ -5363,10 +5363,10 @@
       "reportSend": "إرسال البلاغ",
       "reported": "شكرًا. تم إرسال بلاغك.",
       "alsoBlock": "حظر {name} أيضًا",
-      "leaveTitle": "Leave {title}?",
-      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave",
-      "reportPerson": "Report {name}"
+      "leaveTitle": "مغادرة {title}؟",
+      "leaveBody": "لن تصلك رسائلها بعد الآن. يمكن لأحد أن يضيفك مجددًا لاحقًا.",
+      "leaveConfirm": "مغادرة",
+      "reportPerson": "الإبلاغ عن {name}"
     },
     "reasons": {
       "spam": "رسائل مزعجة",
@@ -5404,34 +5404,34 @@
       }
     },
     "notify": {
-      "title": "Notifications",
-      "all": "All messages",
-      "mentions": "Only @mentions",
-      "none": "Nothing"
+      "title": "الإشعارات",
+      "all": "كل الرسائل",
+      "mentions": "الإشارات (@) فقط",
+      "none": "لا شيء"
     },
     "more": {
-      "profile": "View profile",
-      "report": "Report {name}",
-      "groupSettings": "Members and settings",
-      "leaveGroup": "Leave group",
-      "leaveChannel": "Leave channel"
+      "profile": "عرض الملف الشخصي",
+      "report": "الإبلاغ عن {name}",
+      "groupSettings": "الأعضاء والإعدادات",
+      "leaveGroup": "مغادرة المجموعة",
+      "leaveChannel": "مغادرة القناة"
     },
     "friends": {
-      "title": "Friends",
-      "waiting": "Waiting for you",
-      "sent": "Sent",
-      "cancel": "Cancel",
-      "handleOrLink": "@handle or invite link",
-      "openLink": "Open invite",
-      "already": "Friends",
-      "sentShort": "Request sent"
+      "title": "الأصدقاء",
+      "waiting": "بانتظارك",
+      "sent": "المُرسَلة",
+      "cancel": "إلغاء",
+      "handleOrLink": "@اسم المستخدم أو رابط دعوة",
+      "openLink": "فتح الدعوة",
+      "already": "أصدقاء",
+      "sentShort": "تم إرسال الطلب"
     },
     "problem": {
-      "signedOutTitle": "You're signed out",
-      "signedOutBody": "Sign in again to see your messages.",
-      "signIn": "Sign in",
-      "failedTitle": "Messages didn't load",
-      "failedBody": "Check your connection, then open Messages again."
+      "signedOutTitle": "لقد سجّلت الخروج",
+      "signedOutBody": "سجّل الدخول مجددًا لرؤية رسائلك.",
+      "signIn": "تسجيل الدخول",
+      "failedTitle": "لم يتم تحميل الرسائل",
+      "failedBody": "تحقّق من اتصالك، ثم افتح الرسائل مجددًا."
     }
   }
 }
