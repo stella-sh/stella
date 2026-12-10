@@ -25,6 +25,7 @@ import { derive, fontSize, mixOklch, radius, useTokens, fixed } from "../theme";
 import { PastedTextTile, TILE_SIZE, tileLook } from "./AttachmentTiles";
 import { ChipPreview, useHoverPreview } from "./HoverPreview";
 import { pillColors, previewCard } from "./surfaces";
+import { AttachmentProgressContext } from "./attachment-progress";
 
 type SetChatContext = Dispatch<SetStateAction<ChatContext | null>>;
 
@@ -319,6 +320,19 @@ export function ImageAttachmentChip({ thumbnailUrl, fullImageUrl, alt, title, na
   );
 }
 
+function UploadOverlay({ item, inset }: { item: object; inset: number }) {
+  const progressOf = useContext(AttachmentProgressContext);
+  const tokens = useTokens();
+  const progress = progressOf?.(item);
+  if (!progress) return null;
+  if (progress.failed) return <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} radius={inset} border={tokens.c.danger} inert />;
+  return (
+    <box absolute={{ left: 8, right: 8, bottom: 6 }} h={3} radius={radius.full} fill={fixed.shade(0.35)} inert>
+      <box w={`${Math.max(4, Math.round(progress.fraction * 100))}%`} h="full" radius={radius.full} fill={tokens.c.primary} motion={{ dur: 0.18 }} />
+    </box>
+  );
+}
+
 export const ScreenshotContextChip = memo(function ScreenshotContextChip({ screenshot, index, setChatContext }: { screenshot: NonNullable<ChatContext["regionScreenshots"]>[number]; index: number; setChatContext: SetChatContext }) {
   const t = useT();
   const onRemove = useCallback(() => removeComposerScreenshotContext(index, setChatContext), [index, setChatContext]);
@@ -331,7 +345,9 @@ export const ScreenshotContextChip = memo(function ScreenshotContextChip({ scree
       title={t("app.chat.contextChips.screenshotEnlargeTitle")}
       removeLabel={t("app.chat.contextChips.removeScreenshot", { index: index + 1 })}
       onRemove={onRemove}
-    />
+    >
+      <UploadOverlay item={screenshot} inset={IMAGE_TILE_RADIUS} />
+    </ImageAttachmentChip>
   );
 });
 
@@ -378,9 +394,9 @@ export function fileAttachmentTypeLabelKey(mimeType?: string): string {
   return FILE_CATEGORY_LABEL_KEYS[resolveFileCategory(mimeType ?? "", "")];
 }
 
-type FileAttachmentChipProps = { name: string; size?: number; mimeType?: string; path?: string; removeLabel?: string; onRemove?: () => void };
+type FileAttachmentChipProps = { name: string; size?: number; mimeType?: string; path?: string; removeLabel?: string; onRemove?: () => void; children?: ReactNode };
 
-export function FileAttachmentChip({ name, mimeType, path, removeLabel, onRemove }: FileAttachmentChipProps) {
+export function FileAttachmentChip({ name, mimeType, path, removeLabel, onRemove, children }: FileAttachmentChipProps) {
   const t = useT();
   const tokens = useTokens();
   const look = tileLook(tokens);
@@ -417,6 +433,7 @@ export function FileAttachmentChip({ name, mimeType, path, removeLabel, onRemove
         <text size={fontSize.xs} weight={500} lineHeight={Math.round(fontSize.xs * 1.2 * 100) / 100} color={tokens.c.textStrong} px={6} nowrap truncate maxW="full">
           {fileDisplayName(name)}
         </text>
+        {children}
       </col>
     </ChipShell>
   );
@@ -433,7 +450,9 @@ export const FileContextChip = memo(function FileContextChip({ file, index, setC
       path={file.path}
       removeLabel={t("app.chat.contextChips.removeFile", { name: file.name })}
       onRemove={onRemove}
-    />
+    >
+      <UploadOverlay item={file} inset={radius.xl} />
+    </FileAttachmentChip>
   );
 });
 

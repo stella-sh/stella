@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { AttachmentProgressContext, type AttachmentProgress } from "../../chat/attachment-progress";
 import type { SocialMessage, SocialPerson } from "@stella/contracts/backend/social";
 import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
-import { useLocale, useT } from "@/shared/i18n";
+import { translateNow, useLocale, useT } from "@/shared/i18n";
 import { Composer } from "../../chat/Composer";
 import { IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
@@ -17,51 +18,15 @@ import { PersonAvatar } from "./PersonAvatar";
 import { peoplePlainText } from "./people-text";
 import { groupTitleInText, nameInText } from "./person-name";
 import { useWindowKeys } from "../../shell/window-keys";
-import { newClientId, socialCall, useSocialInbox, useSocialThread } from "./social-source";
-import { getOrCreateDeviceId } from "@/platform/desktop/device-id";
+import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
+import { messagesOutbox, useComposerContext, useComposerUploads } from "./outbox";
 
 const SMALL = look(fontSize.sm, 400, { lh: 1.35 });
 const TYPING_EVERY_MS = 3_500;
 const BAR_W = 752;
 
-type Upload = { name: string; contentType: string; bytes: Uint8Array; width?: number; height?: number };
-
-const dataUrlBytes = (dataUrl: string): { type: string; bytes: Uint8Array } => {
-  const comma = dataUrl.indexOf(",");
-  const head = dataUrl.slice(5, comma);
-  const type = head.split(";")[0] || "application/octet-stream";
-  const body = dataUrl.slice(comma + 1);
-  if (head.endsWith(";base64")) {
-    const raw = atob(body);
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-    return { type, bytes };
-  }
-  return { type, bytes: new TextEncoder().encode(decodeURIComponent(body)) };
-};
-
-function uploadsFrom(context: ChatContext | null): Upload[] {
-  if (!context) return [];
-  const out: Upload[] = [];
-  for (const f of context.files ?? []) {
-    if (!f.dataUrl) continue;
-    const { bytes } = dataUrlBytes(f.dataUrl);
-    out.push({ name: f.name, contentType: f.mimeType || "application/octet-stream", bytes });
-  }
-  (context.regionScreenshots ?? []).forEach((s, i) => {
-    const { type, bytes } = dataUrlBytes(s.dataUrl);
-    out.push({ name: `screenshot-${i + 1}.${type === "image/jpeg" ? "jpg" : "png"}`, contentType: type, bytes, width: s.width, height: s.height });
-  });
-  return out.slice(0, SOCIAL_LIMITS.attachmentsPerMessage);
-}
-
-async function upload(conversationId: string, file: Upload): Promise<string> {
-  const ticket = await socialCall("social.attach", { conversationId, name: file.name, contentType: file.contentType, bytes: file.bytes.byteLength, ...(file.width ? { width: file.width, height: file.height } : {}) });
-  const response = await fetch(ticket.uploadUrl, { method: "PUT", headers: ticket.headers, body: new Blob([file.bytes as BlobPart], { type: file.contentType }) });
-  if (!response.ok) throw new Error(`upload ${response.status}`);
-  return ticket.attachmentId;
-}
-
+const failedEdits = new Map<string, string>();
+messagesOutbox.onTooBig((name) => showToast({ title: translateNow("messages.fileTooBig", { name }), variant: "error" }));
 
 function EmojiButton({ onPick, communityId }: { onPick: (emoji: string) => void; communityId: string | null }) {
   const t = useT();
@@ -158,9 +123,10 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
   const inbox = useSocialInbox();
   const nav = useMessagesNav();
   const [message, setMessageState] = useState(() => messagesNav.draft(conversationId));
-  const [chatContext, setChatContext] = useState<ChatContext | null>(null);
+  const chatContext = useComposerContext(conversationId);
+  const setChatContext = useCallback((next: SetStateAction<ChatContext | null>) => messagesOutbox.setContext(conversationId, next), [conversationId]);
+  const uploads = useComposerUploads(conversationId);
   const [selectedText, setSelectedText] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
   const [focusAsk, setFocusAsk] = useState(0);
   const editing = nav.editing?.conversationId === conversationId ? nav.editing : null;
   const editTarget = useRef<SocialMessage | null>(null);
@@ -178,7 +144,9 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     const target = thread?.messages.find((m) => m.seq === editing.seq) ?? null;
     if (!target) return;
     editTarget.current = target;
-    setMessageState(target.text);
+    const key = `${conversationId}:${target.seq}`;
+    setMessageState(failedEdits.get(key) ?? target.text);
+    failedEdits.delete(key);
   }, [editing?.seq, conversationId]);
 
   const setMessage = useCallback(
@@ -206,7 +174,16 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     if (conversation.kind === "dm") return t("messages.composer.person", { name: nameInText(conversation.peer, conversation.title) });
     return t("messages.composer.group", { name: groupTitleInText(conversation.title, t("messages.list.groupTag")) });
   }, [conversation, t]);
-  const uploads = useMemo(() => uploadsFrom(chatContext), [chatContext]);
+  const meId = inbox?.me?.id ?? null;
+  useEffect(() => messagesOutbox.setPersonId(meId), [meId]);
+  const progressOf = useCallback(
+    (item: object): AttachmentProgress | null => {
+      const upload = messagesOutbox.uploadFor(conversationId, item);
+      if (!upload || upload.state === "done") return null;
+      return { fraction: upload.bytes > 0 ? upload.sent / upload.bytes : 0, failed: upload.state === "failed" };
+    },
+    [conversationId, uploads],
+  );
   const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
   const canEveryone = conversation?.kind === "group" || team?.role === "owner" || team?.role === "admin";
   const mentionPeople = useMemo(() => Object.values(thread?.people ?? {}).filter((p) => p.id !== inbox?.me?.id), [thread?.people, inbox?.me?.id]);
@@ -220,32 +197,20 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
         return;
       }
       messagesNav.edit(null);
-      void socialCall("social.edit", { conversationId, seq: target.seq, text }).catch(() => showToast(t("messages.failed")));
+      void socialCall("social.edit", { conversationId, seq: target.seq, text }).catch(() => {
+        failedEdits.set(`${conversationId}:${target.seq}`, text);
+        showToast({ title: t("messages.editFailed"), variant: "error" });
+        if (!messagesNav.get().editing) messagesNav.edit({ conversationId, seq: target.seq });
+      });
       return;
     }
-    if ((!text && uploads.length === 0) || sending) return;
-    const replyToSeq = nav.replyTo?.conversationId === conversationId ? nav.replyTo.seq : undefined;
-    const files = uploads;
-    const clientId = newClientId();
+    if (!text && uploads.length === 0) return;
+    const replyTo = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
+    messagesOutbox.send(conversationId, text, replyTo);
     setMessage("");
-    setChatContext(null);
     messagesNav.replyTo(null);
     typedAt.current = 0;
-    const run = async () => {
-      setSending(files.length > 0);
-      try {
-        const attachmentIds = files.length > 0 ? await Promise.all(files.map((f) => upload(conversationId, f))) : [];
-        const deviceId = await getOrCreateDeviceId();
-        await socialCall("social.send", { conversationId, clientId, text, deviceId, ...(attachmentIds.length ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
-      } catch {
-        if (!messagesNav.draft(conversationId)) setMessage(text);
-        showToast(files.length > 0 ? t("messages.uploadFailed") : t("messages.sendFailed"));
-      } finally {
-        setSending(false);
-      }
-    };
-    void run();
-  }, [conversationId, message, nav.replyTo, setMessage, uploads, sending, t]);
+  }, [conversationId, message, nav.replyTo, setMessage, uploads.length, t]);
 
   const replyTarget = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
   useWindowKeys(
@@ -355,6 +320,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
       ) : null}
       <MentionSuggestions choices={choices} active={active} onPick={pickMention} />
       <ColonSuggestions choices={colon} active={colonAt} onPick={pickColon} maxW={BAR_W} />
+      <AttachmentProgressContext.Provider value={progressOf}>
       <Composer
         message={message}
         setMessage={setMessage}
@@ -363,13 +329,14 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
         setChatContext={setChatContext}
         selectedText={selectedText}
         setSelectedText={setSelectedText}
-        isStreaming={sending}
+        isStreaming={false}
         canSubmit={(message.trim().length > 0 || uploads.length > 0) && !tooLong && conversation?.canSend !== false}
         conversationId={conversationId}
         onSend={onSend}
         onStop={() => undefined}
         people={people}
       />
+      </AttachmentProgressContext.Provider>
     </col>
   );
 });

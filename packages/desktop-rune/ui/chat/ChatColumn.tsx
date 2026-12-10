@@ -470,7 +470,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
               <CallBar onScreen={peopleConversationId} />
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
-              {peopleShown ? (peopleConversationId ? <MessagesComposer conversationId={peopleConversationId} /> : null) : renderComposer(null)}
+              {peopleShown ? (peopleConversationId ? <MessagesComposer key={peopleConversationId} conversationId={peopleConversationId} /> : null) : renderComposer(null)}
             </col>
             {composerDock ? (
               <col w="full" enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>

@@ -16,6 +16,9 @@ export type KeptPaths = {
 const snapshotRoot = () =>
   join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "cache", "chat-attachments", "attached");
 
+/** A fresh place among the kept attachments for a file made from clipboard data. */
+export const keptPathFor = (name: string): string => join(snapshotRoot(), randomUUID(), name);
+
 export const attachedName = (filePath: string): string => filePath.split(/[\\/]/).pop() || filePath;
 
 type Probe = { kind: "file"; size: number } | { kind: "folder" } | { kind: "unreadable" };
