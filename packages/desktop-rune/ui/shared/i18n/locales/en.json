@@ -5105,7 +5105,8 @@
       "alsoBlock": "Also block {name}",
       "leaveTitle": "Leave {title}?",
       "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
-      "leaveConfirm": "Leave"
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
     },
     "reasons": {
       "spam": "Spam",

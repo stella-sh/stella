@@ -4684,176 +4684,6 @@
         "hintClose": "Tutup"
       }
     },
-    "title": "Pesan",
-    "someone": "Seseorang",
-    "photo": "Foto",
-    "edited": "diedit",
-    "deleted": "Pesan ini telah dihapus",
-    "pinned": "Disematkan",
-    "viaStella": "Dikirim oleh Stella",
-    "newMessages": "Baru",
-    "replyingTo": "Membalas {name}",
-    "cancelReply": "Batalkan balasan",
-    "backToList": "Semua pesan",
-    "members": {
-      "other": "{count} anggota"
-    },
-    "presence": {
-      "online": "Aktif sekarang",
-      "idle": "Tidak di tempat"
-    },
-    "list": {
-      "you": "Kamu",
-      "callLive": "{count} dalam panggilan",
-      "wantsToBeFriends": "@{handle} ingin berteman",
-      "browseChannels": "Jelajahi saluran",
-      "addFriend": "Tambah teman",
-      "newConversation": "Percakapan baru",
-      "requests": {
-        "other": "Permintaan pertemanan"
-      },
-      "direct": "Pesan langsung",
-      "teams": "Tim",
-      "friendsBadge": {
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Terima",
-      "decline": "Tolak"
-    },
-    "sidebar": {
-      "collapse": "Ciutkan bilah samping",
-      "expand": "Luaskan bilah samping"
-    },
-    "actions": {
-      "more": "Lainnya",
-      "react": "Beri reaksi",
-      "reply": "Balas",
-      "pin": "Sematkan",
-      "unpin": "Lepas sematan",
-      "copy": "Salin teks",
-      "edit": "Edit",
-      "delete": "Hapus",
-      "report": "Laporkan pesan…",
-      "block": "Blokir {name}",
-      "remove": "Hapus pesan"
-    },
-    "header": {
-      "call": "Mulai panggilan",
-      "pins": "Pesan yang disematkan",
-      "search": "Cari di percakapan",
-      "members": "Anggota",
-      "more": "Lainnya"
-    },
-    "system": {
-      "created": "{name} membuat grup ini",
-      "added": "{name} menambahkan {people}",
-      "joined": "{name} bergabung",
-      "left": "{name} keluar",
-      "removed": "{name} mengeluarkan {person}",
-      "renamed": "{name} mengubah nama menjadi {title}",
-      "pinned": "{name} menyematkan pesan",
-      "callStarted": "{name} memulai panggilan",
-      "callEnded": "Panggilan berakhir",
-      "youCreated": "Kamu membuat grup ini",
-      "youAdded": "Kamu menambahkan {people}",
-      "addedYou": "{name} menambahkanmu",
-      "addedYouAnd": "{name} menambahkanmu dan {people}",
-      "youJoined": "Kamu bergabung",
-      "youLeft": "Kamu keluar",
-      "youRemoved": "Kamu mengeluarkan {person}",
-      "removedYou": "{name} mengeluarkanmu",
-      "youRenamed": "Kamu mengubah nama menjadi {title}",
-      "youPinned": "Kamu menyematkan pesan",
-      "youCallStarted": "Kamu memulai panggilan",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} sedang mengetik",
-      "typingMany": "{names} sedang mengetik",
-      "stellaWorking": "Stella milik {name} sedang menulis balasan"
-    },
-    "composer": {
-      "person": "Kirim pesan ke {name}",
-      "group": "Kirim pesan ke {name}",
-      "channel": "Kirim pesan ke #{name}",
-      "readOnly": "Kamu tidak bisa mengirim pesan di sini"
-    },
-    "empty": {
-      "title": "Tidak ada percakapan yang terbuka",
-      "body": "Pilih seseorang di kiri, atau tambahkan teman untuk memulai.",
-      "firstTitle": "Belum ada percakapan",
-      "firstBody": "Tambahkan teman lewat @nama pengguna mereka atau bagikan tautan undanganmu."
-    },
-    "addFriend": {
-      "title": "Tambah teman",
-      "byHandle": "@nama pengguna mereka",
-      "handlePlaceholder": "@namapengguna",
-      "send": "Kirim permintaan",
-      "sent": "Permintaan terkirim ke {name}",
-      "notFound": "Tidak ada yang memakai nama pengguna itu",
-      "yourLink": "Tautan undanganmu",
-      "linkHint": "Siapa pun yang punya tautan ini bisa mengirimimu permintaan pertemanan.",
-      "copy": "Salin tautan",
-      "copied": "Disalin",
-      "pending": "Menunggu {name} menerima"
-    },
-    "failed": "Gagal. Coba lagi.",
-    "sendFailed": "Gagal mengirim. Pesanmu kembali ke kotak teks.",
-    "uploadFailed": "File gagal diunggah. Coba lagi.",
-    "editing": "Mengedit",
-    "cancelEdit": "Batalkan edit",
-    "jumpLatest": "Lompat ke terbaru",
-    "jumpNew": {
-      "other": "{count} pesan baru"
-    },
-    "start": {
-      "dm": "Ini awal percakapanmu dengan {name}",
-      "group": "Ini awal dari {name}",
-      "channel": "Selamat datang di #{name}"
-    },
-    "signedOut": {
-      "title": "Pesan memerlukan akun Stella",
-      "body": "Masuk untuk mengirim pesan ke teman, grup, dan tim.",
-      "action": "Masuk"
-    },
-    "new": {
-      "message": "Pesan baru",
-      "group": "Grup baru",
-      "team": "Tim baru"
-    },
-    "newConversation": {
-      "title": "Pesan baru",
-      "search": "Cari teman",
-      "none": "Tidak ada teman yang cocok",
-      "noFriends": "Tambahkan teman dulu, lalu kirimi mereka pesan di sini."
-    },
-    "dialogs": {
-      "cancel": "Batal",
-      "deleteTitle": "Hapus pesan ini?",
-      "deleteBody": "Pesan akan dihapus untuk semua orang di percakapan.",
-      "blockTitle": "Blokir {name}?",
-      "blockBody": "Mereka tidak bisa mengirimimu pesan, menambahkanmu, atau melihat kapan kamu aktif. Kamu tidak akan melihat pesan mereka. Mereka tidak diberi tahu.",
-      "blockConfirm": "Blokir",
-      "reportTitle": "Laporkan",
-      "reportMessage": "Laporkan pesan",
-      "reportBody": "Tim keamanan Stella meninjau laporan. Orang tersebut tidak diberi tahu siapa yang melaporkannya.",
-      "reportNote": "Hal lain yang perlu kami ketahui (opsional)",
-      "reportSend": "Kirim laporan",
-      "reported": "Terima kasih. Laporanmu sudah terkirim.",
-      "alsoBlock": "Blokir juga {name}"
-    },
-    "reasons": {
-      "spam": "Spam",
-      "harassment": "Pelecehan atau perundungan",
-      "sexual": "Konten seksual",
-      "violence": "Kekerasan atau ancaman",
-      "self_harm": "Menyakiti diri sendiri",
-      "illegal": "Sesuatu yang ilegal",
-      "other": "Lainnya"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5028,8 +4858,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5051,6 +4880,175 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Pesan",
+    "someone": "Seseorang",
+    "photo": "Foto",
+    "edited": "diedit",
+    "deleted": "Pesan ini telah dihapus",
+    "pinned": "Disematkan",
+    "viaStella": "Dikirim oleh Stella",
+    "newMessages": "Baru",
+    "replyingTo": "Membalas {name}",
+    "cancelReply": "Batalkan balasan",
+    "backToList": "Semua pesan",
+    "members": {
+      "other": "{count} anggota"
+    },
+    "presence": {
+      "online": "Aktif sekarang",
+      "idle": "Tidak di tempat"
+    },
+    "list": {
+      "you": "Kamu",
+      "callLive": "{count} dalam panggilan",
+      "wantsToBeFriends": "@{handle} ingin berteman",
+      "browseChannels": "Jelajahi saluran",
+      "addFriend": "Tambah teman",
+      "newConversation": "Percakapan baru",
+      "requests": {
+        "other": "Permintaan pertemanan"
+      },
+      "direct": "Pesan langsung",
+      "teams": "Tim",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Terima",
+      "decline": "Tolak"
+    },
+    "sidebar": {
+      "collapse": "Ciutkan bilah samping",
+      "expand": "Luaskan bilah samping"
+    },
+    "actions": {
+      "more": "Lainnya",
+      "react": "Beri reaksi",
+      "reply": "Balas",
+      "pin": "Sematkan",
+      "unpin": "Lepas sematan",
+      "copy": "Salin teks",
+      "edit": "Edit",
+      "delete": "Hapus",
+      "report": "Laporkan pesan…",
+      "block": "Blokir {name}",
+      "remove": "Hapus pesan"
+    },
+    "header": {
+      "call": "Mulai panggilan",
+      "pins": "Pesan yang disematkan",
+      "search": "Cari di percakapan",
+      "members": "Anggota",
+      "more": "Lainnya"
+    },
+    "system": {
+      "created": "{name} membuat grup ini",
+      "added": "{name} menambahkan {people}",
+      "joined": "{name} bergabung",
+      "left": "{name} keluar",
+      "removed": "{name} mengeluarkan {person}",
+      "renamed": "{name} mengubah nama menjadi {title}",
+      "pinned": "{name} menyematkan pesan",
+      "callStarted": "{name} memulai panggilan",
+      "callEnded": "Panggilan berakhir",
+      "youCreated": "Kamu membuat grup ini",
+      "youAdded": "Kamu menambahkan {people}",
+      "addedYou": "{name} menambahkanmu",
+      "addedYouAnd": "{name} menambahkanmu dan {people}",
+      "youJoined": "Kamu bergabung",
+      "youLeft": "Kamu keluar",
+      "youRemoved": "Kamu mengeluarkan {person}",
+      "removedYou": "{name} mengeluarkanmu",
+      "youRenamed": "Kamu mengubah nama menjadi {title}",
+      "youPinned": "Kamu menyematkan pesan",
+      "youCallStarted": "Kamu memulai panggilan",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} sedang mengetik",
+      "typingMany": "{names} sedang mengetik",
+      "stellaWorking": "Stella milik {name} sedang menulis balasan"
+    },
+    "composer": {
+      "person": "Kirim pesan ke {name}",
+      "group": "Kirim pesan ke {name}",
+      "channel": "Kirim pesan ke #{name}",
+      "readOnly": "Kamu tidak bisa mengirim pesan di sini"
+    },
+    "empty": {
+      "title": "Tidak ada percakapan yang terbuka",
+      "body": "Pilih seseorang di kiri, atau tambahkan teman untuk memulai.",
+      "firstTitle": "Belum ada percakapan",
+      "firstBody": "Tambahkan teman lewat @nama pengguna mereka atau bagikan tautan undanganmu."
+    },
+    "addFriend": {
+      "title": "Tambah teman",
+      "byHandle": "@nama pengguna mereka",
+      "handlePlaceholder": "@namapengguna",
+      "send": "Kirim permintaan",
+      "sent": "Permintaan terkirim ke {name}",
+      "notFound": "Tidak ada yang memakai nama pengguna itu",
+      "yourLink": "Tautan undanganmu",
+      "linkHint": "Siapa pun yang punya tautan ini bisa mengirimimu permintaan pertemanan.",
+      "copy": "Salin tautan",
+      "copied": "Disalin",
+      "pending": "Menunggu {name} menerima"
+    },
+    "failed": "Gagal. Coba lagi.",
+    "sendFailed": "Gagal mengirim. Pesanmu kembali ke kotak teks.",
+    "uploadFailed": "File gagal diunggah. Coba lagi.",
+    "editing": "Mengedit",
+    "cancelEdit": "Batalkan edit",
+    "jumpLatest": "Lompat ke terbaru",
+    "jumpNew": {
+      "other": "{count} pesan baru"
+    },
+    "start": {
+      "dm": "Ini awal percakapanmu dengan {name}",
+      "group": "Ini awal dari {name}",
+      "channel": "Selamat datang di #{name}"
+    },
+    "new": {
+      "message": "Pesan baru",
+      "group": "Grup baru",
+      "team": "Tim baru"
+    },
+    "newConversation": {
+      "title": "Pesan baru",
+      "search": "Cari teman",
+      "none": "Tidak ada teman yang cocok",
+      "noFriends": "Tambahkan teman dulu, lalu kirimi mereka pesan di sini."
+    },
+    "dialogs": {
+      "cancel": "Batal",
+      "deleteTitle": "Hapus pesan ini?",
+      "deleteBody": "Pesan akan dihapus untuk semua orang di percakapan.",
+      "blockTitle": "Blokir {name}?",
+      "blockBody": "Mereka tidak bisa mengirimimu pesan, menambahkanmu, atau melihat kapan kamu aktif. Kamu tidak akan melihat pesan mereka. Mereka tidak diberi tahu.",
+      "blockConfirm": "Blokir",
+      "reportTitle": "Laporkan",
+      "reportMessage": "Laporkan pesan",
+      "reportBody": "Tim keamanan Stella meninjau laporan. Orang tersebut tidak diberi tahu siapa yang melaporkannya.",
+      "reportNote": "Hal lain yang perlu kami ketahui (opsional)",
+      "reportSend": "Kirim laporan",
+      "reported": "Terima kasih. Laporanmu sudah terkirim.",
+      "alsoBlock": "Blokir juga {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Pelecehan atau perundungan",
+      "sexual": "Konten seksual",
+      "violence": "Kekerasan atau ancaman",
+      "self_harm": "Menyakiti diri sendiri",
+      "illegal": "Sesuatu yang ilegal",
+      "other": "Lainnya"
     },
     "emoji": {
       "title": "Emoji",
@@ -5079,10 +5077,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

@@ -9,6 +9,7 @@ import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAva
 import { messagesNav } from "./messages-nav";
 import { useSocialInbox } from "./social-source";
 import { MyProfileButton } from "./profile";
+import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
 import { handleBesideName } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
@@ -199,6 +200,7 @@ function TeamBlock({ team, selectedId, variant }: { team: SocialCommunity; selec
         <text {...TITLE} weight={600} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate>
           {team.name}
         </text>
+        <TeamMenuButton team={team} size="sm" />
         <Icon icon={open ? Icons.stella.ChevronDown : Icons.stella.ChevronRight} size={14} color={tk.c.textWeaker} />
       </row>
       {open ? <TeamChannels team={team} selectedId={selectedId} variant={variant} /> : null}

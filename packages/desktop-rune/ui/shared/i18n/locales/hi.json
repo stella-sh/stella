@@ -4745,180 +4745,6 @@
         "hintClose": "बंद करें"
       }
     },
-    "title": "मैसेज",
-    "someone": "कोई",
-    "photo": "फ़ोटो",
-    "edited": "संपादित",
-    "deleted": "यह मैसेज मिटा दिया गया",
-    "pinned": "पिन किया गया",
-    "viaStella": "Stella ने भेजा",
-    "newMessages": "नए",
-    "replyingTo": "{name} को जवाब",
-    "cancelReply": "जवाब रद्द करें",
-    "backToList": "सभी मैसेज",
-    "members": {
-      "one": "{count} सदस्य",
-      "other": "{count} सदस्य"
-    },
-    "presence": {
-      "online": "अभी सक्रिय",
-      "idle": "दूर"
-    },
-    "list": {
-      "you": "आप",
-      "callLive": "कॉल में {count}",
-      "wantsToBeFriends": "@{handle} आपसे दोस्ती करना चाहते हैं",
-      "browseChannels": "चैनल देखें",
-      "addFriend": "दोस्त जोड़ें",
-      "newConversation": "नई बातचीत",
-      "requests": {
-        "one": "फ़्रेंड रिक्वेस्ट",
-        "other": "फ़्रेंड रिक्वेस्ट"
-      },
-      "direct": "डायरेक्ट मैसेज",
-      "teams": "टीमें",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "स्वीकारें",
-      "decline": "अस्वीकारें"
-    },
-    "sidebar": {
-      "collapse": "साइडबार छोटा करें",
-      "expand": "साइडबार बड़ा करें"
-    },
-    "actions": {
-      "more": "और",
-      "react": "रिएक्ट करें",
-      "reply": "जवाब दें",
-      "pin": "पिन करें",
-      "unpin": "अनपिन करें",
-      "copy": "टेक्स्ट कॉपी करें",
-      "edit": "बदलें",
-      "delete": "मिटाएँ",
-      "report": "मैसेज की रिपोर्ट करें…",
-      "block": "{name} को ब्लॉक करें",
-      "remove": "मैसेज हटाएँ"
-    },
-    "header": {
-      "call": "कॉल शुरू करें",
-      "pins": "पिन किए गए मैसेज",
-      "search": "बातचीत में खोजें",
-      "members": "सदस्य",
-      "more": "और"
-    },
-    "system": {
-      "created": "{name} ने यह ग्रुप बनाया",
-      "added": "{name} ने {people} को जोड़ा",
-      "joined": "{name} जुड़े",
-      "left": "{name} चले गए",
-      "removed": "{name} ने {person} को हटाया",
-      "renamed": "{name} ने नाम बदलकर {title} रखा",
-      "pinned": "{name} ने एक मैसेज पिन किया",
-      "callStarted": "{name} ने कॉल शुरू की",
-      "callEnded": "कॉल खत्म हुई",
-      "youCreated": "आपने यह ग्रुप बनाया",
-      "youAdded": "आपने {people} को जोड़ा",
-      "addedYou": "{name} ने आपको जोड़ा",
-      "addedYouAnd": "{name} ने आपको और {people} को जोड़ा",
-      "youJoined": "आप जुड़े",
-      "youLeft": "आप चले गए",
-      "youRemoved": "आपने {person} को हटाया",
-      "removedYou": "{name} ने आपको हटाया",
-      "youRenamed": "आपने नाम बदलकर {title} रखा",
-      "youPinned": "आपने एक मैसेज पिन किया",
-      "youCallStarted": "आपने कॉल शुरू की",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} टाइप कर रहे हैं",
-      "typingMany": "{names} टाइप कर रहे हैं",
-      "stellaWorking": "{name} की Stella जवाब लिख रही है"
-    },
-    "composer": {
-      "person": "{name} को मैसेज करें",
-      "group": "{name} में मैसेज करें",
-      "channel": "#{name} में मैसेज करें",
-      "readOnly": "आप यहाँ मैसेज नहीं भेज सकते"
-    },
-    "empty": {
-      "title": "कोई बातचीत खुली नहीं है",
-      "body": "शुरू करने के लिए बाईं ओर किसी को चुनें, या कोई दोस्त जोड़ें।",
-      "firstTitle": "अभी कोई बातचीत नहीं",
-      "firstBody": "किसी दोस्त को उनके @यूज़रनेम से जोड़ें या अपना इनवाइट लिंक शेयर करें।"
-    },
-    "addFriend": {
-      "title": "दोस्त जोड़ें",
-      "byHandle": "उनका @यूज़रनेम",
-      "handlePlaceholder": "@यूज़रनेम",
-      "send": "रिक्वेस्ट भेजें",
-      "sent": "{name} को रिक्वेस्ट भेजी गई",
-      "notFound": "इस यूज़रनेम वाला कोई नहीं है",
-      "yourLink": "आपका इनवाइट लिंक",
-      "linkHint": "जिसके पास भी यह लिंक है, वह आपको फ़्रेंड रिक्वेस्ट भेज सकता है।",
-      "copy": "लिंक कॉपी करें",
-      "copied": "कॉपी हुआ",
-      "pending": "{name} के स्वीकार करने का इंतज़ार है"
-    },
-    "failed": "यह नहीं हो पाया। फिर कोशिश करें।",
-    "sendFailed": "भेजा नहीं जा सका। आपका मैसेज वापस बॉक्स में है।",
-    "uploadFailed": "फ़ाइल अपलोड नहीं हो सकी। फिर कोशिश करें।",
-    "editing": "बदल रहे हैं",
-    "cancelEdit": "बदलाव रद्द करें",
-    "jumpLatest": "नए पर जाएँ",
-    "jumpNew": {
-      "one": "{count} नया मैसेज",
-      "other": "{count} नए मैसेज"
-    },
-    "start": {
-      "dm": "{name} के साथ आपकी बातचीत यहाँ से शुरू होती है",
-      "group": "{name} यहाँ से शुरू होता है",
-      "channel": "#{name} में आपका स्वागत है"
-    },
-    "signedOut": {
-      "title": "मैसेज के लिए Stella अकाउंट चाहिए",
-      "body": "दोस्तों, ग्रुप और टीमों को मैसेज करने के लिए साइन इन करें।",
-      "action": "साइन इन करें"
-    },
-    "new": {
-      "message": "नया मैसेज",
-      "group": "नया ग्रुप",
-      "team": "नई टीम"
-    },
-    "newConversation": {
-      "title": "नया मैसेज",
-      "search": "दोस्त खोजें",
-      "none": "कोई दोस्त मेल नहीं खाता",
-      "noFriends": "पहले कोई दोस्त जोड़ें, फिर उन्हें यहाँ मैसेज करें।"
-    },
-    "dialogs": {
-      "cancel": "रद्द करें",
-      "deleteTitle": "यह मैसेज मिटाएँ?",
-      "deleteBody": "यह बातचीत में सभी के लिए हट जाएगा।",
-      "blockTitle": "{name} को ब्लॉक करें?",
-      "blockBody": "वे आपको मैसेज नहीं कर पाएँगे, आपको जोड़ नहीं पाएँगे और यह नहीं देख पाएँगे कि आप कब सक्रिय हैं। आपको उनके मैसेज नहीं दिखेंगे। उन्हें बताया नहीं जाएगा।",
-      "blockConfirm": "ब्लॉक करें",
-      "reportTitle": "रिपोर्ट करें",
-      "reportMessage": "मैसेज की रिपोर्ट करें",
-      "reportBody": "Stella की सुरक्षा टीम रिपोर्ट की समीक्षा करती है। व्यक्ति को नहीं बताया जाता कि किसने रिपोर्ट की।",
-      "reportNote": "कुछ और जो हमें जानना चाहिए (वैकल्पिक)",
-      "reportSend": "रिपोर्ट भेजें",
-      "reported": "धन्यवाद। आपकी रिपोर्ट भेज दी गई।",
-      "alsoBlock": "{name} को ब्लॉक भी करें"
-    },
-    "reasons": {
-      "spam": "स्पैम",
-      "harassment": "उत्पीड़न या धमकाना",
-      "sexual": "यौन सामग्री",
-      "violence": "हिंसा या धमकी",
-      "self_harm": "खुद को नुकसान",
-      "illegal": "कुछ गैरकानूनी",
-      "other": "कुछ और"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5094,8 +4920,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5118,6 +4943,179 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "मैसेज",
+    "someone": "कोई",
+    "photo": "फ़ोटो",
+    "edited": "संपादित",
+    "deleted": "यह मैसेज मिटा दिया गया",
+    "pinned": "पिन किया गया",
+    "viaStella": "Stella ने भेजा",
+    "newMessages": "नए",
+    "replyingTo": "{name} को जवाब",
+    "cancelReply": "जवाब रद्द करें",
+    "backToList": "सभी मैसेज",
+    "members": {
+      "one": "{count} सदस्य",
+      "other": "{count} सदस्य"
+    },
+    "presence": {
+      "online": "अभी सक्रिय",
+      "idle": "दूर"
+    },
+    "list": {
+      "you": "आप",
+      "callLive": "कॉल में {count}",
+      "wantsToBeFriends": "@{handle} आपसे दोस्ती करना चाहते हैं",
+      "browseChannels": "चैनल देखें",
+      "addFriend": "दोस्त जोड़ें",
+      "newConversation": "नई बातचीत",
+      "requests": {
+        "one": "फ़्रेंड रिक्वेस्ट",
+        "other": "फ़्रेंड रिक्वेस्ट"
+      },
+      "direct": "डायरेक्ट मैसेज",
+      "teams": "टीमें",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "स्वीकारें",
+      "decline": "अस्वीकारें"
+    },
+    "sidebar": {
+      "collapse": "साइडबार छोटा करें",
+      "expand": "साइडबार बड़ा करें"
+    },
+    "actions": {
+      "more": "और",
+      "react": "रिएक्ट करें",
+      "reply": "जवाब दें",
+      "pin": "पिन करें",
+      "unpin": "अनपिन करें",
+      "copy": "टेक्स्ट कॉपी करें",
+      "edit": "बदलें",
+      "delete": "मिटाएँ",
+      "report": "मैसेज की रिपोर्ट करें…",
+      "block": "{name} को ब्लॉक करें",
+      "remove": "मैसेज हटाएँ"
+    },
+    "header": {
+      "call": "कॉल शुरू करें",
+      "pins": "पिन किए गए मैसेज",
+      "search": "बातचीत में खोजें",
+      "members": "सदस्य",
+      "more": "और"
+    },
+    "system": {
+      "created": "{name} ने यह ग्रुप बनाया",
+      "added": "{name} ने {people} को जोड़ा",
+      "joined": "{name} जुड़े",
+      "left": "{name} चले गए",
+      "removed": "{name} ने {person} को हटाया",
+      "renamed": "{name} ने नाम बदलकर {title} रखा",
+      "pinned": "{name} ने एक मैसेज पिन किया",
+      "callStarted": "{name} ने कॉल शुरू की",
+      "callEnded": "कॉल खत्म हुई",
+      "youCreated": "आपने यह ग्रुप बनाया",
+      "youAdded": "आपने {people} को जोड़ा",
+      "addedYou": "{name} ने आपको जोड़ा",
+      "addedYouAnd": "{name} ने आपको और {people} को जोड़ा",
+      "youJoined": "आप जुड़े",
+      "youLeft": "आप चले गए",
+      "youRemoved": "आपने {person} को हटाया",
+      "removedYou": "{name} ने आपको हटाया",
+      "youRenamed": "आपने नाम बदलकर {title} रखा",
+      "youPinned": "आपने एक मैसेज पिन किया",
+      "youCallStarted": "आपने कॉल शुरू की",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} टाइप कर रहे हैं",
+      "typingMany": "{names} टाइप कर रहे हैं",
+      "stellaWorking": "{name} की Stella जवाब लिख रही है"
+    },
+    "composer": {
+      "person": "{name} को मैसेज करें",
+      "group": "{name} में मैसेज करें",
+      "channel": "#{name} में मैसेज करें",
+      "readOnly": "आप यहाँ मैसेज नहीं भेज सकते"
+    },
+    "empty": {
+      "title": "कोई बातचीत खुली नहीं है",
+      "body": "शुरू करने के लिए बाईं ओर किसी को चुनें, या कोई दोस्त जोड़ें।",
+      "firstTitle": "अभी कोई बातचीत नहीं",
+      "firstBody": "किसी दोस्त को उनके @यूज़रनेम से जोड़ें या अपना इनवाइट लिंक शेयर करें।"
+    },
+    "addFriend": {
+      "title": "दोस्त जोड़ें",
+      "byHandle": "उनका @यूज़रनेम",
+      "handlePlaceholder": "@यूज़रनेम",
+      "send": "रिक्वेस्ट भेजें",
+      "sent": "{name} को रिक्वेस्ट भेजी गई",
+      "notFound": "इस यूज़रनेम वाला कोई नहीं है",
+      "yourLink": "आपका इनवाइट लिंक",
+      "linkHint": "जिसके पास भी यह लिंक है, वह आपको फ़्रेंड रिक्वेस्ट भेज सकता है।",
+      "copy": "लिंक कॉपी करें",
+      "copied": "कॉपी हुआ",
+      "pending": "{name} के स्वीकार करने का इंतज़ार है"
+    },
+    "failed": "यह नहीं हो पाया। फिर कोशिश करें।",
+    "sendFailed": "भेजा नहीं जा सका। आपका मैसेज वापस बॉक्स में है।",
+    "uploadFailed": "फ़ाइल अपलोड नहीं हो सकी। फिर कोशिश करें।",
+    "editing": "बदल रहे हैं",
+    "cancelEdit": "बदलाव रद्द करें",
+    "jumpLatest": "नए पर जाएँ",
+    "jumpNew": {
+      "one": "{count} नया मैसेज",
+      "other": "{count} नए मैसेज"
+    },
+    "start": {
+      "dm": "{name} के साथ आपकी बातचीत यहाँ से शुरू होती है",
+      "group": "{name} यहाँ से शुरू होता है",
+      "channel": "#{name} में आपका स्वागत है"
+    },
+    "new": {
+      "message": "नया मैसेज",
+      "group": "नया ग्रुप",
+      "team": "नई टीम"
+    },
+    "newConversation": {
+      "title": "नया मैसेज",
+      "search": "दोस्त खोजें",
+      "none": "कोई दोस्त मेल नहीं खाता",
+      "noFriends": "पहले कोई दोस्त जोड़ें, फिर उन्हें यहाँ मैसेज करें।"
+    },
+    "dialogs": {
+      "cancel": "रद्द करें",
+      "deleteTitle": "यह मैसेज मिटाएँ?",
+      "deleteBody": "यह बातचीत में सभी के लिए हट जाएगा।",
+      "blockTitle": "{name} को ब्लॉक करें?",
+      "blockBody": "वे आपको मैसेज नहीं कर पाएँगे, आपको जोड़ नहीं पाएँगे और यह नहीं देख पाएँगे कि आप कब सक्रिय हैं। आपको उनके मैसेज नहीं दिखेंगे। उन्हें बताया नहीं जाएगा।",
+      "blockConfirm": "ब्लॉक करें",
+      "reportTitle": "रिपोर्ट करें",
+      "reportMessage": "मैसेज की रिपोर्ट करें",
+      "reportBody": "Stella की सुरक्षा टीम रिपोर्ट की समीक्षा करती है। व्यक्ति को नहीं बताया जाता कि किसने रिपोर्ट की।",
+      "reportNote": "कुछ और जो हमें जानना चाहिए (वैकल्पिक)",
+      "reportSend": "रिपोर्ट भेजें",
+      "reported": "धन्यवाद। आपकी रिपोर्ट भेज दी गई।",
+      "alsoBlock": "{name} को ब्लॉक भी करें",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "स्पैम",
+      "harassment": "उत्पीड़न या धमकाना",
+      "sexual": "यौन सामग्री",
+      "violence": "हिंसा या धमकी",
+      "self_harm": "खुद को नुकसान",
+      "illegal": "कुछ गैरकानूनी",
+      "other": "कुछ और"
     },
     "emoji": {
       "title": "इमोजी",
@@ -5146,10 +5144,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

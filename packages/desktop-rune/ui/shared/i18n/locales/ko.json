@@ -4684,176 +4684,6 @@
         "hintClose": "닫기"
       }
     },
-    "title": "메시지",
-    "someone": "누군가",
-    "photo": "사진",
-    "edited": "수정됨",
-    "deleted": "삭제된 메시지입니다",
-    "pinned": "고정됨",
-    "viaStella": "Stella가 보냄",
-    "newMessages": "새 메시지",
-    "replyingTo": "{name}님에게 답장",
-    "cancelReply": "답장 취소",
-    "backToList": "모든 메시지",
-    "members": {
-      "other": "멤버 {count}명"
-    },
-    "presence": {
-      "online": "활동 중",
-      "idle": "자리 비움"
-    },
-    "list": {
-      "you": "나",
-      "callLive": "{count}명 통화 중",
-      "wantsToBeFriends": "@{handle}님의 친구 요청",
-      "browseChannels": "채널 둘러보기",
-      "addFriend": "친구 추가",
-      "newConversation": "새 대화",
-      "requests": {
-        "other": "친구 요청"
-      },
-      "direct": "다이렉트 메시지",
-      "teams": "팀",
-      "friendsBadge": {
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "수락",
-      "decline": "거절"
-    },
-    "sidebar": {
-      "collapse": "사이드바 접기",
-      "expand": "사이드바 펼치기"
-    },
-    "actions": {
-      "more": "더 보기",
-      "react": "반응 남기기",
-      "reply": "답장",
-      "pin": "고정",
-      "unpin": "고정 해제",
-      "copy": "텍스트 복사",
-      "edit": "수정",
-      "delete": "삭제",
-      "report": "메시지 신고…",
-      "block": "{name}님 차단",
-      "remove": "메시지 삭제"
-    },
-    "header": {
-      "call": "통화 시작",
-      "pins": "고정된 메시지",
-      "search": "대화에서 검색",
-      "members": "멤버",
-      "more": "더 보기"
-    },
-    "system": {
-      "created": "{name}님이 이 그룹을 만들었어요",
-      "added": "{name}님이 {people}님을 추가했어요",
-      "joined": "{name}님이 참여했어요",
-      "left": "{name}님이 나갔어요",
-      "removed": "{name}님이 {person}님을 내보냈어요",
-      "renamed": "{name}님이 이름을 '{title}'(으)로 바꿨어요",
-      "pinned": "{name}님이 메시지를 고정했어요",
-      "callStarted": "{name}님이 통화를 시작했어요",
-      "callEnded": "통화가 종료됐어요",
-      "youCreated": "내가 이 그룹을 만들었어요",
-      "youAdded": "내가 {people}님을 추가했어요",
-      "addedYou": "{name}님이 나를 추가했어요",
-      "addedYouAnd": "{name}님이 나와 {people}님을 추가했어요",
-      "youJoined": "내가 참여했어요",
-      "youLeft": "내가 나갔어요",
-      "youRemoved": "내가 {person}님을 내보냈어요",
-      "removedYou": "{name}님이 나를 내보냈어요",
-      "youRenamed": "내가 이름을 '{title}'(으)로 바꿨어요",
-      "youPinned": "내가 메시지를 고정했어요",
-      "youCallStarted": "내가 통화를 시작했어요",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name}님이 입력 중",
-      "typingMany": "{names}님이 입력 중",
-      "stellaWorking": "{name}님의 Stella가 답장을 작성하는 중"
-    },
-    "composer": {
-      "person": "{name}님에게 메시지 보내기",
-      "group": "{name}에 메시지 보내기",
-      "channel": "#{name}에 메시지 보내기",
-      "readOnly": "여기에는 메시지를 보낼 수 없어요"
-    },
-    "empty": {
-      "title": "열린 대화가 없어요",
-      "body": "왼쪽에서 대화 상대를 고르거나 친구를 추가해 시작하세요.",
-      "firstTitle": "아직 대화가 없어요",
-      "firstBody": "@사용자 이름으로 친구를 추가하거나 초대 링크를 공유하세요."
-    },
-    "addFriend": {
-      "title": "친구 추가",
-      "byHandle": "상대의 @사용자 이름",
-      "handlePlaceholder": "@사용자이름",
-      "send": "요청 보내기",
-      "sent": "{name}님에게 요청을 보냈어요",
-      "notFound": "이 사용자 이름을 가진 사람이 없어요",
-      "yourLink": "내 초대 링크",
-      "linkHint": "이 링크가 있는 사람은 누구나 나에게 친구 요청을 보낼 수 있어요.",
-      "copy": "링크 복사",
-      "copied": "복사됨",
-      "pending": "{name}님의 수락을 기다리는 중"
-    },
-    "failed": "실패했어요. 다시 시도하세요.",
-    "sendFailed": "보내지 못했어요. 메시지가 입력창에 다시 들어가 있어요.",
-    "uploadFailed": "파일을 업로드하지 못했어요. 다시 시도하세요.",
-    "editing": "수정 중",
-    "cancelEdit": "수정 취소",
-    "jumpLatest": "최신 메시지로 이동",
-    "jumpNew": {
-      "other": "새 메시지 {count}개"
-    },
-    "start": {
-      "dm": "{name}님과의 대화가 여기서 시작돼요",
-      "group": "{name}의 시작이에요",
-      "channel": "#{name}에 오신 걸 환영해요"
-    },
-    "signedOut": {
-      "title": "메시지를 쓰려면 Stella 계정이 필요해요",
-      "body": "로그인하고 친구, 그룹, 팀에 메시지를 보내세요.",
-      "action": "로그인"
-    },
-    "new": {
-      "message": "새 메시지",
-      "group": "새 그룹",
-      "team": "새 팀"
-    },
-    "newConversation": {
-      "title": "새 메시지",
-      "search": "친구 검색",
-      "none": "일치하는 친구가 없어요",
-      "noFriends": "먼저 친구를 추가한 다음 여기서 메시지를 보내세요."
-    },
-    "dialogs": {
-      "cancel": "취소",
-      "deleteTitle": "이 메시지를 삭제할까요?",
-      "deleteBody": "대화에 있는 모든 사람에게서 삭제돼요.",
-      "blockTitle": "{name}님을 차단할까요?",
-      "blockBody": "상대는 나에게 메시지를 보내거나, 나를 추가하거나, 내 활동 상태를 볼 수 없어요. 나도 상대의 메시지를 볼 수 없어요. 상대에게는 알리지 않아요.",
-      "blockConfirm": "차단",
-      "reportTitle": "신고",
-      "reportMessage": "메시지 신고",
-      "reportBody": "Stella 안전팀이 신고를 검토해요. 누가 신고했는지는 상대에게 알리지 않아요.",
-      "reportNote": "더 알려 줄 내용(선택 사항)",
-      "reportSend": "신고 보내기",
-      "reported": "감사합니다. 신고가 접수됐어요.",
-      "alsoBlock": "{name}님도 차단"
-    },
-    "reasons": {
-      "spam": "스팸",
-      "harassment": "괴롭힘 또는 따돌림",
-      "sexual": "성적인 콘텐츠",
-      "violence": "폭력 또는 위협",
-      "self_harm": "자해",
-      "illegal": "불법적인 내용",
-      "other": "기타"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5028,8 +4858,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5051,6 +4880,175 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "메시지",
+    "someone": "누군가",
+    "photo": "사진",
+    "edited": "수정됨",
+    "deleted": "삭제된 메시지입니다",
+    "pinned": "고정됨",
+    "viaStella": "Stella가 보냄",
+    "newMessages": "새 메시지",
+    "replyingTo": "{name}님에게 답장",
+    "cancelReply": "답장 취소",
+    "backToList": "모든 메시지",
+    "members": {
+      "other": "멤버 {count}명"
+    },
+    "presence": {
+      "online": "활동 중",
+      "idle": "자리 비움"
+    },
+    "list": {
+      "you": "나",
+      "callLive": "{count}명 통화 중",
+      "wantsToBeFriends": "@{handle}님의 친구 요청",
+      "browseChannels": "채널 둘러보기",
+      "addFriend": "친구 추가",
+      "newConversation": "새 대화",
+      "requests": {
+        "other": "친구 요청"
+      },
+      "direct": "다이렉트 메시지",
+      "teams": "팀",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "수락",
+      "decline": "거절"
+    },
+    "sidebar": {
+      "collapse": "사이드바 접기",
+      "expand": "사이드바 펼치기"
+    },
+    "actions": {
+      "more": "더 보기",
+      "react": "반응 남기기",
+      "reply": "답장",
+      "pin": "고정",
+      "unpin": "고정 해제",
+      "copy": "텍스트 복사",
+      "edit": "수정",
+      "delete": "삭제",
+      "report": "메시지 신고…",
+      "block": "{name}님 차단",
+      "remove": "메시지 삭제"
+    },
+    "header": {
+      "call": "통화 시작",
+      "pins": "고정된 메시지",
+      "search": "대화에서 검색",
+      "members": "멤버",
+      "more": "더 보기"
+    },
+    "system": {
+      "created": "{name}님이 이 그룹을 만들었어요",
+      "added": "{name}님이 {people}님을 추가했어요",
+      "joined": "{name}님이 참여했어요",
+      "left": "{name}님이 나갔어요",
+      "removed": "{name}님이 {person}님을 내보냈어요",
+      "renamed": "{name}님이 이름을 '{title}'(으)로 바꿨어요",
+      "pinned": "{name}님이 메시지를 고정했어요",
+      "callStarted": "{name}님이 통화를 시작했어요",
+      "callEnded": "통화가 종료됐어요",
+      "youCreated": "내가 이 그룹을 만들었어요",
+      "youAdded": "내가 {people}님을 추가했어요",
+      "addedYou": "{name}님이 나를 추가했어요",
+      "addedYouAnd": "{name}님이 나와 {people}님을 추가했어요",
+      "youJoined": "내가 참여했어요",
+      "youLeft": "내가 나갔어요",
+      "youRemoved": "내가 {person}님을 내보냈어요",
+      "removedYou": "{name}님이 나를 내보냈어요",
+      "youRenamed": "내가 이름을 '{title}'(으)로 바꿨어요",
+      "youPinned": "내가 메시지를 고정했어요",
+      "youCallStarted": "내가 통화를 시작했어요",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name}님이 입력 중",
+      "typingMany": "{names}님이 입력 중",
+      "stellaWorking": "{name}님의 Stella가 답장을 작성하는 중"
+    },
+    "composer": {
+      "person": "{name}님에게 메시지 보내기",
+      "group": "{name}에 메시지 보내기",
+      "channel": "#{name}에 메시지 보내기",
+      "readOnly": "여기에는 메시지를 보낼 수 없어요"
+    },
+    "empty": {
+      "title": "열린 대화가 없어요",
+      "body": "왼쪽에서 대화 상대를 고르거나 친구를 추가해 시작하세요.",
+      "firstTitle": "아직 대화가 없어요",
+      "firstBody": "@사용자 이름으로 친구를 추가하거나 초대 링크를 공유하세요."
+    },
+    "addFriend": {
+      "title": "친구 추가",
+      "byHandle": "상대의 @사용자 이름",
+      "handlePlaceholder": "@사용자이름",
+      "send": "요청 보내기",
+      "sent": "{name}님에게 요청을 보냈어요",
+      "notFound": "이 사용자 이름을 가진 사람이 없어요",
+      "yourLink": "내 초대 링크",
+      "linkHint": "이 링크가 있는 사람은 누구나 나에게 친구 요청을 보낼 수 있어요.",
+      "copy": "링크 복사",
+      "copied": "복사됨",
+      "pending": "{name}님의 수락을 기다리는 중"
+    },
+    "failed": "실패했어요. 다시 시도하세요.",
+    "sendFailed": "보내지 못했어요. 메시지가 입력창에 다시 들어가 있어요.",
+    "uploadFailed": "파일을 업로드하지 못했어요. 다시 시도하세요.",
+    "editing": "수정 중",
+    "cancelEdit": "수정 취소",
+    "jumpLatest": "최신 메시지로 이동",
+    "jumpNew": {
+      "other": "새 메시지 {count}개"
+    },
+    "start": {
+      "dm": "{name}님과의 대화가 여기서 시작돼요",
+      "group": "{name}의 시작이에요",
+      "channel": "#{name}에 오신 걸 환영해요"
+    },
+    "new": {
+      "message": "새 메시지",
+      "group": "새 그룹",
+      "team": "새 팀"
+    },
+    "newConversation": {
+      "title": "새 메시지",
+      "search": "친구 검색",
+      "none": "일치하는 친구가 없어요",
+      "noFriends": "먼저 친구를 추가한 다음 여기서 메시지를 보내세요."
+    },
+    "dialogs": {
+      "cancel": "취소",
+      "deleteTitle": "이 메시지를 삭제할까요?",
+      "deleteBody": "대화에 있는 모든 사람에게서 삭제돼요.",
+      "blockTitle": "{name}님을 차단할까요?",
+      "blockBody": "상대는 나에게 메시지를 보내거나, 나를 추가하거나, 내 활동 상태를 볼 수 없어요. 나도 상대의 메시지를 볼 수 없어요. 상대에게는 알리지 않아요.",
+      "blockConfirm": "차단",
+      "reportTitle": "신고",
+      "reportMessage": "메시지 신고",
+      "reportBody": "Stella 안전팀이 신고를 검토해요. 누가 신고했는지는 상대에게 알리지 않아요.",
+      "reportNote": "더 알려 줄 내용(선택 사항)",
+      "reportSend": "신고 보내기",
+      "reported": "감사합니다. 신고가 접수됐어요.",
+      "alsoBlock": "{name}님도 차단",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "스팸",
+      "harassment": "괴롭힘 또는 따돌림",
+      "sexual": "성적인 콘텐츠",
+      "violence": "폭력 또는 위협",
+      "self_harm": "자해",
+      "illegal": "불법적인 내용",
+      "other": "기타"
     },
     "emoji": {
       "title": "이모지",
@@ -5079,10 +5077,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

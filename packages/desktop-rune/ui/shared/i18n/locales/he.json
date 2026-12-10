@@ -4804,184 +4804,6 @@
         "hintClose": "סגירה"
       }
     },
-    "title": "הודעות",
-    "someone": "מישהו",
-    "photo": "תמונה",
-    "edited": "נערכה",
-    "deleted": "ההודעה נמחקה",
-    "pinned": "מוצמדת",
-    "viaStella": "נשלחה על ידי Stella",
-    "newMessages": "חדשות",
-    "replyingTo": "תשובה ל-{name}",
-    "cancelReply": "ביטול התשובה",
-    "backToList": "כל ההודעות",
-    "members": {
-      "one": "משתתף אחד",
-      "other": "{count} משתתפים",
-      "two": "{count} משתתפים"
-    },
-    "presence": {
-      "online": "פעיל/ה עכשיו",
-      "idle": "לא זמין/ה"
-    },
-    "list": {
-      "you": "אני",
-      "callLive": "בשיחה: {count}",
-      "wantsToBeFriends": "@{handle} שלח/ה לכם בקשת חברות",
-      "browseChannels": "עיון בערוצים",
-      "addFriend": "הוספת חבר",
-      "newConversation": "צ׳אט חדש",
-      "requests": {
-        "one": "בקשת חברות",
-        "other": "בקשות חברות",
-        "two": "בקשות חברות"
-      },
-      "direct": "הודעות ישירות",
-      "teams": "צוותים",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests",
-        "two": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "אישור",
-      "decline": "דחייה"
-    },
-    "sidebar": {
-      "collapse": "כיווץ סרגל הצד",
-      "expand": "הרחבת סרגל הצד"
-    },
-    "actions": {
-      "more": "עוד",
-      "react": "תגובת אימוג׳י",
-      "reply": "השב",
-      "pin": "הצמדה",
-      "unpin": "ביטול הצמדה",
-      "copy": "העתקת הטקסט",
-      "edit": "עריכה",
-      "delete": "מחק",
-      "report": "דיווח על ההודעה…",
-      "block": "חסימת {name}",
-      "remove": "הסרת ההודעה"
-    },
-    "header": {
-      "call": "התחלת שיחה",
-      "pins": "הודעות מוצמדות",
-      "search": "חיפוש בצ׳אט",
-      "members": "משתתפים",
-      "more": "עוד"
-    },
-    "system": {
-      "created": "{name} יצר/ה את הקבוצה",
-      "added": "{name} הוסיף/ה את {people}",
-      "joined": "{name} הצטרף/ה",
-      "left": "{name} עזב/ה",
-      "removed": "{name} הסיר/ה את {person}",
-      "renamed": "{name} שינה/תה את השם ל-{title}",
-      "pinned": "{name} הצמיד/ה הודעה",
-      "callStarted": "{name} התחיל/ה שיחה",
-      "callEnded": "השיחה הסתיימה",
-      "youCreated": "יצרת את הקבוצה",
-      "youAdded": "הוספת את {people}",
-      "addedYou": "{name} הוסיף/ה אותך",
-      "addedYouAnd": "{name} הוסיף/ה אותך ואת {people}",
-      "youJoined": "הצטרפת",
-      "youLeft": "עזבת",
-      "youRemoved": "הסרת את {person}",
-      "removedYou": "{name} הסיר/ה אותך",
-      "youRenamed": "שינית את השם ל-{title}",
-      "youPinned": "הצמדת הודעה",
-      "youCallStarted": "התחלת שיחה",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} מקליד/ה",
-      "typingMany": "{names} מקלידים",
-      "stellaWorking": "Stella של {name} כותבת תשובה"
-    },
-    "composer": {
-      "person": "הודעה ל-{name}",
-      "group": "הודעה ל-{name}",
-      "channel": "הודעה ב-#{name}",
-      "readOnly": "אי אפשר לשלוח הודעות כאן"
-    },
-    "empty": {
-      "title": "אין צ׳אט פתוח",
-      "body": "בחרו מישהו מהרשימה, או הוסיפו חבר כדי להתחיל.",
-      "firstTitle": "עדיין אין צ׳אטים",
-      "firstBody": "הוסיפו חבר לפי שם המשתמש (@) שלו, או שתפו את קישור ההזמנה שלכם."
-    },
-    "addFriend": {
-      "title": "הוספת חבר",
-      "byHandle": "שם המשתמש (@) של החבר",
-      "handlePlaceholder": "@שם_משתמש",
-      "send": "שליחת בקשה",
-      "sent": "הבקשה נשלחה אל {name}",
-      "notFound": "אין אף אחד עם שם המשתמש הזה",
-      "yourLink": "קישור ההזמנה שלכם",
-      "linkHint": "כל מי שיש לו את הקישור הזה יכול לשלוח לכם בקשת חברות.",
-      "copy": "העתק קישור",
-      "copied": "הועתק",
-      "pending": "ממתין לאישור של {name}"
-    },
-    "failed": "זה לא עבד. נסו שוב.",
-    "sendFailed": "השליחה נכשלה. ההודעה חזרה לתיבת הכתיבה.",
-    "uploadFailed": "לא הצלחנו להעלות את הקובץ. נסו שוב.",
-    "editing": "עריכה",
-    "cancelEdit": "ביטול העריכה",
-    "jumpLatest": "מעבר לאחרונות",
-    "jumpNew": {
-      "one": "הודעה חדשה אחת",
-      "other": "{count} הודעות חדשות",
-      "two": "{count} הודעות חדשות"
-    },
-    "start": {
-      "dm": "כאן מתחיל הצ׳אט שלכם עם {name}",
-      "group": "כאן מתחילה {name}",
-      "channel": "ברוכים הבאים ל-#{name}"
-    },
-    "signedOut": {
-      "title": "להודעות צריך חשבון Stella",
-      "body": "התחברו כדי לשלוח הודעות לחברים, לקבוצות ולצוותים.",
-      "action": "התחברות"
-    },
-    "new": {
-      "message": "הודעה חדשה",
-      "group": "קבוצה חדשה",
-      "team": "צוות חדש"
-    },
-    "newConversation": {
-      "title": "הודעה חדשה",
-      "search": "חיפוש חברים",
-      "none": "אין חברים תואמים",
-      "noFriends": "קודם מוסיפים חבר, ואז אפשר לשלוח לו הודעה כאן."
-    },
-    "dialogs": {
-      "cancel": "ביטול",
-      "deleteTitle": "למחוק את ההודעה?",
-      "deleteBody": "היא תוסר אצל כל המשתתפים בצ׳אט.",
-      "blockTitle": "לחסום את {name}?",
-      "blockBody": "לא תהיה לו/ה אפשרות לשלוח לכם הודעות, להוסיף אתכם או לראות מתי אתם פעילים. אתם לא תראו את ההודעות שלו/ה. הוא/היא לא יקבלו הודעה על כך.",
-      "blockConfirm": "חסימה",
-      "reportTitle": "דיווח",
-      "reportMessage": "דיווח על הודעה",
-      "reportBody": "צוות הבטיחות של Stella בודק דיווחים. האדם לא יידע מי דיווח עליו.",
-      "reportNote": "עוד משהו שכדאי שנדע (לא חובה)",
-      "reportSend": "שליחת הדיווח",
-      "reported": "תודה. הדיווח נשלח.",
-      "alsoBlock": "לחסום גם את {name}"
-    },
-    "reasons": {
-      "spam": "ספאם",
-      "harassment": "הטרדה או בריונות",
-      "sexual": "תוכן מיני",
-      "violence": "אלימות או איומים",
-      "self_harm": "פגיעה עצמית",
-      "illegal": "משהו לא חוקי",
-      "other": "משהו אחר"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5158,8 +4980,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5183,6 +5004,183 @@
           "two": "{count} channels of {max}"
         }
       }
+    },
+    "title": "הודעות",
+    "someone": "מישהו",
+    "photo": "תמונה",
+    "edited": "נערכה",
+    "deleted": "ההודעה נמחקה",
+    "pinned": "מוצמדת",
+    "viaStella": "נשלחה על ידי Stella",
+    "newMessages": "חדשות",
+    "replyingTo": "תשובה ל-{name}",
+    "cancelReply": "ביטול התשובה",
+    "backToList": "כל ההודעות",
+    "members": {
+      "one": "משתתף אחד",
+      "other": "{count} משתתפים",
+      "two": "{count} משתתפים"
+    },
+    "presence": {
+      "online": "פעיל/ה עכשיו",
+      "idle": "לא זמין/ה"
+    },
+    "list": {
+      "you": "אני",
+      "callLive": "בשיחה: {count}",
+      "wantsToBeFriends": "@{handle} שלח/ה לכם בקשת חברות",
+      "browseChannels": "עיון בערוצים",
+      "addFriend": "הוספת חבר",
+      "newConversation": "צ׳אט חדש",
+      "requests": {
+        "one": "בקשת חברות",
+        "other": "בקשות חברות",
+        "two": "בקשות חברות"
+      },
+      "direct": "הודעות ישירות",
+      "teams": "צוותים",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests",
+        "two": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "אישור",
+      "decline": "דחייה"
+    },
+    "sidebar": {
+      "collapse": "כיווץ סרגל הצד",
+      "expand": "הרחבת סרגל הצד"
+    },
+    "actions": {
+      "more": "עוד",
+      "react": "תגובת אימוג׳י",
+      "reply": "השב",
+      "pin": "הצמדה",
+      "unpin": "ביטול הצמדה",
+      "copy": "העתקת הטקסט",
+      "edit": "עריכה",
+      "delete": "מחק",
+      "report": "דיווח על ההודעה…",
+      "block": "חסימת {name}",
+      "remove": "הסרת ההודעה"
+    },
+    "header": {
+      "call": "התחלת שיחה",
+      "pins": "הודעות מוצמדות",
+      "search": "חיפוש בצ׳אט",
+      "members": "משתתפים",
+      "more": "עוד"
+    },
+    "system": {
+      "created": "{name} יצר/ה את הקבוצה",
+      "added": "{name} הוסיף/ה את {people}",
+      "joined": "{name} הצטרף/ה",
+      "left": "{name} עזב/ה",
+      "removed": "{name} הסיר/ה את {person}",
+      "renamed": "{name} שינה/תה את השם ל-{title}",
+      "pinned": "{name} הצמיד/ה הודעה",
+      "callStarted": "{name} התחיל/ה שיחה",
+      "callEnded": "השיחה הסתיימה",
+      "youCreated": "יצרת את הקבוצה",
+      "youAdded": "הוספת את {people}",
+      "addedYou": "{name} הוסיף/ה אותך",
+      "addedYouAnd": "{name} הוסיף/ה אותך ואת {people}",
+      "youJoined": "הצטרפת",
+      "youLeft": "עזבת",
+      "youRemoved": "הסרת את {person}",
+      "removedYou": "{name} הסיר/ה אותך",
+      "youRenamed": "שינית את השם ל-{title}",
+      "youPinned": "הצמדת הודעה",
+      "youCallStarted": "התחלת שיחה",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} מקליד/ה",
+      "typingMany": "{names} מקלידים",
+      "stellaWorking": "Stella של {name} כותבת תשובה"
+    },
+    "composer": {
+      "person": "הודעה ל-{name}",
+      "group": "הודעה ל-{name}",
+      "channel": "הודעה ב-#{name}",
+      "readOnly": "אי אפשר לשלוח הודעות כאן"
+    },
+    "empty": {
+      "title": "אין צ׳אט פתוח",
+      "body": "בחרו מישהו מהרשימה, או הוסיפו חבר כדי להתחיל.",
+      "firstTitle": "עדיין אין צ׳אטים",
+      "firstBody": "הוסיפו חבר לפי שם המשתמש (@) שלו, או שתפו את קישור ההזמנה שלכם."
+    },
+    "addFriend": {
+      "title": "הוספת חבר",
+      "byHandle": "שם המשתמש (@) של החבר",
+      "handlePlaceholder": "@שם_משתמש",
+      "send": "שליחת בקשה",
+      "sent": "הבקשה נשלחה אל {name}",
+      "notFound": "אין אף אחד עם שם המשתמש הזה",
+      "yourLink": "קישור ההזמנה שלכם",
+      "linkHint": "כל מי שיש לו את הקישור הזה יכול לשלוח לכם בקשת חברות.",
+      "copy": "העתק קישור",
+      "copied": "הועתק",
+      "pending": "ממתין לאישור של {name}"
+    },
+    "failed": "זה לא עבד. נסו שוב.",
+    "sendFailed": "השליחה נכשלה. ההודעה חזרה לתיבת הכתיבה.",
+    "uploadFailed": "לא הצלחנו להעלות את הקובץ. נסו שוב.",
+    "editing": "עריכה",
+    "cancelEdit": "ביטול העריכה",
+    "jumpLatest": "מעבר לאחרונות",
+    "jumpNew": {
+      "one": "הודעה חדשה אחת",
+      "other": "{count} הודעות חדשות",
+      "two": "{count} הודעות חדשות"
+    },
+    "start": {
+      "dm": "כאן מתחיל הצ׳אט שלכם עם {name}",
+      "group": "כאן מתחילה {name}",
+      "channel": "ברוכים הבאים ל-#{name}"
+    },
+    "new": {
+      "message": "הודעה חדשה",
+      "group": "קבוצה חדשה",
+      "team": "צוות חדש"
+    },
+    "newConversation": {
+      "title": "הודעה חדשה",
+      "search": "חיפוש חברים",
+      "none": "אין חברים תואמים",
+      "noFriends": "קודם מוסיפים חבר, ואז אפשר לשלוח לו הודעה כאן."
+    },
+    "dialogs": {
+      "cancel": "ביטול",
+      "deleteTitle": "למחוק את ההודעה?",
+      "deleteBody": "היא תוסר אצל כל המשתתפים בצ׳אט.",
+      "blockTitle": "לחסום את {name}?",
+      "blockBody": "לא תהיה לו/ה אפשרות לשלוח לכם הודעות, להוסיף אתכם או לראות מתי אתם פעילים. אתם לא תראו את ההודעות שלו/ה. הוא/היא לא יקבלו הודעה על כך.",
+      "blockConfirm": "חסימה",
+      "reportTitle": "דיווח",
+      "reportMessage": "דיווח על הודעה",
+      "reportBody": "צוות הבטיחות של Stella בודק דיווחים. האדם לא יידע מי דיווח עליו.",
+      "reportNote": "עוד משהו שכדאי שנדע (לא חובה)",
+      "reportSend": "שליחת הדיווח",
+      "reported": "תודה. הדיווח נשלח.",
+      "alsoBlock": "לחסום גם את {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "ספאם",
+      "harassment": "הטרדה או בריונות",
+      "sexual": "תוכן מיני",
+      "violence": "אלימות או איומים",
+      "self_harm": "פגיעה עצמית",
+      "illegal": "משהו לא חוקי",
+      "other": "משהו אחר"
     },
     "emoji": {
       "title": "אמוג׳י",
@@ -5211,10 +5209,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

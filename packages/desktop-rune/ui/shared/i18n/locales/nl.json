@@ -4745,180 +4745,6 @@
         "hintClose": "Sluiten"
       }
     },
-    "title": "Berichten",
-    "someone": "Iemand",
-    "photo": "Foto",
-    "edited": "bewerkt",
-    "deleted": "Dit bericht is verwijderd",
-    "pinned": "Vastgezet",
-    "viaStella": "Verstuurd door Stella",
-    "newMessages": "Nieuw",
-    "replyingTo": "Antwoord aan {name}",
-    "cancelReply": "Antwoord annuleren",
-    "backToList": "Alle berichten",
-    "members": {
-      "one": "{count} lid",
-      "other": "{count} leden"
-    },
-    "presence": {
-      "online": "Nu actief",
-      "idle": "Afwezig"
-    },
-    "list": {
-      "you": "Jij",
-      "callLive": "{count} in oproep",
-      "wantsToBeFriends": "@{handle} wil vrienden worden",
-      "browseChannels": "Kanalen bekijken",
-      "addFriend": "Vriend toevoegen",
-      "newConversation": "Nieuw gesprek",
-      "requests": {
-        "one": "Vriendschapsverzoek",
-        "other": "Vriendschapsverzoeken"
-      },
-      "direct": "Privéberichten",
-      "teams": "Teams",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Accepteren",
-      "decline": "Weigeren"
-    },
-    "sidebar": {
-      "collapse": "Zijbalk inklappen",
-      "expand": "Zijbalk uitklappen"
-    },
-    "actions": {
-      "more": "Meer",
-      "react": "Reageren",
-      "reply": "Beantwoorden",
-      "pin": "Vastzetten",
-      "unpin": "Losmaken",
-      "copy": "Tekst kopiëren",
-      "edit": "Bewerken",
-      "delete": "Verwijderen",
-      "report": "Bericht melden…",
-      "block": "{name} blokkeren",
-      "remove": "Bericht verwijderen"
-    },
-    "header": {
-      "call": "Bellen",
-      "pins": "Vastgezette berichten",
-      "search": "Zoeken in gesprek",
-      "members": "Leden",
-      "more": "Meer"
-    },
-    "system": {
-      "created": "{name} heeft deze groep gemaakt",
-      "added": "{name} heeft {people} toegevoegd",
-      "joined": "{name} doet nu mee",
-      "left": "{name} is vertrokken",
-      "removed": "{name} heeft {person} verwijderd",
-      "renamed": "{name} heeft de naam gewijzigd in {title}",
-      "pinned": "{name} heeft een bericht vastgezet",
-      "callStarted": "{name} is een oproep gestart",
-      "callEnded": "Oproep beëindigd",
-      "youCreated": "Je hebt deze groep gemaakt",
-      "youAdded": "Je hebt {people} toegevoegd",
-      "addedYou": "{name} heeft je toegevoegd",
-      "addedYouAnd": "{name} heeft jou en {people} toegevoegd",
-      "youJoined": "Je doet nu mee",
-      "youLeft": "Je bent vertrokken",
-      "youRemoved": "Je hebt {person} verwijderd",
-      "removedYou": "{name} heeft je verwijderd",
-      "youRenamed": "Je hebt de naam gewijzigd in {title}",
-      "youPinned": "Je hebt een bericht vastgezet",
-      "youCallStarted": "Je bent een oproep gestart",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} is aan het typen",
-      "typingMany": "{names} zijn aan het typen",
-      "stellaWorking": "De Stella van {name} werkt aan een antwoord"
-    },
-    "composer": {
-      "person": "Bericht aan {name}",
-      "group": "Bericht aan {name}",
-      "channel": "Bericht in #{name}",
-      "readOnly": "Je kunt hier geen berichten sturen"
-    },
-    "empty": {
-      "title": "Geen gesprek geopend",
-      "body": "Kies links iemand, of voeg een vriend toe om te beginnen.",
-      "firstTitle": "Nog geen gesprekken",
-      "firstBody": "Voeg een vriend toe via zijn @gebruikersnaam of deel je uitnodigingslink."
-    },
-    "addFriend": {
-      "title": "Vriend toevoegen",
-      "byHandle": "Hun @gebruikersnaam",
-      "handlePlaceholder": "@gebruikersnaam",
-      "send": "Verzoek versturen",
-      "sent": "Verzoek verstuurd naar {name}",
-      "notFound": "Niemand heeft die gebruikersnaam",
-      "yourLink": "Jouw uitnodigingslink",
-      "linkHint": "Iedereen met deze link kan je een vriendschapsverzoek sturen.",
-      "copy": "Link kopiëren",
-      "copied": "Gekopieerd",
-      "pending": "Wachten tot {name} accepteert"
-    },
-    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
-    "sendFailed": "Versturen mislukt. Je bericht staat weer in het tekstvak.",
-    "uploadFailed": "Het bestand kon niet worden geüpload. Probeer het opnieuw.",
-    "editing": "Bewerken",
-    "cancelEdit": "Bewerken annuleren",
-    "jumpLatest": "Naar nieuwste",
-    "jumpNew": {
-      "one": "{count} nieuw bericht",
-      "other": "{count} nieuwe berichten"
-    },
-    "start": {
-      "dm": "Dit is het begin van je gesprek met {name}",
-      "group": "Dit is het begin van {name}",
-      "channel": "Welkom in #{name}"
-    },
-    "signedOut": {
-      "title": "Voor Berichten heb je een Stella-account nodig",
-      "body": "Log in om vrienden, groepen en teams berichten te sturen.",
-      "action": "Inloggen"
-    },
-    "new": {
-      "message": "Nieuw bericht",
-      "group": "Nieuwe groep",
-      "team": "Nieuw team"
-    },
-    "newConversation": {
-      "title": "Nieuw bericht",
-      "search": "Vrienden zoeken",
-      "none": "Geen vrienden gevonden",
-      "noFriends": "Voeg eerst een vriend toe en stuur hem dan hier een bericht."
-    },
-    "dialogs": {
-      "cancel": "Annuleren",
-      "deleteTitle": "Dit bericht verwijderen?",
-      "deleteBody": "Het wordt voor iedereen in het gesprek verwijderd.",
-      "blockTitle": "{name} blokkeren?",
-      "blockBody": "Deze persoon kan je geen berichten sturen, je niet toevoegen en niet zien wanneer je actief bent. Jij ziet de berichten van deze persoon niet. Diegene krijgt geen melding.",
-      "blockConfirm": "Blokkeren",
-      "reportTitle": "Melden",
-      "reportMessage": "Bericht melden",
-      "reportBody": "Het veiligheidsteam van Stella bekijkt meldingen. De persoon hoort niet wie de melding heeft gedaan.",
-      "reportNote": "Nog iets wat we moeten weten (optioneel)",
-      "reportSend": "Melding versturen",
-      "reported": "Bedankt. Je melding is verstuurd.",
-      "alsoBlock": "{name} ook blokkeren"
-    },
-    "reasons": {
-      "spam": "Spam",
-      "harassment": "Intimidatie of pesten",
-      "sexual": "Seksuele inhoud",
-      "violence": "Geweld of bedreigingen",
-      "self_harm": "Zelfbeschadiging",
-      "illegal": "Iets illegaals",
-      "other": "Iets anders"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5094,8 +4920,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5118,6 +4943,179 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Berichten",
+    "someone": "Iemand",
+    "photo": "Foto",
+    "edited": "bewerkt",
+    "deleted": "Dit bericht is verwijderd",
+    "pinned": "Vastgezet",
+    "viaStella": "Verstuurd door Stella",
+    "newMessages": "Nieuw",
+    "replyingTo": "Antwoord aan {name}",
+    "cancelReply": "Antwoord annuleren",
+    "backToList": "Alle berichten",
+    "members": {
+      "one": "{count} lid",
+      "other": "{count} leden"
+    },
+    "presence": {
+      "online": "Nu actief",
+      "idle": "Afwezig"
+    },
+    "list": {
+      "you": "Jij",
+      "callLive": "{count} in oproep",
+      "wantsToBeFriends": "@{handle} wil vrienden worden",
+      "browseChannels": "Kanalen bekijken",
+      "addFriend": "Vriend toevoegen",
+      "newConversation": "Nieuw gesprek",
+      "requests": {
+        "one": "Vriendschapsverzoek",
+        "other": "Vriendschapsverzoeken"
+      },
+      "direct": "Privéberichten",
+      "teams": "Teams",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Accepteren",
+      "decline": "Weigeren"
+    },
+    "sidebar": {
+      "collapse": "Zijbalk inklappen",
+      "expand": "Zijbalk uitklappen"
+    },
+    "actions": {
+      "more": "Meer",
+      "react": "Reageren",
+      "reply": "Beantwoorden",
+      "pin": "Vastzetten",
+      "unpin": "Losmaken",
+      "copy": "Tekst kopiëren",
+      "edit": "Bewerken",
+      "delete": "Verwijderen",
+      "report": "Bericht melden…",
+      "block": "{name} blokkeren",
+      "remove": "Bericht verwijderen"
+    },
+    "header": {
+      "call": "Bellen",
+      "pins": "Vastgezette berichten",
+      "search": "Zoeken in gesprek",
+      "members": "Leden",
+      "more": "Meer"
+    },
+    "system": {
+      "created": "{name} heeft deze groep gemaakt",
+      "added": "{name} heeft {people} toegevoegd",
+      "joined": "{name} doet nu mee",
+      "left": "{name} is vertrokken",
+      "removed": "{name} heeft {person} verwijderd",
+      "renamed": "{name} heeft de naam gewijzigd in {title}",
+      "pinned": "{name} heeft een bericht vastgezet",
+      "callStarted": "{name} is een oproep gestart",
+      "callEnded": "Oproep beëindigd",
+      "youCreated": "Je hebt deze groep gemaakt",
+      "youAdded": "Je hebt {people} toegevoegd",
+      "addedYou": "{name} heeft je toegevoegd",
+      "addedYouAnd": "{name} heeft jou en {people} toegevoegd",
+      "youJoined": "Je doet nu mee",
+      "youLeft": "Je bent vertrokken",
+      "youRemoved": "Je hebt {person} verwijderd",
+      "removedYou": "{name} heeft je verwijderd",
+      "youRenamed": "Je hebt de naam gewijzigd in {title}",
+      "youPinned": "Je hebt een bericht vastgezet",
+      "youCallStarted": "Je bent een oproep gestart",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} is aan het typen",
+      "typingMany": "{names} zijn aan het typen",
+      "stellaWorking": "De Stella van {name} werkt aan een antwoord"
+    },
+    "composer": {
+      "person": "Bericht aan {name}",
+      "group": "Bericht aan {name}",
+      "channel": "Bericht in #{name}",
+      "readOnly": "Je kunt hier geen berichten sturen"
+    },
+    "empty": {
+      "title": "Geen gesprek geopend",
+      "body": "Kies links iemand, of voeg een vriend toe om te beginnen.",
+      "firstTitle": "Nog geen gesprekken",
+      "firstBody": "Voeg een vriend toe via zijn @gebruikersnaam of deel je uitnodigingslink."
+    },
+    "addFriend": {
+      "title": "Vriend toevoegen",
+      "byHandle": "Hun @gebruikersnaam",
+      "handlePlaceholder": "@gebruikersnaam",
+      "send": "Verzoek versturen",
+      "sent": "Verzoek verstuurd naar {name}",
+      "notFound": "Niemand heeft die gebruikersnaam",
+      "yourLink": "Jouw uitnodigingslink",
+      "linkHint": "Iedereen met deze link kan je een vriendschapsverzoek sturen.",
+      "copy": "Link kopiëren",
+      "copied": "Gekopieerd",
+      "pending": "Wachten tot {name} accepteert"
+    },
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "sendFailed": "Versturen mislukt. Je bericht staat weer in het tekstvak.",
+    "uploadFailed": "Het bestand kon niet worden geüpload. Probeer het opnieuw.",
+    "editing": "Bewerken",
+    "cancelEdit": "Bewerken annuleren",
+    "jumpLatest": "Naar nieuwste",
+    "jumpNew": {
+      "one": "{count} nieuw bericht",
+      "other": "{count} nieuwe berichten"
+    },
+    "start": {
+      "dm": "Dit is het begin van je gesprek met {name}",
+      "group": "Dit is het begin van {name}",
+      "channel": "Welkom in #{name}"
+    },
+    "new": {
+      "message": "Nieuw bericht",
+      "group": "Nieuwe groep",
+      "team": "Nieuw team"
+    },
+    "newConversation": {
+      "title": "Nieuw bericht",
+      "search": "Vrienden zoeken",
+      "none": "Geen vrienden gevonden",
+      "noFriends": "Voeg eerst een vriend toe en stuur hem dan hier een bericht."
+    },
+    "dialogs": {
+      "cancel": "Annuleren",
+      "deleteTitle": "Dit bericht verwijderen?",
+      "deleteBody": "Het wordt voor iedereen in het gesprek verwijderd.",
+      "blockTitle": "{name} blokkeren?",
+      "blockBody": "Deze persoon kan je geen berichten sturen, je niet toevoegen en niet zien wanneer je actief bent. Jij ziet de berichten van deze persoon niet. Diegene krijgt geen melding.",
+      "blockConfirm": "Blokkeren",
+      "reportTitle": "Melden",
+      "reportMessage": "Bericht melden",
+      "reportBody": "Het veiligheidsteam van Stella bekijkt meldingen. De persoon hoort niet wie de melding heeft gedaan.",
+      "reportNote": "Nog iets wat we moeten weten (optioneel)",
+      "reportSend": "Melding versturen",
+      "reported": "Bedankt. Je melding is verstuurd.",
+      "alsoBlock": "{name} ook blokkeren",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Intimidatie of pesten",
+      "sexual": "Seksuele inhoud",
+      "violence": "Geweld of bedreigingen",
+      "self_harm": "Zelfbeschadiging",
+      "illegal": "Iets illegaals",
+      "other": "Iets anders"
     },
     "emoji": {
       "title": "Emoji",
@@ -5146,10 +5144,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

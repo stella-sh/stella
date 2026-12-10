@@ -13,10 +13,11 @@ import { useChatSurfaceLook } from "../../chat/chat-text";
 import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
-import { messagesNav, useMessagesNav } from "./messages-nav";
+import { messagesNav, useMessagesNav, useMessagesPlacement } from "./messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
+import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
 import { handleBesideName } from "./person-name";
@@ -571,6 +572,9 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
   const tk = useTokens();
   const p = useConversationPresentation(conversation)!;
   const panel = useMessagesPanel();
+  const placement = useMessagesPlacement();
+  const nav = useMessagesNav();
+  const listHidden = placement === "C" || (placement === "B" && nav.sidebarCollapsed);
   return (
     <row w="full" h={52} px={16} gap={12} align="center" shrink={false} borderSides={[0, 0, 1, 0]} border={tk.c.borderWeak}>
       {conversation.kind === "channel" ? (
@@ -587,7 +591,7 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
           <text {...HEADER_TITLE} color={tk.c.textStrong} nowrap truncate shrink>
             {conversation.title}
           </text>
-          {conversation.kind === "channel" && p.team ? (
+          {conversation.kind === "channel" && p.team && conversation.topic ? (
             <text {...SMALL} size={fontSize.sm} color={tk.c.textWeaker} nowrap>
               {p.team.name}
             </text>
@@ -604,6 +608,7 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
         <IconButton id="messages-header-call" icon={MessagesIcons.Phone} label={t("messages.header.call")} title={t("messages.header.call")} size="md" />
         <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" active={panel.kind === "pins"} onPress={() => messagesPanel.toggle("pins")} />
         <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" active={panel.kind === "search"} onPress={() => messagesPanel.toggle("search")} />
+        {p.team && listHidden ? <TeamMenuButton team={p.team} size="md" /> : null}
         {conversation.kind !== "dm" ? <IconButton id="messages-header-members" icon={MessagesIcons.Users} label={t("messages.header.members")} title={t("messages.header.members")} size="md" onPress={() => messagesLinks.teamAdmin({ kind: "members", conversationId: conversation.id })} /> : null}
         <ConversationMenu conversation={conversation} />
       </row>

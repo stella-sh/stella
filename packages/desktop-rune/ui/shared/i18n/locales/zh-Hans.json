@@ -4684,176 +4684,6 @@
         "hintClose": "关闭"
       }
     },
-    "title": "消息",
-    "someone": "有人",
-    "photo": "照片",
-    "edited": "已编辑",
-    "deleted": "此消息已删除",
-    "pinned": "已置顶",
-    "viaStella": "由 Stella 发送",
-    "newMessages": "新消息",
-    "replyingTo": "回复 {name}",
-    "cancelReply": "取消回复",
-    "backToList": "所有消息",
-    "members": {
-      "other": "{count} 位成员"
-    },
-    "presence": {
-      "online": "在线",
-      "idle": "离开"
-    },
-    "list": {
-      "you": "你",
-      "callLive": "{count} 人通话中",
-      "wantsToBeFriends": "@{handle} 想加你为好友",
-      "browseChannels": "浏览频道",
-      "addFriend": "添加好友",
-      "newConversation": "新对话",
-      "requests": {
-        "other": "好友请求"
-      },
-      "direct": "私信",
-      "teams": "团队",
-      "friendsBadge": {
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "接受",
-      "decline": "拒绝"
-    },
-    "sidebar": {
-      "collapse": "收起侧边栏",
-      "expand": "展开侧边栏"
-    },
-    "actions": {
-      "more": "更多",
-      "react": "表情回应",
-      "reply": "回复",
-      "pin": "置顶",
-      "unpin": "取消置顶",
-      "copy": "复制文本",
-      "edit": "编辑",
-      "delete": "删除",
-      "report": "举报消息…",
-      "block": "屏蔽 {name}",
-      "remove": "移除消息"
-    },
-    "header": {
-      "call": "发起通话",
-      "pins": "置顶消息",
-      "search": "在对话中搜索",
-      "members": "成员",
-      "more": "更多"
-    },
-    "system": {
-      "created": "{name} 创建了此群组",
-      "added": "{name} 添加了 {people}",
-      "joined": "{name} 加入了",
-      "left": "{name} 离开了",
-      "removed": "{name} 移除了 {person}",
-      "renamed": "{name} 将名称改为“{title}”",
-      "pinned": "{name} 置顶了一条消息",
-      "callStarted": "{name} 发起了通话",
-      "callEnded": "通话已结束",
-      "youCreated": "你创建了此群组",
-      "youAdded": "你添加了 {people}",
-      "addedYou": "{name} 添加了你",
-      "addedYouAnd": "{name} 添加了你和 {people}",
-      "youJoined": "你已加入",
-      "youLeft": "你已离开",
-      "youRemoved": "你移除了 {person}",
-      "removedYou": "{name} 移除了你",
-      "youRenamed": "你将名称改为“{title}”",
-      "youPinned": "你置顶了一条消息",
-      "youCallStarted": "你发起了通话",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} 正在输入",
-      "typingMany": "{names} 正在输入",
-      "stellaWorking": "{name} 的 Stella 正在撰写回复"
-    },
-    "composer": {
-      "person": "发消息给 {name}",
-      "group": "在 {name} 中发消息",
-      "channel": "在 #{name} 中发消息",
-      "readOnly": "你无法在此发送消息"
-    },
-    "empty": {
-      "title": "未打开任何对话",
-      "body": "从左侧选择一个人，或添加好友开始聊天。",
-      "firstTitle": "还没有对话",
-      "firstBody": "通过 @用户名 添加好友，或分享你的邀请链接。"
-    },
-    "addFriend": {
-      "title": "添加好友",
-      "byHandle": "对方的 @用户名",
-      "handlePlaceholder": "@用户名",
-      "send": "发送请求",
-      "sent": "已向 {name} 发送请求",
-      "notFound": "没有人使用这个用户名",
-      "yourLink": "你的邀请链接",
-      "linkHint": "任何拿到此链接的人都可以向你发送好友请求。",
-      "copy": "复制链接",
-      "copied": "已复制",
-      "pending": "等待 {name} 接受"
-    },
-    "failed": "操作未成功，请重试。",
-    "sendFailed": "发送失败，消息已放回输入框。",
-    "uploadFailed": "文件上传失败，请重试。",
-    "editing": "正在编辑",
-    "cancelEdit": "取消编辑",
-    "jumpLatest": "跳到最新",
-    "jumpNew": {
-      "other": "{count} 条新消息"
-    },
-    "start": {
-      "dm": "这是你和 {name} 对话的开始",
-      "group": "这是 {name} 的开始",
-      "channel": "欢迎来到 #{name}"
-    },
-    "signedOut": {
-      "title": "使用消息需要 Stella 账号",
-      "body": "登录后即可给好友、群组和团队发消息。",
-      "action": "登录"
-    },
-    "new": {
-      "message": "新消息",
-      "group": "新建群组",
-      "team": "新建团队"
-    },
-    "newConversation": {
-      "title": "新消息",
-      "search": "搜索好友",
-      "none": "没有匹配的好友",
-      "noFriends": "先添加好友，然后在这里给对方发消息。"
-    },
-    "dialogs": {
-      "cancel": "取消",
-      "deleteTitle": "删除这条消息？",
-      "deleteBody": "对话中的所有人都将看不到这条消息。",
-      "blockTitle": "屏蔽 {name}？",
-      "blockBody": "对方将无法给你发消息、添加你或看到你何时在线。你也不会看到对方的消息。对方不会收到通知。",
-      "blockConfirm": "屏蔽",
-      "reportTitle": "举报",
-      "reportMessage": "举报消息",
-      "reportBody": "Stella 安全团队会审核举报。被举报的人不会知道是谁举报的。",
-      "reportNote": "还有什么需要我们了解的（可选）",
-      "reportSend": "提交举报",
-      "reported": "谢谢，你的举报已提交。",
-      "alsoBlock": "同时屏蔽 {name}"
-    },
-    "reasons": {
-      "spam": "垃圾信息",
-      "harassment": "骚扰或欺凌",
-      "sexual": "色情内容",
-      "violence": "暴力或威胁",
-      "self_harm": "自我伤害",
-      "illegal": "违法内容",
-      "other": "其他"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5028,8 +4858,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5051,6 +4880,175 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "消息",
+    "someone": "有人",
+    "photo": "照片",
+    "edited": "已编辑",
+    "deleted": "此消息已删除",
+    "pinned": "已置顶",
+    "viaStella": "由 Stella 发送",
+    "newMessages": "新消息",
+    "replyingTo": "回复 {name}",
+    "cancelReply": "取消回复",
+    "backToList": "所有消息",
+    "members": {
+      "other": "{count} 位成员"
+    },
+    "presence": {
+      "online": "在线",
+      "idle": "离开"
+    },
+    "list": {
+      "you": "你",
+      "callLive": "{count} 人通话中",
+      "wantsToBeFriends": "@{handle} 想加你为好友",
+      "browseChannels": "浏览频道",
+      "addFriend": "添加好友",
+      "newConversation": "新对话",
+      "requests": {
+        "other": "好友请求"
+      },
+      "direct": "私信",
+      "teams": "团队",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "接受",
+      "decline": "拒绝"
+    },
+    "sidebar": {
+      "collapse": "收起侧边栏",
+      "expand": "展开侧边栏"
+    },
+    "actions": {
+      "more": "更多",
+      "react": "表情回应",
+      "reply": "回复",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "copy": "复制文本",
+      "edit": "编辑",
+      "delete": "删除",
+      "report": "举报消息…",
+      "block": "屏蔽 {name}",
+      "remove": "移除消息"
+    },
+    "header": {
+      "call": "发起通话",
+      "pins": "置顶消息",
+      "search": "在对话中搜索",
+      "members": "成员",
+      "more": "更多"
+    },
+    "system": {
+      "created": "{name} 创建了此群组",
+      "added": "{name} 添加了 {people}",
+      "joined": "{name} 加入了",
+      "left": "{name} 离开了",
+      "removed": "{name} 移除了 {person}",
+      "renamed": "{name} 将名称改为“{title}”",
+      "pinned": "{name} 置顶了一条消息",
+      "callStarted": "{name} 发起了通话",
+      "callEnded": "通话已结束",
+      "youCreated": "你创建了此群组",
+      "youAdded": "你添加了 {people}",
+      "addedYou": "{name} 添加了你",
+      "addedYouAnd": "{name} 添加了你和 {people}",
+      "youJoined": "你已加入",
+      "youLeft": "你已离开",
+      "youRemoved": "你移除了 {person}",
+      "removedYou": "{name} 移除了你",
+      "youRenamed": "你将名称改为“{title}”",
+      "youPinned": "你置顶了一条消息",
+      "youCallStarted": "你发起了通话",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} 正在输入",
+      "typingMany": "{names} 正在输入",
+      "stellaWorking": "{name} 的 Stella 正在撰写回复"
+    },
+    "composer": {
+      "person": "发消息给 {name}",
+      "group": "在 {name} 中发消息",
+      "channel": "在 #{name} 中发消息",
+      "readOnly": "你无法在此发送消息"
+    },
+    "empty": {
+      "title": "未打开任何对话",
+      "body": "从左侧选择一个人，或添加好友开始聊天。",
+      "firstTitle": "还没有对话",
+      "firstBody": "通过 @用户名 添加好友，或分享你的邀请链接。"
+    },
+    "addFriend": {
+      "title": "添加好友",
+      "byHandle": "对方的 @用户名",
+      "handlePlaceholder": "@用户名",
+      "send": "发送请求",
+      "sent": "已向 {name} 发送请求",
+      "notFound": "没有人使用这个用户名",
+      "yourLink": "你的邀请链接",
+      "linkHint": "任何拿到此链接的人都可以向你发送好友请求。",
+      "copy": "复制链接",
+      "copied": "已复制",
+      "pending": "等待 {name} 接受"
+    },
+    "failed": "操作未成功，请重试。",
+    "sendFailed": "发送失败，消息已放回输入框。",
+    "uploadFailed": "文件上传失败，请重试。",
+    "editing": "正在编辑",
+    "cancelEdit": "取消编辑",
+    "jumpLatest": "跳到最新",
+    "jumpNew": {
+      "other": "{count} 条新消息"
+    },
+    "start": {
+      "dm": "这是你和 {name} 对话的开始",
+      "group": "这是 {name} 的开始",
+      "channel": "欢迎来到 #{name}"
+    },
+    "new": {
+      "message": "新消息",
+      "group": "新建群组",
+      "team": "新建团队"
+    },
+    "newConversation": {
+      "title": "新消息",
+      "search": "搜索好友",
+      "none": "没有匹配的好友",
+      "noFriends": "先添加好友，然后在这里给对方发消息。"
+    },
+    "dialogs": {
+      "cancel": "取消",
+      "deleteTitle": "删除这条消息？",
+      "deleteBody": "对话中的所有人都将看不到这条消息。",
+      "blockTitle": "屏蔽 {name}？",
+      "blockBody": "对方将无法给你发消息、添加你或看到你何时在线。你也不会看到对方的消息。对方不会收到通知。",
+      "blockConfirm": "屏蔽",
+      "reportTitle": "举报",
+      "reportMessage": "举报消息",
+      "reportBody": "Stella 安全团队会审核举报。被举报的人不会知道是谁举报的。",
+      "reportNote": "还有什么需要我们了解的（可选）",
+      "reportSend": "提交举报",
+      "reported": "谢谢，你的举报已提交。",
+      "alsoBlock": "同时屏蔽 {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "垃圾信息",
+      "harassment": "骚扰或欺凌",
+      "sexual": "色情内容",
+      "violence": "暴力或威胁",
+      "self_harm": "自我伤害",
+      "illegal": "违法内容",
+      "other": "其他"
     },
     "emoji": {
       "title": "表情符号",
@@ -5079,10 +5077,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

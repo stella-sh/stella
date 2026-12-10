@@ -4745,180 +4745,6 @@
         "hintClose": "Lukk"
       }
     },
-    "title": "Meldinger",
-    "someone": "Noen",
-    "photo": "Bilde",
-    "edited": "redigert",
-    "deleted": "Denne meldingen er slettet",
-    "pinned": "Festet",
-    "viaStella": "Sendt av Stella",
-    "newMessages": "Nye",
-    "replyingTo": "Svarer {name}",
-    "cancelReply": "Avbryt svar",
-    "backToList": "Alle meldinger",
-    "members": {
-      "one": "{count} medlem",
-      "other": "{count} medlemmer"
-    },
-    "presence": {
-      "online": "Aktiv nå",
-      "idle": "Borte"
-    },
-    "list": {
-      "you": "Du",
-      "callLive": "{count} i anrop",
-      "wantsToBeFriends": "@{handle} vil bli venner",
-      "browseChannels": "Bla gjennom kanaler",
-      "addFriend": "Legg til venn",
-      "newConversation": "Ny samtale",
-      "requests": {
-        "one": "Venneforespørsel",
-        "other": "Venneforespørsler"
-      },
-      "direct": "Direktemeldinger",
-      "teams": "Team",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Godta",
-      "decline": "Avslå"
-    },
-    "sidebar": {
-      "collapse": "Skjul sidepanelet",
-      "expand": "Vis sidepanelet"
-    },
-    "actions": {
-      "more": "Mer",
-      "react": "Reager",
-      "reply": "Svar",
-      "pin": "Fest",
-      "unpin": "Løsne",
-      "copy": "Kopier tekst",
-      "edit": "Rediger",
-      "delete": "Slett",
-      "report": "Rapporter melding…",
-      "block": "Blokker {name}",
-      "remove": "Fjern melding"
-    },
-    "header": {
-      "call": "Start anrop",
-      "pins": "Festede meldinger",
-      "search": "Søk i samtalen",
-      "members": "Medlemmer",
-      "more": "Mer"
-    },
-    "system": {
-      "created": "{name} opprettet denne gruppen",
-      "added": "{name} la til {people}",
-      "joined": "{name} ble med",
-      "left": "{name} forlot samtalen",
-      "removed": "{name} fjernet {person}",
-      "renamed": "{name} endret navnet til {title}",
-      "pinned": "{name} festet en melding",
-      "callStarted": "{name} startet et anrop",
-      "callEnded": "Anropet er avsluttet",
-      "youCreated": "Du opprettet denne gruppen",
-      "youAdded": "Du la til {people}",
-      "addedYou": "{name} la deg til",
-      "addedYouAnd": "{name} la til deg og {people}",
-      "youJoined": "Du ble med",
-      "youLeft": "Du forlot samtalen",
-      "youRemoved": "Du fjernet {person}",
-      "removedYou": "{name} fjernet deg",
-      "youRenamed": "Du endret navnet til {title}",
-      "youPinned": "Du festet en melding",
-      "youCallStarted": "Du startet et anrop",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} skriver",
-      "typingMany": "{names} skriver",
-      "stellaWorking": "{name}s Stella skriver et svar"
-    },
-    "composer": {
-      "person": "Melding til {name}",
-      "group": "Melding til {name}",
-      "channel": "Melding i #{name}",
-      "readOnly": "Du kan ikke sende meldinger her"
-    },
-    "empty": {
-      "title": "Ingen samtale åpen",
-      "body": "Velg noen til venstre, eller legg til en venn for å komme i gang.",
-      "firstTitle": "Ingen samtaler ennå",
-      "firstBody": "Legg til en venn med @brukernavnet deres, eller del invitasjonslenken din."
-    },
-    "addFriend": {
-      "title": "Legg til en venn",
-      "byHandle": "Personens @brukernavn",
-      "handlePlaceholder": "@brukernavn",
-      "send": "Send forespørsel",
-      "sent": "Forespørsel sendt til {name}",
-      "notFound": "Ingen har det brukernavnet",
-      "yourLink": "Invitasjonslenken din",
-      "linkHint": "Alle med denne lenken kan sende deg en venneforespørsel.",
-      "copy": "Kopier lenke",
-      "copied": "Kopiert",
-      "pending": "Venter på at {name} skal godta"
-    },
-    "failed": "Det gikk ikke. Prøv igjen.",
-    "sendFailed": "Kunne ikke sende. Meldingen din ligger i tekstfeltet igjen.",
-    "uploadFailed": "Kunne ikke laste opp filen. Prøv igjen.",
-    "editing": "Redigerer",
-    "cancelEdit": "Avbryt redigering",
-    "jumpLatest": "Gå til nyeste",
-    "jumpNew": {
-      "one": "{count} ny melding",
-      "other": "{count} nye meldinger"
-    },
-    "start": {
-      "dm": "Dette er starten på samtalen din med {name}",
-      "group": "Dette er starten på {name}",
-      "channel": "Velkommen til #{name}"
-    },
-    "signedOut": {
-      "title": "Meldinger krever en Stella-konto",
-      "body": "Logg på for å skrive til venner, grupper og team.",
-      "action": "Logg på"
-    },
-    "new": {
-      "message": "Ny melding",
-      "group": "Ny gruppe",
-      "team": "Nytt team"
-    },
-    "newConversation": {
-      "title": "Ny melding",
-      "search": "Søk etter venner",
-      "none": "Ingen venner samsvarer",
-      "noFriends": "Legg til en venn først, så kan du skrive til dem her."
-    },
-    "dialogs": {
-      "cancel": "Avbryt",
-      "deleteTitle": "Slette denne meldingen?",
-      "deleteBody": "Den fjernes for alle i samtalen.",
-      "blockTitle": "Blokkere {name}?",
-      "blockBody": "Personen kan ikke sende deg meldinger, legge deg til eller se når du er aktiv. Du ser ikke meldingene deres. De får ikke beskjed.",
-      "blockConfirm": "Blokker",
-      "reportTitle": "Rapporter",
-      "reportMessage": "Rapporter melding",
-      "reportBody": "Stellas sikkerhetsteam går gjennom rapporter. Personen får ikke vite hvem som rapporterte dem.",
-      "reportNote": "Noe annet vi bør vite (valgfritt)",
-      "reportSend": "Send rapport",
-      "reported": "Takk. Rapporten din er sendt.",
-      "alsoBlock": "Blokker også {name}"
-    },
-    "reasons": {
-      "spam": "Søppelpost",
-      "harassment": "Trakassering eller mobbing",
-      "sexual": "Seksuelt innhold",
-      "violence": "Vold eller trusler",
-      "self_harm": "Selvskading",
-      "illegal": "Noe ulovlig",
-      "other": "Noe annet"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5094,8 +4920,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5118,6 +4943,179 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Meldinger",
+    "someone": "Noen",
+    "photo": "Bilde",
+    "edited": "redigert",
+    "deleted": "Denne meldingen er slettet",
+    "pinned": "Festet",
+    "viaStella": "Sendt av Stella",
+    "newMessages": "Nye",
+    "replyingTo": "Svarer {name}",
+    "cancelReply": "Avbryt svar",
+    "backToList": "Alle meldinger",
+    "members": {
+      "one": "{count} medlem",
+      "other": "{count} medlemmer"
+    },
+    "presence": {
+      "online": "Aktiv nå",
+      "idle": "Borte"
+    },
+    "list": {
+      "you": "Du",
+      "callLive": "{count} i anrop",
+      "wantsToBeFriends": "@{handle} vil bli venner",
+      "browseChannels": "Bla gjennom kanaler",
+      "addFriend": "Legg til venn",
+      "newConversation": "Ny samtale",
+      "requests": {
+        "one": "Venneforespørsel",
+        "other": "Venneforespørsler"
+      },
+      "direct": "Direktemeldinger",
+      "teams": "Team",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Godta",
+      "decline": "Avslå"
+    },
+    "sidebar": {
+      "collapse": "Skjul sidepanelet",
+      "expand": "Vis sidepanelet"
+    },
+    "actions": {
+      "more": "Mer",
+      "react": "Reager",
+      "reply": "Svar",
+      "pin": "Fest",
+      "unpin": "Løsne",
+      "copy": "Kopier tekst",
+      "edit": "Rediger",
+      "delete": "Slett",
+      "report": "Rapporter melding…",
+      "block": "Blokker {name}",
+      "remove": "Fjern melding"
+    },
+    "header": {
+      "call": "Start anrop",
+      "pins": "Festede meldinger",
+      "search": "Søk i samtalen",
+      "members": "Medlemmer",
+      "more": "Mer"
+    },
+    "system": {
+      "created": "{name} opprettet denne gruppen",
+      "added": "{name} la til {people}",
+      "joined": "{name} ble med",
+      "left": "{name} forlot samtalen",
+      "removed": "{name} fjernet {person}",
+      "renamed": "{name} endret navnet til {title}",
+      "pinned": "{name} festet en melding",
+      "callStarted": "{name} startet et anrop",
+      "callEnded": "Anropet er avsluttet",
+      "youCreated": "Du opprettet denne gruppen",
+      "youAdded": "Du la til {people}",
+      "addedYou": "{name} la deg til",
+      "addedYouAnd": "{name} la til deg og {people}",
+      "youJoined": "Du ble med",
+      "youLeft": "Du forlot samtalen",
+      "youRemoved": "Du fjernet {person}",
+      "removedYou": "{name} fjernet deg",
+      "youRenamed": "Du endret navnet til {title}",
+      "youPinned": "Du festet en melding",
+      "youCallStarted": "Du startet et anrop",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} skriver",
+      "typingMany": "{names} skriver",
+      "stellaWorking": "{name}s Stella skriver et svar"
+    },
+    "composer": {
+      "person": "Melding til {name}",
+      "group": "Melding til {name}",
+      "channel": "Melding i #{name}",
+      "readOnly": "Du kan ikke sende meldinger her"
+    },
+    "empty": {
+      "title": "Ingen samtale åpen",
+      "body": "Velg noen til venstre, eller legg til en venn for å komme i gang.",
+      "firstTitle": "Ingen samtaler ennå",
+      "firstBody": "Legg til en venn med @brukernavnet deres, eller del invitasjonslenken din."
+    },
+    "addFriend": {
+      "title": "Legg til en venn",
+      "byHandle": "Personens @brukernavn",
+      "handlePlaceholder": "@brukernavn",
+      "send": "Send forespørsel",
+      "sent": "Forespørsel sendt til {name}",
+      "notFound": "Ingen har det brukernavnet",
+      "yourLink": "Invitasjonslenken din",
+      "linkHint": "Alle med denne lenken kan sende deg en venneforespørsel.",
+      "copy": "Kopier lenke",
+      "copied": "Kopiert",
+      "pending": "Venter på at {name} skal godta"
+    },
+    "failed": "Det gikk ikke. Prøv igjen.",
+    "sendFailed": "Kunne ikke sende. Meldingen din ligger i tekstfeltet igjen.",
+    "uploadFailed": "Kunne ikke laste opp filen. Prøv igjen.",
+    "editing": "Redigerer",
+    "cancelEdit": "Avbryt redigering",
+    "jumpLatest": "Gå til nyeste",
+    "jumpNew": {
+      "one": "{count} ny melding",
+      "other": "{count} nye meldinger"
+    },
+    "start": {
+      "dm": "Dette er starten på samtalen din med {name}",
+      "group": "Dette er starten på {name}",
+      "channel": "Velkommen til #{name}"
+    },
+    "new": {
+      "message": "Ny melding",
+      "group": "Ny gruppe",
+      "team": "Nytt team"
+    },
+    "newConversation": {
+      "title": "Ny melding",
+      "search": "Søk etter venner",
+      "none": "Ingen venner samsvarer",
+      "noFriends": "Legg til en venn først, så kan du skrive til dem her."
+    },
+    "dialogs": {
+      "cancel": "Avbryt",
+      "deleteTitle": "Slette denne meldingen?",
+      "deleteBody": "Den fjernes for alle i samtalen.",
+      "blockTitle": "Blokkere {name}?",
+      "blockBody": "Personen kan ikke sende deg meldinger, legge deg til eller se når du er aktiv. Du ser ikke meldingene deres. De får ikke beskjed.",
+      "blockConfirm": "Blokker",
+      "reportTitle": "Rapporter",
+      "reportMessage": "Rapporter melding",
+      "reportBody": "Stellas sikkerhetsteam går gjennom rapporter. Personen får ikke vite hvem som rapporterte dem.",
+      "reportNote": "Noe annet vi bør vite (valgfritt)",
+      "reportSend": "Send rapport",
+      "reported": "Takk. Rapporten din er sendt.",
+      "alsoBlock": "Blokker også {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Søppelpost",
+      "harassment": "Trakassering eller mobbing",
+      "sexual": "Seksuelt innhold",
+      "violence": "Vold eller trusler",
+      "self_harm": "Selvskading",
+      "illegal": "Noe ulovlig",
+      "other": "Noe annet"
     },
     "emoji": {
       "title": "Emoji",
@@ -5146,10 +5144,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

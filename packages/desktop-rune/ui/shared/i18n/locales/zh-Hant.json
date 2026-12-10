@@ -4684,176 +4684,6 @@
         "hintClose": "關閉"
       }
     },
-    "title": "訊息",
-    "someone": "有人",
-    "photo": "照片",
-    "edited": "已編輯",
-    "deleted": "此訊息已刪除",
-    "pinned": "已釘選",
-    "viaStella": "由 Stella 傳送",
-    "newMessages": "新訊息",
-    "replyingTo": "回覆 {name}",
-    "cancelReply": "取消回覆",
-    "backToList": "所有訊息",
-    "members": {
-      "other": "{count} 位成員"
-    },
-    "presence": {
-      "online": "在線上",
-      "idle": "離開"
-    },
-    "list": {
-      "you": "你",
-      "callLive": "{count} 人通話中",
-      "wantsToBeFriends": "@{handle} 想加你為好友",
-      "browseChannels": "瀏覽頻道",
-      "addFriend": "新增好友",
-      "newConversation": "新對話",
-      "requests": {
-        "other": "好友邀請"
-      },
-      "direct": "私人訊息",
-      "teams": "團隊",
-      "friendsBadge": {
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "接受",
-      "decline": "拒絕"
-    },
-    "sidebar": {
-      "collapse": "收合側邊欄",
-      "expand": "展開側邊欄"
-    },
-    "actions": {
-      "more": "更多",
-      "react": "表情回應",
-      "reply": "回覆",
-      "pin": "釘選",
-      "unpin": "取消釘選",
-      "copy": "複製文字",
-      "edit": "編輯",
-      "delete": "刪除",
-      "report": "檢舉訊息…",
-      "block": "封鎖 {name}",
-      "remove": "移除訊息"
-    },
-    "header": {
-      "call": "開始通話",
-      "pins": "釘選的訊息",
-      "search": "在對話中搜尋",
-      "members": "成員",
-      "more": "更多"
-    },
-    "system": {
-      "created": "{name} 建立了這個群組",
-      "added": "{name} 新增了 {people}",
-      "joined": "{name} 已加入",
-      "left": "{name} 已離開",
-      "removed": "{name} 移除了 {person}",
-      "renamed": "{name} 將名稱改為「{title}」",
-      "pinned": "{name} 釘選了一則訊息",
-      "callStarted": "{name} 開始了通話",
-      "callEnded": "通話已結束",
-      "youCreated": "你建立了這個群組",
-      "youAdded": "你新增了 {people}",
-      "addedYou": "{name} 新增了你",
-      "addedYouAnd": "{name} 新增了你和 {people}",
-      "youJoined": "你已加入",
-      "youLeft": "你已離開",
-      "youRemoved": "你移除了 {person}",
-      "removedYou": "{name} 移除了你",
-      "youRenamed": "你將名稱改為「{title}」",
-      "youPinned": "你釘選了一則訊息",
-      "youCallStarted": "你開始了通話",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} 正在輸入",
-      "typingMany": "{names} 正在輸入",
-      "stellaWorking": "{name} 的 Stella 正在撰寫回覆"
-    },
-    "composer": {
-      "person": "傳訊息給 {name}",
-      "group": "在 {name} 中傳訊息",
-      "channel": "在 #{name} 中傳訊息",
-      "readOnly": "你無法在這裡傳送訊息"
-    },
-    "empty": {
-      "title": "沒有開啟的對話",
-      "body": "從左側選擇一個人，或新增好友開始聊天。",
-      "firstTitle": "還沒有對話",
-      "firstBody": "用 @使用者名稱 新增好友，或分享你的邀請連結。"
-    },
-    "addFriend": {
-      "title": "新增好友",
-      "byHandle": "對方的 @使用者名稱",
-      "handlePlaceholder": "@使用者名稱",
-      "send": "傳送邀請",
-      "sent": "已向 {name} 傳送邀請",
-      "notFound": "沒有人使用這個使用者名稱",
-      "yourLink": "你的邀請連結",
-      "linkHint": "任何拿到這個連結的人都可以傳送好友邀請給你。",
-      "copy": "複製連結",
-      "copied": "已複製",
-      "pending": "等待 {name} 接受"
-    },
-    "failed": "沒有成功，請再試一次。",
-    "sendFailed": "傳送失敗，訊息已放回輸入框。",
-    "uploadFailed": "無法上傳檔案，請再試一次。",
-    "editing": "編輯中",
-    "cancelEdit": "取消編輯",
-    "jumpLatest": "跳到最新",
-    "jumpNew": {
-      "other": "{count} 則新訊息"
-    },
-    "start": {
-      "dm": "這是你和 {name} 對話的開頭",
-      "group": "這是 {name} 的開頭",
-      "channel": "歡迎來到 #{name}"
-    },
-    "signedOut": {
-      "title": "使用訊息需要 Stella 帳號",
-      "body": "登入後就能傳訊息給好友、群組和團隊。",
-      "action": "登入"
-    },
-    "new": {
-      "message": "新訊息",
-      "group": "新增群組",
-      "team": "新增團隊"
-    },
-    "newConversation": {
-      "title": "新訊息",
-      "search": "搜尋好友",
-      "none": "沒有符合的好友",
-      "noFriends": "先新增好友，再到這裡傳訊息給對方。"
-    },
-    "dialogs": {
-      "cancel": "取消",
-      "deleteTitle": "要刪除這則訊息嗎？",
-      "deleteBody": "對話中的所有人都將看不到這則訊息。",
-      "blockTitle": "要封鎖 {name} 嗎？",
-      "blockBody": "對方將無法傳訊息給你、新增你或看到你何時在線上。你也不會看到對方的訊息。對方不會收到通知。",
-      "blockConfirm": "封鎖",
-      "reportTitle": "檢舉",
-      "reportMessage": "檢舉訊息",
-      "reportBody": "Stella 安全團隊會審查檢舉。被檢舉的人不會知道是誰檢舉的。",
-      "reportNote": "還有什麼需要我們知道的（選填）",
-      "reportSend": "送出檢舉",
-      "reported": "謝謝，你的檢舉已送出。",
-      "alsoBlock": "同時封鎖 {name}"
-    },
-    "reasons": {
-      "spam": "垃圾訊息",
-      "harassment": "騷擾或霸凌",
-      "sexual": "色情內容",
-      "violence": "暴力或威脅",
-      "self_harm": "自我傷害",
-      "illegal": "違法內容",
-      "other": "其他"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5028,8 +4858,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5051,6 +4880,175 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "訊息",
+    "someone": "有人",
+    "photo": "照片",
+    "edited": "已編輯",
+    "deleted": "此訊息已刪除",
+    "pinned": "已釘選",
+    "viaStella": "由 Stella 傳送",
+    "newMessages": "新訊息",
+    "replyingTo": "回覆 {name}",
+    "cancelReply": "取消回覆",
+    "backToList": "所有訊息",
+    "members": {
+      "other": "{count} 位成員"
+    },
+    "presence": {
+      "online": "在線上",
+      "idle": "離開"
+    },
+    "list": {
+      "you": "你",
+      "callLive": "{count} 人通話中",
+      "wantsToBeFriends": "@{handle} 想加你為好友",
+      "browseChannels": "瀏覽頻道",
+      "addFriend": "新增好友",
+      "newConversation": "新對話",
+      "requests": {
+        "other": "好友邀請"
+      },
+      "direct": "私人訊息",
+      "teams": "團隊",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "接受",
+      "decline": "拒絕"
+    },
+    "sidebar": {
+      "collapse": "收合側邊欄",
+      "expand": "展開側邊欄"
+    },
+    "actions": {
+      "more": "更多",
+      "react": "表情回應",
+      "reply": "回覆",
+      "pin": "釘選",
+      "unpin": "取消釘選",
+      "copy": "複製文字",
+      "edit": "編輯",
+      "delete": "刪除",
+      "report": "檢舉訊息…",
+      "block": "封鎖 {name}",
+      "remove": "移除訊息"
+    },
+    "header": {
+      "call": "開始通話",
+      "pins": "釘選的訊息",
+      "search": "在對話中搜尋",
+      "members": "成員",
+      "more": "更多"
+    },
+    "system": {
+      "created": "{name} 建立了這個群組",
+      "added": "{name} 新增了 {people}",
+      "joined": "{name} 已加入",
+      "left": "{name} 已離開",
+      "removed": "{name} 移除了 {person}",
+      "renamed": "{name} 將名稱改為「{title}」",
+      "pinned": "{name} 釘選了一則訊息",
+      "callStarted": "{name} 開始了通話",
+      "callEnded": "通話已結束",
+      "youCreated": "你建立了這個群組",
+      "youAdded": "你新增了 {people}",
+      "addedYou": "{name} 新增了你",
+      "addedYouAnd": "{name} 新增了你和 {people}",
+      "youJoined": "你已加入",
+      "youLeft": "你已離開",
+      "youRemoved": "你移除了 {person}",
+      "removedYou": "{name} 移除了你",
+      "youRenamed": "你將名稱改為「{title}」",
+      "youPinned": "你釘選了一則訊息",
+      "youCallStarted": "你開始了通話",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} 正在輸入",
+      "typingMany": "{names} 正在輸入",
+      "stellaWorking": "{name} 的 Stella 正在撰寫回覆"
+    },
+    "composer": {
+      "person": "傳訊息給 {name}",
+      "group": "在 {name} 中傳訊息",
+      "channel": "在 #{name} 中傳訊息",
+      "readOnly": "你無法在這裡傳送訊息"
+    },
+    "empty": {
+      "title": "沒有開啟的對話",
+      "body": "從左側選擇一個人，或新增好友開始聊天。",
+      "firstTitle": "還沒有對話",
+      "firstBody": "用 @使用者名稱 新增好友，或分享你的邀請連結。"
+    },
+    "addFriend": {
+      "title": "新增好友",
+      "byHandle": "對方的 @使用者名稱",
+      "handlePlaceholder": "@使用者名稱",
+      "send": "傳送邀請",
+      "sent": "已向 {name} 傳送邀請",
+      "notFound": "沒有人使用這個使用者名稱",
+      "yourLink": "你的邀請連結",
+      "linkHint": "任何拿到這個連結的人都可以傳送好友邀請給你。",
+      "copy": "複製連結",
+      "copied": "已複製",
+      "pending": "等待 {name} 接受"
+    },
+    "failed": "沒有成功，請再試一次。",
+    "sendFailed": "傳送失敗，訊息已放回輸入框。",
+    "uploadFailed": "無法上傳檔案，請再試一次。",
+    "editing": "編輯中",
+    "cancelEdit": "取消編輯",
+    "jumpLatest": "跳到最新",
+    "jumpNew": {
+      "other": "{count} 則新訊息"
+    },
+    "start": {
+      "dm": "這是你和 {name} 對話的開頭",
+      "group": "這是 {name} 的開頭",
+      "channel": "歡迎來到 #{name}"
+    },
+    "new": {
+      "message": "新訊息",
+      "group": "新增群組",
+      "team": "新增團隊"
+    },
+    "newConversation": {
+      "title": "新訊息",
+      "search": "搜尋好友",
+      "none": "沒有符合的好友",
+      "noFriends": "先新增好友，再到這裡傳訊息給對方。"
+    },
+    "dialogs": {
+      "cancel": "取消",
+      "deleteTitle": "要刪除這則訊息嗎？",
+      "deleteBody": "對話中的所有人都將看不到這則訊息。",
+      "blockTitle": "要封鎖 {name} 嗎？",
+      "blockBody": "對方將無法傳訊息給你、新增你或看到你何時在線上。你也不會看到對方的訊息。對方不會收到通知。",
+      "blockConfirm": "封鎖",
+      "reportTitle": "檢舉",
+      "reportMessage": "檢舉訊息",
+      "reportBody": "Stella 安全團隊會審查檢舉。被檢舉的人不會知道是誰檢舉的。",
+      "reportNote": "還有什麼需要我們知道的（選填）",
+      "reportSend": "送出檢舉",
+      "reported": "謝謝，你的檢舉已送出。",
+      "alsoBlock": "同時封鎖 {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "垃圾訊息",
+      "harassment": "騷擾或霸凌",
+      "sexual": "色情內容",
+      "violence": "暴力或威脅",
+      "self_harm": "自我傷害",
+      "illegal": "違法內容",
+      "other": "其他"
     },
     "emoji": {
       "title": "表情符號",
@@ -5079,10 +5077,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

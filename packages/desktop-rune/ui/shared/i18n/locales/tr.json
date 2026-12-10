@@ -4745,180 +4745,6 @@
         "hintClose": "Kapat"
       }
     },
-    "title": "Mesajlar",
-    "someone": "Biri",
-    "photo": "Fotoğraf",
-    "edited": "düzenlendi",
-    "deleted": "Bu mesaj silindi",
-    "pinned": "Sabitlendi",
-    "viaStella": "Stella gönderdi",
-    "newMessages": "Yeni",
-    "replyingTo": "Yanıtlanan: {name}",
-    "cancelReply": "Yanıtı iptal et",
-    "backToList": "Tüm mesajlar",
-    "members": {
-      "one": "{count} üye",
-      "other": "{count} üye"
-    },
-    "presence": {
-      "online": "Şu an aktif",
-      "idle": "Uzakta"
-    },
-    "list": {
-      "you": "Sen",
-      "callLive": "Aramada: {count}",
-      "wantsToBeFriends": "@{handle} arkadaş olmak istiyor",
-      "browseChannels": "Kanallara göz at",
-      "addFriend": "Arkadaş ekle",
-      "newConversation": "Yeni sohbet",
-      "requests": {
-        "one": "Arkadaşlık isteği",
-        "other": "Arkadaşlık istekleri"
-      },
-      "direct": "Doğrudan mesajlar",
-      "teams": "Ekipler",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Kabul et",
-      "decline": "Reddet"
-    },
-    "sidebar": {
-      "collapse": "Kenar çubuğunu daralt",
-      "expand": "Kenar çubuğunu genişlet"
-    },
-    "actions": {
-      "more": "Daha fazla",
-      "react": "Tepki ver",
-      "reply": "Yanıtla",
-      "pin": "Sabitle",
-      "unpin": "Sabitlemeyi kaldır",
-      "copy": "Metni kopyala",
-      "edit": "Düzenle",
-      "delete": "Sil",
-      "report": "Mesajı bildir…",
-      "block": "Engelle: {name}",
-      "remove": "Mesajı kaldır"
-    },
-    "header": {
-      "call": "Arama başlat",
-      "pins": "Sabitlenmiş mesajlar",
-      "search": "Sohbette ara",
-      "members": "Üyeler",
-      "more": "Daha fazla"
-    },
-    "system": {
-      "created": "{name} bu grubu oluşturdu",
-      "added": "{name} şu kişileri ekledi: {people}",
-      "joined": "{name} katıldı",
-      "left": "{name} ayrıldı",
-      "removed": "{name} şu kişiyi çıkardı: {person}",
-      "renamed": "{name} adı “{title}” olarak değiştirdi",
-      "pinned": "{name} bir mesajı sabitledi",
-      "callStarted": "{name} bir arama başlattı",
-      "callEnded": "Arama sona erdi",
-      "youCreated": "Bu grubu oluşturdun",
-      "youAdded": "Şu kişileri ekledin: {people}",
-      "addedYou": "{name} seni ekledi",
-      "addedYouAnd": "{name} seni ve şu kişileri ekledi: {people}",
-      "youJoined": "Katıldın",
-      "youLeft": "Ayrıldın",
-      "youRemoved": "Şu kişiyi çıkardın: {person}",
-      "removedYou": "{name} seni çıkardı",
-      "youRenamed": "Adı “{title}” olarak değiştirdin",
-      "youPinned": "Bir mesajı sabitledin",
-      "youCallStarted": "Bir arama başlattın",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} yazıyor",
-      "typingMany": "{names} yazıyor",
-      "stellaWorking": "Stella ({name}) bir yanıt hazırlıyor"
-    },
-    "composer": {
-      "person": "Mesaj: {name}",
-      "group": "Mesaj: {name}",
-      "channel": "Mesaj: #{name}",
-      "readOnly": "Buraya mesaj gönderemezsin"
-    },
-    "empty": {
-      "title": "Açık sohbet yok",
-      "body": "Başlamak için soldan birini seç ya da bir arkadaş ekle.",
-      "firstTitle": "Henüz sohbet yok",
-      "firstBody": "Bir arkadaşını @kullanıcı adıyla ekle ya da davet bağlantını paylaş."
-    },
-    "addFriend": {
-      "title": "Arkadaş ekle",
-      "byHandle": "Kişinin @kullanıcı adı",
-      "handlePlaceholder": "@kullaniciadi",
-      "send": "İstek gönder",
-      "sent": "İstek gönderildi: {name}",
-      "notFound": "Bu kullanıcı adına sahip kimse yok",
-      "yourLink": "Davet bağlantın",
-      "linkHint": "Bu bağlantıya sahip herkes sana arkadaşlık isteği gönderebilir.",
-      "copy": "Bağlantıyı kopyala",
-      "copied": "Kopyalandı",
-      "pending": "Kabul etmesi bekleniyor: {name}"
-    },
-    "failed": "Olmadı. Tekrar dene.",
-    "sendFailed": "Gönderilemedi. Mesajın yeniden yazma kutusunda.",
-    "uploadFailed": "Dosya yüklenemedi. Tekrar dene.",
-    "editing": "Düzenleniyor",
-    "cancelEdit": "Düzenlemeyi iptal et",
-    "jumpLatest": "En yeniye git",
-    "jumpNew": {
-      "one": "{count} yeni mesaj",
-      "other": "{count} yeni mesaj"
-    },
-    "start": {
-      "dm": "{name} ile sohbetinin başlangıcı",
-      "group": "{name} grubunun başlangıcı",
-      "channel": "#{name} kanalına hoş geldin"
-    },
-    "signedOut": {
-      "title": "Mesajlar için Stella hesabı gerekir",
-      "body": "Arkadaşlarına, gruplara ve ekiplere yazmak için giriş yap.",
-      "action": "Giriş yap"
-    },
-    "new": {
-      "message": "Yeni mesaj",
-      "group": "Yeni grup",
-      "team": "Yeni ekip"
-    },
-    "newConversation": {
-      "title": "Yeni mesaj",
-      "search": "Arkadaşlarda ara",
-      "none": "Eşleşen arkadaş yok",
-      "noFriends": "Önce bir arkadaş ekle, sonra ona buradan yaz."
-    },
-    "dialogs": {
-      "cancel": "İptal",
-      "deleteTitle": "Bu mesaj silinsin mi?",
-      "deleteBody": "Sohbetteki herkes için kaldırılır.",
-      "blockTitle": "{name} engellensin mi?",
-      "blockBody": "Sana mesaj gönderemez, seni ekleyemez ve ne zaman aktif olduğunu göremez. Sen de onun mesajlarını görmezsin. Kendisine bildirilmez.",
-      "blockConfirm": "Engelle",
-      "reportTitle": "Bildir",
-      "reportMessage": "Mesajı bildir",
-      "reportBody": "Bildirimleri Stella'nın güvenlik ekibi inceler. Kişi, onu kimin bildirdiğini öğrenmez.",
-      "reportNote": "Bilmemiz gereken başka bir şey (isteğe bağlı)",
-      "reportSend": "Bildirimi gönder",
-      "reported": "Teşekkürler. Bildirimin gönderildi.",
-      "alsoBlock": "{name} kişisini de engelle"
-    },
-    "reasons": {
-      "spam": "Spam",
-      "harassment": "Taciz veya zorbalık",
-      "sexual": "Cinsel içerik",
-      "violence": "Şiddet veya tehdit",
-      "self_harm": "Kendine zarar verme",
-      "illegal": "Yasa dışı bir şey",
-      "other": "Başka bir şey"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5094,8 +4920,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5118,6 +4943,179 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Mesajlar",
+    "someone": "Biri",
+    "photo": "Fotoğraf",
+    "edited": "düzenlendi",
+    "deleted": "Bu mesaj silindi",
+    "pinned": "Sabitlendi",
+    "viaStella": "Stella gönderdi",
+    "newMessages": "Yeni",
+    "replyingTo": "Yanıtlanan: {name}",
+    "cancelReply": "Yanıtı iptal et",
+    "backToList": "Tüm mesajlar",
+    "members": {
+      "one": "{count} üye",
+      "other": "{count} üye"
+    },
+    "presence": {
+      "online": "Şu an aktif",
+      "idle": "Uzakta"
+    },
+    "list": {
+      "you": "Sen",
+      "callLive": "Aramada: {count}",
+      "wantsToBeFriends": "@{handle} arkadaş olmak istiyor",
+      "browseChannels": "Kanallara göz at",
+      "addFriend": "Arkadaş ekle",
+      "newConversation": "Yeni sohbet",
+      "requests": {
+        "one": "Arkadaşlık isteği",
+        "other": "Arkadaşlık istekleri"
+      },
+      "direct": "Doğrudan mesajlar",
+      "teams": "Ekipler",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Kabul et",
+      "decline": "Reddet"
+    },
+    "sidebar": {
+      "collapse": "Kenar çubuğunu daralt",
+      "expand": "Kenar çubuğunu genişlet"
+    },
+    "actions": {
+      "more": "Daha fazla",
+      "react": "Tepki ver",
+      "reply": "Yanıtla",
+      "pin": "Sabitle",
+      "unpin": "Sabitlemeyi kaldır",
+      "copy": "Metni kopyala",
+      "edit": "Düzenle",
+      "delete": "Sil",
+      "report": "Mesajı bildir…",
+      "block": "Engelle: {name}",
+      "remove": "Mesajı kaldır"
+    },
+    "header": {
+      "call": "Arama başlat",
+      "pins": "Sabitlenmiş mesajlar",
+      "search": "Sohbette ara",
+      "members": "Üyeler",
+      "more": "Daha fazla"
+    },
+    "system": {
+      "created": "{name} bu grubu oluşturdu",
+      "added": "{name} şu kişileri ekledi: {people}",
+      "joined": "{name} katıldı",
+      "left": "{name} ayrıldı",
+      "removed": "{name} şu kişiyi çıkardı: {person}",
+      "renamed": "{name} adı “{title}” olarak değiştirdi",
+      "pinned": "{name} bir mesajı sabitledi",
+      "callStarted": "{name} bir arama başlattı",
+      "callEnded": "Arama sona erdi",
+      "youCreated": "Bu grubu oluşturdun",
+      "youAdded": "Şu kişileri ekledin: {people}",
+      "addedYou": "{name} seni ekledi",
+      "addedYouAnd": "{name} seni ve şu kişileri ekledi: {people}",
+      "youJoined": "Katıldın",
+      "youLeft": "Ayrıldın",
+      "youRemoved": "Şu kişiyi çıkardın: {person}",
+      "removedYou": "{name} seni çıkardı",
+      "youRenamed": "Adı “{title}” olarak değiştirdin",
+      "youPinned": "Bir mesajı sabitledin",
+      "youCallStarted": "Bir arama başlattın",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} yazıyor",
+      "typingMany": "{names} yazıyor",
+      "stellaWorking": "Stella ({name}) bir yanıt hazırlıyor"
+    },
+    "composer": {
+      "person": "Mesaj: {name}",
+      "group": "Mesaj: {name}",
+      "channel": "Mesaj: #{name}",
+      "readOnly": "Buraya mesaj gönderemezsin"
+    },
+    "empty": {
+      "title": "Açık sohbet yok",
+      "body": "Başlamak için soldan birini seç ya da bir arkadaş ekle.",
+      "firstTitle": "Henüz sohbet yok",
+      "firstBody": "Bir arkadaşını @kullanıcı adıyla ekle ya da davet bağlantını paylaş."
+    },
+    "addFriend": {
+      "title": "Arkadaş ekle",
+      "byHandle": "Kişinin @kullanıcı adı",
+      "handlePlaceholder": "@kullaniciadi",
+      "send": "İstek gönder",
+      "sent": "İstek gönderildi: {name}",
+      "notFound": "Bu kullanıcı adına sahip kimse yok",
+      "yourLink": "Davet bağlantın",
+      "linkHint": "Bu bağlantıya sahip herkes sana arkadaşlık isteği gönderebilir.",
+      "copy": "Bağlantıyı kopyala",
+      "copied": "Kopyalandı",
+      "pending": "Kabul etmesi bekleniyor: {name}"
+    },
+    "failed": "Olmadı. Tekrar dene.",
+    "sendFailed": "Gönderilemedi. Mesajın yeniden yazma kutusunda.",
+    "uploadFailed": "Dosya yüklenemedi. Tekrar dene.",
+    "editing": "Düzenleniyor",
+    "cancelEdit": "Düzenlemeyi iptal et",
+    "jumpLatest": "En yeniye git",
+    "jumpNew": {
+      "one": "{count} yeni mesaj",
+      "other": "{count} yeni mesaj"
+    },
+    "start": {
+      "dm": "{name} ile sohbetinin başlangıcı",
+      "group": "{name} grubunun başlangıcı",
+      "channel": "#{name} kanalına hoş geldin"
+    },
+    "new": {
+      "message": "Yeni mesaj",
+      "group": "Yeni grup",
+      "team": "Yeni ekip"
+    },
+    "newConversation": {
+      "title": "Yeni mesaj",
+      "search": "Arkadaşlarda ara",
+      "none": "Eşleşen arkadaş yok",
+      "noFriends": "Önce bir arkadaş ekle, sonra ona buradan yaz."
+    },
+    "dialogs": {
+      "cancel": "İptal",
+      "deleteTitle": "Bu mesaj silinsin mi?",
+      "deleteBody": "Sohbetteki herkes için kaldırılır.",
+      "blockTitle": "{name} engellensin mi?",
+      "blockBody": "Sana mesaj gönderemez, seni ekleyemez ve ne zaman aktif olduğunu göremez. Sen de onun mesajlarını görmezsin. Kendisine bildirilmez.",
+      "blockConfirm": "Engelle",
+      "reportTitle": "Bildir",
+      "reportMessage": "Mesajı bildir",
+      "reportBody": "Bildirimleri Stella'nın güvenlik ekibi inceler. Kişi, onu kimin bildirdiğini öğrenmez.",
+      "reportNote": "Bilmemiz gereken başka bir şey (isteğe bağlı)",
+      "reportSend": "Bildirimi gönder",
+      "reported": "Teşekkürler. Bildirimin gönderildi.",
+      "alsoBlock": "{name} kişisini de engelle",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Taciz veya zorbalık",
+      "sexual": "Cinsel içerik",
+      "violence": "Şiddet veya tehdit",
+      "self_harm": "Kendine zarar verme",
+      "illegal": "Yasa dışı bir şey",
+      "other": "Başka bir şey"
     },
     "emoji": {
       "title": "Emoji",
@@ -5146,10 +5144,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

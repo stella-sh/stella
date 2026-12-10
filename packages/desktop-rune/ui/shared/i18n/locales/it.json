@@ -4804,184 +4804,6 @@
         "hintClose": "Chiudi"
       }
     },
-    "title": "Messaggi",
-    "someone": "Qualcuno",
-    "photo": "Foto",
-    "edited": "modificato",
-    "deleted": "Questo messaggio è stato eliminato",
-    "pinned": "Fissato",
-    "viaStella": "Inviato da Stella",
-    "newMessages": "Nuovi",
-    "replyingTo": "In risposta a {name}",
-    "cancelReply": "Annulla risposta",
-    "backToList": "Tutti i messaggi",
-    "members": {
-      "many": "{count} di membri",
-      "one": "{count} membro",
-      "other": "{count} membri"
-    },
-    "presence": {
-      "online": "Attivo ora",
-      "idle": "Assente"
-    },
-    "list": {
-      "you": "Tu",
-      "callLive": "{count} in chiamata",
-      "wantsToBeFriends": "@{handle} vuole aggiungerti agli amici",
-      "browseChannels": "Sfoglia canali",
-      "addFriend": "Aggiungi amico",
-      "newConversation": "Nuova conversazione",
-      "requests": {
-        "many": "Richieste di amicizia",
-        "one": "Richiesta di amicizia",
-        "other": "Richieste di amicizia"
-      },
-      "direct": "Messaggi diretti",
-      "teams": "Team",
-      "friendsBadge": {
-        "many": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Accetta",
-      "decline": "Rifiuta"
-    },
-    "sidebar": {
-      "collapse": "Comprimi barra laterale",
-      "expand": "Espandi barra laterale"
-    },
-    "actions": {
-      "more": "Altro",
-      "react": "Reagisci",
-      "reply": "Rispondi",
-      "pin": "Fissa",
-      "unpin": "Rimuovi dai fissati",
-      "copy": "Copia testo",
-      "edit": "Modifica",
-      "delete": "Elimina",
-      "report": "Segnala messaggio…",
-      "block": "Blocca {name}",
-      "remove": "Rimuovi messaggio"
-    },
-    "header": {
-      "call": "Avvia chiamata",
-      "pins": "Messaggi fissati",
-      "search": "Cerca nella conversazione",
-      "members": "Membri",
-      "more": "Altro"
-    },
-    "system": {
-      "created": "{name} ha creato questo gruppo",
-      "added": "{name} ha aggiunto {people}",
-      "joined": "{name} si è unito",
-      "left": "{name} è uscito",
-      "removed": "{name} ha rimosso {person}",
-      "renamed": "{name} ha cambiato il nome in {title}",
-      "pinned": "{name} ha fissato un messaggio",
-      "callStarted": "{name} ha avviato una chiamata",
-      "callEnded": "Chiamata terminata",
-      "youCreated": "Hai creato questo gruppo",
-      "youAdded": "Hai aggiunto {people}",
-      "addedYou": "{name} ti ha aggiunto",
-      "addedYouAnd": "{name} ha aggiunto te e {people}",
-      "youJoined": "Ti sei unito",
-      "youLeft": "Sei uscito",
-      "youRemoved": "Hai rimosso {person}",
-      "removedYou": "{name} ti ha rimosso",
-      "youRenamed": "Hai cambiato il nome in {title}",
-      "youPinned": "Hai fissato un messaggio",
-      "youCallStarted": "Hai avviato una chiamata",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} sta scrivendo",
-      "typingMany": "{names} stanno scrivendo",
-      "stellaWorking": "La Stella di {name} sta preparando una risposta"
-    },
-    "composer": {
-      "person": "Scrivi a {name}",
-      "group": "Scrivi a {name}",
-      "channel": "Scrivi in #{name}",
-      "readOnly": "Non puoi inviare messaggi qui"
-    },
-    "empty": {
-      "title": "Nessuna conversazione aperta",
-      "body": "Scegli qualcuno a sinistra o aggiungi un amico per iniziare.",
-      "firstTitle": "Ancora nessuna conversazione",
-      "firstBody": "Aggiungi un amico con il suo @nomeutente o condividi il tuo link di invito."
-    },
-    "addFriend": {
-      "title": "Aggiungi un amico",
-      "byHandle": "Il suo @nomeutente",
-      "handlePlaceholder": "@nomeutente",
-      "send": "Invia richiesta",
-      "sent": "Richiesta inviata a {name}",
-      "notFound": "Nessuno ha questo nome utente",
-      "yourLink": "Il tuo link di invito",
-      "linkHint": "Chiunque abbia questo link può inviarti una richiesta di amicizia.",
-      "copy": "Copia link",
-      "copied": "Copiato",
-      "pending": "In attesa che {name} accetti"
-    },
-    "failed": "Non è andata. Riprova.",
-    "sendFailed": "Invio non riuscito. Il tuo messaggio è di nuovo nella casella.",
-    "uploadFailed": "Impossibile caricare il file. Riprova.",
-    "editing": "Modifica in corso",
-    "cancelEdit": "Annulla modifica",
-    "jumpLatest": "Vai ai più recenti",
-    "jumpNew": {
-      "many": "{count} di nuovi messaggi",
-      "one": "{count} nuovo messaggio",
-      "other": "{count} nuovi messaggi"
-    },
-    "start": {
-      "dm": "Questo è l’inizio della tua conversazione con {name}",
-      "group": "Questo è l’inizio di {name}",
-      "channel": "Benvenuto in #{name}"
-    },
-    "signedOut": {
-      "title": "Per i messaggi serve un account Stella",
-      "body": "Accedi per scrivere ad amici, gruppi e team.",
-      "action": "Accedi"
-    },
-    "new": {
-      "message": "Nuovo messaggio",
-      "group": "Nuovo gruppo",
-      "team": "Nuovo team"
-    },
-    "newConversation": {
-      "title": "Nuovo messaggio",
-      "search": "Cerca amici",
-      "none": "Nessun amico corrisponde",
-      "noFriends": "Prima aggiungi un amico, poi scrivigli qui."
-    },
-    "dialogs": {
-      "cancel": "Annulla",
-      "deleteTitle": "Eliminare questo messaggio?",
-      "deleteBody": "Verrà rimosso per tutti nella conversazione.",
-      "blockTitle": "Bloccare {name}?",
-      "blockBody": "Non potrà scriverti, aggiungerti o vedere quando sei attivo. Non vedrai i suoi messaggi. Non riceverà alcun avviso.",
-      "blockConfirm": "Blocca",
-      "reportTitle": "Segnala",
-      "reportMessage": "Segnala messaggio",
-      "reportBody": "Il team di sicurezza di Stella esamina le segnalazioni. La persona non saprà chi l’ha segnalata.",
-      "reportNote": "Altro che dovremmo sapere (facoltativo)",
-      "reportSend": "Invia segnalazione",
-      "reported": "Grazie. La tua segnalazione è stata inviata.",
-      "alsoBlock": "Blocca anche {name}"
-    },
-    "reasons": {
-      "spam": "Spam",
-      "harassment": "Molestie o bullismo",
-      "sexual": "Contenuti sessuali",
-      "violence": "Violenza o minacce",
-      "self_harm": "Autolesionismo",
-      "illegal": "Qualcosa di illegale",
-      "other": "Altro"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5158,8 +4980,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5183,6 +5004,183 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Messaggi",
+    "someone": "Qualcuno",
+    "photo": "Foto",
+    "edited": "modificato",
+    "deleted": "Questo messaggio è stato eliminato",
+    "pinned": "Fissato",
+    "viaStella": "Inviato da Stella",
+    "newMessages": "Nuovi",
+    "replyingTo": "In risposta a {name}",
+    "cancelReply": "Annulla risposta",
+    "backToList": "Tutti i messaggi",
+    "members": {
+      "many": "{count} di membri",
+      "one": "{count} membro",
+      "other": "{count} membri"
+    },
+    "presence": {
+      "online": "Attivo ora",
+      "idle": "Assente"
+    },
+    "list": {
+      "you": "Tu",
+      "callLive": "{count} in chiamata",
+      "wantsToBeFriends": "@{handle} vuole aggiungerti agli amici",
+      "browseChannels": "Sfoglia canali",
+      "addFriend": "Aggiungi amico",
+      "newConversation": "Nuova conversazione",
+      "requests": {
+        "many": "Richieste di amicizia",
+        "one": "Richiesta di amicizia",
+        "other": "Richieste di amicizia"
+      },
+      "direct": "Messaggi diretti",
+      "teams": "Team",
+      "friendsBadge": {
+        "many": "{count} friend requests",
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Accetta",
+      "decline": "Rifiuta"
+    },
+    "sidebar": {
+      "collapse": "Comprimi barra laterale",
+      "expand": "Espandi barra laterale"
+    },
+    "actions": {
+      "more": "Altro",
+      "react": "Reagisci",
+      "reply": "Rispondi",
+      "pin": "Fissa",
+      "unpin": "Rimuovi dai fissati",
+      "copy": "Copia testo",
+      "edit": "Modifica",
+      "delete": "Elimina",
+      "report": "Segnala messaggio…",
+      "block": "Blocca {name}",
+      "remove": "Rimuovi messaggio"
+    },
+    "header": {
+      "call": "Avvia chiamata",
+      "pins": "Messaggi fissati",
+      "search": "Cerca nella conversazione",
+      "members": "Membri",
+      "more": "Altro"
+    },
+    "system": {
+      "created": "{name} ha creato questo gruppo",
+      "added": "{name} ha aggiunto {people}",
+      "joined": "{name} si è unito",
+      "left": "{name} è uscito",
+      "removed": "{name} ha rimosso {person}",
+      "renamed": "{name} ha cambiato il nome in {title}",
+      "pinned": "{name} ha fissato un messaggio",
+      "callStarted": "{name} ha avviato una chiamata",
+      "callEnded": "Chiamata terminata",
+      "youCreated": "Hai creato questo gruppo",
+      "youAdded": "Hai aggiunto {people}",
+      "addedYou": "{name} ti ha aggiunto",
+      "addedYouAnd": "{name} ha aggiunto te e {people}",
+      "youJoined": "Ti sei unito",
+      "youLeft": "Sei uscito",
+      "youRemoved": "Hai rimosso {person}",
+      "removedYou": "{name} ti ha rimosso",
+      "youRenamed": "Hai cambiato il nome in {title}",
+      "youPinned": "Hai fissato un messaggio",
+      "youCallStarted": "Hai avviato una chiamata",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} sta scrivendo",
+      "typingMany": "{names} stanno scrivendo",
+      "stellaWorking": "La Stella di {name} sta preparando una risposta"
+    },
+    "composer": {
+      "person": "Scrivi a {name}",
+      "group": "Scrivi a {name}",
+      "channel": "Scrivi in #{name}",
+      "readOnly": "Non puoi inviare messaggi qui"
+    },
+    "empty": {
+      "title": "Nessuna conversazione aperta",
+      "body": "Scegli qualcuno a sinistra o aggiungi un amico per iniziare.",
+      "firstTitle": "Ancora nessuna conversazione",
+      "firstBody": "Aggiungi un amico con il suo @nomeutente o condividi il tuo link di invito."
+    },
+    "addFriend": {
+      "title": "Aggiungi un amico",
+      "byHandle": "Il suo @nomeutente",
+      "handlePlaceholder": "@nomeutente",
+      "send": "Invia richiesta",
+      "sent": "Richiesta inviata a {name}",
+      "notFound": "Nessuno ha questo nome utente",
+      "yourLink": "Il tuo link di invito",
+      "linkHint": "Chiunque abbia questo link può inviarti una richiesta di amicizia.",
+      "copy": "Copia link",
+      "copied": "Copiato",
+      "pending": "In attesa che {name} accetti"
+    },
+    "failed": "Non è andata. Riprova.",
+    "sendFailed": "Invio non riuscito. Il tuo messaggio è di nuovo nella casella.",
+    "uploadFailed": "Impossibile caricare il file. Riprova.",
+    "editing": "Modifica in corso",
+    "cancelEdit": "Annulla modifica",
+    "jumpLatest": "Vai ai più recenti",
+    "jumpNew": {
+      "many": "{count} di nuovi messaggi",
+      "one": "{count} nuovo messaggio",
+      "other": "{count} nuovi messaggi"
+    },
+    "start": {
+      "dm": "Questo è l’inizio della tua conversazione con {name}",
+      "group": "Questo è l’inizio di {name}",
+      "channel": "Benvenuto in #{name}"
+    },
+    "new": {
+      "message": "Nuovo messaggio",
+      "group": "Nuovo gruppo",
+      "team": "Nuovo team"
+    },
+    "newConversation": {
+      "title": "Nuovo messaggio",
+      "search": "Cerca amici",
+      "none": "Nessun amico corrisponde",
+      "noFriends": "Prima aggiungi un amico, poi scrivigli qui."
+    },
+    "dialogs": {
+      "cancel": "Annulla",
+      "deleteTitle": "Eliminare questo messaggio?",
+      "deleteBody": "Verrà rimosso per tutti nella conversazione.",
+      "blockTitle": "Bloccare {name}?",
+      "blockBody": "Non potrà scriverti, aggiungerti o vedere quando sei attivo. Non vedrai i suoi messaggi. Non riceverà alcun avviso.",
+      "blockConfirm": "Blocca",
+      "reportTitle": "Segnala",
+      "reportMessage": "Segnala messaggio",
+      "reportBody": "Il team di sicurezza di Stella esamina le segnalazioni. La persona non saprà chi l’ha segnalata.",
+      "reportNote": "Altro che dovremmo sapere (facoltativo)",
+      "reportSend": "Invia segnalazione",
+      "reported": "Grazie. La tua segnalazione è stata inviata.",
+      "alsoBlock": "Blocca anche {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Molestie o bullismo",
+      "sexual": "Contenuti sessuali",
+      "violence": "Violenza o minacce",
+      "self_harm": "Autolesionismo",
+      "illegal": "Qualcosa di illegale",
+      "other": "Altro"
     },
     "emoji": {
       "title": "Emoji",
@@ -5211,10 +5209,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

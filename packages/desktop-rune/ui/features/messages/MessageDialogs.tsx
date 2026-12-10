@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { SOCIAL_LIMITS, SOCIAL_REPORT_REASONS, type SocialReportReason, type SocialReportTarget } from "@stella/contracts/backend/social";
 import { useT } from "@/shared/i18n";
-import { Button, Checkbox, ConfirmDialog, Dialog, DialogDescription, DialogHeader, DialogTitle, showToast, TextField } from "../../kit";
+import { Button, Checkbox, ConfirmDialog, Dialog, DialogCloseButton, DialogDescription, DialogHeader, DialogTitle, showToast, TextField } from "../../kit";
 import { fontSize, look, radius, useTokens, mixOklch } from "../../theme";
 import { socialCall } from "./social-source";
 import { messagesNav } from "./messages-nav";
@@ -106,11 +106,12 @@ function ReportDialog({ open }: { open: Extract<Open, { kind: "report" }> }) {
   };
   return (
     <Dialog id="messages-report-dialog" open onOpenChange={(v) => !v && messageDialogs.close()} size="sm" fit label={t("messages.dialogs.reportTitle")}>
-      <col w="full" gap={14}>
-        <DialogHeader>
-          <DialogTitle>{open.target.kind === "message" ? t("messages.dialogs.reportMessage") : t("messages.dialogs.reportTitle")}</DialogTitle>
-          <DialogDescription>{t("messages.dialogs.reportBody")}</DialogDescription>
-        </DialogHeader>
+      <DialogHeader>
+        <DialogTitle>{open.target.kind === "message" ? t("messages.dialogs.reportMessage") : open.name ? t("messages.dialogs.reportPerson", { name: open.name }) : t("messages.dialogs.reportTitle")}</DialogTitle>
+        <DialogCloseButton />
+      </DialogHeader>
+      <DialogDescription>{t("messages.dialogs.reportBody")}</DialogDescription>
+      <col w="full" px={24} pt={14} pb={20} gap={14}>
         <col w="full" gap={2}>
           {SOCIAL_REPORT_REASONS.map((r) => (
             <row

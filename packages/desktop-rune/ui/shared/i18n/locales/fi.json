@@ -4745,180 +4745,6 @@
         "hintClose": "Sulje"
       }
     },
-    "title": "Viestit",
-    "someone": "Joku",
-    "photo": "Kuva",
-    "edited": "muokattu",
-    "deleted": "Tämä viesti on poistettu",
-    "pinned": "Kiinnitetty",
-    "viaStella": "Lähettänyt Stella",
-    "newMessages": "Uudet",
-    "replyingTo": "Vastaus henkilölle {name}",
-    "cancelReply": "Peru vastaus",
-    "backToList": "Kaikki viestit",
-    "members": {
-      "one": "{count} jäsen",
-      "other": "{count} jäsentä"
-    },
-    "presence": {
-      "online": "Aktiivinen nyt",
-      "idle": "Poissa"
-    },
-    "list": {
-      "you": "Sinä",
-      "callLive": "Puhelussa: {count}",
-      "wantsToBeFriends": "@{handle} haluaa olla ystäväsi",
-      "browseChannels": "Selaa kanavia",
-      "addFriend": "Lisää ystävä",
-      "newConversation": "Uusi keskustelu",
-      "requests": {
-        "one": "Ystäväpyyntö",
-        "other": "Ystäväpyynnöt"
-      },
-      "direct": "Yksityisviestit",
-      "teams": "Tiimit",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Hyväksy",
-      "decline": "Hylkää"
-    },
-    "sidebar": {
-      "collapse": "Pienennä sivupalkki",
-      "expand": "Laajenna sivupalkki"
-    },
-    "actions": {
-      "more": "Lisää",
-      "react": "Reagoi",
-      "reply": "Vastaa",
-      "pin": "Kiinnitä",
-      "unpin": "Irrota",
-      "copy": "Kopioi teksti",
-      "edit": "Muokkaa",
-      "delete": "Poista",
-      "report": "Raportoi viesti…",
-      "block": "Estä {name}",
-      "remove": "Poista viesti"
-    },
-    "header": {
-      "call": "Aloita puhelu",
-      "pins": "Kiinnitetyt viestit",
-      "search": "Hae keskustelusta",
-      "members": "Jäsenet",
-      "more": "Lisää"
-    },
-    "system": {
-      "created": "{name} loi tämän ryhmän",
-      "added": "{name} lisäsi: {people}",
-      "joined": "{name} liittyi",
-      "left": "{name} poistui",
-      "removed": "{name} poisti: {person}",
-      "renamed": "{name} vaihtoi nimeksi {title}",
-      "pinned": "{name} kiinnitti viestin",
-      "callStarted": "{name} aloitti puhelun",
-      "callEnded": "Puhelu päättyi",
-      "youCreated": "Loit tämän ryhmän",
-      "youAdded": "Lisäsit: {people}",
-      "addedYou": "{name} lisäsi sinut",
-      "addedYouAnd": "{name} lisäsi sinut ja: {people}",
-      "youJoined": "Liityit",
-      "youLeft": "Poistuit",
-      "youRemoved": "Poistit: {person}",
-      "removedYou": "{name} poisti sinut",
-      "youRenamed": "Vaihdoit nimeksi {title}",
-      "youPinned": "Kiinnitit viestin",
-      "youCallStarted": "Aloitit puhelun",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} kirjoittaa",
-      "typingMany": "{names} kirjoittavat",
-      "stellaWorking": "Stella ({name}) kirjoittaa vastausta"
-    },
-    "composer": {
-      "person": "Viesti henkilölle {name}",
-      "group": "Viesti ryhmälle {name}",
-      "channel": "Viesti kanavalle #{name}",
-      "readOnly": "Et voi lähettää viestejä tänne"
-    },
-    "empty": {
-      "title": "Ei avointa keskustelua",
-      "body": "Valitse joku vasemmalta tai lisää ystävä aloittaaksesi.",
-      "firstTitle": "Ei vielä keskusteluja",
-      "firstBody": "Lisää ystävä hänen @käyttäjänimellään tai jaa kutsulinkkisi."
-    },
-    "addFriend": {
-      "title": "Lisää ystävä",
-      "byHandle": "Henkilön @käyttäjänimi",
-      "handlePlaceholder": "@käyttäjänimi",
-      "send": "Lähetä pyyntö",
-      "sent": "Pyyntö lähetetty henkilölle {name}",
-      "notFound": "Kenelläkään ei ole tätä käyttäjänimeä",
-      "yourLink": "Kutsulinkkisi",
-      "linkHint": "Kuka tahansa, jolla on tämä linkki, voi lähettää sinulle ystäväpyynnön.",
-      "copy": "Kopioi linkki",
-      "copied": "Kopioitu",
-      "pending": "Odotetaan, että {name} hyväksyy"
-    },
-    "failed": "Se ei onnistunut. Yritä uudelleen.",
-    "sendFailed": "Lähetys epäonnistui. Viestisi on taas kirjoituskentässä.",
-    "uploadFailed": "Tiedoston lataus epäonnistui. Yritä uudelleen.",
-    "editing": "Muokataan",
-    "cancelEdit": "Peru muokkaus",
-    "jumpLatest": "Siirry uusimpiin",
-    "jumpNew": {
-      "one": "{count} uusi viesti",
-      "other": "{count} uutta viestiä"
-    },
-    "start": {
-      "dm": "Tästä alkaa keskustelusi henkilön {name} kanssa",
-      "group": "Tästä alkaa {name}",
-      "channel": "Tervetuloa kanavalle #{name}"
-    },
-    "signedOut": {
-      "title": "Viestit vaatii Stella-tilin",
-      "body": "Kirjaudu sisään, niin voit viestiä ystäville, ryhmille ja tiimeille.",
-      "action": "Kirjaudu sisään"
-    },
-    "new": {
-      "message": "Uusi viesti",
-      "group": "Uusi ryhmä",
-      "team": "Uusi tiimi"
-    },
-    "newConversation": {
-      "title": "Uusi viesti",
-      "search": "Hae ystäviä",
-      "none": "Ei vastaavia ystäviä",
-      "noFriends": "Lisää ensin ystävä ja lähetä hänelle sitten viesti täällä."
-    },
-    "dialogs": {
-      "cancel": "Peruuta",
-      "deleteTitle": "Poistetaanko tämä viesti?",
-      "deleteBody": "Se poistetaan kaikilta keskustelun jäseniltä.",
-      "blockTitle": "Estetäänkö {name}?",
-      "blockBody": "Hän ei voi lähettää sinulle viestejä, lisätä sinua eikä nähdä, milloin olet aktiivinen. Et näe hänen viestejään. Hänelle ei kerrota.",
-      "blockConfirm": "Estä",
-      "reportTitle": "Raportoi",
-      "reportMessage": "Raportoi viesti",
-      "reportBody": "Stellan turvallisuustiimi käy raportit läpi. Henkilö ei saa tietää, kuka hänet raportoi.",
-      "reportNote": "Muuta, mitä meidän pitäisi tietää (valinnainen)",
-      "reportSend": "Lähetä raportti",
-      "reported": "Kiitos. Raporttisi lähetettiin.",
-      "alsoBlock": "Estä myös {name}"
-    },
-    "reasons": {
-      "spam": "Roskaposti",
-      "harassment": "Häirintä tai kiusaaminen",
-      "sexual": "Seksuaalinen sisältö",
-      "violence": "Väkivalta tai uhkailu",
-      "self_harm": "Itsensä vahingoittaminen",
-      "illegal": "Jotain laitonta",
-      "other": "Jotain muuta"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5094,8 +4920,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5118,6 +4943,179 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Viestit",
+    "someone": "Joku",
+    "photo": "Kuva",
+    "edited": "muokattu",
+    "deleted": "Tämä viesti on poistettu",
+    "pinned": "Kiinnitetty",
+    "viaStella": "Lähettänyt Stella",
+    "newMessages": "Uudet",
+    "replyingTo": "Vastaus henkilölle {name}",
+    "cancelReply": "Peru vastaus",
+    "backToList": "Kaikki viestit",
+    "members": {
+      "one": "{count} jäsen",
+      "other": "{count} jäsentä"
+    },
+    "presence": {
+      "online": "Aktiivinen nyt",
+      "idle": "Poissa"
+    },
+    "list": {
+      "you": "Sinä",
+      "callLive": "Puhelussa: {count}",
+      "wantsToBeFriends": "@{handle} haluaa olla ystäväsi",
+      "browseChannels": "Selaa kanavia",
+      "addFriend": "Lisää ystävä",
+      "newConversation": "Uusi keskustelu",
+      "requests": {
+        "one": "Ystäväpyyntö",
+        "other": "Ystäväpyynnöt"
+      },
+      "direct": "Yksityisviestit",
+      "teams": "Tiimit",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Hyväksy",
+      "decline": "Hylkää"
+    },
+    "sidebar": {
+      "collapse": "Pienennä sivupalkki",
+      "expand": "Laajenna sivupalkki"
+    },
+    "actions": {
+      "more": "Lisää",
+      "react": "Reagoi",
+      "reply": "Vastaa",
+      "pin": "Kiinnitä",
+      "unpin": "Irrota",
+      "copy": "Kopioi teksti",
+      "edit": "Muokkaa",
+      "delete": "Poista",
+      "report": "Raportoi viesti…",
+      "block": "Estä {name}",
+      "remove": "Poista viesti"
+    },
+    "header": {
+      "call": "Aloita puhelu",
+      "pins": "Kiinnitetyt viestit",
+      "search": "Hae keskustelusta",
+      "members": "Jäsenet",
+      "more": "Lisää"
+    },
+    "system": {
+      "created": "{name} loi tämän ryhmän",
+      "added": "{name} lisäsi: {people}",
+      "joined": "{name} liittyi",
+      "left": "{name} poistui",
+      "removed": "{name} poisti: {person}",
+      "renamed": "{name} vaihtoi nimeksi {title}",
+      "pinned": "{name} kiinnitti viestin",
+      "callStarted": "{name} aloitti puhelun",
+      "callEnded": "Puhelu päättyi",
+      "youCreated": "Loit tämän ryhmän",
+      "youAdded": "Lisäsit: {people}",
+      "addedYou": "{name} lisäsi sinut",
+      "addedYouAnd": "{name} lisäsi sinut ja: {people}",
+      "youJoined": "Liityit",
+      "youLeft": "Poistuit",
+      "youRemoved": "Poistit: {person}",
+      "removedYou": "{name} poisti sinut",
+      "youRenamed": "Vaihdoit nimeksi {title}",
+      "youPinned": "Kiinnitit viestin",
+      "youCallStarted": "Aloitit puhelun",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} kirjoittaa",
+      "typingMany": "{names} kirjoittavat",
+      "stellaWorking": "Stella ({name}) kirjoittaa vastausta"
+    },
+    "composer": {
+      "person": "Viesti henkilölle {name}",
+      "group": "Viesti ryhmälle {name}",
+      "channel": "Viesti kanavalle #{name}",
+      "readOnly": "Et voi lähettää viestejä tänne"
+    },
+    "empty": {
+      "title": "Ei avointa keskustelua",
+      "body": "Valitse joku vasemmalta tai lisää ystävä aloittaaksesi.",
+      "firstTitle": "Ei vielä keskusteluja",
+      "firstBody": "Lisää ystävä hänen @käyttäjänimellään tai jaa kutsulinkkisi."
+    },
+    "addFriend": {
+      "title": "Lisää ystävä",
+      "byHandle": "Henkilön @käyttäjänimi",
+      "handlePlaceholder": "@käyttäjänimi",
+      "send": "Lähetä pyyntö",
+      "sent": "Pyyntö lähetetty henkilölle {name}",
+      "notFound": "Kenelläkään ei ole tätä käyttäjänimeä",
+      "yourLink": "Kutsulinkkisi",
+      "linkHint": "Kuka tahansa, jolla on tämä linkki, voi lähettää sinulle ystäväpyynnön.",
+      "copy": "Kopioi linkki",
+      "copied": "Kopioitu",
+      "pending": "Odotetaan, että {name} hyväksyy"
+    },
+    "failed": "Se ei onnistunut. Yritä uudelleen.",
+    "sendFailed": "Lähetys epäonnistui. Viestisi on taas kirjoituskentässä.",
+    "uploadFailed": "Tiedoston lataus epäonnistui. Yritä uudelleen.",
+    "editing": "Muokataan",
+    "cancelEdit": "Peru muokkaus",
+    "jumpLatest": "Siirry uusimpiin",
+    "jumpNew": {
+      "one": "{count} uusi viesti",
+      "other": "{count} uutta viestiä"
+    },
+    "start": {
+      "dm": "Tästä alkaa keskustelusi henkilön {name} kanssa",
+      "group": "Tästä alkaa {name}",
+      "channel": "Tervetuloa kanavalle #{name}"
+    },
+    "new": {
+      "message": "Uusi viesti",
+      "group": "Uusi ryhmä",
+      "team": "Uusi tiimi"
+    },
+    "newConversation": {
+      "title": "Uusi viesti",
+      "search": "Hae ystäviä",
+      "none": "Ei vastaavia ystäviä",
+      "noFriends": "Lisää ensin ystävä ja lähetä hänelle sitten viesti täällä."
+    },
+    "dialogs": {
+      "cancel": "Peruuta",
+      "deleteTitle": "Poistetaanko tämä viesti?",
+      "deleteBody": "Se poistetaan kaikilta keskustelun jäseniltä.",
+      "blockTitle": "Estetäänkö {name}?",
+      "blockBody": "Hän ei voi lähettää sinulle viestejä, lisätä sinua eikä nähdä, milloin olet aktiivinen. Et näe hänen viestejään. Hänelle ei kerrota.",
+      "blockConfirm": "Estä",
+      "reportTitle": "Raportoi",
+      "reportMessage": "Raportoi viesti",
+      "reportBody": "Stellan turvallisuustiimi käy raportit läpi. Henkilö ei saa tietää, kuka hänet raportoi.",
+      "reportNote": "Muuta, mitä meidän pitäisi tietää (valinnainen)",
+      "reportSend": "Lähetä raportti",
+      "reported": "Kiitos. Raporttisi lähetettiin.",
+      "alsoBlock": "Estä myös {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Roskaposti",
+      "harassment": "Häirintä tai kiusaaminen",
+      "sexual": "Seksuaalinen sisältö",
+      "violence": "Väkivalta tai uhkailu",
+      "self_harm": "Itsensä vahingoittaminen",
+      "illegal": "Jotain laitonta",
+      "other": "Jotain muuta"
     },
     "emoji": {
       "title": "Emoji",
@@ -5146,10 +5144,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

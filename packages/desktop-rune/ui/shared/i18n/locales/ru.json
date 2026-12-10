@@ -4863,188 +4863,6 @@
         "hintClose": "Закрыть"
       }
     },
-    "title": "Сообщения",
-    "someone": "Кто-то",
-    "photo": "Фото",
-    "edited": "изменено",
-    "deleted": "Сообщение удалено",
-    "pinned": "Закреплено",
-    "viaStella": "Отправлено Stella",
-    "newMessages": "Новые",
-    "replyingTo": "Ответ для {name}",
-    "cancelReply": "Отменить ответ",
-    "backToList": "Все сообщения",
-    "members": {
-      "few": "{count} участника",
-      "many": "{count} участников",
-      "one": "{count} участник",
-      "other": "{count} участника"
-    },
-    "presence": {
-      "online": "В сети",
-      "idle": "Нет на месте"
-    },
-    "list": {
-      "you": "Вы",
-      "callLive": "В звонке: {count}",
-      "wantsToBeFriends": "@{handle} хочет добавить тебя в друзья",
-      "browseChannels": "Обзор каналов",
-      "addFriend": "Добавить друга",
-      "newConversation": "Новый разговор",
-      "requests": {
-        "few": "Заявки в друзья",
-        "many": "Заявки в друзья",
-        "one": "Заявка в друзья",
-        "other": "Заявки в друзья"
-      },
-      "direct": "Личные сообщения",
-      "teams": "Команды",
-      "friendsBadge": {
-        "few": "{count} friend requests",
-        "many": "{count} friend requests",
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Принять",
-      "decline": "Отклонить"
-    },
-    "sidebar": {
-      "collapse": "Свернуть боковую панель",
-      "expand": "Развернуть боковую панель"
-    },
-    "actions": {
-      "more": "Ещё",
-      "react": "Реакция",
-      "reply": "Ответить",
-      "pin": "Закрепить",
-      "unpin": "Открепить",
-      "copy": "Копировать текст",
-      "edit": "Изменить",
-      "delete": "Удалить",
-      "report": "Пожаловаться на сообщение…",
-      "block": "Заблокировать {name}",
-      "remove": "Убрать сообщение"
-    },
-    "header": {
-      "call": "Позвонить",
-      "pins": "Закреплённые сообщения",
-      "search": "Поиск в разговоре",
-      "members": "Участники",
-      "more": "Ещё"
-    },
-    "system": {
-      "created": "{name} создал(а) эту группу",
-      "added": "{name} добавил(а) {people}",
-      "joined": "{name} — новый участник",
-      "left": "{name} вышел(а)",
-      "removed": "{name} удалил(а) {person}",
-      "renamed": "{name} изменил(а) название на «{title}»",
-      "pinned": "{name} закрепил(а) сообщение",
-      "callStarted": "{name} начал(а) звонок",
-      "callEnded": "Звонок завершён",
-      "youCreated": "Ты создал(а) эту группу",
-      "youAdded": "Ты добавил(а) {people}",
-      "addedYou": "{name} добавил(а) тебя",
-      "addedYouAnd": "{name} добавил(а) тебя и {people}",
-      "youJoined": "Ты теперь участник",
-      "youLeft": "Ты вышел(а)",
-      "youRemoved": "Ты удалил(а) {person}",
-      "removedYou": "{name} удалил(а) тебя",
-      "youRenamed": "Ты изменил(а) название на «{title}»",
-      "youPinned": "Ты закрепил(а) сообщение",
-      "youCallStarted": "Ты начал(а) звонок",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} печатает",
-      "typingMany": "{names} печатают",
-      "stellaWorking": "Stella ({name}) пишет ответ"
-    },
-    "composer": {
-      "person": "Сообщение для {name}",
-      "group": "Сообщение в {name}",
-      "channel": "Сообщение в #{name}",
-      "readOnly": "Здесь нельзя отправлять сообщения"
-    },
-    "empty": {
-      "title": "Разговор не выбран",
-      "body": "Выбери кого-нибудь слева или добавь друга, чтобы начать.",
-      "firstTitle": "Разговоров пока нет",
-      "firstBody": "Добавь друга по @имени или поделись своей ссылкой-приглашением."
-    },
-    "addFriend": {
-      "title": "Добавить друга",
-      "byHandle": "@имя пользователя",
-      "handlePlaceholder": "@имя",
-      "send": "Отправить заявку",
-      "sent": "Заявка отправлена: {name}",
-      "notFound": "Пользователя с таким именем нет",
-      "yourLink": "Твоя ссылка-приглашение",
-      "linkHint": "Любой, у кого есть эта ссылка, может отправить тебе заявку в друзья.",
-      "copy": "Скопировать ссылку",
-      "copied": "Скопировано",
-      "pending": "Ждём, пока {name} примет заявку"
-    },
-    "failed": "Не получилось. Попробуй ещё раз.",
-    "sendFailed": "Не удалось отправить. Сообщение снова в поле ввода.",
-    "uploadFailed": "Не удалось загрузить файл. Попробуй ещё раз.",
-    "editing": "Редактирование",
-    "cancelEdit": "Отменить редактирование",
-    "jumpLatest": "К последним",
-    "jumpNew": {
-      "few": "{count} новых сообщения",
-      "many": "{count} новых сообщений",
-      "one": "{count} новое сообщение",
-      "other": "{count} новых сообщения"
-    },
-    "start": {
-      "dm": "Это начало вашего разговора с {name}",
-      "group": "Это начало группы «{name}»",
-      "channel": "Добро пожаловать в #{name}"
-    },
-    "signedOut": {
-      "title": "Для сообщений нужен аккаунт Stella",
-      "body": "Войди, чтобы писать друзьям, в группы и команды.",
-      "action": "Войти"
-    },
-    "new": {
-      "message": "Новое сообщение",
-      "group": "Новая группа",
-      "team": "Новая команда"
-    },
-    "newConversation": {
-      "title": "Новое сообщение",
-      "search": "Поиск друзей",
-      "none": "Друзей с таким именем нет",
-      "noFriends": "Сначала добавь друга, а потом напиши ему здесь."
-    },
-    "dialogs": {
-      "cancel": "Отмена",
-      "deleteTitle": "Удалить это сообщение?",
-      "deleteBody": "Оно исчезнет у всех участников разговора.",
-      "blockTitle": "Заблокировать {name}?",
-      "blockBody": "Этот человек не сможет писать тебе, добавлять тебя и видеть, когда ты в сети. Ты не будешь видеть его сообщения. Ему об этом не сообщат.",
-      "blockConfirm": "Заблокировать",
-      "reportTitle": "Пожаловаться",
-      "reportMessage": "Пожаловаться на сообщение",
-      "reportBody": "Жалобы проверяет команда безопасности Stella. Человек не узнает, кто на него пожаловался.",
-      "reportNote": "Что ещё нам стоит знать (необязательно)",
-      "reportSend": "Отправить жалобу",
-      "reported": "Спасибо. Жалоба отправлена.",
-      "alsoBlock": "Также заблокировать {name}"
-    },
-    "reasons": {
-      "spam": "Спам",
-      "harassment": "Оскорбления или травля",
-      "sexual": "Сексуальный контент",
-      "violence": "Насилие или угрозы",
-      "self_harm": "Самоповреждение",
-      "illegal": "Что-то незаконное",
-      "other": "Другое"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5222,8 +5040,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5248,6 +5065,187 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Сообщения",
+    "someone": "Кто-то",
+    "photo": "Фото",
+    "edited": "изменено",
+    "deleted": "Сообщение удалено",
+    "pinned": "Закреплено",
+    "viaStella": "Отправлено Stella",
+    "newMessages": "Новые",
+    "replyingTo": "Ответ для {name}",
+    "cancelReply": "Отменить ответ",
+    "backToList": "Все сообщения",
+    "members": {
+      "few": "{count} участника",
+      "many": "{count} участников",
+      "one": "{count} участник",
+      "other": "{count} участника"
+    },
+    "presence": {
+      "online": "В сети",
+      "idle": "Нет на месте"
+    },
+    "list": {
+      "you": "Вы",
+      "callLive": "В звонке: {count}",
+      "wantsToBeFriends": "@{handle} хочет добавить тебя в друзья",
+      "browseChannels": "Обзор каналов",
+      "addFriend": "Добавить друга",
+      "newConversation": "Новый разговор",
+      "requests": {
+        "few": "Заявки в друзья",
+        "many": "Заявки в друзья",
+        "one": "Заявка в друзья",
+        "other": "Заявки в друзья"
+      },
+      "direct": "Личные сообщения",
+      "teams": "Команды",
+      "friendsBadge": {
+        "few": "{count} friend requests",
+        "many": "{count} friend requests",
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Принять",
+      "decline": "Отклонить"
+    },
+    "sidebar": {
+      "collapse": "Свернуть боковую панель",
+      "expand": "Развернуть боковую панель"
+    },
+    "actions": {
+      "more": "Ещё",
+      "react": "Реакция",
+      "reply": "Ответить",
+      "pin": "Закрепить",
+      "unpin": "Открепить",
+      "copy": "Копировать текст",
+      "edit": "Изменить",
+      "delete": "Удалить",
+      "report": "Пожаловаться на сообщение…",
+      "block": "Заблокировать {name}",
+      "remove": "Убрать сообщение"
+    },
+    "header": {
+      "call": "Позвонить",
+      "pins": "Закреплённые сообщения",
+      "search": "Поиск в разговоре",
+      "members": "Участники",
+      "more": "Ещё"
+    },
+    "system": {
+      "created": "{name} создал(а) эту группу",
+      "added": "{name} добавил(а) {people}",
+      "joined": "{name} — новый участник",
+      "left": "{name} вышел(а)",
+      "removed": "{name} удалил(а) {person}",
+      "renamed": "{name} изменил(а) название на «{title}»",
+      "pinned": "{name} закрепил(а) сообщение",
+      "callStarted": "{name} начал(а) звонок",
+      "callEnded": "Звонок завершён",
+      "youCreated": "Ты создал(а) эту группу",
+      "youAdded": "Ты добавил(а) {people}",
+      "addedYou": "{name} добавил(а) тебя",
+      "addedYouAnd": "{name} добавил(а) тебя и {people}",
+      "youJoined": "Ты теперь участник",
+      "youLeft": "Ты вышел(а)",
+      "youRemoved": "Ты удалил(а) {person}",
+      "removedYou": "{name} удалил(а) тебя",
+      "youRenamed": "Ты изменил(а) название на «{title}»",
+      "youPinned": "Ты закрепил(а) сообщение",
+      "youCallStarted": "Ты начал(а) звонок",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} печатает",
+      "typingMany": "{names} печатают",
+      "stellaWorking": "Stella ({name}) пишет ответ"
+    },
+    "composer": {
+      "person": "Сообщение для {name}",
+      "group": "Сообщение в {name}",
+      "channel": "Сообщение в #{name}",
+      "readOnly": "Здесь нельзя отправлять сообщения"
+    },
+    "empty": {
+      "title": "Разговор не выбран",
+      "body": "Выбери кого-нибудь слева или добавь друга, чтобы начать.",
+      "firstTitle": "Разговоров пока нет",
+      "firstBody": "Добавь друга по @имени или поделись своей ссылкой-приглашением."
+    },
+    "addFriend": {
+      "title": "Добавить друга",
+      "byHandle": "@имя пользователя",
+      "handlePlaceholder": "@имя",
+      "send": "Отправить заявку",
+      "sent": "Заявка отправлена: {name}",
+      "notFound": "Пользователя с таким именем нет",
+      "yourLink": "Твоя ссылка-приглашение",
+      "linkHint": "Любой, у кого есть эта ссылка, может отправить тебе заявку в друзья.",
+      "copy": "Скопировать ссылку",
+      "copied": "Скопировано",
+      "pending": "Ждём, пока {name} примет заявку"
+    },
+    "failed": "Не получилось. Попробуй ещё раз.",
+    "sendFailed": "Не удалось отправить. Сообщение снова в поле ввода.",
+    "uploadFailed": "Не удалось загрузить файл. Попробуй ещё раз.",
+    "editing": "Редактирование",
+    "cancelEdit": "Отменить редактирование",
+    "jumpLatest": "К последним",
+    "jumpNew": {
+      "few": "{count} новых сообщения",
+      "many": "{count} новых сообщений",
+      "one": "{count} новое сообщение",
+      "other": "{count} новых сообщения"
+    },
+    "start": {
+      "dm": "Это начало вашего разговора с {name}",
+      "group": "Это начало группы «{name}»",
+      "channel": "Добро пожаловать в #{name}"
+    },
+    "new": {
+      "message": "Новое сообщение",
+      "group": "Новая группа",
+      "team": "Новая команда"
+    },
+    "newConversation": {
+      "title": "Новое сообщение",
+      "search": "Поиск друзей",
+      "none": "Друзей с таким именем нет",
+      "noFriends": "Сначала добавь друга, а потом напиши ему здесь."
+    },
+    "dialogs": {
+      "cancel": "Отмена",
+      "deleteTitle": "Удалить это сообщение?",
+      "deleteBody": "Оно исчезнет у всех участников разговора.",
+      "blockTitle": "Заблокировать {name}?",
+      "blockBody": "Этот человек не сможет писать тебе, добавлять тебя и видеть, когда ты в сети. Ты не будешь видеть его сообщения. Ему об этом не сообщат.",
+      "blockConfirm": "Заблокировать",
+      "reportTitle": "Пожаловаться",
+      "reportMessage": "Пожаловаться на сообщение",
+      "reportBody": "Жалобы проверяет команда безопасности Stella. Человек не узнает, кто на него пожаловался.",
+      "reportNote": "Что ещё нам стоит знать (необязательно)",
+      "reportSend": "Отправить жалобу",
+      "reported": "Спасибо. Жалоба отправлена.",
+      "alsoBlock": "Также заблокировать {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Спам",
+      "harassment": "Оскорбления или травля",
+      "sexual": "Сексуальный контент",
+      "violence": "Насилие или угрозы",
+      "self_harm": "Самоповреждение",
+      "illegal": "Что-то незаконное",
+      "other": "Другое"
     },
     "emoji": {
       "title": "Эмодзи",
@@ -5276,10 +5274,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

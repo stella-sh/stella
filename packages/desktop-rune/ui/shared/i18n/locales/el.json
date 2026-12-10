@@ -4745,180 +4745,6 @@
         "hintClose": "Κλείσιμο"
       }
     },
-    "title": "Μηνύματα",
-    "someone": "Κάποιος",
-    "photo": "Φωτογραφία",
-    "edited": "επεξεργάστηκε",
-    "deleted": "Αυτό το μήνυμα διαγράφηκε",
-    "pinned": "Καρφιτσωμένο",
-    "viaStella": "Στάλθηκε από τη Stella",
-    "newMessages": "Νέα",
-    "replyingTo": "Απάντηση σε {name}",
-    "cancelReply": "Ακύρωση απάντησης",
-    "backToList": "Όλα τα μηνύματα",
-    "members": {
-      "one": "{count} μέλος",
-      "other": "{count} μέλη"
-    },
-    "presence": {
-      "online": "Ενεργός/ή τώρα",
-      "idle": "Λείπει"
-    },
-    "list": {
-      "you": "Εσύ",
-      "callLive": "{count} σε κλήση",
-      "wantsToBeFriends": "@{handle} θέλει να γίνετε φίλοι",
-      "browseChannels": "Περιήγηση στα κανάλια",
-      "addFriend": "Προσθήκη φίλου",
-      "newConversation": "Νέα συνομιλία",
-      "requests": {
-        "one": "Αίτημα φιλίας",
-        "other": "Αιτήματα φιλίας"
-      },
-      "direct": "Προσωπικά μηνύματα",
-      "teams": "Ομάδες",
-      "friendsBadge": {
-        "one": "{count} friend request",
-        "other": "{count} friend requests"
-      }
-    },
-    "requests": {
-      "accept": "Αποδοχή",
-      "decline": "Απόρριψη"
-    },
-    "sidebar": {
-      "collapse": "Σύμπτυξη πλαϊνής στήλης",
-      "expand": "Ανάπτυξη πλαϊνής στήλης"
-    },
-    "actions": {
-      "more": "Περισσότερα",
-      "react": "Αντίδραση",
-      "reply": "Απάντηση",
-      "pin": "Καρφίτσωμα",
-      "unpin": "Ξεκαρφίτσωμα",
-      "copy": "Αντιγραφή κειμένου",
-      "edit": "Επεξεργασία",
-      "delete": "Διαγραφή",
-      "report": "Αναφορά μηνύματος…",
-      "block": "Αποκλεισμός: {name}",
-      "remove": "Αφαίρεση μηνύματος"
-    },
-    "header": {
-      "call": "Έναρξη κλήσης",
-      "pins": "Καρφιτσωμένα μηνύματα",
-      "search": "Αναζήτηση στη συνομιλία",
-      "members": "Μέλη",
-      "more": "Περισσότερα"
-    },
-    "system": {
-      "created": "{name} δημιούργησε αυτό το γκρουπ",
-      "added": "{name} πρόσθεσε: {people}",
-      "joined": "{name} μπήκε",
-      "left": "{name} αποχώρησε",
-      "removed": "{name} αφαίρεσε: {person}",
-      "renamed": "{name} άλλαξε το όνομα σε {title}",
-      "pinned": "{name} καρφίτσωσε ένα μήνυμα",
-      "callStarted": "{name} ξεκίνησε μια κλήση",
-      "callEnded": "Η κλήση έληξε",
-      "youCreated": "Δημιούργησες αυτό το γκρουπ",
-      "youAdded": "Πρόσθεσες: {people}",
-      "addedYou": "{name} σε πρόσθεσε",
-      "addedYouAnd": "{name} πρόσθεσε εσένα και: {people}",
-      "youJoined": "Μπήκες",
-      "youLeft": "Αποχώρησες",
-      "youRemoved": "Αφαίρεσες: {person}",
-      "removedYou": "{name} σε αφαίρεσε",
-      "youRenamed": "Άλλαξες το όνομα σε {title}",
-      "youPinned": "Καρφίτσωσες ένα μήνυμα",
-      "youCallStarted": "Ξεκίνησες μια κλήση",
-      "createdChannel": "{name} started this channel",
-      "youCreatedChannel": "You started this channel"
-    },
-    "activity": {
-      "typingOne": "{name} πληκτρολογεί",
-      "typingMany": "{names} πληκτρολογούν",
-      "stellaWorking": "Η Stella ({name}) γράφει απάντηση"
-    },
-    "composer": {
-      "person": "Μήνυμα προς {name}",
-      "group": "Μήνυμα προς {name}",
-      "channel": "Μήνυμα στο #{name}",
-      "readOnly": "Δεν μπορείς να στείλεις μηνύματα εδώ"
-    },
-    "empty": {
-      "title": "Καμία ανοιχτή συνομιλία",
-      "body": "Διάλεξε κάποιον στα αριστερά ή πρόσθεσε έναν φίλο για να ξεκινήσεις.",
-      "firstTitle": "Δεν υπάρχουν συνομιλίες ακόμα",
-      "firstBody": "Πρόσθεσε έναν φίλο με το @όνομα χρήστη του ή μοιράσου τον σύνδεσμο πρόσκλησής σου."
-    },
-    "addFriend": {
-      "title": "Προσθήκη φίλου",
-      "byHandle": "Το @όνομα χρήστη του",
-      "handlePlaceholder": "@όνομαχρήστη",
-      "send": "Αποστολή αιτήματος",
-      "sent": "Το αίτημα στάλθηκε: {name}",
-      "notFound": "Κανείς δεν έχει αυτό το όνομα χρήστη",
-      "yourLink": "Ο σύνδεσμος πρόσκλησής σου",
-      "linkHint": "Όποιος έχει αυτόν τον σύνδεσμο μπορεί να σου στείλει αίτημα φιλίας.",
-      "copy": "Αντιγραφή συνδέσμου",
-      "copied": "Αντιγράφηκε",
-      "pending": "Αναμονή αποδοχής από {name}"
-    },
-    "failed": "Δεν έγινε. Δοκίμασε ξανά.",
-    "sendFailed": "Η αποστολή απέτυχε. Το μήνυμά σου είναι ξανά στο πλαίσιο κειμένου.",
-    "uploadFailed": "Δεν ήταν δυνατή η μεταφόρτωση του αρχείου. Δοκίμασε ξανά.",
-    "editing": "Επεξεργασία",
-    "cancelEdit": "Ακύρωση επεξεργασίας",
-    "jumpLatest": "Μετάβαση στα πιο πρόσφατα",
-    "jumpNew": {
-      "one": "{count} νέο μήνυμα",
-      "other": "{count} νέα μηνύματα"
-    },
-    "start": {
-      "dm": "Εδώ ξεκινά η συνομιλία σου με {name}",
-      "group": "Εδώ ξεκινά το {name}",
-      "channel": "Καλώς ήρθες στο #{name}"
-    },
-    "signedOut": {
-      "title": "Τα Μηνύματα χρειάζονται λογαριασμό Stella",
-      "body": "Συνδέσου για να στέλνεις μηνύματα σε φίλους, γκρουπ και ομάδες.",
-      "action": "Σύνδεση"
-    },
-    "new": {
-      "message": "Νέο μήνυμα",
-      "group": "Νέο γκρουπ",
-      "team": "Νέα ομάδα"
-    },
-    "newConversation": {
-      "title": "Νέο μήνυμα",
-      "search": "Αναζήτηση φίλων",
-      "none": "Κανένας φίλος δεν ταιριάζει",
-      "noFriends": "Πρόσθεσε πρώτα έναν φίλο και μετά στείλε του μήνυμα εδώ."
-    },
-    "dialogs": {
-      "cancel": "Ακύρωση",
-      "deleteTitle": "Διαγραφή αυτού του μηνύματος;",
-      "deleteBody": "Θα αφαιρεθεί για όλους στη συνομιλία.",
-      "blockTitle": "Αποκλεισμός: {name};",
-      "blockBody": "Δεν θα μπορεί να σου στέλνει μηνύματα, να σε προσθέτει ή να βλέπει πότε είσαι ενεργός/ή. Δεν θα βλέπεις τα μηνύματά του/της. Δεν θα ενημερωθεί.",
-      "blockConfirm": "Αποκλεισμός",
-      "reportTitle": "Αναφορά",
-      "reportMessage": "Αναφορά μηνύματος",
-      "reportBody": "Η ομάδα ασφαλείας της Stella εξετάζει τις αναφορές. Το άτομο δεν θα μάθει ποιος το ανέφερε.",
-      "reportNote": "Κάτι άλλο που πρέπει να ξέρουμε (προαιρετικό)",
-      "reportSend": "Αποστολή αναφοράς",
-      "reported": "Ευχαριστούμε. Η αναφορά σου στάλθηκε.",
-      "alsoBlock": "Αποκλεισμός και του/της {name}"
-    },
-    "reasons": {
-      "spam": "Ανεπιθύμητο περιεχόμενο",
-      "harassment": "Παρενόχληση ή εκφοβισμός",
-      "sexual": "Σεξουαλικό περιεχόμενο",
-      "violence": "Βία ή απειλές",
-      "self_harm": "Αυτοτραυματισμός",
-      "illegal": "Κάτι παράνομο",
-      "other": "Κάτι άλλο"
-    },
     "team": {
       "roles": {
         "owner": "Owner",
@@ -5094,8 +4920,7 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing",
-        "title": "Notifications"
+        "none": "Nothing"
       },
       "menu": {
         "label": "{team} options",
@@ -5118,6 +4943,179 @@
           "other": "{count} channels of {max}"
         }
       }
+    },
+    "title": "Μηνύματα",
+    "someone": "Κάποιος",
+    "photo": "Φωτογραφία",
+    "edited": "επεξεργάστηκε",
+    "deleted": "Αυτό το μήνυμα διαγράφηκε",
+    "pinned": "Καρφιτσωμένο",
+    "viaStella": "Στάλθηκε από τη Stella",
+    "newMessages": "Νέα",
+    "replyingTo": "Απάντηση σε {name}",
+    "cancelReply": "Ακύρωση απάντησης",
+    "backToList": "Όλα τα μηνύματα",
+    "members": {
+      "one": "{count} μέλος",
+      "other": "{count} μέλη"
+    },
+    "presence": {
+      "online": "Ενεργός/ή τώρα",
+      "idle": "Λείπει"
+    },
+    "list": {
+      "you": "Εσύ",
+      "callLive": "{count} σε κλήση",
+      "wantsToBeFriends": "@{handle} θέλει να γίνετε φίλοι",
+      "browseChannels": "Περιήγηση στα κανάλια",
+      "addFriend": "Προσθήκη φίλου",
+      "newConversation": "Νέα συνομιλία",
+      "requests": {
+        "one": "Αίτημα φιλίας",
+        "other": "Αιτήματα φιλίας"
+      },
+      "direct": "Προσωπικά μηνύματα",
+      "teams": "Ομάδες",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
+    },
+    "requests": {
+      "accept": "Αποδοχή",
+      "decline": "Απόρριψη"
+    },
+    "sidebar": {
+      "collapse": "Σύμπτυξη πλαϊνής στήλης",
+      "expand": "Ανάπτυξη πλαϊνής στήλης"
+    },
+    "actions": {
+      "more": "Περισσότερα",
+      "react": "Αντίδραση",
+      "reply": "Απάντηση",
+      "pin": "Καρφίτσωμα",
+      "unpin": "Ξεκαρφίτσωμα",
+      "copy": "Αντιγραφή κειμένου",
+      "edit": "Επεξεργασία",
+      "delete": "Διαγραφή",
+      "report": "Αναφορά μηνύματος…",
+      "block": "Αποκλεισμός: {name}",
+      "remove": "Αφαίρεση μηνύματος"
+    },
+    "header": {
+      "call": "Έναρξη κλήσης",
+      "pins": "Καρφιτσωμένα μηνύματα",
+      "search": "Αναζήτηση στη συνομιλία",
+      "members": "Μέλη",
+      "more": "Περισσότερα"
+    },
+    "system": {
+      "created": "{name} δημιούργησε αυτό το γκρουπ",
+      "added": "{name} πρόσθεσε: {people}",
+      "joined": "{name} μπήκε",
+      "left": "{name} αποχώρησε",
+      "removed": "{name} αφαίρεσε: {person}",
+      "renamed": "{name} άλλαξε το όνομα σε {title}",
+      "pinned": "{name} καρφίτσωσε ένα μήνυμα",
+      "callStarted": "{name} ξεκίνησε μια κλήση",
+      "callEnded": "Η κλήση έληξε",
+      "youCreated": "Δημιούργησες αυτό το γκρουπ",
+      "youAdded": "Πρόσθεσες: {people}",
+      "addedYou": "{name} σε πρόσθεσε",
+      "addedYouAnd": "{name} πρόσθεσε εσένα και: {people}",
+      "youJoined": "Μπήκες",
+      "youLeft": "Αποχώρησες",
+      "youRemoved": "Αφαίρεσες: {person}",
+      "removedYou": "{name} σε αφαίρεσε",
+      "youRenamed": "Άλλαξες το όνομα σε {title}",
+      "youPinned": "Καρφίτσωσες ένα μήνυμα",
+      "youCallStarted": "Ξεκίνησες μια κλήση",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
+    },
+    "activity": {
+      "typingOne": "{name} πληκτρολογεί",
+      "typingMany": "{names} πληκτρολογούν",
+      "stellaWorking": "Η Stella ({name}) γράφει απάντηση"
+    },
+    "composer": {
+      "person": "Μήνυμα προς {name}",
+      "group": "Μήνυμα προς {name}",
+      "channel": "Μήνυμα στο #{name}",
+      "readOnly": "Δεν μπορείς να στείλεις μηνύματα εδώ"
+    },
+    "empty": {
+      "title": "Καμία ανοιχτή συνομιλία",
+      "body": "Διάλεξε κάποιον στα αριστερά ή πρόσθεσε έναν φίλο για να ξεκινήσεις.",
+      "firstTitle": "Δεν υπάρχουν συνομιλίες ακόμα",
+      "firstBody": "Πρόσθεσε έναν φίλο με το @όνομα χρήστη του ή μοιράσου τον σύνδεσμο πρόσκλησής σου."
+    },
+    "addFriend": {
+      "title": "Προσθήκη φίλου",
+      "byHandle": "Το @όνομα χρήστη του",
+      "handlePlaceholder": "@όνομαχρήστη",
+      "send": "Αποστολή αιτήματος",
+      "sent": "Το αίτημα στάλθηκε: {name}",
+      "notFound": "Κανείς δεν έχει αυτό το όνομα χρήστη",
+      "yourLink": "Ο σύνδεσμος πρόσκλησής σου",
+      "linkHint": "Όποιος έχει αυτόν τον σύνδεσμο μπορεί να σου στείλει αίτημα φιλίας.",
+      "copy": "Αντιγραφή συνδέσμου",
+      "copied": "Αντιγράφηκε",
+      "pending": "Αναμονή αποδοχής από {name}"
+    },
+    "failed": "Δεν έγινε. Δοκίμασε ξανά.",
+    "sendFailed": "Η αποστολή απέτυχε. Το μήνυμά σου είναι ξανά στο πλαίσιο κειμένου.",
+    "uploadFailed": "Δεν ήταν δυνατή η μεταφόρτωση του αρχείου. Δοκίμασε ξανά.",
+    "editing": "Επεξεργασία",
+    "cancelEdit": "Ακύρωση επεξεργασίας",
+    "jumpLatest": "Μετάβαση στα πιο πρόσφατα",
+    "jumpNew": {
+      "one": "{count} νέο μήνυμα",
+      "other": "{count} νέα μηνύματα"
+    },
+    "start": {
+      "dm": "Εδώ ξεκινά η συνομιλία σου με {name}",
+      "group": "Εδώ ξεκινά το {name}",
+      "channel": "Καλώς ήρθες στο #{name}"
+    },
+    "new": {
+      "message": "Νέο μήνυμα",
+      "group": "Νέο γκρουπ",
+      "team": "Νέα ομάδα"
+    },
+    "newConversation": {
+      "title": "Νέο μήνυμα",
+      "search": "Αναζήτηση φίλων",
+      "none": "Κανένας φίλος δεν ταιριάζει",
+      "noFriends": "Πρόσθεσε πρώτα έναν φίλο και μετά στείλε του μήνυμα εδώ."
+    },
+    "dialogs": {
+      "cancel": "Ακύρωση",
+      "deleteTitle": "Διαγραφή αυτού του μηνύματος;",
+      "deleteBody": "Θα αφαιρεθεί για όλους στη συνομιλία.",
+      "blockTitle": "Αποκλεισμός: {name};",
+      "blockBody": "Δεν θα μπορεί να σου στέλνει μηνύματα, να σε προσθέτει ή να βλέπει πότε είσαι ενεργός/ή. Δεν θα βλέπεις τα μηνύματά του/της. Δεν θα ενημερωθεί.",
+      "blockConfirm": "Αποκλεισμός",
+      "reportTitle": "Αναφορά",
+      "reportMessage": "Αναφορά μηνύματος",
+      "reportBody": "Η ομάδα ασφαλείας της Stella εξετάζει τις αναφορές. Το άτομο δεν θα μάθει ποιος το ανέφερε.",
+      "reportNote": "Κάτι άλλο που πρέπει να ξέρουμε (προαιρετικό)",
+      "reportSend": "Αποστολή αναφοράς",
+      "reported": "Ευχαριστούμε. Η αναφορά σου στάλθηκε.",
+      "alsoBlock": "Αποκλεισμός και του/της {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave",
+      "reportPerson": "Report {name}"
+    },
+    "reasons": {
+      "spam": "Ανεπιθύμητο περιεχόμενο",
+      "harassment": "Παρενόχληση ή εκφοβισμός",
+      "sexual": "Σεξουαλικό περιεχόμενο",
+      "violence": "Βία ή απειλές",
+      "self_harm": "Αυτοτραυματισμός",
+      "illegal": "Κάτι παράνομο",
+      "other": "Κάτι άλλο"
     },
     "emoji": {
       "title": "Emoji",
@@ -5146,10 +5144,10 @@
       }
     },
     "notify": {
+      "title": "Notifications",
       "all": "All messages",
       "mentions": "Only @mentions",
-      "none": "Nothing",
-      "title": "Notifications"
+      "none": "Nothing"
     },
     "more": {
       "profile": "View profile",

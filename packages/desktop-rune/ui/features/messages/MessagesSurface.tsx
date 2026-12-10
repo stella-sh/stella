@@ -13,6 +13,7 @@ import { messagesNav, useMessagesNav, useMessagesPlacement, type MessagesNav, ty
 import { useSocialInbox, useSocialThread } from "./social-source";
 import { InviteHost, MyProfileHost, PersonCardHost, ProfileSetup, useNeedsProfile } from "./profile";
 import { AddFriendDialog } from "./AddFriendDialog";
+import { TeamDialogs } from "./team/TeamDialogs";
 import { MessageDialogs } from "./MessageDialogs";
 import { NewConversationDialog } from "./NewConversationDialog";
 import { MessagesSidePanel } from "./search/MessagesSidePanel";
@@ -240,6 +241,7 @@ export function MessagesOverlays() {
   return (
     <>
       <AddFriendDialog />
+      <TeamDialogs />
       <PersonCardHost />
       <MyProfileHost />
       <InviteHost />
