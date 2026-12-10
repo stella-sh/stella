@@ -5,7 +5,9 @@
 // rune/** branches, dispatch runs titled "Build Rune Engine for <sha>"); the gate never waits on them.
 //   node scripts/engine-pin-gate.mjs [--ref <branch|sha>] [--base <ref>] [--dispatch] [--land] [--json]
 // --ref       the pin commit (default HEAD); a branch not here is fetched from origin
-// --base      what it lands on (default origin/master, or origin/rune/mobile-p2p for a tree with the phone app)
+// --base      what it lands on (default origin/master, or origin/rune/mobile-p2p for a phone tree while master has no
+//             phone app). Desktop ships only from master, so the six desktop engines and the htmlpage check are
+//             required only when it lands on master; on a phone branch the phone builds are what ship.
 // --dispatch  when a required job has no run yet, start one: master's workflow on --ref's commit
 //             (gh workflow run build-rune-engine.yml --ref master -f tree=<sha>), which builds all six engines, the
 //             htmlpage scroll/sticky check and, for a phone tree, the iOS simulator and Android builds with their links
@@ -66,7 +68,8 @@ const sha = resolve(refName);
 if (!sha) fail(`can't find ${refName} here or on origin`);
 const hasPhone = (commit) => Boolean(treeAt(root, commit, `${MOBILE_DIR}/engine`));
 const phone = hasPhone(sha);
-const baseName = option("--base") ?? (phone ? "origin/rune/mobile-p2p" : "origin/master");
+const masterHasPhone = hasPhone(resolve("origin/master") ?? "origin/master");
+const baseName = option("--base") ?? (phone && !masterHasPhone ? "origin/rune/mobile-p2p" : "origin/master");
 const base = resolve(baseName);
 if (!base) fail(`can't find the base ${baseName}`);
 
@@ -87,9 +90,10 @@ if (!engineChanged && !phoneChanged && !args.includes("--force")) {
 }
 
 // The jobs that must be green, by name, and which key their result belongs to.
+const desktop = baseName.replace(/^origin\//, "") === "master";
 const required = [
-  ...ENGINE_PLATFORMS.map((platform) => ({ name: `engine (${platform})`, key: "engine" })),
-  ...(git("cat-file", "-e", `${sha}:packages/desktop-rune/scripts/ci/htmlpage-check/Cargo.toml`).ok
+  ...(desktop ? ENGINE_PLATFORMS.map((platform) => ({ name: `engine (${platform})`, key: "engine" })) : []),
+  ...(desktop && git("cat-file", "-e", `${sha}:packages/desktop-rune/scripts/ci/htmlpage-check/Cargo.toml`).ok
     ? [{ name: "htmlpage (wheel scroll + sticky)", key: "engine" }]
     : []),
   ...(phone
