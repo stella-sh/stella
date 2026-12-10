@@ -137,6 +137,12 @@ export const SOCIAL_REVIEW_MIGRATION = {
   ],
 };
 
+/** When the hub's copy of a focus runs out, so heartbeats renew it before it lapses rather than judging by the last heartbeat. */
+export const SOCIAL_FOCUS_HUB_UNTIL_MIGRATION = {
+  id: "social.9-focus-hub-until",
+  statements: [`ALTER TABLE social_focus ADD COLUMN hub_until INTEGER NOT NULL DEFAULT 0`],
+};
+
 /** Account-wide Messages notifications, and when friend pushes went out (for their daily cap). */
 export const SOCIAL_PUSH_SETTINGS_MIGRATION = {
   id: "social.8-push-settings",
@@ -2004,28 +2010,32 @@ export const markRead = async (ctx: OwnerContext, args: Args<"social.markRead">)
 export const focus = async (ctx: OwnerContext, args: Args<"social.focus">): Promise<Result<"social.focus">> => {
   const me = requireMe(ctx);
   const session = ctx.caller?.sessionId || "stella";
-  const previous = ctx.db.one<{ conversation_id: string; at: number }>("SELECT conversation_id, at FROM social_focus WHERE session_id = ?", session);
+  const previous = ctx.db.one<{ conversation_id: string; at: number; hub_until: number }>("SELECT conversation_id, at, hub_until FROM social_focus WHERE session_id = ?", session);
   if (args.conversationId === null) {
     ctx.db.run("DELETE FROM social_focus WHERE session_id = ?", session);
-    if (previous) {
+    // Another of the person's devices may still have it open; the hub holds one focus per person.
+    const stillOpen = previous && ctx.db.one("SELECT 1 AS x FROM social_focus WHERE conversation_id = ? AND at > ?", previous.conversation_id, ctx.now - HUB_FOCUS_MS);
+    if (previous && !stillOpen) {
       const ref = parseConversationId(previous.conversation_id);
       if (ref) await hubStub(ctx.env, ref.hubId).focus({ personId: me.person_id, channelId: null, until: 0 }).catch(() => undefined);
     }
     return { ok: true };
   }
   const { hubId, channelId, row } = await knownOrFetched(ctx, args.conversationId);
+  const renewing = previous?.conversation_id === args.conversationId && previous.hub_until - ctx.now > HUB_FOCUS_MS - 30_000;
+  const focusUntil = renewing ? undefined : ctx.now + HUB_FOCUS_MS;
   ctx.db.run(
-    "INSERT INTO social_focus (session_id, conversation_id, at) VALUES (?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET conversation_id = excluded.conversation_id, at = excluded.at",
+    `INSERT INTO social_focus (session_id, conversation_id, at, hub_until) VALUES (?, ?, ?, ?)
+     ON CONFLICT (session_id) DO UPDATE SET conversation_id = excluded.conversation_id, at = excluded.at, hub_until = excluded.hub_until`,
     session,
     args.conversationId,
     ctx.now,
+    focusUntil ?? previous?.hub_until ?? 0,
   );
   ctx.db.run("DELETE FROM social_focus WHERE at < ?", ctx.now - DAY);
-  const renewing = previous?.conversation_id === args.conversationId && ctx.now - previous.at < HUB_FOCUS_MS - 15_000;
   const newest = ctx.db.one<{ seq: number }>("SELECT MAX(seq) AS seq FROM social_messages WHERE conversation_id = ?", args.conversationId)?.seq ?? 0;
   const visibleLast = parse<SocialMessagePreview | null>(row.last_json, null)?.seq ?? row.last_seq;
   const reload = previous?.conversation_id !== args.conversationId || newest < Math.min(row.last_seq, visibleLast);
-  const focusUntil = renewing ? undefined : ctx.now + HUB_FOCUS_MS;
   // One round trip: the read carries the focus when both are needed.
   if (reload) await loadWindow(ctx, me, hubId, channelId, focusUntil);
   else if (focusUntil !== undefined) await hubValue(hubStub(ctx.env, hubId).focus({ personId: me.person_id, channelId, until: focusUntil }));
