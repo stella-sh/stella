@@ -931,7 +931,8 @@ const peerSelf = (ctx: Pick<OwnerContext, "db" | "ownerId">, me: MeRow) => ({
 const becomeFriends = (ctx: OwnerContext, personId: string): void => {
   setRelation(ctx, personId, "friend");
   const contact = contactOf(ctx.db, personId);
-  if (contact?.dm_hub) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: true });
+  const me = readMe(ctx.db);
+  if (contact?.dm_hub && me) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: true, personId: me.person_id });
   publishPresence(ctx, true);
 };
 
@@ -980,10 +981,18 @@ export const respondFriend = async (ctx: OwnerContext, args: Args<"social.respon
   return { relation: "none" };
 };
 
-const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow): Promise<void> => {
+/** Closes this person's side of the direct conversation now, so the other side's next send is refused; queued if the hub is unreachable. */
+const closeDm = async (ctx: OwnerContext, me: MeRow, contact: ContactRow): Promise<void> => {
+  if (!contact.dm_hub) return;
+  const input = { open: false, personId: me.person_id };
+  const result = await hubStub(ctx.env, contact.dm_hub).setOpen(input).catch(() => null);
+  if (!result || !result.ok) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", input);
+};
+
+const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, options: { block?: boolean } = {}): Promise<void> => {
   setRelation(ctx, contact.person_id, "none");
   if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
-  if (contact.dm_hub) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: false });
+  if (contact.dm_hub && (options.block || !(await teammateConfirmed(ctx, contact.person_id)))) await closeDm(ctx, me, contact);
 };
 
 export const cancelFriendRequest = async (ctx: OwnerContext, args: Args<"social.cancelFriendRequest">): Promise<Result<"social.cancelFriendRequest">> => {
@@ -1018,9 +1027,9 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
     rememberPerson(ctx, target.person, target.ownerId);
     contact = contactOf(ctx.db, args.personId)!;
   }
-  if (contact.relation !== "none") await dropRelation(ctx, me, contact);
-  else if (contact.dm_hub) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: false });
   ctx.db.run("UPDATE social_contacts SET blocked = 1, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
+  if (contact.relation !== "none") await dropRelation(ctx, me, contact, { block: true });
+  else await closeDm(ctx, me, contact);
   return { ok: true };
 };
 
@@ -1030,6 +1039,7 @@ export const unblock = async (ctx: OwnerContext, args: Args<"social.unblock">): 
   if (!contact?.blocked) return { ok: true };
   ctx.db.run("UPDATE social_contacts SET blocked = 0, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
   if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
+  if (contact.dm_hub && (await teammateConfirmed(ctx, args.personId))) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: true, personId: me.person_id });
   return { ok: true };
 };
 
@@ -1165,6 +1175,17 @@ const knownConversation = (db: OwnerDbReader, conversationId: string): { hubId: 
   const ref = conversationRef(db, conversationId);
   if (!ref.row) throw new RpcError("NOT_FOUND", "That conversation isn't in your Messages.");
   return { ...ref, row: ref.row };
+};
+
+/** A conversation the delivery hasn't brought yet (just added, just created elsewhere) is fetched from its hub once. */
+const knownOrFetched = async (ctx: OwnerContext, conversationId: string): Promise<{ hubId: string; channelId: string; row: InboxRow }> => {
+  const ref = conversationRef(ctx.db, conversationId);
+  if (ref.row) return { ...ref, row: ref.row };
+  const me = readMe(ctx.db);
+  if (!me || !parseConversationId(conversationId)) throw new RpcError("NOT_FOUND", "That conversation isn't in your Messages.");
+  const summary = await hubStub(ctx.env, ref.hubId).summary({ personId: me.person_id }).catch(() => null);
+  if (summary?.ok && summary.value.me?.state === "active") adoptSummary(ctx, me, summary.value);
+  return knownConversation(ctx.db, conversationId);
 };
 
 const trimCache = (db: OwnerDb, conversationId: string): void => {
@@ -1573,7 +1594,7 @@ export const focus = async (ctx: OwnerContext, args: Args<"social.focus">): Prom
     }
     return { ok: true };
   }
-  const { hubId, channelId, row } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId, row } = await knownOrFetched(ctx, args.conversationId);
   ctx.db.run(
     "INSERT INTO social_focus (session_id, conversation_id, at) VALUES (?, ?, ?) ON CONFLICT (session_id) DO UPDATE SET conversation_id = excluded.conversation_id, at = excluded.at",
     session,
@@ -1590,7 +1611,7 @@ export const focus = async (ctx: OwnerContext, args: Args<"social.focus">): Prom
 
 export const typing = async (ctx: OwnerContext, args: Args<"social.typing">): Promise<Result<"social.typing">> => {
   const me = requireWriter(ctx);
-  const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
   limit(ctx, "typing");
   await hubValue(hubStub(ctx.env, hubId).activity({ personId: me.person_id, channelId, kind: "typing", until: ctx.now + SOCIAL_LIMITS.typingTtlMs }));
   return { ok: true };
@@ -1653,7 +1674,7 @@ export const send = async (
   args: Args<"social.send"> & { drivePaths?: string[] },
 ): Promise<Result<"social.send">> => {
   const me = requireWriter(ctx);
-  const { hubId, channelId, row } = knownConversation(ctx.db, args.conversationId);
+  const { hubId, channelId, row } = await knownOrFetched(ctx, args.conversationId);
   if (!row.can_send) throw new RpcError("FORBIDDEN", "You can't send messages here anymore.");
   if (row.kind === "dm" && row.peer_id) {
     const contact = contactOf(ctx.db, row.peer_id);

@@ -517,7 +517,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           if (!row) this.upsertMember(identity, "member", now, rev);
           else this.run("UPDATE members SET state = 'active', left_at = NULL, gone = 0 WHERE person_id = ?", identity.id);
         }
-        this.setMeta("open", "1");
+        if (kind === "dm") this.setClosed(input.creator.id, false);
         this.flag(rev, now);
         return this.summaryFor(input.creator.id);
       }
@@ -563,12 +563,31 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async setOpen(input: { open: boolean }): Promise<HubResult<null>> {
+  /** People who closed this direct conversation (blocked, unfriended without a shared team, or left); "*" is a closure from before closures were per person. */
+  private closedBy(): string[] {
+    const raw = this.meta("closed_by");
+    if (raw === null) return this.meta("open") === "0" ? ["*"] : [];
+    return JSON.parse(raw) as string[];
+  }
+
+  private setClosed(personId: string, closed: boolean): boolean {
+    const before = this.closedBy();
+    const after = closed ? [...new Set([...before, personId])] : before.filter((id) => id !== personId && id !== "*");
+    if (after.length === before.length && after.every((id, index) => id === before[index])) return false;
+    this.setMeta("closed_by", JSON.stringify(after));
+    this.setMeta("open", after.length === 0 ? "1" : "0");
+    return true;
+  }
+
+  async setOpen(input: { open: boolean; personId?: string }): Promise<HubResult<null>> {
     return await this.guard(() => {
       if (this.kind() !== "dm") return null;
-      if ((this.meta("open") === "1") === input.open) return null;
-      this.setMeta("open", input.open ? "1" : "0");
-      this.flag(this.nextRev(), Date.now());
+      const changed = input.personId
+        ? this.setClosed(input.personId, !input.open)
+        : input.open
+          ? this.closedBy().reduce((any, id) => this.setClosed(id, false) || any, false)
+          : this.setClosed("*", true);
+      if (changed) this.flag(this.nextRev(), Date.now());
       return null;
     });
   }
@@ -577,7 +596,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     return await this.guard(() => {
       const author = this.activeMember(input.author.id);
       const kind = this.kind();
-      if (kind === "dm" && this.meta("open") !== "1") fail("FORBIDDEN", "You can only message friends.");
+      if (kind === "dm") {
+        if (this.closedBy().some((id) => id !== author.person_id)) fail("FORBIDDEN", "You can only message friends and people on your teams.");
+        this.setClosed(author.person_id, false);
+      }
       const repeat = this.one<MessageRow>(
         "SELECT * FROM messages WHERE author_id = ? AND client_id = ?",
         input.author.id,
@@ -890,7 +912,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       this.run("DELETE FROM activity WHERE person_id = ?", personId);
       if (member.role === "owner") this.passOwnership(rev);
       if (event) this.appendSystem(this.systemChannel(), event, now, rev);
-      if (this.kind() === "dm") this.setMeta("open", "0");
+      if (this.kind() === "dm") this.setClosed(personId, true);
       this.flag(rev, now, { persons: [personId] });
     });
   }
@@ -1142,7 +1164,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.run("DELETE FROM reactions WHERE person_id = ?", input.personId);
         this.run("DELETE FROM members WHERE person_id = ?", input.personId);
         this.run("DELETE FROM bans WHERE person_id = ?", input.personId);
-        if (this.kind() === "dm") this.setMeta("open", "0");
+        if (this.kind() === "dm") this.setClosed(input.personId, true);
         this.flag(rev, now);
       });
       if (this.activeCount() === 0 && !this.deleted()) {
