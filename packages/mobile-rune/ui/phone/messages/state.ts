@@ -1,3 +1,4 @@
+import { useMemo, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
 import { phoneNav } from "../nav";
@@ -72,6 +73,12 @@ const subscribe = (l: () => void) => {
 export const useMessagesPage = () => useSyncExternalStore(subscribe, messagesPage.get, messagesPage.get);
 
 /** A fresh client id for `social.send` (the server keeps the first answer for a repeat). */
+/** One id for one thing the user asked to make: kept across retries (so a repeat returns the first result), dropped once it worked. */
+export function useActionId(): { id: () => string; done: () => void } {
+  const ref = useRef<string | null>(null);
+  return useMemo(() => ({ id: () => (ref.current ??= newClientId()), done: () => void (ref.current = null) }), []);
+}
+
 export const newClientId = () => `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
 /** First name, for "Message Maya" and the like. */

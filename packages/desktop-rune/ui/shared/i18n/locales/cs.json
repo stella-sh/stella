@@ -4492,7 +4492,7 @@
         "one": "{count} žádost o přátelství",
         "other": "{count} žádostí o přátelství"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Nastavit Zprávy"
     },
     "requests": {
       "accept": "Přijmout",
@@ -5073,9 +5073,9 @@
         "editTitle": "Upravit #{name}",
         "edit": "Upravit kanál",
         "name": "Název",
-        "namePlaceholder": "design-review",
+        "namePlaceholder": "revize-designu",
         "showsAs": "Zobrazí se jako #{name}",
-        "nameRule": "Použij malá písmena bez diakritiky, číslice a pomlčky.",
+        "nameRule": "Použij písmena, číslice, pomlčky a podtržítka.",
         "topic": "Téma",
         "topicPlaceholder": "K čemu slouží",
         "private": "Soukromý kanál",
@@ -5099,7 +5099,7 @@
         "namePlaceholder": "Víkendové lezení",
         "create": "Vytvořit skupinu",
         "noOneToAdd": "Zatím není koho přidat. Nejdřív si přidej přátele nebo se připoj k týmu.",
-        "open": "Open group"
+        "open": "Otevřít skupinu"
       },
       "leaveChannel": {
         "title": "Odejít z #{name}?",
@@ -5160,7 +5160,7 @@
         "filter": "Obrázky",
         "failed": "Obrázek se nepodařilo nastavit"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} teď nejde přidat"
     },
     "emoji": {
       "title": "Emoji",

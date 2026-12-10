@@ -11,7 +11,7 @@ import { glyph } from "../icons";
 import { phoneMenu, phoneSheet } from "../ask";
 import { usePhoneInsets } from "../insets";
 import { Button, errorText, Field, GlassCircle, Hairline, Note, PRESS, rt, SectionLabel, Spinner, tapLight, TEXT, useRn, notifySuccess, phoneGlass } from "../kit";
-import { firstName, messagesPage, openConversation, openStella, shownName } from "./state";
+import { firstName, messagesPage, newClientId, openConversation, openStella, shownName } from "./state";
 import { jumpTo } from "./jump";
 import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite, tellNotAdded } from "./ConversationsPanel";
 import { blockPerson, report } from "./safety";
@@ -473,7 +473,7 @@ function InvitesPage({ conversation }: { conversation: SocialConversation }) {
   const load = () => team && void socialCall("social.invites", { communityId: team.id }).then((r) => setInvites(r.invites), fail(t));
   useEffect(() => void load(), [team?.id]);
   if (!team) return null;
-  const create = (maxUses?: number, expiresInMs?: number) => void socialCall("social.createInvite", { communityId: team.id, ...(maxUses ? { maxUses } : {}), ...(expiresInMs ? { expiresInMs } : {}) }).then(() => load(), fail(t));
+  const create = (maxUses?: number, expiresInMs?: number) => void socialCall("social.createInvite", { communityId: team.id, clientId: newClientId(), ...(maxUses ? { maxUses } : {}), ...(expiresInMs ? { expiresInMs } : {}) }).then(() => load(), fail(t));
   return (
     <col w="full" gap={8}>
       <row gap={8}>

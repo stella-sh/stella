@@ -16,6 +16,7 @@ import { messagesLinks } from "./messages-links";
 import { handleBesideName } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
 import { useStellaRow } from "./stella-row";
+import { CallMark, CallRailMark } from "../calls/CallMark";
 
 const TITLE = look(fontSize.md, 500, { lh: 1.3, em: -0.006 });
 const PREVIEW = look(fontSize.sm, 400, { lh: 1.35 });
@@ -138,6 +139,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
             </text>
           ) : null}
           {c.notify === "none" ? <Icon icon={MessagesIcons.BellOff} size={12} color={tk.c.textWeaker} /> : null}
+          <CallMark conversation={c} />
         </>
       }
       preview={previewLine(c, meId, t("messages.list.you"))}
@@ -149,7 +151,6 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
 
 const ChannelRow = memo(function ChannelRow({ c, selected }: { c: SocialConversation; selected: boolean }) {
   const tk = useTokens();
-  const t = useT();
   const l = listLook(tk);
   const unread = c.notify === "none" ? 0 : c.unread;
   const strong = unread > 0 || c.mentioned;
@@ -159,14 +160,7 @@ const ChannelRow = memo(function ChannelRow({ c, selected }: { c: SocialConversa
       <text {...TITLE} size={fontSize.base} weight={strong ? 600 : 450} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
         {c.title}
       </text>
-      {c.call ? (
-        <row align="center" gap={4} shrink={false} title={t("messages.list.callLive", { count: c.call.participants })}>
-          <Icon icon={MessagesIcons.Phone} size={12} color={l.call} />
-          <text {...META} color={l.call} weight={600}>
-            {String(c.call.participants)}
-          </text>
-        </row>
-      ) : null}
+      <CallMark conversation={c} />
       {c.mentioned ? <Badge count={1} mention /> : <Badge count={unread} quiet={c.notify !== "all"} />}
     </row>
   );
@@ -336,9 +330,10 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
   const t = useT();
   const l = listLook(tk);
   const conversations = ready && inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt) : [];
-  const item = (id: string, label: string, selected: boolean, onPress: () => void, child: React.ReactNode, count: number, quiet: boolean, mention: boolean) => (
+  const item = (id: string, label: string, selected: boolean, onPress: () => void, child: React.ReactNode, count: number, quiet: boolean, mention: boolean, calls: SocialConversation[] = []) => (
     <box key={id} id={`messages-rail-${id.replace(/[^\w-]/gu, "_")}`} role="button" label={label} title={label} titleSide="right" focusable selected={selected} w={44} h={44} shrink={false} center radius={radius.xl} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} onPress={onPress}>
       {child}
+      <CallRailMark conversations={calls} />
       {mention || count > 0 ? (
         <box absolute={{ right: -2, top: -2 }}>
           <Badge count={count} quiet={quiet} mention={mention} />
@@ -352,11 +347,11 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
         {item("stella", "Stella", stellaSelected, () => messagesNav.close(), <StellaCharacter size={24} state={stella.working ? "working" : "idle"} eyeColor={tk.c.surfaceBase} />, stellaSelected ? 0 : stella.unread, false, false)}
         {!ready ? item("setup", t("messages.list.setUp"), !stellaSelected, () => messagesNav.open(null), <Icon icon={MessagesIcons.UserPlus} size={16} color={tk.c.textWeak} />, 0, false, false) : null}
         {conversations.map((c) =>
-          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned),
+          item(c.id, c.title, selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned, [c]),
         )}
         {ready && inbox
           ? inbox.communities.map((team) =>
-              item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned)),
+              item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned), team.channels),
             )
           : null}
       </col>

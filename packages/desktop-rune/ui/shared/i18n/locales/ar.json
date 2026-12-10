@@ -4616,7 +4616,7 @@
         "two": "طلبا صداقة",
         "zero": "لا طلبات صداقة"
       },
-      "setUp": "Set up Messages"
+      "setUp": "إعداد الرسائل"
     },
     "requests": {
       "accept": "قبول",
@@ -5205,9 +5205,9 @@
         "editTitle": "تعديل #{name}",
         "edit": "تعديل القناة",
         "name": "الاسم",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "مراجعات-التصميم",
         "showsAs": "ستظهر باسم #{name}",
-        "nameRule": "استخدم أحرفًا إنجليزية صغيرة وأرقامًا وشرطات.",
+        "nameRule": "استخدم الحروف والأرقام والشرطات والشرطات السفلية.",
         "topic": "الموضوع",
         "topicPlaceholder": "الغرض منها",
         "private": "قناة خاصة",
@@ -5231,7 +5231,7 @@
         "namePlaceholder": "تسلّق نهاية الأسبوع",
         "create": "إنشاء المجموعة",
         "noOneToAdd": "لا يوجد أحد لإضافته بعد. أضف أصدقاء أو انضم إلى فريق أولًا.",
-        "open": "Open group"
+        "open": "فتح المجموعة"
       },
       "leaveChannel": {
         "title": "مغادرة #{name}؟",
@@ -5294,7 +5294,7 @@
         "filter": "الصور",
         "failed": "تعذّر تعيين الصورة"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "لا يمكن إضافة {name} الآن"
     },
     "emoji": {
       "title": "الرموز التعبيرية",

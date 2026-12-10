@@ -4368,7 +4368,7 @@
         "one": "{count} Freundschaftsanfrage",
         "other": "{count} Freundschaftsanfragen"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Nachrichten einrichten"
     },
     "requests": {
       "accept": "Annehmen",
@@ -4941,9 +4941,9 @@
         "editTitle": "#{name} bearbeiten",
         "edit": "Kanal bearbeiten",
         "name": "Name",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "design-besprechungen",
         "showsAs": "Wird als #{name} angezeigt",
-        "nameRule": "Verwende Kleinbuchstaben (a–z), Ziffern und Bindestriche.",
+        "nameRule": "Verwende Buchstaben, Zahlen, Bindestriche und Unterstriche.",
         "topic": "Thema",
         "topicPlaceholder": "Wofür er gedacht ist",
         "private": "Privater Kanal",
@@ -4967,7 +4967,7 @@
         "namePlaceholder": "Klettern am Wochenende",
         "create": "Gruppe erstellen",
         "noOneToAdd": "Noch niemand zum Hinzufügen. Füge zuerst Freunde hinzu oder tritt einem Team bei.",
-        "open": "Open group"
+        "open": "Gruppe öffnen"
       },
       "leaveChannel": {
         "title": "#{name} verlassen?",
@@ -5026,7 +5026,7 @@
         "filter": "Bilder",
         "failed": "Das Bild konnte nicht festgelegt werden"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} kann gerade nicht hinzugefügt werden"
     },
     "emoji": {
       "title": "Emoji",

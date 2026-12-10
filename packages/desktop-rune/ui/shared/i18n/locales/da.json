@@ -4368,7 +4368,7 @@
         "one": "{count} venneanmodning",
         "other": "{count} venneanmodninger"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Konfigurer Beskeder"
     },
     "requests": {
       "accept": "Accepter",
@@ -4941,9 +4941,9 @@
         "editTitle": "Redigér #{name}",
         "edit": "Redigér kanal",
         "name": "Navn",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "design-gennemgang",
         "showsAs": "Vises som #{name}",
-        "nameRule": "Brug små bogstaver (a–z), tal og bindestreger.",
+        "nameRule": "Brug bogstaver, tal, bindestreger og understregninger.",
         "topic": "Emne",
         "topicPlaceholder": "Hvad den bruges til",
         "private": "Privat kanal",
@@ -4967,7 +4967,7 @@
         "namePlaceholder": "Klatring i weekenden",
         "create": "Opret gruppe",
         "noOneToAdd": "Ingen at tilføje endnu. Tilføj venner, eller gå med i et team først.",
-        "open": "Open group"
+        "open": "Åbn gruppe"
       },
       "leaveChannel": {
         "title": "Forlad #{name}?",
@@ -5026,7 +5026,7 @@
         "filter": "Billeder",
         "failed": "Billedet kunne ikke indstilles"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} kan ikke tilføjes lige nu"
     },
     "emoji": {
       "title": "Emoji",

@@ -118,8 +118,10 @@ export function AddFriendDialog() {
             </row>
           ) : found ? (
             <row w="full" gap={10} align="center" py={8} px={10} radius={radius.xl} fill={card}>
-              <PersonAvatar id={found.id} name={found.name} src={found.avatarUrl} size={32} />
-              <col grow={1} minW={0}>
+              <box id="messages-add-friend-found" role="button" label={found.name} focusable radius={radius.full} onPress={() => messagesLinks.openPerson(found, "messages-add-friend-found")}>
+                <PersonAvatar id={found.id} name={found.name} src={found.avatarUrl} size={32} />
+              </box>
+              <col grow={1} minW={0} onPress={() => messagesLinks.openPerson(found, "messages-add-friend-found")}>
                 <text {...NAME} color={tk.c.textStrong} nowrap truncate>
                   {found.name}
                 </text>

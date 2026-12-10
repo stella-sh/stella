@@ -4307,7 +4307,7 @@
         "one": "{count} lời mời kết bạn",
         "other": "{count} lời mời kết bạn"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Thiết lập Tin nhắn"
     },
     "requests": {
       "accept": "Chấp nhận",
@@ -4880,9 +4880,9 @@
         "editTitle": "Chỉnh sửa #{name}",
         "edit": "Chỉnh sửa kênh",
         "name": "Tên",
-        "namePlaceholder": "gop-y-thiet-ke",
+        "namePlaceholder": "duyet-thiet-ke",
         "showsAs": "Hiển thị là #{name}",
-        "nameRule": "Dùng chữ thường không dấu, số và dấu gạch ngang.",
+        "nameRule": "Dùng chữ cái, chữ số, dấu gạch ngang và dấu gạch dưới.",
         "topic": "Chủ đề",
         "topicPlaceholder": "Kênh này dùng để làm gì",
         "private": "Kênh riêng tư",
@@ -4906,7 +4906,7 @@
         "namePlaceholder": "Leo núi cuối tuần",
         "create": "Tạo nhóm",
         "noOneToAdd": "Chưa có ai để thêm. Hãy thêm bạn bè hoặc tham gia một đội nhóm trước.",
-        "open": "Open group"
+        "open": "Mở nhóm"
       },
       "leaveChannel": {
         "title": "Rời #{name}?",
@@ -4965,7 +4965,7 @@
         "filter": "Hình ảnh",
         "failed": "Không đặt được ảnh"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Hiện không thể thêm {name}"
     },
     "emoji": {
       "title": "Biểu tượng cảm xúc",

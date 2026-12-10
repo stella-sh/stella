@@ -4430,7 +4430,7 @@
         "one": "{count} solicitud de amistad",
         "other": "{count} solicitudes de amistad"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Configurar Mensajes"
     },
     "requests": {
       "accept": "Aceptar",
@@ -5007,9 +5007,9 @@
         "editTitle": "Editar #{name}",
         "edit": "Editar canal",
         "name": "Nombre",
-        "namePlaceholder": "ideas-de-producto",
+        "namePlaceholder": "revisiones-diseño",
         "showsAs": "Se muestra como #{name}",
-        "nameRule": "Usa letras minúsculas sin acentos, números y guiones.",
+        "nameRule": "Usa letras, números, guiones y guiones bajos.",
         "topic": "Tema",
         "topicPlaceholder": "Para qué sirve",
         "private": "Canal privado",
@@ -5033,7 +5033,7 @@
         "namePlaceholder": "Escalada de fin de semana",
         "create": "Crear grupo",
         "noOneToAdd": "Aún no hay nadie a quien añadir. Primero añade amigos o únete a un equipo.",
-        "open": "Open group"
+        "open": "Abrir grupo"
       },
       "leaveChannel": {
         "title": "¿Salir de #{name}?",
@@ -5093,7 +5093,7 @@
         "filter": "Imágenes",
         "failed": "No se pudo poner la imagen"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Ahora no se puede añadir a {name}"
     },
     "emoji": {
       "title": "Emoji",

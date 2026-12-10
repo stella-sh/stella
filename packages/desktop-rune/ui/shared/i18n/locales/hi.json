@@ -4368,7 +4368,7 @@
         "one": "{count} फ़्रेंड रिक्वेस्ट",
         "other": "{count} फ़्रेंड रिक्वेस्ट"
       },
-      "setUp": "Set up Messages"
+      "setUp": "मैसेज सेट अप करें"
     },
     "requests": {
       "accept": "स्वीकारें",
@@ -4941,9 +4941,9 @@
         "editTitle": "#{name} बदलें",
         "edit": "चैनल बदलें",
         "name": "नाम",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "डिज़ाइन-रिव्यू",
         "showsAs": "#{name} के रूप में दिखेगा",
-        "nameRule": "अंग्रेज़ी के छोटे अक्षर, अंक और डैश इस्तेमाल करें।",
+        "nameRule": "अक्षर, अंक, डैश और अंडरस्कोर इस्तेमाल करें।",
         "topic": "विषय",
         "topicPlaceholder": "यह किसलिए है",
         "private": "प्राइवेट चैनल",
@@ -4967,7 +4967,7 @@
         "namePlaceholder": "वीकेंड क्लाइम्बिंग",
         "create": "ग्रुप बनाएँ",
         "noOneToAdd": "अभी जोड़ने के लिए कोई नहीं है। पहले दोस्त जोड़ें या किसी टीम से जुड़ें।",
-        "open": "Open group"
+        "open": "ग्रुप खोलें"
       },
       "leaveChannel": {
         "title": "#{name} छोड़ें?",
@@ -5026,7 +5026,7 @@
         "filter": "चित्र",
         "failed": "तस्वीर सेट नहीं हो सकी"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} को अभी जोड़ा नहीं जा सकता"
     },
     "emoji": {
       "title": "इमोजी",

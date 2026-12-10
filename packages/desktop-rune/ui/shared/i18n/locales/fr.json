@@ -4430,7 +4430,7 @@
         "one": "{count} demande d’ami",
         "other": "{count} demandes d’ami"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Configurer Messages"
     },
     "requests": {
       "accept": "Accepter",
@@ -5009,7 +5009,7 @@
         "name": "Nom",
         "namePlaceholder": "revues-design",
         "showsAs": "S’affiche comme #{name}",
-        "nameRule": "Utilise des lettres minuscules sans accent, des chiffres et des tirets.",
+        "nameRule": "Utilise des lettres, des chiffres, des tirets et des tirets bas.",
         "topic": "Sujet",
         "topicPlaceholder": "À quoi il sert",
         "private": "Canal privé",
@@ -5033,7 +5033,7 @@
         "namePlaceholder": "Escalade du week-end",
         "create": "Créer le groupe",
         "noOneToAdd": "Personne à ajouter pour l’instant. Ajoute d’abord des amis ou rejoins une équipe.",
-        "open": "Open group"
+        "open": "Ouvrir le groupe"
       },
       "leaveChannel": {
         "title": "Quitter #{name} ?",
@@ -5093,7 +5093,7 @@
         "filter": "Images",
         "failed": "Impossible de définir l’image"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} ne peut pas être ajouté pour l’instant"
     },
     "emoji": {
       "title": "Emoji",

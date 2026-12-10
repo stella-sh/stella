@@ -4368,7 +4368,7 @@
         "one": "{count} vriendschapsverzoek",
         "other": "{count} vriendschapsverzoeken"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Berichten instellen"
     },
     "requests": {
       "accept": "Accepteren",
@@ -4941,9 +4941,9 @@
         "editTitle": "#{name} bewerken",
         "edit": "Kanaal bewerken",
         "name": "Naam",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "ontwerp-reviews",
         "showsAs": "Wordt weergegeven als #{name}",
-        "nameRule": "Gebruik kleine letters, cijfers en streepjes.",
+        "nameRule": "Gebruik letters, cijfers, streepjes en underscores.",
         "topic": "Onderwerp",
         "topicPlaceholder": "Waar het voor is",
         "private": "Privékanaal",
@@ -4967,7 +4967,7 @@
         "namePlaceholder": "Weekendje klimmen",
         "create": "Groep maken",
         "noOneToAdd": "Nog niemand om toe te voegen. Voeg eerst vrienden toe of neem deel aan een team.",
-        "open": "Open group"
+        "open": "Groep openen"
       },
       "leaveChannel": {
         "title": "#{name} verlaten?",
@@ -5026,7 +5026,7 @@
         "filter": "Afbeeldingen",
         "failed": "De afbeelding kon niet worden ingesteld"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} kan nu niet worden toegevoegd"
     },
     "emoji": {
       "title": "Emoji",

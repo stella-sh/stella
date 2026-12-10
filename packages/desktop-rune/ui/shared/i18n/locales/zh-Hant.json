@@ -4304,7 +4304,7 @@
       "friendsBadge": {
         "other": "{count} 個好友邀請"
       },
-      "setUp": "Set up Messages"
+      "setUp": "設定訊息"
     },
     "requests": {
       "accept": "接受",
@@ -4874,9 +4874,9 @@
         "editTitle": "編輯 #{name}",
         "edit": "編輯頻道",
         "name": "名稱",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "設計審查",
         "showsAs": "顯示為 #{name}",
-        "nameRule": "請使用小寫英文字母 (a–z)、數字和連字號。",
+        "nameRule": "可使用字母、數字、連字號和底線。",
         "topic": "主題",
         "topicPlaceholder": "這個頻道的用途",
         "private": "私人頻道",
@@ -4900,7 +4900,7 @@
         "namePlaceholder": "週末攀岩",
         "create": "建立群組",
         "noOneToAdd": "還沒有可新增的人。請先新增好友或加入團隊。",
-        "open": "Open group"
+        "open": "開啟群組"
       },
       "leaveChannel": {
         "title": "要離開 #{name} 嗎？",
@@ -4958,7 +4958,7 @@
         "filter": "圖片",
         "failed": "無法設定圖片"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "目前無法新增 {name}"
     },
     "emoji": {
       "title": "表情符號",

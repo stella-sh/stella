@@ -4304,7 +4304,7 @@
       "friendsBadge": {
         "other": "คำขอเป็นเพื่อน {count} รายการ"
       },
-      "setUp": "Set up Messages"
+      "setUp": "ตั้งค่าข้อความ"
     },
     "requests": {
       "accept": "ยอมรับ",
@@ -4874,9 +4874,9 @@
         "editTitle": "แก้ไข #{name}",
         "edit": "แก้ไขช่อง",
         "name": "ชื่อ",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "รีวิว-ดีไซน์",
         "showsAs": "แสดงเป็น #{name}",
-        "nameRule": "ใช้ตัวอักษรอังกฤษพิมพ์เล็ก (a–z) ตัวเลข และขีดกลาง",
+        "nameRule": "ใช้ตัวอักษร ตัวเลข ขีดกลาง และขีดล่างได้",
         "topic": "หัวข้อ",
         "topicPlaceholder": "ช่องนี้ใช้ทำอะไร",
         "private": "ช่องส่วนตัว",
@@ -4900,7 +4900,7 @@
         "namePlaceholder": "ปีนผาวันหยุด",
         "create": "สร้างกลุ่ม",
         "noOneToAdd": "ยังไม่มีใครให้เพิ่ม เพิ่มเพื่อนหรือเข้าร่วมทีมก่อน",
-        "open": "Open group"
+        "open": "เปิดกลุ่ม"
       },
       "leaveChannel": {
         "title": "ออกจาก #{name} ไหม",
@@ -4958,7 +4958,7 @@
         "filter": "รูปภาพ",
         "failed": "ตั้งรูปภาพไม่ได้"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "เพิ่ม {name} ไม่ได้ในตอนนี้"
     },
     "emoji": {
       "title": "อีโมจิ",

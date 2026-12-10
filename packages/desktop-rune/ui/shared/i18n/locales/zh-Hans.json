@@ -4304,7 +4304,7 @@
       "friendsBadge": {
         "other": "{count} 个好友请求"
       },
-      "setUp": "Set up Messages"
+      "setUp": "设置消息"
     },
     "requests": {
       "accept": "接受",
@@ -4874,9 +4874,9 @@
         "editTitle": "编辑 #{name}",
         "edit": "编辑频道",
         "name": "名称",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "设计评审",
         "showsAs": "显示为 #{name}",
-        "nameRule": "请使用小写英文字母 (a–z)、数字和连字符。",
+        "nameRule": "可使用字母、数字、连字符和下划线。",
         "topic": "主题",
         "topicPlaceholder": "这个频道用来做什么",
         "private": "私密频道",
@@ -4900,7 +4900,7 @@
         "namePlaceholder": "周末攀岩",
         "create": "创建群组",
         "noOneToAdd": "还没有可添加的人。请先添加好友或加入团队。",
-        "open": "Open group"
+        "open": "打开群组"
       },
       "leaveChannel": {
         "title": "离开 #{name}？",
@@ -4958,7 +4958,7 @@
         "filter": "图片",
         "failed": "无法设置图片"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "暂时无法添加 {name}"
     },
     "emoji": {
       "title": "表情符号",

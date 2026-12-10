@@ -4304,7 +4304,7 @@
       "friendsBadge": {
         "other": "友達リクエスト {count} 件"
       },
-      "setUp": "Set up Messages"
+      "setUp": "メッセージを設定"
     },
     "requests": {
       "accept": "承認",
@@ -4874,9 +4874,9 @@
         "editTitle": "#{name} を編集",
         "edit": "チャンネルを編集",
         "name": "名前",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "デザインレビュー",
         "showsAs": "#{name} と表示されます",
-        "nameRule": "半角の英小文字、数字、ハイフンを使ってください。",
+        "nameRule": "文字、数字、ハイフン、アンダースコアを使えます。",
         "topic": "トピック",
         "topicPlaceholder": "このチャンネルの用途",
         "private": "プライベートチャンネル",
@@ -4900,7 +4900,7 @@
         "namePlaceholder": "週末クライミング",
         "create": "グループを作成",
         "noOneToAdd": "追加できる人がまだいません。先に友達を追加するか、チームに参加してください。",
-        "open": "Open group"
+        "open": "グループを開く"
       },
       "leaveChannel": {
         "title": "#{name} から退出しますか？",
@@ -4958,7 +4958,7 @@
         "filter": "画像",
         "failed": "画像を設定できませんでした"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} は今は追加できません"
     },
     "emoji": {
       "title": "絵文字",

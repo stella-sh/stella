@@ -21,7 +21,7 @@ import { Button, DrawerPage, DrawerTitle, errorText, Field, GlassCircle, Hairlin
 import { useWarmMount } from "../stage";
 import { useDrawerBack, useDrawerSubpage } from "../nav";
 import { countLabel, UnreadBadge } from "./unread";
-import { firstName, messagesPage, openConversation, openStella, shownName, useMessagesPage, type MessagesPage } from "./state";
+import { firstName, messagesPage, newClientId, openConversation, openStella, shownName, useActionId, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
 import { upload } from "./PeopleChat";
 
@@ -532,7 +532,7 @@ function ChannelRow({ channel, selected }: { channel: SocialConversation; select
 
 export async function shareTeamInvite(communityId: string, t: ReturnType<typeof useT>) {
   try {
-    const invite = await socialCall("social.createInvite", { communityId });
+    const invite = await socialCall("social.createInvite", { communityId, clientId: newClientId() });
     __native.post(JSON.stringify({ cmd: "share", text: invite.url }));
   } catch (e) {
     void phoneSheet({ title: t("messages.phone.failed"), message: errorText(e), actions: [], cancel: t("common.gotIt"), alert: true });
@@ -689,6 +689,7 @@ function NewGroupPage() {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [title, setTitle] = useState("");
   const create = useCall<{ conversationId: string; notAdded?: string[] }>();
+  const action = useActionId();
   const friends = contacts?.friends ?? [];
   const toggle = (id: string) => {
     tapLight();
@@ -700,8 +701,9 @@ function NewGroupPage() {
     });
   };
   const go = async () => {
-    const r = await create.run(() => socialCall("social.createGroup", { memberIds: [...picked], ...(title.trim() ? { title: title.trim() } : {}) }));
+    const r = await create.run(() => socialCall("social.createGroup", { memberIds: [...picked], ...(title.trim() ? { title: title.trim() } : {}), clientId: action.id() }));
     if (!r) return;
+    action.done();
     openConversation(r.conversationId);
     tellNotAdded(r.notAdded, friends, t);
   };
@@ -798,8 +800,10 @@ function NewTeamPage() {
   const t = useT();
   const [name, setName] = useState("");
   const create = useCall<{ communityId: string; conversationId: string }>();
+  const action = useActionId();
   const go = async () => {
-    const r = await create.run(() => socialCall("social.createCommunity", { name: name.trim() }));
+    const r = await create.run(() => socialCall("social.createCommunity", { name: name.trim(), clientId: action.id() }));
+    if (r) action.done();
     if (r) openConversation(r.conversationId);
   };
   return (
@@ -879,6 +883,7 @@ function BrowsePage({ communityId, inbox }: { communityId: string; inbox: Social
   const [isPrivate, setPrivate] = useState(false);
   const load = useCall<{ channels: SocialConversation[] }>();
   const make = useCall<{ conversationId: string }>();
+  const action = useActionId();
   const refresh = () => void load.run(() => socialCall("social.browseChannels", { communityId })).then((r) => r && setChannels(r.channels));
   useEffect(refresh, [communityId]);
   const admin = team && team.role !== "member";
@@ -886,7 +891,8 @@ function BrowsePage({ communityId, inbox }: { communityId: string; inbox: Social
   const channelName = normalizeSocialChannelName(name);
   const nameOk = SOCIAL_CHANNEL_NAME_PATTERN.test(channelName);
   const create = async () => {
-    const r = await make.run(() => socialCall("social.createChannel", { communityId, name: channelName, private: isPrivate }));
+    const r = await make.run(() => socialCall("social.createChannel", { communityId, name: channelName, private: isPrivate, clientId: action.id() }));
+    if (r) action.done();
     if (r) openConversation(r.conversationId);
   };
   return (

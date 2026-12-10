@@ -21,7 +21,7 @@ export function MemberMenu({ member, scope, onChanged }: { member: SocialMember;
   const t = useT();
   const [open, setOpen] = useState(false);
   if (member.relation === "self") return null;
-  const canMessage = member.relation !== "blocked";
+  const canMessage = member.canMessage ?? member.relation !== "blocked";
   const team = scope.kind === "team" ? scope : null;
   const canSetRole = team !== null && team.myRole === "owner" && member.role !== "owner";
   const canRemove = scope.kind === "team" ? RANK[scope.myRole] >= RANK.admin && RANK[member.role] < RANK[scope.myRole] : scope.myRole === "owner";

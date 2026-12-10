@@ -4430,7 +4430,7 @@
         "other": "{count} בקשות חברות",
         "two": "{count} בקשות חברות"
       },
-      "setUp": "Set up Messages"
+      "setUp": "הגדרת הודעות"
     },
     "requests": {
       "accept": "אישור",
@@ -5007,9 +5007,9 @@
         "editTitle": "עריכת #{name}",
         "edit": "עריכת הערוץ",
         "name": "שם",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "סקירות-עיצוב",
         "showsAs": "יוצג בתור #{name}",
-        "nameRule": "השתמשו באותיות קטנות באנגלית, בספרות ובמקפים.",
+        "nameRule": "אפשר להשתמש באותיות, ספרות, מקפים וקווים תחתונים.",
         "topic": "נושא",
         "topicPlaceholder": "למה הוא משמש",
         "private": "ערוץ פרטי",
@@ -5033,7 +5033,7 @@
         "namePlaceholder": "טיפוס בסופ״ש",
         "create": "יצירת הקבוצה",
         "noOneToAdd": "עדיין אין את מי להוסיף. קודם הוסיפו חברים או הצטרפו לצוות.",
-        "open": "Open group"
+        "open": "פתיחת הקבוצה"
       },
       "leaveChannel": {
         "title": "לעזוב את #{name}?",
@@ -5093,7 +5093,7 @@
         "filter": "תמונות",
         "failed": "לא הצלחנו להגדיר את התמונה"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "אי אפשר להוסיף את {name} כרגע"
     },
     "emoji": {
       "title": "אמוג׳י",

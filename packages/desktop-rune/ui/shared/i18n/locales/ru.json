@@ -4492,7 +4492,7 @@
         "one": "{count} заявка в друзья",
         "other": "{count} заявки в друзья"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Настроить Сообщения"
     },
     "requests": {
       "accept": "Принять",
@@ -5073,9 +5073,9 @@
         "editTitle": "Изменить #{name}",
         "edit": "Изменить канал",
         "name": "Название",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "обзор-дизайна",
         "showsAs": "Будет выглядеть как #{name}",
-        "nameRule": "Используй строчные латинские буквы (a–z), цифры и дефисы.",
+        "nameRule": "Используй буквы, цифры, дефисы и подчёркивания.",
         "topic": "Тема",
         "topicPlaceholder": "Для чего этот канал",
         "private": "Приватный канал",
@@ -5099,7 +5099,7 @@
         "namePlaceholder": "Скалолазание по выходным",
         "create": "Создать группу",
         "noOneToAdd": "Пока некого добавить. Сначала добавь друзей или присоединись к команде.",
-        "open": "Open group"
+        "open": "Открыть группу"
       },
       "leaveChannel": {
         "title": "Выйти из #{name}?",
@@ -5160,7 +5160,7 @@
         "filter": "Изображения",
         "failed": "Не удалось установить изображение"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Сейчас нельзя добавить {name}"
     },
     "emoji": {
       "title": "Эмодзи",

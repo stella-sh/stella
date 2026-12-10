@@ -4368,7 +4368,7 @@
         "one": "{count} barátkérelem",
         "other": "{count} barátkérelem"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Üzenetek beállítása"
     },
     "requests": {
       "accept": "Elfogadás",
@@ -4941,9 +4941,9 @@
         "editTitle": "#{name} szerkesztése",
         "edit": "Csatorna szerkesztése",
         "name": "Név",
-        "namePlaceholder": "design-review",
+        "namePlaceholder": "dizajn-atnezes",
         "showsAs": "Így jelenik meg: #{name}",
-        "nameRule": "Ékezet nélküli kisbetűket, számokat és kötőjeleket használj.",
+        "nameRule": "Használj betűket, számokat, kötőjeleket és aláhúzásjeleket.",
         "topic": "Téma",
         "topicPlaceholder": "Mire való",
         "private": "Privát csatorna",
@@ -4967,7 +4967,7 @@
         "namePlaceholder": "Hétvégi mászás",
         "create": "Csoport létrehozása",
         "noOneToAdd": "Még nincs kit hozzáadni. Előbb adj hozzá barátokat, vagy csatlakozz egy csapathoz.",
-        "open": "Open group"
+        "open": "Csoport megnyitása"
       },
       "leaveChannel": {
         "title": "Kilépsz innen: #{name}?",
@@ -5026,7 +5026,7 @@
         "filter": "Képek",
         "failed": "Nem sikerült beállítani a képet"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} most nem adható hozzá"
     },
     "emoji": {
       "title": "Emoji",
