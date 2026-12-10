@@ -25,7 +25,8 @@ import { ClaudeCliInstallStatus } from "@/global/claude/ClaudeCliInstallStatus";
 import { EngineConnectPrompt } from "@/global/cloud/EngineConnectPrompt";
 import { BrandIcon, Button, Icon, IconButton, Icons, Notice, type IconData, type NoticeAction } from "../kit";
 import { APP_TRACKING, derive, fontSize, look, mixOklch, radius, useTokens } from "../theme";
-import { ComposerAlignedRow, NOTICE_RADIUS, noticeSurface } from "./composer-notice-frame";
+import { ChooserFrame, ComposerAlignedRow, NOTICE_RADIUS, NoticeRow, NoticeText, noticeSurface } from "./composer-notice-frame";
+import { ConnectAiCard } from "./ConnectAiCard";
 
 const KIND_ICON: Record<ComposerNoticeKind, IconData> = {
   "sign-in": Icons.stella.LogIn,
@@ -43,18 +44,7 @@ function useNoticeLook() {
   }));
 }
 
-const TITLE = look(fontSize.base, 600, { lh: 1.45 });
-const SUB = look(fontSize.sm, 400, { lh: 1.35 });
 const FINE = look(fontSize.sm, 400, { lh: 1.4 });
-
-function NoticeRow({ compact, children }: { compact: boolean; children: ReactNode }) {
-  if (compact) return <col w="full" mb={8}>{children}</col>;
-  return (
-    <ComposerAlignedRow>
-      <col w="full">{children}</col>
-    </ComposerAlignedRow>
-  );
-}
 
 /** A notice's card over the chat: as wide as the composer's glass, on a solid surface so scrolled messages never show through. */
 function NoticeCard({ compact, children }: { compact: boolean; children: ReactNode }) {
@@ -65,37 +55,6 @@ function NoticeCard({ compact, children }: { compact: boolean; children: ReactNo
         {children}
       </col>
     </NoticeRow>
-  );
-}
-
-function ChooserFrame({ compact, label, dismiss, children }: { compact: boolean; label?: string; dismiss: { label: string; onPress: () => void }; children: ReactNode }) {
-  const surface = noticeSurface(useTokens());
-  const py = compact ? 10 : 12;
-  return (
-    <NoticeRow compact={compact}>
-      <col role="group" label={label} w="full" gap={10} align="stretch" pt={py + 1} pb={py + 1} pl={(compact ? 10 : 14) + 1} pr={(compact ? 10 : 14) + 1} border={surface.border} radius={compact ? radius.xl : NOTICE_RADIUS} fill={surface.fill} shadows={surface.shadows}>
-        {children}
-        <box absolute={{ top: compact ? 7 : 9, right: compact ? 7 : 9 }}>
-          <IconButton icon={Icons.stella.X} label={dismiss.label} size="sm" onPress={dismiss.onPress} />
-        </box>
-      </col>
-    </NoticeRow>
-  );
-}
-
-function NoticeText({ title, description }: { title: string; description?: string }) {
-  const t = useTokens();
-  return (
-    <col grow={1} shrink minW={0}>
-      <text {...TITLE} tracking={APP_TRACKING} color={t.c.textStrong}>
-        {title}
-      </text>
-      {description ? (
-        <text {...SUB} tracking={APP_TRACKING} color={t.c.textWeak} maxLines={3} truncate mt={2} minW={0}>
-          {description}
-        </text>
-      ) : null}
-    </col>
   );
 }
 
@@ -110,6 +69,7 @@ export const ComposerNotice = memo(function ComposerNotice({ compact = false, co
   if (!notice) {
     return compact ? null : <ComposerQuietLine conversationId={conversationId ?? null} spacious={spacious} hidden={quietHidden} />;
   }
+  if (notice.connectPlan?.reason === "own-ai") return <ConnectAiCard key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
   if (notice.connectPlan) return <ConnectPlanNotice key={notice.id} notice={notice} compact={compact} onDismiss={() => dismissComposerNotice(notice.id)} />;
   if (notice.claudeSignIn) {
     return (
@@ -374,7 +334,7 @@ function ConnectPlanPill({ conversationId, spacious, hidden }: { conversationId:
   if (!pill) return null;
   return (
     <QuietRow spacious={spacious} hidden={hidden}>
-      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss}>
+      <Notice id="connect-plan-note" size="sm" actions={[{ id: "connect-plan-note-open", label: pill.action, onPress: pill.open }]} dismissLabel={pill.dismissLabel} onDismiss={pill.dismiss ?? undefined}>
         {pill.lead}
       </Notice>
     </QuietRow>

@@ -1525,8 +1525,8 @@
     "stoppedReply": "Stella couldn't start this reply",
     "tryAgainHint": "Please try again.",
     "heldSend": {
-      "title": "Sign in to keep going for free",
-      "description": "No AI subscription needed. Your message sends as soon as you're in.",
+      "title": "Sign in to keep going",
+      "description": "Sign in, then connect your own AI. Your message is kept.",
       "signIn": "Sign in"
     },
     "signedOutWeb": {
@@ -1734,6 +1734,56 @@
     },
     "messageSound": {
       "unavailable": "Message sound settings are unavailable in this window."
+    },
+    "ownAi": {
+      "title": "Connect your AI",
+      "body": "Stella runs on your own AI: a plan you already have, a free option or an API key.",
+      "bodyKept": "Stella runs on your own AI. Your message sends once one is connected.",
+      "bubble": "Stella now runs on your own AI. Connect your ChatGPT, Claude or Gemini plan, a free option, an API key or a local model to keep going.",
+      "connect": "Connect",
+      "pillLead": "No AI connected yet",
+      "use": "Use",
+      "notNow": "Not now",
+      "onComputer": "Use Stella on your computer",
+      "geminiPlan": "Gemini",
+      "lanes": {
+        "here": "On this computer",
+        "plan": "A plan you already pay for",
+        "free": "Free options"
+      },
+      "here": {
+        "claude": "Claude Code",
+        "chatgpt": "ChatGPT",
+        "gemini": "Gemini",
+        "local": "Local model"
+      },
+      "free": {
+        "gemini": {
+          "title": "Gemini with your Google account",
+          "body": "Google's free plan: Gemini 4 Hydrogen, with a weekly limit Google sets and can change.",
+          "download": "Stella downloads Google's Antigravity CLI from Google."
+        },
+        "openrouter": {
+          "title": "OpenRouter",
+          "body": "Free models with a free key, about 50 requests a day."
+        },
+        "google": {
+          "title": "Google AI Studio key",
+          "body": "Gemini 4 Hydrogen on Google's free tier, rate-limited. Google may use what you send to improve its products."
+        },
+        "local": {
+          "title": "Local model",
+          "body": "Ollama or LM Studio on this computer.",
+          "none": "No local model is running. Open Ollama or LM Studio with a model loaded, then try again.",
+          "get": "Get Ollama"
+        }
+      },
+      "key": {
+        "open": "Use an API key",
+        "provider": "Provider",
+        "label": "API key",
+        "get": "Get a key"
+      }
     }
   },
   "cloudBrowser": {

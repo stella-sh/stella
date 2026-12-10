@@ -21,7 +21,10 @@ import {
   detectLlmRouteFailureKind,
 } from "@stella/contracts/llm-route-failure"
 import { getProviderDisplayName } from "@stella/contracts/provider-display"
-import { stellaFreeAllowanceOnOtherAccount } from '@stella/contracts/stella-usage-limit'
+import { stellaFreeAllowanceOnOtherAccount, stellaOwnAiNeeded } from '@stella/contracts/stella-usage-limit'
+import { openConnectAi } from '@/features/own-ai/connect-ai'
+import { noteHostedModelsRefused } from '@/global/billing/hosted-models'
+import { isWebsiteHost } from '@/platform/capabilities'
 import {
   presentComposerNotice,
   type ComposerNoticeKind,
@@ -237,6 +240,18 @@ export const resolveStellaProviderErrorToast = (
         secondaryAction: openAiPlansAction(),
       }
     case 'sign-in-required':
+      if (!isWebsiteHost()) {
+        return {
+          title: translateNow('chat.ownAi.title'),
+          description: translateNow('chat.ownAi.body'),
+          variant: 'default',
+          duration: 10000,
+          action: {
+            label: translateNow('chat.ownAi.connect'),
+            onClick: () => openConnectAi({ conversationId: null, entry: 'refused' }),
+          },
+        }
+      }
       return {
         title: translateNow('chat.heldSend.title'),
         description: translateNow('chat.heldSend.description'),
@@ -540,9 +555,18 @@ export const presentStellaProviderError = (
     noticeId?: string
   } = {},
 ): void => {
+  const classification = classifyStellaProviderError(reason)
+  // No Stella model for this account (or signed out on the desktop): the one Connect your AI card, never an error.
+  if (
+    (classification.kind === 'free-allowance-exhausted' && stellaOwnAiNeeded(classification.message)) ||
+    (classification.kind === 'sign-in-required' && !isWebsiteHost())
+  ) {
+    if (classification.kind === 'free-allowance-exhausted') noteHostedModelsRefused()
+    openConnectAi({ conversationId: options.conversationId ?? null, entry: 'refused' })
+    return
+  }
   const toast = resolveStellaProviderErrorToast(reason, options)
   const kind = resolveStellaProviderErrorNoticeKind(reason)
-  const classification = classifyStellaProviderError(reason)
   if (!kind) {
     showToast(toast)
     return

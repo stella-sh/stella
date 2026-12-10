@@ -1,9 +1,9 @@
 import { classifyStellaProviderError } from "@/features/chat/streaming/stella-provider-error-classifier";
 import { dismissComposerNotice, presentComposerNotice } from "@/features/chat/composer-notice-store";
-import { openConnectPlan } from "@/features/chat/connect-plan/connect-plan";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { detectLlmRouteFailureKind } from "@stella/contracts/llm-route-failure";
 import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
+import { openConnectAi } from "@/features/own-ai/connect-ai";
 
 const HELD_SEND_NOTICE_ID = "held-send";
 
@@ -145,32 +145,20 @@ export const retryHeldSend = async ({ attempts = 1, spacingMs = 1500 } = {}): Pr
 
 export const openSignInDialog = (): void => openSignInDialogFrom("trial_used");
 
-const openEnginePicker = (conversationId: string | null) => {
-  openConnectPlan({
-    conversationId,
-    reason: "no-engine",
-    description: translateNow("chat.connectPlan.chooseBody"),
-    resend: () => void retryHeldSend({ attempts: 3 }),
-  });
-};
-
 export const presentHeldSendNotice = (conversationId: string | null, { signedOutWebsite = false } = {}): void => {
+  // Signed out on the desktop there is no Stella model to fall back on: the answer is connecting the person's own AI.
+  if (!signedOutWebsite) {
+    openConnectAi({ conversationId, entry: "send", resend: () => void retryHeldSend({ attempts: 3 }) });
+    return;
+  }
   presentComposerNotice({
     id: HELD_SEND_NOTICE_ID,
     conversationId,
     kind: "sign-in",
     onClose: cancelHeldSend,
-    title: translateNow(signedOutWebsite ? "chat.signedOutWeb.lead" : "chat.heldSend.title"),
+    title: translateNow("chat.signedOutWeb.lead"),
     description: translateNow("chat.heldSend.description"),
     action: { label: translateNow("chat.heldSend.signIn"), onClick: openSignInDialog },
-    ...(signedOutWebsite
-      ? {}
-      : {
-          secondaryAction: {
-            label: translateNow("chat.connectPlan.pillAction"),
-            onClick: () => openEnginePicker(conversationId),
-          },
-        }),
   });
 };
 

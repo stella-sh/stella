@@ -58,6 +58,8 @@ import {
   takeStagedSend,
 } from "@/features/chat/held-send";
 import { useCloudChatBridge } from "@/features/cloud/use-cloud-chat-bridge";
+import { useNeedsOwnAi } from "@/features/own-ai/own-ai-state";
+import { openConnectAi } from "@/features/own-ai/connect-ai";
 import { hasUnsentBrowserAttachments, useHasUnsentBrowserAttachments } from "@/features/cloud/browser-chat-attachments";
 import {
   useVoiceSends,
@@ -584,6 +586,25 @@ export function useFullShellChat({
     },
     [sendAfterSignIn],
   );
+  const needsOwnAi = useNeedsOwnAi();
+  const holdUntilAiConnected = useCallback(
+    async (args: SendMessageArgs) => {
+      const message = { text: args.text, selectedText: args.selectedText, chatContext: args.chatContext };
+      const from = activeConversationIdRef.current;
+      holdSend({
+        conversationId: null,
+        draft: args.text,
+        message: { text: args.text, selectedText: args.selectedText },
+        retry: async () => {
+          const to = activeConversationIdRef.current;
+          return to && to === from ? await sendAfterSignIn(message, to) : false;
+        },
+      });
+      openConnectAi({ conversationId: from, entry: "send", resend: () => void retryHeldSend({ attempts: 3 }) });
+      return false;
+    },
+    [sendAfterSignIn],
+  );
   useEffect(
     () =>
       composerMessageStore.subscribe(() => {
@@ -595,7 +616,11 @@ export function useFullShellChat({
     ? keepDraft
     : cloudChatPaused
       ? queueWhilePaused
-      : signedOutWebsite ? holdSignedOutWebsiteSend : sendWhenSignedIn;
+      : signedOutWebsite
+        ? holdSignedOutWebsiteSend
+        : needsOwnAi
+          ? holdUntilAiConnected
+          : sendWhenSignedIn;
   useEffect(() => {
     if (!platformCapabilities.website || !cloudFeaturesEnabled || cloudSelectionUnconfirmed || !activeConversationId) return;
     dismissHeldSendNotice();
