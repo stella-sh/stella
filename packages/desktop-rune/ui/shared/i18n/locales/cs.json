@@ -5331,6 +5331,17 @@
       "report": "Nahlásit {name}",
       "added": "{name} je teď tvůj",
       "addedToTeam": "{name} přidán do tohoto týmu"
+    },
+    "fileTooBig": "{name} má přes 100 MB, takže ho nelze odeslat.",
+    "editFailed": "Úpravu se nepodařilo uložit. Text je zpět v poli.",
+    "outbox": {
+      "notSent": "Neodesláno",
+      "tooBig": "Neodesláno: soubor má přes 100 MB",
+      "retry": "Zkusit znovu",
+      "delete": "Smazat",
+      "cancel": "Zrušit",
+      "uploading": "Nahrávání {percent} %",
+      "sending": "Odesílání…"
     }
   },
   "calls": {

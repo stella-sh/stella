@@ -5203,6 +5203,17 @@
       "report": "Rapportér {name}",
       "added": "{name} er din nu",
       "addedToTeam": "{name} er føjet til dette team"
+    },
+    "fileTooBig": "{name} er over 100 MB, så den kan ikke sendes.",
+    "editFailed": "Redigeringen kunne ikke gemmes. Din tekst er tilbage i feltet.",
+    "outbox": {
+      "notSent": "Ikke sendt",
+      "tooBig": "Ikke sendt: en fil er over 100 MB",
+      "retry": "Prøv igen",
+      "delete": "Slet",
+      "cancel": "Annuller",
+      "uploading": "Uploader {percent} %",
+      "sending": "Sender…"
     }
   },
   "calls": {

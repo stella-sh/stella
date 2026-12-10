@@ -5137,6 +5137,17 @@
       "report": "举报 {name}",
       "added": "{name} 现在归你了",
       "addedToTeam": "已把 {name} 添加到此团队"
+    },
+    "fileTooBig": "{name} 超过 100 MB，无法发送。",
+    "editFailed": "无法保存修改。你的文字已放回输入框。",
+    "outbox": {
+      "notSent": "未发送",
+      "tooBig": "未发送：有文件超过 100 MB",
+      "retry": "重试",
+      "delete": "删除",
+      "cancel": "取消",
+      "uploading": "正在上传 {percent}%",
+      "sending": "正在发送…"
     }
   },
   "calls": {

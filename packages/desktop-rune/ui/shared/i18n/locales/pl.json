@@ -5331,6 +5331,17 @@
       "report": "Zgłoś {name}",
       "added": "{name} jest teraz twoja",
       "addedToTeam": "Dodano {name} do tego zespołu"
+    },
+    "fileTooBig": "{name} ma ponad 100 MB, więc nie można go wysłać.",
+    "editFailed": "Nie udało się zapisać edycji. Twój tekst wrócił do pola.",
+    "outbox": {
+      "notSent": "Nie wysłano",
+      "tooBig": "Nie wysłano: plik ma ponad 100 MB",
+      "retry": "Ponów",
+      "delete": "Usuń",
+      "cancel": "Anuluj",
+      "uploading": "Przesyłanie {percent}%",
+      "sending": "Wysyłanie…"
     }
   },
   "calls": {

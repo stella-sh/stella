@@ -5267,6 +5267,17 @@
       "report": "דיווח על {name}",
       "added": "{name} עכשיו שלכם",
       "addedToTeam": "{name} נוסף לצוות הזה"
+    },
+    "fileTooBig": "{name} גדול מ-100 MB ולכן אי אפשר לשלוח אותו.",
+    "editFailed": "לא ניתן היה לשמור את העריכה. הטקסט שלך חזר לתיבה.",
+    "outbox": {
+      "notSent": "לא נשלח",
+      "tooBig": "לא נשלח: קובץ גדול מ-100 MB",
+      "retry": "לנסות שוב",
+      "delete": "מחיקה",
+      "cancel": "ביטול",
+      "uploading": "מעלה {percent}%",
+      "sending": "שולח…"
     }
   },
   "calls": {

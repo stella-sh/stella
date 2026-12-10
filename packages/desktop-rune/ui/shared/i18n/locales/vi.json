@@ -5143,6 +5143,17 @@
       "report": "Báo cáo {name}",
       "added": "{name} giờ là của bạn",
       "addedToTeam": "Đã thêm {name} vào đội nhóm này"
+    },
+    "fileTooBig": "{name} lớn hơn 100 MB nên không gửi được.",
+    "editFailed": "Không lưu được chỉnh sửa. Văn bản của bạn đã được đưa lại vào ô.",
+    "outbox": {
+      "notSent": "Chưa gửi",
+      "tooBig": "Chưa gửi: có tệp lớn hơn 100 MB",
+      "retry": "Thử lại",
+      "delete": "Xóa",
+      "cancel": "Hủy",
+      "uploading": "Đang tải lên {percent}%",
+      "sending": "Đang gửi…"
     }
   },
   "calls": {

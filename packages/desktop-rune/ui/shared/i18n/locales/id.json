@@ -5137,6 +5137,17 @@
       "report": "Laporkan {name}",
       "added": "{name} sekarang milikmu",
       "addedToTeam": "{name} ditambahkan ke tim ini"
+    },
+    "fileTooBig": "{name} lebih dari 100 MB, jadi tidak bisa dikirim.",
+    "editFailed": "Suntingan tidak bisa disimpan. Teksmu kembali ke kotak.",
+    "outbox": {
+      "notSent": "Tidak terkirim",
+      "tooBig": "Tidak terkirim: ada file lebih dari 100 MB",
+      "retry": "Coba lagi",
+      "delete": "Hapus",
+      "cancel": "Batal",
+      "uploading": "Mengunggah {percent}%",
+      "sending": "Mengirim…"
     }
   },
   "calls": {

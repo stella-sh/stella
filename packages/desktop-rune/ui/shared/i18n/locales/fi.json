@@ -5203,6 +5203,17 @@
       "report": "Raportoi {name}",
       "added": "{name} on nyt sinun",
       "addedToTeam": "{name} lisättiin tähän tiimiin"
+    },
+    "fileTooBig": "{name} on yli 100 Mt, joten sitä ei voi lähettää.",
+    "editFailed": "Muokkausta ei voitu tallentaa. Tekstisi on palautettu kenttään.",
+    "outbox": {
+      "notSent": "Ei lähetetty",
+      "tooBig": "Ei lähetetty: tiedosto on yli 100 Mt",
+      "retry": "Yritä uudelleen",
+      "delete": "Poista",
+      "cancel": "Peruuta",
+      "uploading": "Ladataan {percent} %",
+      "sending": "Lähetetään…"
     }
   },
   "calls": {
