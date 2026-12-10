@@ -5,5 +5,8 @@
  */
 export type DriveKeepState = { path: string; kept: boolean; keptBy: string | null; local: boolean | null };
 
-/** onDemand false: every Drive file stays on this computer, so keeping one changes nothing. */
-export type DriveKeepSnapshot = { onDemand: boolean; states: DriveKeepState[] };
+/**
+ * onDemand false: every Drive file stays on this computer, so keeping one changes nothing. pending: the Drive sync here
+ * isn't answering yet (the runtime is still starting or waking), so nothing is known yet; ask again shortly.
+ */
+export type DriveKeepSnapshot = { onDemand: boolean; states: DriveKeepState[]; pending?: true };

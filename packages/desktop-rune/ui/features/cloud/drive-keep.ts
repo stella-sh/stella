@@ -7,6 +7,8 @@ import { showToast } from "@/kit";
 // they are needed (onDemand); otherwise every file is already here and the choice isn't offered.
 
 const POLL_MS = 1_500;
+// Asking again while the runtime starts: soon at first, then less often.
+const NOT_READY_RETRY_MS = [1_000, 2_000, 3_000, 5_000];
 const SETTLE_AFTER_KEEP_MS = 15_000;
 const SETTLE_AFTER_RELEASE_MS = 30_000;
 
@@ -32,11 +34,12 @@ const keepApi = () => (typeof window === "undefined" ? null : (window.desktop?.d
 
 export const folderKeepPath = (folder: string): string => `${folder.replace(/\/+$/, "")}/`;
 
-const refresh = async (paths: readonly string[]): Promise<void> => {
+/** Reads the keep state of these paths; false while the runtime can't answer yet (starting, waking, restarting). */
+const refresh = async (paths: readonly string[]): Promise<boolean> => {
   const api = keepApi();
-  if (!api || paths.length === 0) return;
+  if (!api || paths.length === 0) return true;
   const snapshot = await api.state([...paths]).catch(() => null);
-  if (!snapshot) return;
+  if (!snapshot || snapshot.pending) return false;
   let changed = snapshot.onDemand !== onDemand;
   onDemand = snapshot.onDemand;
   for (const state of snapshot.states) {
@@ -46,6 +49,7 @@ const refresh = async (paths: readonly string[]): Promise<void> => {
     changed = true;
   }
   if (changed) emit();
+  return true;
 };
 
 /** Files on their way down or back to the cloud: worth asking again soon. */
@@ -74,10 +78,18 @@ export const useDriveKeep = (paths: readonly string[], enabled = true): DriveKee
     const list = joined.split("\n");
     let live = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let notReady = 0;
     const tick = async () => {
       timer = null;
-      await refresh(list);
-      if (live && settling(list)) timer = setTimeout(() => void tick(), POLL_MS);
+      const answered = await refresh(list);
+      if (!live || timer) return;
+      if (!answered) {
+        timer = setTimeout(() => void tick(), NOT_READY_RETRY_MS[Math.min(notReady, NOT_READY_RETRY_MS.length - 1)]);
+        notReady += 1;
+        return;
+      }
+      notReady = 0;
+      if (settling(list)) timer = setTimeout(() => void tick(), POLL_MS);
     };
     void tick();
     const unsubscribe = subscribe(() => {

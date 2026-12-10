@@ -12,6 +12,8 @@ export type DriveKeepApiOptions = {
 };
 
 const NOT_SYNCING: DriveKeepSnapshot = { onDemand: false, states: [] };
+/** The runtime isn't up yet (starting, waking or restarting): the Files page asks again until it answers. */
+const NOT_YET: DriveKeepSnapshot = { onDemand: false, states: [], pending: true };
 
 const drivePaths = (paths: unknown): string[] =>
   Array.isArray(paths) ? paths.filter((path): path is string => typeof path === "string" && path.length > 0) : [];
@@ -32,7 +34,7 @@ export const createDriveKeepApi = (options: DriveKeepApiOptions) => {
         try {
           return await (await runner(3_000)).driveKeepState(given);
         } catch {
-          return NOT_SYNCING;
+          return NOT_YET;
         }
       },
       setKept: async (paths: string[], kept: boolean): Promise<{ ok: boolean }> => {

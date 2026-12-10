@@ -141,6 +141,7 @@ import type {
 } from "./worker-lifecycle.js";
 type HostHandler = (...args: any[]) => any;
 
+const DRIVE_KEEP_CONFIG_WAIT_MS = 3_000;
 const placementPrincipal = (backendUrl: string | null, authToken: string | null): string | null => {
   const subject = tokenSubject(authToken);
   if (!backendUrl || !subject) return null;
@@ -1572,6 +1573,13 @@ export class StellaRuntimeHost {
     this.events.emit("runtime-disconnected", { reason: "stopped" });
   }
   async configure(params: RuntimeConfigureParams) {
+    const applying = this.configureNow(params);
+    // Settles once this account change has reached the runtime worker too (see driveKeepState).
+    this.configuring = Promise.allSettled([this.configuring, applying]);
+    return await applying;
+  }
+  private configuring: Promise<unknown> = Promise.resolve();
+  private async configureNow(params: RuntimeConfigureParams) {
     const before = this.configCache;
     this.configCache = { ...this.configCache, ...params };
     const after = this.configCache;
@@ -2893,7 +2901,24 @@ export class StellaRuntimeHost {
       { ensureWorker: false, recordActivity: true },
     );
   }
-  async driveKeepState(paths: string[]) {
+  async driveKeepState(paths: string[]): Promise<import("@stella/contracts/drive-keep").DriveKeepSnapshot> {
+    // Until the app has said who is signed in here (and a signed-in app has handed over its token), the runtime's
+    // Drive sync stands on the signed-out local Drive and would say every file stays here: not an answer yet.
+    const signedIn = this.configCache.hasConnectedAccount;
+    if (signedIn === undefined || (signedIn && (!this.getConfiguredHostAuthToken() || !this.getConfiguredHostBackendUrl()))) {
+      return { onDemand: false, states: [], pending: true };
+    }
+    // The account reaches the worker a moment after it is recorded here; asked before that, its Drive sync would answer
+    // for the signed-out local Drive.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settled = await Promise.race([
+      this.configuring.then(() => true),
+      new Promise<false>((resolve) => {
+        timer = setTimeout(() => resolve(false), DRIVE_KEEP_CONFIG_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    if (!settled) return { onDemand: false, states: [], pending: true };
     return await this.requestWorker<import("@stella/contracts/drive-keep").DriveKeepSnapshot>(
       METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE,
       { paths },
