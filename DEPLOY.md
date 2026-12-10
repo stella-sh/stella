@@ -899,7 +899,11 @@ after the app-source publish; stella.sh after the website deploy.
    before, in minutes. Platforms with no stored build (`master`'s run
    still going, a key only the release branch has) compile there with
    Build Rune Engine's Rust and Hermes caches; `reuse=false` compiles
-   all six. It then tells
+   all six. A new engine key reaches master only green on every target:
+   `node scripts/engine-pin-gate.mjs --ref <branch> --dispatch` (all six
+   engines, the htmlpage scroll/sticky check, and the phone's iOS/Android
+   links for a phone tree, read from GitHub; 0 green, 1 red, 2 pending),
+   then `--land`. It then tells
    that namespace's backend, which pushes the version to connected desktops
    (pill within seconds); desktops don't poll, so if the notice fails, rerun
    the publish (it re-sends) or they see it at their next launch/reconnect.

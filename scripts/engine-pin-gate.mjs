@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// The engine pin gate: a commit that changes the engine (packages/desktop-rune/engine + ../p2p, the engine key of
+// scripts/engine-version.mjs) or the phone app (packages/mobile-rune) lands only when GitHub's "Build Rune Engine" has
+// built that exact tree green on every shipped target. The answer comes from runs GitHub already has (push runs of
+// rune/** branches, dispatch runs titled "Build Rune Engine for <sha>"); the gate never waits on them.
+//   node scripts/engine-pin-gate.mjs [--ref <branch|sha>] [--base <ref>] [--dispatch] [--land] [--json]
+// --ref       the pin commit (default HEAD); a branch not here is fetched from origin
+// --base      what it lands on (default origin/master, or origin/rune/mobile-p2p for a tree with the phone app)
+// --dispatch  when a required job has no run yet, start one: master's workflow on --ref's commit
+//             (gh workflow run build-rune-engine.yml --ref master -f tree=<sha>), which builds all six engines, the
+//             htmlpage scroll/sticky check and, for a phone tree, the iOS simulator and Android builds with their links
+// --land      when green, push the commit with swarm-push (the commit must be HEAD here, and the base's engine and
+//             phone trees must not have moved since it branched, or the rebased commit is a tree CI never built)
+// Exit: 0 green (or nothing to gate), 1 red (a required job failed on this tree), 2 pending (a job hasn't run or
+// is still running: run the gate again later), 3 usage or setup problem.
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { engineKeyOf, ENGINE_PLATFORMS, treeAt } from "./lib/release-approval.mjs";
+
+const root = path.resolve(import.meta.dirname, "..");
+const REPO = process.env.STELLA_GATE_REPO || "stella-sh/stella";
+const WORKFLOW = "build-rune-engine.yml";
+const MOBILE_DIR = "packages/mobile-rune";
+const args = process.argv.slice(2);
+const option = (name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
+const json = args.includes("--json");
+const say = (line) => {
+  if (!json) console.log(line);
+};
+const run = (command, argv, options = {}) => {
+  const result = spawnSync(command, argv, { cwd: root, encoding: "utf8", maxBuffer: 1 << 27, ...options });
+  return { ok: result.status === 0, out: (result.stdout ?? "").trim(), err: (result.stderr ?? "").trim(), status: result.status };
+};
+const git = (...argv) => run("git", argv);
+const finish = (code, verdict, extra = {}) => {
+  if (json) console.log(JSON.stringify({ verdict, ...extra }, null, 1));
+  process.exit(code);
+};
+const fail = (message) => {
+  if (json) finish(3, "error", { error: message });
+  console.error(`engine-pin-gate: ${message}`);
+  process.exit(3);
+};
+const gh = (endpoint) => {
+  const result = run("gh", ["api", "-H", "Accept: application/vnd.github+json", endpoint]);
+  if (!result.ok) fail(`gh api ${endpoint}: ${result.err.slice(-400)}`);
+  return JSON.parse(result.out);
+};
+
+const resolve = (ref) => {
+  const local = git("rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+  if (local.ok) return local.out;
+  const fetched = git("fetch", "--quiet", "origin", ref);
+  if (!fetched.ok) return null;
+  const head = git("rev-parse", "--verify", "--quiet", "FETCH_HEAD^{commit}");
+  return head.ok ? head.out : null;
+};
+const ensureCommit = (sha) => git("cat-file", "-e", `${sha}^{commit}`).ok || git("fetch", "--quiet", "origin", sha).ok;
+
+git("fetch", "--quiet", "origin");
+const refName = option("--ref") ?? "HEAD";
+const sha = resolve(refName);
+if (!sha) fail(`can't find ${refName} here or on origin`);
+const hasPhone = (commit) => Boolean(treeAt(root, commit, `${MOBILE_DIR}/engine`));
+const phone = hasPhone(sha);
+const baseName = option("--base") ?? (phone ? "origin/rune/mobile-p2p" : "origin/master");
+const base = resolve(baseName);
+if (!base) fail(`can't find the base ${baseName}`);
+
+const keysOf = (commit) => {
+  const engine = engineKeyOf(root, commit);
+  const mobile = treeAt(root, commit, MOBILE_DIR);
+  return { engine, phone: engine && mobile ? `${engine}+${mobile}` : null };
+};
+const keys = keysOf(sha);
+if (!keys.engine) fail(`${sha.slice(0, 10)} has no packages/desktop-rune/engine`);
+const baseKeys = keysOf(base);
+const engineChanged = keys.engine !== baseKeys.engine;
+const phoneChanged = phone && keys.phone !== baseKeys.phone;
+say(`engine-pin-gate: ${refName} = ${sha.slice(0, 10)}, engine ${keys.engine.slice(0, 12)}${phone ? `, phone app ${keys.phone.slice(-12)}` : ""} (base ${baseName}: ${engineChanged || phoneChanged ? "changed" : "same"})`);
+if (!engineChanged && !phoneChanged && !args.includes("--force")) {
+  say("engine-pin-gate: nothing to gate, the engine and phone app are the base's");
+  finish(0, "unchanged", { sha, engineKey: keys.engine });
+}
+
+// The jobs that must be green, by name, and which key their result belongs to.
+const required = [
+  ...ENGINE_PLATFORMS.map((platform) => ({ name: `engine (${platform})`, key: "engine" })),
+  ...(git("cat-file", "-e", `${sha}:packages/desktop-rune/engine/htmlpage/examples/scrollcheck.rs`).ok
+    ? [{ name: "htmlpage (wheel scroll + sticky)", key: "engine" }]
+    : []),
+  ...(phone
+    ? [
+        { name: "phone (ios-sim build + link)", key: "phone" },
+        { name: "phone (android build + link)", key: "phone" },
+      ]
+    : []),
+];
+
+// Every run of the workflow whose tree has these keys, newest first.
+const runs = [];
+for (let page = 1; page <= 3; page += 1) {
+  const batch = gh(`repos/${REPO}/actions/workflows/${WORKFLOW}/runs?per_page=100&page=${page}`).workflow_runs ?? [];
+  runs.push(...batch);
+  if (batch.length < 100) break;
+}
+const keyCache = new Map();
+const matching = [];
+for (const workflowRun of runs) {
+  const titled = /^Build Rune Engine for ([0-9a-f]{7,40})\b/.exec(workflowRun.display_title ?? "");
+  const commit = workflowRun.event === "workflow_dispatch" && titled ? titled[1] : workflowRun.head_sha;
+  if (!keyCache.has(commit)) keyCache.set(commit, ensureCommit(commit) ? keysOf(commit) : null);
+  const runKeys = keyCache.get(commit);
+  if (!runKeys) continue;
+  const engineMatch = runKeys.engine === keys.engine;
+  const phoneMatch = keys.phone !== null && runKeys.phone === keys.phone;
+  if (engineMatch || phoneMatch) matching.push({ run: workflowRun, commit, engineMatch, phoneMatch });
+}
+
+const jobsOf = new Map();
+const jobs = (runId) => {
+  if (!jobsOf.has(runId)) jobsOf.set(runId, gh(`repos/${REPO}/actions/runs/${runId}/jobs?per_page=100`).jobs ?? []);
+  return jobsOf.get(runId);
+};
+const results = required.map((want) => {
+  let pending = null;
+  for (const { run: workflowRun, engineMatch, phoneMatch } of matching) {
+    if (want.key === "engine" ? !engineMatch : !phoneMatch) continue;
+    const job = jobs(workflowRun.id).find((candidate) => candidate.name === want.name);
+    if (!job) continue;
+    if (job.status !== "completed") {
+      pending ??= { ...want, state: "running", url: job.html_url, run: workflowRun.id };
+      continue;
+    }
+    if (job.conclusion === "success") return { ...want, state: "green", url: job.html_url, run: workflowRun.id };
+    if (job.conclusion === "failure" || job.conclusion === "timed_out") {
+      // The newest finished result decides; a later green run of the same tree overrides it (it's earlier in the list).
+      return { ...want, state: "red", url: job.html_url, run: workflowRun.id };
+    }
+    // skipped, cancelled: no answer from this run.
+  }
+  return pending ?? { ...want, state: "missing" };
+});
+
+for (const result of results) say(`  ${{ green: "✓", red: "✗", running: "…", missing: "?" }[result.state]} ${result.name}${result.url ? `  ${result.url}` : ""}`);
+const red = results.filter((result) => result.state === "red");
+const open = results.filter((result) => result.state === "running" || result.state === "missing");
+const summary = { sha, engineKey: keys.engine, phoneKey: keys.phone, base: baseName, jobs: results };
+
+if (red.length) {
+  say(`engine-pin-gate: RED. ${red.map((result) => result.name).join(", ")} failed on this engine tree: fix it before it lands.`);
+  finish(1, "red", summary);
+}
+if (open.length) {
+  let dispatched = null;
+  const missing = open.filter((result) => result.state === "missing");
+  if (missing.length && args.includes("--dispatch")) {
+    const queued = matching.some(({ run: workflowRun, commit }) => workflowRun.event === "workflow_dispatch" && workflowRun.status !== "completed" && commit === sha);
+    if (!queued) {
+      if (!gh(`repos/${REPO}/commits/${sha}`).sha) fail(`${sha} isn't on origin: push its branch (rune/<name>) first`);
+      const started = run("gh", ["workflow", "run", WORKFLOW, "-R", REPO, "--ref", "master", "-f", `tree=${sha}`]);
+      if (!started.ok) fail(`couldn't dispatch ${WORKFLOW}: ${started.err.slice(-400)}`);
+      dispatched = sha;
+      say(`engine-pin-gate: dispatched "Build Rune Engine for ${sha}" (all targets): run the gate again when it has finished`);
+    } else say("engine-pin-gate: a dispatch run for this commit is already queued or running");
+  }
+  say(`engine-pin-gate: PENDING. ${open.map((result) => `${result.name} (${result.state})`).join(", ")}${missing.length && !args.includes("--dispatch") ? ". --dispatch starts a run for them" : ""}.`);
+  finish(2, "pending", { ...summary, dispatched });
+}
+
+say("engine-pin-gate: GREEN on every required target");
+if (args.includes("--land")) {
+  const head = git("rev-parse", "HEAD").out;
+  if (head !== sha) fail(`--land pushes HEAD, but HEAD is ${head.slice(0, 10)}, not ${sha.slice(0, 10)}: check out the pin commit`);
+  const forkPoint = git("merge-base", sha, base).out;
+  const forkKeys = keysOf(forkPoint);
+  if (forkKeys.engine !== baseKeys.engine || (phone && forkKeys.phone !== baseKeys.phone)) {
+    fail(`${baseName}'s engine or phone app moved since this branched (${forkPoint.slice(0, 10)}): rebase, push the branch and run the gate again`);
+  }
+  const branch = baseName.replace(/^origin\//, "");
+  const pushed = spawnSync("swarm-push", ["--remote", "origin", "--branch", branch, "--repo", root], { cwd: root, stdio: "inherit" });
+  if (pushed.status !== 0) fail(`swarm-push to ${branch} failed`);
+  say(`engine-pin-gate: landed on ${branch}`);
+}
+finish(0, "green", summary);

@@ -1,14 +1,22 @@
 name: Build Rune Engine
+# A dispatch with `tree` builds that commit with this (master's) workflow: scripts/engine-pin-gate.mjs reads the commit
+# from the run's title, so a pin branch cut from an older line (rune/mobile-p2p) still gets every check here.
+run-name: ${{ inputs.tree && format('Build Rune Engine for {0}', inputs.tree) || github.event_name == 'push' && github.event.head_commit.message || 'Build Rune Engine' }}
 
 on:
   push:
     branches: ["master", "rune/**"]
     paths:
       - "packages/desktop-rune/**"
+      - "packages/mobile-rune/**"
       - "launcher/**"
       - ".github/workflows/build-rune-engine.yml"
   workflow_dispatch:
     inputs:
+      tree:
+        description: "Commit to build (default: the dispatched ref)"
+        type: string
+        default: ""
       profile:
         description: "Cargo profile"
         type: choice
@@ -20,7 +28,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: build-rune-engine-${{ github.ref }}
+  group: build-rune-engine-${{ github.ref }}-${{ inputs.tree || 'head' }}
   cancel-in-progress: false
 
 env:
@@ -54,6 +62,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          TREE: ${{ inputs.tree }}
           GH_TOKEN: ${{ github.token }}
         run: |
           engines='[
@@ -72,7 +81,10 @@ jobs:
             fi
             launchers=$(jq -c 'map(select(.runner | startswith("macos") | not))' <<<"$launchers")
           fi
-          version="$(node scripts/engine-version.mjs HEAD)"
+          # A dispatched tree keeps this commit's scripts (an older tree may lack them) and is keyed by its own engine.
+          commit=HEAD
+          if [ -n "$TREE" ]; then git fetch --quiet --depth=1 --filter=blob:none origin "$TREE"; commit=FETCH_HEAD; fi
+          version="$(node scripts/engine-version.mjs "$commit")"
           [[ "$version" =~ ^[0-9a-f]{12}$ ]] || { echo "bad engine version '$version'" >&2; exit 1; }
           stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile "$PROFILE" --features "$ENGINE_FEATURES" $(jq -r '.[].platform' <<<"$engines"))
           # A stored platform only downloads and re-uploads its build: any Linux runner does, and it is never optional.
@@ -102,6 +114,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
           sparse-checkout: packages/desktop-rune
 
@@ -273,6 +286,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
 
       - uses: actions/download-artifact@v4
@@ -414,6 +428,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
 
       - uses: actions/download-artifact@v4
@@ -515,6 +530,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
           sparse-checkout: |
             launcher
@@ -549,3 +565,197 @@ jobs:
             launcher/windows/build/Stella.exe
             launcher/macos/build/Stella.app
           if-no-files-found: error
+
+  # Native HTML pages (engine/htmlpage) scroll the right way under a wheel and keep position: sticky boxes stuck, for the
+  # page and for a scroller inside it (examples/scrollcheck.rs, on the real PageHost). Needs no Rune or Hermes.
+  htmlpage:
+    name: htmlpage (wheel scroll + sticky)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/desktop-rune/engine/htmlpage
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tree || github.sha }}
+          fetch-depth: 1
+          sparse-checkout: packages/desktop-rune/engine
+
+      - name: Skip a tree without the check
+        id: has
+        run: if [ -f examples/scrollcheck.rs ]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "this tree has no htmlpage scrollcheck"; fi
+
+      - name: Rust toolchain
+        if: steps.has.outputs.run == '1'
+        run: rustup toolchain install --profile minimal && rustc --version
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.has.outputs.run == '1'
+        with:
+          workspaces: packages/desktop-rune/engine/htmlpage
+          key: htmlpage
+
+      - name: Wheel scroll and sticky
+        if: steps.has.outputs.run == '1'
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends libfontconfig1 >/dev/null
+          cargo run --release --example scrollcheck -- --out "$RUNNER_TEMP/scrollcheck" | tee "$RUNNER_TEMP/scrollcheck.jsonl"
+          { echo "### htmlpage wheel scroll + sticky"; sed 's/^/    /' "$RUNNER_TEMP/scrollcheck.jsonl"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.has.outputs.run == '1'
+        continue-on-error: true
+        with:
+          name: htmlpage-scrollcheck
+          path: ${{ runner.temp }}/scrollcheck/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The phone app (packages/mobile-rune, on trees that carry it: rune/mobile-p2p and branches cut from it) built and
+  # linked for real: cargo check and cargo build of a staticlib pass on symbols only the app's final link refuses (an
+  # AppKit or macOS-only symbol in code built for iOS). Dispatch runs only (hosted macOS is unreliable on pushes);
+  # scripts/engine-pin-gate.mjs dispatches them for a pin.
+  phone-ios:
+    name: phone (ios-sim build + link)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tree || github.sha }}
+          fetch-depth: 1
+
+      - name: Skip a tree without the phone app
+        id: has
+        run: if [ -x packages/mobile-rune/scripts/build-ios.sh ]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "this tree has no packages/mobile-rune"; fi
+
+      - name: Rune and Hermes access
+        if: steps.has.outputs.run == '1'
+        env:
+          RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
+          HERMES_DEPLOY_KEY: ${{ secrets.HERMES_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$RUNNER_TEMP/rune_deploy_key" && printf '%s\n' "$HERMES_DEPLOY_KEY" > "$RUNNER_TEMP/hermes_deploy_key")
+          for repo in rune hermes; do
+            printf 'Host %s.github.com\n  HostName github.com\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$repo" "$RUNNER_TEMP/${repo}_deploy_key" >> ~/.ssh/config
+          done
+          git config --global url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
+          git config --global --add url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
+          git config --global url."ssh://git@hermes.github.com/1missthesun/hermes".insteadOf "https://github.com/1missthesun/hermes"
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.has.outputs.run == '1'
+        with:
+          bun-version: 1.4.4
+
+      - name: Dependencies
+        if: steps.has.outputs.run == '1'
+        env:
+          STELLA_SKIP_BROWSER_HYDRATE: "1"
+          STELLA_SKIP_OFFICE_HYDRATE: "1"
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          bun install --frozen-lockfile
+          cd packages/mobile-rune/engine && rustup toolchain install --profile minimal && rustup target add aarch64-apple-ios-sim
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.has.outputs.run == '1'
+        with:
+          workspaces: packages/mobile-rune/engine -> ${{ runner.temp }}/rune-target-mobile
+          key: ios-sim
+          cache-directories: ~/.cache/stella-hermes
+          cache-on-failure: true
+
+      - name: Build and link StellaRune.app (simulator)
+        if: steps.has.outputs.run == '1'
+        env:
+          STELLA_MOBILE_TARGET_DIR: ${{ runner.temp }}/rune-target-mobile
+        run: |
+          set -euo pipefail
+          packages/mobile-rune/scripts/build-ios.sh
+          ls -l packages/mobile-rune/build/iphonesimulator/StellaRune.app/StellaRune
+
+      - name: Remove the Rune and Hermes keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rune_deploy_key" "$RUNNER_TEMP/hermes_deploy_key"
+
+  phone-android:
+    name: phone (android build + link)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tree || github.sha }}
+          fetch-depth: 1
+
+      - name: Skip a tree without the phone app
+        id: has
+        run: if [ -x packages/mobile-rune/scripts/build-android.sh ]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "this tree has no packages/mobile-rune"; fi
+
+      - name: Rune and Hermes access
+        if: steps.has.outputs.run == '1'
+        env:
+          RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
+          HERMES_DEPLOY_KEY: ${{ secrets.HERMES_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$RUNNER_TEMP/rune_deploy_key" && printf '%s\n' "$HERMES_DEPLOY_KEY" > "$RUNNER_TEMP/hermes_deploy_key")
+          for repo in rune hermes; do
+            printf 'Host %s.github.com\n  HostName github.com\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$repo" "$RUNNER_TEMP/${repo}_deploy_key" >> ~/.ssh/config
+          done
+          git config --global url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/1missthesun/rune"
+          git config --global --add url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
+          git config --global url."ssh://git@hermes.github.com/1missthesun/hermes".insteadOf "https://github.com/1missthesun/hermes"
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.has.outputs.run == '1'
+        with:
+          bun-version: 1.4.4
+
+      - name: Dependencies
+        if: steps.has.outputs.run == '1'
+        env:
+          STELLA_SKIP_BROWSER_HYDRATE: "1"
+          STELLA_SKIP_OFFICE_HYDRATE: "1"
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: |
+          sudo apt-get update >/dev/null && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          bun install --frozen-lockfile
+          cd packages/mobile-rune/engine && rustup toolchain install --profile minimal && rustup target add aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.has.outputs.run == '1'
+        with:
+          workspaces: packages/mobile-rune/engine
+          key: android-arm64
+          cache-directories: ~/.cache/stella-hermes
+          cache-on-failure: true
+
+      - name: Build the engine library and the APK (arm64-v8a)
+        if: steps.has.outputs.run == '1'
+        env:
+          JAVA_HOME: ${{ env.JAVA_HOME_21_X64 }}
+        run: |
+          set -euo pipefail
+          packages/mobile-rune/scripts/build-android.sh --abi arm64-v8a
+          find packages/mobile-rune -name '*.apk' -newer packages/mobile-rune/scripts/build-android.sh | head
+
+      - name: Remove the Rune and Hermes keys
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rune_deploy_key" "$RUNNER_TEMP/hermes_deploy_key"

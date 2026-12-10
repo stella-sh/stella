@@ -2,11 +2,13 @@
 // bun run gate: the checks master's CI runs (.github/workflows/ci.yml), run here, before a push. The step list is
 // read from ci.yml itself (every job, every matrix entry, every `run:` step but the install), so the gate and CI can't
 // drift apart: a check added to CI is a check the gate runs. Run it before `swarm-push`; red here is red on master.
-//   bun run gate [--job <id>]... [--list] [--stop] [--no-install] [--parallel N]
+//   bun run gate [--job <id>]... [--list] [--stop] [--no-install] [--no-engine] [--parallel N]
 // --job runs only those jobs (ids from --list), --stop stops a job at its first failed step as CI does (by default the
 // gate runs every step so one pass shows every red), --parallel caps how many jobs run at once (default 3, 1 while
 // the machine's load is over 12). Logs: $TMPDIR/stella-gate/<step>.log; the last lines of each failed step print here.
-import { spawn } from "node:child_process";
+// When HEAD changes the engine (packages/desktop-rune/engine, ../p2p) or the phone app, the gate also asks
+// scripts/engine-pin-gate.mjs whether GitHub has built that exact tree green on every target; not yet is red too.
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -119,6 +121,20 @@ const worker = async () => {
   }
 };
 await Promise.all(Array.from({ length: Math.min(parallel, selected.length) }, worker));
+
+if (!onlyJobs.size && !flag("--no-engine")) {
+  const pin = spawnSync("node", [path.join(root, "scripts/engine-pin-gate.mjs"), "--ref", "HEAD"], { cwd: root, encoding: "utf8" });
+  const output = `${pin.stdout ?? ""}${pin.stderr ?? ""}`.trim();
+  if (pin.status === 0) {
+    if (!/nothing to gate/.test(output)) console.log(`✓ engine pin: green on every target`);
+  } else {
+    const why = pin.status === 2
+      ? "not built on every target yet: push the branch as rune/<name>, run node scripts/engine-pin-gate.mjs --dispatch, and land when it's green"
+      : "red on GitHub for this engine tree";
+    console.log(`✗ engine pin: ${why}`);
+    failures.push({ job: { name: "Engine pin" }, step: { name: "engine-pin-gate", command: "node scripts/engine-pin-gate.mjs --ref HEAD" }, result: { log: "(printed below)", output } });
+  }
+}
 
 const total = ((performance.now() - started) / 1000).toFixed(0);
 if (failures.length === 0) {
