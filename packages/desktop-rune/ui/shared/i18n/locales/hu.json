@@ -5045,8 +5045,8 @@
       "typingMany": "{names} éppen írnak",
       "stellaWorking": "{name} Stellája válaszon dolgozik",
       "stellaNeedsComputer": "Ahhoz, hogy a Stella itt válaszoljon, a számítógépednek bekapcsolva kell lennie",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "A Stella nem tudott itt válaszolni",
+      "stellaTimedOut": "A Stella nem tudott itt időben válaszolni"
     },
     "composer": {
       "person": "Üzenet neki: {name}",

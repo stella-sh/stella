@@ -5045,8 +5045,8 @@
       "typingMany": "{names} टाइप कर रहे हैं",
       "stellaWorking": "{name} की Stella जवाब लिख रही है",
       "stellaNeedsComputer": "यहाँ जवाब देने के लिए Stella को आपका कंप्यूटर चालू चाहिए",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella यहाँ जवाब नहीं दे सकी",
+      "stellaTimedOut": "Stella यहाँ समय पर जवाब नहीं दे सकी"
     },
     "composer": {
       "person": "{name} को मैसेज करें",

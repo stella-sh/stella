@@ -5108,8 +5108,8 @@
       "typingMany": "{names} scriu",
       "stellaWorking": "Stella ({name}) pregătește un răspuns",
       "stellaNeedsComputer": "Stella are nevoie de computerul tău pornit ca să răspundă aici",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella nu a putut răspunde aici",
+      "stellaTimedOut": "Stella nu a putut răspunde aici la timp"
     },
     "composer": {
       "person": "Mesaj către {name}",

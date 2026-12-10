@@ -5171,8 +5171,8 @@
       "typingMany": "{names} píšou",
       "stellaWorking": "Stella ({name}) píše odpověď",
       "stellaNeedsComputer": "Stella potřebuje zapnutý počítač, aby tu mohla odpovědět",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella tu nemohla odpovědět",
+      "stellaTimedOut": "Stella tu nestihla odpovědět včas"
     },
     "composer": {
       "person": "Zpráva pro {name}",

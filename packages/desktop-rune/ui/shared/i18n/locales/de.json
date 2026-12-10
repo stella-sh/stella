@@ -5045,8 +5045,8 @@
       "typingMany": "{names} schreiben",
       "stellaWorking": "Stella von {name} schreibt eine Antwort",
       "stellaNeedsComputer": "Stella braucht deinen eingeschalteten Computer, um hier zu antworten",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella konnte hier nicht antworten",
+      "stellaTimedOut": "Stella konnte hier nicht rechtzeitig antworten"
     },
     "composer": {
       "person": "Nachricht an {name}",
