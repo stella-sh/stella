@@ -56,8 +56,18 @@ const noCallPage: CallPageApi = {
   onQuit: () => () => {},
 };
 
-/** The host's call page (`stella.host.calls`); a window with no host (the web) has none. */
-export const callPage: CallPageApi = globalThis.stella?.host?.calls ?? noCallPage;
+const ATTACHED = Symbol.for("stella.calls.controller");
+
+const hostCallPage = (): CallPageApi | undefined => (typeof stella === "undefined" ? undefined : stella.host?.calls);
+
+/** The host's call page (`stella.host.calls`, read when used: the host is handed to the UI after its modules load); a window with no host (the web) has none. */
+export const callPage = new Proxy(noCallPage, {
+  get(fallback, key: keyof CallPageApi) {
+    const page = hostCallPage() ?? fallback;
+    const value = page[key];
+    return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(page) : value;
+  },
+});
 
 const PREFS_KEY = "stella.calls.prefs";
 const DEVICE_ID = `d${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
@@ -101,8 +111,24 @@ class CallController {
   private everIn = false;
   private generation = 0;
 
-  constructor() {
-    callPage.onMessage((message) => this.onPage(message));
+  private attachedTo: CallPageApi | null = null;
+
+  /** Listens to the host's call page once it exists (and again if a new host replaced it). */
+  private attach() {
+    const page = hostCallPage();
+    if (!page || page === this.attachedTo) return;
+    this.attachedTo = page;
+    // A UI swap evaluates this module again: the controller it replaces stops hearing the page.
+    const held = globalThis as { [ATTACHED]?: () => void };
+    held[ATTACHED]?.();
+    const offMessage = page.onMessage((message) => this.onPage(message));
+    const offQuit = page.onQuit(() => {
+      if (this.inCall()) void this.leave();
+    });
+    held[ATTACHED] = () => {
+      offMessage();
+      offQuit();
+    };
   }
 
   get = () => this.state;
@@ -138,6 +164,7 @@ class CallController {
       if (this.state.conversationId === conversationId) return;
       await this.leave();
     }
+    this.attach();
     const generation = ++this.generation;
     this.everIn = false;
     this.set({ ...IDLE(this.state.prefs), phase: "joining", conversationId, connection: "connecting", devices: this.state.devices });
@@ -392,9 +419,6 @@ export const setCallPagePost = (post: (message: unknown) => Promise<void>) => {
 export const calls = new CallController();
 
 // Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs).
-callPage.onQuit(() => {
-  if (calls.inCall()) void calls.leave();
-});
 
 export const useCall = (): CallState => useSyncExternalStore(calls.subscribe, calls.get);
 
