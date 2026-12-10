@@ -16,6 +16,8 @@ export type HeldMessage = {
   people?: {
     actions: Array<{ id: string; label: string; icon: string; destructive?: boolean; afterClose?: boolean; run: () => void }>;
     reactions: string[];
+    /** Emotes to react with (`:name:` and its picture), offered above the standard reactions. */
+    emotes?: Array<{ code: string; url: string }>;
     react: (emoji: string) => void;
   };
 };

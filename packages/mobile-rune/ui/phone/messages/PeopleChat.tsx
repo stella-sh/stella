@@ -277,7 +277,7 @@ const asMessage = (p: Pending, meId: string | undefined, seq: number): SocialMes
   id: (p.failed ? FAILED_ID : PENDING_ID) + p.key, seq, authorId: meId ?? null, text: p.text, attachments: [], replyTo: p.replyTo, reactions: [], mentionsMe: false, pinned: false, linkPreview: null, system: null, createdAt: p.createdAt, editedAt: null, deleted: false,
 });
 
-const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean }) {
+const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight, emotes }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean; emotes: Array<{ code: string; url: string }> }) {
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -310,6 +310,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
       ? undefined
       : {
           reactions: canSend ? QUICK_REACTIONS : [],
+          emotes: canSend ? emotes : [],
           react,
           actions: [
             ...(canSend ? [{ id: "reply", label: t("messages.actions.reply"), icon: "reply", run: () => messagesNav.replyTo({ conversationId, seq: m.seq }) }] : []),
@@ -500,6 +501,9 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const live = useSteady(thread?.messages, (m) => m.seq);
   const threadPeople = useSteadyPeople(thread?.people);
   const pending = usePending(conversationId);
+  // Your emotes, then this Team's: offered as reactions in every message's menu.
+  const sendable = useSendableEmotes(conversation?.communityId ?? null);
+  const reactionEmotes = useMemo(() => sendable.map((e) => ({ code: `:${e.name}:`, url: e.url })), [sendable]);
   // Each sent message leaves the pending list once the live thread holds the server's copy.
   useEffect(() => {
     // A send whose answer was lost may still have landed: until messages carry their clientId, a
@@ -647,7 +651,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
               </row>
             );
           const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} emotes={reactionEmotes} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
         })}
         {windowed ? (
           <row w="full" justify="center" pt={10}>

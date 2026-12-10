@@ -134,7 +134,8 @@ export function MessageMenu({ rect, message, bubble, children, onClose }: { rect
   const top = insets.top + EDGE;
   const bottom = screen.h - Math.max(insets.bottom, EDGE) - EDGE;
   const reactions = message.people?.reactions ?? [];
-  const menuHeight = MENU_PADDING * 2 + actions.length * MENU_ITEM_HEIGHT + (reactions.length ? REACTION_ROW_H : 0);
+  const emotes = reactions.length ? (message.people?.emotes ?? []) : [];
+  const menuHeight = MENU_PADDING * 2 + actions.length * MENU_ITEM_HEIGHT + (reactions.length ? REACTION_ROW_H : 0) + (emotes.length ? REACTION_ROW_H : 0);
   const room = Math.max(MIN_BUBBLE_VIEWPORT, bottom - top - menuHeight - GAP);
   const viewportHeight = Math.min(rect.h, room);
   const scrolls = rect.h > viewportHeight;
@@ -285,6 +286,15 @@ export function MessageMenu({ rect, message, bubble, children, onClose }: { rect
         motion={selecting && !closing ? { dur: 0.14, bounce: 0 } : motion}
         inert={selecting}
       >
+        {emotes.length ? (
+          <row id={`${id}-emotes`} h={REACTION_ROW_H} px={10} gap={6} align="center" scrollX borderSides={[0, 0, HAIRLINE, 0]} border={c.border}>
+            {emotes.map((e) => (
+              <box key={e.code} id={`${id}-react-${e.code}`} role="menuitem" label={e.code} w={36} h={36} center shrink={false} radius={radius.full} pressFill={alpha(c.text, 0.08)} pressScale={0.9} onPress={() => close(() => message.people?.react(e.code))}>
+                <image src={e.url} w={28} h={28} fit="contain" />
+              </box>
+            ))}
+          </row>
+        ) : null}
         {reactions.length ? (
           <row id={`${id}-reactions`} h={REACTION_ROW_H} px={10} align="center" justify="between" borderSides={[0, 0, HAIRLINE, 0]} border={c.border}>
             {reactions.map((emoji) => (

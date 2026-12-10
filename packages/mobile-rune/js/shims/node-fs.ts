@@ -37,6 +37,10 @@ export const promises = {
   writeFile: async (p: string, d: unknown) => writeFileSync(p, d),
   rm: async () => undefined,
   unlink: async () => undefined,
+  /** A finished write into place (the emote cache writes a .part, then renames it). */
+  rename: async (from: string, to: string) => {
+    if (!__native.moveFile(String(from), String(to))) throw new Error(`ENOENT: rename ${from} -> ${to}`);
+  },
   stat: async (p: string) => statSync(p),
   /** A read-only handle that reads the file a range at a time (an attachment the device link sends in chunks). */
   open: async (p: string) => {
@@ -52,5 +56,5 @@ export const promises = {
     };
   },
 };
-export const { mkdtemp, readdir, readFile, rm, writeFile, stat, mkdir, unlink, open } = promises;
+export const { mkdtemp, readdir, readFile, rm, writeFile, stat, mkdir, unlink, open, rename } = promises;
 export default { writeSync, existsSync, mkdirSync, rmSync, unlinkSync, readFileSync, writeFileSync, statSync, readdirSync, watch, promises };
