@@ -769,8 +769,9 @@ function NewGroupPage() {
           </box>
         </row>
       ))}
-      <Button id="phone-messages-group-create" variant="primary" label={picked.size === 1 ? t("messages.phone.message") : t("messages.phone.createGroup")} busy={create.busy} disabled={picked.size === 0} onPress={() => {
-        if (picked.size === 1) {
+      <Button id="phone-messages-group-create" variant="primary" label={picked.size === 1 && !title.trim() ? t("messages.phone.message") : t("messages.phone.createGroup")} busy={create.busy} disabled={picked.size === 0} onPress={() => {
+        // One friend and no name is a direct message; a name makes it a group, even with one friend.
+        if (picked.size === 1 && !title.trim()) {
           const id = [...picked][0]!;
           void create.run(() => socialCall("social.openDm", { personId: id })).then((r) => r && openConversation(r.conversationId));
         } else void go();
