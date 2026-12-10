@@ -111,3 +111,74 @@ export const sharedViewPayloadScript = (payloadJson: string): string =>
     .replace(/</gu, "\\u003c")
     .replace(/\u2028/gu, "\\u2028")
     .replace(/\u2029/gu, "\\u2029")}</script>`;
+
+export const SHARED_VIEW_SLUG_PATTERN = /^[A-Za-z0-9_-]{16,64}$/;
+
+export const isSharedViewSlug = (value: unknown): value is string => typeof value === "string" && SHARED_VIEW_SLUG_PATTERN.test(value);
+
+/** `GET /c/<slug>/view.json`: the payload of a public, live view share, for a Stella taking it in. */
+export const SHARED_VIEW_JSON_SUFFIX = "/view.json";
+/** `GET /c/<slug>/open[?ask=<request>]`: open it in Stella, or get Stella with it. */
+export const SHARED_VIEW_OPEN_SUFFIX = "/open";
+/** `GET /c/<slug>/og.png`: the link preview card of a public, live view share. */
+export const SHARED_VIEW_OG_IMAGE_SUFFIX = "/og.png";
+/** Optional picture of the view in the share's folder, composed into its link preview card. */
+export const SHARED_VIEW_PICTURE_FILE = "picture.png";
+
+export const SHARED_VIEW_REF_PATTERN = /^[a-z0-9-]{1,40}$/;
+
+export const sharedViewJsonUrl = (baseUrl: string, slug: string, ref?: string | null): string =>
+  `${baseUrl.replace(/\/+$/u, "")}/c/${slug}${SHARED_VIEW_JSON_SUFFIX}${ref && SHARED_VIEW_REF_PATTERN.test(ref) ? `?ref=${ref}` : ""}`;
+
+/** The share link's `?ref=` a stella.sh download address carries beside `share=`, so a first launch's take counts for it. */
+export const sharedViewRefFromUrl = (raw: string | null | undefined): string | null => {
+  if (!sharedViewFromUrl(raw)) return null;
+  const ref = new URL(raw!.trim()).searchParams.get("ref")?.trim().toLowerCase();
+  return ref && SHARED_VIEW_REF_PATTERN.test(ref) ? ref : null;
+};
+
+/** Install-source guide id of a download made for a shared View or App; no /how niche is named `fork`. */
+export const FORK_GUIDE_PREFIX = "fork/";
+export const forkGuideId = (kind: SharedViewPayload["kind"]): string => `${FORK_GUIDE_PREFIX}${kind === "app" ? "app" : "view"}`;
+export const isForkGuideId = (value: unknown): boolean => typeof value === "string" && value.startsWith(FORK_GUIDE_PREFIX);
+
+export const SHARED_VIEW_PARAM = "share";
+
+const STELLA_SITE_HOSTS = new Set(["stella.sh", "www.stella.sh", "dl.stella.sh"]);
+
+export const sharedViewFromUrl = (raw: string | null | undefined): string | null => {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw.trim());
+    if (!STELLA_SITE_HOSTS.has(url.hostname)) return null;
+    const slug = url.searchParams.get(SHARED_VIEW_PARAM)?.trim();
+    return isSharedViewSlug(slug) ? slug : null;
+  } catch {
+    return null;
+  }
+};
+
+/** `stella://ask?text=<request>&share=<slug>`: Stellas before #104 read only `text` and put the request in the composer. */
+export const sharedViewFromLink = (raw: string, protocol = "stella"): string | null => {
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol.toLowerCase() !== `${protocol.toLowerCase()}:`) return null;
+    const host = url.hostname.toLowerCase();
+    if (host !== "ask" && host !== "view") return null;
+    const slug = url.searchParams.get(SHARED_VIEW_PARAM)?.trim();
+    return isSharedViewSlug(slug) ? slug : null;
+  } catch {
+    return null;
+  }
+};
+
+export const sharedViewDeepLink = (slug: string, ask: string | null, protocol = "stella"): string =>
+  `${protocol}://ask?${ask ? `text=${encodeURIComponent(ask)}&` : ""}${SHARED_VIEW_PARAM}=${encodeURIComponent(slug)}`;
+
+export const sharedViewDownloadUrl = (site: string, slug: string, kind: SharedViewPayload["kind"], ask: string | null): string => {
+  const url = new URL("/download", site);
+  url.searchParams.set(SHARED_VIEW_PARAM, slug);
+  url.searchParams.set("from", forkGuideId(kind));
+  if (ask) url.searchParams.set("ask", ask);
+  return url.toString();
+};
