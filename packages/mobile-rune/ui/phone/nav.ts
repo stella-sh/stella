@@ -2,9 +2,9 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
 import { command, onEngineEvent } from "../../../desktop-rune/host/bridge";
 import { notePhoneMoment } from "../../../desktop-rune/ui/shell/phone";
 
-/** The phone's places: the bottom bar's tabs, and the drawer beside the page (account at the start, chat settings at the end). */
+/** The phone's places: the bottom bar's tabs, and the drawer beside the page (Messages, the conversations, at the start; settings at the end). */
 export type PhoneTab = "chat" | "schedule" | "apps" | "files";
-export type PhoneDrawer = "account" | "chat-settings" | null;
+export type PhoneDrawer = "conversations" | "settings" | null;
 
 export const PHONE_TABS: readonly PhoneTab[] = ["chat", "schedule", "apps", "files"];
 
@@ -25,7 +25,7 @@ let settleTimer: ReturnType<typeof setTimeout> | null = null;
 /** In case the engine's word that the stage came to rest shut never comes. */
 const CLOSE_SETTLE_MS = 1500;
 
-const signOfDrawer = (d: PhoneDrawer) => (d === "chat-settings" ? -1 : 1);
+const signOfDrawer = (d: PhoneDrawer) => (d === "settings" ? -1 : 1);
 
 function set(next: Partial<Nav>) {
   const merged = { ...nav, ...next };
@@ -98,7 +98,7 @@ onEngineEvent("stage", (e) => {
   if (e.kind === "swipe") {
     if (settleTimer) clearTimeout(settleTimer);
     settleTimer = null;
-    const drawer = e.side === "start" ? "account" : "chat-settings";
+    const drawer = e.side === "start" ? "conversations" : "settings";
     set({ drawer, shown: drawer, swiping: true });
   } else if (e.kind === "release") {
     if (e.open) set({ swiping: false, drawer: nav.drawer ?? nav.shown });
@@ -143,11 +143,11 @@ let accountPage: AccountPageRequest | null = null;
 const pageListeners = new Set<() => void>();
 const emitPage = () => pageListeners.forEach((l) => l());
 
-/** Opens the account drawer on one of its pages. */
+/** Opens the settings drawer on one of its account pages. */
 export function openAccountPage(page: AccountPageRequest) {
   accountPage = page;
   emitPage();
-  if (nav.drawer !== "account") open("account");
+  if (nav.drawer !== "settings") open("settings");
 }
 
 export function takeAccountPage(): AccountPageRequest | null {

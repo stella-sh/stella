@@ -88,8 +88,8 @@ function AccountPages({ showing, open, insets }: { showing: boolean; open: boole
     setPage(next);
   };
 
-  useDrawerBack("account", open && page !== "root", () => go("root"));
-  useDrawerSubpage("account", page !== "root");
+  useDrawerBack("settings", open && page !== "root", () => go("root"));
+  useDrawerSubpage("settings", page !== "root");
 
   const pageTitle =
     page === "subscription"

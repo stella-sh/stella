@@ -58,8 +58,8 @@ function Panel({ open, width, insets }: { open: boolean; width: number; insets: 
   const accountsFor = settings ? accountsEngine(settings) : null;
   const title = t("mobile.nav.chatSettingsLabel");
   const home = route.name === "home" || !settings || (route.name === "accounts" && !accountsFor);
-  useDrawerBack("chat-settings", open && !home, back);
-  useDrawerSubpage("chat-settings", !home);
+  useDrawerBack("settings", open && !home, back);
+  useDrawerSubpage("settings", !home);
   let i = 0;
   const rise = (children: ReactNode) => (
     <Rise key={i} i={i++} open={open} fromClosed={firstMount.current}>

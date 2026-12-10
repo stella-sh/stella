@@ -22,7 +22,7 @@ export const drawerTravel = (w: number) => Math.round(Math.max(Math.min(w * 0.75
 /** Roughly how long RN's OPEN spring (stiffness 340, damping 31) takes to settle, for what plays alongside it. */
 export const OPEN_SETTLE_S = 0.36;
 
-export const sideOf = (drawer: PhoneDrawer): "start" | "end" => (drawer === "chat-settings" ? "end" : "start");
+export const sideOf = (drawer: PhoneDrawer): "start" | "end" => (drawer === "settings" ? "end" : "start");
 /** Which way the page moves: right for the account (start) drawer, left for chat settings. */
 export const signOf = (drawer: PhoneDrawer) => (sideOf(drawer) === "start" ? 1 : -1);
 
