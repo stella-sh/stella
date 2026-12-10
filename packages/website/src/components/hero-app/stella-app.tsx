@@ -185,11 +185,11 @@ export function StellaApp({ script, ui, locale, theme = "light", loop = false, t
                   {todayAt(locale, new Date(2026, 11, 10, 11, 40))}
                 </span>
               </div>
-              {/* WelcomeMessage: the first message a new chat opens with (its guide card left out). */}
+              {/* WelcomeMessage: the first message a new chat opens with, its intro (the guide it leads into left out). */}
               <div className={s.row} data-kind="assistant">
                 <div className={`${s.bubble} ${s.assistant}`}>
                   {labels ? <span className={s.sr}>{`${labels.stella} `}</span> : null}
-                  <Markdown text={`${ui.welcomeIntro}\n\n${ui.welcomeAsk}`} />
+                  <Markdown text={ui.welcomeIntro} />
                 </div>
               </div>
               {script.rows.map((row, i) => {

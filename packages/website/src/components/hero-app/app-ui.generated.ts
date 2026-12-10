@@ -4,7 +4,7 @@
 
 export type HeroPlural = { [form: string]: string; other: string };
 
-export type HeroAppUi = { [K in "placeholder" | "files" | "views" | "stella" | "search" | "email" | "music" | "welcomeIntro" | "welcomeAsk"]: string } & { [K in "tasks"]: HeroPlural };
+export type HeroAppUi = { [K in "placeholder" | "files" | "views" | "stella" | "search" | "email" | "music" | "welcomeIntro"]: string } & { [K in "tasks"]: HeroPlural };
 
 export const HERO_APP_UI: Record<string, HeroAppUi> = {
   "ar": {
@@ -16,7 +16,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "البريد",
     "music": "الموسيقى",
     "welcomeIntro": "مرحبًا، أنا Stella. على عكس روبوتات الدردشة العادية، أستطيع فعلًا إنجاز أشياء على حاسوبك وعلى الويب من أجلك بينما نتحدث.",
-    "welcomeAsk": "أخبرني بما تريد أن أتولاه عنك. إليك لمحة عمّا أستطيع فعله:",
     "tasks": {
       "few": "{count} مهام قيد التنفيذ",
       "many": "{count} مهمة قيد التنفيذ",
@@ -35,7 +34,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Hudba",
     "welcomeIntro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
-    "welcomeAsk": "Řekni mi, co chceš mít z krku. Tady je ochutnávka toho, co umím:",
     "tasks": {
       "few": "probíhají {count} úlohy",
       "many": "probíhá {count} úlohy",
@@ -52,7 +50,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Musik",
     "welcomeIntro": "Hej, jeg er Stella. I modsætning til en almindelig chatbot kan jeg faktisk gøre ting på din computer og på nettet for dig, mens vi snakker.",
-    "welcomeAsk": "Fortæl mig, hvad du gerne vil have fra hånden. Her er en smagsprøve på, hvad jeg kan:",
     "tasks": {
       "one": "{count} opgave i gang",
       "other": "{count} opgaver i gang"
@@ -67,7 +64,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-Mail",
     "music": "Musik",
     "welcomeIntro": "Hey, ich bin Stella. Anders als ein normaler Chatbot kann ich auf deinem Computer und im Web wirklich Dinge für dich erledigen, während wir reden.",
-    "welcomeAsk": "Sag mir, was ich dir abnehmen soll. Hier ein Vorgeschmack auf das, was ich kann:",
     "tasks": {
       "one": "{count} Aufgabe läuft",
       "other": "{count} Aufgaben laufen"
@@ -82,7 +78,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Email",
     "music": "Μουσική",
     "welcomeIntro": "Γεια, είμαι η Stella. Σε αντίθεση με ένα συνηθισμένο chatbot, μπορώ πραγματικά να κάνω πράγματα για σένα στον υπολογιστή σου και στο διαδίκτυο, όσο μιλάμε.",
-    "welcomeAsk": "Πες μου ό,τι θέλεις να βγάλεις από τη μέση. Δες ένα δείγμα από όσα μπορώ να κάνω:",
     "tasks": {
       "one": "{count} εργασία σε εξέλιξη",
       "other": "{count} εργασίες σε εξέλιξη"
@@ -97,7 +92,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Email",
     "music": "Music",
     "welcomeIntro": "Hey, I'm Stella. Unlike a normal chatbot, I can actually do things on your computer and the web for you while we talk.",
-    "welcomeAsk": "Tell me whatever you want off your plate. Here's a taste of what I can do:",
     "tasks": {
       "one": "{count} task in progress",
       "other": "{count} tasks in progress"
@@ -112,7 +106,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Correo",
     "music": "Música",
     "welcomeIntro": "Hola, soy Stella. A diferencia de un chatbot normal, puedo hacer cosas de verdad por ti en tu ordenador y en la web mientras hablamos.",
-    "welcomeAsk": "Dime lo que quieras quitarte de encima. Aquí tienes una muestra de lo que puedo hacer:",
     "tasks": {
       "many": "{count} tareas en curso",
       "one": "{count} tarea en curso",
@@ -128,7 +121,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Sähköposti",
     "music": "Musiikki",
     "welcomeIntro": "Hei, olen Stella. Toisin kuin tavallinen chatbot, voin oikeasti tehdä asioita puolestasi tietokoneellasi ja verkossa samalla kun juttelemme.",
-    "welcomeAsk": "Kerro, mitä haluat pois harteiltasi. Tässä maistiainen siitä, mitä osaan:",
     "tasks": {
       "one": "{count} tehtävä käynnissä",
       "other": "{count} tehtävää käynnissä"
@@ -143,7 +135,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Musique",
     "welcomeIntro": "Salut, je suis Stella. Contrairement à un chatbot classique, je peux vraiment faire des choses pour toi sur ton ordinateur et sur le web pendant qu'on discute.",
-    "welcomeAsk": "Dis-moi ce que tu veux que je prenne en charge. Voici un aperçu de ce que je sais faire :",
     "tasks": {
       "many": "{count} tâches en cours",
       "one": "{count} tâche en cours",
@@ -159,7 +150,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "דוא״ל",
     "music": "מוזיקה",
     "welcomeIntro": "היי, אני Stella. בניגוד לצ'אטבוט רגיל, אני באמת יכולה לעשות בשבילך דברים במחשב ובאינטרנט בזמן שאנחנו מדברים.",
-    "welcomeAsk": "ספר לי מה אתה רוצה להוריד מהראש. הנה טעימה ממה שאני יודעת לעשות:",
     "tasks": {
       "one": "משימה {count} בתהליך",
       "other": "{count} משימות בתהליך",
@@ -175,7 +165,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "ईमेल",
     "music": "संगीत",
     "welcomeIntro": "नमस्ते, मैं Stella हूँ। किसी आम चैटबॉट के उलट, मैं बातचीत के दौरान आपके कंप्यूटर और वेब पर सच में आपके लिए काम कर सकती हूँ।",
-    "welcomeAsk": "बताइए, आप अपने ऊपर से क्या हटाना चाहते हैं। यह रही एक झलक कि मैं क्या कर सकती हूँ:",
     "tasks": {
       "one": "{count} कार्य प्रगति पर",
       "other": "{count} कार्य प्रगति पर"
@@ -190,7 +179,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Zene",
     "welcomeIntro": "Szia, Stella vagyok. Egy átlagos chatbottal ellentétben tényleg el tudok intézni dolgokat helyetted a gépeden és a weben, miközben beszélgetünk.",
-    "welcomeAsk": "Mondd el, mit vegyek le a válladról. Íme egy kis ízelítő abból, mit tudok:",
     "tasks": {
       "one": "{count} feladat folyamatban",
       "other": "{count} feladat folyamatban"
@@ -205,7 +193,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Email",
     "music": "Musik",
     "welcomeIntro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
-    "welcomeAsk": "Katakan apa yang ingin kamu lepaskan dari pikiranmu. Ini sedikit gambaran yang bisa aku lakukan:",
     "tasks": {
       "other": "{count} tugas sedang berjalan"
     }
@@ -219,7 +206,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Email",
     "music": "Musica",
     "welcomeIntro": "Ciao, sono Stella. A differenza di un normale chatbot, posso davvero fare cose per te sul tuo computer e sul web mentre parliamo.",
-    "welcomeAsk": "Dimmi cosa vuoi toglierti di dosso. Ecco un assaggio di cosa so fare:",
     "tasks": {
       "many": "{count} attività in corso",
       "one": "{count} attività in corso",
@@ -235,7 +221,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "メール",
     "music": "ミュージック",
     "welcomeIntro": "こんにちは、Stellaです。普通のチャットボットと違って、話している間にあなたのパソコンやウェブで実際に作業ができます。",
-    "welcomeAsk": "手放したいことを何でも教えてください。私にできることを少しだけお見せします：",
     "tasks": {
       "other": "{count} 件のタスクを実行中"
     }
@@ -249,7 +234,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "이메일",
     "music": "음악",
     "welcomeIntro": "안녕하세요, Stella예요. 일반 챗봇과 달리, 대화하는 동안 컴퓨터와 웹에서 실제로 일을 대신 해 드릴 수 있어요.",
-    "welcomeAsk": "덜어내고 싶은 일을 말해 주세요. 제가 할 수 있는 일을 살짝 보여드릴게요:",
     "tasks": {
       "other": "작업 {count}개 진행 중"
     }
@@ -263,7 +247,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-post",
     "music": "Musikk",
     "welcomeIntro": "Hei, jeg er Stella. I motsetning til en vanlig chatbot kan jeg faktisk gjøre ting for deg på datamaskinen og på nettet mens vi snakker.",
-    "welcomeAsk": "Fortell meg hva du vil ha tatt av hendene dine. Her er en smakebit på hva jeg kan:",
     "tasks": {
       "one": "{count} oppgave pågår",
       "other": "{count} oppgaver pågår"
@@ -278,7 +261,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Muziek",
     "welcomeIntro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
-    "welcomeAsk": "Vertel me wat ik van je bord kan halen. Hier een voorproefje van wat ik kan:",
     "tasks": {
       "one": "{count} taak bezig",
       "other": "{count} taken bezig"
@@ -293,7 +275,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Muzyka",
     "welcomeIntro": "Cześć, jestem Stella. W przeciwieństwie do zwykłego chatbota naprawdę potrafię robić za ciebie różne rzeczy na komputerze i w sieci, kiedy rozmawiamy.",
-    "welcomeAsk": "Powiedz mi, co chcesz zrzucić z głowy. Oto próbka tego, co potrafię:",
     "tasks": {
       "few": "{count} zadania w toku",
       "many": "{count} zadań w toku",
@@ -310,7 +291,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Música",
     "welcomeIntro": "Oi, eu sou a Stella. Ao contrário de um chatbot comum, eu realmente faço coisas por você no seu computador e na web enquanto conversamos.",
-    "welcomeAsk": "Diga-me o que você quer tirar das suas mãos. Veja uma amostra do que eu sei fazer:",
     "tasks": {
       "many": "{count} tarefas em andamento",
       "one": "{count} tarefa em andamento",
@@ -326,7 +306,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-mail",
     "music": "Muzică",
     "welcomeIntro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
-    "welcomeAsk": "Spune-mi ce vrei să-ți iau de pe cap. Iată o mostră din ce pot face:",
     "tasks": {
       "few": "{count} sarcini în curs",
       "one": "{count} sarcină în curs",
@@ -342,7 +321,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Почта",
     "music": "Музыка",
     "welcomeIntro": "Привет, я Stella. В отличие от обычного чат-бота, я правда могу делать дела за тебя на компьютере и в интернете, пока мы разговариваем.",
-    "welcomeAsk": "Скажи, что снять с твоих плеч. Вот небольшой пример того, что я умею:",
     "tasks": {
       "few": "{count} задачи выполняются",
       "many": "{count} задач выполняются",
@@ -359,7 +337,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-post",
     "music": "Musik",
     "welcomeIntro": "Hej, jag är Stella. Till skillnad från en vanlig chattbot kan jag faktiskt göra saker åt dig på datorn och på webben medan vi pratar.",
-    "welcomeAsk": "Berätta vad du vill bli av med. Här är ett smakprov på vad jag kan:",
     "tasks": {
       "one": "{count} uppgift pågår",
       "other": "{count} uppgifter pågår"
@@ -374,7 +351,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "อีเมล",
     "music": "เพลง",
     "welcomeIntro": "สวัสดี ฉันชื่อ Stella ต่างจากแชตบอตทั่วไป ฉันลงมือทำงานให้คุณบนคอมพิวเตอร์และบนเว็บได้จริงๆ ระหว่างที่เราคุยกัน",
-    "welcomeAsk": "บอกฉันมาได้เลยว่าอยากให้ช่วยจัดการอะไร นี่คือตัวอย่างสิ่งที่ฉันทำได้:",
     "tasks": {
       "other": "{count} งานกำลังดำเนินการ"
     }
@@ -388,7 +364,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "E-posta",
     "music": "Müzik",
     "welcomeIntro": "Merhaba, ben Stella. Sıradan bir sohbet botunun aksine, biz konuşurken bilgisayarında ve web'de senin için gerçekten işler yapabilirim.",
-    "welcomeAsk": "Üzerinden ne almamı istiyorsan söyle. İşte neler yapabildiğimden bir tadımlık:",
     "tasks": {
       "one": "{count} görev sürüyor",
       "other": "{count} görev sürüyor"
@@ -403,7 +378,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "Email",
     "music": "Âm nhạc",
     "welcomeIntro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
-    "welcomeAsk": "Hãy cho tôi biết bạn muốn tôi lo giúp việc gì. Đây là một chút về những gì tôi làm được:",
     "tasks": {
       "other": "{count} tác vụ đang chạy"
     }
@@ -417,7 +391,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "邮件",
     "music": "音乐",
     "welcomeIntro": "嗨，我是 Stella。和普通聊天机器人不同，我们聊天时，我能真正在你的电脑和网上替你把事情办好。",
-    "welcomeAsk": "告诉我你想甩掉哪些事。先看看我能做些什么：",
     "tasks": {
       "other": "{count} 个任务进行中"
     }
@@ -431,7 +404,6 @@ export const HERO_APP_UI: Record<string, HeroAppUi> = {
     "email": "郵件",
     "music": "音樂",
     "welcomeIntro": "嗨，我是 Stella。和一般聊天機器人不同，我們聊天的同時，我能真的在你的電腦和網路上幫你把事情辦好。",
-    "welcomeAsk": "告訴我你想甩掉哪些事。先看看我能做些什麼：",
     "tasks": {
       "other": "{count} 項工作進行中"
     }
