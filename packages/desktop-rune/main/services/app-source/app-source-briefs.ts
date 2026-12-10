@@ -22,9 +22,9 @@ const reason = (
 
 Conflicting files:
 ${listing(plan.conflicts)}`
-    : `Git merges it without a single conflict, but the merged tree fails the check the app runs before it applies ${what} by itself: Electron main and preload must build. Resolve what the merge got wrong, not just the symptom.
+    : `Git merges it without a single conflict, but the merged tree fails the check the app runs before it applies ${what} by itself: the host must build and Stella's runtime must start (its precompiled build compiles, its worker comes up with every extension, and a chat's agent harness opens; \`bun packages/runtime/headless/start-check.ts\` in the draft runs that part). Resolve what the merge got wrong, not just the symptom.
 
-Build output:
+Check output:
 \`\`\`
 ${gateOutput ?? "(not captured)"}
 \`\`\``;
@@ -155,7 +155,7 @@ export const undoBrief = (args: {
   description: `Undo "${args.subject}"`,
   prompt: `The user asked to undo a change to Stella, and it cannot be lifted out mechanically: ${
     args.buildOutput !== undefined
-      ? "taking it out leaves Electron main or preload unable to build, so work that came after it depends on it."
+      ? "taking it out leaves Stella unable to build or its runtime unable to start, so work that came after it depends on it."
       : "work that came after it builds on it."
   }
 
@@ -176,7 +176,7 @@ ${listing(args.conflicts)}
     : ""
 }${
   args.buildOutput !== undefined
-    ? `The build of HEAD with the change taken out:
+    ? `The check of HEAD with the change taken out:
 
 \`\`\`
 ${args.buildOutput}
@@ -186,3 +186,18 @@ ${args.buildOutput}
     : ""
 }Take out what the change did, and keep the later work that was built on it working. If the two are genuinely incompatible, say so in your completion rather than quietly dropping either.`,
 });
+
+export const unstartedDraftNote = (name: string, output: string, takenBack: boolean): string =>
+  `${
+    takenBack
+      ? `Your finished change (\`draft/${name}\`) went in, and Stella's runtime could not start with it, so Stella took it back by itself and started again on the version before it.`
+      : `Stella checked your finished change (\`draft/${name}\`) before adding it, and Stella's runtime does not start with it, so it was not added.`
+  } Nothing is broken for the user; the change is simply not in.
+
+What the start check said:
+
+\`\`\`
+${output.trim().slice(0, REJECTED_ERROR_CHARS)}
+\`\`\`
+
+Reopen the draft (\`git worktree add "$STELLA_DRAFTS_DIR/${name}" draft/${name}\`, no \`-b\`), fix it, run \`bun packages/runtime/headless/start-check.ts\` in it until it passes, and finish again as the modify-stella skill says. Tell the user briefly that it needed a fix and is in now, or what stops it.`;

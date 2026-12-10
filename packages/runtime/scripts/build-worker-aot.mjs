@@ -351,6 +351,37 @@ const runOnce = (file, args, timeoutMs) =>
     });
   });
 
+/**
+ * Compiles this tree's worker the way a build does, into `checkDir`, and throws the executable away: whether the
+ * precompiled runtime builds at all. The update check runs it before a version is applied, because a published build
+ * that fails falls back to plain bytecode, which accepts code the precompiled build refuses.
+ */
+export const verifyRuntimeWorkerAot = async ({ checkDir, log = () => {}, bunBinaryPath } = {}) => {
+  if (runtimeAotDisabled()) return { ok: true, skipped: "precompiled builds are off" };
+  let compiler;
+  try {
+    compiler = await resolveAotCompiler({ bunBinaryPath, log });
+  } catch (error) {
+    return { ok: true, skipped: `no precompiler: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  if (!compiler) return { ok: true, skipped: "no precompiler for this computer" };
+  rmSync(checkDir, { recursive: true, force: true });
+  mkdirSync(checkDir, { recursive: true });
+  try {
+    const dispatcher = path.join(checkDir, "stella-aot-main.mjs");
+    writeFileSync(dispatcher, dispatcherSource({ exeStamp: computeRuntimeSourceStamp(repoRoot) }));
+    const workerModules = await listWorkerModules();
+    await compile(compiler, [dispatcher, ...workerModules], path.join(checkDir, runtimeAotExeName("0".repeat(16))), log);
+    return { ok: true };
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    // The compiler's own report: its errors, without the warnings it prints around them.
+    const errors = text.split(/\n\s*\n/).filter((block) => /^\s*error:/m.test(block));
+    return { ok: false, output: errors.length > 0 ? `${text.split("\n")[0]}\n${errors.join("\n\n")}` : text };
+  } finally {
+    rmSync(checkDir, { recursive: true, force: true });
+  }
+};
 export const buildRuntimeWorkerAot = async ({ force = false, log = () => {}, bunBinaryPath } = {}) => {
   const startedAt = Date.now();
   if (runtimeAotDisabled()) return { built: false, reason: "disabled" };

@@ -82,6 +82,7 @@ import {
 } from "./release-signature.js";
 import { AutoTaker, type AutoCandidate } from "./auto-taker.js";
 import { watchGitState } from "./git-watch.js";
+import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
 import { markStellaUpdateRuntime, noteRunningHead, recordStellaUpdate, type StellaUpdateRecord } from "./applied-updates.js";
 import type { StellaUpdateTook } from "@stella/contracts/stella-updates";
 import {
@@ -107,6 +108,7 @@ import {
   classifyChangeSet,
   classifyUpdate,
   conflictedPaths,
+  installs,
   interfaceOnly,
   restartsRuntime,
   runtimeChange,
@@ -115,6 +117,7 @@ import {
 import {
   buildOnScratch,
   checkMergedUpdate,
+  checkRuntimeStarts,
   adoptBootBundles,
   prepareInstallAhead,
   stageAndClassifyDependencies,
@@ -138,6 +141,7 @@ import {
 import {
   mergeDraftName,
   rejectedDraftNote,
+  unstartedDraftNote,
   remoteMergeBrief,
   remoteMergeDraftName,
   staleDraftBrief,
@@ -359,6 +363,10 @@ type ReleaseGate =
   | { ok: true; raise: { keyId: string; issuedAt: number; version: string; namespace: string; branch: string } | null }
   | { ok: false; why: ReleaseRefusal; detail: string; version: string };
 const RETURNED_FROM_REF = "refs/stella/returned-from";
+/** The last version whose runtime was seen to start (proveRunningVersion). */
+const RUNTIME_STARTED_REF = "refs/stella/runtime-started";
+/** The launcher's: the version it goes back to when one doesn't start. */
+const KNOWN_GOOD_REF = "refs/stella/known-good";
 const CLAIM_RETRY_MS = 5 * 60_000;
 const PLAN_TTL_MS = 10 * 60_000;
 const APPLY_ANNOUNCE_TIMEOUT_MS = 8_000;
@@ -417,6 +425,13 @@ class PlainFailure extends Error {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** A version whose runtime doesn't start (checkRuntimeStarts), with what the check said. */
+class RuntimeWouldNotStart extends PlainFailure {
+  constructor(readonly output: string) {
+    super("would-not-start", "This version of Stella would not start, so it wasn't applied.");
   }
 }
 
@@ -802,6 +817,9 @@ export class AppSourceService {
         ),
       );
       this.queue = this.queue.then(() => this.noteRunning(this.options.stellaAppDir));
+    }
+    if (this.options.installed) {
+      this.queue = this.queue.then(() => this.proveRunningVersion(this.options.stellaAppDir, options.skipLaunchSettle ? "host swap" : "launch"));
     }
     this.syncNotBefore = steadyNow() + LAUNCH_SYNC_DELAY_MS;
     this.wantSync("launch");
@@ -1651,6 +1669,14 @@ export class AppSourceService {
         if (source.kind === "draft") await this.tellItsTask(cwd, source.pendingDraft, tip, error.detail);
         await this.forgetRefusal(cwd);
       }
+      if (!this.disposed && error instanceof RuntimeWouldNotStart && source.kind === "draft" && source.pendingDraft) {
+        // Not tried again at this commit: the same tree fails the same way. Its task hears why, and can fix it.
+        await this.rememberRejection(cwd, tip, "Stella's runtime doesn't start with this change, so it wasn't added.");
+        await this.tellItsTask(cwd, source.pendingDraft, tip, error.output, {
+          note: unstartedDraftNote(source.pendingDraft, error.output, false),
+          stellaDrafts: true,
+        });
+      }
       throw error;
     }
   }
@@ -2246,6 +2272,18 @@ export class AppSourceService {
     );
     const checked = Boolean(preparedMatches && prepared?.bundles);
     let bootBundles = preparedMatches ? prepared?.bootBundles : undefined;
+    // A change to what the runtime worker runs goes in only once its runtime has started (checkRuntimeStarts): a host
+    // bundle that builds says nothing about the agent harness the runtime assembles at start. A published release is
+    // the one exception: it is the tree the release itself checked.
+    let runtimeOwed =
+      touchesRuntimeSource(paths) &&
+      !(preparedMatches && prepared?.runtimeChecked) &&
+      !(await isAncestor(cwd, to, UPSTREAM_REF).catch(() => false));
+    const runtimeCheck = () => (runtimeOwed ? { checkRuntime: { log: this.options.log } } : {});
+    const refuseUnstarted = (output: string): never => {
+      this.options.log("app-source.apply-build-failed", { to: to.slice(0, 12), output });
+      throw new RuntimeWouldNotStart(output);
+    };
     if (mode === "host-swap" && install && preparedMatches && prepared?.depsPureJs === false) {
       mode = "restart";
       restartReason = prepared.depsReason ?? "non-pure-js-dependency";
@@ -2280,12 +2318,11 @@ export class AppSourceService {
                 commit: to,
                 scratch: `${this.options.updateScratchDir}-apply`,
                 nodeModulesSource: staged.stagedDir,
+                ...runtimeCheck(),
               });
               this.mark("build");
-              if (!built.ok) {
-                this.options.log("app-source.apply-build-failed", { to: to.slice(0, 12), output: built.output });
-                throw new PlainFailure("would-not-start", "This version of Stella would not start, so it wasn't applied.");
-              }
+              if (!built.ok) refuseUnstarted(built.output);
+              if (built.ok && built.runtimeChecked) runtimeOwed = false;
             }
           } finally {
             await staged.cleanup();
@@ -2299,6 +2336,7 @@ export class AppSourceService {
         commit: to,
         scratch: `${this.options.updateScratchDir}-apply`,
         installPackagesIfLinkedFails: install,
+        ...runtimeCheck(),
         ...(nextBun && !hostRunsInEngine()
           ? {
               keepBootBundles: {
@@ -2312,10 +2350,20 @@ export class AppSourceService {
       });
       if (built.ok && built.bootBundles) bootBundles = built.bootBundles;
       this.mark("build");
-      if (!built.ok) {
-        this.options.log("app-source.apply-build-failed", { to: to.slice(0, 12), output: built.output });
-        throw new PlainFailure("would-not-start", "This version of Stella would not start, so it wasn't applied.");
-      }
+      if (!built.ok) refuseUnstarted(built.output);
+      if (built.ok && built.runtimeChecked) runtimeOwed = false;
+    }
+    if (runtimeOwed) {
+      const started = await buildOnScratch({
+        cwd,
+        commit: to,
+        scratch: `${this.options.updateScratchDir}-apply`,
+        skipHostBuild: true,
+        installPackagesIfLinkedFails: install,
+        ...runtimeCheck(),
+      });
+      this.mark("runtime-check");
+      if (!started.ok) refuseUnstarted(started.output);
     }
 
     if (mode === "host-swap" && !this.options.swapHostMain) {
@@ -2549,6 +2597,7 @@ export class AppSourceService {
           paths.filter((file) => runtimeChange(file)),
         );
       }
+      this.queue = this.queue.then(() => this.proveRunningVersion(cwd, "in-place update"));
       if (outcome.mode === "swap" && outcome.swaps >= SWAPS_BEFORE_RELOAD) this.reloadWhenAway();
       await settled(false);
     } catch (error) {
@@ -2665,6 +2714,105 @@ export class AppSourceService {
     }
   }
 
+  /**
+   * Whether the version checked out now has a runtime that starts, proven once per version: `refs/stella/runtime-started`
+   * names the last version whose runtime came up. A move to anything else (an Update, a draft, the launcher, another
+   * computer's change, a hand-made reset) that changed what the runtime runs is checked with the version's own start
+   * check against this checkout; one whose runtime can't start is taken back to the last version that did.
+   */
+  private async proveRunningVersion(cwd: string, why: string) {
+    if (this.disposed || !this.options.installed || this.linkedCheckout) return;
+    try {
+      const head = await git(cwd, ["rev-parse", "HEAD"]);
+      const proven =
+        (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${RUNTIME_STARTED_REF}^{commit}`])).stdout.trim() || null;
+      if (proven === head) return;
+      const changed = proven
+        ? (await git(cwd, ["diff", "--name-only", "-z", "--no-renames", proven, head])).split("\0").filter(Boolean)
+        : null;
+      if (changed && !touchesRuntimeSource(changed)) {
+        await this.markRuntimeStarted(cwd, head, proven, "no runtime change");
+        return;
+      }
+      const check = (again: boolean) =>
+        checkRuntimeStarts(cwd, this.options.log, {
+          work: `${this.options.updateScratchDir}-start-check`,
+          aot: false,
+          background: true,
+          why: again ? `${why}, again` : why,
+        });
+      let started = await check(false);
+      // Going back undoes a version: only on a failure the version's code gives twice, never on a passing hiccup.
+      if (!started.ok && started.definite && proven && !this.disposed) {
+        const again = await check(true);
+        if (again.ok || again.step !== started.step) started = again.ok ? again : { ...again, definite: false };
+      }
+      if (this.disposed || (await git(cwd, ["rev-parse", "HEAD"])) !== head) return;
+      if (started.ok) {
+        await this.markRuntimeStarted(cwd, head, proven, "started");
+        return;
+      }
+      if (!started.definite || !proven) {
+        this.options.log("app-source.runtime-unproven", {
+          head: head.slice(0, 12),
+          proven: proven?.slice(0, 12) ?? null,
+          why: proven ? "the check couldn't run" : "no version has been proven yet",
+        });
+        return;
+      }
+      await this.takeBackUnstartedRuntime(cwd, proven, head, changed ?? [], started.output);
+    } catch (error) {
+      this.options.log("app-source.runtime-prove-failed", { why, message: errorMessage(error) });
+    }
+  }
+
+  private async markRuntimeStarted(cwd: string, head: string, proven: string | null, how: string) {
+    await git(cwd, ["update-ref", "-m", `stella: runtime started (${how})`, RUNTIME_STARTED_REF, head]);
+    this.options.log("app-source.runtime-proven", { head: head.slice(0, 12), after: proven?.slice(0, 12) ?? null, how });
+  }
+
+  /** `head`'s runtime doesn't start: the checkout goes back to `proven` (its packages too when they differ), the move is
+   * remembered as one Stella went back from so nothing takes it again by itself, a draft is refused and its task told,
+   * and Stella starts again on `proven`. */
+  private async takeBackUnstartedRuntime(cwd: string, proven: string, head: string, changed: string[], output: string) {
+    const why = `its runtime didn't start: ${output.split("\n").slice(1).find((line) => line.trim())?.trim() ?? output}`.slice(0, 600);
+    this.options.log("app-source.runtime-start-failed", { head: head.slice(0, 12), proven: proven.slice(0, 12), output: output.slice(0, 2_000) });
+    await this.logRestore("restore", cwd, proven, head, why);
+    const taken = await this.takeBackMove(cwd, proven, head, why, installs(changed)).catch(
+      (error: unknown) => ({ ok: false, stage: "git", reason: errorMessage(error) }) as const,
+    );
+    if (!taken.ok) {
+      this.options.log("app-source.runtime-take-back-failed", { head: head.slice(0, 12), proven: proven.slice(0, 12), stage: taken.stage, message: taken.reason });
+      return;
+    }
+    await gitRaw(cwd, ["update-ref", "-m", "stella: runtime didn't start", RETURNED_FROM_REF, head]);
+    const knownGood = (await gitRaw(cwd, ["rev-parse", "--verify", "--quiet", `${KNOWN_GOOD_REF}^{commit}`])).stdout.trim();
+    if (knownGood === head) await gitRaw(cwd, ["update-ref", "-m", "stella: runtime didn't start", KNOWN_GOOD_REF, proven]);
+    await this.refuseTakenBackAuto(cwd, { from: proven, to: head } as ApplySettleSpec).catch((error: unknown) =>
+      this.options.log("app-source.rollback-auto-failed", { message: errorMessage(error) }),
+    );
+    const drafts = (await gitRaw(cwd, ["for-each-ref", "--format=%(refname:strip=2)", "--points-at", head, "refs/heads/draft/"])).stdout
+      .split("\n")
+      .map((line) => line.trim().slice("draft/".length))
+      .filter(Boolean);
+    for (const draft of drafts) {
+      await this.rememberRejection(cwd, head, "This change stopped Stella's runtime from starting, so it was taken back.").catch(() => undefined);
+      await this.tellItsTask(cwd, draft, head, output, { note: unstartedDraftNote(draft, output, true), stellaDrafts: true }).catch((error: unknown) =>
+        this.options.log("app-source.rollback-notify-failed", { message: errorMessage(error) }),
+      );
+    }
+    await Promise.resolve(this.options.afterApply?.(cwd)).catch((error: unknown) =>
+      this.options.log("app-source.rollback-sign-failed", { message: errorMessage(error) }),
+    );
+    this.options.log("app-source.runtime-taken-back", {
+      from: head.slice(0, 12),
+      to: proven.slice(0, 12),
+      reinstalled: taken.reinstalled ? taken.reinstalled.ok : undefined,
+      drafts: drafts.length,
+    });
+    this.holdStateForRelaunch();
+    this.options.relaunch();
+  }
   private async takeRuntimeChanges(to: string, paths: string[]) {
     const started = Date.now();
     const short = to.slice(0, 12);
@@ -2974,8 +3122,14 @@ export class AppSourceService {
     });
   }
 
-  private async tellItsTask(cwd: string, name: string, tip: string, detail: string) {
-    if (isStellaDraft(name) || this.toldTasks.has(tip)) return;
+  private async tellItsTask(
+    cwd: string,
+    name: string,
+    tip: string,
+    detail: string,
+    options: { note?: string; stellaDrafts?: boolean } = {},
+  ) {
+    if ((isStellaDraft(name) && !options.stellaDrafts) || this.toldTasks.has(tip)) return;
     this.toldTasks.add(tip);
     const file = path.join(await this.commonDir(cwd), REJECTED_DIR, tip);
     const kept = await fs.readFile(file, "utf8").catch(() => null);
@@ -2984,7 +3138,7 @@ export class AppSourceService {
     const agentId = await this.agentOf(cwd, DRAFT_AGENTS_DIR, name);
     const told = agentId
       ? await this.options
-          .tellAgent?.(agentId, `draft-rejected:${tip}`, rejectedDraftNote(name, detail))
+          .tellAgent?.(agentId, `draft-rejected:${tip}`, options.note ?? rejectedDraftNote(name, detail))
           .catch(() => false)
       : false;
     this.options.log("app-source.rejection-sent", { draft: name, told: told === true });
