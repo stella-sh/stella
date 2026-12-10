@@ -4856,6 +4856,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Caută emoji",
+      "noResults": "Niciun emoji găsit",
+      "skinTone": "Nuanța pielii",
+      "sections": {
+        "recent": "Folosite recent",
+        "smileys": "Fețe și emoții",
+        "people": "Oameni și corp",
+        "nature": "Animale și natură",
+        "food": "Mâncare și băutură",
+        "travel": "Călătorii și locuri",
+        "activities": "Activități",
+        "objects": "Obiecte",
+        "symbols": "Simboluri",
+        "flags": "Steaguri"
+      },
+      "tones": {
+        "default": "Implicită",
+        "light": "Deschisă",
+        "mediumLight": "Medie spre deschisă",
+        "medium": "Medie",
+        "mediumDark": "Medie spre închisă",
+        "dark": "Închisă"
+      }
     }
   }
 }

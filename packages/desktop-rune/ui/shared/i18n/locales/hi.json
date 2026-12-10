@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "इमोजी",
+      "search": "इमोजी खोजें",
+      "noResults": "कोई इमोजी नहीं मिला",
+      "skinTone": "त्वचा का रंग",
+      "sections": {
+        "recent": "हाल ही में उपयोग किए गए",
+        "smileys": "स्माइली और भावनाएँ",
+        "people": "लोग और शरीर",
+        "nature": "जानवर और प्रकृति",
+        "food": "खाना और पेय",
+        "travel": "यात्रा और स्थान",
+        "activities": "गतिविधियाँ",
+        "objects": "वस्तुएँ",
+        "symbols": "प्रतीक",
+        "flags": "झंडे"
+      },
+      "tones": {
+        "default": "डिफ़ॉल्ट",
+        "light": "हल्का",
+        "mediumLight": "मध्यम हल्का",
+        "medium": "मध्यम",
+        "mediumDark": "मध्यम गहरा",
+        "dark": "गहरा"
+      }
     }
   }
 }

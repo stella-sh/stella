@@ -4856,6 +4856,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "אמוג׳י",
+      "search": "חיפוש אמוג׳י",
+      "noResults": "לא נמצאו אמוג׳ים",
+      "skinTone": "גוון עור",
+      "sections": {
+        "recent": "בשימוש לאחרונה",
+        "smileys": "פרצופים ורגשות",
+        "people": "אנשים וגוף",
+        "nature": "בעלי חיים וטבע",
+        "food": "אוכל ושתייה",
+        "travel": "טיולים ומקומות",
+        "activities": "פעילויות",
+        "objects": "חפצים",
+        "symbols": "סמלים",
+        "flags": "דגלים"
+      },
+      "tones": {
+        "default": "ברירת מחדל",
+        "light": "בהיר",
+        "mediumLight": "בהיר בינוני",
+        "medium": "בינוני",
+        "mediumDark": "כהה בינוני",
+        "dark": "כהה"
+      }
     }
   }
 }

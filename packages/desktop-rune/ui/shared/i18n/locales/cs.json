@@ -4917,6 +4917,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Hledat emoji",
+      "noResults": "Nenalezena žádná emoji",
+      "skinTone": "Odstín pleti",
+      "sections": {
+        "recent": "Naposledy použité",
+        "smileys": "Smajlíci a emoce",
+        "people": "Lidé a tělo",
+        "nature": "Zvířata a příroda",
+        "food": "Jídlo a pití",
+        "travel": "Cestování a místa",
+        "activities": "Aktivity",
+        "objects": "Předměty",
+        "symbols": "Symboly",
+        "flags": "Vlajky"
+      },
+      "tones": {
+        "default": "Výchozí",
+        "light": "Světlý",
+        "mediumLight": "Středně světlý",
+        "medium": "Střední",
+        "mediumDark": "Středně tmavý",
+        "dark": "Tmavý"
+      }
     }
   }
 }

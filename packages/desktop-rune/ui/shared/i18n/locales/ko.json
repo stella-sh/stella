@@ -4732,6 +4732,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "이모지",
+      "search": "이모지 검색",
+      "noResults": "이모지를 찾을 수 없습니다",
+      "skinTone": "피부색",
+      "sections": {
+        "recent": "최근 사용",
+        "smileys": "스마일리 및 감정",
+        "people": "사람 및 신체",
+        "nature": "동물 및 자연",
+        "food": "음식 및 음료",
+        "travel": "여행 및 장소",
+        "activities": "활동",
+        "objects": "사물",
+        "symbols": "기호",
+        "flags": "깃발"
+      },
+      "tones": {
+        "default": "기본",
+        "light": "밝은 피부색",
+        "mediumLight": "약간 밝은 피부색",
+        "medium": "중간 피부색",
+        "mediumDark": "약간 어두운 피부색",
+        "dark": "어두운 피부색"
+      }
     }
   }
 }

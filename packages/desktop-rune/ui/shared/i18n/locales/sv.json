@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Sök emoji",
+      "noResults": "Inga emojier hittades",
+      "skinTone": "Hudton",
+      "sections": {
+        "recent": "Senast använda",
+        "smileys": "Smileys och känslor",
+        "people": "Människor och kropp",
+        "nature": "Djur och natur",
+        "food": "Mat och dryck",
+        "travel": "Resor och platser",
+        "activities": "Aktiviteter",
+        "objects": "Föremål",
+        "symbols": "Symboler",
+        "flags": "Flaggor"
+      },
+      "tones": {
+        "default": "Standard",
+        "light": "Ljus",
+        "mediumLight": "Mellanljus",
+        "medium": "Mellan",
+        "mediumDark": "Mellanmörk",
+        "dark": "Mörk"
+      }
     }
   }
 }

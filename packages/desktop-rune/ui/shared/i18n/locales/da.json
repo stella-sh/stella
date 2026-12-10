@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Søg efter emoji",
+      "noResults": "Ingen emojis fundet",
+      "skinTone": "Hudfarve",
+      "sections": {
+        "recent": "Senest brugt",
+        "smileys": "Smileys og følelser",
+        "people": "Mennesker og krop",
+        "nature": "Dyr og natur",
+        "food": "Mad og drikke",
+        "travel": "Rejser og steder",
+        "activities": "Aktiviteter",
+        "objects": "Ting",
+        "symbols": "Symboler",
+        "flags": "Flag"
+      },
+      "tones": {
+        "default": "Standard",
+        "light": "Lys",
+        "mediumLight": "Mellemlys",
+        "medium": "Mellem",
+        "mediumDark": "Mellemmørk",
+        "dark": "Mørk"
+      }
     }
   }
 }

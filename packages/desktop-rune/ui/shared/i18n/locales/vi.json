@@ -4734,6 +4734,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Biểu tượng cảm xúc",
+      "search": "Tìm biểu tượng cảm xúc",
+      "noResults": "Không tìm thấy biểu tượng cảm xúc",
+      "skinTone": "Màu da",
+      "sections": {
+        "recent": "Dùng gần đây",
+        "smileys": "Mặt cười & cảm xúc",
+        "people": "Con người & cơ thể",
+        "nature": "Động vật & thiên nhiên",
+        "food": "Đồ ăn & thức uống",
+        "travel": "Du lịch & địa điểm",
+        "activities": "Hoạt động",
+        "objects": "Đồ vật",
+        "symbols": "Biểu tượng",
+        "flags": "Cờ"
+      },
+      "tones": {
+        "default": "Mặc định",
+        "light": "Sáng",
+        "mediumLight": "Sáng vừa",
+        "medium": "Trung bình",
+        "mediumDark": "Tối vừa",
+        "dark": "Tối"
+      }
     }
   }
 }

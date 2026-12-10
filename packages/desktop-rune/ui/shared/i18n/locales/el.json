@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Αναζήτηση emoji",
+      "noResults": "Δεν βρέθηκαν emoji",
+      "skinTone": "Τόνος δέρματος",
+      "sections": {
+        "recent": "Πρόσφατα",
+        "smileys": "Φατσούλες και συναισθήματα",
+        "people": "Άνθρωποι και σώμα",
+        "nature": "Ζώα και φύση",
+        "food": "Φαγητό και ποτό",
+        "travel": "Ταξίδια και μέρη",
+        "activities": "Δραστηριότητες",
+        "objects": "Αντικείμενα",
+        "symbols": "Σύμβολα",
+        "flags": "Σημαίες"
+      },
+      "tones": {
+        "default": "Προεπιλογή",
+        "light": "Ανοιχτός",
+        "mediumLight": "Μέτρια ανοιχτός",
+        "medium": "Μέτριος",
+        "mediumDark": "Μέτρια σκούρος",
+        "dark": "Σκούρος"
+      }
     }
   }
 }

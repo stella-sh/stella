@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Emoji keresése",
+      "noResults": "Nincs találat",
+      "skinTone": "Bőrszín",
+      "sections": {
+        "recent": "Legutóbb használt",
+        "smileys": "Hangulatjelek és érzelmek",
+        "people": "Emberek és test",
+        "nature": "Állatok és természet",
+        "food": "Étel és ital",
+        "travel": "Utazás és helyek",
+        "activities": "Tevékenységek",
+        "objects": "Tárgyak",
+        "symbols": "Szimbólumok",
+        "flags": "Zászlók"
+      },
+      "tones": {
+        "default": "Alapértelmezett",
+        "light": "Világos",
+        "mediumLight": "Közepesen világos",
+        "medium": "Közepes",
+        "mediumDark": "Közepesen sötét",
+        "dark": "Sötét"
+      }
     }
   }
 }

@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Emoji ara",
+      "noResults": "Emoji bulunamadı",
+      "skinTone": "Ten rengi",
+      "sections": {
+        "recent": "Son kullanılanlar",
+        "smileys": "İfadeler ve duygular",
+        "people": "İnsanlar ve vücut",
+        "nature": "Hayvanlar ve doğa",
+        "food": "Yiyecek ve içecek",
+        "travel": "Seyahat ve yerler",
+        "activities": "Etkinlikler",
+        "objects": "Nesneler",
+        "symbols": "Semboller",
+        "flags": "Bayraklar"
+      },
+      "tones": {
+        "default": "Varsayılan",
+        "light": "Açık",
+        "mediumLight": "Orta açık",
+        "medium": "Orta",
+        "mediumDark": "Orta koyu",
+        "dark": "Koyu"
+      }
     }
   }
 }

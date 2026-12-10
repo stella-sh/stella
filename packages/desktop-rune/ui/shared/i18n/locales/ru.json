@@ -4917,6 +4917,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Эмодзи",
+      "search": "Поиск эмодзи",
+      "noResults": "Эмодзи не найдены",
+      "skinTone": "Тон кожи",
+      "sections": {
+        "recent": "Недавние",
+        "smileys": "Смайлики и эмоции",
+        "people": "Люди и тело",
+        "nature": "Животные и природа",
+        "food": "Еда и напитки",
+        "travel": "Путешествия и места",
+        "activities": "Занятия",
+        "objects": "Предметы",
+        "symbols": "Символы",
+        "flags": "Флаги"
+      },
+      "tones": {
+        "default": "По умолчанию",
+        "light": "Светлый",
+        "mediumLight": "Умеренно светлый",
+        "medium": "Средний",
+        "mediumDark": "Умеренно тёмный",
+        "dark": "Тёмный"
+      }
     }
   }
 }

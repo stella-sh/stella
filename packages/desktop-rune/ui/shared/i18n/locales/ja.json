@@ -4732,6 +4732,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "絵文字",
+      "search": "絵文字を検索",
+      "noResults": "絵文字が見つかりません",
+      "skinTone": "肌の色",
+      "sections": {
+        "recent": "最近使った項目",
+        "smileys": "スマイリーと感情",
+        "people": "人と体",
+        "nature": "動物と自然",
+        "food": "食べ物と飲み物",
+        "travel": "旅行と場所",
+        "activities": "アクティビティ",
+        "objects": "物",
+        "symbols": "記号",
+        "flags": "旗"
+      },
+      "tones": {
+        "default": "デフォルト",
+        "light": "明るい",
+        "mediumLight": "やや明るい",
+        "medium": "中間",
+        "mediumDark": "やや暗い",
+        "dark": "暗い"
+      }
     }
   }
 }

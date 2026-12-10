@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Hae emojia",
+      "noResults": "Emojeja ei löytynyt",
+      "skinTone": "Ihonväri",
+      "sections": {
+        "recent": "Viimeksi käytetyt",
+        "smileys": "Hymiöt ja tunteet",
+        "people": "Ihmiset ja keho",
+        "nature": "Eläimet ja luonto",
+        "food": "Ruoka ja juoma",
+        "travel": "Matkailu ja paikat",
+        "activities": "Aktiviteetit",
+        "objects": "Esineet",
+        "symbols": "Symbolit",
+        "flags": "Liput"
+      },
+      "tones": {
+        "default": "Oletus",
+        "light": "Vaalea",
+        "mediumLight": "Keskivaalea",
+        "medium": "Keskisävy",
+        "mediumDark": "Keskitumma",
+        "dark": "Tumma"
+      }
     }
   }
 }

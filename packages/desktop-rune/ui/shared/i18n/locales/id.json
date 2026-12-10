@@ -4732,6 +4732,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Cari emoji",
+      "noResults": "Emoji tidak ditemukan",
+      "skinTone": "Warna kulit",
+      "sections": {
+        "recent": "Baru digunakan",
+        "smileys": "Smiley & emosi",
+        "people": "Orang & tubuh",
+        "nature": "Hewan & alam",
+        "food": "Makanan & minuman",
+        "travel": "Perjalanan & tempat",
+        "activities": "Aktivitas",
+        "objects": "Objek",
+        "symbols": "Simbol",
+        "flags": "Bendera"
+      },
+      "tones": {
+        "default": "Default",
+        "light": "Terang",
+        "mediumLight": "Agak terang",
+        "medium": "Sedang",
+        "mediumDark": "Agak gelap",
+        "dark": "Gelap"
+      }
     }
   }
 }

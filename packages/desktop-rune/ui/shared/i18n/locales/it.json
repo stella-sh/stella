@@ -4856,6 +4856,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Cerca emoji",
+      "noResults": "Nessuna emoji trovata",
+      "skinTone": "Tonalità della pelle",
+      "sections": {
+        "recent": "Usate di recente",
+        "smileys": "Faccine ed emozioni",
+        "people": "Persone e corpo",
+        "nature": "Animali e natura",
+        "food": "Cibo e bevande",
+        "travel": "Viaggi e luoghi",
+        "activities": "Attività",
+        "objects": "Oggetti",
+        "symbols": "Simboli",
+        "flags": "Bandiere"
+      },
+      "tones": {
+        "default": "Predefinita",
+        "light": "Chiara",
+        "mediumLight": "Medio-chiara",
+        "medium": "Media",
+        "mediumDark": "Medio-scura",
+        "dark": "Scura"
+      }
     }
   }
 }

@@ -4732,6 +4732,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "อีโมจิ",
+      "search": "ค้นหาอีโมจิ",
+      "noResults": "ไม่พบอีโมจิ",
+      "skinTone": "สีผิว",
+      "sections": {
+        "recent": "ใช้ล่าสุด",
+        "smileys": "หน้ายิ้มและอารมณ์",
+        "people": "ผู้คนและร่างกาย",
+        "nature": "สัตว์และธรรมชาติ",
+        "food": "อาหารและเครื่องดื่ม",
+        "travel": "การเดินทางและสถานที่",
+        "activities": "กิจกรรม",
+        "objects": "วัตถุ",
+        "symbols": "สัญลักษณ์",
+        "flags": "ธง"
+      },
+      "tones": {
+        "default": "ค่าเริ่มต้น",
+        "light": "สว่าง",
+        "mediumLight": "สว่างปานกลาง",
+        "medium": "ปานกลาง",
+        "mediumDark": "เข้มปานกลาง",
+        "dark": "เข้ม"
+      }
     }
   }
 }

@@ -5039,6 +5039,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "الرموز التعبيرية",
+      "search": "البحث عن رمز تعبيري",
+      "noResults": "لم يتم العثور على رموز تعبيرية",
+      "skinTone": "لون البشرة",
+      "sections": {
+        "recent": "المستخدمة مؤخرًا",
+        "smileys": "الوجوه والمشاعر",
+        "people": "الأشخاص والجسم",
+        "nature": "الحيوانات والطبيعة",
+        "food": "الطعام والشراب",
+        "travel": "السفر والأماكن",
+        "activities": "الأنشطة",
+        "objects": "الأشياء",
+        "symbols": "الرموز",
+        "flags": "الأعلام"
+      },
+      "tones": {
+        "default": "افتراضي",
+        "light": "فاتح",
+        "mediumLight": "فاتح متوسط",
+        "medium": "متوسط",
+        "mediumDark": "داكن متوسط",
+        "dark": "داكن"
+      }
     }
   }
 }

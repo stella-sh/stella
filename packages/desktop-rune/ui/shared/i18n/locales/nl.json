@@ -4795,6 +4795,32 @@
       "self_harm": "Self-harm",
       "illegal": "Something illegal",
       "other": "Something else"
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Emoji zoeken",
+      "noResults": "Geen emoji gevonden",
+      "skinTone": "Huidskleur",
+      "sections": {
+        "recent": "Recent gebruikt",
+        "smileys": "Smileys en emoties",
+        "people": "Mensen en lichaam",
+        "nature": "Dieren en natuur",
+        "food": "Eten en drinken",
+        "travel": "Reizen en plaatsen",
+        "activities": "Activiteiten",
+        "objects": "Voorwerpen",
+        "symbols": "Symbolen",
+        "flags": "Vlaggen"
+      },
+      "tones": {
+        "default": "Standaard",
+        "light": "Licht",
+        "mediumLight": "Middellicht",
+        "medium": "Middel",
+        "mediumDark": "Middeldonker",
+        "dark": "Donker"
+      }
     }
   }
 }
