@@ -150,7 +150,7 @@ export const GUIDE_LABEL = "Just ask Stella";
 export const FREE_LINE = "Free. Use your own AI, or a free one.";
 
 /** Added to a guide's own "Is Stella free?" answer, so every guide says what the visitor brings. */
-const OWN_AI_NOTE = "Stella itself is free and runs on your own AI: your ChatGPT, Claude or Gemini plan, an API key, a local model or a free Gemini key from Google.";
+const OWN_AI_NOTE = "Stella itself is free and runs on your own AI: your ChatGPT, Claude or Gemini plan, a local model or a free Gemini key from Google.";
 
 export const PLATFORM_NAMES: Record<Platform, string> = {
   windows: "Windows",
