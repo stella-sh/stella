@@ -241,10 +241,9 @@ const mint = async (mode: string) => {
   const secret = adminSecret();
   if (!secret) throw new Error("STELLA_ADMIN_API_SECRET is unavailable (env or workers/cloud-builder/.dev.vars; copy .dev.vars into a fresh worktree, mode 600).");
   const body: Record<string, string> = { email: flag("--email") ?? `agent-rune-${runName}-${Date.now().toString(36)}@test.stella.local` };
-  if (mode === "cloud" || mode === "plus" || mode === "pro" || mode === "max") {
-    body.plan = mode;
-    body.usageMode = process.env.STELLA_VERIFY_METERED === "1" ? "default" : "unlimited";
-  }
+  if (mode === "cloud" || mode === "plus" || mode === "pro" || mode === "max") body.plan = mode;
+  // Unlimited usage is a hosted-model budget for the legacy plans; on Stella Cloud it would also turn Stella's models on.
+  if (mode === "plus" || mode === "pro" || mode === "max") body.usageMode = process.env.STELLA_VERIFY_METERED === "1" ? "default" : "unlimited";
   const allowance = process.env.STELLA_VERIFY_ALLOWANCE?.trim();
   if (allowance === "spent" || allowance === "near") body.allowance = allowance;
   const site = (process.env.STELLA_BACKEND_URL?.trim() || DEV_BACKEND).replace(/\/+$/, "");
