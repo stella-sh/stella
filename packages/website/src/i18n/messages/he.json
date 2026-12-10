@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella בהורדה",
       "close": "סגירה",
-      "windowsOpen": "פתחו את <b>Stella.exe</b> מתיקיית ההורדות.",
+      "windowsOpen": "פתחו את <b>{file}</b> מתיקיית ההורדות.",
       "windowsSetup": "Stella מתקינה את עצמה ונפתחת. בלי סיסמת מנהל.",
       "macOpen": "פתחו את <b>Stella-macos.dmg</b> מתיקיית ההורדות.",
       "macDrag": "גררו את Stella לתיקיית היישומים.",

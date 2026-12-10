@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella đang tải xuống",
       "close": "Đóng",
-      "windowsOpen": "Mở <b>Stella.exe</b> trong thư mục Tải xuống.",
+      "windowsOpen": "Mở <b>{file}</b> trong thư mục Tải xuống.",
       "windowsSetup": "Stella tự cài đặt rồi mở lên. Không cần mật khẩu quản trị.",
       "macOpen": "Mở <b>Stella-macos.dmg</b> trong thư mục Tải xuống.",
       "macDrag": "Kéo Stella vào thư mục Ứng dụng.",

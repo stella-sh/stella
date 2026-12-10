@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella wordt gedownload",
       "close": "Sluiten",
-      "windowsOpen": "Open <b>Stella.exe</b> uit je downloads.",
+      "windowsOpen": "Open <b>{file}</b> uit je downloads.",
       "windowsSetup": "Stella installeert zichzelf en opent. Geen beheerderswachtwoord nodig.",
       "macOpen": "Open <b>Stella-macos.dmg</b> uit je downloads.",
       "macDrag": "Sleep Stella naar Apps.",

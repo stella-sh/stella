@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella se está descargando",
       "close": "Cerrar",
-      "windowsOpen": "Abre <b>Stella.exe</b> desde tus descargas.",
+      "windowsOpen": "Abre <b>{file}</b> desde tus descargas.",
       "windowsSetup": "Stella se instala y se abre sola. No necesitas contraseña de administrador.",
       "macOpen": "Abre <b>Stella-macos.dmg</b> desde tus descargas.",
       "macDrag": "Arrastra Stella a Aplicaciones.",

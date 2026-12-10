@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella se descarcă",
       "close": "Închide",
-      "windowsOpen": "Deschide <b>Stella.exe</b> din descărcări.",
+      "windowsOpen": "Deschide <b>{file}</b> din descărcări.",
       "windowsSetup": "Stella se instalează singură și se deschide. Nu e nevoie de parola de administrator.",
       "macOpen": "Deschide <b>Stella-macos.dmg</b> din descărcări.",
       "macDrag": "Trage Stella în Aplicații.",

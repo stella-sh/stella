@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "Stella をダウンロード中",
       "close": "閉じる",
-      "windowsOpen": "ダウンロードフォルダの <b>Stella.exe</b> を開きます。",
+      "windowsOpen": "ダウンロードフォルダの <b>{file}</b> を開きます。",
       "windowsSetup": "Stella が自動でセットアップして起動します。管理者パスワードは不要です。",
       "macOpen": "ダウンロードフォルダの <b>Stella-macos.dmg</b> を開きます。",
       "macDrag": "Stella をアプリケーションフォルダにドラッグします。",

@@ -85,7 +85,7 @@
     "afterDownload": {
       "title": "A Stella letöltése folyamatban",
       "close": "Bezárás",
-      "windowsOpen": "Nyisd meg a <b>Stella.exe</b> fájlt a letöltések közül.",
+      "windowsOpen": "Nyisd meg a <b>{file}</b> fájlt a letöltések közül.",
       "windowsSetup": "A Stella magától települ és megnyílik. Nem kell rendszergazdai jelszó.",
       "macOpen": "Nyisd meg a <b>Stella-macos.dmg</b> fájlt a letöltések közül.",
       "macDrag": "Húzd a Stellát az Alkalmazások mappába.",
