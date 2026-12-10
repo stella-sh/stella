@@ -606,10 +606,7 @@
       "description": "Plány Stella: {plans}. Jeden rozpočet pokryje vše, co pro vás Stella dělá.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "vyzkoušejte Stella",
-        "plus": "chytřejší Stella",
-        "pro": "chytřejší Stella, víc využití",
-        "max": "chytřejší Stella, nejvíc využití"
+        "free": "vyzkoušejte Stella"
       }
     },
     "pricePerMonth": "{price}/měs.",
@@ -623,42 +620,6 @@
           "Vlastní modely a klíče",
           "{drive} úložiště na Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Chytřejší Stella",
-        "includes": [
-          "Modely Stella v ceně",
-          "Živý hlas v ceně",
-          "Obrázky, video, hudba a 3D v ceně",
-          "Cloud v ceně, takže úlohy běží i s vypnutým počítačem",
-          "{drive} úložiště na Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Chytřejší Stella, víc využití",
-        "includes": [
-          "{multiple}× víc využití než Plus",
-          "Spousta úloh najednou",
-          "Modely Stella v ceně",
-          "Živý hlas v ceně",
-          "Obrázky, video, hudba a 3D v ceně",
-          "Cloud v ceně, takže úlohy běží i s vypnutým počítačem",
-          "{drive} úložiště na Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Chytřejší Stella, nejvíc využití",
-        "includes": [
-          "{multiple}× víc využití než Plus",
-          "Modely Stella v ceně",
-          "Živý hlas v ceně",
-          "Obrázky, video, hudba a 3D v ceně",
-          "Cloud v ceně, takže úlohy běží i s vypnutým počítačem",
-          "{drive} úložiště na Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Plány",
-      "recommended": "Doporučujeme",
-      "freeTagline": "S vaším předplatným ChatGPT, Claude nebo Gemini",
       "perMonth": "měsíčně",
       "noCardNeeded": "Bez platební karty",
       "choosePlan": "Vybrat {plan}",
@@ -738,8 +697,7 @@
         "Úlohy, na kterých pro vás Stella pracuje",
         "Obrázky, video, hudba a 3D",
         "Hlas, čtení nahlas a diktování",
-        "Vyhledávání na webu, mapy a cloudový prohlížeč",
-        "Hostované weby a náhledy"
+        "Vyhledávání na webu, mapy a cloudový prohlížeč"
       ],
       "windowsLabel": "Příklad: okna využití s plánem {plan}",
       "nextHours": "Příštích {hours} hodin",

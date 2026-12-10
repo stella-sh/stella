@@ -606,10 +606,7 @@
       "description": "Stellas abonnementer: {plans}. Ett budsjett betaler for alt Stella kjører for deg.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "prøv stella",
-        "plus": "smartere stella",
-        "pro": "smartere stella, mer bruk",
-        "max": "smartere stella, mest bruk"
+        "free": "prøv stella"
       }
     },
     "pricePerMonth": "{price}/mnd",
@@ -623,42 +620,6 @@
           "Bruk egne modeller og nøkler",
           "{drive} lagring i Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Smartere Stella",
-        "includes": [
-          "Stellas modeller inkludert",
-          "Direktestemme inkludert",
-          "Bilde, video, musikk og 3D inkludert",
-          "Sky inkludert, så oppgaver fortsetter når datamaskinen er av",
-          "{drive} lagring i Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Smartere Stella, mer bruk",
-        "includes": [
-          "{multiple}x bruken i Plus",
-          "Kjør mange oppgaver samtidig",
-          "Stellas modeller inkludert",
-          "Direktestemme inkludert",
-          "Bilde, video, musikk og 3D inkludert",
-          "Sky inkludert, så oppgaver fortsetter når datamaskinen er av",
-          "{drive} lagring i Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Smartere Stella, mest bruk",
-        "includes": [
-          "{multiple}x bruken i Plus",
-          "Stellas modeller inkludert",
-          "Direktestemme inkludert",
-          "Bilde, video, musikk og 3D inkludert",
-          "Sky inkludert, så oppgaver fortsetter når datamaskinen er av",
-          "{drive} lagring i Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Abonnementer",
-      "recommended": "Anbefalt",
-      "freeTagline": "Med ChatGPT-, Claude- eller Gemini-abonnementet ditt",
       "perMonth": "per måned",
       "noCardNeeded": "Ikke behov for kort",
       "choosePlan": "Velg {plan}",
@@ -738,8 +697,7 @@
         "Oppgaver Stella gjør for deg",
         "Bilde, video, musikk og 3D",
         "Stemme, opplesning og diktering",
-        "Nettsøk, kart og skynettleseren",
-        "Nettsteder og forhåndsvisninger som driftes"
+        "Nettsøk, kart og skynettleseren"
       ],
       "windowsLabel": "Eksempel: bruksvinduer med {plan}",
       "nextHours": "Neste {hours} timer",

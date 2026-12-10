@@ -606,10 +606,7 @@
       "description": "Stella 요금제: {plans}. 예산 하나로 Stella가 해 주는 모든 일을 해결해요.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "Stella 체험",
-        "plus": "더 똑똑한 Stella",
-        "pro": "더 똑똑한 Stella, 더 넉넉한 사용량",
-        "max": "더 똑똑한 Stella, 최대 사용량"
+        "free": "Stella 체험"
       }
     },
     "pricePerMonth": "{price}/월",
@@ -623,42 +620,6 @@
           "내 모델과 키 사용",
           "Drive 저장 공간 {drive}"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "더 똑똑한 Stella",
-        "includes": [
-          "Stella 모델 포함",
-          "실시간 음성 포함",
-          "이미지, 동영상, 음악, 3D 포함",
-          "클라우드 포함, 컴퓨터를 꺼도 작업이 계속돼요",
-          "Drive 저장 공간 {drive}"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "더 똑똑한 Stella, 더 넉넉한 사용량",
-        "includes": [
-          "Plus의 {multiple}배 사용량",
-          "여러 작업을 동시에 실행",
-          "Stella 모델 포함",
-          "실시간 음성 포함",
-          "이미지, 동영상, 음악, 3D 포함",
-          "클라우드 포함, 컴퓨터를 꺼도 작업이 계속돼요",
-          "Drive 저장 공간 {drive}"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "더 똑똑한 Stella, 최대 사용량",
-        "includes": [
-          "Plus의 {multiple}배 사용량",
-          "Stella 모델 포함",
-          "실시간 음성 포함",
-          "이미지, 동영상, 음악, 3D 포함",
-          "클라우드 포함, 컴퓨터를 꺼도 작업이 계속돼요",
-          "Drive 저장 공간 {drive}"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "요금제",
-      "recommended": "추천",
-      "freeTagline": "ChatGPT, Claude, Gemini 요금제로",
       "perMonth": "월",
       "noCardNeeded": "카드 등록 필요 없음",
       "choosePlan": "{plan} 선택",
@@ -738,8 +697,7 @@
         "Stella에게 맡긴 작업",
         "이미지, 동영상, 음악, 3D",
         "음성, 소리 내어 읽기, 받아쓰기",
-        "웹 검색, 지도, 클라우드 브라우저",
-        "호스팅 사이트와 미리보기"
+        "웹 검색, 지도, 클라우드 브라우저"
       ],
       "windowsLabel": "예시: {plan}의 사용 한도",
       "nextHours": "앞으로 {hours}시간",

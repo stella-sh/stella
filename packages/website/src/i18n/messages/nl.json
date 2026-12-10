@@ -606,10 +606,7 @@
       "description": "Stella-abonnementen: {plans}. Eén budget betaalt alles wat Stella voor je uitvoert.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "probeer Stella",
-        "plus": "slimmere Stella",
-        "pro": "slimmere Stella, meer gebruik",
-        "max": "slimmere Stella, meeste gebruik"
+        "free": "probeer Stella"
       }
     },
     "pricePerMonth": "{price}/mnd",
@@ -623,42 +620,6 @@
           "Gebruik je eigen modellen en sleutels",
           "{drive} Drive-opslag"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Slimmere Stella",
-        "includes": [
-          "Stella's modellen inbegrepen",
-          "Live spraak inbegrepen",
-          "Beeld, video, muziek en 3D inbegrepen",
-          "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
-          "{drive} Drive-opslag"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Slimmere Stella, meer gebruik",
-        "includes": [
-          "{multiple}x het gebruik van Plus",
-          "Veel taken tegelijk",
-          "Stella's modellen inbegrepen",
-          "Live spraak inbegrepen",
-          "Beeld, video, muziek en 3D inbegrepen",
-          "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
-          "{drive} Drive-opslag"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Slimmere Stella, meeste gebruik",
-        "includes": [
-          "{multiple}x het gebruik van Plus",
-          "Stella's modellen inbegrepen",
-          "Live spraak inbegrepen",
-          "Beeld, video, muziek en 3D inbegrepen",
-          "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
-          "{drive} Drive-opslag"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Abonnementen",
-      "recommended": "Aanbevolen",
-      "freeTagline": "Met je ChatGPT-, Claude- of Gemini-abonnement",
       "perMonth": "per maand",
       "noCardNeeded": "Geen kaart nodig",
       "choosePlan": "Kies {plan}",
@@ -738,8 +697,7 @@
         "Taken die Stella voor je doet",
         "Beeld, video, muziek en 3D",
         "Spraak, voorlezen en dicteren",
-        "Zoeken op het web, kaarten en de cloudbrowser",
-        "Gehoste sites en previews"
+        "Zoeken op het web, kaarten en de cloudbrowser"
       ],
       "windowsLabel": "Voorbeeld: gebruiksvensters op {plan}",
       "nextHours": "Komende {hours} uur",

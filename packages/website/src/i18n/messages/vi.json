@@ -606,10 +606,7 @@
       "description": "Các gói Stella: {plans}. Một ngân sách chi trả mọi thứ Stella chạy cho bạn.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "dùng thử Stella",
-        "plus": "Stella thông minh hơn",
-        "pro": "Stella thông minh hơn, dùng nhiều hơn",
-        "max": "Stella thông minh hơn, dùng nhiều nhất"
+        "free": "dùng thử Stella"
       }
     },
     "pricePerMonth": "{price}/tháng",
@@ -623,42 +620,6 @@
           "Dùng mô hình và khóa của riêng bạn",
           "{drive} dung lượng Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Stella thông minh hơn",
-        "includes": [
-          "Đã gồm các mô hình của Stella",
-          "Đã gồm giọng nói trực tiếp",
-          "Đã gồm hình ảnh, video, nhạc và 3D",
-          "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
-          "{drive} dung lượng Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Stella thông minh hơn, dùng nhiều hơn",
-        "includes": [
-          "Mức sử dụng gấp {multiple} lần Plus",
-          "Chạy nhiều tác vụ cùng lúc",
-          "Đã gồm các mô hình của Stella",
-          "Đã gồm giọng nói trực tiếp",
-          "Đã gồm hình ảnh, video, nhạc và 3D",
-          "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
-          "{drive} dung lượng Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Stella thông minh hơn, dùng nhiều nhất",
-        "includes": [
-          "Mức sử dụng gấp {multiple} lần Plus",
-          "Đã gồm các mô hình của Stella",
-          "Đã gồm giọng nói trực tiếp",
-          "Đã gồm hình ảnh, video, nhạc và 3D",
-          "Đã gồm đám mây, nên tác vụ vẫn chạy khi máy tính tắt",
-          "{drive} dung lượng Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Các gói",
-      "recommended": "Đề xuất",
-      "freeTagline": "Dùng gói ChatGPT, Claude hoặc Gemini của bạn",
       "perMonth": "mỗi tháng",
       "noCardNeeded": "Không cần thẻ",
       "choosePlan": "Chọn {plan}",
@@ -738,8 +697,7 @@
         "Tác vụ Stella làm giúp bạn",
         "Hình ảnh, video, nhạc và 3D",
         "Giọng nói, đọc to và đọc chính tả",
-        "Tìm kiếm web, bản đồ và trình duyệt đám mây",
-        "Trang web và bản xem trước được lưu trữ"
+        "Tìm kiếm web, bản đồ và trình duyệt đám mây"
       ],
       "windowsLabel": "Ví dụ: các khung sử dụng trên {plan}",
       "nextHours": "{hours} giờ tới",

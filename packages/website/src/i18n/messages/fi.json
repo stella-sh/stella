@@ -606,10 +606,7 @@
       "description": "Stellan tilaukset: {plans}. Yksi budjetti kattaa kaiken, mitä Stella tekee puolestasi.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "kokeile stellaa",
-        "plus": "fiksumpi stella",
-        "pro": "fiksumpi stella, enemmän käyttöä",
-        "max": "fiksumpi stella, eniten käyttöä"
+        "free": "kokeile stellaa"
       }
     },
     "pricePerMonth": "{price}/kk",
@@ -623,42 +620,6 @@
           "Omat mallit ja avaimet",
           "{drive} tallennustilaa Drivessa"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Fiksumpi Stella",
-        "includes": [
-          "Stellan mallit sisältyvät",
-          "Reaaliaikainen ääni sisältyy",
-          "Kuvat, video, musiikki ja 3D sisältyvät",
-          "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
-          "{drive} tallennustilaa Drivessa"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Fiksumpi Stella, enemmän käyttöä",
-        "includes": [
-          "{multiple}x Plussan käyttömäärä",
-          "Useita tehtäviä yhtä aikaa",
-          "Stellan mallit sisältyvät",
-          "Reaaliaikainen ääni sisältyy",
-          "Kuvat, video, musiikki ja 3D sisältyvät",
-          "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
-          "{drive} tallennustilaa Drivessa"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Fiksumpi Stella, eniten käyttöä",
-        "includes": [
-          "{multiple}x Plussan käyttömäärä",
-          "Stellan mallit sisältyvät",
-          "Reaaliaikainen ääni sisältyy",
-          "Kuvat, video, musiikki ja 3D sisältyvät",
-          "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
-          "{drive} tallennustilaa Drivessa"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Tilaukset",
-      "recommended": "Suositeltu",
-      "freeTagline": "ChatGPT-, Claude- tai Gemini-tilauksellasi",
       "perMonth": "kuukaudessa",
       "noCardNeeded": "Korttia ei tarvita",
       "choosePlan": "Valitse {plan}",
@@ -738,8 +697,7 @@
         "Tehtävät, joita Stella tekee puolestasi",
         "Kuvat, video, musiikki ja 3D",
         "Ääni, ääneen luku ja sanelu",
-        "Verkkohaku, kartat ja pilviselain",
-        "Isännöidyt sivustot ja esikatselut"
+        "Verkkohaku, kartat ja pilviselain"
       ],
       "windowsLabel": "Esimerkki: käyttöjaksot {plan}-tilauksella",
       "nextHours": "Seuraavat {hours} tuntia",

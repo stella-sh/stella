@@ -606,10 +606,7 @@
       "description": "Stella のプラン: {plans}。ひとつの予算で、Stella が実行するすべてをまかなえます。",
       "planSummary": "{plan} — {price}、{tagline}",
       "planSummaryTaglines": {
-        "free": "Stella をお試し",
-        "plus": "もっと賢い Stella",
-        "pro": "もっと賢い Stella、もっと使える",
-        "max": "もっと賢い Stella、最大の利用量"
+        "free": "Stella をお試し"
       }
     },
     "pricePerMonth": "{price}/月",
@@ -623,42 +620,6 @@
           "自分のモデルとキーを使える",
           "{drive} の Drive ストレージ"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "もっと賢い Stella",
-        "includes": [
-          "Stella のモデル込み",
-          "ライブ音声込み",
-          "画像・動画・音楽・3D 込み",
-          "クラウド込み。コンピュータの電源を切ってもタスクが続く",
-          "{drive} の Drive ストレージ"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "もっと賢い Stella、もっと使える",
-        "includes": [
-          "Plus の {multiple} 倍の利用量",
-          "複数のタスクを同時に実行",
-          "Stella のモデル込み",
-          "ライブ音声込み",
-          "画像・動画・音楽・3D 込み",
-          "クラウド込み。コンピュータの電源を切ってもタスクが続く",
-          "{drive} の Drive ストレージ"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "もっと賢い Stella、最大の利用量",
-        "includes": [
-          "Plus の {multiple} 倍の利用量",
-          "Stella のモデル込み",
-          "ライブ音声込み",
-          "画像・動画・音楽・3D 込み",
-          "クラウド込み。コンピュータの電源を切ってもタスクが続く",
-          "{drive} の Drive ストレージ"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "プラン",
-      "recommended": "おすすめ",
-      "freeTagline": "ChatGPT、Claude、Gemini のプランで",
       "perMonth": "/ 月",
       "noCardNeeded": "カード登録不要",
       "choosePlan": "{plan} を選ぶ",
@@ -738,8 +697,7 @@
         "Stella に任せたタスク",
         "画像・動画・音楽・3D",
         "音声、読み上げ、音声入力",
-        "Web 検索、地図、クラウドブラウザ",
-        "ホスト型サイトとプレビュー"
+        "Web 検索、地図、クラウドブラウザ"
       ],
       "windowsLabel": "例: {plan} の利用枠",
       "nextHours": "今後 {hours} 時間",

@@ -606,10 +606,7 @@
       "description": "Planos da Stella: {plans}. Um único orçamento paga tudo o que a Stella executa para você.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "experimente a stella",
-        "plus": "stella mais inteligente",
-        "pro": "stella mais inteligente, mais uso",
-        "max": "stella mais inteligente, uso máximo"
+        "free": "experimente a stella"
       }
     },
     "pricePerMonth": "{price}/mês",
@@ -623,42 +620,6 @@
           "Use seus próprios modelos e chaves",
           "{drive} de armazenamento no Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Stella mais inteligente",
-        "includes": [
-          "Modelos da Stella incluídos",
-          "Voz ao vivo incluída",
-          "Imagem, vídeo, música e 3D incluídos",
-          "Nuvem incluída: as tarefas continuam com o computador desligado",
-          "{drive} de armazenamento no Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Stella mais inteligente, mais uso",
-        "includes": [
-          "{multiple}x o uso do Plus",
-          "Rode várias tarefas ao mesmo tempo",
-          "Modelos da Stella incluídos",
-          "Voz ao vivo incluída",
-          "Imagem, vídeo, música e 3D incluídos",
-          "Nuvem incluída: as tarefas continuam com o computador desligado",
-          "{drive} de armazenamento no Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Stella mais inteligente, uso máximo",
-        "includes": [
-          "{multiple}x o uso do Plus",
-          "Modelos da Stella incluídos",
-          "Voz ao vivo incluída",
-          "Imagem, vídeo, música e 3D incluídos",
-          "Nuvem incluída: as tarefas continuam com o computador desligado",
-          "{drive} de armazenamento no Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Planos",
-      "recommended": "Recomendado",
-      "freeTagline": "No seu plano do ChatGPT, Claude ou Gemini",
       "perMonth": "por mês",
       "noCardNeeded": "Sem cartão",
       "choosePlan": "Escolher {plan}",
@@ -738,8 +697,7 @@
         "Tarefas que a Stella faz para você",
         "Imagem, vídeo, música e 3D",
         "Voz, leitura em voz alta e ditado",
-        "Busca na web, mapas e navegador na nuvem",
-        "Sites e prévias hospedados"
+        "Busca na web, mapas e navegador na nuvem"
       ],
       "windowsLabel": "Exemplo: janelas de uso no {plan}",
       "nextHours": "Próximas {hours} horas",

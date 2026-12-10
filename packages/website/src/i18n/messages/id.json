@@ -606,10 +606,7 @@
       "description": "Paket Stella: {plans}. Satu anggaran membayar semua yang dijalankan Stella untuk Anda.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "coba stella",
-        "plus": "stella lebih cerdas",
-        "pro": "stella lebih cerdas, pemakaian lebih banyak",
-        "max": "stella lebih cerdas, pemakaian tertinggi"
+        "free": "coba stella"
       }
     },
     "pricePerMonth": "{price}/bln",
@@ -623,42 +620,6 @@
           "Pakai model dan kunci Anda sendiri",
           "Penyimpanan Drive {drive}"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Stella lebih cerdas",
-        "includes": [
-          "Termasuk model Stella",
-          "Termasuk suara langsung",
-          "Termasuk gambar, video, musik, dan 3D",
-          "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
-          "Penyimpanan Drive {drive}"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Stella lebih cerdas, pemakaian lebih banyak",
-        "includes": [
-          "{multiple}x pemakaian Plus",
-          "Jalankan banyak tugas sekaligus",
-          "Termasuk model Stella",
-          "Termasuk suara langsung",
-          "Termasuk gambar, video, musik, dan 3D",
-          "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
-          "Penyimpanan Drive {drive}"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Stella lebih cerdas, pemakaian tertinggi",
-        "includes": [
-          "{multiple}x pemakaian Plus",
-          "Termasuk model Stella",
-          "Termasuk suara langsung",
-          "Termasuk gambar, video, musik, dan 3D",
-          "Termasuk cloud, jadi tugas tetap berjalan saat komputer mati",
-          "Penyimpanan Drive {drive}"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Paket",
-      "recommended": "Direkomendasikan",
-      "freeTagline": "Dengan paket ChatGPT, Claude, atau Gemini Anda",
       "perMonth": "per bulan",
       "noCardNeeded": "Tanpa kartu",
       "choosePlan": "Pilih {plan}",
@@ -738,8 +697,7 @@
         "Tugas yang dikerjakan Stella untuk Anda",
         "Gambar, video, musik, dan 3D",
         "Suara, bacakan, dan dikte",
-        "Pencarian web, peta, dan browser cloud",
-        "Situs dan pratinjau yang di-hosting"
+        "Pencarian web, peta, dan browser cloud"
       ],
       "windowsLabel": "Contoh: jendela pemakaian di {plan}",
       "nextHours": "{hours} jam ke depan",

@@ -606,10 +606,7 @@
       "description": "Stella 方案：{plans}。一份預算，涵蓋 Stella 為你執行的一切。",
       "planSummary": "{plan} — {price}，{tagline}",
       "planSummaryTaglines": {
-        "free": "試用 Stella",
-        "plus": "更聰明的 Stella",
-        "pro": "更聰明的 Stella，更多用量",
-        "max": "更聰明的 Stella，最高用量"
+        "free": "試用 Stella"
       }
     },
     "pricePerMonth": "{price}/月",
@@ -623,42 +620,6 @@
           "使用你自己的模型和金鑰",
           "{drive} Drive 儲存空間"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "更聰明的 Stella",
-        "includes": [
-          "包含 Stella 的模型",
-          "包含即時語音",
-          "包含圖片、影片、音樂和 3D",
-          "包含雲端，電腦關機時任務也能繼續執行",
-          "{drive} Drive 儲存空間"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "更聰明的 Stella，更多用量",
-        "includes": [
-          "Plus 的 {multiple} 倍用量",
-          "同時執行多個任務",
-          "包含 Stella 的模型",
-          "包含即時語音",
-          "包含圖片、影片、音樂和 3D",
-          "包含雲端，電腦關機時任務也能繼續執行",
-          "{drive} Drive 儲存空間"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "更聰明的 Stella，最高用量",
-        "includes": [
-          "Plus 的 {multiple} 倍用量",
-          "包含 Stella 的模型",
-          "包含即時語音",
-          "包含圖片、影片、音樂和 3D",
-          "包含雲端，電腦關機時任務也能繼續執行",
-          "{drive} Drive 儲存空間"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "方案",
-      "recommended": "推薦",
-      "freeTagline": "使用你的 ChatGPT、Claude 或 Gemini 方案",
       "perMonth": "每月",
       "noCardNeeded": "無需信用卡",
       "choosePlan": "選擇 {plan}",
@@ -738,8 +697,7 @@
         "Stella 為你處理的任務",
         "圖片、影片、音樂和 3D",
         "語音、朗讀和聽寫",
-        "網頁搜尋、地圖和雲端瀏覽器",
-        "託管的網站和預覽"
+        "網頁搜尋、地圖和雲端瀏覽器"
       ],
       "windowsLabel": "範例：{plan} 的用量週期",
       "nextHours": "接下來 {hours} 小時",
