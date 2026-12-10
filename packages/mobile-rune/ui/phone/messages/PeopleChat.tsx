@@ -706,17 +706,19 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
     if (lastSeq > conversation.lastReadSeq || conversation.unread > 0 || conversation.mentioned) void socialCall("social.markRead", { conversationId, seq: lastSeq }).catch(() => undefined);
   }, [conversationId, lastSeq, conversation?.unread, conversation?.mentioned, windowed, onScreen]);
 
-  // Open here: a channel keeps delivering to this phone while it is (and pushes stay away). Only
-  // while it is on screen: in the background the server must push instead.
+  // Open here: social.focus keeps a Team channel delivering live to this phone (and its pushes away), so it runs
+  // whenever the conversation is open with the app in front, drawer or other tab or not (as the desktop does,
+  // fa224f0e0b); only read marking waits for it to be on screen. In the background the server must push instead.
+  const appVisible = useAppVisible();
   useEffect(() => {
-    if (!onScreen) return;
+    if (!appVisible) return;
     void socialCall("social.focus", { conversationId }).catch(() => undefined);
     const timer = setInterval(() => void socialCall("social.focus", { conversationId }).catch(() => undefined), FOCUS_EVERY_MS);
     return () => {
       clearInterval(timer);
       void socialCall("social.focus", { conversationId: null }).catch(() => undefined);
     };
-  }, [conversationId, onScreen]);
+  }, [conversationId, appVisible]);
 
   useEffect(() => () => void (chatAtEnd.current = true), []);
   // Dev timing: each time the newest message shown changes (like Stella's chat.tail), for switch and receive times.
