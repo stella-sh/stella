@@ -128,6 +128,7 @@ export const cloudTurnRefusal = (
     OwnerSnapshot,
     | "cloudSandbox"
     | "usageLimit"
+    | "hostedModelLimit"
     | "billingUnavailable"
     | "connectedEngines"
     | "connectedProviders"
@@ -155,6 +156,9 @@ export const cloudTurnRefusal = (
   if (execution.engine === "stella" && lane !== "wake") {
     if (snapshot.billingUnavailable) {
       return { code: "billing_unavailable", message: BILLING_UNAVAILABLE_MESSAGE, retryable: true };
+    }
+    if (snapshot.hostedModelLimit) {
+      return { code: "usage_limit", message: snapshot.hostedModelLimit.message, retryable: false };
     }
     if (snapshot.usageLimit) {
       return { code: "usage_limit", message: snapshot.usageLimit.message, retryable: false };

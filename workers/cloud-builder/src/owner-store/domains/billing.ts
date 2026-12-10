@@ -16,6 +16,7 @@ import {
 import type { GatewayUsageEvent } from "@stella/contracts/gateway/usage";
 import {
   STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE,
+  STELLA_OWN_AI_NEEDED_MESSAGE,
   STELLA_USAGE_LIMIT_MESSAGES,
   type StellaUsageLimit,
 } from "@stella/contracts/stella-usage-limit";
@@ -23,7 +24,11 @@ import {
   LIGHTER_MODEL_AT_USED_SHARE,
   PAYING_SUBSCRIPTION_STATUSES,
   PLAN_CATALOG,
+  isLegacyBillingPlan,
+  isSoldBillingPlan,
   normalizeBillingPlan,
+  planHasHostedModels,
+  type SoldBillingPlan,
 } from "@stella/contracts/billing-plans";
 import {
   FIXED_INFRA_TARIFF,
@@ -236,6 +241,20 @@ export const BILLING_CHECKOUT_MIGRATION = {
  * checkout is posted (it is applied when the purchase is), and a closed dispute stays closed
  * when an older "created" event arrives after it.
  */
+/**
+ * Prepaid credit bought before Stella's hosted models were retired keeps paying for them until it is spent. The part
+ * of an account's balance that may is `hosted_credit`, taken from the balance when this migration runs, which is the
+ * first time the new Worker touches the owner (so before any purchase it handles). Spending credit uses it up first;
+ * a refund or dispute that lowers the balance lowers it to match.
+ */
+export const BILLING_HOSTED_CREDIT_MIGRATION = {
+  id: "billing.11-hosted-credit",
+  statements: [
+    "ALTER TABLE billing_account ADD COLUMN hosted_credit INTEGER NOT NULL DEFAULT 0",
+    "UPDATE billing_account SET hosted_credit = MAX(0, credit_balance)",
+  ],
+};
+
 export const BILLING_PAYMENT_ADJUSTMENT_MIGRATION = {
   id: "billing.8-payment-adjustments",
   statements: [
@@ -281,6 +300,8 @@ type AccountRow = {
   identity_level: number;
   reported_plan: string | null;
   updated_at: number;
+  /** Credit from before hosted models were retired; see BILLING_HOSTED_CREDIT_MIGRATION. */
+  hosted_credit: number;
 };
 
 const weekBounds = (now: number) => {
@@ -347,6 +368,7 @@ const defaultAccount = (now: number): AccountRow => ({
   identity_level: 1,
   reported_plan: null,
   updated_at: now,
+  hosted_credit: 0,
 });
 
 const readAccount = (db: OwnerDbReader, now: number): AccountRow =>
@@ -379,6 +401,39 @@ const plan = (row: AccountRow): BillingPlan => normalizeBillingPlan(row.plan);
 
 const hasLiveSubscription = (row: AccountRow): boolean =>
   plan(row) !== "free" && PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status);
+
+const hasLegacySubscription = (row: AccountRow): boolean =>
+  isLegacyBillingPlan(plan(row)) && PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status);
+
+/**
+ * How an account reaches Stella's hosted models (Stella-picked and named Stella models on the gateway's managed lane).
+ * "plan": through its plan's allowance and credit, exactly as before they were retired: a paying legacy plan, an
+ * unlimited (staff/test) account, a Stella without billing, or any Free account while the rollout switch holds them
+ * open. "credit": only through credit bought before the change, never the plan's allowance. "none": not at all; it
+ * runs on its own AI.
+ */
+type HostedModelAccess = "plan" | "credit" | "none";
+
+const hostedCredit = (row: AccountRow): number =>
+  Math.max(0, Math.min(row.hosted_credit ?? 0, row.credit_balance));
+
+const hostedModelAccess = (config: BillingConfig, row: AccountRow): HostedModelAccess => {
+  if (!config.enabled || row.usage_mode === "unlimited" || hasLegacySubscription(row)) return "plan";
+  if (config.hostedModelsForEveryone && plan(row) === "free") return "plan";
+  return hostedCredit(row) > 0 ? "credit" : "none";
+};
+
+const OWN_AI_LIMIT: StellaUsageLimit = {
+  reason: "free_allowance",
+  message: STELLA_OWN_AI_NEEDED_MESSAGE,
+  cause: "own_ai",
+};
+
+/** What a plan's own limit says once it is reached. Stella Cloud has no plan to move up to, only credit. */
+const planLimitMessage = (current: BillingPlan, label: string): string =>
+  current === "cloud"
+    ? `You've reached your ${label} plan's usage limit for now. Add credit to keep going, or wait until it resets.`
+    : `You've reached your ${label} plan's usage limit for now. Add credit or upgrade to keep going, or wait until it resets.`;
 
 const isPaying = (row: AccountRow): boolean =>
   (plan(row) !== "free" && PAYING_SUBSCRIPTION_STATUSES.has(row.subscription_status)) ||
@@ -469,7 +524,7 @@ const lighterModelUntil = (
   snapshot: UsageSnapshot,
   row: AccountRow,
 ): number | null => {
-  if (current === "free" || row.usage_mode === "unlimited" || row.credit_balance > 0) return null;
+  if (!planHasHostedModels(current) || row.usage_mode === "unlimited" || row.credit_balance > 0) return null;
   const near = [snapshot.rolling, snapshot.weekly, snapshot.monthly].filter(
     (window) => window.limit > 0 && window.used >= window.limit * LIGHTER_MODEL_AT_USED_SHARE,
   );
@@ -492,7 +547,8 @@ export type BillingAccess = {
   lighterModelUntil: number | null;
 };
 
-const audienceFor = (current: BillingPlan): ManagedModelAudience => current;
+/** Plans without hosted models of their own use Free's gateway audience (limits, and Free's model on pre-change credit). */
+const audienceFor = (current: BillingPlan): ManagedModelAudience => (current === "cloud" ? "free" : current);
 
 const accessFor = (
   config: BillingConfig,
@@ -540,12 +596,16 @@ const accessFor = (
   const retryAfterMs = Math.max(1_000, blocking.window.resetAt - now);
   const label = config.plans[current].label;
   const freeAllowance = current === "free";
+  if (freeAllowance && !config.hostedModelsForEveryone) {
+    // Free has no allowance since hosted models were retired: whatever it reached for, the answer is its own AI.
+    return { ...base, allowed: false, downgraded: false, audience: audienceFor(current), retryAfterMs, message: OWN_AI_LIMIT.message, usageLimit: OWN_AI_LIMIT };
+  }
   const onOtherAccount = freeAllowance && blocking.lifetime && withheld;
   const message = onOtherAccount
     ? STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE
     : freeAllowance
       ? STELLA_USAGE_LIMIT_MESSAGES.free_allowance
-      : `You've reached your ${label} plan's usage limit for now. Add credit or upgrade to keep going, or wait until it resets.`;
+      : planLimitMessage(current, label);
   return {
     ...base,
     allowed: false,
@@ -556,6 +616,42 @@ const accessFor = (
     usageLimit: freeAllowance
       ? { reason: "free_allowance", message, ...(onOtherAccount ? { cause: "computer" as const } : {}) }
       : { reason: "plan_limit", message, retryAfterMs },
+  };
+};
+
+/**
+ * Access to Stella's hosted models (session capabilities, cloud turns on Stella's models, background model calls).
+ * An account whose plan has them gets exactly what `accessFor` gives it. Pre-change credit pays alone, never from a
+ * plan allowance. Everyone else is refused with the own-AI limit, which their own models and keys never consult.
+ */
+const hostedModelAccessFor = (
+  config: BillingConfig,
+  row: AccountRow,
+  now: number,
+  reserved: number,
+  floorMicroCents = 0,
+  withheld = false,
+): BillingAccess & { hosted: HostedModelAccess } => {
+  const hosted = hostedModelAccess(config, row);
+  if (hosted === "plan") return { ...accessFor(config, row, now, reserved, floorMicroCents, withheld), hosted };
+  const current = plan(row);
+  const credit = hosted === "credit" ? hostedCredit(row) : 0;
+  const allowed = credit > 0 && credit >= floorMicroCents;
+  return {
+    plan: current,
+    identityLevel: identityLevel(row),
+    unlimited: false,
+    allowed,
+    downgraded: false,
+    audience: audienceFor(current),
+    retryAfterMs: allowed ? 0 : LIFETIME_RETRY_AFTER_MS,
+    message: allowed ? "" : OWN_AI_LIMIT.message,
+    remainingMicroCents: credit,
+    availableMicroCents: Math.max(0, credit - reserved),
+    reservedMicroCents: reserved,
+    ...(allowed ? {} : { usageLimit: OWN_AI_LIMIT }),
+    lighterModelUntil: null,
+    hosted,
   };
 };
 
@@ -591,8 +687,28 @@ export const billingPaying = (ctx: { db: OwnerDbReader; now: number }): boolean 
 
 export const freeComputerStanding = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): FreeComputerStanding => {
   const row = readAccount(ctx.db, ctx.now);
-  return { eligible: !billingOff(ctx.env) && plan(row) === "free" && !isPaying(row) && row.usage_mode !== "unlimited" };
+  return {
+    eligible:
+      !billingOff(ctx.env) &&
+      freeAllowanceOffered(ctx.env) &&
+      plan(row) === "free" &&
+      !isPaying(row) &&
+      row.usage_mode !== "unlimited",
+  };
 };
+
+/** Whether Free still has an allowance of hosted models to tie to a computer: only while the rollout switch holds it. */
+export const freeAllowanceOffered = (env: Cloudflare.Env): boolean => {
+  try {
+    return billingConfig(env).hostedModelsForEveryone;
+  } catch {
+    return true;
+  }
+};
+
+/** What billing.status reports as `hostedModels`. */
+export const hostedModelsAvailable = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): boolean =>
+  hostedModelAccess(billingConfig(ctx.env), readAccount(ctx.db, ctx.now)) !== "none";
 
 const billingOff = (env: Cloudflare.Env): boolean => {
   try {
@@ -623,7 +739,7 @@ export const billingAccess = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now
   );
 
 const modelAccess = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }): BillingAccess =>
-  accessFor(
+  hostedModelAccessFor(
     billingConfig(ctx.env),
     readAccount(ctx.db, ctx.now),
     ctx.now,
@@ -661,21 +777,29 @@ const standingOf = (config: BillingConfig, row: AccountRow, now: number, access:
   return usage ? { plan: access.plan, usage } : { plan: access.plan };
 };
 
+/**
+ * A cloud turn's billing: `usageLimit` is the plan's own limit (what containers and other metered work stop at), and
+ * `hostedModelLimit` is set when the account can't use Stella's hosted models; `allowance` is what a turn may spend on
+ * them. For an account whose plan has hosted models both limits are the same one, as before.
+ */
 export const turnAllowance = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now: number }) => {
   const config = billingConfig(ctx.env);
   const row = readAccount(ctx.db, ctx.now);
   const withheld = freeAllowanceWithheld(ctx.db);
-  const access = accessFor(config, row, ctx.now, reservedGrants(ctx.db, ctx.now), MIN_MODEL_REQUEST_MICRO_CENTS, withheld);
+  const reserved = reservedGrants(ctx.db, ctx.now);
+  const access = accessFor(config, row, ctx.now, reserved, MIN_MODEL_REQUEST_MICRO_CENTS, withheld);
+  const hosted = hostedModelAccessFor(config, row, ctx.now, reserved, MIN_MODEL_REQUEST_MICRO_CENTS, withheld);
   const standing = standingOf(config, row, ctx.now, access, withheld);
   return {
     plan: access.plan,
     ...(standing ? { standing } : {}),
     identityLevel: access.identityLevel,
     ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}),
+    ...(hosted.hosted !== "plan" && hosted.usageLimit ? { hostedModelLimit: hosted.usageLimit } : {}),
     allowance: {
-      audience: access.audience,
-      budgetMicroCents: capabilityBudget(access, reservedGrants(ctx.db, ctx.now)),
-      ...(access.lighterModelUntil !== null ? { lighterUntil: access.lighterModelUntil } : {}),
+      audience: hosted.audience,
+      budgetMicroCents: capabilityBudget(hosted, reserved),
+      ...(hosted.lighterModelUntil !== null ? { lighterUntil: hosted.lighterModelUntil } : {}),
     },
   };
 };
@@ -807,15 +931,26 @@ export const cancelSpend = (ctx: OwnerContext, id: string): void => {
   claimReceipt(ctx, cancelledSpendReceipt(id), 0);
 };
 
-const charge = (ctx: OwnerContext, costMicroCents: number): number => {
+/**
+ * Charges spend to the plan's windows first, then credit. `hostedModel` spend by an account whose plan has no hosted
+ * models comes from credit only (its pre-change credit): it never touches the plan's allowance, and the little a
+ * request can overrun its hold past the credit is not billed. Credit is used oldest first, so pre-change credit goes
+ * before anything bought later.
+ */
+const charge = (ctx: OwnerContext, costMicroCents: number, options: { hostedModel?: boolean } = {}): number => {
   const cost = Math.max(0, Math.floor(costMicroCents));
   const row = ensureAccount(ctx.db, ctx.now);
-  const snapshot = usageSnapshot(billingConfig(ctx.env), row, ctx.now, freeAllowanceWithheld(ctx.db));
+  const config = billingConfig(ctx.env);
+  const snapshot = usageSnapshot(config, row, ctx.now, freeAllowanceWithheld(ctx.db));
+  const creditOnly = options.hostedModel === true && hostedModelAccess(config, row) !== "plan";
   const fromCredit =
     row.usage_mode === "unlimited"
       ? 0
-      : Math.min(Math.max(0, row.credit_balance), Math.max(0, cost - includedHeadroom(snapshot)));
-  const included = cost - fromCredit;
+      : creditOnly
+        ? Math.min(Math.max(0, row.credit_balance), cost)
+        : Math.min(Math.max(0, row.credit_balance), Math.max(0, cost - includedHeadroom(snapshot)));
+  const included = creditOnly ? 0 : cost - fromCredit;
+  const balance = row.credit_balance - fromCredit;
   updateAccount(ctx.db, {
     ...snapshot.normalized,
     rolling_used: snapshot.normalized.rolling_used + included,
@@ -823,8 +958,9 @@ const charge = (ctx: OwnerContext, costMicroCents: number): number => {
     monthly_used: snapshot.normalized.monthly_used + included,
     total_used: row.total_used + cost,
     total_requests: row.total_requests + 1,
-    credit_balance: row.credit_balance - fromCredit,
+    credit_balance: balance,
     credit_consumed: row.credit_consumed + fromCredit,
+    hosted_credit: Math.max(0, Math.min((row.hosted_credit ?? 0) - fromCredit, balance)),
     updated_at: ctx.now,
   });
   return fromCredit;
@@ -1048,7 +1184,7 @@ export const applyGatewayUsage = (ctx: OwnerContext, events: GatewayUsageEvent[]
     if (event.kind === "turn" && event.turnId) {
       ctx.db.run("UPDATE billing_grants SET settled = settled + ? WHERE jti = ?", charged, `turn:${event.turnId}`);
     }
-    const fromCredit = charged > 0 ? charge(ctx, charged) : 0;
+    const fromCredit = charged > 0 ? charge(ctx, charged, { hostedModel: true }) : 0;
     const providerCost = event.providerCostMicroCents ?? event.usage.costMicroCents ?? event.chargedMicroCents;
     if (event.billable || providerCost > 0) {
       recordCost(
@@ -1135,7 +1271,7 @@ export const setAdminPlan = (
 
 export const grantAdminCredit = (
   ctx: OwnerContext,
-  input: { grantId: string; amountCents: number; note: string },
+  input: { grantId: string; amountCents: number; note: string; hostedModels?: boolean },
 ): { granted: boolean } => {
   const id = `admin:${input.grantId}`;
   if (ctx.db.one("SELECT 1 AS seen FROM billing_credit_purchases WHERE checkout_session_id = ?", id)) {
@@ -1153,6 +1289,8 @@ export const grantAdminCredit = (
   updateAccount(ctx.db, {
     credit_balance: row.credit_balance + amount,
     credit_purchased: row.credit_purchased + amount,
+    // Support can restore credit that pays for hosted models the way credit from before their retirement does.
+    ...(input.hostedModels ? { hosted_credit: (row.hosted_credit ?? 0) + amount } : {}),
     updated_at: ctx.now,
   });
   scheduleCostExport(ctx);
@@ -1454,6 +1592,8 @@ const ensureCustomer = async (ctx: OwnerContext): Promise<string> => {
 };
 
 const ALREADY_SUBSCRIBED = "You already have a subscription. Use Manage billing to change it.";
+const PLAN_NOT_SOLD = "Plus, Pro and Max are no longer sold. Stella Cloud is the plan you can choose.";
+const CREDIT_NEEDS_SUBSCRIPTION = "Extra credit comes with Stella Cloud.";
 
 const refuseSecondSubscription = (row: AccountRow): void => {
   if (hasLiveSubscription(row)) throw new RpcError("CONFLICT", ALREADY_SUBSCRIBED);
@@ -1718,6 +1858,43 @@ const reuseOpenSubscriptionCheckout = async (
 
 const checkoutExpiry = (ctx: OwnerContext): number => Math.floor((ctx.now + CHECKOUT_LIFETIME_MS) / 1000);
 
+/**
+ * A paying Plus, Pro or Max subscriber who chose Stella Cloud (the app's confirm step says it replaces their plan for
+ * good): Stripe's own confirm page for moving that subscription to Stella Cloud's price. It shows what changes and
+ * charges nothing until they confirm; from then on syncSubscription sees Stella Cloud's price and the plan is
+ * "cloud". Nothing else can move a subscription between plans: the portal Stella opens doesn't offer plan changes.
+ */
+const switchToSoldPlan = async (
+  ctx: OwnerContext,
+  config: BillingConfig,
+  subscription: StripeSubscription,
+  wanted: SoldBillingPlan,
+  returnUrl: string,
+): Promise<{ url: string; sessionId: string }> => {
+  const item = subscription.items?.data?.[0] as { id?: string } | undefined;
+  if (!item?.id || (subscription.items?.data?.length ?? 0) !== 1) {
+    log("error", "billing_switch_unexpected_items", { ownerId: ctx.ownerId, subscriptionId: subscription.id });
+    throw new RpcError("UNAVAILABLE", "Your plan can't be changed here right now. Contact support.", { retryable: false });
+  }
+  const priceId = await verifyStripePrice(ctx.env, config, wanted);
+  const { stripeRequest, StripeError } = await loadStripe();
+  const session = await stripeRequest<{ id: string; url: string | null }>(ctx.env, "POST", "/billing_portal/sessions", {
+    customer: subscription.customer,
+    return_url: withCheckoutStatus(returnUrl, "cancel"),
+    flow_data: {
+      type: "subscription_update_confirm",
+      subscription_update_confirm: {
+        subscription: subscription.id,
+        items: [{ id: item.id, price: priceId, quantity: 1 }],
+      },
+      after_completion: { type: "redirect", redirect: { return_url: withCheckoutStatus(returnUrl, "success") } },
+    },
+  });
+  if (!session.url) throw new StripeError(502, "Stripe returned no confirm URL.");
+  log("info", "billing_switch_offered", { ownerId: ctx.ownerId, from: plan(ensureAccount(ctx.db, ctx.now)), to: wanted });
+  return { url: session.url, sessionId: session.id };
+};
+
 const checkout = async (
   ctx: OwnerContext,
   args: BillingCalls["billing.checkout"]["args"],
@@ -1736,14 +1913,25 @@ const checkout = async (
   );
   const config = billingConfig(ctx.env);
   const returnUrl = normalizeReturnUrl(args.returnUrl);
-  refuseSecondSubscription(ensureAccount(ctx.db, ctx.now));
+  const wanted = args.plan;
+  if (!isSoldBillingPlan(wanted)) throw new RpcError("BAD_REQUEST", PLAN_NOT_SOLD);
+  const account = ensureAccount(ctx.db, ctx.now);
+  if (!hasLegacySubscription(account)) refuseSecondSubscription(account);
   try {
     const customer = await ensureCustomer(ctx);
     return await inStripeOrder(ctx, async () => {
       const live = await liveStripeSubscription(ctx, customer);
       if (live) {
         syncSubscription(ctx, live);
-        refuseSecondSubscription(ensureAccount(ctx.db, ctx.now));
+        const synced = ensureAccount(ctx.db, ctx.now);
+        if (hasLegacySubscription(synced) && synced.stripe_subscription_id === live.id) {
+          return await switchToSoldPlan(ctx, config, live, wanted, returnUrl);
+        }
+        refuseSecondSubscription(synced);
+        throw new RpcError("CONFLICT", ALREADY_SUBSCRIBED);
+      }
+      if (hasLegacySubscription(ensureAccount(ctx.db, ctx.now))) {
+        // A legacy plan outside Stripe (complimentary) has no subscription to move.
         throw new RpcError("CONFLICT", ALREADY_SUBSCRIBED);
       }
       const reused = await reuseOpenSubscriptionCheckout(ctx, args.plan);
@@ -1800,6 +1988,11 @@ const creditCheckout = async (
     "Too many checkout requests. Please wait a moment and try again.",
   );
   const returnUrl = normalizeReturnUrl(args.returnUrl);
+  if (!hasLiveSubscription(ensureAccount(ctx.db, ctx.now))) {
+    // Credit pays for metered use beyond a plan's allowance. Without hosted models Free has none, and credit must
+    // not become a way back to them.
+    throw new RpcError("FORBIDDEN", CREDIT_NEEDS_SUBSCRIPTION);
+  }
   try {
     const { stripeRequest, StripeError } = await loadStripe();
     const customer = await ensureCustomer(ctx);
@@ -1908,7 +2101,10 @@ const syncSubscription = (ctx: OwnerContext, subscription: StripeSubscription): 
     typeof subscription.default_payment_method === "object" && subscription.default_payment_method
       ? subscription.default_payment_method.card
       : undefined;
-  const startsPaying = plan(row) === "free" && nextPlan !== "free";
+  // Moving from a legacy plan to Stella Cloud starts Stella Cloud's own allowance: the legacy plan's use this period
+  // was mostly Stella's models, which Stella Cloud doesn't have.
+  const startsPaying =
+    (plan(row) === "free" && nextPlan !== "free") || (isLegacyBillingPlan(plan(row)) && isSoldBillingPlan(nextPlan));
   updateAccount(ctx.db, {
     plan: nextPlan,
     usage_mode: nextPlan === plan(row) ? row.usage_mode : "default",
@@ -2071,7 +2267,12 @@ const takeBackCredit = (
   const row = ensureAccount(ctx.db, ctx.now);
   const taken = Math.min(amount, Math.max(0, row.credit_balance));
   const unrecovered = amount - taken;
-  updateAccount(ctx.db, { credit_balance: row.credit_balance - taken, updated_at: ctx.now });
+  const balance = row.credit_balance - taken;
+  updateAccount(ctx.db, {
+    credit_balance: balance,
+    hosted_credit: Math.max(0, Math.min(row.hosted_credit ?? 0, balance)),
+    updated_at: ctx.now,
+  });
   if (unrecovered > 0) {
     ctx.db.run(
       "UPDATE billing_credit_purchases SET unrecovered = unrecovered + ? WHERE checkout_session_id = ?",
@@ -2382,6 +2583,7 @@ const status = (ctx: {
     isAnonymous: false,
     identityLevel: identityLevel(row),
     plan: config.enabled ? plan(row) : "max",
+    hostedModels: hostedModelAccess(config, row) !== "none",
     ...(standing ? { standing } : {}),
     cloudSandbox: cloudSandboxAccess(ctx),
     ...(access.usageLimit ? { usageLimit: access.usageLimit } : {}),
@@ -2443,12 +2645,13 @@ export const billingDomain = {
     BILLING_PAYMENT_ADJUSTMENT_MIGRATION,
     BILLING_VOICE_HANGUP_REFUND_MIGRATION,
     BILLING_COST_OUTCOME_MIGRATION,
+    BILLING_HOSTED_CREDIT_MIGRATION,
   ],
   calls: {
     "billing.checkout": {
       scope: "owner",
       parse: object({
-        plan: literal("plus", "pro", "max"),
+        plan: literal("cloud", "plus", "pro", "max"),
         returnUrl: returnUrlArg,
         source: optional(string({ max: 32 })),
         appStoreCountry: optional(string({ max: 8 })),

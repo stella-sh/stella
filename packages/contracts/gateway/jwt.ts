@@ -253,6 +253,9 @@ export const validateCapabilityClaims = (
   if (value.usageCause !== undefined && !isStellaUsageLimitCause(value.usageCause)) {
     return false;
   }
+  if (value.ownAi !== undefined && value.ownAi !== true) {
+    return false;
+  }
   if (value.lighterUntil !== undefined && !isFiniteNumber(value.lighterUntil)) {
     return false;
   }

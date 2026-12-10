@@ -681,20 +681,42 @@ const lastPickOn = (db: OwnerDbReader, provider: EngineProvider): CloudExecution
   return pick?.engine === provider ? pick : null;
 };
 
+const PROVIDER_PICK_PREFIX = "provider:";
+
+/** The model last picked on one of the account's connected key providers, newest first. */
+const lastProviderPick = (db: OwnerDbReader, connectedProviders: readonly string[]): CloudExecutionSelection | null => {
+  const rows = db.all<{ execution: string }>(
+    "SELECT execution FROM engine_plan_picks WHERE provider LIKE ? ORDER BY updated_at DESC",
+    `${PROVIDER_PICK_PREFIX}%`,
+  );
+  for (const row of rows) {
+    const pick = parseStored(row.execution);
+    if (pick?.engine === "provider" && connectedProviders.includes(pick.provider)) return pick;
+  }
+  return null;
+};
+
 const connectedPlanDefault = (
   db: OwnerDbReader,
   connectedEngines: NonNullable<OwnerSnapshot["connectedEngines"]>,
   claudeRuns: boolean,
+  connectedProviders?: readonly string[],
 ): CloudExecutionSelection =>
   claudeRuns && connectedEngines.includes("anthropic")
     ? (lastPickOn(db, "anthropic") ?? DEFAULT_CLOUD_ANTHROPIC_EXECUTION)
     : connectedEngines.includes("chatgpt")
       ? (lastPickOn(db, "chatgpt") ?? DEFAULT_CLOUD_CODEX_EXECUTION)
-      : DEFAULT_EXECUTION;
+      : ((connectedProviders && lastProviderPick(db, connectedProviders)) ?? DEFAULT_EXECUTION);
 
 export const snapshotEngines = (
   db: OwnerDbReader,
-  options: { cloudSandbox: boolean; ownerMode?: boolean; managedModels?: boolean },
+  options: {
+    cloudSandbox: boolean;
+    ownerMode?: boolean;
+    managedModels?: boolean;
+    /** False for an account without Stella's hosted models: a Stella pick stands in for what it has connected. */
+    hostedModels?: boolean;
+  },
 ): Pick<OwnerSnapshot, "execution" | "picked" | "connectedEngines" | "connectedProviders" | "cloudClaudeLoginEnded"> => {
   const connectedEngines = connectedEnginesOf(db);
   const connectedProviders = connectedProvidersOf(db);
@@ -705,13 +727,17 @@ export const snapshotEngines = (
     (selection.engine === "provider"
       ? connectedProviders.includes(selection.provider)
       : connectedEngines.includes(selection.engine));
+  const ownAi = options.hostedModels === false && selection.engine === "stella";
   const prefersOwnPlan =
-    options.ownerMode === true &&
-    selection.engine === "stella" &&
-    (selection.model === DEFAULT_EXECUTION.model || options.managedModels === false);
+    ownAi ||
+    (options.ownerMode === true &&
+      selection.engine === "stella" &&
+      (selection.model === DEFAULT_EXECUTION.model || options.managedModels === false));
   const standsIn = !runnable || prefersOwnPlan;
   return {
-    execution: standsIn ? connectedPlanDefault(db, connectedEngines, options.cloudSandbox && !loginEnded) : selection,
+    execution: standsIn
+      ? connectedPlanDefault(db, connectedEngines, options.cloudSandbox && !loginEnded, ownAi ? connectedProviders : undefined)
+      : selection,
     ...(standsIn ? { picked: selection } : {}),
     connectedEngines,
     connectedProviders,
@@ -730,6 +756,16 @@ const writeSelection = (ctx: OwnerContext, execution: CloudExecutionSelection): 
     legacy,
     ctx.now,
   );
+  if (execution.engine === "provider") {
+    // Remembered so an account on its own AI can fall back to its key when a Stella pick can't run.
+    ctx.db.run(
+      `INSERT INTO engine_plan_picks (provider, execution, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (provider) DO UPDATE SET execution = excluded.execution, updated_at = excluded.updated_at`,
+      `${PROVIDER_PICK_PREFIX}${execution.provider}`,
+      JSON.stringify(execution),
+      ctx.now,
+    );
+  }
   if (execution.engine === "anthropic" || execution.engine === "chatgpt") {
     ctx.db.run(
       `INSERT INTO engine_plan_picks (provider, execution, updated_at) VALUES (?, ?, ?)

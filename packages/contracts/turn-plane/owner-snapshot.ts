@@ -32,6 +32,8 @@ export type OwnerSnapshot = {
     lighterUntil?: number;
   };
   usageLimit?: StellaUsageLimit;
+  /** Set when the account can't use Stella's hosted models (it runs on its own AI); `usageLimit` stays the plan's own. */
+  hostedModelLimit?: StellaUsageLimit;
   billingUnavailable?: true;
   execution: CloudExecutionSelection;
   picked?: CloudExecutionSelection;

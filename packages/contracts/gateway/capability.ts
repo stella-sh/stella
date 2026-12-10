@@ -52,6 +52,11 @@ export type GatewayCapabilityClaims = {
   ledgerScope?: "owner-relay-v2";
   usageLimit?: StellaUsageLimitReason;
   usageCause?: StellaUsageLimitCause;
+  /**
+   * The account has no hosted models and runs on its own AI: a refusal is worded with STELLA_OWN_AI_NEEDED_MESSAGE.
+   * Its own claim rather than `usageCause: "own_ai"`, which gateways from before it refuse outright.
+   */
+  ownAi?: true;
   lighterUntil?: number;
 };
 

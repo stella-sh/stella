@@ -34,6 +34,8 @@ import { capabilitySigningKey } from "../capability-signer.js";
 import { admitDeviceKey } from "../devices/device-key-pins.js";
 import { clientIp, rateKeyForIp } from "../http/client-ip.js";
 import { ownerModeEnabled } from "../selfhost/owner-mode.js";
+import { hostedModelsForEveryone } from "./plans.js";
+import { STELLA_OWN_AI_NEEDED_MESSAGE } from "@stella/contracts/stella-usage-limit";
 import { searchWeb, webSearchMaxCostMicroCents } from "../web-search.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -86,6 +88,26 @@ const json = (status: number, body: unknown): Response =>
       [DEVICE_PROOF_ALGS_HEADER]: DEVICE_PROOF_ALGS_VALUE,
     },
   });
+
+/**
+ * The signed-out trial ran on Stella's hosted models, which are retired unless the rollout switch holds them open.
+ * Retired, both trial routes answer the way the gateway refuses an account without hosted models: a final
+ * `usage_limit` worded as the free allowance having ended. Desktops from before the change mark that as the free
+ * allowance and offer to connect a plan (a `sign_in_required` would send them to sign in, which leads nowhere new);
+ * newer ones read `own_ai` and show the connect card. Nothing is retried: it is 402, not 5xx.
+ */
+const retiredTrial = (env: Cloudflare.Env): Response | null =>
+  hostedModelsForEveryone(env)
+    ? null
+    : json(402, {
+        error: {
+          code: "usage_limit",
+          reason: "free_allowance",
+          cause: "own_ai",
+          message: STELLA_OWN_AI_NEEDED_MESSAGE,
+          retryable: false,
+        },
+      });
 
 const refuse = (reason: AnonTrialRefusal): Response => {
   const body: AnonTrialRefusalBody = {
@@ -227,6 +249,8 @@ export async function handleAnonTrialCapabilityRoute(
   if (new URL(request.url).pathname !== ANON_TRIAL_CAPABILITY_PATH) return null;
   if (request.method !== "POST") return json(405, { error: { code: "bad_request", message: "Method not allowed." } });
   if (!anonTrialEnabled(env) || !env.DB) return refuse("off");
+  const retired = retiredTrial(env);
+  if (retired) return retired;
 
   const body = await readBody(request);
   if (!body) return badRequest("bad_request");
@@ -292,6 +316,8 @@ export async function handleAnonTrialSearchRoute(
   if (new URL(request.url).pathname !== ANON_TRIAL_SEARCH_PATH) return null;
   if (request.method !== "POST") return json(405, { error: { code: "bad_request", message: "Method not allowed." } });
   if (!anonTrialEnabled(env) || !env.DB) return refuse("off");
+  const retired = retiredTrial(env);
+  if (retired) return retired;
 
   const body = await readBody(request);
   const query = typeof body?.query === "string" ? body.query.trim() : "";
@@ -508,7 +534,7 @@ export const anonTrialStatus = async (
       .first<{ n: number }>(),
   ]);
   return {
-    enabled: anonTrialEnabled(env),
+    enabled: anonTrialEnabled(env) && hostedModelsForEveryone(env),
     trials: totals?.trials ?? 0,
     providerCostUsd: (totals?.provider_cost_micro_cents ?? 0) / dollarsToMicroCents(1),
     alertUsd: ANON_TRIAL_SPEND_ALERT_USD,

@@ -6,8 +6,10 @@ import type {
 } from "@stella/contracts/backend/billing";
 import {
   BILLING_PLANS,
+  LEGACY_BILLING_PLANS,
   PAID_BILLING_PLANS,
   PLAN_CATALOG,
+  type PlanBudget,
   type PlanDefinition,
 } from "@stella/contracts/billing-plans";
 
@@ -17,8 +19,34 @@ export type BillingConfig = {
   enabled: boolean;
   plans: PlanCatalog;
   freeEmailAllowanceShare: number;
+  /** Price ids by plan; "" when that plan's price isn't configured (Stella Cloud before STRIPE_PRICE_CLOUD is set). */
   stripePrices: Record<PaidBillingPlan, string>;
+  /**
+   * The staged-rollout hold: true while `STELLA_HOSTED_MODELS=everyone`, which keeps Stella's hosted models (the Free
+   * allowance, the signed-out trial and its search) the way they were before they were retired, for apps that haven't
+   * updated yet. Unset (the default) = retired: only paying legacy plans and pre-change credit reach them.
+   */
+  hostedModelsForEveryone: boolean;
 };
+
+/** The rollout switch's only value that keeps hosted models open to non-legacy accounts. Anything else = retired. */
+export const HOSTED_MODELS_FOR_EVERYONE = "everyone";
+
+export const hostedModelsForEveryone = (env: Cloudflare.Env): boolean =>
+  reader(env)("STELLA_HOSTED_MODELS")?.toLowerCase() === HOSTED_MODELS_FOR_EVERYONE;
+
+/**
+ * Free's allowance of Stella's hosted models before they were retired: $0.50 once, 40% of it for email-only accounts.
+ * Used only while the rollout switch holds hosted models open (the catalog's Free plan has none).
+ */
+const LEGACY_FREE_BUDGET: PlanBudget = {
+  rollingUsd: 0.5,
+  rollingWindowHours: 5,
+  weeklyUsd: 0.5,
+  monthlyUsd: 0.5,
+  oneTimeUsd: 0.5,
+};
+const LEGACY_FREE_EMAIL_ONLY_SHARE = 0.4;
 
 export class BillingConfigError extends Error {}
 
@@ -46,12 +74,21 @@ const planConfig = (definition: PlanDefinition): BillingPlanConfig => ({
 });
 
 const STRIPE_PRICE_SECRETS: Record<PaidBillingPlan, string> = {
+  cloud: "STRIPE_PRICE_CLOUD",
   plus: "STRIPE_PRICE_PLUS",
   pro: "STRIPE_PRICE_PRO",
   max: "STRIPE_PRICE_MAX",
 };
 
-const BILLING_SWITCHES = ["STRIPE_SECRET_KEY", ...Object.values(STRIPE_PRICE_SECRETS)] as const;
+/**
+ * Billing is on when the Stripe key and the legacy plans' prices are set: those keep existing subscriptions resolving.
+ * STRIPE_PRICE_CLOUD is not one of the switches, so a deploy that lands before it is set keeps billing working and only
+ * refuses Stella Cloud checkouts until it is.
+ */
+const BILLING_SWITCHES = [
+  "STRIPE_SECRET_KEY",
+  ...LEGACY_BILLING_PLANS.map((plan) => STRIPE_PRICE_SECRETS[plan]),
+] as const;
 
 const OPEN_LIMIT_USD = 1_000_000;
 const openPlan = (definition: PlanDefinition): BillingPlanConfig => ({
@@ -76,7 +113,8 @@ const OPEN_BILLING_CONFIG: BillingConfig = {
   enabled: false,
   plans: openPlans(),
   freeEmailAllowanceShare: 1,
-  stripePrices: { plus: "", pro: "", max: "" },
+  stripePrices: { cloud: "", plus: "", pro: "", max: "" },
+  hostedModelsForEveryone: true,
 };
 
 const loadBillingConfig = (env: Cloudflare.Env): BillingConfig => {
@@ -88,15 +126,18 @@ const loadBillingConfig = (env: Cloudflare.Env): BillingConfig => {
   if (missing.length > 0) {
     throw new BillingConfigError(`Missing billing secret ${missing.join(", ")}.`);
   }
+  const forEveryone = hostedModelsForEveryone(env);
   const plans = {} as PlanCatalog;
   for (const plan of BILLING_PLANS) plans[plan] = planConfig(PLAN_CATALOG[plan]);
+  if (forEveryone) plans.free = planConfig({ ...PLAN_CATALOG.free, budget: LEGACY_FREE_BUDGET });
   const stripePrices = {} as Record<PaidBillingPlan, string>;
-  for (const plan of PAID_BILLING_PLANS) stripePrices[plan] = read(STRIPE_PRICE_SECRETS[plan])!;
+  for (const plan of PAID_BILLING_PLANS) stripePrices[plan] = read(STRIPE_PRICE_SECRETS[plan]) ?? "";
   return {
     enabled: true,
     plans,
-    freeEmailAllowanceShare: PLAN_CATALOG.free.emailOnlyBudgetShare ?? 1,
+    freeEmailAllowanceShare: forEveryone ? LEGACY_FREE_EMAIL_ONLY_SHARE : 1,
     stripePrices,
+    hostedModelsForEveryone: forEveryone,
   };
 };
 
@@ -181,6 +222,10 @@ export const verifyStripePrice = async (
   plan: PaidBillingPlan,
 ): Promise<string> => {
   const priceId = config.stripePrices[plan];
+  if (!priceId) {
+    console.error(JSON.stringify({ level: "error", event: "billing_stripe_price_missing", plan }));
+    throw new StripePriceMismatchError(`STRIPE_PRICE_${plan.toUpperCase()} is not set`);
+  }
   if (sharedPriceIds(config).has(priceId)) {
     throw new StripePriceMismatchError(`STRIPE_PRICE_${plan.toUpperCase()} ${priceId} is also another plan's price`);
   }

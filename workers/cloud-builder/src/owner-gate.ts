@@ -103,6 +103,8 @@ import {
   turnAllowance,
   type UsageBatchResult,
   freeComputerStanding,
+  freeAllowanceOffered,
+  hostedModelsAvailable,
 } from "./owner-store/domains/billing.js";
 import { grantFreeComputer, readFreeComputer, settleFreeComputer } from "./owner-store/domains/free-computer.js";
 import {
@@ -282,6 +284,15 @@ import {
 import { OwnerGateCloudDispatch } from "./owner-gate/cloud-dispatch.js";
 
 const WITHDRAWN_KEY_FINGERPRINT = "withdrawn-key";
+
+/** Whether the account can use Stella's hosted models; undefined when billing isn't readable (the snapshot says so). */
+const hostedModelsKnown = (ctx: Parameters<typeof hostedModelsAvailable>[0]): boolean | undefined => {
+  try {
+    return hostedModelsAvailable(ctx);
+  } catch {
+    return undefined;
+  }
+};
 
 export type {
   OwnerGateAdmitInput,
@@ -890,7 +901,9 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     );
     if (!admission.ok) return admission;
     const { ownerGeneration, identityLevel } = admission.body;
-    if (!paying) {
+    // A computer's claim only decides Free's hosted-model allowance, so with none on offer there is nothing to settle
+    // (and an own-AI session never waits on D1).
+    if (!paying && freeAllowanceOffered(this.ownerStore().context(null, now).env)) {
       try {
         await this.billingWrite((ctx) =>
           settleFreeComputer(ctx, {
@@ -941,7 +954,11 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         audience: grant.audience,
         budgetMicroCents: grant.budgetMicroCents,
         ...(grant.usageLimit ? { usageLimit: grant.usageLimit.reason } : {}),
-        ...(grant.usageLimit?.cause ? { usageCause: grant.usageLimit.cause } : {}),
+        // "own_ai" travels as its own claim: a gateway from before it refuses a capability whose usageCause it doesn't
+        // know, and would then refuse the account's own keys too. An older gateway ignores `ownAi` and words the
+        // refusal as the free allowance ending, which older apps answer the same way.
+        ...(grant.usageLimit?.cause === "computer" ? { usageCause: grant.usageLimit.cause } : {}),
+        ...(grant.usageLimit?.cause === "own_ai" ? { ownAi: true as const } : {}),
         ...(grant.lighterModelUntil !== null ? { lighterUntil: grant.lighterModelUntil } : {}),
       },
       await capabilitySigningKey(this.env),
@@ -1147,7 +1164,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
     await this.billingWrite((ctx) => grantFreeComputer(ctx, actor));
   }
 
-  async grantBillingCredit(input: { grantId: string; amountCents: number; note: string }): Promise<{ granted: boolean }> {
+  async grantBillingCredit(input: {
+    grantId: string;
+    amountCents: number;
+    note: string;
+    hostedModels?: boolean;
+  }): Promise<{ granted: boolean }> {
     return await this.billingWrite((ctx) => grantAdminCredit(ctx, input));
   }
 
@@ -1422,7 +1444,12 @@ export class OwnerGate extends OwnerGateCloudDispatch {
           budgetMicroCents: 0,
         },
         ...snapshotDevices(ctx.db),
-        ...snapshotEngines(ctx.db, { cloudSandbox: sandboxAccess.enabled, ownerMode, ...(managedModels === undefined ? {} : { managedModels }) }),
+        ...snapshotEngines(ctx.db, {
+          cloudSandbox: sandboxAccess.enabled,
+          ownerMode,
+          ...(managedModels === undefined ? {} : { managedModels }),
+          ...(hostedModelsKnown(ctx) === false ? { hostedModels: false } : {}),
+        }),
         ...snapshotTimeZone(ctx.db),
         fetchedAt: now,
         ttlMs: SNAPSHOT_TTL_MS,
@@ -1447,6 +1474,7 @@ export class OwnerGate extends OwnerGateCloudDispatch {
         identityLevel: billing.identityLevel,
         allowance: billing.allowance,
         ...(billing.usageLimit ? { usageLimit: billing.usageLimit } : {}),
+        ...(billing.hostedModelLimit ? { hostedModelLimit: billing.hostedModelLimit } : {}),
       };
     } finally {
       store.flush();
