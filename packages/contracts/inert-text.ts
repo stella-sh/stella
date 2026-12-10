@@ -35,8 +35,8 @@ const destination = (raw: string): string => {
 
 export const inertText = (text: string): string => {
   const flat = text
-    .replace(/!\[([^\]\n]*)\]\(([^)\n]*)\)/gu, (_, alt: string, dest: string) => `${alt.trim() ? `${alt.trim()} ` : ""}(image: ${inertToken(destination(dest))})`)
-    .replace(/\[([^\]\n]*)\]\(([^)\n]*)\)/gu, (_, label: string, dest: string) => {
+    .replace(/!\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/gu, (_, alt: string, dest: string) => `${alt.trim() ? `${alt.trim()} ` : ""}(image: ${inertToken(destination(dest))})`)
+    .replace(/\[([^\]\n]*)\]\(((?:[^()\n]|\([^()\n]*\))*)\)/gu, (_, label: string, dest: string) => {
       const url = destination(dest);
       return label.trim() && label.trim() !== url ? `${label.trim()} (${inertToken(url)})` : inertToken(url);
     })
