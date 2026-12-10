@@ -133,6 +133,15 @@ async function postBackend(path: string, body: unknown): Promise<Response> {
 }
 
 let registeredSubject: string | null = null;
+/** The app's language, sent with the token so the server words Messages pushes in it (iOS draws a push before any JS runs). */
+let pushLocale: string | null = null;
+let registeredLocale: string | null = null;
+/** Called by the UI as its language is known or changes: a registered token is sent again with it. */
+export function setPushLocale(locale: string): void {
+  if (locale === pushLocale) return;
+  pushLocale = locale;
+  if (registeredSubject && registeredLocale !== locale) void register(registeredSubject, { force: true, prompt: false });
+}
 let registering: { subject: string; done: Promise<void> } | null = null;
 
 /** `prompt: false` registers only if notifications are already allowed, without asking. */
@@ -146,10 +155,11 @@ function register(subject: string, { force = false, prompt = true }: { force?: b
       return;
     }
     const token = await expoPushToken(r);
-    const response = await postBackend("/api/mobile/push-token", { token, platform: ANDROID ? "android" : "ios", mobileDeviceId: mobileDeviceId(), capabilities: ASK_REPLIES ? [USER_ASK_PUSH_CAPABILITY] : [] });
+    const response = await postBackend("/api/mobile/push-token", { token, platform: ANDROID ? "android" : "ios", mobileDeviceId: mobileDeviceId(), capabilities: ASK_REPLIES ? [USER_ASK_PUSH_CAPABILITY] : [], ...(pushLocale ? { locale: pushLocale } : {}) });
     if (!response.ok) throw new Error(`push-token: ${response.status} ${await response.text().catch(() => "")}`);
     __native.storageSet(TOKEN_KEY, token);
     if (accountSubject() === subject) registeredSubject = subject;
+    registeredLocale = pushLocale;
     log(`registered ${token.slice(0, 22)}… (${ANDROID ? "FCM" : `APNs ${r.development ? "development" : "production"}`}, device ${mobileDeviceId().slice(0, 8)})`);
   })()
     .catch((error: unknown) => log(`registration failed: ${error instanceof Error ? error.message : String(error)}`))

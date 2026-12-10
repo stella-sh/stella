@@ -1,5 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { useLocale } from "@/shared/i18n";
+import { setPushLocale } from "../../native/push";
 import { useSocialAvailable, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { messagesPage, openStella } from "./state";
 import { fixed, fontSize, radius } from "../../../../desktop-rune/ui/theme";
@@ -34,6 +36,9 @@ export function MessagesBadgeSync() {
   const inbox = useSocialInbox();
   const available = useSocialAvailable();
   const { user } = useAuthSessionState();
+  // Pushes are worded by the server in the app's language.
+  const locale = useLocale();
+  useEffect(() => setPushLocale(locale), [locale]);
   // Signed out or switched account: nothing of the last one stays (its open conversation, page, badge; the shared outbox clears itself).
   const account = available ? (user?.id ?? null) : null;
   const last = useRef(account);
