@@ -39,7 +39,7 @@ import {
 import { EMAIL_PUSH_KIND } from "../../../contracts/backend/email";
 import { SOCIAL_PUSH_KIND } from "../../../contracts/backend/social";
 import { jumpTo } from "../phone/messages/jump";
-import { openConversation as openPeopleConversation, openStella } from "../phone/messages/state";
+import { messagesPage, openConversation as openPeopleConversation, openStella } from "../phone/messages/state";
 import { computerMode } from "../computer/computer-mode";
 import { phoneNav } from "../phone/nav";
 import { emailTarget } from "../phone/pages/email/email-target";
@@ -251,6 +251,9 @@ function openEmail(itemId: string | null) {
   phoneNav.selectTab("apps");
 }
 
+// Friend pushes (Messages); the contract's constant replaces this once the backend's lands in a sync.
+const SOCIAL_FRIEND_PUSH_KIND = "social-friend";
+
 const stringOf = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 
 /** A tap (or an action that opens the app): where it goes is in the notification's data. */
@@ -267,6 +270,11 @@ async function route(e: Entry) {
     const seq = Number(data.seq);
     if (Number.isFinite(seq) && seq > 0) jumpTo(conversationId, seq);
     return openPeopleConversation(conversationId);
+  }
+  // A friend request, or one of ours accepted: the Friends page (requests on top, the new friend among them).
+  if (data.kind === SOCIAL_FRIEND_PUSH_KIND) {
+    if (computerMode.current()) await computerMode.leave();
+    return messagesPage.open({ name: "add-friend" });
   }
   if (data.kind === USER_ASK_PUSH_KIND) {
     void refreshUserAsks().catch(() => undefined);
