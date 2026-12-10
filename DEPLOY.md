@@ -183,8 +183,13 @@ If wrangler fails with `Unknown argument: …/wrangler-dist/cli.js`, the `node`
 on PATH is Stella's Electron shim from before the fix in
 `packages/runtime/kernel/tools/shell/shims.ts`; drop `~/.stella/shell-shims`
 from PATH for the command until that Stella updates.
-cloud-builder builds its container image, so Docker must respond (`docker info`;
-if it hangs, force-quit and reopen Docker Desktop).
+cloud-builder builds its container image, so Docker must respond (`docker info`).
+On the Mac, Docker is Colima (Docker Desktop is gone): `colima start` before a
+cloud-builder deploy and `colima stop` after. Its Docker context is `colima`
+(`~/.docker/config.json`), and its cache keeps the dev and prod sandbox images,
+so an unchanged image rebuilds to the same digest. A Mac without the VM yet
+creates it with `colima start --vm-type vz --vz-rosetta --arch aarch64 --cpu 4
+--memory 6 --disk 40` (amd64 images build through Rosetta).
 
 Install before deploying with `bun run deps backend` or a full
 `bun install --frozen-lockfile`; every `deps` kind installs peers, so kinds
