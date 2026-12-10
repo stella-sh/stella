@@ -4866,9 +4866,9 @@
         "editTitle": "Rediger #{name}",
         "edit": "Rediger kanal",
         "name": "Navn",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "design-gjennomgang",
         "showsAs": "Vises som #{name}",
-        "nameRule": "Bruk små bokstaver, tall og bindestreker.",
+        "nameRule": "Bruk bokstaver, tall, bindestreker og understreker.",
         "topic": "Emne",
         "topicPlaceholder": "Hva den er til",
         "private": "Privat kanal",
@@ -4892,7 +4892,7 @@
         "namePlaceholder": "Helgeklatring",
         "create": "Opprett gruppe",
         "noOneToAdd": "Ingen å legge til ennå. Legg til venner eller bli med i et team først.",
-        "open": "Open group"
+        "open": "Åpne gruppe"
       },
       "leaveChannel": {
         "title": "Forlate #{name}?",
@@ -4951,7 +4951,7 @@
         "filter": "Bilder",
         "failed": "Kunne ikke angi bildet"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} kan ikke legges til akkurat nå"
     },
     "title": "Meldinger",
     "someone": "Noen",
@@ -4983,7 +4983,7 @@
         "one": "{count} venneforespørsel",
         "other": "{count} venneforespørsler"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Konfigurer Meldinger"
     },
     "requests": {
       "accept": "Godta",

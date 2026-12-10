@@ -4986,9 +4986,9 @@
         "editTitle": "Edytuj #{name}",
         "edit": "Edytuj kanał",
         "name": "Nazwa",
-        "namePlaceholder": "przeglady-projektow",
+        "namePlaceholder": "przeglady-projektu",
         "showsAs": "Wyświetla się jako #{name}",
-        "nameRule": "Użyj małych liter, cyfr i łączników.",
+        "nameRule": "Używaj liter, cyfr, łączników i podkreśleń.",
         "topic": "Temat",
         "topicPlaceholder": "Do czego służy",
         "private": "Kanał prywatny",
@@ -5012,7 +5012,7 @@
         "namePlaceholder": "Weekendowa wspinaczka",
         "create": "Utwórz grupę",
         "noOneToAdd": "Nie ma jeszcze kogo dodać. Najpierw dodaj znajomych albo dołącz do zespołu.",
-        "open": "Open group"
+        "open": "Otwórz grupę"
       },
       "leaveChannel": {
         "title": "Opuścić #{name}?",
@@ -5073,7 +5073,7 @@
         "filter": "Obrazy",
         "failed": "Nie udało się ustawić obrazu"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Nie można teraz dodać: {name}"
     },
     "title": "Wiadomości",
     "someone": "Ktoś",
@@ -5109,7 +5109,7 @@
         "one": "{count} zaproszenie do znajomych",
         "other": "{count} zaproszenia do znajomych"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Skonfiguruj Wiadomości"
     },
     "requests": {
       "accept": "Akceptuj",

@@ -4866,9 +4866,9 @@
         "editTitle": "Muokkaa kanavaa #{name}",
         "edit": "Muokkaa kanavaa",
         "name": "Nimi",
-        "namePlaceholder": "design-katselmukset",
+        "namePlaceholder": "suunnittelu-katselmointi",
         "showsAs": "Näkyy nimellä #{name}",
-        "nameRule": "Käytä pieniä kirjaimia (a–z), numeroita ja yhdysmerkkejä.",
+        "nameRule": "Käytä kirjaimia, numeroita, väliviivoja ja alaviivoja.",
         "topic": "Aihe",
         "topicPlaceholder": "Mihin kanavaa käytetään",
         "private": "Yksityinen kanava",
@@ -4892,7 +4892,7 @@
         "namePlaceholder": "Viikonlopun kiipeily",
         "create": "Luo ryhmä",
         "noOneToAdd": "Ei vielä ketään lisättäväksi. Lisää ensin ystäviä tai liity tiimiin.",
-        "open": "Open group"
+        "open": "Avaa ryhmä"
       },
       "leaveChannel": {
         "title": "Poistutaanko kanavalta #{name}?",
@@ -4951,7 +4951,7 @@
         "filter": "Kuvat",
         "failed": "Kuvaa ei voitu asettaa"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Henkilöä {name} ei voi lisätä juuri nyt"
     },
     "title": "Viestit",
     "someone": "Joku",
@@ -4983,7 +4983,7 @@
         "one": "{count} ystäväpyyntö",
         "other": "{count} ystäväpyyntöä"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Ota Viestit käyttöön"
     },
     "requests": {
       "accept": "Hyväksy",

@@ -4928,7 +4928,7 @@
         "name": "Nome",
         "namePlaceholder": "revisioni-design",
         "showsAs": "Appare come #{name}",
-        "nameRule": "Usa lettere minuscole non accentate, numeri e trattini.",
+        "nameRule": "Usa lettere, numeri, trattini e trattini bassi.",
         "topic": "Argomento",
         "topicPlaceholder": "A cosa serve",
         "private": "Canale privato",
@@ -4952,7 +4952,7 @@
         "namePlaceholder": "Arrampicata nel weekend",
         "create": "Crea gruppo",
         "noOneToAdd": "Ancora nessuno da aggiungere. Prima aggiungi amici o unisciti a un team.",
-        "open": "Open group"
+        "open": "Apri gruppo"
       },
       "leaveChannel": {
         "title": "Uscire da #{name}?",
@@ -5012,7 +5012,7 @@
         "filter": "Immagini",
         "failed": "Impossibile impostare l’immagine"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Al momento non è possibile aggiungere {name}"
     },
     "title": "Messaggi",
     "someone": "Qualcuno",
@@ -5046,7 +5046,7 @@
         "one": "{count} richiesta di amicizia",
         "other": "{count} richieste di amicizia"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Configura Messaggi"
     },
     "requests": {
       "accept": "Accetta",

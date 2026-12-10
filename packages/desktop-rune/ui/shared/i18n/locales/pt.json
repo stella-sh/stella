@@ -4928,7 +4928,7 @@
         "name": "Nome",
         "namePlaceholder": "revisoes-de-design",
         "showsAs": "Aparece como #{name}",
-        "nameRule": "Use letras minúsculas, números e hifens.",
+        "nameRule": "Use letras, números, hifens e sublinhados.",
         "topic": "Assunto",
         "topicPlaceholder": "Para que serve",
         "private": "Canal privado",
@@ -4952,7 +4952,7 @@
         "namePlaceholder": "Escalada no fim de semana",
         "create": "Criar grupo",
         "noOneToAdd": "Ninguém para adicionar ainda. Primeiro adicione amigos ou entre em uma equipe.",
-        "open": "Open group"
+        "open": "Abrir grupo"
       },
       "leaveChannel": {
         "title": "Sair de #{name}?",
@@ -5012,7 +5012,7 @@
         "filter": "Imagens",
         "failed": "Não foi possível definir a imagem"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "Não é possível adicionar {name} agora"
     },
     "title": "Mensagens",
     "someone": "Alguém",
@@ -5046,7 +5046,7 @@
         "one": "{count} pedido de amizade",
         "other": "{count} pedidos de amizade"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Configurar Mensagens"
     },
     "requests": {
       "accept": "Aceitar",

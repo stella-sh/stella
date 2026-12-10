@@ -4868,7 +4868,7 @@
         "name": "Ad",
         "namePlaceholder": "tasarim-incelemeleri",
         "showsAs": "#{name} olarak görünür",
-        "nameRule": "Küçük harf, rakam ve kısa çizgi kullan.",
+        "nameRule": "Harf, rakam, tire ve alt çizgi kullan.",
         "topic": "Konu",
         "topicPlaceholder": "Ne için kullanılacak",
         "private": "Özel kanal",
@@ -4892,7 +4892,7 @@
         "namePlaceholder": "Hafta sonu tırmanışı",
         "create": "Grup oluştur",
         "noOneToAdd": "Henüz eklenecek kimse yok. Önce arkadaş ekle ya da bir ekibe katıl.",
-        "open": "Open group"
+        "open": "Grubu aç"
       },
       "leaveChannel": {
         "title": "#{name} kanalından ayrılmak istiyor musun?",
@@ -4951,7 +4951,7 @@
         "filter": "Görseller",
         "failed": "Resim ayarlanamadı"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} şu anda eklenemiyor"
     },
     "title": "Mesajlar",
     "someone": "Biri",
@@ -4983,7 +4983,7 @@
         "one": "{count} arkadaşlık isteği",
         "other": "{count} arkadaşlık isteği"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Mesajlar'ı kur"
     },
     "requests": {
       "accept": "Kabul et",

@@ -4866,9 +4866,9 @@
         "editTitle": "Redigera #{name}",
         "edit": "Redigera kanal",
         "name": "Namn",
-        "namePlaceholder": "design-reviews",
+        "namePlaceholder": "designgranskning",
         "showsAs": "Visas som #{name}",
-        "nameRule": "Använd små bokstäver, siffror och bindestreck.",
+        "nameRule": "Använd bokstäver, siffror, bindestreck och understreck.",
         "topic": "Ämne",
         "topicPlaceholder": "Vad den är till för",
         "private": "Privat kanal",
@@ -4892,7 +4892,7 @@
         "namePlaceholder": "Helgklättring",
         "create": "Skapa grupp",
         "noOneToAdd": "Ingen att lägga till än. Lägg till vänner eller gå med i ett team först.",
-        "open": "Open group"
+        "open": "Öppna grupp"
       },
       "leaveChannel": {
         "title": "Lämna #{name}?",
@@ -4951,7 +4951,7 @@
         "filter": "Bilder",
         "failed": "Det gick inte att ställa in bilden"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} kan inte läggas till just nu"
     },
     "title": "Meddelanden",
     "someone": "Någon",
@@ -4983,7 +4983,7 @@
         "one": "{count} vänförfrågan",
         "other": "{count} vänförfrågningar"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Konfigurera Meddelanden"
     },
     "requests": {
       "accept": "Acceptera",

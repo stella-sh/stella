@@ -4928,7 +4928,7 @@
         "name": "Nume",
         "namePlaceholder": "recenzii-design",
         "showsAs": "Apare ca #{name}",
-        "nameRule": "Folosește litere mici, cifre și cratime.",
+        "nameRule": "Folosește litere, cifre, cratime și underscore.",
         "topic": "Subiect",
         "topicPlaceholder": "La ce folosește",
         "private": "Canal privat",
@@ -4952,7 +4952,7 @@
         "namePlaceholder": "Escaladă în weekend",
         "create": "Creează grupul",
         "noOneToAdd": "Încă nu ai pe cine adăuga. Adaugă mai întâi prieteni sau alătură-te unei echipe.",
-        "open": "Open group"
+        "open": "Deschide grupul"
       },
       "leaveChannel": {
         "title": "Ieși din #{name}?",
@@ -5012,7 +5012,7 @@
         "filter": "Imagini",
         "failed": "Imaginea nu a putut fi setată"
       },
-      "cantAdd": "{name} can't be added right now"
+      "cantAdd": "{name} nu poate fi adăugat acum"
     },
     "title": "Mesaje",
     "someone": "Cineva",
@@ -5046,7 +5046,7 @@
         "one": "{count} cerere de prietenie",
         "other": "{count} de cereri de prietenie"
       },
-      "setUp": "Set up Messages"
+      "setUp": "Configurează Mesaje"
     },
     "requests": {
       "accept": "Acceptă",
