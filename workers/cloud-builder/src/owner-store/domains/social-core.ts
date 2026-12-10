@@ -51,6 +51,7 @@ import {
   type HubResult,
   type HubSummary,
 } from "../../social/protocol.js";
+import { renderSocialPush, type SocialPushPart } from "../../social/push-text.js";
 
 type Calls = SocialCalls;
 type Args<K extends keyof Calls> = Calls[K]["args"];
@@ -135,6 +136,15 @@ export const SOCIAL_REVIEW_MIGRATION = {
   ],
 };
 
+/** Account-wide Messages notifications, and when friend pushes went out (for their daily cap). */
+export const SOCIAL_PUSH_SETTINGS_MIGRATION = {
+  id: "social.8-push-settings",
+  statements: [
+    `ALTER TABLE social_me ADD COLUMN notify TEXT NOT NULL DEFAULT 'all'`,
+    `CREATE TABLE social_friend_pushes (at INTEGER NOT NULL)`,
+  ],
+};
+
 /** Changes to messages below the cached window, kept so a client holding older pages can catch them. */
 export const SOCIAL_CHANGED_MIGRATION = {
   id: "social.7-changed",
@@ -172,6 +182,7 @@ export type MeRow = {
   request_policy: SocialRequestPolicy;
   created_at: number;
   standing: "ok" | "limited" | "suspended";
+  notify: SocialNotify;
   account_created_at: number;
   presence_sent_at: number;
   presence_state: "online" | "away";
@@ -263,8 +274,24 @@ export const socialStellaHooks: Array<(ctx: OwnerContext, input: StellaMention) 
 export type SocialPushInput = {
   conversationId: string;
   seq: number;
+  /** English, kept for jobs queued before the parts existed. */
   title: string;
   body: string;
+  titlePart?: SocialPushPart;
+  bodyPart?: SocialPushPart;
+};
+
+const NOTIFY_RANK: Record<SocialNotify, number> = { all: 0, mentions: 1, none: 2 };
+const stricterNotify = (a: SocialNotify, b: SocialNotify): SocialNotify => (NOTIFY_RANK[a] >= NOTIFY_RANK[b] ? a : b);
+
+export type SocialFriendPushInput = { event: "request" | "accepted"; personId: string; ownerId: string; name: string; handle: string };
+
+/** Called on the receiving gate when a new request lands or the viewer's request is accepted; the safety module decides whether it pushes. */
+export const socialFriendPushHooks: Array<(ctx: OwnerContext, input: SocialFriendPushInput) => void> = [];
+
+const friendPush = (ctx: OwnerContext, event: SocialFriendPushInput["event"], from: { person: SocialPerson; ownerId: string }): void => {
+  const input = { event, personId: from.person.id, ownerId: from.ownerId, name: from.person.name, handle: from.person.handle };
+  for (const hook of socialFriendPushHooks) hook(ctx, input);
 };
 
 /** Phone push is delivered by the safety module; the core only decides that a message deserves one. */
@@ -538,6 +565,7 @@ export const profileView = (me: MeRow, now: number): SocialProfile => ({
   requestPolicy: me.request_policy,
   showActive: me.show_active === 1,
   createdAt: me.created_at,
+  notify: me.notify ?? "all",
   ...(now ? {} : {}),
 });
 
@@ -1251,6 +1279,7 @@ const peerRequest = async (ctx: OwnerContext, raw: unknown): Promise<{ state: "i
   const pending = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_contacts WHERE relation = 'incoming'")?.n ?? 0;
   if (pending >= SOCIAL_LIMITS.pendingRequestsMax) return { state: "incoming" };
   setRelation(ctx, input.from.person.id, "incoming");
+  friendPush(ctx, "request", input.from);
   return { state: "incoming" };
 };
 
@@ -1260,6 +1289,7 @@ const peerAccepted = (ctx: OwnerContext, raw: unknown): null => {
   if (!contact || contact.blocked || contact.relation !== "outgoing") return null;
   rememberPerson(ctx, input.from.person, input.from.ownerId);
   becomeFriends(ctx, input.from.person.id);
+  friendPush(ctx, "accepted", input.from);
   return null;
 };
 
@@ -1590,17 +1620,34 @@ const upsertConversation = (
   if (peerId && summary.kind === "dm" && contact && contact.dm_hub !== summary.hubId) db.run("UPDATE social_contacts SET dm_hub = ? WHERE person_id = ?", summary.hubId, peerId);
   const newest = others.at(-1);
   if (!newest || !prev || focusedHere(db, conversationId, now)) return null;
-  const notify = prev.notify === "all" && prev.community_id ? communityNotify(db, prev.community_id) : prev.notify;
+  const own = prev.notify === "all" && prev.community_id ? communityNotify(db, prev.community_id) : prev.notify;
+  const notify = stricterNotify(own, me.notify ?? "all");
   const mentionsMe = others.some((message) => message.mentions.includes(me.person_id));
   if (notify === "none" || ((notify === "mentions" || kind === "channel") && !mentionsMe)) return null;
-  const author = people.get(newest.authorId ?? "")?.name ?? "Someone";
-  const where = kind === "dm" ? "" : kind === "group" ? ` · ${title || "Group"}` : ` · ${summary.title}/#${channel.name}`;
-  return {
-    conversationId,
-    seq: newest.seq,
-    title: `${author}${where}`,
-    body: newest.text ? newest.text.replace(/\s+/gu, " ").slice(0, 180) : newest.attachments.length ? "Sent an attachment" : "",
-  };
+  const name = people.get(newest.authorId ?? "")?.name;
+  const author: SocialPushPart = name ? { text: name } : { key: "someone", args: {} };
+  const authorText = renderSocialPush(author);
+  const titlePart: SocialPushPart =
+    kind === "dm"
+      ? author
+      : kind === "group"
+        ? title
+          ? { key: "groupTitle", args: { name: authorText, group: title } }
+          : { key: "groupUntitled", args: { name: authorText } }
+        : { key: "channelTitle", args: { name: authorText, team: summary.title, channel: channel.name } };
+  const files = newest.attachments;
+  const bodyPart: SocialPushPart = newest.text
+    ? { text: newest.text.replace(/\s+/gu, " ").slice(0, 180) }
+    : files.length > 1
+      ? { key: "attachments", args: { count: String(files.length) } }
+      : files.length === 1
+        ? files[0]!.contentType.startsWith("image/")
+          ? { key: "photo", args: {} }
+          : files[0]!.name
+            ? { text: files[0]!.name.slice(0, 180) }
+            : { key: "attachment", args: {} }
+        : { key: "newMessage", args: {} };
+  return { conversationId, seq: newest.seq, title: renderSocialPush(titlePart), body: renderSocialPush(bodyPart), titlePart, bodyPart };
 };
 
 /** Teammates as this gate last saw them: filled from member pages, joins and the hubs' answers; cleared on leaves, kicks and deletions. */
@@ -1930,7 +1977,7 @@ export const setNotify = (ctx: OwnerContext, args: Args<"social.setNotify">): Re
     if (!ctx.db.one("SELECT 1 AS x FROM social_inbox WHERE conversation_id = ?", args.conversationId)) throw new RpcError("NOT_FOUND", "That conversation isn't in your list.");
     ctx.db.run("UPDATE social_inbox SET notify = ? WHERE conversation_id = ?", args.notify, args.conversationId);
   } else {
-    throw new RpcError("BAD_REQUEST", "Pass a conversation or a team.");
+    ctx.db.run("UPDATE social_me SET notify = ? WHERE id = 1", args.notify);
   }
   return { ok: true };
 };

@@ -63,6 +63,8 @@ export type SocialProfile = SocialPerson & {
   requestPolicy: SocialRequestPolicy;
   showActive: boolean;
   createdAt: number;
+  /** Account-wide Messages notifications, set with `social.setNotify` without a conversation or team; caps every per-conversation setting. */
+  notify?: SocialNotify;
 };
 
 export type SocialNotify = "all" | "mentions" | "none";
@@ -304,6 +306,7 @@ export type SocialCalls = {
   "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.removeMember": { args: { conversationId: string; personId: string }; result: Ok };
   "social.leave": { args: { conversationId: string }; result: Ok };
+  /** With neither id it sets the account-wide Messages setting; friend pushes need it at "all". */
   "social.setNotify": { args: { conversationId?: string; communityId?: string; notify: SocialNotify }; result: Ok };
   "social.typing": { args: { conversationId: string }; result: Ok };
   "social.markRead": { args: { conversationId: string; seq: number }; result: Ok };
@@ -388,10 +391,25 @@ export type SocialViews = {
 
 export const SOCIAL_PUSH_KIND = "social-message" as const;
 
+/** A push phrase the app can word again: `key` is a full catalog path (`messages.push.*`); names and titles arrive as args, untranslated. */
+export type SocialPushText = { key: string; args: Record<string, string> };
+
 export type SocialPushData = {
   kind: typeof SOCIAL_PUSH_KIND;
   conversationId: string;
   seq: number;
+  /** The push title and body as catalog keys; `body: null` means the body is the message text as given. */
+  l10n?: { title: SocialPushText; body: SocialPushText | null };
+};
+
+export const SOCIAL_FRIEND_PUSH_KIND = "social-friend" as const;
+
+/** A friend request received, or one of the viewer's requests accepted; a tap opens the Friends page. */
+export type SocialFriendPushData = {
+  kind: typeof SOCIAL_FRIEND_PUSH_KIND;
+  event: "request" | "accepted";
+  personId: string;
+  l10n: { title: SocialPushText; body: SocialPushText };
 };
 
 export const SOCIAL_INVITE_PATH_PREFIX = "/i/";

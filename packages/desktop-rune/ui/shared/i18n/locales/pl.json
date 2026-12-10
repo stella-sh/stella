@@ -5343,6 +5343,19 @@
       "cancel": "Anuluj",
       "uploading": "Przesyłanie {percent}%",
       "sending": "Wysyłanie…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Grupa",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Zdjęcie",
+      "attachments": "Załączniki: {count}",
+      "attachment": "Wysłano załącznik",
+      "newMessage": "Nowa wiadomość",
+      "someone": "Ktoś",
+      "friendRequest": "{name} (@{handle}) zaprasza cię do znajomych",
+      "friendAccepted": "Zaproszenie przyjęte: {name} (@{handle})",
+      "friendsTitle": "Znajomi"
     }
   },
   "calls": {

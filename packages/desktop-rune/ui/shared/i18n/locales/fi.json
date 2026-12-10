@@ -5215,6 +5215,19 @@
       "cancel": "Peruuta",
       "uploading": "Ladataan {percent} %",
       "sending": "Lähetetään…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Ryhmä",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Kuva",
+      "attachments": "{count} liitettä",
+      "attachment": "Lähetti liitteen",
+      "newMessage": "Uusi viesti",
+      "someone": "Joku",
+      "friendRequest": "{name} (@{handle}) lähetti sinulle ystäväpyynnön",
+      "friendAccepted": "{name} (@{handle}) hyväksyi ystäväpyyntösi",
+      "friendsTitle": "Ystävät"
     }
   },
   "calls": {

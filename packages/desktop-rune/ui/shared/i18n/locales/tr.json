@@ -5215,6 +5215,19 @@
       "cancel": "İptal",
       "uploading": "Yükleniyor %{percent}",
       "sending": "Gönderiliyor…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Grup",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Fotoğraf",
+      "attachments": "{count} ek",
+      "attachment": "Bir ek gönderdi",
+      "newMessage": "Yeni mesaj",
+      "someone": "Biri",
+      "friendRequest": "{name} (@{handle}) sana arkadaşlık isteği gönderdi",
+      "friendAccepted": "{name} (@{handle}) arkadaşlık isteğini kabul etti",
+      "friendsTitle": "Arkadaşlar"
     }
   },
   "calls": {

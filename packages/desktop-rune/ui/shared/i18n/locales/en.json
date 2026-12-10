@@ -5215,6 +5215,19 @@
       "cancel": "Cancel",
       "uploading": "Uploading {percent}%",
       "sending": "Sending…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Group",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Photo",
+      "attachments": "{count} attachments",
+      "attachment": "Sent an attachment",
+      "newMessage": "New message",
+      "someone": "Someone",
+      "friendRequest": "{name} (@{handle}) sent you a friend request",
+      "friendAccepted": "{name} (@{handle}) accepted your friend request",
+      "friendsTitle": "Friends"
     }
   },
   "calls": {

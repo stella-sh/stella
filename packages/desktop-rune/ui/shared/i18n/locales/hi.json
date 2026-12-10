@@ -5215,6 +5215,19 @@
       "cancel": "रद्द करें",
       "uploading": "अपलोड हो रहा है {percent}%",
       "sending": "भेजा जा रहा है…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · ग्रुप",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "फ़ोटो",
+      "attachments": "{count} अटैचमेंट",
+      "attachment": "अटैचमेंट भेजा",
+      "newMessage": "नया मैसेज",
+      "someone": "कोई",
+      "friendRequest": "{name} (@{handle}) ने आपको फ़्रेंड रिक्वेस्ट भेजी",
+      "friendAccepted": "{name} (@{handle}) ने आपकी फ़्रेंड रिक्वेस्ट स्वीकार की",
+      "friendsTitle": "दोस्त"
     }
   },
   "calls": {

@@ -1,12 +1,15 @@
 import {
   SOCIAL_LIMITS,
+  SOCIAL_FRIEND_PUSH_KIND,
   SOCIAL_PUSH_KIND,
   type SocialCalls,
+  type SocialFriendPushData,
   type SocialPushData,
   type SocialReportTarget,
 } from "@stella/contracts/backend/social";
 import { sendEmail, TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../../auth/config.js";
 import { HUB_ID_PATTERN, MAIN_CHANNEL, hubKindOf, type HubMessage } from "../../social/protocol.js";
+import { renderSocialPush, socialPushL10n } from "../../social/push-text.js";
 import { RpcError } from "../errors.js";
 import type { JobDef, OwnerContext } from "../registry.js";
 import { readOwnerState } from "./account.js";
@@ -14,7 +17,7 @@ import { livePushTokens, sendPushTickets } from "./devices.js";
 import { feedbackInbox } from "./feedback.js";
 import { emoteMaker } from "./social-emotes.js";
 import { pictureUrl } from "./social-core.js";
-import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, socialPushHooks, type MeRow, type SocialPushInput } from "./social-core.js";
+import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, socialFriendPushHooks, socialPushHooks, type MeRow, type SocialFriendPushInput, type SocialPushInput } from "./social-core.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
 type Result<K extends keyof SocialCalls> = SocialCalls[K]["result"];
@@ -31,6 +34,8 @@ const PUSH_RETRY_MS = [5_000, 30_000, 2 * MIN] as const;
 const REPORT_MAIL_JOB = "social.reportMail";
 const STANDING_JOB = "social.standingSync";
 const PUSH_JOB = "social.push";
+const FRIEND_PUSH_JOB = "social.friendPush";
+const FRIEND_PUSHES_PER_DAY = 5;
 
 export type SocialStanding = "ok" | "limited" | "suspended";
 
@@ -508,15 +513,23 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
   const sent = push.sent ?? [];
   const tokens = livePushTokens(ctx).filter((token) => !sent.includes(token.token));
   if (tokens.length === 0) return;
-  const data: SocialPushData = { kind: SOCIAL_PUSH_KIND, conversationId: push.conversationId, seq: push.seq };
+  const titlePart = push.titlePart ?? { text: push.title };
+  const bodyPart = push.bodyPart ?? (push.body ? { text: push.body } : { key: "newMessage" as const, args: {} });
+  const titleL10n = socialPushL10n(titlePart);
+  const data: SocialPushData = {
+    kind: SOCIAL_PUSH_KIND,
+    conversationId: push.conversationId,
+    seq: push.seq,
+    ...(titleL10n || socialPushL10n(bodyPart) ? { l10n: { title: titleL10n ?? { key: "", args: {} }, body: socialPushL10n(bodyPart) } } : {}),
+  };
   const thread = `stella-messages:${push.conversationId}`.slice(0, 64);
   const result = await sendPushTickets(
     ctx,
     tokens,
     tokens.map((token) => ({
       to: token.token,
-      title: push.title,
-      body: push.body || "New message",
+      title: renderSocialPush(titlePart, token.locale),
+      body: renderSocialPush(bodyPart, token.locale) || renderSocialPush({ key: "newMessage", args: {} }, token.locale),
       data,
       sound: "default",
       priority: "high",
@@ -536,8 +549,71 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
 
 socialPushHooks.push(queuePush);
 
+type FriendPushPayload = SocialFriendPushInput & { at: number; sent?: string[]; attempt?: number };
+
+const queueFriendPush = (ctx: OwnerContext, input: SocialFriendPushInput): void => {
+  const payload: FriendPushPayload = { ...input, at: ctx.now };
+  ctx.jobs.schedule(FRIEND_PUSH_JOB, ctx.now, payload, { id: `${FRIEND_PUSH_JOB}:${input.event}:${input.personId}` });
+};
+
+/** Anyone with an exact handle can send a request, so these push only while nothing argues against it, and requests at most a few a day. */
+const deliverFriendPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
+  const push = raw as FriendPushPayload;
+  if ((push.event !== "request" && push.event !== "accepted") || typeof push.personId !== "string") return;
+  const now = Date.now();
+  if (now - push.at > PUSH_STALE_MS) return;
+  const me = ctx.db.one<{ notify: string; standing: string }>("SELECT notify, standing FROM social_me WHERE id = 1");
+  if (!me || me.notify !== "all" || readOwnerState(ctx.db).purge) return;
+  const contact = ctx.db.one<{ relation: string; blocked: number }>("SELECT relation, blocked FROM social_contacts WHERE person_id = ?", push.personId);
+  if (!contact || contact.blocked || contact.relation !== (push.event === "request" ? "incoming" : "friend")) return;
+  if (ctx.db.one("SELECT 1 AS x FROM social_focus WHERE at > ? LIMIT 1", now - PUSH_FOCUS_MS)) return;
+  if (push.event === "request") {
+    ctx.db.run("DELETE FROM social_friend_pushes WHERE at < ?", now - DAY);
+    if (!push.attempt && (ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_friend_pushes")?.n ?? 0) >= FRIEND_PUSHES_PER_DAY) return;
+    const standing = await d1(ctx.env).prepare("SELECT standing FROM social_moderation WHERE owner_id = ?").bind(push.ownerId).first<{ standing: string }>();
+    if (standing?.standing === "limited" || standing?.standing === "suspended") return;
+  }
+  const sent = push.sent ?? [];
+  const tokens = livePushTokens(ctx).filter((token) => !sent.includes(token.token));
+  if (tokens.length === 0) return;
+  if (push.event === "request" && !push.attempt) ctx.db.run("INSERT INTO social_friend_pushes (at) VALUES (?)", now);
+  const args = { name: push.name, handle: push.handle };
+  const title = { key: "friendsTitle" as const, args: {} };
+  const body = { key: push.event === "request" ? ("friendRequest" as const) : ("friendAccepted" as const), args };
+  const data: SocialFriendPushData = {
+    kind: SOCIAL_FRIEND_PUSH_KIND,
+    event: push.event,
+    personId: push.personId,
+    l10n: { title: socialPushL10n(title)!, body: socialPushL10n(body)! },
+  };
+  const result = await sendPushTickets(
+    ctx,
+    tokens,
+    tokens.map((token) => ({
+      to: token.token,
+      title: renderSocialPush(title, token.locale),
+      body: renderSocialPush(body, token.locale),
+      data,
+      sound: "default",
+      priority: "high",
+      ...(token.platform === "android" ? {} : { threadId: "stella-messages:friends" }),
+    })),
+  );
+  console.log(JSON.stringify({ event: "social_friend_push_sent", kind: push.event, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
+  const accepted = tokens.filter((_token, index) => result.outcomes[index] === "accepted").map((token) => token.token);
+  const retry = !(result.replyLost && result.delivered) && result.outcomes.some((outcome) => outcome === "failed" || outcome === "misconfigured");
+  const attempt = push.attempt ?? 0;
+  const delay = PUSH_RETRY_MS[attempt];
+  if (!retry || delay === undefined) return;
+  const next: FriendPushPayload = { ...push, sent: [...sent, ...accepted], attempt: attempt + 1 };
+  ctx.jobs.schedule(FRIEND_PUSH_JOB, now + delay, next, { id: `${FRIEND_PUSH_JOB}:${push.event}:${push.personId}` });
+};
+
+socialFriendPushHooks.push(queueFriendPush);
+
 export const socialSafetyJobs: Record<string, JobDef> = {
   [REPORT_MAIL_JOB]: { run: sendReportMail, maxAttempts: 8 },
   [STANDING_JOB]: { run: syncStanding, maxAttempts: 12 },
   [PUSH_JOB]: { run: deliverPush, maxAttempts: 1 },
+  [FRIEND_PUSH_JOB]: { run: deliverFriendPush, maxAttempts: 1 },
 };

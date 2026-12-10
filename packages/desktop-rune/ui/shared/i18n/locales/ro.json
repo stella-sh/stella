@@ -5279,6 +5279,19 @@
       "cancel": "Anulează",
       "uploading": "Se încarcă {percent}%",
       "sending": "Se trimite…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Grup",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Fotografie",
+      "attachments": "Atașamente: {count}",
+      "attachment": "A trimis un atașament",
+      "newMessage": "Mesaj nou",
+      "someone": "Cineva",
+      "friendRequest": "{name} (@{handle}) ți-a trimis o cerere de prietenie",
+      "friendAccepted": "{name} (@{handle}) ți-a acceptat cererea de prietenie",
+      "friendsTitle": "Prieteni"
     }
   },
   "calls": {

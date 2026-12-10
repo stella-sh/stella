@@ -5215,6 +5215,19 @@
       "cancel": "Annuleren",
       "uploading": "Uploaden {percent}%",
       "sending": "Versturen…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Groep",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Foto",
+      "attachments": "{count} bijlagen",
+      "attachment": "Heeft een bijlage gestuurd",
+      "newMessage": "Nieuw bericht",
+      "someone": "Iemand",
+      "friendRequest": "{name} (@{handle}) heeft je een vriendschapsverzoek gestuurd",
+      "friendAccepted": "{name} (@{handle}) heeft je vriendschapsverzoek geaccepteerd",
+      "friendsTitle": "Vrienden"
     }
   },
   "calls": {

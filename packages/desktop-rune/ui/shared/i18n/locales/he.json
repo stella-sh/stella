@@ -5279,6 +5279,19 @@
       "cancel": "ביטול",
       "uploading": "מעלה {percent}%",
       "sending": "שולח…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · קבוצה",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "תמונה",
+      "attachments": "{count} קבצים מצורפים",
+      "attachment": "שלח/ה קובץ מצורף",
+      "newMessage": "הודעה חדשה",
+      "someone": "מישהו",
+      "friendRequest": "קיבלתם בקשת חברות מ-{name} (@{handle})",
+      "friendAccepted": "בקשת החברות ששלחתם אל {name} (@{handle}) אושרה",
+      "friendsTitle": "חברים"
     }
   },
   "calls": {

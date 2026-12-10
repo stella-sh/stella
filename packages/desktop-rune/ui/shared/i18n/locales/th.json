@@ -5149,6 +5149,19 @@
       "cancel": "ยกเลิก",
       "uploading": "กำลังอัปโหลด {percent}%",
       "sending": "กำลังส่ง…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · กลุ่ม",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "รูปภาพ",
+      "attachments": "ไฟล์แนบ {count} รายการ",
+      "attachment": "ส่งไฟล์แนบ",
+      "newMessage": "ข้อความใหม่",
+      "someone": "ใครบางคน",
+      "friendRequest": "{name} (@{handle}) ส่งคำขอเป็นเพื่อนถึงคุณ",
+      "friendAccepted": "{name} (@{handle}) ยอมรับคำขอเป็นเพื่อนของคุณแล้ว",
+      "friendsTitle": "เพื่อน"
     }
   },
   "calls": {

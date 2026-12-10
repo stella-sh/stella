@@ -5279,6 +5279,19 @@
       "cancel": "Annulla",
       "uploading": "Caricamento {percent}%",
       "sending": "Invio…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Gruppo",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Foto",
+      "attachments": "{count} allegati",
+      "attachment": "Ha inviato un allegato",
+      "newMessage": "Nuovo messaggio",
+      "someone": "Qualcuno",
+      "friendRequest": "{name} (@{handle}) ti ha inviato una richiesta di amicizia",
+      "friendAccepted": "{name} (@{handle}) ha accettato la tua richiesta di amicizia",
+      "friendsTitle": "Amici"
     }
   },
   "calls": {

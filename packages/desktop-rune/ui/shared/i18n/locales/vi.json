@@ -5155,6 +5155,19 @@
       "cancel": "Hủy",
       "uploading": "Đang tải lên {percent}%",
       "sending": "Đang gửi…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Nhóm",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Ảnh",
+      "attachments": "{count} tệp đính kèm",
+      "attachment": "Đã gửi một tệp đính kèm",
+      "newMessage": "Tin nhắn mới",
+      "someone": "Ai đó",
+      "friendRequest": "{name} (@{handle}) đã gửi cho bạn lời mời kết bạn",
+      "friendAccepted": "{name} (@{handle}) đã chấp nhận lời mời kết bạn của bạn",
+      "friendsTitle": "Bạn bè"
     }
   },
   "calls": {

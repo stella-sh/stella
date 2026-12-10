@@ -5215,6 +5215,19 @@
       "cancel": "Avbryt",
       "uploading": "Laster opp {percent} %",
       "sending": "Sender…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Gruppe",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Bilde",
+      "attachments": "{count} vedlegg",
+      "attachment": "Sendte et vedlegg",
+      "newMessage": "Ny melding",
+      "someone": "Noen",
+      "friendRequest": "{name} (@{handle}) sendte deg en venneforespørsel",
+      "friendAccepted": "{name} (@{handle}) godtok venneforespørselen din",
+      "friendsTitle": "Venner"
     }
   },
   "calls": {

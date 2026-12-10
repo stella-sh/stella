@@ -5471,6 +5471,19 @@
       "cancel": "إلغاء",
       "uploading": "جارٍ الرفع {percent}%",
       "sending": "جارٍ الإرسال…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · مجموعة",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "صورة",
+      "attachments": "المرفقات: {count}",
+      "attachment": "أرسل مرفقًا",
+      "newMessage": "رسالة جديدة",
+      "someone": "شخص ما",
+      "friendRequest": "وصلك طلب صداقة من {name} (@{handle})",
+      "friendAccepted": "تم قبول طلب الصداقة الذي أرسلته إلى {name} (@{handle})",
+      "friendsTitle": "الأصدقاء"
     }
   },
   "calls": {

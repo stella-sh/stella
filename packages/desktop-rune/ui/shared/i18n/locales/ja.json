@@ -5149,6 +5149,19 @@
       "cancel": "キャンセル",
       "uploading": "アップロード中 {percent}%",
       "sending": "送信中…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · グループ",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "写真",
+      "attachments": "添付ファイル {count} 件",
+      "attachment": "添付ファイルを送信しました",
+      "newMessage": "新しいメッセージ",
+      "someone": "誰か",
+      "friendRequest": "{name} (@{handle}) から友達リクエストが届きました",
+      "friendAccepted": "{name} (@{handle}) が友達リクエストを承認しました",
+      "friendsTitle": "友達"
     }
   },
   "calls": {

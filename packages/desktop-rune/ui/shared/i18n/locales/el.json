@@ -5215,6 +5215,19 @@
       "cancel": "Ακύρωση",
       "uploading": "Μεταφόρτωση {percent}%",
       "sending": "Αποστολή…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Γκρουπ",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Φωτογραφία",
+      "attachments": "{count} συνημμένα",
+      "attachment": "Έστειλε ένα συνημμένο",
+      "newMessage": "Νέο μήνυμα",
+      "someone": "Κάποιος",
+      "friendRequest": "{name} (@{handle}) σου έστειλε αίτημα φιλίας",
+      "friendAccepted": "{name} (@{handle}) αποδέχτηκε το αίτημα φιλίας σου",
+      "friendsTitle": "Φίλοι"
     }
   },
   "calls": {

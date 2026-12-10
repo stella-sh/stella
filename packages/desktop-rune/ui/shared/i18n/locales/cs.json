@@ -5343,6 +5343,19 @@
       "cancel": "Zrušit",
       "uploading": "Nahrávání {percent} %",
       "sending": "Odesílání…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Skupina",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Fotka",
+      "attachments": "Přílohy: {count}",
+      "attachment": "Posílá přílohu",
+      "newMessage": "Nová zpráva",
+      "someone": "Někdo",
+      "friendRequest": "{name} (@{handle}) ti posílá žádost o přátelství",
+      "friendAccepted": "Žádost o přátelství přijata: {name} (@{handle})",
+      "friendsTitle": "Přátelé"
     }
   },
   "calls": {

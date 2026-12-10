@@ -5149,6 +5149,19 @@
       "cancel": "Batal",
       "uploading": "Mengunggah {percent}%",
       "sending": "Mengirim…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Grup",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Foto",
+      "attachments": "{count} lampiran",
+      "attachment": "Mengirim lampiran",
+      "newMessage": "Pesan baru",
+      "someone": "Seseorang",
+      "friendRequest": "{name} (@{handle}) mengirimimu permintaan pertemanan",
+      "friendAccepted": "{name} (@{handle}) menerima permintaan pertemananmu",
+      "friendsTitle": "Teman"
     }
   },
   "calls": {
