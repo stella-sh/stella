@@ -122,7 +122,7 @@ export class CallPage {
         this.post = (message) => host.post(message);
         host.start();
         if (this.stage) host.setStage(this.stage);
-      });
+      }).catch((error: Error) => this.receive({ t: "connection", state: "failed", detail: `The call page's host didn't load: ${error.message}` }));
     } else {
       this.post = postToWebview;
     }
