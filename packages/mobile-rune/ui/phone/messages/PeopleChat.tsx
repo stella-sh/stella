@@ -386,16 +386,21 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
         ) : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} communityId={communityId} />
         {notSent ? (
-          <row gap={10} align="center" px={6}>
+          <row gap={2} align="center" pl={6}>
             <text {...SMALL} color={c.danger}>
               {t("messages.phone.notSent")}
             </text>
-            <text id={`people-retry-${notSent}`} role="button" label={t("messages.phone.retry")} focusable {...SMALL} weight={600} color={c.danger} onPress={() => sendPending(conversationId, notSent)}>
-              {t("messages.phone.retry")}
-            </text>
-            <text id={`people-drop-${notSent}`} role="button" label={t("messages.actions.delete")} focusable {...SMALL} weight={600} color={c.textMuted} onPress={() => dropPending(conversationId, notSent)}>
-              {t("messages.actions.delete")}
-            </text>
+            {/* Finger-sized targets: a bare text's onPress only answers VoiceOver, never a tap. */}
+            <box id={`people-retry-${notSent}`} role="button" label={t("messages.phone.retry")} focusable h={32} px={8} center pressScale={0.94} onPress={() => sendPending(conversationId, notSent)}>
+              <text {...SMALL} weight={600} color={c.danger}>
+                {t("messages.phone.retry")}
+              </text>
+            </box>
+            <box id={`people-drop-${notSent}`} role="button" label={t("messages.actions.delete")} focusable h={32} px={8} center pressScale={0.94} onPress={() => dropPending(conversationId, notSent)}>
+              <text {...SMALL} weight={600} color={c.textMuted}>
+                {t("messages.actions.delete")}
+              </text>
+            </box>
           </row>
         ) : null}
         {m.pinned || m.via === "stella" || marks ? (
