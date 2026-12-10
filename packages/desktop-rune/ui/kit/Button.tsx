@@ -4,7 +4,7 @@ import { derive, font, fontSize, look, mix, radius, type Tokens, useTokens } fro
 import { Icon, type IconData } from "./icons";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost";
-export type ButtonSize = "small" | "normal" | "large";
+export type ButtonSize = "small" | "normal" | "large" | "sm" | "md" | "lg";
 
 export type ButtonProps = {
   id?: string;
@@ -24,6 +24,10 @@ const SIZES = {
   small: { h: 22, px: 8, gap: 4, text: look(fontSize.sm, font.emphasisWeight), icon: 12 },
   normal: { h: 24, px: 6, gap: 6, text: look(fontSize.sm, font.emphasisWeight), icon: 14 },
   large: { h: 32, px: 12, gap: 8, text: look(fontSize.md, font.emphasisWeight), icon: 16 },
+  // master's names (its kit was redesigned; Stella Messages is written against it)
+  sm: { h: 28, px: 12, gap: 6, text: look(fontSize.base, 600, { em: -0.01 }), icon: 14 },
+  md: { h: 32, px: 14, gap: 6, text: look(fontSize.base, 600, { em: -0.01 }), icon: 16 },
+  lg: { h: 36, px: 16, gap: 8, text: look(fontSize.md, 600, { em: -0.01 }), icon: 16 },
 } as const;
 
 type Look = { fill?: string; hover?: string; press?: string; border?: string; text: string; opacity?: number; shadows?: Tokens["shadow"]["sm"]; pressScale?: number };
@@ -97,7 +101,13 @@ export type IconButtonProps = {
   id?: string;
   icon: IconData;
   label: string;
-  size?: number;
+  /** Points, or master's named sizes (sm/md 28, lg 32, xl `diameter`). */
+  size?: number | "sm" | "md" | "lg" | "xl";
+  diameter?: number;
+  variant?: "ghost" | "primary" | "secondary";
+  title?: string;
+  titleSide?: string;
+  expanded?: boolean;
   iconSize?: number;
   round?: boolean;
   active?: boolean;
@@ -107,9 +117,15 @@ export type IconButtonProps = {
 };
 
 /** The square ghost icon button desktop-ui repeats across surfaces (dialog close, toolbars): muted, foreground on hover. */
-export function IconButton({ id, icon, label, size = 24, iconSize = 16, round = false, active = false, disabled = false, color, onPress }: IconButtonProps) {
+export function IconButton({ id, icon, label, size: sizeIn = 24, diameter, variant = "ghost", iconSize: iconSizeIn, round: roundIn = false, active = false, disabled = false, color: colorIn, onPress }: IconButtonProps) {
+  const named = typeof sizeIn === "string";
+  const size = typeof sizeIn === "number" ? sizeIn : sizeIn === "xl" ? Math.max(diameter ?? 36, 36) : sizeIn === "lg" ? 32 : 28;
+  const iconSize = iconSizeIn ?? (named ? (sizeIn === "xl" ? Math.round(size * 0.45) : sizeIn === "lg" ? 18 : 16) : 16);
+  const round = roundIn || named;
   const t = useTokens();
   const c = t.c;
+  const primary = variant === "primary";
+  const color = colorIn ?? (primary ? c.primaryForeground : undefined);
   return (
     <box
       id={id}
@@ -123,9 +139,9 @@ export function IconButton({ id, icon, label, size = 24, iconSize = 16, round = 
       h={size}
       center
       radius={round ? size / 2 : radius.sm}
-      fill={active ? c.ghostHover : undefined}
-      hover={disabled ? undefined : c.ghostHover}
-      press={disabled ? undefined : c.ghostPress}
+      fill={primary ? c.primary : variant === "secondary" ? c.buttonSecondaryBase : active ? c.ghostHover : undefined}
+      hover={disabled ? undefined : primary ? c.primaryHover : c.ghostHover}
+      press={disabled ? undefined : primary ? c.primaryPress : c.ghostPress}
       hoverColor={disabled ? undefined : c.foreground}
       opacity={disabled ? 0.5 : undefined}
       onPress={disabled ? undefined : onPress}

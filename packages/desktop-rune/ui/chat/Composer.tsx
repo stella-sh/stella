@@ -150,6 +150,8 @@ type ComposerProps = {
   placeholderOverride?: string;
   /** The phone's only: hides the native text input overlay while its host bar fades out (immersive media). */
   inputHidden?: boolean;
+  /** Writing to people, not Stella: no model choice, no @model suggestions, no live voice. */
+  people?: { placeholder: string };
 };
 
 /** `.composer-shell`'s look: panel surface, primary-tinted border while focused, a glow ring on file drag. */
@@ -418,8 +420,10 @@ function ComposerImpl({
   onStop,
   isDragOver = false,
   replyPeek,
-  suggestionsActive = true,
+  suggestionsActive: suggestionsWanted = true,
+  people,
 }: ComposerProps) {
+  const suggestionsActive = suggestionsWanted && !people;
   const t = useT();
   const tokens = useTokens();
   const voiceVisible = useRealtimeVoiceOffered();
@@ -466,7 +470,7 @@ function ComposerImpl({
     () => deriveComposerState({ hasMessage: false, chatContext, selectedText, conversationId, requireConversationId: true }).placeholderKey,
     [chatContext, conversationId, selectedText],
   );
-  const placeholder = t(placeholderKey);
+  const placeholder = people ? people.placeholder : t(placeholderKey);
   const dictationInFlight = dictation.isRecording || dictation.isTranscribing;
   // Send pressed mid-dictation: the message goes the moment the transcript lands (filled in and
   // cleared in one commit), so until then the composer already shows itself as sent, the empty

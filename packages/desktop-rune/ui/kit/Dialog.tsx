@@ -9,7 +9,7 @@ import { dialogGlass } from "./legible-glass";
 import { onPhone } from "../shell/phone";
 import { PhonePhotoViewer, PhotoGallery } from "./PhonePhotoViewer";
 
-const SIZES = { md: { w: 480, h: 512 }, lg: { w: 720, h: 512 }, xl: { w: 860, h: 640 }, page: { w: 1120, h: 820 } } as const;
+const SIZES = { sm: { w: 400, h: 440 }, md: { w: 480, h: 512 }, lg: { w: 720, h: 512 }, xl: { w: 860, h: 640 }, page: { w: 1120, h: 820 } } as const;
 const SCRIM_ENTER = { opacity: 0, dur: 0.25 } as const;
 const SCRIM_EXIT = { opacity: 0, dur: 0.15 } as const;
 const DIALOG_ENTER = { opacity: 0, scale: 0.96, dur: 0.3 } as const;
@@ -121,9 +121,10 @@ export function DialogBody({ id, children }: { id?: string; children: ReactNode 
   );
 }
 
-export function DialogCloseButton({ id, onPress }: { id?: string; onPress: () => void }) {
+export function DialogCloseButton({ id, onPress }: { id?: string; onPress?: () => void }) {
   const t = useT();
-  return <IconButton id={id} icon={Icons.stella.X} label={t("common.close")} size={24} iconSize={16} onPress={onPress} />;
+  const dismiss = useContext(DismissLayer);
+  return <IconButton id={id} icon={Icons.stella.X} label={t("common.close")} size={24} iconSize={16} onPress={onPress ?? dismiss ?? undefined} />;
 }
 
 export type ImageLightboxProps = { id: string; open: boolean; onOpenChange: (open: boolean) => void; src: string; alt?: string; referrer?: "none" };

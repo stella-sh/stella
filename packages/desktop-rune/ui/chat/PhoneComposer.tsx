@@ -174,6 +174,8 @@ type ComposerProps = {
   placeholderOverride?: string;
   /** Hides the native text input overlay while its host bar fades out (e.g. phone immersive media mode). */
   inputHidden?: boolean;
+  /** Writing to people (Stella Messages), not Stella: no model choice, no @model suggestions, no live voice. */
+  people?: { placeholder: string };
 };
 
 export type ComposerVariant = "full" | "sidebar" | "sidebar-wide" | "viewer";
@@ -362,19 +364,21 @@ function ComposerImpl({
   replyPeek,
   suggestionsActive: suggestionsRequested = true,
   variant = "full",
-  placeholderOverride,
+  placeholderOverride: placeholderGiven,
   inputHidden = false,
+  people,
 }: ComposerProps) {
+  const placeholderOverride = people ? people.placeholder : placeholderGiven;
   const viewer = variant === "viewer";
   const sidebar = variant === "sidebar" || variant === "sidebar-wide";
   // The phone's chat composer over a file or view (a window layer of its own, ChatColumn): glass
   // on its own there, as the chat's glass group has nothing under it to read.
   const overViewer = Boolean(useFileViewer().fileId) && variant === "full" && onPhone();
   const loneGlass = viewer || sidebar || overViewer;
-  const suggestionsActive = suggestionsRequested && !sidebar && !viewer;
+  const suggestionsActive = suggestionsRequested && !sidebar && !viewer && !people;
   const t = useT();
   const tokens = useTokens();
-  const voiceVisible = useRealtimeVoiceOffered() && !sidebar;
+  const voiceVisible = useRealtimeVoiceOffered() && !sidebar && !people;
   const inputId = `composer-input:${useId()}`;
   const modelMentionMenuRef = useRef<ComposerModelMentionMenuHandle | null>(null);
   const [modelMentionTrigger, setModelMentionTrigger] = useState<ComposerModelMentionTrigger | null>(null);
@@ -385,7 +389,7 @@ function ComposerImpl({
   valueRef.current = message;
   const { canStop, requestStop } = useOptimisticStop(isStreaming, onStop);
   const { screenshot: previewScreenshot, previewIndex: previewScreenshotIndex, setPreviewIndex: setPreviewScreenshotIndex } = useScreenshotPreview(chatContext);
-  const modelPinned = useComposerModelPinned() && !sidebar;
+  const modelPinned = useComposerModelPinned() && !sidebar && !people;
 
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
@@ -581,7 +585,8 @@ function ComposerImpl({
   }, []);
 
   const look = composerShellLook(tokens);
-  const mentionMarks = useMentionMarks(message, tokens);
+  const modelMentionMarks = useMentionMarks(message, tokens);
+  const mentionMarks = people ? EMPTY_MARKS : modelMentionMarks;
   const capped = !(viewer || variant === "sidebar" || (variant === "full" && narrow));
   const shellMaxW = capped ? COMPOSER_MAX_W : undefined;
   const phone = onPhone();
@@ -644,7 +649,7 @@ function ComposerImpl({
     // On the phone the mic and send sit a 44 pt pitch apart, so each one's 44 pt press box
     // (PHONE_HIT_PAD) ends where the other's starts and neither reaches the other's circle.
     <row key="right" shrink={false} align="center" gap={phone ? 2 * PHONE_HIT_PAD : 8} matched={dictationOwnsControls ? undefined : `${inputId}-right`} matchedInPlace motion={SHELL_SPRING}>
-      {modelPinned || computerChat ? <MiniModelPicker /> : null}
+      {!people && (modelPinned || computerChat) ? <MiniModelPicker /> : null}
       {dictationOwnsControls ? null : (
         <>
           <row align="center" gap={2}>
