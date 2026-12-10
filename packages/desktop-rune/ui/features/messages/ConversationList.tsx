@@ -109,7 +109,7 @@ function PreviewText({ text, emotes, color }: { text: string; emotes: Record<str
             <EmoteGlyph url={part.url} size={PREVIEW_EMOTE} label={`:${part.name}:`} />
           </box>
         ) : (
-          <text key={i} {...PREVIEW} color={color} nowrap {...(i === parts.length - 1 ? { shrink: true, minW: 0, truncate: true } : { shrink: false })}>
+          <text key={i} {...PREVIEW} color={color} nowrap shrink minW={0} truncate>
             {part.text}
           </text>
         ),
