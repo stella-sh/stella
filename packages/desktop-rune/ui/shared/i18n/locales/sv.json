@@ -4700,7 +4700,9 @@
       "teamPicture": "Teambild",
       "friends": "Vänner",
       "friendsWaiting": "Vänner, {count} förfrågningar väntar",
-      "sentRequests": "Skickade"
+      "sentRequests": "Skickade",
+      "notAdded": "{name} kan inte läggas till just nu",
+      "notAddedSomeone": "Någon kan inte läggas till just nu"
     },
     "profile": {
       "title": "Din profil",

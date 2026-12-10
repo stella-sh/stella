@@ -4830,7 +4830,9 @@
       "teamPicture": "Фото команды",
       "friends": "Друзья",
       "friendsWaiting": "Друзья, заявок в ожидании: {count}",
-      "sentRequests": "Отправленные"
+      "sentRequests": "Отправленные",
+      "notAdded": "Сейчас нельзя добавить: {name}",
+      "notAddedSomeone": "Кого-то сейчас нельзя добавить"
     },
     "profile": {
       "title": "Твой профиль",

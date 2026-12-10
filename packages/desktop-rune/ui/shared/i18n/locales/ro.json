@@ -4765,7 +4765,9 @@
       "teamPicture": "Fotografia echipei",
       "friends": "Prieteni",
       "friendsWaiting": "Prieteni, cereri în așteptare: {count}",
-      "sentRequests": "Trimise"
+      "sentRequests": "Trimise",
+      "notAdded": "Nu se poate adăuga acum: {name}",
+      "notAddedSomeone": "Cineva nu poate fi adăugat acum"
     },
     "profile": {
       "title": "Profilul tău",

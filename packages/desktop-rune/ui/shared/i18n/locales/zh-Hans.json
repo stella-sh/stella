@@ -4634,7 +4634,9 @@
       "teamPicture": "团队头像",
       "friends": "好友",
       "friendsWaiting": "好友，{count} 个请求待处理",
-      "sentRequests": "已发送"
+      "sentRequests": "已发送",
+      "notAdded": "暂时无法添加 {name}",
+      "notAddedSomeone": "有人暂时无法添加"
     },
     "profile": {
       "title": "你的个人资料",

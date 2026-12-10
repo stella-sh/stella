@@ -4700,7 +4700,9 @@
       "teamPicture": "Ekip resmi",
       "friends": "Arkadaşlar",
       "friendsWaiting": "Arkadaşlar, bekleyen {count} istek",
-      "sentRequests": "Gönderilenler"
+      "sentRequests": "Gönderilenler",
+      "notAdded": "{name} şu anda eklenemiyor",
+      "notAddedSomeone": "Biri şu anda eklenemiyor"
     },
     "profile": {
       "title": "Profilin",

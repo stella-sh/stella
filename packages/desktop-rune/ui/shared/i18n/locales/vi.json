@@ -4639,7 +4639,9 @@
       "teamPicture": "Ảnh đội nhóm",
       "friends": "Bạn bè",
       "friendsWaiting": "Bạn bè, {count} lời mời đang chờ",
-      "sentRequests": "Đã gửi"
+      "sentRequests": "Đã gửi",
+      "notAdded": "Hiện không thể thêm {name}",
+      "notAddedSomeone": "Hiện không thể thêm một người"
     },
     "profile": {
       "title": "Hồ sơ của bạn",

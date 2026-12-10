@@ -4634,7 +4634,9 @@
       "teamPicture": "團隊頭像",
       "friends": "好友",
       "friendsWaiting": "好友，{count} 個邀請待處理",
-      "sentRequests": "已傳送"
+      "sentRequests": "已傳送",
+      "notAdded": "暫時無法新增 {name}",
+      "notAddedSomeone": "有人暫時無法新增"
     },
     "profile": {
       "title": "你的個人檔案",

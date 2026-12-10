@@ -4634,7 +4634,9 @@
       "teamPicture": "รูปภาพทีม",
       "friends": "เพื่อน",
       "friendsWaiting": "เพื่อน มีคำขอรออยู่ {count} รายการ",
-      "sentRequests": "คำขอที่ส่ง"
+      "sentRequests": "คำขอที่ส่ง",
+      "notAdded": "ตอนนี้เพิ่ม {name} ไม่ได้",
+      "notAddedSomeone": "ตอนนี้เพิ่มใครบางคนไม่ได้"
     },
     "profile": {
       "title": "โปรไฟล์ของคุณ",

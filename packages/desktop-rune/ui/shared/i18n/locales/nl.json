@@ -4700,7 +4700,9 @@
       "teamPicture": "Teamfoto",
       "friends": "Vrienden",
       "friendsWaiting": "Vrienden, {count} verzoeken in afwachting",
-      "sentRequests": "Verstuurd"
+      "sentRequests": "Verstuurd",
+      "notAdded": "{name} kan nu niet worden toegevoegd",
+      "notAddedSomeone": "Iemand kan nu niet worden toegevoegd"
     },
     "profile": {
       "title": "Je profiel",

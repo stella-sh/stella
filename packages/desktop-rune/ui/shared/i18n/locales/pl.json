@@ -4830,7 +4830,9 @@
       "teamPicture": "Zdjęcie zespołu",
       "friends": "Znajomi",
       "friendsWaiting": "Znajomi, oczekujące zaproszenia: {count}",
-      "sentRequests": "Wysłane"
+      "sentRequests": "Wysłane",
+      "notAdded": "Nie można teraz dodać: {name}",
+      "notAddedSomeone": "Kogoś nie można teraz dodać"
     },
     "profile": {
       "title": "Twój profil",

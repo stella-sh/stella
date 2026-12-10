@@ -4634,7 +4634,9 @@
       "teamPicture": "팀 사진",
       "friends": "친구",
       "friendsWaiting": "친구, 대기 중인 요청 {count}개",
-      "sentRequests": "보낸 요청"
+      "sentRequests": "보낸 요청",
+      "notAdded": "지금은 {name}님을 추가할 수 없어요",
+      "notAddedSomeone": "지금은 누군가를 추가할 수 없어요"
     },
     "profile": {
       "title": "내 프로필",
