@@ -48,6 +48,14 @@ const LEGACY_FREE_BUDGET: PlanBudget = {
 };
 const LEGACY_FREE_EMAIL_ONLY_SHARE = 0.4;
 
+/**
+ * The Billing Portal configuration (a `bpc_` id) whose only change is the switch from a legacy plan to Stella Cloud.
+ * Kept apart from the default configuration so the everyday portal still offers no plan changes. Unset = Stripe's
+ * default configuration, which then has to allow subscription updates for the switch to open.
+ */
+export const stripeSwitchPortalConfig = (env: Cloudflare.Env): string | undefined =>
+  reader(env)("STRIPE_PORTAL_CONFIG_SWITCH") || undefined;
+
 export class BillingConfigError extends Error {}
 
 type EnvReader = (name: string) => string | undefined;
