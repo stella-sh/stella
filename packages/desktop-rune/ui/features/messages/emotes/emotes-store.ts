@@ -4,6 +4,7 @@ import { useBackendView } from "@/platform/backend/use-backend-view";
 import { uiState } from "@/platform/ui-state";
 import { socialCall, useSocialInbox } from "../social-source";
 import { onMessagesAccountChange } from "../outbox";
+import { openMediaDisk } from "../media-disk";
 
 type TeamEmotes = SocialEmoteCalls["social.teamEmotes"]["result"];
 
@@ -73,30 +74,6 @@ export function useSendableEmotes(communityId: string | null | undefined): Array
   }, [mine, team]);
 }
 
-type Disk = { root: string; key: (url: string) => string; has: (path: string) => Promise<boolean>; write: (path: string, bytes: Uint8Array) => Promise<void> };
-let disk: Promise<Disk | null> | null = null;
-
-/** The computer's disk, where there is one (Node's modules load lazily so a host without them, like the phone, just skips the cache). */
-const openDisk = (): Promise<Disk | null> =>
-  (disk ??= (async () => {
-    try {
-      const [{ createHash }, fsp, { homedir }, { join }] = await Promise.all([import("node:crypto"), import("node:fs/promises"), import("node:os"), import("node:path")]);
-      const root = join(process.env.STELLA_DATA_DIR?.trim() || join(homedir(), ".stella"), "cache", "messages-emotes");
-      return {
-        root,
-        key: (url: string) => join(root, `${createHash("sha256").update(url).digest("hex").slice(0, 32)}.img`),
-        has: (path: string) => fsp.stat(path).then(() => true, () => false),
-        write: async (path: string, bytes: Uint8Array) => {
-          await fsp.mkdir(root, { recursive: true });
-          const part = `${path}.${process.pid}.part`;
-          await fsp.writeFile(part, bytes);
-          await fsp.rename(part, path);
-        },
-      };
-    } catch {
-      return null;
-    }
-  })());
 const files = new Map<string, string | null>();
 const fileLoads = new Map<string, Promise<void>>();
 const fileListeners = new Set<() => void>();
@@ -111,7 +88,7 @@ function loadFile(url: string): Promise<void> {
   const inflight = fileLoads.get(url);
   if (inflight) return inflight;
   const load = (async () => {
-    const here = await openDisk();
+    const here = await openMediaDisk("messages-emotes");
     if (!here) {
       files.set(url, url);
       return;

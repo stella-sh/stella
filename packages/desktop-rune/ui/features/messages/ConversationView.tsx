@@ -13,7 +13,8 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { attachmentUrl, socialCall, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { useTileSource } from "./attachment-pictures";
 import { ChatRowHydrationContext, createRowHydrationStore, useChatRowHydrated } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
@@ -21,7 +22,7 @@ import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes
 import { useCommunityOf } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
-import { fileNameParts, runsCode } from "./attachment-name";
+import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -234,7 +235,7 @@ export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conve
 export function LinkCard({ preview, conversationId }: { preview: NonNullable<SocialMessage["linkPreview"]>; conversationId: string }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
-  const image = useAttachmentSource(conversationId, preview.imageAttachmentId);
+  const image = useTileSource(conversationId, preview.imageAttachmentId);
   const host = urlHost(preview.url);
   if (!host) return null;
   const site = cleanPeopleText(preview.siteName).replace(/\s+/gu, " ").trim();
@@ -264,13 +265,13 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
   const local = messagesOutbox.thumb(attachment.id);
-  const remote = useAttachmentSource(conversationId, local ? null : attachment.id);
+  const remote = useTileSource(conversationId, local ? null : attachment.id);
   const src = local ?? remote;
   const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
   const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
   return (
     <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
-      {src ? <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} onPress={() => openAttachment(conversationId, attachment)} /> : null}
+      {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => void openAttachment(conversationId, attachment)} /> : null}
       <UploadBar conversationId={conversationId} attachmentId={attachment.id} corner={radius["3xl"]} />
     </box>
   );
