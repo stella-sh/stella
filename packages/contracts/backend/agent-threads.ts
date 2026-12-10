@@ -407,14 +407,34 @@ export type ComputerThreadRecord = {
   error: string | null;
 };
 
+export type AgentThreadLink = { threadId: string; parentThreadId?: string };
+
 export type AgentThreadViews = {
   "agentThreads.running": {
     args: { conversationId: string };
     result: AgentThreadSummary[];
   };
+  /**
+   * Whole on every change to any of the conversation's threads: a phone or computer that keeps it open
+   * pulls all of it again each time (500 threads with their reports is megabytes). Clients use
+   * `agentThreads.recent` and `agentThreads.links`, which go as row changes; this stays for older clients.
+   */
   "agentThreads.forConversation": {
     args: { conversationId: string; limit?: number };
     result: { threads: AgentThreadSummary[]; hasMore: boolean };
+  };
+  /**
+   * The conversation's most recently updated threads, newest first, as a keyed list: a change sends only
+   * the thread that changed. Ask for one more than you show to learn whether there are older ones.
+   */
+  "agentThreads.recent": {
+    args: { conversationId: string; limit: number };
+    result: AgentThreadSummary[];
+  };
+  /** Which thread started which, for the conversation's most recently updated threads (ids only, keyed). */
+  "agentThreads.links": {
+    args: { conversationId: string; limit?: number };
+    result: AgentThreadLink[];
   };
   "agentThreads.get": {
     args: { conversationId: string; threadId: string };

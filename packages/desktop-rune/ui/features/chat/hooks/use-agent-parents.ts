@@ -1,9 +1,8 @@
 import { useMemo } from "react";
-import { CONVERSATION_AGENT_THREADS_MAX } from "@stella/contracts/backend/agent-threads";
 import { isPrivateConversationId } from "@/features/chat/services/chat-storage-preference";
 import type { DesktopThreadActivityRecord } from "@/features/chat/thread-activity-types";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
-import { useBackendView } from "@/platform/backend/use-backend-view";
+import { useAgentThreadLinks } from "@/features/cloud/use-agent-thread-links";
 
 export const useAgentParents = (
   conversationId: string | null | undefined,
@@ -14,13 +13,9 @@ export const useAgentParents = (
     Boolean(conversationId) &&
     isCloudConversationReady &&
     !isPrivateConversationId(conversationId);
-  const page = useBackendView(
-    "agentThreads.forConversation",
-    cloudEnabled && conversationId
-      ? { conversationId, limit: CONVERSATION_AGENT_THREADS_MAX }
-      : "skip",
+  const threads = useAgentThreadLinks(
+    cloudEnabled && conversationId ? conversationId : null,
   );
-  const threads = page.value?.threads;
   const key = useMemo(() => {
     const pairs = new Set<string>();
     for (const record of records) {
