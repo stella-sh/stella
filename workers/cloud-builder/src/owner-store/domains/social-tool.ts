@@ -16,6 +16,7 @@ import {
   type InboxRow,
 } from "./social-core.js";
 import { parseConversationId } from "../../social/protocol.js";
+import { emotesTool } from "./social-emotes.js";
 
 type Target = { conversationId: string | null; personId: string | null; label: string; keys: Array<[stage: number, key: string]> };
 
@@ -164,6 +165,7 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
   const action = str(args, "action", 32);
   if (!readMe(ctx.db)) throw new RpcError("FORBIDDEN", "Messages needs a profile: the user sets it up by opening Messages.");
   if (action === "people") return { text: await people(ctx) };
+  if (action === "emotes" || action === "make_emote") return { text: await emotesTool(ctx, action, args) };
   if (action === "add") {
     const handle = normalizeSocialHandle(str(args, "handle", 64));
     const found = await lookup(ctx, { handle });
@@ -183,7 +185,7 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
     return { text: result.relation === "friend" ? `Accepted: ${request.name} (@${request.handle}) is now a friend.` : `Declined the request from ${request.name}.` };
   }
   if (action !== "read" && action !== "send" && action !== "resolve") {
-    throw new RpcError("BAD_REQUEST", "action must be people, read, send, resolve, add or respond.");
+    throw new RpcError("BAD_REQUEST", "action must be people, read, send, resolve, add, respond, emotes or make_emote.");
   }
   const to = str(args, "to", 200);
   const direct = parseConversationId(to.trim()) ? ctx.db.one<{ conversation_id: string }>("SELECT conversation_id FROM social_inbox WHERE conversation_id = ?", to.trim()) : null;

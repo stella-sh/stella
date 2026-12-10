@@ -440,6 +440,27 @@ export const emoteMaker = async (env: Cloudflare.Env, pictureId: string): Promis
 
 const emoteName = () => string({ max: 64 });
 
+/** Stella's side, through the messages tool: list the user's emotes (and their Teams'), or make one from words and keep it. */
+export const emotesTool = async (ctx: OwnerContext, action: "emotes" | "make_emote", args: Record<string, unknown>): Promise<string> => {
+  if (action === "make_emote") {
+    const prompt = typeof args.prompt === "string" ? args.prompt.trim() : "";
+    if (!prompt) return "Say what the emote shows (`prompt`).";
+    const draft = await makeEmote(ctx, { prompt: prompt.slice(0, SOCIAL_EMOTE_LIMITS.promptMaxChars) });
+    const wanted = typeof args.name === "string" && args.name.trim() ? foldEmoteName(args.name) : draft.name;
+    const valid = SOCIAL_EMOTE_NAME_PATTERN.test(wanted) && !isStandardEmojiName(wanted) ? wanted : draft.name;
+    const kept = await keepEmote(ctx, { draftId: draft.draftId, name: freeEmoteName(valid, mineTaken(ctx.db)) });
+    return `Made and kept :${kept.name}: (${kept.url}). Writing :${kept.name}: in a message draws it for everyone in that conversation.`;
+  }
+  const mine = readEmotes(ctx.db);
+  const lines = [mine.length ? `Yours: ${mine.map((emote) => `:${emote.name}:`).join(" ")}` : "The user has no emotes of their own yet."];
+  const teams = ctx.db.all<{ community_id: string; name: string }>("SELECT community_id, name FROM social_communities ORDER BY name LIMIT 10");
+  for (const team of teams) {
+    const held = await teamEmotes(ctx, { communityId: team.community_id }).catch(() => null);
+    if (held?.emotes.length) lines.push(`${team.name} (its channels only): ${held.emotes.slice(0, 100).map((emote) => `:${emote.name}:`).join(" ")}`);
+  }
+  return lines.join("\n");
+};
+
 export const socialEmotesDomain = {
   name: "social-emotes",
   migrations: [SOCIAL_EMOTES_MIGRATION],

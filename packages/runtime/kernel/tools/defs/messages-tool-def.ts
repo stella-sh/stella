@@ -3,7 +3,7 @@ import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 
 export const MESSAGES_TOOL_NAME = "messages";
 
-export const MESSAGES_TOOL_ACTIONS = ["people", "read", "send", "add", "respond"] as const;
+export const MESSAGES_TOOL_ACTIONS = ["people", "read", "send", "add", "respond", "emotes", "make_emote"] as const;
 
 export const MESSAGES_SEARCH_TERMS = [
   "messages",
@@ -14,6 +14,8 @@ export const MESSAGES_SEARCH_TERMS = [
   "team channel",
   "friend request",
   "dm",
+  "emote",
+  "custom emoji",
 ] as const;
 
 export const MESSAGES_TOOL_DESCRIPTOR = {
@@ -26,7 +28,8 @@ export const MESSAGES_TOOL_DESCRIPTOR = {
     "- read: one conversation (`to`), oldest first; `before` (a message's seq) pages back, `limit` up to 100.\n" +
     "- send: goes at once to the real people in `to`, as the user, with a small mark saying Stella sent it: `text`, and/or `files` (paths of files on this computer, or Drive files as `stella://drive/<path>`), and/or `view` (the slug of a View or App from this chat: its link goes in the message and opens for anyone who has it).\n" +
     "- `to` is a friend's name, @handle or the user's nickname for them, a group's title, `team/#channel`, or an id from people. A `to` that is unclear or matches no one sends nothing and lists the candidates.\n" +
-    "- add: a friend request to `handle`. respond: accepts or declines (`accept`) the request from `to`.",
+    "- add: a friend request to `handle`. respond: accepts or declines (`accept`) the request from `to`.\n" +
+    "- emotes: the user's own emotes and each Team's (a Team's work only in its channels). make_emote: makes a small picture emote from `prompt` (an original subject, a few words) and keeps it as the user's, named `name` or a suggested one; it is billed as one image. Use an emote by writing `:name:` in a message's text.",
   parameters: {
     type: "object",
     properties: {
@@ -39,6 +42,8 @@ export const MESSAGES_TOOL_DESCRIPTOR = {
       before: { type: "number", description: "read: only messages before this seq." },
       handle: { type: "string", description: "add: their @handle." },
       accept: { type: "boolean", description: "respond: true accepts, false declines." },
+      prompt: { type: "string", description: "make_emote: what the emote shows, e.g. a sleepy owl with a coffee mug." },
+      name: { type: "string", description: "make_emote: its name (lowercase letters, digits and _), without the colons." },
     },
     required: ["action"],
   },
