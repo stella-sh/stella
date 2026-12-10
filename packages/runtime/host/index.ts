@@ -56,7 +56,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
-import { forkDelayed, hostRuntime, type HostTimerHandle } from "./effect-runtime.js";
+import { forkDelayed, forkInterval, hostRuntime, type HostTimerHandle } from "./effect-runtime.js";
 import {
   clearPendingWorkerRestartFlag,
   evaluateWorkerStaleness,
@@ -320,7 +320,7 @@ export class StellaRuntimeHost {
   planLogins: { providers: string[]; chatGptPlanType?: string; at: number; pending?: Promise<void>; outStrike?: string[] } = { providers: [], at: 0 };
   /** Load and free disk as last sent with this computer's presence, and the timer that resends them on a change. */
   private machineSent: MachineLoad | undefined;
-  private machineWatch: ReturnType<typeof setInterval> | undefined;
+  private machineWatch: HostTimerHandle | undefined;
   alwaysOnChoice: { client: BackendClient; choice: AlwaysOnChoice | null; stop(): void } | null = null;
   pendingDestinationHandoffs = new Map<string, { canceled: boolean }>();
   hostDatabase: SqliteConnection | null = null;
@@ -1787,12 +1787,11 @@ export class StellaRuntimeHost {
     if (next && machineLoadChanged(this.machineSent, next)) this.machineSent = next;
     if (!this.machineWatch) {
       // Rechecked each minute; presence is resent only when load or disk moves to another band.
-      this.machineWatch = setInterval(() => {
+      this.machineWatch = forkInterval(60_000, () => {
         const reading = this.readMachine();
         if (!reading || !machineLoadChanged(this.machineSent, reading)) return;
         this.hostExecutionPlacementBridge?.availabilityChanged();
-      }, 60_000);
-      this.machineWatch.unref?.();
+      });
     }
     return this.machineSent;
   }
@@ -3118,7 +3117,7 @@ export class StellaRuntimeHost {
           : undefined,
     );
     this.hostExecutionPlacementBridge = null;
-    if (this.machineWatch) clearInterval(this.machineWatch);
+    this.machineWatch?.cancel();
     this.machineWatch = undefined;
     this.hostDatabase?.close();
     this.hostDatabase = null;

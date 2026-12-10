@@ -403,8 +403,7 @@ export const refreshAntigravitySignIn = (
       if (first === undefined || now - first > SIGN_OUT_STRIKE_TTL_MS) {
         signOutStrikes.set(home, now);
         console.warn("[antigravity-cli] a check said signed out; checking again before believing it");
-        const recheck = setTimeout(() => void refreshAntigravitySignIn(home, executable).catch(() => undefined), SIGN_OUT_RECHECK_MS);
-        recheck.unref?.();
+        forkTimeoutFiber(SIGN_OUT_RECHECK_MS, () => void refreshAntigravitySignIn(home, executable).catch(() => undefined));
         return true;
       }
       if (now - first < SIGN_OUT_RECHECK_MS) return true;

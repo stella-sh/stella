@@ -1,4 +1,5 @@
 import { performance } from "node:perf_hooks";
+import { forkEvery } from "@stella/node-shared/shared/effect-timers.js";
 
 const TICK_MS = 250;
 /** A tick this much later than due counts as the event loop (or the whole process) stalling. */
@@ -20,7 +21,7 @@ export const lagAwareTimeout = (
   let last = start;
   let stalled = 0;
   let done = false;
-  const timer = setInterval(() => {
+  const stopTicks = forkEvery(TICK_MS, () => {
     const now = performance.now();
     const late = now - last - TICK_MS;
     if (late > STALL_SLACK_MS) stalled += late;
@@ -30,12 +31,11 @@ export const lagAwareTimeout = (
       cancel();
       onTimeout();
     }
-  }, TICK_MS);
-  timer.unref?.();
+  });
   const cancel = () => {
     if (done) return;
     done = true;
-    clearInterval(timer);
+    stopTicks();
   };
   return cancel;
 };
