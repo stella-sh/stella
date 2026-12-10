@@ -74,7 +74,8 @@ function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnT
     return systemText(c.last, people, meId, t, c.kind);
   }
   const you = t("messages.list.you");
-  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), c.last.attachments ? attachmentPreview(c.last.attachments, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : peoplePlainText(c.last.text));
+  // A sent message always has text or files, so a preview with neither is a deleted last message.
+  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), c.last.attachments ? attachmentPreview(c.last.attachments, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : c.last.text.trim() ? peoplePlainText(c.last.text) : t("messages.deleted"));
 }
 
 /** A preview line; a custom emote the message carries draws small in place of its `:name:`. */
