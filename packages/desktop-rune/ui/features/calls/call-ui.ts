@@ -1,5 +1,4 @@
-// What the call UI shares between its pieces: where the stage's video slot is in the window, the
-// window's size, the last call this device left (for the short "Call ended" line), and a clock.
+// What the call UI shares between its pieces: where the stage's video slot is in the window, the last call this device left (for the short "Call ended" line), and a clock.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
@@ -9,8 +8,6 @@ export type Rect = { x: number; y: number; w: number; h: number };
 export type CallUi = {
   /** The stage's video slot (window points) and the conversation it belongs to; null while no stage shows video. */
   slot: (Rect & { conversationId: string }) | null;
-  /** The main window's size. */
-  window: { w: number; h: number } | null;
   /** The call this device just left, shown as "Call ended" for a few seconds. */
   ended: { conversationId: string; durationMs: number; at: number } | null;
 };
@@ -21,7 +18,7 @@ export const SPLIT_MIN = 0.22;
 export const SPLIT_MAX = 0.78;
 const ENDED_SHOWN_MS = 5_000;
 
-let state: CallUi = { slot: null, window: null, ended: null };
+let state: CallUi = { slot: null, ended: null };
 const listeners = new Set<() => void>();
 let endedTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -47,10 +44,6 @@ export const callUi = {
   },
   clearSlot(conversationId: string) {
     if (state.slot?.conversationId === conversationId) set({ slot: null });
-  },
-  setWindow(size: { w: number; h: number }) {
-    if (state.window && Math.abs(state.window.w - size.w) < 0.5 && Math.abs(state.window.h - size.h) < 0.5) return;
-    set({ window: size });
   },
   ended(conversationId: string, durationMs: number) {
     if (endedTimer) clearTimeout(endedTimer);

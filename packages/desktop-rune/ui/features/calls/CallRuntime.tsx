@@ -11,6 +11,7 @@ import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backen
 import { Icon, showToast } from "../../kit";
 import { fixed, fontSize, layer, look, radius, useTokens } from "../../theme";
 import { menuSurface } from "../../kit/Menu";
+import { useViewport } from "../../kit/viewport";
 import { useWindowKeys } from "../../shell/window-keys";
 import { PersonAvatar } from "../messages/PersonAvatar";
 import { messagesNav } from "../messages/messages-nav";
@@ -27,6 +28,8 @@ const RING_EVERY_MS = 2_600;
 const RING_VOLUME = 0.32;
 const HIDDEN: Rect = { x: 0, y: 0, w: 1, h: 1 };
 const PICKER_SHARE = 0.8;
+/** WebView2 squeezes its screen picker's list of screens and windows to nothing in a page shorter than this. */
+const PICKER_MIN_H = 600;
 const CARD_W = 340;
 
 const useCallPageOpen = () =>
@@ -59,10 +62,12 @@ const useCallPageWanted = () =>
 function usePageRect(): { rect: Rect; visible: boolean; picking: boolean } {
   const state = useCall();
   const ui = useCallUi();
-  if (state.picking && ui.window) {
-    const w = Math.round(ui.window.w * PICKER_SHARE);
-    const h = Math.round(ui.window.h * PICKER_SHARE);
-    return { rect: { x: Math.round((ui.window.w - w) / 2), y: Math.round((ui.window.h - h) / 2), w, h }, visible: true, picking: true };
+  const windowW = useViewport((w) => w, state.picking);
+  const windowH = useViewport((_, h) => h, state.picking);
+  if (state.picking && windowW > 1 && windowH > 1) {
+    const w = Math.round(windowW * PICKER_SHARE);
+    const h = Math.min(Math.round(windowH), Math.max(PICKER_MIN_H, Math.round(windowH * PICKER_SHARE)));
+    return { rect: { x: Math.round((windowW - w) / 2), y: Math.round((windowH - h) / 2), w, h }, visible: true, picking: true };
   }
   if (ui.slot && ui.slot.conversationId === state.conversationId && ui.slot.w > 1 && ui.slot.h > 1) return { rect: ui.slot, visible: true, picking: false };
   return { rect: HIDDEN, visible: false, picking: state.picking };
@@ -81,7 +86,7 @@ function useLayoutToPage(visible: boolean) {
 /** The screen picker draws inside the page's own box: while it is open the page is large, over a dimmed window. */
 function PickerScrim({ picking }: { picking: boolean }) {
   if (!picking) return null;
-  return <box id="call-picker-scrim" fixed absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={layer.dialog - 1} fill={callLook(useTokens()).scrim} enter={{ opacity: 0, dur: 0.16 }} onSize={(s) => callUi.setWindow(s)} onPress={() => calls.cancelPicking()} />;
+  return <box id="call-picker-scrim" fixed absolute={{ left: 0, top: 0, right: 0, bottom: 0 }} raise={layer.dialog - 1} fill={callLook(useTokens()).scrim} enter={{ opacity: 0, dur: 0.16 }} onPress={() => calls.cancelPicking()} />;
 }
 
 /** Windows and macOS: the page's WebView in the main window. */
