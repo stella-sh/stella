@@ -1,5 +1,5 @@
 import { Surface, useLook } from "../looks/seams";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type SetStateAction } from "react";
 import { ConnectorConnectCard } from "@/chat/ConnectorConnectCard";
 import { SafeguardChatCard } from "@/chat/cards/LimitCards";
 import { ComposerNotice } from "@/chat/ComposerNotice";
@@ -47,6 +47,8 @@ import { useMessagesNavValue } from "../features/messages/messages-nav";
 import { lastStellaLine, NO_STELLA_LINE, stellaRow } from "../features/messages/stella-row";
 import { MessagesMain, MessagesOverlays, MessagesSidebar, useSidePanelOverlays } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
+import { messagesOutbox } from "../features/messages/outbox";
+import type { ChatContext } from "@/shared/types/desktop";
 import { useNeedsProfile } from "../features/messages/profile";
 import { SIDE_PANEL_W, useMessagesPanelKind } from "../features/messages/search/panel-store";
 import { useSocialAvailable } from "../features/messages/social-source";
@@ -340,7 +342,12 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   const endClearance = composerStackH + COMPOSER_BOTTOM + (composerGround ? COMPOSER_GROUND_RISE : -COMPOSER_OVERLAP);
   const composerDropTextRef = useRef<((text: string) => void) | null>(null);
   const onDropText = useCallback((text: string) => composerDropTextRef.current?.(text), []);
-  const { isDragOver, dropHandlers } = useFileDrop({ setChatContext: composer.setChatContext, onDropText });
+  // A drop goes to the composer on screen: the open person's conversation while one is shown, else Stella's.
+  const dropSetChatContext = useMemo(
+    () => (peopleConversationId ? (next: SetStateAction<ChatContext | null>) => messagesOutbox.setContext(peopleConversationId, next) : composer.setChatContext),
+    [peopleConversationId, composer.setChatContext],
+  );
+  const { isDragOver, dropHandlers } = useFileDrop({ setChatContext: dropSetChatContext, onDropText, disabled: peopleShown && !peopleConversationId });
 
   const replyComposerRef = useRef(composer);
   replyComposerRef.current = composer;
@@ -470,7 +477,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
               <CallBar onScreen={peopleConversationId} />
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
-              {peopleShown ? (peopleConversationId ? <MessagesComposer key={peopleConversationId} conversationId={peopleConversationId} /> : null) : renderComposer(null)}
+              {peopleShown ? (peopleConversationId ? <MessagesComposer key={peopleConversationId} conversationId={peopleConversationId} isDragOver={isDragOver} dropTextRef={composerDropTextRef} /> : null) : renderComposer(null)}
             </col>
             {composerDock ? (
               <col w="full" enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
