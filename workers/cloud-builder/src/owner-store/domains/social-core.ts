@@ -1,5 +1,7 @@
 import {
+  SOCIAL_CHANNEL_NAME_PATTERN,
   SOCIAL_LIMITS,
+  normalizeSocialChannelName,
   normalizeSocialHandle,
   type SocialCalls,
   type SocialCommunity,
@@ -115,6 +117,12 @@ export const SOCIAL_DECLINES_MIGRATION = {
   statements: [`ALTER TABLE social_contacts ADD COLUMN declined_at INTEGER NOT NULL DEFAULT 0`],
 };
 
+/** `blocks_me` is never shown: it only turns canMessage off and refuses a direct conversation the same way as for a stranger. */
+export const SOCIAL_BLOCKS_ME_MIGRATION = {
+  id: "social.4-blocks-me",
+  statements: [`ALTER TABLE social_contacts ADD COLUMN blocks_me INTEGER NOT NULL DEFAULT 0`],
+};
+
 export const SOCIAL_VIEW_TABLES = {
   inbox: ["social_me", "social_inbox", "social_communities", "social_contacts"],
   contacts: ["social_contacts", "social_me"],
@@ -152,6 +160,7 @@ export type ContactRow = {
   show_active: number;
   updated_at: number;
   declined_at: number;
+  blocks_me: number;
 };
 
 export type InboxRow = {
@@ -358,10 +367,28 @@ export const personView = (db: OwnerDbReader, personId: string, now: number): So
   const contact = contactOf(db, personId);
   const friend = contact?.relation === "friend" && !contact.blocked;
   const teammate = people?.teammate === 1;
-  const fresh =
-    contact && (!people || (contact.updated_at >= people.updated_at && contact.active_at >= people.active_at)) ? contact : people;
-  if (!fresh) return null;
-  return personFrom(fresh, friend || teammate, now);
+  if (!contact && !people) return null;
+  const named = contact && (!people || contact.updated_at >= people.updated_at) ? contact : people!;
+  const presence = friend && contact ? contact : (people ?? contact!);
+  return personFrom(
+    {
+      person_id: personId,
+      handle: named.handle,
+      name: named.name,
+      avatar_url: named.avatar_url,
+      status: presence.status,
+      show_active: presence.show_active,
+      active_at: Math.max(contact?.active_at ?? 0, people?.active_at ?? 0),
+    },
+    friend || teammate,
+    now,
+  );
+};
+
+/** Friend or teammate, and no block either way; a block on their side reads like a stranger. */
+const canMessageWith = (db: OwnerDbReader, personId: string, contact: ContactRow | null = contactOf(db, personId)): boolean => {
+  if (contact?.blocked || contact?.blocks_me) return false;
+  return contact?.relation === "friend" || hasTeammate(db, personId);
 };
 
 const contactView = (db: OwnerDbReader, row: ContactRow, me: MeRow | null, now: number): SocialContact => {
@@ -372,6 +399,7 @@ const contactView = (db: OwnerDbReader, row: ContactRow, me: MeRow | null, now: 
     nickname: row.nickname,
     since: row.since,
     dmConversationId: row.dm_hub,
+    canMessage: canMessageWith(db, row.person_id, row),
   };
 };
 
@@ -910,6 +938,7 @@ export const lookup = async (ctx: OwnerContext, args: Args<"social.lookup">): Pr
     nickname: contact?.nickname ?? null,
     since: contact?.since ?? 0,
     dmConversationId: contact?.dm_hub ?? null,
+    canMessage: profile.person_id !== me.person_id && canMessageWith(ctx.db, profile.person_id, contact),
   };
 };
 
@@ -991,7 +1020,7 @@ const closeDm = async (ctx: OwnerContext, me: MeRow, contact: ContactRow): Promi
 
 const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, options: { block?: boolean } = {}): Promise<void> => {
   setRelation(ctx, contact.person_id, "none");
-  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
+  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, ...(options.block ? { blocked: true } : {}) });
   if (contact.dm_hub && (options.block || !(await teammateConfirmed(ctx, contact.person_id)))) await closeDm(ctx, me, contact);
 };
 
@@ -1029,7 +1058,10 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
   }
   ctx.db.run("UPDATE social_contacts SET blocked = 1, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
   if (contact.relation !== "none") await dropRelation(ctx, me, contact, { block: true });
-  else await closeDm(ctx, me, contact);
+  else {
+    if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, blocked: true });
+    await closeDm(ctx, me, contact);
+  }
   return { ok: true };
 };
 
@@ -1038,7 +1070,7 @@ export const unblock = async (ctx: OwnerContext, args: Args<"social.unblock">): 
   const contact = contactOf(ctx.db, args.personId);
   if (!contact?.blocked) return { ok: true };
   ctx.db.run("UPDATE social_contacts SET blocked = 0, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
-  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
+  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, blocked: false });
   if (contact.dm_hub && (await teammateConfirmed(ctx, args.personId))) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: true, personId: me.person_id });
   return { ok: true };
 };
@@ -1089,7 +1121,16 @@ const peerAccepted = (ctx: OwnerContext, raw: unknown): null => {
 };
 
 const peerDropped = (ctx: OwnerContext, raw: unknown): null => {
-  const input = raw as { personId: string };
+  const input = raw as { personId: string; blocked?: boolean };
+  if (input.blocked !== undefined) ctx.db.run("UPDATE social_contacts SET blocks_me = ? WHERE person_id = ?", input.blocked ? 1 : 0, input.personId);
+  if (input.blocked && !contactOf(ctx.db, input.personId)) {
+    ctx.db.run(
+      `INSERT INTO social_contacts (person_id, owner_id, handle, name, avatar_url, relation, since, updated_at, blocks_me)
+       SELECT person_id, NULL, handle, name, avatar_url, 'none', 0, ?, 1 FROM social_people WHERE person_id = ?`,
+      ctx.now,
+      input.personId,
+    );
+  }
   const contact = contactOf(ctx.db, input.personId);
   if (!contact || contact.relation === "none") return null;
   setRelation(ctx, input.personId, "none");
@@ -1123,6 +1164,12 @@ const peerForget = (ctx: OwnerContext, raw: unknown): null => {
 };
 
 /** Presence leaves this gate only on a change people can see or every few minutes while active, never per heartbeat. */
+const presenceToHub = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, me: MeRow, hubId: string): void => {
+  const showActive = me.show_active === 1;
+  const activeAt = showActive ? (readPresence(ctx.db)?.activeAt ?? 0) : 0;
+  queueOp(ctx, `hub:${hubId}`, "presence", { personId: me.person_id, activeAt, status: me.status, showActive });
+};
+
 export const publishPresence = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, force = false): void => {
   const me = readMe(ctx.db);
   if (!me) return;
@@ -1377,6 +1424,7 @@ export const applySummary = (
       db.run("DELETE FROM social_inbox WHERE conversation_id = ?", row.conversation_id);
     }
   }
+  if (!db.one("SELECT 1 AS x FROM social_inbox WHERE hub_id = ? LIMIT 1", summary.hubId) && !gone) presenceToHub(ctx, me, summary.hubId);
   const pushes: SocialPushInput[] = [];
   for (const channel of summary.channels) {
     const conversationId = conversationIdOf(summary.hubId, channel.id);
@@ -1446,6 +1494,7 @@ const teammateConfirmed = async (ctx: OwnerContext, personId: string): Promise<b
 const reachable = async (ctx: OwnerContext, personId: string): Promise<void> => {
   const contact = contactOf(ctx.db, personId);
   if (contact?.blocked) throw new RpcError("FORBIDDEN", "You blocked this person. Unblock them first.");
+  if (contact?.blocks_me) throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
   if (contact?.relation === "friend") return;
   if (await teammateConfirmed(ctx, personId)) return;
   throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
@@ -1483,6 +1532,7 @@ const friendOrTeammates = async (ctx: OwnerContext, me: MeRow, ids: string[]): P
   const unique = [...new Set(ids)].filter((id) => id !== me.person_id);
   const identities: HubIdentity[] = [];
   for (const id of unique) {
+    if (contactOf(ctx.db, id)?.blocks_me) continue;
     await reachable(ctx, id);
     const identity = await peerIdentity(ctx, id);
     if (await peerAllows(ctx, me, identity)) identities.push(identity);
@@ -1652,7 +1702,13 @@ export const members = async (ctx: OwnerContext, args: Args<"social.members">): 
         visible,
         ctx.now,
       );
-      return { ...person, role: member.role, joinedAt: member.joinedAt, relation: relationOf(contact, me, member.id) };
+      return {
+        ...person,
+        role: member.role,
+        joinedAt: member.joinedAt,
+        relation: relationOf(contact, me, member.id),
+        canMessage: member.id !== me.person_id && canMessageWith(ctx.db, member.id, contact),
+      };
     }),
     cursor: page.cursor,
   };
@@ -1794,11 +1850,11 @@ export const history = async (ctx: OwnerContext, args: Args<"social.history">): 
     hasNewer: read.hasNewer,
   };
 };
-const CHANNEL_NAME = /^[a-z0-9][a-z0-9-]{0,31}$/u;
-
 const channelName = (value: string): string => {
-  const name = value.trim().toLowerCase().replace(/^#/u, "").replace(/\s+/gu, "-");
-  if (!CHANNEL_NAME.test(name)) throw new RpcError("BAD_REQUEST", "A channel name is 1–32 lowercase letters, numbers or dashes.");
+  const name = normalizeSocialChannelName(value);
+  if (!SOCIAL_CHANNEL_NAME_PATTERN.test(name)) {
+    throw new RpcError("BAD_REQUEST", "A channel name is 1–32 letters or numbers, with - or _ between words, starting with a letter or number.");
+  }
   return name;
 };
 
