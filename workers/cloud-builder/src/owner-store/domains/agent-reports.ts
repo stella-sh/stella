@@ -13,6 +13,7 @@ import {
   withAgentViews,
 } from "@stella/contracts/backend/agent-reports";
 import { agentReportRecipient, agentStanding, recordedAgentFacts } from "@stella/contracts/agent-rules";
+import { REFLECTION_DESCRIPTION, readReflectionNext } from "@stella/contracts/always-on";
 import { resultWaitingFor, resultWakers, scheduleGoneText, teammatesGoneText, teammateWakerThreadId } from "@stella/contracts/agent-waiting";
 import {
   AGENT_STOPPED_REASON,
@@ -206,9 +207,13 @@ export const resultTextOf = (resultJson: string | null): string => {
   return resultJson.trim();
 };
 
+/** Reflection's report carries its chosen next time for the owner store (always-on.ts); the chat never sees the tag. */
+const withoutReflectionTag = (thread: ThreadRow, text: string): string =>
+  text && thread.description === REFLECTION_DESCRIPTION ? readReflectionNext(text).text : text;
+
 const reportText = (thread: ThreadRow, outcome: AgentReportOutcome): string => {
   if (outcome === "completed") {
-    return boundReportText(resultTextOf(thread.result_json) || silentRunReport({}), thread.thread_id);
+    return boundReportText(withoutReflectionTag(thread, resultTextOf(thread.result_json)) || silentRunReport({}), thread.thread_id);
   }
   return boundReportText(
     thread.error_message?.trim() ||

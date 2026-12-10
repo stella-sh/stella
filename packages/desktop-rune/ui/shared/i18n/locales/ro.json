@@ -1405,7 +1405,7 @@
       "turnOn": "Activează"
     },
     "alwaysOnOptIn": {
-      "body": "Stella va urmări singură lucrurile rămase deschise și îți va trece în revistă săptămâna o dată pe zi. Nu trimite, nu plătește și nu rezervă nimic fără tine. Poți schimba asta în Setări › Confidențialitate.",
+      "body": "Stella va urmări singură lucrurile rămase deschise și îți va trece în revistă săptămâna, mai des când se întâmplă multe. Nu trimite, nu plătește și nu rezervă nimic fără tine. Poți schimba asta în Setări › Confidențialitate.",
       "notNow": "Nu acum",
       "title": "Activezi Always-on Stella?",
       "turnOn": "Activează"
@@ -3092,7 +3092,7 @@
     },
     "alwaysOn": {
       "aComputer": "un computer",
-      "description": "Stella urmărește singură lucrurile rămase deschise și îți trece în revistă săptămâna o dată pe zi. Nu trimite, nu plătește și nu rezervă nimic fără tine.",
+      "description": "Stella urmărește singură lucrurile rămase deschise și îți trece în revistă săptămâna, mai des când se întâmplă multe. Nu trimite, nu plătește și nu rezervă nimic fără tine.",
       "error": "Setarea nu a putut fi salvată.",
       "gated": "Necesită Claude Max, un abonament ChatGPT plătit sau Google AI Ultra conectat la Stella.",
       "planInCloud": "{plan} în cloud",

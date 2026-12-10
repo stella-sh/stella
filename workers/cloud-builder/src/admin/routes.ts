@@ -450,9 +450,12 @@ const alwaysOnRoute = async (request: Request, env: AdminEnv): Promise<Response>
   if (!testAccountsEnabled(env)) return fail(404, "Test accounts disabled.", { env: "STELLA_TEST_ACCOUNTS" });
   const body = await readBody(request);
   const ownerId = ownerIdOf(body?.ownerId);
-  const actions = ["inspect", "check", "fixture", "brief"];
+  const actions = ["inspect", "check", "fixture", "brief", "end"];
   if (!ownerId || !actions.includes(String(body?.action))) {
-    return fail(400, `Need ownerId and action ${actions.join("|")} (check: force; fixture: { ranAgoMs, activeAgoMs, memorySig, pending, choice, outcomes }).`);
+    return fail(
+      400,
+      `Need ownerId and action ${actions.join("|")} (check: force; fixture: { ranAgoMs, activeAgoMs, memorySig, pending, choice, outcomes, startsAgoMs, next }; end: report, outcome).`,
+    );
   }
   const row = await (env as unknown as Cloudflare.Env).DB?.prepare('SELECT "email" FROM "user" WHERE "id" = ?')
     .bind(ownerId)
@@ -462,6 +465,8 @@ const alwaysOnRoute = async (request: Request, env: AdminEnv): Promise<Response>
     action: body?.action,
     ...(body?.force === true ? { force: true } : {}),
     ...(body?.fixture && typeof body.fixture === "object" ? { fixture: body.fixture } : {}),
+    ...(typeof body?.report === "string" ? { report: body.report } : {}),
+    ...(body?.outcome === "failed" ? { outcome: "failed" } : {}),
   }).catch((error: unknown) => fail(500, message(error)));
   return response instanceof Response ? response : json(response);
 };

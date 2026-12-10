@@ -1385,7 +1385,7 @@
       "turnOn": "Bật"
     },
     "alwaysOnOptIn": {
-      "body": "Stella sẽ tự theo dõi những việc còn dang dở và xem qua tuần của bạn mỗi ngày một lần. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn. Bạn có thể đổi trong Cài đặt › Quyền riêng tư.",
+      "body": "Stella sẽ tự theo dõi những việc còn dang dở và xem qua tuần của bạn, thường xuyên hơn khi có nhiều việc. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn. Bạn có thể đổi trong Cài đặt › Quyền riêng tư.",
       "notNow": "Để sau",
       "title": "Bật Always-on Stella?",
       "turnOn": "Bật"
@@ -3072,7 +3072,7 @@
     },
     "alwaysOn": {
       "aComputer": "một máy tính",
-      "description": "Stella tự theo dõi những việc còn dang dở và xem qua tuần của bạn mỗi ngày một lần. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn.",
+      "description": "Stella tự theo dõi những việc còn dang dở và xem qua tuần của bạn, thường xuyên hơn khi có nhiều việc. Cô ấy không bao giờ gửi, chi tiền hay đặt chỗ khi chưa có bạn.",
       "error": "Không thể lưu cài đặt này.",
       "gated": "Cần Claude Max, gói ChatGPT trả phí hoặc Google AI Ultra được kết nối với Stella.",
       "planInCloud": "{plan} trên đám mây",

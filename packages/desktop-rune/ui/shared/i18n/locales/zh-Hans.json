@@ -1385,7 +1385,7 @@
       "turnOn": "开启"
     },
     "alwaysOnOptIn": {
-      "body": "Stella 会主动跟进尚未了结的事，并每天回顾一次你的这一周。没有你的确认，她绝不会发送、付款或预订。你可以在 设置 › 隐私 中更改。",
+      "body": "Stella 会主动跟进尚未了结的事，并回顾你的这一周，事情多时会更频繁。没有你的确认，她绝不会发送、付款或预订。你可以在 设置 › 隐私 中更改。",
       "notNow": "暂不",
       "title": "开启 Always-on Stella？",
       "turnOn": "开启"
@@ -3072,7 +3072,7 @@
     },
     "alwaysOn": {
       "aComputer": "一台电脑",
-      "description": "Stella 会主动跟进尚未了结的事，并每天回顾一次你的这一周。没有你的确认，她绝不会发送、付款或预订。",
+      "description": "Stella 会主动跟进尚未了结的事，并回顾你的这一周，事情多时会更频繁。没有你的确认，她绝不会发送、付款或预订。",
       "error": "无法保存此设置。",
       "gated": "需要将 Claude Max、付费 ChatGPT 套餐或 Google AI Ultra 连接到 Stella。",
       "planInCloud": "云端的 {plan}",

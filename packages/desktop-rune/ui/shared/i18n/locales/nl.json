@@ -1395,7 +1395,7 @@
       "turnOn": "Inschakelen"
     },
     "alwaysOnOptIn": {
-      "body": "Stella volgt openstaande zaken dan zelf op en kijkt één keer per dag naar je week. Ze verstuurt, betaalt of boekt nooit iets zonder jou. Je kunt dit wijzigen in Instellingen › Privacy.",
+      "body": "Stella volgt openstaande zaken dan zelf op en kijkt naar je week, vaker als er veel speelt. Ze verstuurt, betaalt of boekt nooit iets zonder jou. Je kunt dit wijzigen in Instellingen › Privacy.",
       "notNow": "Niet nu",
       "title": "Always-on Stella aanzetten?",
       "turnOn": "Aanzetten"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "een computer",
-      "description": "Stella volgt openstaande zaken zelf op en kijkt één keer per dag naar je week. Ze verstuurt, betaalt of boekt nooit iets zonder jou.",
+      "description": "Stella volgt openstaande zaken zelf op en kijkt naar je week, vaker als er veel speelt. Ze verstuurt, betaalt of boekt nooit iets zonder jou.",
       "error": "Deze instelling kon niet worden opgeslagen.",
       "gated": "Vereist Claude Max, een betaald ChatGPT-abonnement of Google AI Ultra, gekoppeld aan Stella.",
       "planInCloud": "{plan} in de cloud",

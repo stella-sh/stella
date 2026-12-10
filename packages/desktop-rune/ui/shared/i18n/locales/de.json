@@ -1395,7 +1395,7 @@
       "turnOn": "Einschalten"
     },
     "alwaysOnOptIn": {
-      "body": "Stella kümmert sich dann selbst um offene Punkte und schaut einmal am Tag über deine Woche. Sie sendet, bezahlt oder bucht nie etwas ohne dich. Du kannst das unter Einstellungen › Datenschutz ändern.",
+      "body": "Stella kümmert sich dann selbst um offene Punkte und schaut über deine Woche, öfter, wenn viel los ist. Sie sendet, bezahlt oder bucht nie etwas ohne dich. Du kannst das unter Einstellungen › Datenschutz ändern.",
       "notNow": "Nicht jetzt",
       "title": "Always-on Stella einschalten?",
       "turnOn": "Einschalten"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "einem Computer",
-      "description": "Stella kümmert sich selbst um offene Punkte und schaut einmal am Tag über deine Woche. Sie sendet, bezahlt oder bucht nie etwas ohne dich.",
+      "description": "Stella kümmert sich selbst um offene Punkte und schaut über deine Woche, öfter, wenn viel los ist. Sie sendet, bezahlt oder bucht nie etwas ohne dich.",
       "error": "Diese Einstellung konnte nicht gespeichert werden.",
       "gated": "Erfordert Claude Max, ein kostenpflichtiges ChatGPT-Abo oder Google AI Ultra, verbunden mit Stella.",
       "planInCloud": "{plan} in der Cloud",

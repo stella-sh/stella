@@ -106,9 +106,79 @@ export const ALWAYS_ON_ORCHESTRATOR_GUIDANCE = `Always-on Stella is on: the user
 - When a conversation, email or event opens a loop (a refund, a flight, a bill, a shipment, a deadline, a reply they're waiting on), set up the AI-free watch or task that closes it in the same turn and say so in a few words ("I'll watch for the refund email"), instead of offering one. Remove it when the loop closes.
 - Do cheap, reversible prep without asking: research, a reply drafted and left unsent, an update to a view or App they use. Spending, sending, posting, booking and deleting still wait for their tap.
 - A finding that can wait goes in their next return brief. Reach them while they're away only when it can't (a flight moved today, money at risk), with the next step ready: the drafted reply, the rebooking options.
-- "Reflection" is your own daily zoom-out task. Its report is for the return brief unless it says it is urgent; a report of just \`<no-reply/>\` means it found nothing to do.
+- "Reflection" is your own zoom-out task. Each one picks when the next runs (sooner while a lot is open or moving, days apart when it's quiet). Its report is for the return brief unless it says it is urgent; a report of just \`<no-reply/>\` means it found nothing to do.
 For example: "my passport renewal should come in 6 weeks" → a Gmail watch for the State Department's mail plus a task in 6 weeks that checks the status page if nothing came. "Still no refund from Delta" → a watch for Delta's refund email, and a follow-up drafted for the user to send if nothing arrives in 10 days.`;
 
+/**
+ * Reflection's cadence. Each Reflection ends by choosing when the next one runs, with a
+ * `<next-reflection in="…" why="…"/>` tag in its report: sooner when a lot is open or moving, days apart when it's quiet.
+ * The owner store holds that choice to these bounds:
+ * - never sooner than REFLECTION_NEXT_MIN_MS after a run ends (no tight loop; anything needed sooner is a watch's job),
+ * - never later than REFLECTION_NEXT_MAX_MS (a quiet stretch is still looked at every few days),
+ * - at most REFLECTIONS_PER_DAY_MAX starts in any 24 hours, counting failed starts (each is a run on the user's own plan),
+ * - REFLECTION_NEXT_DEFAULT_MS when a report names no time (the old daily cadence).
+ */
+export const REFLECTION_NEXT_MIN_MS = 2 * 60 * 60_000;
+export const REFLECTION_NEXT_MAX_MS = 3 * 24 * 60 * 60_000;
+export const REFLECTION_NEXT_DEFAULT_MS = 24 * 60 * 60_000;
+export const REFLECTIONS_PER_DAY_MAX = 4;
+export const REFLECTION_WHY_MAX_CHARS = 300;
+
+export type ReflectionNextChoice = { delayMs: number; asked: string; why?: string };
+
+const NEXT_TAG = /<\s*next[-_]reflection\b([^>]*?)\/?\s*>(?:\s*<\/\s*next[-_]reflection\s*>)?/giu;
+const UNIT_MS: Readonly<Record<string, number>> = { m: 60_000, h: 60 * 60_000, d: 24 * 60 * 60_000 };
+
+const attribute = (attrs: string, name: string): string | undefined => {
+  const match = new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "iu").exec(attrs);
+  const value = match ? (match[1] ?? match[2] ?? "") : undefined;
+  return value?.trim() || undefined;
+};
+
+/** "6h", "1d12h", "90m", "2.5d", "36 hours" → ms; null when it isn't a duration. */
+export const reflectionDelayMs = (text: string): number | null => {
+  const compact = text
+    .toLowerCase()
+    .replace(/\b(min(?:ute)?s?)\b/gu, "m")
+    .replace(/\b(hours?|hrs?)\b/gu, "h")
+    .replace(/\b(days?)\b/gu, "d")
+    .replace(/\s+/gu, "");
+  if (!/^(\d+(?:\.\d+)?[mhd])+$/u.test(compact)) return null;
+  let total = 0;
+  for (const [, amount, unit] of compact.matchAll(/(\d+(?:\.\d+)?)([mhd])/gu)) total += Number(amount) * UNIT_MS[unit!]!;
+  return Number.isFinite(total) && total > 0 ? Math.round(total) : null;
+};
+
+/**
+ * A Reflection report's chosen next time (the last valid tag) and the report without any tag. A report that was only
+ * the tag reads as `<no-reply/>`.
+ */
+export const readReflectionNext = (report: string): { choice: ReflectionNextChoice | null; text: string } => {
+  let choice: ReflectionNextChoice | null = null;
+  let found = false;
+  const text = report.replace(NEXT_TAG, (_tag, attrs: string) => {
+    found = true;
+    const asked = attribute(attrs, "in");
+    const delayMs = asked ? reflectionDelayMs(asked) : null;
+    if (asked && delayMs !== null) {
+      const why = attribute(attrs, "why")?.slice(0, REFLECTION_WHY_MAX_CHARS);
+      choice = { delayMs, asked, ...(why ? { why } : {}) };
+    }
+    return "";
+  });
+  if (!found) return { choice: null, text: report };
+  const rest = text.replace(/\n{3,}/gu, "\n\n").trim();
+  return { choice, text: rest || "<no-reply/>" };
+};
+
+/** The delay the owner store keeps from a choice: inside [REFLECTION_NEXT_MIN_MS, REFLECTION_NEXT_MAX_MS]. */
+export const boundReflectionDelay = (delayMs: number): number =>
+  Math.min(REFLECTION_NEXT_MAX_MS, Math.max(REFLECTION_NEXT_MIN_MS, delayMs));
+
+const span = (ms: number): string => {
+  const hours = ms / (60 * 60_000);
+  return hours >= 24 && hours % 24 === 0 ? `${hours / 24} day${hours === 24 ? "" : "s"}` : `${hours} hours`;
+};
 export type ReflectionOutcome = {
   kind: "app" | "draft";
   ref: string;
@@ -139,16 +209,31 @@ export const reflectionOutcomeLine = (outcome: ReflectionOutcome, timeZone?: str
 
 export type ReflectionBriefInput = {
   lastRanAt?: number;
+  /** Why the last Reflection chose this one's time, in its own words. */
+  lastWhy?: string;
+  now?: number;
   outcomes: readonly ReflectionOutcome[];
   timeZone?: string;
 };
+
+const clock = (ms: number, timeZone: string | undefined) =>
+  new Date(ms).toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    ...(timeZone ? { timeZone, timeZoneName: "short" } : { timeZone: "UTC", timeZoneName: "short" }),
+  });
 
 export const reflectionBrief = (input: ReflectionBriefInput): string => {
   const since = input.lastRanAt === undefined ? "ever" : `since ${day(input.lastRanAt, input.timeZone)}`;
   const outcomes = input.outcomes.length
     ? input.outcomes.map((outcome) => reflectionOutcomeLine(outcome, input.timeZone)).join("\n")
     : "- none recorded";
-  return `Stella's daily reflection, started by Stella on her own while the user is away. Nobody is waiting on it, and the user sees nothing from it unless you decide they should.
+  const now = input.now ?? Date.now();
+  const chosen = input.lastWhy ? `\nThe last reflection set this one's time because: ${input.lastWhy}` : "";
+  return `Stella's reflection, started by Stella on her own while the user is away. Nobody is waiting on it, and the user sees nothing from it unless you decide they should. It is ${clock(now, input.timeZone)}.${chosen}
 
 Zoom out across the user's life and their recent days with Stella, and find the move, if any, that would help before they ask. On most days the right move is none: a day that ends with nothing is a good reflection.
 
@@ -167,7 +252,8 @@ For example:
 - They asked "did the Delta refund come through?" twice this week: a Gmail watch for Delta's refund mail, and nothing to tell them today.
 - Every Sunday they paste the week's grocery list into chat: a Groceries App with their usual items, mentioned in one line.
 - Dictation keeps writing "Shawna" for their daughter Siobhan and they fix it each time: a draft adding their family's names to the dictation vocabulary.
-- Nothing new since the last reflection, a quiet calendar, and the last App unopened for a week: do nothing.
+- Nothing new since the last reflection, a quiet calendar, and the last App unopened for a week: do nothing, and \`<next-reflection in="2d" why="quiet week, nothing open"/>\`.
+- A flight tomorrow morning, a refund still out and two replies they're waiting on: watches for each, and \`<next-reflection in="6h" why="flight at 7am; check the watches caught the airline mail"/>\`.
 
 Rules:
 - Act only on evidence: something that has come up at least twice, or a real commitment ahead (a date, an email, an event). Never on a guess about what they might like.
@@ -179,7 +265,8 @@ Rules:
 
 Finish:
 1. In ~/.stella/memories/areas/stella-self-built.md (create it with a one-line header if missing, and add it to main.md's Areas list), add one line per thing you made (date, what, the evidence, its App slug, watch name or draft name) and update the reaction on earlier lines from the signals.
-2. send_message to "stella" with done: true. If you made nothing and nothing needs them before their next open, the message is exactly \`<no-reply/>\`. Otherwise one or two plain lines for the user's return brief: what you set up or prepared, and what waits on their tap. Start with "Urgent:" only when it can't wait for their next open (a deadline today, money at risk).
+2. Choose when your next reflection runs, from what you found: sooner when a lot is open or moving (a trip, a deadline or an awaited reply in the next day or two, loops you just set up that will need a look, a busy week ahead), later when it's quiet (nothing open, a calm calendar, nothing new since last time, the user away), up to a few days. A thing that must happen at a set time is a watch or a task, not a reflection. Any time from ${span(REFLECTION_NEXT_MIN_MS)} to ${span(REFLECTION_NEXT_MAX_MS)} from now; prefer hours the user is usually away or asleep unless it's time-sensitive. Say it as the tag \`<next-reflection in="…" why="…"/>\`, in minutes, hours or days ("5h", "1d", "2d12h"), with a few words of why.
+3. send_message to "stella" with done: true. If you made nothing and nothing needs them before their next open, the message is exactly \`<no-reply/>\` and the tag. Otherwise one or two plain lines for the user's return brief (what you set up or prepared, and what waits on their tap), then the tag. Start with "Urgent:" only when it can't wait for their next open (a deadline today, money at risk). Stella reads and removes the tag; the user never sees it.
 
 How Stella's own Apps and changes landed (${since}):
 ${outcomes}`;

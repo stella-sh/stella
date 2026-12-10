@@ -1395,7 +1395,7 @@
       "turnOn": "Bekapcsolás"
     },
     "alwaysOnOptIn": {
-      "body": "Stella magától követi majd a függőben lévő ügyeket, és naponta egyszer átnézi a hetedet. Soha nem küld, fizet vagy foglal semmit nélküled. Ezt a Beállítások › Adatvédelem alatt módosíthatod.",
+      "body": "Stella magától követi majd a függőben lévő ügyeket, és átnézi a hetedet, gyakrabban, ha sok minden történik. Soha nem küld, fizet vagy foglal semmit nélküled. Ezt a Beállítások › Adatvédelem alatt módosíthatod.",
       "notNow": "Most nem",
       "title": "Bekapcsolod az Always-on Stellát?",
       "turnOn": "Bekapcsolás"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "egy számítógép",
-      "description": "Stella magától követi a függőben lévő ügyeket, és naponta egyszer átnézi a hetedet. Soha nem küld, fizet vagy foglal semmit nélküled.",
+      "description": "Stella magától követi a függőben lévő ügyeket, és átnézi a hetedet, gyakrabban, ha sok minden történik. Soha nem küld, fizet vagy foglal semmit nélküled.",
       "error": "Nem sikerült menteni a beállítást.",
       "gated": "Stellához csatlakoztatott Claude Max, fizetős ChatGPT-csomag vagy Google AI Ultra szükséges.",
       "planInCloud": "{plan} a felhőben",

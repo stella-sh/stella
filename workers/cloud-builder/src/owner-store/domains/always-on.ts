@@ -2,7 +2,12 @@ import {
   ALWAYS_ON_CAPABILITY,
   CHATGPT_MODEL_OUT_OF_USAGE_MS,
   REFLECTION_DESCRIPTION,
+  REFLECTION_NEXT_DEFAULT_MS,
+  REFLECTION_NEXT_MAX_MS,
+  REFLECTIONS_PER_DAY_MAX,
   alwaysOnChatGptModel,
+  boundReflectionDelay,
+  readReflectionNext,
   chatGptModelUsageKey,
   isChatGptUsageLimitText,
   reflectionBrief,
@@ -22,6 +27,7 @@ import { enforceOwnerRateLimit } from "../rate-limit.js";
 import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, ScheduledTurnStarted } from "../registry.js";
 import { ScheduledTurnError, scheduledAgentThreadId } from "../scheduled-turn.js";
 import { agentChangeHooks } from "./agent-events.js";
+import { resultTextOf } from "./agent-reports.js";
 import { alwaysOnActive, alwaysOnChoice, alwaysOnCloudPlan } from "./always-on-eligibility.js";
 import { readMainConversationId } from "./conversations.js";
 import { resolveCurrentDeviceId } from "./devices.js";
@@ -34,13 +40,16 @@ import { ownerZone } from "./schedules.js";
 export const REFLECTION_JOB = "alwaysOn.reflection";
 const JOB_ID = "alwaysOn.reflection";
 const REFLECTION_JOB_PREFIX = "reflection-";
-export const REFLECTION_IDLE_MS = 3 * 60 * 60_000;
-export const REFLECTION_COOLDOWN_MS = 22 * 60 * 60_000;
-export const REFLECTION_QUIET_MAX_MS = 3 * 24 * 60 * 60_000;
+/** How long the user has been away before a due Reflection starts, so its report waits for their return brief. */
+export const REFLECTION_IDLE_MS = 30 * 60_000;
+/** A Reflection that named no time and finds nothing changed waits up to this long since the last run. */
+export const REFLECTION_QUIET_MAX_MS = REFLECTION_NEXT_MAX_MS;
+/** A long, quiet choice holds only while it stays quiet: once the user is back, the next one is at most a day after the last. */
+const REFLECTION_PULL_IN_MS = 24 * 60 * 60_000;
+const DAY_MS = 24 * 60 * 60_000;
 const PENDING_TIMEOUT_MS = 6 * 60 * 60_000;
 const RETRY_MS = 3 * 60 * 60_000;
 const MEMORY_OFF_RECHECK_MS = 24 * 60 * 60_000;
-const NIGHT_HOURS = { from: 1, to: 6 } as const;
 const OUTCOME_ROWS_MAX = 200;
 const OUTCOME_KEEP_MS = 90 * 24 * 60 * 60_000;
 const OUTCOMES_IN_BRIEF = 20;
@@ -87,6 +96,21 @@ export const ALWAYS_ON_CHATGPT_USAGE_MIGRATION: Migration = {
        model TEXT PRIMARY KEY,
        out_at INTEGER NOT NULL
      )`,
+  ],
+};
+
+/**
+ * Reflection picks its own next time. Rows from the daily cadence keep next_at NULL, which reads as ran_at + 24 h
+ * (what they had), and their queued check simply re-decides under the new rules when it fires.
+ */
+export const ALWAYS_ON_CADENCE_MIGRATION: Migration = {
+  id: "alwaysOn.4-cadence",
+  statements: [
+    "ALTER TABLE always_on_reflection ADD COLUMN next_at INTEGER",
+    "ALTER TABLE always_on_reflection ADD COLUMN next_source TEXT",
+    "ALTER TABLE always_on_reflection ADD COLUMN next_why TEXT",
+    "ALTER TABLE always_on_reflection ADD COLUMN next_asked TEXT",
+    "ALTER TABLE always_on_reflection ADD COLUMN starts TEXT",
   ],
 };
 
@@ -146,7 +170,16 @@ type ReflectionRow = {
   last_decision: string | null;
   last_decision_at: number | null;
   last_brief: string | null;
+  /** When the next Reflection is due: chosen by the last one (held to bounds), its retry, or null for ran_at + 24 h. */
+  next_at: number | null;
+  next_source: NextSource | null;
+  next_why: string | null;
+  next_asked: string | null;
+  /** JSON array of start times within the last 24 h, for the daily cap. */
+  starts: string | null;
 };
+
+type NextSource = "chosen" | "default" | "retry";
 
 const EMPTY_ROW: ReflectionRow = {
   ran_at: null,
@@ -163,6 +196,11 @@ const EMPTY_ROW: ReflectionRow = {
   last_decision: null,
   last_decision_at: null,
   last_brief: null,
+  next_at: null,
+  next_source: null,
+  next_why: null,
+  next_asked: null,
+  starts: null,
 };
 
 const AGENT_ENDED = new Set(["completed", "failed", "canceled"]);
@@ -178,21 +216,24 @@ const NOT_PENDING = {
 const readRow = (db: OwnerDbReader): ReflectionRow =>
   db.one<ReflectionRow>(
     `SELECT ran_at, prev_ran_at, check_at, pending_job, pending_thread_id, pending_until, pending_state, pending_epoch,
-            opt_in_epoch, memory_sig, last_place, last_decision, last_decision_at, last_brief
+            opt_in_epoch, memory_sig, last_place, last_decision, last_decision_at, last_brief,
+            next_at, next_source, next_why, next_asked, starts
        FROM always_on_reflection WHERE id = 1`,
   ) ?? EMPTY_ROW;
 
 const writeRow = (db: OwnerDb, row: ReflectionRow): void => {
   db.run(
     `INSERT INTO always_on_reflection (id, ran_at, prev_ran_at, check_at, pending_job, pending_thread_id, pending_until,
-       pending_state, pending_epoch, memory_sig, last_place, last_decision, last_decision_at, last_brief)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       pending_state, pending_epoch, memory_sig, last_place, last_decision, last_decision_at, last_brief,
+       next_at, next_source, next_why, next_asked, starts)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET ran_at = excluded.ran_at, prev_ran_at = excluded.prev_ran_at, check_at = excluded.check_at,
        pending_job = excluded.pending_job, pending_thread_id = excluded.pending_thread_id,
        pending_until = excluded.pending_until, pending_state = excluded.pending_state,
        pending_epoch = excluded.pending_epoch, memory_sig = excluded.memory_sig, last_place = excluded.last_place,
        last_decision = excluded.last_decision, last_decision_at = excluded.last_decision_at,
-       last_brief = excluded.last_brief`,
+       last_brief = excluded.last_brief, next_at = excluded.next_at, next_source = excluded.next_source,
+       next_why = excluded.next_why, next_asked = excluded.next_asked, starts = excluded.starts`,
     row.ran_at,
     row.prev_ran_at,
     row.check_at,
@@ -206,7 +247,47 @@ const writeRow = (db: OwnerDb, row: ReflectionRow): void => {
     row.last_decision,
     row.last_decision_at,
     row.last_brief,
+    row.next_at,
+    row.next_source,
+    row.next_why,
+    row.next_asked,
+    row.starts,
   );
+};
+
+/** When the next Reflection is due: its chosen or retry time, else a day after the last run, else now. */
+const nextDue = (row: ReflectionRow): number =>
+  row.next_at ?? (row.ran_at === null ? 0 : row.ran_at + REFLECTION_NEXT_DEFAULT_MS);
+
+const startsWithin = (row: ReflectionRow, now: number): number[] => {
+  let parsed: unknown;
+  try {
+    parsed = row.starts ? JSON.parse(row.starts) : [];
+  } catch {
+    parsed = [];
+  }
+  return (Array.isArray(parsed) ? parsed : [])
+    .filter((at): at is number => typeof at === "number" && Number.isFinite(at) && at > now - DAY_MS && at <= now)
+    .sort((a, b) => a - b);
+};
+
+/** When the daily cap lets the next Reflection start, or null when it can start now. */
+const capFreesAt = (row: ReflectionRow, now: number): number | null => {
+  const recent = startsWithin(row, now);
+  return recent.length < REFLECTIONS_PER_DAY_MAX ? null : recent[recent.length - REFLECTIONS_PER_DAY_MAX]! + DAY_MS;
+};
+
+const withStart = (row: ReflectionRow, now: number): string =>
+  JSON.stringify([...startsWithin(row, now), now].slice(-REFLECTIONS_PER_DAY_MAX));
+
+/**
+ * A choice longer than a day was made while things were quiet; once the user is active after that run, the next one
+ * comes at most a day after it.
+ */
+const dueAfterActivity = (row: ReflectionRow, activeAt: number | null): number => {
+  const due = nextDue(row);
+  if (row.ran_at === null || activeAt === null || activeAt <= row.ran_at) return due;
+  return Math.min(due, Math.max(row.ran_at + REFLECTION_PULL_IN_MS, activeAt));
 };
 
 const log = (event: string, data: Record<string, unknown>): void => console.log(JSON.stringify({ event, ...data }));
@@ -234,7 +315,8 @@ const decide = (
 export const noteAlwaysOnActivity = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">): void => {
   const row = readRow(ctx.db);
   if (row.pending_job !== null) return;
-  const next = Math.max(ctx.now + REFLECTION_IDLE_MS, row.ran_at === null ? 0 : row.ran_at + REFLECTION_COOLDOWN_MS);
+  const activeAt = readPresence(ctx.db)?.activeAt ?? null;
+  const next = Math.max(ctx.now + REFLECTION_IDLE_MS, dueAfterActivity(row, activeAt), capFreesAt(row, ctx.now) ?? 0);
   if (row.check_at !== null && row.check_at > ctx.now && row.check_at <= next) return;
   if (alwaysOnChoice(ctx.db) !== "on") return;
   queueCheck(ctx, row, next);
@@ -336,21 +418,63 @@ const claimArgs = object({
 
 alwaysOnTurnedOffHooks.push(alwaysOnTurnedOff);
 
-const settle = (db: OwnerDb, now: number, outcome: "ended" | "failed"): void => {
+const reportOf = (db: OwnerDbReader, threadId: string | null): string => {
+  if (!threadId) return "";
+  const thread = db.one<{ result_json: string | null }>("SELECT result_json FROM agent_threads WHERE thread_id = ?", threadId);
+  return resultTextOf(thread?.result_json ?? null);
+};
+
+type NextPlan = Pick<ReflectionRow, "next_at" | "next_source" | "next_why" | "next_asked">;
+
+/** The next Reflection's time from a finished one's report: its own choice held to bounds, else a day after it ran. */
+const planNext = (report: string, ranAt: number | null, now: number): NextPlan => {
+  const { choice } = readReflectionNext(report);
+  if (!choice) {
+    return {
+      next_at: Math.max(now + REFLECTION_IDLE_MS, (ranAt ?? now) + REFLECTION_NEXT_DEFAULT_MS),
+      next_source: "default",
+      next_why: null,
+      next_asked: null,
+    };
+  }
+  return {
+    next_at: now + boundReflectionDelay(choice.delayMs),
+    next_source: "chosen",
+    next_why: choice.why ?? null,
+    next_asked: choice.asked,
+  };
+};
+
+const settleWith = (db: OwnerDb, now: number, outcome: "ended" | "failed", report: string): ReflectionRow => {
   const row = readRow(db);
   const failed = outcome === "failed";
   if (failed) noteOutOfUsage(db, row.pending_thread_id, now);
-  const checkAt = failed ? now + RETRY_MS : (row.ran_at ?? now) + REFLECTION_COOLDOWN_MS;
-  writeRow(db, {
+  const plan: NextPlan = failed
+    ? { next_at: now + RETRY_MS, next_source: "retry", next_why: row.next_why, next_asked: null }
+    : planNext(report, row.ran_at, now);
+  const checkAt = Math.max(plan.next_at ?? now + RETRY_MS, capFreesAt(row, now) ?? 0);
+  const next: ReflectionRow = {
     ...row,
     ...NOT_PENDING,
+    ...plan,
     ran_at: failed ? row.prev_ran_at : row.ran_at,
     check_at: checkAt,
     last_decision: failed ? "run_failed" : "run_ended",
     last_decision_at: now,
-  });
+  };
+  writeRow(db, next);
   queueCheckInDb(db, checkAt);
-  log(`reflection_${outcome}`, {});
+  log(`reflection_${outcome}`, {
+    nextSource: plan.next_source,
+    asked: plan.next_asked,
+    nextInMs: plan.next_at === null ? null : plan.next_at - now,
+    checkAt,
+  });
+  return next;
+};
+
+const settle = (db: OwnerDb, now: number, outcome: "ended" | "failed"): void => {
+  settleWith(db, now, outcome, outcome === "ended" ? reportOf(db, readRow(db).pending_thread_id) : "");
 };
 
 export const isReflectionJob = (clientMsgId: string): boolean => clientMsgId.startsWith(REFLECTION_JOB_PREFIX);
@@ -382,33 +506,6 @@ const memorySignature = async (files: readonly MemoryFileInfo[]): Promise<string
     .join("\n");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(listed));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-
-const hourFormats = new Map<string, Intl.DateTimeFormat>();
-
-const localHour = (at: number, timeZone: string): number | null => {
-  try {
-    let format = hourFormats.get(timeZone);
-    if (!format) {
-      format = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", hourCycle: "h23" });
-      hourFormats.set(timeZone, format);
-    }
-    const hour = Number(format.formatToParts(new Date(at)).find((part) => part.type === "hour")?.value);
-    return Number.isInteger(hour) ? hour : null;
-  } catch {
-    return null;
-  }
-};
-
-const isNight = (hour: number): boolean => hour >= NIGHT_HOURS.from && hour < NIGHT_HOURS.to;
-
-const nextNightStart = (now: number, timeZone: string): number | null => {
-  const quarter = 15 * 60_000;
-  for (let at = Math.ceil(now / quarter) * quarter; at <= now + 25 * 60 * 60_000; at += quarter) {
-    const hour = localHour(at, timeZone);
-    if (hour !== null && isNight(hour)) return at;
-  }
-  return null;
 };
 
 const appKind = (db: OwnerDbReader, id: string): { slug: string; createdAt: number } | null => {
@@ -592,8 +689,11 @@ const outcomesSince = (db: OwnerDbReader, since: number): number =>
 
 export const renderReflectionBrief = (db: OwnerDbReader, now: number, lastRanAt: number | null): string => {
   const timeZone = ownerZone(db);
+  const row = readRow(db);
   return reflectionBrief({
+    now,
     ...(lastRanAt !== null ? { lastRanAt } : {}),
+    ...(row.next_source === "chosen" && row.next_why ? { lastWhy: row.next_why } : {}),
     outcomes: readOutcomes(db, now),
     ...(timeZone ? { timeZone } : {}),
   });
@@ -694,23 +794,19 @@ export const runReflectionCheck = async (
   }
   if (alwaysOnChoice(ctx.db) !== "on") return decide(ctx, row, "turned_off", null);
   const force = options.force === true;
-  if (!force && row.ran_at !== null && ctx.now - row.ran_at < REFLECTION_COOLDOWN_MS) {
-    return decide(ctx, row, "cooldown", row.ran_at + REFLECTION_COOLDOWN_MS);
-  }
   const activeAt = readPresence(ctx.db)?.activeAt ?? null;
+  const due = dueAfterActivity(row, activeAt);
+  if (!force && ctx.now < due) return decide(ctx, row, "not_due", due, { source: row.next_source ?? "default" });
+  const capFree = capFreesAt(row, ctx.now);
+  if (!force && capFree !== null) return decide(ctx, row, "daily_cap", capFree);
   if (!force && activeAt !== null && ctx.now - activeAt < REFLECTION_IDLE_MS) {
     return decide(ctx, row, "user_active", activeAt + REFLECTION_IDLE_MS);
-  }
-  const timeZone = ownerZone(ctx.db);
-  const hour = timeZone ? localHour(ctx.now, timeZone) : null;
-  if (!force && timeZone && hour !== null && !isNight(hour)) {
-    const night = nextNightStart(ctx.now, timeZone);
-    if (night !== null) return decide(ctx, row, "waiting_for_night", night, { hour });
   }
   if (!memoryIsOpen(ctx.db)) return decide(ctx, row, "memory_off", ctx.now + MEMORY_OFF_RECHECK_MS);
   if (!files) return decide(ctx, row, "memory_unavailable", ctx.now + RETRY_MS);
   const memorySig = await memorySignature(files);
-  if (!force && row.ran_at !== null && ctx.now - row.ran_at < REFLECTION_QUIET_MAX_MS) {
+  // A time Reflection chose stands (it may be waiting on mail or a date); only the default day is skipped when quiet.
+  if (!force && row.next_source !== "chosen" && row.ran_at !== null && ctx.now - row.ran_at < REFLECTION_QUIET_MAX_MS) {
     const quiet =
       (activeAt === null || activeAt <= row.ran_at) &&
       memorySig === row.memory_sig &&
@@ -744,6 +840,7 @@ export const runReflectionCheck = async (
       pending_epoch: epoch,
       prev_ran_at: latest.ran_at,
       ran_at: ctx.now,
+      starts: withStart(latest, ctx.now),
       memory_sig: memorySig,
       last_place: place.kind === "cloud" ? `cloud:${place.plan}` : `device:${place.deviceId}`,
       last_decision: "starting",
@@ -802,6 +899,10 @@ type DebugFixture = {
   outcomes?: "clear";
   pendingExpired?: true;
   pendingThreadId?: string;
+  /** Start times, as ms ago, for the daily cap. */
+  startsAgoMs?: number[];
+  /** "clear" makes the row read like one from the daily cadence: no chosen time, no start log. */
+  next?: "clear";
 };
 
 const fixtureOf = (value: unknown): DebugFixture => {
@@ -816,6 +917,10 @@ const fixtureOf = (value: unknown): DebugFixture => {
     ...(raw.outcomes === "clear" ? { outcomes: "clear" as const } : {}),
     ...(raw.pendingExpired === true ? { pendingExpired: true as const } : {}),
     ...(typeof raw.pendingThreadId === "string" ? { pendingThreadId: raw.pendingThreadId.slice(0, 200) } : {}),
+    ...(Array.isArray(raw.startsAgoMs)
+      ? { startsAgoMs: raw.startsAgoMs.filter((ms): ms is number => typeof ms === "number" && Number.isFinite(ms)).slice(0, 10) }
+      : {}),
+    ...(raw.next === "clear" ? { next: "clear" as const } : {}),
   };
 };
 
@@ -827,6 +932,12 @@ const inspect = (db: OwnerDbReader) => {
     presence: readPresence(db),
     timeZone: ownerZone(db) ?? null,
     reflection: { ...row, last_brief: row.last_brief ? `${row.last_brief.length} chars` : null },
+    cadence: {
+      nextDue: dueAfterActivity(row, readPresence(db)?.activeAt ?? null),
+      source: row.next_source ?? "default",
+      startsLast24h: startsWithin(row, Date.now()).length,
+      capFreesAt: capFreesAt(row, Date.now()),
+    },
     outcomes: readOutcomes(db, Date.now(), OUTCOME_ROWS_MAX),
   };
 };
@@ -871,6 +982,8 @@ export const alwaysOnDebug = async (
           }
         : {}),
       ...(fixture.pendingExpired ? { pending_until: ctx.now - 1 } : {}),
+      ...(fixture.startsAgoMs ? { starts: JSON.stringify(fixture.startsAgoMs.map((ms) => ctx.now - ms)) } : {}),
+      ...(fixture.next ? { next_at: null, next_source: null, next_why: null, next_asked: null, starts: null } : {}),
     });
     if (fixture.activeAgoMs !== undefined) {
       ctx.db.run(
@@ -890,14 +1003,22 @@ export const alwaysOnDebug = async (
     if (fixture.outcomes) ctx.db.run("DELETE FROM always_on_outcomes");
     return inspect(ctx.db);
   }
-  throw new RpcError("BAD_REQUEST", "action is inspect|check|fixture|brief.");
+  if (action === "end") {
+    // A finished Reflection's report through the same path a real one takes when its thread ends.
+    const report = (raw as { report?: unknown }).report;
+    const failed = (raw as { outcome?: unknown }).outcome === "failed";
+    const text = typeof report === "string" ? report.slice(0, 20_000) : "";
+    settleWith(ctx.db, ctx.now, failed ? "failed" : "ended", text);
+    return { filedReport: readReflectionNext(text).text, ...inspect(ctx.db) };
+  }
+  throw new RpcError("BAD_REQUEST", "action is inspect|check|fixture|brief|end.");
 };
 
 export const ALWAYS_ON_TABLES = ["always_on_reflection", "always_on_outcomes", "always_on_chatgpt_usage"] as const;
 
 export const alwaysOnDomain = {
   name: "alwaysOn",
-  migrations: [ALWAYS_ON_MIGRATION, ALWAYS_ON_CHATGPT_USAGE_MIGRATION, ALWAYS_ON_START_RECEIPT_MIGRATION],
+  migrations: [ALWAYS_ON_MIGRATION, ALWAYS_ON_CHATGPT_USAGE_MIGRATION, ALWAYS_ON_START_RECEIPT_MIGRATION, ALWAYS_ON_CADENCE_MIGRATION],
   calls: {
     "alwaysOn.noteOutcome": {
       scope: "owner",

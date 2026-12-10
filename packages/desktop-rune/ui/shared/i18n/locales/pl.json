@@ -1415,7 +1415,7 @@
       "turnOn": "Włącz"
     },
     "alwaysOnOptIn": {
-      "body": "Stella będzie sama pilnować niezałatwionych spraw i raz dziennie przeglądać Twój tydzień. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie. Możesz to zmienić w Ustawienia › Prywatność.",
+      "body": "Stella będzie sama pilnować niezałatwionych spraw i przeglądać Twój tydzień, częściej, gdy dużo się dzieje. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie. Możesz to zmienić w Ustawienia › Prywatność.",
       "notNow": "Nie teraz",
       "title": "Włączyć Always-on Stella?",
       "turnOn": "Włącz"
@@ -3102,7 +3102,7 @@
     },
     "alwaysOn": {
       "aComputer": "komputerze",
-      "description": "Stella sama pilnuje niezałatwionych spraw i raz dziennie przegląda Twój tydzień. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie.",
+      "description": "Stella sama pilnuje niezałatwionych spraw i przegląda Twój tydzień, częściej, gdy dużo się dzieje. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie.",
       "error": "Nie udało się zapisać tego ustawienia.",
       "gated": "Wymaga Claude Max, płatnego planu ChatGPT lub Google AI Ultra połączonego ze Stellą.",
       "planInCloud": "{plan} w chmurze",

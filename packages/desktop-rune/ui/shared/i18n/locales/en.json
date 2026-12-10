@@ -1395,7 +1395,7 @@
       "turnOn": "Turn on"
     },
     "alwaysOnOptIn": {
-      "body": "Stella will follow up on open loops by herself and look over your week once a day. She never sends, spends or books without you. You can change this in Settings › Privacy.",
+      "body": "Stella will follow up on open loops by herself and look over your week, more often when a lot is going on. She never sends, spends or books without you. You can change this in Settings › Privacy.",
       "notNow": "Not now",
       "title": "Turn on Always-on Stella?",
       "turnOn": "Turn on"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "a computer",
-      "description": "Stella follows up on open loops by herself and looks over your week once a day. She never sends, spends or books without you.",
+      "description": "Stella follows up on open loops by herself and looks over your week, more often when a lot is going on. She never sends, spends or books without you.",
       "error": "Couldn't save this setting.",
       "gated": "Needs Claude Max, a paid ChatGPT plan or Google AI Ultra connected to Stella.",
       "planInCloud": "{plan} in the cloud",

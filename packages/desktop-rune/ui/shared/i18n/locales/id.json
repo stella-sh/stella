@@ -1385,7 +1385,7 @@
       "turnOn": "Aktifkan"
     },
     "alwaysOnOptIn": {
-      "body": "Stella akan menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda sekali sehari. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda. Anda dapat mengubahnya di Pengaturan › Privasi.",
+      "body": "Stella akan menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda, lebih sering saat banyak hal sedang berjalan. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda. Anda dapat mengubahnya di Pengaturan › Privasi.",
       "notNow": "Nanti saja",
       "title": "Aktifkan Always-on Stella?",
       "turnOn": "Aktifkan"
@@ -3072,7 +3072,7 @@
     },
     "alwaysOn": {
       "aComputer": "sebuah komputer",
-      "description": "Stella menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda sekali sehari. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda.",
+      "description": "Stella menindaklanjuti sendiri urusan yang belum selesai dan meninjau minggu Anda, lebih sering saat banyak hal sedang berjalan. Ia tidak pernah mengirim, membayar, atau memesan apa pun tanpa Anda.",
       "error": "Pengaturan ini tidak dapat disimpan.",
       "gated": "Memerlukan Claude Max, paket ChatGPT berbayar, atau Google AI Ultra yang terhubung ke Stella.",
       "planInCloud": "{plan} di cloud",

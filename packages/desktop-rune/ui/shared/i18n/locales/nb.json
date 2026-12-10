@@ -1395,7 +1395,7 @@
       "turnOn": "Slå på"
     },
     "alwaysOnOptIn": {
-      "body": "Stella følger da selv opp ting som ikke er gjort ferdig, og ser over uken din én gang om dagen. Hun sender, betaler eller bestiller aldri noe uten deg. Du kan endre dette i Innstillinger › Personvern.",
+      "body": "Stella følger da selv opp ting som ikke er gjort ferdig, og ser over uken din, oftere når det skjer mye. Hun sender, betaler eller bestiller aldri noe uten deg. Du kan endre dette i Innstillinger › Personvern.",
       "notNow": "Ikke nå",
       "title": "Slå på Always-on Stella?",
       "turnOn": "Slå på"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "en datamaskin",
-      "description": "Stella følger selv opp ting som ikke er gjort ferdig, og ser over uken din én gang om dagen. Hun sender, betaler eller bestiller aldri noe uten deg.",
+      "description": "Stella følger selv opp ting som ikke er gjort ferdig, og ser over uken din, oftere når det skjer mye. Hun sender, betaler eller bestiller aldri noe uten deg.",
       "error": "Kunne ikke lagre innstillingen.",
       "gated": "Krever Claude Max, et betalt ChatGPT-abonnement eller Google AI Ultra koblet til Stella.",
       "planInCloud": "{plan} i skyen",

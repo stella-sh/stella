@@ -1415,7 +1415,7 @@
       "turnOn": "Zapnout"
     },
     "alwaysOnOptIn": {
-      "body": "Stella bude sama dotahovat nedořešené věci a jednou denně projde váš týden. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás. Změnit to můžete v Nastavení › Soukromí.",
+      "body": "Stella bude sama dotahovat nedořešené věci a projde váš týden, častěji, když se toho hodně děje. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás. Změnit to můžete v Nastavení › Soukromí.",
       "notNow": "Teď ne",
       "title": "Zapnout Always-on Stella?",
       "turnOn": "Zapnout"
@@ -3102,7 +3102,7 @@
     },
     "alwaysOn": {
       "aComputer": "počítači",
-      "description": "Stella sama dotahuje nedořešené věci a jednou denně projde váš týden. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás.",
+      "description": "Stella sama dotahuje nedořešené věci a projde váš týden, častěji, když se toho hodně děje. Nikdy nic neodešle, nezaplatí ani nezarezervuje bez vás.",
       "error": "Nastavení se nepodařilo uložit.",
       "gated": "Vyžaduje Claude Max, placený tarif ChatGPT nebo Google AI Ultra připojené ke Stelle.",
       "planInCloud": "{plan} v cloudu",

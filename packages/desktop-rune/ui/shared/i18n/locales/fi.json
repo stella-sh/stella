@@ -1395,7 +1395,7 @@
       "turnOn": "Ota käyttöön"
     },
     "alwaysOnOptIn": {
-      "body": "Stella hoitaa silloin itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi kerran päivässä. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua. Voit muuttaa tätä kohdassa Asetukset › Tietosuoja.",
+      "body": "Stella hoitaa silloin itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi, useammin kun paljon on meneillään. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua. Voit muuttaa tätä kohdassa Asetukset › Tietosuoja.",
       "notNow": "Ei nyt",
       "title": "Otetaanko Always-on Stella käyttöön?",
       "turnOn": "Ota käyttöön"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "tietokone",
-      "description": "Stella hoitaa itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi kerran päivässä. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua.",
+      "description": "Stella hoitaa itse keskeneräisiä asioita eteenpäin ja käy viikkosi läpi, useammin kun paljon on meneillään. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua.",
       "error": "Asetusta ei voitu tallentaa.",
       "gated": "Edellyttää Stellaan yhdistettyä Claude Maxia, maksullista ChatGPT-tilausta tai Google AI Ultraa.",
       "planInCloud": "{plan} pilvessä",

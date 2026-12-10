@@ -1405,7 +1405,7 @@
       "turnOn": "Activer"
     },
     "alwaysOnOptIn": {
-      "body": "Stella relancera d’elle-même ce qui reste en suspens et passera votre semaine en revue une fois par jour. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous. Vous pouvez changer cela dans Réglages › Confidentialité.",
+      "body": "Stella relancera d’elle-même ce qui reste en suspens et passera votre semaine en revue, plus souvent quand il se passe beaucoup de choses. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous. Vous pouvez changer cela dans Réglages › Confidentialité.",
       "notNow": "Pas maintenant",
       "title": "Activer Always-on Stella ?",
       "turnOn": "Activer"
@@ -3092,7 +3092,7 @@
     },
     "alwaysOn": {
       "aComputer": "un ordinateur",
-      "description": "Stella relance d’elle-même ce qui reste en suspens et passe votre semaine en revue une fois par jour. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous.",
+      "description": "Stella relance d’elle-même ce qui reste en suspens et passe votre semaine en revue, plus souvent quand il se passe beaucoup de choses. Elle n’envoie, ne dépense et ne réserve jamais rien sans vous.",
       "error": "Impossible d’enregistrer ce réglage.",
       "gated": "Nécessite Claude Max, un forfait ChatGPT payant ou Google AI Ultra connecté à Stella.",
       "planInCloud": "{plan} dans le cloud",

@@ -1405,7 +1405,7 @@
       "turnOn": "Activar"
     },
     "alwaysOnOptIn": {
-      "body": "Stella dará seguimiento por su cuenta a lo que queda pendiente y repasará tu semana una vez al día. Nunca envía, gasta ni reserva sin ti. Puedes cambiarlo en Ajustes › Privacidad.",
+      "body": "Stella dará seguimiento por su cuenta a lo que queda pendiente y repasará tu semana, más a menudo cuando hay mucho en marcha. Nunca envía, gasta ni reserva sin ti. Puedes cambiarlo en Ajustes › Privacidad.",
       "notNow": "Ahora no",
       "title": "¿Activar Always-on Stella?",
       "turnOn": "Activar"
@@ -3092,7 +3092,7 @@
     },
     "alwaysOn": {
       "aComputer": "un ordenador",
-      "description": "Stella da seguimiento por su cuenta a lo que queda pendiente y repasa tu semana una vez al día. Nunca envía, gasta ni reserva sin ti.",
+      "description": "Stella da seguimiento por su cuenta a lo que queda pendiente y repasa tu semana, más a menudo cuando hay mucho en marcha. Nunca envía, gasta ni reserva sin ti.",
       "error": "No se pudo guardar este ajuste.",
       "gated": "Requiere Claude Max, un plan de pago de ChatGPT o Google AI Ultra conectado a Stella.",
       "planInCloud": "{plan} en la nube",

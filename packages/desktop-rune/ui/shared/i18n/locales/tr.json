@@ -1395,7 +1395,7 @@
       "turnOn": "Aç"
     },
     "alwaysOnOptIn": {
-      "body": "Stella yarım kalan işleri kendi takip edecek ve günde bir kez haftana göz atacak. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz. Bunu Ayarlar › Gizlilik bölümünden değiştirebilirsin.",
+      "body": "Stella yarım kalan işleri kendi takip edecek ve haftana göz atacak, işler yoğunken daha sık. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz. Bunu Ayarlar › Gizlilik bölümünden değiştirebilirsin.",
       "notNow": "Şimdi değil",
       "title": "Always-on Stella açılsın mı?",
       "turnOn": "Aç"
@@ -3082,7 +3082,7 @@
     },
     "alwaysOn": {
       "aComputer": "bir bilgisayar",
-      "description": "Stella yarım kalan işleri kendi takip eder ve günde bir kez haftana göz atar. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz.",
+      "description": "Stella yarım kalan işleri kendi takip eder ve haftana göz atar, işler yoğunken daha sık. Sen olmadan asla bir şey göndermez, ödemez veya rezervasyon yapmaz.",
       "error": "Bu ayar kaydedilemedi.",
       "gated": "Stella'ya bağlı Claude Max, ücretli bir ChatGPT planı veya Google AI Ultra gerekir.",
       "planInCloud": "Bulutta {plan}",
