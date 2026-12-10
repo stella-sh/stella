@@ -724,9 +724,9 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   }
 
   /** A block in a direct conversation: the other person can still post, and what they post never reaches the blocker. */
-  async hide(input: { personId: string; on: boolean }): Promise<HubResult<null>> {
+  async hide(input: { hubId: string; personId: string; on: boolean }): Promise<HubResult<null>> {
     return await this.guard(() => {
-      if (this.kind() !== "dm" || !this.member(input.personId)) return null;
+      if (hubKindOf(input.hubId) !== "dm") return null;
       const before = this.hiddenBy();
       const after = input.on ? [...new Set([...before, input.personId])] : before.filter((id) => id !== input.personId);
       if (after.length !== before.length) this.setMeta("hidden_by", JSON.stringify(after));

@@ -166,7 +166,7 @@ export const socialTool = async (ctx: OwnerContext, raw: unknown): Promise<{ tex
   const action = str(args, "action", 32);
   const task = str(args, "task", 200).trim() || undefined;
   if (!readMe(ctx.db)) throw new RpcError("FORBIDDEN", "Messages needs a profile: the user sets it up by opening Messages.");
-  if (action === "people" || action === "add" || action === "respond") {
+  if (action === "people" || action === "add" || action === "respond" || action === "emotes" || action === "make_emote") {
     const refusal = await socialToolRefusal(ctx, task, action, null);
     if (refusal) return { text: refusal };
   }

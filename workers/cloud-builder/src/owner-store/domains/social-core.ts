@@ -505,8 +505,13 @@ export const readInbox = (ctx: Pick<OwnerViewContext, "db" | "now">): SocialInbo
     if (conversation.notify === "mentions") unread += conversation.mentioned ? 1 : 0;
     else unread += conversation.unread;
   };
+  const blockedPeers = blockedIds(db);
   const conversations = rows
-    .filter((row) => row.kind !== "channel" && (row.kind !== "dm" || row.last_seq > 0 || now - row.created_at < 10 * MIN))
+    .filter(
+      (row) =>
+        row.kind !== "channel" &&
+        (row.kind !== "dm" || (row.peer_id && blockedPeers.has(row.peer_id) ? row.last_json !== null : row.last_seq > 0 || now - row.created_at < 10 * MIN)),
+    )
     .map((row) => conversationView(db, row, me, now));
   conversations.forEach(count);
   const communityViews: SocialCommunity[] = communities.map((community) => {
@@ -1082,7 +1087,7 @@ const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, o
 /** The blocked person sees nothing change: the conversation stays open on their side and what they send is kept from us by the hub. */
 const hideDm = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, on: boolean): Promise<void> => {
   if (!contact.dm_hub) return;
-  const input = { personId: me.person_id, on };
+  const input = { hubId: contact.dm_hub, personId: me.person_id, on };
   const result = await hubStub(ctx.env, contact.dm_hub).hide(input).catch(() => null);
   if (!result || !result.ok) queueOp(ctx, `hub:${contact.dm_hub}`, "hide", input);
 };
@@ -1643,15 +1648,32 @@ const peerIdentity = async (ctx: OwnerContext, personId: string): Promise<HubIde
   return { ...target.person, ownerId: target.ownerId };
 };
 
-/** The cached set answers yes; only a no is checked with the hubs (the DM hub stays authoritative for posting). */
-const teammateConfirmed = async (ctx: OwnerContext, personId: string): Promise<boolean> => {
-  if (hasTeammate(ctx.db, personId)) return true;
-  const communities = ctx.db.all<{ community_id: string }>("SELECT community_id FROM social_communities").slice(0, SOCIAL_LIMITS.communitiesPerPersonMax);
-  const answers = await Promise.all(communities.map((row) => hubStub(ctx.env, row.community_id).hasMember({ personId }).catch(() => false)));
-  communities.forEach((row, index) => {
-    if (answers[index]) noteTeammates(ctx.db, row.community_id, [personId]);
+const askTeams = async (ctx: OwnerContext, personId: string, communityIds: string[]): Promise<boolean> => {
+  const answers = await Promise.all(communityIds.map((id) => hubStub(ctx.env, id).hasMember({ personId }).catch(() => null)));
+  communityIds.forEach((id, index) => {
+    if (answers[index] === true) noteTeammates(ctx.db, id, [personId]);
+    else if (answers[index] === false) dropTeammates(ctx.db, id, [personId]);
   });
-  return answers.some(Boolean);
+  return answers.some((answer) => answer === true);
+};
+
+/**
+ * Teammates come from the cached set: the teams it names for the person are asked first (usually one), the rest only when
+ * those say no. `trustCache` skips even that for a send, where the direct conversation's hub has the final word.
+ */
+const teammateConfirmed = async (ctx: OwnerContext, personId: string, options: { trustCache?: boolean } = {}): Promise<boolean> => {
+  const cached = ctx.db.all<{ community_id: string }>(
+    "SELECT t.community_id FROM social_teammates t JOIN social_communities c ON c.community_id = t.community_id WHERE t.person_id = ?",
+    personId,
+  ).map((row) => row.community_id);
+  if (cached.length && options.trustCache) return true;
+  if (cached.length && (await askTeams(ctx, personId, cached))) return true;
+  const others = ctx.db
+    .all<{ community_id: string }>("SELECT community_id FROM social_communities")
+    .map((row) => row.community_id)
+    .filter((id) => !cached.includes(id))
+    .slice(0, SOCIAL_LIMITS.communitiesPerPersonMax);
+  return others.length > 0 && (await askTeams(ctx, personId, others));
 };
 
 /** A request we sent may already be accepted while their acceptance is still on its way here; their gate is authoritative. */
@@ -1681,10 +1703,16 @@ const peerAllows = async (ctx: OwnerContext, me: MeRow, target: HubIdentity, kin
 };
 
 /** Being added to a group, team or channel also needs good standing and room under the person's own team cap. */
-const peerCanAdd = (ctx: OwnerContext, raw: unknown): { ok: boolean } => {
+const peerCanAdd = async (ctx: OwnerContext, raw: unknown): Promise<{ ok: boolean }> => {
   const input = raw as { personId: string; kind?: AddKind };
   const me = readMe(ctx.db);
-  if (!me || contactOf(ctx.db, input.personId)?.blocked) return { ok: false };
+  if (!me) return { ok: false };
+  if (contactOf(ctx.db, input.personId)?.blocked) {
+    if (input.kind !== undefined && input.kind !== "dm") return { ok: false };
+    // Someone we blocked opens a direct conversation: it opens as usual for them, already hidden from us.
+    const hubId = await dmHubId(me.person_id, input.personId);
+    return { ok: (await hubStub(ctx.env, hubId).hide({ hubId, personId: me.person_id, on: true }).catch(() => null))?.ok === true };
+  }
   if (input.kind === undefined || input.kind === "dm") return { ok: true };
   if (me.standing !== "ok") return { ok: false };
   if (input.kind === "community") {
@@ -1964,7 +1992,7 @@ export const send = async (
   if (row.kind === "dm" && row.peer_id) {
     const contact = contactOf(ctx.db, row.peer_id);
     if (contact?.blocked) throw new RpcError("FORBIDDEN", "You blocked this person. Unblock them to send messages.");
-    if (contact?.relation !== "friend" && !(await teammateConfirmed(ctx, row.peer_id))) {
+    if (contact?.relation !== "friend" && !(await teammateConfirmed(ctx, row.peer_id, { trustCache: true }))) {
       ctx.db.run("UPDATE social_inbox SET can_send = 0 WHERE conversation_id = ?", args.conversationId);
       ctx.db.run("UPDATE social_people SET teammate = 0 WHERE person_id = ?", row.peer_id);
       throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
@@ -2018,6 +2046,7 @@ export const send = async (
       ctx.db.run("DELETE FROM social_activity WHERE conversation_id = ? AND person_id = ? AND kind = 'stella'", conversationId, me.person_id);
       ctx.db.run("UPDATE social_inbox SET stella_notice = NULL WHERE conversation_id = ? AND stella_notice IS NOT NULL", conversationId);
     } else if (asked && !(asked === "word" && posted.stellaNamed !== false) && stellaCooledDown(ctx, conversationId)) {
+      console.log(JSON.stringify({ event: "social_stella_asked", conversationId, seq: message.seq, asked }));
       const ownerGeneration = readOwnerState(ctx.db).generation;
       const originDeviceId = args.deviceId?.trim();
       const mention: StellaMention = {
