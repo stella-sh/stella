@@ -133,7 +133,7 @@ const stellaActivity = async (ctx: OwnerContext, raw: unknown): Promise<null> =>
 
 export const socialDomain = {
   name: "social",
-  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION],
+  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION],
   calls: {
     "social.setProfile": {
       scope: "owner",
@@ -202,7 +202,6 @@ export const socialDomain = {
         text: free(SOCIAL_LIMITS.messageMaxChars),
         attachmentIds: optional(array(free(80), { max: SOCIAL_LIMITS.attachmentsPerMessage })),
         replyToSeq: optional(seq()),
-        via: optional(literal("stella")),
         deviceId: optional(free(128)),
       }),
       handler: core.send,
@@ -248,6 +247,7 @@ export const socialDomain = {
         bytes: number({ int: true, min: 0, max: SOCIAL_LIMITS.attachmentMaxBytes }),
         width: optional(number({ int: true, min: 0, max: 100_000 })),
         height: optional(number({ int: true, min: 0, max: 100_000 })),
+        task: optional(free(200)),
       }),
       handler: attach,
     },

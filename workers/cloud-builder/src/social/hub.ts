@@ -29,6 +29,7 @@ import {
   type HubMessage,
   type HubResult,
   type HubSummary,
+  nameReadsStella,
 } from "./protocol.js";
 
 const MESSAGE_BATCH = 100;
@@ -44,7 +45,6 @@ const RETRY_MAX_MS = 30 * 60_000;
 const CONTEXT_AROUND = 5;
 const MENTION_PATTERN = /(^|[^\w@])@([a-z0-9_]{3,20})\b/giu;
 const EVERYONE_PATTERN = /(^|[^\w@])@everyone\b/iu;
-const PRESENCE_REFRESH_MS = 4 * 60_000;
 const SEARCH_SCAN_MAX = 2_000;
 
 export const ftsQuery = (query: string): string | null => {
@@ -74,6 +74,7 @@ type MemberRow = {
   focus_until: number;
   gone: number;
   active_at: number;
+  away_at: number;
   status: string;
   show_active: number;
 };
@@ -97,6 +98,8 @@ type MessageRow = {
   pinned_at: number | null;
   link_preview: string | null;
   emotes: string | null;
+  /** In a direct conversation, the member who had blocked the author when it was sent: it never reaches them. */
+  hidden_from: string | null;
 };
 
 type ChannelRow = { channel_id: string; name: string; created_at: number; deleted: number; last_seq: number; rev: number; private: number; topic: string };
@@ -142,6 +145,25 @@ const SCHEMA = [
      name TEXT NOT NULL, content_type TEXT NOT NULL, bytes INTEGER NOT NULL)`,
 ];
 
+const hasColumn = (sql: SqlStorage, table: string, column: string): boolean =>
+  sql.exec("SELECT 1 AS x FROM pragma_table_info(?) WHERE name = ?", table, column).toArray().length > 0;
+
+/** Append-only. Hubs made before versioning ran step 1 and may already have later columns, so steps tolerate that. */
+const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
+  (sql) => {
+    for (const statement of SCHEMA) sql.exec(statement);
+  },
+  (sql) => {
+    if (!hasColumn(sql, "messages", "emotes")) sql.exec("ALTER TABLE messages ADD COLUMN emotes TEXT");
+  },
+  (sql) => {
+    sql.exec("ALTER TABLE members ADD COLUMN away_at INTEGER NOT NULL DEFAULT 0");
+  },
+  (sql) => {
+    sql.exec("ALTER TABLE messages ADD COLUMN hidden_from TEXT");
+  },
+];
+
 const fail = (code: HubError["code"], message: string): never => {
   throw new HubError(code, message);
 };
@@ -166,7 +188,11 @@ export type HubPostInput = {
   replyToSeq?: number;
   via?: "stella";
   emotes?: Record<string, string>;
+  /** Answer whether any member's name reads as "Stella" (the gate asks when the text names her without @). */
+  askStellaNamed?: boolean;
 };
+
+const MENTIONS_PER_MESSAGE = 10;
 
 export class SocialHub extends DurableObject<Cloudflare.Env> {
   private readonly sql: SqlStorage;
@@ -176,11 +202,19 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    for (const statement of SCHEMA) this.sql.exec(statement);
-    if (!this.sql.exec("SELECT 1 AS x FROM pragma_table_info('messages') WHERE name = 'emotes'").toArray().length) {
-      this.sql.exec("ALTER TABLE messages ADD COLUMN emotes TEXT");
-    }
+    this.migrate();
     this.calls = new HubCalls(this.callHost());
+  }
+
+  /** Brings this hub's tables to SCHEMA_STEPS.length; each step runs once, in order, recorded in meta.schema. */
+  private migrate(): void {
+    this.sql.exec(SCHEMA[0]!);
+    const done = Number(this.sql.exec<{ v: string }>("SELECT v FROM meta WHERE k = 'schema'").toArray()[0]?.v ?? "0");
+    if (done >= SCHEMA_STEPS.length) return;
+    this.ctx.storage.transactionSync(() => {
+      for (let step = done; step < SCHEMA_STEPS.length; step += 1) SCHEMA_STEPS[step]!(this.sql);
+      this.sql.exec("INSERT OR REPLACE INTO meta (k, v) VALUES ('schema', ?)", String(SCHEMA_STEPS.length));
+    });
   }
 
   /** Calls (social/calls/hub-calls.ts) reach the hub only through these. */
@@ -511,7 +545,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       handle: row.handle,
       name: row.name,
       avatarUrl: row.avatar_url,
-      ...(row.show_active ? { activeAt: row.active_at } : { showActive: false }),
+      ...(row.show_active ? { activeAt: row.active_at, awayAt: row.away_at } : { showActive: false }),
       ...(row.status ? { status: row.status } : {}),
     };
   }
@@ -536,9 +570,16 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   }
 
   private channelInfo(channel: ChannelRow, personId: string): HubChannel {
-    const last = channel.last_seq
+    let last = channel.last_seq
       ? this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, channel.last_seq)
       : null;
+    if (last?.hidden_from === personId) {
+      last = this.one<MessageRow>(
+        "SELECT * FROM messages WHERE channel_id = ? AND (hidden_from IS NULL OR hidden_from <> ?) ORDER BY seq DESC LIMIT 1",
+        channel.channel_id,
+        personId,
+      );
+    }
     return {
       id: channel.channel_id,
       name: channel.name,
@@ -674,6 +715,25 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     return true;
   }
 
+  private hiddenBy(): string[] {
+    return parseJson<string[]>(this.meta("hidden_by"), []);
+  }
+
+  private seenBy(rows: MessageRow[], personId: string): MessageRow[] {
+    return rows.filter((row) => row.hidden_from !== personId);
+  }
+
+  /** A block in a direct conversation: the other person can still post, and what they post never reaches the blocker. */
+  async hide(input: { personId: string; on: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      if (this.kind() !== "dm" || !this.member(input.personId)) return null;
+      const before = this.hiddenBy();
+      const after = input.on ? [...new Set([...before, input.personId])] : before.filter((id) => id !== input.personId);
+      if (after.length !== before.length) this.setMeta("hidden_by", JSON.stringify(after));
+      return null;
+    });
+  }
+
   async setOpen(input: { open: boolean; personId?: string }): Promise<HubResult<null>> {
     return await this.guard(() => {
       if (this.kind() !== "dm") return null;
@@ -689,7 +749,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async post(input: HubPostInput): Promise<HubResult<{ message: HubMessage; repeated: boolean }>> {
+  async post(input: HubPostInput): Promise<HubResult<{ message: HubMessage; repeated: boolean; stellaNamed?: boolean }>> {
     return await this.guard(() => {
       const author = this.activeMember(input.author.id);
       const kind = this.kind();
@@ -702,6 +762,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         input.author.id,
         input.clientId,
       );
+      if (repeat && repeat.channel_id !== input.channelId) fail("CONFLICT", "This message id was already used in another conversation.");
       if (repeat) return { message: this.render([repeat])[0]!, repeated: true };
       const attachmentIds = input.attachments.map((attachment) => attachment.id);
       if (new Set(attachmentIds).size !== attachmentIds.length) fail("BAD_REQUEST", "The same file is attached twice.");
@@ -722,7 +783,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const audience = this.channelAudience(channel.channel_id);
       const everyone =
         kind === "community" && ROLE_RANK[author.role] >= ROLE_RANK.admin && EVERYONE_PATTERN.test(text);
-      const mentions = everyone
+      const named = everyone
         ? this.all<{ person_id: string }>(`SELECT person_id FROM members WHERE state = 'active' AND person_id <> ? AND person_id IN (${audience})`, author.person_id).map((row) => row.person_id)
         : handles.size
           ? this.all<{ person_id: string }>(
@@ -731,6 +792,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
               author.person_id,
             ).map((row) => row.person_id)
           : [];
+      const mentions = everyone || named.length <= MENTIONS_PER_MESSAGE || (kind === "community" && ROLE_RANK[author.role] >= ROLE_RANK.admin) ? named : [];
+      const stellaNamed = input.askStellaNamed
+        ? this.all<{ name: string }>(`SELECT name FROM members WHERE state = 'active' AND person_id IN (${audience})`).some((member) => nameReadsStella(member.name))
+        : undefined;
       const now = Date.now();
       let row!: MessageRow;
       this.ctx.storage.transactionSync(() => {
@@ -752,8 +817,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         }
         const attachments: SocialAttachment[] = input.attachments.map(({ key: _key, ...attachment }) => attachment);
         this.run(
-          `INSERT INTO messages (channel_id, seq, id, rev, author_id, via, text, attachments, reply_to, mentions, created_at, client_id, emotes)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO messages (channel_id, seq, id, rev, author_id, via, text, attachments, reply_to, mentions, created_at, client_id, emotes, hidden_from)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           channel.channel_id,
           seq,
           `m_${crypto.randomUUID().replaceAll("-", "")}`,
@@ -767,6 +832,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           now,
           input.clientId,
           input.emotes && Object.keys(input.emotes).length ? JSON.stringify(input.emotes) : null,
+          kind === "dm" ? (this.hiddenBy().find((id) => id !== author.person_id) ?? null) : null,
         );
         for (const attachment of input.attachments) {
           this.run(
@@ -787,7 +853,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.flag(rev, now, { channelId: channel.channel_id, mentions });
         row = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, seq)!;
       });
-      return { message: this.render([row])[0]!, repeated: false };
+      return { message: this.render([row])[0]!, repeated: false, ...(stellaNamed !== undefined ? { stellaNamed } : {}) };
     });
   }
 
@@ -867,7 +933,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   async react(input: { personId: string; channelId: string; seq: number; emoji: string; on: boolean; emoteUrl?: string }): Promise<HubResult<null>> {
     return await this.guard(() => {
       this.activeMember(input.personId);
-      this.channel(input.channelId);
+      if (!this.canReadChannel(input.personId, this.channel(input.channelId))) fail("FORBIDDEN", "This channel is private.");
       const exists = this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ? AND person_id = ?", input.channelId, input.seq, input.emoji, input.personId);
       if (Boolean(exists) === input.on) return null;
       this.changeMessage(input.channelId, input.seq, (row) => {
@@ -933,7 +999,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       }
       const first = rows[0]?.seq ?? input.beforeSeq ?? 1;
       const lastSeen = rows.at(-1)?.seq ?? input.afterSeq ?? channel.last_seq;
-      const messages = this.render(rows);
+      const messages = this.render(this.seenBy(rows, member.person_id));
       return {
         messages,
         people: this.peopleFor(messages),
@@ -978,6 +1044,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     return await this.guard(() => {
       const member = this.member(input.personId);
       if (!member || member.state !== "active") return null;
+      if (input.channelId !== null) {
+        const channel = this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ? AND deleted = 0", input.channelId);
+        if (!channel || !this.canReadChannel(input.personId, channel)) return null;
+      }
       this.run("UPDATE members SET focus_channel = ?, focus_until = ? WHERE person_id = ?", input.channelId, input.until, input.personId);
       return null;
     });
@@ -985,8 +1055,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
 
   async members(input: { personId: string; channelId?: string; cursor?: string; limit: number }): Promise<HubResult<{ members: Array<HubPerson & { role: SocialRole; joinedAt: number }>; cursor: string | null }>> {
     return await this.guard(() => {
-      this.reader(input.personId);
-      const audience = input.channelId ? this.channelAudience(this.channel(input.channelId).channel_id) : "SELECT person_id FROM members";
+      this.activeMember(input.personId);
+      const channel = input.channelId ? this.channel(input.channelId) : null;
+      if (channel && !this.canReadChannel(input.personId, channel)) fail("FORBIDDEN", "This channel is private.");
+      const audience = channel ? this.channelAudience(channel.channel_id) : "SELECT person_id FROM members";
       const [at, id] = (input.cursor ?? "").split("|");
       const limit = Math.max(1, Math.min(input.limit, SOCIAL_LIMITS.membersPageMax));
       const rows = this.all<MemberRow>(
@@ -1333,12 +1405,13 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   async attachment(input: { personId: string; attachmentId: string }): Promise<HubResult<{ key: string; name: string; contentType: string; bytes: number }>> {
     return await this.guard(() => {
       const member = this.reader(input.personId);
-      const row = this.one<{ r2_key: string; name: string; content_type: string; bytes: number; created_at: number }>(
-        `SELECT a.r2_key, a.name, a.content_type, a.bytes, m.created_at FROM attachments a
+      const row = this.one<{ r2_key: string; name: string; content_type: string; bytes: number; created_at: number; channel_id: string }>(
+        `SELECT a.r2_key, a.name, a.content_type, a.bytes, a.channel_id, m.created_at FROM attachments a
            JOIN messages m ON m.channel_id = a.channel_id AND m.seq = a.seq WHERE a.attachment_id = ?`,
         input.attachmentId,
       );
-      if (!row || row.created_at > this.visibleUntil(member)) fail("NOT_FOUND", "That file isn't in this conversation.");
+      const channel = row ? this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ?", row.channel_id) : null;
+      if (!row || !channel || !this.canReadChannel(member.person_id, channel) || row.created_at > this.visibleUntil(member)) fail("NOT_FOUND", "That file isn't in this conversation.");
       return { key: row!.r2_key, name: row!.name, contentType: row!.content_type, bytes: row!.bytes };
     });
   }
@@ -1348,18 +1421,33 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   > {
     return await this.guard(() => {
       const member = this.reader(input.personId);
+      if (!this.canReadChannel(member.person_id, this.channel(input.channelId))) fail("NOT_FOUND", "That message doesn't exist.");
       const rows = this.all<MessageRow>(
         "SELECT * FROM messages WHERE channel_id = ? AND seq BETWEEN ? AND ? AND created_at <= ? ORDER BY seq",
         input.channelId,
         input.seq - CONTEXT_AROUND,
         input.seq + CONTEXT_AROUND,
         this.visibleUntil(member),
-      );
+      ).filter((row) => row.hidden_from !== member.person_id);
       const target = rows.find((row) => row.seq === input.seq);
       if (!target) fail("NOT_FOUND", "That message doesn't exist.");
       const author = target!.author_id ? this.member(target!.author_id) : null;
       const messages = this.render(rows);
       return { messages, people: this.peopleFor(messages), authorOwnerId: author?.owner_id ?? null, authorId: target!.author_id, title: this.meta("title") ?? "" };
+    });
+  }
+
+  /** The person's current place in this hub, for checks the gate must not answer from its cache. */
+  async standing(input: { personId: string }): Promise<HubResult<{ state: HubMemberState | null; role: SocialRole | null; banned: boolean; full: boolean }>> {
+    return await this.guard(() => {
+      if (this.deleted()) fail("NOT_FOUND", "This conversation no longer exists.");
+      const row = this.member(input.personId);
+      return {
+        state: row?.state ?? null,
+        role: row?.state === "active" ? row.role : null,
+        banned: this.one("SELECT 1 AS x FROM bans WHERE person_id = ?", input.personId) !== null,
+        full: this.kind() === "community" && this.activeCount() >= SOCIAL_LIMITS.communityMaxMembers,
+      };
     });
   }
 
@@ -1427,22 +1515,21 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     );
   }
 
-  async presence(input: { personId: string; activeAt: number; status: string; showActive: boolean }): Promise<HubResult<null>> {
+  /** Stored only: members see it with their next delivery or members page, so presence never fans out on its own. */
+  async presence(input: { personId: string; activeAt: number; awayAt?: number; status: string; showActive: boolean }): Promise<HubResult<null>> {
     return await this.guard(() => {
       const member = this.member(input.personId);
       if (!member) return null;
-      const visibleChange =
-        member.status !== input.status ||
-        (member.show_active === 1) !== input.showActive ||
-        input.activeAt - member.active_at >= PRESENCE_REFRESH_MS;
+      const profileChanged = member.status !== input.status || (member.show_active === 1) !== input.showActive;
       this.run(
-        "UPDATE members SET active_at = MAX(active_at, ?), status = ?, show_active = ? WHERE person_id = ?",
+        "UPDATE members SET active_at = MAX(active_at, ?), away_at = MAX(away_at, ?), status = ?, show_active = ? WHERE person_id = ?",
         input.activeAt,
+        input.awayAt ?? 0,
         input.status,
         input.showActive ? 1 : 0,
         input.personId,
       );
-      if (visibleChange && this.kind() !== "community") {
+      if (profileChanged && this.kind() === "group") {
         const rev = this.nextRev();
         this.run("UPDATE members SET profile_rev = ? WHERE person_id = ?", rev, input.personId);
         this.flag(rev, Date.now());
@@ -1517,7 +1604,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         input.channelId,
         this.visibleUntil(member),
       );
-      const messages = this.render(rows);
+      const messages = this.render(this.seenBy(rows, member.person_id));
       return { messages, people: this.peopleFor(messages) };
     });
   }
@@ -1549,7 +1636,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         input.fromPersonId ?? "",
         limit,
       );
-      const hits = this.render(rows);
+      const hits = this.render(this.seenBy(rows, member.person_id));
       return {
         hits,
         people: this.peopleFor(hits),
@@ -1667,7 +1754,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     );
     const more = rows.length === MESSAGE_BATCH;
     const cut = more ? rows.at(-1)!.rev : rev;
-    const messages = this.render(rows);
+    const messages = this.render(this.seenBy(rows, member.person_id));
     const changed = this.all<{ person_id: string }>(
       "SELECT person_id FROM members WHERE profile_rev > ? AND profile_rev <= ? LIMIT ?",
       member.delivered_rev,

@@ -40,6 +40,7 @@ import {
   base32OfDigest,
   randomBase32,
   SOCIAL_PICTURE_PATH,
+  stellaAsked,
   type HubActivity,
   type HubDelivery,
   type HubIdentity,
@@ -61,12 +62,12 @@ const IDLE_MS = 30 * MIN;
 const FOCUS_ACTIVE_MS = MIN;
 const HUB_FOCUS_MS = 90_000;
 const STELLA_ACTIVITY_MS = 10 * MIN;
-const PRESENCE_PUBLISH_MS = 4 * MIN;
+const PRESENCE_KEEPALIVE_MS = 60 * MIN;
+const PRESENCE_DECAY_JOB = "social.presenceDecay";
 const PEER_OPS_JOB = "social.peerOps";
 const DM_RECHECK_JOB = "social.dmRecheck";
 const HUB_OPS_JOB = "social.hubOps";
 const PEER_RETRY_MAX = 40;
-const STELLA_PATTERN = /(^|[^\w@])@?stella\b/iu;
 const HANDLE_HOLD_MS = 30 * DAY;
 const DECLINE_COOLOFF_MS = 30 * DAY;
 
@@ -119,6 +120,19 @@ export const SOCIAL_DECLINES_MIGRATION = {
 };
 
 /** `blocks_me` is never shown: it only turns canMessage off and refuses a direct conversation the same way as for a stranger. */
+/** Presence is published on change (online ↔ away) with a separate monotone away stamp; teammates are known per team. */
+export const SOCIAL_REVIEW_MIGRATION = {
+  id: "social.6-review",
+  statements: [
+    `ALTER TABLE social_me ADD COLUMN presence_state TEXT NOT NULL DEFAULT 'away'`,
+    `ALTER TABLE social_me ADD COLUMN away_at INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE social_contacts ADD COLUMN away_at INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE social_people ADD COLUMN away_at INTEGER NOT NULL DEFAULT 0`,
+    `CREATE TABLE social_teammates (person_id TEXT NOT NULL, community_id TEXT NOT NULL, PRIMARY KEY (person_id, community_id))`,
+    `CREATE INDEX social_teammates_community ON social_teammates (community_id)`,
+  ],
+};
+
 export const SOCIAL_STELLA_NOTICE_MIGRATION = {
   id: "social.5-stella-notice",
   statements: [`ALTER TABLE social_inbox ADD COLUMN stella_notice TEXT`],
@@ -148,6 +162,8 @@ export type MeRow = {
   standing: "ok" | "limited" | "suspended";
   account_created_at: number;
   presence_sent_at: number;
+  presence_state: "online" | "away";
+  away_at: number;
 };
 
 export type ContactRow = {
@@ -162,6 +178,7 @@ export type ContactRow = {
   since: number;
   dm_hub: string | null;
   active_at: number;
+  away_at: number;
   status: string;
   show_active: number;
   updated_at: number;
@@ -211,6 +228,7 @@ type PeopleRow = {
   name: string;
   avatar_url: string | null;
   active_at: number;
+  away_at: number;
   status: string;
   show_active: number;
   teammate: number;
@@ -341,8 +359,17 @@ const LOOKALIKE_PATTERN = new RegExp(`^(?:${foldedAlternatives(LOOKALIKE_PREFIXE
 
 export const handleReserved = (handle: string): boolean => RESERVED_HANDLES.has(handle) || LOOKALIKE_PATTERN.test(deconfuse(handle));
 
-export const presenceOf = (activeAt: number, now: number): SocialPresence =>
-  now - activeAt < ONLINE_MS ? "online" : now - activeAt < IDLE_MS ? "idle" : "offline";
+/** activeAt after awayAt means the person said they're online and will say when they step away; the keep-alive bounds a gate that went silent. */
+export const presenceOf = (activeAt: number, now: number, awayAt = 0): SocialPresence =>
+  activeAt > awayAt
+    ? now - activeAt < PRESENCE_KEEPALIVE_MS + ONLINE_MS
+      ? "online"
+      : "offline"
+    : now - activeAt < ONLINE_MS
+      ? "online"
+      : now - activeAt < IDLE_MS
+        ? "idle"
+        : "offline";
 
 const contactOf = (db: OwnerDbReader, personId: string): ContactRow | null =>
   db.one<ContactRow>("SELECT * FROM social_contacts WHERE person_id = ?", personId);
@@ -358,7 +385,7 @@ export const blockedIds = (db: OwnerDbReader): Set<string> =>
   new Set(db.all<{ person_id: string }>("SELECT person_id FROM social_contacts WHERE blocked = 1").map((row) => row.person_id));
 
 const personFrom = (
-  row: { person_id: string; handle: string; name: string; avatar_url: string | null; active_at: number; status: string; show_active: number },
+  row: { person_id: string; handle: string; name: string; avatar_url: string | null; active_at: number; away_at?: number; status: string; show_active: number },
   visible: boolean,
   now: number,
 ): SocialPerson => ({
@@ -366,7 +393,7 @@ const personFrom = (
   handle: row.handle,
   name: row.name,
   avatarUrl: row.avatar_url,
-  ...(visible && row.show_active ? { presence: presenceOf(row.active_at, now) } : {}),
+  ...(visible && row.show_active ? { presence: presenceOf(row.active_at, now, row.away_at ?? 0) } : {}),
   ...(visible && row.status ? { status: row.status } : {}),
 });
 
@@ -374,7 +401,7 @@ export const personView = (db: OwnerDbReader, personId: string, now: number): So
   const people = db.one<PeopleRow>("SELECT * FROM social_people WHERE person_id = ?", personId);
   const contact = contactOf(db, personId);
   const friend = contact?.relation === "friend" && !contact.blocked;
-  const teammate = people?.teammate === 1;
+  const teammate = hasTeammate(db, personId);
   if (!contact && !people) return null;
   const named = contact && (!people || contact.updated_at >= people.updated_at) ? contact : people!;
   const presence = friend && contact ? contact : (people ?? contact!);
@@ -387,6 +414,7 @@ export const personView = (db: OwnerDbReader, personId: string, now: number): So
       status: presence.status,
       show_active: presence.show_active,
       active_at: Math.max(contact?.active_at ?? 0, people?.active_at ?? 0),
+      away_at: Math.max(contact?.away_at ?? 0, people?.away_at ?? 0),
     },
     friend || teammate,
     now,
@@ -395,7 +423,7 @@ export const personView = (db: OwnerDbReader, personId: string, now: number): So
 
 /** Friend or teammate, and no block either way; a block on their side reads like a stranger. */
 const canMessageWith = (db: OwnerDbReader, personId: string, contact: ContactRow | null = contactOf(db, personId)): boolean => {
-  if (contact?.blocked || contact?.blocks_me) return false;
+  if (contact?.blocked) return false;
   return contact?.relation === "friend" || hasTeammate(db, personId);
 };
 
@@ -708,16 +736,18 @@ const profileByHandle = async (env: Cloudflare.Env, handle: string): Promise<Pro
 const pictureOf = (env: Cloudflare.Env, profile: ProfileRow): string | null =>
   profile.picture_key ? pictureUrl(env, profile.picture_key) : null;
 
-const handleTaken = async (env: Cloudflare.Env, handle: string, personId: string | null, now: number): Promise<boolean> => {
+const handleTaken = async (env: Cloudflare.Env, handle: string, personId: string | null, now: number, ownerId: string | null = null): Promise<boolean> => {
   if (handleReserved(handle)) return true;
   const row = await d1(env)
     .prepare(
       `SELECT (SELECT person_id FROM social_profiles WHERE handle = ?1) AS owner,
-              (SELECT person_id FROM social_handle_holds WHERE handle = ?1 AND until > ?2) AS held`,
+              (SELECT person_id FROM social_handle_holds WHERE handle = ?1 AND until > ?2) AS held,
+              (SELECT owner_id FROM social_handle_holds WHERE handle = ?1 AND until > ?2) AS held_by`,
     )
     .bind(handle, now)
-    .first<{ owner: string | null; held: string | null }>();
-  return Boolean((row?.owner && row.owner !== personId) || (row?.held && row.held !== personId));
+    .first<{ owner: string | null; held: string | null; held_by: string | null }>();
+  const heldForMe = row?.held === personId || (ownerId !== null && row?.held_by === ownerId);
+  return Boolean((row?.owner && row.owner !== personId) || (row?.held && !heldForMe));
 };
 
 const suggestHandle = async (env: Cloudflare.Env, base: string, now: number): Promise<string | undefined> => {
@@ -795,7 +825,7 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
     const facts = await accountFacts(ctx.env, ctx.ownerId);
     if (facts.anonymous) throw new RpcError("FORBIDDEN", "Messages needs a Stella account. Sign in first.", { reason: "needs_account" });
     limit(ctx, "lookup");
-    if (await handleTaken(ctx.env, handle, null, now)) throw new RpcError("CONFLICT", `@${handle} is taken.`, { reason: "handle_taken" });
+    if (await handleTaken(ctx.env, handle, null, now, ctx.ownerId)) throw new RpcError("CONFLICT", `@${handle} is taken.`, { reason: "handle_taken" });
     const existing = await d1(ctx.env).prepare("SELECT * FROM social_profiles WHERE owner_id = ?").bind(ctx.ownerId).first<ProfileRow>();
     const personId = existing?.person_id ?? `p_${randomBase32(26)}`;
     try {
@@ -836,7 +866,7 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
   }
   if (handle !== undefined && handle !== me.handle) {
     limit(ctx, "lookup");
-    if (await handleTaken(ctx.env, handle, me.person_id, now)) throw new RpcError("CONFLICT", `@${handle} is taken.`, { reason: "handle_taken" });
+    if (await handleTaken(ctx.env, handle, me.person_id, now, ctx.ownerId)) throw new RpcError("CONFLICT", `@${handle} is taken.`, { reason: "handle_taken" });
   }
   let pictureKey: string | null | undefined;
   let picture: string | null | undefined;
@@ -861,8 +891,8 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
   }
   if (handle !== undefined && handle !== me.handle) {
     await d1(ctx.env)
-      .prepare("INSERT OR REPLACE INTO social_handle_holds (handle, person_id, until) VALUES (?, ?, ?)")
-      .bind(me.handle, me.person_id, now + HANDLE_HOLD_MS)
+      .prepare("INSERT OR REPLACE INTO social_handle_holds (handle, person_id, until, owner_id) VALUES (?, ?, ?, ?)")
+      .bind(me.handle, me.person_id, now + HANDLE_HOLD_MS, ctx.ownerId)
       .run();
   }
   ctx.db.run(
@@ -893,14 +923,14 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
 };
 
 export const handleAvailable = async (ctx: OwnerContext, args: Args<"social.handleAvailable">): Promise<Result<"social.handleAvailable">> => {
-  limit(ctx, "handleCheck");
-  const handle = normalizeSocialHandle(args.handle);
   const me = readMe(ctx.db);
+  limit(ctx, me ? "lookup" : "handleCheck");
+  const handle = normalizeSocialHandle(args.handle);
   if (!/^[a-z0-9_]{3,20}$/u.test(handle)) {
     const suggestion = await suggestHandle(ctx.env, handle.replace(/[^a-z0-9_]/gu, "_"), ctx.now);
     return { available: false, ...(suggestion ? { suggestion } : {}) };
   }
-  if (!(await handleTaken(ctx.env, handle, me?.person_id ?? null, ctx.now))) return { available: true };
+  if (!(await handleTaken(ctx.env, handle, me?.person_id ?? null, ctx.now, ctx.ownerId))) return { available: true };
   const suggestion = await suggestHandle(ctx.env, handle, ctx.now);
   return { available: false, ...(suggestion ? { suggestion } : {}) };
 };
@@ -957,7 +987,6 @@ export const lookup = async (ctx: OwnerContext, args: Args<"social.lookup">): Pr
     canMessage:
       profile.person_id !== me.person_id &&
       !contact?.blocked &&
-      !contact?.blocks_me &&
       (contact?.relation === "friend" || (await teammateConfirmed(ctx, profile.person_id))),
   };
 };
@@ -982,7 +1011,11 @@ const becomeFriends = (ctx: OwnerContext, personId: string): void => {
   const contact = contactOf(ctx.db, personId);
   const me = readMe(ctx.db);
   if (contact?.dm_hub && me) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: true, personId: me.person_id });
-  publishPresence(ctx, true);
+  if (me && contact?.owner_id) {
+    const stamp = presenceStamp(ctx, me);
+    const person = { id: me.person_id, handle: me.handle, name: me.name, avatarUrl: me.picture_url, status: me.status, showActive: stamp.showActive, activeAt: stamp.activeAt, awayAt: stamp.awayAt };
+    queueOp(ctx, contact.owner_id, "social.peerProfile", { person });
+  }
 };
 
 export const requestFriend = async (ctx: OwnerContext, args: Args<"social.requestFriend">): Promise<Result<"social.requestFriend">> => {
@@ -1043,7 +1076,15 @@ const dropRelation = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, o
   if (contact.owner_id) {
     await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, ...(options.block ? { blocked: true, person: peerSelf(ctx, me).person } : {}) });
   }
-  if (contact.dm_hub && (options.block || !(await teammateConfirmed(ctx, contact.person_id)))) await closeDm(ctx, me, contact);
+  if (contact.dm_hub && !(await teammateConfirmed(ctx, contact.person_id))) await closeDm(ctx, me, contact);
+};
+
+/** The blocked person sees nothing change: the conversation stays open on their side and what they send is kept from us by the hub. */
+const hideDm = async (ctx: OwnerContext, me: MeRow, contact: ContactRow, on: boolean): Promise<void> => {
+  if (!contact.dm_hub) return;
+  const input = { personId: me.person_id, on };
+  const result = await hubStub(ctx.env, contact.dm_hub).hide(input).catch(() => null);
+  if (!result || !result.ok) queueOp(ctx, `hub:${contact.dm_hub}`, "hide", input);
 };
 
 export const cancelFriendRequest = async (ctx: OwnerContext, args: Args<"social.cancelFriendRequest">): Promise<Result<"social.cancelFriendRequest">> => {
@@ -1079,10 +1120,11 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
     contact = contactOf(ctx.db, args.personId)!;
   }
   ctx.db.run("UPDATE social_contacts SET blocked = 1, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
+  await hideDm(ctx, me, contact, true);
   if (contact.relation !== "none") await dropRelation(ctx, me, contact, { block: true });
   else {
     if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, blocked: true, person: peerSelf(ctx, me).person });
-    await closeDm(ctx, me, contact);
+    if (contact.dm_hub && !(await teammateConfirmed(ctx, contact.person_id))) await closeDm(ctx, me, contact);
   }
   return { ok: true };
 };
@@ -1093,6 +1135,7 @@ export const unblock = async (ctx: OwnerContext, args: Args<"social.unblock">): 
   if (!contact?.blocked) return { ok: true };
   ctx.db.run("UPDATE social_contacts SET blocked = 0, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
   if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id, blocked: false });
+  await hideDm(ctx, me, contact, false);
   if (contact.dm_hub && (await teammateConfirmed(ctx, args.personId))) queueOp(ctx, `hub:${contact.dm_hub}`, "setOpen", { open: true, personId: me.person_id });
   return { ok: true };
 };
@@ -1167,18 +1210,19 @@ const peerDropped = (ctx: OwnerContext, raw: unknown): null => {
 };
 
 const peerProfile = (ctx: OwnerContext, raw: unknown): null => {
-  const input = raw as { person: SocialPerson & { status?: string; showActive?: boolean; activeAt?: number } };
+  const input = raw as { person: SocialPerson & { status?: string; showActive?: boolean; activeAt?: number; awayAt?: number } };
   const contact = contactOf(ctx.db, input.person.id);
   if (!contact) return null;
   ctx.db.run(
     `UPDATE social_contacts SET handle = ?, name = ?, avatar_url = ?, status = coalesce(?, status), show_active = coalesce(?, show_active),
-       active_at = MAX(active_at, ?), updated_at = ? WHERE person_id = ?`,
+       active_at = MAX(active_at, ?), away_at = MAX(away_at, ?), updated_at = ? WHERE person_id = ?`,
     input.person.handle,
     input.person.name,
     input.person.avatarUrl,
     input.person.status ?? null,
     input.person.showActive === undefined ? null : input.person.showActive ? 1 : 0,
     input.person.activeAt ?? 0,
+    input.person.awayAt ?? 0,
     ctx.now,
     input.person.id,
   );
@@ -1192,28 +1236,55 @@ const peerForget = (ctx: OwnerContext, raw: unknown): null => {
   return null;
 };
 
-/** Presence leaves this gate only on a change people can see or every few minutes while active, never per heartbeat. */
-const presenceToHub = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, me: MeRow, hubId: string): void => {
+type PresenceStamp = { personId: string; activeAt: number; awayAt: number; status: string; showActive: boolean };
+
+const presenceStamp = (ctx: Pick<OwnerContext, "db">, me: MeRow): PresenceStamp => {
   const showActive = me.show_active === 1;
-  const activeAt = showActive ? (readPresence(ctx.db)?.activeAt ?? 0) : 0;
-  queueOp(ctx, `hub:${hubId}`, "presence", { personId: me.person_id, activeAt, status: me.status, showActive });
+  return { personId: me.person_id, activeAt: showActive ? me.presence_sent_at : 0, awayAt: showActive ? me.away_at : 0, status: me.status, showActive };
 };
 
+/** Direct conversations carry no presence: friends get it gate to gate, teammates through their team. */
+const presenceToHub = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, me: MeRow, hubId: string): void => {
+  if (hubKindOf(hubId) === "dm") return;
+  queueOp(ctx, `hub:${hubId}`, "presence", presenceStamp(ctx, me));
+};
+
+/**
+ * Presence leaves this gate when it changes (online, or stepped away) and once per keep-alive while online, never per heartbeat.
+ * Idle turning into offline needs no message: readers age an away stamp themselves.
+ */
 export const publishPresence = (ctx: Pick<OwnerContext, "db" | "jobs" | "now">, force = false): void => {
   const me = readMe(ctx.db);
   if (!me) return;
-  const presence = readPresence(ctx.db);
-  const activeAt = presence?.activeAt ?? 0;
-  if (!force && activeAt - me.presence_sent_at < PRESENCE_PUBLISH_MS) return;
-  ctx.db.run("UPDATE social_me SET presence_sent_at = ? WHERE id = 1", activeAt);
-  const showActive = me.show_active === 1;
+  const activeAt = readPresence(ctx.db)?.activeAt ?? 0;
+  const online = ctx.now - activeAt < ONLINE_MS;
+  const due = online ? me.presence_state !== "online" || activeAt - me.presence_sent_at >= PRESENCE_KEEPALIVE_MS : me.presence_state === "online";
+  if (!force && !due) return;
+  const awayAt = online ? me.away_at : Math.max(ctx.now, me.away_at, activeAt + 1);
+  ctx.db.run("UPDATE social_me SET presence_sent_at = ?, presence_state = ?, away_at = ? WHERE id = 1", activeAt, online ? "online" : "away", awayAt);
+  if (online) ctx.jobs.schedule(PRESENCE_DECAY_JOB, activeAt + ONLINE_MS, {}, { id: `${PRESENCE_DECAY_JOB}:${activeAt}` });
+  const sent = readMe(ctx.db)!;
+  const stamp = presenceStamp(ctx, sent);
   for (const hubId of myHubIds(ctx.db)) {
-    queueOp(ctx, `hub:${hubId}`, "presence", { personId: me.person_id, activeAt: showActive ? activeAt : 0, status: me.status, showActive });
+    if (hubKindOf(hubId) !== "dm") queueOp(ctx, `hub:${hubId}`, "presence", stamp);
   }
-  const person = { id: me.person_id, handle: me.handle, name: me.name, avatarUrl: me.picture_url, status: me.status, showActive, activeAt: showActive ? activeAt : 0 };
+  const person = { id: me.person_id, handle: me.handle, name: me.name, avatarUrl: me.picture_url, status: me.status, showActive: stamp.showActive, activeAt: stamp.activeAt, awayAt: stamp.awayAt };
   for (const friend of ctx.db.all<{ owner_id: string }>("SELECT owner_id FROM social_contacts WHERE relation = 'friend' AND blocked = 0 AND owner_id IS NOT NULL LIMIT 200")) {
     queueOp(ctx, friend.owner_id, "social.peerProfile", { person });
   }
+};
+
+/** Runs at the moment the person would stop counting as online; activity since then moves it along instead. */
+const presenceDecay = (ctx: OwnerContext): void => {
+  const me = readMe(ctx.db);
+  if (!me || me.presence_state !== "online") return;
+  const activeAt = readPresence(ctx.db)?.activeAt ?? 0;
+  if (ctx.now - activeAt < ONLINE_MS) {
+    ctx.jobs.schedule(PRESENCE_DECAY_JOB, activeAt + ONLINE_MS, {}, { id: `${PRESENCE_DECAY_JOB}:${activeAt}` });
+    if (activeAt - me.presence_sent_at >= PRESENCE_KEEPALIVE_MS) publishPresence(ctx);
+    return;
+  }
+  publishPresence(ctx);
 };
 
 presenceActiveHooks.push((ctx) => publishPresence(ctx));
@@ -1243,7 +1314,11 @@ const recheckDms = async (ctx: OwnerContext): Promise<void> => {
   }
 };
 
-export const socialOpsJob = { [PEER_OPS_JOB]: { run: runOps, maxAttempts: 1_000 }, [DM_RECHECK_JOB]: { run: recheckDms, maxAttempts: 5 } };
+export const socialOpsJob = {
+  [PEER_OPS_JOB]: { run: runOps, maxAttempts: 1_000 },
+  [DM_RECHECK_JOB]: { run: recheckDms, maxAttempts: 5 },
+  [PRESENCE_DECAY_JOB]: { run: presenceDecay, maxAttempts: 3 },
+};
 export const SOCIAL_HUB_OPS_JOB = HUB_OPS_JOB;
 export const conversationRef = (db: OwnerDbReader, conversationId: string): { hubId: string; channelId: string; row: InboxRow | null } => {
   const parsed = parseConversationId(conversationId);
@@ -1280,7 +1355,11 @@ const trimCache = (db: OwnerDb, conversationId: string): void => {
 const storeMessages = (db: OwnerDb, conversationId: string, messages: HubMessage[], replace = false): void => {
   if (messages.length === 0 && !replace) return;
   scoped(db, conversationId, () => {
-    if (replace) db.run("DELETE FROM social_messages WHERE conversation_id = ?", conversationId);
+    if (replace) {
+      const newest = messages.reduce((max, message) => Math.max(max, message.seq), 0);
+      if (messages.length) db.run("DELETE FROM social_messages WHERE conversation_id = ? AND seq <= ?", conversationId, newest);
+      else db.run("DELETE FROM social_messages WHERE conversation_id = ?", conversationId);
+    }
     const floor = db.one<{ seq: number }>(
       "SELECT seq FROM social_messages WHERE conversation_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?",
       conversationId,
@@ -1307,10 +1386,11 @@ const storeMessages = (db: OwnerDb, conversationId: string, messages: HubMessage
 const storePeople = (db: OwnerDb, people: HubPerson[], teammate: boolean, now: number): void => {
   for (const person of people) {
     db.run(
-      `INSERT INTO social_people (person_id, handle, name, avatar_url, active_at, status, show_active, teammate, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO social_people (person_id, handle, name, avatar_url, active_at, status, show_active, teammate, updated_at, away_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (person_id) DO UPDATE SET handle = excluded.handle, name = excluded.name, avatar_url = excluded.avatar_url,
          active_at = CASE WHEN excluded.show_active = 1 THEN MAX(social_people.active_at, excluded.active_at) ELSE 0 END,
+         away_at = MAX(social_people.away_at, excluded.away_at),
          status = excluded.status, show_active = excluded.show_active,
          teammate = MAX(social_people.teammate, excluded.teammate), updated_at = excluded.updated_at`,
       person.id,
@@ -1322,6 +1402,7 @@ const storePeople = (db: OwnerDb, people: HubPerson[], teammate: boolean, now: n
       person.showActive === false ? 0 : person.activeAt !== undefined ? 1 : 0,
       teammate ? 1 : 0,
       now,
+      person.awayAt ?? 0,
     );
   }
 };
@@ -1366,7 +1447,25 @@ const upsertConversation = (
   if (!prev && kind === "channel") lastRead = Math.max(lastRead, channel.lastSeq), (unread = 0);
   const title = summary.kind === "community" ? channel.name : summary.kind === "dm" ? (people.get(peerId ?? "")?.name ?? prev?.title ?? "") : summary.title;
   const callJson = "call" in channel ? JSON.stringify((channel as { call?: unknown }).call ?? null) : (prev?.call_json ?? null);
-  db.run(
+  const lastJson = channel.last ? JSON.stringify(channel.last) : null;
+  const unchanged =
+    prev !== null &&
+    prev.title === title &&
+    prev.avatar_url === summary.pictureUrl &&
+    prev.peer_id === peerId &&
+    prev.member_count === summary.memberCount &&
+    prev.last_seq >= channel.lastSeq &&
+    prev.last_json === lastJson &&
+    prev.last_read_seq === lastRead &&
+    prev.unread === unread &&
+    prev.mentioned === (mentioned ? 1 : 0) &&
+    prev.can_send === (canSend ? 1 : 0) &&
+    prev.sort_at >= channel.lastAt &&
+    prev.private === (channel.private ? 1 : 0) &&
+    prev.topic === (channel.topic ?? "") &&
+    prev.general === (channel.general ? 1 : 0) &&
+    prev.call_json === callJson;
+  if (!unchanged) db.run(
     `INSERT INTO social_inbox (conversation_id, hub_id, channel_id, kind, title, avatar_url, peer_id, community_id, member_count,
        last_seq, last_json, last_read_seq, unread, mentioned, can_send, sort_at, private, topic, general, call_json, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1385,7 +1484,7 @@ const upsertConversation = (
     summary.kind === "community" ? summary.hubId : null,
     summary.memberCount,
     channel.lastSeq,
-    channel.last ? JSON.stringify(channel.last) : null,
+    lastJson,
     lastRead,
     unread,
     mentioned ? 1 : 0,
@@ -1397,7 +1496,7 @@ const upsertConversation = (
     callJson,
     now,
   );
-  if (peerId && summary.kind === "dm") db.run("UPDATE social_contacts SET dm_hub = ? WHERE person_id = ?", summary.hubId, peerId);
+  if (peerId && summary.kind === "dm" && contact && contact.dm_hub !== summary.hubId) db.run("UPDATE social_contacts SET dm_hub = ? WHERE person_id = ?", summary.hubId, peerId);
   const newest = others.at(-1);
   if (!newest || !prev || focusedHere(db, conversationId, now)) return null;
   const notify = prev.notify === "all" && prev.community_id ? communityNotify(db, prev.community_id) : prev.notify;
@@ -1413,8 +1512,18 @@ const upsertConversation = (
   };
 };
 
+/** Teammates as this gate last saw them: filled from member pages, joins and the hubs' answers; cleared on leaves, kicks and deletions. */
 const hasTeammate = (db: OwnerDbReader, personId: string): boolean =>
-  db.one("SELECT 1 AS x FROM social_people WHERE person_id = ? AND teammate = 1", personId) !== null;
+  db.one("SELECT 1 AS x FROM social_teammates WHERE person_id = ? LIMIT 1", personId) !== null;
+
+const noteTeammates = (db: OwnerDb, communityId: string, personIds: string[]): void => {
+  for (const personId of personIds) db.run("INSERT OR IGNORE INTO social_teammates (person_id, community_id) VALUES (?, ?)", personId, communityId);
+};
+
+const dropTeammates = (db: OwnerDb, communityId: string, personIds?: string[]): void => {
+  if (!personIds) db.run("DELETE FROM social_teammates WHERE community_id = ?", communityId);
+  else for (const personId of personIds) db.run("DELETE FROM social_teammates WHERE person_id = ? AND community_id = ?", personId, communityId);
+};
 
 export const applySummary = (
   ctx: Pick<OwnerContext, "db" | "now" | "jobs">,
@@ -1436,8 +1545,17 @@ export const applySummary = (
       }
       db.run("DELETE FROM social_inbox WHERE hub_id = ?", summary.hubId);
       db.run("DELETE FROM social_communities WHERE community_id = ?", summary.hubId);
+      dropTeammates(db, summary.hubId);
       ctx.jobs.schedule(DM_RECHECK_JOB, now, {}, { id: DM_RECHECK_JOB });
       return { pushes: [] };
+    }
+    for (const message of messages) {
+      const event = message.system;
+      if (!event) continue;
+      if (event.event === "joined" || event.event === "created") noteTeammates(db, summary.hubId, [event.actorId].filter((id) => id !== me.person_id));
+      else if (event.event === "added") noteTeammates(db, summary.hubId, event.targetIds.filter((id) => id !== me.person_id));
+      else if (event.event === "left") dropTeammates(db, summary.hubId, [event.actorId]);
+      else if (event.event === "removed") dropTeammates(db, summary.hubId, [event.targetId]);
     }
     db.run(
       `INSERT INTO social_communities (community_id, name, icon_url, member_count, role, joined_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -1494,7 +1612,9 @@ export const hubActivity = (ctx: OwnerContext, raw: unknown): null => {
   if (!me || me.person_id !== input.personId) return null;
   const conversationId = conversationIdOf(input.hubId, input.channelId);
   ctx.db.run("DELETE FROM social_activity WHERE conversation_id = ?", conversationId);
+  const blocked = blockedIds(ctx.db);
   for (const entry of input.activity) {
+    if (blocked.has(entry.personId)) continue;
     ctx.db.run(
       "INSERT OR REPLACE INTO social_activity (conversation_id, person_id, kind, until) VALUES (?, ?, ?, ?)",
       conversationId,
@@ -1523,14 +1643,15 @@ const peerIdentity = async (ctx: OwnerContext, personId: string): Promise<HubIde
   return { ...target.person, ownerId: target.ownerId };
 };
 
+/** The cached set answers yes; only a no is checked with the hubs (the DM hub stays authoritative for posting). */
 const teammateConfirmed = async (ctx: OwnerContext, personId: string): Promise<boolean> => {
-  const communities = ctx.db.all<{ community_id: string }>("SELECT community_id FROM social_communities");
-  const answers = await Promise.all(
-    communities.slice(0, SOCIAL_LIMITS.communitiesPerPersonMax).map((row) => hubStub(ctx.env, row.community_id).hasMember({ personId }).catch(() => false)),
-  );
-  const confirmed = answers.some(Boolean);
-  ctx.db.run("UPDATE social_people SET teammate = ? WHERE person_id = ?", confirmed ? 1 : 0, personId);
-  return confirmed;
+  if (hasTeammate(ctx.db, personId)) return true;
+  const communities = ctx.db.all<{ community_id: string }>("SELECT community_id FROM social_communities").slice(0, SOCIAL_LIMITS.communitiesPerPersonMax);
+  const answers = await Promise.all(communities.map((row) => hubStub(ctx.env, row.community_id).hasMember({ personId }).catch(() => false)));
+  communities.forEach((row, index) => {
+    if (answers[index]) noteTeammates(ctx.db, row.community_id, [personId]);
+  });
+  return answers.some(Boolean);
 };
 
 /** A request we sent may already be accepted while their acceptance is still on its way here; their gate is authoritative. */
@@ -1546,7 +1667,6 @@ const acceptedMeanwhile = async (ctx: OwnerContext, contact: ContactRow | null):
 const reachable = async (ctx: OwnerContext, personId: string): Promise<void> => {
   const contact = contactOf(ctx.db, personId);
   if (contact?.blocked) throw new RpcError("FORBIDDEN", "You blocked this person. Unblock them first.");
-  if (contact?.blocks_me) throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
   if (contact?.relation === "friend") return;
   if (await teammateConfirmed(ctx, personId)) return;
   if (await acceptedMeanwhile(ctx, contact)) return;
@@ -1727,7 +1847,8 @@ export const focus = async (ctx: OwnerContext, args: Args<"social.focus">): Prom
   const renewing = previous?.conversation_id === args.conversationId && ctx.now - previous.at < HUB_FOCUS_MS - 15_000;
   if (!renewing) await hubValue(hubStub(ctx.env, hubId).focus({ personId: me.person_id, channelId, until: ctx.now + HUB_FOCUS_MS }));
   const newest = ctx.db.one<{ seq: number }>("SELECT MAX(seq) AS seq FROM social_messages WHERE conversation_id = ?", args.conversationId)?.seq ?? 0;
-  if (previous?.conversation_id !== args.conversationId || newest < row.last_seq) await loadWindow(ctx, me, hubId, channelId);
+  const visibleLast = parse<SocialMessagePreview | null>(row.last_json, null)?.seq ?? row.last_seq;
+  if (previous?.conversation_id !== args.conversationId || newest < Math.min(row.last_seq, visibleLast)) await loadWindow(ctx, me, hubId, channelId);
   return { ok: true };
 };
 
@@ -1766,6 +1887,7 @@ export const members = async (ctx: OwnerContext, args: Args<"social.members">): 
   );
   const community = hubKindOf(hubId) === "community";
   storePeople(ctx.db, page.members, community, ctx.now);
+  if (community) noteTeammates(ctx.db, hubId, page.members.map((member) => member.id).filter((id) => id !== me.person_id));
   return {
     members: page.members.map((member) => {
       const contact = contactOf(ctx.db, member.id);
@@ -1794,6 +1916,20 @@ export type SocialSendHooks = {
   afterSend: (ctx: OwnerContext, input: { hubId: string; channelId: string; seq: number; text: string }) => void;
 };
 
+export type SocialToolGuard = (ctx: OwnerContext, input: { task: string; action: string; conversationId: string | null }) => string | null | Promise<string | null>;
+
+/** Filled in by modules that limit what a task may do (a mention task stays in its own conversation). A returned string refuses the action. */
+export const socialToolGuards: SocialToolGuard[] = [];
+
+export const socialToolRefusal = async (ctx: OwnerContext, task: string | undefined, action: string, conversationId: string | null): Promise<string | null> => {
+  if (!task) return null;
+  for (const guard of socialToolGuards) {
+    const refusal = await guard(ctx, { task, action, conversationId });
+    if (refusal) return refusal;
+  }
+  return null;
+};
+
 /** Filled in by the files module (attachments, link previews). */
 export const socialSendHooks: Partial<SocialSendHooks> = {};
 
@@ -1805,9 +1941,22 @@ export const socialEmoteHooks: {
 const emotesFor = async (ctx: OwnerContext, hubId: string, text: string): Promise<Record<string, string>> =>
   (await socialEmoteHooks.resolve?.(ctx, { text, communityId: hubKindOf(hubId) === "community" ? hubId : null })) ?? {};
 
+const STELLA_TURN_COOLDOWN_MS = 20_000;
+
+/** One Stella start per conversation per cooldown, so a burst of messages can't start a pile of turns. */
+const stellaCooledDown = (ctx: OwnerContext, conversationId: string): boolean => {
+  try {
+    enforceOwnerRateLimit(ctx.db, ctx.now, `social.stellaTurn:${conversationId}`, { count: 1, windowMs: STELLA_TURN_COOLDOWN_MS }, "Stella was just asked here.");
+    return true;
+  } catch (error) {
+    if (error instanceof RpcError) return false;
+    throw error;
+  }
+};
+
 export const send = async (
   ctx: OwnerContext,
-  args: Args<"social.send"> & { drivePaths?: string[] },
+  args: Args<"social.send"> & { drivePaths?: string[]; via?: "stella" },
 ): Promise<Result<"social.send">> => {
   const me = requireWriter(ctx);
   const { hubId, channelId, row } = await knownOrFetched(ctx, args.conversationId);
@@ -1837,6 +1986,7 @@ export const send = async (
     attachments = await socialSendHooks.seal(ctx, { hubId, attachmentIds, drivePaths, clientId: args.clientId });
   }
   const emotes = await emotesFor(ctx, hubId, text);
+  const asked = args.via === "stella" || socialStellaHooks.length === 0 ? null : stellaAsked(text);
   const posted = await hubValue(
     hubStub(ctx.env, hubId).post({
       author: selfOrThrow(ctx),
@@ -1847,6 +1997,7 @@ export const send = async (
       attachments,
       ...(args.replyToSeq !== undefined ? { replyToSeq: args.replyToSeq } : {}),
       ...(args.via ? { via: args.via } : {}),
+      ...(asked === "word" ? { askStellaNamed: true } : {}),
     }),
   );
   const message = posted.message;
@@ -1866,7 +2017,7 @@ export const send = async (
     if (args.via === "stella") {
       ctx.db.run("DELETE FROM social_activity WHERE conversation_id = ? AND person_id = ? AND kind = 'stella'", conversationId, me.person_id);
       ctx.db.run("UPDATE social_inbox SET stella_notice = NULL WHERE conversation_id = ? AND stella_notice IS NOT NULL", conversationId);
-    } else if (STELLA_PATTERN.test(text) && socialStellaHooks.length > 0) {
+    } else if (asked && !(asked === "word" && posted.stellaNamed !== false) && stellaCooledDown(ctx, conversationId)) {
       const ownerGeneration = readOwnerState(ctx.db).generation;
       const originDeviceId = args.deviceId?.trim();
       const mention: StellaMention = {
@@ -2022,6 +2173,7 @@ export const leaveCommunity = async (ctx: OwnerContext, args: Args<"social.leave
   await refreshHub(ctx, me, args.communityId).catch(() => {
     ctx.db.run("DELETE FROM social_inbox WHERE hub_id = ?", args.communityId);
     ctx.db.run("DELETE FROM social_communities WHERE community_id = ?", args.communityId);
+    dropTeammates(ctx.db, args.communityId);
   });
   return { ok: true };
 };
@@ -2039,10 +2191,7 @@ export const addCommunityMembers = async (ctx: OwnerContext, args: Args<"social.
   const { added, notAdded } = await addableOf(ctx, me, ids, "community", false);
   for (const identity of added) {
     const joined = await hubStub(ctx.env, args.communityId).join({ member: identity, byPersonId: me.person_id });
-    if (!joined.ok) {
-      if (joined.code !== "FORBIDDEN") throw new RpcError(joined.code, joined.message);
-      notAdded.push(identity.id);
-    }
+    if (!joined.ok) notAdded.push(identity.id);
   }
   return { ok: true, notAdded };
 };
@@ -2210,10 +2359,17 @@ export const friendInvite = async (ctx: OwnerContext, args: Args<"social.friendI
   return inviteView(ctx.env, await insertInvite(ctx, "friend", me.person_id, me, null, null));
 };
 
+/** Invite authority comes from the hub, not the gate's cached role, which can lag a demotion or kick. */
+const requireTeamAdmin = async (ctx: OwnerContext, communityId: string, personId: string, message: string): Promise<void> => {
+  const standing = await hubValue(hubStub(ctx.env, communityId).standing({ personId }));
+  if (standing.state !== "active" || (standing.role !== "admin" && standing.role !== "owner")) throw new RpcError("FORBIDDEN", message);
+};
+
 export const createInvite = async (ctx: OwnerContext, args: Args<"social.createInvite">): Promise<Result<"social.createInvite">> => {
   const me = requireUnlimited(ctx);
   const community = communityOf(ctx.db, args.communityId);
   if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can make invite links.");
+  await requireTeamAdmin(ctx, args.communityId, me.person_id, "Only owners and admins can make invite links.");
   const code = args.clientId ? await createdId(ctx, `invite:${args.communityId}`, args.clientId, 12) : undefined;
   if (code) {
     const made = await d1(ctx.env).prepare("SELECT * FROM social_invites WHERE code = ?").bind(code).first<InviteRow>();
@@ -2235,9 +2391,10 @@ export const createInvite = async (ctx: OwnerContext, args: Args<"social.createI
 };
 
 export const listInvites = async (ctx: OwnerContext, args: Args<"social.invites">): Promise<Result<"social.invites">> => {
-  requireMe(ctx);
+  const me = requireMe(ctx);
   const community = communityOf(ctx.db, args.communityId);
   if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can see invite links.");
+  await requireTeamAdmin(ctx, args.communityId, me.person_id, "Only owners and admins can see invite links.");
   const rows = await d1(ctx.env)
     .prepare("SELECT * FROM social_invites WHERE kind = 'community' AND target = ? AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 100")
     .bind(args.communityId)
@@ -2246,9 +2403,10 @@ export const listInvites = async (ctx: OwnerContext, args: Args<"social.invites"
 };
 
 export const revokeInvite = async (ctx: OwnerContext, args: Args<"social.revokeInvite">): Promise<Result<"social.revokeInvite">> => {
-  requireWriter(ctx);
+  const me = requireWriter(ctx);
   const community = communityOf(ctx.db, args.communityId);
   if (community.role === "member") throw new RpcError("FORBIDDEN", "Only owners and admins can revoke invite links.");
+  await requireTeamAdmin(ctx, args.communityId, me.person_id, "Only owners and admins can revoke invite links.");
   await d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE code = ? AND target = ?").bind(ctx.now, args.code, args.communityId).run();
   return { ok: true };
 };
@@ -2293,19 +2451,39 @@ export const acceptInvite = async (ctx: OwnerContext, args: Args<"social.acceptI
     if (contact?.blocked) throw new RpcError("CONFLICT", "You blocked this person. Unblock them first.");
     rememberPerson(ctx, target.person, target.ownerId);
     const answer = (await peerCall(ctx.env, target.ownerId, "social.peerInviteAccepted", { from: peerSelf(ctx, me) }).catch(() => null)) as { friend: boolean } | null;
+    const wasFriend = contact?.relation === "friend";
     if (answer?.friend) becomeFriends(ctx, invite.target);
     else setRelation(ctx, invite.target, "outgoing");
-    await d1(ctx.env).prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ?").bind(invite.code).run();
+    if (!wasFriend) await d1(ctx.env).prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ?").bind(invite.code).run();
     return { kind: "friend", person: target.person, relation: relationOf(contactOf(ctx.db, invite.target), me, invite.target) };
   }
-  const claimed = await d1(ctx.env)
-    .prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ? AND revoked_at IS NULL AND (max_uses IS NULL OR uses < max_uses)")
-    .bind(invite.code)
-    .run();
-  if ((claimed.meta.changes ?? 0) === 0) throw new RpcError("NOT_FOUND", "That invite link has expired or was turned off.");
-  const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_communities")?.n ?? 0;
-  if (count >= SOCIAL_LIMITS.communitiesPerPersonMax) throw new RpcError("CONFLICT", `You can be on at most ${SOCIAL_LIMITS.communitiesPerPersonMax} teams.`);
-  const summary = await hubValue(hubStub(ctx.env, invite.target).join({ member: selfOrThrow(ctx) }));
+  const hub = hubStub(ctx.env, invite.target);
+  const standing = await hubValue(hub.standing({ personId: me.person_id }));
+  let claimed = false;
+  if (standing.state !== "active") {
+    if (standing.banned) throw new RpcError("FORBIDDEN", "You can't join this community.");
+    if (standing.full) throw new RpcError("CONFLICT", "This community is full.");
+    const count = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_communities WHERE community_id <> ?", invite.target)?.n ?? 0;
+    if (count >= SOCIAL_LIMITS.communitiesPerPersonMax) throw new RpcError("CONFLICT", `You can be on at most ${SOCIAL_LIMITS.communitiesPerPersonMax} teams.`);
+    const claim = await d1(ctx.env)
+      .prepare("UPDATE social_invites SET uses = uses + 1 WHERE code = ? AND revoked_at IS NULL AND (max_uses IS NULL OR uses < max_uses)")
+      .bind(invite.code)
+      .run();
+    if ((claim.meta.changes ?? 0) === 0) throw new RpcError("NOT_FOUND", "That invite link has expired or was turned off.");
+    claimed = true;
+  }
+  const refund = async (): Promise<void> => {
+    if (claimed) await d1(ctx.env).prepare("UPDATE social_invites SET uses = uses - 1 WHERE code = ? AND uses > 0").bind(invite.code).run();
+  };
+  const joined = await hub.join({ member: selfOrThrow(ctx) }).catch(async (error: unknown) => {
+    await refund();
+    throw error;
+  });
+  if (!joined.ok) {
+    await refund();
+    throw new RpcError(joined.code, joined.message);
+  }
+  const summary = joined.value;
   adoptSummary(ctx, me, summary);
   const general = summary.channels.find((channel) => channel.general) ?? summary.channels[0];
   return {
@@ -2336,7 +2514,7 @@ export const purgeSocial = async (ctx: OwnerContext): Promise<{ pending: boolean
   const me = readMe(ctx.db);
   if (me) {
     await d1(ctx.env).batch([
-      d1(ctx.env).prepare("INSERT OR REPLACE INTO social_handle_holds (handle, person_id, until) VALUES (?, ?, ?)").bind(me.handle, me.person_id, Date.now() + HANDLE_HOLD_MS),
+      d1(ctx.env).prepare("INSERT OR REPLACE INTO social_handle_holds (handle, person_id, until, owner_id) VALUES (?, ?, ?, ?)").bind(me.handle, me.person_id, Date.now() + HANDLE_HOLD_MS, ctx.ownerId),
       d1(ctx.env).prepare("DELETE FROM social_profiles WHERE person_id = ?").bind(me.person_id),
       d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE created_by = ? AND revoked_at IS NULL").bind(Date.now(), me.person_id),
     ]);

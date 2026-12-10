@@ -81,7 +81,7 @@ export type HubDelivery = {
   focused: string[];
 };
 
-export type HubPerson = SocialPerson & { activeAt?: number; showActive?: boolean };
+export type HubPerson = SocialPerson & { activeAt?: number; awayAt?: number; showActive?: boolean };
 
 export type HubOk<T> = { ok: true; value: T };
 export type HubFail = { ok: false; code: BackendErrorCode; message: string };
@@ -134,3 +134,37 @@ export const parseConversationId = (value: string): { hubId: string; channelId: 
 export const socialAttachmentKey = (hubId: string, attachmentId: string): string => `social/hubs/${hubId}/${attachmentId}`;
 export const socialPictureKey = (pictureId: string): string => `social/pictures/${pictureId}`;
 export const SOCIAL_PICTURE_PATH = "/api/social/picture/";
+const CONFUSABLES: Record<string, string> = { "0": "o", "1": "l", "!": "l", "|": "l", "3": "e", "4": "a", "@": "a", "5": "s", "$": "s", "7": "t", "і": "i", "ӏ": "l", "е": "e", "а": "a", "ѕ": "s", "т": "t", "с": "c", "о": "o" };
+
+/** True when a display name reads as "Stella" (alone, as one of its words, or spaced out), so a bare "stella" in text is ambiguous. */
+export const nameReadsStella = (name: string): boolean => {
+  const folded = name
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/./gu, (char) => CONFUSABLES[char] ?? char);
+  const lookalike = (word: string): boolean => /^ste+[li]+a+$/u.test(word);
+  return folded.split(/[^\p{L}]+/u).some(lookalike) || lookalike(folded.replace(/[^\p{L}]+/gu, ""));
+};
+
+const NOT_ADDRESSED = [
+  /```[\s\S]*?(?:```|$)/gu,
+  /`[^`\n]*`/gu,
+  /<[^>\n]*>/gu,
+  /\b[a-z][a-z0-9+.-]*:\/\/\S*/giu,
+  /\bwww\.\S*/giu,
+  /\S+@\S+\.\S+/gu,
+  /\S*[\\/]\S*/gu,
+  /\S*\w\.\w\S*/gu,
+];
+const BEFORE = String.raw`(?:^|[\s(\[{"“‘,;:!?])`;
+const AFTER = String.raw`(?=$|[\s)\]}"”’,;:!?]|\.(?:\s|$))`;
+const STELLA_HANDLE = new RegExp(`${BEFORE}@stella${AFTER}`, "iu");
+const STELLA_WORD = new RegExp(`${BEFORE}stella${AFTER}`, "iu");
+
+/** How a message asks for Stella: "handle" (@stella), "word" (the standalone word, ambiguous next to someone named Stella) or null. Links, emails, paths and code never count. */
+export const stellaAsked = (text: string): "handle" | "word" | null => {
+  let plain = text;
+  for (const pattern of NOT_ADDRESSED) plain = plain.replace(pattern, " ");
+  return STELLA_HANDLE.test(plain) ? "handle" : STELLA_WORD.test(plain) ? "word" : null;
+};

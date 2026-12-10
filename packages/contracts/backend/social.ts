@@ -243,7 +243,6 @@ export type SocialSendArgs = {
   text: string;
   attachmentIds?: string[];
   replyToSeq?: number;
-  via?: "stella";
   /** The sending computer's device id (desktop only), so a Stella mention can run on that computer. */
   deviceId?: string;
 };
@@ -322,7 +321,8 @@ export type SocialCalls = {
   };
   /** Without a conversation the upload can only become a picture (profile, group or team). */
   "social.attach": {
-    args: { conversationId?: string; name: string; contentType: string; bytes: number; width?: number; height?: number };
+    /** `task`: the calling Stella task's thread id, set by the messages tool host so task limits apply. */
+    args: { conversationId?: string; name: string; contentType: string; bytes: number; width?: number; height?: number; task?: string };
     result: SocialAttachmentUpload;
   };
   "social.attachDriveFile": { args: { conversationId: string; path: string }; result: SocialAttachment };
