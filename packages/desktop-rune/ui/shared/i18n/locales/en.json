@@ -4975,7 +4975,11 @@
         "other": "Friend requests"
       },
       "direct": "Direct messages",
-      "teams": "Teams"
+      "teams": "Teams",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "Accept",
@@ -5101,7 +5105,10 @@
       "reportNote": "Anything else we should know (optional)",
       "reportSend": "Send report",
       "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "alsoBlock": "Also block {name}",
+      "leaveTitle": "Leave {title}?",
+      "leaveBody": "You'll stop getting its messages. Someone can add you back later.",
+      "leaveConfirm": "Leave"
     },
     "reasons": {
       "spam": "Spam",
@@ -5137,6 +5144,29 @@
         "mediumDark": "Medium-dark",
         "dark": "Dark"
       }
+    },
+    "notify": {
+      "title": "Notifications",
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

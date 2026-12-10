@@ -4713,7 +4713,10 @@
         "other": "好友请求"
       },
       "direct": "私信",
-      "teams": "团队"
+      "teams": "团队",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "接受",
@@ -5023,7 +5026,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5071,6 +5075,29 @@
         "mediumDark": "中等偏深",
         "dark": "较深"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

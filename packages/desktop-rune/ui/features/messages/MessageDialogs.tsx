@@ -4,11 +4,13 @@ import { useT } from "@/shared/i18n";
 import { Button, Checkbox, ConfirmDialog, Dialog, DialogDescription, DialogHeader, DialogTitle, showToast, TextField } from "../../kit";
 import { fontSize, look, radius, useTokens, mixOklch } from "../../theme";
 import { socialCall } from "./social-source";
+import { messagesNav } from "./messages-nav";
 
 type Open =
   | { kind: "delete"; conversationId: string; seq: number }
   | { kind: "block"; personId: string; name: string }
-  | { kind: "report"; target: SocialReportTarget; personId?: string; name: string };
+  | { kind: "report"; target: SocialReportTarget; personId?: string; name: string }
+  | { kind: "leave"; conversationId: string; title: string };
 
 let current: Open | null = null;
 const listeners = new Set<() => void>();
@@ -60,6 +62,19 @@ export function MessageDialogs() {
         confirmLabel={t("messages.dialogs.blockConfirm")}
         onConfirm={async () => {
           if (open?.kind === "block") await socialCall("social.block", { personId: open.personId });
+        }}
+      />
+      <ConfirmDialog
+        id="messages-leave-dialog"
+        open={open?.kind === "leave"}
+        onOpenChange={close}
+        title={t("messages.dialogs.leaveTitle", { title: open?.kind === "leave" ? open.title : "" })}
+        body={t("messages.dialogs.leaveBody")}
+        confirmLabel={t("messages.dialogs.leaveConfirm")}
+        onConfirm={async () => {
+          if (open?.kind !== "leave") return;
+          await socialCall("social.leave", { conversationId: open.conversationId });
+          if (messagesNav.get().conversationId === open.conversationId) messagesNav.backToList();
         }}
       />
       {open?.kind === "report" ? <ReportDialog key={JSON.stringify(open.target)} open={open} /> : null}

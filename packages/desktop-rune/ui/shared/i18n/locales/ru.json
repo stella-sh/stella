@@ -4898,7 +4898,13 @@
         "other": "Заявки в друзья"
       },
       "direct": "Личные сообщения",
-      "teams": "Команды"
+      "teams": "Команды",
+      "friendsBadge": {
+        "few": "{count} friend requests",
+        "many": "{count} friend requests",
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "Принять",
@@ -5214,7 +5220,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5265,6 +5272,29 @@
         "mediumDark": "Умеренно тёмный",
         "dark": "Тёмный"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

@@ -4713,7 +4713,10 @@
         "other": "友達リクエスト"
       },
       "direct": "ダイレクトメッセージ",
-      "teams": "チーム"
+      "teams": "チーム",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "承認",
@@ -5023,7 +5026,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5071,6 +5075,29 @@
         "mediumDark": "やや暗い",
         "dark": "暗い"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

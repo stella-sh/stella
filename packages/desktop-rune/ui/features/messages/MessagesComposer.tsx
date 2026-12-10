@@ -9,6 +9,7 @@ import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { chromeGlass } from "../../shell/glass";
 import { messagesNav, useMessagesNav } from "./messages-nav";
 import { PersonAvatar } from "./PersonAvatar";
+import { useWindowKeys } from "../../shell/window-keys";
 import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
 
 const SMALL = look(fontSize.sm, 400, { lh: 1.35 });
@@ -203,6 +204,29 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
   }, [conversationId, message, nav.replyTo, setMessage, uploads, sending, t]);
 
   const replyTarget = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
+  useWindowKeys(
+    ["escape", "Escape"],
+    () => {
+      if (messagesNav.get().editing) messagesNav.edit(null);
+      else if (messagesNav.get().replyTo) messagesNav.replyTo(null);
+      else return false;
+    },
+    Boolean(editing || replyTarget),
+  );
+  const lastMine = useMemo(() => {
+    const meId = inbox?.me?.id;
+    const list = thread?.messages ?? [];
+    for (let i = list.length - 1; i >= 0; i -= 1) if (list[i]!.authorId === meId && !list[i]!.deleted && list[i]!.text) return list[i]!.seq;
+    return null;
+  }, [thread?.messages, inbox?.me?.id]);
+  useWindowKeys(
+    ["up", "ArrowUp", "arrowup"],
+    () => {
+      if (message.length > 0 || editing || lastMine === null) return false;
+      messagesNav.edit({ conversationId, seq: lastMine });
+    },
+    message.length === 0 && lastMine !== null && !editing,
+  );
   const pickMention = useCallback((handle: string) => setMessage((prev) => prev.replace(MENTION_AT_END, (_m, lead: string) => `${lead}@${handle} `)), [setMessage]);
   const tooLong = message.length > SOCIAL_LIMITS.messageMaxChars;
   return (

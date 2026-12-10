@@ -15,6 +15,8 @@ import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
 import { AddFriendDialog } from "./AddFriendDialog";
 import { MessageDialogs } from "./MessageDialogs";
 import { NewConversationDialog } from "./NewConversationDialog";
+import { MessagesSidePanel } from "./search/MessagesSidePanel";
+import { QuickSwitcher } from "./search/QuickSwitcher";
 
 export const LIST_PANEL_W = 316;
 export const SIDEBAR_W = 280;
@@ -147,15 +149,19 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
         <box w="full" grow={1} minH={0} clipFade={[0, 20, 0, 0]}>
           <ConversationTimeline key={conversation.id} conversationId={conversation.id} topInset={20} bottomInset={bottomInset + 16} />
         </box>
+        <MessagesSidePanel conversation={conversation} overlay bottomInset={bottomInset} />
       </col>
     );
   }
   return (
     <col w="full" h="full" pt={SHELL_TOPBAR_HEIGHT}>
       <ConversationHeader conversation={conversation} />
-      <box w="full" grow={1} minH={0} clipFade={[0, 18, 0, 0]}>
-        <ConversationTimeline key={conversation.id} conversationId={conversation.id} topInset={12} bottomInset={bottomInset + 16} />
-      </box>
+      <row w="full" grow={1} minH={0}>
+        <box grow={1} minW={0} h="full" clipFade={[0, 18, 0, 0]}>
+          <ConversationTimeline key={conversation.id} conversationId={conversation.id} topInset={12} bottomInset={bottomInset + 16} />
+        </box>
+        <MessagesSidePanel conversation={conversation} bottomInset={bottomInset} />
+      </row>
     </col>
   );
 });
@@ -233,6 +239,7 @@ export function MessagesOverlays() {
       <AddFriendDialog />
       <MessageDialogs />
       <NewConversationDialog />
+      <QuickSwitcher />
     </>
   );
 }

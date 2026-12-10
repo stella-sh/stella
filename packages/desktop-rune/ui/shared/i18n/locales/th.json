@@ -4713,7 +4713,10 @@
         "other": "คำขอเป็นเพื่อน"
       },
       "direct": "ข้อความส่วนตัว",
-      "teams": "ทีม"
+      "teams": "ทีม",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "ยอมรับ",
@@ -5023,7 +5026,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5071,6 +5075,29 @@
         "mediumDark": "เข้มปานกลาง",
         "dark": "เข้ม"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

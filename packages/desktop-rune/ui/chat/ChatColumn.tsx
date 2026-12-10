@@ -46,6 +46,7 @@ import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
 import { MessagesListPanel, MessagesMain, MessagesOverlays, MessagesSidebar, peopleShownFor } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
+import { SIDE_PANEL_W, useMessagesPanel } from "../features/messages/search/panel-store";
 
 export type { ChatColumnProps };
 
@@ -310,6 +311,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   const messagesState = useMessagesNav();
   const peopleShown = peopleShownFor(messagesPlacement, messagesState);
   const peopleConversationId = peopleShown ? messagesState.conversationId : null;
+  const messagesSidePanel = useMessagesPanel();
+  const sidePanelInset = peopleConversationId && messagesSidePanel.kind && messagesPlacement !== "C" ? SIDE_PANEL_W : 0;
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;
@@ -443,7 +446,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           </box>
           {/* The composer stack (cards, peek, composer) resizes on the timeline's growth spring, so what sits above the composer and the end-clearance row move with its glass in lockstep. */}
           {composerGround ? <box inert absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM + COMPOSER_GROUND_RISE} raise={2} {...composerGround} /> : null}
-          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
+          <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} pr={sidePanelInset} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
               {peopleShown ? null : <ComposerStackPeek replyPeek={chatReplyPeek} />}
               {peopleShown ? null : <AboveComposerCards conversationId={conversationId} starters={showStarters} />}

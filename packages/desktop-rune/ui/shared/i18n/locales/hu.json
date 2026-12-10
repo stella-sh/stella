@@ -4776,7 +4776,11 @@
         "other": "Barátkérelmek"
       },
       "direct": "Közvetlen üzenetek",
-      "teams": "Csapatok"
+      "teams": "Csapatok",
+      "friendsBadge": {
+        "one": "{count} friend request",
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "Elfogadás",
@@ -5088,7 +5092,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5137,6 +5142,29 @@
         "mediumDark": "Közepesen sötét",
         "dark": "Sötét"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

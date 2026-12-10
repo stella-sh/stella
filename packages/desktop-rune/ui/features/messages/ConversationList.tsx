@@ -1,13 +1,13 @@
 import { memo, useState } from "react";
-import type { SocialCommunity, SocialContact, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
+import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
-import { DropdownMenu, Icon, IconButton, Icons, MenuItem, withStroke } from "../../kit";
+import { DropdownMenu, Icon, IconButton, Icons, MenuItem } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav } from "./messages-nav";
-import { socialCall, useSocialInbox } from "./social-source";
+import { useSocialInbox } from "./social-source";
 import { messagesLinks } from "./messages-links";
 import { handleBesideName } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
@@ -172,29 +172,6 @@ function SectionLabel({ label, trailing, variant }: { label: string; trailing?: 
   );
 }
 
-function RequestRow({ request, variant }: { request: SocialContact; variant: ListVariant }) {
-  const t = useT();
-  const tk = useTokens();
-  const s = sizes[variant];
-  return (
-    <row w="full" minH={s.rowH} px={s.padX} gap={s.gap} align="center">
-      <PersonAvatar id={request.id} name={request.name} size={s.avatar} />
-      <col grow={1} minW={0}>
-        <text {...TITLE} color={tk.c.textStrong} nowrap truncate>
-          {request.name}
-        </text>
-        <text {...PREVIEW} color={tk.c.textWeak} nowrap truncate>
-          {variant === "sidebar" ? `@${request.handle}` : t("messages.list.wantsToBeFriends", { handle: request.handle })}
-        </text>
-      </col>
-      <row gap={4} align="center" shrink={false}>
-        <IconButton id={`messages-request-decline-${request.handle}`} icon={Icons.stella.X} label={t("messages.requests.decline")} size="sm" onPress={() => void socialCall("social.respondFriend", { personId: request.id, accept: false })} />
-        <IconButton id={`messages-request-accept-${request.handle}`} icon={withStroke(Icons.stella.Check, 2.4)} label={t("messages.requests.accept")} size="sm" variant="primary" onPress={() => void socialCall("social.respondFriend", { personId: request.id, accept: true })} />
-      </row>
-    </row>
-  );
-}
-
 function TeamBlock({ team, selectedId, variant }: { team: SocialCommunity; selectedId: string | null; variant: ListVariant }) {
   const tk = useTokens();
   const l = listLook(tk);
@@ -257,7 +234,7 @@ export function ListHeader({ variant, onCollapse }: { variant: ListVariant; onCo
       <text {...(variant === "full" ? HEADING_FULL : variant === "page" ? HEADING : SECTION)} color={variant === "sidebar" ? tk.c.textWeaker : tk.c.textStrong} grow={1} nowrap>
         {t("messages.title")}
       </text>
-      <IconButton id={`messages-add-friend-${variant}`} icon={MessagesIcons.UserPlus} label={t("messages.list.addFriend")} title={t("messages.list.addFriend")} size="sm" onPress={() => messagesNav.setAddFriendOpen(true)} />
+      <FriendsButton id={`messages-add-friend-${variant}`} size="sm" />
       <DropdownMenu
         id={`messages-new-${variant}`}
         open={newOpen}
@@ -298,18 +275,9 @@ export const ConversationList = memo(function ConversationList({ variant, select
 
 export function ListBody({ inbox, variant, selectedId }: { inbox: SocialInbox; variant: ListVariant; selectedId: string | null }) {
   const t = useT();
-  const tPlural = useTPlural();
   const conversations = [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt);
   return (
     <>
-      {inbox.incomingRequests.length > 0 ? (
-        <>
-          <SectionLabel variant={variant} label={tPlural("messages.list.requests", inbox.incomingRequests.length)} />
-          {inbox.incomingRequests.map((r) => (
-            <RequestRow key={r.id} request={r} variant={variant} />
-          ))}
-        </>
-      ) : null}
       <SectionLabel variant={variant} label={t("messages.list.direct")} />
       {conversations.map((c) => (
         <ConversationRow key={c.id} c={c} variant={variant} selected={selectedId === c.id} meId={inbox.me?.id} />
@@ -352,8 +320,28 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
           item(team.id, team.name, team.channels.some((c) => c.id === selectedId), () => messagesNav.select(team.channels[0]?.id ?? null), <TeamAvatar id={team.id} name={team.name} size={32} />, team.channels.reduce((s, c) => s + (c.notify === "none" ? 0 : c.unread), 0), false, team.channels.some((c) => c.mentioned)),
         )}
       </col>
+      <FriendsButton id="messages-rail-friends" size="md" />
       <IconButton id="messages-sidebar-expand" icon={MessagesIcons.PanelLeft} label={t("messages.sidebar.expand")} title={t("messages.sidebar.expand")} size="md" onPress={() => messagesNav.setSidebarCollapsed(false)} />
     </col>
   );
 });
 
+
+/** Opens Friends; carries a badge while friend requests wait. */
+export function FriendsButton({ id, size }: { id: string; size: "sm" | "md" }) {
+  const t = useT();
+  const tPlural = useTPlural();
+  const inbox = useSocialInbox();
+  const waiting = inbox?.incomingRequests.length ?? 0;
+  const label = waiting > 0 ? tPlural("messages.list.friendsBadge", waiting) : t("messages.friends.title");
+  return (
+    <box>
+      <IconButton id={id} icon={MessagesIcons.UserPlus} label={label} title={label} size={size} onPress={() => messagesNav.setAddFriendOpen(true)} />
+      {waiting > 0 ? (
+        <box absolute={{ top: -3, right: -3 }} inert>
+          <Badge count={waiting} />
+        </box>
+      ) : null}
+    </box>
+  );
+}

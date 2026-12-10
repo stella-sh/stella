@@ -4713,7 +4713,10 @@
         "other": "친구 요청"
       },
       "direct": "다이렉트 메시지",
-      "teams": "팀"
+      "teams": "팀",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "수락",
@@ -5023,7 +5026,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5071,6 +5075,29 @@
         "mediumDark": "약간 어두운 피부색",
         "dark": "어두운 피부색"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }

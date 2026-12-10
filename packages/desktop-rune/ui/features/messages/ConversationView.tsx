@@ -5,7 +5,7 @@ import { useT, useTPlural } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
+import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { Markdown as ChatMarkdown } from "../../chat/Markdown";
 import { Panel } from "../../shell/topbar/chrome";
 import { StellaCharacter } from "../../kit/StellaCharacter";
@@ -20,6 +20,7 @@ import { messagesLinks } from "./messages-links";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
 import { handleBesideName } from "./person-name";
+import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
 
@@ -525,11 +526,70 @@ export function useConversationPresentation(conversation: SocialConversation | n
   return { title: conversation.title, subtitle, team, peer };
 }
 
+function ConversationMenu({ conversation }: { conversation: SocialConversation }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const notify = (level: SocialConversation["notify"]) => void socialCall("social.setNotify", { conversationId: conversation.id, notify: level }).catch(() => showToast(t("messages.failed")));
+  const peer = conversation.peer;
+  const first = peer?.name.split(" ")[0] ?? conversation.title;
+  return (
+    <DropdownMenu
+      id="messages-header-more"
+      open={open}
+      onOpenChange={setOpen}
+      side="bottom"
+      align="end"
+      minW={230}
+      trigger={(trigger) => <IconButton id={trigger.id} icon={Icons.stella.MoreHorizontal} label={t("messages.header.more")} title={t("messages.header.more")} size="md" expanded={trigger.open} onPress={trigger.toggle} />}
+    >
+      <MenuLabel>{t("messages.notify.title")}</MenuLabel>
+      <MenuRadioItem id="messages-notify-all" checked={conversation.notify === "all"} onSelect={() => notify("all")}>
+        {t("messages.notify.all")}
+      </MenuRadioItem>
+      <MenuRadioItem id="messages-notify-mentions" checked={conversation.notify === "mentions"} onSelect={() => notify("mentions")}>
+        {t("messages.notify.mentions")}
+      </MenuRadioItem>
+      <MenuRadioItem id="messages-notify-none" checked={conversation.notify === "none"} onSelect={() => notify("none")}>
+        {t("messages.notify.none")}
+      </MenuRadioItem>
+      <MenuSeparator />
+      {conversation.kind === "dm" && peer ? (
+        <>
+          <MenuItem id="messages-more-profile" icon={MessagesIcons.Users} onSelect={() => messagesLinks.openPerson(peer)}>
+            {t("messages.more.profile")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem id="messages-more-report" icon={MessagesIcons.Flag} destructive onSelect={() => messageDialogs.open({ kind: "report", target: { kind: "person", personId: peer.id }, personId: peer.id, name: first })}>
+            {t("messages.more.report", { name: first })}
+          </MenuItem>
+          <MenuItem id="messages-more-block" icon={MessagesIcons.Ban} destructive onSelect={() => messageDialogs.open({ kind: "block", personId: peer.id, name: first })}>
+            {t("messages.actions.block", { name: first })}
+          </MenuItem>
+        </>
+      ) : conversation.kind === "group" ? (
+        <>
+          <MenuItem id="messages-more-members" icon={MessagesIcons.Users} onSelect={() => messagesLinks.teamAdmin({ kind: "members", conversationId: conversation.id })}>
+            {t("messages.more.groupSettings")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem id="messages-more-leave" icon={Icons.stella.LogOut} destructive onSelect={() => messageDialogs.open({ kind: "leave", conversationId: conversation.id, title: conversation.title })}>
+            {t("messages.more.leaveGroup")}
+          </MenuItem>
+        </>
+      ) : (
+        <MenuItem id="messages-more-leave" icon={Icons.stella.LogOut} destructive onSelect={() => messageDialogs.open({ kind: "leave", conversationId: conversation.id, title: `#${conversation.title}` })}>
+          {t("messages.more.leaveChannel")}
+        </MenuItem>
+      )}
+    </DropdownMenu>
+  );
+}
 /** The conversation's name, who it is with, and its actions; drawn above the conversation where the list sits beside it. */
 export function ConversationHeader({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const tk = useTokens();
   const p = useConversationPresentation(conversation)!;
+  const panel = useMessagesPanel();
   return (
     <row w="full" h={52} px={16} gap={12} align="center" shrink={false} borderSides={[0, 0, 1, 0]} border={tk.c.borderWeak}>
       {conversation.kind === "channel" ? (
@@ -561,10 +621,10 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
       </col>
       <row gap={2} align="center" shrink={false}>
         <IconButton id="messages-header-call" icon={MessagesIcons.Phone} label={t("messages.header.call")} title={t("messages.header.call")} size="md" />
-        <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" />
-        <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" />
-        {conversation.kind !== "dm" ? <IconButton id="messages-header-members" icon={MessagesIcons.Users} label={t("messages.header.members")} title={t("messages.header.members")} size="md" /> : null}
-        <IconButton id="messages-header-more" icon={Icons.stella.MoreHorizontal} label={t("messages.header.more")} title={t("messages.header.more")} size="md" />
+        <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" active={panel.kind === "pins"} onPress={() => messagesPanel.toggle("pins")} />
+        <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" active={panel.kind === "search"} onPress={() => messagesPanel.toggle("search")} />
+        {conversation.kind !== "dm" ? <IconButton id="messages-header-members" icon={MessagesIcons.Users} label={t("messages.header.members")} title={t("messages.header.members")} size="md" onPress={() => messagesLinks.teamAdmin({ kind: "members", conversationId: conversation.id })} /> : null}
+        <ConversationMenu conversation={conversation} />
       </row>
     </row>
   );

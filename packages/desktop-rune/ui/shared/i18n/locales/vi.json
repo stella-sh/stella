@@ -4716,7 +4716,10 @@
         "other": "Lời mời kết bạn"
       },
       "direct": "Tin nhắn trực tiếp",
-      "teams": "Đội nhóm"
+      "teams": "Đội nhóm",
+      "friendsBadge": {
+        "other": "{count} friend requests"
+      }
     },
     "requests": {
       "accept": "Chấp nhận",
@@ -5027,7 +5030,8 @@
       "notify": {
         "all": "All messages",
         "mentions": "Only @mentions",
-        "none": "Nothing"
+        "none": "Nothing",
+        "title": "Notifications"
       },
       "menu": {
         "label": "{team} options",
@@ -5075,6 +5079,29 @@
         "mediumDark": "Tối vừa",
         "dark": "Tối"
       }
+    },
+    "notify": {
+      "all": "All messages",
+      "mentions": "Only @mentions",
+      "none": "Nothing",
+      "title": "Notifications"
+    },
+    "more": {
+      "profile": "View profile",
+      "report": "Report {name}",
+      "groupSettings": "Members and settings",
+      "leaveGroup": "Leave group",
+      "leaveChannel": "Leave channel"
+    },
+    "friends": {
+      "title": "Friends",
+      "waiting": "Waiting for you",
+      "sent": "Sent",
+      "cancel": "Cancel",
+      "handleOrLink": "@handle or invite link",
+      "openLink": "Open invite",
+      "already": "Friends",
+      "sentShort": "Request sent"
     }
   }
 }
