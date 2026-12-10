@@ -1,35 +1,109 @@
-import { memo, useCallback, useEffect, useMemo, useState, type SetStateAction } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import type { SocialMessage, SocialPerson } from "@stella/contracts/backend/social";
+import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useT } from "@/shared/i18n";
 import { Composer } from "../../chat/Composer";
-import { IconButton, Icons } from "../../kit";
+import { IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { chromeGlass } from "../../shell/glass";
 import { messagesNav, useMessagesNav } from "./messages-nav";
-import { socialCall, useSocialThread } from "./social-source";
+import { PersonAvatar } from "./PersonAvatar";
+import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
 
 const SMALL = look(fontSize.sm, 400, { lh: 1.35 });
+const TYPING_EVERY_MS = 3_500;
+const BAR_W = 752;
 
-function ReplyingTo({ conversationId }: { conversationId: string }) {
-  const t = useT();
+type Upload = { name: string; contentType: string; bytes: Uint8Array; width?: number; height?: number };
+
+const dataUrlBytes = (dataUrl: string): { type: string; bytes: Uint8Array } => {
+  const comma = dataUrl.indexOf(",");
+  const head = dataUrl.slice(5, comma);
+  const type = head.split(";")[0] || "application/octet-stream";
+  const body = dataUrl.slice(comma + 1);
+  if (head.endsWith(";base64")) {
+    const raw = atob(body);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+    return { type, bytes };
+  }
+  return { type, bytes: new TextEncoder().encode(decodeURIComponent(body)) };
+};
+
+function uploadsFrom(context: ChatContext | null): Upload[] {
+  if (!context) return [];
+  const out: Upload[] = [];
+  for (const f of context.files ?? []) {
+    if (!f.dataUrl) continue;
+    const { bytes } = dataUrlBytes(f.dataUrl);
+    out.push({ name: f.name, contentType: f.mimeType || "application/octet-stream", bytes });
+  }
+  (context.regionScreenshots ?? []).forEach((s, i) => {
+    const { type, bytes } = dataUrlBytes(s.dataUrl);
+    out.push({ name: `screenshot-${i + 1}.${type === "image/jpeg" ? "jpg" : "png"}`, contentType: type, bytes, width: s.width, height: s.height });
+  });
+  return out.slice(0, SOCIAL_LIMITS.attachmentsPerMessage);
+}
+
+async function upload(conversationId: string, file: Upload): Promise<string> {
+  const ticket = await socialCall("social.attach", { conversationId, name: file.name, contentType: file.contentType, bytes: file.bytes.byteLength, ...(file.width ? { width: file.width, height: file.height } : {}) });
+  const response = await fetch(ticket.uploadUrl, { method: "PUT", headers: ticket.headers, body: new Blob([file.bytes as BlobPart], { type: file.contentType }) });
+  if (!response.ok) throw new Error(`upload ${response.status}`);
+  return ticket.attachmentId;
+}
+
+const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+function ComposerBar({ id, label, text, onCancel, cancelLabel }: { id: string; label: string; text: string; onCancel: () => void; cancelLabel: string }) {
   const tk = useTokens();
-  const nav = useMessagesNav();
-  const thread = useSocialThread(conversationId);
-  const target = nav.replyTo?.conversationId === conversationId ? thread?.messages.find((m) => m.seq === nav.replyTo?.seq) : undefined;
-  if (!target) return null;
-  const author = target.authorId ? thread?.people[target.authorId] : undefined;
   const glass = chromeGlass(tk).composer;
   return (
-    <row id="messages-replying" w="full" maxW={752} selfAlign="center" mb={6} pl={14} pr={4} h={36} gap={8} align="center" radius={radius.xl} fill={glass.fill} border={glass.border}>
+    <row id={id} w="full" maxW={BAR_W} selfAlign="center" mb={6} pl={14} pr={4} h={36} gap={8} align="center" radius={radius.xl} fill={glass.fill} border={glass.border}>
       <box w={2.5} h={18} radius={radius.xs} fill={mixOklch(tk.c.primary, 80, "transparent")} />
       <text {...SMALL} color={tk.c.textWeak} nowrap shrink={false}>
-        {t("messages.replyingTo", { name: author?.name.split(" ")[0] ?? t("messages.someone") })}
+        {label}
       </text>
       <text {...SMALL} color={tk.c.textBase} grow={1} shrink minW={0} nowrap truncate>
-        {target.text || t("messages.photo")}
+        {text}
       </text>
-      <IconButton id="messages-replying-cancel" icon={Icons.stella.X} label={t("messages.cancelReply")} size="sm" onPress={() => messagesNav.replyTo(null)} />
+      <IconButton id={`${id}-cancel`} icon={Icons.stella.X} label={cancelLabel} size="sm" onPress={onCancel} />
     </row>
+  );
+}
+
+const MENTION_AT_END = /(^|\s)@([a-z0-9_]{0,20})$/iu;
+
+function MentionSuggestions({ message, people, everyone, onPick }: { message: string; people: SocialPerson[]; everyone: boolean; onPick: (handle: string) => void }) {
+  const tk = useTokens();
+  const glass = chromeGlass(tk).composer;
+  const match = MENTION_AT_END.exec(message);
+  if (!match) return null;
+  const q = (match[2] ?? "").toLowerCase();
+  const found = people.filter((p) => p.handle.startsWith(q) || p.name.toLowerCase().split(" ").some((part) => part.startsWith(q))).slice(0, 6);
+  const showEveryone = everyone && "everyone".startsWith(q);
+  if (found.length === 0 && !showEveryone) return null;
+  return (
+    <col id="messages-mentions" w="full" maxW={BAR_W} selfAlign="center" mb={6} pad={4} gap={1} radius={radius.xl} fill={glass.fill} border={glass.border}>
+      {found.map((p) => (
+        <row key={p.id} id={`messages-mention-${p.handle}`} role="button" focusable w="full" h={34} px={8} gap={8} align="center" radius={radius.lg} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, "transparent")} onPress={() => onPick(p.handle)}>
+          <PersonAvatar id={p.id} name={p.name} src={p.avatarUrl} size={22} />
+          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap>
+            {p.name}
+          </text>
+          <text {...SMALL} color={tk.c.textWeaker} nowrap>
+            {`@${p.handle}`}
+          </text>
+        </row>
+      ))}
+      {showEveryone ? (
+        <row id="messages-mention-everyone" role="button" focusable w="full" h={34} px={8} gap={8} align="center" radius={radius.lg} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, "transparent")} onPress={() => onPick("everyone")}>
+          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap>
+            @everyone
+          </text>
+        </row>
+      ) : null}
+    </col>
   );
 }
 
@@ -37,39 +111,108 @@ function ReplyingTo({ conversationId }: { conversationId: string }) {
 export const MessagesComposer = memo(function MessagesComposer({ conversationId }: { conversationId: string }) {
   const t = useT();
   const thread = useSocialThread(conversationId);
+  const inbox = useSocialInbox();
   const nav = useMessagesNav();
   const [message, setMessageState] = useState(() => messagesNav.draft(conversationId));
   const [chatContext, setChatContext] = useState<ChatContext | null>(null);
   const [selectedText, setSelectedText] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const editing = nav.editing?.conversationId === conversationId ? nav.editing : null;
+  const editTarget = useRef<SocialMessage | null>(null);
+  const typedAt = useRef(0);
   useEffect(() => setMessageState(messagesNav.draft(conversationId)), [conversationId]);
+
+  useEffect(() => {
+    if (!editing) {
+      if (editTarget.current) {
+        editTarget.current = null;
+        setMessageState(messagesNav.draft(conversationId));
+      }
+      return;
+    }
+    const target = thread?.messages.find((m) => m.seq === editing.seq) ?? null;
+    if (!target) return;
+    editTarget.current = target;
+    setMessageState(target.text);
+  }, [editing?.seq, conversationId]);
+
   const setMessage = useCallback(
     (next: SetStateAction<string>) =>
       setMessageState((prev) => {
         const value = typeof next === "function" ? next(prev) : next;
-        messagesNav.setDraft(conversationId, value);
+        if (!editTarget.current) {
+          messagesNav.setDraft(conversationId, value);
+          const now = Date.now();
+          if (value.length > prev.length && now - typedAt.current > TYPING_EVERY_MS) {
+            typedAt.current = now;
+            void socialCall("social.typing", { conversationId }).catch(() => {});
+          }
+        }
         return value;
       }),
     [conversationId],
   );
+
   const conversation = thread?.conversation;
   const placeholder = useMemo(() => {
     if (!conversation) return "";
+    if (!conversation.canSend) return t("messages.composer.readOnly");
     if (conversation.kind === "channel") return t("messages.composer.channel", { name: conversation.title });
     if (conversation.kind === "dm") return t("messages.composer.person", { name: conversation.title.split(" ")[0] });
     return t("messages.composer.group", { name: conversation.title });
   }, [conversation, t]);
   const people = useMemo(() => ({ placeholder }), [placeholder]);
+  const uploads = useMemo(() => uploadsFrom(chatContext), [chatContext]);
+  const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
+  const canEveryone = conversation?.kind === "group" || team?.role === "owner" || team?.role === "admin";
+  const mentionPeople = useMemo(() => Object.values(thread?.people ?? {}).filter((p) => p.id !== inbox?.me?.id), [thread?.people, inbox?.me?.id]);
+
   const onSend = useCallback(() => {
     const text = message.trim();
-    if (!text) return;
+    if (editTarget.current) {
+      const target = editTarget.current;
+      if (!text || text === target.text) {
+        messagesNav.edit(null);
+        return;
+      }
+      messagesNav.edit(null);
+      void socialCall("social.edit", { conversationId, seq: target.seq, text }).catch(() => showToast(t("messages.failed")));
+      return;
+    }
+    if ((!text && uploads.length === 0) || sending) return;
     const replyToSeq = nav.replyTo?.conversationId === conversationId ? nav.replyTo.seq : undefined;
+    const files = uploads;
+    const clientId = newClientId();
     setMessage("");
+    setChatContext(null);
     messagesNav.replyTo(null);
-    void socialCall("social.send", { conversationId, clientId: `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, text, ...(replyToSeq ? { replyToSeq } : {}) });
-  }, [conversationId, message, nav.replyTo, setMessage]);
+    typedAt.current = 0;
+    const run = async () => {
+      setSending(files.length > 0);
+      try {
+        const attachmentIds = files.length > 0 ? await Promise.all(files.map((f) => upload(conversationId, f))) : [];
+        await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds.length ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
+      } catch {
+        if (!messagesNav.draft(conversationId)) setMessage(text);
+        showToast(files.length > 0 ? t("messages.uploadFailed") : t("messages.sendFailed"));
+      } finally {
+        setSending(false);
+      }
+    };
+    void run();
+  }, [conversationId, message, nav.replyTo, setMessage, uploads, sending, t]);
+
+  const replyTarget = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
+  const pickMention = useCallback((handle: string) => setMessage((prev) => prev.replace(MENTION_AT_END, (_m, lead: string) => `${lead}@${handle} `)), [setMessage]);
+  const tooLong = message.length > SOCIAL_LIMITS.messageMaxChars;
   return (
     <col w="full">
-      <ReplyingTo conversationId={conversationId} />
+      {editing ? (
+        <ComposerBar id="messages-editing" label={t("messages.editing")} text={editTarget.current?.text ?? ""} cancelLabel={t("messages.cancelEdit")} onCancel={() => messagesNav.edit(null)} />
+      ) : replyTarget ? (
+        <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={replyTarget.text || t("messages.photo")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
+      ) : null}
+      <MentionSuggestions message={message} people={mentionPeople} everyone={canEveryone} onPick={pickMention} />
       <Composer
         message={message}
         setMessage={setMessage}
@@ -77,8 +220,8 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
         setChatContext={setChatContext}
         selectedText={selectedText}
         setSelectedText={setSelectedText}
-        isStreaming={false}
-        canSubmit={message.trim().length > 0 && conversation?.canSend !== false}
+        isStreaming={sending}
+        canSubmit={(message.trim().length > 0 || uploads.length > 0) && !tooLong && conversation?.canSend !== false}
         conversationId={conversationId}
         onSend={onSend}
         onStop={() => undefined}

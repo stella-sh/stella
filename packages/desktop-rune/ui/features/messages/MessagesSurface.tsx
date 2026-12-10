@@ -10,7 +10,11 @@ import { ConversationList, ConversationRail, ListBody, ListHeader, listLook, Tea
 import { ConversationHeader, ConversationTimeline, useConversationPresentation } from "./ConversationView";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav, useMessagesNav, useMessagesPlacement, type MessagesNav, type MessagesPlacement } from "./messages-nav";
-import { useSocialInbox, useSocialThread } from "./social-source";
+import { useSocialAvailable, useSocialInbox, useSocialThread } from "./social-source";
+import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
+import { AddFriendDialog } from "./AddFriendDialog";
+import { MessageDialogs } from "./MessageDialogs";
+import { NewConversationDialog } from "./NewConversationDialog";
 
 export const LIST_PANEL_W = 316;
 export const SIDEBAR_W = 280;
@@ -107,13 +111,33 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
   const nav = useMessagesNav();
   const placement = useMessagesPlacement();
   const t = useT();
+  const available = useSocialAvailable();
+  const inbox = useSocialInbox();
   const thread = useSocialThread(nav.conversationId);
   const conversation = thread?.conversation ?? null;
-  if (placement === "C" && !conversation) return <MessagesListPage bottomInset={bottomInset + 16} />;
-  if (!conversation) {
+  if (!available) {
     return (
       <col w="full" h="full" center>
-        <EmptyState id="messages-empty" motif="inbox" size="regular" title={t("messages.empty.title")} body={t("messages.empty.body")} />
+        <EmptyState id="messages-signed-out" motif="inbox" size="regular" title={t("messages.signedOut.title")} body={t("messages.signedOut.body")} action={{ label: t("messages.signedOut.action"), onClick: () => openSignInDialogFrom("other") }} />
+      </col>
+    );
+  }
+  if (placement === "C" && !nav.conversationId) return <MessagesListPage bottomInset={bottomInset + 16} />;
+  if (nav.conversationId && !conversation) return <col w="full" h="full" />;
+  if (!conversation) {
+    const none = inbox !== undefined && inbox.conversations.length === 0 && inbox.communities.length === 0;
+    return (
+      <col w="full" h="full" center>
+        {inbox === undefined ? null : (
+          <EmptyState
+            id="messages-empty"
+            motif="inbox"
+            size="regular"
+            title={none ? t("messages.empty.firstTitle") : t("messages.empty.title")}
+            body={none ? t("messages.empty.firstBody") : t("messages.empty.body")}
+            action={none ? { label: t("messages.list.addFriend"), onClick: () => messagesNav.setAddFriendOpen(true) } : undefined}
+          />
+        )}
       </col>
     );
   }
@@ -202,3 +226,13 @@ export const MessagesTopIdentity = memo(function MessagesTopIdentity({ stella }:
     </row>
   );
 });
+/** Dialogs and cards Messages opens over everything; mounted once. */
+export function MessagesOverlays() {
+  return (
+    <>
+      <AddFriendDialog />
+      <MessageDialogs />
+      <NewConversationDialog />
+    </>
+  );
+}

@@ -1,16 +1,26 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ScrollPos } from "../../rune";
 import type { SocialConversation, SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
+import { translateNow } from "@/shared/i18n/active-translator";
+import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, WorkingDots } from "../../kit";
+import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
+import { Markdown as ChatMarkdown } from "../../chat/Markdown";
+import { Panel } from "../../shell/topbar/chrome";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { useChatSurfaceLook } from "../../chat/chat-text";
 import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
-import { messagesNav } from "./messages-nav";
-import { socialCall, useAttachmentSource, useSocialInbox, useSocialThread } from "./social-source";
+import { messagesNav, useMessagesNav } from "./messages-nav";
+import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
+import { messagesLinks } from "./messages-links";
+import { messageDialogs } from "./MessageDialogs";
+import { useThreadWindow } from "./thread-window";
+import { handleBesideName } from "./person-name";
+import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
 
 const NAME = look(fontSize.sm, 600, { lh: 1.3 });
@@ -22,7 +32,7 @@ const AVATAR = 30;
 const AVATAR_GAP = 10;
 const CONTENT_MAX_W = 800;
 
-const bubbleLook = (t: Tokens) =>
+export const bubbleLook = (t: Tokens) =>
   derive(t, "messages-bubble", (t) => ({
     theirs: t.dark ? mixOklch(t.c.foreground, 11, t.c.background) : mixOklch(t.c.foreground, 7, t.c.background),
     theirsText: t.c.textStrong,
@@ -33,7 +43,9 @@ const bubbleLook = (t: Tokens) =>
     chipMineBorder: mixOklch(t.c.primary, 55, "transparent"),
     actionBar: t.dark ? mixOklch(t.c.foreground, 9, t.c.background) : t.c.background,
     divider: mixOklch(fixed.badge, 70, "transparent"),
-    unreadText: t.dark ? "#ff6b61" : "#e5484d",
+    unreadText: fixed.badge,
+    mention: t.dark ? mixOklch(t.c.primary, 16, t.c.background) : mixOklch(t.c.primary, 10, t.c.background),
+    highlight: mixOklch(t.c.primary, t.dark ? 16 : 10, "transparent"),
     card: t.dark ? mixOklch(t.c.foreground, 5, t.c.background) : mixOklch(t.c.foreground, 3, t.c.background),
   }));
 
@@ -43,7 +55,7 @@ type Row =
   | { kind: "system"; key: string; message: SocialMessage }
   | { kind: "message"; key: string; message: SocialMessage; first: boolean; last: boolean };
 
-function buildRows(messages: SocialMessage[], lastReadSeq: number, unread: number): Row[] {
+export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread: number): Row[] {
   const rows: Row[] = [];
   let prev: SocialMessage | null = null;
   messages.forEach((m, i) => {
@@ -63,45 +75,71 @@ function buildRows(messages: SocialMessage[], lastReadSeq: number, unread: numbe
   return rows;
 }
 
-function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
-  const name = (id: string | undefined) => (id && id === meId ? t("messages.you") : id ? (people[id]?.name.split(" ")[0] ?? t("messages.someone")) : t("messages.someone"));
+export function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
+  const name = (id: string | undefined) => (id ? (people[id]?.name.split(" ")[0] ?? t("messages.someone")) : t("messages.someone"));
   const e = m.system!;
+  const actorId = "actorId" in e ? e.actorId : undefined;
+  const byMe = actorId !== undefined && actorId === meId;
+  const actor = name(actorId);
   switch (e.event) {
     case "created":
-      return t("messages.system.created", { name: name(e.actorId) });
-    case "added":
-      return t("messages.system.added", { name: name(e.actorId), people: e.targetIds.map(name).join(", ") });
+      return byMe ? t("messages.system.youCreated") : t("messages.system.created", { name: actor });
+    case "added": {
+      const others = e.targetIds.filter((id) => id !== meId).map(name).join(", ");
+      if (byMe) return t("messages.system.youAdded", { people: others });
+      if (meId && e.targetIds.includes(meId)) return others ? t("messages.system.addedYouAnd", { name: actor, people: others }) : t("messages.system.addedYou", { name: actor });
+      return t("messages.system.added", { name: actor, people: others });
+    }
     case "joined":
-      return t("messages.system.joined", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youJoined") : t("messages.system.joined", { name: actor });
     case "left":
-      return t("messages.system.left", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youLeft") : t("messages.system.left", { name: actor });
     case "removed":
-      return t("messages.system.removed", { name: name(e.actorId), person: name(e.targetId) });
+      if (byMe) return t("messages.system.youRemoved", { person: name(e.targetId) });
+      if (e.targetId === meId) return t("messages.system.removedYou", { name: actor });
+      return t("messages.system.removed", { name: actor, person: name(e.targetId) });
     case "renamed":
-      return t("messages.system.renamed", { name: name(e.actorId), title: e.title });
+      return byMe ? t("messages.system.youRenamed", { title: e.title }) : t("messages.system.renamed", { name: actor, title: e.title });
     case "pinned":
-      return t("messages.system.pinned", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youPinned") : t("messages.system.pinned", { name: actor });
     case "call_started":
-      return t("messages.system.callStarted", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: actor });
     case "call_ended":
       return t("messages.system.callEnded");
   }
 }
 
-function MessageText({ text, color }: { text: string; color: string }) {
-  const s = useChatSurfaceLook();
-  const parts = text.split(/(@[a-z0-9_]{3,20}|https?:\/\/\S+)/giu);
-  const t = useTokens();
-  return (
-    <text size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={parts.filter(Boolean).map((p) => (p.startsWith("@") ? { t: p, c: t.c.primary } : /^https?:/u.test(p) ? { t: p, c: t.c.primary, href: p } : { t: p }))} />
-  );
+const MARKDOWN_HINT = /(^|\n)\s*([-*+] |\d+\. |#{1,6} |> |```)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)/u;
+const INVITE_LINK = /^https?:\/\/(?:www\.)?stella\.sh\/i\/[\w-]+/u;
+
+function onMessageLink(url: string) {
+  if (INVITE_LINK.test(url)) messagesLinks.openInvite(url);
+  else openExternalUrl(url);
 }
 
-function ReplyQuote({ preview, mine }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean }) {
+export function MessageText({ m, color }: { m: SocialMessage; color: string }) {
+  const s = useChatSurfaceLook();
+  const t = useTokens();
+  const text = m.text;
+  const rich = useMemo(() => MARKDOWN_HINT.test(text), [text]);
+  const spans = useMemo(
+    () =>
+      rich
+        ? []
+        : text
+            .split(/(@[a-z0-9_]{3,20}\b|https?:\/\/[^\s<>]+[^\s<>.,;:!?'")\]])/giu)
+            .filter(Boolean)
+            .map((p) => (p.startsWith("@") ? { t: p, c: t.c.primary, w: 550 } : /^https?:/u.test(p) ? { t: p, c: t.c.primary, href: p } : { t: p })),
+    [rich, text, t.c.primary],
+  );
+  if (rich) return <ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} />;
+  return <text size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
+}
+export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean; conversationId: string }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
   return (
-    <row w="fit" maxW="full" minW={0} gap={8} pl={8} pr={10} py={5} mb={4} radius={radius.lg} fill={l.quoteFill} align="stretch">
+    <row role="button" label={preview.authorName} focusable w="fit" maxW="full" minW={0} gap={8} pl={8} pr={10} py={5} mb={4} radius={radius.lg} fill={l.quoteFill} align="stretch" onPress={() => messagesNav.jumpTo(conversationId, preview.seq)}>
       <box w={2.5} radius={radius.xs} fill={mine ? mixOklch(tk.c.chatUserBubbleText, 45, "transparent") : l.quoteBar} shrink={false} />
       <col minW={0} shrink>
         <text {...NAME} size={fontSize.xs} color={mine ? tk.c.chatUserBubbleText : tk.c.textStrong} nowrap truncate>
@@ -115,7 +153,7 @@ function ReplyQuote({ preview, mine }: { preview: NonNullable<SocialMessage["rep
   );
 }
 
-function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversationId: string; mine: boolean }) {
+export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversationId: string; mine: boolean }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
   if (m.reactions.length === 0) return null;
@@ -149,34 +187,95 @@ function Reactions({ m, conversationId, mine }: { m: SocialMessage; conversation
   );
 }
 
-function LinkCard({ preview }: { preview: NonNullable<SocialMessage["linkPreview"]> }) {
+export function LinkCard({ preview, conversationId }: { preview: NonNullable<SocialMessage["linkPreview"]>; conversationId: string }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
+  const image = useAttachmentSource(conversationId, preview.imageAttachmentId);
   return (
-    <col w={340} maxW="full" mt={6} py={10} px={12} gap={3} radius={radius.xl} fill={l.card} border={tk.c.borderWeak}>
-      <text {...SMALL} color={tk.c.textWeaker} nowrap truncate>
-        {preview.siteName}
-      </text>
-      <text {...NAME} size={fontSize.base} color={tk.c.primary} nowrap truncate>
-        {preview.title}
-      </text>
-      <text {...SMALL} size={fontSize.sm} color={tk.c.textWeak} maxLines={2} truncate>
-        {preview.description}
-      </text>
+    <col role="link" label={preview.title || preview.url} focusable w={340} maxW="full" mt={6} radius={radius.xl} fill={l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, l.card)} onPress={() => onMessageLink(preview.url)}>
+      {image ? <image src={image} w="full" h={170} fit="cover" corners={[radius.xl, radius.xl, 0, 0]} /> : null}
+      <col w="full" py={10} px={12} gap={3}>
+        <text {...SMALL} color={tk.c.textWeaker} nowrap truncate>
+          {preview.siteName || new URL(preview.url).hostname}
+        </text>
+        {preview.title ? (
+          <text {...NAME} size={fontSize.base} color={tk.c.primary} maxLines={2} truncate>
+            {preview.title}
+          </text>
+        ) : null}
+        {preview.description ? (
+          <text {...SMALL} size={fontSize.sm} color={tk.c.textWeak} maxLines={3} truncate>
+            {preview.description}
+          </text>
+        ) : null}
+      </col>
     </col>
   );
 }
 
-function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
+const PICKER_EMOJI = ["👍", "❤️", "😂", "🎉", "😮", "🙏", "🔥", "👀", "💯", "🙌", "😢", "👏", "✅", "🤔", "😍", "🚀"];
+
+/** Pick a reaction from beside a message. */
+function ReactionPicker({ anchor, onClose, onPick }: { anchor: string; onClose: () => void; onPick: (emoji: string) => void }) {
+  const t = useT();
+  const tk = useTokens();
+  return (
+    <Panel id={`${anchor}-picker`} anchor={anchor} open onClose={onClose} side="top" align="center" gap={6} w={8 * 34 + 16} label={t("messages.actions.react")}>
+      <row w="full" pad={8} wrap gap={2}>
+        {PICKER_EMOJI.map((emoji) => (
+          <box key={emoji} id={`${anchor}-emoji-${emoji}`} role="button" label={emoji} focusable w={32} h={32} center radius={radius.md} hover={mixOklch(tk.c.foreground, 9, "transparent")} onPress={() => { onPick(emoji); onClose(); }}>
+            <text size={fontSize.xl} lineHeight={22}>
+              {emoji}
+            </text>
+          </box>
+        ))}
+      </row>
+    </Panel>
+  );
+}
+export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
+  const tk = useTokens();
   const src = useAttachmentSource(conversationId, attachment.id);
-  const w = 320;
-  const h = attachment.width && attachment.height ? Math.round((w * attachment.height) / attachment.width) : 240;
-  return <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} />;
+  const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
+  const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
+  if (!src) return <box w={w} h={h} radius={radius["3xl"]} fill={bubbleLook(tk).chip} />;
+  return <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} onPress={() => openAttachment(conversationId, attachment)} />;
+}
+
+async function openAttachment(conversationId: string, attachment: SocialMessage["attachments"][number]) {
+  const url = await attachmentUrl(conversationId, attachment.id);
+  if (url) openExternalUrl(url);
+}
+
+const formatBytes = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`);
+
+export function FileAttachment({ conversationId, attachment, mine }: { conversationId: string; attachment: SocialMessage["attachments"][number]; mine: boolean }) {
+  const tk = useTokens();
+  const l = bubbleLook(tk);
+  return (
+    <row id={`messages-file-${attachment.id}`} role="button" focusable w={280} maxW="full" h={52} px={12} gap={10} align="center" radius={radius.xl} fill={mine ? l.chipMine : l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 12 : 6, l.card)} onPress={() => void openAttachment(conversationId, attachment)}>
+      <box w={30} h={30} center radius={radius.md} fill={mixOklch(tk.c.foreground, tk.dark ? 10 : 6, "transparent")}>
+        <Icon icon={Icons.stella.FileText} size={16} color={tk.c.textBase} />
+      </box>
+      <col grow={1} minW={0}>
+        <text {...NAME} size={fontSize.base} color={tk.c.textStrong} nowrap truncate>
+          {attachment.name}
+        </text>
+        <text {...SMALL} color={tk.c.textWeaker} nowrap>
+          {formatBytes(attachment.bytes)}
+        </text>
+      </col>
+      <Icon icon={Icons.stella.Download} size={15} color={tk.c.textWeak} />
+    </row>
+  );
 }
 
 function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined; open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useT();
   const tk = useTokens();
+  const inbox = useSocialInbox();
+  const first = author?.name.split(" ")[0] ?? t("messages.someone");
+  const moderate = !mine && messagesLinks.canModerate(inbox, conversationId);
   return (
     <DropdownMenu
       id={`messages-menu-${m.seq}`}
@@ -189,7 +288,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
     >
       <row gap={2} px={4} pt={2} pb={4} justify="between">
         {QUICK_REACTIONS.map((emoji) => (
-          <box key={emoji} id={`messages-menu-react-${emoji}`} role="button" label={emoji} focusable w={30} h={30} center radius={radius.full} hover={mixOklch(tk.c.foreground, 9, "transparent")} onPress={() => { onOpenChange(false); void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: true }); }}>
+          <box key={emoji} id={`messages-menu-react-${emoji}`} role="button" label={emoji} focusable w={30} h={30} center radius={radius.full} hover={mixOklch(tk.c.foreground, 9, "transparent")} onPress={() => { onOpenChange(false); react(conversationId, m, emoji); }}>
             <text size={fontSize.xl} lineHeight={20}>
               {emoji}
             </text>
@@ -197,38 +296,54 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
         ))}
       </row>
       <MenuSeparator />
-      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq })}>
+      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })}>
         {t("messages.actions.reply")}
       </MenuItem>
-      <MenuItem id="messages-action-pin" icon={MessagesIcons.Pin} onSelect={() => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned })}>
+      <MenuItem id="messages-action-pin" icon={MessagesIcons.Pin} onSelect={() => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch(() => showToast(t("messages.failed")))}>
         {m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin")}
       </MenuItem>
-      <MenuItem id="messages-action-copy" icon={Icons.stella.Copy} onSelect={() => void copyTextToClipboard(m.text)}>
-        {t("messages.actions.copy")}
-      </MenuItem>
+      {m.text ? (
+        <MenuItem id="messages-action-copy" icon={Icons.stella.Copy} onSelect={() => void copyTextToClipboard(m.text)}>
+          {t("messages.actions.copy")}
+        </MenuItem>
+      ) : null}
       {mine ? (
         <>
-          <MenuItem id="messages-action-edit" icon={Icons.stella.Pencil}>
-            {t("messages.actions.edit")}
-          </MenuItem>
+          {m.text ? (
+            <MenuItem id="messages-action-edit" icon={Icons.stella.Pencil} onSelect={() => messagesNav.edit({ conversationId, seq: m.seq })}>
+              {t("messages.actions.edit")}
+            </MenuItem>
+          ) : null}
           <MenuSeparator />
-          <MenuItem id="messages-action-delete" icon={Icons.stella.Trash2} destructive onSelect={() => void socialCall("social.delete", { conversationId, seq: m.seq })}>
+          <MenuItem id="messages-action-delete" icon={Icons.stella.Trash2} destructive onSelect={() => messageDialogs.open({ kind: "delete", conversationId, seq: m.seq })}>
             {t("messages.actions.delete")}
           </MenuItem>
         </>
       ) : (
         <>
           <MenuSeparator />
-          <MenuItem id="messages-action-report" icon={MessagesIcons.Flag} destructive>
+          {moderate ? (
+            <MenuItem id="messages-action-remove" icon={Icons.stella.Trash2} destructive onSelect={() => messagesLinks.removeMessage(conversationId, m.seq)}>
+              {t("messages.actions.remove")}
+            </MenuItem>
+          ) : null}
+          <MenuItem id="messages-action-report" icon={MessagesIcons.Flag} destructive onSelect={() => messageDialogs.open({ kind: "report", target: { kind: "message", conversationId, seq: m.seq }, personId: m.authorId ?? undefined, name: first })}>
             {t("messages.actions.report")}
           </MenuItem>
-          <MenuItem id="messages-action-block" icon={MessagesIcons.Ban} destructive>
-            {t("messages.actions.block", { name: author?.name.split(" ")[0] ?? t("messages.someone") })}
-          </MenuItem>
+          {author ? (
+            <MenuItem id="messages-action-block" icon={MessagesIcons.Ban} destructive onSelect={() => messageDialogs.open({ kind: "block", personId: author.id, name: first })}>
+              {t("messages.actions.block", { name: first })}
+            </MenuItem>
+          ) : null}
         </>
       )}
     </DropdownMenu>
   );
+}
+
+function react(conversationId: string, m: SocialMessage, emoji: string) {
+  const held = m.reactions.find((r) => r.emoji === emoji);
+  void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !held?.mine }).catch(() => showToast(translateNow("messages.failed")));
 }
 
 function HoverActions({ m, conversationId, mine, author }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined }) {
@@ -236,54 +351,81 @@ function HoverActions({ m, conversationId, mine, author }: { m: SocialMessage; c
   const tk = useTokens();
   const l = bubbleLook(tk);
   const [open, setOpen] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const pickerAnchor = `messages-react-${m.seq}`;
   return (
-    <row gap={0} align="center" px={2} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open ? undefined : [0, 1]} opacity={open ? 1 : undefined} motion={{ dur: 0.12 }}>
-      <IconButton id={`messages-react-${m.seq}`} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" onPress={() => setOpen(true)} />
-      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq })} />
+    <row gap={0} align="center" px={2} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
+      <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
+      <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
+      {picker ? <ReactionPicker anchor={pickerAnchor} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} /> : null}
     </row>
   );
 }
 
-const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string }) {
+export const MessageRow = memo(function MessageRow({ m, first, mine, author, showName, conversationId, highlight = false, editing = false, actions = true }: { m: SocialMessage; first: boolean; last?: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; highlight?: boolean; editing?: boolean; actions?: boolean }) {
   const t = useT();
   const tk = useTokens();
   const s = useChatSurfaceLook();
   const l = bubbleLook(tk);
-  const fill = mine ? tk.c.chatUserBubbleFill : l.theirs;
-  const color = mine ? tk.c.chatUserBubbleText : l.theirsText;
-  const hasText = m.text.trim().length > 0;
-  const image = m.attachments.find((a) => a.contentType.startsWith("image/"));
-  const caption = [m.editedAt ? t("messages.edited") : null].filter(Boolean).join(" · ");
+  const fill = m.deleted ? "transparent" : mine ? tk.c.chatUserBubbleFill : m.mentionsMe ? l.mention : l.theirs;
+  const color = m.deleted ? tk.c.textWeaker : mine ? tk.c.chatUserBubbleText : l.theirsText;
+  const hasText = m.deleted || m.text.trim().length > 0;
+  const images = m.deleted ? [] : m.attachments.filter((a) => a.contentType.startsWith("image/"));
+  const files = m.deleted ? [] : m.attachments.filter((a) => !a.contentType.startsWith("image/"));
+  const caption = m.editedAt && !m.deleted ? t("messages.edited") : null;
+  const openAuthor = author ? () => messagesLinks.openPerson(author, `messages-author-${m.seq}`) : undefined;
   const bubble = hasText ? (
-    <col maxW="full" minW={0} py={s.user.py + 1} px={s.user.px + 1} radius={s.user.radius} fill={fill} align="start">
-      {m.replyTo ? <ReplyQuote preview={m.replyTo} mine={mine} /> : null}
-      <MessageText text={m.deleted ? t("messages.deleted") : m.text} color={color} />
+    <col maxW="full" minW={0} py={s.user.py + 1} px={s.user.px + 1} radius={s.user.radius} fill={fill} border={m.deleted ? tk.c.borderWeak : editing ? tk.c.primary : undefined} align="start">
+      {m.replyTo && !m.deleted ? <ReplyQuote preview={m.replyTo} mine={mine} conversationId={conversationId} /> : null}
+      {m.deleted ? (
+        <text {...SMALL} size={fontSize.base} color={color} italic>
+          {t("messages.deleted")}
+        </text>
+      ) : (
+        <MessageText m={m} color={color} />
+      )}
     </col>
   ) : null;
   return (
-    <row w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} hoverGroup>
-      {mine ? null : first ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : <box w={AVATAR} shrink={false} />}
+    <row w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+      {mine ? null : first ? (
+        <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
+          <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
+        </box>
+      ) : (
+        <box w={AVATAR} shrink={false} />
+      )}
       <col maxW="78%" minW={0} align={mine ? "end" : "start"} gap={2}>
         {!mine && first && showName ? (
           <row gap={8} align="center" pl={4} pb={2}>
-            <text {...NAME} color={tk.c.textStrong} nowrap>
+            <text {...NAME} color={tk.c.textStrong} hoverColor={tk.c.primary} nowrap onPress={openAuthor}>
               {author?.name ?? t("messages.someone")}
             </text>
+            {handleBesideName(author) ? (
+              <text {...SMALL} color={tk.c.textWeak} nowrap>
+                {handleBesideName(author)}
+              </text>
+            ) : null}
             <text {...SMALL} color={tk.c.textWeaker} nowrap>
               {clockTime(m.createdAt)}
             </text>
           </row>
         ) : null}
         <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0}>
-          {mine ? <HoverActions m={m} conversationId={conversationId} mine author={author} /> : null}
+          {actions && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} /> : null}
           <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
-            {image ? <ImageAttachment conversationId={conversationId} attachment={image} /> : null}
+            {images.map((a) => (
+              <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
+            ))}
+            {files.map((a) => (
+              <FileAttachment key={a.id} conversationId={conversationId} attachment={a} mine={mine} />
+            ))}
             {bubble}
           </col>
-          {mine ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} />}
+          {!actions || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} />}
         </row>
-        {m.linkPreview ? <LinkCard preview={m.linkPreview} /> : null}
+        {m.linkPreview && !m.deleted ? <LinkCard preview={m.linkPreview} conversationId={conversationId} /> : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} />
         {m.pinned || m.via === "stella" || caption ? (
           <row gap={10} align="center" px={4} pt={2}>
@@ -310,15 +452,47 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             ) : null}
           </row>
         ) : null}
-        {last && mine && !showName ? null : null}
       </col>
     </row>
   );
 });
 
-function ActivityLine({ activity, people }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson> }) {
+export function ConversationStart({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const tk = useTokens();
+  const p = useConversationPresentation(conversation)!;
+  const title =
+    conversation.kind === "dm" ? t("messages.start.dm", { name: conversation.title }) : conversation.kind === "channel" ? t("messages.start.channel", { name: conversation.title }) : t("messages.start.group", { name: conversation.title });
+  return (
+    <col w="full" gap={10} pt={24} pb={18} align="center">
+      {conversation.kind === "dm" ? (
+        <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} src={p.peer?.avatarUrl} size={64} />
+      ) : conversation.kind === "group" ? (
+        <GroupAvatar size={64} />
+      ) : (
+        <box w={64} h={64} center radius={radius["4xl"]} fill={mixOklch(tk.c.foreground, tk.dark ? 8 : 5, "transparent")}>
+          <ChannelGlyph size={28} isPrivate={conversation.private} color={tk.c.textBase} />
+        </box>
+      )}
+      <text {...HEADER_TITLE} size={fontSize["2xl"]} color={tk.c.textStrong} textAlign="center">
+        {title}
+      </text>
+      {conversation.kind === "channel" && conversation.topic ? (
+        <text {...SMALL} size={fontSize.base} color={tk.c.textWeak} textAlign="center" maxW={440}>
+          {conversation.topic}
+        </text>
+      ) : conversation.kind === "dm" && p.peer ? (
+        <text {...SMALL} size={fontSize.base} color={tk.c.textWeak}>
+          {`@${p.peer.handle}`}
+        </text>
+      ) : null}
+    </col>
+  );
+}
+export function ActivityLine({ activity: all, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
+  const t = useT();
+  const tk = useTokens();
+  const activity = all.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = activity.filter((a) => a.kind === "typing").map((a) => people[a.personId]?.name.split(" ")[0] ?? t("messages.someone"));
   const stella = activity.filter((a) => a.kind === "stella").map((a) => people[a.personId]?.name.split(" ")[0] ?? t("messages.someone"));
   if (typing.length === 0 && stella.length === 0) return null;
@@ -340,12 +514,14 @@ export function useConversationPresentation(conversation: SocialConversation | n
   if (!conversation) return null;
   const team = conversation.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
   const peer = conversation.peer;
-  const subtitle =
+  const guard = conversation.kind === "dm" ? handleBesideName(peer ?? undefined) : null;
+  const plain =
     conversation.kind === "dm"
       ? peer?.status || (peer?.presence === "online" ? t("messages.presence.online") : peer?.presence === "idle" ? t("messages.presence.idle") : `@${peer?.handle ?? ""}`)
       : conversation.kind === "channel"
         ? conversation.topic || (team?.name ?? "")
         : tPlural("messages.members", conversation.memberCount);
+  const subtitle = guard && !plain.startsWith("@") ? `${guard} · ${plain}` : plain;
   return { title: conversation.title, subtitle, team, peer };
 }
 
@@ -397,49 +573,193 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
 /** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
+  const tPlural = useTPlural();
   const tk = useTokens();
   const l = bubbleLook(tk);
-  const thread = useSocialThread(conversationId);
+  const win = useThreadWindow(conversationId);
   const inbox = useSocialInbox();
+  const nav = useMessagesNav();
   const meId = inbox?.me?.id;
-  const conversation = thread?.conversation ?? null;
-  const [readMark] = useState(() => ({ lastReadSeq: conversation?.lastReadSeq ?? 0, unread: conversation?.unread ?? 0 }));
-  const rows = useMemo(() => (thread ? buildRows(thread.messages, readMark.lastReadSeq, readMark.unread) : []), [thread, readMark]);
+  const conversation = win?.thread.conversation ?? null;
+  const scrollId = `messages-timeline-${conversationId.replace(/[^\w-]/gu, "_")}`;
+  const [readMark, setReadMark] = useState<{ lastReadSeq: number; unread: number } | null>(null);
+  if (readMark === null && conversation) setReadMark({ lastReadSeq: conversation.lastReadSeq, unread: conversation.unread });
+  const mark = readMark ?? { lastReadSeq: 0, unread: 0 };
+  const rows = useMemo(() => (win ? buildRows(win.messages, mark.lastReadSeq, mark.unread) : []), [win, mark.lastReadSeq, mark.unread]);
+  const [away, setAway] = useState(false);
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const atEndRef = useRef(true);
+  const markedRef = useRef(0);
+  const winRef = useRef(win);
+  winRef.current = win;
+
+  const latestSeq = win?.thread.messages[win.thread.messages.length - 1]?.seq ?? 0;
+  const markRead = useCallback(() => {
+    const w = winRef.current;
+    if (!w || w.detached || !w.thread.conversation) return;
+    const seq = w.thread.messages[w.thread.messages.length - 1]?.seq ?? 0;
+    if (seq <= markedRef.current || (seq <= w.thread.conversation.lastReadSeq && w.thread.conversation.unread === 0)) return;
+    markedRef.current = seq;
+    void socialCall("social.markRead", { conversationId, seq }).catch(() => {
+      markedRef.current = 0;
+    });
+  }, [conversationId]);
   useEffect(() => {
-    const last = thread?.messages[thread.messages.length - 1];
-    if (last) void socialCall("social.markRead", { conversationId, seq: last.seq });
-  }, [conversationId, thread]);
-  if (!thread || !conversation) return null;
+    if (atEndRef.current) markRead();
+  }, [latestSeq, markRead]);
+
+  useEffect(() => {
+    const say = () => void socialCall("social.focus", { conversationId }).catch(() => {});
+    say();
+    const timer = setInterval(say, 40_000);
+    return () => {
+      clearInterval(timer);
+      void socialCall("social.focus", { conversationId: null }).catch(() => {});
+    };
+  }, [conversationId]);
+
+  const landedRef = useRef(false);
+  useEffect(() => {
+    if (landedRef.current || !win || !readMark) return;
+    landedRef.current = true;
+    if (readMark.unread <= 0 || nav.jump) return;
+    const firstUnread = readMark.lastReadSeq + 1;
+    void win.reveal(firstUnread).then((found) => {
+      if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "unread", 120), 60);
+    });
+  }, [win, readMark, nav.jump, scrollId]);
+
+  const jump = nav.jump && nav.jump.conversationId === conversationId ? nav.jump : null;
+  useEffect(() => {
+    if (!jump || !win) return;
+    let live = true;
+    void win.reveal(jump.seq).then((found) => {
+      if (!live) return;
+      messagesNav.clearJump();
+      if (!found) return;
+      setTimeout(() => {
+        void rune().scroll.toKey(scrollId, `m-${jump.seq}`, 160);
+        setHighlight(jump.seq);
+        setTimeout(() => setHighlight((h) => (h === jump.seq ? null : h)), 1600);
+      }, 60);
+    });
+    return () => {
+      live = false;
+    };
+  }, [jump?.nonce, Boolean(win)]);
+
+  const onScroll = useCallback(
+    (p: ScrollPos) => {
+      const viewport = p.viewport[1];
+      const fromEnd = p.maxY - p.y;
+      const atEnd = fromEnd < 24;
+      if (atEnd !== atEndRef.current) {
+        atEndRef.current = atEnd;
+        if (atEnd) markRead();
+      }
+      setAway(fromEnd > viewport * 0.75);
+      const w = winRef.current;
+      if (!w) return;
+      if (p.y < viewport * 1.5 && w.hasOlder) void w.loadOlder();
+      if (w.detached && fromEnd < viewport * 1.5) void w.loadNewer();
+    },
+    [markRead],
+  );
+
+  const toLatest = useCallback(() => {
+    const w = winRef.current;
+    if (w?.detached) {
+      w.toLatest();
+      setTimeout(() => void rune().scroll.to(scrollId, "end", { animate: false }), 30);
+    } else void rune().scroll.to(scrollId, "end", { animate: true });
+  }, [scrollId]);
+
+  if (!win || !conversation) return null;
   const showNames = conversation.kind !== "dm";
+  const people = win.people;
+  const newSinceAway = conversation.unread;
   return (
-    <col id={`messages-timeline-${conversationId.replace(/[^\w-]/gu, "_")}`} w="full" h="full" scrollY stickBottom>
-      <col w="full" grow={1} />
-      <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
-        {rows.map((row) => {
-          if (row.kind === "day") return <ChatTimeDivider key={row.key} timestampMs={row.at} />;
-          if (row.kind === "unread")
-            return (
-              <row key={row.key} w="full" align="center" gap={10} py={10}>
-                <box grow={1} h={1} fill={l.divider} />
-                <text {...SMALL} weight={600} color={l.unreadText} nowrap>
-                  {t("messages.newMessages")}
-                </text>
-                <box grow={1} h={1} fill={l.divider} />
-              </row>
-            );
-          if (row.kind === "system")
-            return (
-              <row key={row.key} w="full" justify="center" py={6}>
-                <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
-                  {systemText(row.message, thread.people, meId, t)}
-                </text>
-              </row>
-            );
-          const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? thread.people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} />;
-        })}
-        <ActivityLine activity={thread.activity} people={thread.people} />
+    <box w="full" h="full">
+      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup>
+        <col w="full" grow={1} />
+        <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
+          {win.hasOlder ? (
+            <row w="full" h={36} center>
+              <WorkingDots />
+            </row>
+          ) : (
+            <ConversationStart conversation={conversation} />
+          )}
+          <list w="full" estimate={56} overscan={[12, 12]} growth={false}>
+            {rows.map((row) => {
+              if (row.kind === "day")
+                return (
+                  <box key={row.key} w="full">
+                    <ChatTimeDivider timestampMs={row.at} />
+                  </box>
+                );
+              if (row.kind === "unread")
+                return (
+                  <row key={row.key} id="messages-unread-line" w="full" align="center" gap={10} py={10}>
+                    <box grow={1} h={1} fill={l.divider} />
+                    <text {...SMALL} weight={600} color={l.unreadText} nowrap>
+                      {t("messages.newMessages")}
+                    </text>
+                    <box grow={1} h={1} fill={l.divider} />
+                  </row>
+                );
+              if (row.kind === "system")
+                return (
+                  <row key={row.key} w="full" justify="center" py={6}>
+                    <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
+                      {systemText(row.message, people, meId, t)}
+                    </text>
+                  </row>
+                );
+              const m = row.message;
+              return (
+                <MessageRow
+                  key={row.key}
+                  m={m}
+                  first={row.first}
+                  last={row.last}
+                  mine={m.authorId === meId}
+                  author={m.authorId ? people[m.authorId] : undefined}
+                  showName={showNames}
+                  conversationId={conversationId}
+                  highlight={highlight === m.seq}
+                  editing={nav.editing?.conversationId === conversationId && nav.editing.seq === m.seq}
+                />
+              );
+            })}
+          </list>
+          {win.detached ? null : <ActivityLine activity={win.thread.activity} people={people} meId={meId} />}
+        </col>
       </col>
-    </col>
+      {away || win.detached ? (
+        <box absolute={{ bottom: bottomInset + 12, left: 0, right: 0 }} raise={2} h={34} center>
+          <row
+            id="messages-jump-latest"
+            role="button"
+            focusable
+            h={32}
+            px={14}
+            gap={6}
+            align="center"
+            radius={radius.full}
+            fill={l.actionBar}
+            border={tk.c.borderWeak}
+            shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]}
+            hover={mixOklch(tk.c.foreground, tk.dark ? 14 : 6, l.actionBar)}
+            onPress={toLatest}
+          >
+            <Icon icon={Icons.stella.ChevronDown} size={14} color={tk.c.textBase} />
+            <text {...SMALL} size={fontSize.sm} weight={550} color={tk.c.textBase} nowrap>
+              {newSinceAway > 0 ? tPlural("messages.jumpNew", newSinceAway) : t("messages.jumpLatest")}
+            </text>
+          </row>
+        </box>
+      ) : null}
+    </box>
   );
 });

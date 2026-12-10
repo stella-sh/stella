@@ -44,9 +44,8 @@ import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
-import { MessagesListPanel, MessagesMain, MessagesSidebar, peopleShownFor } from "../features/messages/MessagesSurface";
+import { MessagesListPanel, MessagesMain, MessagesOverlays, MessagesSidebar, peopleShownFor } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
-import { AddFriendDialog } from "../features/messages/AddFriendDialog";
 
 export type { ChatColumnProps };
 
@@ -469,7 +468,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         <ChatScrollbar scrollId={list.scrollId} onDrag={handleThumbDrag} />
       </row>
       {ownPlaces ? <LookPlaces /> : null}
-      <AddFriendDialog />
+      <MessagesOverlays />
     </row>
   );
 });
