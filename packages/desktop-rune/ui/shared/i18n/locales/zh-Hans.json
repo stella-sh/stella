@@ -5107,5 +5107,66 @@
       "failedTitle": "消息未能加载",
       "failedBody": "请检查网络连接，然后重新打开消息。"
     }
+  },
+  "calls": {
+    "call": "Call",
+    "start": "Start a call",
+    "join": "Join",
+    "joinVoice": "Join voice",
+    "joinHere": "Join here",
+    "inCall": "In call",
+    "inCallTitle": "You're in this call",
+    "goingOn": "Call going on",
+    "voiceGoingOn": "Voice going on",
+    "elsewhere": "You're in this call on another device",
+    "twoNames": "{a} and {b}",
+    "namesAndMore": {
+      "one": "{a}, {b} and {count} other",
+      "other": "{a}, {b} and {count} others"
+    },
+    "you": "You",
+    "connecting": "Connecting…",
+    "reconnecting": "Reconnecting…",
+    "ringing": "Ringing…",
+    "waiting": "Waiting for others",
+    "ended": "Call ended",
+    "errorTitle": "Call problem",
+    "openConversation": "Open {title}",
+    "resize": "Resize the call",
+    "withShortcut": "{label} ({keys})",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "deafen": "Deafen",
+    "undeafen": "Undeafen",
+    "cameraOn": "Turn on camera",
+    "cameraOff": "Turn off camera",
+    "chooseCamera": "Choose camera",
+    "shareScreen": "Share your screen",
+    "stopSharing": "Stop sharing",
+    "leave": "Leave call",
+    "settings": {
+      "title": "Call settings",
+      "input": "Microphone",
+      "output": "Speakers",
+      "camera": "Camera",
+      "volume": "Call volume",
+      "voiceProcessing": "Echo and noise reduction",
+      "systemDefault": "System default",
+      "unnamedDevice": "Unnamed device"
+    },
+    "person": {
+      "menu": "Volume for {name}",
+      "volume": "Volume for {name}",
+      "muteForMe": "Mute for me",
+      "unmuteForMe": "Unmute for me"
+    },
+    "incoming": {
+      "title": "Incoming call",
+      "group": "{name} is calling the group",
+      "notify": "is calling you",
+      "notifyGroup": "{name} is calling the group",
+      "accept": "Accept",
+      "decline": "Decline"
+    }
   }
 }
