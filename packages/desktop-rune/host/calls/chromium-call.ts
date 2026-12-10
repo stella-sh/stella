@@ -22,10 +22,11 @@ const BRIDGE_SCRIPT = `(() => {
 const JPEG_QUALITY = 70;
 /**
  * The stage renders and streams at 1× (a 2× stage would software-encode four times the pixels per frame with
- * --disable-gpu), and every second compositor frame: about 30 fps.
+ * --disable-gpu), at most about 30 fps: Chromium sends the next frame only once this one is acked, so the ack waits
+ * out the rest of the frame's budget and the frames in between are never encoded.
  */
 const SCREENCAST_SCALE = 1;
-const SCREENCAST_EVERY_NTH_FRAME = 2;
+const SCREENCAST_FRAME_MS = 33;
 
 const testMediaArgs = (): string[] => {
   const args = new Set<string>();
@@ -113,6 +114,7 @@ export class ChromiumCallHost {
   private stageApplied = "";
   private screencasting = false;
   private frames = 0;
+  private lastFrameAt = 0;
   private stageChain: Promise<void> = Promise.resolve();
   private readonly frameListeners = new Set<FrameListener>();
 
@@ -224,7 +226,15 @@ export class ChromiumCallHost {
         return;
       case "Page.screencastFrame": {
         const proc = this.proc;
-        if (proc && this.sessionId) void proc.send("Page.screencastFrameAck", { sessionId: params.sessionId }, this.sessionId).catch(() => {});
+        const target = this.sessionId;
+        if (proc && target) {
+          const now = performance.now();
+          const wait = Math.max(0, this.lastFrameAt + SCREENCAST_FRAME_MS - now);
+          this.lastFrameAt = now + wait;
+          const ack = () => void proc.send("Page.screencastFrameAck", { sessionId: params.sessionId }, target).catch(() => {});
+          if (wait > 0) setTimeout(ack, wait);
+          else ack();
+        }
         if (!this.screencasting) return;
         const data = String(params.data ?? "");
         const size = jpegSize(data);
@@ -319,7 +329,7 @@ export class ChromiumCallHost {
       quality: JPEG_QUALITY,
       maxWidth: Math.round(stage.w * stage.scale),
       maxHeight: Math.round(stage.h * stage.scale),
-      everyNthFrame: SCREENCAST_EVERY_NTH_FRAME,
+      everyNthFrame: 1,
     }, sessionId);
     this.screencasting = true;
   }
