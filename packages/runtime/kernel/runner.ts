@@ -235,15 +235,8 @@ export const createStellaHostRunner = (
     searchOptions?: { category?: string },
   ): Promise<WebSearchResult> => {
     try {
-      const trialBackendUrl = context.state.authToken?.trim() ? null : context.state.backendUrl?.trim();
-      if (trialBackendUrl && context.getDeviceSigner) {
-        const { trialWebSearch } = await import("./trial-web-search.js");
-        return await trialWebSearch({
-          backendUrl: trialBackendUrl,
-          signer: await context.getDeviceSigner(),
-          query,
-          ...(searchOptions?.category ? { category: searchOptions.category } : {}),
-        });
+      if (!context.state.authToken?.trim()) {
+        throw new Error("Stella's web search comes with Stella Cloud. Sign in to use it.");
       }
       const result = await context.backend.require().call("search.web", {
         query,
@@ -485,10 +478,8 @@ export const createStellaHostRunner = (
       const authToken = context.state.authToken?.trim();
       return baseUrl && authToken ? { baseUrl, authToken } : null;
     },
-    getStellaTrialSite: () => {
-      const baseUrl = context.state.backendUrl?.trim();
-      return baseUrl && !context.state.authToken?.trim() ? { baseUrl } : null;
-    },
+    // The signed-out trial of Stella's models is retired: Stella runs on the user's own AI, signed in or not.
+    getStellaTrialSite: () => null,
     pushedDevices: () =>
       context.state.authToken?.trim() ? pushedDevices(context.backend.client()) : undefined,
     loadExecutionContext: async () => await context.loadExecutionContext?.(),

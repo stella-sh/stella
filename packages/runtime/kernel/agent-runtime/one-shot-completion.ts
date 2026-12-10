@@ -19,6 +19,7 @@ import {
 import { createRuntimeLogger } from "../debug.js";
 import { withStellaModelCatalogMetadata } from "../stella-model-catalog.js";
 import { isStandInActive } from "@stella/contracts/stand-in";
+import { STELLA_OWN_AI_NEEDED_MESSAGE, stellaOwnAiNeeded } from "@stella/contracts/stella-usage-limit";
 import type {
   RuntimeOneShotCompletionRequest,
   RuntimeOneShotCompletionResult,
@@ -32,6 +33,21 @@ import {
 } from "../gateway-session.js";
 
 const logger = createRuntimeLogger("agent-runtime.one-shot-completion");
+
+/**
+ * An account with no Stella models (Stella runs on the user's own AI) is refused every Stella-model call. Background
+ * callers (memory merges, view asks, notes) would otherwise call the gateway again each time; after one refusal they
+ * fail at once, without a request, until the account changes or a while has passed.
+ */
+const OWN_AI_REFUSAL_QUIET_MS = 30 * 60_000;
+let ownAiRefusal: { at: number; token: string } | null = null;
+
+const ownAiRefusedRecently = (token: string): boolean =>
+  ownAiRefusal !== null && ownAiRefusal.token === token && Date.now() - ownAiRefusal.at < OWN_AI_REFUSAL_QUIET_MS;
+
+const noteOwnAiRefusal = (message: string | undefined, token: string): void => {
+  if (stellaOwnAiNeeded(message)) ownAiRefusal = { at: Date.now(), token };
+};
 
 export type OneShotCompletionRuntimeContext = {
   stellaAppDir: string;
@@ -289,6 +305,10 @@ export const runOneShotCompletion = async (args: {
     if (!route) {
       throw new Error("No usable model route was selected.");
     }
+    const accountToken = runtime.getAuthToken()?.trim() ?? "";
+    if (route.route === "stella" && ownAiRefusedRecently(accountToken)) {
+      throw new Error(STELLA_OWN_AI_NEEDED_MESSAGE);
+    }
     const { completeOnRoute, readAssistantText } = await import(
       "../llm-completion.js"
     );
@@ -306,8 +326,12 @@ export const runOneShotCompletion = async (args: {
       ...(onDelta ? { onDelta } : {}),
       ...(signal ? { signal } : {}),
     });
+    if (route.route === "stella") noteOwnAiRefusal(response.errorMessage, accountToken);
     return { text: readAssistantText(response) };
   } catch (error) {
+    if (route?.route === "stella") {
+      noteOwnAiRefusal(error instanceof Error ? error.message : String(error), runtime.getAuthToken()?.trim() ?? "");
+    }
     logger.debug("one-shot.completion.failed", {
       agentType: request.agentType,
       provider: useClaudeCode ? "claude-code" : route?.model.provider,
