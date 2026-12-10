@@ -13,6 +13,7 @@ import {
   DRIVE_DIRECT_PUT_PATH,
   DRIVE_FOLDER_TRASH_MAX_BYTES,
   DRIVE_FOLDER_TRASH_MAX_FILES,
+  DRIVE_MOVE_MAX_FILES,
   type DriveFile,
   type DriveFinalizeResult,
 } from "@stella/contracts/backend/drive";
@@ -37,7 +38,8 @@ export type DriveSync = DriveOnDemand & {
   stop: () => Promise<void>;
 };
 
-type RemoteEntry = { updatedAt: number; size: number; downloadUrl?: string };
+/** version: names the stored bytes (a move in the Drive keeps it); absent from older servers' listings. */
+type RemoteEntry = { updatedAt: number; size: number; downloadUrl?: string; version?: string };
 /** placeholder: a file with no permissions at all, which is how a file kept only online stands in the folder. */
 type LocalEntry = { size: number; mtimeMs: number; ino: string; atimeMs?: number; placeholder?: boolean };
 type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localMtimeMs: number; localIno: string };
@@ -48,7 +50,12 @@ type BaseEntry = { remoteUpdatedAt: number; size: number; sha256: string; localM
  * here whatever its use.
  */
 type BaseKeep = { online: boolean; usedAtMs: number; origin: "here" | "there" | ""; pinned: boolean };
-type BaseRow = BaseEntry & BaseKeep;
+/**
+ * The Drive's version of the synced revision, when a listing said it: only trusted while versionAt is that revision
+ * (remoteUpdatedAt), since a base rewritten for a new revision (here, or by an older Stella) leaves it behind.
+ */
+type BaseVersion = { version: string | null; versionAt: number };
+type BaseRow = BaseEntry & BaseKeep & BaseVersion;
 
 export type { DriveKeepSnapshot, DriveKeepState };
 
@@ -110,6 +117,8 @@ const WINDOWS = process.platform === "win32";
 const ON_DEMAND = true;
 const RETRY_BASE_MS = 15_000;
 const RETRY_MAX_MS = 30 * 60_000;
+// A server without drive.move is asked again after this long (it may have been updated meanwhile).
+const MOVE_RETRY_UNSUPPORTED_MS = 30 * 60_000;
 const FOLDER_TRASH_LIMIT = 50;
 const DRIVE_PATH_MAX = 400;
 const NAME_MAX_BYTES = 255;
@@ -295,13 +304,18 @@ export const startDriveSync = (deps: {
   const timers = new Set<() => void>();
   const retryAt = new Map<string, { at: number; failures: number }>();
   let localTimer: (() => void) | null = null;
-  let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, placeholders: 0, freed: 0 };
+  let counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, moved: 0, placeholders: 0, freed: 0 };
   // Paths a download on demand, a placeholder or giving space back is working on outside a pass's own jobs. A pass
   // neither plans for nor deletes them meanwhile: such a file is briefly not at its name while it is swapped.
   const inFlight = new Map<string, Promise<unknown>>();
   let lastEvictionAt = 0;
   // A moved placeholder's old name (key) waits to be deleted from the Drive until its new name (value) is sent up.
   const heldMoves = new Map<string, string>();
+  // A held move whose new name is now in the Drive (old name -> new name): the old name's delete is the second half of
+  // a move, so it doesn't stay in Recently deleted (only for servers without drive.move, which moves in place).
+  const movedTo = new Map<string, string>();
+  // Servers from before drive.move answer "Unknown function"; asked again after a while (the server may be updated).
+  let moveUnsupportedUntil = 0;
   let evicting: Promise<void> | null = null;
   // Windows: placeholders work only where this folder's disk takes sparse files and per-file permissions (NTFS); found
   // out once per folder by making one, so anything else keeps every file. The answer is kept in state.sqlite under the
@@ -429,8 +443,10 @@ export const startDriveSync = (deps: {
     used_at: number;
     origin: string;
     pinned: number;
+    version: string | null;
+    version_at: number;
   };
-  const BASE_COLUMNS = "path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned";
+  const BASE_COLUMNS = "path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned, version, version_at";
   const rowOf = (row: BaseSqlRow): BaseRow => ({
     remoteUpdatedAt: Number(row.remote_updated_at),
     size: Number(row.size),
@@ -441,6 +457,8 @@ export const startDriveSync = (deps: {
     usedAtMs: Number(row.used_at),
     origin: row.origin === "here" || row.origin === "there" ? row.origin : "",
     pinned: Number(row.pinned) === 1,
+    version: row.version ?? null,
+    versionAt: Number(row.version_at ?? 0),
   });
   const baseOf = (owner: string, rel: string): BaseRow | null => {
     const row = db!.statements.prepare(`SELECT ${BASE_COLUMNS} FROM base WHERE owner = ? AND path = ?`).get(owner, rel) as BaseSqlRow | undefined;
@@ -467,6 +485,10 @@ export const startDriveSync = (deps: {
       )
       .run(owner, rel, entry.remoteUpdatedAt, entry.size, entry.sha256, entry.localMtimeMs, entry.localIno, online ? 1 : 0, usedAtMs, origin, pinned ? 1 : 0);
   };
+  const setVersion = (owner: string, rel: string, version: string, at: number) =>
+    db!.statements.prepare("UPDATE base SET version = ?, version_at = ? WHERE owner = ? AND path = ?").run(version, at, owner, rel);
+  /** The Drive version this computer last synced of a file, when known for exactly that revision. */
+  const versionOf = (base: BaseRow): string | null => (base.version && base.versionAt === base.remoteUpdatedAt ? base.version : null);
   const setUsed = (owner: string, rel: string, at: number) =>
     db!.statements.prepare("UPDATE base SET used_at = MAX(used_at, ?) WHERE owner = ? AND path = ?").run(at, owner, rel);
   const setPinnedRow = (owner: string, rel: string, pinned: boolean) =>
@@ -543,6 +565,8 @@ export const startDriveSync = (deps: {
         ["used_at", "used_at REAL NOT NULL DEFAULT 0"],
         ["origin", "origin TEXT NOT NULL DEFAULT ''"],
         ["pinned", "pinned INTEGER NOT NULL DEFAULT 0"],
+        ["version", "version TEXT"],
+        ["version_at", "version_at INTEGER NOT NULL DEFAULT 0"],
       ] as const) {
         if (!baseColumns.has(name)) connection.exec(`ALTER TABLE base ADD COLUMN ${sql}`);
       }
@@ -796,7 +820,7 @@ export const startDriveSync = (deps: {
           ...(after !== undefined ? { after } : {}),
         });
         for (const file of page.files) {
-          if (syncable(file.path)) files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes });
+          if (syncable(file.path)) files.set(file.path, { updatedAt: file.updatedAt, size: file.sizeBytes, ...(file.version ? { version: file.version } : {}) });
         }
         const last = page.files.at(-1);
         if (!page.more || !last) break;
@@ -832,6 +856,7 @@ export const startDriveSync = (deps: {
               updatedAt: up.updatedAt,
               size: up.sizeBytes,
               ...(up.downloadUrl ? { downloadUrl: up.downloadUrl } : {}),
+              ...(up.version ? { version: up.version } : {}),
             });
           }
         }
@@ -1179,6 +1204,7 @@ export const startDriveSync = (deps: {
     let fileUrl = entry.downloadUrl;
     let expectedSize = entry.size;
     let fileUpdatedAt: number | undefined = entry.downloadUrl ? entry.updatedAt : undefined;
+    let fileVersion: string | undefined = entry.downloadUrl ? entry.version : undefined;
     let response: Response | null = null;
     if (fileUrl) {
       response = await fetchWithInactivity(fetch, fileUrl, {}, { label: `Downloading ${rel}`, idleMs: REQUEST_BUDGET_MS.transferIdle }).catch(() => null);
@@ -1189,6 +1215,7 @@ export const startDriveSync = (deps: {
       fileUrl = file.url;
       expectedSize = file.sizeBytes;
       fileUpdatedAt = file.updatedAt;
+      fileVersion = file.updatedAt !== undefined ? file.version : undefined;
       response = await fetchWithInactivity(fetch, fileUrl, {}, { label: `Downloading ${rel}`, idleMs: REQUEST_BUDGET_MS.transferIdle });
     }
     if (!response.ok || !response.body) throw new Error(`download failed (${response.status})`);
@@ -1221,6 +1248,7 @@ export const startDriveSync = (deps: {
           return;
         }
         stamp = entry.updatedAt;
+        fileVersion = entry.version;
       }
       await realParent(rel, true);
       await fs.chmod(temporary, 0o644).catch(() => undefined);
@@ -1254,7 +1282,7 @@ export const startDriveSync = (deps: {
       }
       counts.downloaded += 1;
       if (options.record === false) return;
-      remote?.set(rel, { updatedAt: stamp, size });
+      remote?.set(rel, { updatedAt: stamp, size, ...(fileVersion ? { version: fileVersion } : {}) });
       const before = baseOf(owner, rel);
       putBase(
         owner,
@@ -1388,7 +1416,7 @@ export const startDriveSync = (deps: {
       again = true;
       return;
     }
-    remote?.set(rel, { updatedAt: entry.updatedAt, size: entry.size });
+    remote?.set(rel, { updatedAt: entry.updatedAt, size: entry.size, ...(entry.version ? { version: entry.version } : {}) });
     const before = baseOf(owner, rel);
     putBase(
       owner,
@@ -1826,9 +1854,26 @@ export const startDriveSync = (deps: {
     counts.removed += 1;
   };
 
+  /**
+   * The delete of a moved file's old name (servers without drive.move) isn't a delete the person made: once its new name
+   * is in the Drive, its Recently deleted entry goes too. What the old name held at that revision is what the move took
+   * along (changed since only as a file edited in place would be), so nothing is lost.
+   */
+  const forgetMovedEntries = async (client: BackendClient, owner: string, rels: string[], entries: Array<{ id: string }>) => {
+    if (entries.length === 0 || !rels.every((rel) => movedTo.has(rel) && baseOf(owner, movedTo.get(rel)!) !== null)) return;
+    try {
+      await client.call("drive.deleteForever", { ids: entries.map((entry) => entry.id) });
+      for (const rel of rels) log("move-finished", { path: movedTo.get(rel), from: rel });
+    } catch (error) {
+      log("move-trash-kept", { paths: rels.slice(0, 5), error: describe(error) });
+    }
+    for (const rel of rels) movedTo.delete(rel);
+  };
+
   const trashRemote = async (client: BackendClient, owner: string, rel: string, base: BaseEntry): Promise<"done" | "conflict"> => {
     try {
-      await client.call("drive.moveToTrash", { paths: [rel], exact: true, expectedUpdatedAt: base.remoteUpdatedAt });
+      const { entries } = await client.call("drive.moveToTrash", { paths: [rel], exact: true, expectedUpdatedAt: base.remoteUpdatedAt });
+      if (movedTo.has(rel)) await forgetMovedEntries(client, owner, [rel], entries);
     } catch (error) {
       if (isVersionMismatch(error)) return "conflict";
       throw error;
@@ -1870,7 +1915,8 @@ export const startDriveSync = (deps: {
     for (const [index, expectedFiles] of batches.entries()) {
       const batch = expectedFiles.map((file) => file.path);
       try {
-        await client.call("drive.moveToTrash", { paths: [`${dir}/`], expectedFiles });
+        const { entries } = await client.call("drive.moveToTrash", { paths: [`${dir}/`], expectedFiles });
+        if (batch.some((rel) => movedTo.has(rel))) await forgetMovedEntries(client, owner, batch, entries);
       } catch (error) {
         if (isVersionMismatch(error)) return "conflict";
         if (index === 0 && oldServerRefused(error, "expectedFiles")) return "unsupported";
@@ -2005,6 +2051,167 @@ export const startDriveSync = (deps: {
     );
   };
 
+  /**
+   * Versions of what was synced, from the listing, so another computer's move of a file is recognised here later.
+   * Run before a pass plans and again after it (for what it just brought down or placed).
+   */
+  const recordVersions = (owner: string, snapshot: Map<string, RemoteEntry>, bases: Map<string, BaseRow>) => {
+    const versioned: Array<[string, string, number]> = [];
+    for (const [rel, base] of bases) {
+      const listed = snapshot.get(rel);
+      if (listed?.version && listed.updatedAt === base.remoteUpdatedAt && versionOf(base) !== listed.version) {
+        versioned.push([rel, listed.version, listed.updatedAt]);
+        bases.set(rel, { ...base, version: listed.version, versionAt: listed.updatedAt });
+      }
+    }
+    if (versioned.length === 0) return;
+    db!.exec("BEGIN");
+    try {
+      for (const [rel, version, at] of versioned) setVersion(owner, rel, version, at);
+      db!.exec("COMMIT");
+    } catch (error) {
+      db!.exec("ROLLBACK");
+      throw error;
+    }
+  };
+
+  /**
+   * Moves, before a pass plans anything else. Here: a synced file showing up at a new name with the same identity (a
+   * rename keeps the inode; size and time unchanged, or still the same placeholder) while its old name is gone and
+   * unchanged in the Drive is moved in the Drive in place (drive.move): no upload, no download for a placeholder, and
+   * nothing in Recently deleted. Elsewhere: a file gone from the Drive whose very version (same stored bytes) now
+   * shows at a new name is renamed here to match, keeping what this computer keeps of it. A move the server refuses
+   * (changed meanwhile, the name taken) or can't make (an older server) is left to the usual plan: the new name goes up
+   * and the old name's delete waits until it is in (heldMoves), and then doesn't stay in Recently deleted.
+   */
+  const applyMoves = async (
+    client: BackendClient,
+    owner: string,
+    snapshot: Map<string, RemoteEntry>,
+    local: Map<string, LocalEntry>,
+    bases: Map<string, BaseRow>,
+    skip: Set<string>,
+  ): Promise<void> => {
+    const usable = (rel: string) => syncable(rel) && !rel.startsWith(`${DRIVE_TRANSFERS_ROOT}/`) && due(rel) && !inFlight.has(rel);
+    const localHas = (rel: string) => local.has(rel) || (foldCase && [...local.keys()].some((other) => caseKey(other) === caseKey(rel)));
+    const adopt = (rel: string, from: string, base: BaseRow, entry: LocalEntry, remoteEntry: RemoteEntry) => {
+      putBase(
+        owner,
+        rel,
+        { remoteUpdatedAt: remoteEntry.updatedAt, size: base.size, sha256: base.sha256, localMtimeMs: entry.mtimeMs, localIno: entry.ino },
+        { online: base.online, usedAtMs: base.usedAtMs, origin: base.origin, pinned: base.pinned },
+      );
+      if (remoteEntry.version) setVersion(owner, rel, remoteEntry.version, remoteEntry.updatedAt);
+      dropBase(owner, from);
+      bases.delete(from);
+      bases.set(rel, baseOf(owner, rel)!);
+      counts.moved += 1;
+    };
+
+    // Moved here.
+    const goneHere = new Map<string, string>();
+    const sharedIno = new Set<string>();
+    for (const [rel, base] of bases) {
+      if (local.has(rel) || !usable(rel) || snapshot.get(rel)?.updatedAt !== base.remoteUpdatedAt) continue;
+      if (goneHere.has(base.localIno)) sharedIno.add(base.localIno);
+      goneHere.set(base.localIno, rel);
+    }
+    const outgoing: Array<{ from: string; to: string; base: BaseRow; entry: LocalEntry }> = [];
+    if (goneHere.size > 0) {
+      for (const [rel, entry] of local) {
+        if (bases.has(rel) || snapshot.has(rel) || !usable(rel) || sharedIno.has(entry.ino)) continue;
+        const from = goneHere.get(entry.ino);
+        const base = from === undefined ? undefined : bases.get(from);
+        if (!from || !base || caseKey(from) === caseKey(rel) || entry.size !== base.size) continue;
+        const same = base.online ? entry.placeholder === true : !entry.placeholder && entry.mtimeMs === base.localMtimeMs;
+        if (!same || !(await localGap(from))) continue;
+        outgoing.push({ from, to: rel, base, entry });
+      }
+    }
+    if (outgoing.length > 0 && Date.now() >= moveUnsupportedUntil) {
+      for (let start = 0; start < outgoing.length; start += DRIVE_MOVE_MAX_FILES) {
+        const batch = outgoing.slice(start, start + DRIVE_MOVE_MAX_FILES);
+        let answer: { moved: Array<{ from: string; path: string; updatedAt: number; sizeBytes: number; version: string }>; failed: Array<{ from: string; reason: string }> };
+        try {
+          answer = await client.call("drive.move", {
+            moves: batch.map((move) => ({ from: move.from, to: move.to, expectedUpdatedAt: move.base.remoteUpdatedAt })),
+          });
+        } catch (error) {
+          if (error instanceof BackendRequestError && error.code === "NOT_FOUND" && /drive\.move/.test(error.message)) {
+            moveUnsupportedUntil = Date.now() + MOVE_RETRY_UNSUPPORTED_MS;
+            log("move-unsupported", {});
+            break;
+          }
+          // Not known whether it happened: neither name is planned until the next listing says.
+          remoteDirty = true;
+          for (const move of batch) {
+            skip.add(move.from);
+            skip.add(move.to);
+          }
+          failed(batch.flatMap((move) => [move.from, move.to]), error);
+          continue;
+        }
+        const byFrom = new Map(batch.map((move) => [move.from, move]));
+        for (const done of answer.moved) {
+          const move = byFrom.get(done.from);
+          if (!move || done.path !== move.to) continue;
+          const entry = { updatedAt: done.updatedAt, size: done.sizeBytes, version: done.version };
+          snapshot.delete(move.from);
+          snapshot.set(move.to, entry);
+          adopt(move.to, move.from, move.base, move.entry, entry);
+          log("moved", { path: move.to, from: move.from });
+        }
+        if (answer.failed.length > 0) {
+          // Changed or taken meanwhile: the usual plan handles both names once the listing is fresh.
+          remoteDirty = true;
+          log("move-refused", { files: answer.failed.length, sample: answer.failed.slice(0, 3) });
+        }
+      }
+    }
+    // Without drive.move, a file renamed here goes up under its new name first; its old name waits for that.
+    if (Date.now() < moveUnsupportedUntil) {
+      for (const move of outgoing) if (!move.base.online && !bases.has(move.to)) heldMoves.set(move.from, move.to);
+    }
+
+    // Moved elsewhere.
+    const goneThere = new Map<string, string>();
+    for (const [rel, base] of bases) {
+      const version = versionOf(base);
+      const entry = local.get(rel);
+      if (!version || snapshot.has(rel) || !entry || !usable(rel)) continue;
+      const unchanged = base.online ? entry.placeholder === true && entry.ino === base.localIno : sameLocal(entry, base);
+      if (unchanged) goneThere.set(version, rel);
+    }
+    if (goneThere.size === 0 || !(await sameRoot())) return;
+    for (const [rel, remoteEntry] of snapshot) {
+      const from = remoteEntry.version ? goneThere.get(remoteEntry.version) : undefined;
+      if (!from || bases.has(rel) || localHas(rel) || !usable(rel)) continue;
+      const base = bases.get(from);
+      if (!base || base.size !== remoteEntry.size) continue;
+      goneThere.delete(remoteEntry.version!);
+      try {
+        await withPath(from, () =>
+          withPath(rel, async () => {
+            const target = localPath(rel);
+            await fs.mkdir(path.dirname(target), { recursive: true });
+            // Never over something that turned up there meanwhile.
+            if (await lstatOrAbsent(target)) throw new Error("something is already at the new name");
+            const before = await fs.lstat(localPath(from));
+            if (!sameEntry(localOf(before), local.get(from))) throw new Error("the file changed here meanwhile");
+            await fs.rename(localPath(from), target);
+            const entry = localOf(await fs.lstat(target));
+            local.delete(from);
+            local.set(rel, entry);
+            adopt(rel, from, base, entry, remoteEntry);
+            await removeEmptyParents(from);
+            log("moved-here", { path: rel, from });
+          }),
+        );
+      } catch (error) {
+        log("move-here-skipped", { path: rel, from, error: describe(error) });
+      }
+    }
+  };
   const pass = async (): Promise<void> => {
     if (!db && !(await openState())) {
       later(LOCK_RETRY_MS, schedule);
@@ -2036,8 +2243,12 @@ export const startDriveSync = (deps: {
       later(RETRY_BASE_MS, schedule);
       return;
     }
-    const localByCase = new Map([...local.keys()].map((rel) => [caseKey(rel), rel]));
     const bases = allBases(owner);
+    recordVersions(owner, snapshot, bases);
+    // Names of a move whose outcome isn't known (the request failed): left alone until the next listing.
+    const moving = new Set<string>();
+    await applyMoves(client, owner, snapshot, local, bases, moving);
+    const localByCase = new Map([...local.keys()].map((rel) => [caseKey(rel), rel]));
     const paths = new Set<string>([...snapshot.keys(), ...local.keys(), ...bases.keys()]);
     // A kept folder that no longer holds anything (deleted, or moved away) stops being kept.
     for (const dir of keptFolders(owner)) {
@@ -2058,9 +2269,12 @@ export const startDriveSync = (deps: {
     const movedPlaceholders: Array<{ rel: string; src: string; entry: RemoteEntry; local: LocalEntry }> = [];
     const movedFrom = new Set<string>();
     for (const [src, dst] of heldMoves) {
-      if (bases.has(dst) || !local.has(dst)) heldMoves.delete(src);
-      else movedFrom.add(src);
+      if (bases.has(dst) || !local.has(dst)) {
+        heldMoves.delete(src);
+        if (bases.has(dst)) movedTo.set(src, dst);
+      } else movedFrom.add(src);
     }
+    for (const [src] of movedTo) if (!bases.has(src)) movedTo.delete(src);
     for (const [rel, entry] of local) {
       if (!entry.placeholder || bases.get(rel)?.online || inFlight.has(rel)) continue;
       const src = onlineByIno.get(entry.ino);
@@ -2088,6 +2302,7 @@ export const startDriveSync = (deps: {
         dropBase(owner, rel);
         continue;
       }
+      if (moving.has(rel)) continue;
       const folded = caseKey(rel);
       const separate = distinct?.has(folded) ?? false;
       const chosen = spelling?.chosen.get(folded);
@@ -2273,10 +2488,11 @@ export const startDriveSync = (deps: {
       });
     }
     await runAll(jobs);
+    if (db && !stopped) recordVersions(owner, snapshot, allBases(owner));
     if (onDemand) kickEviction(owner);
     if (Object.values(counts).some((count) => count > 0)) {
       log("synced", { ...counts });
-      counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, placeholders: 0, freed: 0 };
+      counts = { downloaded: 0, uploaded: 0, removed: 0, trashed: 0, moved: 0, placeholders: 0, freed: 0 };
     }
     for (const rel of [...retryAt.keys()]) if (!paths.has(rel)) retryAt.delete(rel);
     if (unsettled) later(Math.max(25, minSettleRemainingMs), schedule);
