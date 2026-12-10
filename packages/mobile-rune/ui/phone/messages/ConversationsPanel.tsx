@@ -333,12 +333,16 @@ function Unread({ conversation }: { conversation: SocialConversation }) {
   );
 }
 
-function preview(conversation: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
+function preview(conversation: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>, tPlural: ReturnType<typeof useTPlural>): string {
   const last = conversation.last;
   if (!last) return conversation.kind === "dm" && conversation.peer ? `@${conversation.peer.handle}` : "";
   // A conversation event reads as the timeline tells it ("You added Ana"), in the viewer's language.
   if (last.system) return systemLine(last.system, (id) => last.names?.[id], meId, t, conversation.kind);
-  const text = peoplePlainText(last.text) || t("messages.photo");
+  // Attachments alone are worded here, in the reader's language (the server's text is English).
+  const files = last.attachments;
+  const text = files && files.count > 0 && !peoplePlainText(last.text)
+    ? files.count > 1 ? tPlural("messages.search.attachments", files.count) : files.image ? t("messages.photo") : files.name || t("messages.photo")
+    : peoplePlainText(last.text) || t("messages.photo");
   if (last.authorId && last.authorId === meId) return `${t("messages.list.you")}: ${text}`;
   if (conversation.kind !== "dm" && last.authorName) {
     // A name that could pass for Stella carries its @handle here too.
@@ -399,7 +403,7 @@ function ConversationRow({ conversation, selected, meId }: { conversation: Socia
             </row>
           ) : (
             <text {...TEXT.listDetail} size={15} color={bold ? c.text : c.textMuted} maxLines={1} grow={1} shrink>
-              {preview(conversation, meId, t)}
+              {preview(conversation, meId, t, tPlural)}
             </text>
           )}
           <Unread conversation={conversation} />

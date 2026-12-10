@@ -14,7 +14,7 @@ import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import { chatAtEnd, chatFit } from "../../../../desktop-rune/ui/chat/chat-at-end";
 import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/PersonAvatar";
 import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
-import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { attachmentUrl, socialCall, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
 import { ColonSuggestions, colonChoices, EmoteMaker, EmoteMessageText, ReactionGlyph, replaceColonQuery, type ColonChoice } from "../../../../desktop-rune/ui/features/messages/emotes/EmoteParts";
 import { useSendableEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
@@ -25,6 +25,7 @@ import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/att
 import { messagesOutbox, outboxEntryOf, useOutboxEntries, withOutbox } from "../../../../desktop-rune/ui/features/messages/outbox";
 import { rememberEmote, useMessageEmotes, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
 import { CHAT_TEXT } from "../../../../desktop-rune/ui/kit";
+import { useBackendView } from "@/platform/backend/use-backend-view";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { attachmentOwnerKey, browserAttachmentUploads, currentBrowserAttachmentOwner, setBrowserAttachmentOwner, useUnsentBrowserAttachments } from "../../../../desktop-rune/ui/features/cloud/browser-chat-attachments";
@@ -182,8 +183,31 @@ function MessageText({ id, text: raw, color, mine = false }: { id: string; text:
   );
 }
 
+const thumbUrls = new Map<string, { url: string; expiresAt: number }>();
+/** A tile's picture: the server's thumbnail (the original only when the photo is opened). */
+function useThumbSource(conversationId: string, attachmentId: string): string | undefined {
+  const held = thumbUrls.get(attachmentId);
+  const [url, setUrl] = useState(held && held.expiresAt > Date.now() + 60_000 ? held.url : undefined);
+  useEffect(() => {
+    const h = thumbUrls.get(attachmentId);
+    if (h && h.expiresAt > Date.now() + 60_000) return void setUrl(h.url);
+    let live = true;
+    socialCall("social.attachmentUrl", { conversationId, attachmentId, variant: "thumb" }).then(
+      (r) => {
+        thumbUrls.set(attachmentId, { url: r.url, expiresAt: r.expiresAt });
+        if (live) setUrl(r.url);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [conversationId, attachmentId]);
+  return url;
+}
+
 function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
-  const src = useAttachmentSource(conversationId, attachment.id);
+  const src = useThumbSource(conversationId, attachment.id);
   const c = useRn();
   const w = 240;
   const h = attachment.width && attachment.height ? Math.min(320, Math.round((w * attachment.height) / attachment.width)) : 240;
@@ -457,9 +481,13 @@ async function confirmDelete(conversationId: string, seq: number, t: ReturnType<
   if (sure === "delete") await socialCall("social.delete", { conversationId, seq }).catch((e: unknown) => failed(t, e));
 }
 
-function ActivityLine({ activity, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
+/** Who is typing, and whose Stella is working: its own small view (`social.activity`), so a typing ping never re-sends the thread. */
+function ActivityLine({ conversationId, fallback, people: threadPeople, meId }: { conversationId: string; fallback: SocialThread["activity"] | undefined; people: Record<string, SocialPerson>; meId: string | undefined }) {
   const t = useT();
   const c = useRn();
+  const live = useBackendView("social.activity", { conversationId }).value;
+  const activity = live?.activity ?? fallback ?? [];
+  const people = live ? { ...threadPeople, ...live.people } : threadPeople;
   const others = activity.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = others.filter((a) => a.kind === "typing").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
   const stella = others.filter((a) => a.kind === "stella").map((a) => (a.personId === meId ? t("messages.you") : firstName(people[a.personId]?.name) || t("messages.someone")));
@@ -528,13 +556,21 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   useEffect(() => {
     if (outboxed.arrived.length) messagesOutbox.landed(conversationId, outboxed.arrived);
   }, [conversationId, outboxed.arrived]);
+  // Edits, deletes, reactions and pins on messages older than the live window come as `changed`:
+  // the copies held from older pages (or a jump's window) are replaced by seq.
+  const changed = thread?.changed;
+  const fresh = useMemo(() => {
+    if (!changed?.length) return null;
+    return new Map(changed.map((m) => [m.seq, m]));
+  }, [changed]);
   const messages = useMemo(() => {
-    if (windowed) return windowed.messages;
+    const swap = (list: SocialMessage[]) => (fresh ? list.map((m) => fresh.get(m.seq) ?? m) : list);
+    if (windowed) return swap(windowed.messages);
     const now = outboxed.messages;
     if (!older) return now;
     const first = live[0]?.seq ?? Number.MAX_SAFE_INTEGER;
-    return [...older.messages.filter((m) => m.seq < first), ...now];
-  }, [live, older, windowed, outboxed]);
+    return [...swap(older.messages.filter((m) => m.seq < first)), ...now];
+  }, [live, older, windowed, outboxed, fresh]);
   const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...threadPeople }), [older, windowed, threadPeople]);
   const hasOlder = windowed ? true : older ? older.hasOlder : (thread?.hasOlder ?? false);
   const rows = useMemo(() => buildRows(messages, unreadFrom ?? null), [messages, unreadFrom]);
@@ -675,7 +711,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
             </row>
           </row>
         ) : (
-          <ActivityLine activity={thread.activity} people={people} meId={meId} />
+          <ActivityLine conversationId={conversationId} fallback={thread.activity} people={people} meId={meId} />
         )}
         {conversation.canSend ? null : (
           <row w="full" justify="center" pt={14}>
