@@ -196,9 +196,6 @@ function PersonVolume({ call, personId, open, onOpenChange }: { call: SocialCall
             </text>
           }
         />
-        <text {...SMALL} color={tk.c.textWeak}>
-          {t("calls.person.volumeLabel")}
-        </text>
         <VolumeSlider id={`call-person-volume-slider-${personId}`} value={volume} label={t("calls.person.volume", { name })} onChange={(v) => calls.setVolume(personId, v)} />
         <row w="full" justify="end">
           <box id={`call-person-mute-${personId}`} role="button" focusable h={28} px={10} center radius={radius.full} hover={callLook(tk).controlHover} onPress={() => calls.setVolume(personId, volume === 0 ? 1 : 0)}>

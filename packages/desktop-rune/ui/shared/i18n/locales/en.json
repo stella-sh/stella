@@ -5223,7 +5223,6 @@
     "person": {
       "menu": "Volume for {name}",
       "volume": "Volume for {name}",
-      "volumeLabel": "How loud they are for you",
       "muteForMe": "Mute for me",
       "unmuteForMe": "Unmute for me"
     },
