@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name}님이 Stella에서 친구가 되자고 초대했어요",
+      "group": "{name}님이 Stella의 {group}에 초대했어요",
+      "groupUntitled": "{name}님이 Stella의 그룹에 초대했어요",
+      "team": "{name}님이 Stella의 {team}에 초대했어요",
+      "description": "Stella에서 열어 보세요. Windows, Mac, Linux, iPhone, Android에서 무료예요."
+    },
+    "members": {
+      "one": "멤버 {count}명",
+      "other": "멤버 {count}명"
+    },
+    "friendBody": "<b>{name}</b>님이 친구가 되자고 초대했어요.",
+    "groupBody": "<b>{name}</b>님이 이 그룹에 초대했어요.",
+    "teamBody": "<b>{name}</b>님이 이 팀에 초대했어요.",
+    "untitledGroup": "그룹",
+    "open": "Stella에서 열기",
+    "browser": "브라우저에서 계속",
+    "noApp": "Stella가 없나요? <link>다운로드</link>",
+    "noAppPhone": "Stella가 없나요? <link>앱 받기</link>",
+    "missing": {
+      "title": "Stella를 설치하고 초대를 열어 보세요",
+      "desktop": "설치하면 초대가 기다리고 있어요.",
+      "phone": "설치한 뒤 이 링크를 다시 열어 주세요.",
+      "terminal": "터미널에서 설치할 수도 있어요",
+      "otherSystems": "다른 시스템",
+      "copyLink": "링크 복사"
+    },
+    "invalid": {
+      "title": "이 초대는 사용할 수 없어요",
+      "body": "보낸 사람에게 새 링크를 요청하세요.",
+      "home": "Stella로 가기"
+    },
+    "busy": {
+      "title": "잠시 후 다시 시도해 주세요",
+      "body": "지금은 이 초대를 불러올 수 없어요.",
+      "retry": "다시 시도"
+    }
   }
 }

@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} seni Stella'da arkadaş olmaya davet etti",
+      "group": "{name} seni Stella'da {group} grubuna davet etti",
+      "groupUntitled": "{name} seni Stella'da bir gruba davet etti",
+      "team": "{name} seni Stella'da {team} ekibine davet etti",
+      "description": "Stella'da aç. Windows, Mac, Linux, iPhone ve Android'de ücretsiz."
+    },
+    "members": {
+      "one": "{count} üye",
+      "other": "{count} üye"
+    },
+    "friendBody": "<b>{name}</b> seni arkadaş olmaya davet etti.",
+    "groupBody": "<b>{name}</b> seni bu gruba davet etti.",
+    "teamBody": "<b>{name}</b> seni bu ekibe katılmaya davet etti.",
+    "untitledGroup": "Bir grup",
+    "open": "Stella'da aç",
+    "browser": "Tarayıcıda devam et",
+    "noApp": "Stella yok mu? <link>İndir</link>",
+    "noAppPhone": "Stella yok mu? <link>Uygulamayı al</link>",
+    "missing": {
+      "title": "Bu daveti açmak için Stella'yı edin",
+      "desktop": "Kurduğunda davet seni bekliyor olacak.",
+      "phone": "Kurulum bitince bu bağlantıyı yeniden aç.",
+      "terminal": "Ya da terminalden kur",
+      "otherSystems": "Diğer sistemler",
+      "copyLink": "Bağlantıyı kopyala"
+    },
+    "invalid": {
+      "title": "Bu davet çalışmıyor",
+      "body": "Gönderen kişiden yeni bir bağlantı iste.",
+      "home": "Stella'ya git"
+    },
+    "busy": {
+      "title": "Birazdan tekrar dene",
+      "body": "Bu davet şu anda yüklenemiyor.",
+      "retry": "Tekrar dene"
+    }
   }
 }

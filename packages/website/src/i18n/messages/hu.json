@@ -3455,5 +3455,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} meghívott, hogy legyetek barátok a Stellán",
+      "group": "{name} meghívott a(z) {group} csoportba a Stellán",
+      "groupUntitled": "{name} meghívott egy csoportba a Stellán",
+      "team": "{name} meghívott a(z) {team} csapatba a Stellán",
+      "description": "Nyisd meg a Stellában. Ingyenes Windowsra, Macre, Linuxra, iPhone-ra és Androidra."
+    },
+    "members": {
+      "one": "{count} tag",
+      "other": "{count} tag"
+    },
+    "friendBody": "<b>{name}</b> meghívott, hogy legyetek barátok.",
+    "groupBody": "<b>{name}</b> meghívott ebbe a csoportba.",
+    "teamBody": "<b>{name}</b> meghívott, hogy csatlakozz ehhez a csapathoz.",
+    "untitledGroup": "Egy csoport",
+    "open": "Megnyitás a Stellában",
+    "browser": "Folytatás a böngészőben",
+    "noApp": "Nincs még Stellád? <link>Töltsd le</link>",
+    "noAppPhone": "Nincs még Stellád? <link>Szerezd be az appot</link>",
+    "missing": {
+      "title": "Telepítsd a Stellát a meghívó megnyitásához",
+      "desktop": "Telepítés után a meghívó már vár rád.",
+      "phone": "Telepítés után nyisd meg újra ezt a linket.",
+      "terminal": "Vagy telepítsd terminálból",
+      "otherSystems": "Más rendszerek",
+      "copyLink": "Link másolása"
+    },
+    "invalid": {
+      "title": "Ez a meghívó nem működik",
+      "body": "Kérj új linket attól, aki küldte.",
+      "home": "Tovább a Stellára"
+    },
+    "busy": {
+      "title": "Próbáld újra egy kicsit később",
+      "body": "A meghívó most nem tölthető be.",
+      "retry": "Újra"
+    }
   }
 }

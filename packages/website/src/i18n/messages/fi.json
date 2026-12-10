@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} kutsui sinut ystäväkseen Stellassa",
+      "group": "{name} kutsui sinut ryhmään {group} Stellassa",
+      "groupUntitled": "{name} kutsui sinut ryhmään Stellassa",
+      "team": "{name} kutsui sinut tiimiin {team} Stellassa",
+      "description": "Avaa se Stellassa. Ilmainen Windowsille, Macille, Linuxille, iPhonelle ja Androidille."
+    },
+    "members": {
+      "one": "{count} jäsen",
+      "other": "{count} jäsentä"
+    },
+    "friendBody": "<b>{name}</b> kutsui sinut ystäväkseen.",
+    "groupBody": "<b>{name}</b> kutsui sinut tähän ryhmään.",
+    "teamBody": "<b>{name}</b> kutsui sinut liittymään tähän tiimiin.",
+    "untitledGroup": "Ryhmä",
+    "open": "Avaa Stellassa",
+    "browser": "Jatka selaimessa",
+    "noApp": "Eikö sinulla ole Stellaa? <link>Lataa se</link>",
+    "noAppPhone": "Eikö sinulla ole Stellaa? <link>Hanki sovellus</link>",
+    "missing": {
+      "title": "Hanki Stella avataksesi kutsun",
+      "desktop": "Asenna se, niin kutsu odottaa sinua.",
+      "phone": "Kun se on asennettu, avaa tämä linkki uudelleen.",
+      "terminal": "Tai asenna päätteestä",
+      "otherSystems": "Muut järjestelmät",
+      "copyLink": "Kopioi linkki"
+    },
+    "invalid": {
+      "title": "Tämä kutsu ei toimi",
+      "body": "Pyydä lähettäjältä uusi linkki.",
+      "home": "Stellan etusivulle"
+    },
+    "busy": {
+      "title": "Yritä hetken päästä uudelleen",
+      "body": "Kutsua ei voi ladata juuri nyt.",
+      "retry": "Yritä uudelleen"
+    }
   }
 }

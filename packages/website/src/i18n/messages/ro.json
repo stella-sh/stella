@@ -3455,5 +3455,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} te-a invitat să fiți prieteni pe Stella",
+      "group": "{name} te-a invitat în {group} pe Stella",
+      "groupUntitled": "{name} te-a invitat într-un grup pe Stella",
+      "team": "{name} te-a invitat în {team} pe Stella",
+      "description": "Deschide-o în Stella. Gratuit pe Windows, Mac, Linux, iPhone și Android."
+    },
+    "members": {
+      "one": "{count} membru",
+      "other": "Membri: {count}"
+    },
+    "friendBody": "<b>{name}</b> te-a invitat să fiți prieteni.",
+    "groupBody": "<b>{name}</b> te-a invitat în acest grup.",
+    "teamBody": "<b>{name}</b> te-a invitat să intri în această echipă.",
+    "untitledGroup": "Un grup",
+    "open": "Deschide în Stella",
+    "browser": "Continuă în browser",
+    "noApp": "Nu ai Stella? <link>Descarc-o</link>",
+    "noAppPhone": "Nu ai Stella? <link>Ia aplicația</link>",
+    "missing": {
+      "title": "Instalează Stella ca să deschizi invitația",
+      "desktop": "Instaleaz-o și invitația te va aștepta.",
+      "phone": "După instalare, deschide din nou acest link.",
+      "terminal": "Sau instaleaz-o din terminal",
+      "otherSystems": "Alte sisteme",
+      "copyLink": "Copiază linkul"
+    },
+    "invalid": {
+      "title": "Această invitație nu funcționează",
+      "body": "Cere un link nou de la cine ți l-a trimis.",
+      "home": "Mergi la Stella"
+    },
+    "busy": {
+      "title": "Încearcă din nou peste puțin timp",
+      "body": "Invitația nu se poate încărca acum.",
+      "retry": "Încearcă din nou"
+    }
   }
 }

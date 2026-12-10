@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} เชิญคุณเป็นเพื่อนบน Stella",
+      "group": "{name} เชิญคุณเข้า {group} บน Stella",
+      "groupUntitled": "{name} เชิญคุณเข้ากลุ่มบน Stella",
+      "team": "{name} เชิญคุณเข้า {team} บน Stella",
+      "description": "เปิดใน Stella ใช้ฟรีบน Windows, Mac, Linux, iPhone และ Android"
+    },
+    "members": {
+      "one": "สมาชิก {count} คน",
+      "other": "สมาชิก {count} คน"
+    },
+    "friendBody": "<b>{name}</b> เชิญคุณเป็นเพื่อน",
+    "groupBody": "<b>{name}</b> เชิญคุณเข้ากลุ่มนี้",
+    "teamBody": "<b>{name}</b> เชิญคุณเข้าร่วมทีมนี้",
+    "untitledGroup": "กลุ่ม",
+    "open": "เปิดใน Stella",
+    "browser": "ไปต่อในเบราว์เซอร์",
+    "noApp": "ยังไม่มี Stella? <link>ดาวน์โหลด</link>",
+    "noAppPhone": "ยังไม่มี Stella? <link>รับแอป</link>",
+    "missing": {
+      "title": "ติดตั้ง Stella เพื่อเปิดคำเชิญนี้",
+      "desktop": "ติดตั้งแล้วคำเชิญจะรอคุณอยู่",
+      "phone": "ติดตั้งเสร็จแล้ว เปิดลิงก์นี้อีกครั้ง",
+      "terminal": "หรือติดตั้งจากเทอร์มินัล",
+      "otherSystems": "ระบบอื่น",
+      "copyLink": "คัดลอกลิงก์"
+    },
+    "invalid": {
+      "title": "คำเชิญนี้ใช้ไม่ได้",
+      "body": "ขอลิงก์ใหม่จากคนที่ส่งมา",
+      "home": "ไปที่ Stella"
+    },
+    "busy": {
+      "title": "ลองอีกครั้งในอีกสักครู่",
+      "body": "ตอนนี้โหลดคำเชิญนี้ไม่ได้",
+      "retry": "ลองอีกครั้ง"
+    }
   }
 }

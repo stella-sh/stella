@@ -3455,5 +3455,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} zaprasza cię do znajomych w Stella",
+      "group": "{name} zaprasza cię do grupy {group} w Stella",
+      "groupUntitled": "{name} zaprasza cię do grupy w Stella",
+      "team": "{name} zaprasza cię do zespołu {team} w Stella",
+      "description": "Otwórz je w Stella. Za darmo na Windows, Mac, Linux, iPhone i Android."
+    },
+    "members": {
+      "one": "Członkowie: {count}",
+      "other": "Członkowie: {count}"
+    },
+    "friendBody": "<b>{name}</b> zaprasza cię do znajomych.",
+    "groupBody": "<b>{name}</b> zaprasza cię do tej grupy.",
+    "teamBody": "<b>{name}</b> zaprasza cię do tego zespołu.",
+    "untitledGroup": "Grupa",
+    "open": "Otwórz w Stella",
+    "browser": "Kontynuuj w przeglądarce",
+    "noApp": "Nie masz Stella? <link>Pobierz</link>",
+    "noAppPhone": "Nie masz Stella? <link>Pobierz aplikację</link>",
+    "missing": {
+      "title": "Zainstaluj Stellę, aby otworzyć zaproszenie",
+      "desktop": "Po instalacji zaproszenie będzie na ciebie czekać.",
+      "phone": "Po instalacji otwórz ten link jeszcze raz.",
+      "terminal": "Albo zainstaluj z terminala",
+      "otherSystems": "Inne systemy",
+      "copyLink": "Kopiuj link"
+    },
+    "invalid": {
+      "title": "To zaproszenie nie działa",
+      "body": "Poproś osobę, która je wysłała, o nowy link.",
+      "home": "Przejdź do Stella"
+    },
+    "busy": {
+      "title": "Spróbuj za chwilę",
+      "body": "Nie można teraz wczytać tego zaproszenia.",
+      "retry": "Spróbuj ponownie"
+    }
   }
 }

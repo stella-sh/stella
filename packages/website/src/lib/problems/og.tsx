@@ -58,7 +58,7 @@ function ChatStill({ chat }: { chat: OgChat }) {
   );
 }
 
-const font = (file: string) => readFile(path.join(process.cwd(), "assets/og-fonts", file));
+const font = (file: string) => readFile(path.join(process.cwd(), "public/og-fonts", file));
 
 export async function problemOgImage({
   eyebrow,

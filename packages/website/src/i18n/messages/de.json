@@ -3455,5 +3455,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} hat dich eingeladen, auf Stella Freunde zu werden",
+      "group": "{name} hat dich zu {group} auf Stella eingeladen",
+      "groupUntitled": "{name} hat dich zu einer Gruppe auf Stella eingeladen",
+      "team": "{name} hat dich zu {team} auf Stella eingeladen",
+      "description": "Öffne sie in Stella. Kostenlos für Windows, Mac, Linux, iPhone und Android."
+    },
+    "members": {
+      "one": "{count} Mitglied",
+      "other": "{count} Mitglieder"
+    },
+    "friendBody": "<b>{name}</b> hat dich eingeladen, Freunde zu werden.",
+    "groupBody": "<b>{name}</b> hat dich in diese Gruppe eingeladen.",
+    "teamBody": "<b>{name}</b> hat dich eingeladen, diesem Team beizutreten.",
+    "untitledGroup": "Eine Gruppe",
+    "open": "In Stella öffnen",
+    "browser": "Im Browser weiter",
+    "noApp": "Noch kein Stella? <link>Herunterladen</link>",
+    "noAppPhone": "Noch kein Stella? <link>App holen</link>",
+    "missing": {
+      "title": "Hol dir Stella, um diese Einladung zu öffnen",
+      "desktop": "Installiere Stella, dann wartet die Einladung auf dich.",
+      "phone": "Öffne diesen Link nach der Installation noch einmal.",
+      "terminal": "Oder im Terminal installieren",
+      "otherSystems": "Andere Systeme",
+      "copyLink": "Link kopieren"
+    },
+    "invalid": {
+      "title": "Diese Einladung funktioniert nicht",
+      "body": "Bitte die Person, die sie geschickt hat, um einen neuen Link.",
+      "home": "Zu Stella"
+    },
+    "busy": {
+      "title": "Versuch es gleich noch einmal",
+      "body": "Diese Einladung lässt sich gerade nicht laden.",
+      "retry": "Erneut versuchen"
+    }
   }
 }

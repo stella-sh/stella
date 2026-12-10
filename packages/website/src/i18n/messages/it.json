@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} ti ha invitato a fare amicizia su Stella",
+      "group": "{name} ti ha invitato in {group} su Stella",
+      "groupUntitled": "{name} ti ha invitato in un gruppo su Stella",
+      "team": "{name} ti ha invitato in {team} su Stella",
+      "description": "Aprilo in Stella. Gratis su Windows, Mac, Linux, iPhone e Android."
+    },
+    "members": {
+      "one": "{count} membro",
+      "other": "{count} membri"
+    },
+    "friendBody": "<b>{name}</b> ti ha invitato a fare amicizia.",
+    "groupBody": "<b>{name}</b> ti ha invitato in questo gruppo.",
+    "teamBody": "<b>{name}</b> ti ha invitato a entrare in questo team.",
+    "untitledGroup": "Un gruppo",
+    "open": "Apri in Stella",
+    "browser": "Continua nel browser",
+    "noApp": "Non hai Stella? <link>Scaricala</link>",
+    "noAppPhone": "Non hai Stella? <link>Scarica l’app</link>",
+    "missing": {
+      "title": "Scarica Stella per aprire questo invito",
+      "desktop": "Installala e l’invito ti aspetterà lì.",
+      "phone": "Dopo l’installazione, riapri questo link.",
+      "terminal": "Oppure installala dal terminale",
+      "otherSystems": "Altri sistemi",
+      "copyLink": "Copia link"
+    },
+    "invalid": {
+      "title": "Questo invito non funziona",
+      "body": "Chiedi un nuovo link a chi te l’ha mandato.",
+      "home": "Vai a Stella"
+    },
+    "busy": {
+      "title": "Riprova tra un attimo",
+      "body": "Al momento questo invito non si carica.",
+      "retry": "Riprova"
+    }
   }
 }

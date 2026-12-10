@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} הזמין/ה אותך להיות חברים ב-Stella",
+      "group": "{name} הזמין/ה אותך אל {group} ב-Stella",
+      "groupUntitled": "{name} הזמין/ה אותך לקבוצה ב-Stella",
+      "team": "{name} הזמין/ה אותך אל {team} ב-Stella",
+      "description": "פתחו ב-Stella. חינם ל-Windows,‏ Mac,‏ Linux,‏ iPhone ו-Android."
+    },
+    "members": {
+      "one": "{count} חבר",
+      "other": "{count} חברים"
+    },
+    "friendBody": "<b>{name}</b> הזמין/ה אותך להיות חברים.",
+    "groupBody": "<b>{name}</b> הזמין/ה אותך לקבוצה הזו.",
+    "teamBody": "<b>{name}</b> הזמין/ה אותך להצטרף לצוות הזה.",
+    "untitledGroup": "קבוצה",
+    "open": "פתיחה ב-Stella",
+    "browser": "המשך בדפדפן",
+    "noApp": "אין לך Stella? <link>להורדה</link>",
+    "noAppPhone": "אין לך Stella? <link>להורדת האפליקציה</link>",
+    "missing": {
+      "title": "התקינו את Stella כדי לפתוח את ההזמנה",
+      "desktop": "אחרי ההתקנה, ההזמנה תחכה לכם.",
+      "phone": "אחרי ההתקנה, פתחו את הקישור הזה שוב.",
+      "terminal": "או התקינו מהטרמינל",
+      "otherSystems": "מערכות אחרות",
+      "copyLink": "העתקת הקישור"
+    },
+    "invalid": {
+      "title": "ההזמנה הזו לא פעילה",
+      "body": "בקשו קישור חדש ממי ששלח אותה.",
+      "home": "ל-Stella"
+    },
+    "busy": {
+      "title": "נסו שוב בעוד רגע",
+      "body": "אי אפשר לטעון את ההזמנה כרגע.",
+      "retry": "לנסות שוב"
+    }
   }
 }

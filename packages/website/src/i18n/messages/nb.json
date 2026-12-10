@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} har invitert deg til å bli venner på Stella",
+      "group": "{name} har invitert deg til {group} på Stella",
+      "groupUntitled": "{name} har invitert deg til en gruppe på Stella",
+      "team": "{name} har invitert deg til {team} på Stella",
+      "description": "Åpne den i Stella. Gratis på Windows, Mac, Linux, iPhone og Android."
+    },
+    "members": {
+      "one": "{count} medlem",
+      "other": "{count} medlemmer"
+    },
+    "friendBody": "<b>{name}</b> har invitert deg til å bli venner.",
+    "groupBody": "<b>{name}</b> har invitert deg til denne gruppen.",
+    "teamBody": "<b>{name}</b> har invitert deg til å bli med i dette teamet.",
+    "untitledGroup": "En gruppe",
+    "open": "Åpne i Stella",
+    "browser": "Fortsett i nettleseren",
+    "noApp": "Har du ikke Stella? <link>Last ned</link>",
+    "noAppPhone": "Har du ikke Stella? <link>Hent appen</link>",
+    "missing": {
+      "title": "Skaff deg Stella for å åpne invitasjonen",
+      "desktop": "Installer den, så venter invitasjonen på deg.",
+      "phone": "Åpne lenken igjen når den er installert.",
+      "terminal": "Eller installer fra en terminal",
+      "otherSystems": "Andre systemer",
+      "copyLink": "Kopier lenke"
+    },
+    "invalid": {
+      "title": "Denne invitasjonen virker ikke",
+      "body": "Be den som sendte den, om en ny lenke.",
+      "home": "Gå til Stella"
+    },
+    "busy": {
+      "title": "Prøv igjen om litt",
+      "body": "Invitasjonen kan ikke lastes inn akkurat nå.",
+      "retry": "Prøv igjen"
+    }
   }
 }

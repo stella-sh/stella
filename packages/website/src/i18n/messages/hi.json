@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} ने आपको Stella पर दोस्त बनने के लिए इनवाइट किया है",
+      "group": "{name} ने आपको Stella पर {group} में इनवाइट किया है",
+      "groupUntitled": "{name} ने आपको Stella पर एक ग्रुप में इनवाइट किया है",
+      "team": "{name} ने आपको Stella पर {team} में इनवाइट किया है",
+      "description": "इसे Stella में खोलें। Windows, Mac, Linux, iPhone और Android पर मुफ़्त।"
+    },
+    "members": {
+      "one": "{count} सदस्य",
+      "other": "{count} सदस्य"
+    },
+    "friendBody": "<b>{name}</b> ने आपको दोस्त बनने के लिए इनवाइट किया है।",
+    "groupBody": "<b>{name}</b> ने आपको इस ग्रुप में इनवाइट किया है।",
+    "teamBody": "<b>{name}</b> ने आपको इस टीम में शामिल होने के लिए इनवाइट किया है।",
+    "untitledGroup": "एक ग्रुप",
+    "open": "Stella में खोलें",
+    "browser": "ब्राउज़र में जारी रखें",
+    "noApp": "Stella नहीं है? <link>डाउनलोड करें</link>",
+    "noAppPhone": "Stella नहीं है? <link>ऐप पाएँ</link>",
+    "missing": {
+      "title": "यह इनवाइट खोलने के लिए Stella पाएँ",
+      "desktop": "इंस्टॉल करें, इनवाइट वहाँ आपका इंतज़ार करेगा।",
+      "phone": "इंस्टॉल होने के बाद यह लिंक फिर से खोलें।",
+      "terminal": "या टर्मिनल से इंस्टॉल करें",
+      "otherSystems": "दूसरे सिस्टम",
+      "copyLink": "लिंक कॉपी करें"
+    },
+    "invalid": {
+      "title": "यह इनवाइट काम नहीं कर रहा",
+      "body": "भेजने वाले से नया लिंक माँगें।",
+      "home": "Stella पर जाएँ"
+    },
+    "busy": {
+      "title": "थोड़ी देर में फिर कोशिश करें",
+      "body": "यह इनवाइट अभी लोड नहीं हो पा रहा।",
+      "retry": "फिर कोशिश करें"
+    }
   }
 }

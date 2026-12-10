@@ -18,6 +18,7 @@
     { "binding": "SHORT_LINKS", "dataset": "stella_short_links_dev" },
     { "binding": "SITE_EVENTS", "dataset": "stella_site_events_dev" }
   ],
+  "services": [{ "binding": "BACKEND", "service": "stella-v2-cloud-builder-dev" }],
   "vars": {
     "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-dev.fromyou.workers.dev https://auth-dev.stella.sh"
   },
@@ -39,6 +40,7 @@
         { "binding": "SHORT_LINKS", "dataset": "stella_short_links" },
         { "binding": "SITE_EVENTS", "dataset": "stella_site_events" }
       ],
+      "services": [{ "binding": "BACKEND", "service": "stella-v2-cloud-builder-prod" }],
       "vars": {
         "CSP_BACKEND_ORIGINS": "https://stella-v2-cloud-builder-prod.fromyou.workers.dev https://auth.stella.sh"
       }

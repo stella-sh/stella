@@ -9,7 +9,7 @@ import styles from "./ask-stella.module.css";
 
 const Panel = dynamic(() => import("./ask-stella-panel"), { ssr: false });
 
-const HIDDEN = /^\/(chat|chat-app|maps|challenge|sign-in|auth|join|add-friend|delete-account|crew|billing|canvas)(\/|$)/u;
+const HIDDEN = /^\/(chat|chat-app|maps|challenge|sign-in|auth|join|add-friend|delete-account|crew|billing|canvas|i)(\/|$)/u;
 const OPEN_KEY = "ask-stella:open";
 const CLOSE_MS = 180;
 

@@ -1,0 +1,332 @@
+.root {
+  --i-ink: #0a0a0d;
+  --i-text: #3a3a42;
+  --i-weak: rgba(10, 10, 13, 0.52);
+  --i-page: #ffffff;
+  --i-panel: #f5f6f8;
+  --i-line: rgba(10, 10, 13, 0.1);
+  --i-inset: #eceef2;
+  background: var(--i-page);
+  color: var(--i-ink);
+}
+
+:global(html):has(.root) {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :global(body):has(.root) {
+    background: #060609;
+  }
+
+  .root {
+    --i-ink: #f5f5f7;
+    --i-text: rgba(245, 245, 247, 0.78);
+    --i-weak: rgba(245, 245, 247, 0.5);
+    --i-page: #060609;
+    --i-panel: #111116;
+    --i-line: rgba(255, 255, 255, 0.1);
+    --i-inset: #1d1e25;
+  }
+
+  .root :global(.button--quiet) {
+    border-color: rgba(255, 255, 255, 0.24);
+    background: transparent;
+    color: #fff;
+  }
+
+  .root :global(.button--quiet):hover {
+    border-color: rgba(255, 255, 255, 0.45);
+  }
+
+  .root :global(.button--download) {
+    --glass-cyan: rgba(99, 212, 255, 0.22);
+    --glass-blue: rgba(79, 118, 255, 0.2);
+    --glass-mint: rgba(123, 245, 219, 0.14);
+    border-color: rgba(220, 232, 255, 0.24);
+    background:
+      radial-gradient(120% 140% at 0% 0%, var(--glass-cyan), transparent 42%),
+      radial-gradient(110% 130% at 92% 0%, var(--glass-blue), transparent 40%),
+      radial-gradient(90% 120% at 50% 100%, var(--glass-mint), transparent 46%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.05) 62%, rgba(255, 255, 255, 0.09)),
+      #17191f;
+    color: #fff;
+    box-shadow:
+      0 1px 0 rgba(255, 255, 255, 0.22) inset,
+      0 14px 32px -18px rgba(0, 0, 0, 0.8);
+  }
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100svh;
+  padding: clamp(112px, 15svh, 168px) var(--l-margin) clamp(56px, 9svh, 104px);
+  background: var(--i-page);
+  text-align: center;
+}
+
+.art {
+  position: relative;
+  width: clamp(96px, 9vw, 128px);
+  height: clamp(96px, 9vw, 128px);
+  margin-bottom: clamp(26px, 4svh, 40px);
+  animation: arrive 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  color: #fff;
+  font-family: var(--l-sans), system-ui, sans-serif;
+  font-size: calc(clamp(96px, 9vw, 128px) * 0.36);
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+
+.square {
+  border-radius: 28%;
+  font-size: calc(clamp(96px, 9vw, 128px) * 0.42);
+  font-weight: 720;
+}
+
+.groupFace {
+  background: var(--i-inset);
+  color: var(--i-weak);
+}
+
+.groupFace svg {
+  width: 48%;
+  height: 48%;
+}
+
+.badge {
+  position: absolute;
+  inset-inline-end: -10px;
+  bottom: -10px;
+  width: 42%;
+  height: 42%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--i-page);
+}
+
+.badge .face {
+  font-size: calc(clamp(96px, 9vw, 128px) * 0.15);
+}
+
+.mark {
+  width: 100%;
+  height: 100%;
+}
+
+.title {
+  max-width: 15ch;
+  margin: 0;
+  font-family: var(--l-sans), system-ui, sans-serif;
+  font-size: clamp(46px, 7.4vw, 116px);
+  font-weight: 820;
+  line-height: 0.9;
+  letter-spacing: -0.058em;
+  color: var(--i-ink);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  animation: arrive 620ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.noticeTitle {
+  max-width: 13ch;
+  font-size: clamp(42px, 6vw, 96px);
+}
+
+.sub {
+  margin: clamp(14px, 2svh, 20px) 0 0;
+  font-size: clamp(17px, 1.35vw, 21px);
+  font-weight: 520;
+  letter-spacing: -0.012em;
+  color: var(--i-weak);
+}
+
+.body {
+  max-width: 42ch;
+  margin: clamp(22px, 3.2svh, 32px) 0 0;
+  font-size: clamp(18px, 1.5vw, 22px);
+  font-weight: 450;
+  line-height: 1.45;
+  letter-spacing: -0.016em;
+  color: var(--i-text);
+  text-wrap: pretty;
+}
+
+.body b {
+  font-weight: 650;
+  color: var(--i-ink);
+}
+
+.handle {
+  color: var(--i-weak);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  margin-top: clamp(30px, 5svh, 46px);
+  animation: arrive 620ms 140ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px 14px;
+}
+
+.noApp {
+  margin: 0;
+  font-size: 15px;
+  color: var(--i-weak);
+}
+
+.inline {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  border-bottom: 1.5px solid currentColor;
+  background: none;
+  font: inherit;
+  font-weight: 620;
+  color: var(--i-ink);
+  cursor: pointer;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(100%, 480px);
+  padding: 26px clamp(18px, 4vw, 30px) 22px;
+  border: 1px solid var(--i-line);
+  border-radius: 22px;
+  background: var(--i-panel);
+  animation: arrive 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.panel :global(.button--download),
+.panel :global(.button--quiet) {
+  padding: 14px 24px;
+  font-size: 16px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-family: var(--l-sans), system-ui, sans-serif;
+  font-size: 22px;
+  font-weight: 720;
+  letter-spacing: -0.03em;
+  color: var(--i-ink);
+}
+
+.panelBody {
+  margin: -6px 0 4px;
+  font-size: 15.5px;
+  line-height: 1.45;
+  color: var(--i-text);
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  color: var(--i-weak);
+}
+
+.otherLink {
+  font-weight: 600;
+  color: var(--i-ink);
+  border-bottom: 1px solid var(--i-line);
+}
+
+.otherLink:hover {
+  border-bottom-color: currentColor;
+}
+
+.terminal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  text-align: start;
+}
+
+.terminalLabel {
+  font-size: 14px;
+  color: var(--i-weak);
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--i-line);
+  border-radius: 12px;
+  background: var(--i-page);
+  direction: ltr;
+}
+
+.command code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--i-ink);
+  scrollbar-width: none;
+}
+
+.copy {
+  flex: none;
+  padding: 6px 12px;
+  border: 1px solid var(--i-line);
+  border-radius: 8px;
+  background: var(--i-panel);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 620;
+  color: var(--i-ink);
+  cursor: pointer;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art,
+  .title,
+  .actions,
+  .panel {
+    animation: none;
+  }
+}

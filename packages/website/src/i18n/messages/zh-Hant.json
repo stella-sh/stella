@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} 邀請你在 Stella 上成為好友",
+      "group": "{name} 邀請你加入 Stella 上的 {group}",
+      "groupUntitled": "{name} 邀請你加入 Stella 上的一個群組",
+      "team": "{name} 邀請你加入 Stella 上的 {team}",
+      "description": "在 Stella 中開啟。Windows、Mac、Linux、iPhone 和 Android 皆可免費使用。"
+    },
+    "members": {
+      "one": "{count} 位成員",
+      "other": "{count} 位成員"
+    },
+    "friendBody": "<b>{name}</b> 邀請你成為好友。",
+    "groupBody": "<b>{name}</b> 邀請你加入這個群組。",
+    "teamBody": "<b>{name}</b> 邀請你加入這個團隊。",
+    "untitledGroup": "一個群組",
+    "open": "在 Stella 中開啟",
+    "browser": "在瀏覽器中繼續",
+    "noApp": "還沒有 Stella？<link>立即下載</link>",
+    "noAppPhone": "還沒有 Stella？<link>取得 App</link>",
+    "missing": {
+      "title": "安裝 Stella 來開啟這個邀請",
+      "desktop": "安裝後，邀請就在那裡等你。",
+      "phone": "安裝完成後，再開啟一次這個連結。",
+      "terminal": "或者在終端機中安裝",
+      "otherSystems": "其他系統",
+      "copyLink": "複製連結"
+    },
+    "invalid": {
+      "title": "這個邀請無效",
+      "body": "請向傳送者要一個新連結。",
+      "home": "前往 Stella"
+    },
+    "busy": {
+      "title": "請稍後再試",
+      "body": "暫時無法載入這個邀請。",
+      "retry": "重試"
+    }
   }
 }

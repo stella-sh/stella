@@ -3455,5 +3455,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} convidou você para ser amigos no Stella",
+      "group": "{name} convidou você para {group} no Stella",
+      "groupUntitled": "{name} convidou você para um grupo no Stella",
+      "team": "{name} convidou você para {team} no Stella",
+      "description": "Abra no Stella. Grátis no Windows, Mac, Linux, iPhone e Android."
+    },
+    "members": {
+      "one": "{count} membro",
+      "other": "{count} membros"
+    },
+    "friendBody": "<b>{name}</b> convidou você para ser amigos.",
+    "groupBody": "<b>{name}</b> convidou você para este grupo.",
+    "teamBody": "<b>{name}</b> convidou você para entrar nesta equipe.",
+    "untitledGroup": "Um grupo",
+    "open": "Abrir no Stella",
+    "browser": "Continuar no navegador",
+    "noApp": "Não tem o Stella? <link>Baixe agora</link>",
+    "noAppPhone": "Não tem o Stella? <link>Baixe o app</link>",
+    "missing": {
+      "title": "Instale o Stella para abrir este convite",
+      "desktop": "Instale e o convite vai estar esperando por você.",
+      "phone": "Depois de instalar, abra este link de novo.",
+      "terminal": "Ou instale pelo terminal",
+      "otherSystems": "Outros sistemas",
+      "copyLink": "Copiar link"
+    },
+    "invalid": {
+      "title": "Este convite não funciona",
+      "body": "Peça um link novo a quem enviou.",
+      "home": "Ir para o Stella"
+    },
+    "busy": {
+      "title": "Tente de novo em instantes",
+      "body": "Este convite não pode ser carregado agora.",
+      "retry": "Tentar de novo"
+    }
   }
 }

@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} から Stella で友達の招待が届きました",
+      "group": "{name} から Stella の {group} への招待が届きました",
+      "groupUntitled": "{name} から Stella のグループへの招待が届きました",
+      "team": "{name} から Stella の {team} への招待が届きました",
+      "description": "Stella で開きましょう。Windows、Mac、Linux、iPhone、Android で無料。"
+    },
+    "members": {
+      "one": "メンバー {count} 人",
+      "other": "メンバー {count} 人"
+    },
+    "friendBody": "<b>{name}</b> から友達の招待が届きました。",
+    "groupBody": "<b>{name}</b> からこのグループへの招待が届きました。",
+    "teamBody": "<b>{name}</b> からこのチームへの招待が届きました。",
+    "untitledGroup": "グループ",
+    "open": "Stella で開く",
+    "browser": "ブラウザで続ける",
+    "noApp": "Stella をお持ちでない方は <link>ダウンロード</link>",
+    "noAppPhone": "Stella をお持ちでない方は <link>アプリを入手</link>",
+    "missing": {
+      "title": "Stella を入手してこの招待を開く",
+      "desktop": "インストールすると、招待が届いています。",
+      "phone": "インストール後、もう一度このリンクを開いてください。",
+      "terminal": "ターミナルからインストールすることもできます",
+      "otherSystems": "ほかのシステム",
+      "copyLink": "リンクをコピー"
+    },
+    "invalid": {
+      "title": "この招待は使えません",
+      "body": "送ってくれた人に新しいリンクを頼んでください。",
+      "home": "Stella へ"
+    },
+    "busy": {
+      "title": "少し待ってからもう一度お試しください",
+      "body": "今はこの招待を読み込めません。",
+      "retry": "もう一度試す"
+    }
   }
 }

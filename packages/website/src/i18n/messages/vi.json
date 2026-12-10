@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} mời bạn kết bạn trên Stella",
+      "group": "{name} mời bạn vào {group} trên Stella",
+      "groupUntitled": "{name} mời bạn vào một nhóm trên Stella",
+      "team": "{name} mời bạn vào {team} trên Stella",
+      "description": "Mở trong Stella. Miễn phí trên Windows, Mac, Linux, iPhone và Android."
+    },
+    "members": {
+      "one": "{count} thành viên",
+      "other": "{count} thành viên"
+    },
+    "friendBody": "<b>{name}</b> mời bạn kết bạn.",
+    "groupBody": "<b>{name}</b> mời bạn vào nhóm này.",
+    "teamBody": "<b>{name}</b> mời bạn tham gia đội nhóm này.",
+    "untitledGroup": "Một nhóm",
+    "open": "Mở trong Stella",
+    "browser": "Tiếp tục trong trình duyệt",
+    "noApp": "Chưa có Stella? <link>Tải về</link>",
+    "noAppPhone": "Chưa có Stella? <link>Tải ứng dụng</link>",
+    "missing": {
+      "title": "Cài Stella để mở lời mời này",
+      "desktop": "Cài xong, lời mời sẽ chờ sẵn cho bạn.",
+      "phone": "Cài xong, hãy mở lại liên kết này.",
+      "terminal": "Hoặc cài từ terminal",
+      "otherSystems": "Hệ điều hành khác",
+      "copyLink": "Sao chép liên kết"
+    },
+    "invalid": {
+      "title": "Lời mời này không dùng được",
+      "body": "Hãy xin người gửi một liên kết mới.",
+      "home": "Đến Stella"
+    },
+    "busy": {
+      "title": "Thử lại sau giây lát",
+      "body": "Hiện chưa tải được lời mời này.",
+      "retry": "Thử lại"
+    }
   }
 }

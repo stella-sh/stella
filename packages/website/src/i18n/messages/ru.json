@@ -3455,5 +3455,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} приглашает вас в друзья в Stella",
+      "group": "{name} приглашает вас в «{group}» в Stella",
+      "groupUntitled": "{name} приглашает вас в группу в Stella",
+      "team": "{name} приглашает вас в «{team}» в Stella",
+      "description": "Откройте его в Stella. Бесплатно для Windows, Mac, Linux, iPhone и Android."
+    },
+    "members": {
+      "one": "Участников: {count}",
+      "other": "Участников: {count}"
+    },
+    "friendBody": "<b>{name}</b> приглашает вас в друзья.",
+    "groupBody": "<b>{name}</b> приглашает вас в эту группу.",
+    "teamBody": "<b>{name}</b> приглашает вас в эту команду.",
+    "untitledGroup": "Группа",
+    "open": "Открыть в Stella",
+    "browser": "Продолжить в браузере",
+    "noApp": "Нет Stella? <link>Скачайте</link>",
+    "noAppPhone": "Нет Stella? <link>Установите приложение</link>",
+    "missing": {
+      "title": "Установите Stella, чтобы открыть приглашение",
+      "desktop": "После установки приглашение будет ждать вас.",
+      "phone": "После установки откройте эту ссылку ещё раз.",
+      "terminal": "Или установите через терминал",
+      "otherSystems": "Другие системы",
+      "copyLink": "Копировать ссылку"
+    },
+    "invalid": {
+      "title": "Это приглашение не работает",
+      "body": "Попросите у отправителя новую ссылку.",
+      "home": "На главную Stella"
+    },
+    "busy": {
+      "title": "Попробуйте чуть позже",
+      "body": "Сейчас не удаётся загрузить приглашение.",
+      "retry": "Повторить"
+    }
   }
 }

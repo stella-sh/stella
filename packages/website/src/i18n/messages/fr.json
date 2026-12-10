@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} vous invite à devenir amis sur Stella",
+      "group": "{name} vous invite dans {group} sur Stella",
+      "groupUntitled": "{name} vous invite dans un groupe sur Stella",
+      "team": "{name} vous invite dans {team} sur Stella",
+      "description": "Ouvrez-la dans Stella. Gratuit sur Windows, Mac, Linux, iPhone et Android."
+    },
+    "members": {
+      "one": "{count} membre",
+      "other": "{count} membres"
+    },
+    "friendBody": "<b>{name}</b> vous invite à devenir amis.",
+    "groupBody": "<b>{name}</b> vous invite dans ce groupe.",
+    "teamBody": "<b>{name}</b> vous invite à rejoindre cette équipe.",
+    "untitledGroup": "Un groupe",
+    "open": "Ouvrir dans Stella",
+    "browser": "Continuer dans le navigateur",
+    "noApp": "Vous n’avez pas Stella ? <link>Téléchargez-la</link>",
+    "noAppPhone": "Vous n’avez pas Stella ? <link>Obtenir l’app</link>",
+    "missing": {
+      "title": "Installez Stella pour ouvrir cette invitation",
+      "desktop": "Installez-la, l’invitation vous attendra.",
+      "phone": "Une fois installée, rouvrez ce lien.",
+      "terminal": "Ou installez-la depuis un terminal",
+      "otherSystems": "Autres systèmes",
+      "copyLink": "Copier le lien"
+    },
+    "invalid": {
+      "title": "Cette invitation ne fonctionne pas",
+      "body": "Demandez un nouveau lien à la personne qui l’a envoyée.",
+      "home": "Aller sur Stella"
+    },
+    "busy": {
+      "title": "Réessayez dans un instant",
+      "body": "Cette invitation ne peut pas s’afficher pour le moment.",
+      "retry": "Réessayer"
+    }
   }
 }

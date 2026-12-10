@@ -3448,5 +3448,44 @@
         }
       ]
     }
+  },
+  "invite": {
+    "meta": {
+      "friend": "{name} har bjudit in dig att bli vänner på Stella",
+      "group": "{name} har bjudit in dig till {group} på Stella",
+      "groupUntitled": "{name} har bjudit in dig till en grupp på Stella",
+      "team": "{name} har bjudit in dig till {team} på Stella",
+      "description": "Öppna den i Stella. Gratis på Windows, Mac, Linux, iPhone och Android."
+    },
+    "members": {
+      "one": "{count} medlem",
+      "other": "{count} medlemmar"
+    },
+    "friendBody": "<b>{name}</b> har bjudit in dig att bli vänner.",
+    "groupBody": "<b>{name}</b> har bjudit in dig till den här gruppen.",
+    "teamBody": "<b>{name}</b> har bjudit in dig till det här teamet.",
+    "untitledGroup": "En grupp",
+    "open": "Öppna i Stella",
+    "browser": "Fortsätt i webbläsaren",
+    "noApp": "Har du inte Stella? <link>Ladda ned</link>",
+    "noAppPhone": "Har du inte Stella? <link>Hämta appen</link>",
+    "missing": {
+      "title": "Skaffa Stella för att öppna inbjudan",
+      "desktop": "Installera den så väntar inbjudan på dig.",
+      "phone": "Öppna länken igen när den är installerad.",
+      "terminal": "Eller installera från en terminal",
+      "otherSystems": "Andra system",
+      "copyLink": "Kopiera länk"
+    },
+    "invalid": {
+      "title": "Den här inbjudan fungerar inte",
+      "body": "Be den som skickade den om en ny länk.",
+      "home": "Till Stella"
+    },
+    "busy": {
+      "title": "Försök igen om en stund",
+      "body": "Inbjudan kan inte läsas in just nu.",
+      "retry": "Försök igen"
+    }
   }
 }
