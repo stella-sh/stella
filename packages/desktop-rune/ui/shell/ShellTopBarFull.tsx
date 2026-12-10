@@ -14,21 +14,24 @@ import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
 import { RAIL_W, SIDEBAR_W } from "../features/messages/MessagesSurface";
 import { useSidebarCollapsed } from "../features/messages/messages-nav";
+import { useSocialAvailable } from "../features/messages/social-source";
+
+import { chromeGlass, GlassSheen } from "./glass";
+import { layer, useTokens } from "../theme";
+import type { BoxProps } from "../../host/rune-jsx/props";
 
 /** Stella's mark, centred over the chat beside the Messages sidebar. */
 const TopBarCentre = memo(function TopBarCentre() {
   const collapsed = useSidebarCollapsed();
   const ownPlaces = Boolean(useLook()?.layout?.places);
-  if (ownPlaces) return <ShellTopBarStellaBubble />;
+  const available = useSocialAvailable();
+  if (ownPlaces || !available) return <ShellTopBarStellaBubble />;
   return (
     <box x={(collapsed ? RAIL_W : SIDEBAR_W) / 2} motion={{ dur: 0.25, bounce: 0 }}>
       <ShellTopBarStellaBubble />
     </box>
   );
 });
-import { chromeGlass, GlassSheen } from "./glass";
-import { layer, useTokens } from "../theme";
-import type { BoxProps } from "../../host/rune-jsx/props";
 
 const CAPSULE_H = 32;
 const HAS_WINDOW_CONTROLS = !platformCapabilities.website;

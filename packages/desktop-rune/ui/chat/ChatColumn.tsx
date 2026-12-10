@@ -43,12 +43,13 @@ import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
-import { useMessagesNav } from "../features/messages/messages-nav";
-import { lastStellaLine, stellaRow } from "../features/messages/stella-row";
+import { useMessagesNavValue } from "../features/messages/messages-nav";
+import { lastStellaLine, NO_STELLA_LINE, stellaRow } from "../features/messages/stella-row";
 import { MessagesMain, MessagesOverlays, MessagesSidebar, useSidePanelOverlays } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
 import { useNeedsProfile } from "../features/messages/profile";
-import { SIDE_PANEL_W, useMessagesPanel } from "../features/messages/search/panel-store";
+import { SIDE_PANEL_W, useMessagesPanelKind } from "../features/messages/search/panel-store";
+import { useSocialAvailable } from "../features/messages/social-source";
 import { CallBar } from "../features/calls/CallBar";
 
 export type { ChatColumnProps };
@@ -310,13 +311,15 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     ],
   );
   const composerArea = useComposerAreaReport();
-  const messagesState = useMessagesNav();
-  const peopleShown = messagesState.open && !useLook()?.layout?.places;
+  const messagesAvailable = useSocialAvailable();
+  const messagesOpen = useMessagesNavValue((nav) => nav.open);
+  const messagesConversationId = useMessagesNavValue((nav) => nav.conversationId);
+  const peopleShown = messagesAvailable && messagesOpen && !useLook()?.layout?.places;
   const needsProfile = useNeedsProfile();
-  const peopleConversationId = peopleShown && !needsProfile ? messagesState.conversationId : null;
-  const messagesSidePanel = useMessagesPanel();
+  const peopleConversationId = peopleShown && !needsProfile ? messagesConversationId : null;
+  const messagesPanelKind = useMessagesPanelKind();
   const sidePanelOverlays = useSidePanelOverlays();
-  const sidePanelInset = peopleConversationId && messagesSidePanel.kind && !sidePanelOverlays ? SIDE_PANEL_W : 0;
+  const sidePanelInset = peopleConversationId && messagesPanelKind && !sidePanelOverlays ? SIDE_PANEL_W : 0;
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;
@@ -383,14 +386,17 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   const extraTail = conversation.extraTail;
   const replying = Boolean(conversation.streaming.isStreaming);
-  const stellaLine = useMemo(() => lastStellaLine(messages), [messages]);
+  const stellaLine = useMemo(() => (messagesAvailable ? lastStellaLine(messages) : NO_STELLA_LINE), [messages, messagesAvailable]);
   const seenReply = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    if (!messagesAvailable) return;
     if (seenReply.current === undefined || !peopleShown) seenReply.current = stellaLine.replyId;
-    const from = seenReply.current ? messages.findIndex((m) => m._id === seenReply.current) : -1;
-    const unread = stellaLine.replyId && stellaLine.replyId !== seenReply.current ? messages.slice(from + 1).filter((m) => m.type === "assistant_message").length : 0;
+    let unread = 0;
+    if (stellaLine.replyId && stellaLine.replyId !== seenReply.current) {
+      for (let i = messages.length - 1; i >= 0 && messages[i]!._id !== seenReply.current; i -= 1) if (messages[i]!.type === "assistant_message") unread += 1;
+    }
     stellaRow.set({ text: stellaLine.text, mine: stellaLine.mine, working: replying, unread });
-  }, [messages, peopleShown, replying, stellaLine]);
+  }, [messages, messagesAvailable, peopleShown, replying, stellaLine]);
   const opensWithWelcome =
     !conversation.history.hasOlderMessages &&
     Boolean(parseWelcomeMark((liveMessages[0]?.payload?.metadata as { welcome?: unknown } | undefined)?.welcome));
@@ -416,7 +422,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   return (
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
-      {ownPlaces ? null : <MessagesSidebar />}
+      {ownPlaces || !messagesAvailable ? null : <MessagesSidebar />}
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
           <col absolute={PAUSED_BANNER_ABS} raise={2}>

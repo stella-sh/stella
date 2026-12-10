@@ -4,18 +4,36 @@ import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts
 import { backendClient } from "@/platform/backend/backend-client";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
-import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
+import { useBackendAccountEpoch, useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 
 type SocialCallName = Extract<CallName, `social.${string}`>;
 
 /** The account's Messages inbox (`social.inbox`, live). */
 export function useSocialInbox(): SocialInbox | undefined {
-  return useBackendView("social.inbox", {}).value;
+  return useBackendView("social.inbox", useSocialAvailable() ? {} : "skip").value;
+}
+
+/** One value picked from the inbox, so a component re-renders only when that value changes, not on every inbox update. `pick` must return a primitive (or a value kept the same while unchanged). Watches nothing while Messages can't be used. */
+export function useSocialInboxValue<T>(pick: (inbox: SocialInbox | undefined) => T): T {
+  const available = useSocialAvailable();
+  const epoch = useBackendAccountEpoch();
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  const [value, setValue] = useState(() => pick(available ? backendClient.peek("social.inbox", {})?.value : undefined));
+  useEffect(() => {
+    if (!available) {
+      setValue(() => pickRef.current(undefined));
+      return;
+    }
+    setValue(() => pickRef.current(backendClient.peek("social.inbox", {})?.value));
+    return backendClient.watch("social.inbox", {}, (inbox) => setValue(() => pickRef.current(inbox)), () => {});
+  }, [available, epoch]);
+  return value;
 }
 
 /** Why the inbox couldn't load, while it has nothing to show: "signedOut" when the session lapsed, else "failed". */
 export function useSocialInboxProblem(): "signedOut" | "failed" | null {
-  const state = useBackendView("social.inbox", {});
+  const state = useBackendView("social.inbox", useSocialAvailable() ? {} : "skip");
   const lapsed = useAuthBootstrapState().status === "reauth_required";
   if (lapsed) return "signedOut";
   if (state.value !== undefined || state.status !== "error") return null;
@@ -24,12 +42,13 @@ export function useSocialInboxProblem(): "signedOut" | "failed" | null {
 
 /** Friends and blocked people (`social.contacts`, live). */
 export function useSocialContacts(): { friends: SocialContact[]; blocked: SocialContact[] } | undefined {
-  return useBackendView("social.contacts", {}).value;
+  return useBackendView("social.contacts", useSocialAvailable() ? {} : "skip").value;
 }
 
 /** One conversation's newest messages, the people in them and who is typing (`social.thread`, live). */
 export function useSocialThread(conversationId: string | null): SocialThread | undefined {
-  const state = useBackendView("social.thread", conversationId ? { conversationId } : "skip");
+  const available = useSocialAvailable();
+  const state = useBackendView("social.thread", conversationId && available ? { conversationId } : "skip");
   return state.value?.conversation?.id === conversationId ? state.value : undefined;
 }
 

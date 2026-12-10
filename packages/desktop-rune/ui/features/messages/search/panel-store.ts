@@ -56,6 +56,8 @@ export const messagesPanel = {
 };
 
 export const useMessagesPanel = (): MessagesPanelState => useSyncExternalStore(subscribe, messagesPanel.get);
+/** Which side panel is open, without re-rendering on every keystroke in it. */
+export const useMessagesPanelKind = (): MessagesPanelState["kind"] => useSyncExternalStore(subscribe, () => state.kind);
 /** The quick switcher's own chord: Ctrl/⌘+K stays Stella's Search. */
 export const SWITCHER_CHORD = "mod+j";
 export const SWITCHER_SHORTCUT_LABEL = process.platform === "darwin" ? "⌘J" : "Ctrl+J";

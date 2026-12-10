@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
 import { useViewport } from "../../kit/viewport";
+import { useSocialInboxValue } from "./social-source";
 
 const COLLAPSED_KEY = "stella.messages.sidebarCollapsed";
 /** Below this window width the sidebar starts collapsed until the person chooses. */
@@ -104,5 +105,6 @@ export const useMessagesNavValue = <T>(pick: (nav: MessagesNav) => T): T => useS
 export function useSidebarCollapsed(): boolean {
   const chosen = useSyncExternalStore(subscribeCollapsed, readCollapsed);
   const narrow = useViewport((w) => w < NARROW_W);
-  return chosen ?? narrow;
+  const noProfile = useSocialInboxValue((inbox) => inbox !== undefined && inbox.me === null);
+  return chosen ?? (narrow || noProfile);
 }
