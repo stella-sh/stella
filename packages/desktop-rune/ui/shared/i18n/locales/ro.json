@@ -4892,7 +4892,9 @@
       "removedYou": "{name} te-a eliminat",
       "youRenamed": "Ai schimbat numele în {title}",
       "youPinned": "Ai fixat un mesaj",
-      "youCallStarted": "Ai început un apel"
+      "youCallStarted": "Ai început un apel",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} scrie",

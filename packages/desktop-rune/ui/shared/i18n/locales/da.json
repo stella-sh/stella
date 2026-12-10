@@ -4830,7 +4830,9 @@
       "removedYou": "{name} fjernede dig",
       "youRenamed": "Du ændrede navnet til {title}",
       "youPinned": "Du fastgjorde en besked",
-      "youCallStarted": "Du startede et opkald"
+      "youCallStarted": "Du startede et opkald",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} skriver",

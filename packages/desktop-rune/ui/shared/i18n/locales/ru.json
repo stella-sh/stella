@@ -4954,7 +4954,9 @@
       "removedYou": "{name} удалил(а) тебя",
       "youRenamed": "Ты изменил(а) название на «{title}»",
       "youPinned": "Ты закрепил(а) сообщение",
-      "youCallStarted": "Ты начал(а) звонок"
+      "youCallStarted": "Ты начал(а) звонок",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} печатает",

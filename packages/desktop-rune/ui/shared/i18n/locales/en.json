@@ -5029,7 +5029,9 @@
       "removedYou": "{name} removed you",
       "youRenamed": "You renamed this to {title}",
       "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCallStarted": "You started a call",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} is typing",
@@ -5075,11 +5077,6 @@
       "dm": "This is the start of your conversation with {name}",
       "group": "This is the start of {name}",
       "channel": "Welcome to #{name}"
-    },
-    "signedOut": {
-      "title": "Messages needs a Stella account",
-      "body": "Sign in to message friends, groups and teams.",
-      "action": "Sign in"
     },
     "new": {
       "message": "New message",

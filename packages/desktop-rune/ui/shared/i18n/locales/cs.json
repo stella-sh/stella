@@ -4954,7 +4954,9 @@
       "removedYou": "{name} tě odebral(a)",
       "youRenamed": "Změnil(a) jsi název na {title}",
       "youPinned": "Připnul(a) jsi zprávu",
-      "youCallStarted": "Zahájil(a) jsi hovor"
+      "youCallStarted": "Zahájil(a) jsi hovor",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} píše",

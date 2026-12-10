@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollPos } from "../../rune";
-import type { SocialConversation, SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
+import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
 import { useT, useTPlural } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -76,7 +76,7 @@ export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread
   return rows;
 }
 
-export function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
+export function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
   const name = (id: string | undefined) => (id ? (people[id]?.name.split(" ")[0] ?? t("messages.someone")) : t("messages.someone"));
   const e = m.system!;
   const actorId = "actorId" in e ? e.actorId : undefined;
@@ -84,6 +84,7 @@ export function systemText(m: SocialMessage, people: Record<string, SocialPerson
   const actor = name(actorId);
   switch (e.event) {
     case "created":
+      if (kind === "channel") return byMe ? t("messages.system.youCreatedChannel") : t("messages.system.createdChannel", { name: actor });
       return byMe ? t("messages.system.youCreated") : t("messages.system.created", { name: actor });
     case "added": {
       const others = e.targetIds.filter((id) => id !== meId).map(name).join(", ");
@@ -752,7 +753,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
                 return (
                   <row key={row.key} w="full" justify="center" py={6}>
                     <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
-                      {systemText(row.message, people, meId, t)}
+                      {systemText(row.message, people, meId, t, conversation?.kind)}
                     </text>
                   </row>
                 );

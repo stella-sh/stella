@@ -4830,7 +4830,9 @@
       "removedYou": "{name} poisti sinut",
       "youRenamed": "Vaihdoit nimeksi {title}",
       "youPinned": "Kiinnitit viestin",
-      "youCallStarted": "Aloitit puhelun"
+      "youCallStarted": "Aloitit puhelun",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} kirjoittaa",

@@ -4892,7 +4892,9 @@
       "removedYou": "{name} הסיר/ה אותך",
       "youRenamed": "שינית את השם ל-{title}",
       "youPinned": "הצמדת הודעה",
-      "youCallStarted": "התחלת שיחה"
+      "youCallStarted": "התחלת שיחה",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} מקליד/ה",

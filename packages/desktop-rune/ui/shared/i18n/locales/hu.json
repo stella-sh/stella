@@ -4830,7 +4830,9 @@
       "removedYou": "{name} eltávolított",
       "youRenamed": "Átnevezted erre: {title}",
       "youPinned": "Kitűztél egy üzenetet",
-      "youCallStarted": "Hívást indítottál"
+      "youCallStarted": "Hívást indítottál",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} éppen ír",

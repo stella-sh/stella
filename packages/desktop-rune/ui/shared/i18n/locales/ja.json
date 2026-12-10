@@ -4766,7 +4766,9 @@
       "removedYou": "{name} があなたを削除しました",
       "youRenamed": "あなたが名前を「{title}」に変更しました",
       "youPinned": "あなたがメッセージをピン留めしました",
-      "youCallStarted": "あなたが通話を開始しました"
+      "youCallStarted": "あなたが通話を開始しました",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} が入力中",

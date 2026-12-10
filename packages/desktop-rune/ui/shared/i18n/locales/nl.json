@@ -4830,7 +4830,9 @@
       "removedYou": "{name} heeft je verwijderd",
       "youRenamed": "Je hebt de naam gewijzigd in {title}",
       "youPinned": "Je hebt een bericht vastgezet",
-      "youCallStarted": "Je bent een oproep gestart"
+      "youCallStarted": "Je bent een oproep gestart",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} is aan het typen",

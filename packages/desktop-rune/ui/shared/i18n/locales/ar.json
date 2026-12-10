@@ -5078,7 +5078,9 @@
       "removedYou": "أزالك {name}",
       "youRenamed": "غيّرتَ الاسم إلى {title}",
       "youPinned": "ثبّتَّ رسالة",
-      "youCallStarted": "بدأتَ مكالمة"
+      "youCallStarted": "بدأتَ مكالمة",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} يكتب",

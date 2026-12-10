@@ -4766,7 +4766,9 @@
       "removedYou": "{name}님이 나를 내보냈어요",
       "youRenamed": "내가 이름을 '{title}'(으)로 바꿨어요",
       "youPinned": "내가 메시지를 고정했어요",
-      "youCallStarted": "내가 통화를 시작했어요"
+      "youCallStarted": "내가 통화를 시작했어요",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name}님이 입력 중",

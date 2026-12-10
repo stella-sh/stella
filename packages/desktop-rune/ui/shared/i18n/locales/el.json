@@ -4830,7 +4830,9 @@
       "removedYou": "{name} σε αφαίρεσε",
       "youRenamed": "Άλλαξες το όνομα σε {title}",
       "youPinned": "Καρφίτσωσες ένα μήνυμα",
-      "youCallStarted": "Ξεκίνησες μια κλήση"
+      "youCallStarted": "Ξεκίνησες μια κλήση",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} πληκτρολογεί",

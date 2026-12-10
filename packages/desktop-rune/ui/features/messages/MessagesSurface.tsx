@@ -10,8 +10,8 @@ import { ConversationList, ConversationRail, ListBody, ListHeader, listLook, Tea
 import { ConversationHeader, ConversationTimeline, useConversationPresentation } from "./ConversationView";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav, useMessagesNav, useMessagesPlacement, type MessagesNav, type MessagesPlacement } from "./messages-nav";
-import { useSocialAvailable, useSocialInbox, useSocialThread } from "./social-source";
-import { openSignInDialogFrom } from "@/global/auth/sign-in-from";
+import { useSocialInbox, useSocialThread } from "./social-source";
+import { InviteHost, MyProfileHost, PersonCardHost, ProfileSetup, useNeedsProfile } from "./profile";
 import { AddFriendDialog } from "./AddFriendDialog";
 import { MessageDialogs } from "./MessageDialogs";
 import { NewConversationDialog } from "./NewConversationDialog";
@@ -29,12 +29,14 @@ export const peopleShownFor = (placement: MessagesPlacement, nav: MessagesNav) =
 export const MessagesListPanel = memo(function MessagesListPanel() {
   const nav = useMessagesNav();
   const inbox = useSocialInbox();
+  const needsProfile = useNeedsProfile();
   const latest = inbox ? [...inbox.conversations].sort((a, b) => b.sortAt - a.sortAt)[0]?.id : undefined;
   useEffect(() => {
     if (nav.open && !nav.conversationId && latest) messagesNav.select(latest);
   }, [latest, nav.conversationId, nav.open]);
   const tk = useTokens();
   const l = listLook(tk);
+  if (needsProfile) return null;
   return (
     <col id="messages-list-panel" w={LIST_PANEL_W} shrink={false} h="full" pt={SHELL_TOPBAR_HEIGHT + 4} pb={12} pl={12}>
       <col w="full" grow={1} minH={0} radius={radius["3xl"]} fill={l.panel} border={tk.c.borderWeak} pt={6} clip={radius["3xl"]}>
@@ -113,17 +115,18 @@ export const MessagesMain = memo(function MessagesMain({ bottomInset }: { bottom
   const nav = useMessagesNav();
   const placement = useMessagesPlacement();
   const t = useT();
-  const available = useSocialAvailable();
+  const needsProfile = useNeedsProfile();
   const inbox = useSocialInbox();
   const thread = useSocialThread(nav.conversationId);
   const conversation = thread?.conversation ?? null;
-  if (!available) {
-    return (
-      <col w="full" h="full" center>
-        <EmptyState id="messages-signed-out" motif="inbox" size="regular" title={t("messages.signedOut.title")} body={t("messages.signedOut.body")} action={{ label: t("messages.signedOut.action"), onClick: () => openSignInDialogFrom("other") }} />
-      </col>
-    );
-  }
+  const listed = inbox !== undefined && nav.conversationId !== null && (inbox.conversations.some((c) => c.id === nav.conversationId) || inbox.communities.some((team) => team.channels.some((c) => c.id === nav.conversationId)));
+  const [seen, setSeen] = useState<string | null>(null);
+  if (listed && seen !== nav.conversationId) setSeen(nav.conversationId);
+  const vanished = inbox !== undefined && !listed && seen !== null && seen === nav.conversationId;
+  useEffect(() => {
+    if (vanished) messagesNav.backToList();
+  }, [vanished]);
+  if (needsProfile) return <ProfileSetup />;
   if (placement === "C" && !nav.conversationId) return <MessagesListPage bottomInset={bottomInset + 16} />;
   if (nav.conversationId && !conversation) return <col w="full" h="full" />;
   if (!conversation) {
@@ -237,6 +240,9 @@ export function MessagesOverlays() {
   return (
     <>
       <AddFriendDialog />
+      <PersonCardHost />
+      <MyProfileHost />
+      <InviteHost />
       <MessageDialogs />
       <NewConversationDialog />
       <QuickSwitcher />

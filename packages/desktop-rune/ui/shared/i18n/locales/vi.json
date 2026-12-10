@@ -4769,7 +4769,9 @@
       "removedYou": "{name} đã xóa bạn",
       "youRenamed": "Bạn đã đổi tên thành {title}",
       "youPinned": "Bạn đã ghim một tin nhắn",
-      "youCallStarted": "Bạn đã bắt đầu cuộc gọi"
+      "youCallStarted": "Bạn đã bắt đầu cuộc gọi",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} đang nhập",

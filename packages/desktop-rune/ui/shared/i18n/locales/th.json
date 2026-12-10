@@ -4766,7 +4766,9 @@
       "removedYou": "{name} นำคุณออก",
       "youRenamed": "คุณเปลี่ยนชื่อเป็น {title}",
       "youPinned": "คุณปักหมุดข้อความ",
-      "youCallStarted": "คุณเริ่มการโทร"
+      "youCallStarted": "คุณเริ่มการโทร",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} กำลังพิมพ์",

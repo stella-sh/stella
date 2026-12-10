@@ -4830,7 +4830,9 @@
       "removedYou": "{name} hat dich entfernt",
       "youRenamed": "Du hast den Namen in {title} geändert",
       "youPinned": "Du hast eine Nachricht angeheftet",
-      "youCallStarted": "Du hast einen Anruf gestartet"
+      "youCallStarted": "Du hast einen Anruf gestartet",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} schreibt",

@@ -4830,7 +4830,9 @@
       "removedYou": "{name} seni çıkardı",
       "youRenamed": "Adı “{title}” olarak değiştirdin",
       "youPinned": "Bir mesajı sabitledin",
-      "youCallStarted": "Bir arama başlattın"
+      "youCallStarted": "Bir arama başlattın",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} yazıyor",

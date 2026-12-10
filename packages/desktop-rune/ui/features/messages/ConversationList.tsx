@@ -8,6 +8,7 @@ import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAvatar";
 import { messagesNav } from "./messages-nav";
 import { useSocialInbox } from "./social-source";
+import { MyProfileButton } from "./profile";
 import { messagesLinks } from "./messages-links";
 import { handleBesideName } from "./person-name";
 import { newConversation } from "./NewConversationDialog";
@@ -234,6 +235,7 @@ export function ListHeader({ variant, onCollapse }: { variant: ListVariant; onCo
       <text {...(variant === "full" ? HEADING_FULL : variant === "page" ? HEADING : SECTION)} color={variant === "sidebar" ? tk.c.textWeaker : tk.c.textStrong} grow={1} nowrap>
         {t("messages.title")}
       </text>
+      <MyProfileButton variant={variant} />
       <FriendsButton id={`messages-add-friend-${variant}`} size="sm" />
       <DropdownMenu
         id={`messages-new-${variant}`}

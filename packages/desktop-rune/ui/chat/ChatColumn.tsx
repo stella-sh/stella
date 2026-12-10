@@ -46,6 +46,7 @@ import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
 import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
 import { MessagesListPanel, MessagesMain, MessagesOverlays, MessagesSidebar, peopleShownFor } from "../features/messages/MessagesSurface";
 import { MessagesComposer } from "../features/messages/MessagesComposer";
+import { useNeedsProfile } from "../features/messages/profile";
 import { SIDE_PANEL_W, useMessagesPanel } from "../features/messages/search/panel-store";
 
 export type { ChatColumnProps };
@@ -310,7 +311,8 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
   const messagesPlacement = useMessagesPlacement();
   const messagesState = useMessagesNav();
   const peopleShown = peopleShownFor(messagesPlacement, messagesState);
-  const peopleConversationId = peopleShown ? messagesState.conversationId : null;
+  const needsProfile = useNeedsProfile();
+  const peopleConversationId = peopleShown && !needsProfile ? messagesState.conversationId : null;
   const messagesSidePanel = useMessagesPanel();
   const sidePanelInset = peopleConversationId && messagesSidePanel.kind && messagesPlacement !== "C" ? SIDE_PANEL_W : 0;
   const lookLayout = useLook()?.layout;

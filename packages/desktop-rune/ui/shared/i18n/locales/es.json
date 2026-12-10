@@ -4892,7 +4892,9 @@
       "removedYou": "{name} te sacó",
       "youRenamed": "Cambiaste el nombre a {title}",
       "youPinned": "Fijaste un mensaje",
-      "youCallStarted": "Iniciaste una llamada"
+      "youCallStarted": "Iniciaste una llamada",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} está escribiendo",

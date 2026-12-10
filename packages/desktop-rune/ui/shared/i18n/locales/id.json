@@ -4766,7 +4766,9 @@
       "removedYou": "{name} mengeluarkanmu",
       "youRenamed": "Kamu mengubah nama menjadi {title}",
       "youPinned": "Kamu menyematkan pesan",
-      "youCallStarted": "Kamu memulai panggilan"
+      "youCallStarted": "Kamu memulai panggilan",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} sedang mengetik",

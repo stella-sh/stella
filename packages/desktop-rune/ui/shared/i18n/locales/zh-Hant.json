@@ -4766,7 +4766,9 @@
       "removedYou": "{name} 移除了你",
       "youRenamed": "你將名稱改為「{title}」",
       "youPinned": "你釘選了一則訊息",
-      "youCallStarted": "你開始了通話"
+      "youCallStarted": "你開始了通話",
+      "createdChannel": "{name} started this channel",
+      "youCreatedChannel": "You started this channel"
     },
     "activity": {
       "typingOne": "{name} 正在輸入",
