@@ -125,11 +125,13 @@ export function useConnectPlan({
   const kept = useRef<KeptMessage | null | undefined>(undefined);
   if (kept.current === undefined) {
     kept.current =
-      state.resend || state.reason !== "allowance" ? null : lastOwnMessage(messages);
+      state.resend || !(state.reason === "allowance" || (state.reason === "own-ai" && state.entry === "refused"))
+        ? null
+        : lastOwnMessage(messages);
   }
 
   const finish = useCallback(
-    (doneTitleKey: "connected" | "plusReady") => {
+    (doneTitleKey: "connected" | "plusReady", label?: string) => {
       if (finished.current) return;
       finished.current = true;
       if (doneTitleKey === "connected" && chosen.current) {
@@ -141,8 +143,8 @@ export function useConnectPlan({
       const goAhead =
         doneTitleKey === "plusReady"
           ? t(`${K}.continueUpgraded`, { plan: `Stella ${planLabel}` })
-          : chosen.current
-            ? t(`${K}.continue`, { plan: OPTION_LABELS[chosen.current] })
+          : chosen.current || label
+            ? t(`${K}.continue`, { plan: label ?? OPTION_LABELS[chosen.current!] })
             : null;
       if (state.resend) state.resend();
       else if (message) sendKept(message, goAhead);
@@ -448,7 +450,9 @@ export function useConnectPlan({
 
   return {
     t,
+    connectedWith: (label: string) => finish("connected", label),
     reason: state.reason,
+    entry: state.entry ?? null,
     title: notice.title,
     description: notice.description,
     leadWithPaidPlans,

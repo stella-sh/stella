@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useReducer, useSyncExternalStore } from "react";
 import { CONNECT_PLAN_OFFER_ENABLED } from "@stella/contracts/connect-plan-offer";
-import { isPaidBillingPlan } from "@stella/contracts/billing-plans";
-import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
 import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { isStellaModelId } from "@/global/settings/lib/engine-model-routing";
@@ -12,6 +10,8 @@ import { useT } from "@/shared/i18n";
 import { useConnectChoicesShown } from "./choices-shown";
 import { connectPlanChatGptOnly, openConnectPlan } from "./connect-plan";
 import { useAwaitingFirstAnswer } from "@/features/welcome/first-run";
+import { useNeedsOwnAi } from "@/features/own-ai/own-ai-state";
+import { openConnectAi } from "@/features/own-ai/connect-ai";
 
 const DISMISSED_KEY = "stella.connectPlan.pillDismissed";
 const PREFERENCES_CHANGED_EVENT = "stella:local-model-preferences-changed";
@@ -236,8 +236,7 @@ export function useConnectPlanPill(conversationId: string | null) {
   const offered = CONNECT_PLAN_OFFER_ENABLED && !dismissed && !awaitingFirstAnswer && !isSelfHostedServer();
   const onStella = useOnStellaModel(offered);
   const choicesShown = useConnectChoicesShown(conversationId);
-  const billing = useBackendValue("billing.status", offered && onStella && isAuthenticated ? {} : "skip");
-  const starter = !isAuthenticated || (billing != null && !isPaidBillingPlan(billing.plan));
+  const needsOwnAi = useNeedsOwnAi();
 
   const dismiss = useCallback(() => {
     uiState.setItem(owner ? `${DISMISSED_KEY}:${owner}` : DISMISSED_KEY, "1");
@@ -248,16 +247,24 @@ export function useConnectPlanPill(conversationId: string | null) {
     openConnectPlan({ conversationId, reason: "no-engine" });
   }, [conversationId]);
 
+  // Nothing connected and no Stella model to run on: a standing line, not dismissable, until an AI is connected.
+  if (needsOwnAi && !isSelfHostedServer()) {
+    return {
+      lead: t("chat.ownAi.pillLead"),
+      action: t("chat.ownAi.connect"),
+      dismissLabel: t("common.close"),
+      open: () => openConnectAi({ conversationId, entry: "settings" }),
+      dismiss: null,
+    };
+  }
   if (!offered || !onStella || choicesShown) return null;
   const chatGptOnly = connectPlanChatGptOnly();
   return {
-    lead: starter
-      ? t(chatGptOnly ? "chat.connectPlan.starterLeadChatGpt" : "chat.connectPlan.starterLead")
-      : t(chatGptOnly ? "chat.connectPlan.pillLeadChatGpt" : "chat.connectPlan.pillLead"),
-    action: t(starter ? "chat.connectPlan.starterAction" : "chat.connectPlan.pillAction"),
+    lead: t(chatGptOnly ? "chat.connectPlan.pillLeadChatGpt" : "chat.connectPlan.pillLead"),
+    action: t("chat.connectPlan.pillAction"),
     dismissLabel: t("common.close"),
     open,
-    dismiss,
+    dismiss: dismiss as (() => void) | null,
   };
 }
 

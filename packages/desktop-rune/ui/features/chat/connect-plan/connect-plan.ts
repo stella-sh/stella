@@ -1,5 +1,7 @@
 import { CONNECT_PLAN_OFFER_ENABLED } from "@stella/contracts/connect-plan-offer";
-import { stellaFreeAllowanceOnOtherAccount } from "@stella/contracts/stella-usage-limit";
+import { stellaFreeAllowanceOnOtherAccount, stellaOwnAiNeeded } from "@stella/contracts/stella-usage-limit";
+import { noteHostedModelsRefused } from "@/global/billing/hosted-models";
+import { openConnectAi } from "@/features/own-ai/connect-ai";
 import { openModelPickerAt } from "@/global/billing/byok-action";
 import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
 import { isWebsiteHost } from "@/platform/capabilities";
@@ -107,6 +109,11 @@ export const presentAllowanceConnectPlan = (
 ): boolean => {
   if (!CONNECT_PLAN_OFFER_ENABLED) return false;
   if (classifyStellaProviderError(reason).kind !== "free-allowance-exhausted") return false;
+  if (stellaOwnAiNeeded(reason)) {
+    noteHostedModelsRefused();
+    openConnectAi({ conversationId, entry: "refused" });
+    return true;
+  }
   if (stellaFreeAllowanceOnOtherAccount(reason)) {
     openConnectPlan({ conversationId, reason: "allowance", ...connectPlanCopy("allowance", { onOtherAccount: true }) });
     return true;

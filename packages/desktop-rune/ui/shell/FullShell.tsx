@@ -4,12 +4,12 @@ import { setPendingComposerDraft } from "@/global/onboarding/chat/pending-handof
 import type { OnboardingChatHandoff } from "@/global/onboarding/chat/use-onboarding-chat";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { beginFirstRun } from "@/features/welcome/first-run";
-import { chooseFirstRunEngine } from "@/features/welcome/first-run-engine";
 import { recordAnonymousCount } from "@/features/anonymous-counts/record-anonymous-count";
 import { startUsageNudges } from "@/features/nudges/usage-nudges-store";
 import { useSelfHostedServer } from "@/platform/backend/server-discovery";
 import { MultiPlanTipDialog } from "@/features/multi-plan/MultiPlanTipDialog";
 import { SelfModTipDialog } from "@/features/self-mod-tip/SelfModTipDialog";
+import { ConnectAiAtLaunch } from "@/features/own-ai/ConnectAiAtLaunch";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useT } from "@/shared/i18n";
 import { reportFirstAppPaint } from "@/shell/app-paint";
@@ -103,6 +103,7 @@ const HostedChatSurface = () => (
 const WebsiteShell = () => (
   <ShellChrome windowMode="app">
     <HostedChatSurface />
+    <ConnectAiAtLaunch />
   </ShellChrome>
 );
 
@@ -127,7 +128,8 @@ const DesktopFullShell = () => {
     if (!skipSetup) return;
     startUsageNudges(false);
     recordAnonymousCount({ type: "setup_step", step: "chat" });
-    void chooseFirstRunEngine().finally(() => recordAnonymousCount({ type: "engine_chosen" }));
+    // A new install starts with nothing chosen: the "Connect your AI" step offers what this computer already has.
+    recordAnonymousCount({ type: "engine_chosen" });
     completeOnboarding();
   }, [needsOnboarding, skipSetup, completeOnboarding]);
 
@@ -152,6 +154,7 @@ const DesktopFullShell = () => {
       {appReady ? (
         <>
           <HostedChatSurface />
+          <ConnectAiAtLaunch />
           <MultiPlanTipDialog />
           <SelfModTipDialog />
         </>
