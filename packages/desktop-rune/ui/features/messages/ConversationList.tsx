@@ -59,7 +59,7 @@ export function Badge({ count, quiet, mention }: { count: number; quiet?: boolea
   );
 }
 
-const withPrefix = (who: string, text: string) => (who ? `${who}: \u2068${text}\u2069` : text);
+const withPrefix = (who: string, text: string) => (who ? `\u2068${who}\u2069: \u2068${text}\u2069` : text);
 
 function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
   if (!c.last) return "";
