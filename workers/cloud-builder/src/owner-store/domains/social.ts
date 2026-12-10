@@ -281,6 +281,7 @@ export const socialDomain = {
     "social.setRole": { scope: "owner", parse: object({ communityId: hub(), personId: person(), role: literal("admin", "member") }), handler: core.setRole },
     "social.kick": { scope: "owner", parse: object({ communityId: hub(), personId: person(), ban: optional(boolean()) }), handler: core.kick },
     "social.unban": { scope: "owner", parse: object({ communityId: hub(), personId: person() }), handler: core.unban },
+    "social.bans": { scope: "owner", parse: object({ communityId: hub() }), handler: core.bans },
     "social.removeMessage": { scope: "owner", parse: object({ conversationId: conversation(), seq: seq() }), handler: removeMessage },
     "social.createInvite": {
       scope: "owner",

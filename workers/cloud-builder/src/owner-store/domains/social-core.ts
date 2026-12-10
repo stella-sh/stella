@@ -1909,6 +1909,19 @@ export const unban = async (ctx: OwnerContext, args: Args<"social.unban">): Prom
   return { ok: true };
 };
 
+export const bans = async (ctx: OwnerContext, args: Args<"social.bans">): Promise<Result<"social.bans">> => {
+  const me = requireMe(ctx);
+  const list = await hubValue(hubStub(ctx.env, args.communityId).bans({ personId: me.person_id }));
+  const people = await Promise.all(
+    list.bans.map(async (ban) => {
+      if (ban.person) return { id: ban.person.id, handle: ban.person.handle, name: ban.person.name, avatarUrl: ban.person.avatarUrl, bannedAt: ban.at };
+      const profile = await profileById(ctx.env, ban.id);
+      return profile ? { ...personOfProfile(ctx.env, profile), bannedAt: ban.at } : null;
+    }),
+  );
+  return { people: people.filter((person) => person !== null) };
+};
+
 type InviteRow = {
   code: string;
   kind: "friend" | "community";
@@ -2064,6 +2077,11 @@ export const socialPeerInternals2 = {
 export const purgeSocial = async (ctx: OwnerContext): Promise<{ pending: boolean }> => {
   const me = readMe(ctx.db);
   if (me) {
+    await d1(ctx.env).batch([
+      d1(ctx.env).prepare("INSERT OR REPLACE INTO social_handle_holds (handle, person_id, until) VALUES (?, ?, ?)").bind(me.handle, me.person_id, Date.now() + HANDLE_HOLD_MS),
+      d1(ctx.env).prepare("DELETE FROM social_profiles WHERE person_id = ?").bind(me.person_id),
+      d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE created_by = ? AND revoked_at IS NULL").bind(Date.now(), me.person_id),
+    ]);
     const hubs = myHubIds(ctx.db);
     const failed: string[] = [];
     await Promise.all(
@@ -2076,11 +2094,6 @@ export const purgeSocial = async (ctx: OwnerContext): Promise<{ pending: boolean
     for (const contact of ctx.db.all<{ owner_id: string }>("SELECT owner_id FROM social_contacts WHERE owner_id IS NOT NULL AND relation <> 'none'")) {
       await peerCall(ctx.env, contact.owner_id, "social.peerForget", { personId: me.person_id }).catch(() => undefined);
     }
-    await d1(ctx.env).batch([
-      d1(ctx.env).prepare("INSERT OR REPLACE INTO social_handle_holds (handle, person_id, until) VALUES (?, ?, ?)").bind(me.handle, me.person_id, Date.now() + HANDLE_HOLD_MS),
-      d1(ctx.env).prepare("DELETE FROM social_profiles WHERE person_id = ?").bind(me.person_id),
-      d1(ctx.env).prepare("UPDATE social_invites SET revoked_at = ? WHERE created_by = ? AND revoked_at IS NULL").bind(Date.now(), me.person_id),
-    ]);
   }
   for (const table of ["social_me", "social_contacts", "social_inbox", "social_communities", "social_messages", "social_people", "social_focus", "social_activity", "social_ops"]) {
     ctx.db.run(`DELETE FROM ${table}`);

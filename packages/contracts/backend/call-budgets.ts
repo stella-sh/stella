@@ -111,6 +111,7 @@ const IDEMPOTENT_CALLS = new Set<string>([
   "social.history",
   "social.pins",
   "social.members",
+  "social.bans",
   "social.lookup",
   "social.handleAvailable",
   "social.previewInvite",

@@ -946,6 +946,17 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
+  async bans(input: { personId: string }): Promise<HubResult<{ bans: Array<{ id: string; at: number; person: HubPerson | null }> }>> {
+    return await this.guard(() => {
+      if (this.kind() !== "community") fail("BAD_REQUEST", "Only teams have bans.");
+      this.requireRole(input.personId, "admin");
+      const rows = this.all<MemberRow & { ban_id: string; ban_at: number }>(
+        "SELECT members.*, bans.person_id AS ban_id, bans.at AS ban_at FROM bans LEFT JOIN members ON members.person_id = bans.person_id ORDER BY bans.at DESC LIMIT 500",
+      );
+      return { bans: rows.map((row) => ({ id: row.ban_id, at: row.ban_at, person: row.person_id ? this.personOf(row) : null })) };
+    });
+  }
+
   async setRole(input: { personId: string; targetId: string; role: Exclude<SocialRole, "owner"> }): Promise<HubResult<null>> {
     return await this.guard(() => {
       if (this.kind() !== "community") fail("BAD_REQUEST", "Roles exist only in communities.");
