@@ -221,7 +221,7 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   const image = useAttachmentSource(conversationId, preview.imageAttachmentId);
   return (
     <col role="link" label={preview.title || preview.url} focusable w={340} maxW="full" mt={6} radius={radius.xl} fill={l.card} border={tk.c.borderWeak} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, l.card)} onPress={() => onMessageLink(preview.url)}>
-      {image ? <image src={image} w="full" h={170} fit="cover" corners={[radius.xl, radius.xl, 0, 0]} /> : null}
+      {image ? <image src={image} w="full" h={170} maxRasterPt={340} fit="cover" corners={[radius.xl, radius.xl, 0, 0]} /> : null}
       <col w="full" py={10} px={12} gap={3}>
         <text {...SMALL} color={tk.c.textWeaker} nowrap truncate>
           {preview.siteName || new URL(preview.url).hostname}
