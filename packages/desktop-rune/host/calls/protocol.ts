@@ -17,6 +17,8 @@ export type CallPagePerson = {
   deafened: boolean;
   /** Their SFU session and published track names; absent tracks are off. */
   sessionId: string | null;
+  /** The session carrying their `screen`/`screenAudio` when a native publisher shares (null: on `sessionId`). */
+  screenSessionId: string | null;
   tracks: Partial<Record<SocialCallMedia, string>>;
 };
 

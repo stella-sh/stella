@@ -211,6 +211,7 @@ class CallController {
       muted: p.muted,
       deafened: p.deafened,
       sessionId: p.deviceId === DEVICE_ID || p.personId !== this.state.me ? p.sessionId : null,
+      screenSessionId: p.screenSessionId ?? null,
       tracks: p.tracks,
     }));
     callPage.send({ t: "people", people });

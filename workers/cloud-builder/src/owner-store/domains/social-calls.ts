@@ -5,7 +5,7 @@
 
 import type { Parser } from "@stella/owner-store/args";
 import type { SocialCall, SocialCallSignal, SocialCallSignalResult, SocialCallsState, SocialIncomingCall } from "@stella/contracts/backend/social-calls";
-import { boolean, empty, json, nullable, object, optional, string } from "../args.js";
+import { boolean, empty, json, literal, nullable, object, optional, string } from "../args.js";
 import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { parseConversationId } from "../../social/protocol.js";
@@ -149,7 +149,7 @@ export const socialCallsDomain = {
     "social.callSignal": {
       scope: "owner",
       maxBodyBytes: 160 * 1024,
-      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device(), signal: json({ maxBytes: 150 * 1024 }) as Parser<SocialCallSignal> }),
+      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device(), signal: json({ maxBytes: 150 * 1024 }) as Parser<SocialCallSignal>, leg: optional(literal("main", "screen")) }),
       handler: async (ctx, args) => {
         const identity = me(ctx);
         const { channelId } = target(args.conversationId);
@@ -160,6 +160,7 @@ export const socialCallsDomain = {
           callId: args.callId,
           deviceId: args.deviceId,
           signal: args.signal,
+          ...(args.leg ? { leg: args.leg } : {}),
         });
       },
     },
@@ -194,6 +195,22 @@ export const socialCallsDomain = {
           if (own && own.conversation_id === args.conversationId && own.device_id === args.deviceId) ctx.db.run("DELETE FROM social_call_mine WHERE id = 1");
         }
         return result;
+      },
+    },
+    "social.callScreen": {
+      scope: "owner",
+      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device(), open: boolean() }),
+      handler: async (ctx, args) => {
+        const identity = me(ctx);
+        const { channelId } = target(args.conversationId);
+        return await askHub<{ sessionId: string | null; iceServers: Array<{ urls: string[]; username?: string; credential?: string }> }>(ctx, args.conversationId, {
+          op: "screen",
+          personId: identity.id,
+          channelId,
+          callId: args.callId,
+          deviceId: args.deviceId,
+          open: args.open,
+        });
       },
     },
     "social.callLeave": {

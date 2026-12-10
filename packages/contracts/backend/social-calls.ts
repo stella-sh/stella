@@ -33,6 +33,11 @@ export type SocialCallParticipant = {
   deafened: boolean;
   /** The SFU session publishing this person's tracks; null until the device has connected. */
   sessionId: string | null;
+  /**
+   * The second SFU session a native screen publisher (Stella's own capture helper) sends the
+   * `screen`/`screenAudio` tracks on; null when they come on `sessionId` (the page's own share).
+   */
+  screenSessionId: string | null;
   /** The SFU track names this device publishes, by kind. Present only while that media is on. */
   tracks: Partial<Record<SocialCallMedia, string>>;
 };
@@ -106,7 +111,8 @@ export type SocialCallCalls = {
     result: { call: SocialCall; sessionId: string; iceServers: SocialIceServer[] };
   };
   "social.callSignal": {
-    args: { conversationId: string; callId: string; deviceId: string; signal: SocialCallSignal };
+    /** `leg` "screen" talks to the native screen publisher's session (see `social.callScreen`). */
+    args: { conversationId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen" };
     result: SocialCallSignalResult;
   };
   /** Mute/deafen/published tracks changed; also the heartbeat (empty change). */
@@ -120,6 +126,11 @@ export type SocialCallCalls = {
       tracks?: Partial<Record<SocialCallMedia, string | null>>;
     };
     result: { inCall: boolean };
+  };
+  /** Open (or close) this device's second SFU session, for a native screen publisher. */
+  "social.callScreen": {
+    args: { conversationId: string; callId: string; deviceId: string; open: boolean };
+    result: { sessionId: string | null; iceServers: SocialIceServer[] };
   };
   "social.callLeave": { args: { conversationId: string; callId: string; deviceId: string }; result: Ok };
   "social.callDecline": { args: { conversationId: string; callId: string }; result: Ok };

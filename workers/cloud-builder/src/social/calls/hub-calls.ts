@@ -66,7 +66,8 @@ export type HubCallPush = {
 
 export type HubCallInput =
   | { op: "join"; identity: HubIdentity; channelId: string; deviceId: string; muted: boolean; ring: boolean }
-  | { op: "signal"; personId: string; channelId: string; callId: string; deviceId: string; signal: SocialCallSignal }
+  | { op: "signal"; personId: string; channelId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen" }
+  | { op: "screen"; personId: string; channelId: string; callId: string; deviceId: string; open: boolean }
   | {
       op: "update";
       personId: string;
@@ -96,6 +97,7 @@ type PersonRow = {
   person_id: string;
   device_id: string;
   session_id: string | null;
+  screen_session_id: string | null;
   joined_at: number;
   seen_at: number;
   muted: number;
@@ -133,6 +135,11 @@ const callKind = (kind: HubKind): SocialCall["kind"] => (kind === "community" ? 
 export class HubCalls {
   constructor(private readonly host: CallHost) {
     for (const statement of CALL_SCHEMA) host.sql.exec(statement);
+    try {
+      host.sql.exec("ALTER TABLE call_people ADD COLUMN screen_session_id TEXT");
+    } catch {
+      // Already there.
+    }
   }
 
   private all<T extends Record<string, SqlStorageValue>>(query: string, ...params: SqlStorageValue[]): T[] {
@@ -165,6 +172,8 @@ export class HubCalls {
         return await this.join(input);
       case "signal":
         return await this.signal(input);
+      case "screen":
+        return await this.screen(input);
       case "update":
         return await this.update(input);
       case "leave":
@@ -267,7 +276,7 @@ export class HubCalls {
       `INSERT INTO call_people (channel_id, person_id, device_id, session_id, joined_at, seen_at, muted, deafened, tracks)
        VALUES (?, ?, ?, ?, ?, ?, ?, 0, '{}')
        ON CONFLICT (channel_id, person_id) DO UPDATE SET session_id = excluded.session_id, seen_at = excluded.seen_at,
-         muted = excluded.muted, tracks = '{}',
+         muted = excluded.muted, tracks = '{}', screen_session_id = NULL,
          joined_at = CASE WHEN call_people.device_id = excluded.device_id THEN call_people.joined_at ELSE excluded.joined_at END,
          device_id = excluded.device_id`,
       channelId,
@@ -297,7 +306,7 @@ export class HubCalls {
 
   private async signal(input: Extract<HubCallInput, { op: "signal" }>): Promise<SocialCallSignalResult> {
     const me = this.mine(input.personId, input.channelId, input.callId, input.deviceId);
-    const sessionId = me.session_id ?? fail("CONFLICT", "This device isn't connected to the call.");
+    const sessionId = (input.leg === "screen" ? me.screen_session_id : me.session_id) ?? fail("CONFLICT", "This device isn't connected to the call.");
     this.run("UPDATE call_people SET seen_at = ? WHERE channel_id = ? AND person_id = ?", Date.now(), input.channelId, input.personId);
     const signal = input.signal;
     const prefix = `${input.personId}.${input.deviceId}.`;
@@ -319,11 +328,15 @@ export class HubCalls {
         );
       }
       case "subscribe": {
-        const sessions = new Map(this.people(input.channelId).map((row) => [row.session_id, row]));
+        const sessions = new Map<string | null, PersonRow>();
+        for (const row of this.people(input.channelId)) {
+          sessions.set(row.session_id, row);
+          if (row.screen_session_id) sessions.set(row.screen_session_id, row);
+        }
         const tracks = list(signal.tracks);
         for (const track of tracks) {
           const owner = sessions.get(String(track.sessionId));
-          if (!owner || owner.session_id === sessionId || !TRACK_PATTERN.test(String(track.trackName))) {
+          if (!owner || owner.person_id === input.personId || !TRACK_PATTERN.test(String(track.trackName))) {
             fail("BAD_REQUEST", "That track isn't in this call.");
           }
           if (track.simulcast && !RID_PATTERN.test(String(track.simulcast.preferredRid))) fail("BAD_REQUEST", "That layer isn't valid.");
@@ -379,6 +392,19 @@ export class HubCalls {
       default:
         return fail("BAD_REQUEST", "Unknown call signal.");
     }
+  }
+
+  private async screen(input: Extract<HubCallInput, { op: "screen" }>): Promise<{ sessionId: string | null; iceServers: SocialIceServer[] }> {
+    this.mine(input.personId, input.channelId, input.callId, input.deviceId);
+    if (!input.open) {
+      this.run("UPDATE call_people SET screen_session_id = NULL WHERE channel_id = ? AND person_id = ?", input.channelId, input.personId);
+      await this.settle(input.channelId, Date.now(), this.call(input.channelId), false);
+      return { sessionId: null, iceServers: [] };
+    }
+    const [sessionId, iceServers] = await Promise.all([this.newSession(), this.iceServers()]);
+    this.run("UPDATE call_people SET screen_session_id = ?, seen_at = ? WHERE channel_id = ? AND person_id = ?", sessionId, Date.now(), input.channelId, input.personId);
+    await this.settle(input.channelId, Date.now(), this.call(input.channelId), false);
+    return { sessionId, iceServers };
   }
 
   private async update(input: Extract<HubCallInput, { op: "update" }>): Promise<{ inCall: boolean }> {
@@ -468,6 +494,7 @@ export class HubCalls {
       muted: row.muted === 1,
       deafened: row.deafened === 1,
       sessionId: row.session_id,
+      screenSessionId: row.screen_session_id ?? null,
       tracks: parse(row.tracks, {}),
     }));
     const ringing = parse<string[]>(call.ringing, []);
