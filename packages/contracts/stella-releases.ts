@@ -216,6 +216,403 @@ export const releaseTimeLabel = (
 
 export const stellaReleases: readonly StellaRelease[] = [
   {
+    date: "2026-12-10",
+    release: 102,
+    title: "Always-on Stella, and pages that scroll right",
+    summary: "With a top AI plan connected, Stella can follow up on open loops by herself, pages she draws scroll the right way, and Views get a fresh modern look.",
+    tags: ["New", "Improvements", "Fixes"],
+    highlights: [
+      { title: "Always-on Stella", text: "With Claude Max, a paid ChatGPT plan or Google AI Ultra connected, you can turn on Always-on in Settings › Privacy. Stella then follows up on open loops by herself and looks over your week, more often when a lot is going on, and keeps what she finds for when you're back. She never sends, spends or books without you." },
+      { title: "Pages scroll the way you expect", text: "Views and pages Stella draws now scroll in the right direction, keep up with your trackpad or mouse wheel, and keep pinned headers in place." },
+      { title: "A fresh look for Views", text: "Views Stella makes now share a clean, modern style: new type, light and dark surfaces, cards and calm colours." },
+    ],
+    more: [
+      "Stella no longer says you're signed out of Gemini when your computer is just busy.",
+      "Notices above the message box, like signing in to Claude, now sit on a solid card that's easy to read.",
+      "Long chats keep more of their context when Stella's tools change mid-conversation, so replies come faster and use less of your plan.",
+    ],
+    translations: {
+      es: {
+        title: "Stella siempre activa y páginas que se desplazan bien",
+        summary: "Con un plan de IA superior conectado, Stella puede dar seguimiento por su cuenta a lo pendiente, las páginas que dibuja se desplazan en el sentido correcto y las vistas estrenan un aspecto moderno.",
+        highlights: [
+          { title: "Always-on Stella", text: "Con Claude Max, un plan de pago de ChatGPT o Google AI Ultra conectado, puedes activar Always-on Stella en Ajustes › Privacidad. Stella dará seguimiento por su cuenta a lo pendiente y repasará tu semana, más a menudo cuando hay mucho en marcha, y guardará lo que encuentre para cuando vuelvas. Nunca envía, gasta ni reserva nada sin ti." },
+          { title: "Las páginas se desplazan como esperas", text: "Las vistas y páginas que dibuja Stella ahora se desplazan en el sentido correcto, siguen el ritmo de tu trackpad o rueda del ratón y mantienen fijos los encabezados que deben quedarse en su sitio." },
+          { title: "Un aspecto nuevo para las vistas", text: "Las vistas que crea Stella comparten ahora un estilo limpio y moderno: nueva tipografía, superficies claras y oscuras, tarjetas y colores tranquilos." },
+        ],
+        more: [
+          "Stella ya no dice que cerraste sesión en Gemini cuando tu ordenador solo está ocupado.",
+          "Los avisos sobre el cuadro de mensaje, como iniciar sesión en Claude, aparecen ahora en una tarjeta sólida y fácil de leer.",
+          "Las conversaciones largas conservan más contexto cuando cambian las herramientas de Stella a mitad de conversación, así que las respuestas llegan antes y gastan menos de tu plan.",
+        ],
+      },
+      fr: {
+        title: "Stella toujours active, et des pages qui défilent bien",
+        summary: "Avec un forfait d'IA haut de gamme connecté, Stella peut relancer d'elle-même ce qui reste en suspens, les pages qu'elle dessine défilent dans le bon sens et les vues adoptent un style moderne.",
+        highlights: [
+          { title: "Always-on Stella", text: "Avec Claude Max, un forfait ChatGPT payant ou Google AI Ultra connecté, vous pouvez activer « Always-on Stella » dans Réglages › Confidentialité. Stella relance alors d'elle-même ce qui reste en suspens et passe votre semaine en revue, plus souvent quand il se passe beaucoup de choses, et garde ce qu'elle trouve pour votre retour. Elle n'envoie, ne dépense et ne réserve jamais rien sans vous." },
+          { title: "Des pages qui défilent comme prévu", text: "Les vues et pages que dessine Stella défilent désormais dans le bon sens, suivent votre trackpad ou votre molette sans retard et gardent en place les en-têtes épinglés." },
+          { title: "Un nouveau style pour les vues", text: "Les vues que crée Stella partagent désormais un style net et moderne : nouvelle typographie, surfaces claires et sombres, cartes et couleurs apaisées." },
+        ],
+        more: [
+          "Stella n'indique plus que vous êtes déconnecté de Gemini quand votre ordinateur est simplement occupé.",
+          "Les avis au-dessus de la zone de message, comme la connexion à Claude, s'affichent maintenant sur une carte pleine, facile à lire.",
+          "Les longues conversations gardent plus de contexte quand les outils de Stella changent en cours de route : les réponses arrivent plus vite et consomment moins de votre forfait.",
+        ],
+      },
+      de: {
+        title: "Stella immer aktiv, und Seiten, die richtig scrollen",
+        summary: "Mit einem Top-KI-Abo verbunden kann Stella offene Punkte selbst nachverfolgen, ihre Seiten scrollen in die richtige Richtung, und Ansichten bekommen einen frischen, modernen Look.",
+        highlights: [
+          { title: "Always-on Stella", text: "Mit Claude Max, einem bezahlten ChatGPT-Abo oder Google AI Ultra verbunden kannst du „Always-on Stella“ unter Einstellungen › Datenschutz einschalten. Stella verfolgt dann offene Punkte selbst nach und schaut über deine Woche, öfter, wenn viel los ist, und hebt auf, was sie findet, bis du zurück bist. Sie sendet, bezahlt oder bucht nie etwas ohne dich." },
+          { title: "Seiten scrollen, wie du es erwartest", text: "Ansichten und Seiten, die Stella zeichnet, scrollen jetzt in die richtige Richtung, folgen Trackpad und Mausrad ohne Verzögerung und halten fixierte Überschriften an ihrem Platz." },
+          { title: "Ein frischer Look für Ansichten", text: "Ansichten, die Stella erstellt, teilen jetzt einen klaren, modernen Stil: neue Schrift, helle und dunkle Flächen, Karten und ruhige Farben." },
+        ],
+        more: [
+          "Stella meldet nicht mehr, dass du bei Gemini abgemeldet bist, wenn dein Computer nur ausgelastet ist.",
+          "Hinweise über dem Nachrichtenfeld, etwa die Anmeldung bei Claude, stehen jetzt auf einer festen, gut lesbaren Karte.",
+          "Lange Chats behalten mehr Kontext, wenn sich Stellas Werkzeuge mitten im Gespräch ändern, sodass Antworten schneller kommen und weniger von deinem Abo verbrauchen.",
+        ],
+      },
+      it: {
+        title: "Stella sempre attiva e pagine che scorrono bene",
+        summary: "Con un piano IA di fascia alta collegato, Stella può seguire da sola le cose in sospeso, le pagine che disegna scorrono nel verso giusto e le viste hanno un nuovo aspetto moderno.",
+        highlights: [
+          { title: "Always-on Stella", text: "Con Claude Max, un piano ChatGPT a pagamento o Google AI Ultra collegato, puoi attivare Always-on Stella in Impostazioni › Privacy. Stella segue da sola le cose in sospeso e dà un'occhiata alla tua settimana, più spesso quando c'è molto in corso, e tiene da parte ciò che trova per quando torni. Non invia, non spende e non prenota mai nulla senza di te." },
+          { title: "Le pagine scorrono come ti aspetti", text: "Le viste e le pagine disegnate da Stella ora scorrono nel verso giusto, seguono trackpad e rotella senza ritardi e tengono al loro posto le intestazioni fissate." },
+          { title: "Un nuovo aspetto per le viste", text: "Le viste create da Stella ora condividono uno stile pulito e moderno: nuovi caratteri, superfici chiare e scure, schede e colori tranquilli." },
+        ],
+        more: [
+          "Stella non dice più che sei uscito da Gemini quando il computer è solo occupato.",
+          "Gli avvisi sopra la casella dei messaggi, come l'accesso a Claude, ora compaiono su una scheda piena e facile da leggere.",
+          "Le chat lunghe conservano più contesto quando gli strumenti di Stella cambiano a metà conversazione, così le risposte arrivano prima e consumano meno del tuo piano.",
+        ],
+      },
+      pt: {
+        title: "Stella sempre ativa e páginas que deslizam bem",
+        summary: "Com um plano de IA de topo ligado, a Stella pode acompanhar sozinha o que ficou pendente, as páginas que desenha deslizam no sentido certo e as vistas ganham um visual moderno.",
+        highlights: [
+          { title: "Always-on Stella", text: "Com o Claude Max, um plano pago do ChatGPT ou o Google AI Ultra ligado, podes ativar Always-on Stella em Definições › Privacidade. A Stella acompanha sozinha o que ficou pendente e revê a tua semana, mais vezes quando há muito a acontecer, e guarda o que encontra para quando voltares. Nunca envia, gasta ou reserva nada sem ti." },
+          { title: "As páginas deslizam como esperas", text: "As vistas e páginas que a Stella desenha deslizam agora no sentido certo, acompanham o trackpad ou a roda do rato sem atraso e mantêm fixos os cabeçalhos que devem ficar no lugar." },
+          { title: "Um visual novo para as vistas", text: "As vistas que a Stella cria partilham agora um estilo limpo e moderno: nova tipografia, superfícies claras e escuras, cartões e cores calmas." },
+        ],
+        more: [
+          "A Stella já não diz que terminaste sessão no Gemini quando o computador está apenas ocupado.",
+          "Os avisos acima da caixa de mensagem, como iniciar sessão no Claude, aparecem agora num cartão sólido e fácil de ler.",
+          "As conversas longas guardam mais contexto quando as ferramentas da Stella mudam a meio, por isso as respostas chegam mais depressa e gastam menos do teu plano.",
+        ],
+      },
+      nl: {
+        title: "Altijd-aan Stella, en pagina's die goed scrollen",
+        summary: "Met een top-AI-abonnement gekoppeld kan Stella zelf openstaande zaken opvolgen, scrollen haar pagina's de goede kant op en krijgen weergaven een frisse, moderne look.",
+        highlights: [
+          { title: "Always-on Stella", text: "Met Claude Max, een betaald ChatGPT-abonnement of Google AI Ultra gekoppeld zet je Always-on Stella aan via Instellingen › Privacy. Stella volgt dan zelf openstaande zaken op en kijkt naar je week, vaker als er veel speelt, en bewaart wat ze vindt voor als je terug bent. Ze verstuurt, betaalt of boekt nooit iets zonder jou." },
+          { title: "Pagina's scrollen zoals je verwacht", text: "Weergaven en pagina's die Stella tekent, scrollen nu de goede kant op, houden je trackpad of muiswiel bij en laten vastgezette koppen op hun plek." },
+          { title: "Een frisse look voor weergaven", text: "Weergaven die Stella maakt, delen nu een strakke, moderne stijl: nieuwe letters, lichte en donkere vlakken, kaarten en rustige kleuren." },
+        ],
+        more: [
+          "Stella zegt niet meer dat je bent uitgelogd bij Gemini als je computer gewoon druk is.",
+          "Meldingen boven het berichtvak, zoals inloggen bij Claude, staan nu op een dichte kaart die goed leesbaar is.",
+          "Lange chats houden meer context vast als Stella's tools halverwege veranderen, zodat antwoorden sneller komen en minder van je abonnement gebruiken.",
+        ],
+      },
+      ru: {
+        title: "Stella всегда на связи и страницы, которые прокручиваются правильно",
+        summary: "С подключённым топовым тарифом ИИ Stella может сама доводить незакрытые дела, её страницы прокручиваются в нужную сторону, а представления получили свежий современный вид.",
+        highlights: [
+          { title: "Always-on Stella", text: "Если подключены Claude Max, платный тариф ChatGPT или Google AI Ultra, включите «Always-on Stella» в Настройках › Конфиденциальность. Stella сама будет доводить незакрытые дела и просматривать вашу неделю — чаще, когда дел много, — и сохранит находки к вашему возвращению. Она никогда ничего не отправляет, не тратит и не бронирует без вас." },
+          { title: "Страницы прокручиваются как надо", text: "Представления и страницы, которые рисует Stella, теперь прокручиваются в правильную сторону, без задержки следуют за трекпадом или колесом мыши и держат закреплённые заголовки на месте." },
+          { title: "Новый вид представлений", text: "Представления, которые создаёт Stella, теперь в едином чистом современном стиле: новый шрифт, светлые и тёмные поверхности, карточки и спокойные цвета." },
+        ],
+        more: [
+          "Stella больше не сообщает, что вы вышли из Gemini, когда компьютер просто занят.",
+          "Уведомления над полем сообщения, например о входе в Claude, теперь на плотной карточке, которую легко читать.",
+          "Длинные чаты сохраняют больше контекста, когда инструменты Stella меняются посреди разговора, поэтому ответы приходят быстрее и расходуют меньше вашего тарифа.",
+        ],
+      },
+      ja: {
+        title: "常にオンの Stella と、正しくスクロールするページ",
+        summary: "上位の AI プランを接続すると、Stella が未完了のことを自分でフォローアップします。描くページは正しい方向にスクロールし、ビューは新しいモダンな見た目になりました。",
+        highlights: [
+          { title: "Always-on Stella", text: "Claude Max、ChatGPT の有料プラン、または Google AI Ultra を接続していれば、設定 › プライバシーで「Always-on Stella」をオンにできます。Stella は未完了のことを自分でフォローアップし、あなたの一週間を見渡します。忙しいときはより頻繁に行い、見つけたことはあなたが戻るまで取っておきます。あなたの同意なしに送信、支払い、予約をすることはありません。" },
+          { title: "ページが思いどおりにスクロール", text: "Stella が描くビューやページが正しい方向にスクロールし、トラックパッドやマウスホイールに遅れずついていき、固定された見出しもその場にとどまるようになりました。" },
+          { title: "ビューの新しい見た目", text: "Stella が作るビューは、すっきりしたモダンなスタイルに統一されました。新しい書体、明るい面と暗い面、カード、落ち着いた色です。" },
+        ],
+        more: [
+          "コンピューターが混み合っているだけのときに、Gemini からサインアウトしたと表示されることはなくなりました。",
+          "Claude へのサインインなど、メッセージ欄の上の通知が読みやすい不透明なカードで表示されるようになりました。",
+          "会話の途中で Stella のツールが変わっても、長いチャットがより多くの文脈を保つため、返信が速くなり、プランの使用量も減ります。",
+        ],
+      },
+      "zh-Hans": {
+        title: "始终在线的 Stella，以及滚动正确的页面",
+        summary: "连接顶级 AI 套餐后，Stella 可以主动跟进未完成的事；她绘制的页面滚动方向正确，视图也换上了全新的现代外观。",
+        highlights: [
+          { title: "Always-on Stella", text: "连接 Claude Max、ChatGPT 付费套餐或 Google AI Ultra 后，你可以在“设置 › 隐私”中开启“Always-on Stella”。Stella 会主动跟进未完成的事并回顾你的一周，事情多时会更频繁，并把发现留到你回来时再告诉你。没有你的同意，她绝不会发送、花钱或预订。" },
+          { title: "页面按你期望的方式滚动", text: "Stella 绘制的视图和页面现在会朝正确方向滚动，紧跟触控板或鼠标滚轮，固定的标题也会保持在原位。" },
+          { title: "视图的全新外观", text: "Stella 制作的视图现在统一采用简洁现代的风格：新字体、浅色和深色表面、卡片以及柔和的配色。" },
+        ],
+        more: [
+          "电脑只是繁忙时，Stella 不再误报你已退出 Gemini。",
+          "消息框上方的提示（例如登录 Claude）现在显示在不透明的卡片上，更易阅读。",
+          "对话中途 Stella 的工具发生变化时，长对话能保留更多上下文，回复更快，也更省你的套餐额度。",
+        ],
+      },
+      "zh-Hant": {
+        title: "始終在線的 Stella，以及捲動正確的頁面",
+        summary: "連結頂級 AI 方案後，Stella 可以主動跟進未完成的事；她繪製的頁面捲動方向正確，檢視也換上了全新的現代外觀。",
+        highlights: [
+          { title: "Always-on Stella", text: "連結 Claude Max、ChatGPT 付費方案或 Google AI Ultra 後，你可以在「設定 › 隱私」中開啟「Always-on Stella」。Stella 會主動跟進未完成的事並回顧你的一週，事情多時會更頻繁，並把發現留到你回來時再告訴你。沒有你的同意，她絕不會傳送、花錢或預訂。" },
+          { title: "頁面依你預期的方式捲動", text: "Stella 繪製的檢視和頁面現在會朝正確方向捲動，緊跟觸控板或滑鼠滾輪，固定的標題也會留在原位。" },
+          { title: "檢視的全新外觀", text: "Stella 製作的檢視現在統一採用簡潔現代的風格：新字體、淺色與深色表面、卡片以及柔和的配色。" },
+        ],
+        more: [
+          "電腦只是忙碌時，Stella 不再誤報你已登出 Gemini。",
+          "訊息框上方的提示（例如登入 Claude）現在顯示在不透明的卡片上，更容易閱讀。",
+          "對話中途 Stella 的工具改變時，長對話能保留更多上下文，回覆更快，也更省你的方案額度。",
+        ],
+      },
+      ko: {
+        title: "항상 켜진 Stella, 그리고 제대로 스크롤되는 페이지",
+        summary: "최상위 AI 요금제를 연결하면 Stella가 미완료된 일을 스스로 챙기고, 그리는 페이지는 올바른 방향으로 스크롤되며, 뷰는 새롭고 현대적인 모습이 됩니다.",
+        highlights: [
+          { title: "Always-on Stella", text: "Claude Max, 유료 ChatGPT 요금제 또는 Google AI Ultra를 연결했다면 설정 › 개인정보에서 'Always-on Stella'를 켤 수 있습니다. Stella가 미완료된 일을 스스로 챙기고 한 주를 살펴보며, 일이 많을 때는 더 자주 확인하고 찾은 내용은 돌아오실 때까지 보관합니다. 사용자 없이 보내거나 결제하거나 예약하는 일은 절대 없습니다." },
+          { title: "예상대로 스크롤되는 페이지", text: "Stella가 그리는 뷰와 페이지가 이제 올바른 방향으로 스크롤되고, 트랙패드나 마우스 휠을 지연 없이 따라가며, 고정된 머리글도 제자리에 머뭅니다." },
+          { title: "뷰의 새로운 모습", text: "Stella가 만드는 뷰가 이제 깔끔하고 현대적인 스타일을 함께 씁니다. 새 서체, 밝고 어두운 표면, 카드, 차분한 색상입니다." },
+        ],
+        more: [
+          "컴퓨터가 바쁠 뿐인데 Gemini에서 로그아웃되었다고 알리는 일이 더 이상 없습니다.",
+          "Claude 로그인 같은 메시지 입력란 위의 알림이 이제 읽기 쉬운 불투명 카드에 표시됩니다.",
+          "대화 도중 Stella의 도구가 바뀌어도 긴 채팅이 더 많은 맥락을 유지해, 답변이 더 빨라지고 요금제 사용량도 줄어듭니다.",
+        ],
+      },
+      pl: {
+        title: "Stella zawsze w gotowości i strony, które przewijają się poprawnie",
+        summary: "Z podłączonym najwyższym planem AI Stella może sama doglądać otwartych spraw, rysowane przez nią strony przewijają się we właściwą stronę, a widoki mają świeży, nowoczesny wygląd.",
+        highlights: [
+          { title: "Always-on Stella", text: "Mając podłączony Claude Max, płatny plan ChatGPT lub Google AI Ultra, możesz włączyć Always-on Stella w Ustawienia › Prywatność. Stella sama dogląda otwartych spraw i przegląda Twój tydzień, częściej, gdy dużo się dzieje, a to, co znajdzie, zachowuje na Twój powrót. Nigdy niczego nie wysyła, nie płaci ani nie rezerwuje bez Ciebie." },
+          { title: "Strony przewijają się tak, jak oczekujesz", text: "Widoki i strony rysowane przez Stellę przewijają się teraz we właściwą stronę, nadążają za gładzikiem lub kółkiem myszy i trzymają przypięte nagłówki na miejscu." },
+          { title: "Nowy wygląd widoków", text: "Widoki tworzone przez Stellę mają teraz wspólny, czysty i nowoczesny styl: nowa czcionka, jasne i ciemne powierzchnie, karty i spokojne kolory." },
+        ],
+        more: [
+          "Stella nie twierdzi już, że wylogowano Cię z Gemini, gdy komputer jest po prostu zajęty.",
+          "Powiadomienia nad polem wiadomości, takie jak logowanie do Claude, wyświetlają się teraz na pełnej, czytelnej karcie.",
+          "Długie czaty zachowują więcej kontekstu, gdy narzędzia Stelli zmieniają się w trakcie rozmowy, więc odpowiedzi przychodzą szybciej i zużywają mniej Twojego planu.",
+        ],
+      },
+      sv: {
+        title: "Alltid-på Stella, och sidor som scrollar rätt",
+        summary: "Med en topp-AI-plan ansluten kan Stella själv följa upp det som är öppet, sidorna hon ritar scrollar åt rätt håll och vyer får ett fräscht, modernt utseende.",
+        highlights: [
+          { title: "Always-on Stella", text: "Med Claude Max, en betald ChatGPT-plan eller Google AI Ultra ansluten kan du slå på Always-on Stella under Inställningar › Integritet. Stella följer då själv upp det som är öppet och går igenom din vecka, oftare när mycket händer, och sparar det hon hittar tills du är tillbaka. Hon skickar, betalar eller bokar aldrig något utan dig." },
+          { title: "Sidor scrollar som du förväntar dig", text: "Vyer och sidor som Stella ritar scrollar nu åt rätt håll, hänger med styrplattan eller mushjulet och håller fästa rubriker på plats." },
+          { title: "Ett fräscht utseende för vyer", text: "Vyer som Stella gör delar nu en ren, modern stil: nytt typsnitt, ljusa och mörka ytor, kort och lugna färger." },
+        ],
+        more: [
+          "Stella säger inte längre att du är utloggad från Gemini när datorn bara är upptagen.",
+          "Meddelanden ovanför meddelanderutan, som inloggning till Claude, visas nu på ett heltäckande kort som är lätt att läsa.",
+          "Långa chattar behåller mer sammanhang när Stellas verktyg ändras mitt i samtalet, så svaren kommer snabbare och drar mindre av din plan.",
+        ],
+      },
+      nb: {
+        title: "Alltid-på Stella, og sider som ruller riktig",
+        summary: "Med en topp-AI-plan tilkoblet kan Stella selv følge opp det som er åpent, sidene hun tegner ruller riktig vei, og visninger får et friskt, moderne utseende.",
+        highlights: [
+          { title: "Always-on Stella", text: "Med Claude Max, en betalt ChatGPT-plan eller Google AI Ultra tilkoblet kan du slå på Always-on Stella under Innstillinger › Personvern. Stella følger da selv opp det som er åpent og ser over uken din, oftere når mye skjer, og tar vare på det hun finner til du er tilbake. Hun sender, betaler eller bestiller aldri noe uten deg." },
+          { title: "Sider ruller slik du forventer", text: "Visninger og sider som Stella tegner, ruller nå riktig vei, henger med styreflaten eller musehjulet og holder festede overskrifter på plass." },
+          { title: "Et friskt utseende for visninger", text: "Visninger Stella lager, deler nå en ren, moderne stil: ny skrift, lyse og mørke flater, kort og rolige farger." },
+        ],
+        more: [
+          "Stella sier ikke lenger at du er logget ut av Gemini når datamaskinen bare er opptatt.",
+          "Varsler over meldingsfeltet, som innlogging i Claude, vises nå på et heldekkende kort som er lett å lese.",
+          "Lange chatter beholder mer sammenheng når Stellas verktøy endres midt i samtalen, så svarene kommer raskere og bruker mindre av planen din.",
+        ],
+      },
+      da: {
+        title: "Altid-tændt Stella, og sider der ruller rigtigt",
+        summary: "Med en top-AI-plan tilsluttet kan Stella selv følge op på det, der er åbent, siderne hun tegner ruller den rigtige vej, og visninger får et frisk, moderne udseende.",
+        highlights: [
+          { title: "Always-on Stella", text: "Med Claude Max, en betalt ChatGPT-plan eller Google AI Ultra tilsluttet kan du slå Always-on Stella til under Indstillinger › Privatliv. Stella følger så selv op på det, der er åbent, og ser din uge igennem, oftere når der sker meget, og gemmer det, hun finder, til du er tilbage. Hun sender, betaler eller booker aldrig noget uden dig." },
+          { title: "Sider ruller, som du forventer", text: "Visninger og sider, som Stella tegner, ruller nu den rigtige vej, følger med touchpladen eller musehjulet og holder fastgjorte overskrifter på plads." },
+          { title: "Et frisk udseende til visninger", text: "Visninger, som Stella laver, deler nu en ren, moderne stil: ny skrift, lyse og mørke flader, kort og rolige farver." },
+        ],
+        more: [
+          "Stella siger ikke længere, at du er logget ud af Gemini, når computeren bare har travlt.",
+          "Meddelelser over beskedfeltet, som login til Claude, vises nu på et massivt kort, der er nemt at læse.",
+          "Lange chats beholder mere sammenhæng, når Stellas værktøjer ændrer sig midt i samtalen, så svarene kommer hurtigere og bruger mindre af din plan.",
+        ],
+      },
+      fi: {
+        title: "Aina päällä oleva Stella ja oikein vierivät sivut",
+        summary: "Kun huipputason tekoälytilaus on yhdistetty, Stella voi itse seurata avoimia asioita, hänen piirtämänsä sivut vierivät oikeaan suuntaan ja näkymät saavat raikkaan, modernin ilmeen.",
+        highlights: [
+          { title: "Always-on Stella", text: "Kun Claude Max, maksullinen ChatGPT-tilaus tai Google AI Ultra on yhdistetty, voit ottaa Always-on Stella -asetuksen käyttöön kohdassa Asetukset › Tietosuoja. Stella seuraa silloin itse avoimia asioita ja käy viikkosi läpi, useammin kun tapahtuu paljon, ja säästää löytämänsä siihen asti, kun palaat. Hän ei koskaan lähetä, maksa tai varaa mitään ilman sinua." },
+          { title: "Sivut vierivät odotetusti", text: "Stellan piirtämät näkymät ja sivut vierivät nyt oikeaan suuntaan, pysyvät kosketuslevyn tai hiiren rullan tahdissa ja pitävät kiinnitetyt otsikot paikallaan." },
+          { title: "Näkymille raikas ilme", text: "Stellan tekemät näkymät jakavat nyt selkeän, modernin tyylin: uusi kirjasin, vaaleat ja tummat pinnat, kortit ja rauhalliset värit." },
+        ],
+        more: [
+          "Stella ei enää väitä, että olet kirjautunut ulos Geministä, kun tietokone on vain kiireinen.",
+          "Viestikentän yläpuolella olevat ilmoitukset, kuten kirjautuminen Claudeen, näkyvät nyt umpinaisella, helppolukuisella kortilla.",
+          "Pitkät keskustelut säilyttävät enemmän kontekstia, kun Stellan työkalut muuttuvat kesken keskustelun, joten vastaukset tulevat nopeammin ja kuluttavat vähemmän tilaustasi.",
+        ],
+      },
+      cs: {
+        title: "Stella stále ve střehu a stránky, které se posouvají správně",
+        summary: "S připojeným nejvyšším tarifem AI může Stella sama dotahovat rozdělané věci, stránky, které kreslí, se posouvají správným směrem a zobrazení dostala svěží moderní vzhled.",
+        highlights: [
+          { title: "Always-on Stella", text: "S připojeným Claude Max, placeným tarifem ChatGPT nebo Google AI Ultra můžete v Nastavení › Soukromí zapnout Always-on Stella. Stella pak sama dotahuje rozdělané věci a prochází váš týden, častěji, když se toho děje hodně, a co najde, si nechá na váš návrat. Nikdy nic neposílá, neplatí ani nerezervuje bez vás." },
+          { title: "Stránky se posouvají, jak čekáte", text: "Zobrazení a stránky, které Stella kreslí, se nyní posouvají správným směrem, stíhají touchpad i kolečko myši a připnuté nadpisy drží na místě." },
+          { title: "Svěží vzhled zobrazení", text: "Zobrazení, která Stella vytváří, mají nyní společný čistý a moderní styl: nové písmo, světlé i tmavé plochy, karty a klidné barvy." },
+        ],
+        more: [
+          "Stella už neohlásí, že jste odhlášeni z Gemini, když je počítač jen vytížený.",
+          "Upozornění nad polem zprávy, například přihlášení ke Claude, se nyní zobrazují na plné, dobře čitelné kartě.",
+          "Dlouhé chaty si uchovají více kontextu, když se nástroje Stelly změní uprostřed konverzace, takže odpovědi přijdou rychleji a spotřebují méně z vašeho tarifu.",
+        ],
+      },
+      el: {
+        title: "Η Stella πάντα σε εγρήγορση, και σελίδες που κυλούν σωστά",
+        summary: "Με συνδεδεμένο ένα κορυφαίο πρόγραμμα AI, η Stella μπορεί να παρακολουθεί μόνη της ό,τι εκκρεμεί, οι σελίδες που σχεδιάζει κυλούν προς τη σωστή κατεύθυνση και οι προβολές αποκτούν φρέσκια, σύγχρονη εμφάνιση.",
+        highlights: [
+          { title: "Always-on Stella", text: "Με συνδεδεμένο το Claude Max, ένα επί πληρωμή πρόγραμμα ChatGPT ή το Google AI Ultra, μπορείτε να ενεργοποιήσετε τη λειτουργία «Always-on Stella» στις Ρυθμίσεις › Απόρρητο. Η Stella παρακολουθεί τότε μόνη της ό,τι εκκρεμεί και ρίχνει μια ματιά στην εβδομάδα σας, πιο συχνά όταν συμβαίνουν πολλά, και κρατά ό,τι βρει για όταν επιστρέψετε. Ποτέ δεν στέλνει, δεν ξοδεύει και δεν κάνει κράτηση χωρίς εσάς." },
+          { title: "Οι σελίδες κυλούν όπως περιμένετε", text: "Οι προβολές και οι σελίδες που σχεδιάζει η Stella κυλούν πλέον προς τη σωστή κατεύθυνση, ακολουθούν χωρίς καθυστέρηση το trackpad ή τη ροδέλα του ποντικιού και κρατούν στη θέση τους τις καρφιτσωμένες κεφαλίδες." },
+          { title: "Φρέσκια εμφάνιση για τις προβολές", text: "Οι προβολές που φτιάχνει η Stella έχουν πλέον κοινό, καθαρό και σύγχρονο στιλ: νέα γραμματοσειρά, φωτεινές και σκούρες επιφάνειες, κάρτες και ήρεμα χρώματα." },
+        ],
+        more: [
+          "Η Stella δεν λέει πια ότι αποσυνδεθήκατε από το Gemini όταν ο υπολογιστής είναι απλώς απασχολημένος.",
+          "Οι ειδοποιήσεις πάνω από το πεδίο μηνύματος, όπως η σύνδεση στο Claude, εμφανίζονται πλέον σε συμπαγή κάρτα που διαβάζεται εύκολα.",
+          "Οι μεγάλες συνομιλίες κρατούν περισσότερο πλαίσιο όταν τα εργαλεία της Stella αλλάζουν στη μέση, έτσι οι απαντήσεις έρχονται πιο γρήγορα και καταναλώνουν λιγότερο από το πρόγραμμά σας.",
+        ],
+      },
+      tr: {
+        title: "Her zaman açık Stella ve doğru kayan sayfalar",
+        summary: "Üst düzey bir yapay zekâ planı bağlıyken Stella açık kalan işleri kendisi takip edebilir, çizdiği sayfalar doğru yöne kayar ve görünümler taze, modern bir görünüme kavuşur.",
+        highlights: [
+          { title: "Always-on Stella", text: "Claude Max, ücretli bir ChatGPT planı veya Google AI Ultra bağlıyken Ayarlar › Gizlilik bölümünden Always-on Stella modunu açabilirsiniz. Stella açık kalan işleri kendisi takip eder ve haftanıza göz atar; işler yoğunken daha sık yapar ve bulduklarını siz dönene kadar saklar. Siz olmadan asla bir şey göndermez, harcamaz veya rezervasyon yapmaz." },
+          { title: "Sayfalar beklediğiniz gibi kayar", text: "Stella'nın çizdiği görünümler ve sayfalar artık doğru yöne kayar, izleme dörtgenine veya fare tekerleğine gecikmeden yetişir ve sabitlenmiş başlıkları yerinde tutar." },
+          { title: "Görünümler için taze bir görünüm", text: "Stella'nın yaptığı görünümler artık temiz ve modern bir tarzı paylaşıyor: yeni yazı tipi, açık ve koyu yüzeyler, kartlar ve sakin renkler." },
+        ],
+        more: [
+          "Bilgisayarınız yalnızca meşgulken Stella artık Gemini oturumunuzun kapandığını söylemiyor.",
+          "Claude'da oturum açma gibi mesaj kutusunun üstündeki bildirimler artık okunması kolay, dolu bir kartta görünüyor.",
+          "Uzun sohbetler, Stella'nın araçları konuşmanın ortasında değiştiğinde daha fazla bağlamı korur; böylece yanıtlar daha hızlı gelir ve planınızdan daha az harcar.",
+        ],
+      },
+      ro: {
+        title: "Stella mereu activă și pagini care se derulează corect",
+        summary: "Cu un plan AI de top conectat, Stella poate urmări singură lucrurile rămase deschise, paginile pe care le desenează se derulează în direcția corectă, iar vizualizările primesc un aspect proaspăt și modern.",
+        highlights: [
+          { title: "Always-on Stella", text: "Cu Claude Max, un plan ChatGPT plătit sau Google AI Ultra conectat, poți activa Always-on Stella din Setări › Confidențialitate. Stella urmărește atunci singură lucrurile rămase deschise și îți trece în revistă săptămâna, mai des când se întâmplă multe, și păstrează ce găsește pentru când te întorci. Nu trimite, nu cheltuiește și nu rezervă nimic fără tine." },
+          { title: "Paginile se derulează cum te aștepți", text: "Vizualizările și paginile desenate de Stella se derulează acum în direcția corectă, țin pasul cu trackpadul sau rotița mouse-ului și păstrează la locul lor anteturile fixate." },
+          { title: "Un aspect proaspăt pentru vizualizări", text: "Vizualizările create de Stella au acum un stil comun, curat și modern: font nou, suprafețe deschise și închise, carduri și culori calme." },
+        ],
+        more: [
+          "Stella nu mai spune că ai ieșit din contul Gemini când computerul este doar ocupat.",
+          "Notificările de deasupra casetei de mesaj, cum ar fi conectarea la Claude, apar acum pe un card plin, ușor de citit.",
+          "Conversațiile lungi păstrează mai mult context când instrumentele Stellei se schimbă pe parcurs, așa că răspunsurile vin mai repede și consumă mai puțin din planul tău.",
+        ],
+      },
+      hu: {
+        title: "Mindig bekapcsolt Stella és helyesen görgő oldalak",
+        summary: "Csúcskategóriás MI-előfizetéssel Stella maga követi a nyitott ügyeket, az általa rajzolt oldalak a helyes irányba görögnek, a nézetek pedig friss, modern megjelenést kapnak.",
+        highlights: [
+          { title: "Always-on Stella", text: "Ha a Claude Max, egy fizetős ChatGPT-előfizetés vagy a Google AI Ultra csatlakoztatva van, a Beállítások › Adatvédelem alatt bekapcsolhatod az Always-on Stella módot. Stella ekkor maga követi a nyitott ügyeket és átnézi a hetedet, gyakrabban, ha sok minden történik, és amit talál, megőrzi, amíg visszatérsz. Nélküled soha nem küld, nem fizet és nem foglal semmit." },
+          { title: "Az oldalak úgy görögnek, ahogy várod", text: "A Stella által rajzolt nézetek és oldalak most a helyes irányba görögnek, késés nélkül követik az érintőpadot vagy az egérgörgőt, és a rögzített fejléceket a helyükön tartják." },
+          { title: "Friss megjelenés a nézeteknek", text: "A Stella által készített nézetek most közös, letisztult, modern stílust kaptak: új betűtípus, világos és sötét felületek, kártyák és nyugodt színek." },
+        ],
+        more: [
+          "Stella már nem állítja, hogy kijelentkeztél a Geminiből, amikor a számítógéped csak elfoglalt.",
+          "Az üzenetmező feletti értesítések, például a Claude-bejelentkezés, most tömör, könnyen olvasható kártyán jelennek meg.",
+          "A hosszú csevegések több kontextust őriznek meg, ha Stella eszközei a beszélgetés közben változnak, így a válaszok gyorsabban érkeznek, és kevesebbet használnak az előfizetésedből.",
+        ],
+      },
+      ar: {
+        title: "Stella الدائمة التشغيل، وصفحات تتمرّر بشكل صحيح",
+        summary: "مع ربط خطة ذكاء اصطناعي من الفئة العليا، يمكن لـ Stella متابعة الأمور المعلّقة بنفسها، وتتمرّر الصفحات التي ترسمها في الاتجاه الصحيح، وتحصل طرق العرض على مظهر عصري جديد.",
+        highlights: [
+          { title: "Always-on Stella", text: "عند ربط Claude Max أو خطة ChatGPT مدفوعة أو Google AI Ultra، يمكنك تشغيل وضع «Always-on Stella» من الإعدادات › الخصوصية. ستتابع Stella الأمور المعلّقة بنفسها وتراجع أسبوعك، وتفعل ذلك أكثر عندما تكثر الأمور، وتحتفظ بما تجده إلى أن تعود. لن ترسل أو تنفق أو تحجز أي شيء من دونك أبدًا." },
+          { title: "صفحات تتمرّر كما تتوقع", text: "أصبحت طرق العرض والصفحات التي ترسمها Stella تتمرّر في الاتجاه الصحيح، وتواكب لوحة اللمس أو عجلة الفأرة دون تأخير، وتُبقي العناوين المثبّتة في مكانها." },
+          { title: "مظهر جديد لطرق العرض", text: "تتشارك طرق العرض التي تصنعها Stella الآن أسلوبًا نظيفًا وعصريًا: خط جديد، وأسطح فاتحة وداكنة، وبطاقات، وألوان هادئة." },
+        ],
+        more: [
+          "لم تعد Stella تقول إنك سجّلت الخروج من Gemini عندما يكون حاسوبك مشغولًا فقط.",
+          "تظهر التنبيهات فوق مربع الرسالة، مثل تسجيل الدخول إلى Claude، الآن على بطاقة مصمتة سهلة القراءة.",
+          "تحتفظ المحادثات الطويلة بسياق أكثر عندما تتغيّر أدوات Stella في منتصف المحادثة، فتصل الردود أسرع وتستهلك أقل من خطتك.",
+        ],
+      },
+      hi: {
+        title: "हमेशा चालू Stella, और सही ढंग से स्क्रॉल होने वाले पेज",
+        summary: "टॉप AI प्लान जुड़ा हो तो Stella अधूरे कामों पर खुद नज़र रख सकती है, उसके बनाए पेज सही दिशा में स्क्रॉल होते हैं, और व्यू को नया आधुनिक रूप मिला है।",
+        highlights: [
+          { title: "Always-on Stella", text: "Claude Max, ChatGPT का पेड प्लान या Google AI Ultra जुड़ा हो तो आप सेटिंग्स › गोपनीयता में 'Always-on Stella' ऑन कर सकते हैं। फिर Stella अधूरे कामों पर खुद फ़ॉलो-अप करती है और आपके हफ़्ते पर नज़र डालती है, जब बहुत कुछ चल रहा हो तो ज़्यादा बार, और जो मिलता है उसे आपके लौटने तक संभालकर रखती है। वह आपके बिना कभी कुछ भेजती, ख़र्च या बुक नहीं करती।" },
+          { title: "पेज वैसे ही स्क्रॉल होते हैं जैसा आप चाहते हैं", text: "Stella के बनाए व्यू और पेज अब सही दिशा में स्क्रॉल होते हैं, ट्रैकपैड या माउस व्हील के साथ बिना देरी चलते हैं, और पिन किए गए हेडर अपनी जगह पर रहते हैं।" },
+          { title: "व्यू का नया रूप", text: "Stella के बनाए व्यू अब एक साफ़, आधुनिक शैली में हैं: नया फ़ॉन्ट, हल्की और गहरी सतहें, कार्ड और शांत रंग।" },
+        ],
+        more: [
+          "जब आपका कंप्यूटर बस व्यस्त हो, तब Stella अब यह नहीं कहती कि आप Gemini से साइन आउट हो गए हैं।",
+          "मैसेज बॉक्स के ऊपर की सूचनाएँ, जैसे Claude में साइन इन, अब एक ठोस कार्ड पर दिखती हैं जिसे पढ़ना आसान है।",
+          "बातचीत के बीच Stella के टूल बदलने पर भी लंबी चैट ज़्यादा संदर्भ बनाए रखती हैं, इसलिए जवाब जल्दी आते हैं और आपके प्लान का कम इस्तेमाल होता है।",
+        ],
+      },
+      id: {
+        title: "Stella yang selalu aktif, dan halaman yang menggulir dengan benar",
+        summary: "Dengan paket AI teratas terhubung, Stella bisa menindaklanjuti hal yang masih terbuka sendiri, halaman yang ia gambar menggulir ke arah yang benar, dan tampilan mendapat wajah baru yang modern.",
+        highlights: [
+          { title: "Always-on Stella", text: "Dengan Claude Max, paket ChatGPT berbayar, atau Google AI Ultra terhubung, Anda bisa menyalakan Always-on Stella di Pengaturan › Privasi. Stella lalu menindaklanjuti hal yang masih terbuka sendiri dan meninjau minggu Anda, lebih sering saat banyak yang berlangsung, dan menyimpan temuannya sampai Anda kembali. Ia tidak pernah mengirim, membelanjakan, atau memesan apa pun tanpa Anda." },
+          { title: "Halaman menggulir sesuai harapan", text: "Tampilan dan halaman yang digambar Stella kini menggulir ke arah yang benar, mengikuti trackpad atau roda mouse tanpa jeda, dan menjaga judul yang disematkan tetap di tempatnya." },
+          { title: "Wajah baru untuk tampilan", text: "Tampilan yang dibuat Stella kini memakai gaya yang bersih dan modern: huruf baru, permukaan terang dan gelap, kartu, serta warna yang tenang." },
+        ],
+        more: [
+          "Stella tidak lagi mengatakan Anda keluar dari Gemini saat komputer hanya sedang sibuk.",
+          "Pemberitahuan di atas kotak pesan, seperti masuk ke Claude, kini tampil di kartu padat yang mudah dibaca.",
+          "Obrolan panjang menyimpan lebih banyak konteks saat alat Stella berubah di tengah percakapan, sehingga balasan datang lebih cepat dan memakai lebih sedikit kuota paket Anda.",
+        ],
+      },
+      vi: {
+        title: "Stella luôn bật, và trang cuộn đúng chiều",
+        summary: "Khi đã kết nối gói AI cao cấp, Stella có thể tự theo dõi những việc còn dang dở, các trang cô vẽ cuộn đúng chiều, và chế độ xem có diện mạo hiện đại mới.",
+        highlights: [
+          { title: "Always-on Stella", text: "Khi đã kết nối Claude Max, gói ChatGPT trả phí hoặc Google AI Ultra, bạn có thể bật Always-on Stella trong Cài đặt › Quyền riêng tư. Khi đó Stella tự theo dõi những việc còn dang dở và xem qua tuần của bạn, thường xuyên hơn khi có nhiều việc, rồi giữ lại những gì tìm được cho đến khi bạn quay lại. Cô không bao giờ gửi, chi tiêu hay đặt chỗ mà không có bạn." },
+          { title: "Trang cuộn như bạn mong đợi", text: "Các chế độ xem và trang do Stella vẽ giờ cuộn đúng chiều, theo kịp bàn di chuột hoặc con lăn chuột và giữ nguyên các tiêu đề được ghim." },
+          { title: "Diện mạo mới cho chế độ xem", text: "Các chế độ xem do Stella tạo giờ dùng chung một phong cách gọn gàng, hiện đại: phông chữ mới, bề mặt sáng và tối, thẻ và màu sắc dịu." },
+        ],
+        more: [
+          "Stella không còn báo bạn đã đăng xuất khỏi Gemini khi máy tính chỉ đang bận.",
+          "Các thông báo phía trên ô tin nhắn, như đăng nhập Claude, giờ nằm trên một thẻ đặc, dễ đọc.",
+          "Các cuộc trò chuyện dài giữ được nhiều ngữ cảnh hơn khi công cụ của Stella thay đổi giữa chừng, nên câu trả lời đến nhanh hơn và tốn ít hạn mức gói của bạn hơn.",
+        ],
+      },
+      th: {
+        title: "Stella ที่เปิดอยู่ตลอด และหน้าที่เลื่อนได้ถูกทาง",
+        summary: "เมื่อเชื่อมต่อแพ็กเกจ AI ระดับสูงสุด Stella จะติดตามเรื่องที่ค้างอยู่ได้เอง หน้าที่เธอวาดจะเลื่อนไปในทิศทางที่ถูกต้อง และมุมมองได้รูปลักษณ์ทันสมัยแบบใหม่",
+        highlights: [
+          { title: "Always-on Stella", text: "เมื่อเชื่อมต่อ Claude Max, แพ็กเกจ ChatGPT แบบชำระเงิน หรือ Google AI Ultra คุณสามารถเปิด 'Always-on Stella' ได้ที่การตั้งค่า › ความเป็นส่วนตัว จากนั้น Stella จะติดตามเรื่องที่ค้างอยู่เองและทบทวนสัปดาห์ของคุณ บ่อยขึ้นเมื่อมีเรื่องมาก และเก็บสิ่งที่พบไว้จนกว่าคุณจะกลับมา เธอจะไม่ส่ง ใช้จ่าย หรือจองสิ่งใดโดยไม่มีคุณ" },
+          { title: "หน้าเลื่อนได้อย่างที่คุณคาด", text: "มุมมองและหน้าที่ Stella วาดจะเลื่อนไปในทิศทางที่ถูกต้องแล้ว ตามทันแทร็กแพดหรือล้อเมาส์โดยไม่หน่วง และตรึงหัวข้อที่ปักหมุดไว้ให้อยู่กับที่" },
+          { title: "รูปลักษณ์ใหม่ของมุมมอง", text: "มุมมองที่ Stella สร้างใช้สไตล์เดียวกันที่สะอาดและทันสมัย: ฟอนต์ใหม่ พื้นผิวสว่างและมืด การ์ด และสีที่สบายตา" },
+        ],
+        more: [
+          "Stella จะไม่บอกว่าคุณออกจากระบบ Gemini แล้ว เมื่อคอมพิวเตอร์แค่กำลังทำงานหนัก",
+          "การแจ้งเตือนเหนือช่องข้อความ เช่น การลงชื่อเข้าใช้ Claude จะแสดงบนการ์ดทึบที่อ่านง่าย",
+          "แชตยาว ๆ เก็บบริบทได้มากขึ้นเมื่อเครื่องมือของ Stella เปลี่ยนกลางบทสนทนา คำตอบจึงมาเร็วขึ้นและใช้แพ็กเกจของคุณน้อยลง",
+        ],
+      },
+      he: {
+        title: "Stella שתמיד פעילה, ודפים שנגללים נכון",
+        summary: "עם תוכנית AI מהשורה הראשונה מחוברת, Stella יכולה לעקוב בעצמה אחרי עניינים פתוחים, הדפים שהיא מציירת נגללים לכיוון הנכון, ולתצוגות יש מראה מודרני ורענן.",
+        highlights: [
+          { title: "Always-on Stella", text: "עם Claude Max, תוכנית ChatGPT בתשלום או Google AI Ultra מחוברים, אפשר להפעיל את 'Always-on Stella' בהגדרות › פרטיות. Stella תעקוב אז בעצמה אחרי עניינים פתוחים ותעבור על השבוע שלך, לעיתים קרובות יותר כשקורים הרבה דברים, ותשמור את מה שמצאה עד שתחזור. היא אף פעם לא שולחת, מוציאה כסף או מזמינה דבר בלעדיך." },
+          { title: "דפים נגללים כמו שציפית", text: "התצוגות והדפים ש-Stella מציירת נגללים עכשיו לכיוון הנכון, עומדים בקצב משטח המגע או גלגלת העכבר ומשאירים כותרות מוצמדות במקומן." },
+          { title: "מראה רענן לתצוגות", text: "לתצוגות ש-Stella יוצרת יש עכשיו סגנון משותף, נקי ומודרני: גופן חדש, משטחים בהירים וכהים, כרטיסים וצבעים רגועים." },
+        ],
+        more: [
+          "Stella כבר לא אומרת שהתנתקת מ-Gemini כשהמחשב פשוט עסוק.",
+          "הודעות מעל תיבת ההודעה, כמו התחברות ל-Claude, מופיעות עכשיו על כרטיס אטום וקל לקריאה.",
+          "שיחות ארוכות שומרות יותר הקשר כשהכלים של Stella משתנים באמצע השיחה, כך שהתשובות מגיעות מהר יותר ומנצלות פחות מהתוכנית שלך.",
+        ],
+      },
+    },
+  },
+  {
     date: "2026-12-09",
     release: 101,
     at: "2026-12-09T08:35:56.000Z",
