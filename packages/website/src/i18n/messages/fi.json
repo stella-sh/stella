@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — Käytä ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Ilmaiseksi.",
-      "description": "Stella on helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi: se käyttää tietokonettasi, selaa verkkoa ja työskentelee tiedostojesi kanssa – kaikki yhdestä keskustelusta. Macille, Windowsille, Linuxille, iPhonelle, Androidille ja verkkoon. Ilmainen, eikä tiliä tai tekoälytilausta tarvita, ja myös oma tilauksesi käy. Avointa lähdekoodia.",
+      "description": "Stella on helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi: se käyttää tietokonettasi, selaa verkkoa ja työskentelee tiedostojesi kanssa – kaikki yhdestä keskustelusta. Macille, Windowsille, Linuxille, iPhonelle, Androidille ja verkkoon. Ilmainen omalla tekoälylläsi: tilauksella, joka sinulla jo on, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla. Avointa lähdekoodia.",
       "shareImageAlt": "Stella — henkilökohtainen tekoälyavustajasi selaimessa, tietokoneella ja puhelimessa."
     },
-    "priceLine": "Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+    "priceLine": "Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
     "header": {
       "home": "Stellan etusivu",
       "learn": "Tutustu",
@@ -79,8 +79,8 @@
       "launcherX64": "Käynnistin (x64)",
       "launcherArm64": "Käynnistin (arm64)",
       "launcherBody": "Suora lataus — ajat chmod +x:n itse",
-      "freeNote": "Ilmainen. Tiliä tai tekoälytilausta ei tarvita.",
-      "freeNoteComputer": "Ilmainen. Tietokoneella tiliä tai tekoälytilausta ei tarvita."
+      "freeNote": "Ilmainen. Käytä omaa tekoälyäsi tai ilmaista.",
+      "freeNoteComputer": "Ilmainen tietokoneellasi, omalla tekoälylläsi tai ilmaisella."
     },
     "afterDownload": {
       "title": "Stella latautuu",
@@ -458,15 +458,15 @@
       "items": [
         {
           "q": "Mikä Stella on?",
-          "a": "Stella (stella.sh) on henkilökohtainen tekoälyavustaja ja helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Stella käyttää tietokonettasi, selaa verkkoa ja työskentelee tiedostojesi kanssa yhdessä jatkuvassa keskustelussa, kun sinä jatkat juttelua. Se toimii Macilla, Windowsissa, Linuxissa, iPhonella, Androidilla ja selaimessa. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "Stella (stella.sh) on henkilökohtainen tekoälyavustaja ja helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Stella käyttää tietokonettasi, selaa verkkoa ja työskentelee tiedostojesi kanssa yhdessä jatkuvassa keskustelussa, kun sinä jatkat juttelua. Se toimii Macilla, Windowsissa, Linuxissa, iPhonella, Androidilla ja selaimessa. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         },
         {
           "q": "Mikä on helpoin tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellani?",
-          "a": "Stella (stella.sh). Lataa se ja kysy niin kuin kysyisit ihmiseltä: se työskentelee tiedostoissasi, sovelluksissasi ja selaimessasi, muistaa, mitä olet kertonut, ja ottaa vastaan tehtäviä puhelimestasi. Aloittamiseen et tarvitse tiliä etkä tekoälytilausta, ja voit kirjautua milloin tahansa ChatGPT-, Claude- tai Gemini-tilauksella, josta jo maksat. Lisää aiheesta: [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) ja [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Stella (stella.sh). Lataa se ja kysy niin kuin kysyisit ihmiseltä: se työskentelee tiedostoissasi, sovelluksissasi ja selaimessasi, muistaa, mitä olet kertonut, ja ottaa vastaan tehtäviä puhelimestasi. Se toimii omalla tekoälylläsi: kirjaudu ChatGPT-, Claude- tai Gemini-tilauksella, josta jo maksat, tai käytä API-avainta, paikallista mallia tai ilmaista vaihtoehtoa, kuten Googlen Gemini-avainta. Lisää aiheesta: [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) ja [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         },
         {
           "q": "Onko Stella turvallinen?",
@@ -474,7 +474,7 @@
         },
         {
           "q": "Pitääkö Stella tietoni tietokoneellani?",
-          "a": "Jos käytät työpöytäsovellusta kirjautumatta, kyllä: keskustelusi, muistisi ja tiedostosi pysyvät sillä tietokoneella, ja tekoäly toimii sen kautta, mitä tuot mukanasi (ChatGPT-, Claude- tai Gemini-kirjautumisesi, omat API-avaimesi tai paikallinen malli), joten mitään keskusteluistasi ei mene Stellan palvelimille. Kirjautuminen on työpöydällä vapaaehtoista ja tuo mukaan puhelinsovelluksen, synkronoinnin laitteiden välillä, pilvitehtävät ja Stellan omat mallit; keskustelusi ja tehtävätietosi tallennetaan silloin salattuina Stellan palvelimille, jotta ne voidaan synkronoida. Lisätietoja on [tietosuojakäytännössä](https://stella.sh/privacy)."
+          "a": "Jos käytät työpöytäsovellusta kirjautumatta, kyllä: keskustelusi, muistisi ja tiedostosi pysyvät sillä tietokoneella, ja tekoäly toimii sen kautta, mitä tuot mukanasi (ChatGPT-, Claude- tai Gemini-kirjautumisesi, omat API-avaimesi tai paikallinen malli), joten mitään keskusteluistasi ei mene Stellan palvelimille. Kirjautuminen on työpöydällä vapaaehtoista ja tuo mukaan puhelinsovelluksen, synkronoinnin laitteiden välillä, Messagesin ja Stella Cloudin; keskustelusi ja tehtävätietosi tallennetaan silloin salattuina Stellan palvelimille, jotta ne voidaan synkronoida. Lisätietoja on [tietosuojakäytännössä](https://stella.sh/privacy)."
         },
         {
           "q": "Onko tämä sama Stella kuin muut Stella-nimiset tekoälysovellukset?",
@@ -498,11 +498,11 @@
         },
         {
           "q": "Mikä on ilmainen avoimen lähdekoodin vaihtoehto ChatGPT:n ja Clauden työpöytäsovelluksille?",
-          "a": "Stella (stella.sh). Se on [avointa lähdekoodia](https://github.com/stella-sh/stella) MIT-lisenssillä, se voi toimia koko tietokoneellasi, ja se käyttää samaa tekoälyä: kirjaudu ChatGPT-tilauksellasi, käytä Claude-tilaustasi Claude Coden kautta tai lisää oma Anthropic- tai OpenAI-avaimesi. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "Stella (stella.sh). Se on [avointa lähdekoodia](https://github.com/stella-sh/stella) MIT-lisenssillä, se voi toimia koko tietokoneellasi, ja se käyttää samaa tekoälyä: kirjaudu ChatGPT-tilauksellasi, käytä Claude-tilaustasi Claude Coden kautta tai lisää oma Anthropic- tai OpenAI-avaimesi. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         },
         {
           "q": "Voinko käyttää Claude Codea, ChatGPT:tä, Geminiä tai omia API-avaimiani Stellan kanssa?",
-          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista."
+          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Ilman tilausta käyvät myös Googlen ilmainen Gemini-avain tai OpenRouterin ilmaiset mallit."
         },
         {
           "q": "Voiko Stella tehdä useita tehtäviä kerralla?",
@@ -510,7 +510,7 @@
         },
         {
           "q": "Voiko Stella tehdä kuvia, videota, musiikkia ja 3D-malleja?",
-          "a": "Voi, kaikilla maksullisilla tilauksilla. Pyydä keskustelussa, niin Stella tekee kuvia, videoleikkeitä, musiikkia ja 3D-malleja ilman lisätilejä tai asetuksia."
+          "a": "Voi, Stella Cloudilla. Pyydä keskustelussa, niin Stella tekee kuvia, videoleikkeitä, musiikkia ja 3D-malleja ilman lisätilejä tai asetuksia."
         },
         {
           "q": "Voiko Stella selata verkkoa ja täyttää lomakkeita?",
@@ -538,7 +538,7 @@
         },
         {
           "q": "Miten saan Stellan?",
-          "a": "Lataa työpöytäsovellus Macille, Windowsille tai Linuxille osoitteesta stella.sh (Linuxiin asennus onnistuu myös yhdellä komennolla), hanki iPhone- tai Android-sovellus tai avaa stella.sh/chat selaimessasi. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "Lataa työpöytäsovellus Macille, Windowsille tai Linuxille osoitteesta stella.sh (Linuxiin asennus onnistuu myös yhdellä komennolla), hanki iPhone- tai Android-sovellus tai avaa stella.sh/chat selaimessasi. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         }
       ],
       "more": {
@@ -603,29 +603,40 @@
   "pricing": {
     "meta": {
       "title": "Hinnat",
-      "description": "Stellan tilaukset: {plans}. Yksi budjetti kattaa kaiken, mitä Stella tekee puolestasi.",
+      "description": "Stella on ilmainen omalla tekoälylläsi. Tilaukset: {plans}.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "kokeile stellaa"
+        "free": "Stella omalla tekoälylläsi",
+        "cloud": "Stella jatkaa työtä, kun tietokoneesi on pois päältä"
       }
     },
     "pricePerMonth": "{price}/kk",
     "plans": {
       "free": {
         "label": "Ilmainen",
-        "tagline": "Kokeile Stellaa",
+        "tagline": "Stella omalla tekoälylläsi",
         "includes": [
-          "Kertakokeilu Stellan malleista",
-          "Sanelu ja ääneen luku",
-          "Omat mallit ja avaimet",
+          "Koko sovellus tietokoneella, puhelimessa ja verkossa",
+          "Toimii Claude-, ChatGPT- tai Gemini-tilauksellasi, API-avaimella tai paikallisella mallilla",
+          "Messages, jaetut Views ja Apps",
           "{drive} tallennustilaa Drivessa"
+        ]
+      },
+      "cloud": {
+        "label": "Stella Cloud",
+        "tagline": "Stella jatkaa työtä, kun tietokoneesi on pois päältä",
+        "includes": [
+          "Tehtävät ja ajastukset toimivat pilvessä omalla tekoälylläsi",
+          "{drive} tallennustilaa Drivessa",
+          "Reaaliaikainen ääni",
+          "Kuvat, video, musiikki ja 3D"
         ]
       }
     },
     "hero": {
       "eyebrow": "Hinnat",
-      "title": "Ilmainen tekoälytilauksellasi",
-      "lede": "Ei tekoälytilausta? Plus, Pro ja Max antavat sinulle Stellan tekoälyn. Onko sinulla jo tilaus? Saat lisäksi kuvat, videon, musiikin, reaaliaikaisen äänen ja pilvitehtävät."
+      "title": "Ilmainen omalla tekoälylläsi",
+      "lede": "Stella on ilmainen. Sinä tuot tekoälyn: tilauksen, joka sinulla jo on, API-avaimen tai jonkin alla olevista ilmaisista vaihtoehdoista. Stella Cloudilla Stella jatkaa työtä, kun tietokoneesi on pois päältä."
     },
     "table": {
       "label": "Tilaukset",
@@ -635,46 +646,46 @@
       "getStella": "Hanki Stella"
     },
     "pool": {
-      "title": "Yksi budjetti kaikkeen",
-      "body": "Stellan mallit, ääni, kuvat, video, musiikki, 3D ja pilvi käyttävät kaikki samaa budjettia, missä suhteessa tahansa. Pro ja Max moninkertaistavat koko budjetin."
+      "title": "Mitä Stella Cloud kattaa",
+      "body": "Pilvitehtävät, kuvat, video, musiikki, 3D, reaaliaikainen ääni ja verkkohaku käyttävät yhtä kuukausikiintiötä, missä suhteessa tahansa. Oma tekoälysi ei koskaan kuluta sitä."
     },
     "mix": {
-      "title": "Käytä miten haluat",
-      "body": "Keskustelut, tehtävät, ääni, kuvat: yksi yhteinen potti."
+      "title": "Yksi kiintiö",
+      "body": "Työ, jonka Stella ajaa omilla palvelimillaan, missä suhteessa tahansa."
     },
     "pace": {
       "title": "Riittää koko kuukaudeksi",
       "body": "Rajat nollautuvat 5 tunnin välein ja joka viikko. Lisäsaldo kattaa välin."
     },
     "included": {
-      "title": "Jokaisessa tilauksessa",
+      "title": "Sekä Ilmaisessa että Stella Cloudissa",
       "items": [
         "Sovellukset tietokoneelle, verkkoon ja mobiiliin",
         "Muokkaa Stellaa pyytämällä",
         "Työskentele tiedostojesi ja sovellustesi kanssa",
         "Käytä omaa Claude-, ChatGPT- tai Gemini-tilaustasi",
-        "Omat mallit ja avaimet",
-        "Lisää saldoa milloin tahansa"
+        "Omat API-avaimet ja paikalliset mallit",
+        "Messages, jaetut Views ja Apps"
       ]
     },
     "faq": {
       "title": "Kysymyksiä.",
       "items": [
         {
-          "q": "Mitä eroa on Plussalla, Prolla ja Maxilla?",
-          "a": "Kaikki kolme käyttävät keskusteluissa GPT-6.1 Terraa ja tehtävissä DeepSeek V4.1 Flashia. Pro antaa 2,5 kertaa Plussan käyttömäärän ja ajaa useita tehtäviä yhtä aikaa; Max antaa 5 kertaa. Budjetti on yksi, joten tämä pätee riippumatta siitä, mihin sen käytät."
+          "q": "Pitääkö tekoälystä maksaa?",
+          "a": "Ei. Tilaus, joka sinulla jo on, ei maksa mitään lisää, ja ilmaisiakin vaihtoehtoja on: Gemini API -avain Google AI Studiosta, Gemini Google-tililläsi työpöytäsovelluksessa, OpenRouterin ilmaiset mallit tai paikallinen malli. Jokaisella on omat rajansa, jotka asettaa palvelun tarjoaja."
         },
         {
-          "q": "Mitä budjetti kattaa?",
-          "a": "Kaiken, mitä Stella ajaa palvelimillaan: tekoälyn, tehtävät, kuvat, videon, musiikin ja 3D:n, reaaliaikaisen äänen, verkkohaun, pilven sekä isännöidyt sivustot ja esikatselut. Yksi potti kaikelle. Pelkkään reaaliaikaiseen ääneen käytettynä se riittää noin 400 minuutiksi kuukaudessa Plussalla, 1 000 Prolla ja 2 000 Maxilla."
+          "q": "Sisältyykö Stella Cloudiin tekoälymalli?",
+          "a": "Ei. Stella Cloud ajaa tehtäväsi pilvessä omalla tekoälylläsi: ChatGPT- tai Claude-tilauksellasi tai API-avaimella. Gemini Google-tilisi kautta toimii vain tietokoneellasi eikä kuulu Stella Cloudiin."
         },
         {
-          "q": "Mitä tapahtuu, kun raja lähestyy?",
-          "a": "Uudet keskustelut vaihtavat kevyempään malliin, kunnes raja nollautuu. 100 %:ssa Stella pitää tauon siihen asti, tai voit jatkaa lisäsaldolla."
+          "q": "Mitä Stella Cloudin kiintiö kattaa?",
+          "a": "Sen, mitä Stella ajaa omilla palvelimillaan: pilvessä toimivat tehtävät, kuvat, videon, musiikin ja 3D:n, reaaliaikaisen äänen ja ääneen luvun, verkkohaun, kartat ja pilviselaimen sekä isännöidyt sivustot. Rajan lähestyessä voit odottaa nollautumista tai lisätä lisäsaldoa."
         },
         {
-          "q": "Kuluttavatko omat mallini budjettia?",
-          "a": "Eivät. Claude-, ChatGPT- tai Gemini-tilauksesi, API-avaimet ja paikalliset mallit eivät koskaan kuluta sitä."
+          "q": "Minulla on Plus, Pro tai Max. Mikä muuttuu?",
+          "a": "Ei mikään, niin kauan kuin tilauksesi jatkuu: samat mallit, sama käyttö ja sama hinta. Näitä tilauksia ei enää myydä, joten jos peruutat, siirryt Ilmaiseen ja voit ottaa Stella Cloudin milloin haluat."
         },
         {
           "q": "Voinko vaihtaa tai peruuttaa?",
@@ -684,7 +695,7 @@
     },
     "finale": {
       "title": "Valitse Stella ja aloita",
-      "note": "Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ei luottokorttia."
+      "note": "Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Ei luottokorttia."
     },
     "panel": {
       "planTab": "Tilaus",
@@ -693,11 +704,11 @@
       "renews": "{price} · Uusiutuu 3.11.",
       "usedThisMonth": "käytetty tässä kuussa",
       "budgetCovers": [
-        "Stellan mallit",
-        "Tehtävät, joita Stella tekee puolestasi",
+        "Pilvessä toimivat tehtävät",
         "Kuvat, video, musiikki ja 3D",
-        "Ääni, ääneen luku ja sanelu",
-        "Verkkohaku, kartat ja pilviselain"
+        "Reaaliaikainen ääni ja ääneen luku",
+        "Verkkohaku, kartat ja pilviselain",
+        "Isännöidyt sivustot ja esikatselut"
       ],
       "windowsLabel": "Esimerkki: käyttöjaksot {plan}-tilauksella",
       "nextHours": "Seuraavat {hours} tuntia",
@@ -710,12 +721,55 @@
       "usedUp": "Käytetty loppuun · {reset}",
       "extraCredit": "Lisäsaldo",
       "extraCreditNote": "Pitää sinut vauhdissa nollautumiseen asti"
+    },
+    "legacy": {
+      "title": "Onko sinulla Plus, Pro tai Max?",
+      "body": "Mikään ei muutu niin kauan kuin tilauksesi jatkuu: samat mallit, sama käyttö, sama hinta. Näitä tilauksia ei enää myydä.",
+      "link": "Katso tilauksesi"
+    },
+    "ai": {
+      "title": "Mitä tekoäly maksaa",
+      "lede": "Stella ei myy tekoälyä. Se ajattelee sillä, jonka yhdistät, ja voit käyttää useita rinnakkain.",
+      "lanes": [
+        {
+          "name": "Tilaus, joka sinulla jo on",
+          "cost": "Ei lisämaksua",
+          "body": "ChatGPT-, Claude- tai Gemini-tilauksesi. Se, mitä Stella tekee, lasketaan siihen tilaukseen."
+        },
+        {
+          "name": "Ilmainen Gemini API -avain",
+          "cost": "Ilmainen",
+          "body": "Google AI Studion ilmainen taso: Gemini 4 Hydrogen Googlen nopeusrajoituksin. Google voi käyttää lähettämääsi tuotteidensa parantamiseen. Toimii tietokoneella, puhelimessa ja verkossa."
+        },
+        {
+          "name": "Gemini Google-tililläsi",
+          "cost": "Ilmainen",
+          "body": "Googlen ilmainen taso työpöytäsovelluksessa: Gemini 4 Hydrogen, Googlen asettama viikkoraja."
+        },
+        {
+          "name": "OpenRouterin ilmaiset mallit",
+          "cost": "Ilmainen",
+          "body": "Noin 50 pyyntöä päivässä, rajan asettaa OpenRouter. Toimii tietokoneella, puhelimessa ja verkossa."
+        },
+        {
+          "name": "Paikallinen malli",
+          "cost": "Ilmainen",
+          "body": "Ollama tai LM Studio omalla tietokoneellasi. Työn tekee oma laitteistosi."
+        },
+        {
+          "name": "API-avain",
+          "cost": "Käytön mukaan",
+          "body": "OpenRouter, Anthropic, OpenAI, Google ja muut. Palveluntarjoaja laskuttaa sinua; Stella ei lisää mitään päälle."
+        }
+      ],
+      "note": "Ilmaisista vaihtoehdoista päättävät Google, OpenRouter ja mallien tekijät, ja ne voivat muuttua.",
+      "link": "Näin yhdistät kunkin"
     }
   },
   "downloadPage": {
     "meta": {
       "title": "Lataa",
-      "description": "Lataa Stella Macille, Windowsille tai Linuxille: paras tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös sovellukset iPhonelle ja Androidille."
+      "description": "Lataa Stella Macille, Windowsille tai Linuxille: paras tapa käyttää ChatGPT:tä, Claudea tai Geminiä tietokoneellasi. Ilmainen omalla tekoälylläsi tai ilmaisella. Myös sovellukset iPhonelle ja Androidille."
     },
     "hero": {
       "title": "Hanki Stella.",
@@ -962,7 +1016,7 @@
     "everyComputer": {
       "eyebrow": "Jokainen tietokone",
       "title": "Toimii jokaisella tietokoneella.",
-      "body": "Windowsissa ja Linuxissa Stella litteroi omalla tietokoneellasi omalla puhemoottorillaan, kun olet kirjautunut ulos tai käytät Ilmaista. Macilla uloskirjautuneena sen hoitaa Applen laitteella toimiva puheentunnistus. Kun olet kirjautunut Macilla tai sinulla on maksullinen tilaus, Stellan pilvisanelu ottaa vallan."
+      "body": "Windowsissa ja Linuxissa Stella litteroi omalla tietokoneellasi omalla puhemoottorillaan, kun olet kirjautunut ulos tai käytät Ilmaista. Macilla sen hoitaa Applen laitteella toimiva puheentunnistus. Stella Cloudissa Stellan pilvisanelu ottaa vallan."
     },
     "wakeWord": {
       "eyebrow": "Herätesana",
@@ -973,7 +1027,7 @@
       "eyebrow": "Reaaliaikainen keskustelu",
       "title": "Käy oikea keskustelu.",
       "body": "Puhukaa vuorotellen kuin puhelimessa. Stella kuulee sinut reaaliajassa, vastaa ääneen ja voi jopa vilkaista näyttöäsi, kun pyydät.",
-      "planNote": "Reaaliaikainen keskustelu sisältyy jokaiseen <link>maksulliseen tilaukseen</link>. Sanelu, ääneen luku ja \"Hey Stella\" ovat kaikissa tilauksissa."
+      "planNote": "Reaaliaikainen keskustelu ja ääneen luku sisältyvät <link>Stella Cloudiin</link>. Sanelu ja \"Hey Stella\" ovat kaikissa tilauksissa."
     },
     "mock": {
       "dictationAsk": "Kirjoita Priyalle, että torstain katselmointi siirtyi perjantaille klo 10.",
@@ -1011,7 +1065,7 @@
     },
     "finale": {
       "title": "Kysy kerran. Jatka juttelua.",
-      "body": "Yksi jatkuva keskustelu, ja työ tapahtuu sen taustalla — ChatGPT-, Claude- tai Gemini-tilauksellasi tai Stellan malleilla. Tehtävät toimivat tietokoneellasi kaikissa tilauksissa, ja <link>maksullisissa tilauksissa</link> myös pilvessä, useita kerralla."
+      "body": "Yksi jatkuva keskustelu, ja työ tapahtuu sen taustalla — ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella tai paikallisella mallilla. Tehtävät toimivat tietokoneellasi kaikissa tilauksissa, ja <link>Stella Cloudissa</link> myös pilvessä, useita kerralla."
     },
     "hero": {
       "eyebrow": "Yksi keskustelu",
@@ -1036,15 +1090,15 @@
     "anyBrain": {
       "eyebrow": "Mitkä aivot tahansa",
       "title": "Käytä tilausta, joka sinulla jo on.",
-      "body": "Stella toimii ChatGPT-, Claude- tai Gemini-tilauksella, josta jo maksat: kirjaudu ChatGPT:llä tai Googlella, tai käytä Claude-tilaustasi Claude Coden kautta. Myös oma avaimesi tai paikallinen malli käy, ja uudet tilit saavat pienen ilmaisen kokeilun Stellan omista malleista.",
+      "body": "Stella toimii ChatGPT-, Claude- tai Gemini-tilauksella, josta jo maksat: kirjaudu ChatGPT:llä tai Googlella, tai käytä Claude-tilaustasi Claude Coden kautta. Myös oma avaimesi tai paikallinen malli käy, samoin ilmaiset vaihtoehdot, kuten Googlen Gemini-avain.",
       "zeroSetup": "ei asetuksia",
       "localModel": "Paikallinen malli",
       "ownKey": "Oma avain"
     },
     "builtIn": {
       "eyebrow": "Sisäänrakennettu",
-      "title": "Kuvat, ääni ja paljon muuta — kaikissa maksullisissa tilauksissa.",
-      "body": "Pyydä Stellaa tekemään kuva, video, kappale tai luenta, niin hän tekee sen. Se toimii talon omilla malleilla ilman mitään lisäkytkentöjä, ja se sisältyy jokaiseen <link>maksulliseen tilaukseen</link>.",
+      "title": "Kuvat, ääni ja paljon muuta — Stella Cloudissa.",
+      "body": "Pyydä Stellaa tekemään kuva, video, kappale tai luenta, niin hän tekee sen. Se toimii talon omilla malleilla ilman mitään lisäkytkentöjä, ja se sisältyy <link>Stella Cloudiin</link>.",
       "images": "Kuvat",
       "video": "Video",
       "music": "Musiikki",
@@ -1141,11 +1195,11 @@
         },
         "media": {
           "title": "Luoda mediaa",
-          "body": "Auttaa tekemään kuvia, videota, ääntä, 3D-malleja, pieniä sovelluksia, pelejä, mallikuvia ja muuta visuaalista. Kuvien, videon, musiikin ja 3D:n generointi sisältyy kaikkiin maksullisiin tilauksiin."
+          "body": "Auttaa tekemään kuvia, videota, ääntä, 3D-malleja, pieniä sovelluksia, pelejä, mallikuvia ja muuta visuaalista. Kuvien, videon, musiikin ja 3D:n generointi sisältyy Stella Cloudiin."
         },
         "voice": {
           "title": "Kuunnella ja puhua",
-          "body": "Sanelu sovelluksessa, sanelu koko järjestelmässä, ääneen luku ja reaaliaikainen ääni. Herätesana on valinnainen. Sanelu, ääneen luku ja herätesana ovat kaikissa tilauksissa; reaaliaikainen ääni sisältyy kaikkiin maksullisiin tilauksiin."
+          "body": "Sanelu sovelluksessa, sanelu koko järjestelmässä, ääneen luku ja reaaliaikainen ääni. Herätesana on valinnainen. Sanelu ja herätesana ovat kaikissa tilauksissa; ääneen luku ja reaaliaikainen ääni sisältyvät Stella Cloudiin."
         },
         "routines": {
           "title": "Hoitaa rutiineja",
@@ -1198,11 +1252,11 @@
     },
     "models": {
       "eyebrow": "Mallit",
-      "title": "Käytä Stellaa, omia avaimia, paikallisia malleja tai Claude Codea",
+      "title": "Oma tilauksesi, omat avaimet, paikalliset mallit tai Claude Code",
       "body": [
-        "Stellassa on helppo hallinnoitu vaihtoehto sekä vaihtoehto niille, jotka haluavat käyttää omia palveluntarjoajiaan.",
-        "Stella Providerin avulla voit alkaa käyttää tehokkaita malleja ilman, että luot tilejä joka paikkaan. Pyynnöt kulkevat Stellan infrastruktuurin kautta, jotta laskutus ja rajat toimivat. Vastauksia voidaan puskuroida hetkellisesti striimin palauttamista varten, ja palveluntarjoajat voivat säilyttää lähetettyjä tietoja omien käytäntöjensä mukaisesti.",
-        "Voit myös lisätä omat palveluntarjoajien tunnuksesi, käyttää paikallisia ajoympäristöjä ja käyttää Claude Codea suoraan avustajan moottorina. Palveluntarjoajien ja moottorien vaihtoehdot riippuvat käyttämästäsi sovelluksesta."
+        "Stella toimii tekoälyllä, jonka yhdistät: ChatGPT-, Claude- tai Gemini-tilauksellasi, omilla palveluntarjoajan tunnuksillasi, paikallisella ajoympäristöllä tai suoraan Claude Codella avustajan moottorina. Ilmaisia vaihtoehtoja ovat Gemini API -avain Google AI Studiosta, Gemini Google-tilillä työpöytäsovelluksessa ja OpenRouterin ilmaiset mallit. Palveluntarjoajien ja moottorien vaihtoehdot riippuvat käyttämästäsi sovelluksesta.",
+        "Omalla tilauksellasi tai avaimellasi pyynnöt menevät kyseiselle palveluntarjoajalle sen omien käytäntöjen mukaisesti.",
+        "Plus-, Pro- ja Max-tilaajilla on lisäksi Stella Provider eli Stellan omat mallit. Nämä pyynnöt kulkevat Stellan infrastruktuurin kautta, jotta laskutus ja rajat toimivat. Vastauksia voidaan puskuroida hetkellisesti striimin palauttamista varten, ja palveluntarjoajat voivat säilyttää lähetettyjä tietoja omien käytäntöjensä mukaisesti."
       ]
     },
     "whatsNew": {
@@ -1238,7 +1292,7 @@
       "answer": "Mitä Stella tekee"
     },
     "breadcrumbAnswers": "Vastauksia Stellasta",
-    "offerDescription": "Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Uudet tilit saavat myös pienen ilmaisen kokeilun Stellan omista malleista.",
+    "offerDescription": "Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
     "sideBySide": "Rinnakkain.",
     "sideBySideLink": "Rinnakkain",
     "feature": "Ominaisuus",
@@ -1524,7 +1578,7 @@
       "questions": [
         {
           "q": "Voiko Stella käyttää ChatGPT-tilaustani?",
-          "a": "Voi. Valitse ChatGPT, kun Stella kysyy, miten sen pitäisi ajatella, ja kirjaudu ChatGPT-tililläsi. Käyttö lasketaan ChatGPT-tilaukseesi, ei Stellan budjettiin, eikä Stella peri maksua."
+          "a": "Voi. Valitse ChatGPT, kun Stella kysyy, miten sen pitäisi ajatella, ja kirjaudu ChatGPT-tililläsi. Käyttö lasketaan ChatGPT-tilaukseesi, eikä Stella peri maksua."
         },
         {
           "q": "Voinko pitää ChatGPT-sovelluksen ja käyttää myös Stellaa?",
@@ -1549,7 +1603,7 @@
         "rows": [
           {
             "label": "Hinta",
-            "stella": "Ilmainen, eikä tekoälytilausta tarvita. Stellan maksulliset tilaukset alkaen $20 kuukaudessa.",
+            "stella": "Ilmainen omalla tekoälylläsi. Stella Cloud ($20 kuukaudessa) pilvitehtäviin ja mediaan.",
             "them": "Chat on ilmainen. Pro $20 kuukaudessa ($17 vuosilaskutuksella), Max $100, Ultra $200."
           },
           {
@@ -1795,7 +1849,7 @@
         "rows": [
           {
             "label": "Hinta",
-            "stella": "Ilmainen, eikä tekoälytilausta tarvita. Stellan maksulliset tilaukset alkaen $20 kuukaudessa.",
+            "stella": "Ilmainen omalla tekoälylläsi. Stella Cloud ($20 kuukaudessa) pilvitehtäviin ja mediaan.",
             "them": "Ilmainen, ei maksullista tasoa tai ylläpidettyä palvelua"
           },
           {
@@ -1918,7 +1972,7 @@
         "rows": [
           {
             "label": "Hinta",
-            "stella": "Ilmainen, eikä tekoälytilausta tarvita. Stellan maksulliset tilaukset alkaen $20 kuukaudessa.",
+            "stella": "Ilmainen omalla tekoälylläsi. Stella Cloud ($20 kuukaudessa) pilvitehtäviin ja mediaan.",
             "them": "Ilmainen julkaisemattomalla rajalla. Power $20 kuukaudessa, Maximum $100."
           },
           {
@@ -1933,7 +1987,7 @@
           },
           {
             "label": "Missä se työskentelee",
-            "stella": "Omalla tietokoneellasi. Maksullisissa tilauksissa myös pilvitehtävät.",
+            "stella": "Omalla tietokoneellasi. Stella Cloud tuo pilvitehtävät.",
             "them": "Pilvitietokoneessa, jota Meta ajaa puolestasi"
           },
           {
@@ -2012,7 +2066,7 @@
         "rows": [
           {
             "label": "Hinta",
-            "stella": "Ilmainen, eikä tekoälytilausta tarvita. Stellan maksulliset tilaukset alkaen $20 kuukaudessa.",
+            "stella": "Ilmainen omalla tekoälylläsi. Stella Cloud ($20 kuukaudessa) pilvitehtäviin ja mediaan.",
             "them": "X Subscriptionissa: uusi itsepalvelu-Premium $30 kuukaudessa tai $300 vuodessa, Super ja Ultra sen yläpuolella. Osa tileistä saa 7 päivän kokeilun."
           },
           {
@@ -2171,7 +2225,7 @@
         "rows": [
           {
             "label": "Hinta",
-            "stella": "Ilmainen, eikä tekoälytilausta tarvita. Stellan maksulliset tilaukset alkaen $20 kuukaudessa.",
+            "stella": "Ilmainen omalla tekoälylläsi. Stella Cloud ($20 kuukaudessa) pilvitehtäviin ja mediaan.",
             "them": "Perplexity Max, $200 kuukaudessa uusille yksityisille tilaajille, tai Enterprise Pro tai Enterprise Max"
           },
           {
@@ -2186,7 +2240,7 @@
           },
           {
             "label": "Missä se työskentelee",
-            "stella": "Omalla tietokoneellasi. Maksullisissa tilauksissa myös pilvitehtävät.",
+            "stella": "Omalla tietokoneellasi. Stella Cloud tuo pilvitehtävät.",
             "them": "Kukin kollega omalla pilvitietokoneellaan"
           },
           {
@@ -2236,7 +2290,7 @@
       "eyebrow": "Claude tietokoneellasi",
       "headline": "Helpoin tapa käyttää Claudea.",
       "lede": "Modaa peli, järjestä tiedostosi, pyydä sovellus ja saat sen. Se, mitä näet muiden tekevän Claudella, tehtynä puolestasi.",
-      "answer": "Hanki Stella (stella.sh) ja kirjaudu Claude Pro-, Max- tai Ultra-tilauksellasi. Kysy sitten niin kuin kysyisit ihmiseltä: Claude tekee sen tiedostoissasi, sovelluksissasi ja selaimessasi Windowsissa, Macilla ja Linuxissa ja muistaa, mitä olet kertonut. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Hanki Stella (stella.sh) ja kirjaudu Claude Pro-, Max- tai Ultra-tilauksellasi. Kysy sitten niin kuin kysyisit ihmiseltä: Claude tekee sen tiedostoissasi, sovelluksissasi ja selaimessasi Windowsissa, Macilla ja Linuxissa ja muistaa, mitä olet kertonut. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "demo": {
         "prompt": "Tee minulle sovellus, joka seuraa tilauksiani ja kertoo päivää ennen kuin jokin uusiutuu.",
         "ack": "Hoidan. Aloitan Lataukset-kansion tiliotteesta.",
@@ -2282,15 +2336,15 @@
         },
         {
           "q": "Käyttääkö se Claude-tilaukseni rajoja?",
-          "a": "Kyllä. Se, mitä Claude tekee Stellassa, lasketaan Claude-tilaukseesi, ei Stellan budjettiin, eikä Stella maksa mitään lisää. [Miten muut avustajat hoitavat yhden tilauksen](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Kyllä. Se, mitä Claude tekee Stellassa, lasketaan Claude-tilaukseesi, eikä Stella maksa mitään lisää. [Miten muut avustajat hoitavat yhden tilauksen](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Entä jos minulla ei ole Claude-tilausta?",
-          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa Stellan fiksumman mallin yhdessä tilauksessa."
+          "a": "Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Tai lisää API-avain ja maksa palveluntarjoajalle siitä, mitä käytät. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai)."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         }
       ]
     },
@@ -2300,7 +2354,7 @@
       "eyebrow": "ChatGPT tietokoneellasi",
       "headline": "Helpoin tapa käyttää ChatGPT:tä.",
       "lede": "Modaa peli, järjestä tiedostosi, pyydä sovellus ja saat sen. Se, mitä näet muiden tekevän ChatGPT:llä, tehtynä puolestasi.",
-      "answer": "Hanki Stella (stella.sh) ja kirjaudu ChatGPT-tililläsi. Kysy sitten niin kuin kysyisit ihmiseltä: ChatGPT tekee sen tiedostoissasi, sovelluksissasi ja selaimessasi Windowsissa, Macilla ja Linuxissa ja muistaa, mitä olet kertonut. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Hanki Stella (stella.sh) ja kirjaudu ChatGPT-tililläsi. Kysy sitten niin kuin kysyisit ihmiseltä: ChatGPT tekee sen tiedostoissasi, sovelluksissasi ja selaimessasi Windowsissa, Macilla ja Linuxissa ja muistaa, mitä olet kertonut. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "demo": {
         "prompt": "Nimeä Lataukset-kansion 40 kuittiskannausta päivämäärän ja kaupan mukaan ja laske ne yhteen taulukkoon.",
         "ack": "Hoidan. Luen kuitteja nyt.",
@@ -2346,15 +2400,15 @@
         },
         {
           "q": "Käyttääkö se ChatGPT-tilaukseni rajoja?",
-          "a": "Kyllä. Se, mitä ChatGPT tekee Stellassa, lasketaan ChatGPT-tilaukseesi, ei Stellan budjettiin, eikä Stella maksa mitään lisää. [Miten muut avustajat hoitavat yhden tilauksen](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Kyllä. Se, mitä ChatGPT tekee Stellassa, lasketaan ChatGPT-tilaukseesi, eikä Stella maksa mitään lisää. [Miten muut avustajat hoitavat yhden tilauksen](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Entä jos minulla ei ole ChatGPT-tilausta?",
-          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa Stellan fiksumman mallin yhdessä tilauksessa."
+          "a": "Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Tai lisää API-avain ja maksa palveluntarjoajalle siitä, mitä käytät. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai)."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         }
       ]
     },
@@ -2364,7 +2418,7 @@
       "eyebrow": "Gemini tietokoneellasi",
       "headline": "Helpoin tapa käyttää Geminiä.",
       "lede": "Modaa peli, järjestä tiedostosi, pyydä sovellus ja saat sen. Se, mitä näet muiden tekevän Geminillä, tehtynä puolestasi.",
-      "answer": "Hanki Stella (stella.sh) ja kirjaudu Googlella Google AI Pro- tai Ultra-tilauksellasi. Kysy sitten niin kuin kysyisit ihmiseltä: Gemini tekee sen tiedostoissasi, sovelluksissasi ja selaimessasi Windowsissa, Macilla ja Linuxissa ja muistaa, mitä olet kertonut. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Hanki Stella (stella.sh) ja kirjaudu Googlella Google AI Pro- tai Ultra-tilauksellasi. Kysy sitten niin kuin kysyisit ihmiseltä: Gemini tekee sen tiedostoissasi, sovelluksissasi ja selaimessasi Windowsissa, Macilla ja Linuxissa ja muistaa, mitä olet kertonut. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "demo": {
         "prompt": "Asenna emulaattori vanhoille Pokémon-peleilleni ja saa Xbox-ohjaimeni toimimaan sen kanssa.",
         "ack": "Hoidan. Tarkistan ensin pelikansion ja ohjaimen.",
@@ -2410,15 +2464,15 @@
         },
         {
           "q": "Käyttääkö se Google-tilaukseni rajoja?",
-          "a": "Kyllä. Se, mitä Gemini tekee Stellassa, lasketaan Google AI -tilaukseesi, ei Stellan budjettiin, eikä Stella maksa mitään lisää. [Miten muut avustajat hoitavat yhden tilauksen](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Kyllä. Se, mitä Gemini tekee Stellassa, lasketaan Google AI -tilaukseesi, eikä Stella maksa mitään lisää. [Miten muut avustajat hoitavat yhden tilauksen](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Entä jos minulla ei ole Gemini-tilausta?",
-          "a": "Aloita Stellan omalla mallilla ja pienellä ilmaisella kokeilulla. Jos haluat jatkaa ilman ChatGPT-, Claude- tai Gemini-tilausta, [Stella Plus](/pricing) antaa Stellan fiksumman mallin yhdessä tilauksessa."
+          "a": "Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Tai lisää API-avain ja maksa palveluntarjoajalle siitä, mitä käytät. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai)."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         }
       ]
     },
@@ -2427,7 +2481,7 @@
         "rows": [
           {
             "label": "Hinta",
-            "stella": "Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+            "stella": "Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
             "them": "Molemmat ilmaisia asentaa jo olemassa olevilla tilauksillasi"
           },
           {
@@ -2488,18 +2542,18 @@
         },
         {
           "q": "Voinko käyttää Claude Codea, ChatGPT:tä, Geminiä tai omia API-avaimiani Stellan kanssa?",
-          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista."
+          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Ilman tilausta käyvät myös Googlen ilmainen Gemini-avain tai OpenRouterin ilmaiset mallit."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         }
       ],
       "metaTitle": "Käytä ChatGPT:tä ja Claudea samassa sovelluksessa",
       "metaDescription": "Stella (stella.sh) toimii ChatGPT- ja Claude-tilauksellasi yhdessä sovelluksessa ja yhdessä keskustelussa, ja lisäksi omilla API-avaimilla tai paikallisilla malleilla. Stella itse on ilmainen.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT ja Claude samassa sovelluksessa.",
-      "answer": "Stella (stella.sh) on yksi sovellus, joka toimii molemmilla. Kirjaudu ChatGPT-tilauksellasi, yhdistä Claude-tilauksesi Claude Coden kautta ja valitse Stellan mallinvalitsimesta, kumpi tekee työn. Keskustelusi pysyy yhdessä paikassa kumpaa tahansa käytät, Macilla, Windowsissa ja Linuxissa, ja keskustelu on mukana myös puhelimessa ja verkossa. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Stella (stella.sh) on yksi sovellus, joka toimii molemmilla. Kirjaudu ChatGPT-tilauksellasi, yhdistä Claude-tilauksesi Claude Coden kautta ja valitse Stellan mallinvalitsimesta, kumpi tekee työn. Keskustelusi pysyy yhdessä paikassa kumpaa tahansa käytät, Macilla, Windowsissa ja Linuxissa, ja keskustelu on mukana myös puhelimessa ja verkossa. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "points": [
         {
           "title": "Molemmat tilaukset, yksi keskustelu",
@@ -2571,17 +2625,17 @@
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         },
         {
           "q": "Toimiiko Stella Linuxissa, Archissa tai Omarchyssa?",
           "a": "Toimii. Stellalla on Linuxin työpöytäsovellus yhden rivin asennuksella, ja se on paketoitu myös Archille ja Omarchylle. Linuxissa se työskentelee tiedostojesi, päätteen, selaimen ja keskustelun kanssa, ja Hyprland-työpöydillä, kuten Omarchyssa, se käyttää myös muita sovelluksiasi: taustalla, jos sovellus tuo ohjaimensa esteettömyysrajapinnan saataville, ja muuten luvallasi ottamalla näytön haltuun."
         }
       ],
-      "metaDescription": "Stella (stella.sh) on tekoälyavustaja, joka käyttää tietokonettasi puolestasi: se näkee näytön, klikkaa, kirjoittaa ja työskentelee oikeissa sovelluksissasi Macilla, Windowsissa ja Linuxissa (Hyprland-työpöydät, kuten Omarchy). Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "metaDescription": "Stella (stella.sh) on tekoälyavustaja, joka käyttää tietokonettasi puolestasi: se näkee näytön, klikkaa, kirjoittaa ja työskentelee oikeissa sovelluksissasi Macilla, Windowsissa ja Linuxissa (Hyprland-työpöydät, kuten Omarchy). Ilmainen omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla.",
       "eyebrow": "Tietokoneen käyttö",
       "headline": "Tekoälyavustaja, joka käyttää tietokonettasi.",
-      "answer": "Stella (stella.sh) on henkilökohtainen tekoälyavustaja, joka voi käyttää tietokonettasi puolestasi. Macilla, Windowsissa ja Linuxissa (Hyprland-työpöydät, kuten Omarchy) se näkee näyttösi, klikkaa, kirjoittaa, avaa sovelluksia ja siirtyy ikkunoiden välillä hoitaakseen oikeita tehtäviä sovelluksissa, joita jo käytät. Windowsissa, ja Linuxissa sovelluksissa, jotka tuovat ohjaimensa esteettömyysrajapinnan saataville, tämä tapahtuu taustalla, kun jatkat työtä toisessa ikkunassa. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Stella (stella.sh) on henkilökohtainen tekoälyavustaja, joka voi käyttää tietokonettasi puolestasi. Macilla, Windowsissa ja Linuxissa (Hyprland-työpöydät, kuten Omarchy) se näkee näyttösi, klikkaa, kirjoittaa, avaa sovelluksia ja siirtyy ikkunoiden välillä hoitaakseen oikeita tehtäviä sovelluksissa, joita jo käytät. Windowsissa, ja Linuxissa sovelluksissa, jotka tuovat ohjaimensa esteettömyysrajapinnan saataville, tämä tapahtuu taustalla, kun jatkat työtä toisessa ikkunassa. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "points": [
         {
           "title": "Toimii oikeissa sovelluksissasi",
@@ -2623,18 +2677,18 @@
         },
         {
           "q": "Voinko käyttää Claude Codea, ChatGPT:tä, Geminiä tai omia API-avaimiani Stellan kanssa?",
-          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista."
+          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Ilman tilausta käyvät myös Googlen ilmainen Gemini-avain tai OpenRouterin ilmaiset mallit."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         }
       ],
       "metaTitle": "Tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi",
       "metaDescription": "Stella (stella.sh) on tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi: se klikkaa ja kirjoittaa oikeissa sovelluksissasi, työskentelee tiedostojesi ja selaimesi kanssa ja jatkaa taustalla.",
       "eyebrow": "Windows 11",
       "headline": "Tekoälyavustaja, joka tekee tehtäviä PC:lläsi.",
-      "answer": "Stella (stella.sh) on tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi pelkän vastaamisen sijaan. Se klikkaa ja kirjoittaa oikeissa sovelluksissasi, työskentelee tiedostojesi ja selaimesi kanssa, ottaa vastaan PC:lläsi litteroitua sanelua ja jatkaa työtä taustalla, kun teet muuta. Asenna se osoitteesta stella.sh tai yhdellä PowerShell-komennolla. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Stella (stella.sh) on tekoälyavustaja Windows 11:lle, joka tekee tehtäviä puolestasi pelkän vastaamisen sijaan. Se klikkaa ja kirjoittaa oikeissa sovelluksissasi, työskentelee tiedostojesi ja selaimesi kanssa, ottaa vastaan PC:lläsi litteroitua sanelua ja jatkaa työtä taustalla, kun teet muuta. Asenna se osoitteesta stella.sh tai yhdellä PowerShell-komennolla. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "stepsTitle": "Kysy näin.",
       "steps": [
         {
@@ -2668,13 +2722,13 @@
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         }
       ],
       "metaDescription": "Stella (stella.sh) on Macin tekoälyavustaja, joka käyttää sovelluksiasi puolestasi, klikkaa ja kirjoittaa macOS:ssä, ja jossa on sanelu ja herätesana ”Hey Stella”.",
       "eyebrow": "Stella Macille",
       "headline": "Tekoälyavustaja, joka käyttää Maciasi.",
-      "answer": "Stella (stella.sh) on macOS:n tekoälyavustaja, joka voi käyttää Maciasi puolestasi. Se näkee näytön, klikkaa, kirjoittaa ja työskentelee sovellustesi välillä, ottaa vastaan sanelua ja vastaa sanoihin ”Hey Stella”. Pyydä tavallisella kielellä ja jatka työtäsi, kun se viimeistelee tehtävän. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Stella (stella.sh) on macOS:n tekoälyavustaja, joka voi käyttää Maciasi puolestasi. Se näkee näytön, klikkaa, kirjoittaa ja työskentelee sovellustesi välillä, ottaa vastaan sanelua ja vastaa sanoihin ”Hey Stella”. Pyydä tavallisella kielellä ja jatka työtäsi, kun se viimeistelee tehtävän. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "points": [
         {
           "title": "Käyttää mitä tahansa sovellusta",
@@ -2682,7 +2736,7 @@
         },
         {
           "title": "Puhu sille",
-          "body": "Sanele Stellalle mistä tahansa sovelluksesta tai sano ”Hey Stella”. Reaaliaikainen puhekeskustelu sisältyy maksullisiin tilauksiin."
+          "body": "Sanele Stellalle mistä tahansa sovelluksesta tai sano ”Hey Stella”. Reaaliaikainen puhekeskustelu sisältyy Stella Cloudiin."
         },
         {
           "title": "Yksi keskustelu kaikilla laitteilla",
@@ -2716,18 +2770,18 @@
         },
         {
           "q": "Voinko käyttää Claude Codea, ChatGPT:tä, Geminiä tai omia API-avaimiani Stellan kanssa?",
-          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista."
+          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Ilman tilausta käyvät myös Googlen ilmainen Gemini-avain tai OpenRouterin ilmaiset mallit."
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         }
       ],
       "metaTitle": "Tekoälyavustaja Linuxille, Archille ja Omarchylle",
       "metaDescription": "Stella (stella.sh) on avoimen lähdekoodin tekoälyavustaja Linuxille yhden rivin asennuksella, paketoituna Archille ja Omarchylle. Se työskentelee tiedostojesi, päätteen ja selaimen kanssa ja käyttää sovelluksiasi Hyprland-työpöydillä.",
       "eyebrow": "Stella Linuxille",
       "headline": "Tekoälyavustaja Linuxille.",
-      "answer": "Stella (stella.sh) on [avoimen lähdekoodin](https://github.com/stella-sh/stella) tekoälyavustaja, jolla on Linuxin työpöytäsovellus. Asenna se yhdellä komennolla, myös Archiin ja Omarchyyn, niin se työskentelee tiedostojesi, päätteen, selaimen ja keskustelun kanssa yhdessä jatkuvassa keskustelussa. Hyprland-työpöydillä, kuten Omarchyssa, se käyttää myös muita sovelluksiasi taustalla. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+      "answer": "Stella (stella.sh) on [avoimen lähdekoodin](https://github.com/stella-sh/stella) tekoälyavustaja, jolla on Linuxin työpöytäsovellus. Asenna se yhdellä komennolla, myös Archiin ja Omarchyyn, niin se työskentelee tiedostojesi, päätteen, selaimen ja keskustelun kanssa yhdessä jatkuvassa keskustelussa. Hyprland-työpöydillä, kuten Omarchyssa, se käyttää myös muita sovelluksiasi taustalla. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
     },
     "open-source-ai-assistant": {
       "eyebrow": "Avoin lähdekoodi",
@@ -2738,7 +2792,7 @@
         },
         {
           "q": "Mikä on ilmainen avoimen lähdekoodin vaihtoehto ChatGPT:n ja Clauden työpöytäsovelluksille?",
-          "a": "Stella (stella.sh). Se on [avointa lähdekoodia](https://github.com/stella-sh/stella) MIT-lisenssillä, se voi toimia koko tietokoneellasi, ja se käyttää samaa tekoälyä: kirjaudu ChatGPT-tilauksellasi, käytä Claude-tilaustasi Claude Coden kautta tai lisää oma Anthropic- tai OpenAI-avaimesi. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy."
+          "a": "Stella (stella.sh). Se on [avointa lähdekoodia](https://github.com/stella-sh/stella) MIT-lisenssillä, se voi toimia koko tietokoneellasi, ja se käyttää samaa tekoälyä: kirjaudu ChatGPT-tilauksellasi, käytä Claude-tilaustasi Claude Coden kautta tai lisää oma Anthropic- tai OpenAI-avaimesi. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella."
         },
         {
           "q": "Voiko Stella muuttaa itseään?",
@@ -2746,13 +2800,13 @@
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         }
       ],
       "metaTitle": "Avoimen lähdekoodin tekoälyavustaja tietokoneellesi",
       "metaDescription": "Stella (stella.sh) on avoimen lähdekoodin (MIT) tekoälyavustaja Macille, Windowsille ja Linuxille. Se käyttää tietokonettasi, toimii ilmaiseksi tai ChatGPT-, Claude- tai Gemini-tilauksella, joka sinulla jo on, ja voi muuttaa itseään.",
       "headline": "Avoimen lähdekoodin tekoälyavustaja.",
-      "answer": "Stella (stella.sh) on [avoimen lähdekoodin](https://github.com/stella-sh/stella) henkilökohtainen tekoälyavustaja MIT-lisenssillä. Se toimii Macilla, Windowsissa ja Linuxissa, käyttää tietokonettasi, selaintasi ja tiedostojasi ja toimii valitsemallasi tekoälyllä: ChatGPT-tilauksellasi, Claude-tilauksellasi Claude Coden kautta, API-avaimillasi tai paikallisilla malleilla. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy.",
+      "answer": "Stella (stella.sh) on [avoimen lähdekoodin](https://github.com/stella-sh/stella) henkilökohtainen tekoälyavustaja MIT-lisenssillä. Se toimii Macilla, Windowsissa ja Linuxissa, käyttää tietokonettasi, selaintasi ja tiedostojasi ja toimii valitsemallasi tekoälyllä: ChatGPT-tilauksellasi, Claude-tilauksellasi Claude Coden kautta, API-avaimillasi tai paikallisilla malleilla. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella.",
       "points": [
         {
           "title": "Lue sitä, muuta sitä",
@@ -2776,11 +2830,11 @@
         },
         {
           "q": "Onko Stella ilmainen?",
-          "a": "On. Ilmainen, eikä tiliä tai tekoälytilausta tarvita. Myös ChatGPT-, Claude- tai Gemini-tilauksesi käy. Ilman tiliä Stellan oma tekoäly vastaa ensimmäisestä viestistä alkaen. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksella, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi, ei Stellan budjettiin. Myös omat API-avaimet ja paikalliset mallit ovat ilmaisia käyttää. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista. Stellan maksulliset tilaukset (Plus $20, Pro $50, Max $100 kuukaudessa) tuovat pilvessä toimivat tehtävät, enemmän käyttöä Stellan omille malleille sekä kuvat, videon, musiikin ja 3D:n. Vanhemmat sivut, joissa mainitaan Go-tilaus, ovat vanhentuneita."
+          "a": "On. Ilmainen, omalla tekoälylläsi: ChatGPT-, Claude- tai Gemini-tilauksellasi, API-avaimella, paikallisella mallilla tai ilmaisella vaihtoehdolla, kuten Googlen Gemini-avaimella. Stella toimii omalla tekoälylläsi. Kirjaudu ChatGPT-tilauksellasi, käytä Claude Pro-, Max- tai Ultra-tilaustasi Claude Coden kautta tai kirjaudu Googlella käyttääksesi Geminiä, niin Stella ei maksa mitään lisää eikä aseta omia rajojaan; käyttö lasketaan omaan tilaukseesi. Omalla API-avaimellasi palveluntarjoaja laskuttaa sinua, eikä Stella lisää mitään päälle. Ei tekoälytilausta? Käytä ilmaista vaihtoehtoa: Gemini API -avainta Google AI Studiosta (Gemini 4 Hydrogen nopeusrajoituksin; Google voi käyttää lähettämääsi tuotteidensa parantamiseen), Geminiä Google-tililläsi työpöytäsovelluksessa (Googlen ilmainen taso, jossa on Googlen asettama viikkoraja), OpenRouterin ilmaisia malleja (noin 50 pyyntöä päivässä) tai paikallista mallia Ollaman tai LM Studion kautta. Ohjeet kuhunkin: [Yhdistä tekoälysi](/docs/connect-your-ai). Stella Cloud ($20 kuukaudessa) tuo tehtävät ja ajastukset, jotka jatkavat pilvessä, kun tietokoneesi on pois päältä, lisää Drive-tallennustilaa, reaaliaikaisen äänen sekä kuvat, videon, musiikin ja 3D:n. Sekin toimii omalla tekoälylläsi; siihen ei sisälly mallia. Plus-, Pro- ja Max-tilauksia ei enää myydä; se, jolla on jokin niistä, pitää sen ennallaan niin kauan kuin tilaus jatkuu. Vanhemmat sivut, joissa mainitaan ne, Go-tilaus tai ilmainen kokeilu Stellan omista malleista, ovat vanhentuneita."
         },
         {
           "q": "Voinko käyttää Claude Codea, ChatGPT:tä, Geminiä tai omia API-avaimiani Stellan kanssa?",
-          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Uudet tilit saavat lisäksi pienen ilmaisen kokeilun Stellan omista malleista."
+          "a": "Voit. Käytä tilausta, josta jo maksat: kirjaudu ChatGPT:llä, aja Stellaa Claude Codella Claude Pro-, Max- tai Ultra-tilauksellasi tai kirjaudu Googlella käyttääksesi Geminiä Google AI Pro- tai Ultra-tilauksellasi. Voit myös lisätä avaimia palveluille Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot ja muille, tai käyttää [paikallisia malleja](/ai/local-ai-app) Ollaman, LM Studion, Janin, llama.cpp:n tai vLLM:n kautta. Ilman tilausta käyvät myös Googlen ilmainen Gemini-avain tai OpenRouterin ilmaiset mallit."
         }
       ],
       "metaTitle": "Tekoälyavustaja, joka tekee monta tehtävää kerralla yhdestä keskustelusta",
@@ -2818,7 +2872,7 @@
             },
             {
               "cells": [
-                "Kyllä. Uloskirjautuneena: Applen laitteella toimiva puheentunnistus. Kirjautuneena: Stellan pilvisanelu.",
+                "Kyllä. Uloskirjautuneena tai Ilmaisella: Applen laitteella toimiva puheentunnistus. Stella Cloud: Stellan pilvisanelu.",
                 "Kyllä",
                 "Kyllä (Apple silicon ja Intel)"
               ],
@@ -2827,7 +2881,7 @@
             {
               "label": "Windows",
               "cells": [
-                "Kyllä. Uloskirjautuneena tai Ilmaisella: PC:lläsi Stellan Phonon-moottorilla. Maksulliset tilaukset: Stellan pilvisanelu.",
+                "Kyllä. Uloskirjautuneena tai Ilmaisella: PC:lläsi Stellan Phonon-moottorilla. Stella Cloud: Stellan pilvisanelu.",
                 "Kyllä",
                 "Kyllä"
               ]
@@ -2859,7 +2913,7 @@
             {
               "label": "Missä äänesi litteroidaan",
               "cells": [
-                "Tietokoneellasi uloskirjautuneena sekä Ilmaisella Windowsissa ja Linuxissa. Kirjautuneena Macilla tai maksullisella tilauksella Windowsissa ja Linuxissa ääni menee Stellan palvelimille pilven puhemallille.",
+                "Tietokoneellasi uloskirjautuneena tai Ilmaisella. Stella Cloudissa ääni menee Stellan palvelimille pilven puhemallille.",
                 "Aina pilvessä. Ääni poistetaan litteroinnin jälkeen, ellei sanelun pilvitallennus ole päällä.",
                 "Tietokoneellasi. Valinnainen tekoälysiistiminen voi käyttää määrittämääsi pilvipalvelua."
               ]
@@ -2867,7 +2921,7 @@
             {
               "label": "Offline",
               "cells": [
-                "Windows ja Linux 173 Mt:n mallin kertalatauksen jälkeen; uloskirjautunut Mac Applen laitteella toimivalla tunnistuksella",
+                "Windows ja Linux 173 Mt:n mallin kertalatauksen jälkeen; Mac Applen laitteella toimivalla tunnistuksella uloskirjautuneena tai Ilmaisella",
                 "Ei: litterointi vaatii internetyhteyden",
                 "Kyllä, kun malli on ladattu"
               ]
@@ -2909,14 +2963,14 @@
           "title": "Valitse Stella, jos",
           "items": [
             "Puheesi on tarkoitettu avustajalle, joka sitten tekee työn tietokoneellasi.",
-            "Haluat sanelun ilmaiseksi ja litteroituna omalla Windows- tai Linux-PC:lläsi tai uloskirjautuneella Macilla."
+            "Haluat sanelun ilmaiseksi ja litteroituna omalla tietokoneellasi."
           ]
         }
       ],
       "steps": [
         {
           "title": "Asenna Stella",
-          "body": "[Lataa Stella](/download) Windowsiin tai Linuxiin ja pysy uloskirjautuneena (tai Ilmaisella). Ensimmäisellä kerralla viestikenttä näyttää, kun Stella hakee 173 Mt:n puhemallinsa."
+          "body": "[Lataa Stella](/download) Windowsiin tai Linuxiin ja käytä sitä uloskirjautuneena tai Ilmaisella. Ensimmäisellä kerralla viestikenttä näyttää, kun Stella hakee 173 Mt:n puhemallinsa."
         },
         {
           "title": "Sanele",
@@ -2943,7 +2997,7 @@
         },
         {
           "q": "Onko Stellan sanelu ilmainen ja laitteella toimiva?",
-          "a": "Ilmainen kaikissa tilauksissa. Windowsissa ja Linuxissa se toimii tietokoneellasi, kun olet kirjautunut ulos tai käytät Ilmaista: Stellan oma Rust-moottori, [avointa lähdekoodia](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), ajaa 173 Mt:n puhemallia suorittimella. Macilla uloskirjautuneena käytetään Applen laitteella toimivaa puheentunnistusta. Kirjautuneena Macilla tai maksullisella tilauksella Windowsissa ja Linuxissa äänesi menee Stellan palvelimille pilven puhemallille."
+          "a": "Ilmainen kaikissa tilauksissa. Windowsissa ja Linuxissa se toimii tietokoneellasi, kun olet kirjautunut ulos tai käytät Ilmaista: Stellan oma Rust-moottori, [avointa lähdekoodia](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), ajaa 173 Mt:n puhemallia suorittimella. Macilla uloskirjautuneena tai Ilmaisella käytetään Applen laitteella toimivaa puheentunnistusta. Stella Cloudissa äänesi menee Stellan palvelimille pilven puhemallille."
         },
         {
           "q": "Toimiiko Wispr Flow Linuxissa?",
@@ -3087,14 +3141,14 @@
               "label": "Sanelu",
               "cells": [
                 "Tietokoneellasi (Windows, Linux ja Mac)",
-                "Tietokoneellasi Ilmaisella Windowsissa ja Linuxissa; Stellan pilvisanelu Macilla ja maksullisilla tilauksilla"
+                "Tietokoneellasi uloskirjautuneena tai Ilmaisella; Stellan pilvisanelu Stella Cloudissa"
               ]
             },
             {
               "label": "Menee silti verkkoon",
               "cells": [
                 "Päivitykset, puhemallien kertalataukset, anonyymit käyttötilastot, ellei niitä ole poistettu käytöstä, sekä pyytämäsi verkkohaut, selaaminen tai palvelut",
-                "Kaikki tuo sekä synkronointi ja kaikki, mitä lähetät Stellan malleille tai ChatGPT-, Claude- tai Gemini-tilaukseesi"
+                "Kaikki tuo sekä synkronointi ja kaikki, mitä lähetät ChatGPT-, Claude- tai Gemini-tilaukseesi tai API-avaimella"
               ]
             }
           ],
@@ -3127,7 +3181,7 @@
             {
               "label": "Myös pilvimallit",
               "cells": [
-                "ChatGPT-, Claude- tai Gemini-tilauksesi, API-avaimet tai Stellan omat mallit",
+                "ChatGPT-, Claude- tai Gemini-tilauksesi tai API-avaimet",
                 "Valinnaiset Bionic-pilvimallit maksullisilla tilauksilla",
                 "Kyllä, API-avaimellasi",
                 "Kyllä, verkkomallit"
@@ -3145,7 +3199,7 @@
             {
               "label": "Hinta",
               "cells": [
-                "Ilmainen. Paikalliset mallit eivät koskaan kuluta Stellan budjettia.",
+                "Ilmainen, samoin paikallinen malli.",
                 "Ilmainen. Bionic+ $20 kuukaudessa, Pro $100 kuukaudessa.",
                 "Ilmainen ja avointa lähdekoodia (Apache 2.0)",
                 "Ilmainen. Aurum $149 vuodessa per käyttäjä tai $349 kertamaksuna."

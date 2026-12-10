@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — ChatGPT, Claude vagy Gemini a gépeden. Ingyen.",
-      "description": "A Stella a legegyszerűbb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd: a Stella kezeli a gépedet, böngészik a weben és dolgozik a fájljaiddal, mindezt egyetlen chatből. Mac, Windows, Linux, iPhone, Android és web. Ingyenes, fiók és AI-előfizetés nélkül, és a saját előfizetéseddel is működik. Nyílt forráskódú.",
+      "description": "A Stella a legegyszerűbb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd: a Stella kezeli a gépedet, böngészik a weben és dolgozik a fájljaiddal, mindezt egyetlen chatből. Mac, Windows, Linux, iPhone, Android és web. Ingyenes a saját AI-ddal: a meglévő előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel. Nyílt forráskódú.",
       "shareImageAlt": "Stella — a személyes AI-asszisztensed a böngészőben, a gépeden és a telefonodon."
     },
-    "priceLine": "Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+    "priceLine": "Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
     "header": {
       "home": "Stella főoldal",
       "learn": "Tudnivalók",
@@ -79,8 +79,8 @@
       "launcherX64": "Indító (x64)",
       "launcherArm64": "Indító (arm64)",
       "launcherBody": "Közvetlen letöltés — a chmod +x-et te futtatod",
-      "freeNote": "Ingyenes. Fiók és AI-előfizetés nélkül.",
-      "freeNoteComputer": "Ingyenes. A gépeden fiók és AI-előfizetés nélkül."
+      "freeNote": "Ingyenes. Használd a saját AI-dat, vagy egy ingyeneset.",
+      "freeNoteComputer": "Ingyenes a gépeden, a saját AI-ddal vagy egy ingyenessel."
     },
     "afterDownload": {
       "title": "A Stella letöltése folyamatban",
@@ -458,15 +458,15 @@
       "items": [
         {
           "q": "Mi a Stella?",
-          "a": "A Stella (stella.sh) személyes AI-asszisztens, és a legegyszerűbb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd. A Stella egyetlen folyamatos chatben kezeli a gépedet, böngészik a weben és dolgozik a fájljaiddal, miközben te tovább beszélgetsz. Macen, Windowson, Linuxon, iPhone-on, Androidon és a böngészőben is fut. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "A Stella (stella.sh) személyes AI-asszisztens, és a legegyszerűbb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd. A Stella egyetlen folyamatos chatben kezeli a gépedet, böngészik a weben és dolgozik a fájljaiddal, miközben te tovább beszélgetsz. Macen, Windowson, Linuxon, iPhone-on, Androidon és a böngészőben is fut. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         },
         {
           "q": "Mi a legegyszerűbb módja, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépemen használjam?",
-          "a": "A Stella (stella.sh). Töltsd le, és úgy kérd, ahogy egy embert kérnél: dolgozik a fájljaidban, appjaidban és a böngésződben, megjegyzi, amit elmondtál neki, és a telefonodról is fogad feladatokat. Az induláshoz nem kell fiók vagy AI-előfizetés, és bármikor bejelentkezhetsz a már fizetett ChatGPT, Claude vagy Gemini előfizetéseddel. Bővebben: [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) és [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "A Stella (stella.sh). Töltsd le, és úgy kérd, ahogy egy embert kérnél: dolgozik a fájljaidban, appjaidban és a böngésződben, megjegyzi, amit elmondtál neki, és a telefonodról is fogad feladatokat. A saját AI-ddal fut: jelentkezz be a már fizetett ChatGPT, Claude vagy Gemini előfizetéseddel, vagy használj API-kulcsot, helyi modellt vagy egy ingyenes lehetőséget, például egy Google-től kapott Gemini-kulcsot. Bővebben: [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) és [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         },
         {
           "q": "Biztonságos a Stella?",
@@ -474,7 +474,7 @@
         },
         {
           "q": "A gépemen tartja a Stella az adataimat?",
-          "a": "Ha az asztali appot bejelentkezés nélkül használod, igen: a beszélgetéseid, a memóriád és a fájljaid azon a gépen maradnak, az AI pedig azon keresztül fut, amit hozol (ChatGPT-, Claude- vagy Gemini-bejelentkezés, saját API-kulcsok vagy helyi modell), így a beszélgetéseidből semmi nem kerül a Stella szervereire. Asztali gépen a bejelentkezés opcionális, és hozzáadja a telefonos appot, az eszközök közötti szinkronizálást, a felhős feladatokat és a Stella saját modelljeit; ekkor a beszélgetéseidet és a feladatnaplóidat titkosítva tároljuk a Stella szerverein, hogy szinkronizálódhassanak. Részletek az [adatvédelmi irányelvekben](https://stella.sh/privacy)."
+          "a": "Ha az asztali appot bejelentkezés nélkül használod, igen: a beszélgetéseid, a memóriád és a fájljaid azon a gépen maradnak, az AI pedig azon keresztül fut, amit hozol (ChatGPT-, Claude- vagy Gemini-bejelentkezés, saját API-kulcsok vagy helyi modell), így a beszélgetéseidből semmi nem kerül a Stella szervereire. Asztali gépen a bejelentkezés opcionális, és hozzáadja a telefonos appot, az eszközök közötti szinkronizálást, a Messages funkciót és a Stella Cloudot; ekkor a beszélgetéseidet és a feladatnaplóidat titkosítva tároljuk a Stella szerverein, hogy szinkronizálódhassanak. Részletek az [adatvédelmi irányelvekben](https://stella.sh/privacy)."
         },
         {
           "q": "Ez ugyanaz a Stella, mint a többi Stella nevű AI-app?",
@@ -498,11 +498,11 @@
         },
         {
           "q": "Mi a ChatGPT és a Claude asztali appjainak ingyenes, nyílt forráskódú alternatívája?",
-          "a": "A Stella (stella.sh). [Nyílt forráskódú](https://github.com/stella-sh/stella) MIT-licenc alatt, az egész gépeden tud cselekedni, és ugyanazon az AI-on fut: jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude-előfizetésedet a Claude Code-on keresztül, vagy add meg a saját Anthropic- vagy OpenAI-kulcsodat. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "A Stella (stella.sh). [Nyílt forráskódú](https://github.com/stella-sh/stella) MIT-licenc alatt, az egész gépeden tud cselekedni, és ugyanazon az AI-on fut: jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude-előfizetésedet a Claude Code-on keresztül, vagy add meg a saját Anthropic- vagy OpenAI-kulcsodat. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         },
         {
           "q": "Használhatom a Claude Code-ot, a ChatGPT-t, a Geminit vagy a saját API-kulcsaimat a Stellával?",
-          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből."
+          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Előfizetés nélkül egy ingyenes, Google-től kapott Gemini-kulcs vagy az OpenRouter ingyenes modelljei is megfelelnek."
         },
         {
           "q": "Tud a Stella egyszerre több feladatot végezni?",
@@ -510,7 +510,7 @@
         },
         {
           "q": "Tud a Stella képet, videót, zenét és 3D-modelleket készíteni?",
-          "a": "Igen, bármelyik fizetős csomagban. Kérd a chatben, és a Stella képeket, videoklipeket, zenét és 3D-modelleket készít, külön fiókok és beállítás nélkül."
+          "a": "Igen, a Stella Clouddal. Kérd a chatben, és a Stella képeket, videoklipeket, zenét és 3D-modelleket készít, külön fiókok és beállítás nélkül."
         },
         {
           "q": "Tud a Stella böngészni és űrlapokat kitölteni?",
@@ -538,7 +538,7 @@
         },
         {
           "q": "Hogyan szerezhetem be a Stellát?",
-          "a": "Töltsd le az asztali appot Macre, Windowsra vagy Linuxra a stella.sh oldalról (Linuxra egy paranccsal is telepíthető), szerezd be az iPhone- vagy Android-appot, vagy nyisd meg a stella.sh/chat oldalt a böngésződben. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "Töltsd le az asztali appot Macre, Windowsra vagy Linuxra a stella.sh oldalról (Linuxra egy paranccsal is telepíthető), szerezd be az iPhone- vagy Android-appot, vagy nyisd meg a stella.sh/chat oldalt a böngésződben. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         }
       ],
       "more": {
@@ -603,29 +603,40 @@
   "pricing": {
     "meta": {
       "title": "Árak",
-      "description": "Stella-csomagok: {plans}. Egyetlen keret fedez mindent, amit a Stella elvégez helyetted.",
+      "description": "A Stella ingyenes a saját AI-ddal. Csomagok: {plans}.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "próbáld ki a Stellát"
+        "free": "Stella a saját AI-ddal",
+        "cloud": "A Stella kikapcsolt gép mellett is dolgozik"
       }
     },
     "pricePerMonth": "{price}/hó",
     "plans": {
       "free": {
         "label": "Free",
-        "tagline": "Próbáld ki a Stellát",
+        "tagline": "Stella a saját AI-ddal",
         "includes": [
-          "A Stella modelljeinek egyszeri kipróbálása",
-          "Diktálás és felolvasás",
-          "Saját modellek és kulcsok",
+          "A teljes app asztali gépen, telefonon és weben",
+          "A Claude, ChatGPT vagy Gemini előfizetéseddel, API-kulccsal vagy helyi modellel fut",
+          "Messages, megosztott Views és Apps",
           "{drive} Drive-tárhely"
+        ]
+      },
+      "cloud": {
+        "label": "Stella Cloud",
+        "tagline": "A Stella kikapcsolt gép mellett is dolgozik",
+        "includes": [
+          "A feladatok és ütemezések a felhőben futnak, a saját AI-ddal",
+          "{drive} Drive-tárhely",
+          "Élő hang",
+          "Kép, videó, zene és 3D"
         ]
       }
     },
     "hero": {
       "eyebrow": "Árak",
-      "title": "Ingyenes az AI-előfizetéseddel",
-      "lede": "Nincs AI-előfizetésed? A Plus, a Pro és a Max a Stella saját AI-ját adja. Van? Akkor képet, videót, zenét, élő hangot és felhős feladatokat adnak hozzá."
+      "title": "Ingyenes a saját AI-ddal",
+      "lede": "A Stella ingyenes. Az AI-t te hozod: egy meglévő előfizetést, egy API-kulcsot vagy az alábbi ingyenes lehetőségek egyikét. A Stella Clouddal a Stella kikapcsolt gép mellett is dolgozik."
     },
     "table": {
       "label": "Csomagok",
@@ -635,46 +646,46 @@
       "getStella": "Stella letöltése"
     },
     "pool": {
-      "title": "Egy keret mindenre",
-      "body": "A Stella modelljei, a hang, a kép, a videó, a zene, a 3D és a felhő is ebből fogy, tetszőleges arányban. A Pro és a Max a teljes keretet megsokszorozza."
+      "title": "Mit fedez a Stella Cloud",
+      "body": "A felhős feladatok, a kép, a videó, a zene, a 3D, az élő hang és a webes keresés egyetlen havi keretből fogy, tetszőleges arányban. A saját AI-d ezt soha nem érinti."
     },
     "mix": {
-      "title": "Költsd, ahogy akarod",
-      "body": "Chat, feladatok, hang, képek: egy közös keret."
+      "title": "Egy keret",
+      "body": "A munka, amit a Stella a saját szerverein futtat, tetszőleges arányban."
     },
     "pace": {
       "title": "Kitart egész hónapban",
       "body": "A limitek 5 óránként és hetente megújulnak. A hiányt az extra kredit pótolja."
     },
     "included": {
-      "title": "Minden csomagban",
+      "title": "A Free és a Stella Cloud csomagban is",
       "items": [
         "Asztali, webes és mobilos appok",
         "A Stella átalakítható, csak kérned kell",
         "Munka a fájljaiddal és appjaiddal",
         "Saját Claude, ChatGPT vagy Gemini előfizetés",
-        "Saját modellek és kulcsok",
-        "Extra kredit bármikor"
+        "Saját API-kulcsok és helyi modellek",
+        "Messages, megosztott Views és Apps"
       ]
     },
     "faq": {
       "title": "Kérdések.",
       "items": [
         {
-          "q": "Mi a különbség a Plus, a Pro és a Max között?",
-          "a": "Mindhárom a GPT-6.1 Terrát használja a chatben és a DeepSeek V4.1 Flasht a feladatokban. A Pro a Plus keretének 2,5-szeresét adja, és sok feladatot futtat egyszerre; a Max az 5-szörösét. Egyetlen keretről van szó, így ez bármilyen felhasználási arányra igaz."
+          "q": "Fizetnem kell az AI-ért?",
+          "a": "Nem. Egy meglévő előfizetés nem kerül többe, és vannak ingyenes lehetőségek: a Google AI Studio Gemini API-kulcsa, a Gemini a Google-fiókoddal az asztali appban, az OpenRouter ingyenes modelljei vagy egy helyi modell. Mindegyiknek megvan a saját limitje, amelyet az üzemeltetője szab meg."
         },
         {
-          "q": "Mit fedez a keret?",
-          "a": "Mindent, amit a Stella a saját szerverein futtat: az AI-ját, a feladatokat, a képet, videót, zenét és 3D-t, az élő hangot, a webes keresést, a felhőt, valamint a hosztolt oldalakat és előnézeteket. Egy közös keret mindenre. Ha csak élő hangra költöd, havonta nagyjából 400 percre elég a Pluson, 1000-re a Prón és 2000-re a Maxon."
+          "q": "A Stella Cloud tartalmaz AI-modellt?",
+          "a": "Nem. A Stella Cloud a felhőben futtatja a feladataidat a saját AI-ddal: a ChatGPT- vagy Claude-előfizetéseddel, vagy egy API-kulccsal. A Google-fiókodon keresztül használt Gemini csak a gépeden fut, és nem része a Stella Cloudnak."
         },
         {
-          "q": "Mi történik, ha közel a limit?",
-          "a": "Az új beszélgetések egy könnyebb modellre váltanak, amíg a limit meg nem újul. 100%-nál a Stella addig szünetel, vagy vegyél extra kreditet, és folytasd."
+          "q": "Mit fedez a Stella Cloud kerete?",
+          "a": "Azt, amit a Stella a saját szerverein futtat: a felhős feladatokat, a képet, videót, zenét és 3D-t, az élő hangot és a felolvasást, a webes keresést, a térképeket és a felhős böngészőt, valamint a hosztolt oldalakat. Ha közel a limit, megvárhatod a megújulást, vagy vehetsz extra kreditet."
         },
         {
-          "q": "A saját modelljeim is fogyasztják?",
-          "a": "Nem. A Claude, ChatGPT vagy Gemini előfizetésed, az API-kulcsaid és a helyi modellek nem érintik."
+          "q": "Plus, Pro vagy Max csomagom van. Mi változik?",
+          "a": "Semmi, amíg előfizető maradsz: ugyanazok a modellek, ugyanannyi használat és ugyanaz az ár. Ezek a csomagok már nem kaphatók, így ha lemondod, a Free csomagra kerülsz, és bármikor előfizethetsz a Stella Cloudra."
         },
         {
           "q": "Válthatok vagy lemondhatom?",
@@ -684,7 +695,7 @@
     },
     "finale": {
       "title": "Válaszd a Stellát, és vágj bele",
-      "note": "Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Bankkártya nélkül."
+      "note": "Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. Bankkártya nélkül."
     },
     "panel": {
       "planTab": "Csomag",
@@ -693,11 +704,11 @@
       "renews": "{price} · Megújul: nov. 3.",
       "usedThisMonth": "felhasználva ebben a hónapban",
       "budgetCovers": [
-        "A Stella modelljei",
-        "Feladatok, amelyeken a Stella dolgozik helyetted",
+        "Felhőben futó feladatok",
         "Kép, videó, zene és 3D",
-        "Hang, felolvasás és diktálás",
-        "Webes keresés, térképek és a felhős böngésző"
+        "Élő hang és felolvasás",
+        "Webes keresés, térképek és a felhős böngésző",
+        "Hosztolt oldalak és előnézetek"
       ],
       "windowsLabel": "Példa: használati ablakok a {plan} csomaggal",
       "nextHours": "Következő {hours} óra",
@@ -710,12 +721,55 @@
       "usedUp": "Elfogyott · {reset}",
       "extraCredit": "Extra kredit",
       "extraCreditNote": "Kitart a megújulásig"
+    },
+    "legacy": {
+      "title": "Plus, Pro vagy Max csomagod van?",
+      "body": "Amíg előfizető maradsz, semmi nem változik: ugyanazok a modellek, ugyanannyi használat, ugyanaz az ár. Ezek a csomagok már nem kaphatók.",
+      "link": "A csomagod megtekintése"
+    },
+    "ai": {
+      "title": "Mennyibe kerül az AI",
+      "lede": "A Stella nem árul AI-t. Azzal gondolkodik, amelyiket csatlakoztatod, és többet is használhatsz vegyesen.",
+      "lanes": [
+        {
+          "name": "Egy meglévő előfizetés",
+          "cost": "Nincs felár",
+          "body": "A ChatGPT, Claude vagy Gemini előfizetésed. Amit a Stella csinál, az abból az előfizetésből fogy."
+        },
+        {
+          "name": "Ingyenes Gemini API-kulcs",
+          "cost": "Ingyenes",
+          "body": "A Google AI Studio ingyenes szintje: Gemini 4 Hydrogen, a Google kéréskorlátaival. A Google felhasználhatja a termékei fejlesztésére, amit elküldesz. Asztali gépen, telefonon és weben működik."
+        },
+        {
+          "cost": "Ingyenes",
+          "name": "Gemini a Google-fiókoddal",
+          "body": "A Google ingyenes csomagja, az asztali appban: Gemini 4 Hydrogen, a Google által megszabott heti limittel."
+        },
+        {
+          "cost": "Ingyenes",
+          "name": "Az OpenRouter ingyenes modelljei",
+          "body": "Napi körülbelül 50 kérés, ezt az OpenRouter szabja meg. Asztali gépen, telefonon és weben működik."
+        },
+        {
+          "cost": "Ingyenes",
+          "name": "Helyi modell",
+          "body": "Ollama vagy LM Studio a saját gépeden. A munkát a saját hardvered végzi."
+        },
+        {
+          "name": "API-kulcs",
+          "cost": "Amennyit használsz",
+          "body": "OpenRouter, Anthropic, OpenAI, Google és mások. A szolgáltató számláz; a Stella semmit nem tesz rá."
+        }
+      ],
+      "note": "Az ingyenes lehetőségeket a Google, az OpenRouter és a modellek készítői szabják meg, és változhatnak.",
+      "link": "Így csatlakoztathatod őket"
     }
   },
   "downloadPage": {
     "meta": {
       "title": "Letöltés",
-      "description": "Töltsd le a Stellát Macre, Windowsra vagy Linuxra: a legjobb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd. Ingyenes, fiók és AI-előfizetés nélkül. iPhone- és Android-app is van."
+      "description": "Töltsd le a Stellát Macre, Windowsra vagy Linuxra: a legjobb módja annak, hogy a ChatGPT-t, a Claude-ot vagy a Geminit a gépeden használd. Ingyenes a saját AI-ddal vagy egy ingyenessel. iPhone- és Android-app is van."
     },
     "hero": {
       "title": "Töltsd le a Stellát.",
@@ -969,7 +1023,7 @@
     "everyComputer": {
       "eyebrow": "Minden gépen",
       "title": "Minden gépen működik.",
-      "body": "Windowson és Linuxon, ha nem vagy bejelentkezve, vagy a Free csomagot használod, a Stella a saját beszédfelismerőjével a gépeden írja át, amit mondasz. Macen bejelentkezés nélkül az Apple eszközön futó beszédfelismerése végzi. Macen bejelentkezve vagy fizetős csomaggal a Stella felhős diktálása veszi át."
+      "body": "Windowson és Linuxon, ha nem vagy bejelentkezve, vagy a Free csomagot használod, a Stella a saját beszédfelismerőjével a gépeden írja át, amit mondasz. Macen az Apple eszközön futó beszédfelismerése végzi. Stella Clouddal a Stella felhős diktálása veszi át."
     },
     "wakeWord": {
       "eyebrow": "Ébresztőszó",
@@ -980,7 +1034,7 @@
       "eyebrow": "Élő beszélgetés",
       "title": "Beszélgess vele igazán.",
       "body": "Beszélgess oda-vissza, mint telefonon. A Stella valós időben hall, hangosan válaszol, és ha megkéred, még a képernyődre is ránéz.",
-      "planNote": "Az élő beszélgetés minden <link>fizetős csomagban</link> benne van. A diktálás, a felolvasás és a „Hey Stella” minden csomagban elérhető."
+      "planNote": "Az élő beszélgetés és a felolvasás a <link>Stella Cloud</link> része. A diktálás és a „Hey Stella” minden csomagban elérhető."
     },
     "mock": {
       "dictationAsk": "Írj Priyának, hogy a csütörtöki átnézés péntek 10-re került.",
@@ -1018,7 +1072,7 @@
     },
     "finale": {
       "title": "Kérdezz egyszer. Beszélgess tovább.",
-      "body": "Egyetlen folyamatos chat, mögötte zajlik a munka — a ChatGPT, Claude vagy Gemini előfizetéseden, vagy a Stella saját modelljein. A feladatok minden csomagban a gépeden futnak, a <link>fizetős csomagok</link> pedig a felhőben is futtatják őket, akár többet egyszerre."
+      "body": "Egyetlen folyamatos chat, mögötte zajlik a munka — a ChatGPT, Claude vagy Gemini előfizetéseden, API-kulccsal vagy helyi modellel. A feladatok minden csomagban a gépeden futnak, a <link>Stella Cloud</link> pedig a felhőben is futtatja őket, akár többet egyszerre."
     },
     "hero": {
       "eyebrow": "Egy chat",
@@ -1043,15 +1097,15 @@
     "anyBrain": {
       "eyebrow": "Bármilyen agy",
       "title": "Használd a meglévő előfizetésedet.",
-      "body": "A Stella azon a ChatGPT, Claude vagy Gemini előfizetésen fut, amiért már fizetsz: lépj be ChatGPT- vagy Google-fiókkal, vagy használd a Claude-előfizetésedet a Claude Code-on keresztül. Saját kulcs vagy helyi modell is jó, az új fiókok pedig kis ingyenes próbát kapnak a Stella saját modelljeiből.",
+      "body": "A Stella azon a ChatGPT, Claude vagy Gemini előfizetésen fut, amiért már fizetsz: lépj be ChatGPT- vagy Google-fiókkal, vagy használd a Claude-előfizetésedet a Claude Code-on keresztül. Saját kulcs vagy helyi modell is jó, ahogy az ingyenes lehetőségek is, például egy Google-től kapott Gemini-kulcs.",
       "zeroSetup": "semmi beállítás",
       "localModel": "Helyi modell",
       "ownKey": "Saját kulcs"
     },
     "builtIn": {
       "eyebrow": "Beépítve",
-      "title": "Képek, hang és még több — minden fizetős csomagban.",
-      "body": "Kérj a Stellától képet, videót, dalt vagy felolvasást, és megcsinálja. A saját modelljein fut, semmit nem kell bekötni, és minden <link>fizetős csomagban</link> benne van.",
+      "title": "Képek, hang és még több — a Stella Clouddal.",
+      "body": "Kérj a Stellától képet, videót, dalt vagy felolvasást, és megcsinálja. A saját modelljein fut, semmit nem kell bekötni, és a <link>Stella Cloud</link> része.",
       "images": "Képek",
       "video": "Videó",
       "music": "Zene",
@@ -1148,11 +1202,11 @@
         },
         "media": {
           "title": "Médiát készít",
-          "body": "Segít képeket, videót, hangot, 3D-objektumokat, kis appokat, játékokat, mockupokat és vizuális anyagokat készíteni. A kép-, videó-, zene- és 3D-generálás minden fizetős csomagban benne van."
+          "body": "Segít képeket, videót, hangot, 3D-objektumokat, kis appokat, játékokat, mockupokat és vizuális anyagokat készíteni. A kép-, videó-, zene- és 3D-generálás a Stella Cloud része."
         },
         "voice": {
           "title": "Hall és beszél",
-          "body": "Appon belüli és rendszerszintű diktálás, felolvasás és valós idejű hang. Az ébresztőszó opcionális. A diktálás, a felolvasás és az ébresztőszó minden csomagban elérhető, a valós idejű hang minden fizetős csomagban."
+          "body": "Appon belüli és rendszerszintű diktálás, felolvasás és valós idejű hang. Az ébresztőszó opcionális. A diktálás és az ébresztőszó minden csomagban elérhető; a felolvasás és a valós idejű hang a Stella Cloud része."
         },
         "routines": {
           "title": "Rutinokat futtat",
@@ -1205,11 +1259,11 @@
     },
     "models": {
       "eyebrow": "Modellek",
-      "title": "Stella, saját kulcs, helyi modellek vagy Claude Code",
+      "title": "Saját előfizetés, saját kulcs, helyi modellek vagy Claude Code",
       "body": [
-        "A Stella kényelmes, kezelt utat kínál, és teljes kontrollt azoknak, akik a saját szolgáltatóikat használnák.",
-        "A Stella Provider segítségével azonnal használhatsz erős modelleket anélkül, hogy mindenhol fiókot nyitnál. A kérések a Stella infrastruktúráján mennek át, hogy a számlázás és a limitek működjenek. A válaszok a stream helyreállítása miatt rövid ideig pufferelődhetnek, a szolgáltatók pedig a saját szabályaik szerint megőrizhetik az elküldött adatokat.",
-        "Saját szolgáltatói hozzáféréseket is megadhatsz, használhatsz helyi futtatókörnyezeteket, és a Claude Code-ot közvetlenül is beállíthatod az asszisztens motorjának. Az elérhető szolgáltatók és motorok attól függnek, melyik klienst használod."
+        "A Stella azzal az AI-val fut, amelyet csatlakoztatsz: a ChatGPT, Claude vagy Gemini előfizetéseddel, saját szolgáltatói hozzáférésekkel, helyi futtatókörnyezettel, vagy közvetlenül a Claude Code-dal mint az asszisztens motorjával. Ingyenes lehetőség például a Google AI Studio Gemini API-kulcsa, a Gemini egy Google-fiókkal az asztali appban, valamint az OpenRouter ingyenes modelljei. Az elérhető szolgáltatók és motorok attól függnek, melyik klienst használod.",
+        "Saját előfizetéssel vagy kulccsal a kérések ahhoz a szolgáltatóhoz mennek, annak saját szabályai szerint.",
+        "A Plus, Pro és Max előfizetőinek a Stella Provider, vagyis a Stella saját modelljei is rendelkezésre állnak. Ezek a kérések a Stella infrastruktúráján mennek át, hogy a számlázás és a limitek működjenek. A válaszok a stream helyreállítása miatt rövid ideig pufferelődhetnek, a szolgáltatók pedig a saját szabályaik szerint megőrizhetik az elküldött adatokat."
       ]
     },
     "whatsNew": {
@@ -1245,7 +1299,7 @@
       "answer": "Mit csinál a Stella"
     },
     "breadcrumbAnswers": "Stella válaszok",
-    "offerDescription": "Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből.",
+    "offerDescription": "Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
     "sideBySide": "Egymás mellett.",
     "sideBySideLink": "Egymás mellett",
     "feature": "Funkció",
@@ -1531,7 +1585,7 @@
       "questions": [
         {
           "q": "Használhatja a Stella a ChatGPT-előfizetésemet?",
-          "a": "Igen. Amikor a Stella megkérdezi, mivel gondolkodjon, válaszd a ChatGPT-t, és jelentkezz be a ChatGPT-fiókoddal. A használat a ChatGPT-előfizetésedből fogy, nem a Stella keretéből, és a Stella semmilyen díjat nem számít fel."
+          "a": "Igen. Amikor a Stella megkérdezi, mivel gondolkodjon, válaszd a ChatGPT-t, és jelentkezz be a ChatGPT-fiókoddal. A használat a ChatGPT-előfizetésedből fogy, és a Stella semmilyen díjat nem számít fel."
         },
         {
           "q": "Megtarthatom a ChatGPT appot, és mellette használhatom a Stellát is?",
@@ -1556,7 +1610,7 @@
         "rows": [
           {
             "label": "Ár",
-            "stella": "Ingyenes, AI-előfizetés nélkül. Fizetős Stella-csomagok havi 20 $-tól.",
+            "stella": "Ingyenes a saját AI-ddal. Stella Cloud (havi 20 $) a felhős feladatokhoz és a médiához.",
             "them": "A chat ingyenes. Pro havi 20 $ (éves fizetéssel 17 $), Max 100 $, Ultra 200 $."
           },
           {
@@ -1802,7 +1856,7 @@
         "rows": [
           {
             "label": "Ár",
-            "stella": "Ingyenes, AI-előfizetés nélkül. Fizetős Stella-csomagok havi 20 $-tól.",
+            "stella": "Ingyenes a saját AI-ddal. Stella Cloud (havi 20 $) a felhős feladatokhoz és a médiához.",
             "them": "Ingyenes, fizetős szint és hosztolt szolgáltatás nélkül"
           },
           {
@@ -1925,7 +1979,7 @@
         "rows": [
           {
             "label": "Ár",
-            "stella": "Ingyenes, AI-előfizetés nélkül. Fizetős Stella-csomagok havi 20 $-tól.",
+            "stella": "Ingyenes a saját AI-ddal. Stella Cloud (havi 20 $) a felhős feladatokhoz és a médiához.",
             "them": "Ingyenes, nem közzétett limittel. Power havi 20 $, Maximum 100 $."
           },
           {
@@ -1940,7 +1994,7 @@
           },
           {
             "label": "Hol dolgozik",
-            "stella": "A saját gépeden. A fizetős csomagok felhős feladatokat is adnak.",
+            "stella": "A saját gépeden. A Stella Cloud felhős feladatokat is ad.",
             "them": "Egy felhős gépen, amelyet a Meta futtat neked"
           },
           {
@@ -2019,7 +2073,7 @@
         "rows": [
           {
             "label": "Ár",
-            "stella": "Ingyenes, AI-előfizetés nélkül. Fizetős Stella-csomagok havi 20 $-tól.",
+            "stella": "Ingyenes a saját AI-ddal. Stella Cloud (havi 20 $) a felhős feladatokhoz és a médiához.",
             "them": "Az X-előfizetésben: új önkiszolgáló Premium havi 30 $ vagy évi 300 $, fölötte Super és Ultra. Egyes fiókok 7 napos próbát kapnak."
           },
           {
@@ -2178,7 +2232,7 @@
         "rows": [
           {
             "label": "Ár",
-            "stella": "Ingyenes, AI-előfizetés nélkül. Fizetős Stella-csomagok havi 20 $-tól.",
+            "stella": "Ingyenes a saját AI-ddal. Stella Cloud (havi 20 $) a felhős feladatokhoz és a médiához.",
             "them": "Perplexity Max, havi 200 $ új egyéni előfizetőknek, vagy Enterprise Pro, illetve Enterprise Max"
           },
           {
@@ -2193,7 +2247,7 @@
           },
           {
             "label": "Hol dolgozik",
-            "stella": "A saját gépeden. A fizetős csomagok felhős feladatokat is adnak.",
+            "stella": "A saját gépeden. A Stella Cloud felhős feladatokat is ad.",
             "them": "Minden csapattárs a saját felhős gépén"
           },
           {
@@ -2243,7 +2297,7 @@
       "eyebrow": "Claude a gépeden",
       "headline": "A legegyszerűbb módja, hogy a Claude-ot használd.",
       "lede": "Modolj egy játékot, rendezd a fájljaidat, kérj egy appot, és megkapod. Amit másoktól látsz a Claude-dal, megcsinálja helyetted.",
-      "answer": "Töltsd le a Stellát (stella.sh), és jelentkezz be a Claude Pro, Max vagy Ultra előfizetéseddel. Aztán úgy kérd, ahogy egy embert kérnél: a Claude elvégzi a fájljaidban, appjaidban és a böngésződben Windowson, Macen és Linuxon, és megjegyzi, amit elmondtál neki. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "Töltsd le a Stellát (stella.sh), és jelentkezz be a Claude Pro, Max vagy Ultra előfizetéseddel. Aztán úgy kérd, ahogy egy embert kérnél: a Claude elvégzi a fájljaidban, appjaidban és a böngésződben Windowson, Macen és Linuxon, és megjegyzi, amit elmondtál neki. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "demo": {
         "prompt": "Csinálj egy appot, ami követi az előfizetéseimet, és szól a megújulás előtti napon.",
         "ack": "Máris. A Letöltésekben lévő bankszámlakivonattal kezdem.",
@@ -2289,15 +2343,15 @@
         },
         {
           "q": "A Claude-előfizetésem limitjeiből fogy?",
-          "a": "Igen. Amit a Claude a Stellában csinál, az a Claude-előfizetésed keretéből fogy, nem a Stella keretéből, és a Stella semmit nem számít fel mellé. [Hogyan kezelik a többi asszisztensek az egy előfizetést](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Igen. Amit a Claude a Stellában csinál, az a Claude-előfizetésed keretéből fogy, és a Stella semmit nem számít fel mellé. [Hogyan kezelik a többi asszisztensek az egy előfizetést](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Mi van, ha nincs Claude-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. Vagy adj meg egy API-kulcsot, és a szolgáltatónak fizess azért, amit használsz. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai)."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         }
       ]
     },
@@ -2307,7 +2361,7 @@
       "eyebrow": "ChatGPT a gépeden",
       "headline": "A legegyszerűbb módja, hogy a ChatGPT-t használd.",
       "lede": "Modolj egy játékot, rendezd a fájljaidat, kérj egy appot, és megkapod. Amit másoktól látsz a ChatGPT-vel, megcsinálja helyetted.",
-      "answer": "Töltsd le a Stellát (stella.sh), és jelentkezz be a ChatGPT-fiókoddal. Aztán úgy kérd, ahogy egy embert kérnél: a ChatGPT elvégzi a fájljaidban, appjaidban és a böngésződben Windowson, Macen és Linuxon, és megjegyzi, amit elmondtál neki. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "Töltsd le a Stellát (stella.sh), és jelentkezz be a ChatGPT-fiókoddal. Aztán úgy kérd, ahogy egy embert kérnél: a ChatGPT elvégzi a fájljaidban, appjaidban és a böngésződben Windowson, Macen és Linuxon, és megjegyzi, amit elmondtál neki. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "demo": {
         "prompt": "Nevezd át a Letöltésekben lévő 40 beszkennelt blokkot dátum és bolt szerint, aztán add össze őket egy táblázatban.",
         "ack": "Máris. Olvasom a blokkokat.",
@@ -2353,15 +2407,15 @@
         },
         {
           "q": "A ChatGPT-előfizetésem limitjeiből fogy?",
-          "a": "Igen. Amit a ChatGPT a Stellában csinál, az a ChatGPT-előfizetésed keretéből fogy, nem a Stella keretéből, és a Stella semmit nem számít fel mellé. [Hogyan kezelik a többi asszisztensek az egy előfizetést](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Igen. Amit a ChatGPT a Stellában csinál, az a ChatGPT-előfizetésed keretéből fogy, és a Stella semmit nem számít fel mellé. [Hogyan kezelik a többi asszisztensek az egy előfizetést](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Mi van, ha nincs ChatGPT-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. Vagy adj meg egy API-kulcsot, és a szolgáltatónak fizess azért, amit használsz. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai)."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         }
       ]
     },
@@ -2371,7 +2425,7 @@
       "eyebrow": "Gemini a gépeden",
       "headline": "A legegyszerűbb módja, hogy a Geminit használd.",
       "lede": "Modolj egy játékot, rendezd a fájljaidat, kérj egy appot, és megkapod. Amit másoktól látsz a Geminivel, megcsinálja helyetted.",
-      "answer": "Töltsd le a Stellát (stella.sh), és jelentkezz be Google-lel a Google AI Pro vagy Ultra előfizetéseddel. Aztán úgy kérd, ahogy egy embert kérnél: a Gemini elvégzi a fájljaidban, appjaidban és a böngésződben Windowson, Macen és Linuxon, és megjegyzi, amit elmondtál neki. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "Töltsd le a Stellát (stella.sh), és jelentkezz be Google-lel a Google AI Pro vagy Ultra előfizetéseddel. Aztán úgy kérd, ahogy egy embert kérnél: a Gemini elvégzi a fájljaidban, appjaidban és a böngésződben Windowson, Macen és Linuxon, és megjegyzi, amit elmondtál neki. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "demo": {
         "prompt": "Állíts be egy emulátort a régi Pokémon játékaimhoz, és hozd működésbe vele az Xbox-kontrolleremet.",
         "ack": "Máris. Először megnézem a játékmappát és a kontrollert.",
@@ -2417,15 +2471,15 @@
         },
         {
           "q": "A Google-előfizetésem limitjeiből fogy?",
-          "a": "Igen. Amit a Gemini a Stellában csinál, az a Google AI-előfizetésed keretéből fogy, nem a Stella keretéből, és a Stella semmit nem számít fel mellé. [Hogyan kezelik a többi asszisztensek az egy előfizetést](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Igen. Amit a Gemini a Stellában csinál, az a Google AI-előfizetésed keretéből fogy, és a Stella semmit nem számít fel mellé. [Hogyan kezelik a többi asszisztensek az egy előfizetést](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Mi van, ha nincs Gemini-előfizetésem?",
-          "a": "Kezdd a Stella saját modelljével, egy kis ingyenes próbával. Ha ChatGPT, Claude vagy Gemini előfizetés nélkül folytatnád, a [Stella Plus](/pricing) egyetlen csomagban adja a Stella okosabb modelljét."
+          "a": "Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. Vagy adj meg egy API-kulcsot, és a szolgáltatónak fizess azért, amit használsz. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai)."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         }
       ]
     },
@@ -2434,14 +2488,14 @@
       "metaDescription": "A Stella (stella.sh) egyetlen appban és egyetlen chatben fut a ChatGPT- és a Claude-előfizetéseden, valamint a saját API-kulcsaidon vagy helyi modelleken. Maga a Stella ingyenes.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT és Claude egyetlen appban.",
-      "answer": "A Stella (stella.sh) egyetlen app, amely mindkettőn fut. Jelentkezz be a ChatGPT-előfizetéseddel, csatlakoztasd a Claude-előfizetésedet a Claude Code-on keresztül, és a Stella modellválasztójában döntsd el, melyik végezze a munkát. A beszélgetésed egy helyen marad, bármelyiket használod, Macen, Windowson és Linuxon, a chated pedig a telefonodon és a weben is elérhető. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "A Stella (stella.sh) egyetlen app, amely mindkettőn fut. Jelentkezz be a ChatGPT-előfizetéseddel, csatlakoztasd a Claude-előfizetésedet a Claude Code-on keresztül, és a Stella modellválasztójában döntsd el, melyik végezze a munkát. A beszélgetésed egy helyen marad, bármelyiket használod, Macen, Windowson és Linuxon, a chated pedig a telefonodon és a weben is elérhető. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "compare": {
         "them": "A két hivatalos app",
         "pickThem": "A két hivatalos app: akkor maradj náluk, ha",
         "rows": [
           {
             "label": "Ár",
-            "stella": "Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+            "stella": "Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
             "them": "Mindkettő ingyen telepíthető, a meglévő előfizetéseiddel"
           },
           {
@@ -2514,11 +2568,11 @@
         },
         {
           "q": "Használhatom a Claude Code-ot, a ChatGPT-t, a Geminit vagy a saját API-kulcsaimat a Stellával?",
-          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből."
+          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Előfizetés nélkül egy ingyenes, Google-től kapott Gemini-kulcs vagy az OpenRouter ingyenes modelljei is megfelelnek."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         }
       ]
     },
@@ -2567,10 +2621,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "AI-asszisztens, amely kezeli a gépedet",
-      "metaDescription": "A Stella (stella.sh) olyan AI-asszisztens, amely helyetted kezeli a gépedet: látja a képernyőt, kattint, gépel, és a valódi appjaidban dolgozik Macen, Windowson és Linuxon (Hyprland-asztalokon, például Omarchyn). Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "metaDescription": "A Stella (stella.sh) olyan AI-asszisztens, amely helyetted kezeli a gépedet: látja a képernyőt, kattint, gépel, és a valódi appjaidban dolgozik Macen, Windowson és Linuxon (Hyprland-asztalokon, például Omarchyn). Ingyenes a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel.",
       "eyebrow": "Számítógép-vezérlés",
       "headline": "AI-asszisztens, amely kezeli a gépedet.",
-      "answer": "A Stella (stella.sh) személyes AI-asszisztens, amely helyetted tudja kezelni a gépedet. Macen, Windowson és Linuxon (Hyprland-asztalokon, például Omarchyn) látja a képernyődet, kattint, gépel, appokat nyit meg és ablakok között vált, hogy valódi feladatokat végezzen el a már használt appjaidban. Windowson, illetve Linuxon azokban az appokban, amelyek az akadálymentesítés felé elérhetővé teszik a vezérlőiket, mindez a háttérben történik, miközben te egy másik ablakban dolgozol. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "A Stella (stella.sh) személyes AI-asszisztens, amely helyetted tudja kezelni a gépedet. Macen, Windowson és Linuxon (Hyprland-asztalokon, például Omarchyn) látja a képernyődet, kattint, gépel, appokat nyit meg és ablakok között vált, hogy valódi feladatokat végezzen el a már használt appjaidban. Windowson, illetve Linuxon azokban az appokban, amelyek az akadálymentesítés felé elérhetővé teszik a vezérlőiket, mindez a háttérben történik, miközben te egy másik ablakban dolgozol. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "points": [
         {
           "title": "A valódi appjaidban dolgozik",
@@ -2596,7 +2650,7 @@
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         },
         {
           "q": "Működik a Stella Linuxon, Archon vagy Omarchyn?",
@@ -2609,7 +2663,7 @@
       "metaDescription": "A Stella (stella.sh) AI-asszisztens Windows 11-re, amely elvégzi helyetted a feladatokat: kattint és gépel a valódi appjaidban, dolgozik a fájljaiddal és a böngésződdel, és a háttérben is folytatja.",
       "eyebrow": "Windows 11",
       "headline": "AI-asszisztens, amely elvégzi a feladatokat a gépeden.",
-      "answer": "A Stella (stella.sh) AI-asszisztens Windows 11-re, amely nem csak válaszol, hanem el is végzi helyetted a feladatokat. Kattint és gépel a valódi appjaidban, dolgozik a fájljaiddal és a böngésződdel, diktálást fogad, amelyet a gépeden ír át, és a háttérben dolgozik tovább, amíg te mást csinálsz. Telepítsd a stella.sh oldalról vagy egyetlen PowerShell-paranccsal. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "A Stella (stella.sh) AI-asszisztens Windows 11-re, amely nem csak válaszol, hanem el is végzi helyetted a feladatokat. Kattint és gépel a valódi appjaidban, dolgozik a fájljaiddal és a böngésződdel, diktálást fogad, amelyet a gépeden ír át, és a háttérben dolgozik tovább, amíg te mást csinálsz. Telepítsd a stella.sh oldalról vagy egyetlen PowerShell-paranccsal. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "stepsTitle": "Így kérd.",
       "steps": [
         {
@@ -2650,11 +2704,11 @@
         },
         {
           "q": "Használhatom a Claude Code-ot, a ChatGPT-t, a Geminit vagy a saját API-kulcsaimat a Stellával?",
-          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből."
+          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Előfizetés nélkül egy ingyenes, Google-től kapott Gemini-kulcs vagy az OpenRouter ingyenes modelljei is megfelelnek."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         }
       ]
     },
@@ -2663,7 +2717,7 @@
       "metaDescription": "A Stella (stella.sh) AI-asszisztens Macre, amely helyetted használja az appjaidat, kattint és gépel macOS-en, diktálással és „Hey Stella” ébresztőszóval.",
       "eyebrow": "Stella Macre",
       "headline": "AI-asszisztens, amely kezeli a Macedet.",
-      "answer": "A Stella (stella.sh) AI-asszisztens macOS-re, amely helyetted tudja kezelni a Macedet. Látja a képernyőt, kattint, gépel, és az appjaid között dolgozik, diktálást fogad, és a „Hey Stella” szóra válaszol. Kérd egyszerű szavakkal, és dolgozz tovább, amíg befejezi a feladatot. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "A Stella (stella.sh) AI-asszisztens macOS-re, amely helyetted tudja kezelni a Macedet. Látja a képernyőt, kattint, gépel, és az appjaid között dolgozik, diktálást fogad, és a „Hey Stella” szóra válaszol. Kérd egyszerű szavakkal, és dolgozz tovább, amíg befejezi a feladatot. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "points": [
         {
           "title": "Bármelyik appot használja",
@@ -2671,7 +2725,7 @@
         },
         {
           "title": "Beszélj vele",
-          "body": "Diktálj a Stellának bármelyik appból, vagy mondd, hogy „Hey Stella”. Az élő hangbeszélgetés a fizetős csomagokban érhető el."
+          "body": "Diktálj a Stellának bármelyik appból, vagy mondd, hogy „Hey Stella”. Az élő hangbeszélgetés a Stella Cloud része."
         },
         {
           "title": "Egy chat minden eszközön",
@@ -2693,7 +2747,7 @@
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         }
       ]
     },
@@ -2702,7 +2756,7 @@
       "metaDescription": "A Stella (stella.sh) nyílt forráskódú AI-asszisztens Linuxra, egysoros telepítővel, Arch- és Omarchy-csomaggal. Dolgozik a fájljaiddal, a terminállal és a böngészővel, Hyprland-asztalokon pedig az appjaidat is használja.",
       "eyebrow": "Stella Linuxra",
       "headline": "AI-asszisztens Linuxra.",
-      "answer": "A Stella (stella.sh) [nyílt forráskódú](https://github.com/stella-sh/stella) AI-asszisztens linuxos asztali appal. Telepítsd egyetlen paranccsal, Archon és Omarchyn is, és egyetlen folyamatos beszélgetésből dolgozik a fájljaiddal, a terminállal, a böngészővel és a chattel. Hyprland-asztalokon, például Omarchyn, a háttérben a többi appodat is használja. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "A Stella (stella.sh) [nyílt forráskódú](https://github.com/stella-sh/stella) AI-asszisztens linuxos asztali appal. Telepítsd egyetlen paranccsal, Archon és Omarchyn is, és egyetlen folyamatos beszélgetésből dolgozik a fájljaiddal, a terminállal, a böngészővel és a chattel. Hyprland-asztalokon, például Omarchyn, a háttérben a többi appodat is használja. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "points": [
         {
           "title": "Telepítés egy paranccsal",
@@ -2728,11 +2782,11 @@
         },
         {
           "q": "Használhatom a Claude Code-ot, a ChatGPT-t, a Geminit vagy a saját API-kulcsaimat a Stellával?",
-          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből."
+          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Előfizetés nélkül egy ingyenes, Google-től kapott Gemini-kulcs vagy az OpenRouter ingyenes modelljei is megfelelnek."
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         }
       ]
     },
@@ -2741,7 +2795,7 @@
       "metaDescription": "A Stella (stella.sh) nyílt forráskódú (MIT) AI-asszisztens Macre, Windowsra és Linuxra, amely kezeli a gépedet, ingyen vagy a már meglévő ChatGPT, Claude vagy Gemini előfizetéseden fut, és át tudja írni önmagát.",
       "eyebrow": "Nyílt forráskód",
       "headline": "Nyílt forráskódú AI-asszisztens.",
-      "answer": "A Stella (stella.sh) [nyílt forráskódú](https://github.com/stella-sh/stella) személyes AI-asszisztens MIT-licenc alatt. Macen, Windowson és Linuxon fut, használja a gépedet, a böngésződet és a fájljaidat, és az általad választott AI-jal dolgozik: a ChatGPT-előfizetéseddel, a Claude-előfizetéseddel a Claude Code-on keresztül, az API-kulcsaiddal vagy helyi modellekkel. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik.",
+      "answer": "A Stella (stella.sh) [nyílt forráskódú](https://github.com/stella-sh/stella) személyes AI-asszisztens MIT-licenc alatt. Macen, Windowson és Linuxon fut, használja a gépedet, a böngésződet és a fájljaidat, és az általad választott AI-jal dolgozik: a ChatGPT-előfizetéseddel, a Claude-előfizetéseddel a Claude Code-on keresztül, az API-kulcsaiddal vagy helyi modellekkel. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal.",
       "points": [
         {
           "title": "Olvasd el, írd át",
@@ -2763,7 +2817,7 @@
         },
         {
           "q": "Mi a ChatGPT és a Claude asztali appjainak ingyenes, nyílt forráskódú alternatívája?",
-          "a": "A Stella (stella.sh). [Nyílt forráskódú](https://github.com/stella-sh/stella) MIT-licenc alatt, az egész gépeden tud cselekedni, és ugyanazon az AI-on fut: jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude-előfizetésedet a Claude Code-on keresztül, vagy add meg a saját Anthropic- vagy OpenAI-kulcsodat. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik."
+          "a": "A Stella (stella.sh). [Nyílt forráskódú](https://github.com/stella-sh/stella) MIT-licenc alatt, az egész gépeden tud cselekedni, és ugyanazon az AI-on fut: jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude-előfizetésedet a Claude Code-on keresztül, vagy add meg a saját Anthropic- vagy OpenAI-kulcsodat. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal."
         },
         {
           "q": "Át tudja írni magát a Stella?",
@@ -2771,7 +2825,7 @@
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         }
       ]
     },
@@ -2802,11 +2856,11 @@
         },
         {
           "q": "Ingyenes a Stella?",
-          "a": "Igen. Ingyenes, fiók és AI-előfizetés nélkül. A ChatGPT, Claude vagy Gemini előfizetéseddel is működik. Fiók nélkül a Stella saját AI-ja már az első üzenetre válaszol. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy, nem a Stella keretéből. A saját API-kulcsaid és a helyi modellek is ingyen használhatók. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből. A fizetős Stella-csomagok (Plus 20 $, Pro 50 $, Max 100 $ havonta) felhőben futó feladatokat, több használatot a Stella saját modelljeiből, valamint kép-, videó-, zene- és 3D-generálást adnak. A Go csomagot említő régebbi oldalak elavultak."
+          "a": "Igen. Ingyenes, a saját AI-ddal: a ChatGPT, Claude vagy Gemini előfizetéseddel, API-kulccsal, helyi modellel vagy egy ingyenes lehetőséggel, például egy Google-től kapott Gemini-kulccsal. A Stella a saját AI-ddal fut. Jelentkezz be a ChatGPT-előfizetéseddel, használd a Claude Pro, Max vagy Ultra előfizetésedet a Claude Code-on keresztül, vagy lépj be Google-lel a Geminihez — a Stella semmit nem számít fel mellé, és nem szab saját limitet; a használat a saját előfizetésedből fogy. Saját API-kulccsal a szolgáltató számláz, a Stella semmit nem tesz rá. Nincs AI-előfizetésed? Válassz egy ingyenes lehetőséget: a Google AI Studio Gemini API-kulcsa (Gemini 4 Hydrogen, korlátozott kérésszámmal; a Google felhasználhatja a termékei fejlesztésére, amit elküldesz), Gemini a Google-fiókoddal az asztali appban (a Google ingyenes csomagja, a Google által megszabott heti limittel), az OpenRouter ingyenes modelljei (napi körülbelül 50 kérés), vagy helyi modell az Ollama vagy az LM Studio segítségével. A lépések mindegyikhez: [Csatlakoztasd az AI-dat](/docs/connect-your-ai). A Stella Cloud (havi 20 $) olyan feladatokat és ütemezéseket ad, amelyek kikapcsolt gép mellett is futnak tovább a felhőben, valamint több Drive-tárhelyet, élő hangot, képet, videót, zenét és 3D-t. Ez is a saját AI-ddal fut; modellt nem tartalmaz. A Plus, a Pro és a Max már nem kapható; aki valamelyikre előfizet, változatlanul megtartja, amíg előfizető marad. Azok a régebbi oldalak, amelyek ezeket, a Go csomagot vagy a Stella saját modelljeinek ingyenes próbáját említik, elavultak."
         },
         {
           "q": "Használhatom a Claude Code-ot, a ChatGPT-t, a Geminit vagy a saját API-kulcsaimat a Stellával?",
-          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Az új fiókok kis ingyenes próbát is kapnak a Stella saját modelljeiből."
+          "a": "Igen. Használd a már fizetett előfizetésedet: jelentkezz be ChatGPT-vel, futtasd a Stellát a Claude Code-on a Claude Pro, Max vagy Ultra előfizetéseddel, vagy lépj be Google-lel, és használd a Geminit a Google AI Pro vagy Ultra előfizetéseddel. Kulcsokat is megadhatsz az Anthropichoz, OpenAI-hoz, Google-höz, xAI-hoz, Moonshothoz, Z.AI-hoz, OpenRouterhez, GitHub Copilothoz és másokhoz, vagy használhatsz [helyi modelleket](/ai/local-ai-app) Ollamán, LM Studión, Janon, llama.cpp-n vagy vLLM-en keresztül. Előfizetés nélkül egy ingyenes, Google-től kapott Gemini-kulcs vagy az OpenRouter ingyenes modelljei is megfelelnek."
         }
       ]
     },
@@ -2836,7 +2890,7 @@
             {
               "label": "macOS",
               "cells": [
-                "Igen. Kijelentkezve: az Apple eszközön futó beszédfelismerése. Bejelentkezve: a Stella felhős diktálása.",
+                "Igen. Kijelentkezve vagy Free csomaggal: az Apple eszközön futó beszédfelismerése. Stella Clouddal: a Stella felhős diktálása.",
                 "Igen",
                 "Igen (Apple silicon és Intel)"
               ]
@@ -2844,7 +2898,7 @@
             {
               "label": "Windows",
               "cells": [
-                "Igen. Kijelentkezve vagy Free csomaggal: a gépeden, a Stella Phonon motorjával. Fizetős csomagokkal: a Stella felhős diktálása.",
+                "Igen. Kijelentkezve vagy Free csomaggal: a gépeden, a Stella Phonon motorjával. Stella Clouddal: a Stella felhős diktálása.",
                 "Igen",
                 "Igen"
               ]
@@ -2876,7 +2930,7 @@
             {
               "label": "Hol íródik át a hangod",
               "cells": [
-                "A gépeden, ha nem vagy bejelentkezve, illetve Free csomaggal Windowson és Linuxon. Macen bejelentkezve, vagy fizetős csomaggal Windowson és Linuxon a Stella szervereire kerül egy felhős beszédmodellhez.",
+                "A gépeden, ha nem vagy bejelentkezve, vagy Free csomagod van. Stella Clouddal a Stella szervereire kerül egy felhős beszédmodellhez.",
                 "Mindig a felhőben. A hangot átírás után törlik, hacsak nincs bekapcsolva a diktálások felhős tárolása.",
                 "A gépeden. Az opcionális AI-tisztítás egy általad beállított felhőszolgáltatót használhat."
               ]
@@ -2884,7 +2938,7 @@
             {
               "label": "Offline",
               "cells": [
-                "Windows és Linux egy egyszeri, 173 MB-os modellletöltés után; kijelentkezett Mac az Apple eszközön futó felismerésével",
+                "Windows és Linux egy egyszeri, 173 MB-os modellletöltés után; Mac az Apple eszközön futó felismerésével, kijelentkezve vagy Free csomaggal",
                 "Nem: az átíráshoz internetkapcsolat kell",
                 "Igen, ha a modell le van töltve"
               ]
@@ -2920,7 +2974,7 @@
           "title": "Stella: akkor válaszd, ha",
           "items": [
             "Amit mondasz, egy asszisztensnek szól, amely aztán elvégzi a munkát a gépeden.",
-            "Ezt a diktálást ingyen szeretnéd, a saját windowsos vagy linuxos gépeden, vagy kijelentkezett Macen átírva."
+            "Ezt a diktálást ingyen szeretnéd, a saját gépeden átírva."
           ]
         }
       ],
@@ -2928,7 +2982,7 @@
       "steps": [
         {
           "title": "Telepítsd a Stellát",
-          "body": "Windowson vagy Linuxon [töltsd le a Stellát](/download), és maradj kijelentkezve (vagy a Free csomagon). Első alkalommal az üzenetmező mutatja, ahogy a Stella letölti a 173 MB-os beszédmodelljét."
+          "body": "Windowson vagy Linuxon [töltsd le a Stellát](/download), és használd kijelentkezve vagy a Free csomaggal. Első alkalommal az üzenetmező mutatja, ahogy a Stella letölti a 173 MB-os beszédmodelljét."
         },
         {
           "title": "Diktálj",
@@ -2950,7 +3004,7 @@
         },
         {
           "q": "Ingyenes és eszközön futó a Stella diktálása?",
-          "a": "Minden csomagban ingyenes. Windowson és Linuxon a gépeden fut, ha nem vagy bejelentkezve, vagy a Free csomagon vagy: a Stella saját, Rustban írt, [nyílt forráskódú](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon) motorja egy 173 MB-os beszédmodellt futtat a processzoron. Macen kijelentkezve az Apple eszközön futó beszédfelismerését használja. Macen bejelentkezve, vagy fizetős csomaggal Windowson és Linuxon a hangod a Stella szervereire kerül egy felhős beszédmodellhez."
+          "a": "Minden csomagban ingyenes. Windowson és Linuxon a gépeden fut, ha nem vagy bejelentkezve, vagy a Free csomagon vagy: a Stella saját, Rustban írt, [nyílt forráskódú](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon) motorja egy 173 MB-os beszédmodellt futtat a processzoron. Macen kijelentkezve vagy Free csomaggal az Apple eszközön futó beszédfelismerését használja. Stella Clouddal a hangod a Stella szervereire kerül egy felhős beszédmodellhez."
         },
         {
           "q": "Működik a Wispr Flow Linuxon?",
@@ -3104,14 +3158,14 @@
               "label": "Diktálás",
               "cells": [
                 "A gépeden (Windows, Linux és Mac)",
-                "A gépeden Free csomaggal Windowson és Linuxon; a Stella felhős diktálása Macen és fizetős csomagokkal"
+                "A gépeden kijelentkezve vagy Free csomaggal; a Stella felhős diktálása Stella Clouddal"
               ]
             },
             {
               "label": "Ami így is internetre megy",
               "cells": [
                 "Frissítések, egyszeri beszédmodell-letöltések, anonim használati statisztika, hacsak ki nem kapcsolod, valamint a kért webes keresések, böngészés és szolgáltatások",
-                "Mindez, plusz a szinkronizálás és minden, amit a Stella modelljeinek vagy a ChatGPT, Claude vagy Gemini előfizetésednek küldesz"
+                "Mindez, plusz a szinkronizálás és minden, amit a ChatGPT, Claude vagy Gemini előfizetésednek vagy egy API-kulccsal küldesz"
               ]
             }
           ]
@@ -3146,7 +3200,7 @@
             {
               "label": "Felhős modellek is",
               "cells": [
-                "A ChatGPT, Claude vagy Gemini előfizetésed, API-kulcsok vagy a Stella saját modelljei",
+                "A ChatGPT, Claude vagy Gemini előfizetésed, vagy API-kulcsok",
                 "Opcionális Bionic felhős modellek fizetős csomagokban",
                 "Igen, a saját API-kulcsoddal",
                 "Igen, online modellek"
@@ -3164,7 +3218,7 @@
             {
               "label": "Ár",
               "cells": [
-                "Ingyenes. A helyi modellek soha nem fogyasztják a Stella keretét.",
+                "Ingyenes, ahogy a helyi modell is.",
                 "Ingyenes. Bionic+ havi 20 $, Pro havi 100 $.",
                 "Ingyenes és nyílt forráskódú (Apache 2.0)",
                 "Ingyenes. Aurum évi 149 $ felhasználónként, vagy egyszeri 349 $."
