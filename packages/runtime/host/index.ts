@@ -1068,6 +1068,7 @@ export class StellaRuntimeHost {
             "email-page",
             "chat-failover",
             "agent-model-switch",
+            "memory-layout-2",
             ...(this.stellaOnOwnPlan({ claudeCode, chatGpt, antigravity: Boolean(antigravity) }) ? (["upkeep"] as const) : []),
             ...(claudeCode ? (["claude-code"] as const) : []),
             ...(claudeCode && this.claudeCodeLogin.fableUsesCredits ? (["claude-fable-on-credits"] as const) : []),

@@ -237,6 +237,8 @@ export const createBootstrapServices = (options) => {
         getBackendUrl: () => authService.getBackendUrl(),
         getAuthToken: () => authService.getAuthToken(),
         hasConnectedAccount: () => authService.getHostHasConnectedAccount(),
+        signedOut: () => !authService.hasStoredAccount(),
+        memoryEnabled: () => loadLocalPreferences(config.stellaDataDirPath).memoryEnabled,
         dispatchAgentBrief: async (brief) => {
             const runner = lifecycle.getRunner();
             const conversationId = uiStateService.state.conversationId;
@@ -263,6 +265,7 @@ export const createBootstrapServices = (options) => {
         },
         log: (event, data) => getMainLogger()?.process(event, data),
     });
+    void startupAppPainted.then(() => memorySync.migrateSignedOutLayout());
     app.on("browser-window-focus", () => {
         void startupAppPainted.then(() => {
             claudeLocalAccounts.noteWindowFocus();

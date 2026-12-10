@@ -21,7 +21,7 @@ export type StellaContextSources = {
   agentPrompt(id: StellaAgentPromptId, context: Context): Promise<string | undefined>;
   personality(context: Context): Promise<string | undefined>;
   memory(context: Context): Promise<StellaMemory>;
-  rules?(context: Context): Promise<string | undefined>;
+  taskMemory?(context: Context): Promise<{ main?: string; rules?: string } | undefined>;
   skillsCatalog(context: Context): Promise<string | undefined>;
   executionContext(conversationId: ConversationId, context: Context): Promise<ExecutionContextSnapshot | undefined>;
   placement?(context: Context): Promise<string | undefined>;

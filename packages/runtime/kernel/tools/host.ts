@@ -70,7 +70,11 @@ import {
 import type { NodeReplKernelRegistry } from "../computer-use/kernel.js";
 import { createComputerUseSession } from "../computer-use/session.js";
 import { createDiskMemory } from "../memory/disk-memory.js";
-import { runMemoryRequest } from "@stella/node-shared/memory/memory-client.js";
+import {
+  MEMORY_MERGE_AGENT_PREFIX,
+  type MemoryClientRole,
+  runMemoryRequest,
+} from "@stella/node-shared/memory/memory-client.js";
 import { loadLocalPreferences } from "@stella/node-shared/preferences/local-preferences.js";
 
 const NODE_REPL_EXCLUDED_TOOL_NAMES: ReadonlySet<string> = new Set([
@@ -517,17 +521,28 @@ export const createToolHost = ({
         ...(stellaDataDir
           ? {
               memory: (() => {
-                let diskMemory: ReturnType<typeof createDiskMemory> | null =
-                  null;
+                let diskMemory: Record<
+                  MemoryClientRole,
+                  ReturnType<typeof createDiskMemory> | null
+                > | null = null;
                 return {
                   available: (context: ToolContext) =>
-                    context.agentType === AGENT_IDS.ORCHESTRATOR,
-                  call: (args: Record<string, unknown>) => {
-                    diskMemory ??= createDiskMemory(
+                    !context.agentId?.startsWith(MEMORY_MERGE_AGENT_PREFIX),
+                  call: (args: Record<string, unknown>, context: ToolContext) => {
+                    const role =
+                      context.agentType === AGENT_IDS.ORCHESTRATOR
+                        ? "orchestrator"
+                        : "worker";
+                    diskMemory ??= {
+                      orchestrator: null,
+                      worker: null,
+                    };
+                    diskMemory[role] ??= createDiskMemory(
                       stellaDataDir,
                       () => loadLocalPreferences(stellaDataDir).memoryEnabled,
+                      role,
                     );
-                    return runMemoryRequest(diskMemory, args);
+                    return runMemoryRequest(diskMemory[role], args);
                   },
                 };
               })(),

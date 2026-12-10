@@ -32,7 +32,6 @@ import {
   MAIN_MEMORY_RELATIVE_PATH,
   MEMORIES_DIR,
   PERSONALITY_FILE,
-  RULES_MEMORY_RELATIVE_PATH,
 } from "@stella/node-shared/memory/memory-layout.js";
 import { tokenSubject } from "../engine-account-access.js";
 import {
@@ -43,6 +42,12 @@ import {
   type MemoriesRoot,
 } from "./local-memory-files.js";
 import { mergeLines } from "./memory-line-merge.js";
+import {
+  backupLocalMemories,
+  eraseLayoutBackups,
+  hasLayoutBackup,
+  migrateLocalMemoryLayout,
+} from "./memory-layout-local.js";
 import { memoryMergeBrief, type MemoryMerge } from "./memory-merge-brief.js";
 import {
   planMemorySync,
@@ -475,7 +480,7 @@ const mergedMemory = (
   const merged = mergeLines(original, left, right);
   if (merged === null) return null;
   if (
-    (relative === MAIN_MEMORY_RELATIVE_PATH || relative === RULES_MEMORY_RELATIVE_PATH) &&
+    relative === MAIN_MEMORY_RELATIVE_PATH &&
     [...merged].length > memoryFileMaxChars(relative)
   ) {
     return null;
@@ -510,6 +515,8 @@ export type MemorySyncServiceOptions = {
   getBackendUrl: () => string | null;
   getAuthToken: () => Promise<string | null>;
   hasConnectedAccount: () => boolean;
+  signedOut?: () => boolean;
+  memoryEnabled?: () => boolean;
   dispatchAgentBrief: (brief: {
     threadId: string;
     description: string;
@@ -640,6 +647,27 @@ export class MemorySyncService {
     return this.status;
   }
 
+  private layoutCurrent = false;
+
+  async migrateSignedOutLayout(): Promise<void> {
+    if (this.layoutCurrent || !this.options.signedOut?.() || this.options.memoryEnabled?.() === false) return;
+    try {
+      const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
+      if (outcome.status === "busy") return;
+      this.layoutCurrent = !("moved" in outcome) || outcome.moved.length === 0;
+      if (outcome.status === "migrated" || outcome.status === "recovered") {
+        this.log(`memory_layout.${outcome.status}`, {
+          writes: outcome.writes,
+          deletes: outcome.deletes,
+          moved: outcome.moved,
+          backup: outcome.backup,
+        });
+      }
+    } catch (error) {
+      this.log("memory_layout.failed", { message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
   async eraseLocal(): Promise<MemorySyncEraseResult> {
     while (this.running) await this.running.catch(() => undefined);
     if (this.status.phase !== "held" || this.status.heldReason !== "wiped") {
@@ -664,6 +692,7 @@ export class MemorySyncService {
       await fs.rm(path.join(this.stateDir, ANCESTORS_DIR), { recursive: true, force: true });
       await fs.rm(path.join(this.stateDir, RESOLVED_DIR), { recursive: true, force: true });
       const files = await this.local.erase();
+      await eraseLayoutBackups(this.options.stellaDataDir);
       await this.saveState({ ...emptyState(), owner: state.owner });
       this.log("memory_sync.erased_local", { files, merges: state.merges.length, runners: runners.size });
     })();
@@ -898,6 +927,10 @@ export class MemorySyncService {
       );
     }
     this.lastFullPassAt = steadyNow();
+    if (listing.memoryLayout === 2 && local.size > 0 && !(await hasLayoutBackup(this.options.stellaDataDir))) {
+      const backup = await backupLocalMemories(this.options.stellaDataDir);
+      this.log("memory_layout.backed_up", { files: local.size, backup });
+    }
 
     const inEpoch = state.owner === subject && state.epoch === listing.memoryEpoch;
     const importing = !inEpoch && local.size > 0;
@@ -1041,6 +1074,7 @@ export class MemorySyncService {
       backend,
       epoch: listing.memoryEpoch,
       importing,
+      layout: listing.memoryLayout,
       root: rootProven ? root : null,
       files,
       refused,
@@ -1223,6 +1257,7 @@ export class MemorySyncService {
       backend: BackendClient;
       epoch: string;
       importing: boolean;
+      layout?: 2 | undefined;
       root: MemoriesRoot | null;
       files: Record<string, SyncedPair>;
       refused: Record<string, string>;
@@ -1248,7 +1283,7 @@ export class MemorySyncService {
       if (previous) sent[action.path] = previous;
       else delete sent[action.path];
     };
-    const fence = { expectedMemoryEpoch: epoch };
+    const fence = { expectedMemoryEpoch: epoch, ...(context.layout === 2 ? { clientLayout: 2 as const } : {}) };
     switch (action.kind) {
       case "record": {
         const bytes = await this.local.read(action.path);

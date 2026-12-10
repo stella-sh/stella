@@ -1,13 +1,10 @@
 import { memoryFileMaxChars } from "@stella/node-shared/memory/memory-client.js";
-import {
-  MAIN_MEMORY_RELATIVE_PATH,
-  RULES_MEMORY_RELATIVE_PATH,
-} from "@stella/node-shared/memory/memory-layout.js";
+import { MAIN_MEMORY_RELATIVE_PATH } from "@stella/node-shared/memory/memory-layout.js";
 
 export type MemoryMerge = { path: string; copy: string; evidence?: string[] };
 
 const limitNote = (relative: string): string =>
-  relative === MAIN_MEMORY_RELATIVE_PATH || relative === RULES_MEMORY_RELATIVE_PATH
+  relative === MAIN_MEMORY_RELATIVE_PATH
     ? ` (at most ${memoryFileMaxChars(relative).toLocaleString("en-US")} characters)`
     : "";
 

@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import {
   MEMORY_MERGE_AGENT_PREFIX,
+  RULES_RETIRED_MESSAGE,
+  memoryAreaOf,
   memoryFileLimitError,
 } from "@stella/node-shared/memory/memory-client.js";
+import { RULES_MEMORY_RELATIVE_PATH } from "@stella/node-shared/memory/memory-layout.js";
 
 import { memoryPathForFile } from "../memory/memory-sync-note.js";
 import { FileChangedError } from "./file-write-lock.js";
@@ -136,11 +140,36 @@ export const assertMemoryRewriteFresh = (
 };
 
 export const assertMemoryWriter = (context: ToolContext | undefined, filePath: string): void => {
+  if (memoryPathForFile(filePath, context?.stellaDataDir) === RULES_MEMORY_RELATIVE_PATH) {
+    throw new Error(`${filePath}: ${RULES_RETIRED_MESSAGE} Nothing was written.`);
+  }
   if (!context?.agentId?.startsWith(MEMORY_MERGE_AGENT_PREFIX)) return;
   if (!memoryPathForFile(filePath, context.stellaDataDir)) return;
   throw new Error(
     `${filePath} is a memory file, and a memory merge never changes one itself: write the merged file to the path your brief names; nothing was written.`,
   );
+};
+
+const diskAreaOf = (filePath: string, memoryPath: string): string | undefined => {
+  const match = /^memories\/areas\/([^/]+)\.md$/u.exec(memoryPath);
+  if (!match) return undefined;
+  const areasDir = path.dirname(filePath);
+  try {
+    const stems = new Set(
+      readdirSync(areasDir)
+        .filter((name) => name.endsWith(".md") && !name.startsWith("."))
+        .map((name) => name.slice(0, -3)),
+    );
+    return memoryAreaOf(match[1]!, stems, (head) => {
+      try {
+        return readFileSync(path.join(areasDir, `${head}.md`), "utf8");
+      } catch {
+        return undefined;
+      }
+    });
+  } catch {
+    return undefined;
+  }
 };
 
 export const assertMemoryWithinLimit = (
@@ -151,8 +180,8 @@ export const assertMemoryWithinLimit = (
 ): void => {
   const memoryPath = memoryPathForFile(filePath, context?.stellaDataDir);
   if (!memoryPath) return;
-  const error = memoryFileLimitError(memoryPath, before, after);
-  if (error) throw new Error(error);
+  if (memoryFileLimitError(memoryPath, before, after) === undefined) return;
+  throw new Error(memoryFileLimitError(memoryPath, before, after, diskAreaOf(filePath, memoryPath)));
 };
 
 export const recordMemoryWrite = (

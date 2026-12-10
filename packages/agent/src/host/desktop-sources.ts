@@ -269,10 +269,14 @@ export function desktopContextSources(options: DesktopSourcesOptions): StellaCon
       ]);
       return { enabled: true, ...(main ? { main } : {}), ...(rules ? { rules } : {}) };
     },
-    rules: async () =>
-      options.memoryEnabled?.() === false
-        ? undefined
-        : await readOptional(path.join(options.stellaHome, "memories", "rules.md")),
+    taskMemory: async () => {
+      if (options.memoryEnabled?.() === false) return undefined;
+      const [main, rules] = await Promise.all([
+        readOptional(path.join(options.stellaHome, "memories", "main.md")),
+        readOptional(path.join(options.stellaHome, "memories", "rules.md")),
+      ]);
+      return { ...(main ? { main } : {}), ...(rules ? { rules } : {}) };
+    },
     skillsCatalog: async () => renderSkillCatalogBlock(options.stellaHome),
     ...(options.placement ? { placement: options.placement } : {}),
     executionContext: async () => {

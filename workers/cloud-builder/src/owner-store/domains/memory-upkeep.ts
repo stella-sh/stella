@@ -230,7 +230,10 @@ const placeUpkeep = async (
   if (target?.kind === "device") {
     const deviceId = resolveCurrentDeviceId(ctx.db, target.deviceId);
     const device = (await ctx.host.deviceDestinations()).find((candidate) => candidate.deviceId === deviceId);
-    if (device?.online && device.availability?.capabilities?.includes("upkeep")) return { kind: "device", deviceId };
+    const capabilities = device?.availability?.capabilities;
+    if (device?.online && capabilities?.includes("upkeep") && capabilities.includes("memory-layout-2")) {
+      return { kind: "device", deviceId };
+    }
   }
   if (runsOnOwnAccountPlan(snapshot.execution)) return { kind: "cloud" };
   return { skipped: target?.kind === "device" ? "stella_computer_not_on_own_plan" : "not_on_own_plan" };
@@ -334,10 +337,10 @@ export const runMemoryUpkeepCheck = async (
 
 const memoryUpkeepBrief = (changed: number): string => `Routine upkeep of Stella's memory, started by Stella on her own because about ${Math.round(changed / 1000)} KB of it changed since it was last tidied. Nobody is waiting on it and the user isn't watching.
 
-Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on every turn), rules.md (the user's standing rules, which reach every task; at most 6,000 characters) and the area files in ~/.stella/memories/areas (one per area of the user's work or life). In code, \`history.search(text, { thread: "stella" })\` and \`history.read(from, to, { thread: "stella" })\` read the user's conversation with Stella. Tidy them:
+Stella's memory is the Markdown files in ~/.stella/memories: main.md (read on every turn; its part above ## Areas, who the user is and how they want things done, reaches every task) and the area files in ~/.stella/memories/areas (areas/<area>.md per area of the user's work or life; its ## Sub-topics lists the area's areas/<area>-<topic>.md files). A rules.md there is generated from main.md for older Stella versions: never edit it. In code, \`history.search(text, { thread: "stella" })\` and \`history.read(from, to, { thread: "stella" })\` read the user's conversation with Stella. Tidy them:
 
 1. First copy ~/.stella/memories to ~/.stella/backups/memory-upkeep/<YYYY-MM-DD-HHMM>/, and delete all but the newest 4 copies there.
-2. Every turn pays for main.md, so keep it under about 7,000 characters: who the user is, how they want Stella to work, what is open now, and its list of area files (matching the files). Move other detail in main.md or rules.md down to the area file it belongs in. Split an area file over about 32,000 characters by topic rather than cutting facts.
+2. Every turn pays for main.md, so keep it to who the user is, how they want things done, ## Areas (one line per area, matching the files) and ## Open; move other detail down to the area file it belongs in, never a preference or boundary of the user's. Every \`## Areas\` and \`## Sub-topics\` line says what its file holds now; rewrite any that is only a title, out of date, or marked <!-- draft -->. Split a file near its limit by topic into named sub-topic files listed in its area file, never by number.
 3. Merge duplicate lines, rewrite lines that contradict each other into one current line (the newer one wins when it is clear which is newer), and compress long progress logs into a short record of what lasts.
 4. Lines saying something is pending, held, waiting on the user, in review, paused or not shipped go stale quietly, and a stale one misleads Stella more than a missing one. Check each against the latest word on it (Stella's history, newest first, then the repo or live state) and rewrite it to what is true now.
 5. Before dropping something as finished or out of date, make sure it is; never drop a fact that may still be true. When unsure, keep it.

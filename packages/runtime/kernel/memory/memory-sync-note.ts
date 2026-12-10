@@ -9,8 +9,7 @@ import {
 } from "@stella/node-shared/memory/memory-client.js";
 import {
   MAIN_MEMORY_RELATIVE_PATH,
-  RULES_MEMORY_RELATIVE_PATH,
-  memoryCapNote,
+  mainMemoryCapNote,
 } from "@stella/node-shared/memory/memory-layout.js";
 import { residentMemoryChars } from "@stella/node-shared/memory/resident-doc-shape.js";
 
@@ -43,12 +42,8 @@ export const memorySyncNoteForFile = async (
         `${memorySyncTooLargeMessage(memoryPath, size)} Make it smaller (tighten it, or split it into more area files) so it syncs.`,
       );
     }
-    if (
-      memoryPath === MAIN_MEMORY_RELATIVE_PATH ||
-      memoryPath === RULES_MEMORY_RELATIVE_PATH
-    ) {
-      const capNote = memoryCapNote(
-        memoryPath,
+    if (memoryPath === MAIN_MEMORY_RELATIVE_PATH) {
+      const capNote = mainMemoryCapNote(
         residentMemoryChars(bytes ? bytes.toString("utf8") : await fs.readFile(absolutePath, "utf8")),
       );
       if (capNote) notes.push(capNote);

@@ -19,6 +19,10 @@ import {
   isSyncedMemoryPath,
   type MemoryFileInfo,
 } from "@stella/node-shared/memory/memory-client.js";
+import {
+  MAIN_MEMORY_RELATIVE_PATH,
+  RULES_MEMORY_RELATIVE_PATH,
+} from "@stella/node-shared/memory/memory-layout.js";
 import { sha256BytesHex, sha256Hex } from "../../hash.js";
 import {
   MemorySyncFileError,
@@ -35,6 +39,7 @@ import {
   nullable,
   number,
   object,
+  optional,
   string,
 } from "../args.js";
 import { RpcError } from "../errors.js";
@@ -46,6 +51,13 @@ import {
   noteMemoryActivity,
   runMemoryUpkeepCheck,
 } from "./memory-upkeep.js";
+import {
+  ensureMemoryLayout,
+  legacyMainWrite,
+  MEMORY_LAYOUT_MIGRATION,
+  MEMORY_LAYOUT_TABLES,
+  memoryLayoutDone,
+} from "./memory-layout.js";
 import type {
   InternalDef,
   OwnerContext,
@@ -204,6 +216,7 @@ const HOME_TABLES = [
   "skill_files",
   "skill_write_intents",
   ...MEMORY_UPKEEP_TABLES,
+  ...MEMORY_LAYOUT_TABLES,
 ] as const;
 
 const conflict = (reason: string, message: string) =>
@@ -611,6 +624,28 @@ const memorySync = (ctx: OwnerContext, expectedEpoch?: string) =>
     () => ownerMemoryWorld(ctx.env.WORLDS, ctx.ownerId),
     async () => assertSyncOpen(ctx.db, expectedEpoch).memory_epoch,
   );
+
+const layoutAccess = (ctx: OwnerContext, epoch: string) => ({
+  world: () => ownerMemoryWorld(ctx.env.WORLDS, ctx.ownerId),
+  epoch,
+  fence: async () => assertSyncOpen(ctx.db, epoch).memory_epoch,
+});
+
+const memoryLayout = async (ctx: OwnerContext): Promise<2 | undefined> => {
+  const state = readState(ctx.db);
+  if (state.memory_state !== "open" || state.memory_enabled !== 1) return undefined;
+  try {
+    return await ensureMemoryLayout(ctx, layoutAccess(ctx, state.memory_epoch));
+  } catch (error) {
+    if (memoryClosed(error)) return undefined;
+    console.error(JSON.stringify({
+      event: "memory_layout.failed",
+      ownerId: ctx.ownerId,
+      message: error instanceof Error ? error.message : String(error),
+    }));
+    return undefined;
+  }
+};
 
 export const memoryIsOpen = (db: OwnerDbReader): boolean => {
   const state = readState(db);
@@ -1329,12 +1364,16 @@ const internal: Record<string, InternalDef> = {
     assertMemoryOpen(ctx.db);
     return {
       ...readMemoryPolicy(ctx.db, args.ownerGeneration),
-      legacyMemoryPending: hasLegacyMemory(ctx.db) && !legacyImportDone(ctx.db),
+      legacyMemoryPending:
+        (hasLegacyMemory(ctx.db) && !legacyImportDone(ctx.db)) ||
+        !memoryLayoutDone(ctx.db, readState(ctx.db).memory_epoch),
     };
   },
   "memory.legacyImport": async (ctx, raw) => {
     generationOnly(raw);
-    return { imported: await importLegacyMemory(ctx) };
+    const imported = await importLegacyMemory(ctx);
+    await memoryLayout(ctx);
+    return { imported };
   },
   "skills.catalog": async (ctx, raw) => {
     const args = object({ ownerGeneration: generationArg, agentType: literal("orchestrator", "general") })(raw);
@@ -1358,7 +1397,13 @@ const epochRequest = object({
 
 export const homeDomain = {
   name: "home",
-  migrations: [HOME_MIGRATION, HOME_CONNECTOR_SKILL_SWEEP_MIGRATION, MEMORY_UPKEEP_MIGRATION, MEMORY_UPKEEP_PENDING_MIGRATION],
+  migrations: [
+    HOME_MIGRATION,
+    HOME_CONNECTOR_SKILL_SWEEP_MIGRATION,
+    MEMORY_UPKEEP_MIGRATION,
+    MEMORY_UPKEEP_PENDING_MIGRATION,
+    MEMORY_LAYOUT_MIGRATION,
+  ],
   calls: {
     "memory.setEnabled": {
       scope: "owner",
@@ -1424,6 +1469,7 @@ export const homeDomain = {
       handler: async (ctx: OwnerContext) => {
         assertSyncOpen(ctx.db);
         await importLegacyMemory(ctx);
+        const layout = await memoryLayout(ctx);
         const before = assertSyncOpen(ctx.db);
         const files = await fileRefusal(() => memorySync(ctx).list());
         const state = assertSyncOpen(ctx.db, before.memory_epoch);
@@ -1431,6 +1477,7 @@ export const homeDomain = {
           memoryEpoch: state.memory_epoch,
           importDisposition: state.import_disposition as MemoryImportDisposition,
           files,
+          ...(layout ? { memoryLayout: layout } : {}),
         };
       },
     },
@@ -1450,15 +1497,21 @@ export const homeDomain = {
         content: string({ max: MEMORY_SYNC_MAX_BYTES }),
         expectSha: nullable(syncShaArg),
         importing: boolean(),
+        clientLayout: optional(literal(2)),
       }),
       handler: async (ctx: OwnerContext, args: HomeCalls["memory.files.write"]["args"]) => {
         const state = assertSyncOpen(ctx.db, args.expectedMemoryEpoch);
         if (args.importing && state.import_disposition === "explicit_required") {
           throw reimportRequired();
         }
+        const content =
+          args.path === MAIN_MEMORY_RELATIVE_PATH && args.clientLayout !== 2
+            ? await legacyMainWrite(ctx, layoutAccess(ctx, state.memory_epoch), args.content)
+            : args.content;
         const written = await fileRefusal(() =>
-          memorySync(ctx, args.expectedMemoryEpoch).write(args.path, args.content, args.expectSha),
+          memorySync(ctx, args.expectedMemoryEpoch).write(args.path, content, args.expectSha),
         );
+        if (args.path === MAIN_MEMORY_RELATIVE_PATH || args.path === RULES_MEMORY_RELATIVE_PATH) await memoryLayout(ctx);
         noteMemoryActivity(ctx);
         return written;
       },
@@ -1469,12 +1522,14 @@ export const homeDomain = {
         path: syncPathArg,
         expectedMemoryEpoch: syncEpochArg,
         expectSha: syncShaArg,
+        clientLayout: optional(literal(2)),
       }),
       handler: async (ctx: OwnerContext, args: HomeCalls["memory.files.delete"]["args"]) => {
         assertSyncOpen(ctx.db, args.expectedMemoryEpoch);
         const removed = await fileRefusal(() =>
           memorySync(ctx, args.expectedMemoryEpoch).remove(args.path, args.expectSha),
         );
+        if (args.path === MAIN_MEMORY_RELATIVE_PATH || args.path === RULES_MEMORY_RELATIVE_PATH) await memoryLayout(ctx);
         noteMemoryActivity(ctx);
         return removed;
       },

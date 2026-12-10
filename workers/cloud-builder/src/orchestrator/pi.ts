@@ -85,8 +85,7 @@ import {
 import type { CloudCodeSourceAgentTool } from "../cloud-code-tool.js";
 import type { CloudBrowserClient } from "../cloud-browser.js";
 import { createCloudWebTool } from "../cloud-web-tool.js";
-import { ownerMemoryWorld, readWorldStellaText } from "../world-memory.js";
-import { RULES_MEMORY_RELATIVE_PATH } from "@stella/node-shared/memory/memory-layout.js";
+import { ownerMemoryWorld, readTaskMemory } from "../world-memory.js";
 import { createCloudScheduleTools } from "../cloud-schedule-tools.js";
 import { unwrapRpc } from "../owner-store/errors.js";
 import { sha256Hex } from "../hash.js";
@@ -507,13 +506,10 @@ export abstract class OrchestratorPi extends OrchestratorCloudAgents {
           ...(slack
             ? {}
             : {
-                rules: async (authority: { ownerId: string }) =>
+                taskMemory: async (authority: { ownerId: string }) =>
                   this.worldMemoryKnownEmpty
                     ? null
-                    : await readWorldStellaText(
-                        await ownerMemoryWorld(this.env.WORLDS, authority.ownerId),
-                        RULES_MEMORY_RELATIVE_PATH,
-                      ),
+                    : await readTaskMemory(await ownerMemoryWorld(this.env.WORLDS, authority.ownerId)),
               }),
           moveBrain: slack ? undefined : async (authority, host, brief, model) => {
             const handoff: BrainHandoff = {

@@ -61,10 +61,12 @@ export type MemorySyncListing = {
   memoryEpoch: string;
   importDisposition: MemoryImportDisposition;
   files: MemorySyncFile[];
+  memoryLayout?: 2;
 };
 
 type MemorySyncFenced = {
   expectedMemoryEpoch: string;
+  clientLayout?: 2;
 };
 
 export type HomeCalls = {

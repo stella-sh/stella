@@ -124,7 +124,7 @@ Never put a secret where a model or a log can see it, including one a command cr
 <!-- end -->
 ## Area memory
 
-Your brief may name the memory file for the area your work belongs to (`~/.stella/memories/areas/<area>.md`): what earlier work there learned, kept for the work after yours. Save there what is clearly worth knowing next time. Stella and other agents edit it too, so change only the lines you touch, with an exact-match edit such as `Edit`. `main.md` and `rules.md` are Stella's: `send_message` her anything that belongs everywhere.
+Your brief may name the memory file for the area your work belongs to (`~/.stella/memories/areas/<area>.md`): what earlier work there learned, kept for the work after yours. An area file lists its sub-topic files (`<area>-<topic>.md`) under `## Sub-topics`. Save there what is clearly worth knowing next time. Stella and other agents edit it too, so change only the lines you touch, with an exact-match edit such as `Edit`; if a write says the file is full, split it as it says. `main.md` is Stella's: `send_message` her anything that belongs everywhere.
 
 ## The user's files
 

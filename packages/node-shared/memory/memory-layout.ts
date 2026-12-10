@@ -18,26 +18,17 @@ const formatChars = (chars: number): string => chars.toLocaleString("en-US");
 
 export const mainMemoryCapNote = (chars: number): string | undefined => {
   const size = `main.md is ${formatChars(chars)}/${formatChars(MAIN_MEMORY_INJECTED_MAX_CHARS)} characters`;
+  const fix = "Move area detail into its area file, or tighten lines.";
   if (chars > MAIN_MEMORY_INJECTED_MAX_CHARS) {
-    return `${size}; anything past the cap is cut from your context. Move area detail into area files or tighten lines.`;
+    return `${size}; anything past the cap is cut from your context. ${fix}`;
   }
   if (chars >= MAIN_MEMORY_INJECTED_MAX_CHARS * MAIN_MEMORY_NEAR_CAP_RATIO) {
-    return `${size}; near the cap, past which the rest is cut from your context. Move area detail into area files or tighten lines.`;
+    return `${size}; near the cap, past which the rest is cut from your context and writes that grow it are refused. ${fix}`;
   }
   return undefined;
 };
 
-export const rulesMemoryCapNote = (chars: number): string | undefined => {
-  const size = `rules.md is ${formatChars(chars)}/${formatChars(RULES_MEMORY_MAX_CHARS)} characters`;
-  if (chars > RULES_MEMORY_MAX_CHARS) {
-    return `${size}; anything past the cap is cut from every task's context. Tighten lines, or move rules that only one area needs into its area file.`;
-  }
-  if (chars >= RULES_MEMORY_MAX_CHARS * MAIN_MEMORY_NEAR_CAP_RATIO) {
-    return `${size}; near the cap, past which the rest is cut from every task's context. Tighten lines, or move rules that only one area needs into its area file.`;
-  }
-  return undefined;
-};
-
-export const memoryCapNote = (relativePath: string, chars: number): string | undefined =>
-  relativePath === RULES_MEMORY_RELATIVE_PATH ? rulesMemoryCapNote(chars) : mainMemoryCapNote(chars);
-
+export const rulesMemoryCapNote = (chars: number): string | undefined =>
+  chars > RULES_MEMORY_MAX_CHARS
+    ? `rules.md is ${formatChars(chars)}/${formatChars(RULES_MEMORY_MAX_CHARS)} characters; anything past the cap is cut from your context.`
+    : undefined;
