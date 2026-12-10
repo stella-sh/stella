@@ -5058,7 +5058,12 @@
       "title": "सूचनाएँ",
       "all": "सभी मैसेज",
       "mentions": "सिर्फ़ @मेंशन",
-      "none": "कुछ नहीं"
+      "none": "कुछ नहीं",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "प्रोफ़ाइल देखें",

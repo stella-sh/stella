@@ -4990,7 +4990,12 @@
       "title": "通知",
       "all": "所有消息",
       "mentions": "仅 @提及",
-      "none": "无"
+      "none": "无",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "查看资料",

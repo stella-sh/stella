@@ -5058,7 +5058,12 @@
       "title": "Bildirimler",
       "all": "Tüm mesajlar",
       "mentions": "Yalnızca @bahsetmeler",
-      "none": "Hiçbiri"
+      "none": "Hiçbiri",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Profili gör",

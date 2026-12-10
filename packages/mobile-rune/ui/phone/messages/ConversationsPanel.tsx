@@ -336,10 +336,14 @@ function preview(conversation: SocialConversation, meId: string | undefined, t: 
   const last = conversation.last;
   if (!last) return conversation.kind === "dm" && conversation.peer ? `@${conversation.peer.handle}` : "";
   // A conversation event reads as the timeline tells it ("You added Ana"), in the viewer's language.
-  if (last.system) return systemLine(last.system, (id) => last.names?.[id], meId, t);
+  if (last.system) return systemLine(last.system, (id) => last.names?.[id], meId, t, conversation.kind);
   const text = last.text || t("messages.photo");
   if (last.authorId && last.authorId === meId) return `${t("messages.list.you")}: ${text}`;
-  if (conversation.kind !== "dm" && last.authorName) return `${firstName(last.authorName)}: ${text}`;
+  if (conversation.kind !== "dm" && last.authorName) {
+    // A name that could pass for Stella carries its @handle here too.
+    const who = last.authorHandle && shownName({ name: last.authorName, handle: last.authorHandle }) !== last.authorName ? shownName({ name: last.authorName, handle: last.authorHandle }) : firstName(last.authorName);
+    return `${who}: ${text}`;
+  }
   return text;
 }
 
@@ -600,6 +604,13 @@ function AddFriendPage() {
   const c = useRn();
   const [handle, setHandle] = useState("");
   const [found, setFound] = useState<SocialContact | null | undefined>(undefined);
+  // Their answer arrives with the contacts: once they accept, the found person reads as a friend.
+  const friendsNow = useSocialContacts()?.friends;
+  useEffect(() => {
+    if (!found || found.relation === "friend") return;
+    const now = friendsNow?.find((f) => f.id === found.id);
+    if (now) setFound({ ...found, ...now, relation: "friend" });
+  }, [friendsNow, found]);
   const [link, setLink] = useState<string | null>(null);
   const look = useCall<SocialContact | null>();
   const send = useCall<unknown>();

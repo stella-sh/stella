@@ -4990,7 +4990,12 @@
       "title": "Notifikasi",
       "all": "Semua pesan",
       "mentions": "Hanya @sebutan",
-      "none": "Tidak ada"
+      "none": "Tidak ada",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Lihat profil",

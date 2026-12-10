@@ -84,6 +84,8 @@ export type SocialMessagePreview = {
   at: number;
   authorId: string | null;
   authorName: string;
+  /** Shown next to the name so a look-alike name can't pass as someone else. */
+  authorHandle: string | null;
   /** English fallback; for a system event build the line from `system` and `names` like the timeline does. */
   text: string;
   system?: SocialSystemEvent | null;
@@ -184,6 +186,8 @@ export type SocialMessage = {
   mentionsMe: boolean;
   pinned: boolean;
   linkPreview: SocialLinkPreview | null;
+  /** What the `:name:` emotes in its text and reactions draw as (name → picture URL), fixed when it was sent. */
+  emotes?: Record<string, string>;
   system: SocialSystemEvent | null;
   createdAt: number;
   editedAt: number | null;
@@ -229,7 +233,8 @@ export type SocialReportReason = (typeof SOCIAL_REPORT_REASONS)[number];
 export type SocialReportTarget =
   | { kind: "message"; conversationId: string; seq: number }
   | { kind: "person"; personId: string }
-  | { kind: "community"; communityId: string };
+  | { kind: "community"; communityId: string }
+  | { kind: "emote"; pictureId: string; conversationId?: string };
 
 export type SocialSendArgs = {
   conversationId: string;

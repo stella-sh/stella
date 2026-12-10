@@ -20,3 +20,9 @@ export const looksLikeStella = (name: string): boolean => foldName(name).include
 
 /** The @handle to draw beside a person's name, or null when the name alone is safe. */
 export const handleBesideName = (person: Pick<SocialPerson, "name" | "handle"> | undefined): string | null => (person && looksLikeStella(person.name) ? `@${person.handle}` : null);
+/** A name to write into a sentence: the first name, or the whole name with its @handle when it reads like Stella. A Stella-like name whose handle isn't known gives `fallback`. */
+export function nameInText(person: { name: string; handle?: string | null } | null | undefined, fallback: string, full = false): string {
+  if (!person) return fallback;
+  if (looksLikeStella(person.name)) return person.handle ? `${person.name} (@${person.handle})` : fallback;
+  return full ? person.name : person.name.split(" ")[0] || person.name;
+}

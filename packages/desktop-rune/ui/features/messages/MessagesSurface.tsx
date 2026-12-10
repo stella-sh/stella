@@ -17,6 +17,7 @@ import { NewConversationDialog } from "./NewConversationDialog";
 import { MessagesSidePanel } from "./search/MessagesSidePanel";
 import { QuickSwitcher } from "./search/QuickSwitcher";
 import { CallStage } from "../calls/CallStage";
+import { MessagesNotifications } from "./notify/MessagesNotifications";
 
 export const SIDEBAR_W = 280;
 export const RAIL_W = 68;
@@ -130,6 +131,7 @@ export function MessagesOverlays() {
       <MessageDialogs />
       <NewConversationDialog />
       <QuickSwitcher />
+      <MessagesNotifications />
     </>
   );
 }

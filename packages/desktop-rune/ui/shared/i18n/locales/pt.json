@@ -5125,7 +5125,12 @@
       "title": "Notificações",
       "all": "Todas as mensagens",
       "mentions": "Só @menções",
-      "none": "Nenhuma"
+      "none": "Nenhuma",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Ver perfil",

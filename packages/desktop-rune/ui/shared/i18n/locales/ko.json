@@ -4990,7 +4990,12 @@
       "title": "알림",
       "all": "모든 메시지",
       "mentions": "@멘션만",
-      "none": "받지 않음"
+      "none": "받지 않음",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "프로필 보기",

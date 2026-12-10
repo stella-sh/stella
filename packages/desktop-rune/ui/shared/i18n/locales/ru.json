@@ -5192,7 +5192,12 @@
       "title": "Уведомления",
       "all": "Все сообщения",
       "mentions": "Только @упоминания",
-      "none": "Никакие"
+      "none": "Никакие",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Открыть профиль",

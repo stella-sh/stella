@@ -5125,7 +5125,12 @@
       "title": "Notificări",
       "all": "Toate mesajele",
       "mentions": "Doar @mențiunile",
-      "none": "Niciuna"
+      "none": "Niciuna",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Vezi profilul",

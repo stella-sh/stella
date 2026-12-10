@@ -5058,7 +5058,12 @@
       "title": "Ilmoitukset",
       "all": "Kaikki viestit",
       "mentions": "Vain @maininnat",
-      "none": "Ei mitään"
+      "none": "Ei mitään",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Näytä profiili",

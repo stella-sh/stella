@@ -92,6 +92,10 @@ export type SocialCallSignalResult = {
   /** The SFU's answer (publish) or offer that needs an answer (subscribe). */
   sdp?: SocialCallSdp;
   requiresImmediateRenegotiation?: boolean;
+  /**
+   * Per track. A subscribe track the hub refuses (its owner left, or it isn't theirs) comes back with
+   * `error` and no `mid`, while the rest of the batch goes ahead: back off on that track only.
+   */
   tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; error?: string }>;
 };
 
@@ -107,12 +111,20 @@ export type SocialCallCalls = {
    * the person's place to it.
    */
   "social.callJoin": {
-    args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean };
+    /**
+     * `resume` is a re-join after a dropped connection: it never starts a call (NOT_FOUND when the
+     * call ended) and never takes the call from another device (CONFLICT).
+     */
+    args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; resume?: boolean };
     result: { call: SocialCall; sessionId: string; iceServers: SocialIceServer[] };
   };
   "social.callSignal": {
-    /** `leg` "screen" talks to the native screen publisher's session (see `social.callScreen`). */
-    args: { conversationId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen" };
+    /**
+     * `leg` "screen" talks to the native screen publisher's session (see `social.callScreen`).
+     * `sessionId` is the session this signal belongs to: a signal from a connection that a re-join
+     * replaced is refused (CONFLICT) instead of landing on the new one.
+     */
+    args: { conversationId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen"; sessionId?: string };
     result: SocialCallSignalResult;
   };
   /** Mute/deafen/published tracks changed; also the heartbeat (empty change). */

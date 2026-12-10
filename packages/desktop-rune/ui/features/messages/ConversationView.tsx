@@ -21,7 +21,7 @@ import { textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
-import { handleBesideName } from "./person-name";
+import { handleBesideName, nameInText } from "./person-name";
 import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
@@ -99,8 +99,8 @@ export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread
   return rows;
 }
 
-export function systemText(m: { system?: SocialSystemEvent | null }, people: Record<string, { name: string }>, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
-  const name = (id: string | undefined) => (id ? (people[id]?.name.split(" ")[0] ?? t("messages.someone")) : t("messages.someone"));
+export function systemText(m: { system?: SocialSystemEvent | null }, people: Record<string, { name: string; handle?: string | null }>, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
+  const name = (id: string | undefined) => nameInText(id ? people[id] : undefined, t("messages.someone"));
   const e = m.system!;
   const actorId = "actorId" in e ? e.actorId : undefined;
   const byMe = actorId !== undefined && actorId === meId;
@@ -280,7 +280,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
   const t = useT();
   const tk = useTokens();
   const inbox = useSocialInbox();
-  const first = author?.name.split(" ")[0] ?? t("messages.someone");
+  const first = nameInText(author, t("messages.someone"));
   const moderate = !mine && messagesLinks.canModerate(inbox, conversationId);
   return (
     <DropdownMenu
@@ -302,7 +302,7 @@ function MessageMenu({ m, conversationId, mine, author, open, onOpenChange }: { 
         ))}
       </row>
       <MenuSeparator />
-      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })}>
+      <MenuItem id="messages-action-reply" icon={Icons.stella.Reply} onSelect={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })}>
         {t("messages.actions.reply")}
       </MenuItem>
       <MenuItem id="messages-action-pin" icon={MessagesIcons.Pin} onSelect={() => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch(() => showToast(t("messages.failed")))}>
@@ -500,7 +500,7 @@ export function ActivityLine({ activity: all, people, meId }: { activity: Social
   const t = useT();
   const tk = useTokens();
   const activity = all.filter((a) => a.personId !== meId || a.kind === "stella");
-  const typing = activity.filter((a) => a.kind === "typing").map((a) => people[a.personId]?.name.split(" ")[0] ?? t("messages.someone"));
+  const typing = activity.filter((a) => a.kind === "typing").map((a) => nameInText(people[a.personId], t("messages.someone")));
   const stella = activity.filter((a) => a.kind === "stella").map((a) => people[a.personId]?.name.split(" ")[0] ?? t("messages.someone"));
   if (typing.length === 0 && stella.length === 0) return null;
   const label = stella.length > 0 ? t("messages.activity.stellaWorking", { name: stella[0] }) : typing.length === 1 ? t("messages.activity.typingOne", { name: typing[0] }) : t("messages.activity.typingMany", { names: typing.join(", ") });
@@ -537,7 +537,7 @@ export function ConversationMenu({ conversation }: { conversation: SocialConvers
   const [open, setOpen] = useState(false);
   const notify = (level: SocialConversation["notify"]) => void socialCall("social.setNotify", { conversationId: conversation.id, notify: level }).catch(() => showToast(t("messages.failed")));
   const peer = conversation.peer;
-  const first = peer?.name.split(" ")[0] ?? conversation.title;
+  const first = nameInText(peer, conversation.title);
   return (
     <DropdownMenu
       id="messages-header-more"

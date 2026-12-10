@@ -12,6 +12,7 @@ import { closePersonCard, openMyProfile, openPersonCard, useProfileOverlays } fr
 import { messageDialogs } from "../MessageDialogs";
 import { messagePerson, useCanMessage, useRelation } from "./people";
 import { socialErrorText } from "./social-errors";
+import { nameInText } from "../person-name";
 
 const NAME = look(fontSize.xl, 650, { lh: 1.25, em: -0.02, family: font.display });
 const SUB = look(fontSize.sm, 400, { lh: 1.4 });
@@ -195,11 +196,11 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
         ) : null}
         {canNickname ? <MenuSeparator /> : null}
         {relation !== "blocked" ? (
-          <MenuItem id="messages-person-block" icon={MessagesIcons.Ban} destructive onSelect={() => { closePersonCard(); messageDialogs.open({ kind: "block", personId: person.id, name: person.name }); }}>
+          <MenuItem id="messages-person-block" icon={MessagesIcons.Ban} destructive onSelect={() => { closePersonCard(); messageDialogs.open({ kind: "block", personId: person.id, name: nameInText(person, person.handle, true) }); }}>
             {t("messages.profile.card.block")}
           </MenuItem>
         ) : null}
-        <MenuItem id="messages-person-report" icon={MessagesIcons.Flag} destructive onSelect={() => { closePersonCard(); messageDialogs.open({ kind: "report", target: { kind: "person", personId: person.id }, ...(relation === "blocked" ? {} : { personId: person.id }), name: person.name }); }}>
+        <MenuItem id="messages-person-report" icon={MessagesIcons.Flag} destructive onSelect={() => { closePersonCard(); messageDialogs.open({ kind: "report", target: { kind: "person", personId: person.id }, ...(relation === "blocked" ? {} : { personId: person.id }), name: nameInText(person, person.handle, true) }); }}>
           {t("messages.profile.card.report")}
         </MenuItem>
       </DropdownMenu>

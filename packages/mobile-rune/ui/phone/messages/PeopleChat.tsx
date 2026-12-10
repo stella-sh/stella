@@ -1,5 +1,5 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import type { SocialMessage, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type SetStateAction } from "react";
+import type { SocialConversationKind, SocialMessage, SocialMessagePreview, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
@@ -66,17 +66,18 @@ function buildRows(messages: SocialMessage[], unreadFrom: number | null): Row[] 
 }
 
 /** A conversation event as a line; the viewer's own are told in the second person ("You started this group"), as on the desktop. */
-function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
-  return systemLine(m.system!, (id) => people[id]?.name, meId, t);
+function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
+  return systemLine(m.system!, (id) => people[id]?.name, meId, t, kind);
 }
 
 /** The same line from an event and a way to name people: the timeline's people, or a list row's `names`. */
-export function systemLine(e: SocialSystemEvent, nameOf: (id: string) => string | undefined, meId: string | undefined, t: ReturnType<typeof useT>): string {
+export function systemLine(e: SocialSystemEvent, nameOf: (id: string) => string | undefined, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
   const mine = (id: string | undefined) => Boolean(meId && id === meId);
   const name = (id: string | undefined) => (mine(id) ? t("messages.you") : id ? firstName(nameOf(id)) || t("messages.someone") : t("messages.someone"));
   const byMe = e.event !== "call_ended" && mine(e.actorId);
   switch (e.event) {
     case "created":
+      if (kind === "channel") return byMe ? t("messages.system.youCreatedChannel") : t("messages.system.createdChannel", { name: name(e.actorId) });
       return byMe ? t("messages.system.youCreated") : t("messages.system.created", { name: name(e.actorId) });
     case "added": {
       if (byMe) return t("messages.system.youAdded", { people: e.targetIds.map(name).join(", ") });
@@ -222,6 +223,27 @@ function useEditing(): Editing {
   return editing;
 }
 
+// A message you send shows at once, dimmed, until the server's copy arrives with the live thread
+// (about 150 ms later), the way Stella's own chat shows what you wrote straight away.
+type Pending = { key: string; text: string; replyTo: SocialMessagePreview | null; createdAt: number; seq?: number };
+const pendingByConversation = new Map<string, Pending[]>();
+const pendingListeners = new Set<() => void>();
+const NO_PENDING: Pending[] = [];
+const setPending = (conversationId: string, next: (list: Pending[]) => Pending[]) => {
+  const list = next(pendingByConversation.get(conversationId) ?? NO_PENDING);
+  if (list.length) pendingByConversation.set(conversationId, list);
+  else pendingByConversation.delete(conversationId);
+  for (const l of pendingListeners) l();
+};
+const subscribePending = (l: () => void) => (pendingListeners.add(l), () => void pendingListeners.delete(l));
+function usePending(conversationId: string): Pending[] {
+  return useSyncExternalStore(subscribePending, () => pendingByConversation.get(conversationId) ?? NO_PENDING);
+}
+const PENDING_ID = "pending-";
+const asMessage = (p: Pending, meId: string | undefined, seq: number): SocialMessage => ({
+  id: PENDING_ID + p.key, seq, authorId: meId ?? null, text: p.text, attachments: [], replyTo: p.replyTo, reactions: [], mentionsMe: false, pinned: false, linkPreview: null, system: null, createdAt: p.createdAt, editedAt: null, deleted: false,
+});
+
 const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, canSend, canPin, highlight }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; canSend: boolean; canPin: boolean; highlight: boolean }) {
   const t = useT();
   const c = useRn();
@@ -242,7 +264,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
     shown: m.text,
     onReply: null,
     readAloud: false,
-    people: m.deleted
+    people: m.deleted || m.id.startsWith(PENDING_ID)
       ? undefined
       : {
           reactions: canSend ? QUICK_REACTIONS : [],
@@ -291,7 +313,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   ) : null;
   const marks = [m.editedAt && !m.deleted ? t("messages.edited") : null].filter(Boolean).join(" · ");
   return (
-    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl}>
+    <row id={`people-row-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="end" gap={AVATAR_GAP} pt={first ? 10 : 2} fill={highlight ? alpha(l.accent, 0.1) : undefined} radius={radius.xl} opacity={m.id.startsWith(PENDING_ID) ? 0.6 : 1}>
       {mine ? null : last ? <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} /> : <box w={AVATAR} shrink={false} />}
       <col maxW="80%" minW={0} align={mine ? "end" : "start"} gap={3}>
         {!mine && first && showName ? (
@@ -415,12 +437,21 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const loading = useRef(false);
   const live = useSteady(thread?.messages, (m) => m.seq);
   const threadPeople = useSteadyPeople(thread?.people);
+  const pending = usePending(conversationId);
+  // Each sent message leaves the pending list once the live thread holds the server's copy.
+  useEffect(() => {
+    const arrived = pending.filter((p) => p.seq !== undefined && live.some((m) => m.seq === p.seq));
+    if (arrived.length) setPending(conversationId, (list) => list.filter((p) => !arrived.includes(p)));
+  }, [conversationId, live, pending]);
   const messages = useMemo(() => {
     if (windowed) return windowed.messages;
-    if (!older) return live;
+    const lastSeq = live[live.length - 1]?.seq ?? 0;
+    const waiting = pending.filter((p) => p.seq === undefined || !live.some((m) => m.seq === p.seq)).map((p, i) => asMessage(p, meId, p.seq ?? lastSeq + 0.5 + i / 100));
+    const now = waiting.length ? [...live, ...waiting] : live;
+    if (!older) return now;
     const first = live[0]?.seq ?? Number.MAX_SAFE_INTEGER;
-    return [...older.messages.filter((m) => m.seq < first), ...live];
-  }, [live, older, windowed]);
+    return [...older.messages.filter((m) => m.seq < first), ...now];
+  }, [live, older, windowed, pending, meId]);
   const people = useMemo(() => ({ ...(older?.people ?? {}), ...(windowed?.people ?? {}), ...threadPeople }), [older, windowed, threadPeople]);
   const hasOlder = windowed ? true : older ? older.hasOlder : (thread?.hasOlder ?? false);
   const rows = useMemo(() => buildRows(messages, unreadFrom ?? null), [messages, unreadFrom]);
@@ -541,7 +572,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
             return (
               <row key={row.key} w="full" justify="center" py={6}>
                 <text {...SMALL} size={13} color={c.textWeaker} textAlign="center">
-                  {systemText(row.message, people, meId, t)}
+                  {systemText(row.message, people, meId, t, conversation?.kind)}
                 </text>
               </row>
             );
@@ -692,20 +723,28 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
     setChatContext(null);
     messagesNav.replyTo(null);
     setSending(files.length > 0);
+    // Words alone show at once; photos wait for their upload under the "Sending" line.
+    const quoted = replyToSeq ? thread?.messages.find((m) => m.seq === replyToSeq) : undefined;
+    if (!files.length) {
+      const replyTo: SocialMessagePreview | null = quoted ? { seq: quoted.seq, at: quoted.createdAt, authorId: quoted.authorId, authorName: (quoted.authorId && thread?.people[quoted.authorId]?.name) || "", authorHandle: null, text: quoted.text } : null;
+      setPending(conversationId, (list) => [...list, { key: clientId, text, replyTo, createdAt: Date.now() }]);
+    }
     void (async () => {
       try {
         const attachmentIds = files.length ? await Promise.all(files.map((f) => upload(conversationId, f))) : undefined;
-        await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
+        const sent = await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
+        setPending(conversationId, (list) => list.map((p) => (p.key === clientId ? { ...p, seq: sent.seq } : p)));
         // Sent: out of the tray (and their copies for Stella's chat with them).
         for (const f of files) if (f.trayId) browserAttachmentUploads.remove(f.trayId);
       } catch (e) {
+        setPending(conversationId, (list) => list.filter((p) => p.key !== clientId));
         failed(t, e);
         if (text) setMessage(text);
       } finally {
         setSending(false);
       }
     })();
-  }, [chatContext, conversationId, editingHere, message, nav.replyTo, setMessage, t]);
+  }, [chatContext, conversationId, editingHere, message, nav.replyTo, setMessage, t, thread]);
   const target = nav.replyTo?.conversationId === conversationId ? thread?.messages.find((m) => m.seq === nav.replyTo?.seq) : undefined;
   // Starting a reply or an edit from the message menu brings the keyboard up, as a phone's messages app does.
   const [focusRequestId, setFocusRequestId] = useState(0);

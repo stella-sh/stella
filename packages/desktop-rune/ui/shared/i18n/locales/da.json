@@ -5058,7 +5058,12 @@
       "title": "Notifikationer",
       "all": "Alle beskeder",
       "mentions": "Kun @omtaler",
-      "none": "Ingen"
+      "none": "Ingen",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Se profil",
