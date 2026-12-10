@@ -5149,8 +5149,8 @@
       "mentions": "Μόνο @αναφορές",
       "none": "Καμία",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} στο {group}",
+      "channelTitle": "{name} στο {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

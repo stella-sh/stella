@@ -5277,8 +5277,8 @@
       "mentions": "Только @упоминания",
       "none": "Никакие",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} в «{group}»",
+      "channelTitle": "{name} в {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

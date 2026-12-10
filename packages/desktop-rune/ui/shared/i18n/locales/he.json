@@ -5213,8 +5213,8 @@
       "mentions": "רק אזכורי @",
       "none": "שום דבר",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} ב-{group}",
+      "channelTitle": "{name} ב-{place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

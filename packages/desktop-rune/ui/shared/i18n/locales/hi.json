@@ -5149,8 +5149,8 @@
       "mentions": "सिर्फ़ @मेंशन",
       "none": "कुछ नहीं",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{group} में {name}",
+      "channelTitle": "{place} में {name}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

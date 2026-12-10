@@ -5277,8 +5277,8 @@
       "mentions": "Jen @zmínky",
       "none": "Žádná",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} v: {group}",
+      "channelTitle": "{name} v: {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

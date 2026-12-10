@@ -5083,9 +5083,9 @@
       "mentions": "@メンションのみ",
       "none": "なし",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
-      "channelPlace": "#{channel} ({team})",
+      "groupTitle": "{group} の {name}",
+      "channelTitle": "{place} の {name}",
+      "channelPlace": "#{channel}（{team}）",
       "channelOnly": "#{channel}"
     },
     "more": {

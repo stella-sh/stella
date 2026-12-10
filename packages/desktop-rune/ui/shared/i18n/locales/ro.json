@@ -5213,8 +5213,8 @@
       "mentions": "Doar @mențiunile",
       "none": "Niciuna",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} în {group}",
+      "channelTitle": "{name} în {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

@@ -5083,8 +5083,8 @@
       "mentions": "Hanya @sebutan",
       "none": "Tidak ada",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} di {group}",
+      "channelTitle": "{name} di {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

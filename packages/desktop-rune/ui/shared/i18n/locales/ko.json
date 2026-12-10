@@ -5083,8 +5083,8 @@
       "mentions": "@멘션만",
       "none": "받지 않음",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{group}의 {name}",
+      "channelTitle": "{place}의 {name}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

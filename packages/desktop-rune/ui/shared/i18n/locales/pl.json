@@ -5277,8 +5277,8 @@
       "mentions": "Tylko @wzmianki",
       "none": "Żadne",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} w: {group}",
+      "channelTitle": "{name} w: {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

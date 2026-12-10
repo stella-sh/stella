@@ -5082,10 +5082,10 @@
       "all": "所有消息",
       "mentions": "仅 @提及",
       "none": "无",
-      "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
-      "channelPlace": "#{channel} ({team})",
+      "withHandle": "{name}（@{handle}）",
+      "groupTitle": "{group} 中的 {name}",
+      "channelTitle": "{place} 中的 {name}",
+      "channelPlace": "#{channel}（{team}）",
       "channelOnly": "#{channel}"
     },
     "more": {

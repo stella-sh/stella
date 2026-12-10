@@ -5213,8 +5213,8 @@
       "mentions": "Só @menções",
       "none": "Nenhuma",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} em {group}",
+      "channelTitle": "{name} em {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

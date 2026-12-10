@@ -5089,8 +5089,8 @@
       "mentions": "Chỉ khi được @nhắc đến",
       "none": "Không gì cả",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} trong {group}",
+      "channelTitle": "{name} trong {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

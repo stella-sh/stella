@@ -5405,8 +5405,8 @@
       "mentions": "الإشارات (@) فقط",
       "none": "لا شيء",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} في {group}",
+      "channelTitle": "{name} في {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

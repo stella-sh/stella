@@ -5083,8 +5083,8 @@
       "mentions": "เฉพาะ @การกล่าวถึง",
       "none": "ไม่แจ้งเตือน",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} ใน {group}",
+      "channelTitle": "{name} ใน {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

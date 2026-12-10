@@ -5149,8 +5149,8 @@
       "mentions": "Vain @maininnat",
       "none": "Ei mitään",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} · {group}",
+      "channelTitle": "{name} · {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },

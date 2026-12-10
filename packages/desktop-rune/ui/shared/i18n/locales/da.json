@@ -5149,8 +5149,8 @@
       "mentions": "Kun @omtaler",
       "none": "Ingen",
       "withHandle": "{name} (@{handle})",
-      "groupTitle": "{name} in {group}",
-      "channelTitle": "{name} in {place}",
+      "groupTitle": "{name} i {group}",
+      "channelTitle": "{name} i {place}",
       "channelPlace": "#{channel} ({team})",
       "channelOnly": "#{channel}"
     },
