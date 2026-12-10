@@ -17,6 +17,7 @@ import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/feature
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
 import { openExternalUrl } from "@/platform/desktop/open-external";
+import { attachmentOwnerKey, browserAttachmentUploads, currentBrowserAttachmentOwner, setBrowserAttachmentOwner, useUnsentBrowserAttachments } from "../../../../desktop-rune/ui/features/cloud/browser-chat-attachments";
 import { glyph } from "../icons";
 import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
@@ -548,7 +549,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   );
 });
 
-type Pick = { path: string; name: string; type: string; width?: number; height?: number };
+type Pick = { path: string; name: string; type: string; width?: number; height?: number; file?: File; trayId?: string };
 
 /** The files and photos a draft holds, wherever the composer put them (picked files, photos). */
 function picksOf(context: ChatContext | null): Pick[] {
@@ -567,9 +568,40 @@ function picksOf(context: ChatContext | null): Pick[] {
   return out;
 }
 
+/**
+ * While a people conversation is open, what the + menu picks belongs to it, not to Stella's chat under it (the tray is
+ * keyed by owner); Stella's owner comes back when it closes.
+ */
+function usePeopleAttachmentOwner(conversationId: string): void {
+  useEffect(() => {
+    const previous = currentBrowserAttachmentOwner();
+    const scope = previous.split("\u0000")[0] ?? "";
+    if (!scope) return;
+    setBrowserAttachmentOwner(attachmentOwnerKey(scope, `people:${conversationId}`));
+    return () => setBrowserAttachmentOwner(previous);
+  }, [conversationId]);
+}
+
+/**
+ * Photos and files the phone's + menu picked: on the phone they wait in the browser upload tray (the composer shows
+ * them there), not in the chat context, so a send to people takes them from it.
+ */
+function trayPicks(): Pick[] {
+  const owner = currentBrowserAttachmentOwner();
+  return browserAttachmentUploads
+    .unsentIds(owner)
+    .map((id) => browserAttachmentUploads.find(id))
+    .flatMap((entry) => {
+      if (!entry) return [];
+      const path = entry.localPath ?? "";
+      if (!entry.file && !path) return [];
+      return [{ path, name: entry.name, type: entry.contentType, trayId: entry.id, ...(entry.file ? { file: entry.file } : {}) }];
+    });
+}
+
 /** Uploads one file for a message (or, without a conversation, for a picture: a profile's, a group's, a team's). */
 export async function upload(conversationId: string | undefined, pick: Pick): Promise<string> {
-  const file = fileFromPath(pick.path);
+  const file = pick.file ?? fileFromPath(pick.path);
   const contentType = pick.type || file.type || "application/octet-stream";
   const up = await socialCall("social.attach", { ...(conversationId ? { conversationId } : {}), name: pick.name, contentType, bytes: file.size, ...(pick.width && pick.height ? { width: pick.width, height: pick.height } : {}) });
   const res = await fetch(up.uploadUrl, { method: "PUT", headers: { "content-type": contentType, ...up.headers }, body: file });
@@ -618,6 +650,8 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
     return t("messages.composer.group", { name: conversation.title });
   }, [conversation, t]);
   const people = useMemo(() => ({ placeholder }), [placeholder]);
+  usePeopleAttachmentOwner(conversationId);
+  const tray = useUnsentBrowserAttachments();
   const picks = picksOf(chatContext);
   const onSend = useCallback(() => {
     const text = message.trim();
@@ -628,7 +662,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
       void socialCall("social.edit", { conversationId, seq: editingHere.seq, text }).catch((e: unknown) => failed(t, e));
       return;
     }
-    const files = picksOf(chatContext);
+    const files = [...picksOf(chatContext), ...trayPicks()];
     if (!text && files.length === 0) return;
     const replyToSeq = nav.replyTo?.conversationId === conversationId ? nav.replyTo.seq : undefined;
     const clientId = newClientId();
@@ -640,6 +674,8 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
       try {
         const attachmentIds = files.length ? await Promise.all(files.map((f) => upload(conversationId, f))) : undefined;
         await socialCall("social.send", { conversationId, clientId, text, ...(attachmentIds ? { attachmentIds } : {}), ...(replyToSeq ? { replyToSeq } : {}) });
+        // Sent: out of the tray (and their copies for Stella's chat with them).
+        for (const f of files) if (f.trayId) browserAttachmentUploads.remove(f.trayId);
       } catch (e) {
         failed(t, e);
         if (text) setMessage(text);
@@ -678,7 +714,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
           selectedText={selectedText}
           setSelectedText={setSelectedText}
           isStreaming={false}
-          canSubmit={(message.trim().length > 0 || picks.length > 0) && conversation?.canSend !== false}
+          canSubmit={(message.trim().length > 0 || picks.length > 0 || tray.length > 0) && conversation?.canSend !== false}
           conversationId={conversationId}
           onSend={onSend}
           onStop={() => undefined}
