@@ -160,15 +160,19 @@ export const createStellaHostRunner = (
   const ensureDriveSyncStarted = () => {
     if (driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
     if (!resolveDriveAuth()) return;
-    driveSyncStartPromise = import("./drive-sync/drive-sync.js")
-      .then(({ startDriveSync }) => {
+    driveSyncStartPromise = Promise.all([import("./drive-sync/drive-sync.js"), import("./drive-sync/drive-access.js")])
+      .then(([{ startDriveSync }, { setDriveAccess }]) => {
         if (driveSyncStopped) return;
-        driveSyncHandle = startDriveSync({
+        const sync = startDriveSync({
           stellaDataDir: context.stellaDataDir,
           deviceName: hostname().trim() || context.deviceId,
           getAuth: resolveDriveAuth,
+          // STELLA_DRIVE_KEEP_ALL=1 keeps every Drive file downloaded on this computer.
+          onDemand: process.env.STELLA_DRIVE_KEEP_ALL !== "1",
           onLog: (event, fields) => console.warn(`[drive-sync] ${event}`, fields),
         });
+        driveSyncHandle = sync;
+        setDriveAccess({ folder: sync.folder, drive: sync });
       })
       .catch((error: unknown) => {
         driveSyncStartPromise = null;
@@ -186,6 +190,7 @@ export const createStellaHostRunner = (
     stop: async () => {
       driveSyncStopped = true;
       await driveSyncStartPromise?.catch(() => undefined);
+      if (driveSyncHandle) (await import("./drive-sync/drive-access.js")).setDriveAccess(null);
       await driveSyncHandle?.stop();
     },
   };
