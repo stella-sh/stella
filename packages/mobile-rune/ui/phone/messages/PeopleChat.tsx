@@ -202,10 +202,10 @@ function FileAttachment({ conversationId, attachment, mine }: { conversationId: 
       <col minW={0} shrink>
         {/* Cut in the middle so the real extension always shows. */}
         <text {...rt(15, 600, -0.2, 19)} color={mine ? l.mineText : c.text} nowrap truncate="middle">
-          {`${name.stem}${name.ext ? `.${name.ext}` : ""}`}
+          {`${name.stem}${name.ext}`}
         </text>
         <text {...SMALL} color={mine ? alpha(l.mineText, 0.7) : c.textMuted}>
-          {[name.ext.toUpperCase(), kb].filter(Boolean).join(" · ")}
+          {[name.ext.replace(/^\./u, "").toUpperCase(), kb].filter(Boolean).join(" · ")}
         </text>
       </col>
     </row>
