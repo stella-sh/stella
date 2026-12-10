@@ -217,6 +217,21 @@ export const releaseTimeLabel = (
 export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-10",
+    title: "Stella runs on your own AI",
+    summary: "Connect the AI you already have, or a free one, and Stella runs on it. One optional plan, Stella Cloud, keeps Stella working with your computer off.",
+    tags: ["New"],
+    highlights: [
+      { title: "Your own AI", text: "Stella now runs on your ChatGPT, Claude or Gemini plan, an API key or a local model. When Stella opens, it offers what's already on your computer in one click, and free options such as Gemini with your Google account and OpenRouter." },
+      { title: "One plan: Stella Cloud", text: "For $20 a month, Stella Cloud runs your tasks and schedules in the cloud on your own AI while your computer is off, and adds 200 GB of Drive, live voice, and image, video, music and 3D." },
+    ],
+    more: [
+      "If you subscribe to Plus, Pro or Max, nothing changes: your plan stays as it is for as long as you stay subscribed.",
+      "Messages, shared Views and Apps, Drive and Settings all work before you connect an AI.",
+    ],
+    translations: {/*OWN_AI_TRANSLATIONS*/},
+  },
+  {
+    date: "2026-12-10",
     release: 103,
     at: "2026-12-10T21:12:27.968Z",
     title: "Drive that saves space, and safer updates",
