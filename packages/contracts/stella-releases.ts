@@ -218,6 +218,7 @@ export const stellaReleases: readonly StellaRelease[] = [
   {
     date: "2026-12-10",
     release: 103,
+    at: "2026-12-10T21:12:27.968Z",
     title: "Drive that saves space, and safer updates",
     summary: "Files from your other computers stay in the cloud until you open them, and every update is checked to start before it goes in.",
     tags: ["New", "Improvements", "Fixes"],
