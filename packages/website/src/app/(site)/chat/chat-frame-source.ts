@@ -18,8 +18,10 @@ export function adoptChatFrameSource(
   } catch {
   }
   const rawFragment = window.location.hash.replace(/^#\??/, "");
+  const fragment = new URLSearchParams(rawFragment);
   const containsHandoff =
-    rawFragment.length > 0 && new URLSearchParams(rawFragment).has("ott");
+    rawFragment.length > 0 &&
+    (fragment.has("ott") || /^(?:[a-z2-7]{12}|[a-z2-7]{16})$/.test(fragment.get("invite") ?? ""));
   frame.setAttribute(
     "src",
     `${source}${containsHandoff ? window.location.hash : ""}`,

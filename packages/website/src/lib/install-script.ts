@@ -6,11 +6,13 @@ export const INSTALL_SCRIPT = `#!/bin/sh
 # Windows: download from ${SITE_ORIGIN}/download or use ${SITE_ORIGIN}/install.ps1.
 # iPhone and Android: the App Store and Google Play. Browser: ${SITE_ORIGIN}/chat.
 # Optional: --from <guide>, the stella.sh guide (niche/slug) the command was copied from;
-# --app <id>, the Stella App (from stella.sh/apps) to open at the first launch.
+# --app <id>, the Stella App (from stella.sh/apps) to open at the first launch;
+# --invite <code>, the Messages invite (stella.sh/i/<code>) to show at the first launch.
 set -eu
 
 guide=""
 app=""
+invite=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --from)
@@ -21,6 +23,10 @@ while [ $# -gt 0 ]; do
       if [ $# -ge 2 ]; then app="$2"; shift; fi
       ;;
     --app=*) app="\${1#--app=}" ;;
+    --invite)
+      if [ $# -ge 2 ]; then invite="$2"; shift; fi
+      ;;
+    --invite=*) invite="\${1#--invite=}" ;;
   esac
   shift
 done
@@ -44,16 +50,27 @@ case "$app" in
   *) app="" ;;
 esac
 
-# note_guide <launcher root>: hands the guide and the App to the launcher the way
+# An invite code is 12 or 16 of a-z and 2-7, in lower case.
+invite="$(printf '%s' "$invite" | tr 'A-Z' 'a-z')"
+case "$invite" in
+  *[!abcdefghijklmnopqrstuvwxyz234567]*) invite="" ;;
+esac
+case "\${#invite}" in
+  12|16) ;;
+  *) invite="" ;;
+esac
+
+# note_guide <launcher root>: hands the guide, the App and the invite to the launcher the way
 # a browser download's address would (<root>/download-source), so Stella's first
-# run knows which guide this install came from and which App to open. Nothing
-# else is written.
+# run knows which guide this install came from, which App to open and which
+# invite to show. Nothing else is written.
 note_guide() {
-  [ -n "$guide" ] || [ -n "$app" ] || return 0
+  [ -n "$guide" ] || [ -n "$app" ] || [ -n "$invite" ] || return 0
   mkdir -p "$1" 2>/dev/null || return 0
   query=""
   [ -z "$guide" ] || query="from=$guide"
   [ -z "$app" ] || query="\${query:+$query&}app=$app"
+  [ -z "$invite" ] || query="\${query:+$query&}invite=$invite"
   printf '%s\\n' "${SITE_ORIGIN}/install.sh?$query" > "$1/download-source" 2>/dev/null || true
 }
 

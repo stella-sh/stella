@@ -55,6 +55,7 @@ const NO_EDGE_CACHE_PREFIXES = [
   "/canvas/",
   "/add-friend/",
   "/join/",
+  "/i/",
   "/chat-app/u/",
 ];
 const CLIENT_CC_HEADER = "X-Stella-Client-CC";

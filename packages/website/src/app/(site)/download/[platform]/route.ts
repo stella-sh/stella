@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { catalogApp } from "@stella/contracts/catalog-apps";
-import { cleanAskText, INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
+import { cleanAskText, cleanInviteCode, INSTALL_GUIDE_PATTERN } from "@stella/contracts/install-source";
 import { LATER_ASSETS, RELEASE_ASSETS } from "@/lib/downloads";
 
 const ASSETS: Record<string, string> = {
@@ -41,19 +41,21 @@ export async function GET(
     if (!published) return NextResponse.redirect(new URL("/download#linux", request.url), 302);
   }
 
-  // The guide the visitor was reading, the catalog App the download is for, and what they asked for in
-  // the Ask Stella chat ride on the launcher's URL; the browser records that URL on the downloaded file,
-  // and the app reads it at first run. Only a listed App id (contracts/catalog-apps.ts) is passed on.
+  // The guide the visitor was reading, the catalog App the download is for, what they asked for in the
+  // Ask Stella chat and the Messages invite they came from ride on the launcher's URL; the browser records
+  // that URL on the downloaded file, and the app reads it at first run. Only a listed App id (contracts/catalog-apps.ts) is passed on.
   const query = new URL(request.url).searchParams;
   const rawFrom = query.get("from")?.trim().toLowerCase();
   const from = rawFrom && INSTALL_GUIDE_PATTERN.test(rawFrom) ? rawFrom : null;
   const app = catalogApp(query.get("app")?.trim().toLowerCase())?.id ?? null;
   const ask = cleanAskText(query.get("ask"));
-  if (from || app || ask) {
+  const invite = cleanInviteCode(query.get("invite"));
+  if (from || app || ask || invite) {
     const url = new URL(target);
     if (from) url.searchParams.set("from", from);
     if (app) url.searchParams.set("app", app);
     if (ask) url.searchParams.set("ask", ask);
+    if (invite) url.searchParams.set("invite", invite);
     return NextResponse.redirect(url, 302);
   }
   return NextResponse.redirect(target, 302);

@@ -1,4 +1,7 @@
 const PHONE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play"]);
+const INVITE_POSTED = new Set(["invite/open-app", "invite/install", "invite/accept", "invite/join"]);
+const INVITE_KINDS = new Set(["friend", "group", "team"]);
+const INVITE_CODE = /^(?:[a-z2-7]{12}|[a-z2-7]{16})$/;
 const DOWNLOAD = /^\/download\/([a-z0-9-]{1,32})\/?$/;
 const GUIDE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
 const BOT = /bot|crawl|spider|slurp|curl|wget|python|go-http|headless|axios|okhttp|powershell|winhttp|libwww|java\/|node-fetch|undici|preview/i;
@@ -46,6 +49,7 @@ const PUBLIC_SLUG_PATTERNS = [
 ];
 
 const REDACTED_PREFIXES = [
+  "/i",
   "/join",
   "/add-friend",
   "/canvas",
@@ -117,7 +121,19 @@ export const recordDownload = (request, env, response, parsedUrl) => {
   const match = DOWNLOAD.exec(url.pathname);
   if (!match) return;
   const guide = url.searchParams.get("from")?.trim().toLowerCase() ?? "";
-  write(env, request, "installer", match[1], sitePath(request.headers.get("Referer"), url.origin), GUIDE.test(guide) ? guide : "");
+  const page = sitePath(request.headers.get("Referer"), url.origin);
+  write(env, request, "installer", match[1], page, GUIDE.test(guide) ? guide : "");
+  if (INVITE_CODE.test(url.searchParams.get("invite")?.trim().toLowerCase() ?? "")) {
+    write(env, request, "invite/download", inviteKind(url.searchParams.get("kind")), page, "");
+  }
+};
+
+const inviteKind = (value) => (INVITE_KINDS.has(value) ? value : "");
+
+/** The invite page counting itself as it renders: `invite/view` with its kind, or `invite/invalid`. */
+export const recordInviteRender = (request, env, event, kind) => {
+  if (event !== "invite/view" && event !== "invite/invalid") return;
+  write(env, request, event, inviteKind(kind), "/i", "");
 };
 
 export const siteEventResponse = async (request, env, parsedUrl) => {
@@ -127,7 +143,9 @@ export const siteEventResponse = async (request, env, parsedUrl) => {
       const body = JSON.parse((await request.text()).slice(0, 1000));
       const [event, detail = ""] = String(body?.event ?? "").split(":");
       const guide = String(body?.guide ?? "");
-      if (PHONE_EVENTS.has(event)) {
+      if (INVITE_POSTED.has(event)) {
+        write(env, request, event, inviteKind(detail), sitePath(body?.page, url.origin), "");
+      } else if (PHONE_EVENTS.has(event)) {
         write(env, request, event, VALID_DETAIL.test(detail) ? detail : "", sitePath(body?.page, url.origin), GUIDE.test(guide) ? guide : "");
       }
     } catch {
