@@ -15,6 +15,7 @@ import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
 import { groupTitleInText, handleBesideName, looksLikeStella, nameInText } from "./person-name";
 import { peoplePlainText } from "./people-text";
+import { attachmentPreview } from "./attachment-name";
 import { newConversation } from "./NewConversationDialog";
 import { useStellaRow } from "./stella-row";
 import { CallMark, CallRailMark } from "../calls/CallMark";
@@ -63,14 +64,14 @@ export function Badge({ count, quiet, mention }: { count: number; quiet?: boolea
 
 const withPrefix = (who: string, text: string) => (who ? `\u2068${who}\u2069: \u2068${text}\u2069` : text);
 
-function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
+function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>, tPlural: ReturnType<typeof useTPlural>): string {
   if (!c.last) return "";
   if (c.last.system) {
     const people = Object.fromEntries(Object.entries(c.last.names ?? {}).map(([id, name]) => [id, { name }]));
     return systemText(c.last, people, meId, t, c.kind);
   }
   const you = t("messages.list.you");
-  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), peoplePlainText(c.last.text));
+  return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), c.last.attachments ? attachmentPreview(c.last.attachments, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : peoplePlainText(c.last.text));
 }
 
 /** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */
@@ -128,6 +129,7 @@ const StellaListRow = memo(function StellaListRow({ selected }: { selected: bool
 
 const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c: SocialConversation; selected: boolean; meId: string | undefined }) {
   const t = useT();
+  const tPlural = useTPlural();
   const tk = useTokens();
   const unread = c.notify === "none" ? 0 : c.unread;
   const guard = c.kind === "dm" ? handleBesideName(c.peer ?? undefined) : looksLikeStella(c.title) ? t("messages.list.groupTag") : null;
@@ -150,7 +152,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
           <CallMark conversation={c} />
         </>
       }
-      preview={previewLine(c, meId, t)}
+      preview={previewLine(c, meId, t, tPlural)}
       strong={unread > 0 || c.mentioned}
       trailing={c.mentioned ? <Badge count={1} mention /> : <Badge count={unread} quiet={c.notify !== "all"} />}
     />

@@ -14,6 +14,7 @@ export type NotifierState = {
   inbox: SocialInbox | undefined;
   friends: SocialContact[] | undefined;
   t: (key: string, params?: Record<string, string>) => string;
+  tPlural: (key: string, count: number) => string;
   /** The conversation a person is looking at right now (focused window, uncovered), if any. */
   onScreen: string | null;
 };
@@ -42,7 +43,7 @@ export function createMessagesNotifier(read: () => NotifierState) {
   };
 
   const show = async (conversationId: string) => {
-    const { inbox, friends, t } = read();
+    const { inbox, friends, t, tPlural } = read();
     const me = inbox?.me;
     const conversation = inbox ? allConversations(inbox).find((c) => c.id === conversationId) : undefined;
     const last = conversation?.last;
@@ -51,7 +52,7 @@ export function createMessagesNotifier(read: () => NotifierState) {
     const contact = friends?.find((c) => c.id === last.authorId);
     const author = conversation.kind === "dm" ? (conversation.peer ?? undefined) : await authorOf(conversation.id, last.authorId, last.authorName, last.authorHandle ?? contact?.handle);
     const team = conversation.communityId ? inbox.communities.find((c) => c.id === conversation.communityId) : undefined;
-    const words = notificationWords({ conversation, last, team, contact, author, t });
+    const words = notificationWords({ conversation, last, team, contact, author, t, tPlural });
     if (!words || read().onScreen === conversationId) return;
     if (await window.desktop?.system?.isQuiet?.().catch(() => false)) return;
     window.desktop?.system?.showMessagesNotification?.({ conversationId, title: words.title, body: words.body, silent: true });
