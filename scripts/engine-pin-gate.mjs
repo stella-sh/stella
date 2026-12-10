@@ -9,8 +9,11 @@
 //             phone app). Desktop ships only from master, so the six desktop engines and the htmlpage check are
 //             required only when it lands on master; on a phone branch the phone builds are what ship.
 // --dispatch  when a required job has no run yet, start one: master's workflow on --ref's commit
-//             (gh workflow run build-rune-engine.yml --ref master -f tree=<sha>), which builds all six engines, the
-//             htmlpage scroll/sticky check and, for a phone tree, the iOS simulator and Android builds with their links
+//             (gh workflow run build-rune-engine.yml --ref master -f tree=<sha> -f targets=… -f line=<branch>), building
+//             only what is missing: desktop (six engines, htmlpage check, launches) and/or phone (iOS simulator and
+//             Android builds with their links). A newer dispatch for the same branch cancels the older one. Hosted macOS
+//             runners are scarce (5 at a time), so it waits (PENDING) while a publish runs or another branch's gate run
+//             still holds macOS runners: the gate keeps to 2 macOS jobs at a time and releases never queue behind it.
 // --land      when green, push the commit with swarm-push (the commit must be HEAD here, and the base's engine and
 //             phone trees must not have moved since it branched, or the rebased commit is a tree CI never built)
 // Exit: 0 green (or nothing to gate), 1 red (a required job failed on this tree), 2 pending (a job hasn't run or
@@ -90,13 +93,16 @@ if (!engineChanged && !phoneChanged && !args.includes("--force")) {
 }
 
 // The jobs that must be green, by name, and which key their result belongs to.
-const desktop = baseName.replace(/^origin\//, "") === "master";
+// Only what the pin changes: the desktop engines when the engine key moved on master, the phone builds when the phone
+// app's key (engine + packages/mobile-rune) moved.
+const desktop = baseName.replace(/^origin\//, "") === "master" && (engineChanged || args.includes("--force"));
+const phoneNeeded = phone && (phoneChanged || args.includes("--force"));
 const required = [
   ...(desktop ? ENGINE_PLATFORMS.map((platform) => ({ name: `engine (${platform})`, key: "engine" })) : []),
   ...(desktop && git("cat-file", "-e", `${sha}:packages/desktop-rune/scripts/ci/htmlpage-check/Cargo.toml`).ok
     ? [{ name: "htmlpage (wheel scroll + sticky)", key: "engine" }]
     : []),
-  ...(phone
+  ...(phoneNeeded
     ? [
         { name: "phone (ios-sim build + link)", key: "phone" },
         { name: "phone (android build + link)", key: "phone" },
@@ -140,6 +146,32 @@ const jobs = (runId) => {
   if (!jobsOf.has(runId)) jobsOf.set(runId, gh(`repos/${REPO}/actions/runs/${runId}/jobs?per_page=100`).jobs ?? []);
   return jobsOf.get(runId);
 };
+
+// The branch a dispatch is for (its concurrency group): --ref when it names a branch, else the commit.
+const lineOf = (ref, commit) => {
+  const name = ref.replace(/^(refs\/heads\/|origin\/)/, "");
+  return /^[0-9a-f]{7,40}$/.test(name) || name === "HEAD" ? commit.slice(0, 12) : name;
+};
+// Why a gate dispatch should wait, or null. A publish (engine or app bundles) in flight goes first; another branch's gate
+// run holding or waiting for macOS runners counts as the gate's share (a desktop run takes 2 macOS jobs, a phone run 1).
+const PUBLISH_WORKFLOWS = [".github/workflows/publish-rune-engine.yml", ".github/workflows/publish-app-bundles.yml"];
+const macRunnersBusy = (line) => {
+  const inFlight = ["queued", "in_progress", "waiting", "pending"].flatMap(
+    (status) => gh(`repos/${REPO}/actions/runs?status=${status}&per_page=100`).workflow_runs ?? [],
+  );
+  const publish = inFlight.find((candidate) => PUBLISH_WORKFLOWS.includes(candidate.path));
+  if (publish) return `${publish.name} is running (${publish.html_url}) and goes first on the macOS runners`;
+  for (const candidate of inFlight) {
+    if (candidate.path !== `.github/workflows/${WORKFLOW}`) continue;
+    const titled = /^Build Rune Engine for [0-9a-f]{7,40} \(([^,]+), /.exec(candidate.display_title ?? "");
+    if (!titled || titled[1] === line) continue; // not a gate run, or this branch's own (the new dispatch cancels it)
+    const its = jobs(candidate.id);
+    const planned = its.some((job) => job.name === "plan" && job.status === "completed");
+    const macBusy = its.some((job) => job.status !== "completed" && (job.labels ?? []).some((label) => label.startsWith("macos")));
+    if (!planned || macBusy) return `the gate run for ${titled[1]} still holds macOS runners (${candidate.html_url})`;
+  }
+  return null;
+};
 const results = required.map((want) => {
   let pending = null;
   for (const { run: workflowRun, engineMatch, phoneMatch } of matching) {
@@ -174,13 +206,20 @@ if (open.length) {
   const missing = open.filter((result) => result.state === "missing");
   if (missing.length && args.includes("--dispatch")) {
     const queued = matching.some(({ run: workflowRun, commit }) => workflowRun.event === "workflow_dispatch" && workflowRun.status !== "completed" && commit === sha);
-    if (!queued) {
+    const wantsDesktop = missing.some((result) => result.key === "engine");
+    const wantsPhone = missing.some((result) => result.key === "phone");
+    const targets = wantsDesktop && wantsPhone ? "all" : wantsPhone ? "phone" : "desktop";
+    const line = lineOf(refName, sha);
+    const busy = queued ? null : macRunnersBusy(line);
+    if (queued) say("engine-pin-gate: a dispatch run for this commit is already queued or running");
+    else if (busy) say(`engine-pin-gate: not dispatching yet: ${busy}. Run the gate again when it has finished.`);
+    else {
       if (!gh(`repos/${REPO}/commits/${sha}`).sha) fail(`${sha} isn't on origin: push its branch (rune/<name>) first`);
-      const started = run("gh", ["workflow", "run", WORKFLOW, "-R", REPO, "--ref", "master", "-f", `tree=${sha}`]);
+      const started = run("gh", ["workflow", "run", WORKFLOW, "-R", REPO, "--ref", "master", "-f", `tree=${sha}`, "-f", `targets=${targets}`, "-f", `line=${line}`]);
       if (!started.ok) fail(`couldn't dispatch ${WORKFLOW}: ${started.err.slice(-400)}`);
       dispatched = sha;
-      say(`engine-pin-gate: dispatched "Build Rune Engine for ${sha}" (all targets): run the gate again when it has finished`);
-    } else say("engine-pin-gate: a dispatch run for this commit is already queued or running");
+      say(`engine-pin-gate: dispatched "Build Rune Engine for ${sha} (${line}, ${targets})": run the gate again when it has finished`);
+    }
   }
   say(`engine-pin-gate: PENDING. ${open.map((result) => `${result.name} (${result.state})`).join(", ")}${missing.length && !args.includes("--dispatch") ? ". --dispatch starts a run for them" : ""}.`);
   finish(2, "pending", { ...summary, dispatched });

@@ -905,9 +905,12 @@ after the app-source publish; stella.sh after the website deploy.
    (`packages/desktop-rune/scripts/ci/mac-engine-app.sh`, artifact
    `…-<engine key>-app`), so such a publish needs no macOS runner. A new engine key reaches master only green on every target:
    `node scripts/engine-pin-gate.mjs --ref <branch> --dispatch` (all six
-   engines, the htmlpage scroll/sticky check, and the phone's iOS/Android
-   links for a phone tree, read from GitHub; 0 green, 1 red, 2 pending),
-   then `--land`. It then tells
+   engines and the htmlpage scroll/sticky check when the engine key moves on
+   master, the phone's iOS/Android links when the phone app's key moves,
+   read from GitHub; 0 green, 1 red, 2 pending), then `--land`. Its
+   dispatches build only those targets, a newer one for the same branch
+   cancels the older, and it holds off while a publish runs or another
+   branch's gate run holds macOS runners (at most 2 of the 5). It then tells
    that namespace's backend, which pushes the version to connected desktops
    (pill within seconds); desktops don't poll, so if the notice fails, rerun
    the publish (it re-sends) or they see it at their next launch/reconnect.

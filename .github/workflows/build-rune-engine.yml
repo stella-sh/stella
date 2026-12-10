@@ -1,7 +1,8 @@
 name: Build Rune Engine
 # A dispatch with `tree` builds that commit with this (master's) workflow: scripts/engine-pin-gate.mjs reads the commit
 # from the run's title, so a pin branch cut from an older line (rune/mobile-p2p) still gets every check here.
-run-name: ${{ inputs.tree && format('Build Rune Engine for {0}', inputs.tree) || github.event_name == 'push' && github.event.head_commit.message || 'Build Rune Engine' }}
+# The gate adds its pin branch (line) to the title, so its runs for one branch are recognised and a newer one cancels an older.
+run-name: ${{ inputs.tree && format('Build Rune Engine for {0}{1}', inputs.tree, inputs.line && format(' ({0}, {1})', inputs.line, inputs.targets) || '') || github.event_name == 'push' && github.event.head_commit.message || 'Build Rune Engine' }}
 
 on:
   push:
@@ -17,6 +18,15 @@ on:
         description: "Commit to build (default: the dispatched ref)"
         type: string
         default: ""
+      targets:
+        description: "What a tree dispatch builds: all, desktop (the six engines, htmlpage, launches, Linux/Windows launchers) or phone (iOS + Android links)"
+        type: choice
+        options: [all, desktop, phone]
+        default: all
+      line:
+        description: "The pin branch a gate dispatch is for: a newer dispatch for the same branch cancels this one"
+        type: string
+        default: ""
       profile:
         description: "Cargo profile"
         type: choice
@@ -27,9 +37,11 @@ permissions:
   contents: read
   actions: read
 
+# A gate dispatch (line set) is superseded by the next one for its branch: hosted macOS runners are scarce (5 at a time
+# on this plan) and a release's signing job must not queue behind a pin tree nobody will land.
 concurrency:
-  group: build-rune-engine-${{ github.ref }}-${{ inputs.tree || 'head' }}
-  cancel-in-progress: false
+  group: build-rune-engine-${{ inputs.line && format('gate-{0}', inputs.line) || format('{0}-{1}', github.ref, inputs.tree || 'head') }}
+  cancel-in-progress: ${{ inputs.line && true || false }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -53,6 +65,7 @@ jobs:
       launchers: ${{ steps.pick.outputs.launchers }}
       version: ${{ steps.pick.outputs.version }}
       stored-suffix: ${{ steps.pick.outputs.stored-suffix }}
+      phone: ${{ steps.pick.outputs.phone }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +76,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           TREE: ${{ inputs.tree }}
+          TARGETS: ${{ inputs.targets || 'all' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           engines='[
@@ -84,9 +98,19 @@ jobs:
           # A dispatched tree keeps this commit's scripts (an older tree may lack them) and is keyed by its own engine.
           commit=HEAD
           if [ -n "$TREE" ]; then git fetch --quiet --depth=1 --filter=blob:none origin "$TREE"; commit=FETCH_HEAD; fi
+          # A tree dispatch (the pin gate) builds only what its pin changes, and no macOS launcher (Build Launchers covers
+          # the launcher; the pin doesn't touch it): each macOS job here holds one of the plan's 5 hosted macOS runners.
+          if [ -n "$TREE" ]; then
+            launchers=$(jq -c 'map(select(.runner | startswith("macos") | not))' <<<"$launchers")
+            if [ "$TARGETS" = phone ]; then engines='[]'; launchers='[]'; fi
+          fi
+          phone=0
+          if [ "$EVENT" = workflow_dispatch ] && [ "$TARGETS" != desktop ] && [ -n "$(git ls-tree "$commit" packages/mobile-rune/scripts/build-ios.sh)" ]; then phone=1; fi
+          echo "phone=$phone" >> "$GITHUB_OUTPUT"
           version="$(node scripts/engine-version.mjs "$commit")"
           [[ "$version" =~ ^[0-9a-f]{12}$ ]] || { echo "bad engine version '$version'" >&2; exit 1; }
-          stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile "$PROFILE" --features "$ENGINE_FEATURES" $(jq -r '.[].platform' <<<"$engines"))
+          stored='{}'
+          [ "$engines" = '[]' ] || stored=$(node scripts/stored-engine-builds.mjs --version "$version" --profile "$PROFILE" --features "$ENGINE_FEATURES" $(jq -r '.[].platform' <<<"$engines"))
           # A stored platform only downloads and re-uploads its build: any Linux runner does, and it is never optional.
           engines=$(jq -c --argjson stored "$stored" 'map(if $stored[.platform] then . + {stored: $stored[.platform], runner: "ubuntu-24.04", optional: false} else . end)' <<<"$engines")
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -97,6 +121,7 @@ jobs:
   engine:
     name: engine (${{ matrix.platform }})
     needs: plan
+    if: needs.plan.outputs.engines != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -311,8 +336,8 @@ jobs:
 
   linux-launch:
     name: launch (linux-x64, headless sway + lavapipe)
-    needs: engine
-    if: ${{ !cancelled() }}
+    needs: [plan, engine]
+    if: ${{ !cancelled() && needs.plan.outputs.engines != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -450,8 +475,8 @@ jobs:
 
   windows-launch:
     name: launch (win-x64, WebView2)
-    needs: engine
-    if: ${{ !cancelled() }}
+    needs: [plan, engine]
+    if: ${{ !cancelled() && needs.plan.outputs.engines != '[]' }}
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -553,6 +578,7 @@ jobs:
   launchers:
     name: launcher compiles (${{ matrix.os }})
     needs: plan
+    if: needs.plan.outputs.launchers != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -602,6 +628,7 @@ jobs:
   # page and for a scroller inside it (scripts/ci/htmlpage-check, on the real PageHost). Needs no Rune or Hermes.
   htmlpage:
     name: htmlpage (wheel scroll + sticky)
+    if: inputs.targets != 'phone'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -656,7 +683,8 @@ jobs:
   # scripts/engine-pin-gate.mjs dispatches them for a pin.
   phone-ios:
     name: phone (ios-sim build + link)
-    if: github.event_name == 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.phone == '1'
     runs-on: macos-15
     timeout-minutes: 90
     defaults:
@@ -727,7 +755,8 @@ jobs:
 
   phone-android:
     name: phone (android build + link)
-    if: github.event_name == 'workflow_dispatch'
+    needs: plan
+    if: needs.plan.outputs.phone == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:
