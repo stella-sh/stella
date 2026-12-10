@@ -142,7 +142,8 @@ function onMessageLink(url: string) {
   else openExternalUrl(url);
 }
 
-export function MessageText({ m, color }: { m: SocialMessage; color: string }) {
+/** In your own bubble the accent would vanish into the bubble fill, so mentions and links take the bubble's text colour there. */
+export function MessageText({ m, color, mine = false }: { m: SocialMessage; color: string; mine?: boolean }) {
   const s = useChatSurfaceLook();
   const t = useTokens();
   const text = m.text;
@@ -154,8 +155,8 @@ export function MessageText({ m, color }: { m: SocialMessage; color: string }) {
         : text
             .split(/(@[a-z0-9_]{3,20}\b|https?:\/\/[^\s<>]+[^\s<>.,;:!?'")\]])/giu)
             .filter(Boolean)
-            .map((p) => (p.startsWith("@") ? { t: p, c: t.c.primary, w: 550 } : /^https?:/u.test(p) ? { t: p, c: t.c.primary, href: p } : { t: p })),
-    [rich, text, t.c.primary],
+            .map((p) => (p.startsWith("@") ? (mine ? { t: p, c: color, w: 650 } : { t: p, c: t.c.primary, w: 550 }) : /^https?:/u.test(p) ? (mine ? { t: p, c: color, u: color, href: p } : { t: p, c: t.c.primary, href: p }) : { t: p })),
+    [rich, text, t.c.primary, mine, color],
   );
   if (rich) return <col minW={0} dir={textDir(text)}><ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} /></col>;
   return <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
@@ -389,7 +390,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           {t("messages.deleted")}
         </text>
       ) : (
-        <MessageText m={m} color={color} />
+        <MessageText m={m} color={color} mine={mine} />
       )}
     </col>
   ) : null;
@@ -641,13 +642,15 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
   );
 }
 
-/** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
 /** Same fade as Stella's chat where the timeline runs under the composer and dock. */
 const END_FADE_STOPS: [number, number][] = [
   [0.4, 0.86],
   [0.72, 0.62],
   [1, 0.4],
 ];
+const TOP_FADE = { size: 20, linear: true };
+
+/** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
 
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
@@ -762,7 +765,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
-      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { bottom: { size: bottomInset, stops: END_FADE_STOPS } } : undefined}>
+      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { top: TOP_FADE, bottom: { size: bottomInset, stops: END_FADE_STOPS } } : { top: TOP_FADE }}>
         <col w="full" grow={1} />
         <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
           {win.hasOlder ? (
