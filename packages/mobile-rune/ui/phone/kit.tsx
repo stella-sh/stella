@@ -806,10 +806,13 @@ export function NavRow({
   attention = false,
   external = false,
   chevron = true,
+  labelLines = 1,
   onPress,
 }: {
   id?: string;
   label: string;
+  /** Lines the label may take before it truncates (a long translated label beside a value). */
+  labelLines?: number;
   trailing?: string;
   trailingDot?: ReactNode;
   attention?: boolean;
@@ -822,7 +825,7 @@ export function NavRow({
   return (
     <row id={id} role="button" label={trailing ? `${label}, ${trailing}` : label} focusable minH={50} align="center" gap={12} {...PRESS} onPress={onPress}>
       <row grow={1} minW={0} align="center" gap={8}>
-        <text {...TEXT.navLabel} color={c.text} maxLines={1} shrink>
+        <text {...TEXT.navLabel} color={c.text} maxLines={labelLines} shrink>
           {label}
         </text>
         {attention ? <Dot size={6} /> : null}

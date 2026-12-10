@@ -187,7 +187,7 @@ function MessagesNotifyRow() {
   const me = useSocialInbox()?.me;
   if (!available || !me) return null;
   const level = me.notify ?? "all";
-  return <NavRow id="phone-account-messages-notify" label={t("messages.phone.messagesNotifications")} trailing={t(`messages.phone.notify.${level}`)} onPress={() => void pickNotify({}, level, t)} />;
+  return <NavRow id="phone-account-messages-notify" label={t("messages.phone.messagesNotifications")} labelLines={2} trailing={t(`messages.phone.notify.${level}`)} onPress={() => void pickNotify({}, level, t)} />;
 }
 
 /** Signing out and deleting the account, shared by the More fold's Delete and the Sign out row (either one busy holds both). */

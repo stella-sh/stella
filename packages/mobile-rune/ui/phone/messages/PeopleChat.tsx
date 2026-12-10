@@ -322,16 +322,24 @@ const COLON_QUERY = /(^|\s):([a-z0-9_]{1,32})$/u;
 type EmoteKit = { communityId: string | null; mineByUrl: Map<string, { id: string; name: string }>; teamByUrl: Map<string, string>; removed: Set<string>; canRemove: boolean };
 
 /** One picture's actions (as the desktop's menu items): add it to yours or to this Team, a Team admin's removal, reporting it. */
+/** Which of a picture's actions apply here (none for your own picture outside a Team: then it gets no menu item). */
+function emoteActionIds(e: { url: string }, kit: EmoteKit): Array<"mine" | "team" | "remove" | "report"> {
+  const own = kit.mineByUrl.get(e.url);
+  const inTeam = kit.teamByUrl.get(e.url);
+  return [
+    ...(own ? [] : ["mine" as const]),
+    ...(kit.communityId && own && !inTeam ? ["team" as const] : []),
+    ...(kit.communityId && kit.canRemove && inTeam ? ["remove" as const] : []),
+    ...(own ? [] : ["report" as const]),
+  ];
+}
+
 async function emoteActions(e: { name: string; url: string }, conversationId: string, kit: EmoteKit, t: ReturnType<typeof useT>) {
   const code = `:${e.name}:`;
   const own = kit.mineByUrl.get(e.url);
   const inTeam = kit.teamByUrl.get(e.url);
-  const actions = [
-    ...(own ? [] : [{ id: "mine", label: t("messages.emotes.addToMine", { name: code }) }]),
-    ...(kit.communityId && own && !inTeam ? [{ id: "team", label: t("messages.emotes.addToTeam", { name: code }) }] : []),
-    ...(kit.communityId && kit.canRemove && inTeam ? [{ id: "remove", label: t("messages.emotes.removeFromTeam", { name: code }) }] : []),
-    ...(own ? [] : [{ id: "report", label: t("messages.emotes.report", { name: code }) }]),
-  ];
+  const label = { mine: "messages.emotes.addToMine", team: "messages.emotes.addToTeam", remove: "messages.emotes.removeFromTeam", report: "messages.emotes.report" } as const;
+  const actions = emoteActionIds(e, kit).map((id) => ({ id, label: t(label[id], { name: code }) }));
   if (actions.length === 0) return;
   const picked = await phoneSheet({ title: code, actions, destructive: "report", cancel: t("mobile.common.cancel") });
   try {
@@ -379,11 +387,16 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
     const out: Array<{ name: string; url: string }> = [];
     const seen = new Set<string>();
     for (const [name, url] of [...Object.entries(m.emotes ?? {}), ...m.reactions.flatMap((r) => (r.emote ? [[r.emote.name, r.emote.url] as const] : []))]) {
-      if (seen.has(url) || emoteKit.removed.has(url)) continue;
+      if (seen.has(url) || emoteKit.removed.has(url) || emoteActionIds({ url }, emoteKit).length === 0) continue;
       seen.add(url);
       out.push({ name, url });
     }
-    return out.slice(0, 3);
+    // Two people's same-named pictures read apart by their place: ":kitty: (1)", ":kitty: (2)".
+    const kept = out.slice(0, 3);
+    return kept.map((e, i) => {
+      const same = kept.filter((x) => x.name === e.name);
+      return { ...e, label: same.length > 1 ? `:${e.name}: (${same.indexOf(e) + 1})` : `:${e.name}:` };
+    });
   }, [m.deleted, m.emotes, m.reactions, emoteKit]);
   const held: HeldMessage = {
     role: mine ? "user" : "assistant",
@@ -402,7 +415,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             ...(canSend ? [{ id: "reply", label: t("messages.actions.reply"), icon: "reply", run: () => messagesNav.replyTo({ conversationId, seq: m.seq }) }] : []),
             ...(m.text ? [{ id: "copy", label: t("messages.actions.copy"), icon: "copy", run: () => void rune().clipboard.writeText(m.text) }] : []),
             ...(canSend && canPin ? [{ id: "pin", label: m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin"), icon: "pin", run: () => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch((e: unknown) => failed(t, e)) }] : []),
-            ...shownEmotes.map((e) => ({ id: `emote-${e.url.slice(e.url.lastIndexOf("/") + 1)}`, label: `:${e.name}:`, icon: "smile", afterClose: true, run: () => void emoteActions(e, conversationId, emoteKit!, t) })),
+            ...shownEmotes.map((e) => ({ id: `emote-${e.url.slice(e.url.lastIndexOf("/") + 1)}`, label: e.label, icon: "smile", afterClose: true, run: () => void emoteActions(e, conversationId, emoteKit!, t) })),
             ...(mine && m.text && canSend ? [{ id: "edit", label: t("messages.actions.edit"), icon: "pencil", run: () => setEditing({ conversationId, seq: m.seq, text: m.text, original: m.text }) }] : []),
             ...(mine
               ? [{ id: "delete", label: t("messages.actions.delete"), icon: "trash", destructive: true, afterClose: true, run: () => void confirmDelete(conversationId, m.seq, t) }]
