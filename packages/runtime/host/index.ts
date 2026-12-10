@@ -2839,6 +2839,31 @@ export class StellaRuntimeHost {
       { ensureWorker: true, recordActivity: false },
     );
   }
+  /** Downloads Drive paths kept online only (waking the runtime), so a program opening them by path gets the file. */
+  async driveEnsureLocal(paths: string[]) {
+    type Result = import("../kernel/drive-sync/drive-sync.js").DriveLocalResult;
+    // Only placeholders (no permissions at all) need the runtime, so opening a file that is already here never wakes it.
+    const folder = path.join(this.options.initializeParams.stellaDataDirPath, "drive");
+    const needed: string[] = [];
+    const results: Result[] = [];
+    for (const given of paths) {
+      const resolved = path.resolve(folder, given);
+      const rel = path.relative(folder, resolved);
+      const inside = rel && !rel.startsWith("..") && !path.isAbsolute(rel);
+      const stat = inside ? await fs.lstat(path.join(folder, rel)).catch(() => null) : null;
+      if (stat?.isFile() && (stat.mode & 0o777) === 0) needed.push(resolved);
+      else results.push({ path: given, state: inside ? "local" : "not-in-drive" });
+    }
+    if (needed.length === 0) return results;
+    return [
+      ...results,
+      ...(await this.requestWorker<Result[]>(
+        METHOD_NAMES.INTERNAL_WORKER_DRIVE_ENSURE_LOCAL,
+        { paths: needed },
+        { ensureWorker: true, recordActivity: true },
+      )),
+    ];
+  }
   async driveSetKept(paths: string[], kept: boolean) {
     return await this.requestWorker<{ ok: boolean }>(
       METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT,

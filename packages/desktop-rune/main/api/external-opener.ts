@@ -20,6 +20,7 @@ import {
 } from "@stella/contracts/desktop/external-openers";
 import { isCloudWorkspacePath } from "@stella/contracts/cloud-world-paths";
 import { localPathNotFoundMessage } from "@stella/contracts/device-files";
+import { readyDriveFile } from "../services/drive-files.js";
 
 const CLOUD_WORKSPACE_OPEN_ERROR =
   "This file lives in Stella's cloud workspace, not on this computer, so there is no local file to open. Ask Stella to put it in your Drive.";
@@ -269,7 +270,7 @@ export const createExternalOpenerApi = () => ({
       if (isCloudWorkspacePath(filePath)) {
         return { ok: false, error: CLOUD_WORKSPACE_OPEN_ERROR };
       }
-      const missing = await localPathMissingError(filePath);
+      const missing = (await localPathMissingError(filePath)) ?? (await readyDriveFile(filePath));
       if (missing) return { ok: false, error: missing };
       if (openerId === "__default") {
         const error = await shell.openPath(filePath);
@@ -294,7 +295,7 @@ export const createExternalOpenerApi = () => ({
       if (isCloudWorkspacePath(filePath)) {
         return { ok: false, error: CLOUD_WORKSPACE_OPEN_ERROR };
       }
-      const missing = await localPathMissingError(filePath);
+      const missing = (await localPathMissingError(filePath)) ?? (await readyDriveFile(filePath));
       if (missing) return { ok: false, error: missing };
       const error = await shell.openPath(filePath);
       return error ? { ok: false, error } : { ok: true };

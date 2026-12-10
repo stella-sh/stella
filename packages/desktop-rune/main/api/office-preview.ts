@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import fs from "node:fs/promises";
+import { readyDriveFile } from "../services/drive-files.js";
 import path from "node:path";
 import { arch, platform } from "node:os";
 import { spawn } from "node:child_process";
@@ -288,6 +289,8 @@ export const createOfficePreviewApi = (
     }
 
     let fetched: Uint8Array | null = null;
+    const notReady = await readyDriveFile(sourcePath);
+    if (notReady) throw new Error(notReady);
     const stats = await fs.stat(sourcePath).catch(async (caught: unknown) => {
       if ((caught as NodeJS.ErrnoException | null)?.code !== "ENOENT")
         throw caught;

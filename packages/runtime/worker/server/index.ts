@@ -93,6 +93,7 @@ const lazyRunnerOpsHandlers = lazyHandlerGroup(
     METHOD_NAMES.INTERNAL_WORKER_GOOGLE_WORKSPACE_DISCONNECT,
     METHOD_NAMES.INTERNAL_WORKER_DRIVE_KEEP_STATE,
     METHOD_NAMES.INTERNAL_WORKER_DRIVE_SET_KEPT,
+    METHOD_NAMES.INTERNAL_WORKER_DRIVE_ENSURE_LOCAL,
   ],
   async () => (await import("./handlers/runner-ops.js")).runnerOpsHandlers,
 );

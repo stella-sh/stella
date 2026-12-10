@@ -735,6 +735,13 @@ export const createStellaHostRunner = (
       if (!driveSyncHandle) return { onDemand: false, states: [] };
       return driveSyncHandle.keepState(paths);
     },
+    driveEnsureLocal: async (paths) => {
+      ensureDriveSyncStarted();
+      await driveSyncStartPromise?.catch(() => undefined);
+      const sync = driveSyncHandle;
+      if (!sync) return paths.map((given) => ({ path: given, state: "failed" as const, offline: false, error: "Stella Drive isn't syncing on this computer" }));
+      return await sync.ensureLocal(paths);
+    },
     driveSetKept: async (paths, kept) => {
       const sync = driveSyncHandle;
       if (!sync) throw new Error("Stella Drive isn't syncing on this computer yet.");
