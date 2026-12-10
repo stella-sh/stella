@@ -37,6 +37,8 @@ export type HubMessage = {
   deleted: boolean;
   pinned: boolean;
   linkPreview: HubLinkPreview | null;
+  /** Emote name → picture URL, for the `:name:` its text and reactions use. */
+  emotes: Record<string, string>;
 };
 
 export type HubChannel = {

@@ -96,6 +96,7 @@ type MessageRow = {
   client_id: string | null;
   pinned_at: number | null;
   link_preview: string | null;
+  emotes: string | null;
 };
 
 type ChannelRow = { channel_id: string; name: string; created_at: number; deleted: number; last_seq: number; rev: number; private: number; topic: string };
@@ -164,6 +165,7 @@ export type HubPostInput = {
   attachments: Array<SocialAttachment & { key: string }>;
   replyToSeq?: number;
   via?: "stella";
+  emotes?: Record<string, string>;
 };
 
 export class SocialHub extends DurableObject<Cloudflare.Env> {
@@ -175,6 +177,9 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     for (const statement of SCHEMA) this.sql.exec(statement);
+    if (!this.sql.exec("SELECT 1 AS x FROM pragma_table_info('messages') WHERE name = 'emotes'").toArray().length) {
+      this.sql.exec("ALTER TABLE messages ADD COLUMN emotes TEXT");
+    }
     this.calls = new HubCalls(this.callHost());
   }
 
@@ -420,6 +425,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       deleted: row.deleted === 1,
       pinned: row.pinned_at !== null && row.deleted === 0,
       linkPreview: row.deleted ? null : parseJson<HubLinkPreview | null>(row.link_preview, null),
+      emotes: row.deleted ? {} : parseJson<Record<string, string>>(row.emotes, {}),
     };
   }
 
@@ -741,8 +747,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         }
         const attachments: SocialAttachment[] = input.attachments.map(({ key: _key, ...attachment }) => attachment);
         this.run(
-          `INSERT INTO messages (channel_id, seq, id, rev, author_id, via, text, attachments, reply_to, mentions, created_at, client_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO messages (channel_id, seq, id, rev, author_id, via, text, attachments, reply_to, mentions, created_at, client_id, emotes)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           channel.channel_id,
           seq,
           `m_${crypto.randomUUID().replaceAll("-", "")}`,
@@ -755,6 +761,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           JSON.stringify(mentions),
           now,
           input.clientId,
+          input.emotes && Object.keys(input.emotes).length ? JSON.stringify(input.emotes) : null,
         );
         for (const attachment of input.attachments) {
           this.run(
@@ -792,7 +799,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async edit(input: { personId: string; channelId: string; seq: number; text: string }): Promise<HubResult<null>> {
+  async edit(input: { personId: string; channelId: string; seq: number; text: string; emotes?: Record<string, string> }): Promise<HubResult<null>> {
     return await this.guard(() => {
       this.activeMember(input.personId);
       this.channel(input.channelId);
@@ -801,7 +808,20 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         if (row.author_id !== input.personId || row.system) fail("FORBIDDEN", "You can only edit your own messages.");
         if (row.deleted) fail("CONFLICT", "That message was deleted.");
         if (!input.text.trim() && parseJson<unknown[]>(row.attachments, []).length === 0) fail("BAD_REQUEST", "A message needs text or an attachment.");
-        this.run("UPDATE messages SET text = ?, edited_at = ? WHERE channel_id = ? AND seq = ?", input.text, Date.now(), row.channel_id, row.seq);
+        const reacted = Object.fromEntries(
+          Object.entries(parseJson<Record<string, string>>(row.emotes, {})).filter(([name]) =>
+            this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ?", row.channel_id, row.seq, `:${name}:`),
+          ),
+        );
+        const emotes = { ...reacted, ...(input.emotes ?? {}) };
+        this.run(
+          "UPDATE messages SET text = ?, edited_at = ?, emotes = ? WHERE channel_id = ? AND seq = ?",
+          input.text,
+          Date.now(),
+          Object.keys(emotes).length ? JSON.stringify(emotes) : null,
+          row.channel_id,
+          row.seq,
+        );
         this.run("DELETE FROM messages_fts WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         if (input.text.trim()) this.run("INSERT INTO messages_fts (text, channel_id, seq) VALUES (?, ?, ?)", input.text, row.channel_id, row.seq);
       });
@@ -823,7 +843,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         }
         if (row.system) fail("FORBIDDEN", "That message can't be removed.");
         this.run(
-          "UPDATE messages SET deleted = 1, text = '', attachments = '[]', edited_at = ? WHERE channel_id = ? AND seq = ?",
+          "UPDATE messages SET deleted = 1, text = '', attachments = '[]', emotes = NULL, edited_at = ? WHERE channel_id = ? AND seq = ?",
           Date.now(),
           row.channel_id,
           row.seq,
@@ -839,7 +859,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async react(input: { personId: string; channelId: string; seq: number; emoji: string; on: boolean }): Promise<HubResult<null>> {
+  async react(input: { personId: string; channelId: string; seq: number; emoji: string; on: boolean; emoteUrl?: string }): Promise<HubResult<null>> {
     return await this.guard(() => {
       this.activeMember(input.personId);
       this.channel(input.channelId);
@@ -851,6 +871,15 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           const distinct = this.all<{ emoji: string }>("SELECT DISTINCT emoji FROM reactions WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
           if (!distinct.some((entry) => entry.emoji === input.emoji) && distinct.length >= SOCIAL_LIMITS.distinctReactionsPerMessage) {
             fail("BAD_REQUEST", "That message has as many different reactions as it can hold.");
+          }
+          const emote = /^:([a-z0-9_]{2,32}):$/u.exec(input.emoji)?.[1];
+          if (emote) {
+            const emotes = parseJson<Record<string, string>>(row.emotes, {});
+            if (!emotes[emote]) {
+              if (!input.emoteUrl) fail("BAD_REQUEST", "That emote isn't available here.");
+              emotes[emote] = input.emoteUrl!;
+              this.run("UPDATE messages SET emotes = ? WHERE channel_id = ? AND seq = ?", JSON.stringify(emotes), row.channel_id, row.seq);
+            }
           }
           this.run("INSERT OR IGNORE INTO reactions (channel_id, seq, emoji, person_id, at) VALUES (?, ?, ?, ?, ?)", row.channel_id, row.seq, input.emoji, input.personId, Date.now());
         } else {

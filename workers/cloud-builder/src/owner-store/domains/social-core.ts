@@ -537,6 +537,7 @@ export const messageView = (message: HubMessage, me: MeRow | null): SocialMessag
   mentionsMe: me ? message.mentions.includes(me.person_id) : false,
   pinned: message.pinned,
   linkPreview: message.linkPreview,
+  ...(message.emotes && Object.keys(message.emotes).length ? { emotes: message.emotes } : {}),
   system: message.system,
   createdAt: message.createdAt,
   editedAt: message.editedAt,
@@ -1795,6 +1796,14 @@ export type SocialSendHooks = {
 /** Filled in by the files module (attachments, link previews). */
 export const socialSendHooks: Partial<SocialSendHooks> = {};
 
+/** Filled in by the emotes module: `:name:` in a text resolved to pictures (the sender's emotes, then the Team's). */
+export const socialEmoteHooks: {
+  resolve?: (ctx: OwnerContext, input: { text: string; communityId: string | null }) => Promise<Record<string, string>>;
+} = {};
+
+const emotesFor = async (ctx: OwnerContext, hubId: string, text: string): Promise<Record<string, string>> =>
+  (await socialEmoteHooks.resolve?.(ctx, { text, communityId: hubKindOf(hubId) === "community" ? hubId : null })) ?? {};
+
 export const send = async (
   ctx: OwnerContext,
   args: Args<"social.send"> & { drivePaths?: string[] },
@@ -1826,9 +1835,11 @@ export const send = async (
     if (!socialSendHooks.seal) throw new RpcError("UNAVAILABLE", "Files can't be sent yet.");
     attachments = await socialSendHooks.seal(ctx, { hubId, attachmentIds, drivePaths, clientId: args.clientId });
   }
+  const emotes = await emotesFor(ctx, hubId, text);
   const posted = await hubValue(
     hubStub(ctx.env, hubId).post({
       author: selfOrThrow(ctx),
+      ...(Object.keys(emotes).length ? { emotes } : {}),
       channelId,
       clientId: args.clientId,
       text,
@@ -1881,7 +1892,8 @@ export const send = async (
 export const editMessage = async (ctx: OwnerContext, args: Args<"social.edit">): Promise<Result<"social.edit">> => {
   const me = requireWriter(ctx);
   const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
-  await hubValue(hubStub(ctx.env, hubId).edit({ personId: me.person_id, channelId, seq: args.seq, text: args.text }));
+  const emotes = await emotesFor(ctx, hubId, args.text);
+  await hubValue(hubStub(ctx.env, hubId).edit({ personId: me.person_id, channelId, seq: args.seq, text: args.text, emotes }));
   return { ok: true };
 };
 
@@ -1903,7 +1915,9 @@ export const react = async (ctx: OwnerContext, args: Args<"social.react">): Prom
   const me = requireWriter(ctx);
   if (!isReaction(args.emoji)) throw new RpcError("BAD_REQUEST", "That isn't a reaction.");
   const { hubId, channelId } = await knownOrFetched(ctx, args.conversationId);
-  await hubValue(hubStub(ctx.env, hubId).react({ personId: me.person_id, channelId, seq: args.seq, emoji: args.emoji, on: args.on }));
+  const emote = args.on ? /^:([a-z0-9_]{2,32}):$/u.exec(args.emoji)?.[1] : undefined;
+  const emoteUrl = emote ? (await emotesFor(ctx, hubId, args.emoji))[emote] : undefined;
+  await hubValue(hubStub(ctx.env, hubId).react({ personId: me.person_id, channelId, seq: args.seq, emoji: args.emoji, on: args.on, ...(emoteUrl ? { emoteUrl } : {}) }));
   return { ok: true };
 };
 
