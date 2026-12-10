@@ -5211,7 +5211,12 @@
       "title": "התראות",
       "all": "כל ההודעות",
       "mentions": "רק אזכורי @",
-      "none": "שום דבר"
+      "none": "שום דבר",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "צפייה בפרופיל",

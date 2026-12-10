@@ -5081,7 +5081,12 @@
       "title": "通知",
       "all": "すべてのメッセージ",
       "mentions": "@メンションのみ",
-      "none": "なし"
+      "none": "なし",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "プロフィールを見る",

@@ -5147,7 +5147,12 @@
       "title": "Értesítések",
       "all": "Minden üzenet",
       "mentions": "Csak @említések",
-      "none": "Semmi"
+      "none": "Semmi",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Profil megtekintése",

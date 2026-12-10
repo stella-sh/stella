@@ -5081,7 +5081,12 @@
       "title": "การแจ้งเตือน",
       "all": "ทุกข้อความ",
       "mentions": "เฉพาะ @การกล่าวถึง",
-      "none": "ไม่แจ้งเตือน"
+      "none": "ไม่แจ้งเตือน",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "ดูโปรไฟล์",

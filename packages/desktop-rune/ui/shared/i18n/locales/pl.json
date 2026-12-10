@@ -5275,7 +5275,12 @@
       "title": "Powiadomienia",
       "all": "Wszystkie wiadomości",
       "mentions": "Tylko @wzmianki",
-      "none": "Żadne"
+      "none": "Żadne",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Zobacz profil",

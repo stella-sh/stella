@@ -5147,7 +5147,12 @@
       "title": "Aviseringar",
       "all": "Alla meddelanden",
       "mentions": "Bara @omnämnanden",
-      "none": "Inga"
+      "none": "Inga",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Visa profil",

@@ -5147,7 +5147,12 @@
       "title": "Ειδοποιήσεις",
       "all": "Όλα τα μηνύματα",
       "mentions": "Μόνο @αναφορές",
-      "none": "Καμία"
+      "none": "Καμία",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Προβολή προφίλ",

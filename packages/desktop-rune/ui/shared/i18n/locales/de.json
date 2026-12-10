@@ -5147,7 +5147,12 @@
       "title": "Benachrichtigungen",
       "all": "Alle Nachrichten",
       "mentions": "Nur @Erwähnungen",
-      "none": "Keine"
+      "none": "Keine",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Profil ansehen",

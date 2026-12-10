@@ -5087,7 +5087,12 @@
       "title": "Thông báo",
       "all": "Tất cả tin nhắn",
       "mentions": "Chỉ khi được @nhắc đến",
-      "none": "Không gì cả"
+      "none": "Không gì cả",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Xem hồ sơ",

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import {
   app,
   nativeImage,
+  Notification,
   type BrowserWindow,
 } from "../../host/platform/index.ts";
 import {
@@ -14,11 +15,29 @@ import {
   getMessageSoundPreferences,
   updateLocalPreferences,
 } from "@stella/node-shared/preferences/local-preferences";
-import { notify } from "./define.js";
+import { notify, subscribe } from "./define.js";
+import { messagesNotificationClicked } from "./events.js";
 
 export type ChatAlertApiOptions = {
   getStellaDataDir: () => string | null;
   getFullWindow: () => BrowserWindow | null;
+  showWindow: () => void;
+};
+
+/** A person's message shown as an OS notification; the window chose the words. */
+export type MessagesNotification = {
+  conversationId: string;
+  title: string;
+  body: string;
+  silent: boolean;
+};
+
+const NOTIFICATION_TITLE_CHARS = 120;
+const NOTIFICATION_BODY_CHARS = 240;
+
+const clipLine = (text: unknown, max: number): string => {
+  const line = String(text ?? "").replace(/\s+/gu, " ").trim();
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 };
 
 const MAX_BADGE_COUNT = 999;
@@ -130,6 +149,19 @@ export const createChatAlertApi = (options: ChatAlertApiOptions) => {
       setUnreadBadge: notify((badge: UnreadBadge) => {
         applyUnreadBadge(badge, options.getFullWindow());
       }),
+      showMessagesNotification: notify((note: MessagesNotification) => {
+        const conversationId = typeof note?.conversationId === "string" ? note.conversationId : "";
+        const title = clipLine(note?.title, NOTIFICATION_TITLE_CHARS);
+        if (!conversationId || !title || !Notification.isSupported()) return;
+        const notification = new Notification({ title, body: clipLine(note.body, NOTIFICATION_BODY_CHARS), silent: note.silent === true });
+        notification.on("click", () => {
+          options.showWindow();
+          const window = options.getFullWindow();
+          if (window && !window.isDestroyed()) messagesNotificationClicked.send(window.webContents, { conversationId });
+        });
+        notification.show();
+      }),
+      onMessagesNotificationClick: subscribe(messagesNotificationClicked),
     },
   };
 };

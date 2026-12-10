@@ -370,6 +370,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
     const chatAlertApi = createChatAlertApi({
         getStellaDataDir: lifecycle.getStellaDataDir,
         getFullWindow: () => state.windowManager?.getFullWindow() ?? null,
+        showWindow: () => state.windowManager?.showWindow(),
     });
     const anonymousCountsApi = createAnonymousCountsApi({
         counts: services.anonymousCounts,

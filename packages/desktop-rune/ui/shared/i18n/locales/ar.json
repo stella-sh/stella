@@ -5403,7 +5403,12 @@
       "title": "الإشعارات",
       "all": "كل الرسائل",
       "mentions": "الإشارات (@) فقط",
-      "none": "لا شيء"
+      "none": "لا شيء",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "عرض الملف الشخصي",

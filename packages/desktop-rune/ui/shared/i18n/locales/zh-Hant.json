@@ -5081,7 +5081,12 @@
       "title": "通知",
       "all": "所有訊息",
       "mentions": "僅 @提及",
-      "none": "無"
+      "none": "無",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "查看個人資料",

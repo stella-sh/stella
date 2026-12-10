@@ -5211,7 +5211,12 @@
       "title": "Notificaciones",
       "all": "Todos los mensajes",
       "mentions": "Solo @menciones",
-      "none": "Ninguna"
+      "none": "Ninguna",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Ver perfil",

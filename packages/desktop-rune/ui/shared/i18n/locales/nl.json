@@ -5147,7 +5147,12 @@
       "title": "Meldingen",
       "all": "Alle berichten",
       "mentions": "Alleen @vermeldingen",
-      "none": "Geen"
+      "none": "Geen",
+      "withHandle": "{name} (@{handle})",
+      "groupTitle": "{name} in {group}",
+      "channelTitle": "{name} in {place}",
+      "channelPlace": "#{channel} ({team})",
+      "channelOnly": "#{channel}"
     },
     "more": {
       "profile": "Profiel bekijken",
