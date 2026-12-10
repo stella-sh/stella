@@ -810,7 +810,7 @@
           "name": "stella-v2-cloud-builder-prod-sandbox-do",
           "scheduling_policy": "durable_object",
           "images": {
-            "sandbox": { "dockerfile": "./Dockerfile" },
+            "sandbox": { "image": "registry.cloudflare.com/f34b91c9c7dc22f0aef0ba855a9f026f/stella-v2-cloud-builder-prod-sandbox-sandbox@sha256:430c54ec0bc5d6761b5920adb6aba86c359367e171ca2a71d947fd5cea6b87b2" },
           },
         },
       ],
