@@ -4617,7 +4617,8 @@
       "edit": "수정",
       "delete": "삭제",
       "report": "메시지 신고…",
-      "block": "{name}님 차단"
+      "block": "{name}님 차단",
+      "remove": "Remove message"
     },
     "header": {
       "call": "통화 시작",
@@ -4635,7 +4636,18 @@
       "renamed": "{name}님이 이름을 '{title}'(으)로 바꿨어요",
       "pinned": "{name}님이 메시지를 고정했어요",
       "callStarted": "{name}님이 통화를 시작했어요",
-      "callEnded": "통화가 종료됐어요"
+      "callEnded": "통화가 종료됐어요",
+      "youCreated": "You started this group",
+      "youAdded": "You added {people}",
+      "addedYou": "{name} added you",
+      "addedYouAnd": "{name} added you and {people}",
+      "youJoined": "You joined",
+      "youLeft": "You left",
+      "youRemoved": "You removed {person}",
+      "removedYou": "{name} removed you",
+      "youRenamed": "You renamed this to {title}",
+      "youPinned": "You pinned a message",
+      "youCallStarted": "You started a call"
     },
     "activity": {
       "typingOne": "{name}님이 입력 중",
@@ -4645,11 +4657,14 @@
     "composer": {
       "person": "{name}님에게 메시지 보내기",
       "group": "{name}에 메시지 보내기",
-      "channel": "#{name}에 메시지 보내기"
+      "channel": "#{name}에 메시지 보내기",
+      "readOnly": "You can't send messages here"
     },
     "empty": {
       "title": "열린 대화가 없어요",
-      "body": "왼쪽에서 대화 상대를 고르거나 친구를 추가해 시작하세요."
+      "body": "왼쪽에서 대화 상대를 고르거나 친구를 추가해 시작하세요.",
+      "firstTitle": "No conversations yet",
+      "firstBody": "Add a friend by their @handle or share your invite link."
     },
     "addFriend": {
       "title": "친구 추가",
@@ -4664,6 +4679,59 @@
       "copied": "복사됨",
       "pending": "{name}님의 수락을 기다리는 중"
     },
-    "you": "나"
+    "failed": "That didn't go through. Try again.",
+    "sendFailed": "Couldn't send. Your message is back in the box.",
+    "uploadFailed": "Couldn't upload the file. Try again.",
+    "editing": "Editing",
+    "cancelEdit": "Cancel edit",
+    "jumpLatest": "Jump to latest",
+    "jumpNew": {
+      "other": "{count} new messages"
+    },
+    "start": {
+      "dm": "This is the start of your conversation with {name}",
+      "group": "This is the start of {name}",
+      "channel": "Welcome to #{name}"
+    },
+    "signedOut": {
+      "title": "Messages needs a Stella account",
+      "body": "Sign in to message friends, groups and teams.",
+      "action": "Sign in"
+    },
+    "new": {
+      "message": "New message",
+      "group": "New group",
+      "team": "New team"
+    },
+    "newConversation": {
+      "title": "New message",
+      "search": "Search friends",
+      "none": "No friends match",
+      "noFriends": "Add a friend first, then message them here."
+    },
+    "dialogs": {
+      "cancel": "Cancel",
+      "deleteTitle": "Delete this message?",
+      "deleteBody": "It's removed for everyone in the conversation.",
+      "blockTitle": "Block {name}?",
+      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
+      "blockConfirm": "Block",
+      "reportTitle": "Report",
+      "reportMessage": "Report message",
+      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
+      "reportNote": "Anything else we should know (optional)",
+      "reportSend": "Send report",
+      "reported": "Thanks. Your report was sent.",
+      "alsoBlock": "Also block {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Harassment or bullying",
+      "sexual": "Sexual content",
+      "violence": "Violence or threats",
+      "self_harm": "Self-harm",
+      "illegal": "Something illegal",
+      "other": "Something else"
+    }
   }
 }

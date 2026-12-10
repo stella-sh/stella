@@ -4617,7 +4617,8 @@
       "edit": "编辑",
       "delete": "删除",
       "report": "举报消息…",
-      "block": "屏蔽 {name}"
+      "block": "屏蔽 {name}",
+      "remove": "Remove message"
     },
     "header": {
       "call": "发起通话",
@@ -4635,7 +4636,18 @@
       "renamed": "{name} 将名称改为“{title}”",
       "pinned": "{name} 置顶了一条消息",
       "callStarted": "{name} 发起了通话",
-      "callEnded": "通话已结束"
+      "callEnded": "通话已结束",
+      "youCreated": "You started this group",
+      "youAdded": "You added {people}",
+      "addedYou": "{name} added you",
+      "addedYouAnd": "{name} added you and {people}",
+      "youJoined": "You joined",
+      "youLeft": "You left",
+      "youRemoved": "You removed {person}",
+      "removedYou": "{name} removed you",
+      "youRenamed": "You renamed this to {title}",
+      "youPinned": "You pinned a message",
+      "youCallStarted": "You started a call"
     },
     "activity": {
       "typingOne": "{name} 正在输入",
@@ -4645,11 +4657,14 @@
     "composer": {
       "person": "发消息给 {name}",
       "group": "在 {name} 中发消息",
-      "channel": "在 #{name} 中发消息"
+      "channel": "在 #{name} 中发消息",
+      "readOnly": "You can't send messages here"
     },
     "empty": {
       "title": "未打开任何对话",
-      "body": "从左侧选择一个人，或添加好友开始聊天。"
+      "body": "从左侧选择一个人，或添加好友开始聊天。",
+      "firstTitle": "No conversations yet",
+      "firstBody": "Add a friend by their @handle or share your invite link."
     },
     "addFriend": {
       "title": "添加好友",
@@ -4664,6 +4679,59 @@
       "copied": "已复制",
       "pending": "等待 {name} 接受"
     },
-    "you": "你"
+    "failed": "That didn't go through. Try again.",
+    "sendFailed": "Couldn't send. Your message is back in the box.",
+    "uploadFailed": "Couldn't upload the file. Try again.",
+    "editing": "Editing",
+    "cancelEdit": "Cancel edit",
+    "jumpLatest": "Jump to latest",
+    "jumpNew": {
+      "other": "{count} new messages"
+    },
+    "start": {
+      "dm": "This is the start of your conversation with {name}",
+      "group": "This is the start of {name}",
+      "channel": "Welcome to #{name}"
+    },
+    "signedOut": {
+      "title": "Messages needs a Stella account",
+      "body": "Sign in to message friends, groups and teams.",
+      "action": "Sign in"
+    },
+    "new": {
+      "message": "New message",
+      "group": "New group",
+      "team": "New team"
+    },
+    "newConversation": {
+      "title": "New message",
+      "search": "Search friends",
+      "none": "No friends match",
+      "noFriends": "Add a friend first, then message them here."
+    },
+    "dialogs": {
+      "cancel": "Cancel",
+      "deleteTitle": "Delete this message?",
+      "deleteBody": "It's removed for everyone in the conversation.",
+      "blockTitle": "Block {name}?",
+      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
+      "blockConfirm": "Block",
+      "reportTitle": "Report",
+      "reportMessage": "Report message",
+      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
+      "reportNote": "Anything else we should know (optional)",
+      "reportSend": "Send report",
+      "reported": "Thanks. Your report was sent.",
+      "alsoBlock": "Also block {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Harassment or bullying",
+      "sexual": "Sexual content",
+      "violence": "Violence or threats",
+      "self_harm": "Self-harm",
+      "illegal": "Something illegal",
+      "other": "Something else"
+    }
   }
 }

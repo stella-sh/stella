@@ -4619,7 +4619,8 @@
       "edit": "Chỉnh sửa",
       "delete": "Xóa",
       "report": "Báo cáo tin nhắn…",
-      "block": "Chặn {name}"
+      "block": "Chặn {name}",
+      "remove": "Remove message"
     },
     "header": {
       "call": "Bắt đầu cuộc gọi",
@@ -4637,7 +4638,18 @@
       "renamed": "{name} đã đổi tên thành {title}",
       "pinned": "{name} đã ghim một tin nhắn",
       "callStarted": "{name} đã bắt đầu cuộc gọi",
-      "callEnded": "Cuộc gọi đã kết thúc"
+      "callEnded": "Cuộc gọi đã kết thúc",
+      "youCreated": "You started this group",
+      "youAdded": "You added {people}",
+      "addedYou": "{name} added you",
+      "addedYouAnd": "{name} added you and {people}",
+      "youJoined": "You joined",
+      "youLeft": "You left",
+      "youRemoved": "You removed {person}",
+      "removedYou": "{name} removed you",
+      "youRenamed": "You renamed this to {title}",
+      "youPinned": "You pinned a message",
+      "youCallStarted": "You started a call"
     },
     "activity": {
       "typingOne": "{name} đang nhập",
@@ -4647,11 +4659,14 @@
     "composer": {
       "person": "Nhắn tin cho {name}",
       "group": "Nhắn tin trong {name}",
-      "channel": "Nhắn tin trong #{name}"
+      "channel": "Nhắn tin trong #{name}",
+      "readOnly": "You can't send messages here"
     },
     "empty": {
       "title": "Chưa mở cuộc trò chuyện nào",
-      "body": "Chọn một người ở bên trái hoặc thêm bạn để bắt đầu."
+      "body": "Chọn một người ở bên trái hoặc thêm bạn để bắt đầu.",
+      "firstTitle": "No conversations yet",
+      "firstBody": "Add a friend by their @handle or share your invite link."
     },
     "addFriend": {
       "title": "Thêm bạn",
@@ -4666,6 +4681,59 @@
       "copied": "Đã sao chép",
       "pending": "Đang chờ {name} chấp nhận"
     },
-    "you": "bạn"
+    "failed": "That didn't go through. Try again.",
+    "sendFailed": "Couldn't send. Your message is back in the box.",
+    "uploadFailed": "Couldn't upload the file. Try again.",
+    "editing": "Editing",
+    "cancelEdit": "Cancel edit",
+    "jumpLatest": "Jump to latest",
+    "jumpNew": {
+      "other": "{count} new messages"
+    },
+    "start": {
+      "dm": "This is the start of your conversation with {name}",
+      "group": "This is the start of {name}",
+      "channel": "Welcome to #{name}"
+    },
+    "signedOut": {
+      "title": "Messages needs a Stella account",
+      "body": "Sign in to message friends, groups and teams.",
+      "action": "Sign in"
+    },
+    "new": {
+      "message": "New message",
+      "group": "New group",
+      "team": "New team"
+    },
+    "newConversation": {
+      "title": "New message",
+      "search": "Search friends",
+      "none": "No friends match",
+      "noFriends": "Add a friend first, then message them here."
+    },
+    "dialogs": {
+      "cancel": "Cancel",
+      "deleteTitle": "Delete this message?",
+      "deleteBody": "It's removed for everyone in the conversation.",
+      "blockTitle": "Block {name}?",
+      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
+      "blockConfirm": "Block",
+      "reportTitle": "Report",
+      "reportMessage": "Report message",
+      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
+      "reportNote": "Anything else we should know (optional)",
+      "reportSend": "Send report",
+      "reported": "Thanks. Your report was sent.",
+      "alsoBlock": "Also block {name}"
+    },
+    "reasons": {
+      "spam": "Spam",
+      "harassment": "Harassment or bullying",
+      "sexual": "Sexual content",
+      "violence": "Violence or threats",
+      "self_harm": "Self-harm",
+      "illegal": "Something illegal",
+      "other": "Something else"
+    }
   }
 }
