@@ -79,6 +79,9 @@ const stem = (token: string): string => {
   return token;
 };
 
+/** The light stem the cloud index keys words by (`searchToken` applies it before hashing). Not idempotent: stem surface words, never stems. */
+export const historyStem = stem;
+
 const OPAQUE_SQL_RE =
   /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/gu;
 

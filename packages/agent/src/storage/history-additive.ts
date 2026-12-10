@@ -1,3 +1,5 @@
+import { HISTORY_STOPWORDS, HISTORY_SYNONYMS_STRONG, HISTORY_SYNONYMS_WEAK } from "@stella/contracts/history-lexicon";
+
 /**
  * The zero-neural relevance layer of `history.search`, as JavaScript source for the history index
  * worker (which runs from source text, like the rest of WORKER_SOURCE). It sits beside SQLite FTS5
@@ -17,16 +19,14 @@
  * either grows past a share of the build, the index drops itself and is rebuilt on the next search.
  *
  * Must stay free of backticks and dollar-brace sequences: it is spliced into a template literal.
+ * (The shared word lists below are spliced in as JSON when this module loads.)
  */
 export const HISTORY_ADDITIVE_SOURCE = String.raw`
 const ADD_HEAD = 220, ADD_WINDOW = 48, ADD_BLOCK = 64, ADD_NEIGHBORS = 12;
 const ADD_SHORTLIST = 96, ADD_COMMON = 900, ADD_IMPACT_CAP = 900, ADD_RELATED_FLOOR = 0.5;
 const ADD_KIND_BITS = { user: 1, assistant: 2, agent_report: 4, agent_message: 8 };
 const ADD_KIND_CODES = { user: 0, assistant: 1, agent_report: 2, agent_message: 3 };
-const ADD_STOP = new Set(("a an the of in on at to from into out for with without by as and or " +
-  "is was were be been being are it its that this those these i my me we our us you your " +
-  "he she they them their what which who when where why how did do does had have has " +
-  "can could would should will about there then than please find remember").split(" "));
+const ADD_STOP = new Set(${JSON.stringify(HISTORY_STOPWORDS)});
 const ADD_ASCII_WORDS = /[a-z0-9]+/g;
 const ADD_WORDS = /[\p{L}\p{N}]+/gu;
 const ADD_MARKS = /\p{M}+/gu;
@@ -156,32 +156,9 @@ const ADD_LEXICON = (() => {
       for (const a of items) if (a !== s) m.set(a, Math.max(m.get(a) || 0, weight));
     }
   };
-  // Strong: interchangeable in nearly every sense. A word with other everyday senses (track, beat,
-  // store, switch, break, name, block, open...) only ever joins a weak group, so it can rank a
-  // message but never stands in for the word that was asked for.
-  for (const line of [
-    "cursor pointer", "scroll scrolling", "recording recorded", "image picture", "soundtrack song music",
-    "quota allowance", "simulator emulator", "brag gloat boast", "asleep sleeping", "idle inactive unused",
-    "swap replace", "thumbnail preview", "approve grant allow", "halt stop", "retain keep",
-    "omit exclude", "recreate repro reproduce", "branding brand", "error failure fault",
-    "remove delete erase", "restart reboot", "choose select", "config configuration settings",
-    "login signin authenticate", "directory folder", "latency lag", "enable activate",
-    "disable deactivate", "compact compacted compaction compacting", "automatic automatically automate",
-    "crash crashed crashing", "freeze froze frozen", "save persist", "restore recover",
-    "deploy deployment", "display monitor",
-  ]) group(line, 0.76);
-  for (const line of [
-    "scroll viewport jump shift", "capture record recording video image screenshot picture",
-    "hardware server machine physical", "footprint memory ram mb gb", "soundtrack music track beat",
-    "quota usage limit available credit", "routing device select default pick",
-    "branding name mention label", "recreate repro reproduce debug", "thumbnail preview image",
-    "count omit exclude skip", "network connection connectivity", "permission authorize approve verify",
-    "disk storage space", "prune pruning trim compact compress", "simulator sim emulate",
-    "overnight asleep sleep night", "idle stale", "swap change switch", "obscure cover block hide",
-    "reveal show open expand", "interrupt stop kill", "keep hold leave", "skip avoid",
-    "displacement shift move", "start launch initiate", "latency delay", "freeze hang",
-    "save store", "deploy publish", "screen display", "machine server",
-  ]) group(line, 0.36);
+  // The groups are shared with the cloud journal's ranker (@stella/contracts/history-lexicon).
+  for (const line of ${JSON.stringify(HISTORY_SYNONYMS_STRONG)}) group(line, 0.76);
+  for (const line of ${JSON.stringify(HISTORY_SYNONYMS_WEAK)}) group(line, 0.36);
   return lex;
 })();
 

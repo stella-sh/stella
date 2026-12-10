@@ -67,6 +67,9 @@ export class OrchestratorSessionObject extends OrchestratorTurnStart {
       await this.recheckUnlistedWaits().catch((error: unknown) => {
         log("error", "pi_wake_recheck_failed", { message: errorMessage(error) });
       });
+      await this.searchVocabBackfill().catch((error: unknown) => {
+        log("error", "journal_search_vocab_backfill_failed", { message: errorMessage(error) });
+      });
     }
   }
 

@@ -150,4 +150,12 @@ export class JournalCrypto {
       .digest("hex");
     return `t${digest.slice(0, 24)}`;
   }
+
+  /** A keyed hash of a vocabulary fuzzy key (how a word sounds), so the key says nothing without the DEK. */
+  fuzzyKey(key: string): string {
+    return createHmac("sha256", this.dek)
+      .update(`stella-fuzzy-v1\0${key}`, "utf8")
+      .digest("hex")
+      .slice(0, 16);
+  }
 }

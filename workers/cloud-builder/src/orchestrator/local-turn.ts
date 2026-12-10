@@ -316,7 +316,14 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
         throw new Error("history.search requires the text to look for.");
       }
       await this.archive.reindexArchivedSearch();
-      return this.journal.searchTranscript(body.text, historySearchOptions(body.options));
+      const started = performance.now();
+      const hits = this.journal.searchTranscript(body.text, historySearchOptions(body.options));
+      log("info", "journal_history_search", {
+        ms: Math.round(performance.now() - started),
+        hits: hits.length,
+        words: body.text.split(/\s+/u).filter(Boolean).length,
+      });
+      return hits;
     }
     if (body?.op === "sql") {
       if (typeof body.query !== "string" || !body.query.trim()) {
