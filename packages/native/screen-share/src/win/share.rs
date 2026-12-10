@@ -1,0 +1,311 @@
+//! One share: Isocast WGC capture of a screen or window (cursor drawn), the GPU fit to the
+//! encode size, Isocast's live H.264 encoder (NVENC, then Media Foundation hardware, then
+//! software), and the WebRTC leg. Keyframes on the SFU's PLI/FIR; bitrate follows the BWE.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+use isocast_engine::{EncodedVideo, LiveVideoSpec, Time, VideoEncoder, VideoSink};
+use isocast_platform_windows::{CaptureTarget, Frame, GraphicsDevice, TexturePool, WindowsVideoEncoder, capture_screen};
+use isocast_protocol::api::H264Profile;
+use serde_json::json;
+
+use super::Source;
+use super::audio::{self, AudioFrom};
+use super::scale::{Scaler, fit};
+use crate::out::{Out, Signaller};
+use crate::rtc::{self, Media};
+use crate::StartRequest;
+
+pub struct Share {
+    stop: Arc<AtomicBool>,
+    reason: Arc<Mutex<Option<String>>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Share {
+    pub fn start(request: StartRequest, out: Out, signaller: Arc<Signaller>) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let reason = Arc::new(Mutex::new(None));
+        let thread = {
+            let stop = stop.clone();
+            let reason = reason.clone();
+            std::thread::Builder::new()
+                .name("share".into())
+                .spawn(move || {
+                    let ended = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&request, &out, &signaller, &stop))) {
+                        Ok(Ok(why)) => why,
+                        Ok(Err(error)) => format!("{error:#}"),
+                        Err(_) => "the share crashed".into(),
+                    };
+                    let why = reason.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or(ended);
+                    out.state("ended", &why);
+                })
+                .expect("share thread")
+        };
+        Self { stop, reason, thread: Some(thread) }
+    }
+
+    pub fn stop(mut self, reason: &str) {
+        self.reason.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(|| reason.to_owned());
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+const MAX_BPS_1080P30: u64 = 2_500_000;
+
+fn max_bps(w: u32, h: u32, fps: u32) -> u64 {
+    let pixels = (w as u64 * h as u64 * fps as u64) as f64;
+    let reference = (1920u64 * 1080 * 30) as f64;
+    ((MAX_BPS_1080P30 as f64 * (pixels / reference).powf(0.75)) as u64).clamp(600_000, 6_000_000)
+}
+
+fn run(request: &StartRequest, out: &Out, signaller: &Signaller, stop: &AtomicBool) -> Result<String> {
+    let opened = Instant::now();
+    let source = super::Source::parse(&request.source)?;
+    let target = match source {
+        Source::Screen(handle) => CaptureTarget::Monitor(handle),
+        Source::Window(handle) => CaptureTarget::Window(handle),
+    };
+    let device = GraphicsDevice::new().context("open the GPU")?;
+    let (frames_tx, frames) = mpsc::sync_channel::<(Frame, Time)>(2);
+    let capture_ended: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let dropped = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let sink = VideoSink {
+        frame: Box::new({
+            let dropped = dropped.clone();
+            move |frame, at| {
+                if frames_tx.try_send((frame, at)).is_err() {
+                    dropped.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }),
+        stopped: Box::new({
+            let capture_ended = capture_ended.clone();
+            move |reason| {
+                capture_ended.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(reason);
+            }
+        }),
+    };
+    let (capture, format) = capture_screen(&device, target, request.fps, true, sink).context("capture")?;
+    let size = fit(format.width, format.height, request.max_height);
+    let ceiling = max_bps(size.0, size.1, request.fps);
+    let capture_ms = opened.elapsed().as_millis();
+
+    let publisher = rtc::start(signaller, &request.tracks, request.audio, ceiling)?;
+    let publish_ms = opened.elapsed().as_millis();
+    let feedback = publisher.feedback.clone();
+    let spec = LiveVideoSpec {
+        profile: if publisher.high_profile { H264Profile::High } else { H264Profile::ConstrainedBaseline },
+        width: size.0,
+        height: size.1,
+        fps: request.fps,
+        bitrate_kbps: (ceiling / 1000) as u32,
+        constant_bitrate: false,
+        keyframe_interval: request.fps * 4,
+        low_latency: true,
+    };
+    let mut encoder = match WindowsVideoEncoder::new(&device, &spec) {
+        Ok(encoder) => encoder,
+        Err(error) => {
+            publisher.stop();
+            return Err(error.context("open the H.264 encoder"));
+        }
+    };
+    let backend = encoder.backend().to_string();
+    out.emit(&json!({
+        "t": "log", "level": "debug",
+        "text": format!("share {}x{} -> {}x{} @{} on {} ({}; fallbacks: {:?}), H.264 {:?}, capture {} ms, publish {} ms",
+            format.width, format.height, size.0, size.1, request.fps, backend, device.name(), encoder.fallback_reasons(), spec.profile, capture_ms, publish_ms),
+    }));
+
+    let audio = if request.audio {
+        let from = match source {
+            Source::Window(hwnd) => super::sources::window_process_image(hwnd),
+            Source::Screen(_) => None,
+        };
+        let log_out = out.clone();
+        let log = move |text: String| log_out.emit(&json!({"t": "log", "level": "warn", "text": text}));
+        let result = match (&source, &from) {
+            (Source::Window(_), Some(exe)) => audio::start(AudioFrom::App(exe), publisher.sender(), log),
+            (Source::Window(_), None) => Err(anyhow::anyhow!("the window's app could not be identified")),
+            (Source::Screen(_), _) => audio::start(AudioFrom::AllExcept(request.exclude_exe.as_deref()), publisher.sender(), log),
+        };
+        match result {
+            Ok(audio) => {
+                out.emit(&json!({"t": "log", "level": "debug", "text": format!("share audio: {}", audio.description)}));
+                Some(audio)
+            }
+            Err(error) => {
+                out.emit(&json!({"t": "audio", "ok": false, "reason": format!("{error:#}")}));
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    let sender = publisher.sender();
+    let mut pool = TexturePool::new(device.clone());
+    let mut scaler: Option<Scaler> = None;
+    let mut first: Option<Time> = None;
+    let mut submitted: VecDeque<(i64, Instant, Instant)> = VecDeque::new();
+    let mut rate = ceiling;
+    let mut rate_checked = Instant::now();
+    let mut live = false;
+    let mut stats = Stats::new();
+    let reason = loop {
+        if stop.load(Ordering::Acquire) {
+            break "stopped".to_string();
+        }
+        if let Some(reason) = capture_ended.lock().unwrap_or_else(|e| e.into_inner()).take() {
+            break reason;
+        }
+        if let Some(reason) = feedback.ended.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            break reason;
+        }
+        if !live && feedback.connected.load(Ordering::Acquire) {
+            live = true;
+            out.emit(&json!({"t": "state", "state": "live", "reason": "", "encoder": backend, "w": size.0, "h": size.1, "connectMs": opened.elapsed().as_millis() as u64}));
+        }
+        match frames.recv_timeout(Duration::from_millis(2)) {
+            Ok((frame, at)) if live => {
+                let wall = captured_instant(at);
+                let first = *first.get_or_insert(at);
+                let pts = Time::from_nanos(at.as_nanos() - first.as_nanos());
+                let input = if (frame.width(), frame.height()) == size {
+                    Some(frame)
+                } else {
+                    let scaler = match &mut scaler {
+                        Some(s) => s,
+                        None => scaler.insert(Scaler::new(&frame, size)?),
+                    };
+                    scaler.scale(&frame, &mut pool)?
+                };
+                if let Some(input) = input {
+                    let keyframe = feedback.keyframe.swap(false, Ordering::AcqRel);
+                    submitted.push_back((pts.as_nanos(), Instant::now(), wall));
+                    if submitted.len() > 64 {
+                        submitted.pop_front();
+                    }
+                    encoder.encode(&input, pts, keyframe).context("encode")?;
+                    stats.frames_in += 1;
+                }
+            }
+            Ok(_) | Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => break "the capture stopped".into(),
+        }
+        while let Some(packet) = encoder.receive().context("encoder output")? {
+            let (encode, wall) = match submitted.iter().position(|(pts, _, _)| *pts == packet.pts.as_nanos()) {
+                Some(index) => {
+                    let (_, at, wall) = submitted.remove(index).expect("index from position");
+                    (at.elapsed(), wall)
+                }
+                None => (Duration::ZERO, Instant::now()),
+            };
+            stats.encode += encode;
+            stats.encoded += 1;
+            let rtp_90k = (packet.pts.as_nanos().max(0) as u128 * 90_000 / 1_000_000_000) as u64;
+            sender.send(Media::Video { data: annex_b(&packet), rtp_90k, captured: wall });
+        }
+        if rate_checked.elapsed() > Duration::from_millis(250) {
+            rate_checked = Instant::now();
+            let wanted = feedback.video_bps.load(Ordering::Relaxed);
+            if wanted.abs_diff(rate) * 10 > rate {
+                rate = wanted;
+                if let Err(error) = encoder.set_rate(request.fps, (rate / 1000) as u32) {
+                    out.emit(&json!({"t": "log", "level": "warn", "text": format!("set_rate: {error:#}")}));
+                }
+            }
+        }
+        if stats.since.elapsed() >= Duration::from_secs(2) {
+            stats.emit(out, &feedback, rate, capture.stats().received, dropped.load(Ordering::Relaxed));
+        }
+    };
+    drop(audio);
+    drop(capture);
+    publisher.stop();
+    Ok(reason)
+}
+
+fn captured_instant(at: Time) -> Instant {
+    let now = isocast_platform_windows::now();
+    let age = Duration::from_nanos(now.as_nanos().saturating_sub(at.as_nanos()).max(0) as u64);
+    Instant::now().checked_sub(age).unwrap_or_else(Instant::now)
+}
+
+/// Isocast packets are length-prefixed NAL units (AVC layout); RTP wants Annex B, with the
+/// parameter sets ahead of every keyframe so a viewer that joins on it can decode.
+fn annex_b(packet: &EncodedVideo) -> Vec<u8> {
+    let mut data = Vec::with_capacity(packet.data.len() + 128);
+    let mut has_sps = false;
+    let mut nals = Vec::new();
+    let mut rest = &packet.data[..];
+    while rest.len() >= 4 {
+        let len = u32::from_be_bytes([rest[0], rest[1], rest[2], rest[3]]) as usize;
+        if rest.len() < 4 + len {
+            break;
+        }
+        let nal = &rest[4..4 + len];
+        has_sps |= nal.first().is_some_and(|b| b & 0x1f == 7);
+        nals.push(nal);
+        rest = &rest[4 + len..];
+    }
+    if packet.keyframe && !has_sps
+        && let Some(sets) = &packet.parameter_sets
+    {
+        for set in sets.sps.iter().chain(sets.pps.iter()) {
+            data.extend_from_slice(&[0, 0, 0, 1]);
+            data.extend_from_slice(set);
+        }
+    }
+    for nal in nals {
+        data.extend_from_slice(&[0, 0, 0, 1]);
+        data.extend_from_slice(nal);
+    }
+    data
+}
+
+struct Stats {
+    since: Instant,
+    frames_in: u64,
+    encoded: u64,
+    encode: Duration,
+    sent_frames: u64,
+    sent_bytes: u64,
+    capture_to_send_us: u64,
+}
+
+impl Stats {
+    fn new() -> Self {
+        Self { since: Instant::now(), frames_in: 0, encoded: 0, encode: Duration::ZERO, sent_frames: 0, sent_bytes: 0, capture_to_send_us: 0 }
+    }
+
+    fn emit(&mut self, out: &Out, feedback: &rtc::Feedback, rate: u64, captured: u64, dropped: u64) {
+        let secs = self.since.elapsed().as_secs_f64();
+        let sent_frames = feedback.sent_frames.load(Ordering::Relaxed);
+        let sent_bytes = feedback.sent_bytes.load(Ordering::Relaxed);
+        let c2s = feedback.capture_to_send_us.load(Ordering::Relaxed);
+        let frames = sent_frames - self.sent_frames;
+        out.emit(&json!({
+            "t": "stats",
+            "fps": ((frames as f64 / secs) * 10.0).round() / 10.0,
+            "kbps": (((sent_bytes - self.sent_bytes) as f64 * 8.0 / secs / 1000.0)).round(),
+            "encodeMs": if self.encoded > 0 { (self.encode.as_secs_f64() * 1000.0 / self.encoded as f64 * 10.0).round() / 10.0 } else { 0.0 },
+            "captureToSendMs": if frames > 0 { ((c2s - self.capture_to_send_us) as f64 / frames as f64 / 100.0).round() / 10.0 } else { 0.0 },
+            "targetKbps": rate / 1000,
+            "estimateKbps": feedback.estimate_bps.load(Ordering::Relaxed) / 1000,
+            "captured": captured,
+            "droppedBeforeEncode": dropped,
+        }));
+        *self = Self { since: Instant::now(), sent_frames, sent_bytes, capture_to_send_us: c2s, ..Self::new() };
+    }
+}
+

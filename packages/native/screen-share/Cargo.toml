@@ -1,0 +1,44 @@
+[package]
+name = "stella-screen-share"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Stella's native screen-share publisher: Isocast capture and hardware H.264 sent to the call's SFU over WebRTC."
+
+[workspace]
+
+[[bin]]
+name = "stella-screen-share"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.104"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+str0m = { version = "0.25.0", default-features = false, features = ["rust-crypto"] }
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+isocast-platform-windows = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
+isocast-engine = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
+isocast-protocol = { git = "https://github.com/anomalyco/isocast", rev = "dd2d1038f10ae90e07bd08582881ba21aaeaa0cc" }
+opus2 = { version = "=0.4.0", features = ["bundled"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg"] }
+windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Storage_Xps",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

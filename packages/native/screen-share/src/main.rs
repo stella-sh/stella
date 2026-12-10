@@ -1,0 +1,143 @@
+//! Stella's native screen-share publisher: JSON lines with Stella's host on stdin/stdout.
+//! `sources` lists screens and windows; `start` captures one with Isocast, encodes it on the
+//! hardware encoder and publishes it to the call's SFU session over WebRTC; `stop` ends it.
+
+mod out;
+mod rtc;
+#[cfg(windows)]
+mod win;
+
+use std::io::BufRead;
+use std::sync::Arc;
+use std::sync::mpsc;
+
+use serde_json::{Value, json};
+
+use crate::out::{Out, Signaller};
+
+pub struct StartRequest {
+    pub source: String,
+    pub audio: bool,
+    pub fps: u32,
+    pub max_height: u32,
+    pub ice_servers: Value,
+    pub tracks: TrackNames,
+    pub exclude_exe: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct TrackNames {
+    pub screen: String,
+    pub screen_audio: String,
+}
+
+enum Command {
+    Line(Value),
+    Closed,
+}
+
+fn main() {
+    #[cfg(windows)]
+    win::init_process();
+    let out = Out::new();
+    let signaller = Arc::new(Signaller::new(out.clone()));
+    let (tx, rx) = mpsc::channel::<Command>();
+    std::thread::Builder::new()
+        .name("stdin".into())
+        .spawn(move || {
+            let stdin = std::io::stdin();
+            for line in stdin.lock().lines() {
+                let Ok(line) = line else { break };
+                if line.trim().is_empty() {
+                    continue;
+                }
+                match serde_json::from_str::<Value>(&line) {
+                    Ok(value) => {
+                        if tx.send(Command::Line(value)).is_err() {
+                            return;
+                        }
+                    }
+                    Err(error) => eprintln!("stella-screen-share: bad input line: {error}"),
+                }
+            }
+            let _ = tx.send(Command::Closed);
+        })
+        .expect("stdin thread");
+
+    let mut share: Option<Share> = None;
+    while let Ok(command) = rx.recv() {
+        let message = match command {
+            Command::Closed => break,
+            Command::Line(message) => message,
+        };
+        match message.get("t").and_then(Value::as_str).unwrap_or("") {
+            "sources" => {
+                let out = out.clone();
+                std::thread::spawn(move || out.emit(&sources()));
+            }
+            "start" => {
+                if let Some(old) = share.take() {
+                    old.stop("replaced");
+                }
+                signaller.reset();
+                match parse_start(&message) {
+                    Ok(request) => share = Some(Share::start(request, out.clone(), signaller.clone())),
+                    Err(error) => out.emit(&json!({"t": "state", "state": "ended", "reason": format!("{error:#}")})),
+                }
+            }
+            "signalRet" => signaller.resolve(&message),
+            "stop" => {
+                if let Some(old) = share.take() {
+                    old.stop("stopped");
+                }
+            }
+            other => eprintln!("stella-screen-share: unknown message {other:?}"),
+        }
+    }
+    if let Some(old) = share.take() {
+        old.stop("host closed");
+    }
+}
+
+fn parse_start(message: &Value) -> anyhow::Result<StartRequest> {
+    let text = |key: &str| message.get(key).and_then(Value::as_str).map(str::to_owned);
+    let tracks = message.get("tracks").cloned().unwrap_or(Value::Null);
+    let track = |key: &str| tracks.get(key).and_then(Value::as_str).map(str::to_owned);
+    Ok(StartRequest {
+        source: text("source").ok_or_else(|| anyhow::anyhow!("start: missing source"))?,
+        audio: message.get("audio").and_then(Value::as_bool).unwrap_or(false),
+        fps: message.get("fps").and_then(Value::as_u64).unwrap_or(30).clamp(1, 60) as u32,
+        max_height: message.get("maxHeight").and_then(Value::as_u64).unwrap_or(1080).clamp(240, 2160) as u32,
+        ice_servers: message.get("iceServers").cloned().unwrap_or(Value::Array(vec![])),
+        tracks: TrackNames {
+            screen: track("screen").ok_or_else(|| anyhow::anyhow!("start: missing tracks.screen"))?,
+            screen_audio: track("screenAudio").ok_or_else(|| anyhow::anyhow!("start: missing tracks.screenAudio"))?,
+        },
+        exclude_exe: text("excludeExe"),
+    })
+}
+
+#[cfg(windows)]
+fn sources() -> Value {
+    win::sources::list()
+}
+
+#[cfg(not(windows))]
+fn sources() -> Value {
+    json!({"t": "sources", "screens": [], "windows": []})
+}
+
+#[cfg(windows)]
+use win::share::Share;
+
+#[cfg(not(windows))]
+struct Share;
+
+#[cfg(not(windows))]
+impl Share {
+    fn start(_request: StartRequest, out: Out, _signaller: Arc<Signaller>) -> Self {
+        out.emit(&json!({"t": "state", "state": "ended", "reason": "native screen share is Windows only"}));
+        Share
+    }
+    fn stop(self, _reason: &str) {}
+}
