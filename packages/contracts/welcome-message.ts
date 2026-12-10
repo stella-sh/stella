@@ -31,6 +31,10 @@ export const PLAN_NAMES: Record<InstallSourcePlan, string> = {
 export const welcomeText = (mark?: WelcomeMark | null, surface: WelcomeSurface = "computer"): string => {
   const guide = mark?.guide;
   if (!guide) return surface === "web" ? WELCOME_TEXT_WEB : WELCOME_TEXT;
+  if (guide.shared) {
+    const what = guide.shared.kind === "app" ? "app" : "view";
+    return `Hey, I'm Stella. **${guide.title}**, the ${what} someone shared with you, is open and ready to use, right here on your computer. It's your own copy: what you save in it stays with you.\n\nWant it to work differently? Tell me and I'll change it for you.`;
+  }
   if (guide.app) {
     return `Hey, I'm Stella. **${guide.title}** is open and ready to use, right here on your computer. No account needed.\n\nWant it to work differently, or run by itself? Tell me and I'll change it for you.`;
   }
@@ -85,6 +89,13 @@ export const welcomeMarkOf = (card: WelcomeCard): WelcomeMark => ({
  * and for a catalog App, where that App's source is, so a request to change it starts from that source.
  */
 const welcomeModelText = (mark: WelcomeMark): string => {
+  const shared = mark.guide?.shared;
+  if (shared) {
+    return [
+      welcomeText(mark),
+      `[Not shown to the user: "${mark.guide!.title}" is a ${shared.kind === "app" ? "App" : "View"} the user took into Stella from a link someone shared, open in the panel beside this chat. It is the user's own copy: its source is ${shared.file} and its slug is "${shared.slug}". To change it, call the view tool with that slug (edits or the whole source)${shared.kind === "app" ? ' and kind "app"' : ""}, and open the new version.]`,
+    ].join("\n\n");
+  }
   const app = mark.guide?.app;
   if (!app) return welcomeText(mark);
   return [

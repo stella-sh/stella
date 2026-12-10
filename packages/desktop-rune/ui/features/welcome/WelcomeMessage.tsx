@@ -139,7 +139,7 @@ export const WelcomeMessage = memo(function WelcomeMessage({ mark, conversationI
         {guide.needsTopModel ? (
           <ConnectPlanChoices conversationId={conversationId} {...(guide.recommended ? { recommended: guide.recommended } : {})} continueAfter={false} />
         ) : null}
-        {noUserMessageYet ? <StarterRow id="welcome-guide-starter" label={guide.prompt} prompt={guide.prompt} starter={guide.app ? "app" : "guide"} /> : null}
+        {noUserMessageYet && !guide.shared ? <StarterRow id="welcome-guide-starter" label={guide.prompt} prompt={guide.prompt} starter={guide.app ? "app" : "guide"} /> : null}
       </col>
     </col>
   );

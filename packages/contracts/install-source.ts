@@ -73,6 +73,8 @@ export type InstallGuide = {
   ask?: true;
   /** A catalog App this install was downloaded for (contracts/catalog-apps.ts), open beside the chat; `file` is its source here. */
   app?: { id: string; file: string };
+  /** A shared View or App this install was downloaded for, taken in as the person's own copy at `file`. */
+  shared?: { slug: string; file: string; kind: "app" | "view" };
 };
 
 export const askInstallGuide = (text: string): InstallGuide => ({
@@ -96,6 +98,14 @@ const appOf = (value: unknown): InstallGuide["app"] | null => {
   return id && file ? { id, file } : null;
 };
 
+const sharedOf = (value: unknown): InstallGuide["shared"] | null => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const slug = typeof raw.slug === "string" && /^[a-z0-9-]{1,80}$/.test(raw.slug) ? raw.slug : null;
+  const file = cleanText(raw.file, 1024);
+  return slug && file ? { slug, file, kind: raw.kind === "app" ? "app" : "view" } : null;
+};
+
 export const parseInstallGuide = (value: unknown): InstallGuide | null => {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as Record<string, unknown>;
@@ -114,6 +124,7 @@ export const parseInstallGuide = (value: unknown): InstallGuide | null => {
     ...(recommended ? { recommended } : {}),
     ...(raw.ask === true ? { ask: true as const } : {}),
     ...(appOf(raw.app) ? { app: appOf(raw.app)! } : {}),
+    ...(sharedOf(raw.shared) ? { shared: sharedOf(raw.shared)! } : {}),
   };
 };
 

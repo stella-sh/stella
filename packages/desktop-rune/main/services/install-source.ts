@@ -13,6 +13,8 @@ import {
   type InstallGuide,
 } from "@stella/contracts/install-source";
 import { catalogApp, CATALOG_GUIDE_PREFIX, isCatalogGuideId, type CatalogLaunchState } from "@stella/contracts/catalog-apps";
+import { forkGuideId, isForkGuideId, sharedViewFromUrl, sharedViewRefFromUrl } from "@stella/contracts/view-share";
+import type { TakenSharedView } from "./shared-view-take.js";
 
 const STATE_FILE = "install-source.json";
 const LAUNCHER_HANDOFF_FILE = "download-source";
@@ -186,13 +188,17 @@ const launcherHandoffUrls = async (): Promise<string[]> => {
     .slice(0, MAX_HANDOFF_URLS);
 };
 
-type FoundSource = { guideId: string | null; ask: string | null };
+type FoundSource = { guideId: string | null; ask: string | null; share: string | null; shareRef?: string | null };
 
 export const findInstallSource = async (downloadsFolder: string | null): Promise<FoundSource> => {
-  const found: FoundSource = { guideId: null, ask: null };
+  const found: FoundSource = { guideId: null, ask: null, share: null };
   const consider = (url: string) => {
     found.ask ??= installAskFromUrl(url);
     found.guideId ??= installGuideFromUrl(url);
+    if (!found.share && sharedViewFromUrl(url)) {
+      found.share = sharedViewFromUrl(url);
+      found.shareRef = sharedViewRefFromUrl(url);
+    }
   };
   for (const url of await launcherHandoffUrls()) consider(url);
   if (found.ask || found.guideId) return found;
@@ -228,7 +234,17 @@ type InstallSourceOptions = {
   onGuideFound?: (guideId: string) => void;
   /** The catalog App this new install was downloaded for (main's catalog launch), which its welcome is about. */
   catalogApp?: () => CatalogLaunchState | null;
+  /** Takes in the shared View or App a download was made for and leaves it to open beside the welcome. */
+  takeShared?: (share: string, ref: string | null) => Promise<TakenSharedView | null>;
 };
+
+const sharedInstallGuide = (taken: TakenSharedView): InstallGuide => ({
+  id: forkGuideId(taken.kind),
+  title: taken.title.trim().slice(0, 160) || (taken.kind === "app" ? "Shared app" : "Shared view"),
+  prompt: taken.title.trim().slice(0, 600) || taken.slug,
+  needsTopModel: false,
+  shared: { slug: taken.slug, file: taken.filePath, kind: taken.kind },
+});
 
 /** A catalog App's welcome: no guide to fetch, the App is already open beside the chat. */
 const catalogInstallGuide = (state: CatalogLaunchState): InstallGuide | null => {
@@ -260,7 +276,7 @@ export class InstallSource {
     const saved = await this.load();
     if (saved) {
       // A catalog App's download (`apps/<id>`) is no /how guide: main's catalog launch opens the App.
-      if (saved.guide || !saved.guideId || isCatalogGuideId(saved.guideId)) return saved.guide;
+      if (saved.guide || !saved.guideId || isCatalogGuideId(saved.guideId) || isForkGuideId(saved.guideId)) return saved.guide;
       const guide = await fetchInstallGuide(saved.guideId);
       if (guide) await this.save({ ...saved, guide });
       return guide;
@@ -270,8 +286,15 @@ export class InstallSource {
       return null;
     }
     const found = await findInstallSource(this.options.downloadsFolder()).catch(
-      (): FoundSource => ({ guideId: null, ask: null }),
+      (): FoundSource => ({ guideId: null, ask: null, share: null }),
     );
+    const taken = found.share && this.options.catalogApp?.()?.mode !== "first" ? await this.options.takeShared?.(found.share, found.shareRef ?? null).catch(() => null) : null;
+    if (taken) {
+      const guide = sharedInstallGuide(taken);
+      await this.save({ checkedAtMs: Date.now(), guideId: guide.id, guide });
+      this.options.onGuideFound?.(guide.id);
+      return guide;
+    }
     if (found.ask && this.options.catalogApp?.()?.mode !== "first") {
       const guide = askInstallGuide(found.ask);
       await this.save({ checkedAtMs: Date.now(), guideId: null, guide });
@@ -282,7 +305,7 @@ export class InstallSource {
     const appGuide = launched?.mode === "first" ? catalogInstallGuide(launched) : null;
     // The page the download came from stays this install's source; the App, when there is one, is what the welcome is about.
     const guideId = found.guideId ?? appGuide?.id ?? null;
-    const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
+    const guide = appGuide ?? (guideId && !isCatalogGuideId(guideId) && !isForkGuideId(guideId) ? await fetchInstallGuide(guideId) : null);
     await this.save({ checkedAtMs: Date.now(), guideId, guide });
     if (guideId) this.options.onGuideFound?.(guideId);
     return guide;

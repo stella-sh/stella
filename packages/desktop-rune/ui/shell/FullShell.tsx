@@ -21,6 +21,7 @@ import { lazyScreen, useLazyReady } from "../kit/lazy";
 import { dismissLaunchSplash, holdLaunchSplashUntilLive } from "./launch-splash";
 import { AskStellaSelectionChip } from "./selection/AskStellaSelectionChip";
 import { openPendingCatalogApp, useCatalogLaunch } from "./catalog/catalog-launch";
+import { openPendingSharedView } from "./catalog/shared-view-open";
 
 const OnboardingChatView = lazyScreen(() => import("../global/onboarding/chat/OnboardingChat"), (module) => module.OnboardingChat);
 
@@ -83,6 +84,10 @@ function CatalogAppOpener() {
   useEffect(() => {
     void openPendingCatalogApp();
     return window.desktop?.catalog?.onChanged?.(() => void openPendingCatalogApp());
+  }, []);
+  useEffect(() => {
+    void openPendingSharedView();
+    return window.desktop?.sharedViews?.onPending?.(() => void openPendingSharedView());
   }, []);
   return null;
 }

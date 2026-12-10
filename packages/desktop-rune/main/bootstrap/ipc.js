@@ -37,6 +37,7 @@ import { createMusicApi } from "../api/music.js";
 import { createThemeApi } from "../api/theme.js";
 import { createWebsiteApi } from "../api/website.js";
 import { createCatalogApi } from "../api/catalog.js";
+import { createSharedViewsApi } from "../api/shared-views.js";
 import { createSystemApi, setPreventComputerSleep, } from "../api/system.js";
 import { createExternalOpenerApi } from "../api/external-opener.js";
 import { createUiApi } from "../api/ui.js";
@@ -841,6 +842,7 @@ export const registerBootstrapIpcHandlers = (context, resetFlows) => {
         remoteExecutionConsent: remoteExecutionConsentApi,
         schedule: scheduleApi,
         selfHost: selfHostApi,
+        sharedViews: createSharedViewsApi({ sharedViewTake: services.sharedViewTake }),
         showStella: showStella.api,
         system: systemApi,
         music: musicApi,
