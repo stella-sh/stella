@@ -162,10 +162,10 @@ const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
     if (!hasColumn(sql, "messages", "emotes")) sql.exec("ALTER TABLE messages ADD COLUMN emotes TEXT");
   },
   (sql) => {
-    sql.exec("ALTER TABLE members ADD COLUMN away_at INTEGER NOT NULL DEFAULT 0");
+    if (!hasColumn(sql, "members", "away_at")) sql.exec("ALTER TABLE members ADD COLUMN away_at INTEGER NOT NULL DEFAULT 0");
   },
   (sql) => {
-    sql.exec("ALTER TABLE messages ADD COLUMN hidden_from TEXT");
+    if (!hasColumn(sql, "messages", "hidden_from")) sql.exec("ALTER TABLE messages ADD COLUMN hidden_from TEXT");
   },
   (sql) => {
     sql.exec(`CREATE TABLE IF NOT EXISTS reaction_emotes (
