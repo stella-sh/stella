@@ -2,7 +2,9 @@ import { memo, useEffect, useLayoutEffect, useMemo, useReducer, useRef, type Mut
 import type { StellaCharacterShape, StellaCharacterState } from "@/ui/stella-character/rig-model";
 import { MarkDirector } from "./stella-mark/director";
 import type { MarkNode, MarkScene } from "./stella-mark/scene";
-import type { Pose } from "./stella-mark/tracks";
+import { STATUS_STEP_MS, steppedLoop, type Pose } from "./stella-mark/tracks";
+import type { Loop } from "../../host/rune-jsx/props";
+import { onPhone } from "../shell/phone";
 import { useTokens } from "../theme";
 import { useInterfacePreferences } from "@/shared/lib/interface-preferences";
 
@@ -34,6 +36,26 @@ const resolveVar = (value: string, vars: Record<string, string>) =>
     ? value.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_m, name: string, fallback?: string) => vars[name] ?? fallback?.trim() ?? "#000")
     : value;
 
+/**
+ * The phone draws its status marks on the beat its shimmering labels and spinners step on (20 a
+ * second) rather than at the display's rate: a mark that turns over a running task is on screen
+ * for as long as anything runs (hours), and each of its frames is a frame of the whole app's.
+ */
+const PHONE_MARK_FPS = 1000 / STATUS_STEP_MS;
+
+const spins = new Map<string, Loop | null>();
+/** A spinner's turn in steps of `stepMs`, all on the same beat. */
+function steppedSpin(period: number, stepMs: number): Loop | null {
+  const key = `${period}|${stepMs}`;
+  let loop = spins.get(key);
+  if (loop === undefined) {
+    const n = Math.max(2, Math.round((period * 1000) / stepMs));
+    loop = steppedLoop(Array.from({ length: n }, (_, k) => ({ rotate: (k / n) * Math.PI * 2 })), stepMs, { repeat: true, origin: [0.5, 0.5] });
+    spins.set(key, loop);
+  }
+  return loop;
+}
+
 const still = (p: Pose) => ({ x: p.x, y: p.y, scale: p.scale, rotate: p.rotate, opacity: p.opacity });
 
 function renderNode(node: MarkNode, scene: MarkScene): ReactNode {
@@ -63,7 +85,7 @@ function renderNode(node: MarkNode, scene: MarkScene): ReactNode {
           opacity={node.opacity}
           enter="none"
           exit="none"
-          loop={{ kind: "rotation", period: node.period, essential: true }}
+          loop={(node.stepMs ? steppedSpin(node.period, node.stepMs) : null) ?? { kind: "rotation", period: node.period, essential: true }}
         />
       );
   }
@@ -89,7 +111,7 @@ export const StellaCharacter = memo(function StellaCharacter({ size, state = "id
   const wanted = useRef({ state, shape, paused });
   wanted.current = { state, shape, paused };
   if (!live.current || live.current.key !== key) {
-    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr }, state, shape, paused, reduced) };
+    live.current = { key, director: new MarkDirector({ size: px, ink, eye, glow, dpr, ...(onPhone() ? { maxFps: PHONE_MARK_FPS } : {}) }, state, shape, paused, reduced) };
   }
   const director = live.current.director;
 

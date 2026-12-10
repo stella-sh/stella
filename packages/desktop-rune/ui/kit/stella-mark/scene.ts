@@ -72,7 +72,12 @@ export type MarkConfig = {
   eye: string;
   glow: boolean;
   dpr: number;
+  /** The most steps a second the mark draws (every loop's cadence is held to it), unset for none. */
+  maxFps?: number;
 };
+
+/** `fps` held to the mark's cap. */
+export const cappedFps = (cfg: Pick<MarkConfig, "maxFps">, fps: number) => (cfg.maxFps && cfg.maxFps < fps ? cfg.maxFps : fps);
 
 /** How the steady activity moves the eyes inside their single `FlipSlot`. */
 export type EyeMotion =
@@ -94,7 +99,7 @@ type Drawing = Extract<MarkNode, { kind: "flip" | "image" }>;
 export type MarkNode =
   | { kind: "flip"; key: string; x: number; y: number; layout: SheetLayout; svg: string; loop: Loop | null; still: Pose }
   | { kind: "image"; key: string; x: number; y: number; w: number; h: number; svg: string }
-  | { kind: "spinIcon"; key: string; name: string; svg: string; view: number; size: number; color: string; opacity: number; period: number }
+  | { kind: "spinIcon"; key: string; name: string; svg: string; view: number; size: number; color: string; opacity: number; period: number; /** Turns in steps this long (ms) rather than every frame (a capped mark, `MarkConfig.maxFps`). */ stepMs?: number }
   | { kind: "eyes"; motion: EyeMotion };
 
 /** The eyes drawn for a given activity motion. */
@@ -156,7 +161,8 @@ const steadyFps = (size: number, a: Activity | null) => (a ? sheetFps(size, acti
 
 type Ctx = Omit<MarkConfig, "ink"> & { u: number; stepMs: number; ink: Ink; inkName: "aurora" | "vivid"; defs: string; baseDefs: (shape: StellaCharacterShape) => string };
 
-function ctxOf(cfg: MarkConfig, fps = fpsFor(cfg.size)): Ctx {
+function ctxOf(cfg: MarkConfig, wanted = fpsFor(cfg.size)): Ctx {
+  const fps = cappedFps(cfg, wanted);
   const stops = INKS[cfg.ink] ?? INKS.aurora;
   const ink: Ink = { stops, eye: cfg.eye };
   const u = cfg.size / VIEW_SPAN;
@@ -240,7 +246,7 @@ const STRIPS = new Map<string, Drawing>();
 /** The whole mark at each step from `sim`'s current time, until it settles: one strip played once, under a key of its own so it plays again. */
 export function transitionLayers(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode[] {
   const s = sim.rebased();
-  const id = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${s.signature()}`;
+  const id = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${cfg.maxFps ?? 0}|${s.signature()}`;
   let strip = STRIPS.get(id);
   if (!strip) {
     const c = ctxOf(cfg, fpsFor(cfg.size));
@@ -315,7 +321,7 @@ const EYE_LOOPS = new Map<string, MarkNode | null>();
 export function eyeLoop(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activity: Activity | null, motion: EyeMotion): MarkNode | null {
   if (activity === "dots" || activity === "standby") return null;
   const clock = motion.kind === "none" ? 0 : Math.round(motion.clock);
-  const cacheKey = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.dpr}|${state}|${shape}|${activity ?? ""}|${motion.kind}|${clock}`;
+  const cacheKey = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.dpr}|${cfg.maxFps ?? 0}|${state}|${shape}|${activity ?? ""}|${motion.kind}|${clock}`;
   if (EYE_LOOPS.has(cacheKey)) return EYE_LOOPS.get(cacheKey)!;
   const node = buildEyeLoop(cfg, state, shape, activity, motion, clock);
   EYE_LOOPS.set(cacheKey, node);
@@ -511,7 +517,7 @@ export function eyeIntro(cfg: MarkConfig, sim: MarkSim, epoch: number): MarkNode
 /** Sparkles flying out of the mark from now, played once. */
 export function burstLayer(cfg: MarkConfig, count: number, epoch: number): { node: MarkNode; ms: number } {
   const c = ctxOf(cfg, 60);
-  const stepMs = 1000 / 60;
+  const stepMs = c.stepMs;
   let live: Particle[] = spawnParticles(count, (a, b) => a + Math.random() * (b - a));
   const cells: string[] = [];
   while (live.length && cells.length < 75) {
@@ -552,7 +558,7 @@ const STEADY = new Map<string, MarkScene["layers"]>();
  * every frame runs through Rune's `loop_step()` fast path.
  */
 export function steadyLayers(cfg: MarkConfig, state: StellaCharacterState, shape: StellaCharacterShape, activityClock: number, ambientClock: number): MarkScene["layers"] {
-  const key = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${state}|${shape}|${Math.round(activityClock)}|${Math.round(ambientClock)}`;
+  const key = `${cfg.size}|${cfg.ink}|${cfg.eye}|${cfg.glow ? 1 : 0}|${cfg.dpr}|${cfg.maxFps ?? 0}|${state}|${shape}|${Math.round(activityClock)}|${Math.round(ambientClock)}`;
   const hit = STEADY.get(key);
   if (hit) return hit;
   const layers = buildSteady(cfg, state, shape, activityClock, ambientClock);
@@ -678,6 +684,7 @@ function buildSteady(cfg: MarkConfig, state: StellaCharacterState, shape: Stella
       color,
       opacity: arc.opacity,
       period: PROGRESS_MS / 1000,
+      ...(cfg.maxFps ? { stepMs: 1000 / cappedFps(cfg, 120) } : {}),
     });
     const swCtx = ctxOf(cfg, 30);
     const degGrain = 0.25;
