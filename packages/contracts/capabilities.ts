@@ -20,6 +20,7 @@ export const CAPABILITY_AUDIENCE_ORDER: readonly CapabilityAudience[] = PLAN_ORD
 
 const mediaPlans = (): Record<CapabilityAudience, boolean> => ({
   free: PLAN_CATALOG.free.mediaGeneration,
+  cloud: PLAN_CATALOG.cloud.mediaGeneration,
   plus: PLAN_CATALOG.plus.mediaGeneration,
   pro: PLAN_CATALOG.pro.mediaGeneration,
   max: PLAN_CATALOG.max.mediaGeneration,
@@ -63,6 +64,7 @@ export const CAPABILITY_LABELS: Record<Capability, string> = {
 
 export const CAPABILITY_PLAN_LABELS: Record<CapabilityAudience, string> = {
   free: PLAN_CATALOG.free.label,
+  cloud: PLAN_CATALOG.cloud.label,
   plus: PLAN_CATALOG.plus.label,
   pro: PLAN_CATALOG.pro.label,
   max: PLAN_CATALOG.max.label,
