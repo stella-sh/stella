@@ -30,6 +30,7 @@ import { TelemetryEligibility } from "../observability/telemetry-eligibility.js"
 import { noteTelemetryOptIn } from "../observability/telemetry-opt-in.js";
 import { AnonymousCounts } from "../observability/anonymous-counts.js";
 import { InstallSource } from "../services/install-source.js";
+import { recoverWindowsDownloadCarry } from "../services/download-carry.js";
 import { getMainLogger } from "../observability/main-logger.js";
 import { authSessionInvalidated, browserSignInResult, claudeAccountsChanged, displayOpenShareLink, localChatUpdated, memorySyncStatus, selfHostPairLink, telemetryOptInChanged, websiteAsk, catalogAppChanged, sharedViewPending, } from "../api/events.js";
 import { AskLinkInbox } from "../services/ask-link.js";
@@ -63,12 +64,33 @@ export const createBootstrapServices = (options) => {
     let selfHostService = null;
     const askLinkInbox = new AskLinkInbox();
     // The catalog App this computer opens with (stella.sh/apps): decided before the window first draws.
+    const isNewInstallAtBoot = !getOnboardingCompleted(config.stellaDataDirPath);
+    const downloadsFolder = () => {
+        try {
+            return app.getPath("downloads");
+        }
+        catch {
+            return null;
+        }
+    };
     const catalogLaunch = new CatalogLaunch({
         stellaDataDirPath: config.stellaDataDirPath,
         catalogDir: path.join(STELLA_APP_DIR, "packages", "desktop-rune", "catalog"),
-        isNewInstall: !getOnboardingCompleted(config.stellaDataDirPath),
+        isNewInstall: isNewInstallAtBoot,
         onChange: () => catalogAppChanged.broadcast(options.getAllWindows()),
         log: (message) => console.log(`[catalog] ${message}`),
+    });
+    // Windows drops the address a download was made from before the launcher can hand it over; a carrying download's
+    // name brings it back (download-carry.ts). The catalog App takes it first, then the install source looks.
+    const recoveredDownload = recoverWindowsDownloadCarry({
+        isNewInstall: isNewInstallAtBoot,
+        downloadsFolder,
+        log: (message) => console.log(`[install-source] ${message}`),
+    })
+        .catch(() => [])
+        .then((urls) => {
+        catalogLaunch.adoptDownload(urls);
+        return urls;
     });
     const sharedViewTake = new SharedViewTake({
         stellaDataDirPath: config.stellaDataDirPath,
@@ -201,20 +223,13 @@ export const createBootstrapServices = (options) => {
         void anonymousCounts.accountChanged();
         void telemetry.flush();
     });
-    const isNewInstallAtBoot = !getOnboardingCompleted(config.stellaDataDirPath);
     const installSource = new InstallSource({
         stellaDataDirPath: config.stellaDataDirPath,
         isNewInstall: () => isNewInstallAtBoot,
-        downloadsFolder: () => {
-            try {
-                return app.getPath("downloads");
-            }
-            catch {
-                return null;
-            }
-        },
+        downloadsFolder,
         onGuideFound: (guideId) => void anonymousCounts.recordInstallSource(guideId),
         catalogApp: () => catalogLaunch.current(),
+        recoveredDownload: () => recoveredDownload,
         takeShared: (share, ref) => sharedViewTake.openLink(share, ref),
     });
     void installSource.guide();

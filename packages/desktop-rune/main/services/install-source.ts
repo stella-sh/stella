@@ -60,7 +60,7 @@ const run = (command: string, args: string[], input?: Buffer): Promise<string | 
   });
 
 /** The Downloads folder, including one the user moved (Windows keeps that in the registry). */
-const downloadsFolders = async (fallback: string | null): Promise<string[]> => {
+export const downloadsFolders = async (fallback: string | null): Promise<string[]> => {
   const folders = new Set<string>();
   if (fallback) folders.add(fallback);
   folders.add(path.join(os.homedir(), "Downloads"));
@@ -86,7 +86,7 @@ const runStatus = (command: string, args: string[]): Promise<{ stdout: string | 
     });
   });
 
-const recentLauncherDownloads = async (folders: readonly string[]): Promise<string[]> => {
+export const recentLauncherDownloads = async (folders: readonly string[]): Promise<string[]> => {
   const pattern = LAUNCHER_FILE[process.platform];
   if (!pattern) return [];
   const found: { file: string; at: number }[] = [];
@@ -190,7 +190,7 @@ const launcherHandoffUrls = async (): Promise<string[]> => {
 
 type FoundSource = { guideId: string | null; ask: string | null; share: string | null; shareRef?: string | null };
 
-export const findInstallSource = async (downloadsFolder: string | null): Promise<FoundSource> => {
+export const findInstallSource = async (downloadsFolder: string | null, recovered: readonly string[] = []): Promise<FoundSource> => {
   const found: FoundSource = { guideId: null, ask: null, share: null };
   const consider = (url: string) => {
     found.ask ??= installAskFromUrl(url);
@@ -200,7 +200,7 @@ export const findInstallSource = async (downloadsFolder: string | null): Promise
       found.shareRef = sharedViewRefFromUrl(url);
     }
   };
-  for (const url of await launcherHandoffUrls()) consider(url);
+  for (const url of new Set([...(await launcherHandoffUrls()), ...recovered])) consider(url);
   if (found.ask || found.guideId) return found;
   const files = [
     ...(await recentLauncherDownloads(await downloadsFolders(downloadsFolder))),
@@ -234,6 +234,8 @@ type InstallSourceOptions = {
   onGuideFound?: (guideId: string) => void;
   /** The catalog App this new install was downloaded for (main's catalog launch), which its welcome is about. */
   catalogApp?: () => CatalogLaunchState | null;
+  /** Windows: what the download carried, recovered from its name (download-carry.ts); settles before the source is looked for. */
+  recoveredDownload?: () => Promise<string[]>;
   /** Takes in the shared View or App a download was made for and leaves it to open beside the welcome. */
   takeShared?: (share: string, ref: string | null) => Promise<TakenSharedView | null>;
 };
@@ -285,7 +287,8 @@ export class InstallSource {
       await this.save({ checkedAtMs: Date.now(), guideId: null, guide: null });
       return null;
     }
-    const found = await findInstallSource(this.options.downloadsFolder()).catch(
+    const recovered = (await this.options.recoveredDownload?.().catch(() => [])) ?? [];
+    const found = await findInstallSource(this.options.downloadsFolder(), recovered).catch(
       (): FoundSource => ({ guideId: null, ask: null, share: null }),
     );
     const taken = found.share && this.options.catalogApp?.()?.mode !== "first" ? await this.options.takeShared?.(found.share, found.shareRef ?? null).catch(() => null) : null;

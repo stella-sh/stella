@@ -4,7 +4,8 @@
 //
 // Which App is kept in the data dir (`state/catalog-launch.json`). A new install learns it once, at its
 // first boot: the download's `app=<id>` (or `from=apps/<id>`) the launcher (or install.sh) left in
-// `<launcher root>/download-source`. After that check the file is never read for this again. An
+// `<launcher root>/download-source` (on Windows, possibly recovered a moment later from the download's name,
+// download-carry.ts, and taken by adoptDownload). After that check the file is never read for this again. An
 // installed Stella learns it from a `stella://app?id=<id>` link. Only listed Apps open, from this
 // install's own source, run in place.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -59,10 +60,13 @@ const appFromHandoff = (): CatalogApp | null => {
 export class CatalogLaunch {
   private readonly statePath: string;
   private saved: Saved;
+  /** This boot made the new install's one check (a state saved by an earlier boot is never changed by a download). */
+  private readonly checkedThisBoot: boolean;
 
   constructor(private readonly options: Options) {
     this.statePath = path.join(options.stellaDataDirPath, "state", STATE_FILE);
     const loaded = this.load();
+    this.checkedThisBoot = !loaded && options.isNewInstall;
     if (loaded) {
       this.saved = loaded;
     } else {
@@ -82,6 +86,20 @@ export class CatalogLaunch {
     const filePath = path.join(this.options.catalogDir, app.view);
     if (!existsSync(filePath)) return null;
     return { id: app.id, title: app.title, filePath, mode: this.saved.mode };
+  }
+
+  /**
+   * Windows: the download's carry, recovered after the window was up (download-carry.ts). A new install with no App yet
+   * takes the App it names as it would have from the launcher's handoff: first-launch mode, waiting for the panel.
+   */
+  adoptDownload(urls: readonly string[]): void {
+    if (!this.checkedThisBoot || this.saved.app || this.saved.mode !== "first") return;
+    const app = urls.map((url) => catalogAppFromUrl(url)).find((found) => found !== null);
+    if (!app) return;
+    this.saved = { ...this.saved, app: app.id, mode: "first", openPending: true };
+    this.save();
+    this.options.log?.(`catalog launch: new install from ${app.id} (recovered from the download's name)`);
+    void this.trust(app).finally(() => this.options.onChange?.());
   }
 
   /** `stella://app?id=<id>`: this App, now, in the panel. */

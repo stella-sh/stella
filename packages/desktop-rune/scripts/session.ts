@@ -9,6 +9,7 @@
 //       [--headless] [--show] [--installed] [--first-run] [--keep-data] [--claude-login host|fixture] [--claude-plan <plan>[:<seat tier>]] [--audible] [--speakers] [--default-size] [--real-desktop] [--name <run>]
 //       [--open-url <stella://…>]   start it the way the system does for a link
 //       [--launcher-root <dir>]     hand it that launcher root's download-source, as a launcher does a new install
+//       [--downloads <dir>]         copy that folder's Stella downloads into its own Downloads, for a new install's look there
 //   bun scripts/session.ts restart          stop, then start again on the same data, home and account (a real app restart)
 //   bun scripts/session.ts info             the run record, health and open windows
 //   bun scripts/session.ts stand-in <script.json>   a stand-in copy's script: checked, then copied over its stand-in.json (read on every model call)
@@ -109,7 +110,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, closeSync, constants as fsConstants, cpSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants as fsConstants, copyFileSync, cpSync, existsSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { LENT_AI_CREDENTIALS_PATH, LENT_AI_FILE_ENV, LENT_AI_TOKEN_HEADER, parseLentAiEndpoint } from "@stella/contracts/lent-ai";
@@ -1112,6 +1113,11 @@ async function startRun() {
     const handoff = path.join(launcherRootFrom, "download-source");
     if (existsSync(handoff)) writeFileSync(path.join(launcherRootDir, "download-source"), readFileSync(handoff));
   }
+  // --downloads <dir>: the Stella downloads in that folder (a real Downloads) are copied into the run's own Downloads
+  // before it starts, names and contents as they are (on Windows with their streams, the Mark of the Web): what a new
+  // install's look through Downloads finds (main/services/install-source.ts). Nothing else of the folder is used.
+  const downloadsFrom = flag("--downloads");
+  if (downloadsFrom !== undefined && (!downloadsFrom || !statSync(downloadsFrom, { throwIfNoEntry: false })?.isDirectory())) fail("--downloads takes a folder.");
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-");
   // The kept evidence folder comes from the run's record, which the copy could rewrite: only one inside the evidence root.
   const keptEvidence = keepData && previous?.evidenceDir && isUnder(canonicalPath(evidenceRoot()))(canonicalPath(previous.evidenceDir)) && !lstatSync(previous.evidenceDir, { throwIfNoEntry: false })?.isSymbolicLink() ? previous.evidenceDir : undefined;
@@ -1131,6 +1137,12 @@ async function startRun() {
   if (jailed) { try { if (lstatSync(homeStella).isSymbolicLink()) rmSync(homeStella); } catch {} mkdirSync(homeStella, { recursive: true }); }
   else if (!existsSync(homeStella)) symlinkSync(dataDir, homeStella, WIN ? "junction" : "dir");
   seedRunHome(homeDir);
+  if (downloadsFrom) {
+    for (const name of readdirSync(downloadsFrom)) {
+      const from = path.join(downloadsFrom, name);
+      if (/^stella/i.test(name) && statSync(from).isFile()) copyFileSync(from, path.join(homeDir, "Downloads", name));
+    }
+  }
   writeFileSync(path.join(homeDir, ".gitconfig"), "[user]\n\tname = Stella Rune Verify\n\temail = verify@test.stella.local\n");
   const keyFile = path.join(RUN_DIR, "protected-storage.key");
   if (!keepData || !existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32).toString("base64url"), { mode: 0o600 });
