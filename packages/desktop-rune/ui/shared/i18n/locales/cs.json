@@ -4553,7 +4553,7 @@
       "typingOne": "{name} píše",
       "typingMany": "{names} píšou",
       "stellaWorking": "Stella ({name}) píše odpověď",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella potřebuje zapnutý počítač, aby tu mohla odpovědět"
     },
     "composer": {
       "person": "Zpráva pro {name}",

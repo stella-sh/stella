@@ -4491,7 +4491,7 @@
       "typingOne": "{name} está digitando",
       "typingMany": "{names} estão digitando",
       "stellaWorking": "A Stella de {name} está preparando uma resposta",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "A Stella precisa do seu computador ligado para responder aqui"
     },
     "composer": {
       "person": "Mensagem para {name}",
@@ -5190,12 +5190,12 @@
     "editFailed": "Não foi possível guardar a edição. O teu texto voltou para a caixa.",
     "outbox": {
       "notSent": "Não enviada",
-      "tooBig": "Não enviada: um ficheiro tem mais de 100 MB",
+      "tooBig": "Não enviada: um arquivo tem mais de 100 MB",
       "retry": "Tentar de novo",
       "delete": "Eliminar",
       "cancel": "Cancelar",
-      "uploading": "A carregar {percent}%",
-      "sending": "A enviar…"
+      "uploading": "Enviando arquivo {percent}%",
+      "sending": "Enviando…"
     },
     "push": {
       "groupTitle": "{name} · {group}",

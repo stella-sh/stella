@@ -4429,7 +4429,7 @@
       "typingOne": "{name} éppen ír",
       "typingMany": "{names} éppen írnak",
       "stellaWorking": "{name} Stellája válaszon dolgozik",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Ahhoz, hogy a Stella itt válaszoljon, a számítógépednek bekapcsolva kell lennie"
     },
     "composer": {
       "person": "Üzenet neki: {name}",

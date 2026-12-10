@@ -4429,7 +4429,7 @@
       "typingOne": "{name} yazıyor",
       "typingMany": "{names} yazıyor",
       "stellaWorking": "Stella ({name}) bir yanıt hazırlıyor",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella'nın burada yanıt verebilmesi için bilgisayarının açık olması gerekiyor"
     },
     "composer": {
       "person": "Mesaj: {name}",

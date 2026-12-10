@@ -4553,7 +4553,7 @@
       "typingOne": "{name} pisze",
       "typingMany": "{names} piszą",
       "stellaWorking": "Stella ({name}) pisze odpowiedź",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella potrzebuje włączonego komputera, żeby tu odpowiedzieć"
     },
     "composer": {
       "person": "Wiadomość do {name}",

@@ -158,7 +158,13 @@ export type SocialAttachment = {
 };
 
 /** `emoji` is one emoji or an emote written `:name:`. */
-export type SocialReaction = { emoji: string; count: number; mine: boolean };
+/**
+ * One reaction chip. `emoji` is its identity: a standard emoji, `emote:<pictureId>` for an emote (two people's
+ * different `:cat:` emotes are two chips), or a legacy `:name:` drawn from the message's `emotes`. `emote` is what an
+ * emote reaction draws and is called. To react with your own emote, send `:name:` (resolved like a message's text);
+ * to join or leave a chip, send its `emoji`.
+ */
+export type SocialReaction = { emoji: string; count: number; mine: boolean; emote?: { name: string; url: string } };
 
 export type SocialLinkPreview = {
   url: string;
@@ -194,7 +200,7 @@ export type SocialMessage = {
   mentionsMe: boolean;
   pinned: boolean;
   linkPreview: SocialLinkPreview | null;
-  /** What the `:name:` emotes in its text and reactions draw as (name → picture URL), fixed when it was sent. */
+  /** What the `:name:` emotes in its text draw as (name → picture URL), the sender's, fixed at send and edit. Reactions carry their own. */
   emotes?: Record<string, string>;
   system: SocialSystemEvent | null;
   createdAt: number;

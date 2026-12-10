@@ -4553,7 +4553,7 @@
       "typingOne": "{name} печатает",
       "typingMany": "{names} печатают",
       "stellaWorking": "Stella ({name}) пишет ответ",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Чтобы Stella ответила здесь, твой компьютер должен быть включён"
     },
     "composer": {
       "person": "Сообщение для {name}",

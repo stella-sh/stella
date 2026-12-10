@@ -4429,7 +4429,7 @@
       "typingOne": "{name} πληκτρολογεί",
       "typingMany": "{names} πληκτρολογούν",
       "stellaWorking": "Η Stella ({name}) γράφει απάντηση",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Η Stella χρειάζεται τον υπολογιστή σου ανοιχτό για να απαντήσει εδώ"
     },
     "composer": {
       "person": "Μήνυμα προς {name}",

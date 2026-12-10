@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { SocialMessage } from "@stella/contracts/backend/social";
+import type { SocialMessage, SocialReaction } from "@stella/contracts/backend/social";
 import { emoteNamesIn, SOCIAL_EMOTE_IN_TEXT, SOCIAL_EMOTE_LIMITS, suggestEmoteName, type SocialEmoteDraft } from "@stella/contracts/backend/social-emotes";
 import { useT } from "@/shared/i18n";
 import { isMobileRuneHost } from "@/platform/capabilities";
@@ -58,16 +58,32 @@ export const EmoteMessageText = memo(function EmoteMessageText({ m, color, mine,
 });
 
 /** A reaction's glyph: the emote's picture when the message knows it, else the emoji (or `:name:`) as text. */
-export function ReactionGlyph({ emoji, m, communityId }: { emoji: string; m: SocialMessage; communityId: string | null }) {
-  const emotes = useMessageEmotes(m.emotes, communityId);
-  const name = /^:([a-z0-9_]{2,32}):$/u.exec(emoji)?.[1];
-  const url = name ? emotes?.[name] : undefined;
-  if (url) return <EmoteGlyph url={url} size={18} label={emoji} />;
+export function ReactionGlyph({ reaction, communityId }: { reaction: SocialReaction; communityId: string | null }) {
+  const team = useTeamEmotes(communityId);
+  const emote = reaction.emote && !team?.removed.includes(reaction.emote.url) ? reaction.emote : null;
+  if (emote) return <EmoteGlyph url={emote.url} size={18} label={`:${emote.name}:`} />;
   return (
     <text size={fontSize.base} lineHeight={16}>
-      {emoji}
+      {reaction.emote ? `:${reaction.emote.name}:` : reaction.emoji}
     </text>
   );
+}
+
+/** Every emote a message shows, its text's and its reactions', once per picture, without pictures this Team removed. */
+function useEmotesShown(m: SocialMessage, communityId: string | null): Array<{ name: string; url: string }> {
+  const inline = useMessageEmotes(m.emotes, communityId);
+  const team = useTeamEmotes(communityId);
+  return useMemo(() => {
+    const removed = new Set(team?.removed ?? []);
+    const out: Array<{ name: string; url: string }> = [];
+    const seen = new Set<string>();
+    for (const [name, url] of [...Object.entries(inline ?? {}), ...m.reactions.flatMap((r) => (r.emote ? [[r.emote.name, r.emote.url] as const] : []))]) {
+      if (seen.has(url) || removed.has(url)) continue;
+      seen.add(url);
+      out.push({ name, url });
+    }
+    return out;
+  }, [inline, m.reactions, team]);
 }
 
 /** Menu items for the emotes a message draws: add one to yours or to this Team, a Team admin's removal, and reporting one. */
@@ -76,36 +92,40 @@ export function EmoteMessageMenuItems({ m, conversationId }: { m: SocialMessage;
   const communityId = useCommunityOf(conversationId);
   const mine = useMyEmotes();
   const team = useTeamEmotes(communityId);
-  const emotes = useMessageEmotes(m.emotes, communityId);
-  if (!emotes) return null;
+  const shown = useEmotesShown(m, communityId);
+  if (shown.length === 0) return null;
   const mineByUrl = new Map(mine.map((e) => [e.url, e]));
   const teamUrls = new Set((team?.emotes ?? []).map((e) => e.url));
-  const items = Object.entries(emotes).slice(0, 4);
+  const items = shown.slice(0, 4);
+  // Two people's same-named emotes are two entries; their ids stay apart by their place.
+  const idOf = (name: string, i: number) => (items.filter((e) => e.name === name).length > 1 ? `${name}-${i + 1}` : name);
   return (
     <>
       <MenuSeparator />
-      {items.map(([name, url]) => {
+      {items.map(({ name: shownName, url }, i) => {
         const own = mineByUrl.get(url);
+        const name = shownName;
+        const key = idOf(name, i);
         return (
-          <MenuItemGroup key={name}>
+          <MenuItemGroup key={url}>
             {own ? null : (
-              <MenuItem id={`messages-emote-add-${name}`} icon={Icons.stella.Plus} onSelect={() => void addToMine(name, url)}>
+              <MenuItem id={`messages-emote-add-${key}`} icon={Icons.stella.Plus} onSelect={() => void addToMine(name, url)}>
                 {t("messages.emotes.addToMine", { name: `:${name}:` })}
               </MenuItem>
             )}
             {communityId && own && !teamUrls.has(url) ? (
-              <MenuItem id={`messages-emote-team-${name}`} icon={Icons.stella.Plus} onSelect={() => void addToTeam(communityId, own.id, name)}>
+              <MenuItem id={`messages-emote-team-${key}`} icon={Icons.stella.Plus} onSelect={() => void addToTeam(communityId, own.id, name)}>
                 {t("messages.emotes.addToTeam", { name: `:${name}:` })}
               </MenuItem>
             ) : null}
             {communityId && team?.canRemove && teamUrls.has(url) ? (
-              <MenuItem id={`messages-emote-remove-${name}`} icon={Icons.stella.Trash2} destructive onSelect={() => void removeFromTeam(communityId, team.emotes.find((e) => e.url === url)?.name ?? name)}>
+              <MenuItem id={`messages-emote-remove-${key}`} icon={Icons.stella.Trash2} destructive onSelect={() => void removeFromTeam(communityId, team.emotes.find((e) => e.url === url)?.name ?? name)}>
                 {t("messages.emotes.removeFromTeam", { name: `:${name}:` })}
               </MenuItem>
             ) : null}
             {own ? null : (
               <MenuItem
-                id={`messages-emote-report-${name}`}
+                id={`messages-emote-report-${key}`}
                 icon={MessagesIcons.Flag}
                 destructive
                 onSelect={() => {

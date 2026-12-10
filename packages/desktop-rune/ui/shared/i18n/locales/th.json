@@ -4365,7 +4365,7 @@
       "typingOne": "{name} กำลังพิมพ์",
       "typingMany": "{names} กำลังพิมพ์",
       "stellaWorking": "Stella ของ {name} กำลังเขียนคำตอบ",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella ต้องให้คอมพิวเตอร์ของคุณเปิดอยู่จึงจะตอบที่นี่ได้"
     },
     "composer": {
       "person": "ส่งข้อความถึง {name}",

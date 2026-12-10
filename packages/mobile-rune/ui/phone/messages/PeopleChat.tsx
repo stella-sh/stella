@@ -24,7 +24,9 @@ import { useChatSurfaceLook } from "../../../../desktop-rune/ui/chat/chat-text";
 import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
 import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
 import { messagesOutbox, outboxEntryOf, useOutboxEntries, withOutbox } from "../../../../desktop-rune/ui/features/messages/outbox";
-import { rememberEmote, useMessageEmotes, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
+import { refreshTeamEmotes, rememberEmote, useMessageEmotes, useMyEmotes, useQuickReactionEmotes, useTeamEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
+import { addToTeam } from "../../../../desktop-rune/ui/features/messages/emotes/EmoteParts";
+import { showToast } from "../../../../desktop-rune/ui/kit/Toast";
 import { useBackendView } from "@/platform/backend/use-backend-view";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -37,7 +39,7 @@ import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
 import { firstName, newClientId, shownName, traceMark } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
-import { reportMessage, blockPerson } from "./safety";
+import { report, reportMessage, blockPerson } from "./safety";
 
 // A conversation with people on the phone, in the chat's place under the same top bar and over the
 // same composer: people's pictures at their bubbles, day lines, the unread line, reactions,
@@ -246,8 +248,8 @@ function Reactions({ m, conversationId, mine, communityId }: { m: SocialMessage;
   return (
     <row gap={4} wrap justify={mine ? "end" : "start"} mt={2}>
       {m.reactions.map((r) => (
-        <row key={r.emoji} id={`people-reaction-${m.seq}-${r.emoji}`} role="button" label={`${r.emoji} ${r.count}`} selected={r.mine} focusable h={26} px={8} gap={4} align="center" radius={radius.full} fill={r.mine ? l.chipMine : l.chip} border={r.mine ? l.chipMineBorder : undefined} pressScale={0.92} onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine }).catch((e: unknown) => failed(t, e))}>
-          <ReactionGlyph emoji={r.emoji} m={m} communityId={communityId} />
+        <row key={r.emoji} id={`people-reaction-${m.seq}-${r.emoji.replace(/[^\w-]/gu, "_")}`} role="button" label={`${r.emote ? `:${r.emote.name}:` : r.emoji} ${r.count}`} selected={r.mine} focusable h={26} px={8} gap={4} align="center" radius={radius.full} fill={r.mine ? l.chipMine : l.chip} border={r.mine ? l.chipMineBorder : undefined} pressScale={0.92} onPress={() => void socialCall("social.react", { conversationId, seq: m.seq, emoji: r.emoji, on: !r.mine }).catch((e: unknown) => failed(t, e))}>
+          <ReactionGlyph reaction={r} communityId={communityId} />
           <text size={12} weight={600} lineHeight={14} features="'tnum' 1" color={r.mine ? c.text : c.textMuted}>
             {String(r.count)}
           </text>
@@ -316,7 +318,37 @@ function usePeopleOnScreen(): boolean {
   return visible && nav.tab === "chat" && !nav.shown && !covered;
 }
 const COLON_QUERY = /(^|\s):([a-z0-9_]{1,32})$/u;
-const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight, emotes, outbox }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean; emotes: Array<{ code: string; url: string }>; outbox?: "sending" | "failed" | "sent" }) {
+/** What a message's emote actions need to know, read once per conversation: your emotes, and this Team's. */
+type EmoteKit = { communityId: string | null; mineByUrl: Map<string, { id: string; name: string }>; teamByUrl: Map<string, string>; removed: Set<string>; canRemove: boolean };
+
+/** One picture's actions (as the desktop's menu items): add it to yours or to this Team, a Team admin's removal, reporting it. */
+async function emoteActions(e: { name: string; url: string }, conversationId: string, kit: EmoteKit, t: ReturnType<typeof useT>) {
+  const code = `:${e.name}:`;
+  const own = kit.mineByUrl.get(e.url);
+  const inTeam = kit.teamByUrl.get(e.url);
+  const actions = [
+    ...(own ? [] : [{ id: "mine", label: t("messages.emotes.addToMine", { name: code }) }]),
+    ...(kit.communityId && own && !inTeam ? [{ id: "team", label: t("messages.emotes.addToTeam", { name: code }) }] : []),
+    ...(kit.communityId && kit.canRemove && inTeam ? [{ id: "remove", label: t("messages.emotes.removeFromTeam", { name: code }) }] : []),
+    ...(own ? [] : [{ id: "report", label: t("messages.emotes.report", { name: code }) }]),
+  ];
+  if (actions.length === 0) return;
+  const picked = await phoneSheet({ title: code, actions, destructive: "report", cancel: t("mobile.common.cancel") });
+  try {
+    if (picked === "mine") {
+      const kept = await socialCall("social.addEmote", { url: e.url, name: e.name });
+      showToast(t("messages.emotes.added", { name: `:${kept.name}:` }));
+    } else if (picked === "team" && own && kit.communityId) await addToTeam(kit.communityId, own.id, e.name);
+    else if (picked === "remove" && kit.communityId && inTeam) {
+      await socialCall("social.removeTeamEmote", { communityId: kit.communityId, name: inTeam });
+      await refreshTeamEmotes(kit.communityId, true);
+    } else if (picked === "report") await report({ kind: "emote", pictureId: e.url.slice(e.url.lastIndexOf("/") + 1), conversationId }, undefined, t);
+  } catch (error) {
+    failed(t, error);
+  }
+}
+
+const MessageRow = memo(function MessageRow({ m, first, last, mine, author, showName, conversationId, communityId, canSend, canPin, highlight, emotes, emoteKit, outbox }: { m: SocialMessage; first: boolean; last: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; communityId: string | null; canSend: boolean; canPin: boolean; highlight: boolean; emotes: Array<{ code: string; url: string }>; emoteKit?: EmoteKit; outbox?: "sending" | "failed" | "sent" }) {
   const t = useT();
   const c = useRn();
   const l = useLook();
@@ -334,11 +366,25 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   }, [m.deleted, m.replyTo, m.emotes, m.text]);
   const images = m.deleted ? [] : m.attachments.filter((a) => a.contentType.startsWith("image/"));
   const files = m.deleted ? [] : m.attachments.filter((a) => !a.contentType.startsWith("image/"));
+  // An emote reaction's chip is keyed by its picture (`emote:<id>`): picking your own `:name:` again leaves the chip it made.
   const react = (emoji: string) => {
     if (emoji.startsWith(":")) rememberEmote(emoji);
-    const had = m.reactions.find((r) => r.emoji === emoji)?.mine ?? false;
-    void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !had }).catch((e: unknown) => failed(t, e));
+    const ownUrl = emoji.startsWith(":") ? emotes.find((e) => e.code === emoji)?.url : undefined;
+    const held = m.reactions.find((r) => r.emoji === emoji || (ownUrl !== undefined && r.emote?.url === ownUrl));
+    void socialCall("social.react", { conversationId, seq: m.seq, emoji: held?.mine ? held.emoji : emoji, on: !held?.mine }).catch((e: unknown) => failed(t, e));
   };
+  // The emotes this message shows (its text's and its reactions'), once per picture: each opens add / Team / report.
+  const shownEmotes = useMemo(() => {
+    if (m.deleted || !emoteKit) return [];
+    const out: Array<{ name: string; url: string }> = [];
+    const seen = new Set<string>();
+    for (const [name, url] of [...Object.entries(m.emotes ?? {}), ...m.reactions.flatMap((r) => (r.emote ? [[r.emote.name, r.emote.url] as const] : []))]) {
+      if (seen.has(url) || emoteKit.removed.has(url)) continue;
+      seen.add(url);
+      out.push({ name, url });
+    }
+    return out.slice(0, 3);
+  }, [m.deleted, m.emotes, m.reactions, emoteKit]);
   const held: HeldMessage = {
     role: mine ? "user" : "assistant",
     messageKey: `people-${conversationId}-${m.seq}`,
@@ -356,6 +402,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             ...(canSend ? [{ id: "reply", label: t("messages.actions.reply"), icon: "reply", run: () => messagesNav.replyTo({ conversationId, seq: m.seq }) }] : []),
             ...(m.text ? [{ id: "copy", label: t("messages.actions.copy"), icon: "copy", run: () => void rune().clipboard.writeText(m.text) }] : []),
             ...(canSend && canPin ? [{ id: "pin", label: m.pinned ? t("messages.actions.unpin") : t("messages.actions.pin"), icon: "pin", run: () => void socialCall("social.pin", { conversationId, seq: m.seq, on: !m.pinned }).catch((e: unknown) => failed(t, e)) }] : []),
+            ...shownEmotes.map((e) => ({ id: `emote-${e.url.slice(e.url.lastIndexOf("/") + 1)}`, label: `:${e.name}:`, icon: "smile", afterClose: true, run: () => void emoteActions(e, conversationId, emoteKit!, t) })),
             ...(mine && m.text && canSend ? [{ id: "edit", label: t("messages.actions.edit"), icon: "pencil", run: () => setEditing({ conversationId, seq: m.seq, text: m.text, original: m.text }) }] : []),
             ...(mine
               ? [{ id: "delete", label: t("messages.actions.delete"), icon: "trash", destructive: true, afterClose: true, run: () => void confirmDelete(conversationId, m.seq, t) }]
@@ -563,6 +610,18 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   // Your emotes, then this Team's: offered as reactions in every message's menu.
   const sendable = useSendableEmotes(conversation?.communityId ?? null);
   const recent = useQuickReactionEmotes(conversation?.communityId ?? null, 3);
+  const myEmotes = useMyEmotes();
+  const teamEmotes = useTeamEmotes(conversation?.communityId ?? null);
+  const emoteKit = useMemo<EmoteKit>(
+    () => ({
+      communityId: conversation?.communityId ?? null,
+      mineByUrl: new Map(myEmotes.map((e) => [e.url, { id: e.id, name: e.name }])),
+      teamByUrl: new Map((teamEmotes?.emotes ?? []).map((e) => [e.url, e.name])),
+      removed: new Set(teamEmotes?.removed ?? []),
+      canRemove: teamEmotes?.canRemove ?? false,
+    }),
+    [conversation?.communityId, myEmotes, teamEmotes],
+  );
   const reactionEmotes = useMemo(() => {
     const first = recent.map((e) => ({ code: e.emoji, url: e.url }));
     const seen = new Set(first.map((e) => e.code));
@@ -718,7 +777,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
               </row>
             );
           const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} emotes={reactionEmotes} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} outbox={m.id.startsWith(OUTBOX_ID) ? outboxEntryOf(conversationId, m)?.state : undefined} />;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} communityId={conversation.communityId ?? null} emotes={reactionEmotes} emoteKit={emoteKit} canSend={conversation.canSend} canPin={canPin} highlight={(windowed ? windowed.target : liveTarget) === m.seq} outbox={m.id.startsWith(OUTBOX_ID) ? outboxEntryOf(conversationId, m)?.state : undefined} />;
         })}
         {windowed ? (
           <row w="full" justify="center" pt={10}>

@@ -4365,7 +4365,7 @@
       "typingOne": "{name} sedang mengetik",
       "typingMany": "{names} sedang mengetik",
       "stellaWorking": "Stella milik {name} sedang menulis balasan",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella perlu komputermu menyala untuk membalas di sini"
     },
     "composer": {
       "person": "Kirim pesan ke {name}",

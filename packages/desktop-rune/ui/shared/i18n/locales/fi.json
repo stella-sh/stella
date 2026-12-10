@@ -4429,7 +4429,7 @@
       "typingOne": "{name} kirjoittaa",
       "typingMany": "{names} kirjoittavat",
       "stellaWorking": "Stella ({name}) kirjoittaa vastausta",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella tarvitsee tietokoneesi päälle vastatakseen täällä"
     },
     "composer": {
       "person": "Viesti henkilölle {name}",

@@ -4365,7 +4365,7 @@
       "typingOne": "{name} 正在輸入",
       "typingMany": "{names} 正在輸入",
       "stellaWorking": "{name} 的 Stella 正在撰寫回覆",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "你的電腦需要開機，Stella 才能在這裡回覆"
     },
     "composer": {
       "person": "傳訊息給 {name}",

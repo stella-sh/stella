@@ -4429,7 +4429,7 @@
       "typingOne": "{name} skriver",
       "typingMany": "{names} skriver",
       "stellaWorking": "{name}s Stella skriver et svar",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella trenger at datamaskinen din er på for å svare her"
     },
     "composer": {
       "person": "Melding til {name}",

@@ -4491,7 +4491,7 @@
       "typingOne": "{name} está escribiendo",
       "typingMany": "{names} están escribiendo",
       "stellaWorking": "La Stella de {name} está preparando una respuesta",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella necesita tu ordenador encendido para responder aquí"
     },
     "composer": {
       "person": "Mensaje para {name}",

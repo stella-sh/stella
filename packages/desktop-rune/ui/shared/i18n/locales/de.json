@@ -4429,7 +4429,7 @@
       "typingOne": "{name} schreibt",
       "typingMany": "{names} schreiben",
       "stellaWorking": "Stella von {name} schreibt eine Antwort",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella braucht deinen eingeschalteten Computer, um hier zu antworten"
     },
     "composer": {
       "person": "Nachricht an {name}",
