@@ -1283,7 +1283,8 @@ export class MemorySyncService {
       if (previous) sent[action.path] = previous;
       else delete sent[action.path];
     };
-    const fence = { expectedMemoryEpoch: epoch, ...(context.layout === 2 ? { clientLayout: 2 as const } : {}) };
+    const fence = { expectedMemoryEpoch: epoch };
+    const writeFence = { ...fence, ...(context.layout === 2 ? { clientLayout: 2 as const } : {}) };
     switch (action.kind) {
       case "record": {
         const bytes = await this.local.read(action.path);
@@ -1323,7 +1324,7 @@ export class MemorySyncService {
         try {
           const outcome = await this.callCloud(() =>
             backend.call("memory.files.write", {
-              ...fence,
+              ...writeFence,
               path: action.path,
               content,
               expectSha: action.expectCloud,
@@ -1382,7 +1383,7 @@ export class MemorySyncService {
         try {
           outcome = await this.callCloud(() =>
             backend.call("memory.files.delete", {
-              ...fence,
+              ...writeFence,
               path: action.path,
               expectSha: action.expectCloud,
             }),
@@ -1444,7 +1445,7 @@ export class MemorySyncService {
           try {
             outcome = await this.callCloud(() =>
               backend.call("memory.files.write", {
-                ...fence,
+                ...writeFence,
                 path: action.path,
                 content,
                 expectSha: remote.sha,

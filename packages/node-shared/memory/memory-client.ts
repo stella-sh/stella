@@ -183,7 +183,7 @@ export const memoryAreaOf = (
 };
 
 const areaSplitInstruction = (area: string): string =>
-  `Split it by topic: move whole parts into new files memories/areas/${area}-<topic>.md, each named for what it holds (never a number or "part"), list each under "${MEMORY_SUBTOPICS_HEADING}" in memories/areas/${area}.md as "- ${area}-<topic>.md: what it holds", then write this file again without what moved, dropping nothing that still holds.`;
+  `Split it by topic: move whole parts into new files memories/areas/${area}-<topic>.md, named for what they hold (never a number, "part" or a log), list each under "${MEMORY_SUBTOPICS_HEADING}" in memories/areas/${area}.md as "- ${area}-<topic>.md: what it holds", then write this file again without what moved, dropping nothing that still holds.`;
 
 export const RULES_RETIRED_MESSAGE =
   "there is no rules.md: the user's standing rules live in main.md with how they want things done.";
