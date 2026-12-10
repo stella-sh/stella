@@ -48,6 +48,7 @@ import type {
 
 const AGENT_CONTROL_TIMEOUT_MS = 20_000;
 const DRIVE_PASS_WAIT_MS = 15_000;
+const DRIVE_KEEP_START_WAIT_MS = 5_000;
 
 const withinAgentControlTimeout = <A>(call: Promise<A>, message: string): Promise<A> =>
   raceWithTimeoutError(
@@ -735,8 +736,14 @@ export const createStellaHostRunner = (
       read: async (args) => await context.backend.require().call("agentLogs.read", args),
     },
     driveKeepState: async (paths) => {
-      if (!driveSyncHandle) return { onDemand: false, states: [] };
-      return driveSyncHandle.keepState(paths);
+      ensureDriveSyncStarted();
+      if (driveSyncStartPromise) {
+        await withDeadline({ label: "Drive sync start", timeoutMs: DRIVE_KEEP_START_WAIT_MS }, () => driveSyncStartPromise ?? Promise.resolve()).catch(() => undefined);
+      }
+      if (driveSyncHandle) return driveSyncHandle.keepState(paths);
+      // Still starting: not an answer yet.
+      if (!driveSyncStopped && driveSyncStartPromise) return { onDemand: false, states: [], pending: true };
+      return { onDemand: false, states: [] };
     },
     driveEnsureLocal: async (paths) => {
       ensureDriveSyncStarted();
