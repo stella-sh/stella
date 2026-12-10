@@ -115,9 +115,11 @@ Your reply goes in with \`messages\` send to ${mention.conversationId}. It posts
 
 Nobody reads your report or anything else you write here: only what you send into the conversation is seen. When your user mentions you there again, it reaches you here as a message.`;
 
-const laterMention = (mention: MentionJob): string => `Your user wrote again in ${whereItIs(mention)} (conversation ${mention.conversationId}):
+const laterMention = (mention: MentionJob): string => `Your user wrote again in ${whereItIs(mention)} (conversation ${mention.conversationId}), as message ${mention.seq} there:
 
-${quoted(mention.text)}`;
+${quoted(mention.text)}
+
+Others may have written there since you last read it.`;
 
 const description = (mention: MentionJob): string => {
   const title = mention.title.trim() || "a conversation";
