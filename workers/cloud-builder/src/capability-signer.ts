@@ -31,6 +31,8 @@ type TurnCapabilityInputBase = {
   audience: ManagedModelAudience;
   budgetMicroCents: number;
   lighterUntil?: number;
+  /** Sets the `ownAi` claim: the gateway words a refused hosted-model request as "connect your own AI". */
+  ownAi?: true;
   agentTypes: readonly string[];
   aud?: CapabilityAudience;
   now?: number;
@@ -163,6 +165,9 @@ export const mintTurnCapability = async (
       agentTypes: [...input.agentTypes],
       budgetMicroCents: input.budgetMicroCents,
       ...(input.lighterUntil !== undefined ? { lighterUntil: input.lighterUntil } : {}),
+      // usageLimit makes any gateway (old ones too) answer a refused hosted-model request as a usage limit rather than
+      // "budget exhausted"; ownAi makes this branch's gateway word it as "connect your own AI".
+      ...(input.ownAi ? { ownAi: true as const, usageLimit: "free_allowance" as const } : {}),
       turn: {
         turnId: input.turnId,
         conversationId: input.conversationId,

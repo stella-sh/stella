@@ -18,6 +18,7 @@ export type SorterAccess = {
   execution: CloudExecutionSelection;
   audience: ManagedModelAudience;
   budgetMicroCents: number;
+  ownAi?: true;
   ownKey?: OwnKeyProvider;
   onOwnKeyRefused?: (message: string) => void;
 };
@@ -63,6 +64,7 @@ const capabilityFor = async (access: SorterAccess) =>
       : execFor(access.execution),
     audience: access.audience,
     budgetMicroCents: Math.min(access.budgetMicroCents, RUN_BUDGET_MICRO_CENTS),
+    ...(access.ownAi && !access.ownKey ? { ownAi: true as const } : {}),
     agentTypes: ["general"],
   });
 

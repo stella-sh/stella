@@ -255,6 +255,7 @@ export type PiAuthority = {
   audience: ManagedModelAudience;
   budgetMicroCents: number;
   lighterUntil?: number;
+  ownAi?: true;
   execution: PiExecution;
 };
 
@@ -822,6 +823,7 @@ export class PiConversationRuntime {
       audience: authority.audience,
       budgetMicroCents: authority.budgetMicroCents,
       ...(authority.lighterUntil !== undefined ? { lighterUntil: authority.lighterUntil } : {}),
+      ...(authority.ownAi ? { ownAi: true as const } : {}),
       agentTypes: ["general"],
     });
     return { token: minted.token, expiresAt: minted.expiresAt };

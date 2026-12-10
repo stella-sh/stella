@@ -560,6 +560,7 @@ export const dispatchCloudAgentTurn = async (args: {
       conversationId: caller.conversationId,
       audience: ownerSnapshot.allowance.audience,
       budgetMicroCents: ownerSnapshot.allowance.budgetMicroCents,
+      ...(ownerSnapshot.allowance.ownAi ? { ownAi: true as const } : {}),
       ...(ownerSnapshot.allowance.lighterUntil !== undefined
         ? { lighterUntil: ownerSnapshot.allowance.lighterUntil }
         : {}),
@@ -874,6 +875,7 @@ export type PiThreadStart = Readonly<{
   audience: ManagedModelAudience;
   budgetMicroCents: number;
   lighterUntil?: number;
+  ownAi?: true;
   execution: PiAgentExecution;
   prompt: string;
   attempt: PiThreadAttempt;

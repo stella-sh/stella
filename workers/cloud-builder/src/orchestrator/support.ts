@@ -72,6 +72,7 @@ export const mintOrchestratorTurnCapability = (
     audience: turn.audience,
     budgetMicroCents: turn.budgetMicroCents,
     ...(turn.lighterUntil !== undefined ? { lighterUntil: turn.lighterUntil } : {}),
+    ...(turn.ownAi ? { ownAi: true as const } : {}),
     agentTypes: ["orchestrator"],
   });
 

@@ -30,6 +30,8 @@ export type OwnerSnapshot = {
     budgetMicroCents: number;
     maxRequests?: number;
     lighterUntil?: number;
+    /** The account has no hosted models by plan: a refused hosted-model request says to connect its own AI. */
+    ownAi?: true;
   };
   usageLimit?: StellaUsageLimit;
   /** Set when the account can't use Stella's hosted models (it runs on its own AI); `usageLimit` stays the plan's own. */

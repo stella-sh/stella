@@ -803,6 +803,7 @@ export const turnAllowance = (ctx: { db: OwnerDbReader; env: Cloudflare.Env; now
       audience: hosted.audience,
       budgetMicroCents: capabilityBudget(hosted, reserved),
       ...(hosted.lighterModelUntil !== null ? { lighterUntil: hosted.lighterModelUntil } : {}),
+      ...(hosted.hosted !== "plan" ? { ownAi: true as const } : {}),
     },
   };
 };

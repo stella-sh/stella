@@ -898,6 +898,7 @@ export abstract class OrchestratorTurnStart extends OrchestratorLocalTurn {
         execution,
         audience: snapshot.allowance.audience,
         budgetMicroCents: snapshot.allowance.budgetMicroCents,
+        ...(snapshot.allowance.ownAi ? { ownAi: true as const } : {}),
         ...(snapshot.allowance.lighterUntil !== undefined
           ? { lighterUntil: snapshot.allowance.lighterUntil }
           : {}),
