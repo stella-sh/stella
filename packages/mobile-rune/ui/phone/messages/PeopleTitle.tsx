@@ -417,7 +417,7 @@ function MembersPage({ conversation, go }: { conversation: SocialConversation; g
         <row key={m.id} id={`phone-people-member-${m.handle}`} role="button" label={m.name} focusable h={56} gap={12} align="center" {...PRESS} onPress={() => void act(m)}>
           <PersonAvatar id={m.id} name={m.name} src={m.avatarUrl} size={36} presence={m.presence} ring={c.background} />
           <col grow={1} minW={0}>
-            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{m.id === meId ? `${m.name} (${t("messages.you")})` : shownName(m)}</text>
+            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{m.id === meId ? `${m.name} (${t("messages.list.you")})` : shownName(m)}</text>
             <text {...TEXT.listDetail} size={14} color={c.textMuted} maxLines={1}>@{m.handle}{m.status ? ` · ${m.status}` : ""}</text>
           </col>
           {m.role !== "member" ? <text {...rt(12, 700, 0.3, 16)} color={c.textMuted}>{t(`messages.phone.role.${m.role}`)}</text> : null}

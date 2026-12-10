@@ -89,7 +89,7 @@ function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId
 /** The same line from an event and a way to name people: the timeline's people, or a list row's `names`. */
 export function systemLine(e: SocialSystemEvent, nameOf: (id: string) => string | undefined, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
   const mine = (id: string | undefined) => Boolean(meId && id === meId);
-  const name = (id: string | undefined) => (mine(id) ? t("messages.you") : id ? firstName(nameOf(id)) || t("messages.someone") : t("messages.someone"));
+  const name = (id: string | undefined) => (mine(id) ? t("messages.list.you") : id ? firstName(nameOf(id)) || t("messages.someone") : t("messages.someone"));
   const byMe = e.event !== "call_ended" && mine(e.actorId);
   switch (e.event) {
     case "created":
@@ -540,7 +540,7 @@ function ActivityLine({ conversationId, fallback, people: threadPeople, meId, no
   const people = live ? { ...threadPeople, ...live.people } : threadPeople;
   const others = activity.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = others.filter((a) => a.kind === "typing").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
-  const stella = others.filter((a) => a.kind === "stella").map((a) => (a.personId === meId ? t("messages.you") : firstName(people[a.personId]?.name) || t("messages.someone")));
+  const stella = others.filter((a) => a.kind === "stella").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
   if (typing.length === 0 && stella.length === 0) {
     // Seen only by me: my Stella couldn't answer a mention here because none of my computers is on.
     if (notice !== "needs_computer") return null;
