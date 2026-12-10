@@ -575,6 +575,8 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
   const p = useConversationPresentation(conversation)!;
   const panel = useMessagesPanel();
   const listHidden = useSidebarCollapsed();
+  const peer = conversation.kind === "dm" ? p.peer : null;
+  const openPeer = peer ? () => messagesLinks.openPerson(peer, "messages-header-person") : undefined;
   return (
     <row w="full" h={52} px={16} gap={12} align="center" shrink={false} borderSides={[0, 0, 1, 0]} border={tk.c.borderWeak}>
       {conversation.kind === "channel" ? (
@@ -584,9 +586,11 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
       ) : conversation.kind === "group" ? (
         <GroupAvatar size={30} src={conversation.avatarUrl} />
       ) : (
-        <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} size={30} presence={p.peer?.presence} />
+        <box id="messages-header-person" role="button" label={conversation.title} focusable radius={radius.full} onPress={openPeer}>
+          <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} size={30} presence={p.peer?.presence} />
+        </box>
       )}
-      <col grow={1} minW={0}>
+      <col grow={1} minW={0} onPress={openPeer}>
         <row gap={8} align="center">
           <text {...HEADER_TITLE} color={tk.c.textStrong} nowrap truncate shrink dir={textDir(conversation.title)}>
             {conversation.title}

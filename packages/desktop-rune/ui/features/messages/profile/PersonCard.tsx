@@ -110,7 +110,6 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
   const relationLabel = relationKey[relation] ? t(relationKey[relation]!) : null;
   const subline = [nickname ? person.name : null, `@${person.handle}`, relationLabel].filter(Boolean).join(" · ");
 
-  const canMessage = !("canMessage" in person) || person.canMessage !== false;
   const primary = (() => {
     switch (relation) {
       case "self":
