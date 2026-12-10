@@ -117,7 +117,7 @@ async function authorOf(conversationId: string, authorId: string, name: string, 
   if (knownHandle) return { name, handle: knownHandle };
   if (!looksLikeStella(name)) return undefined;
   try {
-    const thread = await backendClient.read("social.thread", { conversationId }, { timeoutMs: HANDLE_LOOKUP_MS });
+    const thread = await backendClient.read("social.thread", { conversationId, activity: false }, { timeoutMs: HANDLE_LOOKUP_MS });
     const person = thread.people[authorId];
     return person ? { name: person.name, handle: person.handle } : undefined;
   } catch {

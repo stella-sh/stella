@@ -21,9 +21,12 @@ import { useStellaRow } from "./stella-row";
 import { CallMark, CallRailMark } from "../calls/CallMark";
 import { systemText } from "./ConversationView";
 import { messagesPanel, SWITCHER_SHORTCUT_LABEL } from "./search/panel-store";
+import { EmoteGlyph } from "./emotes/EmoteParts";
+import { SOCIAL_EMOTE_IN_TEXT } from "@stella/contracts/backend/social-emotes";
 
 const TITLE = look(fontSize.md, 500, { lh: 1.3, em: -0.006 });
 const PREVIEW = look(fontSize.sm, 400, { lh: 1.35 });
+const PREVIEW_EMOTE = 16;
 const META = look(fontSize.xs, 400, { lh: 1.3 });
 const SECTION = look(fontSize.xs, 600, { lh: 1.3, em: 0.01 });
 const ROW_H = 44;
@@ -74,8 +77,47 @@ function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnT
   return withPrefix(c.last.authorId === meId ? you : c.kind === "dm" ? "" : nameInText({ name: c.last.authorName, handle: c.last.authorHandle }, t("messages.someone")), c.last.attachments ? attachmentPreview(c.last.attachments, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : peoplePlainText(c.last.text));
 }
 
+/** A preview line; a custom emote the message carries draws small in place of its `:name:`. */
+function PreviewText({ text, emotes, color }: { text: string; emotes: Record<string, string> | undefined; color: string }) {
+  const parts = useMemo(() => {
+    if (!emotes) return null;
+    const out: Array<{ text: string } | { name: string; url: string }> = [];
+    let at = 0;
+    for (const match of text.matchAll(SOCIAL_EMOTE_IN_TEXT)) {
+      const url = emotes[match[1]!];
+      if (!url) continue;
+      if (match.index > at) out.push({ text: text.slice(at, match.index) });
+      out.push({ name: match[1]!, url });
+      at = match.index + match[0].length;
+    }
+    if (out.length === 0) return null;
+    if (at < text.length) out.push({ text: text.slice(at) });
+    return out;
+  }, [text, emotes]);
+  if (!parts)
+    return (
+      <text {...PREVIEW} color={color} grow={1} shrink minW={0} nowrap truncate dir={textDir(text)}>
+        {text}
+      </text>
+    );
+  return (
+    <row grow={1} shrink minW={0} align="center" clip={0} dir={textDir(text)}>
+      {parts.map((part, i) =>
+        "url" in part ? (
+          <box key={i} px={1} shrink={false}>
+            <EmoteGlyph url={part.url} size={PREVIEW_EMOTE} label={`:${part.name}:`} />
+          </box>
+        ) : (
+          <text key={i} {...PREVIEW} color={color} nowrap {...(i === parts.length - 1 ? { shrink: true, minW: 0, truncate: true } : { shrink: false })}>
+            {part.text}
+          </text>
+        ),
+      )}
+    </row>
+  );
+}
 /** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */
-function Row({ id, label, selected, onPress, picture, title, beside, preview, strong, trailing }: { id: string; label: string; selected: boolean; onPress: () => void; picture: React.ReactNode; title: string; beside?: React.ReactNode; preview: string; strong: boolean; trailing?: React.ReactNode }) {
+function Row({ id, label, selected, onPress, picture, title, beside, preview, previewEmotes, strong, trailing }: { id: string; label: string; selected: boolean; onPress: () => void; picture: React.ReactNode; title: string; beside?: React.ReactNode; preview: string; previewEmotes?: Record<string, string>; strong: boolean; trailing?: React.ReactNode }) {
   const tk = useTokens();
   const l = listLook(tk);
   return (
@@ -90,9 +132,7 @@ function Row({ id, label, selected, onPress, picture, title, beside, preview, st
         </row>
         {preview ? (
           <row w="full" align="center" gap={8}>
-            <text {...PREVIEW} color={strong ? tk.c.textBase : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(preview)}>
-              {preview}
-            </text>
+            <PreviewText text={preview} emotes={previewEmotes} color={strong ? tk.c.textBase : tk.c.textWeak} />
             {trailing}
           </row>
         ) : null}
@@ -153,6 +193,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
         </>
       }
       preview={previewLine(c, meId, t, tPlural)}
+      previewEmotes={c.last && !c.last.system ? c.last.emotes : undefined}
       strong={unread > 0 || c.mentioned}
       trailing={c.mentioned ? <Badge count={1} mention /> : <Badge count={unread} quiet={c.notify !== "all"} />}
     />

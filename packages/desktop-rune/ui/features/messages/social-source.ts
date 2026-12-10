@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/api";
-import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts/backend/social";
+import type { SocialActivity, SocialContact, SocialInbox, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
 import { backendClient, LOCAL_OWNER, readBackendAccountOwner, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
@@ -48,7 +48,7 @@ const retainedThreads = new Map<string, () => void>();
 function retainThread(conversationId: string): void {
   const held = retainedThreads.get(conversationId);
   retainedThreads.delete(conversationId);
-  retainedThreads.set(conversationId, held ?? backendClient.watch("social.thread", { conversationId }, () => {}, () => {}));
+  retainedThreads.set(conversationId, held ?? backendClient.watch("social.thread", { conversationId, activity: false }, () => {}, () => {}));
   for (const [id, stop] of retainedThreads) {
     if (retainedThreads.size <= RETAINED_THREADS) break;
     retainedThreads.delete(id);
@@ -119,14 +119,19 @@ export function useSocialContacts(): { friends: SocialContact[]; blocked: Social
   return useBackendView("social.contacts", useSocialAvailable() ? {} : "skip").value;
 }
 
-/** One conversation's newest messages, the people in them and who is typing (`social.thread`, live). */
+/** One conversation's newest messages and the people in them (`social.thread`, live). Typing and Stella activity come from `useSocialActivity`, so they don't re-send the thread. */
 export function useSocialThread(conversationId: string | null): SocialThread | undefined {
   const available = useSocialAvailable();
-  const state = useBackendView("social.thread", conversationId && available ? { conversationId } : "skip");
+  const state = useBackendView("social.thread", conversationId && available ? { conversationId, activity: false } : "skip");
   useEffect(() => {
     if (conversationId && available) retainThread(conversationId);
   }, [conversationId, available]);
   return state.value?.conversation?.id === conversationId ? state.value : undefined;
+}
+
+/** Who is typing in a conversation, and whose Stella is working on a reply there (`social.activity`, live). */
+export function useSocialActivity(conversationId: string): { activity: SocialActivity[]; people: Record<string, SocialPerson> } | undefined {
+  return useBackendView("social.activity", useSocialAvailable() ? { conversationId } : "skip").value;
 }
 
 /** Messages needs a signed-in Stella account: a local-only desktop, a signed-out one or a trial without an account has none. */

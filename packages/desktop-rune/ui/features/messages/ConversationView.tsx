@@ -13,7 +13,7 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { attachmentUrl, socialCall, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { attachmentUrl, socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
 import { useTileSource } from "./attachment-pictures";
 import { ChatRowHydrationContext, createRowHydrationStore, useChatRowHydrated } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
@@ -559,6 +559,14 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
     </col>
   );
 }
+/** The typing line, fed by its own live view so the timeline doesn't re-render when someone types. */
+function LiveActivity({ conversationId, people, meId }: { conversationId: string; people: Record<string, SocialPerson>; meId: string | undefined }) {
+  const live = useSocialActivity(conversationId);
+  const known = useMemo(() => (live ? { ...live.people, ...people } : people), [live, people]);
+  return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} />;
+}
+const NO_ACTIVITY: SocialThread["activity"] = [];
+
 export function ActivityLine({ activity: all, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
   const t = useT();
   const tk = useTokens();
@@ -950,7 +958,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
               {items}
             </list>
           </ChatRowHydrationContext.Provider>
-          {win.detached ? null : <ActivityLine activity={win.thread.activity} people={people} meId={meId} />}
+          {win.detached ? null : <LiveActivity conversationId={conversationId} people={people} meId={meId} />}
         </col>
       </col>
       {away || win.detached ? (
