@@ -432,22 +432,37 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   }, [conversationId, hasOlder, messages, windowed]);
 
   // A search hit or a pin: the messages around it, until "Jump to latest".
+  // One that the live thread holds (or will, when it is among the newest) stays live, marked and scrolled to.
   const jump = useJumpTarget();
+  const [liveTarget, setLiveTarget] = useState<number | null>(null);
+  useEffect(() => setLiveTarget(null), [conversationId]);
   useEffect(() => {
     const seq = takeJump(conversationId);
     if (seq === null) return;
     if (live.some((m) => m.seq === seq)) {
       setWindowed(null);
-      setTimeout(() => void rune().scroll.intoView(`people-row-${seq}`).catch(() => undefined), 120);
+      setLiveTarget(seq);
       return;
     }
     void socialCall("social.history", { conversationId, aroundSeq: seq, limit: PAGE })
       .then((r) => {
+        if (!r.hasNewer) {
+          setWindowed(null);
+          setLiveTarget(seq);
+          return;
+        }
         setWindowed({ messages: r.messages, people: r.people, target: seq });
         setTimeout(() => void rune().scroll.intoView(`people-row-${seq}`).catch(() => undefined), 160);
       })
       .catch(() => undefined);
   }, [jump, conversationId]);
+
+  const liveTargetShown = liveTarget !== null && !windowed && live.some((m) => m.seq === liveTarget);
+  useEffect(() => {
+    if (!liveTargetShown || liveTarget === null) return;
+    const timer = setTimeout(() => void rune().scroll.intoView(`people-row-${liveTarget}`).catch(() => undefined), 120);
+    return () => clearTimeout(timer);
+  }, [liveTargetShown, liveTarget]);
 
   // Read as it is shown; the server keeps every device in step.
   const lastSeq = live[live.length - 1]?.seq ?? 0;
@@ -524,7 +539,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
               </row>
             );
           const m = row.message;
-          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} canSend={conversation.canSend} highlight={windowed?.target === m.seq} />;
+          return <MessageRow key={row.key} m={m} first={row.first} last={row.last} mine={m.authorId === meId} author={m.authorId ? people[m.authorId] : undefined} showName={showNames} conversationId={conversationId} canSend={conversation.canSend} highlight={(windowed ? windowed.target : liveTarget) === m.seq} />;
         })}
         {windowed ? (
           <row w="full" justify="center" pt={10}>
