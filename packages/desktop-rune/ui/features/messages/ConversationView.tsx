@@ -13,7 +13,7 @@ import { useChatSurfaceLook } from "../../chat/chat-text";
 import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
-import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav";
+import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
@@ -668,7 +668,8 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const l = bubbleLook(tk);
   const win = useThreadWindow(conversationId);
   const inbox = useSocialInbox();
-  const nav = useMessagesNav();
+  const navJump = useMessagesNavValue((n) => n.jump);
+  const navEditing = useMessagesNavValue((n) => n.editing);
   const meId = inbox?.me?.id;
   const conversation = win?.thread.conversation ?? null;
   const scrollId = `messages-timeline-${conversationId.replace(/[^\w-]/gu, "_")}`;
@@ -712,14 +713,14 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   useEffect(() => {
     if (landedRef.current || !win || !readMark) return;
     landedRef.current = true;
-    if (readMark.unread <= 0 || nav.jump) return;
+    if (readMark.unread <= 0 || navJump) return;
     const firstUnread = readMark.lastReadSeq + 1;
     void win.reveal(firstUnread).then((found) => {
       if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "messages-unread-line", 120), 60);
     });
-  }, [win, readMark, nav.jump, scrollId]);
+  }, [win, readMark, navJump, scrollId]);
 
-  const jump = nav.jump && nav.jump.conversationId === conversationId ? nav.jump : null;
+  const jump = navJump && navJump.conversationId === conversationId ? navJump : null;
   const viewportRef = useRef(600);
   useEffect(() => {
     if (!jump || !win) return;
@@ -823,7 +824,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
                   showName={showNames}
                   conversationId={conversationId}
                   highlight={highlight === m.seq}
-                  editing={nav.editing?.conversationId === conversationId && nav.editing.seq === m.seq}
+                  editing={navEditing?.conversationId === conversationId && navEditing.seq === m.seq}
                 />
               );
             })}
