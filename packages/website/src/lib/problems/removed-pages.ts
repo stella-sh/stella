@@ -22,6 +22,7 @@ export const REMOVED_GUIDES = [
   "files-folders/open-7z-file",
   "game-mods/find-all-minecraft-screenshots",
   "game-mods/fix-corrupted-minecraft-world",
+  "game-mods/gta-6-mods",
   "game-mods/install-minecraft-map",
   "game-mods/turn-on-cheats-in-minecraft-world",
   "hobbies/scale-a-recipe",

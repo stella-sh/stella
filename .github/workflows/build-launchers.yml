@@ -43,7 +43,7 @@ env:
   STELLA_LAUNCHER_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_LAUNCHER_RELEASE_PUBLIC_KEY }}
   STELLA_APP_RELEASE_PUBLIC_KEY: ${{ vars.STELLA_APP_RELEASE_PUBLIC_KEY }}
   STELLA_DEV_BACKEND_URL: ${{ vars.STELLA_DEV_BACKEND_URL || 'https://stella-v2-cloud-builder-dev.fromyou.workers.dev' }}
-  INSTALL_SOURCE_GUIDE: game-mods/gta-6-mods
+  INSTALL_SOURCE_GUIDE: game-mods/mod-gta-5
 
 concurrency:
   group: build-launchers-${{ github.ref }}

@@ -353,7 +353,6 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
     guides: ["game-mods/sims-4-duplicate-cc", "game-mods/stardew-valley-mods-not-working", "game-mods/mod-skyrim", "game-mods/mod-gta-5", "game-mods/gta-5-mods-not-working", "game-mods/mod-baldurs-gate-3", "game-mods/ai-mod-maker", "game-mods/install-minecraft-mods"],
     questions: [
       { q: "Can AI make a mod?", a: "Yes. Describe it, play it and ask for changes. See [AI mod maker](/how/game-mods/ai-mod-maker)." },
-      { q: "Are there GTA 6 mods?", a: "Not yet. GTA 6 is only on PS5 and Xbox, where mods don't run, and there's no PC version, so every [GTA 6 mod or PC download](/how/game-mods/gta-6-mods) going around is fake. Stella checks any file you have without running it." },
     ],
   },
   {

@@ -15,7 +15,7 @@ export const NICHES: Niche[] = [
     planBody:
       "In a browser tab they can only write out steps. Stella puts that same AI on your PC: it finds mods, checks them for malware before anything runs, installs them, fixes clashes and makes new ones for you.",
     sections: [
-      { title: "Grand Theft Auto and Red Dead.", slugs: ["gta-6-mods", "mod-gta-5", "gta-5-mods-not-working", "gta-5-car-mods", "install-script-hook-v", "install-fivem-mods", "mod-gta-san-andreas", "mod-rdr2"] },
+      { title: "Grand Theft Auto and Red Dead.", slugs: ["mod-gta-5", "gta-5-mods-not-working", "gta-5-car-mods", "install-script-hook-v", "install-fivem-mods", "mod-gta-san-andreas", "mod-rdr2"] },
       { title: "Skyrim, Fallout and Starfield.", slugs: ["mod-skyrim", "install-skse", "skyrim-load-order", "skyrim-crash-log", "mod-fallout-4", "downgrade-fallout-4", "install-f4se", "mod-fallout-new-vegas", "mod-starfield", "mod-oblivion-remastered"] },
       { title: "Big adventures.", slugs: ["mod-baldurs-gate-3", "bg3-mods-not-working", "bg3-script-extender", "mod-cyberpunk-2077", "cyberpunk-mods-not-working-after-2-5", "mod-elden-ring", "elden-ring-seamless-co-op", "mod-witcher-3", "witcher-3-script-merger", "mod-hogwarts-legacy", "mod-monster-hunter-wilds", "mod-resident-evil-4"] },
       { title: "Minecraft.", slugs: ["install-minecraft-mods", "install-sodium-iris-minecraft-1-21-fabric", "install-minecraft-shaders", "make-a-minecraft-mod", "make-a-minecraft-modpack", "install-minecraft-resource-pack", "install-minecraft-datapacks", "allocate-more-ram-to-minecraft", "minecraft-modpack-exit-code-1", "back-up-minecraft-worlds"] },
