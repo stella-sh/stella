@@ -4514,5 +4514,104 @@
       "needsPermission": "Stella cần quyền sử dụng micrô.",
       "failed": "Không thể bắt đầu ghi. Hãy thử lại."
     }
+  },
+  "messages": {
+    "title": "Messages",
+    "someone": "Someone",
+    "photo": "Photo",
+    "edited": "edited",
+    "deleted": "This message was deleted",
+    "pinned": "Pinned",
+    "viaStella": "Sent by Stella",
+    "newMessages": "New",
+    "replyingTo": "Replying to {name}",
+    "cancelReply": "Cancel reply",
+    "backToList": "All messages",
+    "members": {
+      "other": "{count} members"
+    },
+    "presence": {
+      "online": "Active now",
+      "idle": "Away"
+    },
+    "list": {
+      "you": "You",
+      "callLive": "{count} in a call",
+      "wantsToBeFriends": "@{handle} wants to be friends",
+      "browseChannels": "Browse channels",
+      "addFriend": "Add friend",
+      "newConversation": "New conversation",
+      "requests": {
+        "other": "Friend requests"
+      },
+      "direct": "Direct messages",
+      "teams": "Teams"
+    },
+    "requests": {
+      "accept": "Accept",
+      "decline": "Decline"
+    },
+    "sidebar": {
+      "collapse": "Collapse sidebar",
+      "expand": "Expand sidebar"
+    },
+    "actions": {
+      "more": "More",
+      "react": "React",
+      "reply": "Reply",
+      "pin": "Pin",
+      "unpin": "Unpin",
+      "copy": "Copy text",
+      "edit": "Edit",
+      "delete": "Delete",
+      "report": "Report message…",
+      "block": "Block {name}"
+    },
+    "header": {
+      "call": "Start a call",
+      "pins": "Pinned messages",
+      "search": "Search in conversation",
+      "members": "Members",
+      "more": "More"
+    },
+    "system": {
+      "created": "{name} started this group",
+      "added": "{name} added {people}",
+      "joined": "{name} joined",
+      "left": "{name} left",
+      "removed": "{name} removed {person}",
+      "renamed": "{name} renamed this to {title}",
+      "pinned": "{name} pinned a message",
+      "callStarted": "{name} started a call",
+      "callEnded": "Call ended"
+    },
+    "activity": {
+      "typingOne": "{name} is typing",
+      "typingMany": "{names} are typing",
+      "stellaWorking": "{name}'s Stella is working on a reply"
+    },
+    "composer": {
+      "person": "Message {name}",
+      "group": "Message {name}",
+      "channel": "Message #{name}"
+    },
+    "empty": {
+      "title": "No conversation open",
+      "body": "Pick someone on the left, or add a friend to start."
+    },
+    "addFriend": {
+      "title": "Add a friend",
+      "byHandle": "Their @handle",
+      "handlePlaceholder": "@handle",
+      "send": "Send request",
+      "sent": "Request sent to {name}",
+      "notFound": "No one has that handle",
+      "yourLink": "Your invite link",
+      "linkHint": "Anyone with this link can send you a friend request.",
+      "copy": "Copy link",
+      "copied": "Copied",
+      "pending": "Waiting for {name} to accept"
+    },
+    "you": "you"
   }
 }

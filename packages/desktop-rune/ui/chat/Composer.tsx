@@ -125,6 +125,8 @@ type ComposerProps = {
   dropTextRef?: MutableRefObject<((text: string) => void) | null>;
   replyPeek?: AssistantReplyPeekProps | null;
   suggestionsActive?: boolean;
+  /** Writing to people, not Stella: no model choice, no @model suggestions, no live voice. */
+  people?: { placeholder: string };
 };
 
 export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
@@ -301,8 +303,10 @@ function ComposerImpl({
   isDragOver = false,
   dropTextRef,
   replyPeek,
-  suggestionsActive = true,
+  suggestionsActive: suggestionsWanted = true,
+  people,
 }: ComposerProps) {
+  const suggestionsActive = suggestionsWanted && !people;
   const t = useT();
   const tokens = useTokens();
   const voiceVisible = useRealtimeVoiceOffered();
@@ -349,7 +353,7 @@ function ComposerImpl({
     () => deriveComposerState({ hasMessage: false, chatContext, selectedText, conversationId, requireConversationId: true }).placeholderKey,
     [chatContext, conversationId, selectedText],
   );
-  const placeholder = t(placeholderKey);
+  const placeholder = people ? people.placeholder : t(placeholderKey);
   const dictationInFlight = dictation.isRecording || dictation.isTranscribing;
   const sentFromDictation = dictation.isSendPending;
   const dictationShown = dictationInFlight && !sentFromDictation;
@@ -367,11 +371,11 @@ function ComposerImpl({
   const [nativeLines, setNativeLines] = useState(1);
   if (message.length === 0 && nativeLines !== 1) setNativeLines(1);
   const onInputLines = useCallback((e: { lines: number }) => setNativeLines((prev) => (prev === e.lines ? prev : e.lines)), []);
-  const forceExpanded = dictationBelow || transcribingShown || modelPinned || boxed;
+  const forceExpanded = dictationBelow || transcribingShown || (modelPinned && !people) || boxed;
   const pill = usePillExpansion(message, forceExpanded, allowAsciiFastPath, nativeLines);
   const isExpanded = pill.expanded || forceExpanded;
   const wrap = useWrapReserve(message, isExpanded, nativeLines);
-  const modelPillShown = useModelPillShown(modelPinned || computerChat, isExpanded);
+  const modelPillShown = useModelPillShown(!people && (modelPinned || computerChat), isExpanded);
 
   useEffect(() => () => composerTabMemory.flush(), []);
 
@@ -421,7 +425,7 @@ function ComposerImpl({
   );
 
   const hasAttachedChips = useMemo(() => hasAttachedComposerChips(chatContext, selectedText), [chatContext, selectedText]);
-  const showRealtimeVoice = voiceVisible && Boolean(conversationId) && !hasText && !hasAttachedChips && !dictationShown;
+  const showRealtimeVoice = !people && voiceVisible && Boolean(conversationId) && !hasText && !hasAttachedChips && !dictationShown;
   const toggleRealtimeVoice = useCallback(() => {
     window.desktop?.voice?.toggleRtc?.();
   }, []);
@@ -549,7 +553,7 @@ function ComposerImpl({
         pb={isExpanded ? FIELD_PAD_BOTTOM : 3.5}
         px={isExpanded ? FIELD_PAD_X : PILL_INPUT_PAD_X}
         maxH={INPUT_MAX_H}
-        marks={mentionMarks}
+        marks={people ? EMPTY_MARKS : mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
         keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
         onKey={onKey}
