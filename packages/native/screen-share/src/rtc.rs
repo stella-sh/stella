@@ -136,7 +136,7 @@ pub fn start(
             }
         }
     }
-    let answer = SdpAnswer::from_sdp_string(sdp).context("publish: unreadable answer")?;
+    let answer = SdpAnswer::from_sdp_string(&readable_candidates(sdp)).context("publish: unreadable answer")?;
     rtc.sdp_api().accept_answer(pending, answer).context("publish: answer refused")?;
 
     let (video_pt, high_profile) = pick_h264(&mut rtc, video_mid)?;
@@ -188,6 +188,27 @@ pub fn start(
         })?
     };
     Ok(Publisher { tx, stop, threads: vec![runner, receiver], feedback, high_profile })
+}
+
+/// Cloudflare writes its candidates as `… typ host ufrag <u> generation 0`; str0m reads the
+/// extensions only in the order generation, network-id, ufrag, network-cost, and silently drops a
+/// candidate line it can't read, leaving ICE with nothing to check. `generation` carries nothing
+/// str0m uses, so it is removed.
+fn readable_candidates(sdp: &str) -> String {
+    let mut out = String::with_capacity(sdp.len());
+    for line in sdp.split_inclusive('\n') {
+        if line.starts_with("a=candidate:")
+            && let Some(at) = line.find(" generation ")
+        {
+            let rest = &line[at + " generation ".len()..];
+            let end = rest.find(|c: char| c == ' ' || c == '\r' || c == '\n').unwrap_or(rest.len());
+            out.push_str(&line[..at]);
+            out.push_str(&rest[end..]);
+        } else {
+            out.push_str(line);
+        }
+    }
+    out
 }
 
 /// Constrained Baseline when the SFU took it (see the offer), High only when it took nothing else.
