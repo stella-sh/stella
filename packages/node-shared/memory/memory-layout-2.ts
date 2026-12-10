@@ -137,12 +137,16 @@ const lcsKeep = (left: readonly string[], right: readonly string[]): { left: boo
 const contentLines = (text: string): string[] =>
   normalize(text).split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() && line.trim() !== RULES_COMPAT_HEADER);
 
-const generalLineIndexes = (lines: readonly string[]): number[] => {
+/** Line indexes of main.md's preferences section (the one `prefsSection` picks). */
+const prefsLineIndexes = (lines: readonly string[]): number[] => {
+  const headings = lines.filter((line) => /^##\s/u.test(line));
+  const general = headings.filter((line) => !AREAS_HEADING_RE.test(line) && !OPEN_HEADING_RE.test(line));
+  const prefs = general.find((line) => PREFS_HEADING_RE.test(line)) ?? general[general.length - 1];
   const out: number[] = [];
-  let kind: MainSection["kind"] = "general";
+  let inside = false;
   lines.forEach((line, index) => {
-    if (/^##\s/u.test(line)) kind = AREAS_HEADING_RE.test(line) ? "areas" : OPEN_HEADING_RE.test(line) ? "open" : "general";
-    if (kind === "general") out.push(index);
+    if (/^##\s/u.test(line)) inside = line === prefs;
+    else if (inside) out.push(index);
   });
   return out;
 };
@@ -162,8 +166,10 @@ const appendToPrefs = (main: string, lines: readonly string[]): string => {
 
 export type RulesFold = { main: string; rules: string; added: string[]; removed: string[]; changed: boolean };
 
-/** An older Stella edited the generated rules.md: carry its added and removed lines into main.md's general part
- *  (a line already in main.md is not added twice), then regenerate rules.md from the result. */
+/** An older Stella edited the generated rules.md: carry its added lines into main.md's general part (a line already
+ *  in main.md is not added twice) and, when it is still the compatibility copy, the preference lines it removed;
+ *  then regenerate rules.md from the result. A rules.md without the copy's pointer line is an old one coming back
+ *  (another computer, a merge): its lines are added and nothing is removed. */
 export const foldLegacyRules = (input: { main: string; rules: string | null; lastGenerated: string | null }): RulesFold => {
   const current = generateRulesCompat(input.main);
   if (input.rules === null || input.rules === current || input.rules === input.lastGenerated) {
@@ -172,13 +178,13 @@ export const foldLegacyRules = (input: { main: string; rules: string | null; las
   const base = contentLines(input.lastGenerated ?? current);
   const incoming = contentLines(input.rules);
   const keep = lcsKeep(base.map((line) => line.trim()), incoming.map((line) => line.trim()));
-  const removed = base.filter((_, index) => !keep.left[index]);
+  const removed = isRulesCompatCopy(input.rules) ? base.filter((_, index) => !keep.left[index]) : [];
   const lines = normalize(input.main).replace(/\n$/u, "").split("\n");
   const removedNow: string[] = [];
   for (const line of removed) {
     if (/^#{1,6}\s/u.test(line.trim())) continue;
     if (incoming.some((other) => other.trim() === line.trim())) continue;
-    const at = generalLineIndexes(lines).find((index) => lines[index]!.trim() === line.trim());
+    const at = prefsLineIndexes(lines).find((index) => lines[index]!.trim() === line.trim());
     if (at === undefined) continue;
     lines.splice(at, 1);
     removedNow.push(line);
@@ -196,7 +202,7 @@ export const foldLegacyRules = (input: { main: string; rules: string | null; las
       anchor = line.trim();
       return;
     }
-    const at = anchor === undefined ? undefined : generalLineIndexes(lines).find((i) => lines[i]!.trim() === anchor);
+    const at = anchor === undefined ? undefined : prefsLineIndexes(lines).find((i) => lines[i]!.trim() === anchor);
     if (at !== undefined && !/^#\s/u.test(lines[at]!.trim())) lines.splice(at + 1, 0, line);
     else tail.push(line);
     present.add(line.trim());
@@ -464,7 +470,8 @@ export const migrateMemoryLayout = (
   const mainSrc = normalize(files[MAIN_MEMORY_RELATIVE_PATH] ?? "");
   const rulesRaw = files[RULES_MEMORY_RELATIVE_PATH];
   if (memoryLayoutOf(mainSrc) === 2) return null;
-  const rulesSrc = isRulesCompatCopy(rulesRaw) ? "" : normalize(rulesRaw ?? "");
+  // A compatibility copy is folded too (minus its pointer line and headings): main.md may have lost its lines.
+  const rulesSrc = isRulesCompatCopy(rulesRaw) ? contentLines(rulesRaw!).filter((line) => !/^#{1,6}\s/u.test(line.trim()) && !MARKER_RE.test(line)).join("\n") : normalize(rulesRaw ?? "");
   const areaPaths = Object.keys(files)
     .filter((path) => path.startsWith(AREAS_DIR) && path.endsWith(".md") && !path.slice(AREAS_DIR.length).includes("/"))
     .sort();

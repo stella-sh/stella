@@ -902,7 +902,7 @@ export class MemorySyncService {
       if (error instanceof MemoriesRootChanged) throw new PassStopped("MEMORIES_ROOT_CHANGED");
       throw error;
     }
-    const local = scanned.files;
+    let local = scanned.files;
     if (
       mode === "local" &&
       state.epoch !== null &&
@@ -956,6 +956,30 @@ export class MemorySyncService {
       };
     }
     this.passOrigin = { owner: subject, epoch: listing.memoryEpoch };
+    // A main.md still on the old layout that moved on from what this computer last synced (or was never synced)
+    // is migrated here first, so it meets the cloud's layout-2 memory on the same layout rather than as a conflict.
+    if (
+      listing.memoryLayout === 2 &&
+      local.has(MAIN_MEMORY_RELATIVE_PATH) &&
+      state.files[MAIN_MEMORY_RELATIVE_PATH]?.local !== local.get(MAIN_MEMORY_RELATIVE_PATH)
+    ) {
+      const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
+      if (outcome.status === "migrated" || outcome.status === "recovered") {
+        this.log(`memory_layout.${outcome.status}`, {
+          writes: outcome.writes,
+          deletes: outcome.deletes,
+          moved: outcome.moved,
+          backup: outcome.backup,
+        });
+        try {
+          scanned = await this.local.scan();
+        } catch (error) {
+          if (error instanceof MemoriesRootChanged) throw new PassStopped("MEMORIES_ROOT_CHANGED");
+          throw error;
+        }
+        local = scanned.files;
+      }
+    }
 
     const cloud = new Map(listing.files.map((file) => [file.path, file.sha]));
     const files: Record<string, SyncedPair> = { ...state.files };
