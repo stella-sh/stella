@@ -42,6 +42,7 @@ import {
   planForStripePrice,
   priceMismatch,
   StripePriceMismatchError,
+  stripeSwitchPortalConfig,
   verifyStripePrice,
   type BillingConfig,
 } from "../../billing/plans.js";
@@ -1899,8 +1900,10 @@ const switchToSoldPlan = async (
   }
   const priceId = await verifyStripePrice(ctx.env, config, wanted);
   const { stripeRequest, StripeError } = await loadStripe();
-  const session = await stripeRequest<{ id: string; url: string | null }>(ctx.env, "POST", "/billing_portal/sessions", {
+  const configuration = stripeSwitchPortalConfig(ctx.env);
+  const request = stripeRequest<{ id: string; url: string | null }>(ctx.env, "POST", "/billing_portal/sessions", {
     customer: subscription.customer,
+    ...(configuration ? { configuration } : {}),
     return_url: withCheckoutStatus(returnUrl, "cancel"),
     flow_data: {
       type: "subscription_update_confirm",
@@ -1910,6 +1913,12 @@ const switchToSoldPlan = async (
       },
       after_completion: { type: "redirect", redirect: { return_url: withCheckoutStatus(returnUrl, "success") } },
     },
+  });
+  const session = await request.catch((error: unknown) => {
+    if (!isStripeError(error) || error.status >= 500) throw error;
+    // A portal configuration that doesn't allow the update is ours to fix, not the subscriber's.
+    log("error", "billing_switch_refused", { ownerId: ctx.ownerId, configuration: configuration ?? "default", message: error.message });
+    throw new RpcError("UNAVAILABLE", "Switching to Stella Cloud isn't available right now. Try again later.", { retryable: false });
   });
   if (!session.url) throw new StripeError(502, "Stripe returned no confirm URL.");
   log("info", "billing_switch_offered", { ownerId: ctx.ownerId, from: plan(ensureAccount(ctx.db, ctx.now)), to: wanted });
