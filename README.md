@@ -4,7 +4,8 @@ https://github.com/user-attachments/assets/15f8981d-3a6d-4248-a0aa-d359e83483a3
 
 Stella is an open-source personal AI assistant for Mac, Windows and Linux, with apps for iPhone, iPad and Android.
 You talk to it in one ongoing chat, and it does the work: it uses your computer and browser, works with your files, makes documents and small apps, runs schedules, and keeps several tasks going in the background while you keep talking.
-It runs on the Claude, ChatGPT or Gemini plan you already have, your own API keys, or local models, and the desktop app can change any part of itself when you ask.
+It's free on your own AI: the Claude, ChatGPT or Gemini plan you already have, your own API keys, a local model, or a free option such as OpenRouter's free models or a free Gemini key from Google. The desktop app can change any part of itself when you ask.
+[Stella Cloud](https://stella.sh/pricing) ($20/month) keeps tasks and schedules running in the cloud with your computer off, on your own AI, and adds 200 GB of Drive, live voice, and images, video, music and 3D.
 
 [Download and get started](https://stella.sh).
 
@@ -66,21 +67,22 @@ Share › Copy public link puts it on stellashare.app, where it opens in any bro
 
 ## It runs on your own AI
 
-Stella is the app; the thinking comes from a model you choose, and you can mix them per chat:
+Stella is the app and it's free; the thinking comes from a model you choose, and you can mix them per chat:
 
 - **Claude** (Pro, Max, or a Team or Enterprise seat), through Claude Code, Anthropic's own tool. Stella installs it in one click if it's missing.
 - **ChatGPT** (Plus, Pro and other ChatGPT plans): sign in with ChatGPT.
-- **Gemini**: sign in with your Google account.
+- **Gemini**: sign in with your Google account on the desktop app. Google's free plan works too (Gemini 4 Hydrogen, with a weekly limit Google sets).
 - **Your own API keys**: Anthropic, OpenAI, Google, xAI, OpenRouter and more, from the model picker.
+- **Free options**: OpenRouter's free models (a free key, about 50 requests a day), or a free Gemini API key from Google AI Studio (rate-limited, and Google may use what you send to improve its products). These limits are set by OpenRouter and Google and can change.
 - **Local models**: Stella uses a local OpenAI-compatible server. Models on Ollama, LM Studio, Jan, llama.cpp's server and vLLM show up in the model picker by themselves; any other server works by entering its address.
 
 <p align="center">
-  <img src=".github/assets/readme/your-ai.png" width="820" alt="The Connect your AI plan card above the message box, with buttons for ChatGPT, Claude, Gemini and Stella, and a link to use an API key or a local model.">
+  <img src=".github/assets/readme/your-ai.png" width="820" alt="The Connect your AI card above the message box: ChatGPT, Claude and Gemini buttons for a plan you already pay for, then free options (Gemini with your Google account, OpenRouter, a Google AI Studio key, a local model) and a link to use an API key.">
 </p>
 
 Pick a model for each chat from **AI** in the top bar, type @ to send one message to another engine, or tell Stella which model to use for which kind of work and it keeps that as a rule.
 
-**Try it:** press **AI** in the top bar and sign in to the plan you have. For a local model, start Ollama or LM Studio and pick the model in the same menu.
+**Try it:** press **AI** in the top bar and sign in to the plan you have, or pick a free option. For a local model, start Ollama or LM Studio and pick the model in the same menu.
 
 ## On your phone and your computers
 
@@ -96,23 +98,24 @@ From the phone, Stella can run work on any of your computers that is on; each co
 ## Dictation and voice
 
 - **Dictation.** Press the dictation shortcut (tap Option on a Mac, Ctrl+M on Windows and Linux) and talk. In Stella, your words go into the message box; from any other app, the desktop companion opens and sends what you said to Stella. Signed out, speech is transcribed on your computer by default: by Stella's own speech engine on Windows and Linux (a one-time download), and by Apple's on-device speech recognition on a Mac.
-- **Read aloud.** Stella can speak its replies.
+- **Read aloud.** Stella can speak its replies, with Stella Cloud.
 - **"Hey Stella".** Turn on the wake word in Settings › Audio to start a voice conversation without clicking; it listens on your computer and stays off until you turn it on.
 - **Show Stella.** Record your screen while you talk and draw on it (Option+Shift+S on a Mac, Alt+Shift+S on Windows), and Stella watches the recording, hears what you said and sees what you marked.
 
 ## Features
 
 - **Computer and browser use.** Works with your apps, files and browser: on macOS it sees the screen and clicks and types, on Windows and on Linux (Hyprland) it works in the background.
-- **Your devices or the cloud.** Run work on any of your connected computers or in the cloud.
+- **Your devices or the cloud.** Run work on any of your connected computers, or with Stella Cloud in the cloud, where it keeps going with your computer off.
 - **It can change itself.** Ask and Stella rewrites its own app. No plugins, no limits on what you can change.
 - **One chat.** Keep talking in the same conversation across your devices, with memory you can read and edit as plain files.
 - **Views and Apps.** Reports, trackers, tools and games Stella builds, kept on all your devices and shareable as a link.
 - **Documents.** Real Word, Excel and PowerPoint files and PDFs, with a live preview while Stella works.
 - **Scheduling.** Set reminders, recurring tasks and checks that run for you.
 - **Connectors.** Connect your services or add any MCP server.
-- **Dictation and voice.** Dictation from any app, read-aloud, "Hey Stella" and live voice conversation.
+- **Dictation and voice.** Dictation from any app and "Hey Stella" for everyone; read-aloud and live voice conversation with Stella Cloud (live voice also works on your own OpenAI or xAI key).
+- **Images, video, music and 3D.** Stella makes them with Stella Cloud.
 - **Mobile.** iOS and Android apps, with self-hosted server support too; see the guide below for required app versions.
-- **Your engine and models.** Runs on Stella's own runtime (pi) or Claude Code, with Claude, ChatGPT and Gemini plans, provider API keys and local models.
+- **Your engine and models.** Runs on Stella's own runtime (pi) or Claude Code, with Claude, ChatGPT and Gemini plans, provider API keys, local models and free options.
 - **Open source.** MIT licensed.
 
 Product docs, written for people and for AI assistants answering questions about Stella: [stella.sh/docs.md](https://stella.sh/docs.md).

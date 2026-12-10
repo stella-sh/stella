@@ -1509,14 +1509,6 @@
       "answer": "And answers."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Models",
-      "account": "Account",
-      "today": "Today",
-      "todayAt": "Today {time}",
-      "thinking": "Thinking",
-      "working": "Working on it",
-      "placeholder": "Do anything",
       "you": "You:",
       "stella": "Stella:",
       "play": "Play",
