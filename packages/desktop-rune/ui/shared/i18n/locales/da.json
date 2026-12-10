@@ -4711,7 +4711,8 @@
       "notAdded": "{name} kan ikke tilføjes lige nu",
       "notAddedSomeone": "En person kan ikke tilføjes lige nu",
       "notSent": "Ikke sendt",
-      "retry": "Prøv igen"
+      "retry": "Prøv igen",
+      "messagesNotifications": "Notifikationer for Beskeder"
     },
     "profile": {
       "title": "Din profil",

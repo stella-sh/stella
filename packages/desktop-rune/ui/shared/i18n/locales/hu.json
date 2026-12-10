@@ -4711,7 +4711,8 @@
       "notAdded": "{name} most nem adható hozzá",
       "notAddedSomeone": "Valaki most nem adható hozzá",
       "notSent": "Nincs elküldve",
-      "retry": "Újra"
+      "retry": "Újra",
+      "messagesNotifications": "Az Üzenetek értesítései"
     },
     "profile": {
       "title": "A profilod",

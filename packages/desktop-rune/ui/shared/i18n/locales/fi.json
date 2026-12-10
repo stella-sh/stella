@@ -4711,7 +4711,8 @@
       "notAdded": "Henkilöä {name} ei voi juuri nyt lisätä",
       "notAddedSomeone": "Yhtä henkilöä ei voi juuri nyt lisätä",
       "notSent": "Ei lähetetty",
-      "retry": "Yritä uudelleen"
+      "retry": "Yritä uudelleen",
+      "messagesNotifications": "Viestien ilmoitukset"
     },
     "profile": {
       "title": "Profiilisi",

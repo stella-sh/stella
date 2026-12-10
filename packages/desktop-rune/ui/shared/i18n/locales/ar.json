@@ -4971,7 +4971,8 @@
       "notAdded": "لا يمكن إضافة {name} حاليًا",
       "notAddedSomeone": "لا يمكن إضافة أحد الأشخاص حاليًا",
       "notSent": "لم تُرسَل",
-      "retry": "إعادة المحاولة"
+      "retry": "إعادة المحاولة",
+      "messagesNotifications": "إشعارات الرسائل"
     },
     "profile": {
       "title": "ملفك الشخصي",

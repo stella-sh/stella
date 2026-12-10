@@ -4776,7 +4776,8 @@
       "notAdded": "Nu se poate adăuga acum: {name}",
       "notAddedSomeone": "Cineva nu poate fi adăugat acum",
       "notSent": "Netrimis",
-      "retry": "Încearcă din nou"
+      "retry": "Încearcă din nou",
+      "messagesNotifications": "Notificări pentru Mesaje"
     },
     "profile": {
       "title": "Profilul tău",

@@ -4776,7 +4776,8 @@
       "notAdded": "אי אפשר להוסיף את {name} כרגע",
       "notAddedSomeone": "יש מישהו שאי אפשר להוסיף כרגע",
       "notSent": "לא נשלחה",
-      "retry": "ניסיון נוסף"
+      "retry": "ניסיון נוסף",
+      "messagesNotifications": "התראות על הודעות"
     },
     "profile": {
       "title": "הפרופיל שלכם",

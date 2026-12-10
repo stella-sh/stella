@@ -4645,7 +4645,8 @@
       "notAdded": "現在、{name} を追加できません",
       "notAddedSomeone": "現在、追加できない人がいます",
       "notSent": "未送信",
-      "retry": "再試行"
+      "retry": "再試行",
+      "messagesNotifications": "メッセージの通知"
     },
     "profile": {
       "title": "あなたのプロフィール",

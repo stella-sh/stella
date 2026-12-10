@@ -4650,7 +4650,8 @@
       "notAdded": "Hiện không thể thêm {name}",
       "notAddedSomeone": "Hiện không thể thêm một người",
       "notSent": "Chưa gửi được",
-      "retry": "Thử lại"
+      "retry": "Thử lại",
+      "messagesNotifications": "Thông báo tin nhắn"
     },
     "profile": {
       "title": "Hồ sơ của bạn",

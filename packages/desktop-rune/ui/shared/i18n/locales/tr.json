@@ -4711,7 +4711,8 @@
       "notAdded": "{name} şu anda eklenemiyor",
       "notAddedSomeone": "Biri şu anda eklenemiyor",
       "notSent": "Gönderilemedi",
-      "retry": "Tekrar dene"
+      "retry": "Tekrar dene",
+      "messagesNotifications": "Mesaj bildirimleri"
     },
     "profile": {
       "title": "Profilin",

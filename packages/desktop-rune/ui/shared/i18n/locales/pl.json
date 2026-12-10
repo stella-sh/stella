@@ -4841,7 +4841,8 @@
       "notAdded": "Nie można teraz dodać: {name}",
       "notAddedSomeone": "Kogoś nie można teraz dodać",
       "notSent": "Nie wysłano",
-      "retry": "Spróbuj ponownie"
+      "retry": "Spróbuj ponownie",
+      "messagesNotifications": "Powiadomienia z Wiadomości"
     },
     "profile": {
       "title": "Twój profil",

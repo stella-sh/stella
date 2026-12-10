@@ -4841,7 +4841,8 @@
       "notAdded": "{name} teď nejde přidat",
       "notAddedSomeone": "Někoho teď nejde přidat",
       "notSent": "Neodesláno",
-      "retry": "Zkusit znovu"
+      "retry": "Zkusit znovu",
+      "messagesNotifications": "Oznámení Zpráv"
     },
     "profile": {
       "title": "Tvůj profil",

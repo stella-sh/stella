@@ -4711,7 +4711,8 @@
       "notAdded": "{name} kan inte läggas till just nu",
       "notAddedSomeone": "Någon kan inte läggas till just nu",
       "notSent": "Inte skickat",
-      "retry": "Försök igen"
+      "retry": "Försök igen",
+      "messagesNotifications": "Aviseringar för Meddelanden"
     },
     "profile": {
       "title": "Din profil",

@@ -4711,7 +4711,8 @@
       "notAdded": "{name} kan nu niet worden toegevoegd",
       "notAddedSomeone": "Iemand kan nu niet worden toegevoegd",
       "notSent": "Niet verstuurd",
-      "retry": "Opnieuw proberen"
+      "retry": "Opnieuw proberen",
+      "messagesNotifications": "Meldingen van Berichten"
     },
     "profile": {
       "title": "Je profiel",

@@ -4645,7 +4645,8 @@
       "notAdded": "暂时无法添加 {name}",
       "notAddedSomeone": "有人暂时无法添加",
       "notSent": "未发送",
-      "retry": "重试"
+      "retry": "重试",
+      "messagesNotifications": "消息通知"
     },
     "profile": {
       "title": "你的个人资料",

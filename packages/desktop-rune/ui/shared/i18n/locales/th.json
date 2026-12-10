@@ -4645,7 +4645,8 @@
       "notAdded": "ตอนนี้เพิ่ม {name} ไม่ได้",
       "notAddedSomeone": "ตอนนี้เพิ่มใครบางคนไม่ได้",
       "notSent": "ส่งไม่สำเร็จ",
-      "retry": "ลองอีกครั้ง"
+      "retry": "ลองอีกครั้ง",
+      "messagesNotifications": "การแจ้งเตือนข้อความ"
     },
     "profile": {
       "title": "โปรไฟล์ของคุณ",

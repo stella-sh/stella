@@ -4776,7 +4776,8 @@
       "notAdded": "Impossible d’ajouter {name} pour le moment",
       "notAddedSomeone": "Une personne ne peut pas être ajoutée pour le moment",
       "notSent": "Non envoyé",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "messagesNotifications": "Notifications de Messages"
     },
     "profile": {
       "title": "Ton profil",
