@@ -3,7 +3,7 @@ import {
   DisplayFileSourceContext,
   type DisplayFileSource,
 } from "./display-file-source";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useOptionalUiState } from "@/context/ui-state";
 import { readDeviceFileCopy } from "@/features/cloud/device-file-copy";
 import {
@@ -197,6 +197,14 @@ const statFile = (
     () => null,
   );
 };
+
+// A file that isn't there yet (a Drive file another computer is still
+// uploading, or one a task is about to write) is looked for again while it is
+// on screen, a little less often each time, so its view fills in by itself.
+const MISSING_RETRY_FIRST_MS = 1_000;
+const MISSING_RETRY_MAX_MS = 30_000;
+const missingRetryDelay = (attempt: number) =>
+  Math.min(MISSING_RETRY_MAX_MS, MISSING_RETRY_FIRST_MS * 2 ** attempt);
 
 const sameStamp = (a: FileStamp | null, b: FileStamp | null): boolean =>
   !a || !b || (a.sizeBytes === b.sizeBytes && a.modifiedAt === b.modifiedAt);
@@ -413,6 +421,10 @@ export function useDisplayFileBytes(
     maxBytes,
   );
   const [reread, setReread] = useState(0);
+  const missingRetry = useRef({ key: cacheKey, attempt: 0 });
+  if (missingRetry.current.key !== cacheKey) {
+    missingRetry.current = { key: cacheKey, attempt: 0 };
+  }
   const [stored, setStored] = useState<BytesState>(() =>
     cachedBytesState(cacheKey),
   );
@@ -431,6 +443,7 @@ export function useDisplayFileBytes(
       maxBytes,
       source,
     );
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const onStale = () => {
       if (!cancelled) setReread((count) => count + 1);
     };
@@ -438,12 +451,15 @@ export function useDisplayFileBytes(
     const update = (next: Omit<BytesState, "key">) => {
       if (cancelled) return;
       setStored((previous) =>
-        previous.key === cacheKey &&
+        // While a missing file is looked for again, keep showing it as
+        // missing rather than flashing back to loading.
+        (next.loading && previous.key === cacheKey && previous.missing) ||
+        (previous.key === cacheKey &&
         previous.loading === next.loading &&
         previous.error === next.error &&
         previous.missing === next.missing &&
         previous.truncated === next.truncated &&
-        previous.bytes === next.bytes
+        previous.bytes === next.bytes)
           ? previous
           : { key: cacheKey, ...next },
       );
@@ -476,8 +492,16 @@ export function useDisplayFileBytes(
             truncated: false,
             loading: false,
           });
+          if (!source) {
+            const retry = missingRetry.current;
+            retryTimer = setTimeout(() => {
+              retry.attempt += 1;
+              if (!cancelled) setReread((count) => count + 1);
+            }, missingRetryDelay(retry.attempt));
+          }
           return;
         }
+        missingRetry.current.attempt = 0;
         update({
           bytes: result.bytes,
           error: null,
@@ -498,6 +522,7 @@ export function useDisplayFileBytes(
       });
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       entry.stale.delete(onStale);
       release(cacheKey, entry);
     };
@@ -594,6 +619,10 @@ export function useDisplayFileBlobs(
   const pathsKey = filePaths.join("|");
   const key = `${conversationId ?? ""}\0${pathsKey}`;
   const [reread, setReread] = useState(0);
+  const missingRetry = useRef({ key, attempt: 0 });
+  if (missingRetry.current.key !== key) {
+    missingRetry.current = { key, attempt: 0 };
+  }
   const [stored, setStored] = useState<BlobState>(() =>
     cachedState(key, filePaths, conversationId),
   );
@@ -619,15 +648,17 @@ export function useDisplayFileBlobs(
     const onStale = () => {
       if (!cancelled) setReread((count) => count + 1);
     };
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     for (const { entry } of acquired) entry.stale.add(onStale);
     const update = (next: Omit<BlobState, "key">) => {
       if (cancelled) return;
       setStored((previous) =>
-        previous.key === key &&
+        (next.loading && previous.key === key && previous.missing.some(Boolean)) ||
+        (previous.key === key &&
         previous.loading === next.loading &&
         previous.error === next.error &&
         previous.files.every((file, index) => file?.url === next.files[index]?.url) &&
-        previous.missing.every((value, index) => value === next.missing[index])
+        previous.missing.every((value, index) => value === next.missing[index]))
           ? previous
           : { key, ...next },
       );
@@ -675,9 +706,20 @@ export function useDisplayFileBlobs(
         missing: results.map((r) => r.missing),
         missingMessages: results.map((r) => r.message ?? null),
       });
+      if (cancelled) return;
+      if (!source && results.some((r) => r.missing)) {
+        const retry = missingRetry.current;
+        retryTimer = setTimeout(() => {
+          retry.attempt += 1;
+          if (!cancelled) setReread((count) => count + 1);
+        }, missingRetryDelay(retry.attempt));
+      } else {
+        missingRetry.current.attempt = 0;
+      }
     });
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       for (const { cacheKey, entry } of acquired) {
         entry.stale.delete(onStale);
         release(cacheKey, entry);
