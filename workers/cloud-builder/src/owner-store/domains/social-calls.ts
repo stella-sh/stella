@@ -27,6 +27,13 @@ export const SOCIAL_CALLS_MIGRATION = {
   ],
 };
 
+// Hub pushes can arrive out of order; each carries the hub's rev, and an older one never overwrites a
+// newer state (an ended call is kept as a "null" row so a late snapshot can't bring it back).
+export const SOCIAL_CALLS_REV_MIGRATION = {
+  id: "social-calls.2-rev",
+  statements: [`ALTER TABLE social_calls ADD COLUMN rev INTEGER NOT NULL DEFAULT 0`],
+};
+
 const TABLES = ["social_calls", "social_call_rings", "social_call_mine"] as const;
 
 type MineRow = { conversation_id: string; call_id: string; device_id: string; joined_at: number };
@@ -50,25 +57,30 @@ const me = (ctx: OwnerContext) => {
 
 const mine = (ctx: Pick<OwnerContext, "db">): MineRow | null => ctx.db.one<MineRow>("SELECT * FROM social_call_mine WHERE id = 1");
 
-const storeCall = (ctx: OwnerContext, conversationId: string, call: SocialCall | null) => {
-  if (call) {
-    ctx.db.run(
-      `INSERT INTO social_calls (conversation_id, call_json, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT (conversation_id) DO UPDATE SET call_json = excluded.call_json, updated_at = excluded.updated_at`,
-      conversationId,
-      JSON.stringify(call),
-      ctx.now,
-    );
-  } else ctx.db.run("DELETE FROM social_calls WHERE conversation_id = ?", conversationId);
+/** Stores the hub's state of a call; false when a newer one is already here (nothing changes). */
+const storeCall = (ctx: OwnerContext, conversationId: string, call: SocialCall | null, rev: number): boolean => {
+  const held = ctx.db.one<{ rev: number }>("SELECT rev FROM social_calls WHERE conversation_id = ?", conversationId);
+  if (held && held.rev > rev) return false;
+  ctx.db.run(
+    `INSERT INTO social_calls (conversation_id, call_json, updated_at, rev) VALUES (?, ?, ?, ?)
+     ON CONFLICT (conversation_id) DO UPDATE SET call_json = excluded.call_json, updated_at = excluded.updated_at, rev = excluded.rev`,
+    conversationId,
+    JSON.stringify(call),
+    ctx.now,
+    rev,
+  );
+  // Ended calls older than a day have nothing left to order against.
+  ctx.db.run("DELETE FROM social_calls WHERE call_json = 'null' AND updated_at < ?", ctx.now - 86_400_000);
   const own = mine(ctx);
   const self = readMe(ctx.db);
   if (own && own.conversation_id === conversationId && self) {
     const still = call?.callId === own.call_id && call.participants.some((p) => p.personId === self.person_id && p.deviceId === own.device_id);
     if (!still) ctx.db.run("DELETE FROM social_call_mine WHERE id = 1");
   }
+  return true;
 };
 
-const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean }) => {
+const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; resume?: boolean }) => {
   requireWriter(ctx);
   const identity = me(ctx);
   const { channelId } = target(args.conversationId);
@@ -77,12 +89,12 @@ const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId:
   if (own && own.conversation_id !== args.conversationId) {
     await leaveCall(ctx, { conversationId: own.conversation_id, callId: own.call_id, deviceId: own.device_id }).catch(() => undefined);
   }
-  const result = await askHub<{ call: SocialCall; sessionId: string; iceServers: Array<{ urls: string[]; username?: string; credential?: string }> }>(
+  const { rev, ...result } = await askHub<{ call: SocialCall; rev: number; sessionId: string; iceServers: Array<{ urls: string[]; username?: string; credential?: string }> }>(
     ctx,
     args.conversationId,
-    { op: "join", identity, channelId, deviceId: args.deviceId, muted: args.muted === true, ring: args.ring !== false },
+    { op: "join", identity, channelId, deviceId: args.deviceId, muted: args.muted === true, ring: args.ring !== false && args.resume !== true, ...(args.resume ? { resume: true } : {}) },
   );
-  storeCall(ctx, args.conversationId, result.call);
+  storeCall(ctx, args.conversationId, result.call, rev);
   ctx.db.run(
     `INSERT INTO social_call_mine (id, conversation_id, call_id, device_id, joined_at) VALUES (1, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id, call_id = excluded.call_id,
@@ -109,7 +121,7 @@ const hubCall = (ctx: OwnerContext, raw: unknown): null => {
   const input = raw as HubCallPush;
   const self = readMe(ctx.db);
   if (!self || self.person_id !== input.personId) return null;
-  storeCall(ctx, input.conversationId, input.call);
+  if (!storeCall(ctx, input.conversationId, input.call, input.rev)) return null;
   const ring: SocialIncomingCall | null = input.ring;
   if (ring && ring.until > ctx.now && !blockedIds(ctx.db).has(ring.from.id) && mine(ctx)?.conversation_id !== input.conversationId) {
     ctx.db.run(
@@ -139,11 +151,11 @@ const readCalls = (ctx: { db: OwnerContext["db"] | import("../registry.js").Owne
 
 export const socialCallsDomain = {
   name: "social-calls",
-  migrations: [SOCIAL_CALLS_MIGRATION],
+  migrations: [SOCIAL_CALLS_MIGRATION, SOCIAL_CALLS_REV_MIGRATION],
   calls: {
     "social.callJoin": {
       scope: "owner",
-      parse: object({ conversationId: conversation(), deviceId: device(), muted: optional(boolean()), ring: optional(boolean()) }),
+      parse: object({ conversationId: conversation(), deviceId: device(), muted: optional(boolean()), ring: optional(boolean()), resume: optional(boolean()) }),
       handler: join,
     },
     "social.callSignal": {

@@ -231,6 +231,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       push: async (ownerId, payload) => {
         await ownerGateStub(this.env.OWNER_GATES, ownerId).socialInternal("social.hubCall", payload);
       },
+      defer: (work) => this.ctx.waitUntil(work),
+      closedTo: (personId) => this.kind() === "dm" && this.closedBy().some((id) => id !== personId),
     };
   }
 
@@ -680,6 +682,8 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           ? this.closedBy().reduce((any, id) => this.setClosed(id, false) || any, false)
           : this.setClosed("*", true);
       if (changed) this.flag(this.nextRev(), Date.now());
+      // A closed direct conversation (a block, or no longer friends) can't keep a call going.
+      if (changed && !input.open) this.ctx.waitUntil(this.calls.drop(null));
       return null;
     });
   }
@@ -1222,6 +1226,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const rev = this.nextRev();
       this.run("UPDATE channels SET deleted = 1 WHERE channel_id = ?", input.channelId);
       this.flag(rev, now);
+      this.ctx.waitUntil(this.calls.drop(null, input.channelId));
       return null;
     });
   }
@@ -1266,6 +1271,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const now = Date.now();
       const rev = this.nextRev();
       this.setMeta("deleted", "1");
+      await this.calls.drop(null).catch(() => undefined);
       this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE gone = 0 AND state = 'active'", rev, now);
       this.run("DELETE FROM reactions");
       this.run("DELETE FROM attachments");
@@ -1314,6 +1320,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         if (this.kind() === "dm") this.setClosed(input.personId, true);
         this.flag(rev, now);
       });
+      this.ctx.waitUntil(this.kind() === "dm" ? this.calls.drop(null) : this.calls.drop(input.personId));
       if (this.activeCount() === 0 && !this.deleted()) {
         this.setMeta("deleted", "1");
         this.ctx.waitUntil(this.eraseFiles().catch(() => undefined));
@@ -1586,6 +1593,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       this.run("DELETE FROM channel_members WHERE channel_id = ? AND person_id = ?", channel.channel_id, member.person_id);
       this.run("UPDATE members SET focus_channel = NULL WHERE person_id = ? AND focus_channel = ?", member.person_id, channel.channel_id);
       this.flag(rev, now, { persons: [member.person_id] });
+      this.ctx.waitUntil(this.calls.drop(member.person_id, channel.channel_id));
       return null;
     });
   }

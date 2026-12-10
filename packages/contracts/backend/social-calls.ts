@@ -111,7 +111,11 @@ export type SocialCallCalls = {
    * the person's place to it.
    */
   "social.callJoin": {
-    args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean };
+    /**
+     * `resume` is a re-join after a dropped connection: it never starts a call (NOT_FOUND when the
+     * call ended) and never takes the call from another device (CONFLICT).
+     */
+    args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean; resume?: boolean };
     result: { call: SocialCall; sessionId: string; iceServers: SocialIceServer[] };
   };
   "social.callSignal": {

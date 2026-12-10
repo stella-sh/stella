@@ -53,6 +53,10 @@ export type CallHost = {
   touch(channelId: string, now: number): void;
   /** Sends one member's gate the call's state (fire and forget). */
   push(ownerId: string, payload: HubCallPush): Promise<void>;
+  /** Keeps work going after the request answers (the Durable Object's waitUntil). */
+  defer(work: Promise<unknown>): void;
+  /** True when this is a direct conversation the other person closed (blocked, or no longer friends). */
+  closedTo(personId: string): boolean;
 };
 
 /** What a gate receives (internal `social.hubCall`). */
@@ -62,10 +66,12 @@ export type HubCallPush = {
   personId: string;
   call: SocialCall | null;
   ring: SocialIncomingCall | null;
+  /** Increases with every state this hub sends; a gate keeps the newest. */
+  rev: number;
 };
 
 export type HubCallInput =
-  | { op: "join"; identity: HubIdentity; channelId: string; deviceId: string; muted: boolean; ring: boolean }
+  | { op: "join"; identity: HubIdentity; channelId: string; deviceId: string; muted: boolean; ring: boolean; resume?: boolean }
   | { op: "signal"; personId: string; channelId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen"; sessionId?: string }
   | { op: "screen"; personId: string; channelId: string; callId: string; deviceId: string; open: boolean }
   | {
@@ -90,6 +96,7 @@ type CallRow = {
   ring_until: number;
   ringing: string;
   joined_ever: string;
+  pushed: string;
 };
 
 type PersonRow = {
@@ -135,11 +142,57 @@ const callKind = (kind: HubKind): SocialCall["kind"] => (kind === "community" ? 
 export class HubCalls {
   constructor(private readonly host: CallHost) {
     for (const statement of CALL_SCHEMA) host.sql.exec(statement);
-    try {
-      host.sql.exec("ALTER TABLE call_people ADD COLUMN screen_session_id TEXT");
-    } catch {
-      // Already there.
+    for (const column of ["ALTER TABLE call_people ADD COLUMN screen_session_id TEXT", "ALTER TABLE calls ADD COLUMN pushed TEXT NOT NULL DEFAULT '{}'"]) {
+      try {
+        host.sql.exec(column);
+      } catch {
+        // Already there.
+      }
     }
+  }
+
+  /** Per-hub push order: strictly increasing, and ahead of any earlier instance's (time-based). */
+  private rev = 0;
+  private nextRev(): number {
+    this.rev = Math.max(this.rev + 1, Date.now() * 1000);
+    return this.rev;
+  }
+
+  /** Joins and screen sessions each make SFU sessions: at most 12 a minute per person. */
+  private readonly attempts = new Map<string, number[]>();
+  private limit(personId: string): void {
+    const now = Date.now();
+    const recent = (this.attempts.get(personId) ?? []).filter((at) => at > now - 60_000);
+    if (recent.length >= 12) fail("RATE_LIMITED", "Too many call attempts. Wait a minute and try again.");
+    recent.push(now);
+    this.attempts.set(personId, recent);
+    if (this.attempts.size > 500) for (const [id, times] of this.attempts) if (!times.some((at) => at > now - 60_000)) this.attempts.delete(id);
+  }
+
+  /** Ends SFU sessions nobody may use any more (left, removed, replaced): closes every track, so nothing keeps flowing to them. */
+  private retire(...sessionIds: Array<string | null | undefined>): void {
+    const ids = [...new Set(sessionIds.filter((id): id is string => !!id && SESSION_PATTERN.test(id)))];
+    if (!ids.length || !this.host.env.REALTIME_APP_ID || !this.host.env.REALTIME_APP_TOKEN) return;
+    const { app, token } = this.credentials();
+    this.host.defer(
+      Promise.all(
+        ids.map(async (id) => {
+          const headers = { authorization: `Bearer ${token}`, "content-type": "application/json" };
+          const state = (await fetch(`${REALTIME}/apps/${app}/sessions/${id}`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)) as {
+            tracks?: Array<{ mid?: string; status?: string }>;
+          } | null;
+          const mids = (state?.tracks ?? []).filter((track) => track.mid && track.status !== "inactive").map((track) => ({ mid: track.mid }));
+          if (!mids.length) return;
+          await fetch(`${REALTIME}/apps/${app}/sessions/${id}/tracks/close`, { method: "PUT", headers, body: JSON.stringify({ tracks: mids, force: true }) }).catch(() => undefined);
+        }),
+      ).catch(() => undefined),
+    );
+  }
+
+  /** Takes rows out of their calls and retires their sessions. */
+  private remove(rows: PersonRow[]): void {
+    for (const row of rows) this.run("DELETE FROM call_people WHERE channel_id = ? AND person_id = ?", row.channel_id, row.person_id);
+    this.retire(...rows.flatMap((row) => [row.session_id, row.screen_session_id]));
   }
 
   private all<T extends Record<string, SqlStorageValue>>(query: string, ...params: SqlStorageValue[]): T[] {
@@ -210,11 +263,10 @@ export class HubCalls {
       changed.set(call.channel_id, call);
       this.run("UPDATE calls SET ringing = '[]' WHERE channel_id = ?", call.channel_id);
     }
-    for (const row of this.all<PersonRow>("SELECT * FROM call_people WHERE seen_at <= ?", now - SOCIAL_CALL_LIMITS.staleMs)) {
-      if (!changed.has(row.channel_id)) changed.set(row.channel_id, this.call(row.channel_id));
-      this.run("DELETE FROM call_people WHERE channel_id = ? AND person_id = ?", row.channel_id, row.person_id);
-    }
-    for (const [channelId, before] of changed) await this.settle(channelId, now, before);
+    const stale = this.all<PersonRow>("SELECT * FROM call_people WHERE seen_at <= ?", now - SOCIAL_CALL_LIMITS.staleMs);
+    for (const row of stale) if (!changed.has(row.channel_id)) changed.set(row.channel_id, this.call(row.channel_id));
+    this.remove(stale);
+    for (const channelId of changed.keys()) await this.settle(channelId, now);
   }
 
   /** A person left the conversation or channel, was removed, or the channel/hub is gone: out of its calls at once. */
@@ -230,30 +282,52 @@ export class HubCalls {
     for (const id of channels) {
       const before = this.call(id);
       if (personId === null) {
-        this.run("DELETE FROM call_people WHERE channel_id = ?", id);
+        this.remove(this.people(id));
         this.run("UPDATE calls SET ringing = '[]' WHERE channel_id = ?", id);
       } else {
-        this.run("DELETE FROM call_people WHERE channel_id = ? AND person_id = ?", id, personId);
+        const row = this.row(id, personId);
+        if (row) this.remove([row]);
         const ringing = parse<string[]>(before?.ringing ?? "[]", []).filter((ringId) => ringId !== personId);
         this.run("UPDATE calls SET ringing = ? WHERE channel_id = ?", JSON.stringify(ringing), id);
       }
-      await this.settle(id, now, before);
+      await this.settle(id, now);
     }
   }
 
   private async join(input: Extract<HubCallInput, { op: "join" }>) {
     const { identity, channelId } = input;
     if (!DEVICE_PATTERN.test(input.deviceId)) fail("BAD_REQUEST", "That device id isn't valid.");
-    this.host.requireInChannel(identity.id, channelId);
-    const others = this.people(channelId).filter((row) => row.person_id !== identity.id);
-    if (others.length >= SOCIAL_CALL_LIMITS.participantsMax) {
-      fail("CONFLICT", `This call is full (${SOCIAL_CALL_LIMITS.participantsMax} people).`);
-    }
+    const admit = () => {
+      this.host.requireInChannel(identity.id, channelId);
+      if (this.host.closedTo(identity.id)) fail("FORBIDDEN", "You can only call friends and people on your teams.");
+      const others = this.people(channelId).filter((row) => row.person_id !== identity.id);
+      if (others.length >= SOCIAL_CALL_LIMITS.participantsMax) {
+        fail("CONFLICT", `This call is full (${SOCIAL_CALL_LIMITS.participantsMax} people).`);
+      }
+    };
+    const resumable = () => {
+      if (!input.resume) return;
+      if (!this.call(channelId)) fail("NOT_FOUND", "This call has ended.");
+      const held = this.row(channelId, identity.id);
+      if (held && held.device_id !== input.deviceId) fail("CONFLICT", "You're in this call on another device.");
+    };
+    admit();
+    resumable();
+    this.limit(identity.id);
     const [sessionId, iceServers] = await Promise.all([this.newSession(), this.iceServers()]);
+    // The world may have moved while the SFU answered (a removal, another join filling the call).
+    try {
+      admit();
+      resumable();
+    } catch (error) {
+      this.retire(sessionId);
+      throw error;
+    }
     const now = Date.now();
     const kind = this.host.kind();
-    let before = this.call(channelId);
-    let call = before;
+    let call = this.call(channelId);
+    const replaced = this.row(channelId, identity.id);
+    if (replaced) this.retire(replaced.session_id, replaced.screen_session_id);
     if (!call) {
       const ringing =
         input.ring && kind !== "community"
@@ -270,7 +344,6 @@ export class HubCalls {
       );
       if (kind !== "community") this.host.appendSystem(channelId, { event: "call_started", actorId: identity.id }, now);
       call = this.call(channelId)!;
-      before = null;
     }
     this.run(
       `INSERT INTO call_people (channel_id, person_id, device_id, session_id, joined_at, seen_at, muted, deafened, tracks)
@@ -288,14 +361,16 @@ export class HubCalls {
       input.muted ? 1 : 0,
     );
     const ringing = parse<string[]>(call.ringing, []).filter((id) => id !== identity.id);
+    // Who ever joined decides "missed" vs "ended"; a team channel's call never posts either, and would only grow it.
     const ever = new Set(parse<string[]>(call.joined_ever, []));
-    ever.add(identity.id);
+    if (kind !== "community") ever.add(identity.id);
     this.run("UPDATE calls SET ringing = ?, joined_ever = ? WHERE channel_id = ?", JSON.stringify(ringing), JSON.stringify([...ever]), channelId);
-    await this.settle(channelId, now, before ?? null);
-    return { call: this.render(channelId)!, sessionId, iceServers };
+    const rev = await this.settle(channelId, now);
+    return { call: this.render(channelId)!, rev, sessionId, iceServers };
   }
 
   private mine(personId: string, channelId: string, callId: string, deviceId: string): PersonRow {
+    this.host.requireInChannel(personId, channelId);
     const call = this.call(channelId);
     if (!call || call.call_id !== callId) return fail("NOT_FOUND", "This call has ended.");
     const row = this.row(channelId, personId);
@@ -307,6 +382,7 @@ export class HubCalls {
   private async signal(input: Extract<HubCallInput, { op: "signal" }>): Promise<SocialCallSignalResult> {
     const me = this.mine(input.personId, input.channelId, input.callId, input.deviceId);
     const sessionId = (input.leg === "screen" ? me.screen_session_id : me.session_id) ?? fail("CONFLICT", "This device isn't connected to the call.");
+    if (input.sessionId && input.sessionId !== sessionId) fail("CONFLICT", "That connection was replaced.");
     this.run("UPDATE call_people SET seen_at = ? WHERE channel_id = ? AND person_id = ?", Date.now(), input.channelId, input.personId);
     const signal = input.signal;
     const prefix = `${input.personId}.${input.deviceId}.`;
@@ -328,20 +404,17 @@ export class HubCalls {
         );
       }
       case "subscribe": {
-        const sessions = new Map<string | null, PersonRow>();
-        for (const row of this.people(input.channelId)) {
-          sessions.set(row.session_id, row);
-          if (row.screen_session_id) sessions.set(row.screen_session_id, row);
-        }
-        const tracks = list(signal.tracks);
-        for (const track of tracks) {
-          const owner = sessions.get(String(track.sessionId));
-          if (!owner || owner.person_id === input.personId || !TRACK_PATTERN.test(String(track.trackName))) {
-            fail("BAD_REQUEST", "That track isn't in this call.");
-          }
-          if (track.simulcast && !RID_PATTERN.test(String(track.simulcast.preferredRid))) fail("BAD_REQUEST", "That layer isn't valid.");
-        }
-        return this.result(
+        // Each track on its own: one whose owner just left mustn't fail the others.
+        const refused: Array<{ trackName?: string; sessionId?: string; error: string }> = [];
+        const tracks = list(signal.tracks).filter((track) => {
+          const error = this.pullable(input.personId, input.channelId, track.sessionId, track.trackName);
+          const layer = !track.simulcast || RID_PATTERN.test(String(track.simulcast.preferredRid));
+          if (!error && layer) return true;
+          refused.push({ trackName: String(track.trackName), sessionId: String(track.sessionId), error: error ?? "That layer isn't valid." });
+          return false;
+        });
+        if (!tracks.length) return { tracks: refused };
+        const pulled = this.result(
           await this.realtime("POST", `/sessions/${sessionId}/tracks/new`, {
             tracks: tracks.map((track) => ({
               location: "remote",
@@ -353,6 +426,7 @@ export class HubCalls {
             })),
           }),
         );
+        return refused.length ? { ...pulled, tracks: [...(pulled.tracks ?? []), ...refused] } : pulled;
       }
       case "renegotiate": {
         const answer = checkSdp(signal.answer);
@@ -373,9 +447,9 @@ export class HubCalls {
       case "update": {
         const tracks = list(signal.tracks);
         for (const track of tracks) {
-          if (!MID_PATTERN.test(String(track.mid)) || !TRACK_PATTERN.test(String(track.trackName)) || !RID_PATTERN.test(String(track.simulcast?.preferredRid))) {
-            fail("BAD_REQUEST", "That layer change isn't valid.");
-          }
+          if (!MID_PATTERN.test(String(track.mid)) || !RID_PATTERN.test(String(track.simulcast?.preferredRid))) fail("BAD_REQUEST", "That layer change isn't valid.");
+          const error = this.pullable(input.personId, input.channelId, track.sessionId, track.trackName);
+          if (error) fail("NOT_FOUND", error);
         }
         return this.result(
           await this.realtime("PUT", `/sessions/${sessionId}/tracks/update`, {
@@ -394,16 +468,40 @@ export class HubCalls {
     }
   }
 
+  /** Why this person may not pull that track (null: they may): it must be another participant's own, on their current session. */
+  private pullable(personId: string, channelId: string, sessionId: unknown, trackName: unknown): string | null {
+    const name = String(trackName);
+    if (!TRACK_PATTERN.test(name)) return "That track isn't valid.";
+    const owner = this.one<PersonRow>(
+      "SELECT * FROM call_people WHERE channel_id = ? AND (session_id = ? OR screen_session_id = ?)",
+      channelId,
+      String(sessionId),
+      String(sessionId),
+    );
+    if (!owner) return "That track isn't in this call.";
+    if (owner.person_id === personId) return "That's your own track.";
+    if (!name.startsWith(`${owner.person_id}.${owner.device_id}.`)) return "That track isn't theirs.";
+    return null;
+  }
+
   private async screen(input: Extract<HubCallInput, { op: "screen" }>): Promise<{ sessionId: string | null; iceServers: SocialIceServer[] }> {
-    this.mine(input.personId, input.channelId, input.callId, input.deviceId);
+    const held = this.mine(input.personId, input.channelId, input.callId, input.deviceId);
     if (!input.open) {
       this.run("UPDATE call_people SET screen_session_id = NULL WHERE channel_id = ? AND person_id = ?", input.channelId, input.personId);
-      await this.settle(input.channelId, Date.now(), this.call(input.channelId), false);
+      this.retire(held.screen_session_id);
+      await this.settle(input.channelId, Date.now(), false);
       return { sessionId: null, iceServers: [] };
     }
+    this.limit(input.personId);
     const [sessionId, iceServers] = await Promise.all([this.newSession(), this.iceServers()]);
+    const now = this.row(input.channelId, input.personId);
+    if (!now || now.device_id !== input.deviceId || now.session_id !== held.session_id) {
+      this.retire(sessionId);
+      return fail("NOT_FOUND", "You're not in this call.");
+    }
     this.run("UPDATE call_people SET screen_session_id = ?, seen_at = ? WHERE channel_id = ? AND person_id = ?", sessionId, Date.now(), input.channelId, input.personId);
-    await this.settle(input.channelId, Date.now(), this.call(input.channelId), false);
+    this.retire(now.screen_session_id);
+    await this.settle(input.channelId, Date.now(), false);
     return { sessionId, iceServers };
   }
 
@@ -412,6 +510,14 @@ export class HubCalls {
     const row = this.row(input.channelId, input.personId);
     if (!call || call.call_id !== input.callId || !row || row.device_id !== input.deviceId) return { inCall: false };
     const now = Date.now();
+    try {
+      this.host.requireInChannel(input.personId, input.channelId);
+    } catch {
+      // No longer in the conversation or channel (a removal the hub didn't drop them for): out of the call.
+      this.remove([row]);
+      await this.settle(input.channelId, now);
+      return { inCall: false };
+    }
     const tracks = parse<Partial<Record<SocialCallMedia, string>>>(row.tracks, {});
     let changed = false;
     if (input.tracks) {
@@ -442,7 +548,7 @@ export class HubCalls {
       input.channelId,
       input.personId,
     );
-    if (changed) await this.settle(input.channelId, now, call, false);
+    if (changed) await this.settle(input.channelId, now, false);
     return { inCall: true };
   }
 
@@ -450,10 +556,8 @@ export class HubCalls {
     const call = this.call(input.channelId);
     const row = this.row(input.channelId, input.personId);
     if (call && call.call_id === input.callId && row && row.device_id === input.deviceId) {
-      this.run("DELETE FROM call_people WHERE channel_id = ? AND person_id = ?", input.channelId, input.personId);
-      // The last person hung up (the caller before anyone answered included): stop ringing.
-      if (this.people(input.channelId).length === 0) this.run("UPDATE calls SET ringing = '[]' WHERE channel_id = ?", input.channelId);
-      await this.settle(input.channelId, Date.now(), call);
+      this.remove([row]);
+      await this.settle(input.channelId, Date.now());
     }
     return { ok: true };
   }
@@ -464,23 +568,34 @@ export class HubCalls {
       const ringing = parse<string[]>(call.ringing, []);
       if (ringing.includes(input.personId)) {
         this.run("UPDATE calls SET ringing = ? WHERE channel_id = ?", JSON.stringify(ringing.filter((id) => id !== input.personId)), input.channelId);
-        await this.settle(input.channelId, Date.now(), call, false);
+        await this.settle(input.channelId, Date.now(), false);
       }
     }
     return { ok: true };
   }
 
-  /** After any change: end an empty call (with its system message), mark the inbox rows, and tell the gates. */
-  private async settle(channelId: string, now: number, before: CallRow | null, membership = true): Promise<void> {
-    const call = this.call(channelId);
-    if (call && this.people(channelId).length === 0 && parse<string[]>(call.ringing, []).length === 0) {
+  /**
+   * After any change: end a call nobody is in (with its system message), end a direct call nobody
+   * answered once its ring is over, mark the inbox rows, and tell the gates. Returns the push's rev.
+   */
+  private async settle(channelId: string, now: number, membership = true): Promise<number> {
+    let call = this.call(channelId);
+    if (call && this.host.kind() === "dm" && parse<string[]>(call.ringing, []).length === 0) {
+      // The caller alone after the other declined or the ring ran out: hang up for them.
+      const rows = this.people(channelId);
+      const answered = parse<string[]>(call.joined_ever, []).some((id) => id !== call!.started_by);
+      if (!answered && rows.length > 0 && rows.every((row) => row.person_id === call!.started_by)) this.remove(rows);
+    }
+    const pushed = call ? parse<Record<string, string>>(call.pushed, {}) : {};
+    if (call && this.people(channelId).length === 0) {
       this.run("DELETE FROM calls WHERE channel_id = ?", channelId);
       if (this.host.kind() !== "community") {
-        const answered = parse<string[]>(call.joined_ever, []).some((id) => id !== call.started_by);
+        const answered = parse<string[]>(call.joined_ever, []).some((id) => id !== call!.started_by);
         this.host.appendSystem(channelId, { event: "call_ended", durationMs: answered ? Math.max(1, now - call.started_at) : 0 }, now);
       } else this.host.touch(channelId, now);
+      call = null;
     } else if (membership) this.host.touch(channelId, now);
-    await this.fan(channelId, before);
+    return this.fan(channelId, pushed);
   }
 
   private render(channelId: string): SocialCall | null {
@@ -515,41 +630,56 @@ export class HubCalls {
     };
   }
 
-  private async fan(channelId: string, before: CallRow | null): Promise<void> {
+  /**
+   * Sends the call's state to the gates that should hold it, and a final "no call" to the ones that
+   * held it before and no longer should (left a team channel's call, removed, or the call ended).
+   * The pushes go out after the request answers; their rev keeps a late one from undoing a newer one.
+   */
+  private fan(channelId: string, pushedBefore: Record<string, string>): number {
     const call = this.render(channelId);
     const row = this.call(channelId);
+    const rev = this.nextRev();
     const hubId = this.host.hubId();
     const conversationId = this.host.conversationId(channelId);
     const kind = this.host.kind();
     const inCall = new Set(call?.participants.map((p) => p.personId) ?? []);
     const ringing = new Set(call?.ringing ?? []);
-    const wasIn = new Set<string>();
-    if (before) for (const id of parse<string[]>(before.joined_ever, [])) wasIn.add(id);
     const from = row ? this.host.person(row.started_by) : null;
     const title = this.host.title(channelId);
-    // A direct or group call goes to every member. A channel's call goes to who is in it, who has the
-    // channel open and who was in it; everyone else sees the count on their inbox row through delivery.
-    const targets = this.host
-      .audience(channelId)
-      .filter((member) => kind !== "community" || member.focused || inCall.has(member.personId) || wasIn.has(member.personId));
-    await Promise.all(
-      targets.map((member) => {
-        const ring: SocialIncomingCall | null =
-          call && row && from && kind !== "community" && ringing.has(member.personId) && !inCall.has(member.personId)
-            ? {
-                conversationId,
-                callId: call.callId,
-                kind: kind === "dm" ? "dm" : "group",
-                title: kind === "dm" ? from.name : title || from.name,
-                from,
-                participants: call.participants.length,
-                at: row.started_at,
-                until: row.ring_until,
-              }
-            : null;
-        return this.host.push(member.ownerId, { hubId, conversationId, personId: member.personId, call, ring }).catch(() => undefined);
-      }),
-    );
+    // A direct or group call goes to every member. A team channel's call goes to who is in it and who
+    // has the channel open; everyone else sees the count on their inbox row through delivery.
+    const targets = call
+      ? this.host.audience(channelId).filter((member) => kind !== "community" || member.focused || inCall.has(member.personId))
+      : [];
+    const pushes: Array<Promise<void>> = [];
+    const now: Record<string, string> = {};
+    for (const member of targets) {
+      now[member.personId] = member.ownerId;
+      const ring: SocialIncomingCall | null =
+        call && row && from && kind !== "community" && ringing.has(member.personId) && !inCall.has(member.personId)
+          ? {
+              conversationId,
+              callId: call.callId,
+              kind: kind === "dm" ? "dm" : "group",
+              title: kind === "dm" ? from.name : title || from.name,
+              from,
+              participants: call.participants.length,
+              at: row.started_at,
+              until: row.ring_until,
+            }
+          : null;
+      pushes.push(this.host.push(member.ownerId, { hubId, conversationId, personId: member.personId, call, ring, rev }));
+    }
+    // An ended call: everyone who could have it (members of a direct or group conversation, or the channel's audience) hears it ended.
+    const ended = call ? [] : this.host.audience(channelId).filter((member) => kind !== "community" || member.focused);
+    for (const member of ended) pushedBefore[member.personId] ??= member.ownerId;
+    for (const [personId, ownerId] of Object.entries(pushedBefore)) {
+      if (personId in now) continue;
+      pushes.push(this.host.push(ownerId, { hubId, conversationId, personId, call: null, ring: null, rev }));
+    }
+    if (row) this.run("UPDATE calls SET pushed = ? WHERE channel_id = ?", JSON.stringify(now), channelId);
+    this.host.defer(Promise.all(pushes.map((push) => push.catch(() => undefined))));
+    return rev;
   }
 
   private credentials(): { app: string; token: string } {
