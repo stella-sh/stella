@@ -4,8 +4,13 @@ export const SOCIAL_LIMITS = {
   nameMaxChars: 40,
   bioMaxChars: 160,
   nicknameMaxChars: 40,
+  statusMaxChars: 80,
   titleMaxChars: 80,
   channelNameMaxChars: 32,
+  channelTopicMaxChars: 250,
+  pinsPerConversationMax: 50,
+  searchPageMax: 50,
+  typingTtlMs: 6_000,
   messageMaxChars: 4_000,
   attachmentsPerMessage: 10,
   attachmentMaxBytes: 100 * 1024 * 1024,
@@ -31,12 +36,17 @@ export const normalizeSocialHandle = (value: string): string => value.trim().rep
 
 export const isSocialHandle = (value: string): boolean => SOCIAL_HANDLE_PATTERN.test(value);
 
+export type SocialPresence = "online" | "idle" | "offline";
+
 /** A person as other people see them. `id` is a public id, never the account id. */
 export type SocialPerson = {
   id: string;
   handle: string;
   name: string;
   avatarUrl: string | null;
+  /** Present only where the viewer may see it (a friend or teammate who shows when they are active). */
+  presence?: SocialPresence;
+  status?: string;
 };
 
 export type SocialRelation = "self" | "friend" | "outgoing" | "incoming" | "blocked" | "none";
@@ -46,8 +56,11 @@ export type SocialRequestPolicy = "everyone" | "shared" | "nobody";
 export type SocialProfile = SocialPerson & {
   bio: string;
   requestPolicy: SocialRequestPolicy;
+  showActive: boolean;
   createdAt: number;
 };
+
+export type SocialNotify = "all" | "mentions" | "none";
 
 export type SocialContact = SocialPerson & {
   relation: SocialRelation;
@@ -80,10 +93,16 @@ export type SocialConversation = {
   lastReadSeq: number;
   unread: number;
   mentioned: boolean;
-  muted: boolean;
+  notify: SocialNotify;
   /** False once the viewer left, was removed or blocked the other person: history stays readable, sending is refused. */
   canSend: boolean;
   sortAt: number;
+  /** Channels only. A team's open channels can be listed before joining; private ones appear only to their members. */
+  joined: boolean;
+  private: boolean;
+  topic: string;
+  /** A call going on in this conversation right now. */
+  call: { participants: number; startedAt: number } | null;
 };
 
 export type SocialRole = "owner" | "admin" | "member";
@@ -94,7 +113,8 @@ export type SocialCommunity = {
   iconUrl: string | null;
   memberCount: number;
   role: SocialRole;
-  muted: boolean;
+  notify: SocialNotify;
+  /** The channels the viewer has joined. `social.browseChannels` lists the rest. */
   channels: SocialConversation[];
 };
 
@@ -118,7 +138,16 @@ export type SocialAttachment = {
   height?: number;
 };
 
+/** `emoji` is one emoji or an emote written `:name:`. */
 export type SocialReaction = { emoji: string; count: number; mine: boolean };
+
+export type SocialLinkPreview = {
+  url: string;
+  title: string;
+  description: string;
+  siteName: string;
+  imageAttachmentId: string | null;
+};
 
 export type SocialSystemEvent =
   | { event: "created"; actorId: string }
@@ -126,7 +155,10 @@ export type SocialSystemEvent =
   | { event: "added"; actorId: string; targetIds: string[] }
   | { event: "left"; actorId: string }
   | { event: "removed"; actorId: string; targetId: string }
-  | { event: "renamed"; actorId: string; title: string };
+  | { event: "renamed"; actorId: string; title: string }
+  | { event: "pinned"; actorId: string; seq: number }
+  | { event: "call_started"; actorId: string }
+  | { event: "call_ended"; durationMs: number };
 
 export type SocialMessage = {
   id: string;
@@ -139,6 +171,8 @@ export type SocialMessage = {
   replyTo: SocialMessagePreview | null;
   reactions: SocialReaction[];
   mentionsMe: boolean;
+  pinned: boolean;
+  linkPreview: SocialLinkPreview | null;
   system: SocialSystemEvent | null;
   createdAt: number;
   editedAt: number | null;
@@ -151,6 +185,14 @@ export type SocialThread = {
   messages: SocialMessage[];
   people: Record<string, SocialPerson>;
   hasOlder: boolean;
+  /** Who is typing, and whose Stella is working on a reply here, right now. */
+  activity: Array<{ personId: string; kind: "typing" | "stella" }>;
+};
+
+export type SocialSearchHit = {
+  conversationId: string;
+  conversationTitle: string;
+  message: SocialMessage;
 };
 
 export type SocialMember = SocialPerson & { role: SocialRole; joinedAt: number; relation: SocialRelation };
@@ -197,7 +239,15 @@ type Ok = { ok: true };
 
 export type SocialCalls = {
   "social.setProfile": {
-    args: { handle?: string; name?: string; bio?: string; requestPolicy?: SocialRequestPolicy; avatarAttachmentId?: string | null };
+    args: {
+      handle?: string;
+      name?: string;
+      bio?: string;
+      status?: string;
+      showActive?: boolean;
+      requestPolicy?: SocialRequestPolicy;
+      avatarAttachmentId?: string | null;
+    };
     result: SocialProfile;
   };
   "social.handleAvailable": { args: { handle: string }; result: { available: boolean; suggestion?: string } };
@@ -218,7 +268,8 @@ export type SocialCalls = {
   "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok };
   "social.removeMember": { args: { conversationId: string; personId: string }; result: Ok };
   "social.leave": { args: { conversationId: string }; result: Ok };
-  "social.setMuted": { args: { conversationId?: string; communityId?: string; muted: boolean }; result: Ok };
+  "social.setNotify": { args: { conversationId?: string; communityId?: string; notify: SocialNotify }; result: Ok };
+  "social.typing": { args: { conversationId: string }; result: Ok };
   "social.markRead": { args: { conversationId: string; seq: number }; result: Ok };
   /** Says the viewer has this conversation open; repeated while it stays open so a channel keeps delivering to them. */
   "social.focus": { args: { conversationId: string | null }; result: Ok };
@@ -231,9 +282,19 @@ export type SocialCalls = {
   "social.edit": { args: { conversationId: string; seq: number; text: string }; result: Ok };
   "social.delete": { args: { conversationId: string; seq: number }; result: Ok };
   "social.react": { args: { conversationId: string; seq: number; emoji: string; on: boolean }; result: Ok };
+  /** One page of older messages (`beforeSeq`), newer ones (`afterSeq`) or the messages around one (`aroundSeq`). */
   "social.history": {
-    args: { conversationId: string; beforeSeq: number; limit?: number };
-    result: { messages: SocialMessage[]; people: Record<string, SocialPerson>; hasOlder: boolean };
+    args: { conversationId: string; beforeSeq?: number; afterSeq?: number; aroundSeq?: number; limit?: number };
+    result: { messages: SocialMessage[]; people: Record<string, SocialPerson>; hasOlder: boolean; hasNewer: boolean };
+  };
+  "social.pin": { args: { conversationId: string; seq: number; on: boolean }; result: Ok };
+  "social.pins": {
+    args: { conversationId: string };
+    result: { messages: SocialMessage[]; people: Record<string, SocialPerson> };
+  };
+  "social.search": {
+    args: { query: string; conversationId?: string; communityId?: string; fromPersonId?: string; beforeAt?: number; limit?: number };
+    result: { hits: SocialSearchHit[]; people: Record<string, SocialPerson>; nextBeforeAt: number | null };
   };
   "social.attach": {
     args: { conversationId: string; name: string; contentType: string; bytes: number; width?: number; height?: number };
@@ -246,9 +307,15 @@ export type SocialCalls = {
   "social.updateCommunity": { args: { communityId: string; name?: string; iconAttachmentId?: string | null }; result: Ok };
   "social.deleteCommunity": { args: { communityId: string }; result: Ok };
   "social.leaveCommunity": { args: { communityId: string }; result: Ok };
-  "social.createChannel": { args: { communityId: string; name: string }; result: { conversationId: string } };
-  "social.renameChannel": { args: { conversationId: string; name: string }; result: Ok };
+  "social.addCommunityMembers": { args: { communityId: string; memberIds: string[] }; result: Ok };
+  "social.createChannel": {
+    args: { communityId: string; name: string; topic?: string; private?: boolean };
+    result: { conversationId: string };
+  };
+  "social.updateChannel": { args: { conversationId: string; name?: string; topic?: string }; result: Ok };
   "social.deleteChannel": { args: { conversationId: string }; result: Ok };
+  "social.browseChannels": { args: { communityId: string }; result: { channels: SocialConversation[] } };
+  "social.joinChannel": { args: { conversationId: string }; result: Ok };
   "social.setRole": { args: { communityId: string; personId: string; role: Exclude<SocialRole, "owner"> }; result: Ok };
   "social.kick": { args: { communityId: string; personId: string; ban?: boolean }; result: Ok };
   "social.unban": { args: { communityId: string; personId: string }; result: Ok };
