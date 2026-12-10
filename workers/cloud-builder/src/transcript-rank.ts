@@ -60,8 +60,9 @@ type Best = { score: number; credit: number };
 const RANKED_DF = 2_000;
 const FUZZY_ROUTES = 5;
 const FUZZY_WEIGHT = 0.8;
-const RERANK_MIN = 60;
-const RERANK_MAX = 150;
+// Messages opened to re-rank and snippet: each is a read of its sealed text.
+const RERANK_MIN = 24;
+const RERANK_MAX = 100;
 const PROXIMITY_WINDOW = 24;
 const BOILER =
   /^(?:this session is being continued from a previous conversation that ran out of context\b|\[context handoff\]|\[wake:|\[computer restarted\]|\[your helper\b|\[not delivered\])/iu;
@@ -324,7 +325,7 @@ export const rankTranscript = (
   if (concepts.length === 0 && required) for (const seq of required.seqs) mark(seq);
 
   const totalImportance = concepts.reduce((sum, concept) => sum + concept.importance, 0);
-  const keep = Math.min(RERANK_MAX, Math.max(RERANK_MIN, limit * 3));
+  const keep = Math.min(RERANK_MAX, Math.max(RERANK_MIN, limit * 2));
   type Scored = { seq: number; score: number; coverage: number; literal: boolean };
   // Every candidate gets a score; only the best few (plus, for "newest", every full match) are kept.
   const top = new TopScores<Scored>(kinds.length > 0 ? keep * 8 : keep);
@@ -386,7 +387,7 @@ export const rankTranscript = (
   }
   for (const words of parsed.phrases) for (const word of words) if (!wanted.has(historyStem(word))) wanted.set(historyStem(word), -1);
 
-  const pool = allowed(scored, Math.min(RERANK_MAX, Math.max(RERANK_MIN, limit * 3)));
+  const pool = allowed(scored, Math.min(RERANK_MAX, Math.max(RERANK_MIN, limit * 2)));
   const snippetChars = historySnippetChars(options);
   const opened = pool.map((entry) => {
     const body = source.text(entry.seq);
