@@ -7,7 +7,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import readline from "node:readline";
 import type { SocialCallSignal, SocialCallSignalResult } from "@stella/contracts/backend/social-calls";
-import { resolveNativeHelperPath } from "../../main/native-helper-path.js";
+import { mainContext } from "../services/main-context";
 
 export type ScreenSource = {
   id: string;
@@ -37,14 +37,18 @@ export type ScreenShareStart = {
   tracks: { screen: string; screenAudio: string };
 };
 
-type Raw = Record<string, any>;
+type Raw = Record<string, unknown>;
 
 const BINARY = "stella-screen-share";
+
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+const number = (value: unknown): number => (typeof value === "number" ? value : 0);
 
 const binaryPath = (): string | null => {
   const configured = process.env.STELLA_SCREEN_SHARE_BIN?.trim();
   if (configured) return existsSync(configured) ? configured : null;
-  return resolveNativeHelperPath(BINARY);
+  const resolve = mainContext()?.services.resolveNativeHelperPath as ((baseName: string) => string | null) | undefined;
+  return resolve?.(BINARY) ?? null;
 };
 
 /** One helper process at a time, started when the picker opens and ended when the share does. */
@@ -76,9 +80,19 @@ export class ScreenPublisher {
   async sources(): Promise<ScreenSources> {
     const reply = await this.request({ t: "sources" }, "sources", 10_000);
     const thumb = (b64: unknown) => (typeof b64 === "string" && b64 ? `data:image/jpeg;base64,${b64}` : null);
+    const list = (value: unknown): Raw[] => (Array.isArray(value) ? value.filter((item): item is Raw => typeof item === "object" && item !== null) : []);
+    const source = (raw: Raw, kind: ScreenSource["kind"]): ScreenSource => ({
+      id: text(raw.id),
+      kind,
+      name: text(kind === "screen" ? raw.name : raw.title),
+      app: kind === "window" ? text(raw.app) || null : null,
+      w: number(raw.w),
+      h: number(raw.h),
+      thumb: thumb(raw.thumb),
+    });
     return {
-      screens: (reply.screens as Raw[]).map((s) => ({ id: s.id, kind: "screen", name: s.name, app: null, w: s.w, h: s.h, thumb: thumb(s.thumb) })),
-      windows: (reply.windows as Raw[]).map((w) => ({ id: w.id, kind: "window", name: w.title, app: w.app || null, w: w.w, h: w.h, thumb: thumb(w.thumb) })),
+      screens: list(reply.screens).map((s) => source(s, "screen")),
+      windows: list(reply.windows).map((w) => source(w, "window")),
     };
   }
 
@@ -155,7 +169,7 @@ export class ScreenPublisher {
       );
       return;
     }
-    const resolvers = this.waiting.get(message.t);
+    const resolvers = this.waiting.get(text(message.t));
     if (resolvers?.length) {
       resolvers.shift()!(message);
       return;
@@ -181,7 +195,7 @@ export class ScreenPublisher {
       }, timeoutMs);
       const done = (value: Raw) => {
         clearTimeout(timer);
-        if (value.t === "error") reject(new Error(value.reason));
+        if (value.t === "error") reject(new Error(text(value.reason)));
         else resolve(value);
       };
       const list = this.waiting.get(reply) ?? [];

@@ -1,6 +1,7 @@
 import { app } from "../../host/platform/index.ts";
 import path from "node:path";
 import { DESKTOP_DIR, STELLA_APP_DIR } from "../app-paths.js";
+import { resolveNativeHelperPath } from "../native-helper-path.js";
 import { AuthService, launcherServerId } from "../services/auth-service.js";
 import { SelfHostService } from "../services/self-host-service.js";
 import { redeemConnectClaim } from "../services/connect-claim-service.js";
@@ -325,5 +326,6 @@ export const createBootstrapServices = (options) => {
         anonymousCounts,
         installSource,
         uiStateService,
+        resolveNativeHelperPath,
     };
 };
