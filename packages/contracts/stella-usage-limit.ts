@@ -5,7 +5,12 @@ export const STELLA_USAGE_LIMIT_CODE = "usage_limit" as const;
 
 export type StellaUsageLimitReason = "free_allowance" | "plan_limit";
 
-export type StellaUsageLimitCause = "computer";
+/**
+ * Why a `free_allowance` refusal happened. "computer": another account used this computer's allowance (accounts from
+ * before hosted models were retired). "own_ai": the account has no hosted models at all (Free and Stella Cloud since
+ * Stella runs on the user's own AI), so the answer is to connect one, not to wait or buy a plan.
+ */
+export type StellaUsageLimitCause = "computer" | "own_ai";
 
 export type StellaUsageLimit = {
   reason: StellaUsageLimitReason;
@@ -14,7 +19,26 @@ export type StellaUsageLimit = {
   cause?: StellaUsageLimitCause;
 };
 
-export const isStellaUsageLimitCause = (value: unknown): value is StellaUsageLimitCause => value === "computer";
+export const isStellaUsageLimitCause = (value: unknown): value is StellaUsageLimitCause =>
+  value === "computer" || value === "own_ai";
+
+/**
+ * What an account without hosted models is told when something asks for one. Says "free Stella allowance" so desktops
+ * and phones from before the change read it as the free allowance having ended and offer to connect a plan, instead
+ * of a plan limit that "resets". Newer ones tell it apart by `OWN_AI_NEEDED_WORDING` or the `own_ai` cause.
+ */
+export const STELLA_OWN_AI_NEEDED_MESSAGE =
+  "Stella now runs on your own AI, and the free Stella allowance has ended. Connect your ChatGPT, Claude or Gemini plan, an API key or a local model to keep going.";
+
+const OWN_AI_NEEDED_WORDING = "stella now runs on your own ai";
+
+export const stellaOwnAiNeeded = (text: string | null | undefined): boolean =>
+  (text ?? "").toLowerCase().includes(OWN_AI_NEEDED_WORDING);
+
+export const STELLA_OWN_AI_NEEDED_TITLE = "Connect your AI";
+
+export const STELLA_OWN_AI_NEEDED_DESCRIPTION =
+  "Stella runs on your own AI: your ChatGPT, Claude or Gemini plan, an API key or a local model.";
 
 /**
  * A Free account whose computer's free allowance another account already used.
@@ -28,9 +52,11 @@ export const STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE =
 const FREE_ALLOWANCE_COMPUTER_WORDING = "free stella allowance on your computer";
 
 export const stellaUsageLimitMessage = (reason: StellaUsageLimitReason, cause?: StellaUsageLimitCause): string =>
-  reason === "free_allowance" && cause === "computer"
-    ? STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE
-    : STELLA_USAGE_LIMIT_MESSAGES[reason];
+  reason === "free_allowance" && cause === "own_ai"
+    ? STELLA_OWN_AI_NEEDED_MESSAGE
+    : reason === "free_allowance" && cause === "computer"
+      ? STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE
+      : STELLA_USAGE_LIMIT_MESSAGES[reason];
 
 export const stellaFreeAllowanceOnOtherAccount = (text: string | null | undefined): boolean =>
   (text ?? "").toLowerCase().includes(FREE_ALLOWANCE_COMPUTER_WORDING);
@@ -114,7 +140,11 @@ export const stellaUsageLimitText = (text: string | null | undefined): string | 
   if (reason === "free_allowance" && CONNECT_PLAN_OFFER_ENABLED) {
     return markStellaUsageLimit(
       reason,
-      stellaFreeAllowanceOnOtherAccount(text) ? STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE : CONNECT_PLAN_FREE_ALLOWANCE_MESSAGE,
+      stellaOwnAiNeeded(text)
+        ? STELLA_OWN_AI_NEEDED_MESSAGE
+        : stellaFreeAllowanceOnOtherAccount(text)
+          ? STELLA_FREE_ALLOWANCE_COMPUTER_MESSAGE
+          : CONNECT_PLAN_FREE_ALLOWANCE_MESSAGE,
     );
   }
   const quoted = /"message"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(text ?? "")?.[1];
