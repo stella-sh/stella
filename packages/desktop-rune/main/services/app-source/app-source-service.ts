@@ -125,6 +125,7 @@ import {
   stageAndClassifyDependencies,
 } from "./update-gate.js";
 import {
+  engineStagesSettled,
   nextVersionBun,
   UpdatePreparer,
   type PrepareJob,
@@ -2591,6 +2592,10 @@ export class AppSourceService {
           });
         }
         await settling;
+        // The next version's engine may still be downloading (an unfocused automatic update gets here ~60 ms after
+        // it was prepared); relaunching now would leave the launcher to download it again.
+        const stageWaitMs = await engineStagesSettled(30_000);
+        if (stageWaitMs > 0) this.options.log("app-source.engine-stage-waited", { ms: stageWaitMs });
         await (await holding)?.commit().catch((error: unknown) =>
           this.options.log("app-source.hold-commit-failed", { message: errorMessage(error) }),
         );
