@@ -11,6 +11,7 @@ import { HandleField, rememberHandleTaken, useHandleCheck } from "./HandleField"
 import { closeMyProfile, openMyProfile, openPersonCard, useProfileOverlays } from "./profile-store";
 import { choosePicturePath, PictureButton, preparePicture, uploadPicture } from "./profile-picture";
 import { socialErrorText } from "./social-errors";
+import { handleText } from "../person-name";
 
 const SECTION = look(fontSize.xs, 600, { lh: 1.3, em: 0.01 });
 const LABEL = look(fontSize.base, 600, { lh: 1.35 });
@@ -179,7 +180,7 @@ function IdentitySection({ me }: { me: SocialProfile }) {
               {me.name}
             </text>
             <text {...DESC} color={tk.c.textWeak} nowrap truncate selectable>
-              {`@${me.handle}`}
+              {handleText(me.handle)}
             </text>
           </col>
           <row gap={6}>
@@ -321,7 +322,7 @@ function BlockedSection() {
                   {person.name}
                 </text>
                 <text {...DESC} color={tk.c.textWeak} nowrap truncate>
-                  {`@${person.handle}`}
+                  {handleText(person.handle)}
                 </text>
               </col>
               <Button id={`messages-unblock-${person.handle}`} size="sm" busy={busy === person.id} onPress={() => void unblock(person.id)}>

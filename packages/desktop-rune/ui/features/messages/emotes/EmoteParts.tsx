@@ -13,6 +13,7 @@ import { MessagesIcons } from "../icons";
 import { PeopleMarkdown } from "../PeopleMarkdown";
 import { refreshTeamEmotes, useCommunityOf, useEmoteFiles, useMessageEmotes, useMyEmotes, useTeamEmotes } from "./emotes-store";
 import { useChatSurfaceLook } from "../../../chat/chat-text";
+import { readableFlags } from "../emoji/flags";
 
 const JUMBO = 48;
 const JUMBO_MAX = 12;
@@ -61,10 +62,20 @@ export const EmoteMessageText = memo(function EmoteMessageText({ m, color, mine,
 export function ReactionGlyph({ reaction, communityId }: { reaction: SocialReaction; communityId: string | null }) {
   const team = useTeamEmotes(communityId);
   const emote = reaction.emote && !team?.removed.includes(reaction.emote.url) ? reaction.emote : null;
+  const tk = useTokens();
   if (emote) return <EmoteGlyph url={emote.url} size={18} label={`:${emote.name}:`} />;
+  if (reaction.emote) return <text size={fontSize.base} lineHeight={16}>{`:${reaction.emote.name}:`}</text>;
+  const shown = readableFlags(reaction.emoji);
+  if (shown !== reaction.emoji) {
+    return (
+      <text size={fontSize.xs} weight={600} lineHeight={16} color={tk.c.textStrong} label={reaction.emoji}>
+        {shown}
+      </text>
+    );
+  }
   return (
     <text size={fontSize.base} lineHeight={16}>
-      {reaction.emote ? `:${reaction.emote.name}:` : reaction.emoji}
+      {reaction.emoji}
     </text>
   );
 }

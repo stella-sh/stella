@@ -6,6 +6,7 @@ import { Button, Checkbox, Icon, Icons, TextField } from "../../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../../theme";
 import { PersonAvatar } from "../PersonAvatar";
 import { errorText } from "./team-admin";
+import { handleText } from "../person-name";
 
 export const LABEL = look(fontSize.sm, 600, { lh: 1.4 });
 export const BODY = look(fontSize.sm, 400, { lh: 1.45 });
@@ -128,7 +129,7 @@ export const PersonRow = memo(function PersonRow({ id, person, badge, note, trai
           {badge}
         </row>
         <text {...BODY} color={tk.c.textWeak} nowrap truncate>
-          {note ?? `@${person.handle}`}
+          {note ?? handleText(person.handle)}
         </text>
       </col>
       {trailing}

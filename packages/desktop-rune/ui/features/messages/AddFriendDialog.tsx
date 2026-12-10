@@ -8,7 +8,7 @@ import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
 import { messagesNav, useMessagesNav } from "./messages-nav";
 import { messagesLinks } from "./messages-links";
-import { handleBesideName } from "./person-name";
+import { handleBesideName, handleText } from "./person-name";
 import { socialCall, useSocialInbox } from "./social-source";
 
 const LABEL = look(fontSize.sm, 600, { lh: 1.4 });
@@ -29,7 +29,7 @@ function PersonLine({ person, children }: { person: SocialContact; children?: Re
           {person.name}
         </text>
         <text {...BODY} color={tk.c.textWeak} nowrap>
-          {guard ?? `@${person.handle}`}
+          {guard ?? handleText(person.handle)}
         </text>
       </col>
       {children}
@@ -126,7 +126,7 @@ export function AddFriendDialog() {
                   {found.name}
                 </text>
                 <text {...BODY} color={tk.c.textWeak} nowrap>
-                  {`@${found.handle}`}
+                  {handleText(found.handle)}
                 </text>
               </col>
               {found.relation === "friend" ? (

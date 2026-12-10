@@ -4801,8 +4801,8 @@
       "typingMany": "{names} πληκτρολογούν",
       "stellaWorking": "Η Stella ({name}) γράφει απάντηση",
       "stellaNeedsComputer": "Η Stella χρειάζεται τον υπολογιστή σου ανοιχτό για να απαντήσει εδώ",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Η Stella δεν μπόρεσε να απαντήσει εδώ",
+      "stellaTimedOut": "Η Stella δεν πρόλαβε να απαντήσει εδώ εγκαίρως"
     },
     "composer": {
       "person": "Μήνυμα προς {name}",

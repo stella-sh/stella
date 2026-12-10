@@ -4801,8 +4801,8 @@
       "typingMany": "{names} yazıyor",
       "stellaWorking": "Stella ({name}) bir yanıt hazırlıyor",
       "stellaNeedsComputer": "Stella'nın burada yanıt verebilmesi için bilgisayarının açık olması gerekiyor",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella burada yanıt veremedi",
+      "stellaTimedOut": "Stella burada zamanında yanıt veremedi"
     },
     "composer": {
       "person": "Mesaj: {name}",

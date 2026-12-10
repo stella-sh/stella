@@ -9,7 +9,7 @@ import { readBackendAccountOwner, subscribeBackendAccount, LOCAL_OWNER } from "@
 import { getAuthSessionSnapshot, subscribeAuthSession } from "@/global/auth/services/auth-session";
 import { getDeviceIdOrNull } from "@/platform/desktop/device-id";
 import { keptPathFor } from "../../chat/attachment-snapshot";
-import { forgetAttachmentUrls, newClientId, socialCall } from "./social-source";
+import { forgetAttachmentUrls, forgetFocus, newClientId, socialCall } from "./social-source";
 
 /** Who a reply quotes; the same shape the conversation's Reply action makes. */
 export type ReplyTarget = { conversationId: string; seq: number; authorName?: string; text?: string };
@@ -500,6 +500,7 @@ function accountChanged() {
   if (!first) {
     resetAll();
     forgetAttachmentUrls();
+    forgetFocus();
     restoredFor = null;
     for (const reset of resetHooks) reset();
   }

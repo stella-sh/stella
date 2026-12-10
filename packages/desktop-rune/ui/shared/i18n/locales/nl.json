@@ -4801,8 +4801,8 @@
       "typingMany": "{names} zijn aan het typen",
       "stellaWorking": "De Stella van {name} werkt aan een antwoord",
       "stellaNeedsComputer": "Stella heeft je computer aan nodig om hier te antwoorden",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella kon hier niet antwoorden",
+      "stellaTimedOut": "Stella kon hier niet op tijd antwoorden"
     },
     "composer": {
       "person": "Bericht aan {name}",

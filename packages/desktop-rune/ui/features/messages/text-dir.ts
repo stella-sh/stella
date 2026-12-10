@@ -7,3 +7,11 @@ export function textDir(text: string | null | undefined): "ltr" | "rtl" | undefi
   if (!text || text.startsWith("\u2068") || !HAS_LETTER.test(text)) return undefined;
   return RTL_FIRST.test(text) ? "rtl" : "ltr";
 }
+/**
+ * A one-line name or preview in a list keeps its own reading order but sits on the UI's start edge like every other
+ * row: Latin names in a Hebrew UI line up on the right with the Hebrew ones, not each on its own script's side.
+ */
+export function listTextDir(text: string | null | undefined, uiDir: "ltr" | "rtl"): { dir?: "ltr" | "rtl"; textAlign?: "start" | "end" } {
+  const dir = textDir(text);
+  return dir ? { dir, textAlign: dir === uiDir ? "start" : "end" } : {};
+}

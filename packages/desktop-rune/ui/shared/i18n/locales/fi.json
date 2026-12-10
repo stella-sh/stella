@@ -4801,8 +4801,8 @@
       "typingMany": "{names} kirjoittavat",
       "stellaWorking": "Stella ({name}) kirjoittaa vastausta",
       "stellaNeedsComputer": "Stella tarvitsee tietokoneesi päälle vastatakseen täällä",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella ei voinut vastata täällä",
+      "stellaTimedOut": "Stella ei ehtinyt vastata täällä ajoissa"
     },
     "composer": {
       "person": "Viesti henkilölle {name}",

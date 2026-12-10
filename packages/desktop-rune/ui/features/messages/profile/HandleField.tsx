@@ -5,6 +5,7 @@ import { ButtonSpinner, Icon, Icons, TextField, withStroke } from "../../../kit"
 import { fontSize, look, useTokens } from "../../../theme";
 import { socialCall } from "../social-source";
 import { socialErrorText } from "./social-errors";
+import { handleText } from "../person-name";
 
 const HINT = look(fontSize.sm, 400, { lh: 1.4 });
 const CHECK_DELAY_MS = 450;
@@ -92,7 +93,7 @@ export function HandleField({ id, value, onValueChange, check, autoFocus, onSubm
             {t("messages.profile.handle.try")}
           </text>
           <text id={`${id}-suggestion`} role="button" focusable {...HINT} weight={600} color={tk.c.primary} hoverColor={tk.c.textStrong} onPress={() => onValueChange(check.suggestion!)}>
-            {`@${check.suggestion}`}
+            {handleText(check.suggestion)}
           </text>
         </row>
       ) : null}

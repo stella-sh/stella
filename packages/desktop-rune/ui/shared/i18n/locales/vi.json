@@ -4740,8 +4740,8 @@
       "typingMany": "{names} đang nhập",
       "stellaWorking": "Stella của {name} đang soạn câu trả lời",
       "stellaNeedsComputer": "Stella cần máy tính của bạn đang bật để trả lời ở đây",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella không thể trả lời ở đây",
+      "stellaTimedOut": "Stella không kịp trả lời ở đây"
     },
     "composer": {
       "person": "Nhắn tin cho {name}",

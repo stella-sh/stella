@@ -4801,8 +4801,8 @@
       "typingMany": "{names} skriver",
       "stellaWorking": "{name}s Stella skriver ett svar",
       "stellaNeedsComputer": "Stella behöver att din dator är på för att svara här",
-      "stellaFailed": "Stella couldn't reply here",
-      "stellaTimedOut": "Stella couldn't reply here in time"
+      "stellaFailed": "Stella kunde inte svara här",
+      "stellaTimedOut": "Stella kunde inte svara här i tid"
     },
     "composer": {
       "person": "Meddelande till {name}",

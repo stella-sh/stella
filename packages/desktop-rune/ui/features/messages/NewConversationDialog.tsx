@@ -7,6 +7,7 @@ import { messagesNav } from "./messages-nav";
 import { PersonAvatar } from "./PersonAvatar";
 import { onMessagesAccountChange } from "./outbox";
 import { socialCall, useSocialContacts } from "./social-source";
+import { handleText } from "./person-name";
 
 let isOpen = false;
 const listeners = new Set<() => void>();
@@ -90,7 +91,7 @@ function Picker() {
                 {f.nickname || f.name}
               </text>
               <text {...look(fontSize.xs, 400, { lh: 1.3 })} color={tk.c.textWeaker} nowrap>
-                {`@${f.handle}`}
+                {handleText(f.handle)}
               </text>
             </col>
           </row>

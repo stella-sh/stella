@@ -15,8 +15,9 @@ import { ColonSuggestions, colonChoices, replaceColonQuery, type ColonChoice } f
 import { rememberEmote, requestEmoteMaker, takeEmoteMakerPrompt, useEmoteMakerRequest, useSendableEmotes } from "./emotes/emotes-store";
 import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
+import { StellaCharacter } from "../../kit/StellaCharacter";
 import { peoplePlainText } from "./people-text";
-import { groupTitleInText, nameInText } from "./person-name";
+import { groupTitleInText, nameInText, handleText } from "./person-name";
 import { useWindowKeys } from "../../shell/window-keys";
 import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
 import { attachmentPreview } from "./attachment-name";
@@ -81,6 +82,7 @@ function ComposerBar({ id, label, text, onCancel, cancelLabel }: { id: string; l
 const MENTION_AT_END = /(^|\s)@([a-z0-9_]{0,20})$/iu;
 
 type MentionChoice = { handle: string; person: SocialPerson | null };
+const STELLA_CHOICE = "stella";
 const MENTION_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Enter", "Escape"];
 const COLON_MAKE_KEYS = ["Tab", "Escape"];
 
@@ -90,8 +92,39 @@ function mentionChoices(message: string, people: SocialPerson[], everyone: boole
   const q = (match[2] ?? "").toLowerCase();
   const found = people.filter((p) => p.handle.startsWith(q) || p.name.toLowerCase().split(" ").some((part) => part.startsWith(q))).slice(0, 6);
   const out: MentionChoice[] = found.map((p) => ({ handle: p.handle, person: p }));
+  if (STELLA_CHOICE.startsWith(q)) out.push({ handle: STELLA_CHOICE, person: null });
   if (everyone && "everyone".startsWith(q)) out.push({ handle: "everyone", person: null });
   return out;
+}
+
+type MemberList = { people: SocialPerson[]; complete: boolean };
+const memberLists = new Map<string, MemberList>();
+
+/** The people in a group or channel right now, loaded once "@" is typed. Keyed by member count so a join or leave reloads it. A channel bigger than one page also offers past speakers. */
+function useMentionMembers(conversationId: string, kind: string | undefined, memberCount: number, wanted: boolean): MemberList | null {
+  const key = `${conversationId}:${memberCount}`;
+  const [list, setList] = useState<{ key: string; list: MemberList } | null>(() => (memberLists.has(key) ? { key, list: memberLists.get(key)! } : null));
+  const needed = wanted && (kind === "group" || kind === "channel");
+  useEffect(() => {
+    if (!needed) return;
+    const known = memberLists.get(key);
+    if (known) {
+      setList({ key, list: known });
+      return;
+    }
+    let live = true;
+    void socialCall("social.members", { conversationId, limit: SOCIAL_LIMITS.membersPageMax })
+      .then((result) => {
+        const next = { people: result.members.filter((p) => p.relation !== "self" && p.relation !== "blocked"), complete: result.cursor === null };
+        memberLists.set(key, next);
+        if (live) setList({ key, list: next });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [needed, key, conversationId]);
+  return list?.key === key ? list.list : null;
 }
 
 function MentionSuggestions({ choices, active, onPick }: { choices: MentionChoice[]; active: number; onPick: (handle: string) => void }) {
@@ -103,13 +136,19 @@ function MentionSuggestions({ choices, active, onPick }: { choices: MentionChoic
     <col id="messages-mentions" w="full" maxW={BAR_W} selfAlign="center" mb={6} pad={4} gap={1} radius={radius.xl} fill={glass.fill} border={glass.border}>
       {choices.map((c, i) => (
         <row key={c.handle} id={`messages-mention-${c.handle}`} role="button" focusable w="full" h={34} px={8} gap={8} align="center" radius={radius.lg} fill={i === active ? hover : "transparent"} hover={hover} onPress={() => onPick(c.handle)}>
-          {c.person ? <PersonAvatar id={c.person.id} name={c.person.name} src={c.person.avatarUrl} size={22} /> : null}
-          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap>
-            {c.person ? c.person.name : "@everyone"}
-          </text>
           {c.person ? (
+            <PersonAvatar id={c.person.id} name={c.person.name} src={c.person.avatarUrl} size={22} />
+          ) : c.handle === STELLA_CHOICE ? (
+            <box w={22} h={22} center shrink={false}>
+              <StellaCharacter size={20} state="idle" eyeColor={tk.c.surfaceBase} />
+            </box>
+          ) : null}
+          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap>
+            {c.person ? c.person.name : c.handle === STELLA_CHOICE ? "Stella" : "@everyone"}
+          </text>
+          {c.person || c.handle === STELLA_CHOICE ? (
             <text {...SMALL} color={tk.c.textWeaker} nowrap>
-              {`@${c.handle}`}
+              {handleText(c.handle)}
             </text>
           ) : null}
         </row>
@@ -191,7 +230,19 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId,
   );
   const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
   const canEveryone = conversation?.kind === "group" || team?.role === "owner" || team?.role === "admin";
-  const mentionPeople = useMemo(() => Object.values(thread?.people ?? {}).filter((p) => p.id !== inbox?.me?.id), [thread?.people, inbox?.me?.id]);
+  const mentionTyping = MENTION_AT_END.test(message);
+  const members = useMentionMembers(conversationId, conversation?.kind, conversation?.memberCount ?? 0, mentionTyping);
+  const mentionPeople = useMemo(() => {
+    const meId = inbox?.me?.id;
+    const speakers = Object.values(thread?.people ?? {}).filter((p) => p.id !== meId);
+    if (conversation?.kind !== "group" && conversation?.kind !== "channel") return speakers;
+    if (!members) return [];
+    const current = new Map(members.people.filter((p) => p.id !== meId).map((p) => [p.id, p] as const));
+    const recent = speakers.filter((p) => current.has(p.id)).map((p) => current.get(p.id)!);
+    const rest = [...current.values()].filter((p) => !thread?.people?.[p.id]);
+    const past = members.complete ? [] : speakers.filter((p) => !current.has(p.id));
+    return [...recent, ...rest, ...past];
+  }, [thread?.people, inbox?.me?.id, conversation?.kind, members]);
 
   const onSend = useCallback(() => {
     const text = message.trim();

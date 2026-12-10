@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { rune } from "../../chat/engine";
 import type { SocialCommunity, SocialConversation, SocialInbox } from "@stella/contracts/backend/social";
-import { useT, useTPlural } from "@/shared/i18n";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
+import { localeDir } from "@stella/contracts/locales";
 import { DropdownMenu, Icon, IconButton, Icons, MenuItem } from "../../kit";
 import { derive, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { StellaCharacter } from "../../kit/StellaCharacter";
@@ -10,7 +11,7 @@ import { ChannelGlyph, GroupAvatar, PersonAvatar, TeamAvatar } from "./PersonAva
 import { messagesNav } from "./messages-nav";
 import { prefetchThread, useSocialInbox, useSocialInboxProblem } from "./social-source";
 import { MyProfileButton, useNeedsProfile } from "./profile";
-import { textDir } from "./text-dir";
+import { listTextDir, textDir } from "./text-dir";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messagesLinks } from "./messages-links";
 import { groupTitleInText, handleBesideName, looksLikeStella, nameInText } from "./person-name";
@@ -80,6 +81,7 @@ function previewLine(c: SocialConversation, meId: string | undefined, t: ReturnT
 
 /** A preview line; a custom emote the message carries draws small in place of its `:name:`. */
 function PreviewText({ text, emotes, color }: { text: string; emotes: Record<string, string> | undefined; color: string }) {
+  const uiDir = localeDir(useLocale());
   const parts = useMemo(() => {
     if (!emotes) return null;
     const out: Array<{ text: string } | { name: string; url: string }> = [];
@@ -97,12 +99,12 @@ function PreviewText({ text, emotes, color }: { text: string; emotes: Record<str
   }, [text, emotes]);
   if (!parts)
     return (
-      <text {...PREVIEW} color={color} grow={1} shrink minW={0} nowrap truncate dir={textDir(text)}>
+      <text {...PREVIEW} color={color} grow={1} shrink minW={0} nowrap truncate {...listTextDir(text, uiDir)}>
         {text}
       </text>
     );
   return (
-    <row grow={1} shrink minW={0} align="center" clip={0} dir={textDir(text)}>
+    <row grow={1} shrink minW={0} align="center" clip={0} dir={textDir(text)} justify={(textDir(text) ?? uiDir) === uiDir ? "start" : "end"}>
       {parts.map((part, i) =>
         "url" in part ? (
           <box key={i} px={1} shrink={false}>
@@ -119,6 +121,7 @@ function PreviewText({ text, emotes, color }: { text: string; emotes: Record<str
 }
 /** One line of the list: a picture, a name and the last thing said. Stella's own row is drawn by the same piece. */
 function Row({ id, label, selected, onPress, onHover, picture, title, beside, preview, previewEmotes, strong, trailing }: { id: string; label: string; selected: boolean; onPress: () => void; onHover?: (inside: boolean) => void; picture: React.ReactNode; title: string; beside?: React.ReactNode; preview: string; previewEmotes?: Record<string, string>; strong: boolean; trailing?: React.ReactNode }) {
+  const uiDir = localeDir(useLocale());
   const tk = useTokens();
   const l = listLook(tk);
   return (
@@ -126,7 +129,7 @@ function Row({ id, label, selected, onPress, onHover, picture, title, beside, pr
       {picture}
       <col grow={1} minW={0}>
         <row w="full" align="center" gap={6}>
-          <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate dir={textDir(title)}>
+          <text {...TITLE} weight={strong ? 600 : 500} color={strong || selected ? tk.c.textStrong : tk.c.textBase} grow={1} shrink minW={0} nowrap truncate {...listTextDir(title, uiDir)}>
             {title}
           </text>
           {beside}
@@ -203,6 +206,7 @@ const ConversationRow = memo(function ConversationRow({ c, selected, meId }: { c
 });
 
 const ChannelRow = memo(function ChannelRow({ c, selected }: { c: SocialConversation; selected: boolean }) {
+  const uiDir = localeDir(useLocale());
   const tk = useTokens();
   const l = listLook(tk);
   const unread = c.notify === "none" ? 0 : c.unread;
@@ -210,7 +214,7 @@ const ChannelRow = memo(function ChannelRow({ c, selected }: { c: SocialConversa
   return (
     <row id={`messages-row-${c.id.replace(/[^\w-]/gu, "_")}`} role="button" selected={selected} label={c.title} focusable w="full" h={32} pl={12} pr={8} gap={8} align="center" radius={radius.md} fill={selected ? l.selected : undefined} hover={selected ? l.selected : l.hover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.md }} onPress={() => pick(c.id)} onHover={(inside) => inside && prefetchThread(c.id)}>
       <ChannelGlyph size={14} isPrivate={c.private} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} />
-      <text {...TITLE} size={fontSize.base} weight={strong ? 600 : 450} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate dir={textDir(c.title)}>
+      <text {...TITLE} size={fontSize.base} weight={strong ? 600 : 450} color={strong || selected ? tk.c.textStrong : tk.c.textWeak} grow={1} shrink minW={0} nowrap truncate {...listTextDir(c.title, uiDir)}>
         {c.title}
       </text>
       <CallMark conversation={c} />
@@ -231,6 +235,7 @@ function SectionLabel({ label }: { label: string }) {
 }
 
 function TeamBlock({ team, selectedId }: { team: SocialCommunity; selectedId: string | null }) {
+  const uiDir = localeDir(useLocale());
   const tk = useTokens();
   const l = listLook(tk);
   const [open, setOpen] = useState(true);
@@ -238,7 +243,7 @@ function TeamBlock({ team, selectedId }: { team: SocialCommunity; selectedId: st
     <col w="full" gap={1}>
       <row id={`messages-team-${team.id}`} role="button" expanded={open} focusable w="full" h={40} px={8} gap={10} align="center" radius={radius.lg} hover={l.hover} hoverGroup onPress={() => setOpen((v) => !v)}>
         <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={24} />
-        <text {...TITLE} weight={600} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate dir={textDir(team.name)}>
+        <text {...TITLE} weight={600} color={tk.c.textStrong} grow={1} shrink minW={0} nowrap truncate {...listTextDir(team.name, uiDir)}>
           {team.name}
         </text>
         <TeamMenuButton team={team} size="sm" />

@@ -19,7 +19,10 @@ export function foldName(name: string): string {
 export const looksLikeStella = (name: string): boolean => foldName(name).includes("stella");
 
 /** The @handle to draw beside a person's name, or null when the name alone is safe. */
-export const handleBesideName = (person: Pick<SocialPerson, "name" | "handle"> | undefined): string | null => (person && looksLikeStella(person.name) ? `@${person.handle}` : null);
+/** "@handle" kept left to right (an isolate), so a right-to-left UI or name around it can't turn it into "handle@". */
+export const handleText = (handle: string): string => `\u2066@${handle}\u2069`;
+
+export const handleBesideName = (person: Pick<SocialPerson, "name" | "handle"> | undefined): string | null => (person && looksLikeStella(person.name) ? handleText(person.handle) : null);
 /** A group or Team title that reads like Stella carries this word beside it, so it can't sit among people as a second Stella. */
 export const groupTitleInText = (title: string, groupWord: string): string => (looksLikeStella(title) ? `${title} (${groupWord})` : title);
 

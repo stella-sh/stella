@@ -14,7 +14,7 @@ import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import { chatAtEnd, chatFit } from "../../../../desktop-rune/ui/chat/chat-at-end";
 import { PersonAvatar } from "../../../../desktop-rune/ui/features/messages/PersonAvatar";
 import { messagesNav, useMessagesNav } from "../../../../desktop-rune/ui/features/messages/messages-nav";
-import { attachmentUrl, socialCall, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { attachmentUrl, holdFocus, socialCall, useSocialInbox, useSocialThread } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { clockTime, sameDay } from "../../../../desktop-rune/ui/features/messages/time";
 import { ColonSuggestions, colonChoices, EmoteMaker, EmoteMessageText, ReactionGlyph, replaceColonQuery, type ColonChoice } from "../../../../desktop-rune/ui/features/messages/emotes/EmoteParts";
 import { useSendableEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
@@ -51,7 +51,6 @@ const AVATAR = 28;
 const AVATAR_GAP = 8;
 const OLDER_AT = 400;
 const PAGE = 50;
-const FOCUS_EVERY_MS = 45_000;
 const NAME = rt(13, 600, -0.1, 17);
 const SMALL = rt(12, 500, 0, 16);
 const BODY = rt(17, 400, -0.2, 23);
@@ -723,16 +722,10 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   // Open here: social.focus keeps a Team channel delivering live to this phone (and its pushes away), so it runs
   // whenever the conversation is open with the app in front, drawer or other tab or not (as the desktop does,
   // fa224f0e0b); only read marking waits for it to be on screen. In the background the server must push instead.
+  // The shared holder (as the desktop's): one conversation held at a time, its calls in order, so leaving one for
+  // another never lands a release after the next hold.
   const appVisible = useAppVisible();
-  useEffect(() => {
-    if (!appVisible) return;
-    void socialCall("social.focus", { conversationId }).catch(() => undefined);
-    const timer = setInterval(() => void socialCall("social.focus", { conversationId }).catch(() => undefined), FOCUS_EVERY_MS);
-    return () => {
-      clearInterval(timer);
-      void socialCall("social.focus", { conversationId: null }).catch(() => undefined);
-    };
-  }, [conversationId, appVisible]);
+  useEffect(() => (appVisible ? holdFocus(conversationId) : undefined), [conversationId, appVisible]);
 
   useEffect(() => () => void (chatAtEnd.current = true), []);
   // Dev timing: each time the newest message shown changes (like Stella's chat.tail), for switch and receive times.
