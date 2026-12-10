@@ -250,6 +250,35 @@ const PAGES: CatalogAppPage[] = [
     ],
     shot: shot("subtitle-sync-fixer", "Subtitle Sync Fixer shifting every line of Movie.srt 1.5 seconds earlier, with the new times beside the old ones and a Save fixed copy button."),
   },
+  {
+    id: "instagram-unfollowers",
+    held: true,
+    line: "Open the data download Instagram gives you and see who doesn’t follow you back.",
+    metaTitle: "See who doesn’t follow you back on Instagram, free",
+    metaDescription:
+      "Open your Instagram data download and see who doesn’t follow you back, who you don’t follow back, and who unfollowed you between two downloads. Free, no Instagram login, on your computer.",
+    platforms: ["windows", "mac", "linux"],
+    facts: [
+      { title: "No Instagram login.", body: "It reads the download Instagram gives you (the ZIP or its folder, JSON or HTML), so your password never goes into another app." },
+      { title: "Three lists.", body: "Who doesn’t follow you back, who you don’t follow back, and the follow requests you sent. Hide brands and celebrities you don’t expect back." },
+      { title: "Who unfollowed you.", body: "Open a newer download later and it shows who left in between. It keeps only the usernames, on your computer." },
+    ],
+    compare: {
+      line: "Follower tracker apps like Reports Unfollowers sell this for $4.99 a week or $19.99 a year. This one is free.",
+      sources: "Prices from [the App Store](https://apps.apple.com/us/app/reports-unfollowers-followers/id6444160211), checked on 10 December 2026.",
+    },
+    faq: [
+      FREE_FAQ("Instagram Unfollowers"),
+      {
+        q: "How do I get my Instagram download?",
+        a: "In Instagram, open Accounts Center, then Your information and permissions, then Export your information. Create an export to your device with only Followers and following ticked, All time and JSON. Instagram emails you when it’s ready, usually within an hour.",
+      },
+      { q: "Can it see who unfollowed me today?", a: "It sees who unfollowed you between two downloads. Instagram’s download is a snapshot, so get a new one when you want to check again." },
+      { q: "Why is someone listed who does follow me?", a: "The lists are as of the day Instagram made the download. Accounts that were deactivated or that blocked you also show as not following back." },
+      STELLA_FAQ,
+    ],
+    shot: shot("instagram-unfollowers", "Instagram Unfollowers showing 27 accounts that don’t follow back out of 109 followed, with tabs for who you don’t follow back, 6 who unfollowed since an older download, and 2 requests."),
+  },
 ];
 
 export type CatalogAppEntry = CatalogAppPage & { name: string };
