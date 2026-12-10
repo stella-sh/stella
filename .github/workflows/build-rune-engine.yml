@@ -567,7 +567,7 @@ jobs:
           if-no-files-found: error
 
   # Native HTML pages (engine/htmlpage) scroll the right way under a wheel and keep position: sticky boxes stuck, for the
-  # page and for a scroller inside it (examples/scrollcheck.rs, on the real PageHost). Needs no Rune or Hermes.
+  # page and for a scroller inside it (scripts/ci/htmlpage-check, on the real PageHost). Needs no Rune or Hermes.
   htmlpage:
     name: htmlpage (wheel scroll + sticky)
     runs-on: ubuntu-24.04
@@ -575,26 +575,31 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: packages/desktop-rune/engine/htmlpage
+        working-directory: packages/desktop-rune/scripts/ci/htmlpage-check
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tree || github.sha }}
           fetch-depth: 1
-          sparse-checkout: packages/desktop-rune/engine
+          sparse-checkout: packages/desktop-rune
 
       - name: Skip a tree without the check
         id: has
-        run: if [ -f examples/scrollcheck.rs ]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "this tree has no htmlpage scrollcheck"; fi
+        working-directory: .
+        run: if [ -f packages/desktop-rune/scripts/ci/htmlpage-check/Cargo.toml ]; then echo "run=1" >> "$GITHUB_OUTPUT"; else echo "this tree has no htmlpage check"; fi
 
-      - name: Rust toolchain
+      - name: Rust toolchain (the engine's)
         if: steps.has.outputs.run == '1'
-        run: rustup toolchain install --profile minimal && rustc --version
+        run: |
+          set -euo pipefail
+          toolchain=$(sed -n 's/^channel = "\(.*\)"/\1/p' ../../../engine/rust-toolchain.toml)
+          rustup toolchain install "$toolchain" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
 
       - uses: Swatinem/rust-cache@v2
         if: steps.has.outputs.run == '1'
         with:
-          workspaces: packages/desktop-rune/engine/htmlpage
+          workspaces: packages/desktop-rune/scripts/ci/htmlpage-check
           key: htmlpage
 
       - name: Wheel scroll and sticky
@@ -602,7 +607,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends libfontconfig1 >/dev/null
-          cargo run --release --example scrollcheck -- --out "$RUNNER_TEMP/scrollcheck" | tee "$RUNNER_TEMP/scrollcheck.jsonl"
+          cargo run --release -- --out "$RUNNER_TEMP/scrollcheck" | tee "$RUNNER_TEMP/scrollcheck.jsonl"
           { echo "### htmlpage wheel scroll + sticky"; sed 's/^/    /' "$RUNNER_TEMP/scrollcheck.jsonl"; } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
@@ -613,7 +618,6 @@ jobs:
           path: ${{ runner.temp }}/scrollcheck/
           if-no-files-found: ignore
           retention-days: 7
-
   # The phone app (packages/mobile-rune, on trees that carry it: rune/mobile-p2p and branches cut from it) built and
   # linked for real: cargo check and cargo build of a staticlib pass on symbols only the app's final link refuses (an
   # AppKit or macOS-only symbol in code built for iOS). Dispatch runs only (hosted macOS is unreliable on pushes);

@@ -1,0 +1,24 @@
+# Headless checks of native HTML pages on the engine's PageHost (src/main.rs). A crate of its own, outside
+# packages/desktop-rune/engine, so it isn't part of the engine key: changing a check never makes a new engine.
+# CI (build-rune-engine.yml, job htmlpage) runs it with the engine's toolchain (engine/rust-toolchain.toml).
+[package]
+name = "htmlpage-check"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "scrollcheck"
+path = "src/main.rs"
+
+[dependencies]
+stella-htmlpage = { path = "../../../engine/htmlpage" }
+png = "0.18"
+serde_json = "1"
+
+# The engine's own patches (engine/Cargo.toml, engine/htmlpage/Cargo.toml), which a dependency's manifest can't carry.
+[patch.crates-io]
+parley_engine = { path = "../../../engine/vendor/parley_engine-0.13" }
+blitz-dom = { path = "../../../engine/vendor/blitz-dom" }
+blitz-paint = { path = "../../../engine/vendor/blitz-paint" }

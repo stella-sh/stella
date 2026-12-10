@@ -1,9 +1,8 @@
-//! scrollcheck [--out DIR]
+//! scrollcheck [--out DIR]   (cargo run --release -- [--out DIR], in packages/desktop-rune/scripts/ci/htmlpage-check)
 //! Headless check of native HTML wheel scrolling and position: sticky, through the real PageHost (what the engine's
 //! <htmlpage> drives): a wheel with a positive DOM deltaY must move the content up (scroll down) and a negative one
 //! back, both for the page and for an overflow scroller under the pointer, and sticky headers must stay where they
 //! stick. Reads the frame's pixels; prints one JSON line per case and exits 1 if any fails.
-//! Run it in packages/desktop-rune/engine/htmlpage: `cargo run --release --example scrollcheck -- [--out DIR]`.
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

@@ -89,7 +89,7 @@ if (!engineChanged && !phoneChanged && !args.includes("--force")) {
 // The jobs that must be green, by name, and which key their result belongs to.
 const required = [
   ...ENGINE_PLATFORMS.map((platform) => ({ name: `engine (${platform})`, key: "engine" })),
-  ...(git("cat-file", "-e", `${sha}:packages/desktop-rune/engine/htmlpage/examples/scrollcheck.rs`).ok
+  ...(git("cat-file", "-e", `${sha}:packages/desktop-rune/scripts/ci/htmlpage-check/Cargo.toml`).ok
     ? [{ name: "htmlpage (wheel scroll + sticky)", key: "engine" }]
     : []),
   ...(phone
