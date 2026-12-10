@@ -2,6 +2,7 @@ import {
   VIEW_ASK_IMAGE_LIMITS,
   VIEW_ASK_LIMITS,
   VIEW_ASK_MAX_BODY_BYTES,
+  VIEW_ASK_OWN_AI_REASON,
   VIEW_ASK_PATH,
   viewDrivePath,
   type ViewAskEvent,
@@ -120,6 +121,10 @@ export const handleViewAskRoute = async (request: Request, env: AskEnv): Promise
     grant = await call<ViewAskGrant>("views.askGrant", {});
   } catch (error) {
     const failure = toBackendError(error);
+    // Nothing connected that can answer: the usage-limit shape (402, code/reason/cause) with a message an App shows as is.
+    if (failure.reason === VIEW_ASK_OWN_AI_REASON) {
+      return fail(402, failure.message, { code: "usage_limit", reason: "free_allowance", cause: VIEW_ASK_OWN_AI_REASON });
+    }
     return failure.code === "NOT_FOUND" ? fail(400, failure.message, { code: failure.code }) : failRpcError(failure);
   }
 
@@ -135,7 +140,7 @@ export const handleViewAskRoute = async (request: Request, env: AskEnv): Promise
       console.log(JSON.stringify({ event: "view_ask", owner: ownerId, images: images.length, chars: answer.text.length, ms: Date.now() - started }));
     } catch (error) {
       const failure = toBackendError(error);
-      await send({ t: "error", code: failure.code, message: failure.message });
+      await send({ t: "error", code: failure.code, message: failure.message, ...(failure.reason ? { reason: failure.reason } : {}) });
       console.log(JSON.stringify({ event: "view_ask_failed", owner: ownerId, code: failure.code, message: failure.message.slice(0, 200), ms: Date.now() - started }));
     } finally {
       await writer.close().catch(() => undefined);

@@ -9,6 +9,7 @@ import { isAccountProviderId, isComputerOnlyProviderId } from "@stella/contracts
 import { CLAUDE_PROFILE_FRESH_MS, isClaudeBestModel, isClaudeFableModel, type ClaudeLoginPlan } from "@stella/contracts/claude-plan";
 import { chatGptPlanTypeOfIdToken, chatGptTierOfModels } from "@stella/contracts/always-on";
 import { CHATGPT_REPLACED_MODELS } from "@stella/contracts/engine-model-catalog";
+import { GATEWAY_DECISIONS_MODEL } from "@stella/contracts/gateway/api";
 import {
   DEFAULT_REASONING_EFFORT,
   REASONING_EFFORT_LEVELS,
@@ -763,6 +764,34 @@ export const snapshotEngines = (
     connectedProviders,
     ...(loginEnded ? { cloudClaudeLoginEnded: true as const } : {}),
   };
+};
+
+export type OwnAiAskExecution = Extract<CloudExecutionSelection, { engine: "provider" | "chatgpt" }>;
+
+/**
+ * What a short ask from the cloud (an App's `stella.ask`) runs on for an account without Stella's hosted models: the
+ * cloud's own pick when it is an API key or the ChatGPT plan, else the newest pick on a connected key, else the ChatGPT
+ * plan, else OpenRouter's decisions model (the email sorter's choice). A Claude plan runs only as Claude Code in a
+ * container, so it can't answer one. Null when nothing connected can.
+ */
+export const ownAiAskExecution = (
+  db: OwnerDbReader,
+  snapshot: Pick<OwnerSnapshot, "execution" | "connectedEngines" | "connectedProviders">,
+): OwnAiAskExecution | null => {
+  const providers = (snapshot.connectedProviders ?? []).filter((provider) => !isComputerOnlyProviderId(provider));
+  const chatgpt = (snapshot.connectedEngines ?? []).includes("chatgpt");
+  const current = snapshot.execution;
+  if (current.engine === "provider" && providers.includes(current.provider)) return current;
+  if (current.engine === "chatgpt" && chatgpt) return current;
+  const pick = lastProviderPick(db, providers);
+  if (pick?.engine === "provider") return pick;
+  if (chatgpt) {
+    const plan = lastPickOn(db, "chatgpt") ?? DEFAULT_CLOUD_CODEX_EXECUTION;
+    if (plan.engine === "chatgpt") return plan;
+  }
+  return providers.includes("openrouter")
+    ? { engine: "provider", provider: "openrouter", model: GATEWAY_DECISIONS_MODEL, reasoningEffort: "low" }
+    : null;
 };
 
 const writeSelection = (ctx: OwnerContext, execution: CloudExecutionSelection): void => {
