@@ -41,9 +41,10 @@ const PEOPLE_BATCH = 200;
  * channel, sent in parallel waves. A quiet channel's first message goes at once; later ones within HEAD_COALESCE_MS ride the next pass.
  */
 const HEAD_COALESCE_MS = 3_000;
-const HEAD_PARALLEL = 64;
-/** Gate calls per alarm run; a bigger audience continues in the next run, right away. */
-const HEAD_BUDGET = 384;
+/** Members per relay (SocialHeadRelay): each relay is its own invocation with its own outgoing-call allowance. */
+const HEAD_RELAY_SIZE = 48;
+/** Members per alarm run; a bigger audience continues in the next run, right away. */
+const HEAD_BUDGET = 4_096;
 const DELIVERY_PASS = 64;
 const DELIVERY_PARALLEL = 16;
 const RETRY_BASE_MS = 2_000;
@@ -1826,7 +1827,27 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     await this.armAlarm();
   }
 
-  /** Runs inside the alarm, after deliveries: no delivery is in flight while it moves delivered_rev. */
+  /** A relay's report: a head that landed covers everything owed to a member with no delivery pending; one that didn't falls back to a full delivery. */
+  async headsDone(input: { channelId: string; rev: number; reached: string[]; missed: string[]; ms: number }): Promise<void> {
+    const reached = input.reached.filter((personId) => !this.inflight.has(personId));
+    if (reached.length) {
+      this.run(
+        "UPDATE members SET delivered_rev = MAX(delivered_rev, ?) WHERE next_at IS NULL AND person_id IN (SELECT value FROM json_each(?))",
+        input.rev,
+        JSON.stringify(reached),
+      );
+    }
+    this.headsMissed(input.missed);
+    if (input.ms > 5_000) console.log(JSON.stringify({ event: "social_heads_slow", members: input.reached.length + input.missed.length, missed: input.missed.length, ms: input.ms }));
+    if (input.missed.length) await this.armAlarm();
+  }
+
+  private headsMissed(personIds: string[]): void {
+    if (!personIds.length) return;
+    const at = Date.now() + RETRY_BASE_MS;
+    this.run("UPDATE members SET next_at = COALESCE(MIN(next_at, ?), ?) WHERE person_id IN (SELECT value FROM json_each(?))", at, at, JSON.stringify(personIds));
+  }
+
   private async sendHeads(now: number): Promise<void> {
     let budget = HEAD_BUDGET;
     const due = this.all<{ channel_id: string; sent_json: string | null; cursor: string; again: number }>(
@@ -1862,40 +1883,24 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       const finished = rows.length < budget;
       budget -= rows.length;
       const payload = { hubId, channelId: channel.channel_id, lastSeq: channel.last_seq, lastAt: last?.created_at ?? channel.created_at, last: preview };
+      const hidden = rows.filter((row) => row.person_id === last?.hidden_from).map((row) => row.person_id);
+      if (hidden.length) this.run("UPDATE members SET next_at = ? WHERE person_id IN (SELECT value FROM json_each(?))", now, JSON.stringify(hidden));
+      const targets = rows
+        .filter((row) => row.person_id !== last?.author_id && row.person_id !== last?.hidden_from)
+        .map((row) => ({ personId: row.person_id, ownerId: row.owner_id }));
       const started = Date.now();
-      const reached: string[] = [];
-      const missed: string[] = [];
-      const targets = rows.filter((row) => row.person_id !== last?.author_id);
-      for (const row of targets) if (row.person_id === last?.hidden_from) missed.push(row.person_id);
-      const send = targets.filter((row) => row.person_id !== last?.hidden_from);
-      for (let index = 0; index < send.length; index += HEAD_PARALLEL) {
-        await Promise.all(
-          send.slice(index, index + HEAD_PARALLEL).map(async (row) => {
-            try {
-              const response = (await ownerGateStub(this.env.OWNER_GATES, row.owner_id).socialInternal("social.hubHead", { ...payload, personId: row.person_id })) as
-                | { ok: true; value: { pull?: boolean } | null }
-                | { ok: false };
-              if (response.ok && !response.value?.pull) reached.push(row.person_id);
-              else missed.push(row.person_id);
-            } catch {
-              missed.push(row.person_id);
-            }
-          }),
-        );
-      }
-      if (rows.length >= 200) console.log(JSON.stringify({ event: "social_heads_sent", members: rows.length, reached: reached.length, ms: Date.now() - started, lagMs: started - now }));
-      // Nothing else was owed to a member with no delivery pending, so their delivery cursor can skip past what the head covered.
-      if (reached.length) {
-        this.run(
-          "UPDATE members SET delivered_rev = MAX(delivered_rev, ?) WHERE next_at IS NULL AND person_id IN (SELECT value FROM json_each(?))",
-          rev,
-          JSON.stringify(reached),
-        );
-      }
-      if (missed.length) {
-        const at = Date.now() + RETRY_BASE_MS;
-        this.run("UPDATE members SET next_at = COALESCE(MIN(next_at, ?), ?) WHERE person_id IN (SELECT value FROM json_each(?))", at, at, JSON.stringify(missed));
-      }
+      const slices: (typeof targets)[] = [];
+      for (let index = 0; index < targets.length; index += HEAD_RELAY_SIZE) slices.push(targets.slice(index, index + HEAD_RELAY_SIZE));
+      await Promise.all(
+        slices.map(async (slice) => {
+          try {
+            await this.ctx.exports.SocialHeadRelay.send({ hubId, channelId: channel.channel_id, rev, payload, targets: slice });
+          } catch {
+            this.headsMissed(slice.map((target) => target.personId));
+          }
+        }),
+      );
+      if (targets.length >= 200) console.log(JSON.stringify({ event: "social_heads_sent", members: targets.length, relays: slices.length, launchMs: Date.now() - started, lagMs: started - now }));
       if (!finished) {
         this.run("UPDATE heads SET cursor = ?, due_at = ? WHERE channel_id = ?", rows.at(-1)!.person_id, Date.now(), head.channel_id);
       } else {
