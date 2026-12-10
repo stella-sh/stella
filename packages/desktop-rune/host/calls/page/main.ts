@@ -1,7 +1,7 @@
 import { socialCallTrackName, type SocialCallMedia, type SocialCallSignal, type SocialCallSignalResult } from "@stella/contracts/backend/social-calls";
 import type { CallPageDevices, CallPageLayout, CallPagePerson, CallPagePrefs, FromCallPage, ToCallPage } from "../protocol";
 import { AudioEngine, canSetSink } from "./audio";
-import { ridFor } from "./layout";
+import { ridFor, sessionFor } from "./layout";
 import { CallSession, type LocalTrack, type WantedPull } from "./rtc";
 import { Stage } from "./stage";
 import { StatsSampler } from "./stats";
@@ -105,24 +105,26 @@ const wantedPulls = () => {
   const wanted = new Map<string, WantedPull>();
   const byKey = new Map<string, CallPagePerson>();
   for (const person of people) {
-    if (person.me || !person.sessionId || person.key === connect?.me) continue;
+    if (person.me || person.key === connect?.me) continue;
     byKey.set(person.key, person);
     for (const media of ["mic", "screenAudio"] as const) {
       const trackName = person.tracks[media];
-      if (trackName) wanted.set(`${person.sessionId}/${trackName}`, { key: `${person.sessionId}/${trackName}`, person: person.key, media, sessionId: person.sessionId, trackName });
+      const sessionId = sessionFor(person, media);
+      if (trackName && sessionId) wanted.set(`${sessionId}/${trackName}`, { key: `${sessionId}/${trackName}`, person: person.key, media, sessionId, trackName });
     }
   }
   for (const tile of stage.tiles()) {
     if (tile.kind === "avatar") continue;
     const person = byKey.get(tile.key);
     const trackName = person?.tracks[tile.kind];
-    if (!person?.sessionId || !trackName) continue;
-    const key = `${person.sessionId}/${trackName}`;
+    const sessionId = person && sessionFor(person, tile.kind);
+    if (!person || !sessionId || !trackName) continue;
+    const key = `${sessionId}/${trackName}`;
     wanted.set(key, {
       key,
       person: person.key,
       media: tile.kind,
-      sessionId: person.sessionId,
+      sessionId,
       trackName,
       ...(tile.kind === "camera" ? { rid: ridFor(tile, window.devicePixelRatio || 1) } : {}),
     });

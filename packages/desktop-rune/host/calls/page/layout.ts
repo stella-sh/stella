@@ -1,4 +1,4 @@
-import { SOCIAL_CALL_LIMITS } from "@stella/contracts/backend/social-calls";
+import { SOCIAL_CALL_LIMITS, type SocialCallMedia } from "@stella/contracts/backend/social-calls";
 import type { CallPagePerson } from "../protocol";
 
 export type TileKind = "camera" | "screen" | "avatar";
@@ -13,6 +13,10 @@ export const CAMERA_LAYERS: ReadonlyArray<{ rid: Rid; scale: number; maxBitrate:
   { rid: "q", scale: 4, maxBitrate: 120_000 },
 ];
 
+/** The SFU session publishing one of a person's tracks: a native screen publisher has its own. */
+export const sessionFor = (person: CallPagePerson, media: SocialCallMedia) =>
+  (media === "screen" || media === "screenAudio" ? person.screenSessionId ?? person.sessionId : person.sessionId) ?? null;
+
 const GAP = 8;
 const PAD = 8;
 const ASPECT = 16 / 9;
@@ -25,7 +29,7 @@ export const stageTiles = (
   const screens: Tile[] = [];
   const cameras: Tile[] = [];
   for (const person of people) {
-    const has = (media: "camera" | "screen") => (person.me ? local[media] : Boolean(person.sessionId && person.tracks[media]));
+    const has = (media: "camera" | "screen") => (person.me ? local[media] : Boolean(sessionFor(person, media) && person.tracks[media]));
     if (has("screen")) screens.push({ id: `${person.key}:screen`, key: person.key, kind: "screen", me: person.me });
     if (has("camera")) cameras.push({ id: `${person.key}:camera`, key: person.key, kind: "camera", me: person.me });
   }
