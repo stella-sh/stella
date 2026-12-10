@@ -2461,24 +2461,33 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     if (served.route.resolvedModel !== route.resolvedModel) {
       const ownFirst = upstreams.find(entryIsOwnModel) ?? upstreams[0]!;
       const paused = ordered.demoted.find(({ upstream }) => entryIsOwnModel(upstream));
-      reportOwnModelUnavailable(
-        ownModelFailure ??
-          (paused
-            ? {
-                provider: failureProvider(paused.upstream),
-                upstreamStatus: paused.host.status,
-                reason: "refused",
-                injected: injectedFault(paused.upstream) !== undefined,
-                detail: `paused for this account after ${paused.host.refusals} refusals${paused.host.detail ? `: ${paused.host.detail}` : ""}`.slice(0, 240),
-              }
-            : {
-                provider: failureProvider(ownFirst),
-                upstreamStatus: null,
-                reason: "slow",
-                injected: injectedFault(ownFirst) !== undefined,
-              }),
-        served.route.resolvedModel,
-      );
+      if (ownModelFailure) {
+        reportOwnModelUnavailable(ownModelFailure, served.route.resolvedModel);
+      } else if (paused) {
+        // The own model's host was paused for this owner and never called: nothing refused this
+        // request, so it isn't counted as the model finding no provider. Its refusals were counted
+        // when they happened, and the host is tried again once the pause ends.
+        console.log(
+          JSON.stringify({
+            event: "managed_route_paused",
+            traceId,
+            model: route.resolvedModel,
+            provider: failureProvider(paused.upstream),
+            refusals: paused.host.refusals,
+            servedBy: served.route.resolvedModel,
+          }),
+        );
+      } else {
+        reportOwnModelUnavailable(
+          {
+            provider: failureProvider(ownFirst),
+            upstreamStatus: null,
+            reason: "slow",
+            injected: injectedFault(ownFirst) !== undefined,
+          },
+          served.route.resolvedModel,
+        );
+      }
     }
 
     const bodyText = JSON.stringify(assembled);
