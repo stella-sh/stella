@@ -43,6 +43,10 @@ const USER_CLAUDE_ENV_FILE = "STELLA_USER_CLAUDE_ENV_FILE";
 const LEDGER_DIRECTORY = "task-processes";
 const BASH_HOOK_FILE = "bash-env.sh";
 const CLAUDE_HOOK_FILE = "claude-env.sh";
+/** Stella's git guard for agent shells (tools/shell/git-guard.ts), kept beside the hooks that source it. */
+const GIT_GUARD_FILE = "git-guard.sh";
+/** In a task's ledger: written when the task finishes, fails or is stopped, so other tasks' shells can tell it ended. */
+export const TASK_ENDED_MARK = "ended";
 const END_SUFFIX = ".end";
 const TIME_SLACK_MS = 1_000;
 const WINDOWS_TIME_SLACK_MS = 20;
@@ -69,11 +73,14 @@ const RECORD_GROUP = `if [ -n "$${TASK_PROCESS_LEDGER_ENV}" ]; then
 fi
 `;
 
-const BASH_HOOK = `if [ -n "$${USER_BASH_ENV}" ]; then BASH_ENV="$${USER_BASH_ENV}"; else unset BASH_ENV; fi
-${RECORD_GROUP}if [ -n "$BASH_ENV" ] && [ -r "$BASH_ENV" ]; then . "$BASH_ENV"; fi
+const SOURCE_GIT_GUARD = `if [ -n "\${STELLA_GIT_GUARD:-}" ] && [ -r "$STELLA_GIT_GUARD" ]; then . "$STELLA_GIT_GUARD"; fi
 `;
 
-const CLAUDE_HOOK = `${RECORD_GROUP}if [ -n "$${USER_CLAUDE_ENV_FILE}" ] && [ -r "$${USER_CLAUDE_ENV_FILE}" ]; then . "$${USER_CLAUDE_ENV_FILE}"; fi
+const BASH_HOOK = `if [ -n "${USER_BASH_ENV}" ]; then BASH_ENV="${USER_BASH_ENV}"; else unset BASH_ENV; fi
+${RECORD_GROUP}${SOURCE_GIT_GUARD}if [ -n "$BASH_ENV" ] && [ -r "$BASH_ENV" ]; then . "$BASH_ENV"; fi
+`;
+
+const CLAUDE_HOOK = `${RECORD_GROUP}${SOURCE_GIT_GUARD}if [ -n "$${USER_CLAUDE_ENV_FILE}" ] && [ -r "$${USER_CLAUDE_ENV_FILE}" ]; then . "$${USER_CLAUDE_ENV_FILE}"; fi
 `;
 
 const writeHook = (stellaDataDir: string, name: string, contents: string) => {
@@ -504,6 +511,12 @@ const endWindows = async (ledger: string | undefined): Promise<number> => {
 
 export const endTaskProcesses = async (args: { owner: string; stellaDataDir?: string }): Promise<number> => {
   const ledger = args.stellaDataDir ? taskProcessLedgerDir(args.stellaDataDir, args.owner) : undefined;
+  if (ledger) {
+    try {
+      mkdirSync(ledger, { recursive: true });
+      writeFileSync(path.join(ledger, TASK_ENDED_MARK), "");
+    } catch {}
+  }
   try {
     return process.platform === "win32" ? await endWindows(ledger) : await endPosix(args.owner, ledger);
   } catch {
@@ -541,7 +554,9 @@ export const pruneTaskProcessLedgers = async (stellaDataDir: string): Promise<vo
   const root = path.join(path.resolve(stellaDataDir), LEDGER_DIRECTORY);
   let owners: string[];
   try {
-    owners = readdirSync(root).filter((name) => name !== BASH_HOOK_FILE && name !== CLAUDE_HOOK_FILE && !name.endsWith(".tmp"));
+    owners = readdirSync(root).filter(
+      (name) => name !== BASH_HOOK_FILE && name !== CLAUDE_HOOK_FILE && name !== GIT_GUARD_FILE && !name.endsWith(".tmp"),
+    );
   } catch {
     return;
   }
@@ -559,7 +574,7 @@ export const pruneTaskProcessLedgers = async (stellaDataDir: string): Promise<vo
       if (!live.has(entry.pgid)) forgetEntry(ledger, entry.pgid);
     }
     try {
-      if (readdirSync(ledger).length === 0 && Date.now() - statSync(ledger).mtimeMs > EMPTY_LEDGER_KEEP_MS) {
+      if (readdirSync(ledger).every((name) => name === TASK_ENDED_MARK) && Date.now() - statSync(ledger).mtimeMs > EMPTY_LEDGER_KEEP_MS) {
         rmSync(ledger, { recursive: true, force: true });
       }
     } catch {}

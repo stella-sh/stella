@@ -10,15 +10,28 @@ import { stellaAgentShellEnvironment } from "../stella-agent-env.js";
 import type { ShellState } from "./sessions.js";
 import { isStellaShellShim, isStellaShellShimDir } from "./shims.js";
 import { bunExecutable } from "../../shared/bun-executable.js";
+import { agentGitConfigEnvironment } from "./git-config-env.js";
+import { GIT_GUARD_SOURCE_PREFIX } from "./git-guard.js";
 
 const DEFERRED_DELETE_SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
+/**
+ * A POSIX shell (sh, bash, zsh) first sources Stella's git guard when its environment names one (agent shells,
+ * tools/shell/git-guard.ts). It goes in the command rather than a startup file because a login shell's profile can
+ * put another git ahead of Stella's on PATH, and zsh reads no file Stella can point it at.
+ */
 export const buildShellCommand = (
   command: string,
   _state: ShellState,
-  _platform: NodeJS.Platform = process.platform,
-  _shell?: string,
-): string => command;
+  platform: NodeJS.Platform = process.platform,
+  shell?: string,
+): string => {
+  if (platform === "win32" || !shell) return command;
+  const kind = path.posix.basename(shell.trim());
+  return kind === "sh" || kind === "bash" || kind === "zsh" || kind === "dash" || kind === "ksh"
+    ? `${GIT_GUARD_SOURCE_PREFIX}${command}`
+    : command;
+};
 
 const resolveStellaDataDirFromState = (
   state: ShellState,
@@ -138,6 +151,7 @@ export const buildShellEnv = (
     process.env.STELLA_BUN_PATH?.trim() ||
     (process.versions.bun ? bunExecutable() : "bun");
   mergedEnv.STELLA_RUNTIME_WORKER_PID = String(process.pid);
+  Object.assign(mergedEnv, agentGitConfigEnvironment(mergedEnv));
   if (options?.secretStateRoot) mergedEnv.STELLA_DATA_DIR = options.secretStateRoot;
   if (options?.stellaOfficeBinPath) mergedEnv.STELLA_OFFICE_BIN = options.stellaOfficeBinPath;
   if (options?.stellaComputerCliPath) mergedEnv.STELLA_COMPUTER_CLI = options.stellaComputerCliPath;
