@@ -146,16 +146,18 @@ const showWorking = async (ctx: OwnerContext, conversationId: string, working: b
 
 type Place = { kind: "device"; deviceId: string; own: boolean } | { kind: "cloud" } | { kind: "nowhere" };
 
-const placeTurn = async (ctx: OwnerContext, mainConversationId: string, mention: MentionJob): Promise<Place> => {
+const placeTurn = async (ctx: OwnerContext, mainConversationId: string | null, mention: MentionJob): Promise<Place> => {
   const devices = await ctx.host.deviceDestinations().catch(() => []);
   const find = (deviceId: string | undefined) =>
     deviceId ? devices.find((candidate) => candidate.deviceId === resolveCurrentDeviceId(ctx.db, deviceId)) : undefined;
   const origin = find(mention.originDeviceId);
   if (origin?.online) return { kind: "device", deviceId: origin.deviceId, own: true };
   const cloud = cloudSandboxAccess(ctx).enabled;
-  const target = await ctx.host
-    .agentReportTarget({ conversationId: mainConversationId, ownerGeneration: mention.ownerGeneration })
-    .catch(() => null);
+  const target = mainConversationId
+    ? await ctx.host
+        .agentReportTarget({ conversationId: mainConversationId, ownerGeneration: mention.ownerGeneration })
+        .catch(() => null)
+    : null;
   if (target?.kind === "cloud" && cloud) return { kind: "cloud" };
   const home = target?.kind === "device" ? find(target.deviceId) : devices.find((device) => device.brainHome && device.online);
   if (home?.online && home.remoteExecution !== "declined") return { kind: "device", deviceId: home.deviceId, own: false };
@@ -167,14 +169,14 @@ type Started = { threadId: string | null; cloudThreadId: string | null; clientMs
 const startTask = async (
   ctx: OwnerContext,
   mention: MentionJob,
-  mainConversationId: string,
+  mainConversationId: string | null,
   place: Exclude<Place, { kind: "nowhere" }>,
 ): Promise<Started> => {
   const clientMsgId = `${CLIENT_MSG_PREFIX}${crypto.randomUUID()}`;
   if (place.kind === "cloud") markUnreported(ctx.db, scheduledAgentThreadId(clientMsgId), ctx.now);
   const started: ScheduledTurnStarted = await ctx.host.startScheduledTurn({
     ownerGeneration: mention.ownerGeneration,
-    conversationId: mainConversationId,
+    conversationId: mainConversationId ?? crypto.randomUUID(),
     clientMsgId,
     prompt: mentionBrief(mention),
     title: description(mention),
@@ -203,7 +205,7 @@ const notStarted = async (ctx: OwnerContext, conversationId: string, needsComput
   await showWorking(ctx, conversationId, false);
 };
 
-const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversationId: string): Promise<void> => {
+const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversationId: string | null): Promise<void> => {
   writeRow(ctx.db, mention.conversationId, { threadId: null, clientMsgId: null, startingSince: ctx.now }, ctx.now);
   setStellaNotice(ctx, mention.conversationId, null);
   const place = await placeTurn(ctx, mainConversationId, mention);
@@ -284,7 +286,6 @@ const runMention = async (ctx: OwnerContext, payload: unknown): Promise<void> =>
   const snapshot = await ctx.host.snapshot();
   if (!snapshot.writable || snapshot.ownerGeneration !== mention.ownerGeneration) return;
   const mainConversationId = readMainConversationId(ctx.db);
-  if (!mainConversationId) return;
   await showWorking(ctx, mention.conversationId, true);
   const row = readRow(ctx.db, mention.conversationId);
   if (row && row.starting_since !== null && ctx.now - row.starting_since < STARTING_MAX_MS) {
