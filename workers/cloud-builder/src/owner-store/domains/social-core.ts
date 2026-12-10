@@ -938,7 +938,10 @@ export const lookup = async (ctx: OwnerContext, args: Args<"social.lookup">): Pr
     nickname: contact?.nickname ?? null,
     since: contact?.since ?? 0,
     dmConversationId: contact?.dm_hub ?? null,
-    canMessage: profile.person_id !== me.person_id && canMessageWith(ctx.db, profile.person_id, contact),
+    canMessage:
+      profile.person_id !== me.person_id &&
+      (canMessageWith(ctx.db, profile.person_id, contact) ||
+        (!contact?.blocked && !contact?.blocks_me && contact?.relation !== "friend" && (await teammateConfirmed(ctx, profile.person_id)))),
   };
 };
 

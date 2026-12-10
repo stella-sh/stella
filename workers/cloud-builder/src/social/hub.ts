@@ -1117,7 +1117,12 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   private async dropReplacedPictures(all: boolean): Promise<void> {
     const due = this.all<{ picture_id: string }>("SELECT picture_id FROM replaced_pictures WHERE ? OR due_at <= ? LIMIT 500", all ? 1 : 0, Date.now()).map((row) => row.picture_id);
     if (!due.length) return;
-    await deletePictures(this.env, due);
+    try {
+      await deletePictures(this.env, due);
+    } catch (error) {
+      this.run("UPDATE replaced_pictures SET due_at = ? WHERE picture_id IN (SELECT value FROM json_each(?))", Date.now() + 5 * 60_000, JSON.stringify(due));
+      throw error;
+    }
     this.run("DELETE FROM replaced_pictures WHERE picture_id IN (SELECT value FROM json_each(?))", JSON.stringify(due));
   }
 
