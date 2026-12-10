@@ -24,6 +24,10 @@ const METADATA_COMMANDS = new Set([
   "dirname", "echo", "printf", "cd", "pwd", "chmod", "chown", "ln", "tree", "df", "which", "type", "true", "false",
 ]);
 const GLOB_LIMIT = 200;
+// How long a tool call waits for Drive files to come down before it runs anyway (they keep downloading, and the result
+// says so): Drive must never hold up a tool call for long, whatever the network or the sync is doing.
+const PREPARE_WAIT_MS = 90_000;
+const RECOVER_WAIT_MS = 30_000;
 // Unix and Windows wordings: "Permission denied", EACCES/EPERM, cmd's "Access is denied.", PowerShell's and .NET's
 // "Access to the path '…' is denied."
 const DENIED = /permission denied|EACCES|EPERM|operation not permitted|access is denied|access to the path .* is denied/i;
@@ -188,6 +192,33 @@ const textOf = (toolName: string, args: Record<string, unknown>, folder?: string
   return { text: [...strings, ...pathArgs.map((value) => `${value} `)].join("\n"), shell, ...(cwd ? { cwd } : {}) };
 };
 
+/** work's answer, or "late" once ms have passed (work carries on by itself). */
+const within = async <T>(work: Promise<T>, ms: number): Promise<T | "late"> => {
+  work.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((resolve) => {
+    timer = setTimeout(() => resolve("late"), ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const listNames = (paths: readonly string[]): string =>
+  `${paths.slice(0, 5).join(", ")}${paths.length > 5 ? ` and ${paths.length - 5} more` : ""}`;
+
+/** Ensures paths are local, waiting at most ms; "late" when they were still on their way. */
+const ensureWithin = async (access: DriveAccess, paths: string[], ms: number, signal?: AbortSignal): Promise<DriveLocalResult[] | "late"> => {
+  const answer = await within(access.drive.ensureLocal(paths, signal ? { signal } : undefined), ms);
+  if (answer === "late") console.warn(`[drive-access] still downloading after ${ms}ms, the tool call goes on: ${listNames(paths)}`);
+  return answer;
+};
+
+const stillComing = (paths: readonly string[], ms: number): string =>
+  `Stella Drive: ${listNames(paths)} ${paths.length === 1 ? "is" : "are"} kept online only on this computer and still downloading after ${Math.round(ms / 1000)}s, so this ran without waiting for ${paths.length === 1 ? "it" : "them"}; ${paths.length === 1 ? "it keeps" : "they keep"} downloading. Run it again in a moment if it needed ${paths.length === 1 ? "that file" : "those files"}.`;
+
 const describeFailures = (failures: Array<Extract<DriveLocalResult, { state: "failed" }>>): string => {
   const names = failures.slice(0, 5).map((failure) => failure.path).join(", ");
   const more = failures.length > 5 ? ` and ${failures.length - 5} more` : "";
@@ -214,7 +245,8 @@ export const prepareDriveFiles = async (
   if (kept.length > 0) access.drive.markUsed(kept);
   const named = drivePathsNamed(text, access.folder, access.drive.onlineOnlyPaths(), cwd);
   if (named.length === 0) return null;
-  const results = await access.drive.ensureLocal(named, signal ? { signal } : undefined);
+  const results = await ensureWithin(access, named, PREPARE_WAIT_MS, signal);
+  if (results === "late") return stillComing(named, PREPARE_WAIT_MS);
   const failures = results.filter((result): result is Extract<DriveLocalResult, { state: "failed" }> => result.state === "failed");
   return failures.length > 0 ? describeFailures(failures) : null;
 };
@@ -236,7 +268,8 @@ export const recoverDriveFiles = async (
   const { cwd } = textOf(toolName, args, access.folder);
   const named = deniedPathsIn(output, access.folder, online, cwd);
   if (named.length === 0) return null;
-  const results = await access.drive.ensureLocal(named, signal ? { signal } : undefined);
+  const results = await ensureWithin(access, named, RECOVER_WAIT_MS, signal);
+  if (results === "late") return stillComing(named, RECOVER_WAIT_MS);
   const failures = results.filter((result): result is Extract<DriveLocalResult, { state: "failed" }> => result.state === "failed");
   const downloaded = results.filter((result) => result.state === "downloaded").map((result) => result.path);
   const notes: string[] = [];
