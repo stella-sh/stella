@@ -180,9 +180,18 @@ export const dictationJoins = (text: string): string[] => {
   }
   return [...joins];
 };
+const MEMO_LIMIT = 60_000;
+
+function remember<K, V>(memo: Map<K, V>, key: K, value: V): void {
+  if (memo.size >= MEMO_LIMIT) memo.clear();
+  memo.set(key, value);
+}
+
 /** Files every new word of a message in the vocabulary. `known` remembers words already filed. */
 export class TranscriptVocab {
   private readonly known = new Set<string>();
+  private readonly hashes = new Map<string, string>();
+  private readonly words = new Map<number, string | null>();
 
   constructor(
     private readonly sql: SqlStorage,
@@ -223,26 +232,42 @@ export class TranscriptVocab {
   lookup(keys: readonly string[], limit = 240): string[] {
     if (keys.length === 0) return [];
     const codec = this.codec();
+    // Keyed hashes and opened words are pure functions of this journal's key, so a warm object pays
+    // for each only once; searches otherwise spend most of their time in per-call crypto.
+    const hashed = keys.map((key) => {
+      let hash = this.hashes.get(key);
+      if (hash === undefined) {
+        hash = codec.key(key);
+        remember(this.hashes, key, hash);
+      }
+      return hash;
+    });
     // sql-binds: probeKeys gives at most 2 + 2 × 23 keys per word
     const rows = this.sql
-      .exec<{ word: SqlStorageValue }>(
-        `SELECT DISTINCT v.word AS word
-           FROM journal_vocab_keys k JOIN journal_vocab v ON v.id = k.id
-          WHERE k.key IN (${keys.map(() => "?").join(", ")})
+      .exec<{ id: number; word: SqlStorageValue }>(
+        `SELECT v.id AS id, v.word AS word
+           FROM journal_vocab v
+          WHERE v.id IN (SELECT k.id FROM journal_vocab_keys k WHERE k.key IN (${keys.map(() => "?").join(", ")}))
           LIMIT ?`,
-        ...keys.map((key) => codec.key(key)),
+        ...hashed,
         limit,
       )
       .toArray();
     const words: string[] = [];
     for (const row of rows) {
-      const word = codec.open(row.word);
+      const id = Number(row.id);
+      let word = this.words.get(id);
+      if (word === undefined) {
+        word = codec.open(row.word);
+        remember(this.words, id, word);
+      }
       if (word) words.push(word);
     }
     return words;
   }
-
   forget(): void {
     this.known.clear();
+    this.hashes.clear();
+    this.words.clear();
   }
 }
