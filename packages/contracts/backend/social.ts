@@ -84,7 +84,11 @@ export type SocialMessagePreview = {
   at: number;
   authorId: string | null;
   authorName: string;
+  /** English fallback; for a system event build the line from `system` and `names` like the timeline does. */
   text: string;
+  system?: SocialSystemEvent | null;
+  /** Display names for the people a system event names, by person id. */
+  names?: Record<string, string>;
 };
 
 export type SocialConversation = {

@@ -423,6 +423,20 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     };
   }
 
+  private namesIn(event: SocialSystemEvent): Record<string, string> {
+    const ids = [
+      ..."actorId" in event ? [event.actorId] : [],
+      ..."targetIds" in event ? event.targetIds : [],
+      ..."targetId" in event ? [event.targetId] : [],
+    ];
+    if (ids.length === 0) return {};
+    return Object.fromEntries(
+      this.all<{ person_id: string; name: string }>("SELECT person_id, name FROM members WHERE person_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids)).map(
+        (row) => [row.person_id, row.name],
+      ),
+    );
+  }
+
   private systemText(event: SocialSystemEvent): string {
     const name = (id: string) => this.member(id)?.name ?? "Someone";
     switch (event.event) {
@@ -460,6 +474,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       authorId: row.author_id,
       authorName: system ? "" : (author?.name ?? "Deleted account"),
       text: system ? this.systemText(system) : socialMessagePreviewText({ text: row.text, attachments, deleted: row.deleted === 1 }),
+      ...(system ? { system, names: this.namesIn(system) } : {}),
     };
   }
 
