@@ -10,9 +10,11 @@ import {
 } from "@stella/contracts/backend/social";
 import { ownerGateStub } from "../rpc-release.js";
 import { deletePictures, pictureIdOfUrl, REPLACED_PICTURE_GRACE_MS } from "./pictures.js";
+import { HubCalls, type CallHost, type HubCallInput, type RealtimeEnv } from "./calls/hub-calls.js";
 import {
   HubError,
   MAIN_CHANNEL,
+  conversationIdOf,
   hubKindOf,
   newChannelId,
   socialAttachmentKey,
@@ -167,11 +169,69 @@ export type HubPostInput = {
 export class SocialHub extends DurableObject<Cloudflare.Env> {
   private readonly sql: SqlStorage;
   private readonly inflight = new Set<string>();
+  private readonly calls: HubCalls;
 
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     for (const statement of SCHEMA) this.sql.exec(statement);
+    this.calls = new HubCalls(this.callHost());
+  }
+
+  /** Calls (social/calls/hub-calls.ts) reach the hub only through these. */
+  private callHost(): CallHost {
+    return {
+      sql: this.sql,
+      env: this.env as unknown as RealtimeEnv,
+      hubId: () => this.hubId(),
+      kind: () => this.kind(),
+      conversationId: (channelId) => conversationIdOf(this.hubId(), channelId),
+      requireInChannel: (personId, channelId) => {
+        const member = this.activeMember(personId);
+        if (!this.inChannel(member.person_id, this.channel(channelId))) fail("FORBIDDEN", "You're not in this channel.");
+      },
+      audience: (channelId) => {
+        const now = Date.now();
+        return this.all<{ person_id: string; owner_id: string; focus_channel: string | null; focus_until: number }>(
+          `SELECT person_id, owner_id, focus_channel, focus_until FROM members
+             WHERE state = 'active' AND gone = 0 AND person_id IN (${this.channelAudience(channelId)})`,
+        ).map((row) => ({
+          personId: row.person_id,
+          ownerId: row.owner_id,
+          focused: this.kind() !== "community" || (row.focus_channel === channelId && row.focus_until > now),
+        }));
+      },
+      person: (personId) => {
+        const row = this.member(personId);
+        return row ? { id: row.person_id, handle: row.handle, name: row.name, avatarUrl: row.avatar_url } : null;
+      },
+      title: (channelId) =>
+        this.kind() === "community"
+          ? (this.one<{ name: string }>("SELECT name FROM channels WHERE channel_id = ?", channelId)?.name ?? "")
+          : this.kind() === "group"
+            ? (this.meta("title") ?? "")
+            : "",
+      appendSystem: (channelId, event, now) => {
+        this.ctx.storage.transactionSync(() => {
+          const rev = this.nextRev();
+          this.appendSystem(channelId, event, now, rev);
+          this.flag(rev, now, { channelId });
+        });
+      },
+      touch: (channelId, now) => {
+        const rev = this.nextRev();
+        this.run("UPDATE channels SET rev = ? WHERE channel_id = ?", rev, channelId);
+        this.flag(rev, now, { channelId });
+      },
+      push: async (ownerId, payload) => {
+        await ownerGateStub(this.env.OWNER_GATES, ownerId).socialInternal("social.hubCall", payload);
+      },
+    };
+  }
+
+  /** Calls: join, signal, update, leave, decline, state (social/calls/hub-calls.ts). */
+  async call(input: HubCallInput): Promise<HubResult<unknown>> {
+    return await this.guard(() => this.calls.handle(input));
   }
 
   private all<T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]): T[] {
@@ -325,10 +385,12 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   }
 
   private async armAlarm(): Promise<void> {
-    const next =
+    const delivery =
       this.one<{ at: number | null }>(
         "SELECT MIN(at) AS at FROM (SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL UNION ALL SELECT MIN(due_at) FROM replaced_pictures UNION ALL SELECT MIN(until) FROM activity)",
       )?.at ?? null;
+    const calls = this.calls.nextAt();
+    const next = delivery === null ? calls : calls === null ? delivery : Math.min(delivery, calls);
     if (next === null) return;
     const current = await this.ctx.storage.getAlarm();
     if (current === null || current > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
@@ -380,8 +442,11 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         return `${name(event.actorId)} pinned a message`;
       case "call_started":
         return `${name(event.actorId)} started a call`;
-      case "call_ended":
-        return "Call ended";
+      case "call_ended": {
+        if (event.durationMs <= 0) return "Missed call";
+        const minutes = Math.round(event.durationMs / 60_000);
+        return minutes < 1 ? "Call ended" : minutes < 60 ? `Call ended · ${minutes} min` : `Call ended · ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+      }
     }
   }
 
@@ -460,6 +525,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       private: channel.private === 1,
       joined: this.inChannel(personId, channel),
       general: channel.channel_id === this.general(),
+      call: this.calls.summary(channel.channel_id),
     };
   }
 
@@ -925,6 +991,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       if (this.kind() === "dm") this.setClosed(personId, true);
       this.flag(rev, now, { persons: [personId] });
     });
+    this.ctx.waitUntil(this.calls.drop(personId));
   }
 
   private passOwnership(_rev: number): void {
@@ -1508,6 +1575,9 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     await this.dropReplacedPictures(false).catch(() => undefined);
     const now = Date.now();
     await this.expireActivity(now);
+    await this.calls.alarm(now).catch((error: unknown) =>
+      console.error(JSON.stringify({ event: "social_call_alarm_failed", message: error instanceof Error ? error.message : String(error) })),
+    );
     const due = this.all<{ person_id: string }>(
       "SELECT person_id FROM members WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?",
       now,

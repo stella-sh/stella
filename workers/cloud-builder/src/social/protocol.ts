@@ -49,6 +49,8 @@ export type HubChannel = {
   private: boolean;
   joined: boolean;
   general: boolean;
+  /** A call going on in this channel (social/calls). */
+  call: { participants: number; startedAt: number } | null;
 };
 
 export type HubMemberState = "active" | "left" | "removed" | "banned";

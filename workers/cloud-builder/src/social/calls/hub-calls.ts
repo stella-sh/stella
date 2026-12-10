@@ -123,7 +123,7 @@ const parse = <T>(text: string, fallback: T): T => {
 const checkSdp = (sdp: unknown): { type: "offer" | "answer"; sdp: string } => {
   const value = sdp as { type?: unknown; sdp?: unknown } | null;
   if (!value || (value.type !== "offer" && value.type !== "answer") || typeof value.sdp !== "string" || value.sdp.length > SDP_MAX) {
-    return fail("INVALID_ARGUMENT", "That session description isn't valid.");
+    return fail("BAD_REQUEST", "That session description isn't valid.");
   }
   return { type: value.type, sdp: value.sdp };
 };
@@ -234,11 +234,11 @@ export class HubCalls {
 
   private async join(input: Extract<HubCallInput, { op: "join" }>) {
     const { identity, channelId } = input;
-    if (!DEVICE_PATTERN.test(input.deviceId)) fail("INVALID_ARGUMENT", "That device id isn't valid.");
+    if (!DEVICE_PATTERN.test(input.deviceId)) fail("BAD_REQUEST", "That device id isn't valid.");
     this.host.requireInChannel(identity.id, channelId);
     const others = this.people(channelId).filter((row) => row.person_id !== identity.id);
     if (others.length >= SOCIAL_CALL_LIMITS.participantsMax) {
-      fail("RESOURCE_EXHAUSTED", `This call is full (${SOCIAL_CALL_LIMITS.participantsMax} people).`);
+      fail("CONFLICT", `This call is full (${SOCIAL_CALL_LIMITS.participantsMax} people).`);
     }
     const [sessionId, iceServers] = await Promise.all([this.newSession(), this.iceServers()]);
     const now = Date.now();
@@ -291,13 +291,13 @@ export class HubCalls {
     if (!call || call.call_id !== callId) return fail("NOT_FOUND", "This call has ended.");
     const row = this.row(channelId, personId);
     if (!row) return fail("NOT_FOUND", "You're not in this call.");
-    if (row.device_id !== deviceId) return fail("FAILED_PRECONDITION", "You joined this call from another device.");
+    if (row.device_id !== deviceId) return fail("CONFLICT", "You joined this call from another device.");
     return row;
   }
 
   private async signal(input: Extract<HubCallInput, { op: "signal" }>): Promise<SocialCallSignalResult> {
     const me = this.mine(input.personId, input.channelId, input.callId, input.deviceId);
-    const sessionId = me.session_id ?? fail("FAILED_PRECONDITION", "This device isn't connected to the call.");
+    const sessionId = me.session_id ?? fail("CONFLICT", "This device isn't connected to the call.");
     this.run("UPDATE call_people SET seen_at = ? WHERE channel_id = ? AND person_id = ?", Date.now(), input.channelId, input.personId);
     const signal = input.signal;
     const prefix = `${input.personId}.${input.deviceId}.`;
@@ -308,7 +308,7 @@ export class HubCalls {
         const tracks = list(signal.tracks);
         for (const track of tracks) {
           if (!MID_PATTERN.test(String(track.mid)) || !TRACK_PATTERN.test(String(track.trackName)) || !String(track.trackName).startsWith(prefix)) {
-            fail("INVALID_ARGUMENT", "You can only publish your own tracks.");
+            fail("BAD_REQUEST", "You can only publish your own tracks.");
           }
         }
         return this.result(
@@ -324,9 +324,9 @@ export class HubCalls {
         for (const track of tracks) {
           const owner = sessions.get(String(track.sessionId));
           if (!owner || owner.session_id === sessionId || !TRACK_PATTERN.test(String(track.trackName))) {
-            fail("INVALID_ARGUMENT", "That track isn't in this call.");
+            fail("BAD_REQUEST", "That track isn't in this call.");
           }
-          if (track.simulcast && !RID_PATTERN.test(String(track.simulcast.preferredRid))) fail("INVALID_ARGUMENT", "That layer isn't valid.");
+          if (track.simulcast && !RID_PATTERN.test(String(track.simulcast.preferredRid))) fail("BAD_REQUEST", "That layer isn't valid.");
         }
         return this.result(
           await this.realtime("POST", `/sessions/${sessionId}/tracks/new`, {
@@ -347,7 +347,7 @@ export class HubCalls {
       }
       case "close": {
         const mids = list(signal.mids).map(String);
-        if (mids.some((mid) => !MID_PATTERN.test(mid))) fail("INVALID_ARGUMENT", "That track isn't valid.");
+        if (mids.some((mid) => !MID_PATTERN.test(mid))) fail("BAD_REQUEST", "That track isn't valid.");
         const offer = signal.offer ? checkSdp(signal.offer) : undefined;
         return this.result(
           await this.realtime("PUT", `/sessions/${sessionId}/tracks/close`, {
@@ -361,7 +361,7 @@ export class HubCalls {
         const tracks = list(signal.tracks);
         for (const track of tracks) {
           if (!MID_PATTERN.test(String(track.mid)) || !TRACK_PATTERN.test(String(track.trackName)) || !RID_PATTERN.test(String(track.simulcast?.preferredRid))) {
-            fail("INVALID_ARGUMENT", "That layer change isn't valid.");
+            fail("BAD_REQUEST", "That layer change isn't valid.");
           }
         }
         return this.result(
@@ -377,7 +377,7 @@ export class HubCalls {
         );
       }
       default:
-        return fail("INVALID_ARGUMENT", "Unknown call signal.");
+        return fail("BAD_REQUEST", "Unknown call signal.");
     }
   }
 

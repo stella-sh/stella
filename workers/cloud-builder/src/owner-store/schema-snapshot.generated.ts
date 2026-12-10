@@ -222,6 +222,7 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     ["social.2-uploads","d6a9e862da7d7997"],
     ["social.3-declines","925754742ddc9295"],
     ["social.4-blocks-me","8c2212a84d9b0e26"],
+    ["social-calls.1-init","ba418d0948bfbb74"],
   ],
   tables: [
     "owner_rate_limits",
@@ -405,6 +406,9 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "social_ops",
     "social_files",
     "social_pictures",
+    "social_calls",
+    "social_call_rings",
+    "social_call_mine",
   ],
   ddl: [
     "CREATE TABLE owner_rate_limits (\n       scope TEXT PRIMARY KEY,\n       window_start INTEGER NOT NULL,\n       count INTEGER NOT NULL\n     )",
@@ -588,6 +592,9 @@ export const OWNER_SCHEMA_SNAPSHOT: OwnerSchemaSnapshot = {
     "CREATE TABLE social_ops (\n       op_id TEXT PRIMARY KEY, target TEXT NOT NULL, name TEXT NOT NULL, args TEXT NOT NULL,\n       attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
     "CREATE TABLE social_files (\n       attachment_id TEXT PRIMARY KEY, hub_id TEXT, staging_key TEXT, name TEXT NOT NULL, content_type TEXT NOT NULL,\n       bytes INTEGER NOT NULL, width INTEGER, height INTEGER, state TEXT NOT NULL DEFAULT 'pending', client_id TEXT,\n       sealed_json TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL)",
     "CREATE TABLE social_pictures (picture_id TEXT PRIMARY KEY, use TEXT NOT NULL, created_at INTEGER NOT NULL)",
+    "CREATE TABLE social_calls (conversation_id TEXT PRIMARY KEY, call_json TEXT NOT NULL, updated_at INTEGER NOT NULL)",
+    "CREATE TABLE social_call_rings (conversation_id TEXT PRIMARY KEY, call_id TEXT NOT NULL, ring_json TEXT NOT NULL, until INTEGER NOT NULL)",
+    "CREATE TABLE social_call_mine (id INTEGER PRIMARY KEY CHECK (id = 1), conversation_id TEXT NOT NULL, call_id TEXT NOT NULL,\n       device_id TEXT NOT NULL, joined_at INTEGER NOT NULL)",
     "CREATE UNIQUE INDEX conversations_client_create\n       ON conversations (client_create_id) WHERE client_create_id IS NOT NULL",
     "CREATE INDEX conversations_recent\n       ON conversations (updated_at DESC, conversation_id DESC) WHERE deleted_at IS NULL",
     "CREATE INDEX agent_threads_conversation ON agent_threads (conversation_id, updated_at DESC)",

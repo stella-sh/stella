@@ -1,0 +1,233 @@
+// Calls on the account's own gate: the owner calls a desktop uses to start, join and leave a call
+// (each forwarded to the conversation's hub, which holds the call and proxies the SFU), the
+// hub's pushes of call state (internal `social.hubCall`), and the two live views built from them.
+// A ring from someone this account blocked is never stored, so it never shows.
+
+import type { Parser } from "@stella/owner-store/args";
+import type { SocialCall, SocialCallSignal, SocialCallSignalResult, SocialCallsState, SocialIncomingCall } from "@stella/contracts/backend/social-calls";
+import { boolean, empty, json, nullable, object, optional, string } from "../args.js";
+import { RpcError } from "../errors.js";
+import type { OwnerContext, OwnerDomain } from "../registry.js";
+import { parseConversationId } from "../../social/protocol.js";
+import type { HubCallInput, HubCallPush } from "../../social/calls/hub-calls.js";
+import { blockedIds, hubStub, hubValue, readMe, requireWriter, socialSelf } from "./social-core.js";
+
+const conversation = () => string({ min: 26, max: 40 });
+const device = () => string({ min: 6, max: 40, pattern: /^[A-Za-z0-9_-]+$/u });
+const callId = () => string({ min: 10, max: 40 });
+const track = () => optional(nullable(string({ max: 120 })));
+
+export const SOCIAL_CALLS_MIGRATION = {
+  id: "social-calls.1-init",
+  statements: [
+    `CREATE TABLE social_calls (conversation_id TEXT PRIMARY KEY, call_json TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
+    `CREATE TABLE social_call_rings (conversation_id TEXT PRIMARY KEY, call_id TEXT NOT NULL, ring_json TEXT NOT NULL, until INTEGER NOT NULL)`,
+    `CREATE TABLE social_call_mine (id INTEGER PRIMARY KEY CHECK (id = 1), conversation_id TEXT NOT NULL, call_id TEXT NOT NULL,
+       device_id TEXT NOT NULL, joined_at INTEGER NOT NULL)`,
+  ],
+};
+
+const TABLES = ["social_calls", "social_call_rings", "social_call_mine"] as const;
+
+type MineRow = { conversation_id: string; call_id: string; device_id: string; joined_at: number };
+
+const target = (conversationId: string) => {
+  const parsed = parseConversationId(conversationId);
+  if (!parsed) throw new RpcError("NOT_FOUND", "That conversation doesn't exist.");
+  return parsed;
+};
+
+const askHub = async <T>(ctx: OwnerContext, conversationId: string, input: HubCallInput): Promise<T> => {
+  const { hubId } = target(conversationId);
+  return (await hubValue(hubStub(ctx.env, hubId).call(input))) as T;
+};
+
+const me = (ctx: OwnerContext) => {
+  const self = socialSelf(ctx);
+  if (!self) return requireWriter(ctx) as never;
+  return self;
+};
+
+const mine = (ctx: Pick<OwnerContext, "db">): MineRow | null => ctx.db.one<MineRow>("SELECT * FROM social_call_mine WHERE id = 1");
+
+const storeCall = (ctx: OwnerContext, conversationId: string, call: SocialCall | null) => {
+  if (call) {
+    ctx.db.run(
+      `INSERT INTO social_calls (conversation_id, call_json, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT (conversation_id) DO UPDATE SET call_json = excluded.call_json, updated_at = excluded.updated_at`,
+      conversationId,
+      JSON.stringify(call),
+      ctx.now,
+    );
+  } else ctx.db.run("DELETE FROM social_calls WHERE conversation_id = ?", conversationId);
+  const own = mine(ctx);
+  const self = readMe(ctx.db);
+  if (own && own.conversation_id === conversationId && self) {
+    const still = call?.callId === own.call_id && call.participants.some((p) => p.personId === self.person_id && p.deviceId === own.device_id);
+    if (!still) ctx.db.run("DELETE FROM social_call_mine WHERE id = 1");
+  }
+};
+
+const join = async (ctx: OwnerContext, args: { conversationId: string; deviceId: string; muted?: boolean; ring?: boolean }) => {
+  requireWriter(ctx);
+  const identity = me(ctx);
+  const { channelId } = target(args.conversationId);
+  // One call at a time: joining another call leaves the one this account is in.
+  const own = mine(ctx);
+  if (own && own.conversation_id !== args.conversationId) {
+    await leaveCall(ctx, { conversationId: own.conversation_id, callId: own.call_id, deviceId: own.device_id }).catch(() => undefined);
+  }
+  const result = await askHub<{ call: SocialCall; sessionId: string; iceServers: Array<{ urls: string[]; username?: string; credential?: string }> }>(
+    ctx,
+    args.conversationId,
+    { op: "join", identity, channelId, deviceId: args.deviceId, muted: args.muted === true, ring: args.ring !== false },
+  );
+  storeCall(ctx, args.conversationId, result.call);
+  ctx.db.run(
+    `INSERT INTO social_call_mine (id, conversation_id, call_id, device_id, joined_at) VALUES (1, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET conversation_id = excluded.conversation_id, call_id = excluded.call_id,
+       device_id = excluded.device_id, joined_at = excluded.joined_at`,
+    args.conversationId,
+    result.call.callId,
+    args.deviceId,
+    ctx.now,
+  );
+  ctx.db.run("DELETE FROM social_call_rings WHERE conversation_id = ?", args.conversationId);
+  return result;
+};
+
+const leaveCall = async (ctx: OwnerContext, args: { conversationId: string; callId: string; deviceId: string }) => {
+  const identity = me(ctx);
+  const { channelId } = target(args.conversationId);
+  const own = mine(ctx);
+  if (own && own.conversation_id === args.conversationId && own.device_id === args.deviceId) ctx.db.run("DELETE FROM social_call_mine WHERE id = 1");
+  await askHub(ctx, args.conversationId, { op: "leave", personId: identity.id, channelId, callId: args.callId, deviceId: args.deviceId });
+  return { ok: true as const };
+};
+
+const hubCall = (ctx: OwnerContext, raw: unknown): null => {
+  const input = raw as HubCallPush;
+  const self = readMe(ctx.db);
+  if (!self || self.person_id !== input.personId) return null;
+  storeCall(ctx, input.conversationId, input.call);
+  const ring: SocialIncomingCall | null = input.ring;
+  if (ring && ring.until > ctx.now && !blockedIds(ctx.db).has(ring.from.id) && mine(ctx)?.conversation_id !== input.conversationId) {
+    ctx.db.run(
+      `INSERT INTO social_call_rings (conversation_id, call_id, ring_json, until) VALUES (?, ?, ?, ?)
+       ON CONFLICT (conversation_id) DO UPDATE SET call_id = excluded.call_id, ring_json = excluded.ring_json, until = excluded.until`,
+      input.conversationId,
+      ring.callId,
+      JSON.stringify(ring),
+      ring.until,
+    );
+  } else ctx.db.run("DELETE FROM social_call_rings WHERE conversation_id = ?", input.conversationId);
+  return null;
+};
+
+const readCalls = (ctx: { db: OwnerContext["db"] | import("../registry.js").OwnerViewContext["db"]; now: number }): SocialCallsState => {
+  const own = ctx.db.one<MineRow>("SELECT * FROM social_call_mine WHERE id = 1");
+  const blocked = blockedIds(ctx.db);
+  const incoming = ctx.db
+    .all<{ ring_json: string }>("SELECT ring_json FROM social_call_rings WHERE until > ? ORDER BY until", ctx.now)
+    .map((row) => JSON.parse(row.ring_json) as SocialIncomingCall)
+    .filter((ring) => !blocked.has(ring.from.id));
+  return {
+    mine: own ? { conversationId: own.conversation_id, callId: own.call_id, deviceId: own.device_id, joinedAt: own.joined_at } : null,
+    incoming,
+  };
+};
+
+export const socialCallsDomain = {
+  name: "social-calls",
+  migrations: [SOCIAL_CALLS_MIGRATION],
+  calls: {
+    "social.callJoin": {
+      scope: "owner",
+      parse: object({ conversationId: conversation(), deviceId: device(), muted: optional(boolean()), ring: optional(boolean()) }),
+      handler: join,
+    },
+    "social.callSignal": {
+      scope: "owner",
+      maxBodyBytes: 160 * 1024,
+      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device(), signal: json({ maxBytes: 150 * 1024 }) as Parser<SocialCallSignal> }),
+      handler: async (ctx, args) => {
+        const identity = me(ctx);
+        const { channelId } = target(args.conversationId);
+        return await askHub<SocialCallSignalResult>(ctx, args.conversationId, {
+          op: "signal",
+          personId: identity.id,
+          channelId,
+          callId: args.callId,
+          deviceId: args.deviceId,
+          signal: args.signal,
+        });
+      },
+    },
+    "social.callUpdate": {
+      scope: "owner",
+      parse: object({
+        conversationId: conversation(),
+        callId: callId(),
+        deviceId: device(),
+        muted: optional(boolean()),
+        deafened: optional(boolean()),
+        tracks: optional(object({ mic: track(), camera: track(), screen: track(), screenAudio: track() })),
+      }),
+      handler: async (ctx, args) => {
+        const identity = me(ctx);
+        const { channelId } = target(args.conversationId);
+        const tracks = args.tracks
+          ? Object.fromEntries(Object.entries(args.tracks).filter(([, value]) => value !== undefined))
+          : undefined;
+        const result = await askHub<{ inCall: boolean }>(ctx, args.conversationId, {
+          op: "update",
+          personId: identity.id,
+          channelId,
+          callId: args.callId,
+          deviceId: args.deviceId,
+          ...(args.muted === undefined ? {} : { muted: args.muted }),
+          ...(args.deafened === undefined ? {} : { deafened: args.deafened }),
+          ...(tracks ? { tracks } : {}),
+        });
+        if (!result.inCall) {
+          const own = mine(ctx);
+          if (own && own.conversation_id === args.conversationId && own.device_id === args.deviceId) ctx.db.run("DELETE FROM social_call_mine WHERE id = 1");
+        }
+        return result;
+      },
+    },
+    "social.callLeave": {
+      scope: "owner",
+      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device() }),
+      handler: leaveCall,
+    },
+    "social.callDecline": {
+      scope: "owner",
+      parse: object({ conversationId: conversation(), callId: callId() }),
+      handler: async (ctx, args) => {
+        const identity = me(ctx);
+        const { channelId } = target(args.conversationId);
+        ctx.db.run("DELETE FROM social_call_rings WHERE conversation_id = ?", args.conversationId);
+        await askHub(ctx, args.conversationId, { op: "decline", personId: identity.id, channelId, callId: args.callId });
+        return { ok: true as const };
+      },
+    },
+  },
+  views: {
+    "social.call": {
+      parse: object({ conversationId: conversation() }),
+      tables: ["social_calls"],
+      read: (ctx, args) => {
+        const row = ctx.db.one<{ call_json: string }>("SELECT call_json FROM social_calls WHERE conversation_id = ?", args.conversationId);
+        return row ? (JSON.parse(row.call_json) as SocialCall) : null;
+      },
+    },
+    "social.calls": { parse: empty(), tables: [...TABLES, "social_contacts"], clock: true, read: (ctx) => readCalls(ctx) },
+  },
+  internal: { "social.hubCall": hubCall },
+  purge: (ctx) => {
+    for (const table of TABLES) ctx.db.run(`DELETE FROM ${table}`);
+    return { pending: false };
+  },
+} satisfies OwnerDomain;
+
