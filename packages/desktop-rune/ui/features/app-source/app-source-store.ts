@@ -7,6 +7,7 @@ import type {
   AppSourceWaiting,
 } from "@stella/contracts/desktop/app-source";
 import { isStellaDraft } from "@stella/contracts/desktop/app-source";
+import { translateNow } from "@/shared/i18n";
 
 let snapshot: AppSourceState | null = null;
 let started = false;
@@ -69,7 +70,7 @@ export const useAutoUpdate = () => {
         setSaving(false);
         setAsked(null);
         if (!result.ok) {
-          setError(result.error ?? "Could not save automatic update preference.");
+          setError(result.error ?? translateNow("shell.appSource.autoUpdateSaveFailed"));
         }
       })
       .catch((err: unknown) => {

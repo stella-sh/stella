@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { derive, font, fontSize, mix, radiusUnset, type Tokens, useTokens } from "../theme";
 import { engine } from "./engine";
 import { STREAMDOWN_ICON } from "./streamdown-icons";
+import { translateNow } from "@/shared/i18n";
 import { TABLE_ACTIONS, useTableActions } from "./table-actions";
 import { markdownHasTable, tableWidthStyle } from "./markdown-table-width";
 
@@ -121,8 +122,24 @@ export function markdownStyle(t: Tokens, chat: ChatText = CHAT_TEXT, highlight =
 }
 
 const CODE_ACTIONS = [
-  { id: "download", label: "Download file", svg: STREAMDOWN_ICON.download, view: 16, size: 16 },
-  { id: "copy", label: "Copy Code", svg: STREAMDOWN_ICON.copy, view: 16, size: 16 },
+  {
+    id: "download",
+    get label() {
+      return translateNow("ui.code.downloadFile");
+    },
+    svg: STREAMDOWN_ICON.download,
+    view: 16,
+    size: 16,
+  },
+  {
+    id: "copy",
+    get label() {
+      return translateNow("ui.code.copyCode");
+    },
+    svg: STREAMDOWN_ICON.copy,
+    view: 16,
+    size: 16,
+  },
 ];
 
 const COPIED_MS = 2000;

@@ -1,13 +1,13 @@
 import React, { memo, useMemo, useRef } from "react";
-import { formatNextRun } from "@stella/contracts/schedule-format";
 import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
 import { deriveTopLevelActivityTasks } from "@/features/chat/lib/event-transforms";
 import { setNotificationPanelOpen, useNotifications } from "@/features/notifications/notification-store";
-import { useT } from "@/shared/i18n";
+import { useLocale, useT, useTPlural } from "@/shared/i18n";
 import type { BoxProps, VectorPath } from "../../rune";
 import { minimizedTray } from "../../shell/dock/minimized-tray-store";
+import { nextRunText } from "../../shell/sidebar-sections/schedule-labels";
 import { stellaBubbleMenu } from "../../shell/topbar/stella-bubble-menu";
 import { useActivity } from "../../shell/workspace/ActivityParts";
 import { useMinute, useRecentlyDoneTasks, useUpcomingSchedules } from "../live";
@@ -155,6 +155,8 @@ const SEAL_STRIPE = stripes(18, 44, 10);
 
 export const MissionClock = memo(function MissionClock({ w, t }: { w: number; t: Words }) {
   const tr = useT();
+  const trPlural = useTPlural();
+  const locale = useLocale();
   const jobs = useUpcomingSchedules();
   const minute = useMinute();
   const face = useEl();
@@ -231,7 +233,7 @@ export const MissionClock = memo(function MissionClock({ w, t }: { w: number; t:
               {after.name}
             </text>
             <Code size={11} weight={600} color={C.amber}>
-              {isEventIdle(after.nextRunAtMs) ? "EVT" : upper(formatNextRun(after.nextRunAtMs, minute))}
+              {isEventIdle(after.nextRunAtMs) ? "EVT" : upper(nextRunText(after.nextRunAtMs, minute, { t: tr, tPlural: trPlural, locale }))}
             </Code>
           </col>
         ) : null}

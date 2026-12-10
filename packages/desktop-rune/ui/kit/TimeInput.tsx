@@ -4,6 +4,7 @@ import { DISABLED_OPACITY } from "./Button";
 import { Icon, Icons } from "./icons";
 import { FIELD_H, FIELD_RADIUS, fieldEdge, fieldLook } from "./TextField";
 import { useOverlayRaise } from "./overlay-floor";
+import { useT } from "@/shared/i18n";
 
 type Segment = "hour" | "minute" | "period";
 const SEGMENTS: Segment[] = ["hour", "minute", "period"];
@@ -31,6 +32,9 @@ const FIELD_MOTION = { dur: 0.12 } as const;
 
 export function TimeInput({ id, value, onValueChange, label, disabled }: TimeInputProps) {
   const t = useTokens();
+  const tr = useT();
+  const am = tr("ui.time.am");
+  const pm = tr("ui.time.pm");
   const c = t.c;
   const f = fieldLook(t);
   const auto = useId();
@@ -52,7 +56,7 @@ export function TimeInput({ id, value, onValueChange, label, disabled }: TimeInp
   const pickerRaise = useOverlayRaise(layer.popover);
   const time = parse(value);
   const h12 = time ? time.h % 12 || 12 : null;
-  const period = time ? (time.h < 12 ? "AM" : "PM") : null;
+  const period = time ? (time.h < 12 ? am : pm) : null;
 
   const set = (h: number, m: number) => onValueChange(toValue(((h % 24) + 24) % 24, ((m % 60) + 60) % 60));
   const step = (segment: Segment, delta: number) => {
@@ -136,7 +140,7 @@ export function TimeInput({ id, value, onValueChange, label, disabled }: TimeInp
         <row anchor={{ to: `${base}-picker`, side: "bottom", align: "end", gap: 4 }} raise={pickerRaise} modal={{ clickOutside: true }} onDismiss={() => setOpen(false)} fill={c.popover} border={c.border} radius={radius.md} shadows={t.shadow.lg} pad={5} gap={2} h={220}>
           <TimeColumn values={Array.from({ length: 12 }, (_, i) => pad(i + 1))} selected={h12 === null ? null : pad(h12)} onPick={(v) => set((+v % 12) + ((time?.h ?? 0) >= 12 ? 12 : 0), time?.m ?? 0)} />
           <TimeColumn values={Array.from({ length: 60 }, (_, i) => pad(i))} selected={time ? pad(time.m) : null} onPick={(v) => set(time?.h ?? 0, +v)} />
-          <TimeColumn values={["AM", "PM"]} selected={period} onPick={(v) => set(((time?.h ?? 0) % 12) + (v === "PM" ? 12 : 0), time?.m ?? 0)} />
+          <TimeColumn values={[am, pm]} selected={period} onPick={(v) => set(((time?.h ?? 0) % 12) + (v === pm ? 12 : 0), time?.m ?? 0)} />
         </row>
       ) : null}
     </row>

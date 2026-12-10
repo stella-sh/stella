@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import type { VoiceHistoryMessage } from "@stella/contracts/backend/voice";
 import type { RealtimeVoiceProvider } from "@stella/contracts/local-preferences";
 import type { RealtimeTransport } from "../transports/types";
@@ -29,7 +30,7 @@ export const requireVoiceSessionAuthority = (value: {
     leaseExpiresAt <= 0
   ) {
     throw new Error(
-      "Stella voice session response did not include a valid lease.",
+      translateNow("features.voice.errors.invalidLease"),
     );
   }
   const callAttempt =

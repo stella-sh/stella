@@ -40,6 +40,8 @@ import {
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
 
+import { t } from "./i18n-service.js";
+
 export const SERVER_FILE_NAME = "server.json";
 const SERVER_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -160,8 +162,8 @@ const withTimeout = async (url: string, init: RequestInit = {}): Promise<Respons
 
 const describeNetworkError = (error: unknown): string =>
   isRequestTimeout(error)
-    ? "The server took too long to answer."
-    : "Couldn't reach the server. Check the address and your connection.";
+    ? t("selfHost.errors.timeout")
+    : t("selfHost.errors.unreachableAddress");
 
 const readError = async (response: Response, fallback: string): Promise<string> => {
   const body = (await response.json().catch(() => null)) as
@@ -181,13 +183,13 @@ const fetchDiscovery = async (origin: string): Promise<ServerDiscovery> => {
     throw new Error(describeNetworkError(error));
   }
   if (!response.ok) {
-    throw new Error("That address isn't a Stella server (no server info at /.well-known/stella).");
+    throw new Error(t("selfHost.errors.notStellaServer"));
   }
   const discovery = parseServerDiscovery(await response.json().catch(() => null));
-  if (!discovery) throw new Error("The server's info couldn't be read.");
-  if (!SERVER_ID_PATTERN.test(discovery.serverId)) throw new Error("The server's id isn't valid.");
+  if (!discovery) throw new Error(t("selfHost.errors.infoUnreadable"));
+  if (!SERVER_ID_PATTERN.test(discovery.serverId)) throw new Error(t("selfHost.errors.invalidId"));
   if (normalizeServerOrigin(discovery.urls.backend) !== origin) {
-    throw new Error("The server's info names a different address.");
+    throw new Error(t("selfHost.errors.differentAddress"));
   }
   return discovery;
 };
@@ -252,7 +254,7 @@ export class SelfHostService {
       platform: devicePlatform(),
       proof: this.claimProof(link.pairingId),
     };
-    let lastError = "Couldn't reach the server. Check the address and your connection.";
+    let lastError = t("selfHost.errors.unreachableAddress");
     for (let index = 0; index < PAIRING_CLAIM_TRIES; index += 1) {
       if (index > 0) await sleep(pairingClaimRetryDelayMs(index - 1));
       let response: Response;
@@ -269,7 +271,7 @@ export class SelfHostService {
       if (response.ok) {
         const body = (await response.json().catch(() => null)) as { sessionToken?: unknown } | null;
         const sessionToken = typeof body?.sessionToken === "string" ? body.sessionToken.trim() : "";
-        return sessionToken ? { ok: true, sessionToken } : { ok: false, error: "The server didn't return a session." };
+        return sessionToken ? { ok: true, sessionToken } : { ok: false, error: t("selfHost.errors.noSession") };
       }
       const body = (await response.json().catch(() => null)) as
         | { code?: unknown; error?: unknown; message?: unknown }
@@ -277,7 +279,7 @@ export class SelfHostService {
       const message =
         typeof body?.message === "string" ? body.message : typeof body?.error === "string" ? body.error : "";
       if (response.status >= 500 || body?.code === PAIRING_IN_PROGRESS_CODE) {
-        lastError = message.trim() || "The server couldn't finish connecting. Try again.";
+        lastError = message.trim() || t("selfHost.errors.connectFailed");
         continue;
       }
       return {
@@ -285,8 +287,8 @@ export class SelfHostService {
         error:
           message.trim() ||
           (response.status === 429
-            ? "Too many tries. Wait a minute and try again."
-            : "This pairing link has expired or was already used. Make a new one on the server."),
+            ? t("selfHost.errors.tooManyTries")
+            : t("selfHost.errors.linkExpired")),
       };
     }
     return { ok: false, error: lastError };
@@ -324,7 +326,7 @@ export class SelfHostService {
 
   async inspectLink(text: string): Promise<SelfHostInspectResult> {
     const link = this.parse(text);
-    if (!link) return { ok: false, error: "That isn't a Stella pairing link. It starts with stella://pair." };
+    if (!link) return { ok: false, error: t("selfHost.errors.notPairingLink") };
     try {
       return { ok: true, server: link.server, discovery: await fetchDiscovery(link.server) };
     } catch (error) {
@@ -334,9 +336,9 @@ export class SelfHostService {
 
   async connect(text: string): Promise<SelfHostConnectResult> {
     const link = this.parse(text);
-    if (!link) return { ok: false, error: "That isn't a Stella pairing link. It starts with stella://pair." };
+    if (!link) return { ok: false, error: t("selfHost.errors.notPairingLink") };
     if (!this.getState().canSwitch) {
-      return { ok: false, error: "This version of the Stella app can't switch servers yet. Update Stella and try again." };
+      return { ok: false, error: t("selfHost.errors.cannotSwitchUpdate") };
     }
     let discovery: ServerDiscovery;
     try {
@@ -352,7 +354,7 @@ export class SelfHostService {
       try {
         await this.options.applySessionToken(sessionToken);
       } catch (error) {
-        return { ok: false, error: `Couldn't sign in to the server: ${(error as Error).message}` };
+        return { ok: false, error: t("selfHost.errors.signInFailed", { error: (error as Error).message }) };
       }
       this.claimProofs.delete(link.pairingId);
       try {
@@ -373,7 +375,7 @@ export class SelfHostService {
           forgetServerData(discovery.serverId);
         } catch {}
       }
-      return { ok: false, error: `Couldn't save the connection: ${(error as Error).message}` };
+      return { ok: false, error: t("selfHost.errors.saveFailed", { error: (error as Error).message }) };
     }
     this.claimProofs.delete(link.pairingId);
     setTimeout(() => this.options.relaunch(), 400);
@@ -383,7 +385,7 @@ export class SelfHostService {
   useDefault(): SelfHostConnectResult {
     const file = serverFilePath();
     if (!file || !this.getState().canSwitch) {
-      return { ok: false, error: "This version of the Stella app can't switch servers yet." };
+      return { ok: false, error: t("selfHost.errors.cannotSwitch") };
     }
     try {
       fs.rmSync(file, { force: true });
@@ -430,7 +432,7 @@ export class SelfHostService {
 
   async switchServer(serverId: string): Promise<SelfHostSwitchResult> {
     if (!this.getState().canSwitch) {
-      return { ok: false, reason: "error", error: "This version of the Stella app can't switch servers yet." };
+      return { ok: false, reason: "error", error: t("selfHost.errors.cannotSwitch") };
     }
     if (serverId === DESKTOP_HOSTED_SERVER_ID) {
       const result = this.useDefault();
@@ -438,12 +440,12 @@ export class SelfHostService {
     }
     if (serverId === launcherServerId()) return { ok: true, relaunching: false };
     const record = readSavedServer(serverId);
-    if (!record) return { ok: false, reason: "error", error: "This server isn't saved on this computer." };
+    if (!record) return { ok: false, reason: "error", error: t("selfHost.errors.notSaved") };
     let server: ServerFile = record;
     try {
       const discovery = await fetchDiscovery(record.origin);
       if (discovery.serverId !== serverId) {
-        return { ok: false, reason: "error", error: "That address now runs a different server. Remove it and connect again." };
+        return { ok: false, reason: "error", error: t("selfHost.errors.differentServer") };
       }
       server = serverFileFor(record.origin, discovery);
     } catch (error) {
@@ -451,20 +453,20 @@ export class SelfHostService {
     }
     const session = await checkServerSession(serverId, record.origin);
     if (session === "unreachable") {
-      return { ok: false, reason: "error", error: "Couldn't reach the server. Check your connection and try again." };
+      return { ok: false, reason: "error", error: t("selfHost.errors.unreachable") };
     }
     if (session === "expired") {
       return {
         ok: false,
         reason: "needs_pairing",
-        error: `Your sign-in to ${server.name} has expired. Paste a new pairing link from the server to connect again.`,
+        error: t("selfHost.errors.signInExpired", { server: server.name }),
       };
     }
     try {
       rememberServer(server);
       this.writeServerFile(server);
     } catch (error) {
-      return { ok: false, reason: "error", error: `Couldn't switch: ${(error as Error).message}` };
+      return { ok: false, reason: "error", error: t("selfHost.errors.switchFailed", { error: (error as Error).message }) };
     }
     setTimeout(() => this.options.relaunch(), 400);
     return { ok: true, relaunching: true };
@@ -495,7 +497,7 @@ export class SelfHostService {
   private async ownerRequest(pathname: string, init: RequestInit = {}): Promise<Response> {
     const backend = this.options.getBackendUrl();
     const token = await this.options.getAuthToken();
-    if (!backend || !token) throw new Error("Sign in to this server first.");
+    if (!backend || !token) throw new Error(t("selfHost.errors.signInFirst"));
     return await withTimeout(`${backend}${pathname}`, {
       ...init,
       headers: {
@@ -508,13 +510,13 @@ export class SelfHostService {
   }
 
   async startPairing(): Promise<SelfHostPairingStartResult> {
-    if (!launcherServerId()) return { ok: false, error: "Only a self-hosted server pairs devices this way." };
+    if (!launcherServerId()) return { ok: false, error: t("selfHost.errors.onlySelfHosted") };
     try {
       const response = await this.ownerRequest("/api/auth/device-pairing/start", {
         method: "POST",
         body: JSON.stringify({}),
       });
-      if (!response.ok) return { ok: false, error: await readError(response, "The server couldn't start pairing.") };
+      if (!response.ok) return { ok: false, error: await readError(response, t("selfHost.errors.pairingStartFailed")) };
       const body = (await response.json().catch(() => null)) as {
         pairingId?: unknown;
         link?: unknown;
@@ -522,7 +524,7 @@ export class SelfHostService {
       } | null;
       const link = typeof body?.link === "string" ? body.link : "";
       if (typeof body?.pairingId !== "string" || !parsePairingLink(link) || typeof body.expiresAt !== "number") {
-        return { ok: false, error: "The server's pairing answer couldn't be read." };
+        return { ok: false, error: t("selfHost.errors.pairingAnswerUnreadable") };
       }
       return { ok: true, pairingId: body.pairingId, link, expiresAt: body.expiresAt };
     } catch (error) {
@@ -531,12 +533,12 @@ export class SelfHostService {
   }
 
   async pairingStatus(pairingId: string): Promise<SelfHostPairingStatusResult> {
-    if (typeof pairingId !== "string" || !pairingId) return { ok: false, error: "Missing pairing." };
+    if (typeof pairingId !== "string" || !pairingId) return { ok: false, error: t("selfHost.errors.missingPairing") };
     try {
       const response = await this.ownerRequest(
         `/api/auth/device-pairing/status?pairingId=${encodeURIComponent(pairingId)}`,
       );
-      if (!response.ok) return { ok: false, error: await readError(response, "The server couldn't check pairing.") };
+      if (!response.ok) return { ok: false, error: await readError(response, t("selfHost.errors.pairingCheckFailed")) };
       const body = (await response.json().catch(() => null)) as {
         status?: unknown;
         deviceName?: unknown;
@@ -544,7 +546,7 @@ export class SelfHostService {
       } | null;
       const status = body?.status;
       if (status !== "pending" && status !== "claimed" && status !== "expired" && status !== "canceled") {
-        return { ok: false, error: "The server's pairing status couldn't be read." };
+        return { ok: false, error: t("selfHost.errors.pairingStatusUnreadable") };
       }
       return {
         ok: true,

@@ -6,36 +6,38 @@ import { useT } from "@/shared/i18n";
 import type { MemoryWipeJob } from "@stella/contracts/backend/home";
 import { useCloudMemoryWipe } from "@/features/cloud/use-cloud-memory-wipe";
 
-const stageCopy = (job: MemoryWipeJob): string => {
+const CONFIRM_WORD = "ERASE";
+
+const stageCopyKey = (job: MemoryWipeJob): string => {
   if (job.stage === "sweeping") {
-    return "Permanently deleting encrypted Memory objects from cloud storage.";
+    return "settings.cloudMemory.wipe.stages.sweeping";
   }
   if (job.stage === "metadata") {
-    return "Removing Memory document metadata and indexes.";
+    return "settings.cloudMemory.wipe.stages.metadata";
   }
   if (job.stage === "releasing") {
-    return "Releasing the previous Memory storage generation.";
+    return "settings.cloudMemory.wipe.stages.releasing";
   }
-  return "The previous Memory epoch was permanently erased.";
+  return "settings.cloudMemory.wipe.stages.completed";
 };
 
-const issueCopy = (code: string | null): string => {
+const issueCopyKey = (code: string | null): string => {
   if (code === "stale_epoch" || code === "owner_generation_changed") {
-    return "Your account or Memory epoch changed. Reload the authoritative status before trying again.";
+    return "settings.cloudMemory.wipe.issues.stale";
   }
   if (code === "active") {
-    return "A Memory wipe is already active. Reload its authoritative status.";
+    return "settings.cloudMemory.wipe.issues.active";
   }
   if (code === "unauthorized") {
-    return "The signed-in cloud session changed. Reconnect before managing Memory.";
+    return "settings.cloudMemory.wipe.issues.unauthorized";
   }
   if (code === "account_unavailable") {
-    return "Cloud data for this account is temporarily unavailable.";
+    return "settings.cloudMemory.wipe.issues.accountUnavailable";
   }
   if (code === "idempotency_conflict" || code === "invalid_response") {
-    return "Stella could not verify this wipe safely. Reload status before starting a new attempt.";
+    return "settings.cloudMemory.wipe.issues.unverifiable";
   }
-  return "Stella could not verify the cloud Memory wipe status.";
+  return "settings.cloudMemory.wipe.issues.failed";
 };
 
 
@@ -69,7 +71,7 @@ export function CloudMemoryWipeSettings() {
   }, []);
 
   const confirmWipe = useCallback(() => {
-    if (confirmationText !== "ERASE" || disabled) return;
+    if (confirmationText !== CONFIRM_WORD || disabled) return;
     closeConfirmation();
     void startWipe();
   }, [closeConfirmation, confirmationText, disabled, startWipe]);
@@ -77,8 +79,11 @@ export function CloudMemoryWipeSettings() {
   const progress = useMemo(() => {
     const job = status?.job;
     if (!job) return null;
-    return `${job.objectsDeleted.toLocaleString()} cloud objects and ${job.rowsDeleted.toLocaleString()} metadata rows erased.`;
-  }, [status?.job]);
+    return t("settings.cloudMemory.wipe.progress", {
+      objects: job.objectsDeleted.toLocaleString(),
+      rows: job.rowsDeleted.toLocaleString(),
+    });
+  }, [status?.job, t]);
 
   if (!identity) return null;
 
@@ -91,7 +96,7 @@ export function CloudMemoryWipeSettings() {
   return (
     <>
       <SettingsCard>
-        <text role="heading" {...s.settingsCardTitle}>Cloud Memory</text>
+        <text role="heading" {...s.settingsCardTitle}>{t("settings.cloudMemory.wipe.title")}</text>
 
         {phase === "loading" ? (
           <text w="full" {...s.settingsRowSublabel} role="status">
@@ -103,20 +108,20 @@ export function CloudMemoryWipeSettings() {
           <SettingsRow>
             <col {...s.settingsRowInfo}>
               <text w="full" {...s.settingsRowLabel} role="status">
-                Erasing cloud Memory
+                {t("settings.cloudMemory.wipe.erasing")}
               </text>
               <text w="full" {...s.settingsRowSublabel}>
-                {stageCopy(activeJob)}
+                {t(stageCopyKey(activeJob))}
               </text>
               <text w="full" {...s.settingsRowSublabel}>{progress}</text>
               {activeJob.lastErrorCode ? (
                 <text w="full" {...s.settingsRowSublabel} role="status">
-                  The last pass didn't finish. Retrying soon.
+                  {t("settings.cloudMemory.wipe.retrying")}
                 </text>
               ) : null}
             </col>
             <row {...s.settingsRowControl}>
-              <Button size="sm" onPress={() => void refresh()}>Refresh status
+              <Button size="sm" onPress={() => void refresh()}>{t("settings.cloudMemory.wipe.refreshStatus")}
               </Button>
             </row>
           </SettingsRow>
@@ -126,7 +131,7 @@ export function CloudMemoryWipeSettings() {
           <SettingsRow>
             <col {...s.settingsRowInfo}>
               <text w="full" {...s.settingsRowLabel} role="status">
-                Memory wipe completed
+                {t("settings.cloudMemory.wipe.completed")}
               </text>
               <text w="full" {...s.settingsRowSublabel}>{progress}</text>
             </col>
@@ -137,7 +142,7 @@ export function CloudMemoryWipeSettings() {
           <SettingsRow>
             <col {...s.settingsRowInfo}>
               <SettingsCardDesc error role="alert">
-                {issueCopy(issueCode)}
+                {t(issueCopyKey(issueCode))}
               </SettingsCardDesc>
             </col>
             <row {...s.settingsRowControl}>
@@ -149,11 +154,11 @@ export function CloudMemoryWipeSettings() {
         <SettingsRow>
           <col {...s.settingsRowInfo}>
             <text w="full" {...s.settingsRowSublabel}>
-              Can't be undone. Your computers keep their copies.
+              {t("settings.cloudMemory.wipe.cannotUndo")}
             </text>
           </col>
           <row {...s.settingsRowControl}>
-            <Button variant="danger" size="sm" onPress={() => setConfirmationStep(1)} disabled={disabled}>{phase === "starting" ? "Starting…" : "Erase cloud Memory"}</Button>
+            <Button variant="danger" size="sm" onPress={() => setConfirmationStep(1)} disabled={disabled}>{phase === "starting" ? t("settings.cloudMemory.wipe.starting") : t("settings.cloudMemory.wipe.erase")}</Button>
           </row>
         </SettingsRow>
       </SettingsCard>
@@ -162,13 +167,10 @@ export function CloudMemoryWipeSettings() {
           if (!open) closeConfirmation();
         }} fit>
           <DialogHeader>
-            <DialogTitle>Permanently erase cloud Memory?</DialogTitle>
+            <DialogTitle>{t("settings.cloudMemory.wipe.confirmTitle")}</DialogTitle>
         </DialogHeader>
           <DialogDescription>
-              This deletes all Memory content, cloud objects, indexes, and
-              document metadata for this account across cloud storage. It cannot
-              be recovered. Stella retains only a non-content completion receipt
-              so it can prove the wipe finished.
+              {t("settings.cloudMemory.wipe.confirmBody")}
             </DialogDescription>
           <row w="full" justify="end" gap={8} px={24} pb={20}>
             <Button size="lg" onPress={closeConfirmation}>{t("common.cancel")}</Button>
@@ -180,16 +182,15 @@ export function CloudMemoryWipeSettings() {
           if (!open) closeConfirmation();
         }} fit>
           <DialogHeader>
-            <DialogTitle>Final confirmation</DialogTitle>
+            <DialogTitle>{t("settings.cloudMemory.wipe.finalTitle")}</DialogTitle>
         </DialogHeader>
           <DialogDescription>
-              Type ERASE to permanently remove every prior Memory object and its
-              document metadata. The new Memory epoch starts empty.
+              {t("settings.cloudMemory.wipe.finalBody", { word: CONFIRM_WORD })}
             </DialogDescription>
-          <TextField id="cloud-memory-wipe-confirm" label="Type ERASE to confirm" value={confirmationText} onValueChange={setConfirmationText} spellcheck={false} />
+          <TextField id="cloud-memory-wipe-confirm" label={t("settings.cloudMemory.wipe.typeToConfirm", { word: CONFIRM_WORD })} value={confirmationText} onValueChange={setConfirmationText} spellcheck={false} />
           <row w="full" justify="end" gap={8} px={24} pb={20}>
             <Button size="lg" onPress={closeConfirmation}>{t("common.cancel")}</Button>
-            <Button variant="destructive" size="lg" onPress={confirmWipe} disabled={confirmationText !== "ERASE" || disabled}>Erase permanently
+            <Button variant="destructive" size="lg" onPress={confirmWipe} disabled={confirmationText !== CONFIRM_WORD || disabled}>{t("settings.cloudMemory.wipe.erasePermanently")}
             </Button>
           </row>
       </Dialog>

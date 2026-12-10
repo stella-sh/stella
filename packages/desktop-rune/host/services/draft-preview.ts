@@ -19,6 +19,7 @@ import { prepareDraftDependencies } from "@stella/node-shared/app-source/draft-d
 import { getSourceUrl } from "@stella/node-shared/renderer/window-url";
 import { mainContext } from "./main-context";
 import { UI_EXTERNALS } from "./host-modules";
+import { t } from "../../main/services/i18n-service.js";
 
 export type DraftPreview = {
   view: WebContentsView;
@@ -311,7 +312,7 @@ class Preview {
   private closeIfGone() {
     const present = (rel: string) => existsSync(path.join(this.worktree, rel));
     if (present(".git") && present("packages/desktop-rune/ui")) return false;
-    this.error = `The draft "${this.name}" is no longer in progress (it was finished or removed).`;
+    this.error = t("desktop.draftPreview.gone", { name: this.name });
     console.error(`[preview] ${this.name}: the draft is gone`);
     this.close();
     closePagesShowing(this.name);

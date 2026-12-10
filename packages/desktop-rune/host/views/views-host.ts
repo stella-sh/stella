@@ -60,6 +60,7 @@ import { LLM_ROUTE_FAILURE_MARKERS } from "@stella/contracts/llm-route-failure";
 import { isRemoteConversationId } from "@stella/contracts/p2p";
 import { inlineViewLegacyPath, inlineViewStorageId, isInlineViewPath } from "@stella/contracts/inline-views";
 import { registerHibernateHold } from "@stella/node-shared/shared/hibernate-holds";
+import { t } from "../../main/services/i18n-service.js";
 
 type Engine = typeof BridgeEngine;
 type On = typeof BridgeOn;
@@ -805,7 +806,7 @@ export function createViewsHost(engine: Engine, on: On) {
         console.error(`[views] ${name()}: Stella's engine hasn't started it after ${ENGINE_START_WARN_MS / 1000} s (no answer to views.start)`);
         const current = entry();
         if (!current) return;
-        current.waiting = `Stella's window engine didn't start it (no answer in ${ENGINE_START_WARN_MS / 1000} s)`;
+        current.waiting = t("desktop.views.engineDidNotStart", { seconds: ENGINE_START_WARN_MS / 1000 });
         current.status?.write(current.session.current);
       }, ENGINE_START_WARN_MS);
       try {
@@ -933,7 +934,7 @@ export function createViewsHost(engine: Engine, on: On) {
           return readRemote(entry);
         }
         entry.lastSource = null;
-        entry.session.report("file", gone ? "The view's file is gone." : `Can't read the view: ${(error as Error).message}`);
+        entry.session.report("file", gone ? t("desktop.views.fileGone") : t("desktop.views.cannotRead", { error: (error as Error).message }));
         return;
       }
     }
@@ -1268,7 +1269,7 @@ export function createViewsHost(engine: Engine, on: On) {
 
   const restore = async (filePath: string, versionId: string): Promise<{ restored: boolean; shared: boolean; error?: string }> => {
     const target = history.find(filePath, versionId);
-    if (!target) return { restored: false, shared: false, error: "That version isn't in this conversation any more." };
+    if (!target) return { restored: false, shared: false, error: t("desktop.views.versionGone") };
     const latest = history.latest(filePath);
     const conversationId = history.conversationOf(filePath);
     const args = restoreCardArgs(target, latest, conversationId ?? "", Date.now());
@@ -1335,7 +1336,7 @@ export function createViewsHost(engine: Engine, on: On) {
     subscribePreview(filePath: string, versionId: string, theme: ViewTheme, listener: (snapshot: ViewSnapshot) => void): ViewRelease {
       const version = history.find(filePath, versionId);
       if (!version) {
-        listener({ status: "failed", tree: null, rev: 0, problem: { phase: "history", message: "That version isn't in this conversation any more." }, keys: [], firstRenderMs: null, swapMs: null });
+        listener({ status: "failed", tree: null, rev: 0, problem: { phase: "history", message: t("desktop.views.versionGone") }, keys: [], firstRenderMs: null, swapMs: null });
         return () => undefined;
       }
       return attach(openPreview(filePath, version, theme), theme, listener, 5_000, true, true);

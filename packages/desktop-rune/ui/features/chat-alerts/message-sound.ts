@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { translateNow } from "@/shared/i18n";
 import {
   DEFAULT_MESSAGE_SOUND,
   messageSoundUrl,
@@ -51,7 +52,7 @@ export const saveMessageSoundPreferences = async (
   patch: Partial<MessageSoundPreferences>,
 ): Promise<MessageSoundPreferences> => {
   const api = systemApi();
-  if (!api?.setMessageSound) throw new Error("Message sound settings are unavailable in this window.");
+  if (!api?.setMessageSound) throw new Error(translateNow("chat.messageSound.unavailable"));
   const previous = preferences;
   publish({ ...preferences, ...patch });
   try {

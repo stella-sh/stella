@@ -63,7 +63,7 @@ export const UsageCallsTable = memo(function UsageCallsTable({ records, onSelect
       );
       execCells[i] = (
         <row role="button" focusable focusRing={s.usageFocusRing.focusRing} align="center" {...s.usageCallThread} title={record.threadId} onPress={() => onSelectThread(record.conversationId, record.threadId)}>
-          <text {...s.usageCallThreadText}>{`${executionLabel(record)} · ${record.agentType}`}</text>
+          <text {...s.usageCallThreadText}>{t("app.usage.threadFallback", { execution: executionLabel(record), agentType: record.agentType })}</text>
         </row>
       );
       modelCells[i] = (

@@ -4,6 +4,7 @@ import { useChatRuntime } from "@/context/use-chat-runtime";
 import { useFileViewer } from "@/features/workspace-display/file-viewer-store";
 import { Icon } from "../../kit/icons";
 import { useViewport } from "../../kit/viewport";
+import { useT } from "../../shared/i18n";
 import { useChatColumnEdges } from "../../shell/chat-column-edges";
 import { useMinimizedTray } from "../../shell/dock/minimized-tray-store";
 import { useTokens } from "../../theme";
@@ -200,6 +201,7 @@ function Slip({ place, index, x, top, from }: { place: LookPlace; index: number;
 
 export function Places({ places }: { places: LookPlace[] }) {
   const t = useTokens();
+  const tr = useT();
   const ink = inks(t);
   const room = useRoom(places.length);
   const lead = room.hanging ? 0 : places.length * (CHARM + 6) - 4;
@@ -208,7 +210,7 @@ export function Places({ places }: { places: LookPlace[] }) {
   if (room.hanging) {
     const left = 22 + Math.min(26, (room.margin - roomFor(places.length)) * 0.5);
     return (
-      <box absolute={{ left: 0, top: 0 }} raise={3} role="toolbar" label="Places">
+      <box absolute={{ left: 0, top: 0 }} raise={3} role="toolbar" label={tr("app.looks.places")}>
         {places.map((place, i) => {
           const x = left + i * SLIP.pitch;
           const from = Math.round(boughAt((x + SLIP.w / 2) / room.k) * room.k);
@@ -218,7 +220,7 @@ export function Places({ places }: { places: LookPlace[] }) {
     );
   }
   return (
-    <row fixed absolute={{ left: 12, top: 0 }} gap={4} align="start" role="toolbar" label="Places">
+    <row fixed absolute={{ left: 12, top: 0 }} gap={4} align="start" role="toolbar" label={tr("app.looks.places")}>
       {places.map((place, i) => {
         const [tone, pooled] = ink.slips[i % ink.slips.length]!;
         return (

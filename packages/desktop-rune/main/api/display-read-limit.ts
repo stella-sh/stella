@@ -1,3 +1,5 @@
+import { t } from "../services/i18n-service.js";
+
 export const MAX_DISPLAY_FILE_BYTES = 200 * 1024 * 1024;
 
 export type DisplayReadBytePlan =
@@ -13,7 +15,7 @@ export const planDisplayFileRead = (
     if (fileSize > absoluteMax) {
       return {
         ok: false,
-        error: `File too large to display (${fileSize} bytes, limit ${absoluteMax}).`,
+        error: t("desktop.display.fileTooLarge", { size: fileSize, limit: absoluteMax }),
       };
     }
     return { ok: true, readBytes: fileSize, truncated: false };

@@ -1,8 +1,7 @@
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getCronTriggerKind, isAgentFollowUp, type LocalCronJobRecord, type LocalCronJobUpdatePatch, type LocalCronPayload } from "@stella/contracts/scheduling";
-import { describeScheduleTiming, formatNextRun, summarizeRunError } from "@stella/contracts/schedule-format";
+import { describeScheduleTiming, summarizeRunError } from "@stella/contracts/schedule-format";
 import { scheduleTimingText } from "@stella/contracts/schedule-notice";
-import { describeEventSource } from "@stella/contracts/schedule-triggers";
 import { cronJobOfScheduleRow, scheduleUpdateArgsOf } from "@stella/contracts/schedule-records";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useBackendView } from "@/platform/backend/use-backend-view";
@@ -10,6 +9,7 @@ import { useI18n, useT } from "@/shared/i18n";
 import { useScheduleFocus } from "@/features/schedule/schedule-focus";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useCloudScheduleRevision } from "@/global/schedule/use-cloud-schedule-revision";
+import { eventSourceText, localizeTimingClocks, nextRunText } from "@/shell/sidebar-sections/schedule-labels";
 import { draftOf, editableScheduleOf, sameTiming, scheduleOf, type EveryUnit, type TimingDraft } from "@/shell/sidebar-sections/schedule-editing";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { contextMenu } from "../../chat/context-menu";
@@ -109,7 +109,7 @@ const cachedScheduleTiming = (job: LocalCronJobRecord, tzKey: string, nowMs: num
   const hit = summaryCache.get(key);
   if (hit !== undefined) return hit;
   const value = scheduleTimingText(
-    describeScheduleTiming(s, { nowMs, nextRunAtMs: job.nextRunAtMs, ...(job.zone ? { zone: job.zone } : {}) }),
+    localizeTimingClocks(describeScheduleTiming(s, { nowMs, nextRunAtMs: job.nextRunAtMs, ...(job.zone ? { zone: job.zone } : {}) }), i18n.locale),
     i18n,
   );
   if (summaryCache.size >= SUMMARY_CACHE_MAX) summaryCache.clear();
@@ -535,8 +535,8 @@ const ScheduleItem = memo(function ScheduleItem({
   const [error, setError] = useState<string | null>(null);
   const kind = getCronTriggerKind(job.payload);
   const on = job.payload.kind === "watch" ? job.payload.on : undefined;
-  const cadence = on ? describeEventSource(on) : cachedScheduleTiming(job, tzKey, nowMs, { t, tPlural, locale });
-  const nextRun = job.enabled && job.waitingSinceMs === undefined && job.schedule.kind !== "at" ? formatNextRun(job.nextRunAtMs, nowMs) : "";
+  const cadence = on ? eventSourceText(on, t) : cachedScheduleTiming(job, tzKey, nowMs, { t, tPlural, locale });
+  const nextRun = job.enabled && job.waitingSinceMs === undefined && job.schedule.kind !== "at" ? nextRunText(job.nextRunAtMs, nowMs, { t, tPlural, locale }) : "";
   const local = job.id.startsWith("cron:");
   const where =
     local || (job.payload.kind === "watch" && job.payload.scriptPath)

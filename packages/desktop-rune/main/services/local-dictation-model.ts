@@ -15,6 +15,7 @@ import {
   verifyInstalledFile,
   withDownloadLock,
 } from "./model-download.js";
+import { t } from "./i18n-service.js";
 
 export type PhononModelSpec = ModelFileSpec;
 export { ModelDownloadError };
@@ -421,7 +422,7 @@ export class PhononModel {
           });
           return target;
         },
-        "Another Stella on this computer is downloading the dictation model.",
+        t("desktop.modelDownload.lockedDictation"),
       );
     } finally {
       if (this.abort === abort) this.abort = null;

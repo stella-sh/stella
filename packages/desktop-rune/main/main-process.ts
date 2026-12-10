@@ -26,8 +26,9 @@ setMainEntryReady(main().catch(async (error) => {
   }
   try {
     const { reportStartupFailure } = await import("./launcher-client.js");
+    const { t } = await import("./services/i18n-service.js");
     const message = error instanceof Error ? error.message : String(error);
-    await reportStartupFailure(message.split("\n")[0] || "Stella hit an error while starting.");
+    await reportStartupFailure(message.split("\n")[0] || t("desktop.startup.failedFallback"));
   } catch {}
   app.exit(1);
 }));

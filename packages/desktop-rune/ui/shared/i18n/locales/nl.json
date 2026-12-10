@@ -66,7 +66,8 @@
         "add": "Toevoegen",
         "attachFiles": "Bestanden bijvoegen…",
         "capture": "Schermafbeelding",
-        "showStella": "Scherm opnemen"
+        "showStella": "Scherm opnemen",
+        "chooseFiles": "Bestanden kiezen"
       },
       "agentCompletion": {
         "openNamedThread": "Taak openen: {title}",
@@ -160,6 +161,14 @@
           "saveVideo": "Video opslaan in Drive",
           "remove": "Opname verwijderen",
           "alt": "Momenten uit je schermopname"
+        },
+        "pastedLines": {
+          "one": "{n} regel",
+          "other": "{n} regels"
+        },
+        "pastedChars": {
+          "one": "{n} teken",
+          "other": "{n} tekens"
         }
       },
       "contextRow": {
@@ -196,17 +205,20 @@
       },
       "filePreview": {
         "copy": "Kopiëren",
-        "save": "Opslaan"
+        "save": "Opslaan",
+        "saved": "Opgeslagen",
+        "saveFailed": "Kon niet opslaan",
+        "copyFailed": "Kon niet kopiëren"
       },
       "focus": {
-        "agentFallback": "Task",
+        "agentFallback": "Taak",
         "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "close": "Focus sluiten",
+        "closeHint": "Terug naar het hele gesprek (Esc)",
+        "error": "Kan deze thread niet laden.",
+        "kickerAgent": "Taak",
+        "kickerMessage": "Bericht",
+        "messageFallback": "Bericht",
         "errorTitle": "Kan deze thread niet laden",
         "errorBody": "Sluit hem en open hem zo opnieuw."
       },
@@ -237,11 +249,11 @@
         "copied": "Gekopieerd",
         "copy": "Kopiëren",
         "more": "Meer acties",
-        "quote": "Quote",
+        "quote": "Citeren",
         "readAloud": "Voorlezen",
         "reply": "Beantwoorden",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Tekst selecteren",
+        "share": "Delen",
         "stopReading": "Voorlezen stoppen"
       },
       "messageRow": {
@@ -257,7 +269,7 @@
         "clickToEnlarge": "Klik om {label} te vergroten",
         "pastedTextLabel": "Geplakte tekst",
         "pastedTextTitle": "Geplakte tekst — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Geciteerde tekst",
         "reactionsSummary": "Reacties {reactions}",
         "showMoreChips": "Nog {count} tonen",
         "stellaReaction": "Stella reageerde met {emoji}",
@@ -274,7 +286,7 @@
         "triggerLabel": "Model: {model}",
         "unavailable": "Niet beschikbaar",
         "updateFailedTitle": "Kon modelinstellingen niet bijwerken",
-        "planSuffix": "plan"
+        "planSuffix": "abonnement"
       },
       "modelMention": {
         "enginesLabel": "Engines",
@@ -305,35 +317,40 @@
         "jumpToLatest": "Naar nieuwste antwoord"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(leeg bericht)",
+        "more": "+{count} meer",
+        "openMessage": "Dit bericht en de antwoorden tonen",
+        "openTask": "Deze taak en de updates tonen",
+        "replyingToStella": "Antwoord aan Stella",
+        "replyingToYou": "Antwoord aan jou",
+        "statusDone": "Klaar",
+        "statusFailed": "Mislukt",
+        "statusStopped": "Gestopt",
+        "statusRunning": "Bezig"
       },
       "screenshotPreview": {
         "alt": "Voorbeeld schermafbeelding {index}"
       },
       "timeline": {
         "empty": "Start een gesprek",
-        "loadingConversation": "Gesprek laden"
+        "loadingConversation": "Gesprek laden",
+        "loadingEarlier": "Eerdere berichten laden..."
       },
       "userMessage": {
         "showLess": "Minder tonen",
         "showMore": "Meer tonen"
       },
       "voiceSession": {
-        "label": "Met Stella gepraat"
+        "label": "Met Stella gepraat",
+        "durationHours": "{hours} u {minutes} min",
+        "durationMinutes": "{minutes} min {seconds} s",
+        "durationSeconds": "{seconds} s"
       },
       "attach": {
         "failedTitle": "Kan bestand niet bijvoegen",
         "failedDescription": "{names} kan niet worden bijgevoegd. Sla het op in een map op deze computer en probeer het opnieuw.",
-        "folderDescription": "{names} is een map. Voeg in plaats daarvan de bestanden erin toe."
+        "folderDescription": "{names} is een map. Voeg in plaats daarvan de bestanden erin toe.",
+        "readFailed": "Bestand lezen mislukt: {name}"
       },
       "attachmentStrip": {
         "showMore": "Nog {count} tonen",
@@ -362,6 +379,587 @@
       "welcome": {
         "intro": "Hoi, ik ben Stella. Anders dan een gewone chatbot kan ik echt dingen voor je doen op je computer en op het web terwijl we praten.",
         "ask": "Vertel me wat ik van je bord kan halen. Hier een voorproefje van wat ik kan:"
+      },
+      "attachmentTray": {
+        "label": "Bijlagen"
+      },
+      "cloudStatus": {
+        "retry": "Opnieuw proberen",
+        "unreachable": "Kan Stella's cloud niet bereiken."
+      },
+      "sendFailure": {
+        "uploadFailed": "Uploaden is mislukt.",
+        "uploadFailedTitle": "{error} Klik om opnieuw te proberen.",
+        "retryUpload": "{name} opnieuw uploaden",
+        "notSent": "Niet verzonden",
+        "retry": "Opnieuw proberen",
+        "remove": "Verwijderen",
+        "notSentReason": "Niet verzonden.",
+        "runtimeNotResponding": "Stella's runtime op deze computer reageert niet.",
+        "unconfirmed": "Stella kon niet bevestigen dat dit bericht is afgeleverd."
+      },
+      "evidence": {
+        "open": "{title} openen",
+        "play": "Afspelen",
+        "pause": "Pauzeren",
+        "unavailable": "Niet beschikbaar"
+      },
+      "working": {
+        "compacting": "Comprimeren",
+        "done": "Klaar",
+        "doneWith": "Klaar · {status}",
+        "retrying": "Nieuwe poging: {error}",
+        "compactingConversation": "Gesprek comprimeren…",
+        "thinking": "Nadenken",
+        "thinkingLong": "Er goed over nadenken",
+        "commandFailed": "Opdracht mislukt",
+        "still": {
+          "searching": "Nog aan het zoeken",
+          "lookingForFiles": "Nog bestanden aan het zoeken",
+          "drawing": "Nog aan het tekenen",
+          "generating": "Nog aan het genereren",
+          "onX": "Nog bezig op X",
+          "runningIt": "Nog aan het uitvoeren",
+          "workingOnIt": "Er nog mee bezig",
+          "reading": "Nog aan het lezen",
+          "writing": "Nog aan het schrijven",
+          "makingChanges": "Nog aan het aanpassen",
+          "looking": "Nog aan het kijken",
+          "browsing": "Nog aan het browsen",
+          "usingTheComputer": "Nog bezig op de computer",
+          "buildingIt": "Nog aan het bouwen",
+          "lookingBack": "Nog aan het terugkijken",
+          "makingANote": "Nog aan het noteren",
+          "scheduling": "Nog aan het inplannen",
+          "waitingOnYou": "Nog op je aan het wachten",
+          "askingForAccess": "Nog om toegang aan het vragen",
+          "onIt": "Nog steeds bezig",
+          "filming": "Nog aan het filmen",
+          "mappingItOut": "Nog in kaart aan het brengen",
+          "checkingOnATask": "Nog een taak aan het bekijken",
+          "checkingTasks": "Nog taken aan het bekijken",
+          "checkingMyNotes": "Nog mijn notities aan het bekijken",
+          "switchingOver": "Nog aan het overschakelen",
+          "movingOver": "Nog aan het verhuizen"
+        },
+        "status": {
+          "image": [
+            "Schetsen",
+            "Tekenen",
+            "Even uitschetsen",
+            "Uittekenen",
+            "Een opzetje maken",
+            "Een plaatje schilderen",
+            "Iets visueels toveren",
+            "Een afbeelding maken",
+            "Onderweg"
+          ],
+          "mediaGenerate": [
+            "Maken",
+            "Genereren",
+            "Render starten",
+            "Even klaarstomen"
+          ],
+          "x": [
+            "Op X kijken",
+            "Rondkijken op X",
+            "X doorzoeken"
+          ],
+          "imageGen": [
+            "Schetsen",
+            "Tekenen",
+            "Even uitschetsen",
+            "Uittekenen",
+            "Een opzetje maken",
+            "Een plaatje schilderen",
+            "Iets visueels toveren",
+            "Een afbeelding maken",
+            "Render starten",
+            "De scène neerzetten"
+          ],
+          "web": [
+            "Zoeken",
+            "Opzoeken",
+            "Googelen",
+            "Online nakijken",
+            "Het web doorzoeken",
+            "Dat even opzoeken",
+            "Browsen",
+            "Opsporen",
+            "Het internet vragen",
+            "Uitzoeken"
+          ],
+          "schedule": [
+            "Inplannen",
+            "Agenda erbij pakken",
+            "Voorlopig noteren",
+            "Vastleggen",
+            "Datum vrijhouden",
+            "In je agenda zetten",
+            "Tijd vastzetten",
+            "Aantekenen",
+            "Herinnering instellen",
+            "Op de planning zetten"
+          ],
+          "context": [
+            "Terugkijken",
+            "Mijn notities bekijken",
+            "Recente notities bekijken",
+            "De verwijzing zoeken",
+            "Recente activiteit bekijken",
+            "De achtergrond uitzoeken",
+            "Even bijlezen",
+            "Me oriënteren",
+            "Kijken wat ertoe doet"
+          ],
+          "remember": [
+            "Notitie maken",
+            "Dat opbergen",
+            "Opschrijven",
+            "Goed in me opnemen",
+            "Even noteren",
+            "Bewaren voor later",
+            "Veilig wegstoppen",
+            "Aan mijn notities toevoegen"
+          ],
+          "agentWork": [
+            "Ben ermee bezig",
+            "Eraan werken",
+            "Begrepen",
+            "Ik regel het",
+            "Komt voor elkaar",
+            "In orde maken",
+            "Aan de slag",
+            "Het gaat gebeuren",
+            "Heel even",
+            "Een moment"
+          ],
+          "stopAgent": [
+            "Stoppen",
+            "Halt toeroepen",
+            "Afronden",
+            "Tot stilstand brengen",
+            "Stilzetten",
+            "Me terugtrekken"
+          ],
+          "shellCommand": [
+            "Uitvoeren",
+            "Eraan werken",
+            "Opdracht uitvoeren",
+            "Voor elkaar krijgen",
+            "Ben ermee bezig",
+            "Ik regel het",
+            "Het gaat gebeuren",
+            "Heel even"
+          ],
+          "code": [
+            "Eraan werken",
+            "Voor elkaar krijgen",
+            "Ben ermee bezig",
+            "Ik regel het",
+            "Het gaat gebeuren",
+            "Heel even"
+          ],
+          "read": [
+            "Lezen",
+            "Doornemen",
+            "Even kijken",
+            "Doorlezen",
+            "Bestand bekijken",
+            "Vluchtig doorlezen",
+            "Erbij pakken",
+            "Even lezen"
+          ],
+          "write": [
+            "Schrijven",
+            "Opslaan",
+            "Uitschrijven",
+            "Op papier zetten",
+            "Bestand opstellen",
+            "Tekst afmaken",
+            "Klaarzetten"
+          ],
+          "edit": [
+            "Bewerken",
+            "Wijzigingen aanbrengen",
+            "Bijschaven",
+            "Bijwerken",
+            "Verfijnen",
+            "Dingen aanpassen",
+            "Oppoetsen"
+          ],
+          "applyPatch": [
+            "Wijzigingen aanbrengen",
+            "Wijzigingen toepassen",
+            "Code bewerken",
+            "Patchen",
+            "Aan elkaar knopen",
+            "In elkaar zetten",
+            "Code bijwerken"
+          ],
+          "strReplace": [
+            "Bewerken",
+            "Wijzigingen aanbrengen",
+            "Bijschaven",
+            "Tekst bijwerken",
+            "Dingen omwisselen",
+            "Verfijnen"
+          ],
+          "grep": [
+            "Zoeken",
+            "Opzoeken",
+            "Opsporen",
+            "Doorlopen",
+            "Vinden",
+            "Erin duiken",
+            "Bestanden doorzoeken"
+          ],
+          "glob": [
+            "Bestanden zoeken",
+            "Bestanden vinden",
+            "Map doorlopen",
+            "Bestanden doorzoeken",
+            "Bestanden opsporen",
+            "Door bestanden bladeren"
+          ],
+          "viewImage": [
+            "Even kijken",
+            "Afbeelding bekijken",
+            "Afbeelding controleren",
+            "Ernaar kijken",
+            "Het plaatje bestuderen",
+            "Onderzoeken"
+          ],
+          "writeStdin": [
+            "Invoer versturen",
+            "Intypen",
+            "Doorgeven",
+            "Invoeren",
+            "Reageren",
+            "Doorsturen"
+          ],
+          "toolSearch": [
+            "De juiste tool zoeken",
+            "Tools zoeken",
+            "Een tool kiezen",
+            "Tools doorzoeken",
+            "Tools klaarleggen",
+            "Aanpak kiezen"
+          ],
+          "requestCredential": [
+            "Om toegang vragen",
+            "Toegang aanvragen",
+            "Toestemming regelen",
+            "Toegang voorbereiden",
+            "Toegang controleren",
+            "Vragen om te verbinden"
+          ],
+          "askUser": [
+            "Je iets vragen",
+            "Even met je afstemmen",
+            "Op je wachten",
+            "Jouw keuze vragen",
+            "Eerst even vragen",
+            "Aan je voorleggen"
+          ],
+          "requestSecureInput": [
+            "Om een waarde vragen",
+            "Toegang aanvragen",
+            "Je laten invullen",
+            "Toegang voorbereiden",
+            "Op een waarde wachten",
+            "Om de gegevens vragen"
+          ],
+          "useSecureValue": [
+            "Gebruiken zonder te kijken",
+            "Invullen",
+            "Invoeren",
+            "Doorgeven",
+            "Overhandigen",
+            "Erin zetten"
+          ],
+          "multiToolUseParallel": [
+            "Met wat dingen jongleren",
+            "Meerdere dingen doen",
+            "Parallel werken",
+            "Een paar dingen afhandelen",
+            "Multitasken",
+            "Dingen tegelijk uitvoeren"
+          ],
+          "importSource": [
+            "Binnenhalen",
+            "Importeren",
+            "Erbij halen",
+            "Bron laden",
+            "Ophalen",
+            "Inlezen"
+          ],
+          "scriptDraft": [
+            "Opstellen",
+            "Even uitschetsen",
+            "Script schrijven",
+            "In elkaar zetten",
+            "In grote lijnen opzetten",
+            "Stappen uitwerken"
+          ],
+          "html": [
+            "Bouwen",
+            "In elkaar zetten",
+            "Indelen",
+            "Ontwerpen",
+            "Een opzetje maken",
+            "Pagina opstellen"
+          ],
+          "computerUse": [
+            "De computer gebruiken",
+            "Op het bureaublad werken",
+            "De computer besturen",
+            "Ik regel het",
+            "Ben ermee bezig"
+          ],
+          "browser": [
+            "De browser gebruiken",
+            "Opzoeken",
+            "Browsen",
+            "Pagina bekijken",
+            "Ben ermee bezig"
+          ],
+          "task": [
+            "Ben ermee bezig",
+            "Ik regel het",
+            "Eraan werken",
+            "Komt voor elkaar",
+            "Voor elkaar krijgen",
+            "Het gaat gebeuren"
+          ],
+          "cronAdd": [
+            "Inplannen",
+            "Instellen",
+            "Toevoegen",
+            "Voorlopig noteren",
+            "Vastleggen"
+          ],
+          "cronList": [
+            "Planning bekijken",
+            "Bekijken wat gepland staat",
+            "Planning doornemen",
+            "Planning erbij pakken"
+          ],
+          "cronRemove": [
+            "Opruimen",
+            "Verwijderen",
+            "Annuleren",
+            "Van de planning halen"
+          ],
+          "cronRun": [
+            "Uitvoeren",
+            "Aftrappen",
+            "Activeren",
+            "In gang zetten"
+          ],
+          "cronUpdate": [
+            "Planning bijwerken",
+            "Aanpassen",
+            "Verzetten",
+            "Timing bijstellen"
+          ],
+          "heartbeatGet": [
+            "Even polsen",
+            "Vinger aan de pols",
+            "Status bekijken",
+            "Kijken hoe het gaat"
+          ],
+          "heartbeatRun": [
+            "Controle uitvoeren",
+            "Even polsen",
+            "Vinger aan de pols",
+            "Testen"
+          ],
+          "heartbeatUpsert": [
+            "Status opslaan",
+            "Check-in bijwerken",
+            "Loggen",
+            "Vastleggen"
+          ],
+          "heartbeat": [
+            "Even polsen",
+            "Vinger aan de pols",
+            "Status bekijken"
+          ],
+          "bashOutput": [
+            "Uitvoer bekijken",
+            "Kijken hoe het ging",
+            "Even nakijken"
+          ],
+          "killShell": [
+            "Stopzetten",
+            "Stilzetten",
+            "Afronden"
+          ],
+          "webSearch": [
+            "Het web doorzoeken",
+            "Opzoeken",
+            "Online nakijken",
+            "Zoeken",
+            "Het internet vragen"
+          ],
+          "webFetch": [
+            "Een pagina lezen",
+            "Pagina erbij pakken",
+            "Pagina bekijken",
+            "Online lezen"
+          ],
+          "multiEdit": [
+            "Bewerken",
+            "Wijzigingen aanbrengen",
+            "Bijschaven",
+            "Bijwerken"
+          ],
+          "notebookEdit": [
+            "Notebook bewerken",
+            "Wijzigingen aanbrengen",
+            "Bijwerken"
+          ],
+          "ls": [
+            "Bestanden zoeken",
+            "Map bekijken",
+            "Door bestanden bladeren"
+          ],
+          "find": [
+            "Bestanden zoeken",
+            "Bestanden vinden",
+            "Bestanden doorzoeken"
+          ],
+          "todoWrite": [
+            "Uitstippelen",
+            "Een plan maken",
+            "Stappen klaarzetten"
+          ],
+          "noResponse": [
+            "Afronden",
+            "Laatste hand leggen",
+            "Bijna klaar"
+          ],
+          "switchTo": [
+            "Overschakelen",
+            "Elders verdergaan",
+            "Omschakelen"
+          ],
+          "switchDestination": [
+            "Verhuizen",
+            "Van plek wisselen",
+            "Elders verdergaan",
+            "Onderweg"
+          ],
+          "map": [
+            "Een kaart maken",
+            "In kaart brengen",
+            "Op de kaart zoeken",
+            "Op de kaart zetten"
+          ],
+          "connectorStatus": [
+            "Je verbindingen controleren",
+            "Je accounts controleren",
+            "Bekijken wat verbonden is"
+          ],
+          "videoGen": [
+            "Een video maken",
+            "Filmen",
+            "Camera loopt",
+            "Render starten"
+          ],
+          "history": [
+            "Terugkijken"
+          ],
+          "taskHistory": [
+            "Een taak bekijken"
+          ],
+          "taskList": [
+            "Taken bekijken"
+          ],
+          "memory": [
+            "Mijn notities bekijken",
+            "Terugkijken",
+            "Mijn notities erbij pakken"
+          ],
+          "slackMemory": [
+            "Mijn notities bekijken",
+            "Terugkijken",
+            "Even bijlezen"
+          ],
+          "slackRepo": [
+            "Repository kiezen",
+            "Project uitkiezen"
+          ],
+          "fallback": [
+            "Eraan werken",
+            "Ben ermee bezig",
+            "Heel even",
+            "Een moment",
+            "Ik regel het",
+            "Ernaar kijken",
+            "Ik zit erbovenop"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Wachten op {name}",
+        "working": "Bezig…",
+        "completed": "Voltooid",
+        "aMessage": "een bericht",
+        "counts": {
+          "running": {
+            "one": "{count} bezig",
+            "other": "{count} bezig"
+          },
+          "done": {
+            "one": "{count} klaar",
+            "other": "{count} klaar"
+          },
+          "stopped": {
+            "one": "{count} gestopt",
+            "other": "{count} gestopt"
+          },
+          "failed": {
+            "one": "{count} mislukt",
+            "other": "{count} mislukt"
+          },
+          "failedTask": {
+            "one": "{count} mislukt — {name}",
+            "other": "{count} mislukt — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Dat model"
+      },
+      "resource": {
+        "canvas": "Canvas"
+      },
+      "brainPlace": {
+        "thisComputer": "deze computer",
+        "yourComputer": "je computer",
+        "anotherComputer": "een andere computer",
+        "workingHereUntil": "Werkt op deze computer tot {away} terug is",
+        "workingInCloudUntil": "Werkt in de cloud tot {away} terug is",
+        "workingOnUntil": "Werkt op {computer} tot {away} terug is",
+        "signInRequired": "Log in bij Stella om te kiezen waar Stella draait.",
+        "conversationGone": "Dit gesprek bestaat niet voor dit account.",
+        "readFailed": "Kon niet uitlezen waar Stella draait ({status})."
+      },
+      "notice": {
+        "outputLimit": "Het antwoord van Stella werd afgebroken bij de uitvoerlimiet van het model.",
+        "couldntAnswer": "Stella kon nu even niet antwoorden. Probeer het opnieuw.",
+        "claudeCodeMissing": "Stella kon niet antwoorden: Claude Code is niet geïnstalleerd op deze computer.",
+        "stopped": "Gestopt.",
+        "modelUnavailable": "{model} is nu niet beschikbaar. Probeer het over een paar minuten opnieuw of kies een ander model.",
+        "couldntAnswerModelUnavailable": "Stella kon niet antwoorden: {model} is nu niet beschikbaar. Probeer het over een paar minuten opnieuw of kies een ander model.",
+        "geminiLimit": "Stella kon niet antwoorden: je Google-account heeft de gebruikslimiet van Gemini bereikt ({detail}).",
+        "couldntAnswerDetail": "Stella kon niet antwoorden: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Bekijk deze opname.",
+        "attachedContext": "Help me met de bijgevoegde context."
       }
     },
     "media": {
@@ -465,7 +1063,9 @@
         "submitting": "Versturen…",
         "title": "Media",
         "transformVideo": "Video transformeren"
-      }
+      },
+      "download3dModel": "3D-model downloaden",
+      "downloadResult": "Resultaat downloaden"
     },
     "usage": {
       "calls": {
@@ -551,7 +1151,15 @@
       },
       "truncatedWarning": "Toont de laatste 10.000 aanroepen in dit bereik. Verklein het tijdbereik voor exacte totalen.",
       "tryAgain": "Opnieuw proberen",
-      "viewAllThreads": "Alle threads bekijken"
+      "viewAllThreads": "Alle threads bekijken",
+      "execution": {
+        "orchestrator": "Orkestrator",
+        "subAgent": "Subagent",
+        "agent": "Agent"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "onbekend",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -568,7 +1176,13 @@
       "tryingOn": "Looks passen",
       "keep": "Houden",
       "default": "Standaard",
-      "kept": "Gehouden. Vraag Stella om wat dan ook nog te veranderen."
+      "kept": "Gehouden. Vraag Stella om wat dan ook nog te veranderen.",
+      "places": "Plekken",
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} u",
+        "days": "{count} d"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Naar het einde",
@@ -805,7 +1419,7 @@
         "usedOneTime": "van je gratis gebruik gebruikt",
         "rollingNote": "Spreidt je gebruik zodat één drukke periode niet de hele week opmaakt.",
         "weeklyNote": "Spreidt je gebruik zodat één week niet de hele maand opmaakt.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "De limieten per 5 uur en per week spreiden je gebruik over de maand, zodat één drukke periode niet alles kan opmaken.",
         "lighterModel": {
           "rolling": "Je hebt {percent} van je limiet van {hours} uur gebruikt, dus nieuwe chats gebruiken tot {date} het lichtere model.",
           "weekly": "Je hebt {percent} van je weeklimiet gebruikt, dus nieuwe chats gebruiken tot {date} het lichtere model.",
@@ -873,6 +1487,17 @@
         "pro": "Hoger gebruik",
         "max": "Hoogste gebruik"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Upgraden",
+      "descriptionWill": "{model} is niet beschikbaar in het {plan}-abonnement. Stella gebruikt dan haar aanbevolen model. Upgrade om van model te wisselen.",
+      "descriptionIs": "{model} is niet beschikbaar in het {plan}-abonnement. Stella gebruikt nu haar aanbevolen model. Upgrade om van model te wisselen."
+    },
+    "byok": {
+      "useMyOwnKey": "Mijn eigen sleutel gebruiken"
+    },
+    "planUsage": {
+      "tabsLabel": "Abonnement en gebruik"
     }
   },
   "chat": {
@@ -949,65 +1574,218 @@
       "pillAction": "Koppel je abonnement",
       "continue": "Ik heb {plan} gekoppeld. Ga verder.",
       "continueUpgraded": "Ik heb nu {plan}. Ga verder.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Of koppel een abonnement dat je al hebt",
+      "orConnectChatGpt": "Of koppel je ChatGPT-abonnement",
+      "planReady": "Je {plan}-abonnement is actief.",
+      "planSending": "Je {plan}-abonnement is actief. Je bericht wordt verstuurd…",
       "starterLead": "Je gebruikt de starter-AI. Heb je Claude, ChatGPT of Gemini?",
       "starterLeadChatGpt": "Je gebruikt de starter-AI. Heb je ChatGPT?",
       "starterAction": "Koppel voor $ 0 extra"
+    },
+    "providerError": {
+      "chooseModel": "Model kiezen",
+      "upgrade": "Upgraden",
+      "openAiPlans": "AI-abonnementen openen",
+      "chatGptMissing": {
+        "title": "Log op deze computer in bij ChatGPT",
+        "description": "Voor het gekozen ChatGPT-model moet je hier bij ChatGPT zijn ingelogd. Log in via Instellingen › AI-abonnementen of kies een ander model."
+      },
+      "keyNeeded": {
+        "title": "Providersleutel nodig",
+        "description": "Stella kon het gekozen model niet gebruiken omdat de API-sleutel ontbreekt of onleesbaar is. Voeg hem toe of controleer hem in Modellen, of kies een ander model.",
+        "descriptionNamed": "Stella kon het gekozen model niet gebruiken omdat de API-sleutel van {name} ontbreekt of onleesbaar is. Voeg hem toe of controleer hem in Modellen, of kies een ander model.",
+        "addKey": "{name}-sleutel toevoegen"
+      },
+      "modelUnavailable": {
+        "title": "Model niet beschikbaar",
+        "routeDescription": "Stella kon het gekozen model niet gebruiken. Kies een ander model om door te gaan.",
+        "description": "Stella kon het gekozen model niet gebruiken bij de bijbehorende provider. Kies een ander model om door te gaan."
+      },
+      "noModel": {
+        "title": "Geen model beschikbaar",
+        "description": "Log in om Stella te gebruiken, of voeg je eigen providersleutel toe om door te gaan."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code kan niet starten"
+      },
+      "claudeUsageLimit": {
+        "title": "Gebruikslimiet van Claude bereikt",
+        "description": "Je Claude-abonnement heeft de gebruikslimiet bereikt. Probeer het opnieuw nadat die is gereset."
+      },
+      "chatGptAuth": {
+        "title": "Log opnieuw in bij ChatGPT",
+        "description": "ChatGPT heeft de inlog van deze computer beëindigd. Log opnieuw in via AI-abonnementen of kies een ander model."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT laat Stella niet toe op dit account",
+        "description": "Volgens ChatGPT kan dit account of deze werkruimte het abonnement niet in andere apps gebruiken. Koppel een ChatGPT-account met een abonnement dat Codex bevat, of kies een ander model."
+      },
+      "chatGptUsageLimit": {
+        "title": "Gebruikslimiet van ChatGPT bereikt",
+        "description": "De gebruikslimiet van je ChatGPT-abonnement is bereikt. Kies nu een ander model of probeer het opnieuw nadat die is gereset."
+      },
+      "geminiUsageLimit": {
+        "title": "Gebruikslimiet van Gemini bereikt",
+        "description": "Het Gemini-quotum of het AI-tegoed van je Google-account is op. Kies nu een ander model of probeer het opnieuw nadat Google dit heeft gereset."
+      },
+      "geminiLogin": {
+        "title": "Gemini is uitgelogd op deze computer",
+        "description": "Log in met Google via Instellingen › AI-abonnementen of kies een ander model."
+      },
+      "providerUsageLimit": {
+        "title": "De limiet van je modelprovider is bereikt",
+        "description": "Volgens de provider van het gekozen model is je abonnement, quotum of tegoed op. Kies een ander model of controleer dat account."
+      },
+      "rateLimit": {
+        "tooManyTitle": "Te veel verzoeken tegelijk",
+        "title": "Gebruikslimiet van het model bereikt",
+        "description": "Dit model heeft een tijdelijke gebruikslimiet bereikt. Kies een ander model of probeer het zo opnieuw.",
+        "stellaDetail": "Stella krijgt van dit account meer modelverzoeken dan ze tegelijk aanneemt. Wacht een minuut en probeer het opnieuw."
+      },
+      "accountAuth": {
+        "title": "Log opnieuw in",
+        "description": "Je moet je account opnieuw koppelen voordat Stella verder kan."
+      },
+      "providerAccess": {
+        "title": "Toegang tot provider nodig",
+        "description": "Koppel de gekozen provider opnieuw of kies een ander model om door te gaan."
+      },
+      "chatGptModelRestriction": {
+        "title": "Dit model zit niet in je ChatGPT-abonnement",
+        "description": "ChatGPT biedt het gekozen model niet aan voor dit account. Kies een van de modellen uit je abonnement."
+      },
+      "contextLimit": {
+        "title": "Deze chat is te lang",
+        "description": "Start een nieuwe chat of verwijder een paar bijlagen en probeer het daarna opnieuw."
+      },
+      "contentBlocked": {
+        "title": "Het model kon daar geen antwoord op geven",
+        "description": "Het model heeft dit verzoek geblokkeerd. Formuleer het anders of kies een ander model."
+      },
+      "localModelUnreachable": {
+        "title": "Je lokale model draait niet"
+      },
+      "localModelMissing": {
+        "title": "Dat lokale model is niet geïnstalleerd"
+      },
+      "timeout": {
+        "title": "Het antwoord duurde te lang",
+        "description": "Het model deed er te lang over om te antwoorden. Probeer het opnieuw."
+      },
+      "network": {
+        "title": "Stella kon geen verbinding maken",
+        "description": "Controleer je internetverbinding en probeer het opnieuw."
+      },
+      "modelUnavailableNow": {
+        "title": "Dit model is nu niet beschikbaar"
+      },
+      "couldntAnswer": {
+        "title": "Stella kon nu even niet antwoorden"
+      },
+      "serviceUnavailable": {
+        "title": "Stella heeft moeite met verbinden",
+        "description": "De modeldienst is tijdelijk niet beschikbaar. Probeer het zo opnieuw."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT accepteerde dat verzoek niet",
+        "description": "ChatGPT heeft dit verzoek met jouw abonnement geweigerd. Probeer het opnieuw of kies een ander model."
+      },
+      "malformed": {
+        "title": "Stella kon dat verzoek niet versturen",
+        "description": "Iets in de opmaak van het verzoek werd niet geaccepteerd. Probeer het opnieuw."
+      },
+      "unknown": {
+        "title": "Stella kon dit niet afronden",
+        "description": "Stella kon dit antwoord niet afronden. Probeer het opnieuw."
+      },
+      "planLimit": {
+        "description": "Stella pauzeert tot je limiet is gereset. Voeg extra tegoed toe of upgrade om nu verder te gaan."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella is nog aan het opstarten",
+      "startingDescription": "Probeer het zo opnieuw.",
+      "syncingTitle": "Het inloggen wordt nog gesynchroniseerd",
+      "syncingDescription": "Wacht een paar seconden en probeer het opnieuw.",
+      "setupTitle": "Het instellen van Stella is niet afgerond",
+      "setupDescription": "Start Stella opnieuw en probeer het nog eens.",
+      "couldNotStartTitle": "Stella kon niet starten",
+      "runtimeMissing": "Stella's runtime is niet beschikbaar.",
+      "runtimeUnavailable": "Stella's runtime is niet beschikbaar.",
+      "holdFailed": "Dit bericht kon niet achter het vorige in de wachtrij worden gezet. Verstuur het zo opnieuw."
+    },
+    "messageNotSent": "Bericht niet verzonden",
+    "messageNotDelivered": "Bericht niet afgeleverd",
+    "safeguard": {
+      "failed": "Dat is niet gelukt: {error}",
+      "title": "Dit antwoord is gestopt",
+      "titleAfterRemoval": "Nog steeds gestopt door het veiligheidssysteem",
+      "description": "Dat kan per ongeluk gebeuren. Verwijder de berichten waarop het stopte en ga verder.",
+      "descriptionSwitch": "Dat kan per ongeluk gebeuren. Verwijder de berichten waarop het stopte en ga verder, of ga door met {label}.",
+      "descriptionModel": "Het veiligheidssysteem van {model} heeft het gestopt. Dat kan per ongeluk gebeuren. Verwijder de berichten waarop het stopte en ga verder.",
+      "descriptionModelSwitch": "Het veiligheidssysteem van {model} heeft het gestopt. Dat kan per ongeluk gebeuren. Verwijder de berichten waarop het stopte en ga verder, of ga door met {label}.",
+      "descriptionAfterRemoval": "Waarschijnlijk wordt het veroorzaakt door iets eerder in het gesprek. Verwijder ook deze berichten of begin opnieuw: je geschiedenis blijft bewaard en Stella begint opnieuw zonder de eerdere context.",
+      "remove": "Berichten verwijderen",
+      "continueWith": "Doorgaan met {label}",
+      "startFresh": "Opnieuw beginnen",
+      "cleared": "Opnieuw begonnen. Stella ziet het gesprek vóór dit punt niet meer.",
+      "continuing": "Verder met {label}.",
+      "stoppedReply": "Het veiligheidssysteem van het model heeft dit antwoord gestopt."
+    },
+    "messageSound": {
+      "unavailable": "Instellingen voor het berichtgeluid zijn niet beschikbaar in dit venster."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Annuleren…",
+      "done": "Klaar",
+      "finishing": "Afronden…",
+      "useCloudBrowser": "De browser van Stella gebruiken"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
+      "body": "Voer deze code in op de site en kom daarna hier terug.",
       "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "copied": "Gekopieerd",
+      "copy": "Code kopiëren",
+      "open": "Site openen",
+      "title": "Inloggen bij {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Dat is niet gelukt. Probeer het opnieuw.",
+      "expired": "Deze inlog is niet meer nodig.",
+      "liveView": "Kan de inlogpagina niet laden. Probeer het opnieuw.",
+      "liveViewBoundary": "Kan de inlogpagina niet laden.",
+      "verificationUrl": "Kan die pagina niet openen."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Voer een code in voor {origin}",
+      "open": "Openen",
+      "signIn": "Inloggen bij {origin}",
+      "title": "Actie nodig"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella vraagt je de volgende keer opnieuw in te loggen.",
+      "confirmTitle": "Uitloggen bij alle sites?",
+      "defaultProfile": "Opgeslagen logins",
+      "description": "Sites waarop Stella voor je is ingelogd.",
+      "reset": "Opnieuw instellen",
+      "resetComplete": "Uitgelogd bij alle sites.",
+      "resetFailed": "Uitloggen is niet gelukt. Probeer het opnieuw.",
+      "resetting": "Opnieuw instellen…",
+      "title": "Browserlogins"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Log in om verder te gaan. Stella kan niet zien wat je typt.",
+      "checking": "Inloggen bij {origin} afronden",
+      "frameTitle": "Inloggen bij {origin}",
+      "localNotice": "Stella kan niet zien wat je typt",
+      "localOriginFallback": "Overgeschakeld naar de browser van Stella om het inloggen af te ronden.",
+      "localTransferFallback": "Kan die inlog niet bevestigen. Probeer het opnieuw in de browser van Stella.",
+      "preparing": "Inlogpagina laden…",
+      "privateNotice": "Stella kan niet zien wat je typt",
+      "resumingBody": "Stella gaat verder waar ze gebleven was.",
+      "title": "Inloggen bij {origin}"
     }
   },
   "cloudConnector": {
@@ -1025,7 +1803,9 @@
       "connected": "Google verbonden",
       "connectedBody": "{email} is verbonden met Stella.",
       "failed": "Google is niet verbonden",
-      "failedBody": "Begin opnieuw met Google verbinden vanuit Stella."
+      "failedBody": "Begin opnieuw met Google verbinden vanuit Stella.",
+      "signInFirst": "Log in bij Stella en verbind Google daarna opnieuw.",
+      "checkConnection": "Controleer je verbinding en probeer het opnieuw."
     }
   },
   "common": {
@@ -1051,12 +1831,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Een bericht dicteren",
+      "dictateStop": "Dicteren stoppen en versturen",
+      "readAloudOff": "Antwoorden voorlezen: uit",
+      "readAloudOn": "Antwoorden voorlezen: aan",
+      "voice": "Spraakgesprek starten",
+      "voiceStop": "Spraakgesprek beëindigen"
     },
     "badge": {
       "running": {
@@ -1065,20 +1845,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Openen in Stella",
+      "typing": "Stella antwoordt"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Vraag het Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Het invoerveld sluiten",
+      "open": "Vraag het Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Maatje verbergen",
+      "openStella": "Stella openen",
+      "quit": "Stella afsluiten"
     }
   },
   "desktop": {
@@ -1092,6 +1872,13 @@
         "quit": "Afsluiten",
         "relaunch": "Opnieuw starten",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Opdracht kopiëren",
+        "message": "Linux kan Stella op deze computer zonder waarschuwing afsluiten",
+        "detailNoRtkit": "Stella is gestart met een realtime-CPU-limiet van 0, waardoor Linux onderdelen ervan zonder waarschuwing kan afsluiten: het venster kan opnieuw laden of Stella kan vanzelf stoppen.\n\nDit gebeurt wanneer RealtimeKit (rtkit) niet is geïnstalleerd: PipeWire stelt die limiet dan in voor je bureaublad, en elke app die je daarvandaan opent neemt hem over.\n\nInstalleer rtkit om dit op te lossen (bijvoorbeeld met {pacman} of {apt}) en log daarna uit en weer in.\n\nOf schakel, zonder iets te installeren, het realtime-verzoek van PipeWire voor apps uit: ‘{button}’ zet de opdracht op je klembord. Voer die uit in een terminal en log daarna uit en weer in.",
+        "detailInherited": "Stella is gestart met een realtime-CPU-limiet van 0, waardoor Linux onderdelen ervan zonder waarschuwing kan afsluiten: het venster kan opnieuw laden of Stella kan vanzelf stoppen.\n\nHet programma dat Stella heeft geopend, heeft die limiet doorgegeven. Log uit en weer in en open Stella daarna via je appmenu. Blijft het gebeuren, voer dan {command} uit in een terminal: de uitvoer hoort niet 0 te zijn. Bureaubladen zonder RealtimeKit (rtkit) veroorzaken dit via PipeWire; rtkit installeren lost het op."
       }
     },
     "oauth": {
@@ -1120,6 +1907,311 @@
     },
     "update": {
       "holding": "Stella wordt bijgewerkt"
+    },
+    "startup": {
+      "profileInUse": "Er draait nog een andere kopie van Stella op deze computer en die reageert niet. Als je de computer opnieuw opstart, wordt die afgesloten.",
+      "failedFallback": "Er is een fout opgetreden bij het starten van Stella."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Door deze wijziging werkte Stella niet meer, dus die is teruggedraaid.",
+        "stoppedShowing": "Door deze wijziging werd Stella niet meer getoond, dus die is teruggedraaid.",
+        "runtimeStopped": "Door deze wijziging startte de runtime van Stella niet meer, dus de wijziging is teruggedraaid.",
+        "runtimeWouldNotStart": "De runtime van Stella start niet met deze wijziging, dus de wijziging is niet toegevoegd.",
+        "windowCouldNotShow": "Het venster kon deze wijziging niet tonen."
+      },
+      "unknownUpdate": "Onbekende update."
+    },
+    "menu": {
+      "delete": "Verwijderen",
+      "forceReload": "Geforceerd opnieuw laden",
+      "bringAllToFront": "Alles op voorgrond",
+      "help": "Help",
+      "hideOthers": "Andere verbergen",
+      "minimize": "Minimaliseren",
+      "pasteAndMatchStyle": "Plakken en stijl aanpassen",
+      "redo": "Opnieuw",
+      "actualSize": "Ware grootte",
+      "selectAll": "Alles selecteren",
+      "services": "Voorzieningen",
+      "openRecent": "Recente openen",
+      "clearMenu": "Menu wissen",
+      "showSubstitutions": "Vervangingen tonen",
+      "smartQuotes": "Slimme aanhalingstekens",
+      "smartDashes": "Slimme streepjes",
+      "textReplacement": "Tekstvervanging",
+      "startSpeaking": "Voorlezen starten",
+      "stopSpeaking": "Voorlezen stoppen",
+      "toggleDeveloperTools": "Ontwikkelaarstools tonen/verbergen",
+      "toggleFullScreen": "Volledig scherm aan/uit",
+      "undo": "Ongedaan maken",
+      "showAll": "Alles tonen",
+      "window": "Venster",
+      "zoom": "Zoom",
+      "zoomIn": "Inzoomen",
+      "zoomOut": "Uitzoomen",
+      "checkSpellingWhileTyping": "Spelling controleren tijdens typen",
+      "file": "Bestand",
+      "edit": "Bewerken",
+      "view": "Weergave",
+      "share": "Delen",
+      "closeWindow": "Venster sluiten",
+      "close": "Sluiten",
+      "about": "Over",
+      "aboutApp": "Over {app}",
+      "hideApp": "{app} verbergen",
+      "quitApp": "{app} afsluiten",
+      "exit": "Afsluiten",
+      "quit": "Afsluiten",
+      "substitutions": "Vervangingen",
+      "speech": "Spraak"
+    },
+    "power": {
+      "working": "Stella is aan het werk"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Deze app staat niet meer op deze computer.",
+        "noHelper": "Deze app heeft geen helper op deze computer.",
+        "untrusted": "De helper van deze app draait niet voor andere apparaten: Stella heeft hem niet op deze computer opgeslagen.",
+        "changed": "De helper van deze app is gewijzigd sinds Stella hem opsloeg en draait daarom niet. Vraag Stella op deze computer om de app opnieuw op te slaan.",
+        "badPath": "Dat is geen pad op de helper van de app.",
+        "badMethod": "De helper van de app kan geen {method}-verzoek aannemen.",
+        "tooLarge": "Wat de app vanaf een ander apparaat naar zijn helper stuurt, is beperkt tot {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "De microfoon is niet gestart: controleer of er een is aangesloten en of Stella die mag gebruiken",
+        "micUnavailable": "De microfoon is niet beschikbaar: hij staat uit in de instellingen van Stella, of Stella mag hem niet gebruiken",
+        "micCouldNotOpen": "De microfoon kon niet worden geopend",
+        "micStopped": "De microfoon is gestopt",
+        "audioTookTooLong": "Het lezen van die audio duurde te lang",
+        "audioTooLong": "Die audio is te lang om te transcriberen",
+        "audioSampleRate": "De samplefrequentie van die audio kan Stella niet lezen",
+        "audioChannels": "Die audio heeft meer kanalen dan Stella kan lezen",
+        "dictationNotReady": "Het dictee van Stella is nog niet klaar: probeer het zo opnieuw"
+      },
+      "versionGone": "Die versie staat niet meer in dit gesprek.",
+      "engineDidNotStart": "De vensterengine van Stella heeft de weergave niet gestart (geen antwoord binnen {seconds} s)",
+      "fileGone": "Het bestand van de weergave is verdwenen.",
+      "cannotRead": "Kan de weergave niet lezen: {error}",
+      "folders": {
+        "nothingAt": "Er staat niets op ‘{path}’ in de map",
+        "gone": "De map ‘{name}’ is er niet meer: kies hem opnieuw",
+        "moved": "De map ‘{name}’ is verplaatst of gewijzigd: kies hem opnieuw",
+        "replaced": "De map ‘{name}’ is vervangen door een andere: kies hem opnieuw",
+        "protected": "Dat zijn de eigen gegevens van Stella, waar weergaven niet bij kunnen: kies een andere map",
+        "cannotRead": "Het systeem staat Stella niet toe ‘{path}’ te lezen",
+        "cannotChange": "Het systeem staat Stella niet toe ‘{path}’ te wijzigen",
+        "exists": "‘{path}’ bestaat al",
+        "outside": "‘{path}’ leidt buiten de map, dus de weergave kan er niet bij",
+        "needsView": "Mappen werken in een weergave of app die met de view-tool is gemaakt en op deze computer is geopend",
+        "protectedPath": "‘{path}’ hoort bij de eigen gegevens van Stella, waar weergaven niet bij kunnen",
+        "notFolderAnymore": "‘{name}’ is geen map meer",
+        "fileInPath": "‘{name}’ in ‘{path}’ is een bestand, geen map",
+        "folderNotFile": "‘{path}’ is een map, geen bestand",
+        "tooBigToRead": "‘{path}’ is {size} MB; weergaven lezen bestanden tot {max} MB (gebruik {call} om een groter bestand te tonen of te bewaren)",
+        "isFolder": "‘{path}’ is een map",
+        "fileNotFolder": "‘{path}’ is een bestand, geen map",
+        "isFile": "‘{path}’ is een bestand",
+        "copyEntries": "Een kopie kan uit maximaal {count} bestanden en mappen bestaan",
+        "copyBytes": "Een kopie kan maximaal {gigabytes} GB bevatten",
+        "tooBigToHold": "‘{path}’ is groter dan {gigabytes} GB, te groot voor een weergave",
+        "holdsData": "‘{path}’ bevat de eigen gegevens van Stella, die weergaven niet kunnen verplaatsen of kopiëren",
+        "insideItself": "‘{path}’ kan niet in zichzelf worden geplaatst",
+        "existsOverwrite": "‘{path}’ bestaat al (geef {option} mee om het te vervangen)",
+        "onlyFileReplaces": "‘{path}’ bestaat al; alleen een bestand kan een bestand vervangen",
+        "differentDisks": "‘{from}’ en ‘{to}’ staan op verschillende schijven: kopieer het en verwijder daarna het origineel",
+        "notThisView": "Die map hoort niet meer bij deze weergave: kies hem opnieuw met {call}",
+        "pickedGone": "{path} bestaat niet",
+        "pickedNotFolder": "{path} is geen map",
+        "wholeDisk": "Een hele schijf kan niet de map van een weergave zijn: kies een map op die schijf",
+        "bytesLimit": "Bytes uit een weergave mogen maximaal {megabytes} MB zijn",
+        "holdsDataRemove": "‘{path}’ bevat de eigen gegevens van Stella, die weergaven niet kunnen verwijderen"
+      },
+      "trash": {
+        "otherDisk": "{name} staat op een andere schijf dan de prullenmand en is daarom niet verwijderd",
+        "failed": "{name} kon niet naar de prullenmand worden verplaatst ({error})",
+        "recycleBinFailed": "{name} kon niet naar de prullenbak worden verplaatst",
+        "recycleBinFailedDetail": "{name} kon niet naar de prullenbak worden verplaatst: {error}",
+        "none": "Dit systeem heeft geen prullenmand die Stella kan gebruiken"
+      },
+      "files": {
+        "limit": "Bestanden uit een weergave mogen maximaal {megabytes} MB zijn",
+        "tooBig": "{name} is groter dan {megabytes} MB, te groot om in een weergave te lezen"
+      }
+    },
+    "draftPreview": {
+      "gone": "Het concept ‘{name}’ is niet meer in bewerking (het is afgerond of verwijderd).",
+      "title": "Voorbeeld: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "Er is een ander dictee gestart.",
+      "stopped": "De microfoon is gestopt.",
+      "couldNotOpen": "De microfoon kon niet worden geopend.",
+      "takenElsewhere": "Iets anders in Stella is de microfoon gaan gebruiken."
+    },
+    "fileDialog": {
+      "images": "Afbeeldingen",
+      "files": "Bestanden"
+    },
+    "files": {
+      "missingSource": "Bronbestand ontbreekt.",
+      "onlyFiles": "Alleen bestanden kunnen worden opgeslagen.",
+      "missingLink": "Bestandslink ontbreekt.",
+      "onlyWebLinks": "Alleen weblinks kunnen worden opgeslagen.",
+      "downloadFailed": "Kon het bestand niet downloaden ({status}).",
+      "couldNotReadImage": "Kon afbeelding niet lezen.",
+      "nothingCopyableInAttachment": "De bijlage bevat niets om te kopiëren.",
+      "nothingToCopy": "Niets om te kopiëren."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Gebruik bij vergrendelde computer is alleen beschikbaar op macOS.",
+      "statusUnavailable": "Status van gebruik bij vergrendelde computer niet beschikbaar.",
+      "enableFailed": "Gebruik bij vergrendelde computer inschakelen mislukt.",
+      "installIncomplete": "De installatie voor gebruik bij vergrendelde computer is niet voltooid."
+    },
+    "permissions": {
+      "resetScreen": "Schermmachtiging voor Stella resetten?",
+      "resetMicrophone": "Microfoonmachtiging voor Stella resetten?",
+      "resetDetail": "Stella moet deze machtiging opnieuw vragen wanneer je de volgende keer een functie gebruikt waarvoor die nodig is."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "De modelcatalogus van de Stella-runtime is nog niet klaar."
+    },
+    "shortcuts": {
+      "unavailable": "Sneltoets ‘{shortcut}’ ({label}) is niet beschikbaar.",
+      "keptInstead": "{error} In plaats daarvan blijft ‘{shortcut}’ actief.",
+      "noFallback": "{error} Er is geen vervangende sneltoets actief.",
+      "dictation": "Dictee",
+      "voiceRealtime": "Realtime spraak",
+      "recordScreen": "Scherm opnemen"
+    },
+    "voice": {
+      "addOpenAiKey": "Voeg bij Modellen een OpenAI-sleutel toe om die voor spraak te gebruiken.",
+      "addXaiKey": "Voeg bij Modellen een xAI-sleutel toe om die voor spraak te gebruiken.",
+      "standInRefused": "De AI van deze kopie is de stand-in, die antwoordt vanuit zijn script en geen echte provider bereikt: spraak is hier niet beschikbaar (start de kopie met --ai real om spraak te gebruiken)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Werk van je andere apparaten toestaan?",
+      "notificationBodyNamed": "{device} vroeg om werk uit te voeren op deze computer. Open Stella om te antwoorden.",
+      "notificationBody": "Een ander apparaat van je vroeg om werk uit te voeren op deze computer. Open Stella om te antwoorden."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "{count} ongelezen bericht van Stella",
+        "other": "{count} ongelezen berichten van Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella is je login nog aan het bevestigen.",
+      "verificationTimeout": "De verificatie dat je een mens bent is in je browser niet afgerond. Probeer het opnieuw.",
+      "verificationBrowser": "Stella kon je browser niet openen voor de verificatie dat je een mens bent.",
+      "unreachable": "De inlogdienst was niet bereikbaar.",
+      "malformedSession": "De inlogdienst gaf ongeldige sessiegegevens terug.",
+      "verificationPending": "De verificatie van de sessie loopt nog.",
+      "sessionListUnreadable": "De sessielijst was onleesbaar.",
+      "sessionInactive": "Die sessie is niet meer actief."
+    },
+    "agentWork": {
+      "backgroundWork": "Werk op de achtergrond",
+      "canvas": "Canvas",
+      "workingOnTasks": {
+        "one": "Bezig met {count} taak",
+        "other": "Bezig met {count} taken"
+      },
+      "progress": "{completed} van {total} klaar",
+      "finished": "Klaar",
+      "workingInBackground": "Werkt op de achtergrond",
+      "task": "Taak"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella moet {name} openen in je browser. Voer de code in die hier wordt getoond om de verbinding goed te keuren.",
+      "purpose": "{name} verbinden",
+      "apiKeyDetail": "Stella heeft je {name}-sleutel nodig om de dienst te gebruiken. Die wordt op deze computer alleen voor {name} opgeslagen en nooit aan de agent getoond.",
+      "keyLabel": "{name}-sleutel",
+      "withCode": "{description} Voer daar deze code in: {code}",
+      "openDefault": "Stella moet {name} openen in je browser.",
+      "signInDetail": "Log in je browser in bij {name}, zodat Stella verder kan.",
+      "signInLabel": "Inloggen bij {name}",
+      "openSignInPage": "Inlogpagina openen",
+      "notNow": "Niet nu"
+    },
+    "browserExtensionConnect": {
+      "name": "Stella-browserextensie",
+      "description": "Hiermee werkt Stella in je eigen browser, in eigen tabbladen, zodat sites openen terwijl je bent ingelogd.",
+      "reason": "De browser van Stella werkt ook zonder, maar deze taak heeft een site nodig waarop je bent ingelogd.",
+      "rootUnavailable": "De hoofdmap van Stella is niet beschikbaar.",
+      "failed": "Verbinding mislukt."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} wordt in Stella Drive alleen online bewaard en Stella is nog niet klaar om het te downloaden. Probeer het zo opnieuw.",
+      "onlineOnly": "{name} wordt alleen online bewaard. Maak verbinding met internet om het te openen.",
+      "downloadFailedDetail": "Stella Drive kon {name} niet downloaden ({error}).",
+      "downloadFailed": "Stella Drive kon {name} niet downloaden."
+    },
+    "deviceFiles": {
+      "signedOut": "Log in om bestanden van je andere apparaten te openen.",
+      "computerNoAnswer": "Die computer kon niet antwoorden.",
+      "signedOutComputers": "Log in om bestanden van je andere computers te openen.",
+      "cloudUnreachable": "Kon Stella's cloud niet bereiken om dat bestand te openen.",
+      "unreadableAnswer": "Die computer stuurde een onleesbaar antwoord."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter heeft je API-sleutel geweigerd. Controleer hem bij Modellen, onder OpenRouter.",
+      "openRouterNoCredit": "Het tegoed van je OpenRouter-account is op.",
+      "openRouterFailedDetail": "OpenRouter kon dat niet transcriberen ({status}): {error}.",
+      "openRouterFailed": "OpenRouter kon dat niet transcriberen ({status}).",
+      "endedEarly": "Het dictee eindigde voordat het was getranscribeerd.",
+      "slowToGetReady": "Het dictee op deze computer deed er te lang over om klaar te zijn.",
+      "tooSlow": "Het dictee op deze computer duurde te lang.",
+      "onDeviceMissing": "Dicteren op het apparaat is niet geïnstalleerd.",
+      "onDeviceStopped": "Dicteren op het apparaat is gestopt.",
+      "onDeviceFailed": "Dicteren op het apparaat is mislukt ({code})."
+    },
+    "modelDownload": {
+      "locked": "Een andere Stella op deze computer is dit model aan het downloaden.",
+      "lockedDictation": "Een andere Stella op deze computer is het dicteermodel aan het downloaden.",
+      "lockedWakeWord": "Een andere Stella op deze computer is het wekwoordmodel aan het downloaden."
+    },
+    "showStella": {
+      "windowUnavailable": "Het venster van Stella kon niet worden geopend om de opname voor te bereiden.",
+      "notWaiting": "Deze opname wacht niet meer.",
+      "discarded": "De opname is verworpen.",
+      "notInstalled": "Schermopname is niet geïnstalleerd op deze computer."
+    },
+    "officePreview": {
+      "failed": "Office-voorbeeld mislukt.",
+      "timedOut": "Time-out bij het Office-voorbeeld.",
+      "unsupportedFormat": "Het Office-voorbeeld ondersteunt .docx-, .xlsx-, .xlsm- en .pptx-bestanden.",
+      "deviceOffline": "Dit bestand staat op {device}, dat niet online is. Open Stella daar om een voorbeeld te bekijken.",
+      "notAFile": "Het doel van het Office-voorbeeld is geen bestand: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Je Drive is nu niet beschikbaar.",
+      "noPagePreview": "Deze pagina heeft geen voorbeeld.",
+      "notAFolder": "Geen map: {path}",
+      "fileTooLarge": "Bestand te groot om weer te geven ({size} bytes, limiet {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "De Stella-browser werkt, maar zonder de logins van je browser: deze Stella-instantie draait een geïsoleerde browserbrug die de browserextensie niet kan bereiken (geen native-messaging-host, privé-loopbackpoort). Gebruik de geïnstalleerde Stella-app of start deze instantie met {setting} om je logins te gebruiken.",
+        "bridgeMissing": "Het binaire bestand van de stella-browser-brug is niet geïnstalleerd voor dit platform, dus agents kunnen de Stella-browser niet besturen en je logins kunnen niet worden geïmporteerd. Installeer stella-browser opnieuw of herstel het.",
+        "extensionNotInstalled": "De Stella-browser werkt zonder de extensie, maar pagina's openen uitgelogd. Installeer de Stella-browserextensie via {url} om de logins van je browser te gebruiken en klik daarna op ‘Verbinden’ in het browserpaneel van Stella.",
+        "extensionDisconnected": "De Stella-browser werkt, maar gebruikt nu niet de logins van je browser: de Stella-browserextensie is geïnstalleerd, maar heeft geen verbinding gemaakt met de brug. Open of activeer een tabblad in de browser waarin de extensie is geïnstalleerd en klik daarna op ‘Verbinden’ in het browserpaneel van Stella.",
+        "authorizationFailed": "De Stella-browser werkt, maar kon zich niet autoriseren bij de daemon van de browserbrug om je logins te importeren. Als je Stella opnieuw start, wordt het token opnieuw uitgegeven.",
+        "connectionLost": "De Stella-browser werkt, maar heeft de verbinding met de browserbrug verloren, waardoor je logins niet gesynchroniseerd blijven. Stella blijft het opnieuw proberen.",
+        "unreachable": "De Stella-browser werkt, maar kon de browserbrug niet bereiken om je logins te importeren. Stella heeft de brug opnieuw gestart en het opnieuw geprobeerd; hij kwam niet op gang.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Nieuw tabblad",
+      "invalidAddress": "Voer een geldig webadres in.",
+      "unsupportedScheme": "Alleen http-, https- en about:blank-URL's zijn toegestaan.",
+      "closed": "De in-app-browser is gesloten.",
+      "previewOnlyStella": "Een Stella-voorbeeldtabblad toont alleen Stella.",
+      "pageStopped": "Browserpagina gestopt: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Het geheugen van deze computer synchroniseert met je account: wis eerst het geheugen van het account en daarna dat van deze computer."
     }
   },
   "errors": {
@@ -1176,11 +2268,73 @@
         "body": "Wat je nu zegt, wordt uitgeschreven zodra het klaar is.",
         "failedTitle": "Dicteren kon niet worden gedownload",
         "failedBody": "Stella probeert het zo opnieuw."
+      },
+      "errors": {
+        "audioReleased": "De audio voor dicteren is tijdens het starten vrijgegeven.",
+        "noSound": "De microfoon geeft geen geluid door.",
+        "onlySilence": "De microfoon gaf alleen stilte door.",
+        "streamUnavailable": "De dicteerstream is niet beschikbaar.",
+        "failed": "Dicteren is mislukt.",
+        "signInRequired": "Log in bij Stella om dictee te gebruiken.",
+        "connectTimeout": "Verbinden met dicteren duurde te lang.",
+        "connectFailed": "Kon geen verbinding maken met dicteren.",
+        "cancelled": "Dicteren geannuleerd.",
+        "noFinalTranscript": "Dicteren is geëindigd zonder definitief transcript.",
+        "disconnected": "Verbinding met dicteren verbroken.",
+        "audioTimeout": "Dicteren ontving te lang geen audio.",
+        "notConnected": "Dicteren is niet verbonden.",
+        "finishTimeout": "Het afronden van dicteren duurde te lang.",
+        "unavailableHere": "Dicteren is niet beschikbaar in dit venster.",
+        "microphoneStopped": "De microfoon is gestopt.",
+        "onDeviceUnavailable": "Dicteren op het apparaat is niet beschikbaar in dit venster.",
+        "failedStatus": "Dicteren is mislukt ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Stem moet nog worden ingesteld",
-      "signInTitle": "Log in om stem te gebruiken"
+      "signInTitle": "Log in om stem te gebruiken",
+      "errors": {
+        "requestFailedDetail": "Spraakverzoek mislukt ({status}): {message}",
+        "leaseEndedConnecting": "De lease voor realtime spraak eindigde tijdens het verbinden",
+        "connectionLost": "Verbinding verbroken",
+        "connectionLostConnecting": "Verbinding voor realtime spraak verbroken tijdens het verbinden",
+        "backendUnavailable": "Stella's backend is niet beschikbaar op dit apparaat.",
+        "sessionClosed": "De realtime spraaksessie is gesloten",
+        "leaseInvalid": "De lease voor realtime spraak was ongeldig",
+        "leaseExpired": "De lease voor realtime spraak is verlopen",
+        "allowanceUsed": "Deze spraaksessie heeft de rest van je Stella-tegoed opgebruikt.",
+        "unknownProviderError": "Onbekende fout van de realtime spraakprovider",
+        "promptTooLong": "De spraakprompt is {length} tekens lang, meer dan de limiet van {max}. Kort hem in bij Prompts.",
+        "gptLiveConnectTimeout": "Time-out bij het verbinden met de GPT-Live-spraaksessie.",
+        "transportDisconnected": "Een verbroken realtime transport kan niet worden verbonden.",
+        "alreadyConnecting": "Het transport voor realtime spraak is al aan het verbinden.",
+        "gptLiveChannelClosed": "Het GPT-Live-datakanaal is tijdens het instellen gesloten.",
+        "gptLiveStartTimeout": "GPT-Live heeft de spraaksessie niet op tijd gestart.",
+        "gptLiveError": "De GPT-Live-spraaksessie meldde een fout.",
+        "providerConnectTimeout": "Time-out bij het verbinden met de realtime spraakprovider.",
+        "channelClosed": "Het datakanaal voor realtime spraak is tijdens het instellen gesloten.",
+        "configureTimeout": "Time-out bij het configureren van de realtime spraaksessie.",
+        "configRejected": "De realtime provider heeft de configuratie van de spraaksessie geweigerd.",
+        "dataChannelFailed": "Datakanaal mislukt",
+        "xaiOpenFailed": "Kon de realtime WebSocket van xAI niet openen",
+        "xaiDisconnectedBeforeOpen": "De realtime WebSocket van xAI is verbroken voordat hij openging",
+        "xaiOpenTimeout": "Time-out na 8 seconden bij het openen van de realtime WebSocket van xAI",
+        "xaiError": "xAI WebSocket-fout",
+        "xaiClosedBeforeOpen": "De realtime WebSocket van xAI is gesloten voordat hij openging ({code} {reason})",
+        "xaiClosed": "xAI WebSocket gesloten ({code} {reason})",
+        "sdpFailed": "SDP-onderhandeling mislukt: {status}",
+        "apiUnavailable": "De spraak-API is niet beschikbaar.",
+        "missingLease": "De Stella-spraaksessie heeft geen lease.",
+        "invalidLease": "Het antwoord voor de Stella-spraaksessie bevatte geen geldige lease.",
+        "xaiUnsupported": "De spraak-API ondersteunt xAI niet in deze build.",
+        "microphoneDisabled": "Microfoontoegang is uitgeschakeld in de instellingen.",
+        "signInRequired": "Log in bij Stella om spraak te gebruiken.",
+        "requestFailed": "Spraakverzoek mislukt ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(codeblok)",
+        "link": "(link)"
+      }
     },
     "showStella": {
       "done": "Klaar",
@@ -1192,7 +2346,8 @@
         "open": "Openen in Stella",
         "discard": "Verwerpen"
       },
-      "tagline": "Praat en teken om Stella te laten zien wat je bedoelt."
+      "tagline": "Praat en teken om Stella te laten zien wat je bedoelt.",
+      "cantRecordHere": "Dit venster kan het scherm niet opnemen."
     }
   },
   "global": {
@@ -1205,8 +2360,8 @@
       "finishingSub": "Je chats worden naar dit account verplaatst. Dit duurt maar even.",
       "finishingTitle": "Inloggen afronden",
       "googleContinue": "Doorgaan met Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Doorgaan met een passkey",
+      "passkeyFailed": "Kon het inloggen met passkey niet afronden. Probeer het opnieuw.",
       "googleStartFailed": "Inloggen met Google kon niet starten.",
       "googleWaiting": "Wachten op Google...",
       "browserContinue": "Doorgaan in browser",
@@ -1246,7 +2401,10 @@
       "welcomeDescription": "Log in met je e-mailadres om Stella te gebruiken.",
       "welcomeSub": "Gebruik Stella op je telefoon en houd alles gesynchroniseerd op al je apparaten.",
       "welcomeSubWeb": "Gratis, zonder creditcard.",
-      "welcomeTitle": "Welkom bij Stella"
+      "welcomeTitle": "Welkom bij Stella",
+      "identityUnverified": "Stella kon de ingelogde identiteit niet verifiëren.",
+      "handoffFailedTitle": "Inloggen kon niet worden afgerond",
+      "handoffFailedBody": "Je bestaande Stella-sessie is nog actief. Je kunt opnieuw proberen in te loggen."
     },
     "integrations": {
       "connectStellaApp": "Verbinden met Stella-app",
@@ -1292,13 +2450,13 @@
       "synced": "Deze chat is aan je account toegevoegd."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Toestaan",
+      "body": "Een ander apparaat van je vroeg om werk uit te voeren op deze computer. Als je dit toestaat, kan werk dat vanaf je apparaten wordt gestuurd hier worden uitgevoerd.",
+      "bodyFrom": "{requester} vroeg om werk uit te voeren op deze computer. Als je dit toestaat, kan werk dat vanaf je apparaten wordt gestuurd hier worden uitgevoerd.",
+      "decline": "Niet nu",
+      "failed": "Dat antwoord is niet aangekomen. Probeer het opnieuw.",
       "note": "Je kunt dit altijd wijzigen via Instellingen › Privacy.",
-      "title": "Allow work from your other devices?"
+      "title": "Werk van je andere apparaten toestaan?"
     },
     "schedule": {
       "actionFailed": "Actie mislukt.",
@@ -1318,7 +2476,19 @@
         "one": "{count} planning",
         "other": "{count} planningen"
       },
-      "untitledTask": "Geplande taak"
+      "untitledTask": "Geplande taak",
+      "webhookVerify": {
+        "methods": {
+          "github": "GitHub-handtekening",
+          "stripe": "Stripe-handtekening",
+          "slack": "Slack-handtekening",
+          "standard": "Standard Webhooks-handtekening",
+          "hmac": "HMAC-handtekening",
+          "token": "geheim token"
+        },
+        "withHeader": "Geverifieerd met {method} in {header}",
+        "plain": "Geverifieerd met {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Afgemeld",
@@ -2132,22 +3302,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Of vraag me gewoon iets om te beginnen",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "Zodat ik iets kan doen met geselecteerde tekst en wat er onder je cursor staat.",
+        "accessibilityTitle": "Toegankelijkheid",
+        "enable": "Inschakelen",
+        "enabled": "Ingeschakeld",
+        "extensionDesc": "Hiermee kan ik je logins gebruiken door in eigen tabbladen in je browser te werken. Zonder de extensie log je gewoon één keer in in de browser van Stella. Werkt in Chrome, Arc, Brave en Edge.",
+        "extensionOpened": "Geopend",
+        "extensionTitle": "Stella voor Chrome",
+        "getExtension": "Extensie ophalen",
+        "hint": "Dit staat ook allemaal in Instellingen.",
+        "restart": "Stella opnieuw starten",
+        "restartHint": "Schermtoegang werkt pas na een korte herstart.",
+        "screenDesc": "Zodat ik het scherm kan zien als je daarom vraagt.",
+        "screenTitle": "Schermopname",
+        "settledTitle": "Extra's",
         "heading": "Extra's",
         "lead": "Niets hiervan is verplicht, maar elk ervan maakt me nuttiger.",
         "start": "Begin met chatten"
@@ -2161,11 +3331,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Bijna klaar. Nog even wat regelen en dan beginnen we.",
         "signin": "Hoi, ik ben Stella. Je kunt meteen beginnen met chatten."
       },
       "progress": "Voortgang van de installatie",
-      "send": "Send",
+      "send": "Versturen",
       "signin": {
         "body": "Gratis om te beginnen, geen abonnement nodig.",
         "claudeCliMissing": "Installeer eerst Claude Code en probeer het daarna opnieuw.",
@@ -2207,7 +3377,7 @@
         "planLead": "Heb je Claude, ChatGPT of Gemini? Koppel het voor $ 0 extra en Stella draait op de beste modellen ervan.",
         "planLeadClaudeChatGpt": "Heb je Claude of ChatGPT? Koppel het voor $ 0 extra en Stella draait op de beste modellen ervan."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Installatie overslaan"
     },
     "legalFooter": "Door Stella te gebruiken ga je akkoord met onze {terms} en {privacy}.",
     "privacyPolicy": "Privacybeleid",
@@ -2335,7 +3505,10 @@
       "unavailableChooseAnother": "Niet beschikbaar — kies een ander model",
       "verifyingChatGpt": "ChatGPT-modellen verifiëren…",
       "voiceProviderAriaLabel": "Spraakprovider",
-      "waitingForChatGpt": "Wachten op ChatGPT…"
+      "waitingForChatGpt": "Wachten op ChatGPT…",
+      "nativeClaudeCodeHint": "Gebruikt je geïnstalleerde Claude Code-configuratie, skills en MCP-servers in plaats van Stella's eigen omgeving.",
+      "nativeClaudeCode": "In plaats daarvan Claude Code gebruiken",
+      "stellaDefaultWithModel": "Stella-standaard ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2444,7 +3617,9 @@
       "supportLabel": "Supporttoegang",
       "supportOff": "Uit. Zet dit alleen aan als Stella-support erom vraagt, voor een zaak waar jullie samen aan werken.",
       "supportRevoke": "Nu beëindigen",
-      "title": "Je gegevens in Stella Cloud"
+      "title": "Je gegevens in Stella Cloud",
+      "supportActiveUntil": "Aan tot {time}",
+      "logAccessedTool": "Supporttoegang gebruikt ({tool})"
     },
     "telemetry": {
       "accountError": "Telemetrie staat uit op dit apparaat. Je account kon nog niet worden bijgewerkt; Stella blijft het proberen.",
@@ -2629,7 +3804,11 @@
         "removeClaudeBody": "Stella vergeet het op al je computers. Claude Code blijft op elke computer ingelogd.",
         "removeClaudeBodyCloud": "Het wordt afgemeld in de cloud en Stella vergeet het op al je computers. Claude Code blijft op elke computer ingelogd.",
         "removeSignedOutTitle": "Deze afgemelde Claude Code-login verwijderen?"
-      }
+      },
+      "continueWithChatgpt": "Doorgaan met ChatGPT",
+      "planWelcomeTitle": "Je gebruikt je ChatGPT-abonnement",
+      "planWelcomeBody": "ChatGPT-verzoeken in Stella tellen mee voor je ChatGPT-abonnement. Bekijk je gebruik en stel de limiet voor Stella in bij de ChatGPT-instellingen.",
+      "openAiPlans": "AI-abonnementen openen"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modellen",
@@ -2653,7 +3832,11 @@
       "saveMemory": "Geheugeninstelling bijwerken mislukt.",
       "savePermission": "Machtiging {kind} bijwerken mislukt.",
       "savePower": "Energie-instelling bijwerken mislukt.",
-      "saveMessageSound": "Instelling voor berichtgeluid kon niet worden bijgewerkt."
+      "saveMessageSound": "Instelling voor berichtgeluid kon niet worden bijgewerkt.",
+      "permissionStatusUnavailable": "De status van bureaubladtoestemmingen is niet beschikbaar in dit venster.",
+      "permissionsUnavailable": "Bureaubladtoestemmingen zijn niet beschikbaar in dit venster.",
+      "restartUnavailable": "Opnieuw opstarten is niet beschikbaar in dit venster.",
+      "microphoneRequestUnavailable": "Verzoeken om microfoontoestemming zijn niet beschikbaar."
     },
     "executionDevices": {
       "empty": "Er is nog geen computer ingelogd op dit account.",
@@ -2723,7 +3906,15 @@
         "oauthLogin": "OAuth-login mislukt.",
         "saveApiKey": "API-sleutel opslaan mislukt.",
         "accountKeyRejected": "{provider} accepteerde die sleutel niet. Controleer hem en probeer het opnieuw.",
-        "accountSaveFailed": "Opgeslagen op deze computer, maar niet in je Stella-account. Probeer het opnieuw om hem op je telefoon en in de cloud te gebruiken."
+        "accountSaveFailed": "Opgeslagen op deze computer, maar niet in je Stella-account. Probeer het opnieuw om hem op je telefoon en in de cloud te gebruiken.",
+        "localPreferencesMissing": "De modelinstellingen van deze computer zijn niet geladen.",
+        "modelUnavailableRemote": "Dat model kan niet draaien op de andere computer.",
+        "remoteUnreachable": "De andere computer is niet bereikbaar.",
+        "apiKeyStorageUnavailable": "Lokale opslag van API-sleutels is niet beschikbaar in dit venster.",
+        "oauthUnavailable": "OAuth-login is niet beschikbaar in dit venster.",
+        "loadApiKeys": "Lokale API-sleutels laden mislukt.",
+        "claudeCodeCatalogUnavailable": "Modeldetectie van Claude Code is niet beschikbaar.",
+        "catalogUnavailable": "De IPC-brug van de modelcatalogus is niet beschikbaar."
       },
       "favorite": {
         "add": "Favoriet toevoegen",
@@ -2735,12 +3926,16 @@
         "hint": "Elke lokale OpenAI-compatibele server, zoals Ollama.",
         "modelNameAriaLabel": "Naam lokaal model",
         "none": "Er draait geen modelserver op deze computer. Open Ollama of LM Studio met een gedownload model, of voeg je server toe onder Aangepast.",
-        "serverUrlAriaLabel": "URL lokale server"
+        "serverUrlAriaLabel": "URL lokale server",
+        "noKeyNeeded": "Geen API-sleutel nodig",
+        "providerLabel": "Lokaal",
+        "modelLabel": "{model} (lokaal)"
       },
       "openRouter": {
         "hintAfter": "id. Typ er een om het direct te gebruiken.",
         "hintBefore": "OpenRouter accepteert elke",
-        "modelIdAriaLabel": "OpenRouter model-id"
+        "modelIdAriaLabel": "OpenRouter model-id",
+        "hint": "OpenRouter accepteert elke id in de vorm {format}. Typ er een om die direct te gebruiken."
       },
       "reasoning": {
         "high": "Hoog",
@@ -2903,7 +4098,17 @@
       "resultsAriaOne": "{count} resultaat",
       "resultsAriaOther": "{count} resultaten",
       "resultsOne": "{count} resultaat voor",
-      "resultsOther": "{count} resultaten voor"
+      "resultsOther": "{count} resultaten voor",
+      "noMatchingSettings": "Geen overeenkomende instellingen",
+      "quotedQuery": "‘{query}’",
+      "resultsFor": {
+        "one": "{count} resultaat voor",
+        "other": "{count} resultaten voor"
+      },
+      "resultsAria": {
+        "one": "{count} resultaat",
+        "other": "{count} resultaten"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2938,6 +4143,24 @@
       },
       "voiceAgent": {
         "description": "Start of stopt een live spraakgesprek met Stella."
+      },
+      "keys": {
+        "space": "Spatie",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "Page Up",
+        "pageDown": "Page Down",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2964,7 +4187,8 @@
       "title": "Systeemprompt",
       "usingCustom": "Gebruikt je opgeslagen prompt.",
       "usingDefault": "Gebruikt Stella's standaardprompt.",
-      "confirmDeleteTitle": "Deze prompt verwijderen?"
+      "confirmDeleteTitle": "Deze prompt verwijderen?",
+      "copyName": "{name} kopie"
     },
     "tabs": {
       "account": "Account",
@@ -3092,6 +4316,139 @@
       "planOnComputer": "{plan} op {computer}",
       "title": "Always-on Stella",
       "uses": "Gebruikt {plans}."
+    },
+    "theme": {
+      "title": "Thema",
+      "appearance": "Weergave",
+      "light": "Licht",
+      "dark": "Donker",
+      "system": "Systeem",
+      "gradientControls": "Verloopinstellingen",
+      "gradientStyle": "Verloopstijl",
+      "soft": "Zacht",
+      "flat": "Vlak",
+      "gradientColor": "Verloopkleur",
+      "relative": "Relatief",
+      "strong": "Sterk",
+      "names": {
+        "aura": "Fluweel",
+        "ayu": "Amber",
+        "catppuccin": "Rosé",
+        "cocoa": "Cacao",
+        "crimson": "Karmijn",
+        "custom": "Aangepast",
+        "default": "Standaard",
+        "dracula": "Orchidee",
+        "gruvbox": "Herfst",
+        "monokai": "Neon",
+        "nightowl": "Middernacht",
+        "oc-1": "Zandsteen",
+        "sage": "Salie",
+        "shadesofpurple": "Amethist",
+        "slate": "Leisteen",
+        "solarized": "Zonnewende",
+        "vesper": "Gloed"
+      }
+    },
+    "trash": {
+      "title": "Prullenmand",
+      "empty": "Leegmaken",
+      "open": "Prullenmand openen",
+      "detail": {
+        "one": "{count} item · automatisch verwijderd na 30 dagen",
+        "other": "{count} items · automatisch verwijderd na 30 dagen"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Je account of de geheugengeneratie is gewijzigd. Laad de actuele status opnieuw voordat je het nog eens probeert.",
+          "active": "Het cloudgeheugen wordt op dit moment gewist. Tot dat klaar is, kan er geen geheugen worden geüpload.",
+          "notRequired": "Voor deze geheugengeneratie is geen uploadtoestemming meer nodig. Laad de actuele status opnieuw.",
+          "unauthorized": "De ingelogde cloudsessie is gewijzigd. Maak opnieuw verbinding voordat je geheugen uploadt.",
+          "accountUnavailable": "Cloudgegevens voor dit account zijn tijdelijk niet beschikbaar.",
+          "unverifiable": "Stella kon deze toestemming niet veilig verifiëren. Laad de status opnieuw voordat je een nieuwe poging start.",
+          "failed": "Stella kon de uploadtoestemming voor het cloudgeheugen niet verifiëren."
+        },
+        "title": "Geheugen van vóór het wissen",
+        "uploadLabel": "Geheugen uploaden dat op computers is bewaard",
+        "allowing": "Toestaan…",
+        "allowUpload": "Upload toestaan",
+        "syncPaused": "Synchronisatie gepauzeerd. Wis om opnieuw te beginnen vanuit het cloudgeheugen.",
+        "confirmTitle": "Geheugenupload toestaan voor dit account?",
+        "confirmBody": "Elke computer die bij dit account is ingelogd en nog geheugen van vóór het wissen heeft, voegt dat samen met het nieuwe cloudgeheugen. Deze computer begint meteen. Wat uit de cloud is gewist, blijft gewist. Skills blijven ongemoeid.",
+        "eraseDescription": "Verwijdert {personality}, alles onder {memories} en de back-ups van het geheugen in de Stella-map van deze computer, en synchroniseert daarna met het cloudgeheugen. Andere computers houden hun eigen geheugen. Dit kan niet ongedaan worden gemaakt."
+      },
+      "thisComputer": "Deze computer",
+      "localErase": {
+        "erasedToast": "Geheugen gewist op deze computer",
+        "confirmTitle": "Geheugen van deze computer wissen?",
+        "erase": "Wissen",
+        "title": "Geheugen wissen",
+        "erasing": "Wissen…",
+        "eraseHere": "Wissen op deze computer",
+        "description": "Verwijdert {personality}, alles onder {memories} en de back-ups van het geheugen in de Stella-map van deze computer. Dit kan niet ongedaan worden gemaakt."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Versleutelde geheugenobjecten worden definitief uit de cloudopslag verwijderd.",
+          "metadata": "Documentmetadata en indexen van het geheugen worden verwijderd.",
+          "releasing": "De vorige opslaggeneratie van het geheugen wordt vrijgegeven.",
+          "completed": "De vorige geheugengeneratie is definitief gewist."
+        },
+        "issues": {
+          "stale": "Je account of de geheugengeneratie is gewijzigd. Laad de actuele status opnieuw voordat je het nog eens probeert.",
+          "active": "Het geheugen wordt al gewist. Laad de actuele status opnieuw.",
+          "unauthorized": "De ingelogde cloudsessie is gewijzigd. Maak opnieuw verbinding voordat je het geheugen beheert.",
+          "accountUnavailable": "Cloudgegevens voor dit account zijn tijdelijk niet beschikbaar.",
+          "unverifiable": "Stella kon deze wisactie niet veilig verifiëren. Laad de status opnieuw voordat je een nieuwe poging start.",
+          "failed": "Stella kon de status van het wissen van het cloudgeheugen niet verifiëren."
+        },
+        "progress": "{objects} cloudobjecten en {rows} metadatarijen gewist.",
+        "title": "Cloudgeheugen",
+        "erasing": "Cloudgeheugen wordt gewist",
+        "retrying": "De laatste ronde is niet afgerond. Binnenkort volgt een nieuwe poging.",
+        "refreshStatus": "Status vernieuwen",
+        "completed": "Geheugen volledig gewist",
+        "cannotUndo": "Kan niet ongedaan worden gemaakt. Je computers houden hun kopieën.",
+        "starting": "Bezig met starten…",
+        "erase": "Cloudgeheugen wissen",
+        "confirmTitle": "Cloudgeheugen definitief wissen?",
+        "confirmBody": "Hiermee worden alle geheugeninhoud, cloudobjecten, indexen en documentmetadata van dit account uit de hele cloudopslag verwijderd. Dit kan niet worden hersteld. Stella bewaart alleen een voltooiingsbewijs zonder inhoud, om te kunnen aantonen dat het wissen is afgerond.",
+        "finalTitle": "Laatste bevestiging",
+        "finalBody": "Typ {word} om elk eerder geheugenobject en de bijbehorende documentmetadata definitief te verwijderen. De nieuwe geheugengeneratie begint leeg.",
+        "typeToConfirm": "Typ {word} om te bevestigen",
+        "erasePermanently": "Definitief wissen"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Gehost door Stella"
+      },
+      "status": {
+        "active": "actief"
+      },
+      "errors": {
+        "generic": "Dat is niet gelukt. Probeer het opnieuw.",
+        "codeRejected": "Die koppelcode is niet geaccepteerd."
+      },
+      "connectedToast": "GitHub verbonden als {account}.",
+      "title": "Cloudprojecten",
+      "connectedAs": "Verbonden als {accounts}.",
+      "notConfigured": "GitHub-projecten zijn op deze installatie nog niet ingesteld.",
+      "connectHint": "Geef cloudtaken toegang tot je repository's.",
+      "manage": "Beheren",
+      "connect": "Verbinden",
+      "enterCode": "Voer de koppelcode in die GitHub je liet zien.",
+      "connectCode": "Koppelcode",
+      "finish": "Afronden",
+      "newProject": "Nieuw project",
+      "projectName": "Projectnaam",
+      "repoUrlPlaceholder": "URL van GitHub-repository (optioneel)",
+      "repoUrl": "URL van GitHub-repository",
+      "add": "Toevoegen",
+      "controlUnavailable": "Deze cloudbediening is nu niet beschikbaar."
     }
   },
   "shell": {
@@ -3165,7 +4522,8 @@
       "autoUpdate": {
         "label": "Automatische updates",
         "detail": "Stella installeert nieuwe versies zelf op al je computers. Versies die Stella herstarten, wachten tot je naar een andere app overschakelt."
-      }
+      },
+      "autoUpdateSaveFailed": "Kon de voorkeur voor automatische updates niet opslaan."
     },
     "audioPlayer": {
       "exitFullScreen": "Volledig scherm sluiten",
@@ -3176,7 +4534,8 @@
       "seek": "Zoeken",
       "unmute": "Dempen opheffen",
       "video": "Video",
-      "volume": "Volume"
+      "volume": "Volume",
+      "moreOptions": "Meer opties"
     },
     "browser": {
       "connected": "Browser verbonden",
@@ -3192,7 +4551,26 @@
       "serviceMissing": "De browserservice ontbreekt. Installeer Stella opnieuw om deze browser te gebruiken.",
       "signInHint": "Log hier één keer in op sites. Stella onthoudt het.",
       "useMyLogins": "Logins van mijn browser gebruiken",
-      "taskUsingTab": "Een taak gebruikt dit tabblad"
+      "taskUsingTab": "Een taak gebruikt dit tabblad",
+      "newTabTitle": "Nieuw tabblad",
+      "closeTab": "{title} sluiten",
+      "closeUntitledTab": "Tabblad sluiten",
+      "tabsLabel": "Browsertabbladen",
+      "goBack": "Ga terug",
+      "goForward": "Ga vooruit",
+      "reloadPage": "Pagina opnieuw laden",
+      "back": "Terug",
+      "forward": "Vooruit",
+      "reload": "Opnieuw laden",
+      "address": "Adres en zoeken",
+      "errors": {
+        "prepare": "Stella kon de browser niet voorbereiden.",
+        "selectTabs": "Kon de browsertabbladen van deze chat niet selecteren.",
+        "check": "Kon de browser niet controleren.",
+        "connectExtension": "Kon de extensie niet verbinden.",
+        "action": "Browseractie mislukt.",
+        "createTab": "Kon geen tabblad maken."
+      }
     },
     "capture": {
       "failedDescription": "Er ging iets mis bij het maken van de schermafbeelding. Probeer het opnieuw.",
@@ -3213,7 +4591,15 @@
       "primary": "Primair",
       "removeAccountBody": "Stella gebruikt dit account dan niet meer voor {connector}.",
       "removeAccountTitle": "{account} verwijderen?",
-      "removeAccount": "Verwijderen"
+      "removeAccount": "Verwijderen",
+      "on": "Aan",
+      "off": "Uit",
+      "categoryTools": {
+        "one": "{category} · {count} tool",
+        "other": "{category} · {count} tools"
+      },
+      "accountsLabel": "{connector}-accounts",
+      "genericError": "Er ging iets mis."
     },
     "display": {
       "agentThread": {
@@ -3232,8 +4618,8 @@
         },
         "newMessagesWithPreview": "{countPhrase} Nieuwste {role}: {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "Redeneren",
+          "other": "{count} redeneerstappen"
         },
         "retrying": "Opnieuw proberen…",
         "role": {
@@ -3253,8 +4639,8 @@
           "running": "Bezig"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "{count} toolaanroep",
+          "other": "{count} toolaanroepen"
         },
         "toolInput": "Invoer",
         "toolOutput": "Uitvoer",
@@ -3263,7 +4649,9 @@
       },
       "canvas": {
         "loadFailed": "Kon dit canvas niet laden.",
-        "loading": "Laden"
+        "loading": "Laden",
+        "desktopRequired": "Canvasvoorbeeld vereist de Stella-desktopapp.",
+        "untitled": "Canvas"
       },
       "canvasShare": {
         "copyLink": "Link kopiëren",
@@ -3286,7 +4674,10 @@
         },
         "untitled": "Canvas zonder titel",
         "stopSharing": "Stoppen met delen",
-        "allSharedLinks": "Alle gedeelde links"
+        "allSharedLinks": "Alle gedeelde links",
+        "namesAndMore": "{names} en nog {count}",
+        "missingAssets": "Deze pagina gebruikt {names}. Dat kon niet worden meegenomen, waardoor de pagina kapot zou zijn voor iedereen die de link opent.",
+        "tooLarge": "Dit canvas is {size} met de bestanden die het gebruikt; een openbare link kan maximaal {max} bevatten."
       },
       "diff": {
         "changes": "Wijzigingen",
@@ -3296,7 +4687,23 @@
         "noChanges": "Geen wijzigingen gevonden.",
         "emptyTitle": "Nog geen wijzigingen",
         "emptyBody": "Als een taak code bewerkt, verschijnen de wijzigingen hier.",
-        "noChangesTitle": "Geen wijzigingen"
+        "noChangesTitle": "Geen wijzigingen",
+        "justNow": "zojuist",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} u",
+        "daysShort": "{count} d",
+        "batchFiles": {
+          "one": "{count} bestand",
+          "other": "{count} bestanden"
+        },
+        "previousFile": "Vorig bestand",
+        "nextFile": "Volgend bestand",
+        "changedFiles": "Gewijzigde bestanden",
+        "filesChanged": {
+          "one": "{count} bestand gewijzigd",
+          "other": "{count} bestanden gewijzigd"
+        },
+        "recentChanges": "Recente bestandswijzigingen"
       },
       "filePreview": {
         "copy": "Kopiëren",
@@ -3340,7 +4747,19 @@
         "zoom": "Afbeelding inzoomen",
         "imageUnavailable": "Afbeelding niet beschikbaar",
         "videoUnavailable": "Video niet beschikbaar",
-        "audioUnavailable": "Audio niet beschikbaar"
+        "audioUnavailable": "Audio niet beschikbaar",
+        "couldntPlay": "Kon {name} niet afspelen.",
+        "couldntLoad": "Kon {name} niet laden.",
+        "desktopRequired": "Mediavoorbeeld vereist de Electron-hostruntime.",
+        "movedOrDeleted": "{name} is verplaatst of verwijderd.",
+        "copyText": "Tekst kopiëren",
+        "couldntCopy": "Kon niet kopiëren",
+        "model3d": "3D-model",
+        "textTitle": "Tekst",
+        "readFailed": "Kon bestand niet lezen",
+        "importUnavailable": "Media importeren is niet beschikbaar",
+        "importSaveFailed": "Kon geïmporteerd bestand niet opslaan",
+        "unsupportedType": "Niet-ondersteund bestandstype"
       },
       "office": {
         "frameTitle": "{kind}-voorbeeld: {title}",
@@ -3361,7 +4780,18 @@
           "one": "{count} dia",
           "other": "{count} dia's"
         },
-        "zoomAriaLabel": "Zoom voorbeeld"
+        "zoomAriaLabel": "Zoom voorbeeld",
+        "driveUnavailable": "Office-voorbeelden voor Drive-bestanden zijn nog niet beschikbaar.",
+        "desktopRequired": "Office-voorbeelden vereisen de Stella-desktopapp.",
+        "slides": "Dia's",
+        "outline": "Overzicht",
+        "slideDetail": "dia {number}",
+        "previousSlide": "Vorige dia",
+        "previousSection": "Vorige sectie",
+        "nextSlide": "Volgende dia",
+        "nextSection": "Volgende sectie",
+        "updatedAt": "Bijgewerkt {time}",
+        "slideFallback": "Dia {number}"
       },
       "preview": {
         "limited": "Voorbeeld beperkt. Sla het originele bestand op of open het om alle inhoud te zien.",
@@ -3396,7 +4826,13 @@
         "title": "Prullenmand",
         "trashedAgo": "{time} geleden weggegooid",
         "emptyTitle": "Prullenmand is leeg",
-        "emptyBody": "Verwijderde items blijven hier 24 uur staan."
+        "emptyBody": "Verwijderde items blijven hier 24 uur staan.",
+        "justNow": "zojuist",
+        "trashedJustNow": "Zojuist weggegooid",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} u",
+        "daysShort": "{count} d",
+        "unavailable": "De prullenmand is niet beschikbaar in deze build."
       },
       "url": {
         "eyebrow": "Live voorbeeld",
@@ -3409,14 +4845,25 @@
         "failedTitle": "Kan deze map niet openen",
         "failedBody": "De inhoud van deze map kan niet worden weergegeven.",
         "emptyTitle": "Deze map is leeg",
-        "truncated": "Alleen de eerste {count} worden getoond."
+        "truncated": "Alleen de eerste {count} worden getoond.",
+        "delete": "Verwijderen",
+        "deleteName": "{name} verwijderen",
+        "keep": {
+          "downloading": "Wordt gedownload om te bewaren",
+          "kept": "Bewaard op deze computer",
+          "keep": "Op deze computer bewaren",
+          "keptWith": "Bewaard met “{name}”",
+          "releaseHint": "Laat het teruggaan naar de cloud als het niet nodig is",
+          "keepHint": "Download deze map en bewaar hem, inclusief bestanden die later worden toegevoegd"
+        }
       },
       "viewerStrip": {
         "fromStella": "Van Stella",
         "fromYou": "Van jou",
         "position": "{index} van {count} in deze set",
         "previousSet": "Vorige set",
-        "nextSet": "Volgende set"
+        "nextSet": "Volgende set",
+        "everythingInChat": "Alles in deze chat"
       },
       "viewHistory": {
         "title": "Versiegeschiedenis",
@@ -3449,18 +4896,92 @@
         "emptying": "Leegmaken…",
         "emptyConfirmTitle": "Onlangs verwijderd leegmaken?",
         "emptyConfirmBody": "Alles hier wordt voorgoed uit Stella Drive verwijderd en kan niet worden teruggezet.",
-        "emptyConfirm": "Definitief leegmaken"
+        "emptyConfirm": "Definitief leegmaken",
+        "title": "Onlangs verwijderd",
+        "restore": "Terugzetten",
+        "folderFiles": {
+          "one": "{count} bestand",
+          "other": "{count} bestanden"
+        },
+        "deletedJustNow": "zojuist verwijderd",
+        "deletedMinutesAgo": {
+          "one": "{count} min geleden verwijderd",
+          "other": "{count} min geleden verwijderd"
+        },
+        "deletedHoursAgo": {
+          "one": "{count} uur geleden verwijderd",
+          "other": "{count} uur geleden verwijderd"
+        },
+        "deletedYesterday": "gisteren verwijderd",
+        "deletedDaysAgo": {
+          "one": "{count} dag geleden verwijderd",
+          "other": "{count} dagen geleden verwijderd"
+        },
+        "goesToday": "verdwijnt vandaag",
+        "daysLeft": {
+          "one": "nog {count} dag",
+          "other": "nog {count} dagen"
+        },
+        "summary": {
+          "one": "{count} bestand · {size} · {days} dagen bewaard, daarna definitief verwijderd",
+          "other": "{count} bestanden · {size} · {days} dagen bewaard, daarna definitief verwijderd"
+        },
+        "retention": "{days} dagen bewaard, daarna definitief verwijderd",
+        "loadFailed": "Kon Onlangs verwijderd niet laden",
+        "emptyStateTitle": "Hier is niets",
+        "emptyStateBody": "Bestanden die je uit Stella Drive verwijdert, blijven hier staan voordat ze verdwijnen."
       },
       "viewer": {
         "delete": "Verwijderen",
         "deleteConfirmTitle": "“{name}” verwijderen?",
-        "deleteConfirmBodyDrive": "Het gaat naar Onlangs verwijderd in Stella Drive, waar je het {days} dagen kunt terugzetten."
+        "deleteConfirmBodyDrive": "Het gaat naar Onlangs verwijderd in Stella Drive, waar je het {days} dagen kunt terugzetten.",
+        "workspace": "Werkruimte",
+        "shrinkToWindow": "Verkleinen tot zwevend venster",
+        "closeEsc": "Sluiten (Esc)",
+        "saved": "Opgeslagen",
+        "saveFailed": "Kon niet opslaan",
+        "copied": "Gekopieerd",
+        "copyFailed": "Kon niet kopiëren",
+        "linkCopied": "Link gekopieerd",
+        "pathCopied": "Pad gekopieerd",
+        "download": "Downloaden",
+        "more": "Meer",
+        "fileFallback": "Bestand"
+      },
+      "pdf": {
+        "previousPage": "Vorige pagina",
+        "nextPage": "Volgende pagina",
+        "pages": "Pagina's",
+        "page": "Pagina {number}",
+        "pageDetail": "p. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Trend van {from} tot {to}",
+        "trend": "Trend",
+        "pickDates": "Kies datums",
+        "pickDateTime": "Kies een datum en tijd",
+        "pickDate": "Kies een datum",
+        "backToCalendar": "Terug naar de kalender",
+        "time": "Tijd",
+        "today": "Vandaag",
+        "previousMonth": "Vorige maand",
+        "nextMonth": "Volgende maand",
+        "mapWithMarkers": "Kaart: {markers}",
+        "map": "Kaart",
+        "zoomIn": "Inzoomen",
+        "zoomOut": "Uitzoomen",
+        "openTitle": "{title} openen",
+        "view": "Weergave",
+        "dialog": "Dialoogvenster",
+        "loading": "Laden"
       }
     },
     "models": {
       "title": "Modellen",
       "aiLabel": "AI",
-      "showInComposer": "Tonen in het berichtvak"
+      "showInComposer": "Tonen in het berichtvak",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3504,26 +5025,63 @@
         "historyEmpty": "Nog geen gesprekken",
         "historyRetry": "Kon gesprekken niet laden. Probeer opnieuw",
         "newChat": "Nieuwe chat",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Klik nogmaals om te bevestigen",
         "openConversation": "{title} openen",
         "openConversations": "Gesprekken openen",
         "unread": "Ongelezen berichten"
-      }
+      },
+      "whatsNew": "Nieuw",
+      "openFullSchedule": "Volledige planning openen",
+      "progress": "Voortgang"
     },
     "windowControls": {
       "maximize": "Maximaliseren",
       "minimize": "Minimaliseren",
-      "restore": "Herstellen"
+      "restore": "Herstellen",
+      "label": "Vensterbediening",
+      "title": "Venster",
+      "expand": "Uitvouwen"
     },
     "workspace": {
       "activity": "Activiteit",
       "moreFiles": {
-        "one": "{count} more file",
-        "other": "{count} more files"
+        "one": "Nog {count} bestand",
+        "other": "Nog {count} bestanden"
       },
       "viewFiles": {
         "one": "{count} bestand bekijken",
         "other": "{count} bestanden bekijken"
+      },
+      "elapsed": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{count} u",
+        "stillGoing": "nog bezig"
+      },
+      "taskState": {
+        "running": "bezig",
+        "done": "klaar",
+        "failed": "mislukt",
+        "stopped": "gestopt"
+      },
+      "taskFallback": "Taak",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — inklappen",
+      "rowExpand": "{title} — uitklappen",
+      "claudeReadOnly": "Claude · alleen-lezen",
+      "openClaudeConversation": "Claude-gesprek openen",
+      "openTask": "Taak openen",
+      "files": "Bestanden",
+      "schedule": "Planning",
+      "nothingInProgress": "Er is nu niets bezig",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "Gepauzeerd · {computer} staat uit",
+        "computerOff": "Gepauzeerd · de bijbehorende computer staat uit",
+        "usageLimit": "Gepauzeerd · gebruikslimiet bereikt",
+        "signIn": "Gepauzeerd · inloggen nodig"
       }
     },
     "notifications": {
@@ -3553,7 +5111,8 @@
         "stopped": "Gestopt met proberen. Open deze chat opnieuw om het nog eens te proberen."
       },
       "modelNotOnPlan": "Model niet beschikbaar in je abonnement",
-      "stellaUpdated": "Stella is bijgewerkt"
+      "stellaUpdated": "Stella is bijgewerkt",
+      "unreadItem": "Ongelezen, {title}"
     },
     "whatsNew": {
       "title": "Nieuw",
@@ -3576,12 +5135,154 @@
       "allApps": "Alle apps",
       "searchApps": "Zoek in apps en weergaven",
       "noMatches": "Geen resultaten",
-      "browseAll": "Alles bekijken"
+      "browseAll": "Alles bekijken",
+      "age": {
+        "justNow": "Zojuist",
+        "minutes": {
+          "one": "{count} min geleden",
+          "other": "{count} min geleden"
+        },
+        "hours": {
+          "one": "{count} u geleden",
+          "other": "{count} u geleden"
+        },
+        "days": {
+          "one": "{count} d geleden",
+          "other": "{count} d geleden"
+        }
+      },
+      "status": {
+        "open": "Open",
+        "minimized": "Geminimaliseerd",
+        "active": "Actief"
+      },
+      "appsAndViews": "Apps en weergaven",
+      "tab": "Tabblad",
+      "filesEmptyTitle": "Nog geen bestanden",
+      "filesEmptyBody": "Bestanden van Stella verschijnen hier.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Abonnement en gebruik",
       "theme": "Thema",
       "phone": "Stella op je telefoon"
+    },
+    "cloudStartup": {
+      "title": "Stella kon de chat niet starten"
+    },
+    "crash": {
+      "title": "Er ging iets mis",
+      "body": "Er is een onverwachte fout opgetreden. Laad Stella opnieuw of bekijk de logbestanden.",
+      "reload": "Opnieuw laden",
+      "openLogs": "Map met logbestanden openen",
+      "exportLogs": "Debuglogs exporteren",
+      "details": "Technische details"
+    },
+    "launch": {
+      "slow": "Duurt langer dan normaal",
+      "restart": "App opnieuw starten"
+    },
+    "onboardingLabel": "Introductie",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Offline",
+        "updating": "Bijwerken",
+        "reconnecting": "Opnieuw verbinden",
+        "notEnabled": "Niet ingeschakeld",
+        "asking": "Wacht op goedkeuring",
+        "declined": "Geweigerd",
+        "notReady": "Niet gereed"
+      },
+      "title": "Waar Stella werkt",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella kon niet verhuizen",
+      "cloud": "Cloud",
+      "cloudSignIn": "Cloud, Inloggen",
+      "computer": "Computer",
+      "automatic": "Automatisch",
+      "thisComputer": "Deze computer",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Een computer inschakelen…"
+    },
+    "stellaMenu": {
+      "showPet": "Maatje tonen",
+      "liveVoice": "Live spraak",
+      "readAloud": "Antwoorden voorlezen"
+    },
+    "files": {
+      "recency": {
+        "today": "Vandaag",
+        "yesterday": "Gisteren",
+        "thisWeek": "Deze week",
+        "thisMonth": "Deze maand",
+        "older": "Ouder"
+      },
+      "searchGroup": {
+        "files": "Bestanden",
+        "tasks": "Taken",
+        "related": "Gerelateerd"
+      },
+      "claudeReadOnly": "Claude · alleen-lezen",
+      "agent": "Agent",
+      "focusTask": "Focus op deze taak",
+      "showInFolder": "Tonen in map",
+      "delete": "Verwijderen",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Bestand",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "{title} verwijderen",
+      "removeItem": "{title} uit de lijst halen",
+      "dropMediaOnly": "Zet hier een afbeelding, video of audiobestand neer.",
+      "skippedNonMedia": "Sommige bestanden zijn overgeslagen omdat het geen media zijn.",
+      "searchPlaceholder": "Zoek naar alles",
+      "searching": "Zoeken…",
+      "noMatches": "Geen resultaten",
+      "searchingOlder": "Oudere activiteit wordt doorzocht.",
+      "searchIdleTitle": "Nog niets om te doorzoeken",
+      "searchIdleBody": "Bestanden en taken verschijnen hier terwijl je met Stella werkt.",
+      "emptyTitle": "Nog geen bestanden",
+      "emptyBody": "Bestanden van Stella verschijnen hier.",
+      "recentlyDeleted": "Onlangs verwijderd",
+      "otherFiles": "Andere bestanden",
+      "otherFilesLabel": "Andere bestanden, {count}",
+      "otherFilesTitle": "Code, logs, archieven en de rest",
+      "backToFiles": "Terug naar bestanden",
+      "onlyOtherTitle": "Nog geen bestanden om te openen",
+      "onlyOtherBody": "Code, logs en archieven staan onder Andere bestanden."
+    },
+    "quotedQuery": "“{query}”",
+    "sections": {
+      "home": "Home",
+      "schedule": "Planning",
+      "updates": "Updates"
+    },
+    "selectionChip": {
+      "ask": "Vraag het Stella",
+      "askTitle": "Vraag Stella naar deze selectie"
+    },
+    "regionCapture": {
+      "hint": "Klik om een venster vast te leggen - sleep om een gebied vast te leggen - rechtsklik of Esc om te annuleren"
+    },
+    "updateTransition": {
+      "label": "Stella wordt bijgewerkt"
+    },
+    "startup": {
+      "openConversationFailed": "Stella kon je gesprek niet openen.",
+      "openLocalHistoryFailed": "Kon de chatgeschiedenis op deze computer niet openen."
+    },
+    "home": {
+      "noActiveTasks": "Geen actieve taken"
+    },
+    "showStella": {
+      "recordFailed": "Het scherm kon niet worden opgenomen."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Kon afbeelding niet coderen",
+      "loadFailed": "Kon afbeelding niet laden om te kopiëren"
     }
   },
   "sidebar": {
@@ -3595,6 +5296,47 @@
     "imageLightbox": {
       "close": "Voorbeeld sluiten",
       "title": "Afbeeldingsvoorbeeld"
+    },
+    "table": {
+      "copy": "Tabel kopiëren",
+      "download": "Tabel downloaden",
+      "viewFullscreen": "Weergeven op volledig scherm",
+      "exitFullscreen": "Volledig scherm sluiten",
+      "copyAsMarkdown": "Tabel kopiëren als Markdown",
+      "copyAsCsv": "Tabel kopiëren als CSV",
+      "copyAsTsv": "Tabel kopiëren als TSV",
+      "downloadAsCsv": "Tabel downloaden als CSV",
+      "downloadAsMarkdown": "Tabel downloaden als Markdown"
+    },
+    "code": {
+      "downloadFile": "Bestand downloaden",
+      "copyCode": "Code kopiëren"
+    },
+    "notice": {
+      "dismiss": "Sluiten"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "De controle of je een mens bent, kon niet worden geladen.",
+      "verificationTimedOut": "De controle of je een mens bent, duurde te lang. Probeer het opnieuw.",
+      "verificationFailed": "De controle of je een mens bent, is mislukt. Probeer het opnieuw.",
+      "verificationExpired": "De controle of je een mens bent, is verlopen. Probeer het opnieuw."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella is je inlog nog aan het bevestigen.",
+      "accountChanged": "Het account is gewijzigd."
+    },
+    "media": {
+      "audioUnavailable": "Audio is niet beschikbaar in dit venster."
+    },
+    "toast": {
+      "openSettings": "Instellingen openen"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "a.m.",
+      "pm": "p.m."
     }
   },
   "reminders": {
@@ -3612,18 +5354,19 @@
     "failed": "Kan de herinnering niet bijwerken. Probeer het opnieuw."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Wacht op je",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Sluit over {time}",
+      "closing": "Sluit nu",
       "remaining": "Nog {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Dat is niet gelukt. Probeer het opnieuw.",
+      "decline": "Weigeren is niet gelukt. Probeer het opnieuw.",
+      "pinNotSaved": "Stella kon niet vastleggen dat dit apparaat een post-kwantumsleutel heeft verstuurd, dus de waarde is niet verzonden."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella heeft een waarde van je nodig"
     },
     "question": {
       "confirm": "Dit antwoord gebruiken",
@@ -3638,17 +5381,17 @@
       "submit": "Versturen"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Kies",
+      "optional": "optioneel",
+      "privateBadge": "Privé — Stella ziet het nooit",
+      "privateNote": "Privéwaarden blijven op dit apparaat. Stella gebruikt ze zonder ze ooit te lezen.",
+      "relayedPrivateNote": "Privéwaarden worden op dit apparaat versleuteld, zodat alleen de computer die erom vroeg ze kan lezen. Stella gebruikt ze zonder ze ooit te lezen.",
+      "required": "Vul eerst {label} in.",
+      "sharedBadge": "Gedeeld met Stella",
+      "sharedNote": "Gedeelde waarden worden als platte tekst naar Stella gestuurd.",
+      "submit": "Veilig versturen",
+      "submitting": "Versturen…",
+      "decline": "Weigeren",
       "remember": "Onthouden voor de volgende keer",
       "rememberRelayed": "Onthouden voor de volgende keer",
       "rememberOn": "Bewaard als ‘{label}’. Stella gebruikt het opnieuw zonder het je nog eens te vragen; je kunt het altijd verwijderen in {place}.",
@@ -3658,6 +5401,10 @@
       "note": "Notitie toevoegen (optioneel)",
       "provided": "Gegeven",
       "declined": "Geweigerd"
+    },
+    "notification": {
+      "needsAnswer": "{who} heeft een antwoord nodig",
+      "needsValue": "{who} heeft een waarde nodig"
     }
   },
   "schedule": {
@@ -3837,6 +5584,34 @@
         "showAll": "Alles tonen",
         "showLess": "Minder tonen"
       }
+    },
+    "nextRun": {
+      "due": "aan de beurt",
+      "now": "nu",
+      "inMinutes": {
+        "one": "over {count} min",
+        "other": "over {count} min"
+      },
+      "inHours": {
+        "one": "over {count} u",
+        "other": "over {count} u"
+      },
+      "inHoursMinutes": "over {hours} u {minutes} min",
+      "tomorrow": "morgen {time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "Bij webhook",
+      "newMail": "Bij nieuwe e-mail",
+      "mail": "Bij e-mail {filters}",
+      "mailFrom": "van {from}",
+      "mailAbout": "over “{subject}”",
+      "mailMatching": "die overeenkomt met {query}",
+      "command": "Bij uitvoer van {command}",
+      "file": "Bij wijziging van {path}",
+      "stream": "Bij bericht van {url}",
+      "mcpEvent": "Bij {event} van {server}",
+      "mcp": "Bij melding van {server}"
     }
   },
   "selfHost": {
@@ -3899,6 +5674,36 @@
       "body": "Je bent aangemeld als eigenaar. Kies waarmee Stella denkt. Eén is genoeg.",
       "bodyOptional": "Je bent aangemeld als eigenaar. Deze server heeft eigen modellen, dus dit is optioneel: je kunt ook je Claude- of ChatGPT-abonnement of een API-sleutel gebruiken.",
       "settled": "Verbonden met {name}"
+    },
+    "errors": {
+      "timeout": "De server deed er te lang over om te antwoorden.",
+      "unreachableAddress": "De server is niet bereikbaar. Controleer het adres en je verbinding.",
+      "notStellaServer": "Dat adres is geen Stella-server (geen serverinfo op /.well-known/stella).",
+      "infoUnreadable": "De serverinfo kon niet worden gelezen.",
+      "invalidId": "De id van de server is ongeldig.",
+      "differentAddress": "De serverinfo noemt een ander adres.",
+      "noSession": "De server gaf geen sessie terug.",
+      "connectFailed": "De server kon de verbinding niet afronden. Probeer het opnieuw.",
+      "tooManyTries": "Te veel pogingen. Wacht een minuut en probeer het opnieuw.",
+      "linkExpired": "Deze koppellink is verlopen of al gebruikt. Maak een nieuwe op de server.",
+      "notPairingLink": "Dat is geen Stella-koppellink. Die begint met stella://pair.",
+      "cannotSwitchUpdate": "Deze versie van de Stella-app kan nog niet van server wisselen. Werk Stella bij en probeer het opnieuw.",
+      "cannotSwitch": "Deze versie van de Stella-app kan nog niet van server wisselen.",
+      "notSaved": "Deze server is niet opgeslagen op deze computer.",
+      "differentServer": "Op dat adres draait nu een andere server. Verwijder hem en maak opnieuw verbinding.",
+      "unreachable": "De server is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+      "signInFirst": "Log eerst in bij deze server.",
+      "onlySelfHosted": "Alleen een eigen server koppelt apparaten op deze manier.",
+      "pairingStartFailed": "De server kon het koppelen niet starten.",
+      "pairingAnswerUnreadable": "Het koppelantwoord van de server kon niet worden gelezen.",
+      "missingPairing": "Koppeling ontbreekt.",
+      "pairingCheckFailed": "De server kon de koppeling niet controleren.",
+      "pairingStatusUnreadable": "De koppelstatus van de server kon niet worden gelezen.",
+      "signInFailed": "Kon niet inloggen bij de server: {error}",
+      "saveFailed": "Kon de verbinding niet opslaan: {error}",
+      "signInExpired": "Je login bij {server} is verlopen. Plak een nieuwe koppellink van de server om opnieuw te verbinden.",
+      "switchFailed": "Kon niet wisselen: {error}",
+      "notAvailableHere": "Hier niet beschikbaar."
     }
   },
   "contextMenu": {
@@ -3981,7 +5786,23 @@
     "signedInResend": "Ingelogd bij Claude. Stuur je bericht opnieuw om verder te gaan.",
     "keychainTitle": "Claude kan je aanmelding op deze Mac niet vinden",
     "keychainDescription": "Je Claude-aanmelding staat nog in de inlogsleutelhanger van deze Mac, maar zoekopdrachten in Sleutelhanger vinden haar niet, meestal omdat de inlogsleutelhanger van de zoeklijst is gehaald. Er is niets afgemeld.",
-    "keychainHeldDescription": "Je Claude-aanmelding staat nog in de inlogsleutelhanger van deze Mac, maar zoekopdrachten in Sleutelhanger vinden haar niet. Er is niets afgemeld. Je bericht blijft bewaard en gaat weg zodra ze weer gevonden wordt."
+    "keychainHeldDescription": "Je Claude-aanmelding staat nog in de inlogsleutelhanger van deze Mac, maar zoekopdrachten in Sleutelhanger vinden haar niet. Er is niets afgemeld. Je bericht blijft bewaard en gaat weg zodra ze weer gevonden wordt.",
+    "errors": {
+      "standIn": "Claude Code is in deze kopie een stand-in, die geen login nodig heeft.",
+      "notInstalled": "Claude Code is niet geïnstalleerd op deze computer.",
+      "ownLoginSignedIn": "Claude Code is op deze computer al ingelogd met zijn eigen login.",
+      "loginGone": "Die Claude-login staat niet meer op deze computer.",
+      "didNotStart": "Claude Code heeft het inloggen niet gestart. Probeer het opnieuw.",
+      "ended": "Het inloggen bij Claude Code is beëindigd.",
+      "endedStartAgain": "Deze Claude-login is beëindigd. Start hem opnieuw.",
+      "pasteCode": "Plak de code die Anthropic je heeft getoond.",
+      "codeChecking": "Deze code wordt al gecontroleerd.",
+      "codeRejected": "Claude Code heeft die code niet geaccepteerd.",
+      "ownLoginSignOut": "Stella logt de eigen login van Claude Code niet uit.",
+      "canceled": "Inloggen bij Claude is geannuleerd.",
+      "failed": "Inloggen bij Claude is mislukt.",
+      "noLogin": "Claude Code heeft het inloggen afgerond, maar meldt geen login. Probeer het opnieuw."
+    }
   },
   "email": {
     "title": "E-mail",
@@ -4490,6 +6311,16 @@
       "pairingUnfinished": "Het koppelen is niet voltooid.",
       "saveFailed": "Kon dat niet opslaan op dit apparaat. Probeer het opnieuw.",
       "readFailed": "Kon de koppelingen van dit apparaat niet lezen. Probeer het opnieuw."
+    },
+    "requests": {
+      "couldNotAnswer": "Je computer kon dat verzoek niet beantwoorden.",
+      "stillStarting": "Stella is op je computer nog aan het opstarten. Probeer het zo opnieuw.",
+      "unsupported": "Deze versie van Stella kan dat niet.",
+      "claudeSignInUnavailable": "Inloggen bij Claude Code is niet beschikbaar op deze computer.",
+      "appsUnsupported": "Deze versie van Stella kan geen apps uitvoeren voor andere apparaten. Werk Stella bij op deze computer.",
+      "helperNoAnswer": "De helper van de app antwoordde niet.",
+      "savedValuesUnavailable": "Opgeslagen waarden zijn niet beschikbaar op deze computer.",
+      "unknown": "Onbekend verzoek."
     }
   },
   "music": {
@@ -4529,6 +6360,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Akoestisch",
       "cinematic": "Filmisch"
+    },
+    "errors": {
+      "tooLarge": "Het nummer is te groot.",
+      "invalidId": "Ongeldige nummer-id.",
+      "missingLink": "Link naar nummer ontbreekt.",
+      "publicHttpsOnly": "Alleen openbare https-links kunnen in de cache worden opgeslagen.",
+      "dataFolderNotReady": "De gegevensmap van Stella is nog niet klaar.",
+      "downloadFailed": "Kon het nummer niet downloaden ({status})."
     }
   },
   "meetings": {
@@ -4582,6 +6421,372 @@
       "noRecorder": "Om op te nemen heeft deze computer PipeWire of PulseAudio nodig.",
       "needsPermission": "Stella heeft toestemming nodig om de microfoon te gebruiken.",
       "failed": "De opname kon niet starten. Probeer het opnieuw."
+    },
+    "errors": {
+      "pauseFailed": "De opname kon niet worden gepauzeerd.",
+      "resumeFailed": "De opname kon niet worden hervat.",
+      "noNotes": "Stella gaf geen notities terug."
+    },
+    "markdown": {
+      "fallbackTitle": "Vergadering, {date}",
+      "header": "{date} · {minutes} min · opgenomen met de app Vergaderingen van Stella",
+      "notes": "Notities",
+      "ownNotes": "Mijn eigen notities",
+      "transcript": "Transcript",
+      "me": "Ik",
+      "others": "Anderen"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "Voor inloggen bij ChatGPT op deze computer is de Stella-desktopapp nodig."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Downloaden om op deze computer te bewaren",
+      "kept": "Bewaard op deze computer",
+      "onlineHint": "In de cloud; wordt gedownload bij openen",
+      "online": "In de cloud",
+      "keepFailed": "Kon niet op deze computer bewaren",
+      "changeFailed": "Kon dat niet wijzigen",
+      "keepHere": "Op deze computer bewaren",
+      "keepFolderHere": "‘{name}’ op deze computer bewaren"
+    },
+    "tryAgainSoon": "Probeer het zo opnieuw.",
+    "save": {
+      "saved": "Opgeslagen",
+      "failed": "Kon niet opslaan"
+    },
+    "trash": {
+      "alreadyDeleted": "Al verwijderd",
+      "deletedOne": "‘{name}’ verwijderd",
+      "undo": "Ongedaan maken",
+      "restoredTo": "Teruggezet in {path}",
+      "restoreFailed": "Kon niet terugzetten",
+      "deleteFailed": "Kon niet verwijderen",
+      "title": "Onlangs verwijderd",
+      "deletedMany": {
+        "one": "{count} item verwijderd",
+        "other": "{count} items verwijderd"
+      },
+      "restoredMany": {
+        "one": "{count} item teruggezet",
+        "other": "{count} items teruggezet"
+      },
+      "renamed": {
+        "one": "{count} bestand is onder een nieuwe naam teruggezet, naast het bestand dat zijn plek had ingenomen.",
+        "other": "{count} bestanden zijn onder een nieuwe naam teruggezet, naast de bestanden die hun plek hadden ingenomen."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Dit bestand staat niet naast het Drive-document.",
+      "peerOffline": "De computer waarop dit bestand staat, is nu niet verbonden.",
+      "loadFailed": "Kon dit Drive-bestand niet laden.",
+      "unreadable": "Dit Drive-bestand heeft geen leesbare inhoud.",
+      "offlineOnlineOnly": "Dit bestand wordt alleen online bewaard. Maak verbinding met internet om het te openen.",
+      "offline": "Maak verbinding met internet om dit bestand te openen.",
+      "copyLoadFailed": "Kon de kopie van dit bestand in je Drive niet laden.",
+      "computerOffline": "Die computer is nu niet verbonden.",
+      "fetchFailedStatus": "Ophalen van Drive-bestand mislukt ({status})."
+    },
+    "share": {
+      "notInDrive": "Dit bestand staat nog niet in je Drive.",
+      "peerReadFailed": "Kon dit bestand niet lezen vanaf de computer waarop het staat."
+    },
+    "uploadFailedStatus": "Uploaden mislukt ({status}).",
+    "upload": {
+      "failedNamed": "Kon {name} niet uploaden.",
+      "anAttachment": "een bijlage",
+      "gone": "Deze bijlage is niet meer beschikbaar. Voeg de bijlage opnieuw toe.",
+      "empty": "Dit bestand is leeg.",
+      "canceled": "Uploaden geannuleerd.",
+      "connectionFailed": "De uploadverbinding is mislukt.",
+      "timedOut": "Stella's cloud reageerde niet binnen {seconds} s (bij het uploaden van de bijlage).",
+      "resizeFailed": "Kon deze afbeelding niet verkleinen.",
+      "resizeUnavailable": "Afbeeldingen verkleinen is niet beschikbaar.",
+      "tooLargeImage": "Deze afbeelding kon niet klein genoeg worden gemaakt om te versturen.",
+      "failed": "Uploaden mislukt."
+    },
+    "open": {
+      "notStored": "Bestand staat niet in Drive",
+      "notStoredBody": "Deze uitvoer is in de werkruimte van de taak gebleven en heeft geen herbruikbaar cloudbestand om te openen.",
+      "failed": "Kon dit Drive-bestand niet openen"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Computer",
+      "cloud": "Cloud"
+    },
+    "aMessage": "een bericht",
+    "toolFailed": "Tool mislukt."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Log in bij Stella om cloudberichten te versturen.",
+      "forbidden": "Dit account kan niet naar dat gesprek versturen.",
+      "badRequest": "Dat bericht kon zo niet worden verstuurd. Pas het aan en probeer het opnieuw.",
+      "conflict": "Dit bericht is al verstuurd met een andere inhoud. Verstuur het opnieuw als nieuw bericht.",
+      "notFound": "Dat cloudverzoek is niet meer beschikbaar.",
+      "ownerPurged": "De cloudgegevens van dit account zijn gereset. Start een nieuw gesprek.",
+      "generationStale": "Dit verzoek is gestart voordat de accountgegevens werden gereset.",
+      "capabilityUnavailable": "Er is nu geen computer online die heeft wat hiervoor nodig is.",
+      "signInRequired": "Log in bij Stella om cloudtaken te gebruiken.",
+      "subscriptionRequired": "Voor draaien in de cloud is een Stella-abonnement nodig.",
+      "ownerSuspended": "Dit account kan Stella's cloud nu niet gebruiken.",
+      "internal": "Versturen is niet gelukt. Probeer het opnieuw.",
+      "retryAfter": "{message} Probeer het over {seconds} s opnieuw.",
+      "timedOut": "Het verzoek aan de cloud duurde te lang. Probeer het opnieuw.",
+      "unreachable": "Stella's cloud was niet bereikbaar. Controleer de verbinding en probeer het opnieuw.",
+      "malformedReceipt": "Stella's cloud gaf een ongeldig verzendbewijs terug.",
+      "malformedDevices": "Stella's cloud gaf een ongeldige apparatenlijst terug.",
+      "stillStarting": "Stella heeft dat verzoek geaccepteerd maar is het nog aan het starten. Probeer het opnieuw om de status te controleren.",
+      "noConversation": "Open een cloudgesprek voordat je iets verstuurt.",
+      "notReachableYet": "Stella's cloud is nog niet bereikbaar. Probeer het zo opnieuw.",
+      "stopUnconfirmed": "Stella kon het stoppen nog niet bevestigen.",
+      "blocked": "Stella kon dat bericht nu niet aannemen.",
+      "turnFailed": "Dat cloudverzoek is mislukt.",
+      "computerUnpaired": "Die computer is niet meer gekoppeld aan dit apparaat.",
+      "liveUnavailable": "Live cloudchat is niet beschikbaar op deze installatie.",
+      "connectFailed": "Verbinden is niet gelukt. Probeer het opnieuw."
+    },
+    "subscription": {
+      "computerFree": "Draaien op je eigen computer blijft gratis."
+    },
+    "outbox": {
+      "cannotSave": "Dat bericht kan niet worden opgeslagen voor betrouwbare bezorging.",
+      "tooLarge": "Dat bericht is te groot om op te slaan voor betrouwbare bezorging.",
+      "storageUnavailable": "De opslag voor betrouwbare bezorging is niet beschikbaar. Dit bericht is niet verstuurd.",
+      "conflicting": "De opslag voor betrouwbare bezorging bevat tegenstrijdige eerdere bezorgingen.",
+      "idBound": "Die bericht-id voor betrouwbare bezorging is al aan een ander verzoek gekoppeld.",
+      "tooMany": "Er wachten te veel berichten op betrouwbare bezorging. Probeer het opnieuw als ze zijn afgehandeld.",
+      "verifying": "Stella controleert de betrouwbare bezorging voor dit account nog. Dit bericht is niet verstuurd."
+    },
+    "send": {
+      "imageFailed": "Die afbeelding kon niet worden verstuurd",
+      "pasteTooLong": "De geplakte tekst is te lang om te versturen",
+      "pasteTooLongBody": "Hij is {length} tekens lang; de limiet is {limit}. Voeg hem in plaats daarvan toe als bestand.",
+      "stopFailed": "Kon dit cloudverzoek niet stoppen",
+      "stopFailedBody": "Het stopverzoek kon niet worden afgeleverd. Probeer het zo opnieuw.",
+      "pastedImageEmpty": "Een geplakte afbeelding bevat geen gegevens om te versturen."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Lokale import naar Cloud Home is beschikbaar in de Stella-desktopapp.",
+      "notAvailable": "Cloud Home is niet beschikbaar op deze installatie.",
+      "signInAgain": "Log opnieuw in om Cloud Home te synchroniseren.",
+      "skillsDidNotLoad": "Cloudskills zijn niet geladen.",
+      "failed": "Cloud Home kon niet worden gesynchroniseerd. Probeer het opnieuw.",
+      "requestFailed": "Verzoek aan Cloud Home mislukt.",
+      "confirmOwner": "Bevestig van welk account de aangepaste skills van deze computer zijn voordat je ze importeert.",
+      "signInToImport": "Log in bij een gekoppeld account voordat je de aangepaste skills van deze computer importeert.",
+      "ownerUnverified": "Stella kon de vastgelegde eigenaar van de lokale import van deze computer niet verifiëren, dus er zijn geen lokale skills geüpload.",
+      "boundElsewhere": "De aangepaste skills van deze computer zijn al aan een ander account gekoppeld en zijn niet geüpload.",
+      "skillChanged": "De cloudskill is gewijzigd, dus het lokale pakket is niet geüpload.",
+      "uploadRetry": "De bewerkte skill kon niet worden geüpload. Stella probeert het opnieuw.",
+      "concurrentUpdate": "Bij een gelijktijdige wijziging kreeg de cloudskill voorrang; het lokale pakket is alleen op dit apparaat bewaard.",
+      "unverifiedAfterUpload": "De cloudskill kon na het uploaden niet worden geverifieerd.",
+      "changedNotRemoved": "De cloudskill is gewijzigd, dus hij is niet uit Cloud Home verwijderd.",
+      "removeFailed": "De cloudskill kon niet worden verwijderd nadat hij op deze computer was verwijderd."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "een andere computer",
+    "elsewhere": {
+      "file": "Dit bestand staat op {device}, maar dat apparaat is niet online. Open Stella op {device} om het hier te bekijken.",
+      "video": "Deze video staat op {device}, maar dat apparaat is niet online. Open Stella op {device} om hem hier te bekijken.",
+      "audio": "Dit audiobestand staat op {device}, maar dat apparaat is niet online. Open Stella op {device} om het hier te beluisteren."
+    },
+    "elsewhereOversized": {
+      "file": "Dit bestand staat op {device}, maar dat apparaat is niet online. Het is groter dan {limit} MB en dus te groot voor een kopie in je Drive. Open daarom Stella op {device} om het te bekijken.",
+      "video": "Deze video staat op {device}, maar dat apparaat is niet online. Hij is groter dan {limit} MB en dus te groot voor een kopie in je Drive. Open daarom Stella op {device} om hem te bekijken.",
+      "audio": "Dit audiobestand staat op {device}, maar dat apparaat is niet online. Het is groter dan {limit} MB en dus te groot voor een kopie in je Drive. Open daarom Stella op {device} om het te beluisteren."
+    },
+    "unshared": {
+      "file": "Dit bestand staat niet op deze computer en ook niet op een van je andere computers die online zijn, en er staat geen kopie van in je Drive.",
+      "video": "Deze video staat niet op deze computer en ook niet op een van je andere computers die online zijn, en er staat geen kopie van in je Drive.",
+      "audio": "Dit audiobestand staat niet op deze computer en ook niet op een van je andere computers die online zijn, en er staat geen kopie van in je Drive."
+    },
+    "deleted": "Bestand niet meer beschikbaar — {name} is verplaatst of verwijderd.",
+    "goneFromHere": "{name} staat niet meer op deze computer. Het bestand is verplaatst of verwijderd.",
+    "notHere": "{name} staat niet op deze computer. Misschien staat het bestand op een van je andere computers.",
+    "noPreview": "{name} staat op {device}. Stella kan van dit soort bestanden geen voorbeeld tonen, dus open het op {device}.",
+    "couldntOpen": "Kan {name} niet openen.",
+    "cloudWorkspace": "Dit bestand staat in Stella's cloudwerkruimte, niet op deze computer, dus er is geen lokaal bestand om te openen. Vraag Stella om het in je Drive te zetten."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Scherm zonder titel",
+      "video": "Opname zonder titel",
+      "audio": "Opname zonder titel",
+      "page": "Pagina zonder titel",
+      "pdf": "Document zonder titel",
+      "office": "Document zonder titel",
+      "table": "Tabel zonder titel",
+      "bundle": "Archief zonder titel",
+      "folder": "Map zonder titel",
+      "plain": "Bestand zonder titel"
+    },
+    "before": "{title}, voor",
+    "after": "{title}, na",
+    "stack": {
+      "image": "{subject}: schermen",
+      "video": "{subject}: opnamen",
+      "audio": "{subject}: opnamen",
+      "page": "{subject}: pagina's",
+      "pdf": "{subject}: documenten",
+      "office": "{subject}: documenten",
+      "table": "{subject}: tabellen",
+      "bundle": "{subject}: archieven",
+      "folder": "{subject}: mappen",
+      "plain": "{subject}: bestanden"
+    },
+    "stackUntitled": {
+      "image": "Schermen",
+      "video": "Opnamen",
+      "audio": "Opnamen",
+      "page": "Pagina's",
+      "pdf": "Documenten",
+      "office": "Documenten",
+      "table": "Tabellen",
+      "bundle": "Archieven",
+      "folder": "Mappen",
+      "plain": "Bestanden"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Stella's cloud antwoordde niet binnen {count} s ({label}).",
+      "minutes": "Stella's cloud antwoordde niet binnen {count} min ({label})."
+    },
+    "inactivity": {
+      "seconds": "Stella's cloud reageerde {count} s lang niet meer ({label}).",
+      "minutes": "Stella's cloud reageerde {count} min lang niet meer ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Canvas",
+      "file": "Bestand",
+      "document": "Document",
+      "trash": "Prullenmand",
+      "folder": "Map",
+      "generatedImages": "Gegenereerde afbeeldingen",
+      "generatedImage": "Gegenereerde afbeelding",
+      "generatedVideo": "Gegenereerde video",
+      "generatedAudio": "Gegenereerde audio",
+      "generated3dModel": "Gegenereerd 3D-model",
+      "generatedText": "Gegenereerde tekst"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Opdracht uitvoeren",
+      "workingInGit": "Bezig in git",
+      "onAnotherComputer": "Op een andere computer",
+      "reading": "Lezen",
+      "searchingTheFiles": "Bestanden doorzoeken",
+      "editing": "Bewerken",
+      "runningTests": "Tests draaien",
+      "runningIt": "Uitvoeren",
+      "checkingTheCode": "Code controleren",
+      "building": "Builden",
+      "typechecking": "Typechecken",
+      "linting": "Linten",
+      "installingPackages": "Pakketten installeren",
+      "deploying": "Deployen",
+      "runningAScript": "Script uitvoeren",
+      "lookingForFiles": "Bestanden zoeken",
+      "writing": "Schrijven",
+      "searching": "Zoeken",
+      "searchingTheWeb": "Het web doorzoeken",
+      "readingAPage": "Een pagina lezen",
+      "startingAHelper": "Helper starten",
+      "reportingBack": "Verslag uitbrengen",
+      "messagingStella": "Bericht sturen naar Stella",
+      "messagingAnotherTask": "Bericht sturen naar andere taak",
+      "buildingAView": "Weergave bouwen",
+      "checkingSchedules": "Planningen bekijken",
+      "scheduling": "Inplannen",
+      "usingTheBrowser": "De browser gebruiken",
+      "usingTheComputer": "De computer gebruiken",
+      "committing": "Committen",
+      "pushing": "Pushen",
+      "pulling": "Pullen",
+      "fetching": "Ophalen",
+      "rebasing": "Rebasen",
+      "merging": "Mergen",
+      "cloning": "Klonen",
+      "switchingBranch": "Van branch wisselen",
+      "settingUpAWorktree": "Worktree opzetten",
+      "stashing": "Stashen",
+      "pickingACommit": "Commit cherry-picken",
+      "readingHistory": "Geschiedenis lezen",
+      "readingACommit": "Commit lezen",
+      "readingTheDiff": "Diff lezen",
+      "checkingChanges": "Wijzigingen bekijken",
+      "searchingTheCode": "Code doorzoeken",
+      "stagingChanges": "Wijzigingen stagen",
+      "resetting": "Resetten",
+      "checkingTags": "Tags bekijken",
+      "lookingAround": "Rondkijken",
+      "checkingSizes": "Groottes controleren",
+      "checkingDiskSpace": "Schijfruimte controleren",
+      "downloading": "Downloaden",
+      "copyingFiles": "Bestanden kopiëren",
+      "movingFiles": "Bestanden verplaatsen",
+      "removingFiles": "Bestanden verwijderen",
+      "makingFolders": "Mappen maken",
+      "packingFiles": "Bestanden inpakken",
+      "unpacking": "Uitpakken",
+      "processingVideo": "Video verwerken",
+      "inspectingMedia": "Media inspecteren",
+      "processingImages": "Afbeeldingen verwerken",
+      "runningContainers": "Containers draaien",
+      "checkingTheCluster": "Cluster controleren",
+      "queryingTheDatabase": "Database bevragen",
+      "checkingTheGpu": "GPU controleren",
+      "checkingProcesses": "Processen controleren",
+      "stoppingAProcess": "Proces stoppen",
+      "waiting": "Wachten",
+      "checkingGithub": "GitHub bekijken",
+      "workingWithCloudflare": "Werken met Cloudflare",
+      "readingData": "Gegevens lezen",
+      "comparingFiles": "Bestanden vergelijken",
+      "checkingOnItsHelpers": "Helpers controleren",
+      "stoppingAHelper": "Helper stoppen",
+      "lookingAtStella": "Naar Stella kijken",
+      "waitingForYou": "Op je wachten",
+      "fillingInASavedValue": "Bewaarde waarde invullen",
+      "movingToAnotherComputer": "Naar een andere computer verhuizen",
+      "findingATool": "Tool zoeken",
+      "answeringACommand": "Opdracht beantwoorden",
+      "stoppingACommand": "Opdracht stoppen",
+      "watchingACommand": "Opdracht volgen",
+      "makingAnImage": "Afbeelding maken",
+      "generatingMedia": "Media genereren",
+      "checkingOnMedia": "Media controleren",
+      "usingX": "X gebruiken",
+      "makingAVideo": "Video maken",
+      "checkingItsNotes": "Notities bekijken",
+      "makingANote": "Notitie maken",
+      "lookingBackThroughHistory": "Terugkijken in de geschiedenis",
+      "checkingOnAnotherTask": "Andere taak bekijken",
+      "checkingTasks": "Taken bekijken"
+    },
+    "searchingWebFor": "Op het web zoeken naar ‘{query}’",
+    "searchingFor": "Zoeken naar ‘{query}’",
+    "buildingTitle": "‘{title}’ bouwen",
+    "startingHelperFor": "Helper starten: {description}",
+    "readingName": "{name} lezen",
+    "lookingAtName": "{name} bekijken",
+    "editingName": "{name} bewerken",
+    "writingName": "{name} schrijven",
+    "runningName": "{name} uitvoeren",
+    "browsingHost": "Browsen op {host}",
+    "fetchingHost": "{host} ophalen",
+    "downloadingHost": "Downloaden van {host}",
+    "onHost": "Op {host}",
+    "innerOnHost": "{inner} op {host}"
   }
 }

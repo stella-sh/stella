@@ -168,9 +168,13 @@ const clearStaleNotices = (
   );
 };
 
+export const PI_RUNTIME_MISSING = "Stella's runtime isn't available.";
+export const PI_RUNTIME_UNAVAILABLE = "Stella's runtime is not available.";
+export const PI_SEND_HOLD_FAILED = "Couldn't hold this message behind the one before it. Send it again in a moment.";
+
 const resumeUsageLimit = async (conversationId: string, choice?: UsageLimitChoice) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime isn't available.");
+  if (!chat) throw new Error(PI_RUNTIME_MISSING);
   await chat.request({ op: "resumeUsageLimit", conversationId, ...(choice ? { choice } : {}) });
 };
 
@@ -190,7 +194,7 @@ const presentUsageLimit = (conversationId: string, event: PiChatEvent & { type: 
 
 const resolveSafeguard = async (conversationId: string, action: SafeguardAction) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime isn't available.");
+  if (!chat) throw new Error(PI_RUNTIME_MISSING);
   await chat.request({ op: "safeguard", conversationId, action });
 };
 
@@ -390,7 +394,7 @@ export const submitPiChat = async (
   sentAt?: number,
 ): Promise<PiChatPlacedResult["placed"] | undefined> => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   clearStaleNotices(conversationId);
   const sentAfterSequence = chatHead(conversationId);
   const kept = desktopSendOutbox.keep({
@@ -404,7 +408,7 @@ export const submitPiChat = async (
   if (desktopSendOutbox.behind(conversationId, requestId)) {
     void desktopSendOutbox.flush(conversationId);
     if (kept) return undefined;
-    throw new Error("Couldn't hold this message behind the one before it. Send it again in a moment.");
+    throw new Error(PI_SEND_HOLD_FAILED);
   }
   desktopSendOutbox.claim(requestId);
   let parked = false;
@@ -430,7 +434,7 @@ export const submitPiChat = async (
 
 desktopSendOutbox.setRecheck(async (entry) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   for (const requestId of [...(entry.predecessors ?? []), entry.requestId]) {
     const result = (await chat.request({
       op: "journaled",
@@ -460,7 +464,7 @@ desktopSendOutbox.setFence(async (entry) => await askSend("sendFence", entry));
 
 desktopSendOutbox.setDeliver(async (entry) => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   const result = await chat.request({
     op: "submit",
     conversationId: entry.conversationId,
@@ -474,7 +478,7 @@ desktopSendOutbox.setDeliver(async (entry) => {
 
 export const importLocalPiChat = async (conversationId: string, fromConversationId: string): Promise<number> => {
   const chat = api();
-  if (!chat) throw new Error("Stella's runtime is not available.");
+  if (!chat) throw new Error(PI_RUNTIME_UNAVAILABLE);
   const result = (await chat.request({ op: "importLocal", conversationId, fromConversationId })) as
     | { imported?: number }
     | undefined;
@@ -514,7 +518,7 @@ export const piChatAgents = async (conversationId: string): Promise<DesktopThrea
       agentType: "general",
       description: agent.description,
       status: agent.agentStatus === "canceled" ? "canceled" : agent.status === "waiting" ? "running" : agent.status,
-      ...(agent.status === "waiting" ? { waitingFor: agent.waitingFor?.trim() || "a message" } : {}),
+      ...(agent.status === "waiting" ? { waitingFor: agent.waitingFor?.trim() || translateNow("app.chat.activity.aMessage") } : {}),
       ...(agent.status === "running" && agent.paused ? { paused: agent.paused } : {}),
       ...(agent.status === "running" && agent.longCall ? { longCall: agent.longCall } : {}),
       startedAt: agent.startedAt,

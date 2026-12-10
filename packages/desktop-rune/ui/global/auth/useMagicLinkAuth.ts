@@ -55,6 +55,7 @@ class MagicLinkKeyError extends Error {
 
 const toMagicLinkError = (err: unknown): MagicLinkError => {
   if (err instanceof MagicLinkKeyError) return { kind: "key", key: err.key };
+  if (isTransientRequestError(err)) return { kind: "key", key: "global.auth.sendFailed" };
   if (err instanceof Error) return { kind: "text", text: err.message };
   return { kind: "key", key: "global.auth.magicLinkFailed" };
 };

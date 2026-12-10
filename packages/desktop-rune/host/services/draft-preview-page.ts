@@ -1,3 +1,5 @@
+import { t } from "../../main/services/i18n-service.js";
+
 const script = String.raw`
 const API = "/__preview/";
 // The API answers only requests carrying this header, which no other page can send unasked.
@@ -195,7 +197,7 @@ export function previewPage(name: string): string {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Preview: ${escapeHtml(name)}</title>
+<title>${escapeHtml(t("desktop.draftPreview.title", { name }))}</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0b0c; }
   #frame { position: fixed; left: 0; top: 0; display: block; user-select: none; -webkit-user-drag: none; pointer-events: none; }

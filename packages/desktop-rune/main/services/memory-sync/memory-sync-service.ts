@@ -54,6 +54,7 @@ import {
   type MemorySyncAction,
   type SyncedPair,
 } from "./memory-sync-plan.js";
+import { t } from "../i18n-service.js";
 
 const STATE_DIR = "memory-sync";
 const STATE_FILE = "state.json";
@@ -710,7 +711,7 @@ export class MemorySyncService {
     if (!signedOut && (this.status.phase !== "held" || this.status.heldReason !== "wiped")) {
       return {
         ok: false,
-        error: "This computer's Memory syncs with your account: erase the account's Memory first, then this computer's.",
+        error: t("desktop.memory.eraseAccountFirst"),
       };
     }
     const work = (async () => {

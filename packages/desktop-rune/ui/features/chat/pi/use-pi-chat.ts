@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { piMessageText } from "@stella/contracts/pi-chat";
+import { translateNow } from "@/shared/i18n";
 import { onServerClockMove, serverClockOffset } from "@stella/contracts/server-clock";
 import {
   abortPiChat,
@@ -75,9 +76,9 @@ export const usePiChat = (conversationId: string | null) => {
     turnAfterReply,
     remoteTurns: state.remote,
     runtimeStatusText: state.retry
-      ? `Retrying: ${state.retry.error}`
+      ? translateNow("app.chat.working.retrying", { error: state.retry.error })
       : state.compacting
-        ? (state.engineStatus ?? "Compacting the conversation…")
+        ? (state.engineStatus ?? translateNow("app.chat.working.compactingConversation"))
         : (state.engineStatus ?? null),
     isCompacting: state.compacting,
     activeToolCallId: runningTool?.callId ?? null,

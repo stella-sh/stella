@@ -66,7 +66,8 @@
         "add": "Lägg till",
         "attachFiles": "Bifoga filer…",
         "capture": "Skärmbild",
-        "showStella": "Spela in skärmen"
+        "showStella": "Spela in skärmen",
+        "chooseFiles": "Välj filer"
       },
       "agentCompletion": {
         "openNamedThread": "Öppna uppgift: {title}",
@@ -160,6 +161,14 @@
           "saveVideo": "Spara video i Drive",
           "remove": "Ta bort inspelning",
           "alt": "Ögonblick från din skärminspelning"
+        },
+        "pastedLines": {
+          "one": "{n} rad",
+          "other": "{n} rader"
+        },
+        "pastedChars": {
+          "one": "{n} tecken",
+          "other": "{n} tecken"
         }
       },
       "contextRow": {
@@ -196,17 +205,20 @@
       },
       "filePreview": {
         "copy": "Kopiera",
-        "save": "Spara"
+        "save": "Spara",
+        "saved": "Sparat",
+        "saveFailed": "Det gick inte att spara",
+        "copyFailed": "Det gick inte att kopiera"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "Uppgift",
+        "ariaLabel": "Fokus: {title}",
+        "close": "Stäng fokus",
+        "closeHint": "Tillbaka till hela konversationen (Esc)",
+        "error": "Det gick inte att läsa in tråden.",
+        "kickerAgent": "Uppgift",
+        "kickerMessage": "Meddelande",
+        "messageFallback": "Meddelande",
         "errorTitle": "Det gick inte att läsa in tråden",
         "errorBody": "Stäng den och öppna den igen om en stund."
       },
@@ -237,11 +249,11 @@
         "copied": "Kopierat",
         "copy": "Kopiera",
         "more": "Fler åtgärder",
-        "quote": "Quote",
+        "quote": "Citera",
         "readAloud": "Läs upp",
         "reply": "Svara",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Markera text",
+        "share": "Dela",
         "stopReading": "Sluta läsa"
       },
       "messageRow": {
@@ -257,7 +269,7 @@
         "clickToEnlarge": "Klicka för att förstora {label}",
         "pastedTextLabel": "Inklistrad text",
         "pastedTextTitle": "Inklistrad text — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Citerad text",
         "reactionsSummary": "Reaktioner {reactions}",
         "showMoreChips": "Visa {count} till",
         "stellaReaction": "Stella reagerade med {emoji}",
@@ -305,35 +317,40 @@
         "jumpToLatest": "Hoppa till senaste svaret"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(tomt meddelande)",
+        "more": "+{count} till",
+        "openMessage": "Visa det här meddelandet och svaren på det",
+        "openTask": "Visa den här uppgiften och dess uppdateringar",
+        "replyingToStella": "Svar till Stella",
+        "replyingToYou": "Svar till dig",
+        "statusDone": "Klar",
+        "statusFailed": "Misslyckades",
+        "statusStopped": "Stoppad",
+        "statusRunning": "Arbetar"
       },
       "screenshotPreview": {
         "alt": "Förhandsvisning av skärmbild {index}"
       },
       "timeline": {
         "empty": "Starta en konversation",
-        "loadingConversation": "Laddar konversation"
+        "loadingConversation": "Laddar konversation",
+        "loadingEarlier": "Läser in tidigare meddelanden..."
       },
       "userMessage": {
         "showLess": "Visa mindre",
         "showMore": "Visa mer"
       },
       "voiceSession": {
-        "label": "Pratade med Stella"
+        "label": "Pratade med Stella",
+        "durationHours": "{hours} tim {minutes} min",
+        "durationMinutes": "{minutes} min {seconds} s",
+        "durationSeconds": "{seconds} s"
       },
       "attach": {
         "failedTitle": "Det gick inte att bifoga en fil",
         "failedDescription": "{names} kunde inte bifogas. Spara den i en mapp på den här datorn och försök igen.",
-        "folderDescription": "{names} är en mapp. Bifoga filerna i den i stället."
+        "folderDescription": "{names} är en mapp. Bifoga filerna i den i stället.",
+        "readFailed": "Det gick inte att läsa filen: {name}"
       },
       "attachmentStrip": {
         "showMore": "Visa {count} till",
@@ -362,6 +379,587 @@
       "welcome": {
         "intro": "Hej, jag är Stella. Till skillnad från en vanlig chattbot kan jag faktiskt göra saker åt dig på datorn och på webben medan vi pratar.",
         "ask": "Berätta vad du vill bli av med. Här är ett smakprov på vad jag kan:"
+      },
+      "attachmentTray": {
+        "label": "Bilagor"
+      },
+      "cloudStatus": {
+        "retry": "Försök igen",
+        "unreachable": "Det går inte att nå Stellas moln."
+      },
+      "sendFailure": {
+        "uploadFailed": "Uppladdningen misslyckades.",
+        "uploadFailedTitle": "{error} Klicka för att försöka igen.",
+        "retryUpload": "Försök ladda upp {name} igen",
+        "notSent": "Inte skickat",
+        "retry": "Försök igen",
+        "remove": "Ta bort",
+        "notSentReason": "Inte skickat.",
+        "runtimeNotResponding": "Stellas körmiljö på den här datorn svarar inte.",
+        "unconfirmed": "Stella kunde inte bekräfta att det här meddelandet levererades."
+      },
+      "evidence": {
+        "open": "Öppna {title}",
+        "play": "Spela upp",
+        "pause": "Pausa",
+        "unavailable": "Otillgänglig"
+      },
+      "working": {
+        "compacting": "Komprimerar",
+        "done": "Klar",
+        "doneWith": "Klar · {status}",
+        "retrying": "Försöker igen: {error}",
+        "compactingConversation": "Komprimerar konversationen…",
+        "thinking": "Tänker",
+        "thinkingLong": "Tänker igenom det",
+        "commandFailed": "Kommandot misslyckades",
+        "still": {
+          "searching": "Söker fortfarande",
+          "lookingForFiles": "Letar fortfarande efter filer",
+          "drawing": "Ritar fortfarande",
+          "generating": "Genererar fortfarande",
+          "onX": "Fortfarande på X",
+          "runningIt": "Kör det fortfarande",
+          "workingOnIt": "Arbetar fortfarande på det",
+          "reading": "Läser fortfarande",
+          "writing": "Skriver fortfarande",
+          "makingChanges": "Gör fortfarande ändringar",
+          "looking": "Tittar fortfarande",
+          "browsing": "Surfar fortfarande",
+          "usingTheComputer": "Använder fortfarande datorn",
+          "buildingIt": "Bygger det fortfarande",
+          "lookingBack": "Tittar fortfarande tillbaka",
+          "makingANote": "Gör fortfarande en anteckning",
+          "scheduling": "Schemalägger fortfarande",
+          "waitingOnYou": "Väntar fortfarande på dig",
+          "askingForAccess": "Ber fortfarande om åtkomst",
+          "onIt": "Håller fortfarande på",
+          "filming": "Filmar fortfarande",
+          "mappingItOut": "Kartlägger det fortfarande",
+          "checkingOnATask": "Kollar fortfarande en uppgift",
+          "checkingTasks": "Kollar fortfarande uppgifter",
+          "checkingMyNotes": "Kollar fortfarande mina anteckningar",
+          "switchingOver": "Växlar fortfarande över",
+          "movingOver": "Flyttar fortfarande över"
+        },
+        "status": {
+          "image": [
+            "Skissar",
+            "Ritar",
+            "Gör en skiss",
+            "Ritar upp det",
+            "Gör ett utkast",
+            "Målar en bild",
+            "Trollar fram en bild",
+            "Skapar en bild",
+            "På väg dit"
+          ],
+          "mediaGenerate": [
+            "Skapar det",
+            "Genererar det",
+            "Startar renderingen",
+            "Kokar ihop det"
+          ],
+          "x": [
+            "Kollar X",
+            "Tittar på X",
+            "Söker på X"
+          ],
+          "imageGen": [
+            "Skissar",
+            "Ritar",
+            "Gör en skiss",
+            "Ritar upp det",
+            "Gör ett utkast",
+            "Målar en bild",
+            "Trollar fram en bild",
+            "Skapar en bild",
+            "Startar renderingen",
+            "Sätter scenen"
+          ],
+          "web": [
+            "Söker",
+            "Slår upp det",
+            "Googlar",
+            "Kollar på nätet",
+            "Söker på webben",
+            "Letar upp det",
+            "Surfar runt",
+            "Spårar upp det",
+            "Frågar internet",
+            "Tar reda på det"
+          ],
+          "schedule": [
+            "Schemalägger",
+            "Ordnar kalendern",
+            "Skriver in det",
+            "Bokar det",
+            "Reserverar datumet",
+            "Lägger in i kalendern",
+            "Spikar tiden",
+            "Antecknar det",
+            "Skapar en påminnelse",
+            "Lägger in i schemat"
+          ],
+          "context": [
+            "Tittar tillbaka",
+            "Kollar mina anteckningar",
+            "Kollar senaste anteckningarna",
+            "Letar efter referensen",
+            "Kollar senaste aktiviteten",
+            "Tar fram bakgrunden",
+            "Kommer ikapp",
+            "Orienterar mig",
+            "Tittar på det viktiga"
+          ],
+          "remember": [
+            "Gör en anteckning",
+            "Arkiverar det",
+            "Skriver ner det",
+            "Lägger det på minnet",
+            "Krafsar ner det",
+            "Sparar det till senare",
+            "Stoppar undan det",
+            "Lägger till i anteckningarna"
+          ],
+          "agentWork": [
+            "Är igång",
+            "Arbetar på det",
+            "Uppfattat",
+            "Tar hand om det",
+            "Ordnar det",
+            "Löser det",
+            "Gör det som behövs",
+            "Gör slag i saken",
+            "Bara en sekund",
+            "Ett ögonblick"
+          ],
+          "stopAgent": [
+            "Stoppar",
+            "Säger stopp",
+            "Rundar av",
+            "Får stopp på det",
+            "Avbryter",
+            "Drar mig tillbaka"
+          ],
+          "shellCommand": [
+            "Kör det",
+            "Arbetar på det",
+            "Kör ett kommando",
+            "Får det gjort",
+            "Är igång",
+            "Tar hand om det",
+            "Gör slag i saken",
+            "Bara en sekund"
+          ],
+          "code": [
+            "Arbetar på det",
+            "Får det gjort",
+            "Är igång",
+            "Tar hand om det",
+            "Gör slag i saken",
+            "Bara en sekund"
+          ],
+          "read": [
+            "Läser",
+            "Ser över det",
+            "Tar en titt",
+            "Läser igenom",
+            "Kollar filen",
+            "Skummar det",
+            "Tar fram det",
+            "Läser lite"
+          ],
+          "write": [
+            "Skriver",
+            "Sparar det",
+            "Formulerar det",
+            "Skriver ner det",
+            "Gör utkast till filen",
+            "Får det skrivet",
+            "Sätter upp det"
+          ],
+          "edit": [
+            "Redigerar",
+            "Gör ändringar",
+            "Finjusterar det",
+            "Uppdaterar det",
+            "Förfinar det",
+            "Justerar lite",
+            "Putsar på det"
+          ],
+          "applyPatch": [
+            "Gör ändringar",
+            "Tillämpar ändringarna",
+            "Redigerar koden",
+            "Lappar ihop det",
+            "Kopplar ihop det",
+            "Sätter ihop det",
+            "Uppdaterar koden"
+          ],
+          "strReplace": [
+            "Redigerar",
+            "Gör ändringar",
+            "Finjusterar det",
+            "Uppdaterar texten",
+            "Byter ut lite",
+            "Förfinar det"
+          ],
+          "grep": [
+            "Söker",
+            "Slår upp det",
+            "Spårar upp det",
+            "Skannar igenom",
+            "Hittar det",
+            "Gräver i det",
+            "Söker i filerna"
+          ],
+          "glob": [
+            "Letar efter filer",
+            "Hittar filer",
+            "Skannar mappen",
+            "Söker bland filer",
+            "Spårar upp filer",
+            "Bläddrar bland filer"
+          ],
+          "viewImage": [
+            "Tar en titt",
+            "Tittar på bilden",
+            "Kollar bilden",
+            "Ser på det",
+            "Studerar bilden",
+            "Granskar det"
+          ],
+          "writeStdin": [
+            "Skickar indata",
+            "Skriver in det",
+            "Skickar det vidare",
+            "Matar in det",
+            "Svarar",
+            "Skickar över det"
+          ],
+          "toolSearch": [
+            "Hittar rätt verktyg",
+            "Letar efter verktyg",
+            "Väljer ett verktyg",
+            "Söker bland verktyg",
+            "Plockar fram verktygen",
+            "Väljer tillvägagångssätt"
+          ],
+          "requestCredential": [
+            "Ber om åtkomst",
+            "Begär åtkomst",
+            "Ber om lov",
+            "Ordnar åtkomst",
+            "Kollar åtkomsten",
+            "Ber om att ansluta"
+          ],
+          "askUser": [
+            "Frågar dig",
+            "Kollar med dig",
+            "Väntar på dig",
+            "Låter dig avgöra",
+            "Frågar först",
+            "Stämmer av med dig"
+          ],
+          "requestSecureInput": [
+            "Ber om ett värde",
+            "Begär åtkomst",
+            "Ber dig fylla i",
+            "Ordnar åtkomst",
+            "Väntar på ett värde",
+            "Ber om uppgifterna"
+          ],
+          "useSecureValue": [
+            "Använder det i blindo",
+            "Fyller i det",
+            "Anger det",
+            "Skickar det vidare",
+            "Lämnar över det",
+            "Lägger in det"
+          ],
+          "multiToolUseParallel": [
+            "Jonglerar flera bollar",
+            "Gör flera saker",
+            "Arbetar parallellt",
+            "Hanterar ett par saker",
+            "Multitaskar",
+            "Kör saker samtidigt"
+          ],
+          "importSource": [
+            "Drar in det",
+            "Importerar det",
+            "Tar in det",
+            "Läser in källan",
+            "Hämtar det",
+            "Läser in det"
+          ],
+          "scriptDraft": [
+            "Gör ett utkast",
+            "Skissar upp det",
+            "Skriver skriptet",
+            "Sätter ihop det",
+            "Gör en disposition",
+            "Skissar stegen"
+          ],
+          "html": [
+            "Bygger det",
+            "Sätter ihop det",
+            "Gör layouten",
+            "Designar det",
+            "Gör ett utkast",
+            "Skissar sidan"
+          ],
+          "computerUse": [
+            "Använder datorn",
+            "Arbetar på skrivbordet",
+            "Styr datorn",
+            "Tar hand om det",
+            "Är igång"
+          ],
+          "browser": [
+            "Använder webbläsaren",
+            "Slår upp det",
+            "Surfar runt",
+            "Kollar sidan",
+            "Är igång"
+          ],
+          "task": [
+            "Är igång",
+            "Tar hand om det",
+            "Arbetar på det",
+            "Ordnar det",
+            "Får det gjort",
+            "Gör slag i saken"
+          ],
+          "cronAdd": [
+            "Schemalägger det",
+            "Sätter upp det",
+            "Lägger till det",
+            "Skriver in det",
+            "Bokar in det"
+          ],
+          "cronList": [
+            "Kollar schemat",
+            "Tittar på det planerade",
+            "Går igenom schemat",
+            "Tar fram schemat"
+          ],
+          "cronRemove": [
+            "Rensar bort det",
+            "Tar bort det",
+            "Avbokar det",
+            "Stryker det ur schemat"
+          ],
+          "cronRun": [
+            "Kör det",
+            "Drar igång det",
+            "Utlöser det",
+            "Sätter igång det"
+          ],
+          "cronUpdate": [
+            "Uppdaterar schemat",
+            "Justerar det",
+            "Lägger om schemat",
+            "Finjusterar tiden"
+          ],
+          "heartbeatGet": [
+            "Stämmer av",
+            "Tar pulsen",
+            "Kollar status",
+            "Ser hur det går"
+          ],
+          "heartbeatRun": [
+            "Kör en kontroll",
+            "Stämmer av",
+            "Tar pulsen",
+            "Testar det"
+          ],
+          "heartbeatUpsert": [
+            "Sparar statusen",
+            "Uppdaterar avstämningen",
+            "Loggar det",
+            "Registrerar det"
+          ],
+          "heartbeat": [
+            "Stämmer av",
+            "Tar pulsen",
+            "Kollar status"
+          ],
+          "bashOutput": [
+            "Kollar utdata",
+            "Ser hur det gick",
+            "Tittar till det"
+          ],
+          "killShell": [
+            "Stoppar det",
+            "Avbryter",
+            "Rundar av"
+          ],
+          "webSearch": [
+            "Söker på webben",
+            "Slår upp det",
+            "Kollar på nätet",
+            "Söker",
+            "Frågar internet"
+          ],
+          "webFetch": [
+            "Läser en sida",
+            "Tar fram sidan",
+            "Kollar sidan",
+            "Läser det på nätet"
+          ],
+          "multiEdit": [
+            "Redigerar",
+            "Gör ändringar",
+            "Finjusterar det",
+            "Uppdaterar det"
+          ],
+          "notebookEdit": [
+            "Redigerar anteckningsboken",
+            "Gör ändringar",
+            "Uppdaterar det"
+          ],
+          "ls": [
+            "Letar efter filer",
+            "Kollar mappen",
+            "Bläddrar bland filer"
+          ],
+          "find": [
+            "Letar efter filer",
+            "Hittar filer",
+            "Söker bland filer"
+          ],
+          "todoWrite": [
+            "Planerar det",
+            "Gör upp en plan",
+            "Radar upp stegen"
+          ],
+          "noResponse": [
+            "Rundar av",
+            "Avslutar",
+            "Nästan klar"
+          ],
+          "switchTo": [
+            "Växlar över",
+            "Fortsätter på annat håll",
+            "Byter växel"
+          ],
+          "switchDestination": [
+            "Flyttar över",
+            "Byter plats",
+            "Fortsätter på annat håll",
+            "På väg dit"
+          ],
+          "map": [
+            "Gör en karta",
+            "Kartlägger det",
+            "Hittar det på kartan",
+            "Prickar in det"
+          ],
+          "connectorStatus": [
+            "Kollar dina anslutningar",
+            "Kollar dina konton",
+            "Ser vad som anslutits"
+          ],
+          "videoGen": [
+            "Skapar en video",
+            "Filmar det",
+            "Låter kameran rulla",
+            "Startar renderingen"
+          ],
+          "history": [
+            "Tittar tillbaka"
+          ],
+          "taskHistory": [
+            "Kollar en uppgift"
+          ],
+          "taskList": [
+            "Kollar uppgifter"
+          ],
+          "memory": [
+            "Kollar mina anteckningar",
+            "Tittar tillbaka",
+            "Tar fram mina anteckningar"
+          ],
+          "slackMemory": [
+            "Kollar mina anteckningar",
+            "Tittar tillbaka",
+            "Kommer ikapp"
+          ],
+          "slackRepo": [
+            "Väljer repositoriet",
+            "Väljer projektet"
+          ],
+          "fallback": [
+            "Arbetar på det",
+            "Är igång",
+            "Bara en sekund",
+            "Ett ögonblick",
+            "Tar hand om det",
+            "Tittar närmare på det",
+            "Tar mig an saken"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Väntar på {name}",
+        "working": "Arbetar…",
+        "completed": "Slutförd",
+        "aMessage": "ett meddelande",
+        "counts": {
+          "running": {
+            "one": "{count} körs",
+            "other": "{count} körs"
+          },
+          "done": {
+            "one": "{count} slutfördes",
+            "other": "{count} slutfördes"
+          },
+          "stopped": {
+            "one": "{count} stoppades",
+            "other": "{count} stoppades"
+          },
+          "failed": {
+            "one": "{count} misslyckades",
+            "other": "{count} misslyckades"
+          },
+          "failedTask": {
+            "one": "{count} misslyckades — {name}",
+            "other": "{count} misslyckades — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Den modellen"
+      },
+      "resource": {
+        "canvas": "Canvas"
+      },
+      "brainPlace": {
+        "thisComputer": "den här datorn",
+        "yourComputer": "din dator",
+        "anotherComputer": "en annan dator",
+        "workingHereUntil": "Arbetar på den här datorn tills {away} är tillbaka",
+        "workingInCloudUntil": "Arbetar i molnet tills {away} är tillbaka",
+        "workingOnUntil": "Arbetar på {computer} tills {away} är tillbaka",
+        "signInRequired": "Logga in på Stella för att välja var Stella körs.",
+        "conversationGone": "Den här konversationen finns inte för det här kontot.",
+        "readFailed": "Det gick inte att läsa av var Stella körs ({status})."
+      },
+      "notice": {
+        "outputLimit": "Stellas svar klipptes av vid modellens utdatagräns.",
+        "couldntAnswer": "Stella kunde inte svara just nu. Försök igen.",
+        "claudeCodeMissing": "Stella kunde inte svara: Claude Code är inte installerat på den här datorn.",
+        "stopped": "Stoppat.",
+        "modelUnavailable": "{model} är inte tillgänglig just nu. Försök igen om några minuter eller välj en annan modell.",
+        "couldntAnswerModelUnavailable": "Stella kunde inte svara: {model} är inte tillgänglig just nu. Försök igen om några minuter eller välj en annan modell.",
+        "geminiLimit": "Stella kunde inte svara: ditt Google-konto har nått sin användningsgräns för Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella kunde inte svara: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Titta på den här inspelningen.",
+        "attachedContext": "Hjälp mig med den bifogade kontexten."
       }
     },
     "media": {
@@ -465,7 +1063,9 @@
         "submitting": "Skickar…",
         "title": "Media",
         "transformVideo": "Omvandla video"
-      }
+      },
+      "download3dModel": "Ladda ned 3D-modell",
+      "downloadResult": "Ladda ned resultat"
     },
     "usage": {
       "calls": {
@@ -551,7 +1151,15 @@
       },
       "truncatedWarning": "Visar de senaste 10 000 anropen i det här intervallet. Begränsa tidsintervallet för exakta summor.",
       "tryAgain": "Försök igen",
-      "viewAllThreads": "Visa alla trådar"
+      "viewAllThreads": "Visa alla trådar",
+      "execution": {
+        "orchestrator": "Orkestrator",
+        "subAgent": "Underagent",
+        "agent": "Agent"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "okänd",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -568,7 +1176,13 @@
       "tryingOn": "Provar utseenden",
       "keep": "Behåll",
       "default": "Standard",
-      "kept": "Behållet. Be Stella ändra vad som helst annat."
+      "kept": "Behållet. Be Stella ändra vad som helst annat.",
+      "places": "Platser",
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} tim",
+        "days": "{count} d"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Hoppa till slutet",
@@ -805,7 +1419,7 @@
         "usedOneTime": "av din gratisanvändning använt",
         "rollingNote": "Fördelar din användning så att en intensiv period inte förbrukar hela veckan.",
         "weeklyNote": "Fördelar din användning så att en vecka inte förbrukar hela månaden.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "Gränserna per 5 timmar och per vecka fördelar din användning över månaden så att en intensiv period inte kan göra slut på allt.",
         "lighterModel": {
           "rolling": "Du har använt {percent} av din {hours}-timmarsgräns, så nya chattar använder den lättare modellen till {date}.",
           "weekly": "Du har använt {percent} av din veckogräns, så nya chattar använder den lättare modellen till {date}.",
@@ -873,6 +1487,17 @@
         "pro": "Högre användning",
         "max": "Högsta användning"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Uppgradera",
+      "descriptionWill": "{model} är inte tillgänglig i {plan}-planen. Stella kommer att använda sin rekommenderade modell. Uppgradera för att byta modell.",
+      "descriptionIs": "{model} är inte tillgänglig i {plan}-planen. Stella använder sin rekommenderade modell. Uppgradera för att byta modell."
+    },
+    "byok": {
+      "useMyOwnKey": "Använd min egen nyckel"
+    },
+    "planUsage": {
+      "tabsLabel": "Plan och användning"
     }
   },
   "chat": {
@@ -949,65 +1574,218 @@
       "pillAction": "Anslut din plan",
       "continue": "Jag har anslutit {plan}. Fortsätt.",
       "continueUpgraded": "Jag har {plan} nu. Fortsätt.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Eller anslut ett abonnemang du redan har",
+      "orConnectChatGpt": "Eller anslut ditt ChatGPT-abonnemang",
+      "planReady": "Ditt {plan}-abonnemang är aktivt.",
+      "planSending": "Ditt {plan}-abonnemang är aktivt. Skickar ditt meddelande…",
       "starterLead": "Du använder start-AI:n. Har du Claude, ChatGPT eller Gemini?",
       "starterLeadChatGpt": "Du använder start-AI:n. Har du ChatGPT?",
       "starterAction": "Anslut för 0 $ extra"
+    },
+    "providerError": {
+      "chooseModel": "Välj modell",
+      "upgrade": "Uppgradera",
+      "openAiPlans": "Öppna AI-abonnemang",
+      "chatGptMissing": {
+        "title": "Logga in på ChatGPT på den här datorn",
+        "description": "Den valda ChatGPT-modellen kräver att du är inloggad på ChatGPT här. Logga in under Inställningar › AI-abonnemang eller välj en annan modell."
+      },
+      "keyNeeded": {
+        "title": "Leverantörsnyckel krävs",
+        "description": "Stella kunde inte använda den valda modellen eftersom API-nyckeln saknas eller inte går att läsa. Lägg till eller kontrollera den under Modeller, eller välj en annan modell.",
+        "descriptionNamed": "Stella kunde inte använda den valda modellen eftersom API-nyckeln för {name} saknas eller inte går att läsa. Lägg till eller kontrollera den under Modeller, eller välj en annan modell.",
+        "addKey": "Lägg till {name}-nyckel"
+      },
+      "modelUnavailable": {
+        "title": "Modellen är inte tillgänglig",
+        "routeDescription": "Stella kunde inte använda den valda modellen. Välj en annan modell för att fortsätta.",
+        "description": "Stella kunde inte använda den valda modellen hos dess leverantör. Välj en annan modell för att fortsätta."
+      },
+      "noModel": {
+        "title": "Ingen modell tillgänglig",
+        "description": "Logga in för att använda Stella, eller lägg till en egen leverantörsnyckel för att fortsätta."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code kan inte starta"
+      },
+      "claudeUsageLimit": {
+        "title": "Claudes användningsgräns har nåtts",
+        "description": "Din Claude-plan har nått sin användningsgräns. Försök igen när den har återställts."
+      },
+      "chatGptAuth": {
+        "title": "Logga in på ChatGPT igen",
+        "description": "ChatGPT har avslutat inloggningen på den här datorn. Logga in igen under AI-abonnemang eller välj en annan modell."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT kör inte Stella på det här kontot",
+        "description": "ChatGPT uppger att det här kontot eller den här arbetsytan inte kan använda sin plan i andra appar. Anslut ett ChatGPT-konto vars plan inkluderar Codex, eller välj en annan modell."
+      },
+      "chatGptUsageLimit": {
+        "title": "ChatGPT:s användningsgräns har nåtts",
+        "description": "Användningsgränsen för din ChatGPT-plan har nåtts. Välj en annan modell nu, eller försök igen när den har återställts."
+      },
+      "geminiUsageLimit": {
+        "title": "Geminis användningsgräns har nåtts",
+        "description": "Ditt Google-kontos Gemini-kvot eller AI-krediter har tagit slut. Välj en annan modell nu, eller försök igen när Google har återställt den."
+      },
+      "geminiLogin": {
+        "title": "Gemini är utloggat på den här datorn",
+        "description": "Logga in med Google under Inställningar › AI-abonnemang eller välj en annan modell."
+      },
+      "providerUsageLimit": {
+        "title": "Din modelleverantörs gräns har nåtts",
+        "description": "Leverantören av den valda modellen uppger att din plan, din kvot eller dina krediter har tagit slut. Välj en annan modell eller kontrollera det kontot."
+      },
+      "rateLimit": {
+        "tooManyTitle": "För många förfrågningar på en gång",
+        "title": "Modellens användningsgräns har nåtts",
+        "description": "Den här modellen har nått en tillfällig användningsgräns. Välj en annan modell eller försök igen om en stund.",
+        "stellaDetail": "Stella får fler modellförfrågningar från det här kontot än hon tar emot på en gång. Vänta en minut och försök igen."
+      },
+      "accountAuth": {
+        "title": "Logga in igen",
+        "description": "Du behöver ansluta ditt konto igen innan Stella kan fortsätta."
+      },
+      "providerAccess": {
+        "title": "Åtkomst till leverantören krävs",
+        "description": "Anslut den valda leverantören igen eller välj en annan modell för att fortsätta."
+      },
+      "chatGptModelRestriction": {
+        "title": "Den här modellen ingår inte i din ChatGPT-plan",
+        "description": "ChatGPT erbjuder inte den valda modellen för det här kontot. Välj en av modellerna i din plan."
+      },
+      "contextLimit": {
+        "title": "Den här chatten är för lång",
+        "description": "Starta en ny chatt eller ta bort några bilagor och försök sedan igen."
+      },
+      "contentBlocked": {
+        "title": "Modellen kunde inte svara på det",
+        "description": "Modellen blockerade den här förfrågan. Prova att formulera om den eller välj en annan modell."
+      },
+      "localModelUnreachable": {
+        "title": "Din lokala modell körs inte"
+      },
+      "localModelMissing": {
+        "title": "Den lokala modellen är inte installerad"
+      },
+      "timeout": {
+        "title": "Svaret tog för lång tid",
+        "description": "Modellen tog för lång tid på sig att svara. Försök igen."
+      },
+      "network": {
+        "title": "Stella kunde inte ansluta",
+        "description": "Kontrollera internetanslutningen och försök igen."
+      },
+      "modelUnavailableNow": {
+        "title": "Den här modellen är inte tillgänglig just nu"
+      },
+      "couldntAnswer": {
+        "title": "Stella kunde inte svara just nu"
+      },
+      "serviceUnavailable": {
+        "title": "Stella har problem med att ansluta",
+        "description": "Modelltjänsten är tillfälligt otillgänglig. Försök igen om en stund."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT godtog inte förfrågan",
+        "description": "ChatGPT avvisade den här förfrågan på din plan. Försök igen eller välj en annan modell."
+      },
+      "malformed": {
+        "title": "Stella kunde inte skicka förfrågan",
+        "description": "Något i förfrågans format godtogs inte. Försök igen."
+      },
+      "unknown": {
+        "title": "Stella kunde inte slutföra",
+        "description": "Stella kunde inte slutföra det här svaret. Försök igen."
+      },
+      "planLimit": {
+        "description": "Stella pausar tills din gräns återställs. Fyll på extra saldo eller uppgradera för att fortsätta nu."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella håller fortfarande på att starta",
+      "startingDescription": "Försök igen om en stund.",
+      "syncingTitle": "Inloggningen synkroniseras fortfarande",
+      "syncingDescription": "Vänta några sekunder och försök igen.",
+      "setupTitle": "Konfigurationen av Stella är inte klar",
+      "setupDescription": "Starta om Stella och försök igen.",
+      "couldNotStartTitle": "Stella kunde inte starta",
+      "runtimeMissing": "Stellas körmiljö är inte tillgänglig.",
+      "runtimeUnavailable": "Stellas körmiljö är inte tillgänglig.",
+      "holdFailed": "Det gick inte att köa det här meddelandet efter det föregående. Skicka det igen om en stund."
+    },
+    "messageNotSent": "Meddelandet skickades inte",
+    "messageNotDelivered": "Meddelandet levererades inte",
+    "safeguard": {
+      "failed": "Det gick inte igenom: {error}",
+      "title": "Det här svaret stoppades",
+      "titleAfterRemoval": "Fortfarande stoppat av säkerhetssystemet",
+      "description": "Det kan hända av misstag. Ta bort meddelandena det stoppade vid och gå vidare.",
+      "descriptionSwitch": "Det kan hända av misstag. Ta bort meddelandena det stoppade vid och gå vidare, eller fortsätt med {label}.",
+      "descriptionModel": "Säkerhetssystemet i {model} stoppade det. Det kan hända av misstag. Ta bort meddelandena det stoppade vid och gå vidare.",
+      "descriptionModelSwitch": "Säkerhetssystemet i {model} stoppade det. Det kan hända av misstag. Ta bort meddelandena det stoppade vid och gå vidare, eller fortsätt med {label}.",
+      "descriptionAfterRemoval": "Något tidigare i konversationen utlöser det förmodligen. Ta bort de här meddelandena också, eller börja på nytt: din historik finns kvar och Stella börjar om utan den tidigare kontexten.",
+      "remove": "Ta bort meddelanden",
+      "continueWith": "Fortsätt med {label}",
+      "startFresh": "Börja på nytt",
+      "cleared": "Börjat på nytt. Stella ser inte längre konversationen före den här punkten.",
+      "continuing": "Fortsätter med {label}.",
+      "stoppedReply": "Modellens säkerhetssystem stoppade det här svaret."
+    },
+    "messageSound": {
+      "unavailable": "Inställningar för meddelandeljud är inte tillgängliga i det här fönstret."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Avbryter…",
+      "done": "Klar",
+      "finishing": "Slutför…",
+      "useCloudBrowser": "Använd Stellas webbläsare"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "Ange den här koden på webbplatsen och kom sedan tillbaka hit.",
+      "codeLabel": "Kod",
+      "copied": "Kopierad",
+      "copy": "Kopiera kod",
+      "open": "Öppna webbplatsen",
+      "title": "Logga in på {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Det gick inte. Försök igen.",
+      "expired": "Den här inloggningen behövs inte längre.",
+      "liveView": "Det gick inte att läsa in inloggningssidan. Försök igen.",
+      "liveViewBoundary": "Det gick inte att läsa in inloggningssidan.",
+      "verificationUrl": "Det gick inte att öppna sidan."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Ange en kod för {origin}",
+      "open": "Öppna",
+      "signIn": "Logga in på {origin}",
+      "title": "Behöver dig"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella ber dig logga in igen nästa gång.",
+      "confirmTitle": "Logga ut från alla webbplatser?",
+      "defaultProfile": "Sparade inloggningar",
+      "description": "Webbplatser som Stella har loggat in på åt dig.",
+      "reset": "Återställ",
+      "resetComplete": "Utloggad från alla webbplatser.",
+      "resetFailed": "Det gick inte att logga ut. Försök igen.",
+      "resetting": "Återställer…",
+      "title": "Inloggningar i webbläsaren"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Logga in för att fortsätta. Stella kan inte se vad du skriver.",
+      "checking": "Slutför inloggningen på {origin}",
+      "frameTitle": "Logga in på {origin}",
+      "localNotice": "Stella kan inte se vad du skriver",
+      "localOriginFallback": "Bytte till Stellas webbläsare för att slutföra inloggningen.",
+      "localTransferFallback": "Det gick inte att bekräfta inloggningen. Försök igen i Stellas webbläsare.",
+      "preparing": "Läser in inloggningen…",
+      "privateNotice": "Stella kan inte se vad du skriver",
+      "resumingBody": "Stella fortsätter där hon slutade.",
+      "title": "Logga in på {origin}"
     }
   },
   "cloudConnector": {
@@ -1025,7 +1803,9 @@
       "connected": "Google anslutet",
       "connectedBody": "{email} är anslutet till Stella.",
       "failed": "Google anslöts inte",
-      "failedBody": "Börja ansluta Google igen från Stella."
+      "failedBody": "Börja ansluta Google igen från Stella.",
+      "signInFirst": "Logga in på Stella och anslut sedan Google igen.",
+      "checkConnection": "Kontrollera anslutningen och försök igen."
     }
   },
   "common": {
@@ -1051,12 +1831,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Diktera ett meddelande",
+      "dictateStop": "Sluta diktera och skicka",
+      "readAloudOff": "Läs upp svar: av",
+      "readAloudOn": "Läs upp svar: på",
+      "voice": "Starta röstsamtal",
+      "voiceStop": "Avsluta röstsamtal"
     },
     "badge": {
       "running": {
@@ -1065,20 +1845,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Öppna i Stella",
+      "typing": "Stella svarar"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Fråga Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Stäng inmatningsrutan",
+      "open": "Fråga Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Dölj kompanjonen",
+      "openStella": "Öppna Stella",
+      "quit": "Avsluta Stella"
     }
   },
   "desktop": {
@@ -1092,6 +1872,13 @@
         "quit": "Avsluta",
         "relaunch": "Starta om",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Kopiera kommando",
+        "message": "Linux kan stänga Stella utan förvarning på den här datorn",
+        "detailNoRtkit": "Stella startades med en CPU-gräns för realtid på 0, så Linux kan stänga delar av den utan förvarning: fönstret kan läsas in igen eller Stella kan avslutas av sig själv.\n\nDet händer när RealtimeKit (rtkit) inte är installerat: PipeWire sätter då den gränsen i din skrivbordsmiljö, och alla appar du öppnar därifrån ärver den.\n\nÅtgärda det genom att installera rtkit (till exempel {pacman} eller {apt}) och sedan logga ut och in igen.\n\nEller, utan att installera något, stäng av PipeWires realtidsbegäran för appar: {button} lägger kommandot i urklipp. Kör det i en terminal och logga sedan ut och in igen.",
+        "detailInherited": "Stella startades med en CPU-gräns för realtid på 0, så Linux kan stänga delar av den utan förvarning: fönstret kan läsas in igen eller Stella kan avslutas av sig själv.\n\nDet som öppnade Stella skickade den gränsen vidare. Logga ut och in igen och öppna sedan Stella från din appmeny. Om det fortsätter, kör {command} i en terminal: resultatet ska inte vara 0. Skrivbordsmiljöer utan RealtimeKit (rtkit) orsakar detta via PipeWire, och det åtgärdas genom att installera rtkit."
       }
     },
     "oauth": {
@@ -1120,6 +1907,311 @@
     },
     "update": {
       "holding": "Uppdaterar Stella"
+    },
+    "startup": {
+      "profileInUse": "En annan kopia av Stella körs fortfarande på den här datorn och svarar inte. Den avslutas om du startar om datorn.",
+      "failedFallback": "Ett fel uppstod när Stella startade."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Den här ändringen hindrade Stella från att köras, så den togs tillbaka.",
+        "stoppedShowing": "Den här ändringen hindrade Stella från att visas, så den togs tillbaka.",
+        "runtimeStopped": "Den här ändringen hindrade Stellas körmiljö från att starta, så den togs tillbaka.",
+        "runtimeWouldNotStart": "Stellas körmiljö startar inte med den här ändringen, så den lades inte till.",
+        "windowCouldNotShow": "Fönstret kunde inte visa den här ändringen."
+      },
+      "unknownUpdate": "Okänd uppdatering."
+    },
+    "menu": {
+      "delete": "Radera",
+      "forceReload": "Framtvinga ny inläsning",
+      "bringAllToFront": "Lägg alla överst",
+      "help": "Hjälp",
+      "hideOthers": "Göm övriga",
+      "minimize": "Minimera",
+      "pasteAndMatchStyle": "Klistra in och matcha stil",
+      "redo": "Gör om",
+      "actualSize": "Verklig storlek",
+      "selectAll": "Markera allt",
+      "services": "Tjänster",
+      "openRecent": "Öppna senaste",
+      "clearMenu": "Rensa menyn",
+      "showSubstitutions": "Visa ersättningar",
+      "smartQuotes": "Smarta citattecken",
+      "smartDashes": "Smarta tankstreck",
+      "textReplacement": "Textersättning",
+      "startSpeaking": "Börja tala",
+      "stopSpeaking": "Sluta tala",
+      "toggleDeveloperTools": "Visa/göm utvecklarverktyg",
+      "toggleFullScreen": "Helskärmsläge av/på",
+      "undo": "Ångra",
+      "showAll": "Visa alla",
+      "window": "Fönster",
+      "zoom": "Zooma",
+      "zoomIn": "Zooma in",
+      "zoomOut": "Zooma ut",
+      "checkSpellingWhileTyping": "Kontrollera stavning vid inmatning",
+      "file": "Arkiv",
+      "edit": "Redigera",
+      "view": "Innehåll",
+      "share": "Dela",
+      "closeWindow": "Stäng fönster",
+      "close": "Stäng",
+      "about": "Om",
+      "aboutApp": "Om {app}",
+      "hideApp": "Göm {app}",
+      "quitApp": "Avsluta {app}",
+      "exit": "Avsluta",
+      "quit": "Avsluta",
+      "substitutions": "Ersättningar",
+      "speech": "Tal"
+    },
+    "power": {
+      "working": "Stella arbetar"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Den här appen finns inte längre på den här datorn.",
+        "noHelper": "Den här appen har ingen hjälpare på den här datorn.",
+        "untrusted": "Den här appens hjälpare körs inte för andra enheter: Stella har inte sparat den på den här datorn.",
+        "changed": "Den här appens hjälpare har ändrats sedan Stella sparade den, så den körs inte. Be Stella på den här datorn att spara appen igen.",
+        "badPath": "Det där är ingen sökväg hos appens hjälpare.",
+        "badMethod": "Appens hjälpare kan inte ta emot en {method}-begäran.",
+        "tooLarge": "Det appen skickar till sin hjälpare från en annan enhet får vara högst {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "Mikrofonen startade inte: kontrollera att en är ansluten och att Stella får använda den",
+        "micUnavailable": "Mikrofonen är inte tillgänglig: den är avstängd i Stellas inställningar, eller så har Stella inte behörighet att använda den",
+        "micCouldNotOpen": "Mikrofonen kunde inte öppnas",
+        "micStopped": "Mikrofonen stannade",
+        "audioTookTooLong": "Det tog för lång tid att läsa ljudet",
+        "audioTooLong": "Ljudet är för långt för att transkriberas",
+        "audioSampleRate": "Ljudet har en samplingsfrekvens som Stella inte kan läsa",
+        "audioChannels": "Ljudet har fler kanaler än Stella kan läsa",
+        "dictationNotReady": "Stellas diktering är inte redo än: försök igen om en stund"
+      },
+      "versionGone": "Den versionen finns inte längre i den här konversationen.",
+      "engineDidNotStart": "Stellas fönstermotor startade den inte (inget svar efter {seconds} s)",
+      "fileGone": "Vyns fil är borta.",
+      "cannotRead": "Det går inte att läsa vyn: {error}",
+      "folders": {
+        "nothingAt": "Det finns inget på ”{path}” i mappen",
+        "gone": "Mappen ”{name}” finns inte längre: välj den igen",
+        "moved": "Mappen ”{name}” har flyttats eller ändrats: välj den igen",
+        "replaced": "Mappen ”{name}” har ersatts av en annan: välj den igen",
+        "protected": "Det där är Stellas egna data, som vyer inte kommer åt: välj en annan mapp",
+        "cannotRead": "Systemet låter inte Stella läsa ”{path}”",
+        "cannotChange": "Systemet låter inte Stella ändra ”{path}”",
+        "exists": "”{path}” finns redan",
+        "outside": "”{path}” leder ut ur mappen, så vyn kommer inte åt den",
+        "needsView": "Mappar fungerar i en vy eller app som view-verktyget har skapat och som är öppen på den här datorn",
+        "protectedPath": "”{path}” är Stellas egna data, som vyer inte kommer åt",
+        "notFolderAnymore": "”{name}” är inte längre en mapp",
+        "fileInPath": "”{name}” i ”{path}” är en fil, inte en mapp",
+        "folderNotFile": "”{path}” är en mapp, inte en fil",
+        "tooBigToRead": "”{path}” är {size} MB; vyer läser filer på upp till {max} MB (använd {call} för att visa eller behålla en större)",
+        "isFolder": "”{path}” är en mapp",
+        "fileNotFolder": "”{path}” är en fil, inte en mapp",
+        "isFile": "”{path}” är en fil",
+        "copyEntries": "En kopiering kan skapa upp till {count} filer och mappar",
+        "copyBytes": "En kopiering kan omfatta upp till {gigabytes} GB",
+        "tooBigToHold": "”{path}” är större än {gigabytes} GB, för stor för att en vy ska kunna rymma den",
+        "holdsData": "”{path}” innehåller Stellas egna data, som vyer inte kan flytta eller kopiera",
+        "insideItself": "”{path}” kan inte placeras inuti sig själv",
+        "existsOverwrite": "”{path}” finns redan (ange {option} för att ersätta den)",
+        "onlyFileReplaces": "”{path}” finns redan; bara en fil kan ersätta en fil",
+        "differentDisks": "”{from}” och ”{to}” ligger på olika diskar: kopiera den och ta sedan bort originalet",
+        "notThisView": "Den mappen tillhör inte längre den här vyn: välj den igen med {call}",
+        "pickedGone": "{path} finns inte",
+        "pickedNotFolder": "{path} är inte en mapp",
+        "wholeDisk": "En hel disk kan inte vara en vys mapp: välj en mapp på den",
+        "bytesLimit": "Byte från en vy får vara högst {megabytes} MB",
+        "holdsDataRemove": "”{path}” innehåller Stellas egna data, som vyer inte kan ta bort"
+      },
+      "trash": {
+        "otherDisk": "{name} ligger på en annan disk än papperskorgen, så den togs inte bort",
+        "failed": "{name} kunde inte flyttas till papperskorgen ({error})",
+        "recycleBinFailed": "{name} kunde inte flyttas till papperskorgen",
+        "recycleBinFailedDetail": "{name} kunde inte flyttas till papperskorgen: {error}",
+        "none": "Det här systemet har ingen papperskorg som Stella kan använda"
+      },
+      "files": {
+        "limit": "Filer från en vy får vara högst {megabytes} MB",
+        "tooBig": "{name} är större än {megabytes} MB, för stor för att läsas i en vy"
+      }
+    },
+    "draftPreview": {
+      "gone": "Utkastet ”{name}” pågår inte längre (det blev klart eller togs bort).",
+      "title": "Förhandsvisning: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "En annan diktering startade.",
+      "stopped": "Mikrofonen stannade.",
+      "couldNotOpen": "Mikrofonen kunde inte öppnas.",
+      "takenElsewhere": "Något annat i Stella började använda mikrofonen."
+    },
+    "fileDialog": {
+      "images": "Bilder",
+      "files": "Filer"
+    },
+    "files": {
+      "missingSource": "Källfilen saknas.",
+      "onlyFiles": "Endast filer kan sparas.",
+      "missingLink": "Länken till filen saknas.",
+      "onlyWebLinks": "Endast webblänkar kan sparas.",
+      "downloadFailed": "Det gick inte att ladda ned filen ({status}).",
+      "couldNotReadImage": "Det gick inte att läsa bilden.",
+      "nothingCopyableInAttachment": "Bilagan har inget innehåll som kan kopieras.",
+      "nothingToCopy": "Inget att kopiera."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Datoranvändning vid låst skärm är endast tillgänglig på macOS.",
+      "statusUnavailable": "Status för datoranvändning vid låst skärm är inte tillgänglig.",
+      "enableFailed": "Det gick inte att aktivera datoranvändning vid låst skärm.",
+      "installIncomplete": "Installationen av datoranvändning vid låst skärm slutfördes inte."
+    },
+    "permissions": {
+      "resetScreen": "Återställ skärmbehörigheten för Stella?",
+      "resetMicrophone": "Återställ mikrofonbehörigheten för Stella?",
+      "resetDetail": "Stella måste be om den här behörigheten igen nästa gång du använder en funktion som kräver den."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Modellkatalogen i Stellas körmiljö är inte klar."
+    },
+    "shortcuts": {
+      "unavailable": "{label}: kortkommandot ”{shortcut}” är inte tillgängligt.",
+      "keptInstead": "{error} ”{shortcut}” är fortfarande aktivt i stället.",
+      "noFallback": "{error} Inget reservkortkommando är aktivt.",
+      "dictation": "Diktering",
+      "voiceRealtime": "Röst i realtid",
+      "recordScreen": "Spela in skärmen"
+    },
+    "voice": {
+      "addOpenAiKey": "Lägg till en OpenAI-nyckel under Modeller för att använda den för röst.",
+      "addXaiKey": "Lägg till en xAI-nyckel under Modeller för att använda den för röst.",
+      "standInRefused": "AI:n i den här kopian är ersättaren, som svarar utifrån sitt manus och inte når någon riktig leverantör: röst är inte tillgänglig här (starta kopian med --ai real för att använda den)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Tillåta arbete från dina andra enheter?",
+      "notificationBodyNamed": "{device} bad om att få utföra arbete på den här datorn. Öppna Stella för att svara.",
+      "notificationBody": "En annan av dina enheter bad om att få utföra arbete på den här datorn. Öppna Stella för att svara."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "{count} oläst från Stella",
+        "other": "{count} olästa från Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella bekräftar fortfarande din inloggning.",
+      "verificationTimeout": "Verifieringen av att du är en människa slutfördes inte i din webbläsare. Försök igen.",
+      "verificationBrowser": "Stella kunde inte öppna din webbläsare för att verifiera att du är en människa.",
+      "unreachable": "Det gick inte att nå inloggningstjänsten.",
+      "malformedSession": "Inloggningstjänsten returnerade felaktiga sessionsdata.",
+      "verificationPending": "Sessionen väntar på verifiering.",
+      "sessionListUnreadable": "Sessionslistan gick inte att läsa.",
+      "sessionInactive": "Den sessionen är inte längre aktiv."
+    },
+    "agentWork": {
+      "backgroundWork": "Bakgrundsarbete",
+      "canvas": "Canvas",
+      "workingOnTasks": {
+        "one": "Arbetar med {count} uppgift",
+        "other": "Arbetar med {count} uppgifter"
+      },
+      "progress": "{completed} av {total} klara",
+      "finished": "Klart",
+      "workingInBackground": "Arbetar i bakgrunden",
+      "task": "Uppgift"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella behöver öppna {name} i din webbläsare. Ange koden som visas här för att godkänna anslutningen.",
+      "purpose": "Anslut {name}",
+      "apiKeyDetail": "Stella behöver din {name}-nyckel för att använda tjänsten. Den sparas på den här datorn, enbart för {name}, och visas aldrig för agenten.",
+      "keyLabel": "{name}-nyckel",
+      "withCode": "{description} Ange den här koden där: {code}",
+      "openDefault": "Stella behöver öppna {name} i din webbläsare.",
+      "signInDetail": "Stella behöver att du loggar in på {name} i din webbläsare.",
+      "signInLabel": "Logga in på {name}",
+      "openSignInPage": "Öppna inloggningssidan",
+      "notNow": "Inte nu"
+    },
+    "browserExtensionConnect": {
+      "name": "Stellas webbläsartillägg",
+      "description": "Låter Stella arbeta i din egen webbläsare, i egna flikar, så att webbplatser öppnas med dig inloggad.",
+      "reason": "Stellas webbläsare fungerar utan det, men den här uppgiften behöver en webbplats som du är inloggad på.",
+      "rootUnavailable": "Stellas rotmapp är inte tillgänglig.",
+      "failed": "Anslutningen misslyckades."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} finns bara online i Stella Drive, och Stella är inte redo att ladda ned den än. Försök igen om en stund.",
+      "onlineOnly": "{name} finns bara online. Anslut till internet för att öppna den.",
+      "downloadFailedDetail": "Stella Drive kunde inte ladda ned {name} ({error}).",
+      "downloadFailed": "Stella Drive kunde inte ladda ned {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Logga in för att öppna filer från dina andra enheter.",
+      "computerNoAnswer": "Den datorn kunde inte svara.",
+      "signedOutComputers": "Logga in för att öppna filer från dina andra datorer.",
+      "cloudUnreachable": "Det gick inte att nå Stellas moln för att öppna den filen.",
+      "unreadableAnswer": "Den datorn skickade ett svar som inte gick att läsa."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter avvisade din API-nyckel. Kontrollera den i Modeller, under OpenRouter.",
+      "openRouterNoCredit": "Ditt OpenRouter-konto har slut på saldo.",
+      "openRouterFailedDetail": "OpenRouter kunde inte transkribera det ({status}): {error}.",
+      "openRouterFailed": "OpenRouter kunde inte transkribera det ({status}).",
+      "endedEarly": "Dikteringen avslutades innan den hann transkriberas.",
+      "slowToGetReady": "Det tog för lång tid att göra diktering redo på den här datorn.",
+      "tooSlow": "Diktering på den här datorn tog för lång tid.",
+      "onDeviceMissing": "Diktering på enheten är inte installerad.",
+      "onDeviceStopped": "Diktering på enheten stannade.",
+      "onDeviceFailed": "Diktering på enheten misslyckades ({code})."
+    },
+    "modelDownload": {
+      "locked": "En annan Stella på den här datorn laddar ned den här modellen.",
+      "lockedDictation": "En annan Stella på den här datorn laddar ned dikteringsmodellen.",
+      "lockedWakeWord": "En annan Stella på den här datorn laddar ned modellen för väckningsordet."
+    },
+    "showStella": {
+      "windowUnavailable": "Stellas fönster kunde inte öppnas för att förbereda inspelningen.",
+      "notWaiting": "Den här inspelningen väntar inte längre.",
+      "discarded": "Inspelningen kasserades.",
+      "notInstalled": "Skärminspelning är inte installerad på den här datorn."
+    },
+    "officePreview": {
+      "failed": "Office-förhandsvisningen misslyckades.",
+      "timedOut": "Office-förhandsvisningen tog för lång tid.",
+      "unsupportedFormat": "Office-förhandsvisning stöder .docx-, .xlsx-, .xlsm- och .pptx-filer.",
+      "deviceOffline": "Den här filen finns på {device}, som inte är online. Öppna Stella där för att förhandsvisa den.",
+      "notAFile": "Målet för Office-förhandsvisningen är inte en fil: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Din Drive är inte tillgänglig just nu.",
+      "noPagePreview": "Den här sidan har ingen förhandsvisning.",
+      "notAFolder": "Inte en mapp: {path}",
+      "fileTooLarge": "Filen är för stor för att visas ({size} byte, gräns {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Stella-webbläsaren fungerar, men utan din webbläsares inloggningar: den här Stella-instansen kör en isolerad webbläsarbrygga som webbläsartillägget inte kan nå (ingen native messaging-värd, privat loopback-port). Kör den installerade Stella-appen, eller starta den här instansen med {setting}, för att använda dina inloggningar.",
+        "bridgeMissing": "Binärfilen för stella-browser-bryggan är inte installerad för den här plattformen, så agenter kan inte styra Stella-webbläsaren och dina inloggningar kan inte importeras. Installera om stella-browser eller hämta den på nytt.",
+        "extensionNotInstalled": "Stella-webbläsaren fungerar utan tillägget, men sidor öppnas utloggade. Om du vill använda din webbläsares inloggningar installerar du Stellas webbläsartillägg från {url} och trycker sedan på Anslut i Stellas webbläsarpanel.",
+        "extensionDisconnected": "Stella-webbläsaren fungerar, men den använder inte din webbläsares inloggningar just nu: Stellas webbläsartillägg är installerat men har inte kopplat upp sig mot bryggan. Öppna eller fokusera en flik i webbläsaren där det är installerat och tryck sedan på Anslut i Stellas webbläsarpanel.",
+        "authorizationFailed": "Stella-webbläsaren fungerar, men kunde inte auktoriseras hos webbläsarbryggans daemon för att importera dina inloggningar. När Stella startas om utfärdas dess token på nytt.",
+        "connectionLost": "Stella-webbläsaren fungerar, men tappade kontakten med webbläsarbryggan, så dina inloggningar hålls inte synkroniserade. Stella fortsätter att försöka igen.",
+        "unreachable": "Stella-webbläsaren fungerar, men kunde inte nå webbläsarbryggan för att importera dina inloggningar. Stella startade om bryggan och försökte igen; den kom inte igång.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Ny flik",
+      "invalidAddress": "Ange en giltig webbadress.",
+      "unsupportedScheme": "Endast http-, https- och about:blank-URL:er är tillåtna.",
+      "closed": "Webbläsaren i appen har stängts.",
+      "previewOnlyStella": "En förhandsvisningsflik för Stella visar bara Stella.",
+      "pageStopped": "Webbläsarsidan stannade: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Den här datorns minne synkroniseras med ditt konto: radera först kontots minne och sedan den här datorns."
     }
   },
   "errors": {
@@ -1176,11 +2268,73 @@
         "body": "Det du säger nu skrivs ut när den är klar.",
         "failedTitle": "Det gick inte att ladda ned diktering",
         "failedBody": "Stella försöker igen strax."
+      },
+      "errors": {
+        "audioReleased": "Dikteringsljudet frigjordes under starten.",
+        "noSound": "Mikrofonen levererar inget ljud.",
+        "onlySilence": "Den levererade bara tystnad.",
+        "streamUnavailable": "Dikteringsströmmen är inte tillgänglig.",
+        "failed": "Dikteringen misslyckades.",
+        "signInRequired": "Logga in på Stella för att använda diktering.",
+        "connectTimeout": "Det tog för lång tid att ansluta till diktering.",
+        "connectFailed": "Det gick inte att ansluta till diktering.",
+        "cancelled": "Dikteringen avbröts.",
+        "noFinalTranscript": "Dikteringen avslutades utan en slutlig transkription.",
+        "disconnected": "Dikteringen kopplades från.",
+        "audioTimeout": "Det tog för lång tid innan dikteringen tog emot ljud.",
+        "notConnected": "Dikteringen är inte ansluten.",
+        "finishTimeout": "Det tog för lång tid att slutföra dikteringen.",
+        "unavailableHere": "Diktering är inte tillgänglig i det här fönstret.",
+        "microphoneStopped": "Mikrofonen stannade.",
+        "onDeviceUnavailable": "Diktering på enheten är inte tillgänglig i det här fönstret.",
+        "failedStatus": "Dikteringen misslyckades ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Röst behöver konfigureras",
-      "signInTitle": "Logga in för att använda röst"
+      "signInTitle": "Logga in för att använda röst",
+      "errors": {
+        "requestFailedDetail": "Röstförfrågan misslyckades ({status}): {message}",
+        "leaseEndedConnecting": "Leasen för realtidsröst avslutades under uppkopplingen",
+        "connectionLost": "Anslutningen bröts",
+        "connectionLostConnecting": "Anslutningen till realtidsröst bröts under uppkopplingen",
+        "backendUnavailable": "Stellas backend är inte tillgänglig på den här enheten.",
+        "sessionClosed": "Realtidsröstsessionen stängdes",
+        "leaseInvalid": "Leasen för realtidsröst var ogiltig",
+        "leaseExpired": "Leasen för realtidsröst har gått ut",
+        "allowanceUsed": "Den här röstsessionen använde resten av din Stella-kvot.",
+        "unknownProviderError": "Okänt fel från leverantören av realtidsröst",
+        "promptTooLong": "Röstprompten är {length} tecken, vilket är över gränsen på {max}. Korta ned den under Prompter.",
+        "gptLiveConnectTimeout": "Tidsgränsen överskreds vid anslutning till GPT-Live-röstsessionen.",
+        "transportDisconnected": "Det går inte att ansluta en frånkopplad realtidstransport.",
+        "alreadyConnecting": "Transporten för realtidsröst ansluter redan.",
+        "gptLiveChannelClosed": "GPT-Live-datakanalen stängdes under konfigurationen.",
+        "gptLiveStartTimeout": "GPT-Live startade inte röstsessionen i tid.",
+        "gptLiveError": "GPT-Live-röstsessionen rapporterade ett fel.",
+        "providerConnectTimeout": "Tidsgränsen överskreds vid anslutning till leverantören av realtidsröst.",
+        "channelClosed": "Datakanalen för realtidsröst stängdes under konfigurationen.",
+        "configureTimeout": "Tidsgränsen överskreds vid konfigurering av realtidsröstsessionen.",
+        "configRejected": "Realtidsleverantören avvisade röstsessionens konfiguration.",
+        "dataChannelFailed": "Fel i datakanalen",
+        "xaiOpenFailed": "Det gick inte att öppna xAI:s realtids-WebSocket",
+        "xaiDisconnectedBeforeOpen": "xAI:s realtids-WebSocket kopplades från innan den öppnades",
+        "xaiOpenTimeout": "Tidsgränsen överskreds efter 8 sekunder när xAI:s realtids-WebSocket skulle öppnas",
+        "xaiError": "xAI WebSocket-fel",
+        "xaiClosedBeforeOpen": "xAI:s realtids-WebSocket stängdes innan den öppnades ({code} {reason})",
+        "xaiClosed": "xAI:s WebSocket stängdes ({code} {reason})",
+        "sdpFailed": "SDP-förhandlingen misslyckades: {status}",
+        "apiUnavailable": "Röst-API:et är inte tillgängligt.",
+        "missingLease": "Stellas röstsession saknar sin lease.",
+        "invalidLease": "Svaret för Stellas röstsession innehöll ingen giltig lease.",
+        "xaiUnsupported": "Röst-API:et stöder inte xAI i den här versionen.",
+        "microphoneDisabled": "Mikrofonåtkomst är avstängd i inställningarna.",
+        "signInRequired": "Logga in på Stella för att använda röst.",
+        "requestFailed": "Röstförfrågan misslyckades ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(kodblock)",
+        "link": "(länk)"
+      }
     },
     "showStella": {
       "done": "Klar",
@@ -1192,7 +2346,8 @@
         "open": "Öppna i Stella",
         "discard": "Kasta"
       },
-      "tagline": "Prata och rita för att visa Stella vad du menar."
+      "tagline": "Prata och rita för att visa Stella vad du menar.",
+      "cantRecordHere": "Det här fönstret kan inte spela in skärmen."
     }
   },
   "global": {
@@ -1205,8 +2360,8 @@
       "finishingSub": "Dina chattar flyttas till det här kontot. Det tar bara en stund.",
       "finishingTitle": "Slutför inloggningen",
       "googleContinue": "Fortsätt med Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Fortsätt med en nyckel",
+      "passkeyFailed": "Det gick inte att slutföra inloggningen med nyckel. Försök igen.",
       "googleStartFailed": "Google-inloggningen kunde inte starta.",
       "googleWaiting": "Väntar på Google...",
       "browserContinue": "Fortsätt i webbläsaren",
@@ -1246,7 +2401,10 @@
       "welcomeDescription": "Logga in med din e-post för att börja använda Stella.",
       "welcomeSub": "Använd Stella på mobilen och håll allt synkat mellan dina enheter.",
       "welcomeSubWeb": "Gratis, inget kort behövs.",
-      "welcomeTitle": "Välkommen till Stella"
+      "welcomeTitle": "Välkommen till Stella",
+      "identityUnverified": "Stella kunde inte verifiera den inloggade identiteten.",
+      "handoffFailedTitle": "Det gick inte att slutföra inloggningen",
+      "handoffFailedBody": "Din befintliga Stella-session är fortfarande aktiv. Du kan försöka logga in igen."
     },
     "integrations": {
       "connectStellaApp": "Anslut till Stella-appen",
@@ -1292,13 +2450,13 @@
       "synced": "Chatten har lagts till i ditt konto."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Tillåt",
+      "body": "En annan av dina enheter har bett om att få köra arbete på den här datorn. Om du tillåter det kan arbete som skickas från dina enheter köras här.",
+      "bodyFrom": "{requester} har bett om att få köra arbete på den här datorn. Om du tillåter det kan arbete som skickas från dina enheter köras här.",
+      "decline": "Inte nu",
+      "failed": "Svaret gick inte fram. Försök igen.",
       "note": "Du kan ändra det när som helst under Inställningar › Integritet.",
-      "title": "Allow work from your other devices?"
+      "title": "Tillåta arbete från dina andra enheter?"
     },
     "schedule": {
       "actionFailed": "Åtgärden misslyckades.",
@@ -1318,7 +2476,19 @@
         "one": "{count} schema",
         "other": "{count} scheman"
       },
-      "untitledTask": "Schemalagd uppgift"
+      "untitledTask": "Schemalagd uppgift",
+      "webhookVerify": {
+        "methods": {
+          "github": "GitHub-signatur",
+          "stripe": "Stripe-signatur",
+          "slack": "Slack-signatur",
+          "standard": "Standard Webhooks-signatur",
+          "hmac": "HMAC-signatur",
+          "token": "hemlig token"
+        },
+        "withHeader": "Verifieras med {method} i {header}",
+        "plain": "Verifieras med {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Utloggad",
@@ -2132,22 +3302,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Eller fråga mig bara något för att komma igång",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "Så att jag kan agera på markerad text och det som finns under muspekaren.",
+        "accessibilityTitle": "Hjälpmedel",
+        "enable": "Aktivera",
+        "enabled": "Aktiverat",
+        "extensionDesc": "Låter mig använda dina inloggningar genom att arbeta i egna flikar i din webbläsare. Utan det loggar du bara in en gång i Stellas webbläsare. Fungerar i Chrome, Arc, Brave och Edge.",
+        "extensionOpened": "Öppnad",
+        "extensionTitle": "Stella för Chrome",
+        "getExtension": "Hämta tillägg",
+        "hint": "Allt det här finns i Inställningar också.",
+        "restart": "Starta om Stella",
+        "restartHint": "Skärmåtkomsten kräver en snabb omstart för att börja gälla.",
+        "screenDesc": "Så att jag kan se skärmen när du ber mig.",
+        "screenTitle": "Skärminspelning",
+        "settledTitle": "Tillägg",
         "heading": "Tillägg",
         "lead": "Inget av detta krävs, men vart och ett gör mig mer användbar.",
         "start": "Börja chatta"
@@ -2161,11 +3331,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Nästan klart. Lite småfix, sedan sätter vi igång.",
         "signin": "Hej, jag är Stella. Du kan börja chatta direkt."
       },
       "progress": "Installationsförlopp",
-      "send": "Send",
+      "send": "Skicka",
       "signin": {
         "body": "Gratis att börja, ingen prenumeration behövs.",
         "claudeCliMissing": "Installera Claude Code först och försök sedan igen.",
@@ -2207,7 +3377,7 @@
         "planLead": "Har du Claude, ChatGPT eller Gemini? Anslut det för 0 $ extra så kör Stella på dess bästa modeller.",
         "planLeadClaudeChatGpt": "Har du Claude eller ChatGPT? Anslut det för 0 $ extra så kör Stella på dess bästa modeller."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Hoppa över konfigurationen"
     },
     "legalFooter": "Genom att använda Stella godkänner du våra {terms} och {privacy}.",
     "privacyPolicy": "Integritetspolicy",
@@ -2335,7 +3505,10 @@
       "unavailableChooseAnother": "Otillgänglig — välj en annan modell",
       "verifyingChatGpt": "Verifierar ChatGPT-modeller…",
       "voiceProviderAriaLabel": "Röstleverantör",
-      "waitingForChatGpt": "Väntar på ChatGPT…"
+      "waitingForChatGpt": "Väntar på ChatGPT…",
+      "nativeClaudeCodeHint": "Använder din installerade Claude Code-konfiguration med färdigheter och MCP-servrar i stället för Stellas egen agentmiljö.",
+      "nativeClaudeCode": "Använd Claude Code i stället",
+      "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2444,7 +3617,9 @@
       "supportLabel": "Supportåtkomst",
       "supportOff": "Av. Slå bara på det här om Stellas support ber om det, för ett ärende ni arbetar med tillsammans.",
       "supportRevoke": "Avsluta nu",
-      "title": "Dina data i Stella Cloud"
+      "title": "Dina data i Stella Cloud",
+      "supportActiveUntil": "På till {time}",
+      "logAccessedTool": "Supportåtkomst använd ({tool})"
     },
     "telemetry": {
       "accountError": "Telemetri är avstängd på den här enheten. Ditt konto kunde inte uppdateras ännu; Stella fortsätter att försöka.",
@@ -2629,7 +3804,11 @@
         "removeClaudeBody": "Stella glömmer kontot på alla dina datorer. Claude Code förblir inloggat på varje dator.",
         "removeClaudeBodyCloud": "Kontot loggas ut från molnet och Stella glömmer det på alla dina datorer. Claude Code förblir inloggat på varje dator.",
         "removeSignedOutTitle": "Ta bort den här utloggade Claude Code-inloggningen?"
-      }
+      },
+      "continueWithChatgpt": "Fortsätt med ChatGPT",
+      "planWelcomeTitle": "Du använder ditt ChatGPT-abonnemang",
+      "planWelcomeBody": "ChatGPT-förfrågningar i Stella räknas mot ditt ChatGPT-abonnemang. Granska användningen och ange Stellas gräns i inställningarna i ChatGPT.",
+      "openAiPlans": "Öppna AI-abonnemang"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",
@@ -2653,7 +3832,11 @@
       "saveMemory": "Det gick inte att uppdatera minnesinställningen.",
       "savePermission": "Det gick inte att uppdatera behörigheten {kind}.",
       "savePower": "Det gick inte att uppdatera ströminställningen.",
-      "saveMessageSound": "Det gick inte att uppdatera inställningen för meddelandeljud."
+      "saveMessageSound": "Det gick inte att uppdatera inställningen för meddelandeljud.",
+      "permissionStatusUnavailable": "Behörighetsstatus för skrivbordet är inte tillgänglig i det här fönstret.",
+      "permissionsUnavailable": "Skrivbordsbehörigheter är inte tillgängliga i det här fönstret.",
+      "restartUnavailable": "Omstart är inte tillgänglig i det här fönstret.",
+      "microphoneRequestUnavailable": "Det går inte att begära mikrofonbehörighet."
     },
     "executionDevices": {
       "empty": "Ingen dator är inloggad på det här kontot ännu.",
@@ -2723,7 +3906,15 @@
         "oauthLogin": "OAuth-inloggningen misslyckades.",
         "saveApiKey": "Det gick inte att spara API-nyckeln.",
         "accountKeyRejected": "{provider} godtog inte nyckeln. Kontrollera den och försök igen.",
-        "accountSaveFailed": "Sparad på den här datorn, men inte på ditt Stella-konto. Försök igen för att använda den i telefonen och i molnet."
+        "accountSaveFailed": "Sparad på den här datorn, men inte på ditt Stella-konto. Försök igen för att använda den i telefonen och i molnet.",
+        "localPreferencesMissing": "Den här datorns modellinställningar lästes inte in.",
+        "modelUnavailableRemote": "Den modellen kan inte köras på den andra datorn.",
+        "remoteUnreachable": "Den andra datorn går inte att nå.",
+        "apiKeyStorageUnavailable": "Lokal lagring av API-nycklar är inte tillgänglig i det här fönstret.",
+        "oauthUnavailable": "OAuth-inloggning är inte tillgänglig i det här fönstret.",
+        "loadApiKeys": "Det gick inte att läsa in lokala API-nycklar.",
+        "claudeCodeCatalogUnavailable": "Sökning efter Claude Code-modeller är inte tillgänglig.",
+        "catalogUnavailable": "IPC-bryggan till modellkatalogen är inte tillgänglig."
       },
       "favorite": {
         "add": "Lägg till favorit",
@@ -2735,12 +3926,16 @@
         "hint": "Valfri lokal OpenAI-kompatibel server, som Ollama.",
         "modelNameAriaLabel": "Namn på lokal modell",
         "none": "Ingen modellserver körs på den här datorn. Öppna Ollama eller LM Studio med en nedladdad modell, eller lägg till din server under Anpassad.",
-        "serverUrlAriaLabel": "URL till lokal server"
+        "serverUrlAriaLabel": "URL till lokal server",
+        "noKeyNeeded": "Ingen API-nyckel behövs",
+        "providerLabel": "Lokal",
+        "modelLabel": "Lokal {model}"
       },
       "openRouter": {
         "hintAfter": "id. Skriv ett för att använda det direkt.",
         "hintBefore": "OpenRouter accepterar valfritt",
-        "modelIdAriaLabel": "OpenRouter modell-id"
+        "modelIdAriaLabel": "OpenRouter modell-id",
+        "hint": "OpenRouter godtar alla {format}-id:n. Skriv ett för att använda det direkt."
       },
       "reasoning": {
         "high": "Hög",
@@ -2903,7 +4098,17 @@
       "resultsAriaOne": "{count} resultat",
       "resultsAriaOther": "{count} resultat",
       "resultsOne": "{count} resultat för",
-      "resultsOther": "{count} resultat för"
+      "resultsOther": "{count} resultat för",
+      "noMatchingSettings": "Inga matchande inställningar",
+      "quotedQuery": "”{query}”",
+      "resultsFor": {
+        "one": "{count} resultat för",
+        "other": "{count} resultat för"
+      },
+      "resultsAria": {
+        "one": "{count} resultat",
+        "other": "{count} resultat"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2938,6 +4143,24 @@
       },
       "voiceAgent": {
         "description": "Startar eller stoppar ett live-röstsamtal med Stella."
+      },
+      "keys": {
+        "space": "Mellanslag",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Escape",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PageUp",
+        "pageDown": "PageDown",
+        "return": "Retur"
       }
     },
     "systemPrompt": {
@@ -2964,7 +4187,8 @@
       "title": "Systemprompt",
       "usingCustom": "Använder din sparade prompt.",
       "usingDefault": "Använder Stellas standardprompt.",
-      "confirmDeleteTitle": "Radera den här prompten?"
+      "confirmDeleteTitle": "Radera den här prompten?",
+      "copyName": "Kopia av {name}"
     },
     "tabs": {
       "account": "Konto",
@@ -3092,6 +4316,139 @@
       "planOnComputer": "{plan} på {computer}",
       "title": "Always-on Stella",
       "uses": "Använder {plans}."
+    },
+    "theme": {
+      "title": "Tema",
+      "appearance": "Utseende",
+      "light": "Ljust",
+      "dark": "Mörkt",
+      "system": "System",
+      "gradientControls": "Inställningar för övertoning",
+      "gradientStyle": "Övertoningsstil",
+      "soft": "Mjuk",
+      "flat": "Platt",
+      "gradientColor": "Övertoningsfärg",
+      "relative": "Relativ",
+      "strong": "Stark",
+      "names": {
+        "aura": "Sammet",
+        "ayu": "Bärnsten",
+        "catppuccin": "Rosé",
+        "cocoa": "Kakao",
+        "crimson": "Karmosin",
+        "custom": "Anpassat",
+        "default": "Standard",
+        "dracula": "Orkidé",
+        "gruvbox": "Höst",
+        "monokai": "Neon",
+        "nightowl": "Midnatt",
+        "oc-1": "Sandsten",
+        "sage": "Salvia",
+        "shadesofpurple": "Ametist",
+        "slate": "Skiffer",
+        "solarized": "Solstånd",
+        "vesper": "Glöd"
+      }
+    },
+    "trash": {
+      "title": "Papperskorg",
+      "empty": "Töm",
+      "open": "Öppna papperskorgen",
+      "detail": {
+        "one": "{count} objekt · raderas automatiskt efter 30 dagar",
+        "other": "{count} objekt · raderas automatiskt efter 30 dagar"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Ditt konto eller minnesepoken har ändrats. Läs in aktuell status igen innan du försöker på nytt.",
+          "active": "En radering av minnet i molnet pågår. Minne kan inte laddas upp förrän den är klar.",
+          "notRequired": "Den här minnesepoken kräver inte längre tillstånd för uppladdning. Läs in dess aktuella status igen.",
+          "unauthorized": "Den inloggade molnsessionen har ändrats. Anslut igen innan du laddar upp minne.",
+          "accountUnavailable": "Molndata för det här kontot är tillfälligt otillgängliga.",
+          "unverifiable": "Stella kunde inte verifiera det här tillståndet på ett säkert sätt. Läs in status igen innan du gör ett nytt försök.",
+          "failed": "Stella kunde inte verifiera tillståndet att ladda upp minne till molnet."
+        },
+        "title": "Minne från före raderingen",
+        "uploadLabel": "Ladda upp minne som finns kvar på datorer",
+        "allowing": "Tillåter…",
+        "allowUpload": "Tillåt uppladdning",
+        "syncPaused": "Synkroniseringen är pausad. Radera för att börja från minnet i molnet.",
+        "confirmTitle": "Tillåta uppladdning av minne för det här kontot?",
+        "confirmBody": "Alla datorer som är inloggade på det här kontot och har kvar minne från före raderingen slår ihop det med molnets nya minne. Den här datorn börjar direkt. Det som raderades från molnet förblir raderat. Färdigheter påverkas inte.",
+        "eraseDescription": "Raderar {personality}, allt under {memories} och minnets säkerhetskopior i den här datorns Stella-mapp och synkroniserar sedan med minnet i molnet. Andra datorer behåller sitt. Detta kan inte ångras."
+      },
+      "thisComputer": "Den här datorn",
+      "localErase": {
+        "erasedToast": "Minnet har raderats på den här datorn",
+        "confirmTitle": "Radera den här datorns minne?",
+        "erase": "Radera",
+        "title": "Radera minne",
+        "erasing": "Raderar…",
+        "eraseHere": "Radera på den här datorn",
+        "description": "Raderar {personality}, allt under {memories} och minnets säkerhetskopior i den här datorns Stella-mapp. Detta kan inte ångras."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Raderar krypterade minnesobjekt permanent från molnlagringen.",
+          "metadata": "Tar bort metadata och index för minnesdokument.",
+          "releasing": "Frigör minnets föregående lagringsgeneration.",
+          "completed": "Den föregående minnesepoken har raderats permanent."
+        },
+        "issues": {
+          "stale": "Ditt konto eller minnesepoken har ändrats. Läs in aktuell status igen innan du försöker på nytt.",
+          "active": "En radering av minnet pågår redan. Läs in dess aktuella status igen.",
+          "unauthorized": "Den inloggade molnsessionen har ändrats. Anslut igen innan du hanterar minne.",
+          "accountUnavailable": "Molndata för det här kontot är tillfälligt otillgängliga.",
+          "unverifiable": "Stella kunde inte verifiera den här raderingen på ett säkert sätt. Läs in status igen innan du gör ett nytt försök.",
+          "failed": "Stella kunde inte verifiera statusen för raderingen av minnet i molnet."
+        },
+        "progress": "{objects} molnobjekt och {rows} metadatarader raderade.",
+        "title": "Minne i molnet",
+        "erasing": "Raderar minnet i molnet",
+        "retrying": "Den senaste omgången blev inte klar. Försöker snart igen.",
+        "refreshStatus": "Uppdatera status",
+        "completed": "Raderingen av minnet är klar",
+        "cannotUndo": "Kan inte ångras. Dina datorer behåller sina kopior.",
+        "starting": "Startar…",
+        "erase": "Radera minnet i molnet",
+        "confirmTitle": "Radera minnet i molnet permanent?",
+        "confirmBody": "Detta raderar allt minnesinnehåll, alla molnobjekt, index och dokumentmetadata för det här kontot i hela molnlagringen. Det går inte att återställa. Stella behåller bara ett kvitto utan innehåll för att kunna visa att raderingen slutfördes.",
+        "finalTitle": "Slutlig bekräftelse",
+        "finalBody": "Skriv {word} för att permanent ta bort alla tidigare minnesobjekt och deras dokumentmetadata. Den nya minnesepoken börjar tom.",
+        "typeToConfirm": "Skriv {word} för att bekräfta",
+        "erasePermanently": "Radera permanent"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Hos Stella"
+      },
+      "status": {
+        "active": "aktiv"
+      },
+      "errors": {
+        "generic": "Det fungerade inte. Försök igen.",
+        "codeRejected": "Anslutningskoden godtogs inte."
+      },
+      "connectedToast": "GitHub anslutet som {account}.",
+      "title": "Molnprojekt",
+      "connectedAs": "Ansluten som {accounts}.",
+      "notConfigured": "GitHub-projekt är inte konfigurerade i den här installationen ännu.",
+      "connectHint": "Ge molnuppgifter åtkomst till dina repositorier.",
+      "manage": "Hantera",
+      "connect": "Anslut",
+      "enterCode": "Ange anslutningskoden som GitHub visade.",
+      "connectCode": "Anslutningskod",
+      "finish": "Slutför",
+      "newProject": "Nytt projekt",
+      "projectName": "Projektnamn",
+      "repoUrlPlaceholder": "URL till GitHub-repositorium (valfritt)",
+      "repoUrl": "URL till GitHub-repositorium",
+      "add": "Lägg till",
+      "controlUnavailable": "Den här molnfunktionen är inte tillgänglig just nu."
     }
   },
   "shell": {
@@ -3165,7 +4522,8 @@
       "autoUpdate": {
         "label": "Automatiska uppdateringar",
         "detail": "Stella installerar nya versioner själv på alla dina datorer. De som startar om Stella väntar tills du byter till en annan app."
-      }
+      },
+      "autoUpdateSaveFailed": "Det gick inte att spara inställningen för automatisk uppdatering."
     },
     "audioPlayer": {
       "exitFullScreen": "Avsluta helskärm",
@@ -3176,7 +4534,8 @@
       "seek": "Spola",
       "unmute": "Slå på ljud",
       "video": "Video",
-      "volume": "Volym"
+      "volume": "Volym",
+      "moreOptions": "Fler alternativ"
     },
     "browser": {
       "connected": "Webbläsaren är ansluten",
@@ -3192,7 +4551,26 @@
       "serviceMissing": "Webbläsartjänsten saknas. Installera om Stella för att använda den här webbläsaren.",
       "signInHint": "Logga in på webbplatser här en gång. Stella kommer ihåg det.",
       "useMyLogins": "Använd min webbläsares inloggningar",
-      "taskUsingTab": "En uppgift använder den här fliken"
+      "taskUsingTab": "En uppgift använder den här fliken",
+      "newTabTitle": "Ny flik",
+      "closeTab": "Stäng {title}",
+      "closeUntitledTab": "Stäng flik",
+      "tabsLabel": "Webbläsarflikar",
+      "goBack": "Gå tillbaka",
+      "goForward": "Gå framåt",
+      "reloadPage": "Läs in sidan igen",
+      "back": "Tillbaka",
+      "forward": "Framåt",
+      "reload": "Läs in igen",
+      "address": "Adress och sökning",
+      "errors": {
+        "prepare": "Stella kunde inte förbereda webbläsaren.",
+        "selectTabs": "Det gick inte att välja den här chattens webbläsarflikar.",
+        "check": "Det gick inte att kontrollera webbläsaren.",
+        "connectExtension": "Det gick inte att ansluta tillägget.",
+        "action": "Webbläsaråtgärden misslyckades.",
+        "createTab": "Det gick inte att skapa en flik."
+      }
     },
     "capture": {
       "failedDescription": "Något gick fel när skärmbilden togs. Försök igen.",
@@ -3213,7 +4591,15 @@
       "primary": "Primärt",
       "removeAccountBody": "Stella slutar använda det här kontot för {connector}.",
       "removeAccountTitle": "Ta bort {account}?",
-      "removeAccount": "Ta bort"
+      "removeAccount": "Ta bort",
+      "on": "På",
+      "off": "Av",
+      "categoryTools": {
+        "one": "{category} · {count} verktyg",
+        "other": "{category} · {count} verktyg"
+      },
+      "accountsLabel": "{connector}-konton",
+      "genericError": "Något gick fel."
     },
     "display": {
       "agentThread": {
@@ -3232,8 +4618,8 @@
         },
         "newMessagesWithPreview": "{countPhrase} Senaste {role}: {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "Resonemang",
+          "other": "{count} resonemangssteg"
         },
         "retrying": "Försöker igen…",
         "role": {
@@ -3253,8 +4639,8 @@
           "running": "Arbetar"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "{count} verktygsanrop",
+          "other": "{count} verktygsanrop"
         },
         "toolInput": "Indata",
         "toolOutput": "Utdata",
@@ -3263,7 +4649,9 @@
       },
       "canvas": {
         "loadFailed": "Det gick inte att läsa in den här canvasen.",
-        "loading": "Laddar"
+        "loading": "Laddar",
+        "desktopRequired": "Canvasförhandsvisning kräver Stellas skrivbordsapp.",
+        "untitled": "Canvas"
       },
       "canvasShare": {
         "copyLink": "Kopiera länk",
@@ -3286,7 +4674,10 @@
         },
         "untitled": "Namnlös canvas",
         "stopSharing": "Sluta dela",
-        "allSharedLinks": "Alla delade länkar"
+        "allSharedLinks": "Alla delade länkar",
+        "namesAndMore": "{names} och {count} till",
+        "missingAssets": "Den här sidan använder {names}, som inte kunde tas med, så den skulle vara trasig för alla som öppnar länken.",
+        "tooLarge": "Den här canvasen är {size} med filerna den använder; en offentlig länk rymmer upp till {max}."
       },
       "diff": {
         "changes": "Ändringar",
@@ -3296,7 +4687,23 @@
         "noChanges": "Inga ändringar hittades.",
         "emptyTitle": "Inga ändringar än",
         "emptyBody": "När en uppgift redigerar kod visas ändringarna här.",
-        "noChangesTitle": "Inga ändringar"
+        "noChangesTitle": "Inga ändringar",
+        "justNow": "nyss",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} tim",
+        "daysShort": "{count} d",
+        "batchFiles": {
+          "one": "{count} fil",
+          "other": "{count} filer"
+        },
+        "previousFile": "Föregående fil",
+        "nextFile": "Nästa fil",
+        "changedFiles": "Ändrade filer",
+        "filesChanged": {
+          "one": "{count} fil ändrad",
+          "other": "{count} filer ändrade"
+        },
+        "recentChanges": "Senaste filändringar"
       },
       "filePreview": {
         "copy": "Kopiera",
@@ -3340,7 +4747,19 @@
         "zoom": "Zooma bilden",
         "imageUnavailable": "Bilden är inte tillgänglig",
         "videoUnavailable": "Videon är inte tillgänglig",
-        "audioUnavailable": "Ljudet är inte tillgängligt"
+        "audioUnavailable": "Ljudet är inte tillgängligt",
+        "couldntPlay": "Det gick inte att spela upp {name}.",
+        "couldntLoad": "Det gick inte att läsa in {name}.",
+        "desktopRequired": "Medieförhandsvisning kräver Electron-värdmiljön.",
+        "movedOrDeleted": "{name} har flyttats eller raderats.",
+        "copyText": "Kopiera text",
+        "couldntCopy": "Det gick inte att kopiera",
+        "model3d": "3D-modell",
+        "textTitle": "Text",
+        "readFailed": "Det gick inte att läsa filen",
+        "importUnavailable": "Medieimport är inte tillgänglig",
+        "importSaveFailed": "Det gick inte att spara den importerade filen",
+        "unsupportedType": "Filtypen stöds inte"
       },
       "office": {
         "frameTitle": "{kind}-förhandsvisning: {title}",
@@ -3361,7 +4780,18 @@
           "one": "{count} bild",
           "other": "{count} bilder"
         },
-        "zoomAriaLabel": "Zoom för förhandsvisning"
+        "zoomAriaLabel": "Zoom för förhandsvisning",
+        "driveUnavailable": "Office-förhandsvisning av Drive-filer är inte tillgänglig ännu.",
+        "desktopRequired": "Office-förhandsvisning kräver Stellas skrivbordsapp.",
+        "slides": "Bilder",
+        "outline": "Disposition",
+        "slideDetail": "bild {number}",
+        "previousSlide": "Föregående bild",
+        "previousSection": "Föregående avsnitt",
+        "nextSlide": "Nästa bild",
+        "nextSection": "Nästa avsnitt",
+        "updatedAt": "Uppdaterad {time}",
+        "slideFallback": "Bild {number}"
       },
       "preview": {
         "limited": "Begränsad förhandsvisning. Spara eller öppna originalfilen för att se allt innehåll.",
@@ -3396,7 +4826,13 @@
         "title": "Papperskorg",
         "trashedAgo": "Slängd för {time} sedan",
         "emptyTitle": "Papperskorgen är tom",
-        "emptyBody": "Raderade saker ligger kvar här i 24 timmar."
+        "emptyBody": "Raderade saker ligger kvar här i 24 timmar.",
+        "justNow": "nyss",
+        "trashedJustNow": "Slängd nyss",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} tim",
+        "daysShort": "{count} d",
+        "unavailable": "Papperskorgen är inte tillgänglig i den här versionen."
       },
       "url": {
         "eyebrow": "Live-förhandsvisning",
@@ -3409,14 +4845,25 @@
         "failedTitle": "Det gick inte att öppna mappen",
         "failedBody": "Det gick inte att visa innehållet i mappen.",
         "emptyTitle": "Den här mappen är tom",
-        "truncated": "Endast de första {count} visas."
+        "truncated": "Endast de första {count} visas.",
+        "delete": "Radera",
+        "deleteName": "Radera {name}",
+        "keep": {
+          "downloading": "Laddar ned för att behålla",
+          "kept": "Behålls på den här datorn",
+          "keep": "Behåll på den här datorn",
+          "keptWith": "Behålls tillsammans med ”{name}”",
+          "releaseHint": "Låt den gå tillbaka till molnet när den inte behövs",
+          "keepHint": "Ladda ned den här mappen och behåll den, även filer som läggs till senare"
+        }
       },
       "viewerStrip": {
         "fromStella": "Från Stella",
         "fromYou": "Från dig",
         "position": "{index} av {count} i den här gruppen",
         "previousSet": "Föregående grupp",
-        "nextSet": "Nästa grupp"
+        "nextSet": "Nästa grupp",
+        "everythingInChat": "Allt i den här chatten"
       },
       "viewHistory": {
         "title": "Versionshistorik",
@@ -3449,18 +4896,92 @@
         "emptying": "Tömmer…",
         "emptyConfirmTitle": "Töm Nyligen raderade?",
         "emptyConfirmBody": "Allt här tas bort från Stella Drive för gott och kan inte återställas.",
-        "emptyConfirm": "Töm permanent"
+        "emptyConfirm": "Töm permanent",
+        "title": "Nyligen raderade",
+        "restore": "Återställ",
+        "folderFiles": {
+          "one": "{count} fil",
+          "other": "{count} filer"
+        },
+        "deletedJustNow": "raderades nyss",
+        "deletedMinutesAgo": {
+          "one": "raderades för {count} min sedan",
+          "other": "raderades för {count} min sedan"
+        },
+        "deletedHoursAgo": {
+          "one": "raderades för {count} tim sedan",
+          "other": "raderades för {count} tim sedan"
+        },
+        "deletedYesterday": "raderades i går",
+        "deletedDaysAgo": {
+          "one": "raderades för {count} dag sedan",
+          "other": "raderades för {count} dagar sedan"
+        },
+        "goesToday": "försvinner i dag",
+        "daysLeft": {
+          "one": "{count} dag kvar",
+          "other": "{count} dagar kvar"
+        },
+        "summary": {
+          "one": "{count} fil · {size} · sparas i {days} dagar och raderas sedan för gott",
+          "other": "{count} filer · {size} · sparas i {days} dagar och raderas sedan för gott"
+        },
+        "retention": "Sparas i {days} dagar och raderas sedan för gott",
+        "loadFailed": "Det gick inte att läsa in Nyligen raderade",
+        "emptyStateTitle": "Inget här",
+        "emptyStateBody": "Filer som du raderar från Stella Drive väntar här innan de försvinner."
       },
       "viewer": {
         "delete": "Radera",
         "deleteConfirmTitle": "Radera ”{name}”?",
-        "deleteConfirmBodyDrive": "Den hamnar i Nyligen raderade i Stella Drive, där du kan återställa den i {days} dagar."
+        "deleteConfirmBodyDrive": "Den hamnar i Nyligen raderade i Stella Drive, där du kan återställa den i {days} dagar.",
+        "workspace": "Arbetsyta",
+        "shrinkToWindow": "Krymp till flytande fönster",
+        "closeEsc": "Stäng (Esc)",
+        "saved": "Sparat",
+        "saveFailed": "Det gick inte att spara",
+        "copied": "Kopierat",
+        "copyFailed": "Det gick inte att kopiera",
+        "linkCopied": "Länken kopierad",
+        "pathCopied": "Sökvägen kopierad",
+        "download": "Ladda ned",
+        "more": "Mer",
+        "fileFallback": "Fil"
+      },
+      "pdf": {
+        "previousPage": "Föregående sida",
+        "nextPage": "Nästa sida",
+        "pages": "Sidor",
+        "page": "Sida {number}",
+        "pageDetail": "s. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Trend från {from} till {to}",
+        "trend": "Trend",
+        "pickDates": "Välj datum",
+        "pickDateTime": "Välj datum och tid",
+        "pickDate": "Välj ett datum",
+        "backToCalendar": "Tillbaka till kalendern",
+        "time": "Tid",
+        "today": "I dag",
+        "previousMonth": "Föregående månad",
+        "nextMonth": "Nästa månad",
+        "mapWithMarkers": "Karta: {markers}",
+        "map": "Karta",
+        "zoomIn": "Zooma in",
+        "zoomOut": "Zooma ut",
+        "openTitle": "Öppna {title}",
+        "view": "Vy",
+        "dialog": "Dialogruta",
+        "loading": "Läser in"
       }
     },
     "models": {
       "title": "Modeller",
       "aiLabel": "AI",
-      "showInComposer": "Visa i meddelandefältet"
+      "showInComposer": "Visa i meddelandefältet",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3504,26 +5025,63 @@
         "historyEmpty": "Inga konversationer ännu",
         "historyRetry": "Det gick inte att läsa in konversationer. Försök igen",
         "newChat": "Ny chatt",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Klicka igen för att bekräfta",
         "openConversation": "Öppna {title}",
         "openConversations": "Öppna konversationer",
         "unread": "Olästa meddelanden"
-      }
+      },
+      "whatsNew": "Nyheter",
+      "openFullSchedule": "Öppna hela schemat",
+      "progress": "Förlopp"
     },
     "windowControls": {
       "maximize": "Maximera",
       "minimize": "Minimera",
-      "restore": "Återställ"
+      "restore": "Återställ",
+      "label": "Fönsterkontroller",
+      "title": "Fönster",
+      "expand": "Expandera"
     },
     "workspace": {
       "activity": "Aktivitet",
       "moreFiles": {
-        "one": "{count} more file",
-        "other": "{count} more files"
+        "one": "{count} fil till",
+        "other": "{count} filer till"
       },
       "viewFiles": {
         "one": "Visa {count} fil",
         "other": "Visa {count} filer"
+      },
+      "elapsed": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{count} tim",
+        "stillGoing": "pågår fortfarande"
+      },
+      "taskState": {
+        "running": "körs",
+        "done": "klar",
+        "failed": "misslyckades",
+        "stopped": "stoppad"
+      },
+      "taskFallback": "Uppgift",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — fäll ihop",
+      "rowExpand": "{title} — fäll ut",
+      "claudeReadOnly": "Claude · skrivskyddad",
+      "openClaudeConversation": "Öppna Claude-konversation",
+      "openTask": "Öppna uppgift",
+      "files": "Filer",
+      "schedule": "Schema",
+      "nothingInProgress": "Inget pågår just nu",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "Pausad · {computer} är avstängd",
+        "computerOff": "Pausad · dess dator är avstängd",
+        "usageLimit": "Pausad · användningsgränsen har nåtts",
+        "signIn": "Pausad · kräver inloggning"
       }
     },
     "notifications": {
@@ -3553,7 +5111,8 @@
         "stopped": "Slutade försöka. Öppna chatten igen för att försöka på nytt."
       },
       "modelNotOnPlan": "Modellen ingår inte i din plan",
-      "stellaUpdated": "Stella har uppdaterats"
+      "stellaUpdated": "Stella har uppdaterats",
+      "unreadItem": "Oläst, {title}"
     },
     "whatsNew": {
       "title": "Nyheter",
@@ -3576,12 +5135,154 @@
       "allApps": "Alla appar",
       "searchApps": "Sök i appar och vyer",
       "noMatches": "Inga träffar",
-      "browseAll": "Visa alla"
+      "browseAll": "Visa alla",
+      "age": {
+        "justNow": "Nyss",
+        "minutes": {
+          "one": "{count} min sedan",
+          "other": "{count} min sedan"
+        },
+        "hours": {
+          "one": "{count} tim sedan",
+          "other": "{count} tim sedan"
+        },
+        "days": {
+          "one": "{count} dag sedan",
+          "other": "{count} dagar sedan"
+        }
+      },
+      "status": {
+        "open": "Öppen",
+        "minimized": "Minimerad",
+        "active": "Aktiv"
+      },
+      "appsAndViews": "Appar och vyer",
+      "tab": "Flik",
+      "filesEmptyTitle": "Inga filer ännu",
+      "filesEmptyBody": "Filer från Stella visas här.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Abonnemang och användning",
       "theme": "Tema",
       "phone": "Stella på din mobil"
+    },
+    "cloudStartup": {
+      "title": "Stella kunde inte starta chatten"
+    },
+    "crash": {
+      "title": "Något gick fel",
+      "body": "Ett oväntat fel inträffade. Läs in Stella igen eller titta i loggarna.",
+      "reload": "Läs in igen",
+      "openLogs": "Öppna loggmappen",
+      "exportLogs": "Exportera felsökningsloggar",
+      "details": "Tekniska detaljer"
+    },
+    "launch": {
+      "slow": "Det tar längre tid än vanligt",
+      "restart": "Starta om appen"
+    },
+    "onboardingLabel": "Introduktion",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Offline",
+        "updating": "Uppdaterar",
+        "reconnecting": "Återansluter",
+        "notEnabled": "Inte aktiverad",
+        "asking": "Väntar på godkännande",
+        "declined": "Nekad",
+        "notReady": "Inte redo"
+      },
+      "title": "Var Stella arbetar",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella kunde inte flytta",
+      "cloud": "Moln",
+      "cloudSignIn": "Moln, logga in",
+      "computer": "Dator",
+      "automatic": "Automatiskt",
+      "thisComputer": "Den här datorn",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Aktivera en dator…"
+    },
+    "stellaMenu": {
+      "showPet": "Visa husdjur",
+      "liveVoice": "Live-röst",
+      "readAloud": "Läs upp svar"
+    },
+    "files": {
+      "recency": {
+        "today": "I dag",
+        "yesterday": "I går",
+        "thisWeek": "Den här veckan",
+        "thisMonth": "Den här månaden",
+        "older": "Äldre"
+      },
+      "searchGroup": {
+        "files": "Filer",
+        "tasks": "Uppgifter",
+        "related": "Relaterat"
+      },
+      "claudeReadOnly": "Claude · skrivskyddad",
+      "agent": "Agent",
+      "focusTask": "Fokusera på den här uppgiften",
+      "showInFolder": "Visa i mapp",
+      "delete": "Radera",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Fil",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Radera {title}",
+      "removeItem": "Ta bort {title}",
+      "dropMediaOnly": "Släpp en bild-, video- eller ljudfil.",
+      "skippedNonMedia": "Vissa filer hoppades över eftersom de inte är mediefiler.",
+      "searchPlaceholder": "Sök efter vad som helst",
+      "searching": "Söker…",
+      "noMatches": "Inga träffar",
+      "searchingOlder": "Letar igenom äldre aktivitet.",
+      "searchIdleTitle": "Inget att söka i ännu",
+      "searchIdleBody": "Filer och uppgifter visas här allteftersom du arbetar med Stella.",
+      "emptyTitle": "Inga filer ännu",
+      "emptyBody": "Filer från Stella visas här.",
+      "recentlyDeleted": "Nyligen raderade",
+      "otherFiles": "Övriga filer",
+      "otherFilesLabel": "Övriga filer, {count}",
+      "otherFilesTitle": "Kod, loggar, arkiv och resten",
+      "backToFiles": "Tillbaka till filer",
+      "onlyOtherTitle": "Inga filer att öppna ännu",
+      "onlyOtherBody": "Kod, loggar och arkiv finns under Övriga filer."
+    },
+    "quotedQuery": "”{query}”",
+    "sections": {
+      "home": "Hem",
+      "schedule": "Schema",
+      "updates": "Uppdateringar"
+    },
+    "selectionChip": {
+      "ask": "Fråga Stella",
+      "askTitle": "Fråga Stella om den här markeringen"
+    },
+    "regionCapture": {
+      "hint": "Klicka för att fånga fönstret - dra för att fånga ett område - högerklicka eller tryck Esc för att avbryta"
+    },
+    "updateTransition": {
+      "label": "Uppdaterar Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella kunde inte öppna din konversation.",
+      "openLocalHistoryFailed": "Det gick inte att öppna konversationshistoriken på den här datorn."
+    },
+    "home": {
+      "noActiveTasks": "Inga aktiva uppgifter"
+    },
+    "showStella": {
+      "recordFailed": "Det gick inte att spela in skärmen."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Det gick inte att koda bilden",
+      "loadFailed": "Det gick inte att läsa in bilden för kopiering"
     }
   },
   "sidebar": {
@@ -3595,6 +5296,47 @@
     "imageLightbox": {
       "close": "Stäng förhandsvisning",
       "title": "Bildförhandsvisning"
+    },
+    "table": {
+      "copy": "Kopiera tabell",
+      "download": "Ladda ned tabell",
+      "viewFullscreen": "Visa i helskärm",
+      "exitFullscreen": "Avsluta helskärm",
+      "copyAsMarkdown": "Kopiera tabell som Markdown",
+      "copyAsCsv": "Kopiera tabell som CSV",
+      "copyAsTsv": "Kopiera tabell som TSV",
+      "downloadAsCsv": "Ladda ned tabell som CSV",
+      "downloadAsMarkdown": "Ladda ned tabell som Markdown"
+    },
+    "code": {
+      "downloadFile": "Ladda ned fil",
+      "copyCode": "Kopiera kod"
+    },
+    "notice": {
+      "dismiss": "Stäng"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "Verifieringen av att du är en människa kunde inte läsas in.",
+      "verificationTimedOut": "Verifieringen av att du är en människa tog för lång tid. Försök igen.",
+      "verificationFailed": "Verifieringen av att du är en människa misslyckades. Försök igen.",
+      "verificationExpired": "Verifieringen av att du är en människa har gått ut. Försök igen."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella bekräftar fortfarande din inloggning.",
+      "accountChanged": "Kontot har bytts."
+    },
+    "media": {
+      "audioUnavailable": "Ljud är inte tillgängligt i det här fönstret."
+    },
+    "toast": {
+      "openSettings": "Öppna inställningar"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "fm",
+      "pm": "em"
     }
   },
   "reminders": {
@@ -3612,18 +5354,19 @@
     "failed": "Det gick inte att uppdatera påminnelsen. Försök igen."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Väntar på dig",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Stängs om {time}",
+      "closing": "Stängs nu",
       "remaining": "{time} kvar"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Det gick inte. Försök igen.",
+      "decline": "Det gick inte att avböja. Försök igen.",
+      "pinNotSaved": "Stella kunde inte komma ihåg att den här enheten skickade en postkvantnyckel, så värdet skickades inte."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella behöver ett värde från dig"
     },
     "question": {
       "confirm": "Använd det här svaret",
@@ -3638,17 +5381,17 @@
       "submit": "Skicka"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Välj",
+      "optional": "valfritt",
+      "privateBadge": "Privat — Stella ser det aldrig",
+      "privateNote": "Privata värden stannar på den här enheten. Stella använder dem utan att någonsin läsa dem.",
+      "relayedPrivateNote": "Privata värden krypteras på den här enheten så att bara datorn som frågade kan läsa dem. Stella använder dem utan att någonsin läsa dem.",
+      "required": "Fyll i {label} först.",
+      "sharedBadge": "Delas med Stella",
+      "sharedNote": "Delade värden skickas till Stella som klartext.",
+      "submit": "Skicka säkert",
+      "submitting": "Skickar…",
+      "decline": "Avböj",
       "remember": "Kom ihåg till nästa gång",
       "rememberRelayed": "Kom ihåg till nästa gång",
       "rememberOn": "Sparat som ”{label}”. Stella återanvänder det utan att fråga dig igen; du kan radera det när som helst i {place}.",
@@ -3658,6 +5401,10 @@
       "note": "Lägg till en anteckning (valfritt)",
       "provided": "Angivet",
       "declined": "Avböjt"
+    },
+    "notification": {
+      "needsAnswer": "{who} behöver ett svar",
+      "needsValue": "{who} behöver ett värde"
     }
   },
   "schedule": {
@@ -3837,6 +5584,34 @@
         "showAll": "Visa alla",
         "showLess": "Visa färre"
       }
+    },
+    "nextRun": {
+      "due": "ska köras",
+      "now": "nu",
+      "inMinutes": {
+        "one": "om {count} min",
+        "other": "om {count} min"
+      },
+      "inHours": {
+        "one": "om {count} tim",
+        "other": "om {count} tim"
+      },
+      "inHoursMinutes": "om {hours} tim {minutes} min",
+      "tomorrow": "i morgon kl. {time}",
+      "onDay": "{day} kl. {time}"
+    },
+    "eventSource": {
+      "webhook": "Vid webhook",
+      "newMail": "Vid ny e-post",
+      "mail": "Vid e-post {filters}",
+      "mailFrom": "från {from}",
+      "mailAbout": "om ”{subject}”",
+      "mailMatching": "som matchar {query}",
+      "command": "Vid utdata från {command}",
+      "file": "Vid ändring av {path}",
+      "stream": "Vid meddelande från {url}",
+      "mcpEvent": "Vid {event} från {server}",
+      "mcp": "Vid avisering från {server}"
     }
   },
   "selfHost": {
@@ -3899,6 +5674,36 @@
       "body": "Du är inloggad som ägare. Välj vad Stella tänker med. Ett räcker.",
       "bodyOptional": "Du är inloggad som ägare. Den här servern har egna modeller, så det här är valfritt: du kan också använda din Claude- eller ChatGPT-plan, eller en API-nyckel.",
       "settled": "Ansluten till {name}"
+    },
+    "errors": {
+      "timeout": "Servern tog för lång tid på sig att svara.",
+      "unreachableAddress": "Det gick inte att nå servern. Kontrollera adressen och anslutningen.",
+      "notStellaServer": "Den adressen är ingen Stella-server (ingen serverinformation på /.well-known/stella).",
+      "infoUnreadable": "Serverns information gick inte att läsa.",
+      "invalidId": "Serverns id är ogiltigt.",
+      "differentAddress": "Serverns information anger en annan adress.",
+      "noSession": "Servern returnerade ingen session.",
+      "connectFailed": "Servern kunde inte slutföra anslutningen. Försök igen.",
+      "tooManyTries": "För många försök. Vänta en minut och försök igen.",
+      "linkExpired": "Den här parkopplingslänken har gått ut eller har redan använts. Skapa en ny på servern.",
+      "notPairingLink": "Det där är ingen parkopplingslänk för Stella. Den börjar med stella://pair.",
+      "cannotSwitchUpdate": "Den här versionen av Stella-appen kan inte byta server än. Uppdatera Stella och försök igen.",
+      "cannotSwitch": "Den här versionen av Stella-appen kan inte byta server än.",
+      "notSaved": "Den här servern är inte sparad på den här datorn.",
+      "differentServer": "Den adressen kör nu en annan server. Ta bort den och anslut igen.",
+      "unreachable": "Det gick inte att nå servern. Kontrollera anslutningen och försök igen.",
+      "signInFirst": "Logga in på den här servern först.",
+      "onlySelfHosted": "Endast en egen server parkopplar enheter på det här sättet.",
+      "pairingStartFailed": "Servern kunde inte starta parkopplingen.",
+      "pairingAnswerUnreadable": "Serverns parkopplingssvar gick inte att läsa.",
+      "missingPairing": "Parkopplingen saknas.",
+      "pairingCheckFailed": "Servern kunde inte kontrollera parkopplingen.",
+      "pairingStatusUnreadable": "Serverns parkopplingsstatus gick inte att läsa.",
+      "signInFailed": "Det gick inte att logga in på servern: {error}",
+      "saveFailed": "Det gick inte att spara anslutningen: {error}",
+      "signInExpired": "Din inloggning på {server} har gått ut. Klistra in en ny parkopplingslänk från servern för att ansluta igen.",
+      "switchFailed": "Det gick inte att byta: {error}",
+      "notAvailableHere": "Inte tillgängligt här."
     }
   },
   "contextMenu": {
@@ -3981,7 +5786,23 @@
     "signedInResend": "Inloggad på Claude. Skicka ditt meddelande igen för att fortsätta.",
     "keychainTitle": "Claude hittar inte din inloggning på den här Macen",
     "keychainDescription": "Din Claude-inloggning finns fortfarande sparad i inloggningsnyckelringen på den här Macen, men sökningar i Nyckelring hittar den inte, oftast för att inloggningsnyckelringen har tagits bort från söklistan. Inget har loggats ut.",
-    "keychainHeldDescription": "Din Claude-inloggning finns fortfarande sparad i inloggningsnyckelringen på den här Macen, men sökningar i Nyckelring hittar den inte. Inget har loggats ut. Ditt meddelande sparas och skickas så snart den hittas igen."
+    "keychainHeldDescription": "Din Claude-inloggning finns fortfarande sparad i inloggningsnyckelringen på den här Macen, men sökningar i Nyckelring hittar den inte. Inget har loggats ut. Ditt meddelande sparas och skickas så snart den hittas igen.",
+    "errors": {
+      "standIn": "Claude Code i den här kopian är en ersättare som inte kräver inloggning.",
+      "notInstalled": "Claude Code är inte installerat på den här datorn.",
+      "ownLoginSignedIn": "Claude Codes egen inloggning är redan inloggad på den här datorn.",
+      "loginGone": "Den Claude-inloggningen finns inte längre på den här datorn.",
+      "didNotStart": "Claude Code startade inte inloggningen. Försök igen.",
+      "ended": "Claude Codes inloggning avslutades.",
+      "endedStartAgain": "Den här Claude-inloggningen avslutades. Starta den igen.",
+      "pasteCode": "Klistra in koden som Anthropic visade dig.",
+      "codeChecking": "Den här koden kontrolleras redan.",
+      "codeRejected": "Claude Code godtog inte den koden.",
+      "ownLoginSignOut": "Stella loggar inte ut Claude Codes egen inloggning.",
+      "canceled": "Claude-inloggningen avbröts.",
+      "failed": "Claude-inloggningen misslyckades.",
+      "noLogin": "Claude Code slutförde inloggningen men rapporterar ingen inloggning. Försök igen."
+    }
   },
   "email": {
     "title": "E-post",
@@ -4490,6 +6311,16 @@
       "pairingUnfinished": "Parkopplingen slutfördes inte.",
       "saveFailed": "Det gick inte att spara på den här enheten. Försök igen.",
       "readFailed": "Det gick inte att läsa den här enhetens parkopplingar. Försök igen."
+    },
+    "requests": {
+      "couldNotAnswer": "Din dator kunde inte svara på den begäran.",
+      "stillStarting": "Stella på din dator håller fortfarande på att starta. Försök igen om en stund.",
+      "unsupported": "Den här versionen av Stella kan inte göra det.",
+      "claudeSignInUnavailable": "Claude Code-inloggning är inte tillgänglig på den här datorn.",
+      "appsUnsupported": "Den här versionen av Stella kan inte köra appar för andra enheter. Uppdatera Stella på den här datorn.",
+      "helperNoAnswer": "Appens hjälpare svarade inte.",
+      "savedValuesUnavailable": "Sparade värden är inte tillgängliga på den här datorn.",
+      "unknown": "Okänd begäran."
     }
   },
   "music": {
@@ -4529,6 +6360,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustiskt",
       "cinematic": "Filmmusik"
+    },
+    "errors": {
+      "tooLarge": "Låten är för stor.",
+      "invalidId": "Ogiltigt låt-id.",
+      "missingLink": "Länken till låten saknas.",
+      "publicHttpsOnly": "Endast offentliga https-länkar kan cachas.",
+      "dataFolderNotReady": "Stellas datamapp är inte klar.",
+      "downloadFailed": "Det gick inte att ladda ned låten ({status})."
     }
   },
   "meetings": {
@@ -4582,6 +6421,372 @@
       "noRecorder": "Inspelning kräver PipeWire eller PulseAudio på den här datorn.",
       "needsPermission": "Stella behöver behörighet att använda mikrofonen.",
       "failed": "Inspelningen kunde inte starta. Försök igen."
+    },
+    "errors": {
+      "pauseFailed": "Inspelningen kunde inte pausas.",
+      "resumeFailed": "Inspelningen kunde inte återupptas.",
+      "noNotes": "Stella returnerade inga anteckningar."
+    },
+    "markdown": {
+      "fallbackTitle": "Möte, {date}",
+      "header": "{date} · {minutes} min · inspelat med Stellas Möten-app",
+      "notes": "Anteckningar",
+      "ownNotes": "Mina egna anteckningar",
+      "transcript": "Transkription",
+      "me": "Jag",
+      "others": "Andra"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "ChatGPT-inloggning på den här datorn kräver Stellas skrivbordsapp."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Laddar ned för att behålla på den här datorn",
+      "kept": "Behålls på den här datorn",
+      "onlineHint": "I molnet; laddas ned när den öppnas",
+      "online": "I molnet",
+      "keepFailed": "Det gick inte att behålla på den här datorn",
+      "changeFailed": "Det gick inte att ändra det",
+      "keepHere": "Behåll på den här datorn",
+      "keepFolderHere": "Behåll ”{name}” på den här datorn"
+    },
+    "tryAgainSoon": "Försök igen om en stund.",
+    "save": {
+      "saved": "Sparat",
+      "failed": "Det gick inte att spara"
+    },
+    "trash": {
+      "alreadyDeleted": "Redan raderad",
+      "deletedOne": "Raderade ”{name}”",
+      "undo": "Ångra",
+      "restoredTo": "Återställdes till {path}",
+      "restoreFailed": "Det gick inte att återställa",
+      "deleteFailed": "Det gick inte att radera",
+      "title": "Nyligen raderade",
+      "deletedMany": {
+        "one": "Raderade {count} objekt",
+        "other": "Raderade {count} objekt"
+      },
+      "restoredMany": {
+        "one": "Återställde {count} objekt",
+        "other": "Återställde {count} objekt"
+      },
+      "renamed": {
+        "one": "{count} fil lades tillbaka under ett nytt namn, bredvid filen som hade tagit dess plats.",
+        "other": "{count} filer lades tillbaka under nya namn, bredvid filerna som hade tagit deras plats."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Den här filen ligger inte bredvid Drive-dokumentet.",
+      "peerOffline": "Datorn som den här filen finns på är inte ansluten just nu.",
+      "loadFailed": "Det gick inte att läsa in den här Drive-filen.",
+      "unreadable": "Den här Drive-filen har inget läsbart innehåll.",
+      "offlineOnlineOnly": "Den här filen finns bara online. Anslut till internet för att öppna den.",
+      "offline": "Anslut till internet för att öppna den här filen.",
+      "copyLoadFailed": "Det gick inte att läsa in kopian av den här filen i din Drive.",
+      "computerOffline": "Den datorn är inte ansluten just nu.",
+      "fetchFailedStatus": "Det gick inte att hämta Drive-filen ({status})."
+    },
+    "share": {
+      "notInDrive": "Den här filen finns inte i din Drive ännu.",
+      "peerReadFailed": "Det gick inte att läsa den här filen från datorn den finns på."
+    },
+    "uploadFailedStatus": "Uppladdningen misslyckades ({status}).",
+    "upload": {
+      "failedNamed": "Det gick inte att ladda upp {name}.",
+      "anAttachment": "en bilaga",
+      "gone": "Den här bilagan är inte längre tillgänglig. Bifoga den igen.",
+      "empty": "Den här filen är tom.",
+      "canceled": "Uppladdningen avbröts.",
+      "connectionFailed": "Anslutningen för uppladdningen misslyckades.",
+      "timedOut": "Stellas moln svarade inte inom {seconds} s (uppladdning av bilagan).",
+      "resizeFailed": "Det gick inte att ändra storlek på den här bilden.",
+      "resizeUnavailable": "Storleksändring av bilder är inte tillgänglig.",
+      "tooLargeImage": "Den här bilden gick inte att göra tillräckligt liten för att skickas.",
+      "failed": "Uppladdningen misslyckades."
+    },
+    "open": {
+      "notStored": "Filen är inte sparad i Drive",
+      "notStoredBody": "Det här resultatet stannade i uppgiftens arbetsyta, och det finns ingen återanvändbar molnfil att öppna.",
+      "failed": "Det gick inte att öppna den här Drive-filen"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Dator",
+      "cloud": "Moln"
+    },
+    "aMessage": "ett meddelande",
+    "toolFailed": "Verktyget misslyckades."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Logga in på Stella för att skicka meddelanden till molnet.",
+      "forbidden": "Det här kontot kan inte skicka till den konversationen.",
+      "badRequest": "Meddelandet kunde inte skickas som det är skrivet. Redigera det och försök igen.",
+      "conflict": "Det här meddelandet har redan skickats med annat innehåll. Skicka det igen som ett nytt meddelande.",
+      "notFound": "Den molnkörningen är inte längre tillgänglig.",
+      "ownerPurged": "Det här kontots molndata har återställts. Starta en ny konversation.",
+      "generationStale": "Den här förfrågan startade innan kontots data återställdes.",
+      "capabilityUnavailable": "Ingen dator med det som krävs är online just nu.",
+      "signInRequired": "Logga in på Stella för att använda molnuppgifter.",
+      "subscriptionRequired": "För att köra i molnet krävs en Stella-prenumeration.",
+      "ownerSuspended": "Det här kontot kan inte använda Stellas moln just nu.",
+      "internal": "Det skickades inte. Försök igen.",
+      "retryAfter": "{message} Försök igen om {seconds} s.",
+      "timedOut": "Begäran om att köra i molnet tog för lång tid. Försök igen.",
+      "unreachable": "Det gick inte att nå Stellas moln. Kontrollera anslutningen och försök igen.",
+      "malformedReceipt": "Stellas moln returnerade ett felaktigt sändningskvitto.",
+      "malformedDevices": "Stellas moln returnerade en felaktig enhetslista.",
+      "stillStarting": "Stella har tagit emot förfrågan men håller fortfarande på att starta den. Försök igen för att kontrollera på nytt.",
+      "noConversation": "Öppna en molnkonversation innan du skickar.",
+      "notReachableYet": "Stellas moln går inte att nå ännu. Försök igen om en stund.",
+      "stopUnconfirmed": "Stella har inte kunnat bekräfta stoppet ännu.",
+      "blocked": "Stella kunde inte ta emot det meddelandet just nu.",
+      "turnFailed": "Molnkörningen misslyckades.",
+      "computerUnpaired": "Den datorn är inte längre parkopplad med den här enheten.",
+      "liveUnavailable": "Livechatt i molnet är inte tillgänglig i den här installationen.",
+      "connectFailed": "Det gick inte att ansluta. Försök igen."
+    },
+    "subscription": {
+      "computerFree": "Det är fortfarande gratis att köra på din egen dator."
+    },
+    "outbox": {
+      "cannotSave": "Meddelandet kan inte sparas för tillförlitlig leverans.",
+      "tooLarge": "Meddelandet är för stort för att sparas för tillförlitlig leverans.",
+      "storageUnavailable": "Lagringen för tillförlitlig leverans av meddelanden är inte tillgänglig. Det här meddelandet skickades inte.",
+      "conflicting": "Lagringen för tillförlitlig leverans av meddelanden innehåller motstridiga tidigare leveranser.",
+      "idBound": "Det meddelande-id:t för tillförlitlig leverans är redan kopplat till en annan förfrågan.",
+      "tooMany": "För många meddelanden väntar på tillförlitlig leverans. Försök igen när de är klara.",
+      "verifying": "Stella verifierar fortfarande tillförlitlig leverans för det här kontot. Det här meddelandet skickades inte."
+    },
+    "send": {
+      "imageFailed": "Bilden kunde inte skickas",
+      "pasteTooLong": "Den inklistrade texten är för lång för att skickas",
+      "pasteTooLongBody": "Den är {length} tecken; gränsen är {limit}. Bifoga den som en fil i stället.",
+      "stopFailed": "Det gick inte att stoppa den här molnkörningen",
+      "stopFailedBody": "Stoppet kunde inte levereras. Försök igen om en stund.",
+      "pastedImageEmpty": "En inklistrad bild har inga data att skicka."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Lokal import till Cloud Home är tillgänglig i Stellas skrivbordsapp.",
+      "notAvailable": "Cloud Home är inte tillgängligt i den här installationen.",
+      "signInAgain": "Logga in igen för att synkronisera Cloud Home.",
+      "skillsDidNotLoad": "Färdigheterna i molnet lästes inte in.",
+      "failed": "Cloud Home kunde inte synkroniseras. Försök igen.",
+      "requestFailed": "Förfrågan till Cloud Home misslyckades.",
+      "confirmOwner": "Bekräfta vilket konto som äger den här datorns anpassade färdigheter innan du importerar dem.",
+      "signInToImport": "Logga in på ett anslutet konto innan du importerar den här datorns anpassade färdigheter.",
+      "ownerUnverified": "Stella kunde inte verifiera den här datorns sparade ägaruppgift för lokal import, så inga lokala färdigheter laddades upp.",
+      "boundElsewhere": "Den här datorns anpassade färdigheter är redan kopplade till ett annat konto och laddades inte upp.",
+      "skillChanged": "Färdigheten i molnet har ändrats, så det lokala paketet laddades inte upp.",
+      "uploadRetry": "Den redigerade färdigheten kunde inte laddas upp. Ett nytt försök görs.",
+      "concurrentUpdate": "Färdigheten i molnet vann vid en samtidig uppdatering; det lokala paketet behölls bara på den här enheten.",
+      "unverifiedAfterUpload": "Färdigheten i molnet kunde inte verifieras efter uppladdningen.",
+      "changedNotRemoved": "Färdigheten i molnet har ändrats, så den togs inte bort från Cloud Home.",
+      "removeFailed": "Färdigheten i molnet kunde inte tas bort efter att den raderats på den här datorn."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "en annan dator",
+    "elsewhere": {
+      "file": "Den här filen finns på {device}, som inte är online. Öppna Stella på {device} för att se den här.",
+      "video": "Den här videon finns på {device}, som inte är online. Öppna Stella på {device} för att se den här.",
+      "audio": "Den här ljudfilen finns på {device}, som inte är online. Öppna Stella på {device} för att se den här."
+    },
+    "elsewhereOversized": {
+      "file": "Den här filen finns på {device}, som inte är online. Den är över {limit} MB och därmed för stor för en kopia i din Drive, så öppna Stella på {device} för att se den.",
+      "video": "Den här videon finns på {device}, som inte är online. Den är över {limit} MB och därmed för stor för en kopia i din Drive, så öppna Stella på {device} för att se den.",
+      "audio": "Den här ljudfilen finns på {device}, som inte är online. Den är över {limit} MB och därmed för stor för en kopia i din Drive, så öppna Stella på {device} för att se den."
+    },
+    "unshared": {
+      "file": "Den här filen finns varken på den här datorn eller på någon av dina andra datorer som är online, och det finns ingen kopia av den i din Drive.",
+      "video": "Den här videon finns varken på den här datorn eller på någon av dina andra datorer som är online, och det finns ingen kopia av den i din Drive.",
+      "audio": "Den här ljudfilen finns varken på den här datorn eller på någon av dina andra datorer som är online, och det finns ingen kopia av den i din Drive."
+    },
+    "deleted": "Filen är inte längre tillgänglig — {name} har flyttats eller raderats.",
+    "goneFromHere": "{name} finns inte längre på den här datorn. Den har flyttats eller raderats.",
+    "notHere": "{name} finns inte på den här datorn. Den kan finnas på en annan av dina datorer.",
+    "noPreview": "{name} finns på {device}. Stella kan inte förhandsvisa den här typen av fil, så öppna den på {device}.",
+    "couldntOpen": "Det gick inte att öppna {name}.",
+    "cloudWorkspace": "Den här filen finns i Stellas molnarbetsyta, inte på den här datorn, så det finns ingen lokal fil att öppna. Be Stella lägga den i din Drive."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Namnlös skärm",
+      "video": "Namnlös inspelning",
+      "audio": "Namnlös inspelning",
+      "page": "Namnlös sida",
+      "pdf": "Namnlöst dokument",
+      "office": "Namnlöst dokument",
+      "table": "Namnlös tabell",
+      "bundle": "Namnlöst arkiv",
+      "folder": "Namnlös mapp",
+      "plain": "Namnlös fil"
+    },
+    "before": "{title}, före",
+    "after": "{title}, efter",
+    "stack": {
+      "image": "{subject}: skärmar",
+      "video": "{subject}: inspelningar",
+      "audio": "{subject}: inspelningar",
+      "page": "{subject}: sidor",
+      "pdf": "{subject}: dokument",
+      "office": "{subject}: dokument",
+      "table": "{subject}: tabeller",
+      "bundle": "{subject}: arkiv",
+      "folder": "{subject}: mappar",
+      "plain": "{subject}: filer"
+    },
+    "stackUntitled": {
+      "image": "Skärmar",
+      "video": "Inspelningar",
+      "audio": "Inspelningar",
+      "page": "Sidor",
+      "pdf": "Dokument",
+      "office": "Dokument",
+      "table": "Tabeller",
+      "bundle": "Arkiv",
+      "folder": "Mappar",
+      "plain": "Filer"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Stellas moln svarade inte inom {count} s ({label}).",
+      "minutes": "Stellas moln svarade inte inom {count} min ({label})."
+    },
+    "inactivity": {
+      "seconds": "Stellas moln slutade svara i {count} s ({label}).",
+      "minutes": "Stellas moln slutade svara i {count} min ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Canvas",
+      "file": "Fil",
+      "document": "Dokument",
+      "trash": "Papperskorg",
+      "folder": "Mapp",
+      "generatedImages": "Genererade bilder",
+      "generatedImage": "Genererad bild",
+      "generatedVideo": "Genererad video",
+      "generatedAudio": "Genererat ljud",
+      "generated3dModel": "Genererad 3D-modell",
+      "generatedText": "Genererad text"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Kör ett kommando",
+      "workingInGit": "Arbetar i git",
+      "onAnotherComputer": "På en annan dator",
+      "reading": "Läser",
+      "searchingTheFiles": "Söker i filerna",
+      "editing": "Redigerar",
+      "runningTests": "Kör tester",
+      "runningIt": "Kör det",
+      "checkingTheCode": "Kollar koden",
+      "building": "Bygger",
+      "typechecking": "Typkontrollerar",
+      "linting": "Lintar",
+      "installingPackages": "Installerar paket",
+      "deploying": "Deployar",
+      "runningAScript": "Kör ett skript",
+      "lookingForFiles": "Letar efter filer",
+      "writing": "Skriver",
+      "searching": "Söker",
+      "searchingTheWeb": "Söker på webben",
+      "readingAPage": "Läser en sida",
+      "startingAHelper": "Startar en hjälpare",
+      "reportingBack": "Rapporterar tillbaka",
+      "messagingStella": "Skickar meddelande till Stella",
+      "messagingAnotherTask": "Skickar meddelande till en annan uppgift",
+      "buildingAView": "Bygger en vy",
+      "checkingSchedules": "Kollar scheman",
+      "scheduling": "Schemalägger",
+      "usingTheBrowser": "Använder webbläsaren",
+      "usingTheComputer": "Använder datorn",
+      "committing": "Committar",
+      "pushing": "Pushar",
+      "pulling": "Pullar",
+      "fetching": "Hämtar",
+      "rebasing": "Rebasar",
+      "merging": "Mergar",
+      "cloning": "Klonar",
+      "switchingBranch": "Byter branch",
+      "settingUpAWorktree": "Sätter upp ett worktree",
+      "stashing": "Stashar",
+      "pickingACommit": "Plockar en commit",
+      "readingHistory": "Läser historiken",
+      "readingACommit": "Läser en commit",
+      "readingTheDiff": "Läser diffen",
+      "checkingChanges": "Kollar ändringar",
+      "searchingTheCode": "Söker i koden",
+      "stagingChanges": "Köar ändringar",
+      "resetting": "Återställer",
+      "checkingTags": "Kollar taggar",
+      "lookingAround": "Ser sig omkring",
+      "checkingSizes": "Kollar storlekar",
+      "checkingDiskSpace": "Kollar diskutrymme",
+      "downloading": "Laddar ned",
+      "copyingFiles": "Kopierar filer",
+      "movingFiles": "Flyttar filer",
+      "removingFiles": "Tar bort filer",
+      "makingFolders": "Skapar mappar",
+      "packingFiles": "Packar filer",
+      "unpacking": "Packar upp",
+      "processingVideo": "Bearbetar video",
+      "inspectingMedia": "Granskar media",
+      "processingImages": "Bearbetar bilder",
+      "runningContainers": "Kör containrar",
+      "checkingTheCluster": "Kollar klustret",
+      "queryingTheDatabase": "Frågar databasen",
+      "checkingTheGpu": "Kollar GPU:n",
+      "checkingProcesses": "Kollar processer",
+      "stoppingAProcess": "Stoppar en process",
+      "waiting": "Väntar",
+      "checkingGithub": "Kollar GitHub",
+      "workingWithCloudflare": "Arbetar med Cloudflare",
+      "readingData": "Läser data",
+      "comparingFiles": "Jämför filer",
+      "checkingOnItsHelpers": "Tittar till sina hjälpare",
+      "stoppingAHelper": "Stoppar en hjälpare",
+      "lookingAtStella": "Tittar på Stella",
+      "waitingForYou": "Väntar på dig",
+      "fillingInASavedValue": "Fyller i ett sparat värde",
+      "movingToAnotherComputer": "Flyttar till en annan dator",
+      "findingATool": "Letar upp ett verktyg",
+      "answeringACommand": "Svarar på ett kommando",
+      "stoppingACommand": "Stoppar ett kommando",
+      "watchingACommand": "Bevakar ett kommando",
+      "makingAnImage": "Skapar en bild",
+      "generatingMedia": "Genererar media",
+      "checkingOnMedia": "Tittar till medierna",
+      "usingX": "Använder X",
+      "makingAVideo": "Skapar en video",
+      "checkingItsNotes": "Kollar sina anteckningar",
+      "makingANote": "Gör en anteckning",
+      "lookingBackThroughHistory": "Tittar tillbaka i historiken",
+      "checkingOnAnotherTask": "Tittar till en annan uppgift",
+      "checkingTasks": "Kollar uppgifter"
+    },
+    "searchingWebFor": "Söker på webben efter ”{query}”",
+    "searchingFor": "Söker efter ”{query}”",
+    "buildingTitle": "Bygger ”{title}”",
+    "startingHelperFor": "Startar en hjälpare: {description}",
+    "readingName": "Läser {name}",
+    "lookingAtName": "Tittar på {name}",
+    "editingName": "Redigerar {name}",
+    "writingName": "Skriver {name}",
+    "runningName": "Kör {name}",
+    "browsingHost": "Surfar på {host}",
+    "fetchingHost": "Hämtar {host}",
+    "downloadingHost": "Laddar ned från {host}",
+    "onHost": "På {host}",
+    "innerOnHost": "{inner} på {host}"
   }
 }

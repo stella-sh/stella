@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import type {
   OnDeviceDictationStatus,
   OnDeviceTranscript,
@@ -67,7 +68,7 @@ export const openSystemDictationSettings = (): void => {
 
 export const transcribeOnDevice = async (wav: ArrayBuffer): Promise<OnDeviceTranscript> => {
   const transcribe = api()?.onDeviceTranscribeFile;
-  if (!transcribe) throw new Error("On-device dictation isn't available in this window.");
+  if (!transcribe) throw new Error(translateNow("features.dictation.errors.onDeviceUnavailable"));
   return await transcribe({ wav, locales: dictationLocales() });
 };
 
@@ -83,7 +84,7 @@ export class OnDeviceDictationStream {
 
   open(): Promise<void> {
     const start = api()?.onDeviceStart;
-    if (!start) return Promise.reject(new Error("On-device dictation isn't available in this window."));
+    if (!start) return Promise.reject(new Error(translateNow("features.dictation.errors.onDeviceUnavailable")));
     this.opened = start({ sessionId: this.sessionId, locales: dictationLocales() }).then(() => {
       if (this.cancelled) {
         api()?.onDeviceCancel?.({ sessionId: this.sessionId });
@@ -120,7 +121,7 @@ export class OnDeviceDictationStream {
   async finish(): Promise<OnDeviceTranscript> {
     await this.opened;
     const finish = api()?.onDeviceFinish;
-    if (!finish) throw new Error("On-device dictation isn't available in this window.");
+    if (!finish) throw new Error(translateNow("features.dictation.errors.onDeviceUnavailable"));
     return await finish({ sessionId: this.sessionId });
   }
 

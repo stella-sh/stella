@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
 import { driveFileLink, type DriveOwner } from "@/features/cloud/CloudFileSource";
 import { useLocalMediaFailure } from "@/shared/hooks/use-local-media-failure";
+import { useT } from "@/shared/i18n";
 import { Icon, Icons } from "../../kit";
 import { radius, useTokens, fontSize } from "../../theme";
 import { rune } from "../engine";
@@ -38,6 +39,7 @@ export const WaveformTile = memo(function WaveformTile({
   driveOwner?: DriveOwner;
 }) {
   const tokens = useTokens();
+  const t = useT();
   const id = `waveform:${useId()}`;
   const [armed, setArmed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -115,7 +117,7 @@ export const WaveformTile = memo(function WaveformTile({
       <box
         role="button"
         focusable
-        label={playing ? "Pause" : "Play"}
+        label={playing ? t("app.chat.evidence.pause") : t("app.chat.evidence.play")}
         shrink={false}
         w={24}
         h={24}
@@ -163,7 +165,7 @@ export const WaveformTile = memo(function WaveformTile({
       </box>
       {failure ? (
         <text shrink={false} size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground} title={failure} role="status">
-          Unavailable
+          {t("app.chat.evidence.unavailable")}
         </text>
       ) : durationLabel ? (
         <text size={fontSize["2xs"]} features="'tnum' 1" color={tokens.c.mutedForeground}>

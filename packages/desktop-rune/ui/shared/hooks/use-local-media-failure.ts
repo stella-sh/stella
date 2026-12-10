@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
 import {
-  deviceFileUnavailableMessage,
+  deviceFileUnavailableText,
   type DeviceFileSource,
 } from "@stella/contracts/device-files";
+import { translateNow } from "@/shared/i18n";
 
 export type LocalMediaNoun = "video" | "audio file";
 
@@ -18,8 +19,8 @@ export const localMediaFailureMessage = (
   source.kind === "local" ||
   source.kind === "drive" ||
   source.kind === "device"
-    ? `Couldn't play ${filenameOf(filePath)}.`
-    : deviceFileUnavailableMessage(source, filePath, noun);
+    ? translateNow("shell.display.media.couldntPlay", { name: filenameOf(filePath) })
+    : deviceFileUnavailableText(source, filePath, translateNow, noun);
 
 const explainLocalMediaFailure = async (
   filePath: string,

@@ -2,7 +2,7 @@ import { createContext, memo, useContext, useEffect, useMemo, useState, type Rea
 import { getCompactActivityStatusText, isActivityTaskWorking, type CompactActivitySummary, type TaskItem } from "@/features/chat/lib/event-transforms";
 import { selectLatestAgentAssistantMessage } from "@/features/chat/lib/agent-assistant-summary";
 import type { TaskLifecycleStatus } from "@stella/contracts/agent-runtime";
-import { useT } from "@/shared/i18n";
+import { translateNow, useT } from "@/shared/i18n";
 import { Icon, type IconData } from "../../kit";
 import { APP_TRACKING, derive, fontSize, look, mixOklch, useTokens, type Tokens, radius } from "../../theme";
 import { TextShimmer } from "../../chat/TextShimmer";
@@ -168,11 +168,11 @@ const ELAPSED_STILL_GOING_MS = 2 * 60 * 60 * 1000;
 
 const formatElapsedLabel = (elapsedMs: number) => {
   const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000));
-  if (totalSeconds < 60) return `${totalSeconds}s`;
+  if (totalSeconds < 60) return translateNow("shell.workspace.elapsed.seconds", { count: totalSeconds });
   const totalMinutes = Math.floor(totalSeconds / 60);
-  if (totalMinutes < 60) return `${totalMinutes}m`;
-  if (elapsedMs >= ELAPSED_STILL_GOING_MS) return "still going";
-  return `${Math.floor(totalMinutes / 60)}h`;
+  if (totalMinutes < 60) return translateNow("shell.workspace.elapsed.minutes", { count: totalMinutes });
+  if (elapsedMs >= ELAPSED_STILL_GOING_MS) return translateNow("shell.workspace.elapsed.stillGoing");
+  return translateNow("shell.workspace.elapsed.hours", { count: Math.floor(totalMinutes / 60) });
 };
 
 const useElapsedRunningLabel = (startedAtMs: number | null) => {
@@ -196,23 +196,25 @@ const useElapsedRunningLabel = (startedAtMs: number | null) => {
 const compactTaskState = (task: TaskItem) => {
   switch (task.status) {
     case "running":
-      return "running";
+      return translateNow("shell.workspace.taskState.running");
     case "completed":
-      return "done";
+      return translateNow("shell.workspace.taskState.done");
     case "error":
-      return "failed";
+      return translateNow("shell.workspace.taskState.failed");
     case "canceled":
-      return "stopped";
+      return translateNow("shell.workspace.taskState.stopped");
     default:
       return task.status;
   }
 };
 
 const compactTaskTooltip = (task: TaskItem) => {
-  const label = task.description.trim() || "Task";
+  const label = task.description.trim() || translateNow("shell.workspace.taskFallback");
   const detail = (selectLatestAgentAssistantMessage(task.assistantMessages) ?? "").replace(/\s+/g, " ");
   const clipped = detail.length > 120 ? `${detail.slice(0, 117)}…` : detail;
-  return `${label} · ${compactTaskState(task)}${clipped ? ` — ${clipped}` : ""}`;
+  return clipped
+    ? translateNow("shell.workspace.taskTooltipWithDetail", { label, state: compactTaskState(task), detail: clipped })
+    : translateNow("shell.workspace.taskTooltip", { label, state: compactTaskState(task) });
 };
 
 const PULSE = { kind: "opacity", essential: true, period: 1.8, low: 0.55, high: 1 } as const;
@@ -277,7 +279,7 @@ export const CompactChildState = memo(function CompactChildState({
         </row>
       )}
       <text {...metaText} color={failure ? t.c.destructive : t.c.textWeak} ml={inset} minW={0} nowrap truncate>
-        {`${statusText}${elapsedLabel ? ` · ${elapsedLabel}` : ""}`}
+        {elapsedLabel ? translateNow("shell.workspace.statusWithElapsed", { status: statusText, elapsed: elapsedLabel }) : statusText}
       </text>
     </>
   );

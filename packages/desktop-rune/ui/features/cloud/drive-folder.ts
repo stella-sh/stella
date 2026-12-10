@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { DisplayFolderListing } from "@stella/contracts/desktop/desktop-types";
 import { remoteConversations } from "@stella/contracts/remote-conversations";
 import { backendClient } from "@/platform/backend/backend-client";
+import { translateNow } from "@/shared/i18n";
 
 export type DrivePathKind = "file" | "folder" | "missing";
 
@@ -19,7 +20,7 @@ export const resolveDrivePathKind = (path: string, owner?: string | null): Promi
   const cached = known.get(key);
   if (cached) return cached;
   const drive = driveFor(owner);
-  if (!drive) return Promise.reject(new Error("That computer isn't connected right now."));
+  if (!drive) return Promise.reject(new Error(translateNow("cloudDrive.file.computerOffline")));
   const lookup = Promise.all([
     drive.call("drive.list", { prefix: path, limit: 1 }),
     drive.call("drive.list", { prefix: `${path}/`, limit: 1 }),
@@ -61,7 +62,7 @@ type ListedFile = { path: string; name: string; sizeBytes: number; updatedAt: nu
 
 export const listDriveFolder = async (folder: string, owner: string | null): Promise<DisplayFolderListing> => {
   const drive = driveFor(owner);
-  if (!drive) throw new Error("That computer isn't connected right now.");
+  if (!drive) throw new Error(translateNow("cloudDrive.file.computerOffline"));
   const prefix = `${folder}/`;
   const folders = new Map<string, number>();
   const files = new Map<string, DisplayFolderListing["entries"][number]>();

@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { inlineViewsAsText } from "@stella/contracts/inline-views";
 import { serverNow, steadyNow } from "@stella/contracts/server-clock";
 import type {
@@ -191,7 +192,7 @@ const buildVoiceSessionInstructions = (
     return instructions;
   }
   throw new Error(
-    `The voice prompt is ${instructions.length} characters, over the ${VOICE_INSTRUCTIONS_MAX_CHARS} limit. Shorten it in Prompts.`,
+    translateNow("features.voice.errors.promptTooLong", { length: instructions.length, max: VOICE_INSTRUCTIONS_MAX_CHARS }),
   );
 };
 
@@ -343,7 +344,7 @@ export class RealtimeVoiceSession {
         if (this.destroyed) {
           throw new Error(
             this.authorityTerminationError ??
-              "Realtime voice lease ended while connecting",
+              translateNow("features.voice.errors.leaseEndedConnecting"),
           );
         }
       }
@@ -354,7 +355,7 @@ export class RealtimeVoiceSession {
         await transport.disconnect().catch(() => undefined);
         throw new Error(
           this.authorityTerminationError ??
-            "Realtime voice lease ended while connecting",
+            translateNow("features.voice.errors.leaseEndedConnecting"),
         );
       }
 
@@ -363,7 +364,7 @@ export class RealtimeVoiceSession {
         onClose: (reason) => {
           if (this._state === "connected" || this._state === "connecting") {
             if (this._state === "connecting") {
-              this.connectionLostReason = reason || "Connection lost";
+              this.connectionLostReason = reason || translateNow("features.voice.errors.connectionLost");
             }
             const terminalRequest = this.claimTerminalLeaseRequest("lost");
             const transportClose = this.disconnectTransportImmediately();
@@ -372,7 +373,7 @@ export class RealtimeVoiceSession {
               transportClose,
             );
             this.cleanupAfterConnectionLoss();
-            this.setState("error", reason || "Connection lost");
+            this.setState("error", reason || translateNow("features.voice.errors.connectionLost"));
             void finishClosure;
           }
         },
@@ -381,7 +382,7 @@ export class RealtimeVoiceSession {
         await transport.disconnect().catch(() => undefined);
         throw new Error(
           this.authorityTerminationError ??
-            "Realtime voice lease ended while connecting",
+            translateNow("features.voice.errors.leaseEndedConnecting"),
         );
       }
 
@@ -392,7 +393,7 @@ export class RealtimeVoiceSession {
         await transport.disconnect().catch(() => undefined);
         throw new Error(
           this.authorityTerminationError ??
-            "Realtime voice lease ended while connecting",
+            translateNow("features.voice.errors.leaseEndedConnecting"),
         );
       }
       this.assertStillConnecting(transport);
@@ -438,7 +439,7 @@ export class RealtimeVoiceSession {
   private assertStillConnecting(transport: RealtimeTransport): void {
     if (this._state === "connecting" && this.transport === transport) return;
     throw new Error(
-      this.connectionLostReason ?? "Realtime voice connection lost while connecting",
+      this.connectionLostReason ?? translateNow("features.voice.errors.connectionLostConnecting"),
     );
   }
 
@@ -541,7 +542,7 @@ export class RealtimeVoiceSession {
       runOrchestrator: async ({ requestId, conversationId, message }) => {
         const api = window.desktop?.voice;
         if (!api?.orchestratorChat) {
-          throw new Error("Stella's backend is not available on this device.");
+          throw new Error(translateNow("features.voice.errors.backendUnavailable"));
         }
         return await api.orchestratorChat({
           requestId,
@@ -739,7 +740,7 @@ export class RealtimeVoiceSession {
         this.leaseTerminalReported = true;
         void this.terminateForAuthority(
           null,
-          response.reason?.trim() || "Realtime voice session was closed",
+          response.reason?.trim() || translateNow("features.voice.errors.sessionClosed"),
         );
       }
     } catch (err) {
@@ -779,12 +780,12 @@ export class RealtimeVoiceSession {
 
     const expiresAt = this.authorityLocalExpiresAt;
     if (typeof expiresAt !== "number") {
-      void this.terminateForAuthority(null, "Realtime voice lease was invalid");
+      void this.terminateForAuthority(null, translateNow("features.voice.errors.leaseInvalid"));
       return false;
     }
     const delayMs = expiresAt - steadyNow();
     if (delayMs <= 0) {
-      void this.terminateForAuthority("expired", "Realtime voice lease expired");
+      void this.terminateForAuthority("expired", translateNow("features.voice.errors.leaseExpired"));
       return false;
     }
 
@@ -797,7 +798,7 @@ export class RealtimeVoiceSession {
       }
       void this.terminateForAuthority(
         "expired",
-        "Realtime voice lease expired",
+        translateNow("features.voice.errors.leaseExpired"),
       );
     }, delayMs);
     return true;
@@ -813,7 +814,7 @@ export class RealtimeVoiceSession {
     }
     const request = this.buildLeaseRequest("heartbeat");
     if (!request) {
-      void this.terminateForAuthority(null, "Realtime voice lease was invalid");
+      void this.terminateForAuthority(null, translateNow("features.voice.errors.leaseInvalid"));
       return;
     }
 
@@ -833,8 +834,8 @@ export class RealtimeVoiceSession {
         void this.terminateForAuthority(
           null,
           reason === "allowance_reached"
-            ? "This voice session used the rest of your Stella allowance."
-            : reason || "Realtime voice session was closed",
+            ? translateNow("features.voice.errors.allowanceUsed")
+            : reason || translateNow("features.voice.errors.sessionClosed"),
         );
         return;
       }
@@ -843,7 +844,7 @@ export class RealtimeVoiceSession {
       if (typeof previousExpiry !== "number" || steadyNow() >= previousExpiry) {
         void this.terminateForAuthority(
           "expired",
-          "Realtime voice lease expired",
+          translateNow("features.voice.errors.leaseExpired"),
         );
         return;
       }
@@ -994,7 +995,7 @@ export class RealtimeVoiceSession {
         const message =
           typeof error?.message === "string" && error.message.trim()
             ? error.message.trim()
-            : "Unknown realtime voice provider error";
+            : translateNow("features.voice.errors.unknownProviderError");
         console.error("[realtime-voice] Provider error:", message);
         break;
       }

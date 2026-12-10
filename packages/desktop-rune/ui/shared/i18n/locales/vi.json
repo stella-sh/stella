@@ -64,7 +64,8 @@
         "add": "Thêm",
         "attachFiles": "Đính kèm tệp…",
         "capture": "Ảnh chụp màn hình",
-        "showStella": "Ghi màn hình"
+        "showStella": "Ghi màn hình",
+        "chooseFiles": "Chọn tệp"
       },
       "agentCompletion": {
         "openNamedThread": "Mở tác vụ: {title}",
@@ -156,6 +157,12 @@
           "saveVideo": "Lưu video vào Drive",
           "remove": "Xóa bản ghi",
           "alt": "Những khoảnh khắc từ bản ghi màn hình của bạn"
+        },
+        "pastedLines": {
+          "other": "{n} dòng"
+        },
+        "pastedChars": {
+          "other": "{n} ký tự"
         }
       },
       "contextRow": {
@@ -191,17 +198,20 @@
       },
       "filePreview": {
         "copy": "Sao chép",
-        "save": "Lưu"
+        "save": "Lưu",
+        "saved": "Đã lưu",
+        "saveFailed": "Không thể lưu",
+        "copyFailed": "Không thể sao chép"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "Tác vụ",
+        "ariaLabel": "Tiêu điểm: {title}",
+        "close": "Đóng tiêu điểm",
+        "closeHint": "Quay lại toàn bộ cuộc trò chuyện (Esc)",
+        "error": "Không thể tải chuỗi này.",
+        "kickerAgent": "Tác vụ",
+        "kickerMessage": "Tin nhắn",
+        "messageFallback": "Tin nhắn",
         "errorTitle": "Không thể tải chuỗi này",
         "errorBody": "Hãy đóng lại và mở lại sau giây lát."
       },
@@ -231,11 +241,11 @@
         "copied": "Đã sao chép",
         "copy": "Sao chép",
         "more": "Tác vụ khác",
-        "quote": "Quote",
+        "quote": "Trích dẫn",
         "readAloud": "Đọc to",
         "reply": "Trả lời",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Chọn văn bản",
+        "share": "Chia sẻ",
         "stopReading": "Dừng đọc"
       },
       "messageRow": {
@@ -251,7 +261,7 @@
         "clickToEnlarge": "Nhấp để phóng to {label}",
         "pastedTextLabel": "Văn bản đã dán",
         "pastedTextTitle": "Văn bản đã dán — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Văn bản được trích dẫn",
         "reactionsSummary": "Biểu cảm {reactions}",
         "showMoreChips": "Hiện thêm {count}",
         "stellaReaction": "Stella đã bày tỏ cảm xúc {emoji}",
@@ -268,7 +278,7 @@
         "triggerLabel": "Mô hình: {model}",
         "unavailable": "Không khả dụng",
         "updateFailedTitle": "Không cập nhật được cài đặt mô hình",
-        "planSuffix": "plan"
+        "planSuffix": "gói"
       },
       "modelMention": {
         "enginesLabel": "Engine",
@@ -299,35 +309,40 @@
         "jumpToLatest": "Nhảy tới câu trả lời mới nhất"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(tin nhắn trống)",
+        "more": "+{count} nữa",
+        "openMessage": "Hiện tin nhắn này và các câu trả lời",
+        "openTask": "Hiện tác vụ này và các cập nhật",
+        "replyingToStella": "Trả lời Stella",
+        "replyingToYou": "Trả lời bạn",
+        "statusDone": "Đã xong",
+        "statusFailed": "Thất bại",
+        "statusStopped": "Đã dừng",
+        "statusRunning": "Đang làm việc"
       },
       "screenshotPreview": {
         "alt": "Xem trước ảnh chụp màn hình {index}"
       },
       "timeline": {
         "empty": "Bắt đầu cuộc trò chuyện",
-        "loadingConversation": "Đang tải cuộc trò chuyện"
+        "loadingConversation": "Đang tải cuộc trò chuyện",
+        "loadingEarlier": "Đang tải các tin nhắn cũ hơn..."
       },
       "userMessage": {
         "showLess": "Thu gọn",
         "showMore": "Xem thêm"
       },
       "voiceSession": {
-        "label": "Đã trò chuyện với Stella"
+        "label": "Đã trò chuyện với Stella",
+        "durationHours": "{hours} giờ {minutes} phút",
+        "durationMinutes": "{minutes} phút {seconds} giây",
+        "durationSeconds": "{seconds} giây"
       },
       "attach": {
         "failedTitle": "Không thể đính kèm tệp",
         "failedDescription": "Không thể đính kèm {names}. Hãy lưu vào một thư mục trên máy tính này rồi thử lại.",
-        "folderDescription": "{names} là một thư mục. Hãy đính kèm các tệp bên trong thay vào đó."
+        "folderDescription": "{names} là một thư mục. Hãy đính kèm các tệp bên trong thay vào đó.",
+        "readFailed": "Không đọc được tệp: {name}"
       },
       "attachmentStrip": {
         "showMore": "Hiện thêm {count}",
@@ -356,6 +371,582 @@
       "welcome": {
         "intro": "Chào bạn, mình là Stella. Khác với chatbot thông thường, mình thật sự làm được việc cho bạn trên máy tính và trên web trong lúc chúng ta trò chuyện.",
         "ask": "Hãy cho tôi biết bạn muốn tôi lo giúp việc gì. Đây là một chút về những gì tôi làm được:"
+      },
+      "attachmentTray": {
+        "label": "Tệp đính kèm"
+      },
+      "cloudStatus": {
+        "retry": "Thử lại",
+        "unreachable": "Không kết nối được tới đám mây của Stella."
+      },
+      "sendFailure": {
+        "uploadFailed": "Tải lên thất bại.",
+        "uploadFailedTitle": "{error} Nhấp để thử lại.",
+        "retryUpload": "Thử tải lên lại {name}",
+        "notSent": "Chưa gửi",
+        "retry": "Thử lại",
+        "remove": "Xóa",
+        "notSentReason": "Chưa gửi.",
+        "runtimeNotResponding": "Môi trường chạy của Stella trên máy tính này không phản hồi.",
+        "unconfirmed": "Stella không thể xác nhận tin nhắn này đã được chuyển đến."
+      },
+      "evidence": {
+        "open": "Mở {title}",
+        "play": "Phát",
+        "pause": "Tạm dừng",
+        "unavailable": "Không khả dụng"
+      },
+      "working": {
+        "compacting": "Đang thu gọn",
+        "done": "Đã xong",
+        "doneWith": "Đã xong · {status}",
+        "retrying": "Đang thử lại: {error}",
+        "compactingConversation": "Đang thu gọn cuộc trò chuyện…",
+        "thinking": "Đang suy nghĩ",
+        "thinkingLong": "Đang cân nhắc kỹ",
+        "commandFailed": "Lệnh thất bại",
+        "still": {
+          "searching": "Vẫn đang tìm kiếm",
+          "lookingForFiles": "Vẫn đang tìm tệp",
+          "drawing": "Vẫn đang vẽ",
+          "generating": "Vẫn đang tạo",
+          "onX": "Vẫn đang xem X",
+          "runningIt": "Vẫn đang chạy",
+          "workingOnIt": "Vẫn đang xử lý",
+          "reading": "Vẫn đang đọc",
+          "writing": "Vẫn đang viết",
+          "makingChanges": "Vẫn đang sửa đổi",
+          "looking": "Vẫn đang xem",
+          "browsing": "Vẫn đang duyệt web",
+          "usingTheComputer": "Vẫn đang dùng máy tính",
+          "buildingIt": "Vẫn đang dựng",
+          "lookingBack": "Vẫn đang xem lại",
+          "makingANote": "Vẫn đang ghi chú",
+          "scheduling": "Vẫn đang lên lịch",
+          "waitingOnYou": "Vẫn đang chờ bạn",
+          "askingForAccess": "Vẫn đang xin quyền truy cập",
+          "onIt": "Vẫn đang làm",
+          "filming": "Vẫn đang quay phim",
+          "mappingItOut": "Vẫn đang vẽ bản đồ",
+          "checkingOnATask": "Vẫn đang xem tiến độ tác vụ",
+          "checkingTasks": "Vẫn đang xem các tác vụ",
+          "checkingMyNotes": "Vẫn đang xem ghi chú của mình",
+          "switchingOver": "Vẫn đang chuyển đổi",
+          "movingOver": "Vẫn đang chuyển sang"
+        },
+        "status": {
+          "image": [
+            "Đang phác họa",
+            "Đang vẽ",
+            "Đang phác thảo",
+            "Đang vẽ ra",
+            "Đang dựng bản mẫu",
+            "Đang vẽ một bức tranh",
+            "Đang làm nhanh hình minh họa",
+            "Đang tạo hình ảnh",
+            "Đang chuyển qua đó"
+          ],
+          "mediaGenerate": [
+            "Đang làm",
+            "Đang tạo",
+            "Đang bắt đầu kết xuất",
+            "Đang nhào nặn"
+          ],
+          "x": [
+            "Đang kiểm tra X",
+            "Đang xem trên X",
+            "Đang tìm trên X"
+          ],
+          "imageGen": [
+            "Đang phác họa",
+            "Đang vẽ",
+            "Đang phác thảo",
+            "Đang vẽ ra",
+            "Đang dựng bản mẫu",
+            "Đang vẽ một bức tranh",
+            "Đang làm nhanh hình minh họa",
+            "Đang tạo hình ảnh",
+            "Đang bắt đầu kết xuất",
+            "Đang dựng cảnh"
+          ],
+          "web": [
+            "Đang tìm kiếm",
+            "Đang tra cứu",
+            "Đang tìm trên mạng",
+            "Đang kiểm tra trên mạng",
+            "Đang tìm kiếm trên web",
+            "Đang tra thông tin đó",
+            "Đang duyệt web",
+            "Đang lùng tìm",
+            "Đang hỏi internet",
+            "Đang tìm hiểu"
+          ],
+          "schedule": [
+            "Đang lên lịch",
+            "Đang xếp lịch",
+            "Đang ghi tạm vào lịch",
+            "Đang đặt lịch",
+            "Đang giữ ngày",
+            "Đang thêm vào lịch của bạn",
+            "Đang chốt giờ",
+            "Đang đánh dấu lại",
+            "Đang đặt lời nhắc",
+            "Đang đưa vào lịch trình"
+          ],
+          "context": [
+            "Đang xem lại",
+            "Đang xem ghi chú của mình",
+            "Đang xem ghi chú gần đây",
+            "Đang tìm thông tin tham khảo",
+            "Đang xem hoạt động gần đây",
+            "Đang tìm hiểu bối cảnh",
+            "Đang nắm lại tình hình",
+            "Đang định hướng",
+            "Đang xem điều quan trọng"
+          ],
+          "remember": [
+            "Đang ghi chú",
+            "Đang lưu vào hồ sơ",
+            "Đang viết lại",
+            "Đang ghi nhớ",
+            "Đang ghi nhanh",
+            "Đang lưu để dùng sau",
+            "Đang cất đi",
+            "Đang thêm vào ghi chú của mình"
+          ],
+          "agentWork": [
+            "Làm ngay đây",
+            "Đang xử lý",
+            "Đã rõ",
+            "Đang lo việc này",
+            "Cứ để mình lo",
+            "Đang thu xếp",
+            "Đang bắt tay vào làm",
+            "Đang thực hiện",
+            "Chờ một chút",
+            "Một lát thôi"
+          ],
+          "stopAgent": [
+            "Đang dừng",
+            "Đang cho dừng",
+            "Đang kết thúc",
+            "Đang dừng hẳn",
+            "Đang ngừng lại",
+            "Đang rút lui"
+          ],
+          "shellCommand": [
+            "Đang chạy",
+            "Đang xử lý",
+            "Đang chạy lệnh",
+            "Đang hoàn thành",
+            "Làm ngay đây",
+            "Đang lo việc này",
+            "Đang thực hiện",
+            "Chờ một chút"
+          ],
+          "code": [
+            "Đang xử lý",
+            "Đang hoàn thành",
+            "Làm ngay đây",
+            "Đang lo việc này",
+            "Đang thực hiện",
+            "Chờ một chút"
+          ],
+          "read": [
+            "Đang đọc",
+            "Đang xem kỹ",
+            "Đang xem qua",
+            "Đang đọc hết",
+            "Đang kiểm tra tệp",
+            "Đang đọc lướt",
+            "Đang mở ra",
+            "Đang đọc thử"
+          ],
+          "write": [
+            "Đang viết",
+            "Đang lưu",
+            "Đang viết ra",
+            "Đang ghi lại",
+            "Đang soạn tệp",
+            "Đang viết cho xong",
+            "Đang thiết lập"
+          ],
+          "edit": [
+            "Đang chỉnh sửa",
+            "Đang sửa đổi",
+            "Đang tinh chỉnh",
+            "Đang cập nhật",
+            "Đang hoàn thiện",
+            "Đang điều chỉnh",
+            "Đang chau chuốt"
+          ],
+          "applyPatch": [
+            "Đang sửa đổi",
+            "Đang áp dụng thay đổi",
+            "Đang sửa mã",
+            "Đang vá",
+            "Đang kết nối các phần",
+            "Đang ghép lại",
+            "Đang cập nhật mã"
+          ],
+          "strReplace": [
+            "Đang chỉnh sửa",
+            "Đang sửa đổi",
+            "Đang tinh chỉnh",
+            "Đang cập nhật văn bản",
+            "Đang thay thế",
+            "Đang hoàn thiện"
+          ],
+          "grep": [
+            "Đang tìm kiếm",
+            "Đang tra cứu",
+            "Đang lùng tìm",
+            "Đang quét qua",
+            "Đang tìm ra",
+            "Đang đào sâu",
+            "Đang tìm trong các tệp"
+          ],
+          "glob": [
+            "Đang tìm tệp",
+            "Đang dò tìm tệp",
+            "Đang quét thư mục",
+            "Đang tìm kiếm tệp",
+            "Đang lần theo tệp",
+            "Đang duyệt tệp"
+          ],
+          "viewImage": [
+            "Đang xem qua",
+            "Đang xem hình ảnh",
+            "Đang kiểm tra hình ảnh",
+            "Đang nhìn vào",
+            "Đang xem kỹ bức ảnh",
+            "Đang xem xét"
+          ],
+          "writeStdin": [
+            "Đang gửi dữ liệu nhập",
+            "Đang gõ vào",
+            "Đang chuyển tiếp",
+            "Đang nạp vào",
+            "Đang phản hồi",
+            "Đang gửi qua"
+          ],
+          "toolSearch": [
+            "Đang tìm công cụ phù hợp",
+            "Đang tìm công cụ",
+            "Đang chọn công cụ",
+            "Đang tìm kiếm công cụ",
+            "Đang chuẩn bị công cụ",
+            "Đang chọn cách làm"
+          ],
+          "requestCredential": [
+            "Đang xin quyền truy cập",
+            "Đang yêu cầu quyền truy cập",
+            "Đang xin phép",
+            "Đang chuẩn bị quyền truy cập",
+            "Đang kiểm tra quyền truy cập",
+            "Đang xin kết nối"
+          ],
+          "askUser": [
+            "Đang hỏi bạn",
+            "Đang xác nhận với bạn",
+            "Đang chờ bạn",
+            "Đang chờ bạn quyết định",
+            "Hỏi bạn trước đã",
+            "Đang hỏi ý bạn"
+          ],
+          "requestSecureInput": [
+            "Đang xin một thông tin",
+            "Đang yêu cầu quyền truy cập",
+            "Đang nhờ bạn điền vào",
+            "Đang chuẩn bị quyền truy cập",
+            "Đang chờ thông tin",
+            "Đang hỏi chi tiết"
+          ],
+          "useSecureValue": [
+            "Đang dùng mà không xem",
+            "Đang điền vào",
+            "Đang nhập",
+            "Đang chuyển tiếp",
+            "Đang trao lại",
+            "Đang đưa vào"
+          ],
+          "multiToolUseParallel": [
+            "Đang xoay xở vài việc",
+            "Đang làm vài việc",
+            "Đang làm song song",
+            "Đang xử lý vài việc",
+            "Đang làm nhiều việc cùng lúc",
+            "Đang chạy cùng nhau"
+          ],
+          "importSource": [
+            "Đang kéo về",
+            "Đang nhập vào",
+            "Đang đưa vào",
+            "Đang tải nguồn",
+            "Đang lấy về",
+            "Đang đọc vào"
+          ],
+          "scriptDraft": [
+            "Đang soạn nháp",
+            "Đang phác thảo",
+            "Đang viết kịch bản",
+            "Đang ghép lại",
+            "Đang lập dàn ý",
+            "Đang soạn các bước"
+          ],
+          "html": [
+            "Đang dựng",
+            "Đang ghép lại",
+            "Đang bố cục",
+            "Đang thiết kế",
+            "Đang dựng bản mẫu",
+            "Đang soạn trang"
+          ],
+          "computerUse": [
+            "Đang dùng máy tính",
+            "Đang làm việc trên màn hình",
+            "Đang điều khiển máy tính",
+            "Đang lo việc này",
+            "Làm ngay đây"
+          ],
+          "browser": [
+            "Đang dùng trình duyệt",
+            "Đang tra cứu",
+            "Đang duyệt web",
+            "Đang kiểm tra trang",
+            "Làm ngay đây"
+          ],
+          "task": [
+            "Làm ngay đây",
+            "Đang lo việc này",
+            "Đang xử lý",
+            "Cứ để mình lo",
+            "Đang hoàn thành",
+            "Đang thực hiện"
+          ],
+          "cronAdd": [
+            "Đang lên lịch",
+            "Đang thiết lập",
+            "Đang thêm vào",
+            "Đang ghi tạm vào lịch",
+            "Đang đặt lịch"
+          ],
+          "cronList": [
+            "Đang kiểm tra lịch",
+            "Đang xem có gì trong kế hoạch",
+            "Đang rà lại lịch",
+            "Đang mở lịch ra"
+          ],
+          "cronRemove": [
+            "Đang dọn đi",
+            "Đang xóa",
+            "Đang hủy",
+            "Đang gỡ khỏi lịch"
+          ],
+          "cronRun": [
+            "Đang chạy",
+            "Đang khởi động",
+            "Đang kích hoạt",
+            "Đang cho chạy"
+          ],
+          "cronUpdate": [
+            "Đang cập nhật lịch",
+            "Đang điều chỉnh",
+            "Đang dời lịch",
+            "Đang chỉnh thời gian"
+          ],
+          "heartbeatGet": [
+            "Đang kiểm tra nhanh",
+            "Đang bắt mạch",
+            "Đang kiểm tra trạng thái",
+            "Đang xem tình hình"
+          ],
+          "heartbeatRun": [
+            "Đang chạy kiểm tra",
+            "Đang kiểm tra nhanh",
+            "Đang bắt mạch",
+            "Đang thử nghiệm"
+          ],
+          "heartbeatUpsert": [
+            "Đang lưu trạng thái",
+            "Đang cập nhật lần kiểm tra",
+            "Đang ghi nhật ký",
+            "Đang ghi lại"
+          ],
+          "heartbeat": [
+            "Đang kiểm tra nhanh",
+            "Đang bắt mạch",
+            "Đang kiểm tra trạng thái"
+          ],
+          "bashOutput": [
+            "Đang kiểm tra đầu ra",
+            "Đang xem kết quả thế nào",
+            "Đang xem tiến độ"
+          ],
+          "killShell": [
+            "Đang dừng",
+            "Đang ngừng lại",
+            "Đang kết thúc"
+          ],
+          "webSearch": [
+            "Đang tìm kiếm trên web",
+            "Đang tra cứu",
+            "Đang kiểm tra trên mạng",
+            "Đang tìm kiếm",
+            "Đang hỏi internet"
+          ],
+          "webFetch": [
+            "Đang đọc một trang",
+            "Đang mở trang",
+            "Đang kiểm tra trang",
+            "Đang đọc trên mạng"
+          ],
+          "multiEdit": [
+            "Đang chỉnh sửa",
+            "Đang sửa đổi",
+            "Đang tinh chỉnh",
+            "Đang cập nhật"
+          ],
+          "notebookEdit": [
+            "Đang chỉnh sửa notebook",
+            "Đang sửa đổi",
+            "Đang cập nhật"
+          ],
+          "ls": [
+            "Đang tìm tệp",
+            "Đang kiểm tra thư mục",
+            "Đang duyệt tệp"
+          ],
+          "find": [
+            "Đang tìm tệp",
+            "Đang dò tìm tệp",
+            "Đang tìm kiếm tệp"
+          ],
+          "todoWrite": [
+            "Đang lên kế hoạch",
+            "Đang lập kế hoạch",
+            "Đang sắp xếp các bước"
+          ],
+          "noResponse": [
+            "Đang hoàn tất",
+            "Đang làm nốt",
+            "Sắp xong rồi"
+          ],
+          "switchTo": [
+            "Đang chuyển đổi",
+            "Tiếp tục ở nơi khác",
+            "Đang đổi hướng"
+          ],
+          "switchDestination": [
+            "Đang chuyển sang",
+            "Đang đổi chỗ",
+            "Tiếp tục ở nơi khác",
+            "Đang chuyển qua đó"
+          ],
+          "map": [
+            "Đang tạo bản đồ",
+            "Đang vẽ bản đồ",
+            "Đang tìm trên bản đồ",
+            "Đang đánh dấu vị trí"
+          ],
+          "connectorStatus": [
+            "Đang kiểm tra các kết nối của bạn",
+            "Đang kiểm tra tài khoản của bạn",
+            "Đang xem những gì đã kết nối"
+          ],
+          "videoGen": [
+            "Đang tạo video",
+            "Đang quay phim",
+            "Đang bấm máy",
+            "Đang bắt đầu kết xuất"
+          ],
+          "history": [
+            "Đang xem lại"
+          ],
+          "taskHistory": [
+            "Đang xem tiến độ tác vụ"
+          ],
+          "taskList": [
+            "Đang xem các tác vụ"
+          ],
+          "memory": [
+            "Đang xem ghi chú của mình",
+            "Đang xem lại",
+            "Đang mở ghi chú của mình"
+          ],
+          "slackMemory": [
+            "Đang xem ghi chú của mình",
+            "Đang xem lại",
+            "Đang nắm lại tình hình"
+          ],
+          "slackRepo": [
+            "Đang chọn kho lưu trữ",
+            "Đang chọn dự án"
+          ],
+          "fallback": [
+            "Đang xử lý",
+            "Làm ngay đây",
+            "Chờ một chút",
+            "Một lát thôi",
+            "Đang lo việc này",
+            "Đang xem xét",
+            "Đang theo sát việc này"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Đang chờ {name}",
+        "working": "Đang làm việc…",
+        "completed": "Đã hoàn thành",
+        "aMessage": "tin nhắn",
+        "counts": {
+          "running": {
+            "other": "{count} đang chạy"
+          },
+          "done": {
+            "other": "{count} đã xong"
+          },
+          "stopped": {
+            "other": "{count} đã dừng"
+          },
+          "failed": {
+            "other": "{count} thất bại"
+          },
+          "failedTask": {
+            "other": "{count} thất bại — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Mô hình đó"
+      },
+      "resource": {
+        "canvas": "Canvas"
+      },
+      "brainPlace": {
+        "thisComputer": "máy tính này",
+        "yourComputer": "máy tính của bạn",
+        "anotherComputer": "máy tính khác",
+        "workingHereUntil": "Đang làm việc trên máy tính này cho đến khi {away} trở lại",
+        "workingInCloudUntil": "Đang làm việc trên đám mây cho đến khi {away} trở lại",
+        "workingOnUntil": "Đang làm việc trên {computer} cho đến khi {away} trở lại",
+        "signInRequired": "Đăng nhập vào Stella để chọn nơi Stella chạy.",
+        "conversationGone": "Tài khoản này không có cuộc trò chuyện đó.",
+        "readFailed": "Không đọc được nơi Stella chạy ({status})."
+      },
+      "notice": {
+        "outputLimit": "Câu trả lời của Stella bị cắt ngang vì đã chạm giới hạn đầu ra của mô hình.",
+        "couldntAnswer": "Stella chưa trả lời được lúc này. Hãy thử lại.",
+        "claudeCodeMissing": "Stella không trả lời được: máy tính này chưa cài Claude Code.",
+        "stopped": "Đã dừng.",
+        "modelUnavailable": "{model} hiện không khả dụng. Hãy thử lại sau vài phút, hoặc chọn mô hình khác.",
+        "couldntAnswerModelUnavailable": "Stella không trả lời được: {model} hiện không khả dụng. Hãy thử lại sau vài phút, hoặc chọn mô hình khác.",
+        "geminiLimit": "Stella không trả lời được: tài khoản Google của bạn đã đạt giới hạn sử dụng Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella không trả lời được: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Hãy xem bản ghi màn hình này.",
+        "attachedContext": "Hãy giúp tôi với ngữ cảnh đính kèm."
       }
     },
     "media": {
@@ -459,7 +1050,9 @@
         "submitting": "Đang gửi…",
         "title": "Phương tiện",
         "transformVideo": "Biến đổi video"
-      }
+      },
+      "download3dModel": "Tải mô hình 3D xuống",
+      "downloadResult": "Tải kết quả xuống"
     },
     "usage": {
       "calls": {
@@ -545,7 +1138,15 @@
       },
       "truncatedWarning": "Đang hiển thị 10.000 lệnh gọi mới nhất trong khoảng này. Hãy thu hẹp khoảng thời gian để có tổng chính xác.",
       "tryAgain": "Thử lại",
-      "viewAllThreads": "Xem tất cả luồng"
+      "viewAllThreads": "Xem tất cả luồng",
+      "execution": {
+        "orchestrator": "Bộ điều phối",
+        "subAgent": "Tác nhân phụ",
+        "agent": "Tác nhân"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "không rõ",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -562,7 +1163,13 @@
       "tryingOn": "Đang thử giao diện",
       "keep": "Giữ",
       "default": "Mặc định",
-      "kept": "Đã giữ. Hãy nhờ Stella thay đổi bất cứ điều gì khác."
+      "kept": "Đã giữ. Hãy nhờ Stella thay đổi bất cứ điều gì khác.",
+      "places": "Địa điểm",
+      "age": {
+        "minutes": "{count} phút",
+        "hours": "{count} giờ",
+        "days": "{count} ngày"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Bỏ qua đến cuối",
@@ -799,7 +1406,7 @@
         "usedOneTime": "mức dùng miễn phí đã dùng",
         "rollingNote": "Phân bổ mức dùng để một lúc bận rộn không dùng hết cả tuần.",
         "weeklyNote": "Phân bổ mức dùng để một tuần không dùng hết cả tháng.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "Giới hạn 5 giờ và hằng tuần giúp phân bổ mức sử dụng của bạn trong cả tháng, để một đợt dùng nhiều không tiêu hết toàn bộ.",
         "lighterModel": {
           "rolling": "Bạn đã dùng {percent} giới hạn {hours} giờ, nên các cuộc trò chuyện mới dùng mô hình nhẹ hơn đến {date}.",
           "weekly": "Bạn đã dùng {percent} giới hạn hằng tuần, nên các cuộc trò chuyện mới dùng mô hình nhẹ hơn đến {date}.",
@@ -867,6 +1474,17 @@
         "pro": "Dùng cao hơn",
         "max": "Dùng cao nhất"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Nâng cấp",
+      "descriptionWill": "{model} không có trong gói {plan}. Stella sẽ dùng mô hình được đề xuất. Nâng cấp để đổi mô hình.",
+      "descriptionIs": "{model} không có trong gói {plan}. Stella đang dùng mô hình được đề xuất. Nâng cấp để đổi mô hình."
+    },
+    "byok": {
+      "useMyOwnKey": "Dùng khóa của riêng tôi"
+    },
+    "planUsage": {
+      "tabsLabel": "Gói và mức sử dụng"
     }
   },
   "chat": {
@@ -943,65 +1561,218 @@
       "pillAction": "Kết nối gói của bạn",
       "continue": "Mình đã kết nối {plan}. Tiếp tục nhé.",
       "continueUpgraded": "Mình đã lên {plan}. Tiếp tục nhé.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Hoặc kết nối gói bạn đang có",
+      "orConnectChatGpt": "Hoặc kết nối gói ChatGPT của bạn",
+      "planReady": "Gói {plan} của bạn đã được kích hoạt.",
+      "planSending": "Gói {plan} của bạn đã được kích hoạt. Đang gửi tin nhắn…",
       "starterLead": "Bạn đang dùng AI khởi đầu. Bạn có Claude, ChatGPT hoặc Gemini?",
       "starterLeadChatGpt": "Bạn đang dùng AI khởi đầu. Bạn có ChatGPT?",
       "starterAction": "Kết nối không tốn thêm phí"
+    },
+    "providerError": {
+      "chooseModel": "Chọn mô hình",
+      "upgrade": "Nâng cấp",
+      "openAiPlans": "Mở Gói AI",
+      "chatGptMissing": {
+        "title": "Đăng nhập ChatGPT trên máy tính này",
+        "description": "Mô hình ChatGPT bạn chọn cần đăng nhập ChatGPT trên máy tính này. Hãy đăng nhập trong Cài đặt › Gói AI, hoặc chọn mô hình khác."
+      },
+      "keyNeeded": {
+        "title": "Cần khóa nhà cung cấp",
+        "description": "Stella không dùng được mô hình bạn chọn vì khóa API của mô hình bị thiếu hoặc không đọc được. Hãy thêm hoặc kiểm tra lại khóa trong Mô hình, hoặc chọn mô hình khác.",
+        "descriptionNamed": "Stella không dùng được mô hình bạn chọn vì khóa API {name} của mô hình bị thiếu hoặc không đọc được. Hãy thêm hoặc kiểm tra lại khóa trong Mô hình, hoặc chọn mô hình khác.",
+        "addKey": "Thêm khóa {name}"
+      },
+      "modelUnavailable": {
+        "title": "Mô hình không khả dụng",
+        "routeDescription": "Stella không dùng được mô hình bạn chọn. Hãy chọn mô hình khác để tiếp tục.",
+        "description": "Stella không dùng được mô hình đã chọn qua nhà cung cấp của mô hình. Hãy chọn mô hình khác để tiếp tục."
+      },
+      "noModel": {
+        "title": "Không có mô hình nào khả dụng",
+        "description": "Đăng nhập để dùng Stella, hoặc thêm khóa nhà cung cấp của riêng bạn để tiếp tục."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code không khởi động được"
+      },
+      "claudeUsageLimit": {
+        "title": "Đã đạt giới hạn sử dụng Claude",
+        "description": "Gói Claude của bạn đã đạt giới hạn sử dụng. Hãy thử lại sau khi giới hạn được đặt lại."
+      },
+      "chatGptAuth": {
+        "title": "Đăng nhập lại ChatGPT",
+        "description": "ChatGPT đã kết thúc phiên đăng nhập của máy tính này. Hãy đăng nhập lại trong Gói AI, hoặc chọn mô hình khác."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT không chạy Stella trên tài khoản này",
+        "description": "ChatGPT cho biết tài khoản hoặc không gian làm việc này không thể dùng gói của mình trong ứng dụng khác. Hãy kết nối tài khoản ChatGPT có gói bao gồm Codex, hoặc chọn mô hình khác."
+      },
+      "chatGptUsageLimit": {
+        "title": "Đã đạt giới hạn sử dụng ChatGPT",
+        "description": "Gói ChatGPT của bạn đã đạt giới hạn sử dụng. Hãy chọn mô hình khác ngay, hoặc thử lại sau khi giới hạn được đặt lại."
+      },
+      "geminiUsageLimit": {
+        "title": "Đã đạt giới hạn sử dụng Gemini",
+        "description": "Tài khoản Google của bạn đã hết hạn mức Gemini hoặc tín dụng AI. Hãy chọn mô hình khác ngay, hoặc thử lại sau khi Google đặt lại."
+      },
+      "geminiLogin": {
+        "title": "Gemini đã đăng xuất trên máy tính này",
+        "description": "Hãy đăng nhập bằng Google trong Cài đặt › Gói AI, hoặc chọn mô hình khác."
+      },
+      "providerUsageLimit": {
+        "title": "Đã đạt giới hạn của nhà cung cấp mô hình",
+        "description": "Nhà cung cấp của mô hình đã chọn cho biết gói, hạn mức hoặc tín dụng của bạn đã hết. Hãy chọn mô hình khác, hoặc kiểm tra tài khoản đó."
+      },
+      "rateLimit": {
+        "tooManyTitle": "Quá nhiều yêu cầu cùng lúc",
+        "title": "Đã đạt giới hạn sử dụng mô hình",
+        "description": "Mô hình này đã đạt giới hạn sử dụng tạm thời. Hãy chọn mô hình khác hoặc thử lại sau ít phút.",
+        "stellaDetail": "Stella đang nhận từ tài khoản này nhiều yêu cầu mô hình hơn mức xử lý được cùng lúc. Hãy đợi một phút rồi thử lại."
+      },
+      "accountAuth": {
+        "title": "Vui lòng đăng nhập lại",
+        "description": "Stella cần bạn kết nối lại tài khoản trước khi tiếp tục."
+      },
+      "providerAccess": {
+        "title": "Cần quyền truy cập nhà cung cấp",
+        "description": "Hãy kết nối lại nhà cung cấp đã chọn hoặc chọn mô hình khác để tiếp tục."
+      },
+      "chatGptModelRestriction": {
+        "title": "Mô hình này không có trong gói ChatGPT của bạn",
+        "description": "ChatGPT không cung cấp mô hình đã chọn cho tài khoản này. Hãy chọn một mô hình có trong gói của bạn."
+      },
+      "contextLimit": {
+        "title": "Cuộc trò chuyện này quá dài",
+        "description": "Hãy bắt đầu cuộc trò chuyện mới hoặc xóa bớt tệp đính kèm, rồi thử lại."
+      },
+      "contentBlocked": {
+        "title": "Mô hình không thể trả lời câu đó",
+        "description": "Mô hình đã chặn yêu cầu này. Hãy thử diễn đạt lại hoặc chọn mô hình khác."
+      },
+      "localModelUnreachable": {
+        "title": "Mô hình cục bộ của bạn chưa chạy"
+      },
+      "localModelMissing": {
+        "title": "Mô hình cục bộ đó chưa được cài đặt"
+      },
+      "timeout": {
+        "title": "Phản hồi đã hết thời gian chờ",
+        "description": "Mô hình mất quá nhiều thời gian để phản hồi. Vui lòng thử lại."
+      },
+      "network": {
+        "title": "Stella không thể kết nối",
+        "description": "Hãy kiểm tra kết nối internet rồi thử lại."
+      },
+      "modelUnavailableNow": {
+        "title": "Mô hình này hiện không khả dụng"
+      },
+      "couldntAnswer": {
+        "title": "Stella chưa thể trả lời lúc này"
+      },
+      "serviceUnavailable": {
+        "title": "Stella đang gặp sự cố kết nối",
+        "description": "Dịch vụ mô hình tạm thời không khả dụng. Vui lòng thử lại sau giây lát."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT không chấp nhận yêu cầu đó",
+        "description": "ChatGPT đã từ chối yêu cầu này với gói của bạn. Hãy thử lại, hoặc chọn mô hình khác."
+      },
+      "malformed": {
+        "title": "Stella không thể gửi yêu cầu đó",
+        "description": "Định dạng của yêu cầu không được chấp nhận. Vui lòng thử lại."
+      },
+      "unknown": {
+        "title": "Stella không thể hoàn tất",
+        "description": "Stella không thể hoàn tất phản hồi này. Vui lòng thử lại."
+      },
+      "planLimit": {
+        "description": "Stella tạm dừng cho đến khi giới hạn của bạn được đặt lại. Thêm tín dụng bổ sung hoặc nâng cấp để tiếp tục ngay."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella vẫn đang khởi động",
+      "startingDescription": "Vui lòng thử lại sau giây lát.",
+      "syncingTitle": "Thông tin đăng nhập vẫn đang đồng bộ",
+      "syncingDescription": "Vui lòng đợi vài giây rồi thử lại.",
+      "setupTitle": "Stella chưa được thiết lập xong",
+      "setupDescription": "Vui lòng khởi động lại Stella rồi thử lại.",
+      "couldNotStartTitle": "Stella không thể khởi động",
+      "runtimeMissing": "Môi trường chạy của Stella không khả dụng.",
+      "runtimeUnavailable": "Môi trường chạy của Stella không khả dụng.",
+      "holdFailed": "Không thể giữ tin nhắn này chờ sau tin nhắn trước. Hãy gửi lại sau giây lát."
+    },
+    "messageNotSent": "Tin nhắn chưa được gửi",
+    "messageNotDelivered": "Tin nhắn chưa được chuyển đến",
+    "safeguard": {
+      "failed": "Không thực hiện được: {error}",
+      "title": "Câu trả lời này đã bị dừng",
+      "titleAfterRemoval": "Vẫn bị hệ thống an toàn dừng lại",
+      "description": "Việc này đôi khi xảy ra do nhầm lẫn. Hãy xóa các tin nhắn khiến hệ thống dừng lại rồi tiếp tục.",
+      "descriptionSwitch": "Việc này đôi khi xảy ra do nhầm lẫn. Hãy xóa các tin nhắn khiến hệ thống dừng lại rồi tiếp tục, hoặc tiếp tục với {label}.",
+      "descriptionModel": "Hệ thống an toàn của {model} đã dừng câu trả lời. Việc này đôi khi xảy ra do nhầm lẫn. Hãy xóa các tin nhắn khiến hệ thống dừng lại rồi tiếp tục.",
+      "descriptionModelSwitch": "Hệ thống an toàn của {model} đã dừng câu trả lời. Việc này đôi khi xảy ra do nhầm lẫn. Hãy xóa các tin nhắn khiến hệ thống dừng lại rồi tiếp tục, hoặc tiếp tục với {label}.",
+      "descriptionAfterRemoval": "Có lẽ một nội dung trước đó trong cuộc trò chuyện đang kích hoạt hệ thống. Hãy xóa cả những tin nhắn này, hoặc bắt đầu lại: lịch sử của bạn vẫn được giữ, và Stella bắt đầu lại mà không có ngữ cảnh trước đó.",
+      "remove": "Xóa tin nhắn",
+      "continueWith": "Tiếp tục với {label}",
+      "startFresh": "Bắt đầu lại",
+      "cleared": "Đã bắt đầu lại. Stella không còn thấy phần trò chuyện trước thời điểm này.",
+      "continuing": "Đang tiếp tục với {label}.",
+      "stoppedReply": "Hệ thống an toàn của mô hình đã dừng câu trả lời này."
+    },
+    "messageSound": {
+      "unavailable": "Cài đặt âm báo tin nhắn không khả dụng trong cửa sổ này."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Đang hủy…",
+      "done": "Xong",
+      "finishing": "Đang hoàn tất…",
+      "useCloudBrowser": "Dùng trình duyệt của Stella"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "Nhập mã này trên trang web rồi quay lại đây.",
+      "codeLabel": "Mã",
+      "copied": "Đã sao chép",
+      "copy": "Sao chép mã",
+      "open": "Mở trang web",
+      "title": "Đăng nhập vào {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Chưa thực hiện được. Hãy thử lại.",
+      "expired": "Không cần đăng nhập này nữa.",
+      "liveView": "Không thể tải trang đăng nhập. Hãy thử lại.",
+      "liveViewBoundary": "Không thể tải trang đăng nhập.",
+      "verificationUrl": "Không thể mở trang đó."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Nhập mã cho {origin}",
+      "open": "Mở",
+      "signIn": "Đăng nhập vào {origin}",
+      "title": "Cần bạn"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Lần tới Stella sẽ yêu cầu bạn đăng nhập lại.",
+      "confirmTitle": "Đăng xuất khỏi tất cả trang web?",
+      "defaultProfile": "Phiên đăng nhập đã lưu",
+      "description": "Các trang web Stella đã đăng nhập giúp bạn.",
+      "reset": "Đặt lại",
+      "resetComplete": "Đã đăng xuất khỏi tất cả trang web.",
+      "resetFailed": "Không thể đăng xuất. Hãy thử lại.",
+      "resetting": "Đang đặt lại…",
+      "title": "Đăng nhập trong trình duyệt"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Đăng nhập để tiếp tục. Stella không thể thấy những gì bạn nhập.",
+      "checking": "Đang hoàn tất đăng nhập vào {origin}",
+      "frameTitle": "Đăng nhập vào {origin}",
+      "localNotice": "Stella không thể thấy những gì bạn nhập",
+      "localOriginFallback": "Đã chuyển sang trình duyệt của Stella để hoàn tất đăng nhập.",
+      "localTransferFallback": "Không thể xác nhận lần đăng nhập đó. Hãy thử lại trong trình duyệt của Stella.",
+      "preparing": "Đang tải trang đăng nhập…",
+      "privateNotice": "Stella không thể thấy những gì bạn nhập",
+      "resumingBody": "Stella sẽ tiếp tục từ chỗ đang dở.",
+      "title": "Đăng nhập vào {origin}"
     }
   },
   "cloudConnector": {
@@ -1019,7 +1790,9 @@
       "connected": "Đã kết nối Google",
       "connectedBody": "{email} đã kết nối với Stella.",
       "failed": "Không kết nối được Google",
-      "failedBody": "Hãy bắt đầu kết nối Google lại từ Stella."
+      "failedBody": "Hãy bắt đầu kết nối Google lại từ Stella.",
+      "signInFirst": "Đăng nhập vào Stella, rồi kết nối lại Google.",
+      "checkConnection": "Hãy kiểm tra kết nối rồi thử lại."
     }
   },
   "common": {
@@ -1045,12 +1818,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Đọc chính tả tin nhắn",
+      "dictateStop": "Dừng đọc chính tả và gửi",
+      "readAloudOff": "Đọc to câu trả lời: tắt",
+      "readAloudOn": "Đọc to câu trả lời: bật",
+      "voice": "Bắt đầu trò chuyện bằng giọng nói",
+      "voiceStop": "Kết thúc trò chuyện bằng giọng nói"
     },
     "badge": {
       "running": {
@@ -1058,20 +1831,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Mở trong Stella",
+      "typing": "Stella đang trả lời"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Hỏi Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Đóng ô nhập",
+      "open": "Hỏi Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Ẩn bạn đồng hành",
+      "openStella": "Mở Stella",
+      "quit": "Thoát Stella"
     }
   },
   "desktop": {
@@ -1085,6 +1858,13 @@
         "quit": "Thoát",
         "relaunch": "Khởi chạy lại",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Sao chép lệnh",
+        "message": "Linux có thể đóng Stella mà không báo trước trên máy tính này",
+        "detailNoRtkit": "Stella được khởi động với giới hạn CPU thời gian thực bằng 0, nên Linux có thể đóng một số phần của Stella mà không báo trước: cửa sổ có thể tải lại hoặc Stella có thể tự thoát.\n\nĐiều này xảy ra khi RealtimeKit (rtkit) chưa được cài đặt: khi đó PipeWire đặt giới hạn ấy cho môi trường desktop của bạn, và mọi ứng dụng bạn mở từ đó đều thừa hưởng nó.\n\nĐể khắc phục, hãy cài rtkit (ví dụ {pacman} hoặc {apt}), rồi đăng xuất và đăng nhập lại.\n\nHoặc, không cần cài gì, hãy tắt yêu cầu thời gian thực mà PipeWire gửi cho các ứng dụng: nút “{button}” sẽ đưa lệnh vào bảng nhớ tạm của bạn. Chạy lệnh đó trong terminal, rồi đăng xuất và đăng nhập lại.",
+        "detailInherited": "Stella được khởi động với giới hạn CPU thời gian thực bằng 0, nên Linux có thể đóng một số phần của Stella mà không báo trước: cửa sổ có thể tải lại hoặc Stella có thể tự thoát.\n\nChương trình đã mở Stella truyền lại giới hạn đó. Hãy đăng xuất và đăng nhập lại, rồi mở Stella từ menu ứng dụng. Nếu vẫn xảy ra, hãy chạy {command} trong terminal: kết quả không được là 0. Các môi trường desktop không có RealtimeKit (rtkit) gây ra lỗi này thông qua PipeWire, và cài rtkit sẽ khắc phục được."
       }
     },
     "oauth": {
@@ -1113,6 +1893,309 @@
     },
     "update": {
       "holding": "Đang cập nhật Stella"
+    },
+    "startup": {
+      "profileInUse": "Một bản Stella khác vẫn đang chạy trên máy tính này và không phản hồi. Khởi động lại máy tính sẽ kết thúc nó.",
+      "failedFallback": "Stella gặp lỗi khi khởi động."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Thay đổi này khiến Stella không chạy được, nên đã được hoàn tác.",
+        "stoppedShowing": "Thay đổi này khiến Stella không hiển thị, nên đã được hoàn tác.",
+        "runtimeStopped": "Thay đổi này khiến môi trường chạy của Stella không khởi động được, nên đã được hoàn tác.",
+        "runtimeWouldNotStart": "Môi trường chạy của Stella không khởi động được với thay đổi này, nên thay đổi chưa được thêm.",
+        "windowCouldNotShow": "Cửa sổ không hiển thị được thay đổi này."
+      },
+      "unknownUpdate": "Bản cập nhật không xác định."
+    },
+    "menu": {
+      "delete": "Xóa",
+      "forceReload": "Buộc tải lại",
+      "bringAllToFront": "Đưa tất cả lên trước",
+      "help": "Trợ giúp",
+      "hideOthers": "Ẩn các mục khác",
+      "minimize": "Thu nhỏ",
+      "pasteAndMatchStyle": "Dán và khớp kiểu",
+      "redo": "Làm lại",
+      "actualSize": "Kích cỡ thực",
+      "selectAll": "Chọn tất cả",
+      "services": "Dịch vụ",
+      "openRecent": "Mở gần đây",
+      "clearMenu": "Xóa menu",
+      "showSubstitutions": "Hiển thị thay thế",
+      "smartQuotes": "Dấu ngoặc kép thông minh",
+      "smartDashes": "Dấu gạch ngang thông minh",
+      "textReplacement": "Thay thế văn bản",
+      "startSpeaking": "Bắt đầu đọc",
+      "stopSpeaking": "Dừng đọc",
+      "toggleDeveloperTools": "Bật/tắt công cụ cho nhà phát triển",
+      "toggleFullScreen": "Bật/tắt toàn màn hình",
+      "undo": "Hoàn tác",
+      "showAll": "Hiển thị tất cả",
+      "window": "Cửa sổ",
+      "zoom": "Thu phóng",
+      "zoomIn": "Phóng to",
+      "zoomOut": "Thu nhỏ",
+      "checkSpellingWhileTyping": "Kiểm tra chính tả khi nhập",
+      "file": "Tệp",
+      "edit": "Sửa",
+      "view": "Xem",
+      "share": "Chia sẻ",
+      "closeWindow": "Đóng cửa sổ",
+      "close": "Đóng",
+      "about": "Giới thiệu",
+      "aboutApp": "Giới thiệu về {app}",
+      "hideApp": "Ẩn {app}",
+      "quitApp": "Thoát {app}",
+      "exit": "Thoát",
+      "quit": "Thoát",
+      "substitutions": "Thay thế",
+      "speech": "Lời nói"
+    },
+    "power": {
+      "working": "Stella đang làm việc"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Ứng dụng này không còn trên máy tính này nữa.",
+        "noHelper": "Ứng dụng này không có trình trợ giúp trên máy tính này.",
+        "untrusted": "Trình trợ giúp của ứng dụng này không chạy cho thiết bị khác: Stella không lưu nó trên máy tính này.",
+        "changed": "Trình trợ giúp của ứng dụng này đã thay đổi kể từ khi Stella lưu, nên không chạy. Hãy nhờ Stella trên máy tính này lưu lại ứng dụng.",
+        "badPath": "Đó không phải là đường dẫn trên trình trợ giúp của ứng dụng.",
+        "badMethod": "Trình trợ giúp của ứng dụng không nhận được yêu cầu {method}.",
+        "tooLarge": "Dữ liệu ứng dụng gửi cho trình trợ giúp từ thiết bị khác bị giới hạn ở {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "Micrô không khởi động được: hãy kiểm tra xem đã kết nối micrô và Stella đã được phép dùng chưa",
+        "micUnavailable": "Micrô không khả dụng: micrô đang tắt trong cài đặt của Stella, hoặc Stella không được phép dùng",
+        "micCouldNotOpen": "Không thể mở micrô",
+        "micStopped": "Micrô đã dừng",
+        "audioTookTooLong": "Đọc âm thanh đó mất quá nhiều thời gian",
+        "audioTooLong": "Âm thanh đó quá dài để chép lời",
+        "audioSampleRate": "Stella không đọc được tần số lấy mẫu của âm thanh đó",
+        "audioChannels": "Âm thanh đó có nhiều kênh hơn mức Stella đọc được",
+        "dictationNotReady": "Tính năng đọc chính tả của Stella chưa sẵn sàng: hãy thử lại sau giây lát"
+      },
+      "versionGone": "Phiên bản đó không còn trong cuộc trò chuyện này nữa.",
+      "engineDidNotStart": "Bộ máy cửa sổ của Stella không khởi chạy được mục này (không phản hồi sau {seconds} giây)",
+      "fileGone": "Tệp của chế độ xem không còn nữa.",
+      "cannotRead": "Không đọc được chế độ xem: {error}",
+      "folders": {
+        "nothingAt": "Không có gì tại “{path}” trong thư mục",
+        "gone": "Thư mục “{name}” không còn ở đó nữa: hãy chọn lại",
+        "moved": "Thư mục “{name}” đã bị di chuyển hoặc thay đổi: hãy chọn lại",
+        "replaced": "Thư mục “{name}” đã bị thay bằng thư mục khác: hãy chọn lại",
+        "protected": "Đó là dữ liệu riêng của Stella, chế độ xem không truy cập được: hãy chọn thư mục khác",
+        "cannotRead": "Hệ thống không cho Stella đọc “{path}”",
+        "cannotChange": "Hệ thống không cho Stella thay đổi “{path}”",
+        "exists": "“{path}” đã tồn tại",
+        "outside": "“{path}” dẫn ra ngoài thư mục nên chế độ xem không truy cập được",
+        "needsView": "Thư mục chỉ dùng được trong Chế độ xem hoặc Ứng dụng do công cụ tạo chế độ xem tạo ra và đang mở trên máy tính này",
+        "protectedPath": "“{path}” là dữ liệu riêng của Stella, chế độ xem không truy cập được",
+        "notFolderAnymore": "“{name}” không còn là thư mục nữa",
+        "fileInPath": "“{name}” trong “{path}” là tệp, không phải thư mục",
+        "folderNotFile": "“{path}” là thư mục, không phải tệp",
+        "tooBigToRead": "“{path}” nặng {size} MB; chế độ xem đọc được tệp tối đa {max} MB (dùng {call} để hiển thị hoặc giữ tệp lớn hơn)",
+        "isFolder": "“{path}” là thư mục",
+        "fileNotFolder": "“{path}” là tệp, không phải thư mục",
+        "isFile": "“{path}” là tệp",
+        "copyEntries": "Một lần sao chép có thể tạo tối đa {count} tệp và thư mục",
+        "copyBytes": "Một lần sao chép có thể chứa tối đa {gigabytes} GB",
+        "tooBigToHold": "“{path}” lớn hơn {gigabytes} GB, quá lớn để chế độ xem chứa được",
+        "holdsData": "“{path}” chứa dữ liệu riêng của Stella, chế độ xem không thể di chuyển hay sao chép",
+        "insideItself": "Không thể đưa “{path}” vào bên trong chính nó",
+        "existsOverwrite": "“{path}” đã tồn tại (truyền {option} để thay thế)",
+        "onlyFileReplaces": "“{path}” đã có ở đó; chỉ tệp mới thay thế được tệp",
+        "differentDisks": "“{from}” và “{to}” nằm trên hai ổ đĩa khác nhau: hãy sao chép, rồi xóa bản gốc",
+        "notThisView": "Thư mục đó không còn thuộc chế độ xem này nữa: hãy chọn lại bằng {call}",
+        "pickedGone": "{path} không tồn tại",
+        "pickedNotFolder": "{path} không phải là thư mục",
+        "wholeDisk": "Không thể dùng cả ổ đĩa làm thư mục của chế độ xem: hãy chọn một thư mục trên ổ đĩa đó",
+        "bytesLimit": "Dữ liệu byte từ chế độ xem có thể lên tới {megabytes} MB",
+        "holdsDataRemove": "“{path}” chứa dữ liệu riêng của Stella, chế độ xem không thể xóa"
+      },
+      "trash": {
+        "otherDisk": "{name} nằm trên ổ đĩa khác với Thùng rác nên chưa bị xóa",
+        "failed": "Không thể chuyển {name} vào Thùng rác ({error})",
+        "recycleBinFailed": "Không thể chuyển {name} vào Thùng rác",
+        "recycleBinFailedDetail": "Không thể chuyển {name} vào Thùng rác: {error}",
+        "none": "Hệ thống này không có Thùng rác mà Stella dùng được"
+      },
+      "files": {
+        "limit": "Tệp từ chế độ xem có thể lên tới {megabytes} MB",
+        "tooBig": "{name} lớn hơn {megabytes} MB, quá lớn để đọc trong chế độ xem"
+      }
+    },
+    "draftPreview": {
+      "gone": "Bản nháp “{name}” không còn đang thực hiện nữa (đã hoàn tất hoặc đã bị xóa).",
+      "title": "Xem trước: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "Một lần đọc chính tả khác đã bắt đầu.",
+      "stopped": "Micrô đã dừng.",
+      "couldNotOpen": "Không thể mở micrô.",
+      "takenElsewhere": "Một phần khác trong Stella đã bắt đầu dùng micrô."
+    },
+    "fileDialog": {
+      "images": "Hình ảnh",
+      "files": "Tệp"
+    },
+    "files": {
+      "missingSource": "Thiếu tệp nguồn.",
+      "onlyFiles": "Chỉ có thể lưu tệp.",
+      "missingLink": "Thiếu liên kết tệp.",
+      "onlyWebLinks": "Chỉ có thể lưu liên kết web.",
+      "downloadFailed": "Không tải xuống được tệp ({status}).",
+      "couldNotReadImage": "Không đọc được hình ảnh.",
+      "nothingCopyableInAttachment": "Tệp đính kèm không có nội dung sao chép được.",
+      "nothingToCopy": "Không có gì để sao chép."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Sử dụng máy tính khi đã khóa chỉ có trên macOS.",
+      "statusUnavailable": "Không lấy được trạng thái sử dụng máy tính khi đã khóa.",
+      "enableFailed": "Không bật được sử dụng máy tính khi đã khóa.",
+      "installIncomplete": "Chưa cài đặt xong tính năng sử dụng máy tính khi đã khóa."
+    },
+    "permissions": {
+      "resetScreen": "Đặt lại quyền màn hình cho Stella?",
+      "resetMicrophone": "Đặt lại quyền micrô cho Stella?",
+      "resetDetail": "Stella sẽ cần xin lại quyền này vào lần tới bạn dùng tính năng cần đến nó."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Danh mục mô hình của môi trường chạy Stella chưa sẵn sàng."
+    },
+    "shortcuts": {
+      "unavailable": "Phím tắt {label} “{shortcut}” không khả dụng.",
+      "keptInstead": "{error} Thay vào đó, “{shortcut}” vẫn được giữ hoạt động.",
+      "noFallback": "{error} Không có phím tắt dự phòng nào đang hoạt động.",
+      "dictation": "Đọc chính tả",
+      "voiceRealtime": "Giọng nói thời gian thực",
+      "recordScreen": "Ghi màn hình"
+    },
+    "voice": {
+      "addOpenAiKey": "Thêm khóa OpenAI trong Mô hình để dùng cho giọng nói.",
+      "addXaiKey": "Thêm khóa xAI trong Mô hình để dùng cho giọng nói.",
+      "standInRefused": "AI của bản sao này là bản đóng thế, chỉ trả lời theo kịch bản và không kết nối tới nhà cung cấp thật nào: giọng nói không dùng được ở đây (hãy khởi động bản sao với --ai real để dùng)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Cho phép công việc từ các thiết bị khác của bạn?",
+      "notificationBodyNamed": "{device} đã yêu cầu chạy công việc trên máy tính này. Mở Stella để trả lời.",
+      "notificationBody": "Một thiết bị khác của bạn đã yêu cầu chạy công việc trên máy tính này. Mở Stella để trả lời."
+    },
+    "chatAlert": {
+      "unread": {
+        "other": "{count} tin chưa đọc từ Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella vẫn đang xác nhận lần đăng nhập của bạn.",
+      "verificationTimeout": "Bước xác minh bạn là người thật chưa hoàn tất trong trình duyệt. Hãy thử lại.",
+      "verificationBrowser": "Stella không mở được trình duyệt của bạn để xác minh bạn là người thật.",
+      "unreachable": "Không kết nối được với dịch vụ xác thực.",
+      "malformedSession": "Dịch vụ xác thực trả về dữ liệu phiên không đúng định dạng.",
+      "verificationPending": "Phiên đang chờ xác minh.",
+      "sessionListUnreadable": "Danh sách phiên trả về không đọc được.",
+      "sessionInactive": "Phiên đó không còn hoạt động."
+    },
+    "agentWork": {
+      "backgroundWork": "Công việc nền",
+      "canvas": "Canvas",
+      "workingOnTasks": {
+        "other": "Đang xử lý {count} tác vụ"
+      },
+      "progress": "Đã xong {completed}/{total}",
+      "finished": "Đã xong",
+      "workingInBackground": "Đang làm việc trong nền",
+      "task": "Tác vụ"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella cần mở {name} trong trình duyệt của bạn. Nhập mã hiển thị ở đây để phê duyệt kết nối.",
+      "purpose": "Kết nối {name}",
+      "apiKeyDetail": "Stella cần khóa {name} của bạn để dùng dịch vụ này. Khóa được lưu trên máy tính này, chỉ dành cho {name} và không bao giờ hiển thị cho tác nhân.",
+      "keyLabel": "Khóa {name}",
+      "withCode": "{description} Nhập mã này tại đó: {code}",
+      "openDefault": "Stella cần mở {name} trong trình duyệt của bạn.",
+      "signInDetail": "Stella cần bạn đăng nhập {name} trong trình duyệt.",
+      "signInLabel": "Đăng nhập {name}",
+      "openSignInPage": "Mở trang đăng nhập",
+      "notNow": "Để sau"
+    },
+    "browserExtensionConnect": {
+      "name": "Tiện ích trình duyệt Stella",
+      "description": "Cho phép Stella làm việc trong chính trình duyệt của bạn, trên các tab riêng của Stella, để các trang web mở ra với tài khoản bạn đã đăng nhập.",
+      "reason": "Trình duyệt của Stella vẫn hoạt động khi không có tiện ích này, nhưng tác vụ này cần một trang web mà bạn đã đăng nhập.",
+      "rootUnavailable": "Thư mục gốc của Stella không khả dụng.",
+      "failed": "Kết nối thất bại."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} chỉ được lưu trực tuyến trong Stella Drive và Stella chưa sẵn sàng tải xuống. Hãy thử lại sau giây lát.",
+      "onlineOnly": "{name} chỉ được lưu trực tuyến. Hãy kết nối internet để mở.",
+      "downloadFailedDetail": "Stella Drive không tải xuống được {name} ({error}).",
+      "downloadFailed": "Stella Drive không tải xuống được {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Đăng nhập để mở tệp từ các thiết bị khác của bạn.",
+      "computerNoAnswer": "Máy tính đó không trả lời được.",
+      "signedOutComputers": "Đăng nhập để mở tệp từ các máy tính khác của bạn.",
+      "cloudUnreachable": "Không kết nối được với đám mây của Stella để mở tệp đó.",
+      "unreadableAnswer": "Máy tính đó gửi về câu trả lời không đọc được."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter đã từ chối khóa API của bạn. Hãy kiểm tra trong Mô hình, mục OpenRouter.",
+      "openRouterNoCredit": "Tài khoản OpenRouter của bạn đã hết tín dụng.",
+      "openRouterFailedDetail": "OpenRouter không chép lời được nội dung đó ({status}): {error}.",
+      "openRouterFailed": "OpenRouter không chép lời được nội dung đó ({status}).",
+      "endedEarly": "Lần đọc chính tả đã kết thúc trước khi được chép lời.",
+      "slowToGetReady": "Tính năng đọc chính tả trên máy tính này mất quá nhiều thời gian để sẵn sàng.",
+      "tooSlow": "Đọc chính tả trên máy tính này mất quá nhiều thời gian.",
+      "onDeviceMissing": "Chưa cài tính năng đọc chính tả trên thiết bị.",
+      "onDeviceStopped": "Đọc chính tả trên thiết bị đã dừng.",
+      "onDeviceFailed": "Đọc chính tả trên thiết bị thất bại ({code})."
+    },
+    "modelDownload": {
+      "locked": "Một Stella khác trên máy tính này đang tải mô hình này xuống.",
+      "lockedDictation": "Một Stella khác trên máy tính này đang tải mô hình đọc chính tả xuống.",
+      "lockedWakeWord": "Một Stella khác trên máy tính này đang tải mô hình từ đánh thức xuống."
+    },
+    "showStella": {
+      "windowUnavailable": "Không mở được cửa sổ của Stella để chuẩn bị bản ghi.",
+      "notWaiting": "Bản ghi này không còn đang chờ nữa.",
+      "discarded": "Bản ghi đã bị hủy.",
+      "notInstalled": "Tính năng ghi màn hình chưa được cài trên máy tính này."
+    },
+    "officePreview": {
+      "failed": "Xem trước Office thất bại.",
+      "timedOut": "Xem trước Office đã hết thời gian chờ.",
+      "unsupportedFormat": "Xem trước Office hỗ trợ tệp .docx, .xlsx, .xlsm và .pptx.",
+      "deviceOffline": "Tệp này nằm trên {device}, hiện không trực tuyến. Hãy mở Stella trên thiết bị đó để xem trước.",
+      "notAFile": "Mục tiêu xem trước Office không phải là tệp: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Drive của bạn hiện không khả dụng.",
+      "noPagePreview": "Trang này không có bản xem trước.",
+      "notAFolder": "Không phải thư mục: {path}",
+      "fileTooLarge": "Tệp quá lớn để hiển thị ({size} byte, giới hạn {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Trình duyệt Stella vẫn hoạt động, nhưng không có thông tin đăng nhập từ trình duyệt của bạn: bản Stella đang chạy này dùng một cầu nối trình duyệt biệt lập mà tiện ích trình duyệt không kết nối tới được (không có native messaging host, cổng loopback riêng). Để dùng thông tin đăng nhập của bạn, hãy chạy ứng dụng Stella đã cài đặt, hoặc khởi động bản này với {setting}.",
+        "bridgeMissing": "Tệp chương trình cầu nối stella-browser chưa được cài cho nền tảng này, nên các tác nhân không thể điều khiển Trình duyệt Stella và không thể nhập thông tin đăng nhập của bạn. Hãy cài lại hoặc tải lại stella-browser.",
+        "extensionNotInstalled": "Trình duyệt Stella vẫn hoạt động khi không có tiện ích, nhưng các trang mở ra ở trạng thái chưa đăng nhập. Để dùng thông tin đăng nhập từ trình duyệt của bạn, hãy cài tiện ích trình duyệt Stella từ {url}, rồi nhấn Kết nối trong bảng Trình duyệt của Stella.",
+        "extensionDisconnected": "Trình duyệt Stella vẫn hoạt động, nhưng hiện không dùng thông tin đăng nhập từ trình duyệt của bạn: tiện ích trình duyệt Stella đã được cài nhưng chưa kết nối với cầu nối. Hãy mở hoặc chuyển đến một tab trong trình duyệt đã cài tiện ích, rồi nhấn Kết nối trong bảng Trình duyệt của Stella.",
+        "authorizationFailed": "Trình duyệt Stella vẫn hoạt động, nhưng không được daemon cầu nối trình duyệt cấp quyền để nhập thông tin đăng nhập của bạn. Khởi động lại Stella sẽ cấp lại token.",
+        "connectionLost": "Trình duyệt Stella vẫn hoạt động, nhưng đã mất kết nối với cầu nối trình duyệt, nên thông tin đăng nhập của bạn không được đồng bộ. Stella vẫn đang thử lại.",
+        "unreachable": "Trình duyệt Stella vẫn hoạt động, nhưng không kết nối được với cầu nối trình duyệt để nhập thông tin đăng nhập của bạn. Stella đã khởi động lại cầu nối và thử lại; cầu nối vẫn không chạy.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Tab mới",
+      "invalidAddress": "Hãy nhập địa chỉ web hợp lệ.",
+      "unsupportedScheme": "Chỉ cho phép URL http, https và about:blank.",
+      "closed": "Trình duyệt trong ứng dụng đã đóng.",
+      "previewOnlyStella": "Tab xem trước Stella chỉ hiển thị Stella.",
+      "pageStopped": "Trang trình duyệt đã dừng: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Bộ nhớ của máy tính này đồng bộ với tài khoản của bạn: hãy xóa Bộ nhớ của tài khoản trước, rồi mới xóa Bộ nhớ của máy tính này."
     }
   },
   "errors": {
@@ -1168,11 +2251,73 @@
         "body": "Những gì bạn nói bây giờ sẽ được viết ra ngay khi tải xong.",
         "failedTitle": "Không tải xuống được tính năng đọc chính tả",
         "failedBody": "Stella sẽ thử lại sau ít phút."
+      },
+      "errors": {
+        "audioReleased": "Âm thanh đọc chính tả đã bị giải phóng trong lúc khởi động.",
+        "noSound": "Micrô không truyền về âm thanh nào.",
+        "onlySilence": "Micrô chỉ truyền về sự im lặng.",
+        "streamUnavailable": "Luồng đọc chính tả không khả dụng.",
+        "failed": "Đọc chính tả thất bại.",
+        "signInRequired": "Đăng nhập vào Stella để dùng đọc chính tả.",
+        "connectTimeout": "Đọc chính tả mất quá nhiều thời gian để kết nối.",
+        "connectFailed": "Không kết nối được tới dịch vụ đọc chính tả.",
+        "cancelled": "Đã hủy đọc chính tả.",
+        "noFinalTranscript": "Đọc chính tả kết thúc mà không có bản chép lời cuối cùng.",
+        "disconnected": "Đọc chính tả đã ngắt kết nối.",
+        "audioTimeout": "Đọc chính tả mất quá nhiều thời gian để nhận âm thanh.",
+        "notConnected": "Đọc chính tả chưa được kết nối.",
+        "finishTimeout": "Đọc chính tả mất quá nhiều thời gian để hoàn tất.",
+        "unavailableHere": "Đọc chính tả không khả dụng trong cửa sổ này.",
+        "microphoneStopped": "Micrô đã dừng.",
+        "onDeviceUnavailable": "Đọc chính tả trên thiết bị không khả dụng trong cửa sổ này.",
+        "failedStatus": "Đọc chính tả thất bại ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Giọng nói cần được thiết lập",
-      "signInTitle": "Đăng nhập để dùng giọng nói"
+      "signInTitle": "Đăng nhập để dùng giọng nói",
+      "errors": {
+        "requestFailedDetail": "Yêu cầu giọng nói thất bại ({status}): {message}",
+        "leaseEndedConnecting": "Quyền dùng giọng nói thời gian thực đã kết thúc trong lúc kết nối",
+        "connectionLost": "Mất kết nối",
+        "connectionLostConnecting": "Mất kết nối giọng nói thời gian thực trong lúc kết nối",
+        "backendUnavailable": "Backend của Stella không khả dụng trên thiết bị này.",
+        "sessionClosed": "Phiên giọng nói thời gian thực đã bị đóng",
+        "leaseInvalid": "Quyền dùng giọng nói thời gian thực không hợp lệ",
+        "leaseExpired": "Quyền dùng giọng nói thời gian thực đã hết hạn",
+        "allowanceUsed": "Phiên giọng nói này đã dùng hết phần hạn mức Stella còn lại của bạn.",
+        "unknownProviderError": "Lỗi không xác định từ nhà cung cấp giọng nói thời gian thực",
+        "promptTooLong": "Lời nhắc giọng nói dài {length} ký tự, vượt quá giới hạn {max}. Hãy rút ngắn trong Lời nhắc.",
+        "gptLiveConnectTimeout": "Hết thời gian chờ khi kết nối tới phiên giọng nói GPT-Live.",
+        "transportDisconnected": "Không thể kết nối một kênh truyền thời gian thực đã ngắt.",
+        "alreadyConnecting": "Kênh truyền giọng nói thời gian thực đang kết nối rồi.",
+        "gptLiveChannelClosed": "Kênh dữ liệu GPT-Live đã đóng trong lúc thiết lập.",
+        "gptLiveStartTimeout": "GPT-Live không bắt đầu phiên giọng nói kịp thời.",
+        "gptLiveError": "Phiên giọng nói GPT-Live báo lỗi.",
+        "providerConnectTimeout": "Hết thời gian chờ khi kết nối tới nhà cung cấp giọng nói thời gian thực.",
+        "channelClosed": "Kênh dữ liệu giọng nói thời gian thực đã đóng trong lúc thiết lập.",
+        "configureTimeout": "Hết thời gian chờ khi cấu hình phiên giọng nói thời gian thực.",
+        "configRejected": "Nhà cung cấp thời gian thực đã từ chối cấu hình phiên giọng nói.",
+        "dataChannelFailed": "Kênh dữ liệu gặp lỗi",
+        "xaiOpenFailed": "Không mở được WebSocket thời gian thực của xAI",
+        "xaiDisconnectedBeforeOpen": "WebSocket thời gian thực của xAI đã ngắt kết nối trước khi mở",
+        "xaiOpenTimeout": "Hết thời gian chờ sau 8 giây khi mở WebSocket thời gian thực của xAI",
+        "xaiError": "Lỗi WebSocket của xAI",
+        "xaiClosedBeforeOpen": "WebSocket thời gian thực của xAI đã đóng trước khi mở ({code} {reason})",
+        "xaiClosed": "WebSocket của xAI đã đóng ({code} {reason})",
+        "sdpFailed": "Thương lượng SDP thất bại: {status}",
+        "apiUnavailable": "API giọng nói không khả dụng.",
+        "missingLease": "Phiên giọng nói Stella thiếu quyền dùng.",
+        "invalidLease": "Phản hồi của phiên giọng nói Stella không kèm quyền dùng hợp lệ.",
+        "xaiUnsupported": "API giọng nói không hỗ trợ xAI trong bản dựng này.",
+        "microphoneDisabled": "Quyền truy cập micrô đang bị tắt trong cài đặt.",
+        "signInRequired": "Đăng nhập vào Stella để dùng giọng nói.",
+        "requestFailed": "Yêu cầu giọng nói thất bại ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(khối mã)",
+        "link": "(liên kết)"
+      }
     },
     "showStella": {
       "done": "Xong",
@@ -1184,7 +2329,8 @@
         "open": "Mở trong Stella",
         "discard": "Hủy"
       },
-      "tagline": "Nói và vẽ để cho Stella thấy ý bạn."
+      "tagline": "Nói và vẽ để cho Stella thấy ý bạn.",
+      "cantRecordHere": "Cửa sổ này không thể ghi màn hình."
     }
   },
   "global": {
@@ -1197,8 +2343,8 @@
       "finishingSub": "Đang chuyển các cuộc trò chuyện của bạn sang tài khoản này. Chỉ mất một lát.",
       "finishingTitle": "Đang hoàn tất đăng nhập",
       "googleContinue": "Tiếp tục với Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Tiếp tục với khóa truy cập",
+      "passkeyFailed": "Không hoàn tất được việc đăng nhập bằng khóa truy cập. Vui lòng thử lại.",
       "googleStartFailed": "Không thể bắt đầu đăng nhập bằng Google.",
       "googleWaiting": "Đang chờ Google...",
       "browserContinue": "Tiếp tục trong trình duyệt",
@@ -1237,7 +2383,10 @@
       "welcomeDescription": "Đăng nhập bằng email của bạn để bắt đầu dùng Stella.",
       "welcomeSub": "Dùng Stella trên điện thoại và giữ mọi thứ đồng bộ trên các thiết bị của bạn.",
       "welcomeSubWeb": "Miễn phí, không cần thẻ.",
-      "welcomeTitle": "Chào mừng đến với Stella"
+      "welcomeTitle": "Chào mừng đến với Stella",
+      "identityUnverified": "Stella không thể xác minh danh tính đã đăng nhập.",
+      "handoffFailedTitle": "Không hoàn tất được đăng nhập",
+      "handoffFailedBody": "Phiên Stella hiện tại của bạn vẫn hoạt động. Bạn có thể thử đăng nhập lại."
     },
     "integrations": {
       "connectStellaApp": "Kết nối với ứng dụng Stella",
@@ -1283,13 +2432,13 @@
       "synced": "Đã thêm cuộc trò chuyện này vào tài khoản của bạn."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Cho phép",
+      "body": "Một thiết bị khác của bạn đã yêu cầu chạy công việc trên máy tính này. Nếu cho phép, công việc gửi từ các thiết bị của bạn có thể chạy ở đây.",
+      "bodyFrom": "{requester} đã yêu cầu chạy công việc trên máy tính này. Nếu cho phép, công việc gửi từ các thiết bị của bạn có thể chạy ở đây.",
+      "decline": "Để sau",
+      "failed": "Câu trả lời chưa được gửi đi. Hãy thử lại.",
       "note": "Bạn có thể thay đổi bất cứ lúc nào trong Cài đặt › Quyền riêng tư.",
-      "title": "Allow work from your other devices?"
+      "title": "Cho phép công việc từ các thiết bị khác của bạn?"
     },
     "schedule": {
       "actionFailed": "Thao tác thất bại.",
@@ -1308,7 +2457,19 @@
       "scheduleCount": {
         "other": "{count} lịch"
       },
-      "untitledTask": "Tác vụ theo lịch"
+      "untitledTask": "Tác vụ theo lịch",
+      "webhookVerify": {
+        "methods": {
+          "github": "chữ ký GitHub",
+          "stripe": "chữ ký Stripe",
+          "slack": "chữ ký Slack",
+          "standard": "chữ ký Standard Webhooks",
+          "hmac": "chữ ký HMAC",
+          "token": "token bí mật"
+        },
+        "withHeader": "Đã xác minh bằng {method} trong {header}",
+        "plain": "Đã xác minh bằng {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Đã đăng xuất",
@@ -2122,22 +3283,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Hoặc cứ hỏi tôi điều gì đó để bắt đầu",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "Để tôi có thể thao tác với văn bản đã chọn và nội dung dưới con trỏ của bạn.",
+        "accessibilityTitle": "Trợ năng",
+        "enable": "Bật",
+        "enabled": "Đã bật",
+        "extensionDesc": "Cho phép tôi dùng thông tin đăng nhập của bạn bằng cách làm việc trong các thẻ riêng của tôi trên trình duyệt của bạn. Nếu không có tiện ích này, bạn chỉ cần đăng nhập một lần trong trình duyệt của Stella. Hoạt động trên Chrome, Arc, Brave và Edge.",
+        "extensionOpened": "Đã mở",
+        "extensionTitle": "Stella cho Chrome",
+        "getExtension": "Tải tiện ích",
+        "hint": "Tất cả những mục này cũng có trong Cài đặt.",
+        "restart": "Khởi động lại Stella",
+        "restartHint": "Quyền truy cập màn hình cần khởi động lại nhanh để có hiệu lực.",
+        "screenDesc": "Để tôi có thể xem màn hình khi bạn yêu cầu.",
+        "screenTitle": "Quay màn hình",
+        "settledTitle": "Tiện ích",
         "heading": "Tiện ích",
         "lead": "Không mục nào là bắt buộc, nhưng mỗi mục giúp tôi hữu ích hơn.",
         "start": "Bắt đầu trò chuyện"
@@ -2151,11 +3312,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Sắp xong rồi. Thu xếp vài việc nhỏ rồi chúng ta bắt đầu.",
         "signin": "Xin chào, tôi là Stella. Bạn có thể bắt đầu trò chuyện ngay."
       },
       "progress": "Tiến trình thiết lập",
-      "send": "Send",
+      "send": "Gửi",
       "signin": {
         "body": "Miễn phí để bắt đầu, không cần đăng ký gói.",
         "claudeCliMissing": "Hãy cài Claude Code trước rồi thử lại.",
@@ -2197,7 +3358,7 @@
         "planLead": "Bạn có Claude, ChatGPT hoặc Gemini? Kết nối mà không tốn thêm đồng nào ($0) để Stella chạy trên mô hình tốt nhất của gói đó.",
         "planLeadClaudeChatGpt": "Bạn có Claude hoặc ChatGPT? Kết nối mà không tốn thêm đồng nào ($0) để Stella chạy trên mô hình tốt nhất của gói đó."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Bỏ qua thiết lập"
     },
     "legalFooter": "Khi sử dụng Stella, bạn đồng ý với {terms} và {privacy} của chúng tôi.",
     "privacyPolicy": "Chính sách bảo mật",
@@ -2325,7 +3486,10 @@
       "unavailableChooseAnother": "Không khả dụng — hãy chọn mô hình khác",
       "verifyingChatGpt": "Đang xác minh mô hình ChatGPT…",
       "voiceProviderAriaLabel": "Nhà cung cấp giọng nói",
-      "waitingForChatGpt": "Đang chờ ChatGPT…"
+      "waitingForChatGpt": "Đang chờ ChatGPT…",
+      "nativeClaudeCodeHint": "Dùng cấu hình, kỹ năng và máy chủ MCP của Claude Code bạn đã cài đặt thay cho bộ khung chạy của Stella.",
+      "nativeClaudeCode": "Dùng Claude Code thay thế",
+      "stellaDefaultWithModel": "Mặc định của Stella ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2434,7 +3598,9 @@
       "supportLabel": "Quyền truy cập hỗ trợ",
       "supportOff": "Đang tắt. Chỉ bật khi bộ phận hỗ trợ của Stella yêu cầu, cho một trường hợp hai bên đang cùng xử lý.",
       "supportRevoke": "Kết thúc ngay",
-      "title": "Dữ liệu của bạn trong Stella Cloud"
+      "title": "Dữ liệu của bạn trong Stella Cloud",
+      "supportActiveUntil": "Bật đến {time}",
+      "logAccessedTool": "Quyền truy cập hỗ trợ đã được dùng ({tool})"
     },
     "telemetry": {
       "accountError": "Đã tắt đo từ xa trên thiết bị này. Chưa thể cập nhật tài khoản của bạn; Stella sẽ tiếp tục thử.",
@@ -2619,7 +3785,11 @@
         "removeClaudeBody": "Stella quên tài khoản này trên mọi máy tính của bạn. Claude Code vẫn đăng nhập trên từng máy tính.",
         "removeClaudeBodyCloud": "Tài khoản bị đăng xuất khỏi đám mây và Stella quên nó trên mọi máy tính của bạn. Claude Code vẫn đăng nhập trên từng máy tính.",
         "removeSignedOutTitle": "Gỡ lần đăng nhập Claude Code đã đăng xuất này?"
-      }
+      },
+      "continueWithChatgpt": "Tiếp tục với ChatGPT",
+      "planWelcomeTitle": "Bạn đang dùng gói ChatGPT của mình",
+      "planWelcomeBody": "Các yêu cầu ChatGPT trong Stella được tính vào gói ChatGPT của bạn. Xem mức sử dụng và đặt giới hạn cho Stella trong Cài đặt ChatGPT.",
+      "openAiPlans": "Mở Gói AI"
     },
     "engineModels": {
       "ariaLabel": "Mô hình {engine}",
@@ -2643,7 +3813,11 @@
       "saveMemory": "Không cập nhật được cài đặt bộ nhớ.",
       "savePermission": "Không cập nhật được quyền {kind}.",
       "savePower": "Không cập nhật được cài đặt nguồn.",
-      "saveMessageSound": "Không thể cập nhật cài đặt âm báo tin nhắn."
+      "saveMessageSound": "Không thể cập nhật cài đặt âm báo tin nhắn.",
+      "permissionStatusUnavailable": "Trạng thái quyền trên máy tính không khả dụng trong cửa sổ này.",
+      "permissionsUnavailable": "Quyền trên máy tính không khả dụng trong cửa sổ này.",
+      "restartUnavailable": "Không thể khởi động lại trong cửa sổ này.",
+      "microphoneRequestUnavailable": "Không thể yêu cầu quyền micrô."
     },
     "executionDevices": {
       "empty": "Chưa có máy tính nào đăng nhập vào tài khoản này.",
@@ -2713,7 +3887,15 @@
         "oauthLogin": "Đăng nhập OAuth thất bại.",
         "saveApiKey": "Không lưu được khóa API.",
         "accountKeyRejected": "{provider} không chấp nhận khóa đó. Hãy kiểm tra và thử lại.",
-        "accountSaveFailed": "Đã lưu trên máy tính này nhưng chưa lưu vào tài khoản Stella của bạn. Hãy thử lại để dùng trên điện thoại và trên đám mây."
+        "accountSaveFailed": "Đã lưu trên máy tính này nhưng chưa lưu vào tài khoản Stella của bạn. Hãy thử lại để dùng trên điện thoại và trên đám mây.",
+        "localPreferencesMissing": "Không tải được cài đặt mô hình của máy tính này.",
+        "modelUnavailableRemote": "Mô hình đó không chạy được trên máy tính kia.",
+        "remoteUnreachable": "Không kết nối được với máy tính kia.",
+        "apiKeyStorageUnavailable": "Kho lưu khóa API cục bộ không khả dụng trong cửa sổ này.",
+        "oauthUnavailable": "Đăng nhập OAuth không khả dụng trong cửa sổ này.",
+        "loadApiKeys": "Không tải được khóa API cục bộ.",
+        "claudeCodeCatalogUnavailable": "Tính năng tìm mô hình Claude Code không khả dụng.",
+        "catalogUnavailable": "Cầu nối IPC của danh mục mô hình không khả dụng."
       },
       "favorite": {
         "add": "Thêm yêu thích",
@@ -2725,12 +3907,16 @@
         "hint": "Bất kỳ máy chủ cục bộ tương thích OpenAI nào, như Ollama.",
         "modelNameAriaLabel": "Tên mô hình cục bộ",
         "none": "Không có máy chủ mô hình nào đang chạy trên máy tính này. Hãy mở Ollama hoặc LM Studio với một mô hình đã tải xuống, hoặc thêm máy chủ của bạn trong mục Tùy chỉnh.",
-        "serverUrlAriaLabel": "URL máy chủ cục bộ"
+        "serverUrlAriaLabel": "URL máy chủ cục bộ",
+        "noKeyNeeded": "Không cần khóa API",
+        "providerLabel": "Cục bộ",
+        "modelLabel": "{model} cục bộ"
       },
       "openRouter": {
         "hintAfter": "id. Nhập một id để dùng trực tiếp.",
         "hintBefore": "OpenRouter chấp nhận mọi",
-        "modelIdAriaLabel": "id mô hình OpenRouter"
+        "modelIdAriaLabel": "id mô hình OpenRouter",
+        "hint": "OpenRouter chấp nhận mọi id dạng {format}. Nhập một id để dùng trực tiếp."
       },
       "reasoning": {
         "high": "Cao",
@@ -2893,7 +4079,15 @@
       "resultsAriaOne": "{count} kết quả",
       "resultsAriaOther": "{count} kết quả",
       "resultsOne": "{count} kết quả cho",
-      "resultsOther": "{count} kết quả cho"
+      "resultsOther": "{count} kết quả cho",
+      "noMatchingSettings": "Không có cài đặt nào phù hợp",
+      "quotedQuery": "“{query}”",
+      "resultsFor": {
+        "other": "{count} kết quả cho"
+      },
+      "resultsAria": {
+        "other": "{count} kết quả"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2928,6 +4122,24 @@
       },
       "voiceAgent": {
         "description": "Bắt đầu hoặc dừng cuộc trò chuyện bằng giọng nói trực tiếp với Stella."
+      },
+      "keys": {
+        "space": "Dấu cách",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PageUp",
+        "pageDown": "PageDown",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2954,7 +4166,8 @@
       "title": "Lời nhắc hệ thống",
       "usingCustom": "Đang dùng lời nhắc bạn đã lưu.",
       "usingDefault": "Đang dùng lời nhắc mặc định của Stella.",
-      "confirmDeleteTitle": "Xóa lời nhắc này?"
+      "confirmDeleteTitle": "Xóa lời nhắc này?",
+      "copyName": "Bản sao {name}"
     },
     "tabs": {
       "account": "Tài khoản",
@@ -3082,6 +4295,138 @@
       "planOnComputer": "{plan} trên {computer}",
       "title": "Always-on Stella",
       "uses": "Dùng {plans}."
+    },
+    "theme": {
+      "title": "Chủ đề",
+      "appearance": "Giao diện",
+      "light": "Sáng",
+      "dark": "Tối",
+      "system": "Hệ thống",
+      "gradientControls": "Điều khiển gradient",
+      "gradientStyle": "Kiểu gradient",
+      "soft": "Mềm",
+      "flat": "Phẳng",
+      "gradientColor": "Màu gradient",
+      "relative": "Tương đối",
+      "strong": "Đậm",
+      "names": {
+        "aura": "Nhung",
+        "ayu": "Hổ phách",
+        "catppuccin": "Hồng phấn",
+        "cocoa": "Ca cao",
+        "crimson": "Đỏ thẫm",
+        "custom": "Tùy chỉnh",
+        "default": "Mặc định",
+        "dracula": "Phong lan",
+        "gruvbox": "Mùa thu",
+        "monokai": "Neon",
+        "nightowl": "Nửa đêm",
+        "oc-1": "Sa thạch",
+        "sage": "Xô thơm",
+        "shadesofpurple": "Thạch anh tím",
+        "slate": "Đá phiến",
+        "solarized": "Hạ chí",
+        "vesper": "Than hồng"
+      }
+    },
+    "trash": {
+      "title": "Thùng rác",
+      "empty": "Dọn sạch",
+      "open": "Mở Thùng rác",
+      "detail": {
+        "other": "{count} mục · tự động xóa sau 30 ngày"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Tài khoản hoặc kỳ bộ nhớ của bạn đã thay đổi. Hãy tải lại trạng thái chính thức trước khi thử lại.",
+          "active": "Đang xóa bộ nhớ trên đám mây. Không thể tải bộ nhớ lên cho đến khi xóa xong.",
+          "notRequired": "Kỳ bộ nhớ này không còn cần cấp quyền tải lên. Hãy tải lại trạng thái chính thức của nó.",
+          "unauthorized": "Phiên đám mây đang đăng nhập đã thay đổi. Hãy kết nối lại trước khi tải bộ nhớ lên.",
+          "accountUnavailable": "Dữ liệu đám mây của tài khoản này tạm thời không khả dụng.",
+          "unverifiable": "Stella không thể xác minh quyền này một cách an toàn. Hãy tải lại trạng thái trước khi bắt đầu lần thử mới.",
+          "failed": "Stella không thể xác minh quyền tải bộ nhớ lên đám mây."
+        },
+        "title": "Bộ nhớ từ trước khi xóa",
+        "uploadLabel": "Tải lên bộ nhớ còn giữ trên các máy tính",
+        "allowing": "Đang cho phép…",
+        "allowUpload": "Cho phép tải lên",
+        "syncPaused": "Đã tạm dừng đồng bộ. Xóa để bắt đầu từ bộ nhớ trên đám mây.",
+        "confirmTitle": "Cho phép tải bộ nhớ lên cho tài khoản này?",
+        "confirmBody": "Mọi máy tính đã đăng nhập vào tài khoản này và còn giữ bộ nhớ từ trước khi xóa sẽ gộp bộ nhớ đó vào bộ nhớ mới trên đám mây. Máy tính này bắt đầu ngay. Những gì đã xóa khỏi đám mây vẫn bị xóa. Kỹ năng không bị ảnh hưởng.",
+        "eraseDescription": "Xóa {personality}, mọi thứ trong {memories} và các bản sao lưu của bộ nhớ trong thư mục Stella của máy tính này, rồi đồng bộ với bộ nhớ trên đám mây. Các máy tính khác vẫn giữ bộ nhớ của chúng. Không thể hoàn tác."
+      },
+      "thisComputer": "Máy tính này",
+      "localErase": {
+        "erasedToast": "Đã xóa bộ nhớ trên máy tính này",
+        "confirmTitle": "Xóa bộ nhớ của máy tính này?",
+        "erase": "Xóa",
+        "title": "Xóa bộ nhớ",
+        "erasing": "Đang xóa…",
+        "eraseHere": "Xóa trên máy tính này",
+        "description": "Xóa {personality}, mọi thứ trong {memories} và các bản sao lưu của bộ nhớ trong thư mục Stella của máy tính này. Không thể hoàn tác."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Đang xóa vĩnh viễn các đối tượng bộ nhớ đã mã hóa khỏi kho lưu trữ đám mây.",
+          "metadata": "Đang gỡ siêu dữ liệu và chỉ mục của tài liệu bộ nhớ.",
+          "releasing": "Đang giải phóng thế hệ lưu trữ bộ nhớ trước đó.",
+          "completed": "Kỳ bộ nhớ trước đã bị xóa vĩnh viễn."
+        },
+        "issues": {
+          "stale": "Tài khoản hoặc kỳ bộ nhớ của bạn đã thay đổi. Hãy tải lại trạng thái chính thức trước khi thử lại.",
+          "active": "Một lượt xóa bộ nhớ đang chạy. Hãy tải lại trạng thái chính thức của nó.",
+          "unauthorized": "Phiên đám mây đang đăng nhập đã thay đổi. Hãy kết nối lại trước khi quản lý bộ nhớ.",
+          "accountUnavailable": "Dữ liệu đám mây của tài khoản này tạm thời không khả dụng.",
+          "unverifiable": "Stella không thể xác minh lượt xóa này một cách an toàn. Hãy tải lại trạng thái trước khi bắt đầu lần thử mới.",
+          "failed": "Stella không thể xác minh trạng thái xóa bộ nhớ trên đám mây."
+        },
+        "progress": "Đã xóa {objects} đối tượng đám mây và {rows} hàng siêu dữ liệu.",
+        "title": "Bộ nhớ trên đám mây",
+        "erasing": "Đang xóa bộ nhớ trên đám mây",
+        "retrying": "Lượt vừa rồi chưa hoàn tất. Sẽ sớm thử lại.",
+        "refreshStatus": "Làm mới trạng thái",
+        "completed": "Đã xóa xong bộ nhớ",
+        "cannotUndo": "Không thể hoàn tác. Các máy tính của bạn vẫn giữ bản sao của mình.",
+        "starting": "Đang bắt đầu…",
+        "erase": "Xóa bộ nhớ trên đám mây",
+        "confirmTitle": "Xóa vĩnh viễn bộ nhớ trên đám mây?",
+        "confirmBody": "Thao tác này xóa toàn bộ nội dung bộ nhớ, đối tượng đám mây, chỉ mục và siêu dữ liệu tài liệu của tài khoản này trên toàn bộ kho lưu trữ đám mây. Không thể khôi phục. Stella chỉ giữ lại một biên nhận hoàn tất không chứa nội dung để chứng minh việc xóa đã xong.",
+        "finalTitle": "Xác nhận lần cuối",
+        "finalBody": "Nhập {word} để xóa vĩnh viễn mọi đối tượng bộ nhớ trước đây cùng siêu dữ liệu tài liệu của chúng. Kỳ bộ nhớ mới bắt đầu trống.",
+        "typeToConfirm": "Nhập {word} để xác nhận",
+        "erasePermanently": "Xóa vĩnh viễn"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Do Stella lưu trữ"
+      },
+      "status": {
+        "active": "đang hoạt động"
+      },
+      "errors": {
+        "generic": "Không thành công. Hãy thử lại.",
+        "codeRejected": "Mã kết nối đó không được chấp nhận."
+      },
+      "connectedToast": "Đã kết nối GitHub dưới tên {account}.",
+      "title": "Dự án đám mây",
+      "connectedAs": "Đã kết nối dưới tên {accounts}.",
+      "notConfigured": "Dự án GitHub chưa được thiết lập trên bản triển khai này.",
+      "connectHint": "Cho phép tác vụ đám mây truy cập các kho lưu trữ của bạn.",
+      "manage": "Quản lý",
+      "connect": "Kết nối",
+      "enterCode": "Nhập mã kết nối mà GitHub đã hiển thị cho bạn.",
+      "connectCode": "Mã kết nối",
+      "finish": "Hoàn tất",
+      "newProject": "Dự án mới",
+      "projectName": "Tên dự án",
+      "repoUrlPlaceholder": "URL kho lưu trữ GitHub (không bắt buộc)",
+      "repoUrl": "URL kho lưu trữ GitHub",
+      "add": "Thêm",
+      "controlUnavailable": "Tùy chọn điều khiển đám mây này hiện không khả dụng."
     }
   },
   "shell": {
@@ -3154,7 +4499,8 @@
       "autoUpdate": {
         "label": "Tự động cập nhật",
         "detail": "Stella tự cài đặt phiên bản mới trên tất cả máy tính của bạn. Những bản cần khởi động lại Stella sẽ chờ đến khi bạn chuyển sang ứng dụng khác."
-      }
+      },
+      "autoUpdateSaveFailed": "Không thể lưu tùy chọn tự động cập nhật."
     },
     "audioPlayer": {
       "exitFullScreen": "Thoát toàn màn hình",
@@ -3165,7 +4511,8 @@
       "seek": "Tua",
       "unmute": "Bật tiếng",
       "video": "Video",
-      "volume": "Âm lượng"
+      "volume": "Âm lượng",
+      "moreOptions": "Tùy chọn khác"
     },
     "browser": {
       "connected": "Trình duyệt đã kết nối",
@@ -3181,7 +4528,26 @@
       "serviceMissing": "Thiếu dịch vụ trình duyệt. Hãy cài đặt lại Stella để dùng trình duyệt này.",
       "signInHint": "Đăng nhập vào các trang tại đây một lần. Stella sẽ ghi nhớ.",
       "useMyLogins": "Dùng thông tin đăng nhập từ trình duyệt của tôi",
-      "taskUsingTab": "Một tác vụ đang dùng thẻ này"
+      "taskUsingTab": "Một tác vụ đang dùng thẻ này",
+      "newTabTitle": "Thẻ mới",
+      "closeTab": "Đóng {title}",
+      "closeUntitledTab": "Đóng thẻ",
+      "tabsLabel": "Các thẻ trình duyệt",
+      "goBack": "Quay lại",
+      "goForward": "Tiến",
+      "reloadPage": "Tải lại trang",
+      "back": "Quay lại",
+      "forward": "Tiến",
+      "reload": "Tải lại",
+      "address": "Địa chỉ và tìm kiếm",
+      "errors": {
+        "prepare": "Stella không thể chuẩn bị trình duyệt.",
+        "selectTabs": "Không chọn được các thẻ trình duyệt của cuộc trò chuyện này.",
+        "check": "Không kiểm tra được trình duyệt.",
+        "connectExtension": "Không kết nối được tiện ích.",
+        "action": "Thao tác trên trình duyệt thất bại.",
+        "createTab": "Không tạo được thẻ."
+      }
     },
     "capture": {
       "failedDescription": "Đã xảy ra sự cố khi chụp màn hình. Hãy thử lại.",
@@ -3202,7 +4568,14 @@
       "primary": "Chính",
       "removeAccountBody": "Stella sẽ ngừng dùng tài khoản này cho {connector}.",
       "removeAccountTitle": "Xóa {account}?",
-      "removeAccount": "Xóa"
+      "removeAccount": "Xóa",
+      "on": "Bật",
+      "off": "Tắt",
+      "categoryTools": {
+        "other": "{category} · {count} công cụ"
+      },
+      "accountsLabel": "Tài khoản {connector}",
+      "genericError": "Đã xảy ra lỗi."
     },
     "display": {
       "agentThread": {
@@ -3219,7 +4592,7 @@
         },
         "newMessagesWithPreview": "{countPhrase} {role} mới nhất: {preview}",
         "reasoningGroup": {
-          "other": "{count} reasoning steps"
+          "other": "{count} bước suy luận"
         },
         "retrying": "Đang thử lại…",
         "role": {
@@ -3239,7 +4612,7 @@
           "running": "Đang làm việc"
         },
         "toolGroup": {
-          "other": "{count} tool calls"
+          "other": "{count} lần gọi công cụ"
         },
         "toolInput": "Đầu vào",
         "toolOutput": "Đầu ra",
@@ -3248,7 +4621,9 @@
       },
       "canvas": {
         "loadFailed": "Không tải được canvas này.",
-        "loading": "Đang tải"
+        "loading": "Đang tải",
+        "desktopRequired": "Xem trước canvas cần ứng dụng Stella trên máy tính.",
+        "untitled": "Canvas"
       },
       "canvasShare": {
         "copyLink": "Sao chép liên kết",
@@ -3271,7 +4646,10 @@
         },
         "untitled": "Canvas chưa đặt tên",
         "stopSharing": "Dừng chia sẻ",
-        "allSharedLinks": "Tất cả liên kết đã chia sẻ"
+        "allSharedLinks": "Tất cả liên kết đã chia sẻ",
+        "namesAndMore": "{names} và {count} mục khác",
+        "missingAssets": "Trang này dùng {names} nhưng không thể đưa kèm, nên trang sẽ bị lỗi với bất kỳ ai mở liên kết.",
+        "tooLarge": "Canvas này nặng {size} tính cả các tệp nó dùng; một liên kết công khai chứa được tối đa {max}."
       },
       "diff": {
         "changes": "Thay đổi",
@@ -3281,7 +4659,21 @@
         "noChanges": "Không tìm thấy thay đổi nào.",
         "emptyTitle": "Chưa có thay đổi",
         "emptyBody": "Khi một tác vụ sửa mã, các thay đổi sẽ hiện ở đây.",
-        "noChangesTitle": "Không có thay đổi"
+        "noChangesTitle": "Không có thay đổi",
+        "justNow": "vừa xong",
+        "minutesShort": "{count} phút",
+        "hoursShort": "{count} giờ",
+        "daysShort": "{count} ngày",
+        "batchFiles": {
+          "other": "{count} tệp"
+        },
+        "previousFile": "Tệp trước",
+        "nextFile": "Tệp tiếp theo",
+        "changedFiles": "Tệp đã thay đổi",
+        "filesChanged": {
+          "other": "{count} tệp đã thay đổi"
+        },
+        "recentChanges": "Thay đổi tệp gần đây"
       },
       "filePreview": {
         "copy": "Sao chép",
@@ -3325,7 +4717,19 @@
         "zoom": "Phóng to hình ảnh",
         "imageUnavailable": "Hình ảnh không khả dụng",
         "videoUnavailable": "Video không khả dụng",
-        "audioUnavailable": "Âm thanh không khả dụng"
+        "audioUnavailable": "Âm thanh không khả dụng",
+        "couldntPlay": "Không phát được {name}.",
+        "couldntLoad": "Không tải được {name}.",
+        "desktopRequired": "Xem trước phương tiện cần môi trường chạy Electron.",
+        "movedOrDeleted": "{name} đã bị di chuyển hoặc xóa.",
+        "copyText": "Sao chép văn bản",
+        "couldntCopy": "Không sao chép được",
+        "model3d": "Mô hình 3D",
+        "textTitle": "Văn bản",
+        "readFailed": "Không thể đọc tệp",
+        "importUnavailable": "Tính năng nhập phương tiện không khả dụng",
+        "importSaveFailed": "Không thể lưu tệp đã nhập",
+        "unsupportedType": "Loại tệp không được hỗ trợ"
       },
       "office": {
         "frameTitle": "Xem trước {kind}: {title}",
@@ -3344,7 +4748,18 @@
         "slideCount": {
           "other": "{count} trang trình bày"
         },
-        "zoomAriaLabel": "Thu phóng bản xem trước"
+        "zoomAriaLabel": "Thu phóng bản xem trước",
+        "driveUnavailable": "Chưa hỗ trợ xem trước Office cho các tệp trong Drive.",
+        "desktopRequired": "Xem trước Office cần ứng dụng Stella trên máy tính.",
+        "slides": "Slide",
+        "outline": "Dàn ý",
+        "slideDetail": "slide {number}",
+        "previousSlide": "Slide trước",
+        "previousSection": "Phần trước",
+        "nextSlide": "Slide tiếp theo",
+        "nextSection": "Phần tiếp theo",
+        "updatedAt": "Cập nhật {time}",
+        "slideFallback": "Slide {number}"
       },
       "preview": {
         "limited": "Bản xem trước bị giới hạn. Hãy lưu hoặc mở tệp gốc để xem toàn bộ nội dung.",
@@ -3378,7 +4793,13 @@
         "title": "Thùng rác",
         "trashedAgo": "Đã xóa {time} trước",
         "emptyTitle": "Thùng rác trống",
-        "emptyBody": "Mục đã xóa được giữ ở đây trong 24 giờ."
+        "emptyBody": "Mục đã xóa được giữ ở đây trong 24 giờ.",
+        "justNow": "vừa xong",
+        "trashedJustNow": "Vừa chuyển vào thùng rác",
+        "minutesShort": "{count} phút",
+        "hoursShort": "{count} giờ",
+        "daysShort": "{count} ngày",
+        "unavailable": "Thùng rác không khả dụng trong bản dựng này."
       },
       "url": {
         "eyebrow": "Xem trước trực tiếp",
@@ -3391,14 +4812,25 @@
         "failedTitle": "Không thể mở thư mục này",
         "failedBody": "Không thể hiển thị nội dung của thư mục này.",
         "emptyTitle": "Thư mục này trống",
-        "truncated": "Chỉ hiển thị {count} mục đầu tiên."
+        "truncated": "Chỉ hiển thị {count} mục đầu tiên.",
+        "delete": "Xóa",
+        "deleteName": "Xóa {name}",
+        "keep": {
+          "downloading": "Đang tải xuống để giữ lại",
+          "kept": "Được giữ trên máy tính này",
+          "keep": "Giữ trên máy tính này",
+          "keptWith": "Được giữ cùng “{name}”",
+          "releaseHint": "Để tệp trở về đám mây khi không cần đến",
+          "keepHint": "Tải thư mục này xuống và giữ lại, kể cả các tệp thêm vào sau"
+        }
       },
       "viewerStrip": {
         "fromStella": "Từ Stella",
         "fromYou": "Từ bạn",
         "position": "{index}/{count} trong bộ này",
         "previousSet": "Bộ trước",
-        "nextSet": "Bộ tiếp theo"
+        "nextSet": "Bộ tiếp theo",
+        "everythingInChat": "Mọi thứ trong cuộc trò chuyện này"
       },
       "viewHistory": {
         "title": "Lịch sử phiên bản",
@@ -3431,18 +4863,86 @@
         "emptying": "Đang dọn…",
         "emptyConfirmTitle": "Dọn sạch Đã xóa gần đây?",
         "emptyConfirmBody": "Mọi thứ ở đây sẽ bị xóa khỏi Stella Drive vĩnh viễn và không thể khôi phục.",
-        "emptyConfirm": "Dọn sạch vĩnh viễn"
+        "emptyConfirm": "Dọn sạch vĩnh viễn",
+        "title": "Đã xóa gần đây",
+        "restore": "Khôi phục",
+        "folderFiles": {
+          "other": "{count} tệp"
+        },
+        "deletedJustNow": "vừa xóa",
+        "deletedMinutesAgo": {
+          "other": "đã xóa {count} phút trước"
+        },
+        "deletedHoursAgo": {
+          "other": "đã xóa {count} giờ trước"
+        },
+        "deletedYesterday": "đã xóa hôm qua",
+        "deletedDaysAgo": {
+          "other": "đã xóa {count} ngày trước"
+        },
+        "goesToday": "xóa hẳn hôm nay",
+        "daysLeft": {
+          "other": "còn {count} ngày"
+        },
+        "summary": {
+          "other": "{count} tệp · {size} · giữ {days} ngày, sau đó xóa vĩnh viễn"
+        },
+        "retention": "Giữ {days} ngày, sau đó xóa vĩnh viễn",
+        "loadFailed": "Không tải được Đã xóa gần đây",
+        "emptyStateTitle": "Không có gì ở đây",
+        "emptyStateBody": "Các tệp bạn xóa khỏi Stella Drive sẽ nằm ở đây một thời gian trước khi bị xóa hẳn."
       },
       "viewer": {
         "delete": "Xóa",
         "deleteConfirmTitle": "Xóa “{name}”?",
-        "deleteConfirmBodyDrive": "Mục này chuyển vào Đã xóa gần đây trong Stella Drive, nơi bạn có thể khôi phục trong {days} ngày."
+        "deleteConfirmBodyDrive": "Mục này chuyển vào Đã xóa gần đây trong Stella Drive, nơi bạn có thể khôi phục trong {days} ngày.",
+        "workspace": "Không gian làm việc",
+        "shrinkToWindow": "Thu nhỏ thành cửa sổ nổi",
+        "closeEsc": "Đóng (Esc)",
+        "saved": "Đã lưu",
+        "saveFailed": "Không lưu được",
+        "copied": "Đã sao chép",
+        "copyFailed": "Không sao chép được",
+        "linkCopied": "Đã sao chép liên kết",
+        "pathCopied": "Đã sao chép đường dẫn",
+        "download": "Tải xuống",
+        "more": "Thêm",
+        "fileFallback": "Tệp"
+      },
+      "pdf": {
+        "previousPage": "Trang trước",
+        "nextPage": "Trang tiếp theo",
+        "pages": "Trang",
+        "page": "Trang {number}",
+        "pageDetail": "tr. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Xu hướng từ {from} đến {to}",
+        "trend": "Xu hướng",
+        "pickDates": "Chọn ngày",
+        "pickDateTime": "Chọn ngày và giờ",
+        "pickDate": "Chọn ngày",
+        "backToCalendar": "Quay lại lịch",
+        "time": "Thời gian",
+        "today": "Hôm nay",
+        "previousMonth": "Tháng trước",
+        "nextMonth": "Tháng sau",
+        "mapWithMarkers": "Bản đồ: {markers}",
+        "map": "Bản đồ",
+        "zoomIn": "Phóng to",
+        "zoomOut": "Thu nhỏ",
+        "openTitle": "Mở {title}",
+        "view": "Chế độ xem",
+        "dialog": "Hộp thoại",
+        "loading": "Đang tải"
       }
     },
     "models": {
       "title": "Mô hình",
       "aiLabel": "AI",
-      "showInComposer": "Hiện trong ô nhập tin nhắn"
+      "showInComposer": "Hiện trong ô nhập tin nhắn",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3486,24 +4986,61 @@
         "historyEmpty": "Chưa có cuộc trò chuyện nào",
         "historyRetry": "Không tải được cuộc trò chuyện. Thử lại",
         "newChat": "Cuộc trò chuyện mới",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Nhấp lần nữa để xác nhận",
         "openConversation": "Mở {title}",
         "openConversations": "Mở các cuộc trò chuyện",
         "unread": "Tin nhắn chưa đọc"
-      }
+      },
+      "whatsNew": "Có gì mới",
+      "openFullSchedule": "Mở toàn bộ lịch",
+      "progress": "Tiến độ"
     },
     "windowControls": {
       "maximize": "Phóng to",
       "minimize": "Thu nhỏ",
-      "restore": "Khôi phục"
+      "restore": "Khôi phục",
+      "label": "Điều khiển cửa sổ",
+      "title": "Cửa sổ",
+      "expand": "Mở rộng"
     },
     "workspace": {
       "activity": "Hoạt động",
       "moreFiles": {
-        "other": "{count} more files"
+        "other": "thêm {count} tệp"
       },
       "viewFiles": {
         "other": "Xem {count} tệp"
+      },
+      "elapsed": {
+        "seconds": "{count} giây",
+        "minutes": "{count} phút",
+        "hours": "{count} giờ",
+        "stillGoing": "vẫn đang chạy"
+      },
+      "taskState": {
+        "running": "đang chạy",
+        "done": "đã xong",
+        "failed": "thất bại",
+        "stopped": "đã dừng"
+      },
+      "taskFallback": "Tác vụ",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — thu gọn",
+      "rowExpand": "{title} — mở rộng",
+      "claudeReadOnly": "Claude · chỉ đọc",
+      "openClaudeConversation": "Mở cuộc trò chuyện Claude",
+      "openTask": "Mở tác vụ",
+      "files": "Tệp",
+      "schedule": "Lịch",
+      "nothingInProgress": "Hiện không có gì đang chạy",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "Đã tạm dừng · {computer} đang tắt",
+        "computerOff": "Đã tạm dừng · máy tính chạy tác vụ đang tắt",
+        "usageLimit": "Đã tạm dừng · đã đạt giới hạn sử dụng",
+        "signIn": "Đã tạm dừng · cần đăng nhập"
       }
     },
     "notifications": {
@@ -3533,7 +5070,8 @@
         "stopped": "Đã ngừng thử. Mở lại cuộc trò chuyện này để thử lại."
       },
       "modelNotOnPlan": "Mô hình không có trong gói của bạn",
-      "stellaUpdated": "Stella đã được cập nhật"
+      "stellaUpdated": "Stella đã được cập nhật",
+      "unreadItem": "Chưa đọc, {title}"
     },
     "whatsNew": {
       "title": "Có gì mới",
@@ -3556,12 +5094,151 @@
       "allApps": "Tất cả ứng dụng",
       "searchApps": "Tìm ứng dụng và chế độ xem",
       "noMatches": "Không có kết quả",
-      "browseAll": "Xem tất cả"
+      "browseAll": "Xem tất cả",
+      "age": {
+        "justNow": "Vừa xong",
+        "minutes": {
+          "other": "{count} phút trước"
+        },
+        "hours": {
+          "other": "{count} giờ trước"
+        },
+        "days": {
+          "other": "{count} ngày trước"
+        }
+      },
+      "status": {
+        "open": "Mở",
+        "minimized": "Đã thu nhỏ",
+        "active": "Đang dùng"
+      },
+      "appsAndViews": "Ứng dụng và Chế độ xem",
+      "tab": "Thẻ",
+      "filesEmptyTitle": "Chưa có tệp nào",
+      "filesEmptyBody": "Các tệp Stella tạo hoặc chia sẻ sẽ hiển thị ở đây.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Gói và mức sử dụng",
       "theme": "Chủ đề",
       "phone": "Stella trên điện thoại của bạn"
+    },
+    "cloudStartup": {
+      "title": "Stella không thể bắt đầu trò chuyện"
+    },
+    "crash": {
+      "title": "Đã có lỗi xảy ra",
+      "body": "Đã xảy ra lỗi không mong muốn. Hãy tải lại Stella hoặc xem nhật ký.",
+      "reload": "Tải lại",
+      "openLogs": "Mở thư mục nhật ký",
+      "exportLogs": "Xuất nhật ký gỡ lỗi",
+      "details": "Chi tiết kỹ thuật"
+    },
+    "launch": {
+      "slow": "Đang mất nhiều thời gian hơn thường lệ",
+      "restart": "Khởi động lại ứng dụng"
+    },
+    "onboardingLabel": "Giới thiệu",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Ngoại tuyến",
+        "updating": "Đang cập nhật",
+        "reconnecting": "Đang kết nối lại",
+        "notEnabled": "Chưa bật",
+        "asking": "Đang chờ phê duyệt",
+        "declined": "Đã từ chối",
+        "notReady": "Chưa sẵn sàng"
+      },
+      "title": "Nơi Stella làm việc",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella không thể chuyển đi",
+      "cloud": "Đám mây",
+      "cloudSignIn": "Đám mây, Đăng nhập",
+      "computer": "Máy tính",
+      "automatic": "Tự động",
+      "thisComputer": "Máy tính này",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Bật một máy tính…"
+    },
+    "stellaMenu": {
+      "showPet": "Hiện bạn đồng hành",
+      "liveVoice": "Giọng nói trực tiếp",
+      "readAloud": "Đọc to câu trả lời"
+    },
+    "files": {
+      "recency": {
+        "today": "Hôm nay",
+        "yesterday": "Hôm qua",
+        "thisWeek": "Tuần này",
+        "thisMonth": "Tháng này",
+        "older": "Cũ hơn"
+      },
+      "searchGroup": {
+        "files": "Tệp",
+        "tasks": "Tác vụ",
+        "related": "Liên quan"
+      },
+      "claudeReadOnly": "Claude · chỉ đọc",
+      "agent": "Tác nhân",
+      "focusTask": "Tập trung vào tác vụ này",
+      "showInFolder": "Hiện trong thư mục",
+      "delete": "Xóa",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Tệp",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Xóa {title}",
+      "removeItem": "Gỡ {title}",
+      "dropMediaOnly": "Thả tệp hình ảnh, video hoặc âm thanh vào.",
+      "skippedNonMedia": "Một số tệp đã bị bỏ qua vì không phải tệp phương tiện.",
+      "searchPlaceholder": "Tìm bất cứ thứ gì",
+      "searching": "Đang tìm…",
+      "noMatches": "Không có kết quả",
+      "searchingOlder": "Đang tìm trong hoạt động cũ hơn.",
+      "searchIdleTitle": "Chưa có gì để tìm",
+      "searchIdleBody": "Tệp và tác vụ sẽ xuất hiện ở đây khi bạn làm việc với Stella.",
+      "emptyTitle": "Chưa có tệp nào",
+      "emptyBody": "Các tệp Stella tạo hoặc chia sẻ sẽ hiển thị ở đây.",
+      "recentlyDeleted": "Đã xóa gần đây",
+      "otherFiles": "Tệp khác",
+      "otherFilesLabel": "Tệp khác, {count}",
+      "otherFilesTitle": "Mã, nhật ký, tệp nén và các tệp còn lại",
+      "backToFiles": "Quay lại tệp",
+      "onlyOtherTitle": "Chưa có tệp nào để mở",
+      "onlyOtherBody": "Mã, nhật ký và tệp nén nằm trong Tệp khác."
+    },
+    "quotedQuery": "“{query}”",
+    "sections": {
+      "home": "Trang chủ",
+      "schedule": "Lịch",
+      "updates": "Cập nhật"
+    },
+    "selectionChip": {
+      "ask": "Hỏi Stella",
+      "askTitle": "Hỏi Stella về phần đã chọn"
+    },
+    "regionCapture": {
+      "hint": "Nhấp để chụp cửa sổ - kéo để chụp vùng - Nhấp chuột phải hoặc Esc để hủy"
+    },
+    "updateTransition": {
+      "label": "Đang cập nhật Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella không thể mở cuộc trò chuyện của bạn.",
+      "openLocalHistoryFailed": "Không mở được lịch sử trò chuyện trên máy tính này."
+    },
+    "home": {
+      "noActiveTasks": "Không có tác vụ nào đang chạy"
+    },
+    "showStella": {
+      "recordFailed": "Không ghi được màn hình."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Không thể mã hóa hình ảnh",
+      "loadFailed": "Không thể tải hình ảnh để sao chép"
     }
   },
   "sidebar": {
@@ -3575,6 +5252,47 @@
     "imageLightbox": {
       "close": "Đóng bản xem trước",
       "title": "Xem trước hình ảnh"
+    },
+    "table": {
+      "copy": "Sao chép bảng",
+      "download": "Tải bảng xuống",
+      "viewFullscreen": "Xem toàn màn hình",
+      "exitFullscreen": "Thoát toàn màn hình",
+      "copyAsMarkdown": "Sao chép bảng dưới dạng Markdown",
+      "copyAsCsv": "Sao chép bảng dưới dạng CSV",
+      "copyAsTsv": "Sao chép bảng dưới dạng TSV",
+      "downloadAsCsv": "Tải bảng xuống dưới dạng CSV",
+      "downloadAsMarkdown": "Tải bảng xuống dưới dạng Markdown"
+    },
+    "code": {
+      "downloadFile": "Tải tệp xuống",
+      "copyCode": "Sao chép mã"
+    },
+    "notice": {
+      "dismiss": "Bỏ qua"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "Không tải được bước xác minh con người.",
+      "verificationTimedOut": "Xác minh con người đã hết thời gian chờ. Vui lòng thử lại.",
+      "verificationFailed": "Xác minh con người thất bại. Vui lòng thử lại.",
+      "verificationExpired": "Xác minh con người đã hết hạn. Vui lòng thử lại."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella vẫn đang xác nhận thông tin đăng nhập của bạn.",
+      "accountChanged": "Tài khoản đã thay đổi."
+    },
+    "media": {
+      "audioUnavailable": "Âm thanh không khả dụng trong cửa sổ này."
+    },
+    "toast": {
+      "openSettings": "Mở cài đặt"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "SA",
+      "pm": "CH"
     }
   },
   "reminders": {
@@ -3592,18 +5310,19 @@
     "failed": "Không thể cập nhật lời nhắc. Hãy thử lại."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Đang chờ bạn",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Đóng sau {time}",
+      "closing": "Đang đóng",
       "remaining": "Còn {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Chưa thực hiện được. Hãy thử lại.",
+      "decline": "Không thể từ chối. Hãy thử lại.",
+      "pinNotSaved": "Stella không ghi nhớ được rằng thiết bị này đã gửi khóa hậu lượng tử, nên giá trị chưa được gửi đi."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella cần bạn cung cấp một giá trị"
     },
     "question": {
       "confirm": "Dùng câu trả lời này",
@@ -3618,17 +5337,17 @@
       "submit": "Gửi"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Chọn",
+      "optional": "không bắt buộc",
+      "privateBadge": "Riêng tư — Stella không bao giờ thấy",
+      "privateNote": "Giá trị riêng tư được giữ trên thiết bị này. Stella dùng chúng mà không bao giờ đọc.",
+      "relayedPrivateNote": "Giá trị riêng tư được mã hóa trên thiết bị này để chỉ máy tính đã yêu cầu mới đọc được. Stella dùng chúng mà không bao giờ đọc.",
+      "required": "Hãy điền {label} trước.",
+      "sharedBadge": "Chia sẻ với Stella",
+      "sharedNote": "Giá trị được chia sẻ sẽ gửi tới Stella dưới dạng văn bản thuần.",
+      "submit": "Gửi an toàn",
+      "submitting": "Đang gửi…",
+      "decline": "Từ chối",
       "remember": "Ghi nhớ cho lần sau",
       "rememberRelayed": "Ghi nhớ cho lần sau",
       "rememberOn": "Đã lưu thành “{label}”. Stella sẽ dùng lại mà không hỏi lại bạn; bạn có thể xóa bất cứ lúc nào trong {place}.",
@@ -3638,6 +5357,10 @@
       "note": "Thêm ghi chú (không bắt buộc)",
       "provided": "Đã cung cấp",
       "declined": "Đã từ chối"
+    },
+    "notification": {
+      "needsAnswer": "{who} cần câu trả lời",
+      "needsValue": "{who} cần một giá trị"
     }
   },
   "schedule": {
@@ -3803,6 +5526,32 @@
         "showAll": "Hiện tất cả",
         "showLess": "Thu gọn"
       }
+    },
+    "nextRun": {
+      "due": "đến hạn",
+      "now": "bây giờ",
+      "inMinutes": {
+        "other": "{count} phút nữa"
+      },
+      "inHours": {
+        "other": "{count} giờ nữa"
+      },
+      "inHoursMinutes": "{hours} giờ {minutes} phút nữa",
+      "tomorrow": "ngày mai {time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "Khi có webhook",
+      "newMail": "Khi có thư mới",
+      "mail": "Khi có thư {filters}",
+      "mailFrom": "từ {from}",
+      "mailAbout": "về “{subject}”",
+      "mailMatching": "khớp {query}",
+      "command": "Khi {command} có đầu ra",
+      "file": "Khi {path} thay đổi",
+      "stream": "Khi có tin nhắn từ {url}",
+      "mcpEvent": "Khi có {event} từ {server}",
+      "mcp": "Khi có thông báo từ {server}"
     }
   },
   "selfHost": {
@@ -3865,6 +5614,36 @@
       "body": "Bạn đã đăng nhập với tư cách chủ sở hữu. Chọn thứ Stella dùng để suy nghĩ. Một là đủ.",
       "bodyOptional": "Bạn đã đăng nhập với tư cách chủ sở hữu. Máy chủ này có mô hình riêng nên bước này là tùy chọn: bạn cũng có thể dùng gói Claude hoặc ChatGPT, hoặc một khóa API.",
       "settled": "Đã kết nối với {name}"
+    },
+    "errors": {
+      "timeout": "Máy chủ mất quá nhiều thời gian để trả lời.",
+      "unreachableAddress": "Không kết nối được với máy chủ. Hãy kiểm tra địa chỉ và kết nối của bạn.",
+      "notStellaServer": "Địa chỉ đó không phải máy chủ Stella (không có thông tin máy chủ tại /.well-known/stella).",
+      "infoUnreadable": "Không đọc được thông tin của máy chủ.",
+      "invalidId": "ID của máy chủ không hợp lệ.",
+      "differentAddress": "Thông tin của máy chủ ghi một địa chỉ khác.",
+      "noSession": "Máy chủ không trả về phiên nào.",
+      "connectFailed": "Máy chủ không hoàn tất được kết nối. Hãy thử lại.",
+      "tooManyTries": "Quá nhiều lần thử. Hãy đợi một phút rồi thử lại.",
+      "linkExpired": "Liên kết ghép nối này đã hết hạn hoặc đã được dùng. Hãy tạo liên kết mới trên máy chủ.",
+      "notPairingLink": "Đây không phải liên kết ghép nối Stella. Liên kết ghép nối bắt đầu bằng stella://pair.",
+      "cannotSwitchUpdate": "Phiên bản ứng dụng Stella này chưa chuyển máy chủ được. Hãy cập nhật Stella rồi thử lại.",
+      "cannotSwitch": "Phiên bản ứng dụng Stella này chưa chuyển máy chủ được.",
+      "notSaved": "Máy chủ này chưa được lưu trên máy tính này.",
+      "differentServer": "Địa chỉ đó hiện đang chạy một máy chủ khác. Hãy xóa máy chủ này rồi kết nối lại.",
+      "unreachable": "Không kết nối được với máy chủ. Hãy kiểm tra kết nối rồi thử lại.",
+      "signInFirst": "Hãy đăng nhập vào máy chủ này trước.",
+      "onlySelfHosted": "Chỉ máy chủ tự lưu trữ mới ghép nối thiết bị theo cách này.",
+      "pairingStartFailed": "Máy chủ không bắt đầu ghép nối được.",
+      "pairingAnswerUnreadable": "Không đọc được phản hồi ghép nối của máy chủ.",
+      "missingPairing": "Thiếu thông tin ghép nối.",
+      "pairingCheckFailed": "Máy chủ không kiểm tra được việc ghép nối.",
+      "pairingStatusUnreadable": "Không đọc được trạng thái ghép nối của máy chủ.",
+      "signInFailed": "Không đăng nhập được vào máy chủ: {error}",
+      "saveFailed": "Không lưu được kết nối: {error}",
+      "signInExpired": "Phiên đăng nhập của bạn vào {server} đã hết hạn. Hãy dán liên kết ghép nối mới từ máy chủ để kết nối lại.",
+      "switchFailed": "Không chuyển được: {error}",
+      "notAvailableHere": "Không khả dụng ở đây."
     }
   },
   "contextMenu": {
@@ -3947,7 +5726,23 @@
     "signedInResend": "Đã đăng nhập Claude. Gửi lại tin nhắn để tiếp tục.",
     "keychainTitle": "Claude không tìm thấy thông tin đăng nhập của bạn trên máy Mac này",
     "keychainDescription": "Thông tin đăng nhập Claude của bạn vẫn được lưu trong chuỗi khóa đăng nhập của máy Mac này, nhưng tìm kiếm Chuỗi khóa không thấy, thường là do chuỗi khóa đăng nhập đã bị gỡ khỏi danh sách tìm kiếm. Không có gì bị đăng xuất.",
-    "keychainHeldDescription": "Thông tin đăng nhập Claude của bạn vẫn được lưu trong chuỗi khóa đăng nhập của máy Mac này, nhưng tìm kiếm Chuỗi khóa không thấy. Không có gì bị đăng xuất. Tin nhắn của bạn được giữ lại và sẽ gửi ngay khi tìm thấy lại."
+    "keychainHeldDescription": "Thông tin đăng nhập Claude của bạn vẫn được lưu trong chuỗi khóa đăng nhập của máy Mac này, nhưng tìm kiếm Chuỗi khóa không thấy. Không có gì bị đăng xuất. Tin nhắn của bạn được giữ lại và sẽ gửi ngay khi tìm thấy lại.",
+    "errors": {
+      "standIn": "Claude Code của bản sao này là bản thay thế, không cần đăng nhập.",
+      "notInstalled": "Claude Code chưa được cài trên máy tính này.",
+      "ownLoginSignedIn": "Tài khoản đăng nhập riêng của Claude Code đã được đăng nhập trên máy tính này.",
+      "loginGone": "Tài khoản đăng nhập Claude đó không còn trên máy tính này nữa.",
+      "didNotStart": "Claude Code không bắt đầu đăng nhập. Hãy thử lại.",
+      "ended": "Lần đăng nhập của Claude Code đã kết thúc.",
+      "endedStartAgain": "Lần đăng nhập Claude này đã kết thúc. Hãy bắt đầu lại.",
+      "pasteCode": "Hãy dán mã mà Anthropic đã hiển thị cho bạn.",
+      "codeChecking": "Mã này đang được kiểm tra.",
+      "codeRejected": "Claude Code không chấp nhận mã đó.",
+      "ownLoginSignOut": "Stella không đăng xuất tài khoản đăng nhập riêng của Claude Code.",
+      "canceled": "Đã hủy đăng nhập Claude.",
+      "failed": "Đăng nhập Claude thất bại.",
+      "noLogin": "Claude Code đã hoàn tất đăng nhập nhưng báo không có tài khoản đăng nhập nào. Hãy thử lại."
+    }
   },
   "email": {
     "title": "Email",
@@ -4430,6 +6225,16 @@
       "pairingUnfinished": "Ghép nối chưa hoàn tất.",
       "saveFailed": "Không thể lưu trên thiết bị này. Hãy thử lại.",
       "readFailed": "Không thể đọc các ghép nối của thiết bị này. Hãy thử lại."
+    },
+    "requests": {
+      "couldNotAnswer": "Máy tính của bạn không trả lời được yêu cầu đó.",
+      "stillStarting": "Stella trên máy tính của bạn vẫn đang khởi động. Hãy thử lại sau giây lát.",
+      "unsupported": "Phiên bản Stella này không làm được việc đó.",
+      "claudeSignInUnavailable": "Không đăng nhập Claude Code được trên máy tính này.",
+      "appsUnsupported": "Phiên bản Stella này không chạy được Ứng dụng cho thiết bị khác. Hãy cập nhật Stella trên máy tính này.",
+      "helperNoAnswer": "Trình trợ giúp của ứng dụng không trả lời.",
+      "savedValuesUnavailable": "Giá trị đã lưu không khả dụng trên máy tính này.",
+      "unknown": "Yêu cầu không xác định."
     }
   },
   "music": {
@@ -4469,6 +6274,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Acoustic",
       "cinematic": "Điện ảnh"
+    },
+    "errors": {
+      "tooLarge": "Bài hát quá lớn.",
+      "invalidId": "ID bài hát không hợp lệ.",
+      "missingLink": "Thiếu liên kết bài hát.",
+      "publicHttpsOnly": "Chỉ có thể lưu đệm các liên kết https công khai.",
+      "dataFolderNotReady": "Thư mục dữ liệu của Stella chưa sẵn sàng.",
+      "downloadFailed": "Không tải xuống được bài hát ({status})."
     }
   },
   "meetings": {
@@ -4522,6 +6335,369 @@
       "noRecorder": "Để ghi, máy tính này cần PipeWire hoặc PulseAudio.",
       "needsPermission": "Stella cần quyền sử dụng micrô.",
       "failed": "Không thể bắt đầu ghi. Hãy thử lại."
+    },
+    "errors": {
+      "pauseFailed": "Không tạm dừng được việc ghi.",
+      "resumeFailed": "Không tiếp tục được việc ghi.",
+      "noNotes": "Stella không trả về ghi chú nào."
+    },
+    "markdown": {
+      "fallbackTitle": "Cuộc họp, {date}",
+      "header": "{date} · {minutes} phút · ghi bằng ứng dụng Cuộc họp của Stella",
+      "notes": "Ghi chú",
+      "ownNotes": "Ghi chú của riêng tôi",
+      "transcript": "Bản chép lời",
+      "me": "Tôi",
+      "others": "Người khác"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "Đăng nhập ChatGPT trên máy tính này cần ứng dụng Stella trên máy tính."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Đang tải xuống để giữ trên máy tính này",
+      "kept": "Đã giữ trên máy tính này",
+      "onlineHint": "Trên đám mây; tải xuống khi mở",
+      "online": "Trên đám mây",
+      "keepFailed": "Không thể giữ trên máy tính này",
+      "changeFailed": "Không thể thay đổi",
+      "keepHere": "Giữ trên máy tính này",
+      "keepFolderHere": "Giữ “{name}” trên máy tính này"
+    },
+    "tryAgainSoon": "Hãy thử lại sau giây lát.",
+    "save": {
+      "saved": "Đã lưu",
+      "failed": "Không thể lưu"
+    },
+    "trash": {
+      "alreadyDeleted": "Đã bị xóa từ trước",
+      "deletedOne": "Đã xóa “{name}”",
+      "undo": "Hoàn tác",
+      "restoredTo": "Đã khôi phục vào {path}",
+      "restoreFailed": "Không thể khôi phục",
+      "deleteFailed": "Không thể xóa",
+      "title": "Đã xóa gần đây",
+      "deletedMany": {
+        "other": "Đã xóa {count} mục"
+      },
+      "restoredMany": {
+        "other": "Đã khôi phục {count} mục"
+      },
+      "renamed": {
+        "other": "{count} tệp đã được đưa trở lại với tên mới, nằm cạnh tệp đã chiếm chỗ của nó."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Tệp này không nằm cùng thư mục với tài liệu Drive.",
+      "peerOffline": "Máy tính chứa tệp này hiện chưa kết nối.",
+      "loadFailed": "Không tải được tệp Drive này.",
+      "unreadable": "Tệp Drive này không có nội dung đọc được.",
+      "offlineOnlineOnly": "Tệp này chỉ được lưu trực tuyến. Hãy kết nối internet để mở.",
+      "offline": "Hãy kết nối internet để mở tệp này.",
+      "copyLoadFailed": "Không tải được bản sao của tệp này trong Drive của bạn.",
+      "computerOffline": "Máy tính đó hiện chưa kết nối.",
+      "fetchFailedStatus": "Không lấy được tệp Drive ({status})."
+    },
+    "share": {
+      "notInDrive": "Tệp này chưa có trong Drive của bạn.",
+      "peerReadFailed": "Không đọc được tệp này từ máy tính đang chứa nó."
+    },
+    "uploadFailedStatus": "Tải lên thất bại ({status}).",
+    "upload": {
+      "failedNamed": "Không thể tải lên {name}.",
+      "anAttachment": "tệp đính kèm",
+      "gone": "Tệp đính kèm này không còn nữa. Hãy đính kèm lại.",
+      "empty": "Tệp này trống.",
+      "canceled": "Đã hủy tải lên.",
+      "connectionFailed": "Kết nối tải lên thất bại.",
+      "timedOut": "Đám mây của Stella không phản hồi trong vòng {seconds} giây (đang tải lên tệp đính kèm).",
+      "resizeFailed": "Không thể đổi kích thước hình ảnh này.",
+      "resizeUnavailable": "Tính năng đổi kích thước hình ảnh không khả dụng.",
+      "tooLargeImage": "Không thể thu nhỏ hình ảnh này đủ để gửi.",
+      "failed": "Tải lên thất bại."
+    },
+    "open": {
+      "notStored": "Tệp không được lưu trong Drive",
+      "notStoredBody": "Kết quả này nằm lại trong không gian làm việc của tác vụ và không có tệp đám mây dùng lại được để mở.",
+      "failed": "Không thể mở tệp Drive này"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Máy tính",
+      "cloud": "Đám mây"
+    },
+    "aMessage": "một tin nhắn",
+    "toolFailed": "Công cụ gặp lỗi."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Đăng nhập vào Stella để gửi tin nhắn đám mây.",
+      "forbidden": "Tài khoản này không thể gửi tới cuộc trò chuyện đó.",
+      "badRequest": "Không thể gửi tin nhắn đó như đã viết. Hãy chỉnh sửa rồi thử lại.",
+      "conflict": "Tin nhắn này đã được gửi với nội dung khác. Hãy gửi lại dưới dạng tin nhắn mới.",
+      "notFound": "Lượt chạy trên đám mây đó không còn nữa.",
+      "ownerPurged": "Dữ liệu đám mây của tài khoản này đã được đặt lại. Hãy bắt đầu cuộc trò chuyện mới.",
+      "generationStale": "Yêu cầu này bắt đầu trước khi dữ liệu tài khoản được đặt lại.",
+      "capabilityUnavailable": "Hiện không có máy tính nào đang trực tuyến đáp ứng được yêu cầu này.",
+      "signInRequired": "Đăng nhập vào Stella để dùng tác vụ đám mây.",
+      "subscriptionRequired": "Chạy trên đám mây cần có gói đăng ký Stella.",
+      "ownerSuspended": "Tài khoản này hiện không thể dùng đám mây của Stella.",
+      "internal": "Không gửi được. Hãy thử lại.",
+      "retryAfter": "{message} Hãy thử lại sau {seconds} giây.",
+      "timedOut": "Yêu cầu gửi công việc lên đám mây đã hết thời gian chờ. Hãy thử lại.",
+      "unreachable": "Không kết nối được với đám mây của Stella. Hãy kiểm tra kết nối rồi thử lại.",
+      "malformedReceipt": "Đám mây của Stella trả về biên nhận điều phối sai định dạng.",
+      "malformedDevices": "Đám mây của Stella trả về danh sách thiết bị sai định dạng.",
+      "stillStarting": "Stella đã nhận lượt đó nhưng vẫn đang khởi chạy. Hãy thử lại để kiểm tra lần nữa.",
+      "noConversation": "Hãy mở một cuộc trò chuyện đám mây trước khi gửi.",
+      "notReachableYet": "Chưa kết nối được với đám mây của Stella. Hãy thử lại sau giây lát.",
+      "stopUnconfirmed": "Stella chưa xác nhận được lệnh dừng.",
+      "blocked": "Hiện Stella không thể nhận tin nhắn đó.",
+      "turnFailed": "Lượt chạy trên đám mây đó đã thất bại.",
+      "computerUnpaired": "Máy tính đó không còn ghép đôi với thiết bị này nữa.",
+      "liveUnavailable": "Trò chuyện trực tiếp trên đám mây không khả dụng trên bản triển khai này.",
+      "connectFailed": "Không kết nối được. Hãy thử lại."
+    },
+    "subscription": {
+      "computerFree": "Chạy trên máy tính của chính bạn vẫn miễn phí."
+    },
+    "outbox": {
+      "cannotSave": "Không thể lưu tin nhắn đó để gửi đảm bảo.",
+      "tooLarge": "Tin nhắn đó quá lớn nên không thể lưu để gửi đảm bảo.",
+      "storageUnavailable": "Kho lưu tin nhắn gửi đảm bảo không khả dụng. Tin nhắn này chưa được gửi.",
+      "conflicting": "Kho lưu tin nhắn gửi đảm bảo chứa các lần gửi trước đó xung đột nhau.",
+      "idBound": "Id tin nhắn gửi đảm bảo đó đã gắn với một yêu cầu khác.",
+      "tooMany": "Có quá nhiều tin nhắn đang chờ gửi đảm bảo. Hãy thử lại sau khi chúng gửi xong.",
+      "verifying": "Stella vẫn đang xác minh việc gửi đảm bảo cho tài khoản này. Tin nhắn này chưa được gửi."
+    },
+    "send": {
+      "imageFailed": "Không gửi được hình ảnh đó",
+      "pasteTooLong": "Nội dung dán quá dài nên không gửi được",
+      "pasteTooLongBody": "Nội dung dài {length} ký tự; giới hạn là {limit}. Hãy đính kèm dưới dạng tệp.",
+      "stopFailed": "Không thể dừng lượt chạy trên đám mây này",
+      "stopFailedBody": "Không gửi được lệnh dừng. Hãy thử lại sau giây lát.",
+      "pastedImageEmpty": "Hình ảnh đã dán không có dữ liệu để gửi."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Tính năng nhập cục bộ vào Cloud Home có trong ứng dụng Stella trên máy tính.",
+      "notAvailable": "Cloud Home không khả dụng trên bản triển khai này.",
+      "signInAgain": "Đăng nhập lại để đồng bộ Cloud Home.",
+      "skillsDidNotLoad": "Không tải được kỹ năng trên đám mây.",
+      "failed": "Không thể đồng bộ Cloud Home. Hãy thử lại.",
+      "requestFailed": "Yêu cầu tới Cloud Home thất bại.",
+      "confirmOwner": "Hãy xác nhận tài khoản nào sở hữu các kỹ năng tùy chỉnh của máy tính này trước khi nhập.",
+      "signInToImport": "Hãy đăng nhập vào một tài khoản đã kết nối trước khi nhập các kỹ năng tùy chỉnh của máy tính này.",
+      "ownerUnverified": "Stella không thể xác minh bản ghi chủ sở hữu nhập cục bộ được lưu bền vững trên máy tính này, nên chưa tải kỹ năng cục bộ nào lên.",
+      "boundElsewhere": "Các kỹ năng tùy chỉnh của máy tính này đã gắn với một tài khoản khác nên không được tải lên.",
+      "skillChanged": "Kỹ năng trên đám mây đã thay đổi nên gói cục bộ không được tải lên.",
+      "uploadRetry": "Không tải lên được kỹ năng đã chỉnh sửa. Stella sẽ thử lại.",
+      "concurrentUpdate": "Kỹ năng trên đám mây được ưu tiên khi cập nhật đồng thời; gói cục bộ chỉ được giữ trên thiết bị này.",
+      "unverifiedAfterUpload": "Không thể xác minh kỹ năng trên đám mây sau khi tải lên.",
+      "changedNotRemoved": "Kỹ năng trên đám mây đã thay đổi nên không bị gỡ khỏi Cloud Home.",
+      "removeFailed": "Không thể gỡ kỹ năng trên đám mây sau khi nó bị xóa trên máy tính này."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "máy tính khác",
+    "elsewhere": {
+      "file": "Tệp này nằm trên {device}, hiện không trực tuyến. Hãy mở Stella trên {device} để xem tệp ở đây.",
+      "video": "Video này nằm trên {device}, hiện không trực tuyến. Hãy mở Stella trên {device} để xem video ở đây.",
+      "audio": "Tệp âm thanh này nằm trên {device}, hiện không trực tuyến. Hãy mở Stella trên {device} để nghe ở đây."
+    },
+    "elsewhereOversized": {
+      "file": "Tệp này nằm trên {device}, hiện không trực tuyến. Tệp lớn hơn {limit} MB, quá lớn để lưu một bản sao trong Drive của bạn, nên hãy mở Stella trên {device} để xem.",
+      "video": "Video này nằm trên {device}, hiện không trực tuyến. Video lớn hơn {limit} MB, quá lớn để lưu một bản sao trong Drive của bạn, nên hãy mở Stella trên {device} để xem.",
+      "audio": "Tệp âm thanh này nằm trên {device}, hiện không trực tuyến. Tệp lớn hơn {limit} MB, quá lớn để lưu một bản sao trong Drive của bạn, nên hãy mở Stella trên {device} để nghe."
+    },
+    "unshared": {
+      "file": "Tệp này không có trên máy tính này hay trên máy tính nào khác của bạn đang trực tuyến, và cũng không có bản sao nào trong Drive của bạn.",
+      "video": "Video này không có trên máy tính này hay trên máy tính nào khác của bạn đang trực tuyến, và cũng không có bản sao nào trong Drive của bạn.",
+      "audio": "Tệp âm thanh này không có trên máy tính này hay trên máy tính nào khác của bạn đang trực tuyến, và cũng không có bản sao nào trong Drive của bạn."
+    },
+    "deleted": "Tệp không còn khả dụng — {name} đã bị di chuyển hoặc xóa.",
+    "goneFromHere": "{name} không còn trên máy tính này. Tệp đã bị di chuyển hoặc xóa.",
+    "notHere": "{name} không có trên máy tính này. Có thể tệp nằm trên một máy tính khác của bạn.",
+    "noPreview": "{name} nằm trên {device}. Stella không xem trước được loại tệp này, nên hãy mở tệp trên {device}.",
+    "couldntOpen": "Không mở được {name}.",
+    "cloudWorkspace": "Tệp này nằm trong không gian làm việc trên đám mây của Stella, không phải trên máy tính này, nên không có tệp cục bộ nào để mở. Hãy yêu cầu Stella đưa nó vào Drive của bạn."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Màn hình chưa đặt tên",
+      "video": "Bản ghi chưa đặt tên",
+      "audio": "Bản ghi âm chưa đặt tên",
+      "page": "Trang chưa đặt tên",
+      "pdf": "Tài liệu chưa đặt tên",
+      "office": "Tài liệu chưa đặt tên",
+      "table": "Bảng chưa đặt tên",
+      "bundle": "Tệp nén chưa đặt tên",
+      "folder": "Thư mục chưa đặt tên",
+      "plain": "Tệp chưa đặt tên"
+    },
+    "before": "{title}, trước",
+    "after": "{title}, sau",
+    "stack": {
+      "image": "Màn hình {subject}",
+      "video": "Bản ghi {subject}",
+      "audio": "Bản ghi âm {subject}",
+      "page": "Trang {subject}",
+      "pdf": "Tài liệu {subject}",
+      "office": "Tài liệu {subject}",
+      "table": "Bảng {subject}",
+      "bundle": "Tệp nén {subject}",
+      "folder": "Thư mục {subject}",
+      "plain": "Tệp {subject}"
+    },
+    "stackUntitled": {
+      "image": "Màn hình",
+      "video": "Bản ghi",
+      "audio": "Bản ghi âm",
+      "page": "Trang",
+      "pdf": "Tài liệu",
+      "office": "Tài liệu",
+      "table": "Bảng",
+      "bundle": "Tệp nén",
+      "folder": "Thư mục",
+      "plain": "Tệp"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Đám mây của Stella không trả lời trong vòng {count} giây ({label}).",
+      "minutes": "Đám mây của Stella không trả lời trong vòng {count} phút ({label})."
+    },
+    "inactivity": {
+      "seconds": "Đám mây của Stella đã ngừng phản hồi trong {count} giây ({label}).",
+      "minutes": "Đám mây của Stella đã ngừng phản hồi trong {count} phút ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Canvas",
+      "file": "Tệp",
+      "document": "Tài liệu",
+      "trash": "Thùng rác",
+      "folder": "Thư mục",
+      "generatedImages": "Hình ảnh đã tạo",
+      "generatedImage": "Hình ảnh đã tạo",
+      "generatedVideo": "Video đã tạo",
+      "generatedAudio": "Âm thanh đã tạo",
+      "generated3dModel": "Mô hình 3D đã tạo",
+      "generatedText": "Văn bản đã tạo"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Đang chạy lệnh",
+      "workingInGit": "Đang làm việc trong git",
+      "onAnotherComputer": "Trên máy tính khác",
+      "reading": "Đang đọc",
+      "searchingTheFiles": "Đang tìm trong các tệp",
+      "editing": "Đang chỉnh sửa",
+      "runningTests": "Đang chạy kiểm thử",
+      "runningIt": "Đang chạy",
+      "checkingTheCode": "Đang kiểm tra mã",
+      "building": "Đang build",
+      "typechecking": "Đang kiểm tra kiểu",
+      "linting": "Đang chạy lint",
+      "installingPackages": "Đang cài đặt gói",
+      "deploying": "Đang triển khai",
+      "runningAScript": "Đang chạy tập lệnh",
+      "lookingForFiles": "Đang tìm tệp",
+      "writing": "Đang viết",
+      "searching": "Đang tìm kiếm",
+      "searchingTheWeb": "Đang tìm kiếm trên web",
+      "readingAPage": "Đang đọc một trang",
+      "startingAHelper": "Đang khởi động trình trợ giúp",
+      "reportingBack": "Đang báo cáo lại",
+      "messagingStella": "Đang nhắn cho Stella",
+      "messagingAnotherTask": "Đang nhắn cho tác vụ khác",
+      "buildingAView": "Đang tạo chế độ xem",
+      "checkingSchedules": "Đang kiểm tra lịch",
+      "scheduling": "Đang lên lịch",
+      "usingTheBrowser": "Đang dùng trình duyệt",
+      "usingTheComputer": "Đang dùng máy tính",
+      "committing": "Đang commit",
+      "pushing": "Đang push",
+      "pulling": "Đang pull",
+      "fetching": "Đang fetch",
+      "rebasing": "Đang rebase",
+      "merging": "Đang merge",
+      "cloning": "Đang clone",
+      "switchingBranch": "Đang chuyển nhánh",
+      "settingUpAWorktree": "Đang thiết lập worktree",
+      "stashing": "Đang stash",
+      "pickingACommit": "Đang cherry-pick commit",
+      "readingHistory": "Đang đọc lịch sử",
+      "readingACommit": "Đang đọc một commit",
+      "readingTheDiff": "Đang đọc diff",
+      "checkingChanges": "Đang kiểm tra thay đổi",
+      "searchingTheCode": "Đang tìm trong mã",
+      "stagingChanges": "Đang stage thay đổi",
+      "resetting": "Đang reset",
+      "checkingTags": "Đang kiểm tra tag",
+      "lookingAround": "Đang xem xung quanh",
+      "checkingSizes": "Đang kiểm tra kích thước",
+      "checkingDiskSpace": "Đang kiểm tra dung lượng ổ đĩa",
+      "downloading": "Đang tải xuống",
+      "copyingFiles": "Đang sao chép tệp",
+      "movingFiles": "Đang di chuyển tệp",
+      "removingFiles": "Đang xóa tệp",
+      "makingFolders": "Đang tạo thư mục",
+      "packingFiles": "Đang nén tệp",
+      "unpacking": "Đang giải nén",
+      "processingVideo": "Đang xử lý video",
+      "inspectingMedia": "Đang kiểm tra tệp phương tiện",
+      "processingImages": "Đang xử lý hình ảnh",
+      "runningContainers": "Đang chạy container",
+      "checkingTheCluster": "Đang kiểm tra cluster",
+      "queryingTheDatabase": "Đang truy vấn cơ sở dữ liệu",
+      "checkingTheGpu": "Đang kiểm tra GPU",
+      "checkingProcesses": "Đang kiểm tra tiến trình",
+      "stoppingAProcess": "Đang dừng một tiến trình",
+      "waiting": "Đang chờ",
+      "checkingGithub": "Đang kiểm tra GitHub",
+      "workingWithCloudflare": "Đang làm việc với Cloudflare",
+      "readingData": "Đang đọc dữ liệu",
+      "comparingFiles": "Đang so sánh tệp",
+      "checkingOnItsHelpers": "Đang xem tiến độ các trình trợ giúp",
+      "stoppingAHelper": "Đang dừng một trình trợ giúp",
+      "lookingAtStella": "Đang xem Stella",
+      "waitingForYou": "Đang chờ bạn",
+      "fillingInASavedValue": "Đang điền giá trị đã lưu",
+      "movingToAnotherComputer": "Đang chuyển sang máy tính khác",
+      "findingATool": "Đang tìm công cụ",
+      "answeringACommand": "Đang trả lời một lệnh",
+      "stoppingACommand": "Đang dừng một lệnh",
+      "watchingACommand": "Đang theo dõi một lệnh",
+      "makingAnImage": "Đang tạo hình ảnh",
+      "generatingMedia": "Đang tạo phương tiện",
+      "checkingOnMedia": "Đang xem tiến độ tạo phương tiện",
+      "usingX": "Đang dùng X",
+      "makingAVideo": "Đang tạo video",
+      "checkingItsNotes": "Đang xem ghi chú",
+      "makingANote": "Đang ghi chú",
+      "lookingBackThroughHistory": "Đang xem lại lịch sử",
+      "checkingOnAnotherTask": "Đang xem tiến độ tác vụ khác",
+      "checkingTasks": "Đang xem các tác vụ"
+    },
+    "searchingWebFor": "Đang tìm trên web “{query}”",
+    "searchingFor": "Đang tìm “{query}”",
+    "buildingTitle": "Đang tạo “{title}”",
+    "startingHelperFor": "Đang khởi động trình trợ giúp: {description}",
+    "readingName": "Đang đọc {name}",
+    "lookingAtName": "Đang xem {name}",
+    "editingName": "Đang chỉnh sửa {name}",
+    "writingName": "Đang viết {name}",
+    "runningName": "Đang chạy {name}",
+    "browsingHost": "Đang duyệt {host}",
+    "fetchingHost": "Đang lấy dữ liệu từ {host}",
+    "downloadingHost": "Đang tải xuống từ {host}",
+    "onHost": "Trên {host}",
+    "innerOnHost": "{inner} trên {host}"
   }
 }

@@ -1,6 +1,7 @@
 import { antigravityModelName, CLAUDE_CODE_ALIAS_LABELS } from "@stella/contracts/engine-model-catalog";
 import { MODEL_SETTINGS_AGENTS } from "@stella/contracts/agent-runtime";
 import { STELLA_DEFAULT_MODEL } from "@stella/contracts/stella-api";
+import { translateNow } from "@/shared/i18n";
 
 export type ModelDefaultEntry = {
   agentType: string;
@@ -123,10 +124,10 @@ export function getModelPickerDisplayLabel(
       const maybeBaseUrl = decodeURIComponent(localId.slice(0, slash));
       const customModel = localId.slice(slash + 1).trim();
       if (/^https?:\/\//i.test(maybeBaseUrl) && customModel) {
-        return `Local ${customModel}`;
+        return translateNow("settings.modelPicker.local.modelLabel", { model: customModel });
       }
     }
-    return `Local ${localId}`;
+    return translateNow("settings.modelPicker.local.modelLabel", { model: localId });
   }
   return getModelDisplayLabel(modelId, modelNamesById);
 }
@@ -139,10 +140,10 @@ export function getDefaultModelOptionLabel(
 ): string {
   const defaultModel = defaultModels[agentType];
   if (!defaultModel) {
-    return "Stella Default";
+    return translateNow("settings.agentModelPicker.stellaDefault");
   }
 
   const resolvedModel = resolvedDefaultModels[agentType] ?? defaultModel;
   const resolvedLabel = getModelDisplayLabel(resolvedModel, modelNamesById);
-  return `Stella Default (${resolvedLabel})`;
+  return translateNow("settings.agentModelPicker.stellaDefaultWithModel", { model: resolvedLabel });
 }

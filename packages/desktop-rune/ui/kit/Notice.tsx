@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { font, fontSize, look, useTokens } from "../theme";
 import { Button, IconButton, type ButtonVariant } from "./Button";
 import { Icon, Icons, type IconData } from "./icons";
+import { useT } from "@/shared/i18n";
 
 export type NoticeAction = { label: string; onPress: () => void; variant?: Extract<ButtonVariant, "primary" | "secondary" | "ghost">; busy?: boolean; disabled?: boolean; id?: string };
 
@@ -19,8 +20,9 @@ export type NoticeProps = {
 
 const TEXT = { sm: look(fontSize.sm, 500, { lh: 1.45 }), md: look(fontSize.base, font.sansWeight, { lh: 1.45 }) } as const;
 
-export function Notice({ id, icon, iconColor, size = "md", children, actions, onDismiss, dismissLabel = "Dismiss", role = "status" }: NoticeProps) {
+export function Notice({ id, icon, iconColor, size = "md", children, actions, onDismiss, dismissLabel, role = "status" }: NoticeProps) {
   const t = useTokens();
+  const tr = useT();
   return (
     <row id={id} role={role} w="full" gap={8} align="center" minH={28}>
       {icon ? <Icon icon={icon} size={16} color={iconColor ?? t.c.textWeak} /> : null}
@@ -38,7 +40,7 @@ export function Notice({ id, icon, iconColor, size = "md", children, actions, on
           {a.label}
         </Button>
       ))}
-      {onDismiss ? <IconButton id={id ? `${id}-dismiss` : undefined} icon={Icons.stella.X} label={dismissLabel} size="sm" onPress={onDismiss} /> : null}
+      {onDismiss ? <IconButton id={id ? `${id}-dismiss` : undefined} icon={Icons.stella.X} label={dismissLabel ?? tr("ui.notice.dismiss")} size="sm" onPress={onDismiss} /> : null}
     </row>
   );
 }

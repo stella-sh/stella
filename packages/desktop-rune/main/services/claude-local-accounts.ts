@@ -23,6 +23,7 @@ import type {
 import { callRuntimeAppService, watchAppServiceProgress } from "./runtime-app-services.js";
 import { claudeKeychainReach } from "./claude-keychain-reach.js";
 import type { EngineAccountAccess } from "./engine-account-access.js";
+import { t } from "./i18n-service.js";
 
 const ACCOUNTS_DIR = "claude-accounts";
 const DEFAULT_CONFIG_ID = "default";
@@ -348,9 +349,9 @@ export class ClaudeLocalAccounts {
   async startLogin(
     options: { configId?: string; email?: string; remote?: boolean } = {},
   ): Promise<ClaudeLocalLoginStart> {
-    if (standIn()) throw new Error("This copy's Claude Code is the stand-in, which needs no login.");
+    if (standIn()) throw new Error(t("claudeLogin.errors.standIn"));
     const executable = await this.resolveCli();
-    if (!executable) throw new Error(this.cliProblem ?? "Claude Code isn't installed on this computer.");
+    if (!executable) throw new Error(this.cliProblem ?? t("claudeLogin.errors.notInstalled"));
     if (!this.configs) await this.refresh();
     let configId: string;
     let dir: string | null;
@@ -358,13 +359,13 @@ export class ClaudeLocalAccounts {
     if (options.configId === DEFAULT_CONFIG_ID) {
       const current = this.configs?.find((config) => config.isDefault);
       if (current?.loggedIn) {
-        throw new Error("Claude Code's own login is already signed in on this computer.");
+        throw new Error(t("claudeLogin.errors.ownLoginSignedIn"));
       }
       configId = DEFAULT_CONFIG_ID;
       dir = null;
     } else if (options.configId) {
       const existing = this.configs?.find((config) => config.configId === options.configId);
-      if (!existing || !existing.dir) throw new Error("That Claude login isn't on this computer anymore.");
+      if (!existing || !existing.dir) throw new Error(t("claudeLogin.errors.loginGone"));
       configId = existing.configId;
       dir = existing.dir;
     } else {
@@ -430,7 +431,7 @@ export class ClaudeLocalAccounts {
     try {
       const authorizeUrl = await new Promise<string>((resolve, reject) => {
         const deadline = setTimeout(
-          () => reject(new Error("Claude Code didn't start the sign-in. Try again.")),
+          () => reject(new Error(t("claudeLogin.errors.didNotStart"))),
           LOGIN_URL_TIMEOUT_MS,
         );
         const check = () => {
@@ -444,7 +445,7 @@ export class ClaudeLocalAccounts {
         child.stderr?.on("data", check);
         void pending.exited.then(() => {
           clearTimeout(deadline);
-          reject(new Error(lastErrorLine(pending.output) ?? "Claude Code's sign-in ended."));
+          reject(new Error(lastErrorLine(pending.output) ?? t("claudeLogin.errors.ended")));
         });
       });
       return { loginId, authorizeUrl };
@@ -456,18 +457,18 @@ export class ClaudeLocalAccounts {
 
   async waitLogin(loginId: string): Promise<ClaudeLocalConfig> {
     const pending = this.logins.get(loginId);
-    if (!pending) throw new Error("This Claude sign-in ended. Start it again.");
+    if (!pending) throw new Error(t("claudeLogin.errors.endedStartAgain"));
     return await pending.outcome;
   }
 
   async finishLogin(loginId: string, code: string): Promise<ClaudeLocalConfig> {
     const pending = this.logins.get(loginId);
     if (!pending || pending.exitCode !== undefined) {
-      throw new Error("This Claude sign-in ended. Start it again.");
+      throw new Error(t("claudeLogin.errors.endedStartAgain"));
     }
     const pasted = code.trim();
-    if (!pasted) throw new Error("Paste the code Anthropic showed you.");
-    if (pending.finishing) throw new Error("This code is already being checked.");
+    if (!pasted) throw new Error(t("claudeLogin.errors.pasteCode"));
+    if (pending.finishing) throw new Error(t("claudeLogin.errors.codeChecking"));
     pending.finishing = true;
     const before = pending.output.length;
     try {
@@ -485,7 +486,7 @@ export class ClaudeLocalAccounts {
       });
       if (outcome === "reprompt") {
         throw new Error(
-          lastErrorLine(pending.output.slice(before)) ?? "Claude Code didn't accept that code.",
+          lastErrorLine(pending.output.slice(before)) ?? t("claudeLogin.errors.codeRejected"),
         );
       }
       return await pending.outcome;
@@ -504,7 +505,7 @@ export class ClaudeLocalAccounts {
 
   async signOut(configId: string): Promise<{ ok: true }> {
     if (!configId || configId === DEFAULT_CONFIG_ID) {
-      throw new Error("Stella doesn't sign Claude Code's own login out.");
+      throw new Error(t("claudeLogin.errors.ownLoginSignOut"));
     }
     if (!this.configs) await this.refresh();
     const config = this.configs?.find((entry) => entry.configId === configId);
@@ -884,8 +885,8 @@ export class ClaudeLocalAccounts {
       this.endLogin(pending, { kill: false });
       throw new Error(
         pending.canceled
-          ? "Claude sign-in was canceled."
-          : (lastErrorLine(pending.output) ?? "Claude sign-in failed."),
+          ? t("claudeLogin.errors.canceled")
+          : (lastErrorLine(pending.output) ?? t("claudeLogin.errors.failed")),
       );
     }
     this.endLogin(pending, { kill: false, succeeded: true });
@@ -893,7 +894,7 @@ export class ClaudeLocalAccounts {
     await this.refresh();
     const signedIn = this.configs?.find((config) => config.configId === pending.configId);
     if (!signedIn?.loggedIn) {
-      throw new Error("Claude Code finished the sign-in but reports no login. Try again.");
+      throw new Error(t("claudeLogin.errors.noLogin"));
     }
     if (pending.isNew) this.removeOlderDuplicates(signedIn);
     return {

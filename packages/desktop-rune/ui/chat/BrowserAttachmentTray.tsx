@@ -41,11 +41,12 @@ function UploadTile({ upload }: { upload: BrowserAttachmentUpload }) {
 }
 
 export const BrowserAttachmentTray = memo(function BrowserAttachmentTray() {
+  const t = useT();
   const uploads = useBrowserAttachmentUploads().filter((upload) => upload.sentWith === null);
   if (!platformCapabilities.browserUploads || uploads.length === 0) return null;
   const items: AttachmentTileItem[] = uploads.map((upload) => ({ key: upload.id, node: <UploadTile upload={upload} /> }));
   return (
-    <row w="full" pt={8} px={14} label="Attachments">
+    <row w="full" pt={8} px={14} label={t("app.chat.attachmentTray.label")}>
       <AttachmentTileRow items={items} align="start" />
     </row>
   );

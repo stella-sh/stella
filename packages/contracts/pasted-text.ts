@@ -11,6 +11,7 @@ export const PASTE_AS_ATTACHMENT_MIN_LINES = 18;
 export const PASTED_TEXT_PREVIEW_MAX_CHARS = 4000;
 
 export const PASTED_TEXT_ONLY_PROMPT = "(Pasted text)";
+export const QUOTED_TEXT_ONLY_PROMPT = "(Quoted text)";
 const QUOTED_TEXT_PREVIEW_MAX_CHARS = 2000;
 
 export type PastedTextDescriptor = {

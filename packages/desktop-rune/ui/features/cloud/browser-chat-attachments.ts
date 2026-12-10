@@ -28,6 +28,7 @@ import {
   transferBudgetMs,
 } from "@stella/contracts/request-deadline";
 import { fixed } from "@/theme";
+import { translateNow } from "@/shared/i18n";
 
 export const BROWSER_ATTACHMENT_MAX_FILES = 10;
 const BROWSER_IMAGE_SOURCE_MAX_BYTES = 100 * 1024 * 1024;
@@ -115,7 +116,7 @@ const waitForUploadChange = (): Promise<void> =>
 
 export class AttachmentUploadFailedError extends Error {
   constructor(name: string, detail: string | null) {
-    super(detail || `Couldn’t upload ${name}.`);
+    super(detail || translateNow("cloudDrive.upload.failedNamed", { name }));
     this.name = "AttachmentUploadFailedError";
   }
 }
@@ -128,8 +129,8 @@ export const waitForAttachmentUploads = async (
     const missing = ids.findIndex((_, index) => !entries[index]);
     if (missing >= 0) {
       throw new AttachmentUploadFailedError(
-        "an attachment",
-        "This attachment is no longer available. Attach it again.",
+        translateNow("cloudDrive.upload.anAttachment"),
+        translateNow("cloudDrive.upload.gone"),
       );
     }
     const failed = entries.find((entry) => entry!.status === "error");
@@ -150,7 +151,7 @@ export const waitForAttachmentUploads = async (
 };
 
 const rejectReason = (file: File): string | null =>
-  file.size <= 0 ? "This file is empty." : null;
+  file.size <= 0 ? translateNow("cloudDrive.upload.empty") : null;
 
 export const browserAttachmentDrivePath = (
   file: Pick<File, "name">,
@@ -170,7 +171,7 @@ const uploadFailure = (message: string, retryable: boolean): Error =>
   Object.assign(new Error(message), { retryable });
 
 const uploadCanceled = (): Error =>
-  Object.assign(new Error("Upload canceled."), { name: "AbortError" });
+  Object.assign(new Error(translateNow("cloudDrive.upload.canceled")), { name: "AbortError" });
 
 const putOnceWithProgress = (
   upload: BrowserAttachmentUpload,
@@ -196,16 +197,16 @@ const putOnceWithProgress = (
       }
     };
     request.onerror = () =>
-      reject(uploadFailure("The upload connection failed.", true));
+      reject(uploadFailure(translateNow("cloudDrive.upload.connectionFailed"), true));
     request.ontimeout = () =>
-      reject(new RequestTimeoutError(UPLOAD_LABEL, timeoutMs));
+      reject(Object.assign(new RequestTimeoutError(UPLOAD_LABEL, timeoutMs), { message: translateNow("cloudDrive.upload.timedOut", { seconds: Math.round(timeoutMs / 1000) }) }));
     request.onabort = () => reject(uploadCanceled());
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) resolve();
       else
         reject(
           uploadFailure(
-            `Upload failed (${request.status}).`,
+            translateNow("cloudDrive.uploadFailedStatus", { status: request.status }),
             request.status >= 500,
           ),
         );
@@ -236,7 +237,7 @@ const canvasBlob = (
   new Promise((resolve, reject) => {
     canvas.toBlob(
       (blob) =>
-        blob ? resolve(blob) : reject(new Error("Couldn’t resize this image.")),
+        blob ? resolve(blob) : reject(new Error(translateNow("cloudDrive.upload.resizeFailed"))),
       type,
       quality,
     );
@@ -283,7 +284,7 @@ export const fitBrowserChatImage = async (file: File): Promise<File> => {
       canvas.width = Math.max(1, Math.round(bitmap.width * scale));
       canvas.height = Math.max(1, Math.round(bitmap.height * scale));
       const context = canvas.getContext("2d");
-      if (!context) throw new Error("Image resizing isn’t available.");
+      if (!context) throw new Error(translateNow("cloudDrive.upload.resizeUnavailable"));
       if (output === "image/jpeg") {
         context.fillStyle = fixed.white;
         context.fillRect(0, 0, canvas.width, canvas.height);
@@ -299,7 +300,7 @@ export const fitBrowserChatImage = async (file: File): Promise<File> => {
       quality = Math.max(0.6, quality - 0.08);
       if (attempt >= 2) scale *= 0.85;
     }
-    throw new Error("This image couldn’t be made small enough to send.");
+    throw Object.assign(new Error(translateNow("cloudDrive.upload.tooLargeImage")), { retryable: false });
   } finally {
     bitmap.close();
   }
@@ -420,7 +421,7 @@ const uploadAttempt = async (
     replace(upload.id, {
       status: "error",
       retryable,
-      error: error instanceof Error ? error.message : "Upload failed.",
+      error: error instanceof Error ? error.message : translateNow("cloudDrive.upload.failed"),
     });
   }
 };

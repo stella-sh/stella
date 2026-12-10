@@ -3,6 +3,7 @@ import {
   planLabel,
   type BillingPlan,
 } from "@stella/contracts/billing-plans";
+import { translateNow } from "@/shared/i18n";
 
 export { toCapabilityAudience } from "@stella/contracts/capabilities";
 
@@ -23,19 +24,19 @@ export const getRestrictionActionKind = (
 export const getModelRestrictionActionLabel = (
   audience: ManagedModelAudience,
 ): string =>
-  getRestrictionActionKind(audience) === "sign-in" ? "Sign in" : "Upgrade";
+  getRestrictionActionKind(audience) === "sign-in"
+    ? translateNow("common.signIn")
+    : translateNow("billing.modelRestriction.upgrade");
 
 export const getModelRestrictionDescription = (args: {
   audience: ManagedModelAudience;
   modelLabel: string;
   tense: "will" | "is";
 }): string => {
-  const recommendedPhrase =
-    args.tense === "will"
-      ? "Stella will use its recommended model."
-      : "Stella is using its recommended model.";
-
-  return `${args.modelLabel} isn't available on the ${getPlanLabel(args.audience)} plan. ${recommendedPhrase} Upgrade to switch models.`;
+  const params = { model: args.modelLabel, plan: getPlanLabel(args.audience) };
+  return args.tense === "will"
+    ? translateNow("billing.modelRestriction.descriptionWill", params)
+    : translateNow("billing.modelRestriction.descriptionIs", params);
 };
 
 type BillingUsage = {

@@ -33,6 +33,7 @@ import { openMacPermissionSettings } from "../../utils/macos-permission-settings
 import { applyShortcutRegistration } from "../../api/shortcut-registration.js";
 import { ShowStellaInput, type CaptureTimeline, type HookEvent } from "./show-stella-input.js";
 import { ShowPanel, type PanelEvent } from "./show-panel.js";
+import { t } from "../i18n-service.js";
 
 const HELPER = "stella_show";
 const SHORTCUT = "Alt+Shift+S";
@@ -191,6 +192,7 @@ export class ShowStellaController {
     for (const shortcut of [SHORTCUT, FALLBACK_SHORTCUT]) {
       const result = applyShortcutRegistration({
         label: "Record screen",
+        displayLabelKey: "desktop.shortcuts.recordScreen",
         requestedShortcut: shortcut,
         currentShortcut: this.activeShortcut,
         callback: () => void this.toggle(),
@@ -402,6 +404,7 @@ export class ShowStellaController {
       this.activeShortcut = "";
       applyShortcutRegistration({
         label: "Record screen",
+        displayLabelKey: "desktop.shortcuts.recordScreen",
         requestedShortcut: shortcut,
         currentShortcut: "",
         callback: () => void this.toggle(),
@@ -561,7 +564,7 @@ export class ShowStellaController {
         text: "",
         segments: [],
         words: [],
-        missing: { reason: "Stella's window couldn't be opened to prepare the capture." },
+        missing: { reason: t("desktop.showStella.windowUnavailable") },
       });
       return;
     }
@@ -947,16 +950,16 @@ export class ShowStellaController {
   ): Promise<ShowStellaBuildResult> {
     const pending = this.pending.get(captureId);
     if (this.disposed || !pending || !ID_PATTERN.test(captureId)) {
-      return { ok: false, captureId, error: "This capture is no longer waiting." };
+      return { ok: false, captureId, error: t("desktop.showStella.notWaiting") };
     }
     this.pending.delete(captureId);
     if (this.discarded.delete(captureId)) {
       await fs.rm(pending.dir, { recursive: true, force: true }).catch(() => undefined);
-      return { ok: false, captureId, error: "The capture was discarded." };
+      return { ok: false, captureId, error: t("desktop.showStella.discarded") };
     }
     const helper = resolveNativeHelperPath(HELPER);
     try {
-      if (!helper) throw new Error("Screen recording isn't installed on this computer.");
+      if (!helper) throw new Error(t("desktop.showStella.notInstalled"));
       await fs.writeFile(path.join(pending.dir, "transcript.json"), JSON.stringify(transcript), {
         mode: 0o600,
       });

@@ -68,7 +68,8 @@
         "add": "הוסף",
         "attachFiles": "צרף קבצים…",
         "capture": "צילום מסך",
-        "showStella": "הקלטת מסך"
+        "showStella": "הקלטת מסך",
+        "chooseFiles": "בחירת קבצים"
       },
       "agentCompletion": {
         "openNamedThread": "פתיחת המשימה: {title}",
@@ -164,6 +165,16 @@
           "saveVideo": "שמירת הסרטון ב-Drive",
           "remove": "הסרת ההקלטה",
           "alt": "רגעים מהקלטת המסך שלך"
+        },
+        "pastedLines": {
+          "one": "שורה אחת",
+          "two": "שתי שורות",
+          "other": "{n} שורות"
+        },
+        "pastedChars": {
+          "one": "תו אחד",
+          "two": "שני תווים",
+          "other": "{n} תווים"
         }
       },
       "contextRow": {
@@ -201,17 +212,20 @@
       },
       "filePreview": {
         "copy": "העתק",
-        "save": "שמור"
+        "save": "שמור",
+        "saved": "נשמר",
+        "saveFailed": "לא ניתן היה לשמור",
+        "copyFailed": "לא ניתן היה להעתיק"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "משימה",
+        "ariaLabel": "מיקוד: {title}",
+        "close": "סגור מיקוד",
+        "closeHint": "חזרה לשיחה המלאה (Esc)",
+        "error": "לא ניתן לטעון את השרשור הזה.",
+        "kickerAgent": "משימה",
+        "kickerMessage": "הודעה",
+        "messageFallback": "הודעה",
         "errorTitle": "לא ניתן לטעון את השרשור הזה",
         "errorBody": "סגרו אותו ופתחו שוב בעוד רגע."
       },
@@ -243,11 +257,11 @@
         "copied": "הועתק",
         "copy": "העתק",
         "more": "פעולות נוספות",
-        "quote": "Quote",
+        "quote": "צטט",
         "readAloud": "הקרא",
         "reply": "השב",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "בחר טקסט",
+        "share": "שתף",
         "stopReading": "הפסק הקראה"
       },
       "messageRow": {
@@ -263,7 +277,7 @@
         "clickToEnlarge": "לחץ כדי להגדיל את {label}",
         "pastedTextLabel": "טקסט שהודבק",
         "pastedTextTitle": "טקסט שהודבק — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "טקסט מצוטט",
         "reactionsSummary": "תגובות {reactions}",
         "showMoreChips": "הצג {count} נוספים",
         "stellaReaction": "Stella הגיבה {emoji}",
@@ -280,7 +294,7 @@
         "triggerLabel": "מודל: {model}",
         "unavailable": "לא זמין",
         "updateFailedTitle": "לא ניתן היה לעדכן את הגדרות המודל",
-        "planSuffix": "plan"
+        "planSuffix": "תוכנית"
       },
       "modelMention": {
         "enginesLabel": "מנועים",
@@ -311,35 +325,40 @@
         "jumpToLatest": "עבור לתשובה האחרונה"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(הודעה ריקה)",
+        "more": "+{count} נוספים",
+        "openMessage": "הצג את ההודעה הזו ואת התשובות לה",
+        "openTask": "הצג את המשימה הזו ואת העדכונים שלה",
+        "replyingToStella": "בתגובה ל-Stella",
+        "replyingToYou": "בתגובה אליך",
+        "statusDone": "הושלם",
+        "statusFailed": "נכשל",
+        "statusStopped": "הופסק",
+        "statusRunning": "עובד"
       },
       "screenshotPreview": {
         "alt": "תצוגה מקדימה של צילום מסך {index}"
       },
       "timeline": {
         "empty": "התחל שיחה",
-        "loadingConversation": "טוען שיחה"
+        "loadingConversation": "טוען שיחה",
+        "loadingEarlier": "טוען הודעות קודמות..."
       },
       "userMessage": {
         "showLess": "הצג פחות",
         "showMore": "הצג עוד"
       },
       "voiceSession": {
-        "label": "שיחה עם Stella"
+        "label": "שיחה עם Stella",
+        "durationHours": "{hours} שע׳ {minutes} דק׳",
+        "durationMinutes": "{minutes} דק׳ {seconds} שנ׳",
+        "durationSeconds": "{seconds} שנ׳"
       },
       "attach": {
         "failedTitle": "לא ניתן היה לצרף קובץ",
         "failedDescription": "לא ניתן היה לצרף את {names}. שמרו אותו בתיקייה במחשב הזה ונסו שוב.",
-        "folderDescription": "{names} היא תיקייה. צרפו במקום זאת את הקבצים שבתוכה."
+        "folderDescription": "{names} היא תיקייה. צרפו במקום זאת את הקבצים שבתוכה.",
+        "readFailed": "קריאת הקובץ נכשלה: {name}"
       },
       "attachmentStrip": {
         "showMore": "הצג עוד {count}",
@@ -368,6 +387,592 @@
       "welcome": {
         "intro": "היי, אני Stella. בניגוד לצ'אטבוט רגיל, אני באמת יכולה לעשות בשבילך דברים במחשב ובאינטרנט בזמן שאנחנו מדברים.",
         "ask": "ספר לי מה אתה רוצה להוריד מהראש. הנה טעימה ממה שאני יודעת לעשות:"
+      },
+      "attachmentTray": {
+        "label": "קבצים מצורפים"
+      },
+      "cloudStatus": {
+        "retry": "ניסיון חוזר",
+        "unreachable": "לא ניתן להתחבר לענן של Stella."
+      },
+      "sendFailure": {
+        "uploadFailed": "ההעלאה נכשלה.",
+        "uploadFailedTitle": "{error} לחצו כדי לנסות שוב.",
+        "retryUpload": "ניסיון חוזר להעלות את {name}",
+        "notSent": "לא נשלחה",
+        "retry": "ניסיון חוזר",
+        "remove": "הסרה",
+        "notSentReason": "לא נשלחה.",
+        "runtimeNotResponding": "סביבת ההרצה של Stella במחשב הזה לא מגיבה.",
+        "unconfirmed": "Stella לא הצליחה לוודא שההודעה הזו נמסרה."
+      },
+      "evidence": {
+        "open": "פתיחת {title}",
+        "play": "הפעלה",
+        "pause": "השהיה",
+        "unavailable": "לא זמין"
+      },
+      "working": {
+        "compacting": "דחיסה",
+        "done": "הושלם",
+        "doneWith": "הושלם · {status}",
+        "retrying": "מנסה שוב: {error}",
+        "compactingConversation": "השיחה נדחסת…",
+        "thinking": "חושבת",
+        "thinkingLong": "חושבת על זה לעומק",
+        "commandFailed": "הפקודה נכשלה",
+        "still": {
+          "searching": "עדיין מחפשת",
+          "lookingForFiles": "עדיין מחפשת קבצים",
+          "drawing": "עדיין מציירת",
+          "generating": "עדיין יוצרת",
+          "onX": "עדיין ב-X",
+          "runningIt": "עדיין מריצה",
+          "workingOnIt": "עדיין עובדת על זה",
+          "reading": "עדיין קוראת",
+          "writing": "עדיין כותבת",
+          "makingChanges": "עדיין מבצעת שינויים",
+          "looking": "עדיין מסתכלת",
+          "browsing": "עדיין גולשת",
+          "usingTheComputer": "עדיין משתמשת במחשב",
+          "buildingIt": "עדיין בונה",
+          "lookingBack": "עדיין מסתכלת אחורה",
+          "makingANote": "עדיין רושמת הערה",
+          "scheduling": "עדיין מתזמנת",
+          "waitingOnYou": "עדיין ממתינה לך",
+          "askingForAccess": "עדיין מבקשת גישה",
+          "onIt": "עדיין על זה",
+          "filming": "עדיין מצלמת",
+          "mappingItOut": "עדיין ממפה",
+          "checkingOnATask": "עדיין בודקת משימה",
+          "checkingTasks": "עדיין בודקת משימות",
+          "checkingMyNotes": "עדיין בודקת בהערות שלי",
+          "switchingOver": "עדיין מחליפה",
+          "movingOver": "עדיין עוברת"
+        },
+        "status": {
+          "image": [
+            "משרטטת",
+            "מציירת",
+            "מכינה סקיצה",
+            "מציירת את זה",
+            "מכינה הדמיה",
+            "מציירת תמונה",
+            "מכינה משהו ויזואלי",
+            "יוצרת תמונה",
+            "בדרך לשם"
+          ],
+          "mediaGenerate": [
+            "מכינה את זה",
+            "יוצרת את זה",
+            "מתחילה לרנדר",
+            "מבשלת את זה"
+          ],
+          "x": [
+            "בודקת ב-X",
+            "מסתכלת ב-X",
+            "מחפשת ב-X"
+          ],
+          "imageGen": [
+            "משרטטת",
+            "מציירת",
+            "מכינה סקיצה",
+            "מציירת את זה",
+            "מכינה הדמיה",
+            "מציירת תמונה",
+            "מכינה משהו ויזואלי",
+            "יוצרת תמונה",
+            "מתחילה לרנדר",
+            "מכינה את הסצנה"
+          ],
+          "web": [
+            "מחפשת",
+            "בודקת את זה",
+            "עורכת חיפוש",
+            "בודקת באינטרנט",
+            "מחפשת ברשת",
+            "מבררת את זה",
+            "גולשת",
+            "מאתרת את זה",
+            "שואלת את האינטרנט",
+            "מוצאת תשובה"
+          ],
+          "schedule": [
+            "מתזמנת",
+            "מסדרת ביומן",
+            "רושמת בעיפרון",
+            "קובעת את זה",
+            "שומרת את התאריך",
+            "מוסיפה ליומן שלך",
+            "נועלת את השעה",
+            "רושמת את זה",
+            "מגדירה תזכורת",
+            "מכניסה ללוח הזמנים"
+          ],
+          "context": [
+            "מסתכלת אחורה",
+            "בודקת בהערות שלי",
+            "בודקת הערות אחרונות",
+            "מחפשת את ההפניה",
+            "בודקת פעילות אחרונה",
+            "מחפשת את הרקע",
+            "מתעדכנת",
+            "מתמצאת",
+            "מתמקדת במה שחשוב"
+          ],
+          "remember": [
+            "רושמת הערה",
+            "מתייקת את זה",
+            "כותבת את זה",
+            "שומרת בזיכרון",
+            "רושמת לעצמי",
+            "שומרת להמשך",
+            "שומרת בצד",
+            "מוסיפה להערות שלי"
+          ],
+          "agentWork": [
+            "על זה",
+            "עובדת על זה",
+            "הבנתי",
+            "מטפלת בזה",
+            "דואגת לזה",
+            "מסדרת את זה",
+            "עושה את העבודה",
+            "מוציאה את זה לפועל",
+            "שנייה",
+            "רגע אחד"
+          ],
+          "stopAgent": [
+            "עוצרת",
+            "מכריזה על עצירה",
+            "מסיימת את העבודה",
+            "מביאה את זה לעצירה",
+            "מפסיקה",
+            "מניחה לזה"
+          ],
+          "shellCommand": [
+            "מריצה את זה",
+            "עובדת על זה",
+            "מריצה פקודה",
+            "משלימה את זה",
+            "על זה",
+            "מטפלת בזה",
+            "מוציאה את זה לפועל",
+            "שנייה"
+          ],
+          "code": [
+            "עובדת על זה",
+            "משלימה את זה",
+            "על זה",
+            "מטפלת בזה",
+            "מוציאה את זה לפועל",
+            "שנייה"
+          ],
+          "read": [
+            "קוראת",
+            "עוברת על זה",
+            "מעיפה מבט",
+            "קוראת עד הסוף",
+            "בודקת את הקובץ",
+            "מרפרפת",
+            "פותחת את זה",
+            "מעיינת"
+          ],
+          "write": [
+            "כותבת",
+            "שומרת",
+            "כותבת את הכול",
+            "מעלה על הכתב",
+            "מנסחת את הקובץ",
+            "משלימה את הכתיבה",
+            "מכינה את זה"
+          ],
+          "edit": [
+            "עורכת",
+            "מבצעת שינויים",
+            "מכווננת",
+            "מעדכנת",
+            "מלטשת",
+            "מתאימה דברים",
+            "מוסיפה נגיעות אחרונות"
+          ],
+          "applyPatch": [
+            "מבצעת שינויים",
+            "מחילה את השינויים",
+            "עורכת את הקוד",
+            "מחילה תיקון",
+            "מחברת הכול",
+            "מרכיבה את זה",
+            "מעדכנת את הקוד"
+          ],
+          "strReplace": [
+            "עורכת",
+            "מבצעת שינויים",
+            "מכווננת",
+            "מעדכנת את הטקסט",
+            "מחליפה כמה דברים",
+            "מלטשת"
+          ],
+          "grep": [
+            "מחפשת",
+            "בודקת את זה",
+            "מאתרת את זה",
+            "סורקת",
+            "מוצאת את זה",
+            "צוללת פנימה",
+            "מחפשת בקבצים"
+          ],
+          "glob": [
+            "מחפשת קבצים",
+            "מאתרת קבצים",
+            "סורקת את התיקייה",
+            "מחפשת בקבצים",
+            "מתחקה אחר קבצים",
+            "עוברת על הקבצים"
+          ],
+          "viewImage": [
+            "מעיפה מבט",
+            "צופה בתמונה",
+            "בודקת את התמונה",
+            "מסתכלת על זה",
+            "בוחנת את התמונה",
+            "מתבוננת מקרוב"
+          ],
+          "writeStdin": [
+            "שולחת קלט",
+            "מקלידה",
+            "מעבירה הלאה",
+            "מזינה את זה",
+            "משיבה",
+            "שולחת את זה"
+          ],
+          "toolSearch": [
+            "מחפשת את הכלי הנכון",
+            "מחפשת כלים",
+            "בוחרת כלי",
+            "מחפשת בכלים",
+            "מארגנת את הכלים",
+            "בוחרת איך"
+          ],
+          "requestCredential": [
+            "מבקשת גישה",
+            "מגישה בקשת גישה",
+            "מקבלת אישור",
+            "מסדרת גישה",
+            "בודקת גישה",
+            "מבקשת להתחבר"
+          ],
+          "askUser": [
+            "שואלת אותך",
+            "בודקת איתך",
+            "ממתינה לך",
+            "מחכה להחלטה שלך",
+            "שואלת קודם",
+            "מתייעצת איתך"
+          ],
+          "requestSecureInput": [
+            "מבקשת ערך",
+            "מבקשת גישה",
+            "מבקשת ממך למלא",
+            "מסדרת גישה",
+            "ממתינה לערך",
+            "מבקשת את הפרטים"
+          ],
+          "useSecureValue": [
+            "משתמשת בלי להציץ",
+            "ממלאת את זה",
+            "מזינה את זה",
+            "מעבירה הלאה",
+            "מוסרת את זה",
+            "מכניסה את זה"
+          ],
+          "multiToolUseParallel": [
+            "מלהטטת בין כמה דברים",
+            "עושה כמה דברים",
+            "עובדת במקביל",
+            "מטפלת בכמה דברים",
+            "עובדת בכמה חזיתות",
+            "מריצה דברים יחד"
+          ],
+          "importSource": [
+            "מושכת את זה",
+            "מייבאת את זה",
+            "מביאה את זה",
+            "טוענת את המקור",
+            "מאחזרת את זה",
+            "קולטת את זה"
+          ],
+          "scriptDraft": [
+            "מנסחת טיוטה",
+            "משרטטת את זה",
+            "כותבת את הסקריפט",
+            "מרכיבה את זה",
+            "מכינה ראשי פרקים",
+            "מנסחת את השלבים"
+          ],
+          "html": [
+            "בונה את זה",
+            "מרכיבה את זה",
+            "מסדרת את הפריסה",
+            "מעצבת את זה",
+            "מכינה הדמיה",
+            "מנסחת את הדף"
+          ],
+          "computerUse": [
+            "משתמשת במחשב",
+            "עובדת על שולחן העבודה",
+            "מפעילה את המחשב",
+            "מטפלת בזה",
+            "על זה"
+          ],
+          "browser": [
+            "משתמשת בדפדפן",
+            "בודקת את זה",
+            "גולשת",
+            "בודקת את הדף",
+            "על זה"
+          ],
+          "task": [
+            "על זה",
+            "מטפלת בזה",
+            "עובדת על זה",
+            "דואגת לזה",
+            "משלימה את זה",
+            "מוציאה את זה לפועל"
+          ],
+          "cronAdd": [
+            "מתזמנת את זה",
+            "מגדירה את זה",
+            "מוסיפה את זה",
+            "רושמת בעיפרון",
+            "קובעת את זה"
+          ],
+          "cronList": [
+            "בודקת את לוח הזמנים",
+            "מסתכלת מה מתוכנן",
+            "עוברת על לוח הזמנים",
+            "פותחת את לוח הזמנים"
+          ],
+          "cronRemove": [
+            "מנקה את זה",
+            "מסירה את זה",
+            "מבטלת את זה",
+            "מורידה מלוח הזמנים"
+          ],
+          "cronRun": [
+            "מריצה את זה",
+            "מתניעה את זה",
+            "מפעילה את זה",
+            "מזניקה את זה"
+          ],
+          "cronUpdate": [
+            "מעדכנת את לוח הזמנים",
+            "מתאימה את זה",
+            "מתזמנת מחדש",
+            "מכווננת את התזמון"
+          ],
+          "heartbeatGet": [
+            "עושה בדיקה שוטפת",
+            "בודקת דופק",
+            "בודקת סטטוס",
+            "רואה איך מתקדם"
+          ],
+          "heartbeatRun": [
+            "מריצה בדיקה",
+            "עושה בדיקה שוטפת",
+            "בודקת דופק",
+            "בודקת שזה עובד"
+          ],
+          "heartbeatUpsert": [
+            "שומרת את הסטטוס",
+            "מעדכנת את הבדיקה השוטפת",
+            "רושמת ביומן",
+            "מתעדת את זה"
+          ],
+          "heartbeat": [
+            "עושה בדיקה שוטפת",
+            "בודקת דופק",
+            "בודקת סטטוס"
+          ],
+          "bashOutput": [
+            "בודקת את הפלט",
+            "רואה איך זה הלך",
+            "בודקת מה קורה"
+          ],
+          "killShell": [
+            "עוצרת את זה",
+            "מפסיקה",
+            "מסיימת את העבודה"
+          ],
+          "webSearch": [
+            "מחפשת ברשת",
+            "בודקת את זה",
+            "בודקת באינטרנט",
+            "מחפשת",
+            "שואלת את האינטרנט"
+          ],
+          "webFetch": [
+            "קוראת דף",
+            "פותחת את הדף",
+            "בודקת את הדף",
+            "קוראת את זה ברשת"
+          ],
+          "multiEdit": [
+            "עורכת",
+            "מבצעת שינויים",
+            "מכווננת",
+            "מעדכנת"
+          ],
+          "notebookEdit": [
+            "עורכת את המחברת",
+            "מבצעת שינויים",
+            "מעדכנת"
+          ],
+          "ls": [
+            "מחפשת קבצים",
+            "בודקת את התיקייה",
+            "עוברת על הקבצים"
+          ],
+          "find": [
+            "מחפשת קבצים",
+            "מאתרת קבצים",
+            "מחפשת בקבצים"
+          ],
+          "todoWrite": [
+            "מתכננת את זה",
+            "מכינה תוכנית",
+            "מסדרת את השלבים"
+          ],
+          "noResponse": [
+            "מסיימת",
+            "סוגרת קצוות",
+            "כמעט סיימתי"
+          ],
+          "switchTo": [
+            "מחליפה",
+            "ממשיכה ממקום אחר",
+            "מחליפה הילוך"
+          ],
+          "switchDestination": [
+            "עוברת",
+            "מחליפה מקום",
+            "ממשיכה ממקום אחר",
+            "בדרך לשם"
+          ],
+          "map": [
+            "מכינה מפה",
+            "ממפה את זה",
+            "מאתרת במפה",
+            "מסמנת במפה"
+          ],
+          "connectorStatus": [
+            "בודקת את החיבורים שלך",
+            "בודקת את החשבונות שלך",
+            "רואה מה מחובר"
+          ],
+          "videoGen": [
+            "יוצרת סרטון",
+            "מצלמת את זה",
+            "מפעילה מצלמה",
+            "מתחילה לרנדר"
+          ],
+          "history": [
+            "מסתכלת אחורה"
+          ],
+          "taskHistory": [
+            "בודקת משימה"
+          ],
+          "taskList": [
+            "בודקת משימות"
+          ],
+          "memory": [
+            "בודקת בהערות שלי",
+            "מסתכלת אחורה",
+            "שולפת את ההערות שלי"
+          ],
+          "slackMemory": [
+            "בודקת בהערות שלי",
+            "מסתכלת אחורה",
+            "מתעדכנת"
+          ],
+          "slackRepo": [
+            "בוחרת את המאגר",
+            "בוחרת את הפרויקט"
+          ],
+          "fallback": [
+            "עובדת על זה",
+            "על זה",
+            "שנייה",
+            "רגע אחד",
+            "מטפלת בזה",
+            "בודקת את העניין",
+            "חוקרת את העניין"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "ממתין ל-{name}",
+        "working": "בעבודה…",
+        "completed": "הושלם",
+        "aMessage": "הודעה",
+        "counts": {
+          "running": {
+            "one": "{count} פועלת",
+            "two": "{count} פועלות",
+            "other": "{count} פועלות"
+          },
+          "done": {
+            "one": "{count} הושלמה",
+            "two": "{count} הושלמו",
+            "other": "{count} הושלמו"
+          },
+          "stopped": {
+            "one": "{count} הופסקה",
+            "two": "{count} הופסקו",
+            "other": "{count} הופסקו"
+          },
+          "failed": {
+            "one": "{count} נכשלה",
+            "two": "{count} נכשלו",
+            "other": "{count} נכשלו"
+          },
+          "failedTask": {
+            "one": "{count} נכשלה — {name}",
+            "two": "{count} נכשלו — {name}",
+            "other": "{count} נכשלו — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "המודל הזה"
+      },
+      "resource": {
+        "canvas": "קנבס"
+      },
+      "brainPlace": {
+        "thisComputer": "המחשב הזה",
+        "yourComputer": "המחשב שלכם",
+        "anotherComputer": "מחשב אחר",
+        "workingHereUntil": "עובדת במחשב הזה עד שיחזור {away}",
+        "workingInCloudUntil": "עובדת בענן עד שיחזור {away}",
+        "workingOnUntil": "עובדת על {computer} עד שיחזור {away}",
+        "signInRequired": "התחברו ל-Stella כדי לבחור איפה Stella פועלת.",
+        "conversationGone": "השיחה הזו לא קיימת בחשבון הזה.",
+        "readFailed": "לא ניתן היה לקרוא איפה Stella פועלת ({status})."
+      },
+      "notice": {
+        "outputLimit": "התשובה של Stella נקטעה במגבלת הפלט של המודל.",
+        "couldntAnswer": "Stella לא הצליחה לענות כרגע. נסו שוב.",
+        "claudeCodeMissing": "Stella לא הצליחה לענות: Claude Code לא מותקן במחשב הזה.",
+        "stopped": "הופסק.",
+        "modelUnavailable": "{model} לא זמין כרגע. נסו שוב בעוד כמה דקות, או בחרו מודל אחר.",
+        "couldntAnswerModelUnavailable": "Stella לא הצליחה לענות: {model} לא זמין כרגע. נסו שוב בעוד כמה דקות, או בחרו מודל אחר.",
+        "geminiLimit": "Stella לא הצליחה לענות: חשבון Google שלכם הגיע למגבלת השימוש של Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella לא הצליחה לענות: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "תסתכלי על הצילום הזה.",
+        "attachedContext": "תעזרי לי עם ההקשר המצורף."
       }
     },
     "media": {
@@ -471,7 +1076,9 @@
         "submitting": "שולח…",
         "title": "מדיה",
         "transformVideo": "שנה וידאו"
-      }
+      },
+      "download3dModel": "הורדת המודל התלת-ממדי",
+      "downloadResult": "הורדת התוצאה"
     },
     "usage": {
       "calls": {
@@ -557,7 +1164,15 @@
       },
       "truncatedWarning": "מוצגות 10,000 הקריאות האחרונות בטווח הזה. צמצם את טווח הזמן לקבלת סכומים מדויקים.",
       "tryAgain": "נסה שוב",
-      "viewAllThreads": "הצג את כל השרשורים"
+      "viewAllThreads": "הצג את כל השרשורים",
+      "execution": {
+        "orchestrator": "מתזמר",
+        "subAgent": "תת-סוכן",
+        "agent": "סוכן"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "לא ידוע",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -574,7 +1189,13 @@
       "tryingOn": "מדידת מראות",
       "keep": "שמירה",
       "default": "ברירת מחדל",
-      "kept": "נשמר. אפשר לבקש מ-Stella לשנות כל דבר אחר."
+      "kept": "נשמר. אפשר לבקש מ-Stella לשנות כל דבר אחר.",
+      "places": "מקומות",
+      "age": {
+        "minutes": "{count} דק׳",
+        "hours": "{count} שע׳",
+        "days": "{count} ימ׳"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "דילוג לסוף",
@@ -811,7 +1432,7 @@
         "usedOneTime": "מהשימוש החינמי שלך נוצל",
         "rollingNote": "מפזר את השימוש כך שתקופה עמוסה אחת לא תנצל את כל השבוע.",
         "weeklyNote": "מפזר את השימוש כך ששבוע אחד לא ינצל את כל החודש.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "מגבלת 5 השעות והמגבלה השבועית מפזרות את השימוש לאורך החודש, כך שתקופה עמוסה אחת לא תנצל את כולו.",
         "lighterModel": {
           "rolling": "השתמשת ב-{percent} ממגבלת {hours} השעות, לכן צ'אטים חדשים משתמשים במודל הקל יותר עד {date}.",
           "weekly": "השתמשת ב-{percent} מהמגבלה השבועית, לכן צ'אטים חדשים משתמשים במודל הקל יותר עד {date}.",
@@ -879,6 +1500,17 @@
         "pro": "שימוש גבוה יותר",
         "max": "השימוש הגבוה ביותר"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "שדרוג",
+      "descriptionWill": "{model} לא זמין בתוכנית {plan}. Stella תשתמש במודל המומלץ שלה. שדרגו כדי להחליף מודלים.",
+      "descriptionIs": "{model} לא זמין בתוכנית {plan}. Stella משתמשת במודל המומלץ שלה. שדרגו כדי להחליף מודלים."
+    },
+    "byok": {
+      "useMyOwnKey": "שימוש במפתח שלי"
+    },
+    "planUsage": {
+      "tabsLabel": "תוכנית ושימוש"
     }
   },
   "chat": {
@@ -955,65 +1587,218 @@
       "pillAction": "חבר את התוכנית שלך",
       "continue": "חיברתי את {plan}. אפשר להמשיך.",
       "continueUpgraded": "עברתי ל-{plan}. אפשר להמשיך.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "או לחבר מנוי שכבר יש לך",
+      "orConnectChatGpt": "או לחבר את מנוי ה-ChatGPT שלך",
+      "planReady": "תוכנית {plan} שלך פעילה.",
+      "planSending": "תוכנית {plan} שלך פעילה. ההודעה שלך נשלחת…",
       "starterLead": "כרגע בשימוש: בינה מלאכותית למתחילים. יש לך Claude,‏ ChatGPT או Gemini?",
       "starterLeadChatGpt": "כרגע בשימוש: בינה מלאכותית למתחילים. יש לך ChatGPT?",
       "starterAction": "לחבר בלי תוספת תשלום"
+    },
+    "providerError": {
+      "chooseModel": "בחירת מודל",
+      "upgrade": "שדרוג",
+      "openAiPlans": "פתיחת מינויי AI",
+      "chatGptMissing": {
+        "title": "התחברו ל-ChatGPT במחשב הזה",
+        "description": "מודל ChatGPT שבחרתם דורש התחברות ל-ChatGPT כאן. התחברו בהגדרות › מינויי AI, או בחרו מודל אחר."
+      },
+      "keyNeeded": {
+        "title": "נדרש מפתח ספק",
+        "description": "Stella לא הצליחה להשתמש במודל שבחרתם כי מפתח ה-API שלו חסר או שלא ניתן לקרוא אותו. הוסיפו אותו או בדקו אותו שוב ב“מודלים”, או בחרו מודל אחר.",
+        "descriptionNamed": "Stella לא הצליחה להשתמש במודל שבחרתם כי מפתח {name} API שלו חסר או שלא ניתן לקרוא אותו. הוסיפו אותו או בדקו אותו שוב ב“מודלים”, או בחרו מודל אחר.",
+        "addKey": "הוספת מפתח {name}"
+      },
+      "modelUnavailable": {
+        "title": "המודל אינו זמין",
+        "routeDescription": "Stella לא הצליחה להשתמש במודל שבחרתם. בחרו מודל אחר כדי להמשיך.",
+        "description": "Stella לא הצליחה להשתמש במודל שנבחר עם הספק שלו. בחרו מודל אחר כדי להמשיך."
+      },
+      "noModel": {
+        "title": "אין מודל זמין",
+        "description": "התחברו כדי להשתמש ב-Stella, או הוסיפו מפתח ספק משלכם כדי להמשיך."
+      },
+      "claudeCodeUnusable": {
+        "title": "לא ניתן להפעיל את Claude Code"
+      },
+      "claudeUsageLimit": {
+        "title": "הגעתם למגבלת השימוש של Claude",
+        "description": "תוכנית Claude שלכם הגיעה למגבלת השימוש. נסו שוב אחרי שהיא תתאפס."
+      },
+      "chatGptAuth": {
+        "title": "התחברו שוב ל-ChatGPT",
+        "description": "ChatGPT סיים את ההתחברות במחשב הזה. התחברו שוב במינויי AI, או בחרו מודל אחר."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT לא מאפשר להריץ את Stella בחשבון הזה",
+        "description": "לפי ChatGPT, החשבון או סביבת העבודה הזו לא יכולים להשתמש בתוכנית שלהם באפליקציות אחרות. חברו חשבון ChatGPT שהתוכנית שלו כוללת את Codex, או בחרו מודל אחר."
+      },
+      "chatGptUsageLimit": {
+        "title": "הגעתם למגבלת השימוש של ChatGPT",
+        "description": "הגעתם למגבלת השימוש של תוכנית ChatGPT שלכם. בחרו מודל אחר עכשיו, או נסו שוב אחרי שהיא תתאפס."
+      },
+      "geminiUsageLimit": {
+        "title": "הגעתם למגבלת השימוש של Gemini",
+        "description": "מכסת Gemini או קרדיט ה-AI בחשבון Google שלכם נגמרו. בחרו מודל אחר עכשיו, או נסו שוב אחרי ש-Google תאפס אותם."
+      },
+      "geminiLogin": {
+        "title": "Gemini מנותק במחשב הזה",
+        "description": "התחברו עם Google בהגדרות › מינויי AI, או בחרו מודל אחר."
+      },
+      "providerUsageLimit": {
+        "title": "הגעתם למגבלה של ספק המודל",
+        "description": "לפי הספק של המודל שנבחר, התוכנית, המכסה או הקרדיט שלכם נגמרו. בחרו מודל אחר, או בדקו את החשבון הזה."
+      },
+      "rateLimit": {
+        "tooManyTitle": "יותר מדי בקשות בבת אחת",
+        "title": "הגעתם למגבלת השימוש של המודל",
+        "description": "המודל הזה הגיע למגבלת שימוש זמנית. בחרו מודל אחר או נסו שוב בעוד זמן קצר.",
+        "stellaDetail": "Stella מקבלת מהחשבון הזה יותר בקשות למודלים ממה שהיא מטפלת בהן בבת אחת. המתינו דקה ונסו שוב."
+      },
+      "accountAuth": {
+        "title": "התחברו שוב",
+        "description": "Stella צריכה שתחברו מחדש את החשבון שלכם לפני שתמשיך."
+      },
+      "providerAccess": {
+        "title": "נדרשת גישה לספק",
+        "description": "חברו מחדש את הספק שנבחר או בחרו מודל אחר כדי להמשיך."
+      },
+      "chatGptModelRestriction": {
+        "title": "המודל הזה לא כלול בתוכנית ChatGPT שלכם",
+        "description": "ChatGPT לא מציע את המודל שנבחר לחשבון הזה. בחרו אחד מהמודלים שבתוכנית שלכם."
+      },
+      "contextLimit": {
+        "title": "הצ׳אט הזה ארוך מדי",
+        "description": "התחילו צ׳אט חדש או הסירו חלק מהקבצים המצורפים, ואז נסו שוב."
+      },
+      "contentBlocked": {
+        "title": "המודל לא הצליח לענות על זה",
+        "description": "המודל חסם את הבקשה הזו. נסו לנסח אותה אחרת או בחרו מודל אחר."
+      },
+      "localModelUnreachable": {
+        "title": "המודל המקומי שלכם לא פועל"
+      },
+      "localModelMissing": {
+        "title": "המודל המקומי הזה לא מותקן"
+      },
+      "timeout": {
+        "title": "התגובה לא הגיעה בזמן",
+        "description": "המודל לא הגיב בזמן. נסו שוב."
+      },
+      "network": {
+        "title": "Stella לא הצליחה להתחבר",
+        "description": "בדקו את החיבור לאינטרנט ונסו שוב."
+      },
+      "modelUnavailableNow": {
+        "title": "המודל הזה אינו זמין כרגע"
+      },
+      "couldntAnswer": {
+        "title": "Stella לא הצליחה לענות כרגע"
+      },
+      "serviceUnavailable": {
+        "title": "Stella מתקשה להתחבר",
+        "description": "שירות המודל אינו זמין זמנית. נסו שוב בעוד רגע."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT לא קיבל את הבקשה הזו",
+        "description": "ChatGPT סירב לבקשה הזו בתוכנית שלכם. נסו שוב, או בחרו מודל אחר."
+      },
+      "malformed": {
+        "title": "Stella לא הצליחה לשלוח את הבקשה הזו",
+        "description": "משהו בפורמט הבקשה לא התקבל. נסו שוב."
+      },
+      "unknown": {
+        "title": "Stella לא הצליחה לסיים",
+        "description": "Stella לא הצליחה לסיים את התגובה הזו. נסו שוב."
+      },
+      "planLimit": {
+        "description": "Stella מושהית עד שהמגבלה שלכם תתאפס. הוסיפו קרדיט נוסף או שדרגו כדי להמשיך עכשיו."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella עדיין עולה",
+      "startingDescription": "נסו שוב בעוד רגע.",
+      "syncingTitle": "ההתחברות עדיין מסתנכרנת",
+      "syncingDescription": "המתינו כמה שניות ונסו שוב.",
+      "setupTitle": "ההגדרה של Stella לא הושלמה",
+      "setupDescription": "הפעילו מחדש את Stella ונסו שוב.",
+      "couldNotStartTitle": "Stella לא הצליחה לעלות",
+      "runtimeMissing": "סביבת ההרצה של Stella אינה זמינה.",
+      "runtimeUnavailable": "סביבת ההרצה של Stella אינה זמינה.",
+      "holdFailed": "לא ניתן היה להחזיק את ההודעה הזו בתור אחרי ההודעה שלפניה. שלחו אותה שוב בעוד רגע."
+    },
+    "messageNotSent": "ההודעה לא נשלחה",
+    "messageNotDelivered": "ההודעה לא נמסרה",
+    "safeguard": {
+      "failed": "זה לא הצליח: {error}",
+      "title": "התשובה הזו נעצרה",
+      "titleAfterRemoval": "מערכת הבטיחות עדיין עוצרת",
+      "description": "זה יכול לקרות בטעות. הסירו את ההודעות שגרמו לעצירה והמשיכו.",
+      "descriptionSwitch": "זה יכול לקרות בטעות. הסירו את ההודעות שגרמו לעצירה והמשיכו, או המשיכו עם {label}.",
+      "descriptionModel": "מערכת הבטיחות של {model} עצרה אותה. זה יכול לקרות בטעות. הסירו את ההודעות שגרמו לעצירה והמשיכו.",
+      "descriptionModelSwitch": "מערכת הבטיחות של {model} עצרה אותה. זה יכול לקרות בטעות. הסירו את ההודעות שגרמו לעצירה והמשיכו, או המשיכו עם {label}.",
+      "descriptionAfterRemoval": "כנראה שמשהו מוקדם יותר בשיחה מפעיל אותה. הסירו גם את ההודעות האלה, או התחילו מחדש: ההיסטוריה שלכם נשארת, ו-Stella מתחילה שוב בלי ההקשר הקודם.",
+      "remove": "הסרת ההודעות",
+      "continueWith": "המשך עם {label}",
+      "startFresh": "התחלה מחדש",
+      "cleared": "התחלנו מחדש. Stella כבר לא רואה את השיחה שלפני הנקודה הזו.",
+      "continuing": "ממשיכים עם {label}.",
+      "stoppedReply": "מערכת הבטיחות של המודל עצרה את התשובה הזו."
+    },
+    "messageSound": {
+      "unavailable": "הגדרות צליל ההודעות אינן זמינות בחלון זה."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "מבטל…",
+      "done": "סיום",
+      "finishing": "מסיים…",
+      "useCloudBrowser": "שימוש בדפדפן של Stella"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "הזינו את הקוד הזה באתר ואז חזרו לכאן.",
+      "codeLabel": "קוד",
+      "copied": "הועתק",
+      "copy": "העתקת הקוד",
+      "open": "פתיחת האתר",
+      "title": "התחברות ל-{origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "זה לא עבר. נסו שוב.",
+      "expired": "ההתחברות הזו כבר לא נדרשת.",
+      "liveView": "לא ניתן היה לטעון את דף ההתחברות. נסו שוב.",
+      "liveViewBoundary": "לא ניתן היה לטעון את דף ההתחברות.",
+      "verificationUrl": "לא ניתן היה לפתוח את הדף הזה."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "הזנת קוד עבור {origin}",
+      "open": "פתיחה",
+      "signIn": "התחברות ל-{origin}",
+      "title": "מחכה לכם"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella תבקש מכם להתחבר שוב בפעם הבאה.",
+      "confirmTitle": "להתנתק מכל האתרים?",
+      "defaultProfile": "התחברויות שמורות",
+      "description": "אתרים ש-Stella התחברה אליהם בשבילכם.",
+      "reset": "איפוס",
+      "resetComplete": "התנתקתם מכל האתרים.",
+      "resetFailed": "לא ניתן היה להתנתק. נסו שוב.",
+      "resetting": "מאפס…",
+      "title": "התחברויות בדפדפן"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "התחברו כדי להמשיך. Stella לא רואה מה שאתם מקלידים.",
+      "checking": "משלים התחברות ל-{origin}",
+      "frameTitle": "התחברות ל-{origin}",
+      "localNotice": "Stella לא רואה מה שאתם מקלידים",
+      "localOriginFallback": "עברנו לדפדפן של Stella כדי להשלים את ההתחברות.",
+      "localTransferFallback": "לא ניתן היה לאמת את ההתחברות הזו. נסו שוב בדפדפן של Stella.",
+      "preparing": "טוען התחברות…",
+      "privateNotice": "Stella לא רואה מה שאתם מקלידים",
+      "resumingBody": "Stella תמשיך מהמקום שבו עצרה.",
+      "title": "התחברות ל-{origin}"
     }
   },
   "cloudConnector": {
@@ -1031,7 +1816,9 @@
       "connected": "Google חובר",
       "connectedBody": "{email} מחובר ל-Stella.",
       "failed": "Google לא חובר",
-      "failedBody": "התחילו לחבר את Google מחדש מתוך Stella."
+      "failedBody": "התחילו לחבר את Google מחדש מתוך Stella.",
+      "signInFirst": "התחברו ל-Stella, ואז חברו שוב את Google.",
+      "checkConnection": "בדקו את החיבור ונסו שוב."
     }
   },
   "common": {
@@ -1057,12 +1844,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "הכתב הודעה",
+      "dictateStop": "עצור הכתבה ושלח",
+      "readAloudOff": "הקראת תשובות: כבויה",
+      "readAloudOn": "הקראת תשובות: פעילה",
+      "voice": "התחל שיחה קולית",
+      "voiceStop": "סיים שיחה קולית"
     },
     "badge": {
       "running": {
@@ -1072,20 +1859,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "פתח ב-Stella",
+      "typing": "Stella עונה"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "שאלו את Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "סגור את שדה השאלה",
+      "open": "שאלו את Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "הסתר את המלווה",
+      "openStella": "פתח את Stella",
+      "quit": "צא מ-Stella"
     }
   },
   "desktop": {
@@ -1099,6 +1886,13 @@
         "quit": "צא",
         "relaunch": "הפעל מחדש",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "אישור",
+        "copyCommand": "העתק פקודה",
+        "message": "Linux עלול לסגור את Stella במחשב הזה ללא אזהרה",
+        "detailNoRtkit": "Stella הופעלה עם מגבלת זמן מעבד בזמן אמת של 0, ולכן Linux יכול לסגור חלקים ממנה ללא אזהרה: החלון עשוי להיטען מחדש, או ש-Stella תיסגר מעצמה.\n\nזה קורה כש-RealtimeKit (rtkit) לא מותקן: במצב כזה PipeWire קובע את המגבלה הזו בסביבת שולחן העבודה שלך, וכל אפליקציה שנפתחת ממנה יורשת אותה.\n\nכדי לתקן, התקינו את rtkit (למשל {pacman} או {apt}), ואז התנתקו מהמחשב והתחברו מחדש.\n\nלחלופין, בלי להתקין דבר, כבו את הבקשה של PipeWire לזמן אמת עבור אפליקציות: {button} מעתיק את הפקודה ללוח. הריצו אותה בטרמינל, ואז התנתקו מהמחשב והתחברו מחדש.",
+        "detailInherited": "Stella הופעלה עם מגבלת זמן מעבד בזמן אמת של 0, ולכן Linux יכול לסגור חלקים ממנה ללא אזהרה: החלון עשוי להיטען מחדש, או ש-Stella תיסגר מעצמה.\n\nמה שפתח את Stella העביר לה את המגבלה הזו. התנתקו מהמחשב והתחברו מחדש, ואז פתחו את Stella מתפריט האפליקציות. אם זה ממשיך לקרות, הריצו את {command} בטרמינל: התוצאה לא אמורה להיות 0. סביבות שולחן עבודה ללא RealtimeKit (rtkit) גורמות לכך דרך PipeWire, והתקנת rtkit פותרת את הבעיה."
       }
     },
     "oauth": {
@@ -1127,6 +1921,313 @@
     },
     "update": {
       "holding": "מעדכן את Stella"
+    },
+    "startup": {
+      "profileInUse": "עותק אחר של Stella עדיין פועל במחשב הזה ואינו מגיב. הפעלה מחדש של המחשב תסגור אותו.",
+      "failedFallback": "Stella נתקלה בשגיאה בזמן ההפעלה."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "השינוי הזה מנע מ-Stella לפעול, ולכן הוא בוטל.",
+        "stoppedShowing": "השינוי הזה מנע מ-Stella להופיע, ולכן הוא בוטל.",
+        "runtimeStopped": "השינוי הזה מנע מסביבת ההרצה של Stella לעלות, ולכן הוא בוטל.",
+        "runtimeWouldNotStart": "סביבת ההרצה של Stella לא עולה עם השינוי הזה, ולכן הוא לא נוסף.",
+        "windowCouldNotShow": "החלון לא הצליח להציג את השינוי הזה."
+      },
+      "unknownUpdate": "עדכון לא ידוע."
+    },
+    "menu": {
+      "delete": "מחק",
+      "forceReload": "אלץ טעינה מחדש",
+      "bringAllToFront": "הבא הכול לקדמה",
+      "help": "עזרה",
+      "hideOthers": "הסתר אחרים",
+      "minimize": "מזער",
+      "pasteAndMatchStyle": "הדבק והתאם סגנון",
+      "redo": "בצע שוב",
+      "actualSize": "גודל אמיתי",
+      "selectAll": "בחר הכול",
+      "services": "שירותים",
+      "openRecent": "פתח אחרונים",
+      "clearMenu": "נקה תפריט",
+      "showSubstitutions": "הצג החלפות",
+      "smartQuotes": "מירכאות חכמות",
+      "smartDashes": "מקפים חכמים",
+      "textReplacement": "החלפת מלל",
+      "startSpeaking": "התחל לדבר",
+      "stopSpeaking": "הפסק לדבר",
+      "toggleDeveloperTools": "הצג/הסתר כלים למפתחים",
+      "toggleFullScreen": "הפעל/בטל מסך מלא",
+      "undo": "בטל",
+      "showAll": "הצג הכול",
+      "window": "חלון",
+      "zoom": "הגדל/הקטן",
+      "zoomIn": "הגדל",
+      "zoomOut": "הקטן",
+      "checkSpellingWhileTyping": "בדוק איות תוך כדי הקלדה",
+      "file": "קובץ",
+      "edit": "עריכה",
+      "view": "תצוגה",
+      "share": "שתף",
+      "closeWindow": "סגור חלון",
+      "close": "סגור",
+      "about": "אודות",
+      "aboutApp": "אודות {app}",
+      "hideApp": "הסתר את {app}",
+      "quitApp": "סיים את {app}",
+      "exit": "יציאה",
+      "quit": "צא",
+      "substitutions": "החלפות",
+      "speech": "דיבור"
+    },
+    "power": {
+      "working": "Stella עובדת"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "האפליקציה הזו כבר לא נמצאת במחשב הזה.",
+        "noHelper": "לאפליקציה הזו אין רכיב עזר במחשב הזה.",
+        "untrusted": "רכיב העזר של האפליקציה הזו לא פועל עבור מכשירים אחרים: Stella לא שמרה אותו במחשב הזה.",
+        "changed": "רכיב העזר של האפליקציה הזו השתנה מאז ש-Stella שמרה אותו, ולכן הוא לא פועל. בקשו מ-Stella במחשב הזה לשמור את האפליקציה מחדש.",
+        "badPath": "זה לא נתיב ברכיב העזר של האפליקציה.",
+        "badMethod": "רכיב העזר של האפליקציה לא יכול לקבל בקשת {method}.",
+        "tooLarge": "מה שהאפליקציה שולחת לרכיב העזר שלה ממכשיר אחר מוגבל ל-{megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "המיקרופון לא התחיל לפעול: בדקו שמחובר מיקרופון ושמותר ל-Stella להשתמש בו",
+        "micUnavailable": "המיקרופון אינו זמין: הוא כבוי בהגדרות של Stella, או של-Stella אין הרשאה להשתמש בו",
+        "micCouldNotOpen": "לא ניתן היה לפתוח את המיקרופון",
+        "micStopped": "המיקרופון הפסיק לפעול",
+        "audioTookTooLong": "קריאת השמע הזה ארכה זמן רב מדי",
+        "audioTooLong": "השמע הזה ארוך מדי לתמלול",
+        "audioSampleRate": "קצב הדגימה של השמע הזה אינו קצב ש-Stella קוראת",
+        "audioChannels": "בשמע הזה יש יותר ערוצים ממה ש-Stella קוראת",
+        "dictationNotReady": "ההכתבה של Stella עדיין לא מוכנה: נסו שוב בעוד רגע"
+      },
+      "versionGone": "הגרסה הזו כבר לא נמצאת בשיחה הזו.",
+      "engineDidNotStart": "מנוע החלונות של Stella לא הפעיל אותה (אין תשובה במשך {seconds} שנ׳)",
+      "fileGone": "הקובץ של התצוגה כבר לא קיים.",
+      "cannotRead": "לא ניתן לקרוא את התצוגה: {error}",
+      "folders": {
+        "nothingAt": "אין שום דבר בנתיב “{path}” בתיקייה",
+        "gone": "התיקייה “{name}” כבר לא קיימת: בחרו אותה שוב",
+        "moved": "התיקייה “{name}” הועברה או השתנתה: בחרו אותה שוב",
+        "replaced": "התיקייה “{name}” הוחלפה בתיקייה אחרת: בחרו אותה שוב",
+        "protected": "אלה הנתונים של Stella עצמה, ותצוגות לא יכולות לגשת אליהם: בחרו תיקייה אחרת",
+        "cannotRead": "המערכת לא מאפשרת ל-Stella לקרוא את “{path}”",
+        "cannotChange": "המערכת לא מאפשרת ל-Stella לשנות את “{path}”",
+        "exists": "“{path}” כבר קיים",
+        "outside": "“{path}” מוביל אל מחוץ לתיקייה, ולכן התצוגה לא יכולה לגשת אליו",
+        "needsView": "תיקיות פועלות בתצוגה או באפליקציה שנוצרה בכלי view ופתוחה במחשב הזה",
+        "protectedPath": "“{path}” שייך לנתונים של Stella עצמה, ותצוגות לא יכולות לגשת אליהם",
+        "notFolderAnymore": "“{name}” כבר אינו תיקייה",
+        "fileInPath": "“{name}” בתוך “{path}” הוא קובץ, לא תיקייה",
+        "folderNotFile": "“{path}” הוא תיקייה, לא קובץ",
+        "tooBigToRead": "הגודל של “{path}” הוא {size} MB; תצוגות קוראות קבצים של עד {max} MB (השתמשו ב-{call} כדי להציג או לשמור קובץ גדול יותר)",
+        "isFolder": "“{path}” הוא תיקייה",
+        "fileNotFolder": "“{path}” הוא קובץ, לא תיקייה",
+        "isFile": "“{path}” הוא קובץ",
+        "copyEntries": "העתקה יכולה ליצור עד {count} קבצים ותיקיות",
+        "copyBytes": "העתקה יכולה לכלול עד {gigabytes} GB",
+        "tooBigToHold": "“{path}” גדול מ-{gigabytes} GB, גדול מכדי שתצוגה תוכל להחזיק אותו",
+        "holdsData": "“{path}” מכיל נתונים של Stella עצמה, ותצוגות לא יכולות להעביר או להעתיק אותם",
+        "insideItself": "אי אפשר להכניס את “{path}” לתוך עצמו",
+        "existsOverwrite": "“{path}” כבר קיים (העבירו {option} כדי להחליף אותו)",
+        "onlyFileReplaces": "“{path}” כבר נמצא שם; רק קובץ יכול להחליף קובץ",
+        "differentDisks": "“{from}” ו-“{to}” נמצאים בדיסקים שונים: העתיקו אותו ואז הסירו את המקור",
+        "notThisView": "התיקייה הזו כבר לא שייכת לתצוגה הזו: בחרו אותה שוב באמצעות {call}",
+        "pickedGone": "{path} לא קיים",
+        "pickedNotFolder": "{path} אינו תיקייה",
+        "wholeDisk": "דיסק שלם לא יכול לשמש תיקייה של תצוגה: בחרו תיקייה בתוכו",
+        "bytesLimit": "בייטים מתצוגה יכולים להגיע עד {megabytes} MB",
+        "holdsDataRemove": "“{path}” מכיל נתונים של Stella עצמה, ותצוגות לא יכולות להסיר אותם"
+      },
+      "trash": {
+        "otherDisk": "{name} נמצא בדיסק אחר מזה של הפח, ולכן לא הוסר",
+        "failed": "לא ניתן היה להעביר את {name} לפח ({error})",
+        "recycleBinFailed": "לא ניתן היה להעביר את {name} לסל המיחזור",
+        "recycleBinFailedDetail": "לא ניתן היה להעביר את {name} לסל המיחזור: {error}",
+        "none": "במערכת הזו אין פח ש-Stella יכולה להשתמש בו"
+      },
+      "files": {
+        "limit": "קבצים מתצוגה יכולים להיות בגודל של עד {megabytes} MB",
+        "tooBig": "{name} גדול מ-{megabytes} MB, גדול מכדי לקרוא אותו בתצוגה"
+      }
+    },
+    "draftPreview": {
+      "gone": "הטיוטה “{name}” כבר לא בתהליך (היא הושלמה או הוסרה).",
+      "title": "תצוגה מקדימה: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "התחילה הכתבה אחרת.",
+      "stopped": "המיקרופון הפסיק לפעול.",
+      "couldNotOpen": "לא ניתן היה לפתוח את המיקרופון.",
+      "takenElsewhere": "משהו אחר ב-Stella התחיל להשתמש במיקרופון."
+    },
+    "fileDialog": {
+      "images": "תמונות",
+      "files": "קבצים"
+    },
+    "files": {
+      "missingSource": "קובץ המקור חסר.",
+      "onlyFiles": "אפשר לשמור רק קבצים.",
+      "missingLink": "הקישור לקובץ חסר.",
+      "onlyWebLinks": "אפשר לשמור רק קישורי אינטרנט.",
+      "downloadFailed": "לא ניתן היה להוריד את הקובץ ({status}).",
+      "couldNotReadImage": "לא ניתן היה לקרוא את התמונה.",
+      "nothingCopyableInAttachment": "אין בקובץ המצורף תוכן שאפשר להעתיק.",
+      "nothingToCopy": "אין מה להעתיק."
+    },
+    "lockedComputerUse": {
+      "macOnly": "שימוש במחשב נעול זמין רק ב-macOS.",
+      "statusUnavailable": "מצב השימוש במחשב נעול אינו זמין.",
+      "enableFailed": "הפעלת השימוש במחשב נעול נכשלה.",
+      "installIncomplete": "התקנת השימוש במחשב נעול לא הושלמה."
+    },
+    "permissions": {
+      "resetScreen": "לאפס את הרשאת המסך עבור Stella?",
+      "resetMicrophone": "לאפס את הרשאת המיקרופון עבור Stella?",
+      "resetDetail": "Stella תצטרך לבקש את ההרשאה הזו שוב בפעם הבאה שתשתמשו בתכונה שדורשת אותה."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "קטלוג המודלים של סביבת ההרצה של Stella עדיין לא מוכן."
+    },
+    "shortcuts": {
+      "unavailable": "הקיצור “{shortcut}” של {label} אינו זמין.",
+      "keptInstead": "{error} במקומו נשאר פעיל הקיצור “{shortcut}”.",
+      "noFallback": "{error} אין קיצור חלופי פעיל.",
+      "dictation": "הכתבה",
+      "voiceRealtime": "קול בזמן אמת",
+      "recordScreen": "הקלטת מסך"
+    },
+    "voice": {
+      "addOpenAiKey": "הוסיפו מפתח OpenAI במודלים כדי להשתמש בו לקול.",
+      "addXaiKey": "הוסיפו מפתח xAI במודלים כדי להשתמש בו לקול.",
+      "standInRefused": "ה-AI של העותק הזה הוא מחליף לבדיקות, שעונה מתוך תסריט ולא פונה לאף ספק אמיתי: קול לא זמין כאן (הפעילו את העותק עם --ai real כדי להשתמש בו)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "לאפשר עבודה מהמכשירים האחרים שלך?",
+      "notificationBodyNamed": "התקבלה בקשה מ-{device} להריץ עבודה במחשב הזה. פתחו את Stella כדי לענות.",
+      "notificationBody": "אחד המכשירים האחרים שלך ביקש להריץ עבודה במחשב הזה. פתחו את Stella כדי לענות."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "הודעה אחת שלא נקראה מ-Stella",
+        "two": "{count} הודעות שלא נקראו מ-Stella",
+        "other": "{count} הודעות שלא נקראו מ-Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella עדיין מאמתת את ההתחברות שלך.",
+      "verificationTimeout": "האימות האנושי לא הושלם בדפדפן שלך. נסו שוב.",
+      "verificationBrowser": "Stella לא הצליחה לפתוח את הדפדפן שלך לצורך אימות אנושי.",
+      "unreachable": "לא ניתן היה להגיע לשירות ההזדהות.",
+      "malformedSession": "שירות ההזדהות החזיר נתוני התחברות פגומים.",
+      "verificationPending": "אימות ההתחברות עדיין ממתין.",
+      "sessionListUnreadable": "רשימת ההתחברויות התקבלה במצב שלא ניתן לקרוא.",
+      "sessionInactive": "ההתחברות הזו כבר לא פעילה."
+    },
+    "agentWork": {
+      "backgroundWork": "עבודה ברקע",
+      "canvas": "קנבס",
+      "workingOnTasks": {
+        "one": "בעבודה על משימה אחת",
+        "two": "בעבודה על {count} משימות",
+        "other": "בעבודה על {count} משימות"
+      },
+      "progress": "{completed} מתוך {total} הושלמו",
+      "finished": "הסתיים",
+      "workingInBackground": "עובד ברקע",
+      "task": "משימה"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella צריכה לפתוח את {name} בדפדפן שלך. הזינו את הקוד שמוצג כאן כדי לאשר את החיבור.",
+      "purpose": "חיבור {name}",
+      "apiKeyDetail": "Stella צריכה את מפתח {name} שלך כדי להשתמש בו. הוא נשמר במחשב הזה עבור {name} בלבד, ולעולם לא מוצג לסוכן.",
+      "keyLabel": "מפתח {name}",
+      "withCode": "{description} הזינו שם את הקוד הזה: {code}",
+      "openDefault": "Stella צריכה לפתוח את {name} בדפדפן שלך.",
+      "signInDetail": "Stella צריכה שתתחברו ל-{name} בדפדפן שלך.",
+      "signInLabel": "התחברות ל-{name}",
+      "openSignInPage": "פתיחת דף ההתחברות",
+      "notNow": "לא עכשיו"
+    },
+    "browserExtensionConnect": {
+      "name": "הרחבת הדפדפן של Stella",
+      "description": "מאפשרת ל-Stella לעבוד בדפדפן שלך, בלשוניות משלה, כך שאתרים נפתחים כשאתם כבר מחוברים.",
+      "reason": "הדפדפן של Stella פועל גם בלעדיה, אבל המשימה הזו צריכה אתר שאתם מחוברים אליו.",
+      "rootUnavailable": "תיקיית השורש של Stella אינה זמינה.",
+      "failed": "החיבור נכשל."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} נשמר ב-Stella Drive באופן מקוון בלבד, ו-Stella עדיין לא מוכנה להוריד אותו. נסו שוב בעוד רגע.",
+      "onlineOnly": "{name} נשמר באופן מקוון בלבד. התחברו לאינטרנט כדי לפתוח אותו.",
+      "downloadFailedDetail": "Stella Drive לא הצליח להוריד את {name} ({error}).",
+      "downloadFailed": "Stella Drive לא הצליח להוריד את {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "התחברו כדי לפתוח קבצים מהמכשירים האחרים שלך.",
+      "computerNoAnswer": "המחשב ההוא לא הצליח לענות.",
+      "signedOutComputers": "התחברו כדי לפתוח קבצים מהמחשבים האחרים שלך.",
+      "cloudUnreachable": "לא ניתן היה להגיע לענן של Stella כדי לפתוח את הקובץ הזה.",
+      "unreadableAnswer": "המחשב ההוא שלח תשובה שלא ניתן לקרוא."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter דחה את מפתח ה-API שלך. בדקו אותו במודלים, תחת OpenRouter.",
+      "openRouterNoCredit": "נגמר הקרדיט בחשבון ה-OpenRouter שלך.",
+      "openRouterFailedDetail": "OpenRouter לא הצליח לתמלל את זה ({status}): {error}.",
+      "openRouterFailed": "OpenRouter לא הצליח לתמלל את זה ({status}).",
+      "endedEarly": "ההכתבה הסתיימה לפני שתומללה.",
+      "slowToGetReady": "הכנת ההכתבה במחשב הזה ארכה זמן רב מדי.",
+      "tooSlow": "ההכתבה במחשב הזה ארכה זמן רב מדי.",
+      "onDeviceMissing": "ההכתבה במכשיר אינה מותקנת.",
+      "onDeviceStopped": "ההכתבה במכשיר הפסיקה לפעול.",
+      "onDeviceFailed": "ההכתבה במכשיר נכשלה ({code})."
+    },
+    "modelDownload": {
+      "locked": "עותק אחר של Stella במחשב הזה מוריד את המודל הזה.",
+      "lockedDictation": "עותק אחר של Stella במחשב הזה מוריד את מודל ההכתבה.",
+      "lockedWakeWord": "עותק אחר של Stella במחשב הזה מוריד את מודל מילת ההפעלה."
+    },
+    "showStella": {
+      "windowUnavailable": "לא ניתן היה לפתוח את החלון של Stella כדי להכין את ההקלטה.",
+      "notWaiting": "ההקלטה הזו כבר לא ממתינה.",
+      "discarded": "ההקלטה בוטלה.",
+      "notInstalled": "הקלטת מסך אינה מותקנת במחשב הזה."
+    },
+    "officePreview": {
+      "failed": "התצוגה המקדימה של Office נכשלה.",
+      "timedOut": "הזמן שהוקצב לתצוגה המקדימה של Office תם.",
+      "unsupportedFormat": "התצוגה המקדימה של Office תומכת בקובצי .docx, .xlsx, .xlsm ו-.pptx.",
+      "deviceOffline": "הקובץ הזה נמצא ב-{device}, שאינו מקוון. פתחו שם את Stella כדי לראות תצוגה מקדימה שלו.",
+      "notAFile": "היעד של התצוגה המקדימה של Office אינו קובץ: {path}"
+    },
+    "display": {
+      "driveUnavailable": "ה-Drive שלך אינו זמין כרגע.",
+      "noPagePreview": "לדף הזה אין תצוגה מקדימה.",
+      "notAFolder": "לא תיקייה: {path}",
+      "fileTooLarge": "הקובץ גדול מכדי להציג אותו ({size} בייטים, המגבלה היא {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "הדפדפן של Stella פועל, אבל בלי ההתחברויות מהדפדפן שלך: המופע הזה של Stella מריץ גשר דפדפן מבודד, שהרחבת הדפדפן לא יכולה להגיע אליו (אין מארח native-messaging, ויציאת ה-loopback פרטית). הפעילו את אפליקציית Stella המותקנת, או הפעילו את המופע הזה עם {setting}, כדי להשתמש בהתחברויות שלך.",
+        "bridgeMissing": "קובץ ההפעלה של גשר stella-browser אינו מותקן לפלטפורמה הזו, ולכן סוכנים לא יכולים לשלוט בדפדפן של Stella ואי אפשר לייבא את ההתחברויות שלך. התקינו מחדש את stella-browser או שחזרו אותו.",
+        "extensionNotInstalled": "הדפדפן של Stella פועל גם בלי ההרחבה, אבל דפים נפתחים בלי התחברות. כדי להשתמש בהתחברויות מהדפדפן שלך, התקינו את הרחבת הדפדפן של Stella מ-{url}, ואז לחצו על “חיבור” בחלונית הדפדפן של Stella.",
+        "extensionDisconnected": "הדפדפן של Stella פועל, אבל כרגע הוא לא משתמש בהתחברויות מהדפדפן שלך: הרחבת הדפדפן של Stella מותקנת, אבל לא התחברה לגשר. פתחו לשונית, או עברו ללשונית קיימת, בדפדפן שבו היא מותקנת, ואז לחצו על “חיבור” בחלונית הדפדפן של Stella.",
+        "authorizationFailed": "הדפדפן של Stella פועל, אבל לא הצליח לקבל הרשאה מול שירות גשר הדפדפן כדי לייבא את ההתחברויות שלך. הפעלה מחדש של Stella מנפיקה מחדש את האסימון שלה.",
+        "connectionLost": "הדפדפן של Stella פועל, אבל איבד את הקשר לגשר הדפדפן, ולכן ההתחברויות שלך לא נשארות מסונכרנות. Stella ממשיכה לנסות שוב.",
+        "unreachable": "הדפדפן של Stella פועל, אבל לא הצליח להגיע לגשר הדפדפן כדי לייבא את ההתחברויות שלך. Stella הפעילה מחדש את הגשר וניסתה שוב, אבל הוא לא עלה.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "לשונית חדשה",
+      "invalidAddress": "הזינו כתובת אינטרנט תקינה.",
+      "unsupportedScheme": "מותרות רק כתובות URL מסוג http, https ו-about:blank.",
+      "closed": "הדפדפן שבתוך האפליקציה נסגר.",
+      "previewOnlyStella": "לשונית תצוגה מקדימה של Stella מציגה רק את Stella.",
+      "pageStopped": "דף הדפדפן נעצר: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "הזיכרון של המחשב הזה מסונכרן עם החשבון שלך: מחקו קודם את הזיכרון של החשבון, ואז את זה של המחשב הזה."
     }
   },
   "errors": {
@@ -1184,11 +2285,73 @@
         "body": "מה שתגידו עכשיו ייכתב ברגע שההורדה תסתיים.",
         "failedTitle": "לא ניתן היה להוריד את ההכתבה",
         "failedBody": "Stella תנסה שוב בקרוב."
+      },
+      "errors": {
+        "audioReleased": "שמע ההכתבה שוחרר במהלך ההפעלה.",
+        "noSound": "המיקרופון לא מעביר שום צליל.",
+        "onlySilence": "התקבלה רק דממה.",
+        "streamUnavailable": "זרם ההכתבה אינו זמין.",
+        "failed": "ההכתבה נכשלה.",
+        "signInRequired": "התחברו ל-Stella כדי להשתמש בהכתבה.",
+        "connectTimeout": "ההתחברות להכתבה ארכה זמן רב מדי.",
+        "connectFailed": "לא ניתן היה להתחבר להכתבה.",
+        "cancelled": "ההכתבה בוטלה.",
+        "noFinalTranscript": "ההכתבה הסתיימה בלי תמליל סופי.",
+        "disconnected": "ההכתבה התנתקה.",
+        "audioTimeout": "להכתבה לקח זמן רב מדי לקבל שמע.",
+        "notConnected": "ההכתבה לא מחוברת.",
+        "finishTimeout": "להכתבה לקח זמן רב מדי להסתיים.",
+        "unavailableHere": "ההכתבה אינה זמינה בחלון זה.",
+        "microphoneStopped": "המיקרופון הפסיק לפעול.",
+        "onDeviceUnavailable": "הכתבה במכשיר אינה זמינה בחלון זה.",
+        "failedStatus": "ההכתבה נכשלה ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "הקול דורש הגדרה",
-      "signInTitle": "התחבר כדי להשתמש בקול"
+      "signInTitle": "התחבר כדי להשתמש בקול",
+      "errors": {
+        "requestFailedDetail": "בקשת הקול נכשלה ({status}): {message}",
+        "leaseEndedConnecting": "הקצאת הקול בזמן אמת הסתיימה במהלך ההתחברות",
+        "connectionLost": "החיבור אבד",
+        "connectionLostConnecting": "חיבור הקול בזמן אמת אבד במהלך ההתחברות",
+        "backendUnavailable": "השרת של Stella אינו זמין במכשיר הזה.",
+        "sessionClosed": "סשן הקול בזמן אמת נסגר",
+        "leaseInvalid": "הקצאת הקול בזמן אמת לא הייתה תקינה",
+        "leaseExpired": "תוקף הקצאת הקול בזמן אמת פג",
+        "allowanceUsed": "השיחה הקולית הזו ניצלה את יתרת ההקצבה שלכם ב-Stella.",
+        "unknownProviderError": "שגיאה לא ידועה של ספק הקול בזמן אמת",
+        "promptTooLong": "הנחיית הקול באורך {length} תווים, מעבר למגבלה של {max}. קצרו אותה ב“הנחיות”.",
+        "gptLiveConnectTimeout": "תם הזמן שהוקצב להתחברות לסשן הקול של GPT-Live.",
+        "transportDisconnected": "לא ניתן לחבר ערוץ תעבורה בזמן אמת שכבר נותק.",
+        "alreadyConnecting": "ערוץ התעבורה של הקול בזמן אמת כבר מתחבר.",
+        "gptLiveChannelClosed": "ערוץ הנתונים של GPT-Live נסגר במהלך ההגדרה.",
+        "gptLiveStartTimeout": "GPT-Live לא התחיל את סשן הקול בזמן.",
+        "gptLiveError": "סשן הקול של GPT-Live דיווח על שגיאה.",
+        "providerConnectTimeout": "תם הזמן שהוקצב להתחברות לספק הקול בזמן אמת.",
+        "channelClosed": "ערוץ הנתונים של הקול בזמן אמת נסגר במהלך ההגדרה.",
+        "configureTimeout": "תם הזמן שהוקצב להגדרת סשן הקול בזמן אמת.",
+        "configRejected": "ספק הקול בזמן אמת דחה את הגדרות סשן הקול.",
+        "dataChannelFailed": "ערוץ הנתונים נכשל",
+        "xaiOpenFailed": "פתיחת ה-WebSocket בזמן אמת של xAI נכשלה",
+        "xaiDisconnectedBeforeOpen": "ה-WebSocket בזמן אמת של xAI התנתק לפני שנפתח",
+        "xaiOpenTimeout": "תם הזמן שהוקצב לפתיחת ה-WebSocket בזמן אמת של xAI אחרי 8 שניות",
+        "xaiError": "שגיאת WebSocket של xAI",
+        "xaiClosedBeforeOpen": "ה-WebSocket בזמן אמת של xAI נסגר לפני שנפתח ({code} {reason})",
+        "xaiClosed": "ה-WebSocket של xAI נסגר ({code} {reason})",
+        "sdpFailed": "משא ומתן SDP נכשל: {status}",
+        "apiUnavailable": "ה-API של הקול אינו זמין.",
+        "missingLease": "לסשן הקול של Stella חסרה ההקצאה שלו.",
+        "invalidLease": "התגובה של סשן הקול של Stella לא כללה הקצאה תקינה.",
+        "xaiUnsupported": "ה-API של הקול לא תומך ב-xAI בגרסה הזו.",
+        "microphoneDisabled": "הגישה למיקרופון מושבתת בהגדרות.",
+        "signInRequired": "התחברו ל-Stella כדי להשתמש בקול.",
+        "requestFailed": "בקשת הקול נכשלה ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(בלוק קוד)",
+        "link": "(קישור)"
+      }
     },
     "showStella": {
       "done": "סיום",
@@ -1200,7 +2363,8 @@
         "open": "פתיחה ב-Stella",
         "discard": "ביטול"
       },
-      "tagline": "דברו וציירו כדי להראות ל-Stella למה אתם מתכוונים."
+      "tagline": "דברו וציירו כדי להראות ל-Stella למה אתם מתכוונים.",
+      "cantRecordHere": "החלון הזה לא יכול להקליט את המסך."
     }
   },
   "global": {
@@ -1213,8 +2377,8 @@
       "finishingSub": "מעבירים את הצ'אטים שלך לחשבון הזה. זה ייקח רק רגע.",
       "finishingTitle": "משלימים את הכניסה",
       "googleContinue": "המשך עם Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "המשך עם מפתח גישה",
+      "passkeyFailed": "ההתחברות עם מפתח גישה לא הושלמה. נסו שוב.",
       "googleStartFailed": "ההתחברות דרך Google לא הצליחה להתחיל.",
       "googleWaiting": "ממתין ל-Google...",
       "browserContinue": "המשך בדפדפן",
@@ -1255,7 +2419,10 @@
       "welcomeDescription": "התחבר עם האימייל שלך כדי להתחיל להשתמש ב-Stella.",
       "welcomeSub": "השתמשו ב-Stella בטלפון ושמרו על הכול מסונכרן בין המכשירים שלכם.",
       "welcomeSubWeb": "חינם, בלי כרטיס אשראי.",
-      "welcomeTitle": "ברוך הבא ל-Stella"
+      "welcomeTitle": "ברוך הבא ל-Stella",
+      "identityUnverified": "Stella לא הצליחה לאמת את זהות החשבון המחובר.",
+      "handoffFailedTitle": "לא ניתן היה להשלים את ההתחברות",
+      "handoffFailedBody": "החיבור הקיים שלכם ל-Stella עדיין פעיל. אפשר לנסות להתחבר שוב."
     },
     "integrations": {
       "connectStellaApp": "התחבר לאפליקציית Stella",
@@ -1301,13 +2468,13 @@
       "synced": "השיחה נוספה לחשבון שלך."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "לאפשר",
+      "body": "אחד המכשירים האחרים שלך ביקש להריץ עבודה במחשב הזה. אישור יאפשר לעבודה שנשלחת מהמכשירים שלך לרוץ כאן.",
+      "bodyFrom": "התקבלה בקשה מ-{requester} להריץ עבודה במחשב הזה. אישור יאפשר לעבודה שנשלחת מהמכשירים שלך לרוץ כאן.",
+      "decline": "לא עכשיו",
+      "failed": "התשובה לא עברה. נסה שוב.",
       "note": "אפשר לשנות זאת בכל עת בהגדרות › פרטיות.",
-      "title": "Allow work from your other devices?"
+      "title": "לאפשר עבודה מהמכשירים האחרים שלך?"
     },
     "schedule": {
       "actionFailed": "הפעולה נכשלה.",
@@ -1328,7 +2495,19 @@
         "other": "{count} תזמונים",
         "two": "{count} תזמונים"
       },
-      "untitledTask": "משימה מתוזמנת"
+      "untitledTask": "משימה מתוזמנת",
+      "webhookVerify": {
+        "methods": {
+          "github": "חתימת GitHub",
+          "stripe": "חתימת Stripe",
+          "slack": "חתימת Slack",
+          "standard": "חתימת Standard Webhooks",
+          "hmac": "חתימת HMAC",
+          "token": "אסימון סודי"
+        },
+        "withHeader": "מאומת באמצעות {method} ב-{header}",
+        "plain": "מאומת באמצעות {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "מנותק",
@@ -1442,8 +2621,8 @@
         "places": "שלושה מקומות לשבת:",
         "perNight": "{price}/לילה",
         "board": {
-          "stay": "Lisbon stay",
-          "dinner": "Dinner for 6",
+          "stay": "שהייה בליסבון",
+          "dinner": "ארוחת ערב ל-6",
           "flights": "Flights",
           "shortlisted": "Shortlisted",
           "booked": "Booked",
@@ -2142,22 +3321,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "אפשר גם פשוט לשאול אותי משהו כדי להתחיל",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "כדי שאוכל לפעול על טקסט מסומן ועל מה שנמצא מתחת לסמן.",
+        "accessibilityTitle": "נגישות",
+        "enable": "הפעל",
+        "enabled": "מופעל",
+        "extensionDesc": "מאפשרת לי להשתמש בהתחברויות שלך על ידי עבודה בלשוניות משלי בדפדפן שלך. בלעדיה, מספיק להתחבר פעם אחת בדפדפן של Stella. עובדת ב-Chrome, Arc, Brave ו-Edge.",
+        "extensionOpened": "נפתח",
+        "extensionTitle": "Stella ל-Chrome",
+        "getExtension": "קבל הרחבה",
+        "hint": "כל זה נמצא גם בהגדרות.",
+        "restart": "הפעל מחדש את Stella",
+        "restartHint": "כדי שהגישה למסך תיכנס לתוקף נדרשת הפעלה מחדש קצרה.",
+        "screenDesc": "כדי שאוכל לראות את המסך כשמבקשים ממני.",
+        "screenTitle": "הקלטת מסך",
+        "settledTitle": "תוספות",
         "heading": "תוספות",
         "lead": "אף אחת מאלה אינה חובה, אבל כל אחת הופכת אותי למועילה יותר.",
         "start": "להתחיל לשוחח"
@@ -2171,11 +3350,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "כמעט סיימנו. עוד כמה סידורים קטנים ומתחילים.",
         "signin": "היי, אני Stella. אפשר להתחיל לשוחח מיד."
       },
       "progress": "התקדמות ההגדרה",
-      "send": "Send",
+      "send": "שליחה",
       "signin": {
         "body": "חינם להתחלה, בלי מנוי.",
         "claudeCliMissing": "קודם צריך להתקין את Claude Code, ואז לנסות שוב.",
@@ -2217,7 +3396,7 @@
         "planLead": "יש לך Claude,‏ ChatGPT או Gemini? חבר אותו בלי שום תוספת תשלום ו-Stella תעבוד על המודלים הטובים ביותר שלו.",
         "planLeadClaudeChatGpt": "יש לך Claude או ChatGPT? חבר אותו בלי שום תוספת תשלום ו-Stella תעבוד על המודלים הטובים ביותר שלו."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "דילוג על ההגדרה"
     },
     "legalFooter": "השימוש ב-Stella מהווה הסכמה ל{terms} ול{privacy} שלנו.",
     "privacyPolicy": "מדיניות הפרטיות",
@@ -2345,7 +3524,10 @@
       "unavailableChooseAnother": "לא זמין — בחר מודל אחר",
       "verifyingChatGpt": "מאמת מודלים של ChatGPT…",
       "voiceProviderAriaLabel": "ספק קול",
-      "waitingForChatGpt": "ממתין ל-ChatGPT…"
+      "waitingForChatGpt": "ממתין ל-ChatGPT…",
+      "nativeClaudeCodeHint": "משתמש בתצורה, בכישורים ובשרתי ה-MCP של Claude Code המותקן אצלכם במקום בסביבת ההרצה של Stella.",
+      "nativeClaudeCode": "שימוש ב-Claude Code במקום",
+      "stellaDefaultWithModel": "ברירת המחדל של Stella ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2454,7 +3636,9 @@
       "supportLabel": "גישת תמיכה",
       "supportOff": "כבויה. יש להפעיל רק אם התמיכה של Stella מבקשת זאת, לצורך פנייה שאתם עובדים עליה יחד.",
       "supportRevoke": "סיום עכשיו",
-      "title": "הנתונים שלך ב-Stella Cloud"
+      "title": "הנתונים שלך ב-Stella Cloud",
+      "supportActiveUntil": "פעיל עד {time}",
+      "logAccessedTool": "נעשה שימוש בגישת התמיכה ({tool})"
     },
     "telemetry": {
       "accountError": "הטלמטריה כבויה במכשיר הזה. עדיין לא ניתן היה לעדכן את החשבון שלך; Stella תמשיך לנסות.",
@@ -2639,7 +3823,11 @@
         "removeClaudeBody": "Stella תשכח אותו בכל המחשבים שלך. Claude Code יישאר מחובר בכל מחשב.",
         "removeClaudeBodyCloud": "החשבון ינותק מהענן ו-Stella תשכח אותו בכל המחשבים שלך. Claude Code יישאר מחובר בכל מחשב.",
         "removeSignedOutTitle": "להסיר את ההתחברות המנותקת הזו של Claude Code?"
-      }
+      },
+      "continueWithChatgpt": "המשך עם ChatGPT",
+      "planWelcomeTitle": "אתם משתמשים במינוי ה-ChatGPT שלכם",
+      "planWelcomeBody": "בקשות ChatGPT ב-Stella נספרות במינוי ה-ChatGPT שלכם. אפשר לבדוק את השימוש ולהגדיר את המגבלה של Stella בהגדרות של ChatGPT.",
+      "openAiPlans": "פתיחת מינויי AI"
     },
     "engineModels": {
       "ariaLabel": "מודלים של {engine}",
@@ -2663,7 +3851,11 @@
       "saveMemory": "עדכון הגדרת הזיכרון נכשל.",
       "savePermission": "עדכון הרשאת {kind} נכשל.",
       "savePower": "עדכון הגדרת החשמל נכשל.",
-      "saveMessageSound": "עדכון הגדרת צליל ההודעות נכשל."
+      "saveMessageSound": "עדכון הגדרת צליל ההודעות נכשל.",
+      "permissionStatusUnavailable": "סטטוס ההרשאות של שולחן העבודה אינו זמין בחלון זה.",
+      "permissionsUnavailable": "הרשאות שולחן העבודה אינן זמינות בחלון זה.",
+      "restartUnavailable": "הפעלה מחדש אינה זמינה בחלון זה.",
+      "microphoneRequestUnavailable": "בקשות להרשאת מיקרופון אינן זמינות."
     },
     "executionDevices": {
       "empty": "אף מחשב עדיין לא מחובר לחשבון הזה.",
@@ -2733,7 +3925,15 @@
         "oauthLogin": "ההתחברות דרך OAuth נכשלה.",
         "saveApiKey": "שמירת מפתח ה-API נכשלה.",
         "accountKeyRejected": "{provider} לא קיבל את המפתח הזה. בדוק אותו ונסה שוב.",
-        "accountSaveFailed": "נשמר במחשב הזה, אבל לא בחשבון Stella שלך. נסה שוב כדי להשתמש בו בטלפון ובענן."
+        "accountSaveFailed": "נשמר במחשב הזה, אבל לא בחשבון Stella שלך. נסה שוב כדי להשתמש בו בטלפון ובענן.",
+        "localPreferencesMissing": "הגדרות המודלים של המחשב הזה לא נטענו.",
+        "modelUnavailableRemote": "המודל הזה לא יכול לרוץ במחשב האחר.",
+        "remoteUnreachable": "לא ניתן להגיע למחשב האחר.",
+        "apiKeyStorageUnavailable": "אחסון מקומי של מפתחות API אינו זמין בחלון זה.",
+        "oauthUnavailable": "התחברות באמצעות OAuth אינה זמינה בחלון זה.",
+        "loadApiKeys": "טעינת מפתחות ה-API המקומיים נכשלה.",
+        "claudeCodeCatalogUnavailable": "איתור המודלים של Claude Code אינו זמין.",
+        "catalogUnavailable": "גשר ה-IPC של קטלוג המודלים אינו זמין."
       },
       "favorite": {
         "add": "הוסף למועדפים",
@@ -2745,12 +3945,16 @@
         "hint": "כל שרת מקומי תואם OpenAI, כמו Ollama.",
         "modelNameAriaLabel": "שם המודל המקומי",
         "none": "אין שרת מודלים שפועל במחשב הזה. פתחו את Ollama או LM Studio עם מודל שהורד, או הוסיפו את השרת שלכם תחת מותאם אישית.",
-        "serverUrlAriaLabel": "כתובת השרת המקומי"
+        "serverUrlAriaLabel": "כתובת השרת המקומי",
+        "noKeyNeeded": "לא נדרש מפתח API",
+        "providerLabel": "מקומי",
+        "modelLabel": "{model} מקומי"
       },
       "openRouter": {
         "hintAfter": "מזהה. הקלד אחד כדי להשתמש בו ישירות.",
         "hintBefore": "OpenRouter מקבל כל",
-        "modelIdAriaLabel": "מזהה מודל של OpenRouter"
+        "modelIdAriaLabel": "מזהה מודל של OpenRouter",
+        "hint": "OpenRouter מקבל כל מזהה בתבנית {format}. הקלידו מזהה כדי להשתמש בו ישירות."
       },
       "reasoning": {
         "high": "גבוה",
@@ -2913,7 +4117,19 @@
       "resultsAriaOne": "{count} תוצאה",
       "resultsAriaOther": "{count} תוצאות",
       "resultsOne": "{count} תוצאה עבור",
-      "resultsOther": "{count} תוצאות עבור"
+      "resultsOther": "{count} תוצאות עבור",
+      "noMatchingSettings": "אין הגדרות תואמות",
+      "quotedQuery": "„{query}”",
+      "resultsFor": {
+        "one": "תוצאה אחת עבור",
+        "two": "שתי תוצאות עבור",
+        "other": "{count} תוצאות עבור"
+      },
+      "resultsAria": {
+        "one": "תוצאה אחת",
+        "two": "שתי תוצאות",
+        "other": "{count} תוצאות"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2948,6 +4164,24 @@
       },
       "voiceAgent": {
         "description": "מתחיל או עוצר שיחה קולית חיה עם Stella."
+      },
+      "keys": {
+        "space": "רווח",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PageUp",
+        "pageDown": "PageDown",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2974,7 +4208,8 @@
       "title": "הנחיית מערכת",
       "usingCustom": "נעשה שימוש בהנחיה שלכם.",
       "usingDefault": "נעשה שימוש בהנחיית ברירת המחדל של Stella.",
-      "confirmDeleteTitle": "למחוק את ההנחיה הזו?"
+      "confirmDeleteTitle": "למחוק את ההנחיה הזו?",
+      "copyName": "עותק של {name}"
     },
     "tabs": {
       "account": "חשבון",
@@ -3102,6 +4337,140 @@
       "planOnComputer": "{plan} ב-{computer}",
       "title": "Always-on Stella",
       "uses": "משתמשת ב-{plans}."
+    },
+    "theme": {
+      "title": "ערכת נושא",
+      "appearance": "מראה",
+      "light": "בהיר",
+      "dark": "כהה",
+      "system": "מערכת",
+      "gradientControls": "פקדי גרדיאנט",
+      "gradientStyle": "סגנון הגרדיאנט",
+      "soft": "רך",
+      "flat": "שטוח",
+      "gradientColor": "צבע הגרדיאנט",
+      "relative": "יחסי",
+      "strong": "חזק",
+      "names": {
+        "aura": "קטיפה",
+        "ayu": "ענבר",
+        "catppuccin": "רוזה",
+        "cocoa": "קקאו",
+        "crimson": "ארגמן",
+        "custom": "מותאם אישית",
+        "default": "ברירת מחדל",
+        "dracula": "סחלב",
+        "gruvbox": "סתיו",
+        "monokai": "ניאון",
+        "nightowl": "חצות",
+        "oc-1": "אבן חול",
+        "sage": "מרווה",
+        "shadesofpurple": "אחלמה",
+        "slate": "צפחה",
+        "solarized": "יום ההיפוך",
+        "vesper": "גחלת"
+      }
+    },
+    "trash": {
+      "title": "אשפה",
+      "empty": "ריקה",
+      "open": "פתיחת האשפה",
+      "detail": {
+        "one": "פריט אחד · יימחק אוטומטית אחרי 30 יום",
+        "two": "שני פריטים · יימחקו אוטומטית אחרי 30 יום",
+        "other": "{count} פריטים · יימחקו אוטומטית אחרי 30 יום"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "החשבון או מחזור הזיכרון השתנו. טענו מחדש את הסטטוס המעודכן לפני שתנסו שוב.",
+          "active": "מחיקת הזיכרון בענן מתבצעת כעת. אי אפשר להעלות זיכרון עד שהיא תסתיים.",
+          "notRequired": "מחזור הזיכרון הזה כבר לא דורש אישור להעלאה. טענו מחדש את הסטטוס המעודכן שלו.",
+          "unauthorized": "ההתחברות לענן השתנתה. התחברו מחדש לפני העלאת זיכרון.",
+          "accountUnavailable": "נתוני הענן של החשבון הזה אינם זמינים זמנית.",
+          "unverifiable": "Stella לא הצליחה לאמת את האישור הזה בבטחה. טענו מחדש את הסטטוס לפני ניסיון חדש.",
+          "failed": "Stella לא הצליחה לאמת את האישור להעלאת זיכרון לענן."
+        },
+        "title": "זיכרון מלפני המחיקה",
+        "uploadLabel": "העלאת זיכרון שנשמר במחשבים",
+        "allowing": "מאשר…",
+        "allowUpload": "אישור העלאה",
+        "syncPaused": "הסנכרון מושהה. מחקו כדי להתחיל מהזיכרון שבענן.",
+        "confirmTitle": "לאשר העלאת זיכרון לחשבון הזה?",
+        "confirmBody": "כל מחשב שמחובר לחשבון הזה ושמר זיכרון מלפני המחיקה ימזג אותו בזיכרון החדש שבענן. המחשב הזה מתחיל מיד. מה שנמחק מהענן נשאר מחוק. הכישורים לא מושפעים.",
+        "eraseDescription": "מוחק את {personality}, את כל מה שתחת {memories} ואת גיבויי הזיכרון בתיקיית Stella במחשב הזה, ואז מסתנכרן עם הזיכרון שבענן. מחשבים אחרים שומרים על שלהם. לא ניתן לבטל."
+      },
+      "thisComputer": "המחשב הזה",
+      "localErase": {
+        "erasedToast": "הזיכרון נמחק במחשב הזה",
+        "confirmTitle": "למחוק את הזיכרון של המחשב הזה?",
+        "erase": "מחיקה",
+        "title": "מחיקת הזיכרון",
+        "erasing": "מוחק…",
+        "eraseHere": "מחיקה במחשב הזה",
+        "description": "מוחק את {personality}, את כל מה שתחת {memories} ואת גיבויי הזיכרון בתיקיית Stella במחשב הזה. לא ניתן לבטל."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "מוחק לצמיתות אובייקטי זיכרון מוצפנים מאחסון הענן.",
+          "metadata": "מסיר מטא-נתונים ואינדקסים של מסמכי הזיכרון.",
+          "releasing": "משחרר את דור האחסון הקודם של הזיכרון.",
+          "completed": "מחזור הזיכרון הקודם נמחק לצמיתות."
+        },
+        "issues": {
+          "stale": "החשבון או מחזור הזיכרון השתנו. טענו מחדש את הסטטוס המעודכן לפני שתנסו שוב.",
+          "active": "מחיקת זיכרון כבר מתבצעת. טענו מחדש את הסטטוס המעודכן שלה.",
+          "unauthorized": "ההתחברות לענן השתנתה. התחברו מחדש לפני ניהול הזיכרון.",
+          "accountUnavailable": "נתוני הענן של החשבון הזה אינם זמינים זמנית.",
+          "unverifiable": "Stella לא הצליחה לאמת את המחיקה הזו בבטחה. טענו מחדש את הסטטוס לפני ניסיון חדש.",
+          "failed": "Stella לא הצליחה לאמת את סטטוס מחיקת הזיכרון בענן."
+        },
+        "progress": "נמחקו {objects} אובייקטים בענן ו-{rows} שורות מטא-נתונים.",
+        "title": "זיכרון בענן",
+        "erasing": "מוחק את הזיכרון בענן",
+        "retrying": "הסבב האחרון לא הסתיים. ניסיון חוזר בקרוב.",
+        "refreshStatus": "רענון סטטוס",
+        "completed": "מחיקת הזיכרון הושלמה",
+        "cannotUndo": "לא ניתן לבטל. המחשבים שלכם שומרים על העותקים שלהם.",
+        "starting": "מתחיל…",
+        "erase": "מחיקת הזיכרון בענן",
+        "confirmTitle": "למחוק לצמיתות את הזיכרון בענן?",
+        "confirmBody": "הפעולה מוחקת את כל תוכן הזיכרון, האובייקטים בענן, האינדקסים והמטא-נתונים של המסמכים של החשבון הזה בכל אחסון הענן. לא ניתן לשחזר אותם. Stella שומרת רק אישור השלמה ללא תוכן, כדי שתוכל להוכיח שהמחיקה הסתיימה.",
+        "finalTitle": "אישור סופי",
+        "finalBody": "הקלידו {word} כדי להסיר לצמיתות כל אובייקט זיכרון קודם ואת המטא-נתונים של המסמכים שלו. מחזור הזיכרון החדש מתחיל ריק.",
+        "typeToConfirm": "הקלידו {word} לאישור",
+        "erasePermanently": "מחיקה לצמיתות"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "באירוח Stella"
+      },
+      "status": {
+        "active": "פעיל"
+      },
+      "errors": {
+        "generic": "זה לא הצליח. נסו שוב.",
+        "codeRejected": "קוד החיבור הזה לא התקבל."
+      },
+      "connectedToast": "GitHub חובר בתור {account}.",
+      "title": "פרויקטים בענן",
+      "connectedAs": "מחובר בתור {accounts}.",
+      "notConfigured": "פרויקטי GitHub עדיין לא מוגדרים בפריסה הזו.",
+      "connectHint": "תנו למשימות ענן גישה למאגרים שלכם.",
+      "manage": "ניהול",
+      "connect": "חיבור",
+      "enterCode": "הזינו את קוד החיבור ש-GitHub הציג לכם.",
+      "connectCode": "קוד חיבור",
+      "finish": "סיום",
+      "newProject": "פרויקט חדש",
+      "projectName": "שם הפרויקט",
+      "repoUrlPlaceholder": "כתובת URL של מאגר GitHub (אופציונלי)",
+      "repoUrl": "כתובת URL של מאגר GitHub",
+      "add": "הוסף",
+      "controlUnavailable": "הפקד הזה של הענן אינו זמין כרגע."
     }
   },
   "shell": {
@@ -3176,7 +4545,8 @@
       "autoUpdate": {
         "label": "עדכונים אוטומטיים",
         "detail": "Stella מתקינה גרסאות חדשות בעצמה בכל המחשבים שלך. גרסאות שמפעילות מחדש את Stella ממתינות עד שתעבור לאפליקציה אחרת."
-      }
+      },
+      "autoUpdateSaveFailed": "לא ניתן היה לשמור את העדפת העדכון האוטומטי."
     },
     "audioPlayer": {
       "exitFullScreen": "יציאה ממסך מלא",
@@ -3187,7 +4557,8 @@
       "seek": "דילוג",
       "unmute": "ביטול השתקה",
       "video": "סרטון",
-      "volume": "עוצמת קול"
+      "volume": "עוצמת קול",
+      "moreOptions": "אפשרויות נוספות"
     },
     "browser": {
       "connected": "הדפדפן מחובר",
@@ -3203,7 +4574,26 @@
       "serviceMissing": "שירות הדפדפן חסר. התקינו מחדש את Stella כדי להשתמש בדפדפן הזה.",
       "signInHint": "התחברו לאתרים כאן פעם אחת. Stella זוכרת את זה.",
       "useMyLogins": "להשתמש בהתחברויות מהדפדפן שלי",
-      "taskUsingTab": "משימה משתמשת בכרטיסייה הזו"
+      "taskUsingTab": "משימה משתמשת בכרטיסייה הזו",
+      "newTabTitle": "כרטיסייה חדשה",
+      "closeTab": "סגירת {title}",
+      "closeUntitledTab": "סגירת הכרטיסייה",
+      "tabsLabel": "כרטיסיות הדפדפן",
+      "goBack": "חזרה אחורה",
+      "goForward": "מעבר קדימה",
+      "reloadPage": "טעינת הדף מחדש",
+      "back": "חזרה",
+      "forward": "קדימה",
+      "reload": "טעינה מחדש",
+      "address": "כתובת וחיפוש",
+      "errors": {
+        "prepare": "Stella לא הצליחה להכין את הדפדפן.",
+        "selectTabs": "לא ניתן היה לבחור את כרטיסיות הדפדפן של הצ׳אט הזה.",
+        "check": "לא ניתן היה לבדוק את הדפדפן.",
+        "connectExtension": "לא ניתן היה לחבר את ההרחבה.",
+        "action": "פעולת הדפדפן נכשלה.",
+        "createTab": "לא ניתן היה ליצור כרטיסייה."
+      }
     },
     "capture": {
       "failedDescription": "משהו השתבש בצילום המסך. נסה שוב.",
@@ -3224,7 +4614,16 @@
       "primary": "ראשי",
       "removeAccountBody": "Stella תפסיק להשתמש בחשבון הזה עבור {connector}.",
       "removeAccountTitle": "להסיר את {account}?",
-      "removeAccount": "הסרה"
+      "removeAccount": "הסרה",
+      "on": "פעיל",
+      "off": "כבוי",
+      "categoryTools": {
+        "one": "{category} · כלי אחד",
+        "two": "{category} · שני כלים",
+        "other": "{category} · {count} כלים"
+      },
+      "accountsLabel": "חשבונות {connector}",
+      "genericError": "משהו השתבש."
     },
     "display": {
       "agentThread": {
@@ -3245,8 +4644,9 @@
         },
         "newMessagesWithPreview": "{countPhrase} {role} אחרון: {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "חשיבה",
+          "two": "{count} שלבי חשיבה",
+          "other": "{count} שלבי חשיבה"
         },
         "retrying": "מנסה שוב…",
         "role": {
@@ -3266,8 +4666,9 @@
           "running": "עובד"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "קריאה אחת לכלי",
+          "two": "{count} קריאות לכלים",
+          "other": "{count} קריאות לכלים"
         },
         "toolInput": "קלט",
         "toolOutput": "פלט",
@@ -3276,7 +4677,9 @@
       },
       "canvas": {
         "loadFailed": "לא ניתן היה לטעון את הקנבס הזה.",
-        "loading": "טוען"
+        "loading": "טוען",
+        "desktopRequired": "התצוגה המקדימה של הקנבס דורשת את אפליקציית שולחן העבודה של Stella.",
+        "untitled": "קנבס"
       },
       "canvasShare": {
         "copyLink": "העתק קישור",
@@ -3299,7 +4702,10 @@
         },
         "untitled": "קנבס ללא שם",
         "stopSharing": "הפסקת שיתוף",
-        "allSharedLinks": "כל הקישורים המשותפים"
+        "allSharedLinks": "כל הקישורים המשותפים",
+        "namesAndMore": "{names} ועוד {count}",
+        "missingAssets": "הדף הזה משתמש ב-{names}, שלא ניתן היה לכלול, ולכן הוא יוצג שבור לכל מי שיפתח את הקישור.",
+        "tooLarge": "הקנבס הזה שוקל {size} יחד עם הקבצים שבהם הוא משתמש; קישור ציבורי יכול להכיל עד {max}."
       },
       "diff": {
         "changes": "שינויים",
@@ -3309,7 +4715,25 @@
         "noChanges": "לא נמצאו שינויים.",
         "emptyTitle": "עדיין אין שינויים",
         "emptyBody": "כשמשימה עורכת קוד, השינויים מופיעים כאן.",
-        "noChangesTitle": "אין שינויים"
+        "noChangesTitle": "אין שינויים",
+        "justNow": "הרגע",
+        "minutesShort": "{count} דק׳",
+        "hoursShort": "{count} שע׳",
+        "daysShort": "{count} ימ׳",
+        "batchFiles": {
+          "one": "קובץ אחד",
+          "two": "שני קבצים",
+          "other": "{count} קבצים"
+        },
+        "previousFile": "הקובץ הקודם",
+        "nextFile": "הקובץ הבא",
+        "changedFiles": "קבצים ששונו",
+        "filesChanged": {
+          "one": "קובץ אחד שונה",
+          "two": "שני קבצים שונו",
+          "other": "{count} קבצים שונו"
+        },
+        "recentChanges": "שינויים אחרונים בקבצים"
       },
       "filePreview": {
         "copy": "העתק",
@@ -3353,7 +4777,19 @@
         "zoom": "הגדלת התמונה",
         "imageUnavailable": "התמונה אינה זמינה",
         "videoUnavailable": "הסרטון אינו זמין",
-        "audioUnavailable": "השמע אינו זמין"
+        "audioUnavailable": "השמע אינו זמין",
+        "couldntPlay": "לא ניתן היה להפעיל את {name}.",
+        "couldntLoad": "לא ניתן היה לטעון את {name}.",
+        "desktopRequired": "התצוגה המקדימה של המדיה דורשת את סביבת ההרצה של Electron.",
+        "movedOrDeleted": "{name} הועבר או נמחק.",
+        "copyText": "העתקת הטקסט",
+        "couldntCopy": "לא ניתן היה להעתיק",
+        "model3d": "מודל תלת-ממדי",
+        "textTitle": "טקסט",
+        "readFailed": "לא ניתן היה לקרוא את הקובץ",
+        "importUnavailable": "ייבוא מדיה אינו זמין",
+        "importSaveFailed": "לא ניתן היה לשמור את הקובץ המיובא",
+        "unsupportedType": "סוג קובץ לא נתמך"
       },
       "office": {
         "frameTitle": "תצוגה מקדימה של {kind}: {title}",
@@ -3376,7 +4812,18 @@
           "other": "{count} שקופיות",
           "two": "{count} שקופיות"
         },
-        "zoomAriaLabel": "מרחק מתצוגה מקדימה"
+        "zoomAriaLabel": "מרחק מתצוגה מקדימה",
+        "driveUnavailable": "תצוגות מקדימות של Office לקובצי Drive עדיין אינן זמינות.",
+        "desktopRequired": "תצוגות מקדימות של Office דורשות את אפליקציית שולחן העבודה של Stella.",
+        "slides": "שקפים",
+        "outline": "מתאר",
+        "slideDetail": "שקף {number}",
+        "previousSlide": "השקף הקודם",
+        "previousSection": "המקטע הקודם",
+        "nextSlide": "השקף הבא",
+        "nextSection": "המקטע הבא",
+        "updatedAt": "עודכן {time}",
+        "slideFallback": "שקף {number}"
       },
       "preview": {
         "limited": "התצוגה המקדימה מוגבלת. שמרו או פתחו את הקובץ המקורי כדי לראות את כל התוכן.",
@@ -3412,7 +4859,13 @@
         "title": "אשפה",
         "trashedAgo": "הועבר לאשפה לפני {time}",
         "emptyTitle": "האשפה ריקה",
-        "emptyBody": "פריטים שנמחקו נשארים כאן 24 שעות."
+        "emptyBody": "פריטים שנמחקו נשארים כאן 24 שעות.",
+        "justNow": "הרגע",
+        "trashedJustNow": "הועבר לאשפה הרגע",
+        "minutesShort": "{count} דק׳",
+        "hoursShort": "{count} שע׳",
+        "daysShort": "{count} ימ׳",
+        "unavailable": "האשפה אינה זמינה בגרסה הזו."
       },
       "url": {
         "eyebrow": "תצוגה מקדימה חיה",
@@ -3425,14 +4878,25 @@
         "failedTitle": "לא ניתן לפתוח את התיקייה הזו",
         "failedBody": "לא ניתן להציג את תוכן התיקייה הזו.",
         "emptyTitle": "התיקייה הזו ריקה",
-        "truncated": "מוצגים רק {count} הראשונים."
+        "truncated": "מוצגים רק {count} הראשונים.",
+        "delete": "מחיקה",
+        "deleteName": "מחיקת {name}",
+        "keep": {
+          "downloading": "מוריד לשמירה במחשב",
+          "kept": "נשמר במחשב הזה",
+          "keep": "שמירה במחשב הזה",
+          "keptWith": "נשמר יחד עם “{name}”",
+          "releaseHint": "לאפשר לו לחזור לענן כשאין בו צורך",
+          "keepHint": "הורדת התיקייה הזו ושמירתה, כולל קבצים שיתווספו בהמשך"
+        }
       },
       "viewerStrip": {
         "fromStella": "מ-Stella",
         "fromYou": "ממך",
         "position": "{index} מתוך {count} בקבוצה זו",
         "previousSet": "הקבוצה הקודמת",
-        "nextSet": "הקבוצה הבאה"
+        "nextSet": "הקבוצה הבאה",
+        "everythingInChat": "כל מה שבצ׳אט הזה"
       },
       "viewHistory": {
         "title": "היסטוריית גרסאות",
@@ -3465,18 +4929,98 @@
         "emptying": "מרוקן…",
         "emptyConfirmTitle": "לרוקן את „נמחקו לאחרונה”?",
         "emptyConfirmBody": "כל מה שכאן יוסר מ-Stella Drive לתמיד ולא ניתן יהיה לשחזר אותו.",
-        "emptyConfirm": "ריקון לצמיתות"
+        "emptyConfirm": "ריקון לצמיתות",
+        "title": "נמחקו לאחרונה",
+        "restore": "שחזור",
+        "folderFiles": {
+          "one": "קובץ אחד",
+          "two": "שני קבצים",
+          "other": "{count} קבצים"
+        },
+        "deletedJustNow": "נמחק הרגע",
+        "deletedMinutesAgo": {
+          "one": "נמחק לפני דקה",
+          "two": "נמחק לפני {count} דק׳",
+          "other": "נמחק לפני {count} דק׳"
+        },
+        "deletedHoursAgo": {
+          "one": "נמחק לפני שעה",
+          "two": "נמחק לפני שעתיים",
+          "other": "נמחק לפני {count} שע׳"
+        },
+        "deletedYesterday": "נמחק אתמול",
+        "deletedDaysAgo": {
+          "one": "נמחק לפני יום",
+          "two": "נמחק לפני יומיים",
+          "other": "נמחק לפני {count} ימים"
+        },
+        "goesToday": "יימחק היום",
+        "daysLeft": {
+          "one": "נותר יום אחד",
+          "two": "נותרו יומיים",
+          "other": "נותרו {count} ימים"
+        },
+        "summary": {
+          "one": "קובץ אחד · {size} · נשמר {days} ימים ואז נמחק לתמיד",
+          "two": "שני קבצים · {size} · נשמרים {days} ימים ואז נמחקים לתמיד",
+          "other": "{count} קבצים · {size} · נשמרים {days} ימים ואז נמחקים לתמיד"
+        },
+        "retention": "נשמרים {days} ימים ואז נמחקים לתמיד",
+        "loadFailed": "לא ניתן היה לטעון את „נמחקו לאחרונה”",
+        "emptyStateTitle": "אין כאן כלום",
+        "emptyStateBody": "קבצים שאתם מוחקים מ-Stella Drive ממתינים כאן לפני שהם נמחקים לתמיד."
       },
       "viewer": {
         "delete": "מחיקה",
         "deleteConfirmTitle": "למחוק את „{name}”?",
-        "deleteConfirmBodyDrive": "הקובץ יעבור ל„נמחקו לאחרונה” ב-Stella Drive, ושם אפשר לשחזר אותו במשך {days} ימים."
+        "deleteConfirmBodyDrive": "הקובץ יעבור ל„נמחקו לאחרונה” ב-Stella Drive, ושם אפשר לשחזר אותו במשך {days} ימים.",
+        "workspace": "סביבת העבודה",
+        "shrinkToWindow": "כיווץ לחלון צף",
+        "closeEsc": "סגירה (Esc)",
+        "saved": "נשמר",
+        "saveFailed": "לא ניתן היה לשמור",
+        "copied": "הועתק",
+        "copyFailed": "לא ניתן היה להעתיק",
+        "linkCopied": "הקישור הועתק",
+        "pathCopied": "הנתיב הועתק",
+        "download": "הורדה",
+        "more": "עוד",
+        "fileFallback": "קובץ"
+      },
+      "pdf": {
+        "previousPage": "העמוד הקודם",
+        "nextPage": "העמוד הבא",
+        "pages": "עמודים",
+        "page": "עמוד {number}",
+        "pageDetail": "עמ׳ {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "מגמה מ-{from} עד {to}",
+        "trend": "מגמה",
+        "pickDates": "בחירת תאריכים",
+        "pickDateTime": "בחירת תאריך ושעה",
+        "pickDate": "בחירת תאריך",
+        "backToCalendar": "חזרה ללוח השנה",
+        "time": "שעה",
+        "today": "היום",
+        "previousMonth": "החודש הקודם",
+        "nextMonth": "החודש הבא",
+        "mapWithMarkers": "מפה: {markers}",
+        "map": "מפה",
+        "zoomIn": "התקרבות",
+        "zoomOut": "התרחקות",
+        "openTitle": "פתיחת {title}",
+        "view": "תצוגה",
+        "dialog": "תיבת דו-שיח",
+        "loading": "טוען"
       }
     },
     "models": {
       "title": "מודלים",
       "aiLabel": "בינה מלאכותית",
-      "showInComposer": "הצגה בתיבת ההודעה"
+      "showInComposer": "הצגה בתיבת ההודעה",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3520,28 +5064,65 @@
         "historyEmpty": "אין עדיין שיחות",
         "historyRetry": "לא ניתן היה לטעון שיחות. נסה שוב",
         "newChat": "צ׳אט חדש",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "לחץ שוב לאישור",
         "openConversation": "פתח את {title}",
         "openConversations": "פתח שיחות",
         "unread": "הודעות שלא נקראו"
-      }
+      },
+      "whatsNew": "מה חדש",
+      "openFullSchedule": "פתיחת התזמון המלא",
+      "progress": "התקדמות"
     },
     "windowControls": {
       "maximize": "הגדל",
       "minimize": "מזער",
-      "restore": "שחזר"
+      "restore": "שחזר",
+      "label": "פקדי החלון",
+      "title": "חלון",
+      "expand": "הרחבה"
     },
     "workspace": {
       "activity": "פעילות",
       "moreFiles": {
-        "one": "{count} more file",
-        "other": "{count} more files",
-        "two": "{count} more files"
+        "one": "קובץ נוסף אחד",
+        "two": "{count} קבצים נוספים",
+        "other": "{count} קבצים נוספים"
       },
       "viewFiles": {
         "one": "הצג קובץ {count}",
         "other": "הצג {count} קבצים",
         "two": "הצג {count} קבצים"
+      },
+      "elapsed": {
+        "seconds": "{count} שנ׳",
+        "minutes": "{count} דק׳",
+        "hours": "{count} שע׳",
+        "stillGoing": "עדיין פועלת"
+      },
+      "taskState": {
+        "running": "פועלת",
+        "done": "הושלמה",
+        "failed": "נכשלה",
+        "stopped": "הופסקה"
+      },
+      "taskFallback": "משימה",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — כיווץ",
+      "rowExpand": "{title} — הרחבה",
+      "claudeReadOnly": "Claude · לקריאה בלבד",
+      "openClaudeConversation": "פתיחת השיחה עם Claude",
+      "openTask": "פתיחת המשימה",
+      "files": "קבצים",
+      "schedule": "תזמון",
+      "nothingInProgress": "אין כרגע שום דבר בתהליך",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "מושהית · {computer} כבוי",
+        "computerOff": "מושהית · המחשב שלה כבוי",
+        "usageLimit": "מושהית · הגעתם למגבלת השימוש",
+        "signIn": "מושהית · נדרשת התחברות"
       }
     },
     "notifications": {
@@ -3571,7 +5152,8 @@
         "stopped": "הניסיונות הופסקו. יש לפתוח מחדש את הצ׳אט כדי לנסות שוב."
       },
       "modelNotOnPlan": "המודל לא זמין בתוכנית שלך",
-      "stellaUpdated": "Stella עודכנה"
+      "stellaUpdated": "Stella עודכנה",
+      "unreadItem": "לא נקרא, {title}"
     },
     "whatsNew": {
       "title": "מה חדש",
@@ -3594,12 +5176,157 @@
       "allApps": "כל האפליקציות",
       "searchApps": "חיפוש באפליקציות ובתצוגות",
       "noMatches": "אין התאמות",
-      "browseAll": "הצגת הכול"
+      "browseAll": "הצגת הכול",
+      "age": {
+        "justNow": "עכשיו",
+        "minutes": {
+          "one": "לפני דקה",
+          "two": "לפני {count} דק׳",
+          "other": "לפני {count} דק׳"
+        },
+        "hours": {
+          "one": "לפני שעה",
+          "two": "לפני שעתיים",
+          "other": "לפני {count} שע׳"
+        },
+        "days": {
+          "one": "לפני יום",
+          "two": "לפני יומיים",
+          "other": "לפני {count} ימים"
+        }
+      },
+      "status": {
+        "open": "פתוח",
+        "minimized": "ממוזער",
+        "active": "פעיל"
+      },
+      "appsAndViews": "אפליקציות ותצוגות",
+      "tab": "כרטיסייה",
+      "filesEmptyTitle": "אין עדיין קבצים",
+      "filesEmptyBody": "קבצים מ-Stella מופיעים כאן.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "תוכנית ושימוש",
       "theme": "ערכת נושא",
       "phone": "Stella בטלפון שלך"
+    },
+    "cloudStartup": {
+      "title": "Stella לא הצליחה להפעיל את הצ׳אט"
+    },
+    "crash": {
+      "title": "משהו השתבש",
+      "body": "אירעה שגיאה בלתי צפויה. טענו מחדש את Stella או בדקו את היומנים.",
+      "reload": "טעינה מחדש",
+      "openLogs": "פתיחת תיקיית היומנים",
+      "exportLogs": "ייצוא יומני ניפוי באגים",
+      "details": "פרטים טכניים"
+    },
+    "launch": {
+      "slow": "לוקח יותר זמן מהרגיל",
+      "restart": "הפעלת האפליקציה מחדש"
+    },
+    "onboardingLabel": "תהליך ההיכרות",
+    "executionTarget": {
+      "blocker": {
+        "offline": "לא מקוון",
+        "updating": "מתעדכן",
+        "reconnecting": "מתחבר מחדש",
+        "notEnabled": "לא מופעל",
+        "asking": "ממתין לאישור",
+        "declined": "נדחה",
+        "notReady": "לא מוכן"
+      },
+      "title": "איפה Stella עובדת",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella לא הצליחה לעבור",
+      "cloud": "ענן",
+      "cloudSignIn": "ענן, התחברות",
+      "computer": "מחשב",
+      "automatic": "אוטומטי",
+      "thisComputer": "המחשב הזה",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "הפעלת מחשב…"
+    },
+    "stellaMenu": {
+      "showPet": "הצגת המלווה",
+      "liveVoice": "שיחה קולית חיה",
+      "readAloud": "הקראת תשובות"
+    },
+    "files": {
+      "recency": {
+        "today": "היום",
+        "yesterday": "אתמול",
+        "thisWeek": "השבוע",
+        "thisMonth": "החודש",
+        "older": "ישן יותר"
+      },
+      "searchGroup": {
+        "files": "קבצים",
+        "tasks": "משימות",
+        "related": "קשורים"
+      },
+      "claudeReadOnly": "Claude · לקריאה בלבד",
+      "agent": "סוכן",
+      "focusTask": "התמקדות במשימה הזו",
+      "showInFolder": "הצגה בתיקייה",
+      "delete": "מחיקה",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "קובץ",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "מחיקת {title}",
+      "removeItem": "הסרת {title}",
+      "dropMediaOnly": "גררו לכאן קובץ תמונה, וידאו או שמע.",
+      "skippedNonMedia": "חלק מהקבצים דולגו כי הם אינם קובצי מדיה.",
+      "searchPlaceholder": "חיפוש בכל דבר",
+      "searching": "מחפש…",
+      "noMatches": "אין התאמות",
+      "searchingOlder": "מחפש בפעילות ישנה יותר.",
+      "searchIdleTitle": "עדיין אין במה לחפש",
+      "searchIdleBody": "קבצים ומשימות מופיעים כאן תוך כדי העבודה עם Stella.",
+      "emptyTitle": "אין עדיין קבצים",
+      "emptyBody": "קבצים מ-Stella מופיעים כאן.",
+      "recentlyDeleted": "נמחקו לאחרונה",
+      "otherFiles": "קבצים אחרים",
+      "otherFilesLabel": "קבצים אחרים, {count}",
+      "otherFilesTitle": "קוד, יומנים, ארכיונים וכל השאר",
+      "backToFiles": "חזרה לקבצים",
+      "onlyOtherTitle": "אין עדיין קבצים לפתיחה",
+      "onlyOtherBody": "קוד, יומנים וארכיונים נמצאים תחת “קבצים אחרים”."
+    },
+    "quotedQuery": "“{query}”",
+    "sections": {
+      "home": "בית",
+      "schedule": "תזמון",
+      "updates": "עדכונים"
+    },
+    "selectionChip": {
+      "ask": "שאלו את Stella",
+      "askTitle": "שאלו את Stella על הבחירה הזו"
+    },
+    "regionCapture": {
+      "hint": "לחיצה לצילום חלון - גרירה לצילום אזור - לחיצה ימנית או Esc לביטול"
+    },
+    "updateTransition": {
+      "label": "מעדכן את Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella לא הצליחה לפתוח את השיחה שלכם.",
+      "openLocalHistoryFailed": "לא ניתן היה לפתוח את היסטוריית הצ׳אטים במחשב הזה."
+    },
+    "home": {
+      "noActiveTasks": "אין משימות פעילות"
+    },
+    "showStella": {
+      "recordFailed": "לא ניתן היה להקליט את המסך."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "לא ניתן היה לקודד את התמונה",
+      "loadFailed": "לא ניתן היה לטעון את התמונה להעתקה"
     }
   },
   "sidebar": {
@@ -3613,6 +5340,47 @@
     "imageLightbox": {
       "close": "סגור תצוגה מקדימה",
       "title": "תצוגה מקדימה של תמונה"
+    },
+    "table": {
+      "copy": "העתקת הטבלה",
+      "download": "הורדת הטבלה",
+      "viewFullscreen": "הצגה במסך מלא",
+      "exitFullscreen": "יציאה ממסך מלא",
+      "copyAsMarkdown": "העתקת הטבלה כ-Markdown",
+      "copyAsCsv": "העתקת הטבלה כ-CSV",
+      "copyAsTsv": "העתקת הטבלה כ-TSV",
+      "downloadAsCsv": "הורדת הטבלה כ-CSV",
+      "downloadAsMarkdown": "הורדת הטבלה כ-Markdown"
+    },
+    "code": {
+      "downloadFile": "הורדת הקובץ",
+      "copyCode": "העתקת הקוד"
+    },
+    "notice": {
+      "dismiss": "סגירה"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "לא ניתן היה לטעון את האימות האנושי.",
+      "verificationTimedOut": "תם הזמן שהוקצב לאימות האנושי. נסו שוב.",
+      "verificationFailed": "האימות האנושי נכשל. נסו שוב.",
+      "verificationExpired": "תוקף האימות האנושי פג. נסו שוב."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella עדיין מאמתת את ההתחברות שלכם.",
+      "accountChanged": "החשבון השתנה."
+    },
+    "media": {
+      "audioUnavailable": "השמע אינו זמין בחלון זה."
+    },
+    "toast": {
+      "openSettings": "פתיחת ההגדרות"
+    },
+    "messageBox": {
+      "ok": "אישור"
+    },
+    "time": {
+      "am": "לפנה״צ",
+      "pm": "אחה״צ"
     }
   },
   "reminders": {
@@ -3630,18 +5398,19 @@
     "failed": "לא ניתן לעדכן את התזכורת. נסו שוב."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "ממתינה לך",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "נסגר בעוד {time}",
+      "closing": "נסגר עכשיו",
       "remaining": "נותרו {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "זה לא עבר. נסה שוב.",
+      "decline": "לא ניתן היה לדחות את זה. נסה שוב.",
+      "pinNotSaved": "Stella לא הצליחה לזכור שהמכשיר הזה שלח מפתח פוסט-קוונטי, ולכן הערך לא נשלח."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella צריכה ממך ערך"
     },
     "question": {
       "confirm": "השתמש בתשובה הזו",
@@ -3656,17 +5425,17 @@
       "submit": "שלח"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "בחר",
+      "optional": "אופציונלי",
+      "privateBadge": "פרטי — Stella אף פעם לא רואה אותו",
+      "privateNote": "ערכים פרטיים נשארים במכשיר הזה. Stella משתמשת בהם בלי לקרוא אותם אף פעם.",
+      "relayedPrivateNote": "ערכים פרטיים מוצפנים במכשיר הזה כך שרק המחשב שביקש אותם יכול לקרוא אותם. Stella משתמשת בהם בלי לקרוא אותם אף פעם.",
+      "required": "מלא קודם את {label}.",
+      "sharedBadge": "משותף עם Stella",
+      "sharedNote": "ערכים משותפים נשלחים אל Stella כטקסט רגיל.",
+      "submit": "שליחה מאובטחת",
+      "submitting": "שולח…",
+      "decline": "דחה",
       "remember": "לזכור לפעם הבאה",
       "rememberRelayed": "לזכור לפעם הבאה",
       "rememberOn": "נשמר בשם “{label}”. Stella תשתמש בו שוב בלי לשאול אותך; אפשר למחוק אותו בכל עת ב-{place}.",
@@ -3676,6 +5445,10 @@
       "note": "הוסף הערה (אופציונלי)",
       "provided": "נמסר",
       "declined": "נדחה"
+    },
+    "notification": {
+      "needsAnswer": "{who} מחכה לתשובה",
+      "needsValue": "{who} מחכה לערך"
     }
   },
   "schedule": {
@@ -3869,6 +5642,36 @@
         "showAll": "הצג הכול",
         "showLess": "הצג פחות"
       }
+    },
+    "nextRun": {
+      "due": "הגיע המועד",
+      "now": "עכשיו",
+      "inMinutes": {
+        "one": "בעוד דקה",
+        "two": "בעוד {count} דק׳",
+        "other": "בעוד {count} דק׳"
+      },
+      "inHours": {
+        "one": "בעוד שעה",
+        "two": "בעוד שעתיים",
+        "other": "בעוד {count} שע׳"
+      },
+      "inHoursMinutes": "בעוד {hours} שע׳ {minutes} דק׳",
+      "tomorrow": "מחר ב-{time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "בקבלת webhook",
+      "newMail": "כשמגיע דואר חדש",
+      "mail": "כשמגיע דואר {filters}",
+      "mailFrom": "מאת {from}",
+      "mailAbout": "בנושא “{subject}”",
+      "mailMatching": "שתואם {query}",
+      "command": "בפלט של {command}",
+      "file": "בשינוי של {path}",
+      "stream": "בהודעה מ-{url}",
+      "mcpEvent": "באירוע {event} מ-{server}",
+      "mcp": "בהתראה מ-{server}"
     }
   },
   "selfHost": {
@@ -3931,6 +5734,36 @@
       "body": "התחברת כבעלים. בחר במה Stella חושבת. אחד מספיק.",
       "bodyOptional": "התחברת כבעלים. לשרת הזה יש מודלים משלו, כך שזה אופציונלי: אפשר גם להשתמש במנוי Claude או ChatGPT, או במפתח API.",
       "settled": "מחובר ל-{name}"
+    },
+    "errors": {
+      "timeout": "תשובת השרת ארכה זמן רב מדי.",
+      "unreachableAddress": "לא ניתן היה להגיע לשרת. בדקו את הכתובת ואת החיבור.",
+      "notStellaServer": "הכתובת הזו אינה שרת Stella (אין פרטי שרת ב-/.well-known/stella).",
+      "infoUnreadable": "לא ניתן היה לקרוא את פרטי השרת.",
+      "invalidId": "המזהה של השרת אינו תקין.",
+      "differentAddress": "פרטי השרת מציינים כתובת אחרת.",
+      "noSession": "השרת לא החזיר התחברות.",
+      "connectFailed": "השרת לא הצליח להשלים את החיבור. נסו שוב.",
+      "tooManyTries": "יותר מדי ניסיונות. המתינו דקה ונסו שוב.",
+      "linkExpired": "תוקף קישור הצימוד הזה פג, או שכבר נעשה בו שימוש. צרו קישור חדש בשרת.",
+      "notPairingLink": "זה לא קישור צימוד של Stella. קישור כזה מתחיל ב-stella://pair.",
+      "cannotSwitchUpdate": "הגרסה הזו של אפליקציית Stella עדיין לא יכולה לעבור בין שרתים. עדכנו את Stella ונסו שוב.",
+      "cannotSwitch": "הגרסה הזו של אפליקציית Stella עדיין לא יכולה לעבור בין שרתים.",
+      "notSaved": "השרת הזה לא שמור במחשב הזה.",
+      "differentServer": "בכתובת הזו פועל עכשיו שרת אחר. הסירו אותו והתחברו מחדש.",
+      "unreachable": "לא ניתן היה להגיע לשרת. בדקו את החיבור ונסו שוב.",
+      "signInFirst": "התחברו קודם לשרת הזה.",
+      "onlySelfHosted": "רק שרת באירוח עצמי מצמד מכשירים בדרך הזו.",
+      "pairingStartFailed": "השרת לא הצליח להתחיל את הצימוד.",
+      "pairingAnswerUnreadable": "לא ניתן היה לקרוא את תשובת הצימוד של השרת.",
+      "missingPairing": "חסר צימוד.",
+      "pairingCheckFailed": "השרת לא הצליח לבדוק את הצימוד.",
+      "pairingStatusUnreadable": "לא ניתן היה לקרוא את מצב הצימוד של השרת.",
+      "signInFailed": "לא ניתן היה להתחבר לשרת: {error}",
+      "saveFailed": "לא ניתן היה לשמור את החיבור: {error}",
+      "signInExpired": "תוקף ההתחברות שלך ל-{server} פג. הדביקו קישור צימוד חדש מהשרת כדי להתחבר מחדש.",
+      "switchFailed": "לא ניתן היה לעבור: {error}",
+      "notAvailableHere": "לא זמין כאן."
     }
   },
   "contextMenu": {
@@ -4013,7 +5846,23 @@
     "signedInResend": "התחברת ל-Claude. שלח את ההודעה שוב כדי להמשיך.",
     "keychainTitle": "Claude לא מוצא את ההתחברות שלך ב-Mac הזה",
     "keychainDescription": "ההתחברות שלך ל-Claude עדיין שמורה במחזיק המפתחות של ההתחברות ב-Mac הזה, אבל חיפושים במחזיק המפתחות לא מוצאים אותה, בדרך כלל כי מחזיק המפתחות של ההתחברות הוסר מרשימת החיפוש. שום דבר לא התנתק.",
-    "keychainHeldDescription": "ההתחברות שלך ל-Claude עדיין שמורה במחזיק המפתחות של ההתחברות ב-Mac הזה, אבל חיפושים במחזיק המפתחות לא מוצאים אותה. שום דבר לא התנתק. ההודעה שלך נשמרת ותישלח ברגע שההתחברות תימצא שוב."
+    "keychainHeldDescription": "ההתחברות שלך ל-Claude עדיין שמורה במחזיק המפתחות של ההתחברות ב-Mac הזה, אבל חיפושים במחזיק המפתחות לא מוצאים אותה. שום דבר לא התנתק. ההודעה שלך נשמרת ותישלח ברגע שההתחברות תימצא שוב.",
+    "errors": {
+      "standIn": "ה-Claude Code של העותק הזה הוא תחליף לבדיקות, שלא דורש התחברות.",
+      "notInstalled": "Claude Code לא מותקן במחשב הזה.",
+      "ownLoginSignedIn": "ההתחברות של Claude Code עצמו כבר פעילה במחשב הזה.",
+      "loginGone": "ההתחברות הזו ל-Claude כבר לא נמצאת במחשב הזה.",
+      "didNotStart": "Claude Code לא התחיל את ההתחברות. נסו שוב.",
+      "ended": "ההתחברות של Claude Code הסתיימה.",
+      "endedStartAgain": "ההתחברות הזו ל-Claude הסתיימה. התחילו אותה מחדש.",
+      "pasteCode": "הדביקו את הקוד ש-Anthropic הציגה לכם.",
+      "codeChecking": "הקוד הזה כבר נבדק כעת.",
+      "codeRejected": "Claude Code לא קיבל את הקוד הזה.",
+      "ownLoginSignOut": "Stella לא מנתקת את ההתחברות של Claude Code עצמו.",
+      "canceled": "ההתחברות ל-Claude בוטלה.",
+      "failed": "ההתחברות ל-Claude נכשלה.",
+      "noLogin": "Claude Code סיים את ההתחברות אבל מדווח שאין התחברות. נסו שוב."
+    }
   },
   "email": {
     "title": "דוא\"ל",
@@ -4548,6 +6397,16 @@
       "pairingUnfinished": "הצימוד לא הושלם.",
       "saveFailed": "לא ניתן היה לשמור זאת במכשיר הזה. נסו שוב.",
       "readFailed": "לא ניתן היה לקרוא את הצימודים של המכשיר הזה. נסו שוב."
+    },
+    "requests": {
+      "couldNotAnswer": "המחשב שלך לא הצליח לענות לבקשה הזו.",
+      "stillStarting": "Stella במחשב שלך עדיין עולה. נסו שוב בעוד רגע.",
+      "unsupported": "הגרסה הזו של Stella לא יכולה לעשות את זה.",
+      "claudeSignInUnavailable": "התחברות ל-Claude Code אינה זמינה במחשב הזה.",
+      "appsUnsupported": "הגרסה הזו של Stella לא יכולה להריץ אפליקציות עבור מכשירים אחרים. עדכנו את Stella במחשב הזה.",
+      "helperNoAnswer": "רכיב העזר של האפליקציה לא ענה.",
+      "savedValuesUnavailable": "ערכים שמורים אינם זמינים במחשב הזה.",
+      "unknown": "בקשה לא מוכרת."
     }
   },
   "music": {
@@ -4587,6 +6446,14 @@
       "synthwave": "סינת׳ווייב",
       "acoustic": "אקוסטית",
       "cinematic": "קולנועית"
+    },
+    "errors": {
+      "tooLarge": "השיר גדול מדי.",
+      "invalidId": "מזהה השיר אינו תקין.",
+      "missingLink": "הקישור לשיר חסר.",
+      "publicHttpsOnly": "אפשר לשמור במטמון רק קישורי https ציבוריים.",
+      "dataFolderNotReady": "תיקיית הנתונים של Stella עדיין לא מוכנה.",
+      "downloadFailed": "לא ניתן היה להוריד את השיר ({status})."
     }
   },
   "meetings": {
@@ -4640,6 +6507,375 @@
       "noRecorder": "כדי להקליט, דרוש PipeWire או PulseAudio במחשב הזה.",
       "needsPermission": "Stella צריכה הרשאה להשתמש במיקרופון.",
       "failed": "לא ניתן היה להתחיל את ההקלטה. נסו שוב."
+    },
+    "errors": {
+      "pauseFailed": "לא ניתן היה להשהות את ההקלטה.",
+      "resumeFailed": "לא ניתן היה להמשיך את ההקלטה.",
+      "noNotes": "Stella לא החזירה סיכום."
+    },
+    "markdown": {
+      "fallbackTitle": "פגישה, {date}",
+      "header": "{date} · {minutes} דק׳ · הוקלט באפליקציית הפגישות של Stella",
+      "notes": "סיכום",
+      "ownNotes": "ההערות שלי",
+      "transcript": "תמליל",
+      "me": "אני",
+      "others": "אחרים"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "התחברות ל-ChatGPT במחשב הזה דורשת את אפליקציית שולחן העבודה של Stella."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "מוריד כדי לשמור במחשב הזה",
+      "kept": "נשמר במחשב הזה",
+      "onlineHint": "בענן; יורד בפתיחה",
+      "online": "בענן",
+      "keepFailed": "לא ניתן היה לשמור במחשב הזה",
+      "changeFailed": "לא ניתן היה לשנות את זה",
+      "keepHere": "שמירה במחשב הזה",
+      "keepFolderHere": "שמירת „{name}” במחשב הזה"
+    },
+    "tryAgainSoon": "נסו שוב בעוד רגע.",
+    "save": {
+      "saved": "נשמר",
+      "failed": "לא ניתן היה לשמור"
+    },
+    "trash": {
+      "alreadyDeleted": "כבר נמחק",
+      "deletedOne": "„{name}” נמחק",
+      "undo": "ביטול",
+      "restoredTo": "שוחזר אל {path}",
+      "restoreFailed": "לא ניתן היה לשחזר",
+      "deleteFailed": "לא ניתן היה למחוק",
+      "title": "נמחקו לאחרונה",
+      "deletedMany": {
+        "one": "נמחק פריט אחד",
+        "two": "נמחקו שני פריטים",
+        "other": "נמחקו {count} פריטים"
+      },
+      "restoredMany": {
+        "one": "שוחזר פריט אחד",
+        "two": "שוחזרו שני פריטים",
+        "other": "שוחזרו {count} פריטים"
+      },
+      "renamed": {
+        "one": "קובץ אחד הוחזר בשם חדש, לצד הקובץ שתפס את מקומו.",
+        "two": "שני קבצים הוחזרו בשם חדש, לצד הקבצים שתפסו את מקומם.",
+        "other": "{count} קבצים הוחזרו בשם חדש, לצד הקבצים שתפסו את מקומם."
+      }
+    },
+    "file": {
+      "notBesideDocument": "הקובץ הזה לא נמצא לצד מסמך ה-Drive.",
+      "peerOffline": "המחשב שבו נמצא הקובץ הזה לא מחובר כרגע.",
+      "loadFailed": "לא ניתן היה לטעון את קובץ ה-Drive הזה.",
+      "unreadable": "בקובץ ה-Drive הזה אין תוכן קריא.",
+      "offlineOnlineOnly": "הקובץ הזה נשמר באינטרנט בלבד. התחברו לאינטרנט כדי לפתוח אותו.",
+      "offline": "התחברו לאינטרנט כדי לפתוח את הקובץ הזה.",
+      "copyLoadFailed": "לא ניתן היה לטעון את העותק של הקובץ הזה ב-Drive שלכם.",
+      "computerOffline": "המחשב ההוא לא מחובר כרגע.",
+      "fetchFailedStatus": "אחזור קובץ ה-Drive נכשל ({status})."
+    },
+    "share": {
+      "notInDrive": "הקובץ הזה עדיין לא ב-Drive שלכם.",
+      "peerReadFailed": "לא ניתן היה לקרוא את הקובץ הזה מהמחשב שבו הוא נמצא."
+    },
+    "uploadFailedStatus": "ההעלאה נכשלה ({status}).",
+    "upload": {
+      "failedNamed": "ההעלאה של {name} נכשלה.",
+      "anAttachment": "קובץ מצורף",
+      "gone": "הקובץ המצורף הזה כבר לא זמין. צרפו אותו שוב.",
+      "empty": "הקובץ הזה ריק.",
+      "canceled": "ההעלאה בוטלה.",
+      "connectionFailed": "החיבור להעלאה נכשל.",
+      "timedOut": "הענן של Stella לא ענה בתוך {seconds} שניות (בזמן העלאת הקובץ המצורף).",
+      "resizeFailed": "לא ניתן היה לשנות את גודל התמונה הזו.",
+      "resizeUnavailable": "שינוי גודל תמונות אינו זמין.",
+      "tooLargeImage": "לא ניתן היה להקטין את התמונה הזו מספיק כדי לשלוח אותה.",
+      "failed": "ההעלאה נכשלה."
+    },
+    "open": {
+      "notStored": "הקובץ לא מאוחסן ב-Drive",
+      "notStoredBody": "הפלט הזה נשאר בסביבת העבודה של המשימה, ואין לו קובץ ענן לשימוש חוזר שאפשר לפתוח.",
+      "failed": "לא ניתן היה לפתוח את קובץ ה-Drive הזה"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "מחשב",
+      "cloud": "ענן"
+    },
+    "aMessage": "הודעה",
+    "toolFailed": "הכלי נכשל."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "התחברו ל-Stella כדי לשלוח הודעות בענן.",
+      "forbidden": "החשבון הזה לא יכול לשלוח לשיחה ההיא.",
+      "badRequest": "לא ניתן היה לשלוח את ההודעה כפי שנכתבה. ערכו אותה ונסו שוב.",
+      "conflict": "ההודעה הזו כבר נשלחה עם תוכן אחר. שלחו אותה שוב כהודעה חדשה.",
+      "notFound": "הבקשה הזו בענן כבר לא זמינה.",
+      "ownerPurged": "נתוני הענן של החשבון הזה אופסו. התחילו שיחה חדשה.",
+      "generationStale": "הבקשה הזו התחילה לפני שנתוני החשבון אופסו.",
+      "capabilityUnavailable": "אין כרגע מחשב מקוון שיש בו מה שנדרש לכך.",
+      "signInRequired": "התחברו ל-Stella כדי להשתמש במשימות ענן.",
+      "subscriptionRequired": "הרצה בענן דורשת מנוי Stella.",
+      "ownerSuspended": "החשבון הזה לא יכול להשתמש בענן של Stella כרגע.",
+      "internal": "השליחה לא הצליחה. נסו שוב.",
+      "retryAfter": "{message} נסו שוב בעוד {seconds} שניות.",
+      "timedOut": "תם הזמן שהוקצב לבקשת ההרצה בענן. נסו שוב.",
+      "unreachable": "לא ניתן היה להגיע לענן של Stella. בדקו את החיבור ונסו שוב.",
+      "malformedReceipt": "הענן של Stella החזיר אישור שיגור פגום.",
+      "malformedDevices": "הענן של Stella החזיר רשימת מכשירים פגומה.",
+      "stillStarting": "Stella קיבלה את הבקשה אבל עדיין מתחילה אותה. נסו שוב כדי לבדוק.",
+      "noConversation": "פתחו שיחת ענן לפני השליחה.",
+      "notReachableYet": "עדיין לא ניתן להגיע לענן של Stella. נסו שוב בעוד רגע.",
+      "stopUnconfirmed": "Stella עדיין לא הצליחה לאשר את העצירה.",
+      "blocked": "Stella לא יכלה לקבל את ההודעה הזו כרגע.",
+      "turnFailed": "הבקשה הזו בענן נכשלה.",
+      "computerUnpaired": "המחשב ההוא כבר לא מצומד למכשיר הזה.",
+      "liveUnavailable": "צ׳אט חי בענן אינו זמין בפריסה הזו.",
+      "connectFailed": "החיבור לא הצליח. נסו שוב."
+    },
+    "subscription": {
+      "computerFree": "הרצה במחשב שלכם נשארת בחינם."
+    },
+    "outbox": {
+      "cannotSave": "לא ניתן לשמור את ההודעה הזו למסירה אמינה.",
+      "tooLarge": "ההודעה הזו גדולה מכדי לשמור אותה למסירה אמינה.",
+      "storageUnavailable": "אחסון ההודעות האמין אינו זמין. ההודעה הזו לא נשלחה.",
+      "conflicting": "אחסון ההודעות האמין מכיל מסירות קודמות סותרות.",
+      "idBound": "מזהה ההודעה האמינה הזה כבר משויך לבקשה אחרת.",
+      "tooMany": "יותר מדי הודעות ממתינות למסירה אמינה. נסו שוב אחרי שיסתיימו.",
+      "verifying": "Stella עדיין מאמתת את המסירה האמינה לחשבון הזה. ההודעה הזו לא נשלחה."
+    },
+    "send": {
+      "imageFailed": "לא ניתן היה לשלוח את התמונה הזו",
+      "pasteTooLong": "הטקסט שהודבק ארוך מכדי לשלוח",
+      "pasteTooLongBody": "אורכו {length} תווים; המגבלה היא {limit}. צרפו אותו כקובץ במקום.",
+      "stopFailed": "לא ניתן היה לעצור את הבקשה הזו בענן",
+      "stopFailedBody": "לא ניתן היה להעביר את בקשת העצירה. נסו שוב בעוד רגע.",
+      "pastedImageEmpty": "בתמונה שהודבקה אין נתונים לשליחה."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "ייבוא מקומי ל-Cloud Home זמין באפליקציית Stella לשולחן העבודה.",
+      "notAvailable": "Cloud Home אינו זמין בפריסה הזו.",
+      "signInAgain": "התחברו שוב כדי לסנכרן את Cloud Home.",
+      "skillsDidNotLoad": "הכישורים בענן לא נטענו.",
+      "failed": "לא ניתן היה לסנכרן את Cloud Home. נסו שוב.",
+      "requestFailed": "הבקשה ל-Cloud Home נכשלה.",
+      "confirmOwner": "לפני הייבוא, אשרו לאיזה חשבון שייכים הכישורים המותאמים אישית של המחשב הזה.",
+      "signInToImport": "התחברו לחשבון מקושר לפני ייבוא הכישורים המותאמים אישית של המחשב הזה.",
+      "ownerUnverified": "Stella לא הצליחה לאמת את רשומת הבעלים הקבועה של הייבוא המקומי במחשב הזה, ולכן לא הועלו כישורים מקומיים.",
+      "boundElsewhere": "הכישורים המותאמים אישית של המחשב הזה כבר משויכים לחשבון אחר ולא הועלו.",
+      "skillChanged": "הכישור בענן השתנה, ולכן החבילה המקומית לא הועלתה.",
+      "uploadRetry": "לא ניתן היה להעלות את הכישור שנערך. יתבצע ניסיון נוסף.",
+      "concurrentUpdate": "בעדכון בו-זמני גבר הכישור שבענן; החבילה המקומית נשמרה רק במכשיר הזה.",
+      "unverifiedAfterUpload": "לא ניתן היה לאמת את הכישור בענן אחרי ההעלאה.",
+      "changedNotRemoved": "הכישור בענן השתנה, ולכן הוא לא הוסר מ-Cloud Home.",
+      "removeFailed": "לא ניתן היה להסיר את הכישור בענן אחרי שנמחק במחשב הזה."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "מחשב אחר",
+    "elsewhere": {
+      "file": "הקובץ הזה נמצא על {device}, שאינו מחובר כרגע. פתחו את Stella על {device} כדי לראות אותו כאן.",
+      "video": "הסרטון הזה נמצא על {device}, שאינו מחובר כרגע. פתחו את Stella על {device} כדי לראות אותו כאן.",
+      "audio": "קובץ האודיו הזה נמצא על {device}, שאינו מחובר כרגע. פתחו את Stella על {device} כדי לראות אותו כאן."
+    },
+    "elsewhereOversized": {
+      "file": "הקובץ הזה נמצא על {device}, שאינו מחובר כרגע. הוא גדול מ-{limit} MB, גדול מדי לעותק ב-Drive שלכם, לכן פתחו את Stella על {device} כדי לראות אותו.",
+      "video": "הסרטון הזה נמצא על {device}, שאינו מחובר כרגע. הוא גדול מ-{limit} MB, גדול מדי לעותק ב-Drive שלכם, לכן פתחו את Stella על {device} כדי לראות אותו.",
+      "audio": "קובץ האודיו הזה נמצא על {device}, שאינו מחובר כרגע. הוא גדול מ-{limit} MB, גדול מדי לעותק ב-Drive שלכם, לכן פתחו את Stella על {device} כדי לראות אותו."
+    },
+    "unshared": {
+      "file": "הקובץ הזה לא נמצא במחשב הזה או באף אחד מהמחשבים האחרים שלכם שמחוברים כרגע, ואין עותק שלו ב-Drive שלכם.",
+      "video": "הסרטון הזה לא נמצא במחשב הזה או באף אחד מהמחשבים האחרים שלכם שמחוברים כרגע, ואין עותק שלו ב-Drive שלכם.",
+      "audio": "קובץ האודיו הזה לא נמצא במחשב הזה או באף אחד מהמחשבים האחרים שלכם שמחוברים כרגע, ואין עותק שלו ב-Drive שלכם."
+    },
+    "deleted": "הקובץ כבר לא זמין — {name} הועבר או נמחק.",
+    "goneFromHere": "{name} כבר לא נמצא במחשב הזה. הוא הועבר או נמחק.",
+    "notHere": "{name} לא נמצא במחשב הזה. ייתכן שהוא באחד המחשבים האחרים שלכם.",
+    "noPreview": "{name} נמצא על {device}. Stella לא יכולה להציג תצוגה מקדימה של קובץ מסוג זה, לכן פתחו אותו על {device}.",
+    "couldntOpen": "לא ניתן היה לפתוח את {name}.",
+    "cloudWorkspace": "הקובץ הזה נמצא בסביבת העבודה של Stella בענן, לא במחשב הזה, ולכן אין קובץ מקומי לפתוח. בקשו מ-Stella לשים אותו ב-Drive שלכם."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "מסך ללא שם",
+      "video": "הקלטה ללא שם",
+      "audio": "הקלטה ללא שם",
+      "page": "דף ללא שם",
+      "pdf": "מסמך ללא שם",
+      "office": "מסמך ללא שם",
+      "table": "טבלה ללא שם",
+      "bundle": "ארכיון ללא שם",
+      "folder": "תיקייה ללא שם",
+      "plain": "קובץ ללא שם"
+    },
+    "before": "{title}, לפני",
+    "after": "{title}, אחרי",
+    "stack": {
+      "image": "מסכי {subject}",
+      "video": "הקלטות {subject}",
+      "audio": "הקלטות {subject}",
+      "page": "דפי {subject}",
+      "pdf": "מסמכי {subject}",
+      "office": "מסמכי {subject}",
+      "table": "טבלאות {subject}",
+      "bundle": "ארכיוני {subject}",
+      "folder": "תיקיות {subject}",
+      "plain": "קובצי {subject}"
+    },
+    "stackUntitled": {
+      "image": "מסכים",
+      "video": "הקלטות",
+      "audio": "הקלטות",
+      "page": "דפים",
+      "pdf": "מסמכים",
+      "office": "מסמכים",
+      "table": "טבלאות",
+      "bundle": "ארכיונים",
+      "folder": "תיקיות",
+      "plain": "קבצים"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "הענן של Stella לא ענה בתוך {count} שנ׳ ({label}).",
+      "minutes": "הענן של Stella לא ענה בתוך {count} דק׳ ({label})."
+    },
+    "inactivity": {
+      "seconds": "הענן של Stella הפסיק להגיב למשך {count} שנ׳ ({label}).",
+      "minutes": "הענן של Stella הפסיק להגיב למשך {count} דק׳ ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "קנבס",
+      "file": "קובץ",
+      "document": "מסמך",
+      "trash": "אשפה",
+      "folder": "תיקייה",
+      "generatedImages": "תמונות שנוצרו",
+      "generatedImage": "תמונה שנוצרה",
+      "generatedVideo": "סרטון שנוצר",
+      "generatedAudio": "אודיו שנוצר",
+      "generated3dModel": "מודל תלת-ממדי שנוצר",
+      "generatedText": "טקסט שנוצר"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "מריצה פקודה",
+      "workingInGit": "עובדת ב-git",
+      "onAnotherComputer": "במחשב אחר",
+      "reading": "קוראת",
+      "searchingTheFiles": "מחפשת בקבצים",
+      "editing": "עורכת",
+      "runningTests": "מריצה בדיקות",
+      "runningIt": "מריצה",
+      "checkingTheCode": "בודקת את הקוד",
+      "building": "בונה",
+      "typechecking": "בודקת טיפוסים",
+      "linting": "מריצה lint",
+      "installingPackages": "מתקינה חבילות",
+      "deploying": "מבצעת פריסה",
+      "runningAScript": "מריצה סקריפט",
+      "lookingForFiles": "מחפשת קבצים",
+      "writing": "כותבת",
+      "searching": "מחפשת",
+      "searchingTheWeb": "מחפשת ברשת",
+      "readingAPage": "קוראת דף",
+      "startingAHelper": "מפעילה עוזר",
+      "reportingBack": "מדווחת בחזרה",
+      "messagingStella": "שולחת הודעה ל-Stella",
+      "messagingAnotherTask": "שולחת הודעה למשימה אחרת",
+      "buildingAView": "בונה תצוגה",
+      "checkingSchedules": "בודקת תזמונים",
+      "scheduling": "מתזמנת",
+      "usingTheBrowser": "משתמשת בדפדפן",
+      "usingTheComputer": "משתמשת במחשב",
+      "committing": "מבצעת commit",
+      "pushing": "מבצעת push",
+      "pulling": "מבצעת pull",
+      "fetching": "מבצעת fetch",
+      "rebasing": "מבצעת rebase",
+      "merging": "ממזגת",
+      "cloning": "משכפלת",
+      "switchingBranch": "מחליפה ענף",
+      "settingUpAWorktree": "מגדירה worktree",
+      "stashing": "מבצעת stash",
+      "pickingACommit": "בוחרת commit",
+      "readingHistory": "קוראת היסטוריה",
+      "readingACommit": "קוראת commit",
+      "readingTheDiff": "קוראת את ה-diff",
+      "checkingChanges": "בודקת שינויים",
+      "searchingTheCode": "מחפשת בקוד",
+      "stagingChanges": "מוסיפה שינויים ל-stage",
+      "resetting": "מאפסת",
+      "checkingTags": "בודקת תגיות",
+      "lookingAround": "מסתכלת מסביב",
+      "checkingSizes": "בודקת גדלים",
+      "checkingDiskSpace": "בודקת מקום בדיסק",
+      "downloading": "מורידה",
+      "copyingFiles": "מעתיקה קבצים",
+      "movingFiles": "מעבירה קבצים",
+      "removingFiles": "מסירה קבצים",
+      "makingFolders": "יוצרת תיקיות",
+      "packingFiles": "אורזת קבצים",
+      "unpacking": "פורקת קבצים",
+      "processingVideo": "מעבדת וידאו",
+      "inspectingMedia": "בוחנת מדיה",
+      "processingImages": "מעבדת תמונות",
+      "runningContainers": "מריצה קונטיינרים",
+      "checkingTheCluster": "בודקת את האשכול",
+      "queryingTheDatabase": "מריצה שאילתה במסד הנתונים",
+      "checkingTheGpu": "בודקת את ה-GPU",
+      "checkingProcesses": "בודקת תהליכים",
+      "stoppingAProcess": "עוצרת תהליך",
+      "waiting": "ממתינה",
+      "checkingGithub": "בודקת ב-GitHub",
+      "workingWithCloudflare": "עובדת עם Cloudflare",
+      "readingData": "קוראת נתונים",
+      "comparingFiles": "משווה קבצים",
+      "checkingOnItsHelpers": "בודקת את העוזרים שלה",
+      "stoppingAHelper": "עוצרת עוזר",
+      "lookingAtStella": "מסתכלת על Stella",
+      "waitingForYou": "ממתינה לך",
+      "fillingInASavedValue": "ממלאת ערך שמור",
+      "movingToAnotherComputer": "עוברת למחשב אחר",
+      "findingATool": "מחפשת כלי",
+      "answeringACommand": "עונה לפקודה",
+      "stoppingACommand": "עוצרת פקודה",
+      "watchingACommand": "עוקבת אחרי פקודה",
+      "makingAnImage": "יוצרת תמונה",
+      "generatingMedia": "יוצרת מדיה",
+      "checkingOnMedia": "בודקת מה עם המדיה",
+      "usingX": "משתמשת ב-X",
+      "makingAVideo": "יוצרת סרטון",
+      "checkingItsNotes": "בודקת בהערות שלה",
+      "makingANote": "רושמת הערה",
+      "lookingBackThroughHistory": "מסתכלת אחורה בהיסטוריה",
+      "checkingOnAnotherTask": "בודקת משימה אחרת",
+      "checkingTasks": "בודקת משימות"
+    },
+    "searchingWebFor": "מחפשת ברשת את “{query}”",
+    "searchingFor": "מחפשת את “{query}”",
+    "buildingTitle": "בונה את “{title}”",
+    "startingHelperFor": "מפעילה עוזר: {description}",
+    "readingName": "קוראת את {name}",
+    "lookingAtName": "מסתכלת על {name}",
+    "editingName": "עורכת את {name}",
+    "writingName": "כותבת את {name}",
+    "runningName": "מריצה את {name}",
+    "browsingHost": "גולשת ב-{host}",
+    "fetchingHost": "מאחזרת מ-{host}",
+    "downloadingHost": "מורידה מ-{host}",
+    "onHost": "ב-{host}",
+    "innerOnHost": "{inner} ב-{host}"
   }
 }

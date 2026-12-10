@@ -83,6 +83,7 @@ import {
   waitForAttachmentUploads,
 } from "./browser-chat-attachments";
 import { pendingStops } from "./pending-stops";
+import { translateNow } from "@/shared/i18n";
 
 export type CloudRealtimeConfig = {
   socketBaseUrl: string | null;
@@ -587,14 +588,14 @@ export const useConversation = (
         if (!requestedConversationId) {
           throw new SendFailure(
             "rejected",
-            "Open a cloud conversation before sending.",
+            translateNow("cloudPlacement.errors.noConversation"),
           );
         }
         const placementOrigin = config.httpOrigin;
         if (!placementOrigin) {
           throw new SendFailure(
             "network",
-            "Stella's cloud isn't reachable yet. Try again in a moment.",
+            translateNow("cloudPlacement.errors.notReachableYet"),
           );
         }
         let result: BrowserExecutionDispatch;
@@ -741,7 +742,7 @@ export const useConversation = (
           }
         }
         if (settled.status !== "terminal" && stoppingNow()) {
-          throw new SendFailure("network", "Stella couldn't confirm the stop yet.");
+          throw new SendFailure("network", translateNow("cloudPlacement.errors.stopUnconfirmed"));
         }
         if (settled.status === "terminal") {
           if (!turnedAway) pendingPrompts.transition(sendAuthority, clientMsgId, { type: "settled" });
@@ -761,7 +762,7 @@ export const useConversation = (
               reason: "turn_failed",
               message:
                 failure ||
-                (settled.dispatch.state === "blocked" ? "Stella couldn't take that message right now." : "That cloud turn failed."),
+                (settled.dispatch.state === "blocked" ? translateNow("cloudPlacement.errors.blocked") : translateNow("cloudPlacement.errors.turnFailed")),
             });
             presentCloudUsageLimit(failure, settled.dispatch.conversationId || null);
           }
@@ -1106,7 +1107,7 @@ const classifySendFailure = (
   const message =
     error instanceof Error && error.message
       ? error.message
-      : "That didn't send. Try again.";
+      : translateNow("cloudPlacement.errors.internal");
   if (error instanceof SendFailure) return { reason: error.reason, message };
   if (
     error instanceof PlacementTransportError ||
@@ -1153,7 +1154,7 @@ const dispatchToComputer = async (entry: PendingPrompt): Promise<void> => {
     const target = entry.submission.requestedConversationId;
     const link = remoteConversations();
     if (!target || !link) {
-      throw new SendFailure("rejected", "That computer isn't paired with this device anymore.");
+      throw new SendFailure("rejected", translateNow("cloudPlacement.errors.computerUnpaired"));
     }
     await link.startTurn(target, {
       clientMsgId,

@@ -1,4 +1,5 @@
 import { showsImageCard } from "@stella/contracts/native-api-tools";
+import { translateNow } from "@/shared/i18n";
 import {
   isOfficePreviewRef,
   type OfficePreviewRef,
@@ -169,7 +170,7 @@ const hostRendersViews = (): boolean =>
   Boolean((globalThis as { stella?: { views?: unknown } }).stella?.views);
 const titleFromHtmlSlug = (slug: string): string => {
   const trimmed = slug.trim();
-  if (!trimmed) return "Canvas";
+  if (!trimmed) return translateNow("app.chat.resource.canvas");
   return trimmed
     .split("-")
     .filter((segment) => segment.length > 0)

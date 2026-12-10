@@ -4,6 +4,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { isIP } from "node:net";
 import { pipeline } from "node:stream/promises";
+import { t } from "../services/i18n-service.js";
 
 const KEEP_SONGS = 40;
 const MAX_SONG_BYTES = 64 * 1024 * 1024;
@@ -51,19 +52,19 @@ const download = async (dir: string, url: URL, key: string): Promise<CachedSong>
     const response = await fetch(url.href, { redirect: "error", signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!response.ok || !response.body) {
       await response.body?.cancel().catch(() => undefined);
-      return { ok: false, error: `Couldn't download the song (${response.status}).` };
+      return { ok: false, error: t("music.errors.downloadFailed", { status: response.status }) };
     }
     const declared = Number(response.headers.get("content-length"));
     if (Number.isFinite(declared) && declared > MAX_SONG_BYTES) {
       await response.body.cancel().catch(() => undefined);
-      return { ok: false, error: "The song is too large." };
+      return { ok: false, error: t("music.errors.tooLarge") };
     }
     // The header can be missing or wrong: count what actually arrives.
     let received = 0;
     const capped = new Transform({
       transform(chunk: Buffer, _encoding, done) {
         received += chunk.length;
-        done(received > MAX_SONG_BYTES ? new Error("The song is too large.") : null, chunk);
+        done(received > MAX_SONG_BYTES ? new Error(t("music.errors.tooLarge")) : null, chunk);
       },
     });
     await pipeline(Readable.fromWeb(response.body as unknown as import("node:stream/web").ReadableStream<Uint8Array>), capped, createWriteStream(partial));
@@ -80,16 +81,16 @@ export const createMusicApi = (options: { getStellaDataDir: () => string | null 
   music: {
     cache: async (urlArg: string, keyArg: string): Promise<CachedSong> => {
       const key = songKey(keyArg);
-      if (!key) return { ok: false, error: "Invalid song id." };
+      if (!key) return { ok: false, error: t("music.errors.invalidId") };
       let url: URL;
       try {
         url = new URL(typeof urlArg === "string" ? urlArg : "");
       } catch {
-        return { ok: false, error: "Missing song link." };
+        return { ok: false, error: t("music.errors.missingLink") };
       }
-      if (!publicHttps(url)) return { ok: false, error: "Only public https links can be cached." };
+      if (!publicHttps(url)) return { ok: false, error: t("music.errors.publicHttpsOnly") };
       const dataDir = options.getStellaDataDir();
-      if (!dataDir) return { ok: false, error: "Stella's data folder isn't ready." };
+      if (!dataDir) return { ok: false, error: t("music.errors.dataFolderNotReady") };
       const dir = path.join(dataDir, "state", "music");
       const running = inflight.get(key);
       if (running) return await running;

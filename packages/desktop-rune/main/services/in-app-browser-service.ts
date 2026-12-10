@@ -43,6 +43,7 @@ import {
 } from "./in-app-browser/tab-registry.js";
 import { OffscreenTabs } from "../../host/services/offscreen-tabs.ts";
 import { disposePageSnapshots } from "./page-snapshot.js";
+import { t } from "./i18n-service.js";
 
 export type InAppBrowserPreview = {
   view: WebContentsView;
@@ -120,10 +121,10 @@ const normalizeWebUrl = (input: string | undefined) => {
   try {
     parsed = new URL(withProtocol);
   } catch {
-    throw new Error("Enter a valid web address.");
+    throw new Error(t("desktop.browser.invalidAddress"));
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new Error("Only http, https, and about:blank URLs are allowed.");
+    throw new Error(t("desktop.browser.unsupportedScheme"));
   }
   return parsed.toString();
 };
@@ -277,7 +278,7 @@ export class InAppBrowserService {
   }
 
   async requestExtensionConnect(): Promise<BrowserViewState> {
-    if (this.disposed) throw new Error("The in-app browser has been closed.");
+    if (this.disposed) throw new Error(t("desktop.browser.closed"));
     const setupRequirement = this.readSetupRequirement({ extension: false });
     if (setupRequirement) {
       this.updateUnavailableConnection(setupRequirement);
@@ -315,7 +316,7 @@ export class InAppBrowserService {
   }
 
   async reconnectExtension(): Promise<BrowserViewState> {
-    if (this.disposed) throw new Error("The in-app browser has been closed.");
+    if (this.disposed) throw new Error(t("desktop.browser.closed"));
     const setupRequirement = this.readSetupRequirement();
     if (setupRequirement) {
       this.updateUnavailableConnection(setupRequirement);
@@ -538,7 +539,7 @@ export class InAppBrowserService {
       id,
       ownerId,
       view,
-      title: options.preview ? `Preview: ${options.preview.name}` : "New Tab",
+      title: options.preview ? t("desktop.draftPreview.title", { name: options.preview.name }) : t("desktop.browser.newTab"),
       faviconLoadId: 0,
       loading: false,
       ...(options.preview ? { preview: options.preview } : {}),
@@ -599,7 +600,7 @@ export class InAppBrowserService {
   ): string {
     const detail = error?.trim();
     const withDetail = (message: string) =>
-      detail && detail !== message ? `${message} (${detail})` : message;
+      detail && detail !== message ? t("desktop.browser.connection.withDetail", { message, detail }) : message;
     const namespace = this.options.getBrowserBridgeNamespace?.();
     if (
       namespace &&
@@ -609,52 +610,21 @@ export class InAppBrowserService {
         reason === "extension_not_installed" ||
         reason === undefined)
     ) {
-      return withDetail(
-        "Stella Browser works, but without your browser's logins: this Stella " +
-          "instance runs an isolated browser bridge, which the browser " +
-          "extension cannot reach (no native-messaging host, private loopback " +
-          "port). Run the installed Stella app, or start this instance with " +
-          "STELLA_BROWSER_BRIDGE=shared, to use your logins.",
-      );
+      return withDetail(t("desktop.browser.connection.isolated", { setting: "STELLA_BROWSER_BRIDGE=shared" }));
     }
     switch (reason) {
       case "bridge_missing":
-        return withDetail(
-          "The stella-browser bridge binary is not installed for this " +
-            "platform, so agents cannot drive Stella Browser and your logins " +
-            "cannot be imported. Reinstall or rehydrate stella-browser.",
-        );
+        return withDetail(t("desktop.browser.connection.bridgeMissing"));
       case "extension_not_installed":
-        return withDetail(
-          "Stella Browser works without the extension, but pages open signed " +
-            "out. To use your browser's logins, install the Stella browser " +
-            `extension from ${STELLA_BROWSER_EXTENSION_STORE_URL}, then press ` +
-            "Connect in Stella's Browser panel.",
-        );
+        return withDetail(t("desktop.browser.connection.extensionNotInstalled", { url: STELLA_BROWSER_EXTENSION_STORE_URL }));
       case "extension_disconnected":
-        return withDetail(
-          "Stella Browser works, but it is not using your browser's logins " +
-            "right now: the Stella browser extension is installed but did not " +
-            "attach to the bridge. Open or focus a tab in the browser where it " +
-            "is installed, then press Connect in Stella's Browser panel.",
-        );
+        return withDetail(t("desktop.browser.connection.extensionDisconnected"));
       case "authorization_failed":
-        return withDetail(
-          "Stella Browser works, but could not authorize against the browser " +
-            "bridge daemon to import your logins. Restarting Stella reissues " +
-            "its token.",
-        );
+        return withDetail(t("desktop.browser.connection.authorizationFailed"));
       case "connection_lost":
-        return withDetail(
-          "Stella Browser works, but lost its link to the browser bridge, so " +
-            "your logins are not being kept in sync. Stella keeps retrying.",
-        );
+        return withDetail(t("desktop.browser.connection.connectionLost"));
       default:
-        return withDetail(
-          "Stella Browser works, but could not reach the browser bridge to " +
-            "import your logins. Stella restarted the bridge and retried; it " +
-            "did not come up.",
-        );
+        return withDetail(t("desktop.browser.connection.unreachable"));
     }
   }
 
@@ -687,7 +657,7 @@ export class InAppBrowserService {
   }): Promise<BrowserViewState> {
     const ownerId = resolveOwnerId(options.ownerId);
     const tab = this.tabs.require(options.tabId, ownerId);
-    if (tab.preview) throw new Error("A Stella preview tab only shows Stella.");
+    if (tab.preview) throw new Error(t("desktop.browser.previewOnlyStella"));
     this.clearOwnerError(ownerId);
     const url = normalizeWebUrl(options.url);
     await tab.view.webContents.loadURL(url);
@@ -1014,7 +984,7 @@ export class InAppBrowserService {
     contents.on("did-navigate", refresh);
     contents.on("did-navigate-in-page", refresh);
     contents.on("page-title-updated", (_event, title) => {
-      tab.title = title || "New Tab";
+      tab.title = title || t("desktop.browser.newTab");
       refresh();
     });
     contents.on("page-favicon-updated", (_event, favicons) => {
@@ -1048,7 +1018,7 @@ export class InAppBrowserService {
     );
     contents.on("render-process-gone", (_event, details) => {
       tab.loading = false;
-      this.setError(`Browser page stopped: ${details.reason}.`, tab.ownerId);
+      this.setError(t("desktop.browser.pageStopped", { reason: details.reason }), tab.ownerId);
     });
     contents.on("destroyed", () => {
       if (this.tabs.get(tab.id) !== tab) return;

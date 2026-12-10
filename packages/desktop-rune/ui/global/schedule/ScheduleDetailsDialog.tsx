@@ -6,16 +6,10 @@ import type {
   LocalHeartbeatConfigRecord,
   ScheduleToolAffectedRef,
 } from "@stella/contracts/scheduling";
-import {
-  describeScheduleTiming,
-  formatNextRun,
-} from "@stella/contracts/schedule-format";
+import { describeScheduleTiming } from "@stella/contracts/schedule-format";
 import { scheduleTimingText } from "@stella/contracts/schedule-notice";
-import {
-  describeEventSource,
-  describeWebhookVerify,
-  type ScheduleEventSource,
-} from "@stella/contracts/schedule-triggers";
+import type { ScheduleEventSource, WebhookVerifyType } from "@stella/contracts/schedule-triggers";
+import { eventSourceText, localizeTimingClocks, nextRunText } from "@/shell/sidebar-sections/schedule-labels";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
 import { useI18n, useT, useTPlural } from "@/shared/i18n";
 import { Button, Button as KitButton, ConfirmDialog, Dialog, DialogBody, DialogCloseButton, DialogDescription, DialogHeader, DialogTitle, Icons } from "../../kit";
@@ -58,16 +52,25 @@ type DialogRow = {
 
 type Translate = ReturnType<typeof useT>;
 type TimingI18n = Parameters<typeof scheduleTimingText>[1];
+const webhookVerifyText = (verify: { type: WebhookVerifyType; header?: string }, t: Translate): string => {
+  const method = t(`global.schedule.webhookVerify.methods.${verify.type}`);
+  return verify.header && (verify.type === "hmac" || verify.type === "token")
+    ? t("global.schedule.webhookVerify.withHeader", { method, header: verify.header })
+    : t("global.schedule.webhookVerify.plain", { method });
+};
 
 const recurrenceText = (row: DialogRow, nowMs: number, i18n: TimingI18n): string => {
-  if (row.on) return describeEventSource(row.on);
+  if (row.on) return eventSourceText(row.on, i18n.t);
   if (!row.schedule) return "";
   return scheduleTimingText(
-    describeScheduleTiming(row.schedule, {
-      nowMs,
-      nextRunAtMs: row.nextRunAtMs,
-      ...(row.zone ? { zone: row.zone } : {}),
-    }),
+    localizeTimingClocks(
+      describeScheduleTiming(row.schedule, {
+        nowMs,
+        nextRunAtMs: row.nextRunAtMs,
+        ...(row.zone ? { zone: row.zone } : {}),
+      }),
+      i18n.locale,
+    ),
     i18n,
   );
 };
@@ -284,7 +287,7 @@ const ScheduleDialogRow = memo(function ScheduleDialogRow({
   };
 
   const badge = row.enabled
-    ? formatNextRun(row.nextRunAtMs, nowMs)
+    ? nextRunText(row.nextRunAtMs, nowMs, { t, tPlural, locale })
     : t("global.schedule.paused");
   const webhook = row.on?.source === "webhook" ? row.on : null;
 
@@ -302,7 +305,7 @@ const ScheduleDialogRow = memo(function ScheduleDialogRow({
           {badge ? <text {...s.scheduleDetailsDialogRowMetaText}>{badge}</text> : null}
         </row>
         {webhook?.url ? <WebhookUrl url={webhook.url} /> : null}
-        {webhook?.verify ? <text {...s.scheduleDetailsDialogRowMetaText}>{describeWebhookVerify(webhook.verify)}</text> : null}
+        {webhook?.verify ? <text {...s.scheduleDetailsDialogRowMetaText}>{webhookVerifyText(webhook.verify, t)}</text> : null}
       </col>
       <row {...s.scheduleDetailsDialogRowActions}>
         {row.on ? null : (

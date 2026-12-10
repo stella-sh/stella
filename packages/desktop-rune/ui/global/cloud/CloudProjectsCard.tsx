@@ -3,6 +3,7 @@ import { Button, showToast, TextField } from "../../kit";
 import { useSettings } from "../../settings/settings.styles";
 import { useCallback, useState } from "react";
 import { useAuthState } from "@/global/auth/BackendAuthProvider";
+import { translateNow, useT } from "@/shared/i18n";
 import { CloudBoundary } from "@/features/cloud/CloudBoundary";
 import {
   createCloudProject,
@@ -12,18 +13,23 @@ import {
   useGithubConnections,
 } from "@/features/cloud/cloud-projects-api";
 
-const PROVIDER_LABEL: Record<string, string> = {
-  github: "GitHub",
-  stella: "Stella-hosted",
+const PROVIDER_LABEL_KEY: Record<string, string> = {
+  github: "settings.cloudProjects.providers.github",
+  stella: "settings.cloudProjects.providers.stella",
+};
+
+const PROJECT_STATUS_KEY: Record<string, string> = {
+  active: "settings.cloudProjects.status.active",
 };
 
 const projectErrorText = (error: unknown): string =>
   error instanceof Error && error.message
     ? error.message
-    : "That didn't work. Try again.";
+    : translateNow("settings.cloudProjects.errors.generic");
 
 function CloudProjectsCardImpl() {
   const s = useSettings();
+  const t = useT();
   const projects = useCloudProjects();
   const github = useGithubConnections();
   const [busy, setBusy] = useState(false);
@@ -54,7 +60,7 @@ function CloudProjectsCardImpl() {
       const result = await finishGithubConnect(code);
       if (!result.ok) {
         showToast({
-          title: result.reason ?? "That connect code was not accepted.",
+          title: result.reason ?? t("settings.cloudProjects.errors.codeRejected"),
           variant: "error",
         });
         return;
@@ -62,7 +68,7 @@ function CloudProjectsCardImpl() {
       setConnectCode("");
       setAwaitingCode(false);
       showToast({
-        title: `GitHub connected as ${result.accountLogin}.`,
+        title: t("settings.cloudProjects.connectedToast", { account: result.accountLogin }),
         variant: "success",
       });
     } catch (error) {
@@ -70,7 +76,7 @@ function CloudProjectsCardImpl() {
     } finally {
       setBusy(false);
     }
-  }, [connectCode]);
+  }, [connectCode, t]);
 
   const handleCreate = useCallback(async () => {
     const trimmedName = name.trim();
@@ -93,34 +99,36 @@ function CloudProjectsCardImpl() {
 
   return (
     <SettingsCard>
-      <text role="heading" {...s.settingsCardTitle}>Cloud projects</text>
+      <text role="heading" {...s.settingsCardTitle}>{t("settings.cloudProjects.title")}</text>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
-          <text w="full" {...s.settingsRowLabel}>GitHub</text>
+          <text w="full" {...s.settingsRowLabel}>{t("settings.cloudProjects.providers.github")}</text>
           <text w="full" {...s.settingsRowSublabel}>
             {connections.length
-              ? `Connected as ${connections
-                  .map((connection) => connection.accountLogin)
-                  .join(", ")}.`
+              ? t("settings.cloudProjects.connectedAs", {
+                  accounts: connections
+                    .map((connection) => connection.accountLogin)
+                    .join(", "),
+                })
               : github && !github.appConfigured
-                ? "GitHub projects aren't configured on this deployment yet."
-                : "Give cloud tasks access to your repositories."}
+                ? t("settings.cloudProjects.notConfigured")
+                : t("settings.cloudProjects.connectHint")}
           </text>
         </col>
         <row {...s.settingsRowControl}>
-          <Button size="sm" onPress={() => void handleConnect()} disabled={busy || github?.appConfigured === false}>{connections.length ? "Manage" : "Connect"}</Button>
+          <Button size="sm" onPress={() => void handleConnect()} disabled={busy || github?.appConfigured === false}>{connections.length ? t("settings.cloudProjects.manage") : t("settings.cloudProjects.connect")}</Button>
         </row>
       </SettingsRow>
       {awaitingCode ? (
         <SettingsRow>
           <col {...s.settingsRowInfo} grow={1} shrink minW={0}>
             <text w="full" {...s.settingsRowSublabel}>
-              Enter the connect code GitHub showed you.
+              {t("settings.cloudProjects.enterCode")}
             </text>
-            <TextField id="cloud-projects-connect-code" code value={connectCode} onValueChange={setConnectCode} placeholder="XXXX-XXXX-XXXX" label="Connect code" hideLabel spellcheck={false} />
+            <TextField id="cloud-projects-connect-code" code value={connectCode} onValueChange={setConnectCode} placeholder="XXXX-XXXX-XXXX" label={t("settings.cloudProjects.connectCode")} hideLabel spellcheck={false} />
           </col>
           <row {...s.settingsRowControl}>
-            <Button size="sm" onPress={() => void handleFinishConnect()} disabled={busy || !connectCode.trim()}>Finish
+            <Button size="sm" onPress={() => void handleFinishConnect()} disabled={busy || !connectCode.trim()}>{t("settings.cloudProjects.finish")}
             </Button>
           </row>
         </SettingsRow>
@@ -130,24 +138,24 @@ function CloudProjectsCardImpl() {
           <col {...s.settingsRowInfo}>
             <text w="full" {...s.settingsRowLabel}>{project.name}</text>
             <text w="full" {...s.settingsRowSublabel}>
-              {`${PROVIDER_LABEL[project.provider] ?? project.provider} · ${project.remoteUrl ?? `project:${project.slug}`}`}
+              {`${PROVIDER_LABEL_KEY[project.provider] ? t(PROVIDER_LABEL_KEY[project.provider]) : project.provider} · ${project.remoteUrl ?? `project:${project.slug}`}`}
             </text>
           </col>
           <row {...s.settingsRowControl}>
-            <text {...s.settingsRowSublabel}>{project.status}</text>
+            <text {...s.settingsRowSublabel}>{PROJECT_STATUS_KEY[project.status] ? t(PROJECT_STATUS_KEY[project.status]) : project.status}</text>
           </row>
         </SettingsRow>
       ))}
       <SettingsRow>
         <col {...s.settingsRowInfo} grow={1} shrink minW={0}>
           <text w="full" {...s.settingsRowSublabel}>
-            New project
+            {t("settings.cloudProjects.newProject")}
           </text>
-          <TextField id="cloud-projects-name" value={name} onValueChange={setName} placeholder="Project name" label="Project name" hideLabel spellcheck={false} />
-          <TextField id="cloud-projects-remote" value={remoteUrl} onValueChange={setRemoteUrl} onSubmit={() => { if (name.trim() && !busy) void handleCreate(); }} placeholder="GitHub repository URL (optional)" label="GitHub repository URL" hideLabel spellcheck={false} />
+          <TextField id="cloud-projects-name" value={name} onValueChange={setName} placeholder={t("settings.cloudProjects.projectName")} label={t("settings.cloudProjects.projectName")} hideLabel spellcheck={false} />
+          <TextField id="cloud-projects-remote" value={remoteUrl} onValueChange={setRemoteUrl} onSubmit={() => { if (name.trim() && !busy) void handleCreate(); }} placeholder={t("settings.cloudProjects.repoUrlPlaceholder")} label={t("settings.cloudProjects.repoUrl")} hideLabel spellcheck={false} />
         </col>
         <row {...s.settingsRowControl}>
-          <Button size="sm" onPress={() => void handleCreate()} disabled={busy || !name.trim()}>Add
+          <Button size="sm" onPress={() => void handleCreate()} disabled={busy || !name.trim()}>{t("settings.cloudProjects.add")}
           </Button>
         </row>
       </SettingsRow>

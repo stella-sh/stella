@@ -1,22 +1,38 @@
 import { memo, useMemo, useState } from "react";
 import { describeTriggerTiming } from "@stella/contracts/schedule-format";
-import { scheduleNoticeTitleKey, scheduleTimingText, type ScheduleNoticeCard as ScheduleNotice } from "@stella/contracts/schedule-notice";
+import { scheduleNoticeTitleKey, scheduleTimingText, type ScheduleNoticeCard as ScheduleNotice, type ScheduleTimingI18n } from "@stella/contracts/schedule-notice";
 import { scheduleNoticeRunRowText, scheduleNoticeSummaryText, showsAsSingleScheduleCard, summarizeScheduleNotices } from "@stella/contracts/schedule-notice-group";
 import { useI18n } from "@/shared/i18n";
+import { eventSourceText, localizeTimingClocks } from "@/shell/sidebar-sections/schedule-labels";
 import { openScheduleFocused } from "@/features/schedule/schedule-focus";
 import { Icon, Icons } from "../../kit";
 import { radius, useTokens } from "../../theme";
 import { APP_TEXT, META_TEXT, ScheduleCard, ScheduleStatus, scheduleCardLook } from "./ScheduleCard";
 
-export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { card: ScheduleNotice }) {
+const useScheduleTimingI18n = (): ScheduleTimingI18n => {
   const { t, tPlural, locale } = useI18n();
+  return useMemo(
+    () => ({
+      t,
+      tPlural,
+      locale,
+      eventText: (on) => eventSourceText(on, t),
+      localizeTiming: (timing) => localizeTimingClocks(timing, locale),
+    }),
+    [t, tPlural, locale],
+  );
+};
+
+export const ScheduleNoticeCard = memo(function ScheduleNoticeCard({ card }: { card: ScheduleNotice }) {
+  const i18n = useScheduleTimingI18n();
+  const { t } = i18n;
   const removed = card.action === "removed";
   const when = useMemo(() => {
     if (card.action === "waiting") return t("schedule.notice.whenBack");
     if (removed) return null;
     const timing = describeTriggerTiming(card, { nowMs: Date.now(), ...(card.nextRunAt !== undefined ? { nextRunAtMs: card.nextRunAt } : {}), ...(card.zone ? { zone: card.zone } : {}) });
-    return timing ? scheduleTimingText(timing, { t, tPlural, locale }) : null;
-  }, [card, locale, removed, t, tPlural]);
+    return timing ? scheduleTimingText(timing, i18n) : null;
+  }, [card, i18n, removed, t]);
   const status = [t(`schedule.notice.title.${scheduleNoticeTitleKey(card)}`), when].filter(Boolean).join(" · ");
   return (
     <ScheduleCard
@@ -37,7 +53,7 @@ export const ScheduleNotices = memo(function ScheduleNotices({ first, run }: { f
 });
 
 const ScheduleNoticeGroup = memo(function ScheduleNoticeGroup({ cards }: { cards: readonly ScheduleNotice[] }) {
-  const i18n = useI18n();
+  const i18n = useScheduleTimingI18n();
   const { t } = i18n;
   const tokens = useTokens();
   const l = scheduleCardLook(tokens);

@@ -5,6 +5,7 @@ import { ChatMessageAlerts } from "@/features/chat-alerts/ChatMessageAlerts";
 import { UsageNudges } from "@/features/nudges/UsageNudges";
 import { useChatComposer, useChatRuntime } from "@/context/use-chat-runtime";
 import { useUiState } from "@/context/ui-state";
+import { translateNow, useT } from "@/shared/i18n";
 import { OPEN_CONNECT_DIALOG_EVENT } from "@/global/integrations/connect-action";
 import { setNotificationAccountScope } from "@/features/notifications/notification-store";
 import { useCloudConversationSession } from "@/global/auth/hooks/use-cloud-conversation-session";
@@ -86,6 +87,7 @@ const SignInScreen = lazyScreen(() => import("../../global/auth/SignInScreen"), 
 
 export function RootLayout() {
   providePairedComputers();
+  const t = useT();
   const { state, setConversationId } = useUiState();
   const storageMode = useChatStorageMode();
   const isPrivate = storageMode === "local";
@@ -142,7 +144,7 @@ export function RootLayout() {
           setPrivateSelectionError(
             error instanceof Error
               ? error.message
-              : "Couldn’t open chat history on this computer.",
+              : translateNow("shell.startup.openLocalHistoryFailed"),
           );
       });
     return () => {
@@ -406,7 +408,7 @@ export function RootLayout() {
   if (showsMainConversationFailure) {
     return (
       <CloudStartupFailure
-        message="Stella couldn't open your conversation."
+        message={t("shell.startup.openConversationFailed")}
         onRetry={retryMainConversation}
       />
     );

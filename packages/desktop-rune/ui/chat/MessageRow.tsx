@@ -30,7 +30,7 @@ import { useEmoteLookup } from "@/features/emotes/emotes-store";
 import { withEmoteReports } from "./emote-menu";
 import { markdownPlainText } from "./markdown-plain-text";
 import { shouldUseBoundedMarkdownPlaintext } from "@/features/chat/streaming/markdown-chunks";
-import { useT } from "@/shared/i18n";
+import { useT, translateNow } from "@/shared/i18n";
 import { eventRowEqual } from "@/features/chat/lib/row-equality";
 import { assistantRowHasVisibleContent, shownAgentLabelIds } from "@/features/chat/lib/assistant-row-content";
 import type { AssistantRowViewModel, UserRowViewModel } from "@/features/chat/conversation-row-types";
@@ -65,7 +65,7 @@ import { InlineGeneratedImageStrip } from "./cards/InlineGeneratedImageCard";
 import { SourceDiffEndResource } from "./cards/SourceDiffEndResource";
 import { isViewFile } from "../views/ViewTabContent";
 import { VIEW_TILE_W, ViewPreviewCard } from "../views/ViewPreviewCard";
-import { getDisplayPayloadTitle } from "@stella/contracts/desktop/display-payload";
+import { getDisplayPayloadTitleText } from "@stella/contracts/desktop/display-payload";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { previewCard, pillColors } from "./surfaces";
 import { useBubblePop } from "./bubble-pop";
@@ -656,7 +656,7 @@ export const AssistantMessageRow = memo(
         ? viewCards.map((payload) => ({
             key: `view:${payload.filePath}`,
             width: VIEW_TILE_W,
-            node: <ViewPreviewCard filePath={payload.filePath} title={getDisplayPayloadTitle(payload)} version={payload.createdAt ?? row.timestampMs ?? 0} onOpen={() => openDisplayPayloadTab(payload)} />,
+            node: <ViewPreviewCard filePath={payload.filePath} title={getDisplayPayloadTitleText(payload, translateNow)} version={payload.createdAt ?? row.timestampMs ?? 0} onOpen={() => openDisplayPayloadTab(payload)} />,
           }))
         : [];
     const hasMedia = evidencePaths.length > 0 || driveCards.length > 0 || pendingDrivePaths.length > 0 || viewTiles.length > 0;

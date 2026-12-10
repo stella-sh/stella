@@ -11,6 +11,7 @@ import type {
   TranscriptWord,
 } from "@stella/contracts/desktop/desktop-types";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
+import { t } from "./i18n-service.js";
 
 const HELPER = "speech_transcriber";
 const PROBE_TIMEOUT_MS = 8_000;
@@ -179,7 +180,7 @@ export class OnDeviceDictation {
 
   private spawnHelper(args: string[], onPartial?: (text: string) => void): SpawnedHelper {
     const helper = resolveNativeHelperPath(HELPER);
-    if (!helper) throw new TranscriptionFailure("On-device dictation isn't installed.", "missing-helper");
+    if (!helper) throw new TranscriptionFailure(t("desktop.dictation.onDeviceMissing"), "missing-helper");
     const prompt = usesSpeechAnalyzer() || appHasSpeechUsageDescription() ? ["--prompt"] : [];
     const child = spawn(helper, [...args, ...prompt], { stdio: ["pipe", "pipe", "ignore"] });
     let markReady: () => void = () => undefined;
@@ -219,7 +220,7 @@ export class OnDeviceDictation {
         settle(() =>
           reject(
             new TranscriptionFailure(
-              signal ? "On-device dictation stopped." : `On-device dictation failed (${code}).`,
+              signal ? t("desktop.dictation.onDeviceStopped") : t("desktop.dictation.onDeviceFailed", { code: String(code) }),
               "exited",
             ),
           ),
@@ -254,7 +255,7 @@ export class OnDeviceDictation {
   async finish(owner: number, sessionId: string): Promise<OnDeviceTranscript> {
     const session = this.sessions.get(sessionId);
     if (!session || session.owner !== owner) {
-      throw new TranscriptionFailure("Dictation ended before it was transcribed.", "missing-session");
+      throw new TranscriptionFailure(t("desktop.dictation.endedEarly"), "missing-session");
     }
     session.child.stdin?.end();
     let timeout: ReturnType<typeof setTimeout> | undefined;

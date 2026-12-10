@@ -6,6 +6,7 @@
  * closing is `session.close`, then waiting for `session.closed`.
  */
 
+import { translateNow } from "@/shared/i18n";
 import type {
   RealtimeTransport,
   RealtimeTransportEvents,
@@ -20,9 +21,6 @@ import {
 
 const SESSION_STARTED_TIMEOUT_MS = 10_000;
 const SESSION_CLOSED_GRACE_MS = 1_500;
-const CONNECT_DEADLINE_MESSAGE =
-  "Timed out while connecting to the GPT-Live voice session.";
-
 export const GPT_LIVE_DATA_CHANNEL_LABEL = "oai-events";
 
 export interface GptLiveWebRTCTransportOptions {
@@ -57,14 +55,14 @@ export class GptLiveWebRTCTransport implements RealtimeTransport {
 
   async connect(events: RealtimeTransportEvents): Promise<void> {
     if (this.destroyed) {
-      throw new Error("Cannot connect a disconnected realtime transport.");
+      throw new Error(translateNow("features.voice.errors.transportDisconnected"));
     }
     if (this.connectAbortController) {
-      throw new Error("Realtime voice transport is already connecting.");
+      throw new Error(translateNow("features.voice.errors.alreadyConnecting"));
     }
 
     await runConnectWithDeadline({
-      deadlineMessage: CONNECT_DEADLINE_MESSAGE,
+      deadlineMessage: translateNow("features.voice.errors.gptLiveConnectTimeout"),
       isDestroyed: () => this.destroyed,
       setController: (controller) => {
         this.connectAbortController = controller;
@@ -91,7 +89,7 @@ export class GptLiveWebRTCTransport implements RealtimeTransport {
       onMessage: (event) => this.handleMessage(event),
       onChannelDown: (reason) => {
         this.settleSessionStarted(
-          new Error("GPT-Live data channel closed during setup."),
+          new Error(translateNow("features.voice.errors.gptLiveChannelClosed")),
         );
         this.resolveSessionClosed?.();
         this.events?.onClose(reason);
@@ -198,7 +196,7 @@ export class GptLiveWebRTCTransport implements RealtimeTransport {
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => {
         this.settleSessionStarted(
-          new Error("GPT-Live did not start the voice session in time."),
+          new Error(translateNow("features.voice.errors.gptLiveStartTimeout")),
         );
       }, SESSION_STARTED_TIMEOUT_MS);
 
@@ -252,5 +250,5 @@ export const gptLiveErrorMessage = (event: Record<string, unknown>): string => {
       : typeof event.message === "string" && event.message.trim()
         ? event.message.trim()
         : "";
-  return message || "The GPT-Live voice session reported an error.";
+  return message || translateNow("features.voice.errors.gptLiveError");
 };

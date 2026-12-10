@@ -3,6 +3,7 @@ import { chartAxis, chartKind, nearestIndex, sparkShapes, sparkValues } from "@s
 import { estimateTextWidth, formatAxis, formatValue } from "@stella/views/format";
 import { fontSize, look, mix, radius as radii, useTokens, type Tokens } from "../theme";
 import type { SurfacePointer } from "../rune";
+import { useT } from "@/shared/i18n";
 import { useViewViewportWidth, type Paint } from "./ViewRenderer";
 
 const LABEL = look(fontSize.xs, 400, { lh: 1.3 });
@@ -411,6 +412,7 @@ export function ViewChart({ p, paint }: { p: Record<string, unknown>; paint: Pai
 
 export function ViewSparkline({ p, paint }: { p: Record<string, unknown>; paint: Paint }) {
   const t = useTokens();
+  const tr = useT();
   const fixed = typeof p.width === "number" ? p.width : null;
   const [measured, setMeasured] = useState(80);
   const w = fixed ?? (p.width === undefined ? 80 : measured);
@@ -430,7 +432,7 @@ export function ViewSparkline({ p, paint }: { p: Record<string, unknown>; paint:
   }, [p, w, h, color]);
   const box = fixed !== null || p.width === undefined ? { w } : { w: (p.width === "full" || typeof p.width === "string" ? p.width : "full") as "full", onSize: (r: { w: number }) => setMeasured(Math.max(8, r.w)) };
   return (
-    <col {...box} h={h} label={values.length ? `Trend from ${values[0]} to ${values[values.length - 1]}` : "Trend"}>
+    <col {...box} h={h} label={values.length ? tr("shell.display.viewKit.trendFromTo", { from: String(values[0]), to: String(values[values.length - 1]) }) : tr("shell.display.viewKit.trend")}>
       <vector w={w} h={h} viewBox={[w, h]} paths={paths} />
     </col>
   );

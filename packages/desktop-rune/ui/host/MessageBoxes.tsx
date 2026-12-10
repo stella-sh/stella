@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Button, Dialog, DialogDescription, DialogHeader, DialogTitle, Switch } from "../kit";
 import type { HostMessageBox } from "../../host/services/ui-host";
+import { translateNow } from "@/shared/i18n";
 
 const none: HostMessageBox[] = [];
 const noSubscribe = () => () => {};
@@ -19,7 +20,7 @@ export function MessageBoxes({ windowId, isMain }: { windowId: string; isMain: b
 
 function MessageBox({ box }: { box: HostMessageBox }) {
   const o = box.options;
-  const buttons = o.buttons?.length ? o.buttons : ["OK"];
+  const buttons = o.buttons?.length ? o.buttons : [translateNow("ui.messageBox.ok")];
   const cancelId = o.cancelId ?? Math.max(0, buttons.findIndex((b) => /^(cancel|no|close)$/i.test(b)));
   const defaultId = o.defaultId ?? 0;
   const [checked, setChecked] = useState(o.checkboxChecked ?? false);

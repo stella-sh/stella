@@ -1,15 +1,16 @@
 import { stripInlineViews } from "@stella/contracts/inline-views";
+import { translateNow } from "@/shared/i18n";
 
 export function stripMarkdownForTts(input: string): string {
   if (!input) return "";
   let text = stripInlineViews(input);
 
-  text = text.replace(/```[a-zA-Z0-9]*\n?[\s\S]*?```/g, " (code block) ");
+  text = text.replace(/```[a-zA-Z0-9]*\n?[\s\S]*?```/g, ` ${translateNow("features.voice.readAloud.codeBlock")} `);
   text = text.replace(/`([^`]+)`/g, "$1");
 
   text = text.replace(/!\[([^\]]*)\]\([^)]+\)/g, "$1");
   text = text.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
-  text = text.replace(/https?:\/\/\S+/g, " (link) ");
+  text = text.replace(/https?:\/\/\S+/g, ` ${translateNow("features.voice.readAloud.link")} `);
 
   text = text.replace(/^#{1,6}\s+/gm, "");
   text = text.replace(/^>\s?/gm, "");

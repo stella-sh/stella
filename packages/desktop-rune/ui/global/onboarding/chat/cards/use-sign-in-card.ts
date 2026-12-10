@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LLM_PROVIDERS } from "@/global/settings/lib/llm-providers";
+import { LLM_PROVIDERS, llmProviderPlaceholder } from "@/global/settings/lib/llm-providers";
 import {
   API_KEY_PROVIDERS,
   DEFAULT_MODEL_BY_PROVIDER,
@@ -479,7 +479,7 @@ export function useSignInCard({
         void saveApiKeyWith(saveToSharedStore),
       saving: pending === "apikey",
       providers: KEY_FORM_PROVIDERS,
-      placeholder: LLM_PROVIDERS.find((entry) => entry.key === keyProvider)?.placeholder,
+      placeholder: llmProviderPlaceholder(LLM_PROVIDERS.find((entry) => entry.key === keyProvider)),
     },
     claudeLogin,
     cliInstall,

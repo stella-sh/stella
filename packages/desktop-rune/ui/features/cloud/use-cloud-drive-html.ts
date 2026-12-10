@@ -4,6 +4,7 @@ import {
   fetchWithInactivity,
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
+import { translateNow } from "@/shared/i18n";
 
 type State = {
   key: string | null;
@@ -45,7 +46,7 @@ export const useCloudDriveHtml = (
           },
         );
         if (!response.ok) {
-          throw new Error(`Drive file fetch failed (${response.status}).`);
+          throw new Error(translateNow("cloudDrive.file.fetchFailedStatus", { status: response.status }));
         }
         const html = await response.text();
         if (!cancelled) setState({ key, html, error: null, loading: false });

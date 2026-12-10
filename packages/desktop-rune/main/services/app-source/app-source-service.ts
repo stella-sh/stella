@@ -152,6 +152,7 @@ import {
 } from "./app-source-briefs.js";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { engineNative, hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
+import { t } from "../i18n-service.js";
 
 type AppSourceServiceOptions = {
   stellaAppDir: string;
@@ -455,12 +456,26 @@ const checkoutRefusal = () =>
     "Stella runs from a developer checkout here; updates don't change its working tree.",
   );
 
+type RejectionProblem =
+  | "stoppedRunning"
+  | "stoppedShowing"
+  | "runtimeStopped"
+  | "runtimeWouldNotStart"
+  | "windowCouldNotShow";
+
+const REJECTION_KEY_PREFIX = "desktop.appSource.problem.";
+
+const rejectionKey = (problem: RejectionProblem) => `${REJECTION_KEY_PREFIX}${problem}`;
+
+const rejectionText = (stored: string) =>
+  stored.startsWith(REJECTION_KEY_PREFIX) ? t(stored) : stored;
+
 class RendererRejected extends Error {
   constructor(
-    message: string,
+    readonly problem: RejectionProblem,
     readonly detail: string,
   ) {
-    super(message);
+    super(rejectionKey(problem));
   }
 }
 
@@ -1232,11 +1247,12 @@ export class AppSourceService {
       .readFile(path.join(await this.commonDir(cwd), REJECTED_DIR, sha), "utf8")
       .catch(() => null);
     const [message = ""] = (text ?? "").split("\n");
-    if (text !== null) this.rejected.set(sha, message || "The window could not show this change.");
+    if (text !== null) this.rejected.set(sha, message || rejectionKey("windowCouldNotShow"));
     return text === null ? null : this.rejected.get(sha)!;
   }
 
-  private async rememberRejection(cwd: string, sha: string, message: string) {
+  private async rememberRejection(cwd: string, sha: string, problem: RejectionProblem) {
+    const message = rejectionKey(problem);
     this.rejected.set(sha, message);
     const dir = path.join(await this.commonDir(cwd), REJECTED_DIR);
     await fs.mkdir(dir, { recursive: true });
@@ -1337,7 +1353,7 @@ export class AppSourceService {
     const rejected = await this.rejectionOf(cwd, sha);
     return {
       ...shape,
-      ...(rejected ? { problem: rejected } : {}),
+      ...(rejected ? { problem: rejectionText(rejected) } : {}),
     };
   }
 
@@ -1665,13 +1681,13 @@ export class AppSourceService {
       if (!this.disposed) await this.forgetRejection(cwd, tip);
     } catch (error) {
       if (!this.disposed && error instanceof RendererRejected) {
-        await this.rememberRejection(cwd, tip, error.message);
+        await this.rememberRejection(cwd, tip, error.problem);
         if (source.kind === "draft") await this.tellItsTask(cwd, source.pendingDraft, tip, error.detail);
         await this.forgetRefusal(cwd);
       }
       if (!this.disposed && error instanceof RuntimeWouldNotStart && source.kind === "draft" && source.pendingDraft) {
         // Not tried again at this commit: the same tree fails the same way. Its task hears why, and can fix it.
-        await this.rememberRejection(cwd, tip, "Stella's runtime doesn't start with this change, so it wasn't added.");
+        await this.rememberRejection(cwd, tip, "runtimeWouldNotStart");
         await this.tellItsTask(cwd, source.pendingDraft, tip, error.output, {
           note: unstartedDraftNote(source.pendingDraft, error.output, false),
           stellaDrafts: true,
@@ -2477,10 +2493,7 @@ export class AppSourceService {
         }
         if (swapOutcome.fallback === "rolled-back") {
           phase = "taken-back";
-          throw new RendererRejected(
-            "This change stopped Stella from running, so it was taken back.",
-            swapOutcome.reason,
-          );
+          throw new RendererRejected("stoppedRunning", swapOutcome.reason);
         }
         if (swapOutcome.fallback === "deferred") {
           phase = installedDeps ? "installing" : "moved";
@@ -2488,10 +2501,7 @@ export class AppSourceService {
         }
         if (swapOutcome.fallback === "failed") {
           phase = installedDeps ? "installing" : "moved";
-          throw new RendererRejected(
-            "This change stopped Stella from running, so it was taken back.",
-            swapOutcome.reason,
-          );
+          throw new RendererRejected("stoppedRunning", swapOutcome.reason);
         }
         // If Gen N was already torn down and Kernel initiated emergency relaunch on unrecoverable rollback,
         // NEVER fall through into `if (restart)` (which would mark the failed commit as kept!).
@@ -2578,10 +2588,7 @@ export class AppSourceService {
       const outcome = await (covered ? covered.reveal(swap) : swap());
       this.mark("reveal");
       if (outcome.mode === "failed") {
-        throw new RendererRejected(
-          "This change stopped Stella from showing, so it was taken back.",
-          outcome.error,
-        );
+        throw new RendererRejected("stoppedShowing", outcome.error);
       }
       phase = "kept";
       await this.journalPhase(cwd, "kept");
@@ -2796,7 +2803,7 @@ export class AppSourceService {
       .map((line) => line.trim().slice("draft/".length))
       .filter(Boolean);
     for (const draft of drafts) {
-      await this.rememberRejection(cwd, head, "This change stopped Stella's runtime from starting, so it was taken back.").catch(() => undefined);
+      await this.rememberRejection(cwd, head, "runtimeStopped").catch(() => undefined);
       await this.tellItsTask(cwd, draft, head, output, { note: unstartedDraftNote(draft, output, true), stellaDrafts: true }).catch((error: unknown) =>
         this.options.log("app-source.rollback-notify-failed", { message: errorMessage(error) }),
       );
@@ -2881,11 +2888,7 @@ export class AppSourceService {
       this.options.log("app-source.rollback-sign-failed", { message: errorMessage(error) }),
     );
     if (spec?.receipt?.draftTip) {
-      await this.rememberRejection(
-        cwd,
-        spec.receipt.draftTip,
-        "This change stopped Stella from running, so it was taken back.",
-      ).catch((error: unknown) =>
+      await this.rememberRejection(cwd, spec.receipt.draftTip, "stoppedRunning").catch((error: unknown) =>
         this.options.log("app-source.rollback-rejection-failed", { message: errorMessage(error) }),
       );
       if (spec.receipt.draft) {
@@ -3398,7 +3401,7 @@ export class AppSourceService {
     this.options.log("app-source.refusal-settled", { from: refusal.from.slice(0, 12), to: refusal.to.slice(0, 12) });
     await this.refuseTakenBackAuto(cwd, { from: refusal.from, to: refusal.to } as ApplySettleSpec);
     if (receipt?.draftTip) {
-      await this.rememberRejection(cwd, receipt.draftTip, "This change stopped Stella from running, so it was taken back.");
+      await this.rememberRejection(cwd, receipt.draftTip, "stoppedRunning");
       if (receipt.draft) await this.tellItsTask(cwd, receipt.draft, receipt.draftTip, refusal.why);
     }
     await checkoutMove.clearMoveRefusal(commonDir);
@@ -6109,7 +6112,7 @@ export class AppSourceService {
     if (!this.options.installed) {
       return { ok: false, error: checkoutRefusal().message, reason: "unavailable" };
     }
-    if (!SKIP_KEY.test(key)) return { ok: false, error: "Unknown update." };
+    if (!SKIP_KEY.test(key)) return { ok: false, error: t("desktop.appSource.unknownUpdate") };
     const cwd = this.options.stellaAppDir;
     try {
       const skipped = await this.skippedKeys(cwd);

@@ -1,4 +1,5 @@
 import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
+import { translateNow } from "@/shared/i18n";
 import { openDisplayPayloadTab } from "./open-payload";
 
 export const SUPPORTED_MEDIA_MIME_PREFIXES = [
@@ -29,7 +30,7 @@ export const fileToDataUri = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.onerror = () => reject(new Error(translateNow("shell.display.media.readFailed")));
     reader.readAsDataURL(file);
   });
 
@@ -51,15 +52,15 @@ const assetForImportedFile = (
 
 export const importLocalMedia = async (file: File): Promise<void> => {
   const saveApi = window.desktop?.media?.saveOutput;
-  if (!saveApi) throw new Error("Media import is not available");
+  if (!saveApi) throw new Error(translateNow("shell.display.media.importUnavailable"));
   const dataUri = await fileToDataUri(file);
   const safeBase = file.name.replace(/[^A-Za-z0-9._-]/g, "_") || "import";
   const result = await saveApi(dataUri, `imported-${Date.now()}-${safeBase}`);
   if (!result.ok || !result.path) {
-    throw new Error(result.error ?? "Could not save imported file");
+    throw new Error(result.error ?? translateNow("shell.display.media.importSaveFailed"));
   }
   const asset = assetForImportedFile(file, result.path);
-  if (!asset) throw new Error("Unsupported file type");
+  if (!asset) throw new Error(translateNow("shell.display.media.unsupportedType"));
   const payload: DisplayPayload = {
     kind: "media",
     asset,

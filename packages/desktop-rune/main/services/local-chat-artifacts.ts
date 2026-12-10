@@ -1,4 +1,5 @@
 import { showsImageCard } from "@stella/contracts/native-api-tools";
+import { t, tPlural } from "./i18n-service.js";
 import type { DisplayPayload } from "@stella/contracts/desktop/display-payload";
 import { extractLocalFileLinkPaths } from "@stella/contracts/local-file-links";
 import {
@@ -210,7 +211,7 @@ const titleFromHtmlSlug = (slug: string): string => {
     .filter(Boolean)
     .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
     .join(" ");
-  return title || "Canvas";
+  return title || t("desktop.agentWork.canvas");
 };
 
 const isDelegatedToolResult = (event: ArtifactEventRecord): boolean => {
@@ -520,13 +521,13 @@ const deriveAgentWorkPayload = (
   if (total > 1) {
     title =
       state === "running"
-        ? `Working on ${total} tasks`
-        : firstDescription || "Background work";
+        ? tPlural("desktop.agentWork.workingOnTasks", total)
+        : firstDescription || t("desktop.agentWork.backgroundWork");
     subtitle =
-      state === "running" ? `${completed} of ${total} done` : "Finished";
+      state === "running" ? t("desktop.agentWork.progress", { completed, total }) : t("desktop.agentWork.finished");
   } else {
-    title = firstDescription || "Background work";
-    subtitle = state === "running" ? "Working in background" : "Finished";
+    title = firstDescription || t("desktop.agentWork.backgroundWork");
+    subtitle = state === "running" ? t("desktop.agentWork.workingInBackground") : t("desktop.agentWork.finished");
   }
 
   const agents: MobileAgentWorkFileSection[] = [];
@@ -537,7 +538,7 @@ const deriveAgentWorkPayload = (
     if (files.length === 0 && !summary) continue;
     agents.push({
       agentId: id,
-      title: descriptions[id] || "Task",
+      title: descriptions[id] || t("desktop.agentWork.task"),
       files,
       ...(summary ? { summary } : {}),
     });
@@ -829,7 +830,7 @@ const buildAgentContextSummary = (
       if (!agentId) continue;
 
       if (event.type === "agent-started") {
-        const title = trimmedString(payload.description) || "Background work";
+        const title = trimmedString(payload.description) || t("desktop.agentWork.backgroundWork");
         const statusText = trimmedString(payload.statusText);
         const existing = builds.get(agentId);
         if (!existing) {
@@ -842,7 +843,7 @@ const buildAgentContextSummary = (
             spawnedAt: event.timestamp,
           });
         } else {
-          if (existing.title === "Background work" && title !== "Background work") {
+          if (existing.title === t("desktop.agentWork.backgroundWork") && title !== t("desktop.agentWork.backgroundWork")) {
             existing.title = title;
           }
           existing.status = "running";
@@ -874,7 +875,7 @@ const buildAgentContextSummary = (
       if (!existing) {
         builds.set(agentId, {
           id: agentId,
-          title: trimmedString(payload.description) || "Background work",
+          title: trimmedString(payload.description) || t("desktop.agentWork.backgroundWork"),
           status: terminal,
           createdAt: event.timestamp,
           spawnedAt: event.timestamp,

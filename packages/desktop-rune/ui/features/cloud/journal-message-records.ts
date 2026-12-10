@@ -39,6 +39,8 @@ import {
 } from "@stella/contracts/journal-projection";
 import type { ReplyRef } from "@stella/contracts/reply-refs";
 import { freeAllowanceNoticeText } from "@/features/chat/connect-plan/free-allowance-notice-text";
+import { safeguardCardText, turnNoticeText } from "@/features/chat/turn-notice-text";
+import { translateNow } from "@/shared/i18n";
 
 const asRecord = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -196,7 +198,7 @@ const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
           timestamp: row.record.createdAtMs,
           sequence: row.record.seq,
           type: "assistant_message",
-          payload: { text: row.label, source: "cloud-turn-notice" },
+          payload: { text: safeguardCardText(row.record.kind === "card" ? row.record.card : undefined, row.label), source: "cloud-turn-notice" },
         });
         break;
       case "user": {
@@ -280,7 +282,7 @@ const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
             result: details ?? resultText,
             resultPreview: resultText,
             ...(details ?? {}),
-            ...(record.payload.isError === true ? { error: resultText || "Tool failed." } : {}),
+            ...(record.payload.isError === true ? { error: resultText || translateNow("cloudActivity.toolFailed") } : {}),
           },
         });
         if (row.spawn) {
@@ -300,7 +302,7 @@ const turnMessages = ({ turnId, rows }: JournalTurnRows): MessageRecord[] => {
           sequence: row.record.seq,
           type: "assistant_message",
           payload: {
-            text: freeAllowanceNoticeText(row.record.notice),
+            text: turnNoticeText(row.record.notice),
             ...(userMessageId ? { userMessageId } : {}),
             source: "cloud-turn-notice",
           },

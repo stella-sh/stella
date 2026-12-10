@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { type BigIntStats, existsSync, promises as fs, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { t } from "./i18n-service.js";
 
 export type ModelFileSpec = {
   readonly name: string;
@@ -18,7 +19,7 @@ export class ModelDownloadError extends Error {
 }
 
 export class DownloadLockedError extends ModelDownloadError {
-  constructor(message = "Another Stella on this computer is downloading this model.") {
+  constructor(message = t("desktop.modelDownload.locked")) {
     super(message);
     this.name = "DownloadLockedError";
   }

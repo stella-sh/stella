@@ -3,14 +3,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMinimumVisibleValue } from "@/shared/hooks/use-minimum-visible-value";
 import { useDocumentVisible } from "@/shared/hooks/use-document-visible";
 import { StellaCharacter } from "../kit/StellaCharacter";
-import { computeStillStatus } from "@stella/contracts/working-status";
 import {
   getWorkingIndicatorCharacterState,
   getWorkingIndicatorDisplayStatus,
+  getWorkingIndicatorStillText,
   getWorkingIndicatorThinkingText,
   pickWorkingIndicatorToolPose,
   INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS,
-  WORKING_INDICATOR_COMPACTING_TEXT,
+  WORKING_INDICATOR_COMPACTING_KEY,
   WORKING_INDICATOR_DOTS_SETTLE_MS,
   WORKING_INDICATOR_LONG_THINKING_MS,
   WORKING_INDICATOR_LONG_TOOL_MS,
@@ -18,6 +18,7 @@ import {
   WORKING_INDICATOR_THINKING_LABEL_MS,
   type WorkingIndicatorCharacterState,
 } from "@/features/chat/working-indicator-state";
+import { useT } from "@/shared/i18n";
 import { useTokens } from "../theme";
 import { SwapText } from "./SwapText";
 import { CHAT_ACTIVITY_SHIMMER_GROUP } from "./TextShimmer";
@@ -67,6 +68,7 @@ export function WorkingIndicator({
   minimumVisibleMs = INLINE_WORKING_INDICATOR_MIN_VISIBLE_MS,
 }: WorkingIndicatorProps) {
   const t = useTokens();
+  const tr = useT();
   const windowVisible = useDocumentVisible();
   const animationPaused = !animationActive || !windowVisible;
   const [poseEpoch, setPoseEpoch] = useState(0);
@@ -98,10 +100,10 @@ export function WorkingIndicator({
   const liveDisplay = useMemo(() => {
     return {
       reasoning,
-      status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? computeStillStatus(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
+      status: waiting ? waiting : reasoning ? thinkingText : longTool && toolName ? getWorkingIndicatorStillText(toolName) : getWorkingIndicatorDisplayStatus({ status, toolName, toolCallId }),
       characterState,
     };
-  }, [reasoning, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState]);
+  }, [reasoning, status, waiting, toolName, toolCallId, thinkingText, longTool, characterState, tr]);
   const liveDotsOnly = liveDisplay.characterState === "thinking" && !liveDisplay.status && !compacting;
   const held = useMinimumVisibleValue(
     liveDisplay,
@@ -129,7 +131,7 @@ export function WorkingIndicator({
       </box>
       {dotsOnly ? null : (
         <SwapText
-          text={compacting ? WORKING_INDICATOR_COMPACTING_TEXT : held.status}
+          text={compacting ? tr(WORKING_INDICATOR_COMPACTING_KEY) : held.status}
           look={{ ...surface.text, weight: 500 }}
           active={animationActive}
           animateInitial={false}

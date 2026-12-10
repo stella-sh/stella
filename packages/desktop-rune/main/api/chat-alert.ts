@@ -15,6 +15,7 @@ import {
   updateLocalPreferences,
 } from "@stella/node-shared/preferences/local-preferences";
 import { notify } from "./define.js";
+import { tPlural } from "../services/i18n-service.js";
 
 export type ChatAlertApiOptions = {
   getStellaDataDir: () => string | null;
@@ -93,7 +94,7 @@ const applyUnreadBadge = (badge: UnreadBadge, window: BrowserWindow | null) => {
         : null;
     window.setOverlayIcon(
       overlay && !overlay.isEmpty() ? overlay : null,
-      count > 0 ? `${count} unread from Stella` : "",
+      count > 0 ? tPlural("desktop.chatAlert.unread", count) : "",
     );
     return;
   }

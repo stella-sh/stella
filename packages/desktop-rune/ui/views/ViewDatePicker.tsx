@@ -22,6 +22,7 @@ import {
 } from "@stella/views/dates";
 import { Icon, Icons, Popover, type IconData } from "../kit";
 import { font, fontSize, look, mix, OffSurface, radius as radii, useTokens, type Tokens } from "../theme";
+import { useT } from "@/shared/i18n";
 import { iconNamed } from "./ViewRenderer";
 
 const TEXT = look(fontSize.sm, 400, { lh: 1.5 });
@@ -47,12 +48,13 @@ function picked(p: Record<string, unknown>): Picked {
 
 export function ViewDatePicker({ id, p, onChange, fill }: { id: string; p: Record<string, unknown>; onChange: Change; fill: { w?: number | "full" | "fit" | `${number}%`; grow?: number; basis?: number; minW?: number } }) {
   const t = useTokens();
+  const tr = useT();
   const [open, setOpen] = useState(false);
   const state = picked(p);
   const disabled = Boolean(p.disabled);
   const time = Boolean(p.time) && !p.range;
   const text = p.range ? rangeLabel(state.start, state.end) : state.start ? dateLabel(state.start, time, state.hour, state.minute) : "";
-  const placeholder = typeof p.placeholder === "string" ? p.placeholder : p.range ? "Pick dates" : time ? "Pick a date and time" : "Pick a date";
+  const placeholder = typeof p.placeholder === "string" ? p.placeholder : p.range ? tr("shell.display.viewKit.pickDates") : time ? tr("shell.display.viewKit.pickDateTime") : tr("shell.display.viewKit.pickDate");
   const choose = (value: unknown, done: boolean) => {
     onChange?.(value);
     if (done) setOpen(false);
@@ -120,6 +122,7 @@ function PopoverCalendar(props: { id: string; p: Record<string, unknown>; state:
 }
 
 function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record<string, unknown>; state: Picked; t: Tokens; disabled: boolean; onPick: (value: unknown, done: boolean) => void }) {
+  const tr = useT();
   const today = todayYmd();
   const anchor = state.end ?? state.start ?? today;
   const [month, setMonth] = useState({ y: anchor.y, m: anchor.m });
@@ -168,8 +171,8 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
     return (
       <col gap={8} w={7 * CELL}>
         <row align="center" gap={6}>
-          {button("back", Icons.stella.ChevronLeft, "Back to the calendar", () => setPane("days"))}
-          <text {...HEAD} color={t.c.foreground}>{state.start ? dateLabel(state.start, false, 0, 0) : "Time"}</text>
+          {button("back", Icons.stella.ChevronLeft, tr("shell.display.viewKit.backToCalendar"), () => setPane("days"))}
+          <text {...HEAD} color={t.c.foreground}>{state.start ? dateLabel(state.start, false, 0, 0) : tr("shell.display.viewKit.time")}</text>
         </row>
         <col id={`${id}-times`} scrollY maxH={6 * CELL + 24} gap={2}>
           {slots.map((s) => {
@@ -206,11 +209,11 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
         <text {...HEAD} color={t.c.foreground} grow={1} nowrap>{titleText}</text>
         {month.y !== today.y || month.m !== today.m ? (
           <box id={`${id}-today`} h={28} px={8} radius={radii.md} center cursor="pointer" role="button" hoverFill={calColors.btnHover} onPress={() => setMonth({ y: today.y, m: today.m })}>
-            <text {...LABEL} color={t.c.textWeak}>Today</text>
+            <text {...LABEL} color={t.c.textWeak}>{tr("shell.display.viewKit.today")}</text>
           </box>
         ) : null}
-        {button("prev", Icons.stella.ChevronLeft, "Previous month", () => nav(-1))}
-        {button("next", Icons.stella.ChevronRight, "Next month", () => nav(1))}
+        {button("prev", Icons.stella.ChevronLeft, tr("shell.display.viewKit.previousMonth"), () => nav(-1))}
+        {button("next", Icons.stella.ChevronRight, tr("shell.display.viewKit.nextMonth"), () => nav(1))}
       </row>
       <row>
         {names.map((n, i) => (
@@ -262,7 +265,7 @@ function Calendar({ id, p, state, t, disabled, onPick }: { id: string; p: Record
       </col>
       {time ? (
         <row id={`${id}-time`} h={32} mt={4} px={10} align="center" justify="between" radius={radii.md} fill={calColors.timeFill} cursor="pointer" role="button" hoverFill={calColors.timeHover} onPress={() => setPane("times")}>
-          <text {...LABEL} color={t.c.textWeak}>Time</text>
+          <text {...LABEL} color={t.c.textWeak}>{tr("shell.display.viewKit.time")}</text>
           <row gap={4} align="center">
             <text {...TEXT} color={t.c.foreground}>{timeLabel(state.hour, state.minute)}</text>
             <Icon icon={Icons.stella.ChevronRight} size={12} color={t.c.textMuted} />

@@ -6,6 +6,7 @@ import type {
   ShowStellaRecorderStart,
 } from "@stella/contracts/desktop/show-stella";
 import { PcmRecording } from "@/features/dictation/services/pcm-recording";
+import { translateNow } from "@/shared/i18n";
 import type { engine as BridgeEngine } from "../../../host/bridge";
 
 const SAMPLE_RATE = 16_000;
@@ -72,7 +73,7 @@ export class ShowStellaRecorder {
 
   private async beginInternal(): Promise<void> {
     const stella = host();
-    if (!stella) throw new Error("This window can't record the screen.");
+    if (!stella) throw new Error(translateNow("features.showStella.cantRecordHere"));
     const { captureId, display } = this.start;
     await fsp.rm(this.dir, { recursive: true, force: true });
     if (this.stopping || this.discarded) return;

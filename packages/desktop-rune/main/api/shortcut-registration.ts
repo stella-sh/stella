@@ -1,5 +1,6 @@
 import { globalShortcut } from "../../host/platform/index.ts";
 import { areGlobalShortcutsSuspended } from "./global-shortcuts.js";
+import { t } from "../services/i18n-service.js";
 
 export type ShortcutRegistrationResult = {
   ok: boolean;
@@ -10,6 +11,7 @@ export type ShortcutRegistrationResult = {
 
 type ApplyShortcutRegistrationOptions = {
   label: string;
+  displayLabelKey: string;
   requestedShortcut: string;
   currentShortcut: string;
   callback: () => void;
@@ -23,6 +25,7 @@ const wrapShortcutCallback = (callback: () => void) => () => {
 
 export const applyShortcutRegistration = ({
   label,
+  displayLabelKey,
   requestedShortcut,
   currentShortcut,
   callback,
@@ -49,6 +52,8 @@ export const applyShortcutRegistration = ({
     };
   }
 
+  const unavailable = () =>
+    t("desktop.shortcuts.unavailable", { label: t(displayLabelKey), shortcut: requestedShortcut });
   let registrationError: string | undefined;
   try {
     const registered = globalShortcut.register(
@@ -64,12 +69,9 @@ export const applyShortcutRegistration = ({
         activeShortcut: requestedShortcut,
       };
     }
-    registrationError = `${label} shortcut "${requestedShortcut}" is unavailable.`;
+    registrationError = unavailable();
   } catch (error) {
-    registrationError =
-      error instanceof Error
-        ? error.message
-        : `${label} shortcut "${requestedShortcut}" is unavailable.`;
+    registrationError = error instanceof Error ? error.message : unavailable();
   }
 
   let restoredShortcut = "";
@@ -92,7 +94,7 @@ export const applyShortcutRegistration = ({
     requestedShortcut,
     activeShortcut: restoredShortcut,
     error: restoredShortcut
-      ? `${registrationError} Kept "${restoredShortcut}" active instead.`
-      : `${registrationError} No fallback shortcut is active.`,
+      ? t("desktop.shortcuts.keptInstead", { error: registrationError ?? unavailable(), shortcut: restoredShortcut })
+      : t("desktop.shortcuts.noFallback", { error: registrationError ?? unavailable() }),
   };
 };

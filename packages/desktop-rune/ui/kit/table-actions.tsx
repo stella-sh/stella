@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { TableAction } from "../../host/rune-jsx/props";
 import { derive, fontSize, layer, mix, type Tokens, useTokens } from "../theme";
 import { systemFontFamily } from "../theme/system-font";
+import { translateNow, useT } from "@/shared/i18n";
 import { engine } from "./engine";
 import { useOverlayRaise } from "./overlay-floor";
 import { Lightbox } from "./Dialog";
@@ -14,13 +15,23 @@ const MENU_SHADOWS = [
   { x: 0, y: 4, blur: 6, spread: -4, color: "#0000001a" },
 ];
 
+const tableAction = (id: string, labelKey: string, svg: string, size: number) => ({
+  id,
+  get label() {
+    return translateNow(labelKey);
+  },
+  svg,
+  view: 16,
+  size,
+});
+
 export const TABLE_ACTIONS = [
-  { id: "copy", label: "Copy table", svg: ICON.copy, view: 16, size: 14 },
-  { id: "download", label: "Download table", svg: ICON.download, view: 16, size: 16 },
-  { id: "fullscreen", label: "View fullscreen", svg: ICON.fullscreen, view: 16, size: 16 },
+  tableAction("copy", "ui.table.copy", ICON.copy, 14),
+  tableAction("download", "ui.table.download", ICON.download, 16),
+  tableAction("fullscreen", "ui.table.viewFullscreen", ICON.fullscreen, 16),
 ];
 
-const COPIED_ACTIONS = TABLE_ACTIONS.map((a) => (a.id === "copy" ? { ...a, svg: ICON.check } : a));
+const COPIED_ACTIONS = TABLE_ACTIONS.map((a) => (a.id === "copy" ? tableAction("copy", "ui.table.copy", ICON.check, 14) : a));
 const COPIED_MS = 2000;
 
 function useCopied(): [boolean, () => void] {
@@ -38,15 +49,15 @@ function useCopied(): [boolean, () => void] {
 type Table = { rows: string[][]; align: TableAction["align"] };
 type Format = "md" | "csv" | "tsv";
 
-const COPY_FORMATS: { id: Format; label: string; title: string }[] = [
-  { id: "md", label: "Markdown", title: "Copy table as Markdown" },
-  { id: "csv", label: "CSV", title: "Copy table as CSV" },
-  { id: "tsv", label: "TSV", title: "Copy table as TSV" },
+const COPY_FORMATS: { id: Format; label: string; titleKey: string }[] = [
+  { id: "md", label: "Markdown", titleKey: "ui.table.copyAsMarkdown" },
+  { id: "csv", label: "CSV", titleKey: "ui.table.copyAsCsv" },
+  { id: "tsv", label: "TSV", titleKey: "ui.table.copyAsTsv" },
 ];
 
-const DOWNLOAD_FORMATS: { id: Format; label: string; title: string }[] = [
-  { id: "csv", label: "CSV", title: "Download table as CSV" },
-  { id: "md", label: "Markdown", title: "Download table as Markdown" },
+const DOWNLOAD_FORMATS: { id: Format; label: string; titleKey: string }[] = [
+  { id: "csv", label: "CSV", titleKey: "ui.table.downloadAsCsv" },
+  { id: "md", label: "Markdown", titleKey: "ui.table.downloadAsMarkdown" },
 ];
 
 function csv({ rows }: Table): string {
@@ -115,7 +126,7 @@ function FormatMenu({ id, menu, table, onClose, onCopied }: { id: string; menu: 
         shadows={MENU_SHADOWS}
       >
         {formats.map((f) => (
-          <box key={f.id} id={`${id}-menu-${f.id}`} role="menuitem" title={f.title} focusable w="full" px={12} py={8} hover={mix(c.muted, 40, "transparent")} onPress={() => choose(f.id)}>
+          <box key={f.id} id={`${id}-menu-${f.id}`} role="menuitem" title={translateNow(f.titleKey)} focusable w="full" px={12} py={8} hover={mix(c.muted, 40, "transparent")} onPress={() => choose(f.id)}>
             <text size={fontSize.md} weight={400} lineHeight={20} color={c.foreground}>
               {f.label}
             </text>
@@ -171,6 +182,7 @@ function ControlButton({ id, label, icon, size, onPress, round = false }: { id: 
 
 function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose: () => void }) {
   const t = useTokens();
+  const tr = useT();
   const [menu, setMenu] = useState<Menu | null>(null);
   const [copied, markCopied] = useCopied();
   const style = derive(t, "table-fullscreen", fullscreenStyle);
@@ -178,11 +190,11 @@ function Fullscreen({ id, table, onClose }: { id: string; table: Table; onClose:
   const sized = useMemo(() => (viewW > 0 ? { ...style, ...tableWidthStyle(t, viewW), tableFullWidth: true } : style), [t, style, viewW]);
   const align = (i: number) => ({ center: ":---:", end: "---:" })[table.align[i] as "center" | "end"] ?? "---";
   return (
-    <Lightbox id={id} label="View fullscreen" onClose={onClose}>
+    <Lightbox id={id} label={tr("ui.table.viewFullscreen")} onClose={onClose}>
       <row pad={16} justify="end" align="center" gap={4}>
-        <ControlButton id={`${id}-copy`} label="Copy table" icon={copied ? ICON.check : ICON.copy} size={14} onPress={() => setMenu({ kind: "copy", anchor: `${id}-copy` })} />
-        <ControlButton id={`${id}-download`} label="Download table" icon={ICON.download} size={16} onPress={() => setMenu({ kind: "download", anchor: `${id}-download` })} />
-        <ControlButton id={`${id}-close`} label="Exit fullscreen" icon={ICON.close} size={16} round onPress={onClose} />
+        <ControlButton id={`${id}-copy`} label={tr("ui.table.copy")} icon={copied ? ICON.check : ICON.copy} size={14} onPress={() => setMenu({ kind: "copy", anchor: `${id}-copy` })} />
+        <ControlButton id={`${id}-download`} label={tr("ui.table.download")} icon={ICON.download} size={16} onPress={() => setMenu({ kind: "download", anchor: `${id}-download` })} />
+        <ControlButton id={`${id}-close`} label={tr("ui.table.exitFullscreen")} icon={ICON.close} size={16} round onPress={onClose} />
       </row>
       <col grow={1} minH={0} scrollY scrollX px={16} pb={16} onSize={(size) => setViewW(size.w - 2 * 16)}>
         <markdown id={`${id}-table`} src={markdownTable(table, align)} mdStyle={sized} w="full" />

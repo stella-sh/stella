@@ -8,6 +8,7 @@ import {
   type AppLook,
   type TransitionScene,
 } from "../../../host/services/update-transition-scene";
+import { useT } from "@/shared/i18n";
 import { StellaMark } from "../../kit";
 import { look, fontSize, fixed, alpha } from "../../theme";
 import { systemFontFamily } from "../../theme/system-font";
@@ -43,12 +44,13 @@ export function useUpdateTransitionAppLook(): { blur?: number; scale?: number; m
 }
 
 export function UpdateTransitionLayer() {
+  const t = useT();
   const { scene } = useTransition();
   const phase = useLaunchSplashPhase();
   useEffect(() => setTransitionAppLive(phase === "exiting" || phase === "gone"), [phase]);
   if (!scene) return null;
   return (
-    <col fixed inset={0} raise={RAISE} enter={AT_ONCE} exit={AT_ONCE} onPress={() => {}} label="Updating Stella">
+    <col fixed inset={0} raise={RAISE} enter={AT_ONCE} exit={AT_ONCE} onPress={() => {}} label={t("shell.updateTransition.label")}>
       <Scene scene={scene} />
     </col>
   );

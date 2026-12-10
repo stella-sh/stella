@@ -7,26 +7,26 @@ import { useCloudMemoryReimport } from "@/features/cloud/use-cloud-memory-reimpo
 import { useMemorySyncStatus } from "@/features/cloud/use-memory-sync-status";
 import { LocalMemoryEraseDialog, useLocalMemoryErase } from "./LocalMemoryErase";
 
-const issueCopy = (code: string | null): string => {
+const issueCopyKey = (code: string | null): string => {
   if (code === "stale_epoch" || code === "owner_generation_changed") {
-    return "Your account or Memory epoch changed. Reload the authoritative status before trying again.";
+    return "settings.cloudMemory.reimport.issues.stale";
   }
   if (code === "active") {
-    return "A cloud Memory wipe is active. Memory can't be uploaded until it finishes.";
+    return "settings.cloudMemory.reimport.issues.active";
   }
   if (code === "not_required") {
-    return "This Memory epoch no longer requires upload authorization. Reload its authoritative status.";
+    return "settings.cloudMemory.reimport.issues.notRequired";
   }
   if (code === "unauthorized") {
-    return "The signed-in cloud session changed. Reconnect before uploading Memory.";
+    return "settings.cloudMemory.reimport.issues.unauthorized";
   }
   if (code === "account_unavailable") {
-    return "Cloud data for this account is temporarily unavailable.";
+    return "settings.cloudMemory.reimport.issues.accountUnavailable";
   }
   if (code === "idempotency_conflict" || code === "invalid_response") {
-    return "Stella could not verify this authorization safely. Reload status before starting a new attempt.";
+    return "settings.cloudMemory.reimport.issues.unverifiable";
   }
-  return "Stella could not verify the cloud Memory upload authorization.";
+  return "settings.cloudMemory.reimport.issues.failed";
 };
 
 
@@ -78,15 +78,15 @@ export function CloudMemoryReimportSettings() {
   return (
     <>
       <SettingsCard>
-        <text role="heading" {...s.settingsCardTitle}>Memory from before the erase</text>
+        <text role="heading" {...s.settingsCardTitle}>{t("settings.cloudMemory.reimport.title")}</text>
         <SettingsRow>
           <col {...s.settingsRowInfo}>
             <text w="full" {...s.settingsRowLabel}>
-              Upload Memory kept on computers
+              {t("settings.cloudMemory.reimport.uploadLabel")}
             </text>
             {phase === "error" ? (
               <SettingsCardDesc error role="alert">
-                {issueCopy(issueCode)}
+                {t(issueCopyKey(issueCode))}
               </SettingsCardDesc>
             ) : null}
           </col>
@@ -94,16 +94,16 @@ export function CloudMemoryReimportSettings() {
             {phase === "error" ? (
               <Button size="sm" onPress={() => void retry()}>{t("common.tryAgain")}</Button>
             ) : (
-              <Button size="sm" onPress={() => setConfirmation("upload")} disabled={disabled}>{phase === "authorizing" ? "Allowing…" : "Allow upload"}</Button>
+              <Button size="sm" onPress={() => setConfirmation("upload")} disabled={disabled}>{phase === "authorizing" ? t("settings.cloudMemory.reimport.allowing") : t("settings.cloudMemory.reimport.allowUpload")}</Button>
             )}
           </row>
         </SettingsRow>
         {heldHere ? (
           <SettingsRow>
             <col {...s.settingsRowInfo}>
-              <text w="full" {...s.settingsRowLabel}>This computer</text>
+              <text w="full" {...s.settingsRowLabel}>{t("settings.cloudMemory.thisComputer")}</text>
               <text w="full" {...s.settingsRowSublabel} role="status">
-                Sync paused. Erase to start from the cloud's Memory.
+                {t("settings.cloudMemory.reimport.syncPaused")}
               </text>
               {eraseState.kind === "failed" ? (
                 <SettingsCardDesc error role="alert">
@@ -113,8 +113,8 @@ export function CloudMemoryReimportSettings() {
             </col>
             <row {...s.settingsRowControl}>
               <Button variant="danger" size="sm" onPress={() => setConfirmation("erase")} disabled={eraseState.kind === "erasing"}>{eraseState.kind === "erasing"
-                  ? "Erasing…"
-                  : "Erase on this computer"}</Button>
+                  ? t("settings.cloudMemory.localErase.erasing")
+                  : t("settings.cloudMemory.localErase.eraseHere")}</Button>
             </row>
           </SettingsRow>
         ) : null}
@@ -124,17 +124,14 @@ export function CloudMemoryReimportSettings() {
           if (!open) setConfirmation(null);
         }} fit>
           <DialogHeader>
-            <DialogTitle>Allow Memory upload for this account?</DialogTitle>
+            <DialogTitle>{t("settings.cloudMemory.reimport.confirmTitle")}</DialogTitle>
         </DialogHeader>
           <DialogDescription>
-              Every computer signed in to this account that kept Memory from
-              before the erase merges it into the cloud's new Memory. This
-              computer starts right away. What was erased from the cloud stays
-              erased. Skills are unaffected.
+              {t("settings.cloudMemory.reimport.confirmBody")}
             </DialogDescription>
           <row w="full" justify="end" gap={8} px={24} pb={20}>
             <Button size="lg" onPress={() => setConfirmation(null)}>{t("common.cancel")}</Button>
-            <Button variant="primary" size="lg" onPress={confirmImport} disabled={disabled}>Allow upload
+            <Button variant="primary" size="lg" onPress={confirmImport} disabled={disabled}>{t("settings.cloudMemory.reimport.allowUpload")}
             </Button>
           </row>
       </Dialog>
@@ -142,7 +139,7 @@ export function CloudMemoryReimportSettings() {
       <LocalMemoryEraseDialog
         id="cloud-memory-reimport-settings-2"
         open={confirmation === "erase"}
-        description="Deletes PERSONALITY.md, everything under memories/ and Memory's backups in this computer's Stella folder, then syncs with the cloud's Memory. Other computers keep theirs. This cannot be undone."
+        description={t("settings.cloudMemory.reimport.eraseDescription", { personality: "PERSONALITY.md", memories: "memories/" })}
         onCancel={() => setConfirmation(null)}
         onErase={confirmErase}
       />

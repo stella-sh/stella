@@ -66,7 +66,8 @@
         "add": "Legg til",
         "attachFiles": "Legg ved filer…",
         "capture": "Skjermbilde",
-        "showStella": "Ta opp skjermen"
+        "showStella": "Ta opp skjermen",
+        "chooseFiles": "Velg filer"
       },
       "agentCompletion": {
         "openNamedThread": "Åpne oppgave: {title}",
@@ -160,6 +161,14 @@
           "saveVideo": "Lagre video i Drive",
           "remove": "Fjern opptak",
           "alt": "Øyeblikk fra skjermopptaket ditt"
+        },
+        "pastedLines": {
+          "one": "{n} linje",
+          "other": "{n} linjer"
+        },
+        "pastedChars": {
+          "one": "{n} tegn",
+          "other": "{n} tegn"
         }
       },
       "contextRow": {
@@ -196,17 +205,20 @@
       },
       "filePreview": {
         "copy": "Kopier",
-        "save": "Lagre"
+        "save": "Lagre",
+        "saved": "Lagret",
+        "saveFailed": "Kunne ikke lagre",
+        "copyFailed": "Kunne ikke kopiere"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "Oppgave",
+        "ariaLabel": "Fokus: {title}",
+        "close": "Lukk fokus",
+        "closeHint": "Tilbake til hele samtalen (Esc)",
+        "error": "Kunne ikke laste inn denne tråden.",
+        "kickerAgent": "Oppgave",
+        "kickerMessage": "Melding",
+        "messageFallback": "Melding",
         "errorTitle": "Kunne ikke laste inn denne tråden",
         "errorBody": "Lukk den og åpne den igjen om et øyeblikk."
       },
@@ -237,11 +249,11 @@
         "copied": "Kopiert",
         "copy": "Kopier",
         "more": "Flere handlinger",
-        "quote": "Quote",
+        "quote": "Siter",
         "readAloud": "Les opp",
         "reply": "Svar",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Marker tekst",
+        "share": "Del",
         "stopReading": "Stopp opplesing"
       },
       "messageRow": {
@@ -257,7 +269,7 @@
         "clickToEnlarge": "Klikk for å forstørre {label}",
         "pastedTextLabel": "Innlimt tekst",
         "pastedTextTitle": "Innlimt tekst — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Sitert tekst",
         "reactionsSummary": "Reaksjoner {reactions}",
         "showMoreChips": "Vis {count} til",
         "stellaReaction": "Stella reagerte med {emoji}",
@@ -274,7 +286,7 @@
         "triggerLabel": "Modell: {model}",
         "unavailable": "Utilgjengelig",
         "updateFailedTitle": "Kunne ikke oppdatere modellinnstillingene",
-        "planSuffix": "plan"
+        "planSuffix": "abonnement"
       },
       "modelMention": {
         "enginesLabel": "Motorer",
@@ -305,35 +317,40 @@
         "jumpToLatest": "Gå til siste svar"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(tom melding)",
+        "more": "+{count} til",
+        "openMessage": "Vis denne meldingen og svarene på den",
+        "openTask": "Vis denne oppgaven og oppdateringene fra den",
+        "replyingToStella": "Svarer Stella",
+        "replyingToYou": "Svarer deg",
+        "statusDone": "Ferdig",
+        "statusFailed": "Mislyktes",
+        "statusStopped": "Stoppet",
+        "statusRunning": "Jobber"
       },
       "screenshotPreview": {
         "alt": "Forhåndsvisning av skjermbilde {index}"
       },
       "timeline": {
         "empty": "Start en samtale",
-        "loadingConversation": "Laster inn samtale"
+        "loadingConversation": "Laster inn samtale",
+        "loadingEarlier": "Laster inn tidligere meldinger..."
       },
       "userMessage": {
         "showLess": "Vis mindre",
         "showMore": "Vis mer"
       },
       "voiceSession": {
-        "label": "Snakket med Stella"
+        "label": "Snakket med Stella",
+        "durationHours": "{hours} t {minutes} min",
+        "durationMinutes": "{minutes} min {seconds} s",
+        "durationSeconds": "{seconds} s"
       },
       "attach": {
         "failedTitle": "Kunne ikke legge ved en fil",
         "failedDescription": "{names} kunne ikke legges ved. Lagre den i en mappe på denne datamaskinen og prøv igjen.",
-        "folderDescription": "{names} er en mappe. Legg ved filene i den i stedet."
+        "folderDescription": "{names} er en mappe. Legg ved filene i den i stedet.",
+        "readFailed": "Kunne ikke lese filen: {name}"
       },
       "attachmentStrip": {
         "showMore": "Vis {count} til",
@@ -362,6 +379,587 @@
       "welcome": {
         "intro": "Hei, jeg er Stella. I motsetning til en vanlig chatbot kan jeg faktisk gjøre ting for deg på datamaskinen og på nettet mens vi snakker.",
         "ask": "Fortell meg hva du vil ha tatt av hendene dine. Her er en smakebit på hva jeg kan:"
+      },
+      "attachmentTray": {
+        "label": "Vedlegg"
+      },
+      "cloudStatus": {
+        "retry": "Prøv igjen",
+        "unreachable": "Får ikke kontakt med Stellas sky."
+      },
+      "sendFailure": {
+        "uploadFailed": "Opplastingen mislyktes.",
+        "uploadFailedTitle": "{error} Klikk for å prøve igjen.",
+        "retryUpload": "Prøv å laste opp {name} igjen",
+        "notSent": "Ikke sendt",
+        "retry": "Prøv igjen",
+        "remove": "Fjern",
+        "notSentReason": "Ikke sendt.",
+        "runtimeNotResponding": "Stellas kjøremiljø på denne datamaskinen svarer ikke.",
+        "unconfirmed": "Stella kunne ikke bekrefte at denne meldingen ble levert."
+      },
+      "evidence": {
+        "open": "Åpne {title}",
+        "play": "Spill av",
+        "pause": "Pause",
+        "unavailable": "Utilgjengelig"
+      },
+      "working": {
+        "compacting": "Komprimerer",
+        "done": "Ferdig",
+        "doneWith": "Ferdig · {status}",
+        "retrying": "Prøver igjen: {error}",
+        "compactingConversation": "Komprimerer samtalen…",
+        "thinking": "Tenker",
+        "thinkingLong": "Tenker gjennom det",
+        "commandFailed": "Kommandoen mislyktes",
+        "still": {
+          "searching": "Søker fortsatt",
+          "lookingForFiles": "Leter fortsatt etter filer",
+          "drawing": "Tegner fortsatt",
+          "generating": "Genererer fortsatt",
+          "onX": "Fortsatt på X",
+          "runningIt": "Kjører det fortsatt",
+          "workingOnIt": "Jobber fortsatt med det",
+          "reading": "Leser fortsatt",
+          "writing": "Skriver fortsatt",
+          "makingChanges": "Gjør fortsatt endringer",
+          "looking": "Ser fortsatt",
+          "browsing": "Surfer fortsatt",
+          "usingTheComputer": "Bruker fortsatt datamaskinen",
+          "buildingIt": "Bygger det fortsatt",
+          "lookingBack": "Ser fortsatt tilbake",
+          "makingANote": "Lager fortsatt et notat",
+          "scheduling": "Planlegger fortsatt",
+          "waitingOnYou": "Venter fortsatt på deg",
+          "askingForAccess": "Ber fortsatt om tilgang",
+          "onIt": "Fortsatt i gang",
+          "filming": "Filmer fortsatt",
+          "mappingItOut": "Kartlegger det fortsatt",
+          "checkingOnATask": "Sjekker fortsatt en oppgave",
+          "checkingTasks": "Sjekker fortsatt oppgaver",
+          "checkingMyNotes": "Sjekker fortsatt notatene mine",
+          "switchingOver": "Bytter fortsatt over",
+          "movingOver": "Flytter fortsatt over"
+        },
+        "status": {
+          "image": [
+            "Skisserer",
+            "Tegner",
+            "Lager en skisse",
+            "Tegner det opp",
+            "Lager et utkast",
+            "Maler et bilde",
+            "Tryller frem et bilde",
+            "Lager et bilde",
+            "På vei dit"
+          ],
+          "mediaGenerate": [
+            "Lager det",
+            "Genererer det",
+            "Starter renderingen",
+            "Koker det sammen"
+          ],
+          "x": [
+            "Sjekker X",
+            "Ser på X",
+            "Søker på X"
+          ],
+          "imageGen": [
+            "Skisserer",
+            "Tegner",
+            "Lager en skisse",
+            "Tegner det opp",
+            "Lager et utkast",
+            "Maler et bilde",
+            "Tryller frem et bilde",
+            "Lager et bilde",
+            "Starter renderingen",
+            "Setter scenen"
+          ],
+          "web": [
+            "Søker",
+            "Slår det opp",
+            "Googler",
+            "Sjekker på nettet",
+            "Søker på nettet",
+            "Leter det frem",
+            "Surfer rundt",
+            "Sporer det opp",
+            "Spør internett",
+            "Finner det ut"
+          ],
+          "schedule": [
+            "Planlegger",
+            "Ordner kalenderen",
+            "Skriver det inn",
+            "Booker det",
+            "Holder av datoen",
+            "Legger til i kalenderen",
+            "Spikrer tidspunktet",
+            "Noterer det",
+            "Setter en påminnelse",
+            "Setter det på tidsplanen"
+          ],
+          "context": [
+            "Ser tilbake",
+            "Sjekker notatene mine",
+            "Sjekker nylige notater",
+            "Leter etter referansen",
+            "Sjekker nylig aktivitet",
+            "Finner bakgrunnen",
+            "Oppdaterer meg",
+            "Orienterer meg",
+            "Ser på det viktige"
+          ],
+          "remember": [
+            "Lager et notat",
+            "Arkiverer det",
+            "Skriver det ned",
+            "Legger det på minnet",
+            "Rabler det ned",
+            "Sparer det til senere",
+            "Gjemmer det unna",
+            "Legger til i notatene"
+          ],
+          "agentWork": [
+            "Er i gang",
+            "Jobber med det",
+            "Den er grei",
+            "Tar hånd om det",
+            "Tar meg av det",
+            "Ordner det",
+            "Gjør det som trengs",
+            "Får det til",
+            "Et lite sekund",
+            "Et øyeblikk"
+          ],
+          "stopAgent": [
+            "Stopper",
+            "Sier stopp",
+            "Runder av",
+            "Får det stanset",
+            "Stanser",
+            "Trekker meg tilbake"
+          ],
+          "shellCommand": [
+            "Kjører det",
+            "Jobber med det",
+            "Kjører en kommando",
+            "Får det gjort",
+            "Er i gang",
+            "Tar hånd om det",
+            "Får det til",
+            "Et lite sekund"
+          ],
+          "code": [
+            "Jobber med det",
+            "Får det gjort",
+            "Er i gang",
+            "Tar hånd om det",
+            "Får det til",
+            "Et lite sekund"
+          ],
+          "read": [
+            "Leser",
+            "Ser over det",
+            "Tar en titt",
+            "Leser gjennom",
+            "Sjekker filen",
+            "Skumleser det",
+            "Henter det frem",
+            "Leser litt"
+          ],
+          "write": [
+            "Skriver",
+            "Lagrer det",
+            "Formulerer det",
+            "Skriver det ned",
+            "Lager utkast til filen",
+            "Får det skrevet",
+            "Setter det opp"
+          ],
+          "edit": [
+            "Redigerer",
+            "Gjør endringer",
+            "Finjusterer det",
+            "Oppdaterer det",
+            "Forbedrer det",
+            "Justerer litt",
+            "Pusser på det"
+          ],
+          "applyPatch": [
+            "Gjør endringer",
+            "Legger inn endringene",
+            "Redigerer koden",
+            "Lapper det sammen",
+            "Kobler det sammen",
+            "Setter det sammen",
+            "Oppdaterer koden"
+          ],
+          "strReplace": [
+            "Redigerer",
+            "Gjør endringer",
+            "Finjusterer det",
+            "Oppdaterer teksten",
+            "Bytter ut litt",
+            "Forbedrer det"
+          ],
+          "grep": [
+            "Søker",
+            "Slår det opp",
+            "Sporer det opp",
+            "Skanner gjennom",
+            "Finner det",
+            "Graver i det",
+            "Søker i filene"
+          ],
+          "glob": [
+            "Leter etter filer",
+            "Finner filer",
+            "Skanner mappen",
+            "Søker i filer",
+            "Sporer opp filer",
+            "Blar i filer"
+          ],
+          "viewImage": [
+            "Tar en titt",
+            "Ser på bildet",
+            "Sjekker bildet",
+            "Kikker på det",
+            "Studerer bildet",
+            "Undersøker det"
+          ],
+          "writeStdin": [
+            "Sender inndata",
+            "Skriver det inn",
+            "Sender det videre",
+            "Mater det inn",
+            "Svarer",
+            "Sender det over"
+          ],
+          "toolSearch": [
+            "Finner riktig verktøy",
+            "Leter etter verktøy",
+            "Velger et verktøy",
+            "Søker i verktøy",
+            "Gjør verktøyene klare",
+            "Velger fremgangsmåte"
+          ],
+          "requestCredential": [
+            "Ber om tilgang",
+            "Anmoder om tilgang",
+            "Ber om lov",
+            "Ordner tilgang",
+            "Sjekker tilgang",
+            "Ber om tilkobling"
+          ],
+          "askUser": [
+            "Spør deg",
+            "Sjekker med deg",
+            "Venter på deg",
+            "Lar deg avgjøre",
+            "Spør først",
+            "Lufter det med deg"
+          ],
+          "requestSecureInput": [
+            "Ber om en verdi",
+            "Anmoder om tilgang",
+            "Ber deg fylle ut",
+            "Ordner tilgang",
+            "Venter på en verdi",
+            "Ber om opplysningene"
+          ],
+          "useSecureValue": [
+            "Bruker det i blinde",
+            "Fyller det ut",
+            "Skriver det inn",
+            "Sender det videre",
+            "Leverer det",
+            "Setter det inn"
+          ],
+          "multiToolUseParallel": [
+            "Sjonglerer flere baller",
+            "Gjør flere ting",
+            "Jobber parallelt",
+            "Håndterer et par ting",
+            "Multitasker",
+            "Kjører ting samtidig"
+          ],
+          "importSource": [
+            "Trekker det inn",
+            "Importerer det",
+            "Tar det inn",
+            "Laster inn kilden",
+            "Henter det",
+            "Leser det inn"
+          ],
+          "scriptDraft": [
+            "Lager utkast",
+            "Skisserer det",
+            "Skriver skriptet",
+            "Setter det sammen",
+            "Lager en disposisjon",
+            "Skisserer trinnene"
+          ],
+          "html": [
+            "Bygger det",
+            "Setter det sammen",
+            "Lager layouten",
+            "Designer det",
+            "Lager et utkast",
+            "Skisserer siden"
+          ],
+          "computerUse": [
+            "Bruker datamaskinen",
+            "Jobber på skrivebordet",
+            "Styrer datamaskinen",
+            "Tar hånd om det",
+            "Er i gang"
+          ],
+          "browser": [
+            "Bruker nettleseren",
+            "Slår det opp",
+            "Surfer rundt",
+            "Sjekker siden",
+            "Er i gang"
+          ],
+          "task": [
+            "Er i gang",
+            "Tar hånd om det",
+            "Jobber med det",
+            "Tar meg av det",
+            "Får det gjort",
+            "Får det til"
+          ],
+          "cronAdd": [
+            "Planlegger det",
+            "Setter det opp",
+            "Legger det til",
+            "Skriver det inn",
+            "Booker det"
+          ],
+          "cronList": [
+            "Sjekker tidsplanen",
+            "Ser på det planlagte",
+            "Går gjennom tidsplanen",
+            "Henter frem tidsplanen"
+          ],
+          "cronRemove": [
+            "Rydder det bort",
+            "Fjerner det",
+            "Avlyser det",
+            "Tar det av tidsplanen"
+          ],
+          "cronRun": [
+            "Kjører det",
+            "Sparker det i gang",
+            "Utløser det",
+            "Setter det i gang"
+          ],
+          "cronUpdate": [
+            "Oppdaterer tidsplanen",
+            "Justerer det",
+            "Planlegger på nytt",
+            "Finjusterer tidspunktet"
+          ],
+          "heartbeatGet": [
+            "Følger opp",
+            "Tar pulsen",
+            "Sjekker status",
+            "Ser hvordan det går"
+          ],
+          "heartbeatRun": [
+            "Kjører en sjekk",
+            "Følger opp",
+            "Tar pulsen",
+            "Tester det"
+          ],
+          "heartbeatUpsert": [
+            "Lagrer statusen",
+            "Oppdaterer oppfølgingen",
+            "Loggfører det",
+            "Registrerer det"
+          ],
+          "heartbeat": [
+            "Følger opp",
+            "Tar pulsen",
+            "Sjekker status"
+          ],
+          "bashOutput": [
+            "Sjekker utdataene",
+            "Ser hvordan det gikk",
+            "Ser til det"
+          ],
+          "killShell": [
+            "Stopper det",
+            "Stanser",
+            "Runder av"
+          ],
+          "webSearch": [
+            "Søker på nettet",
+            "Slår det opp",
+            "Sjekker på nettet",
+            "Søker",
+            "Spør internett"
+          ],
+          "webFetch": [
+            "Leser en side",
+            "Henter frem siden",
+            "Sjekker siden",
+            "Leser det på nettet"
+          ],
+          "multiEdit": [
+            "Redigerer",
+            "Gjør endringer",
+            "Finjusterer det",
+            "Oppdaterer det"
+          ],
+          "notebookEdit": [
+            "Redigerer notatboken",
+            "Gjør endringer",
+            "Oppdaterer det"
+          ],
+          "ls": [
+            "Leter etter filer",
+            "Sjekker mappen",
+            "Blar i filer"
+          ],
+          "find": [
+            "Leter etter filer",
+            "Finner filer",
+            "Søker i filer"
+          ],
+          "todoWrite": [
+            "Planlegger det",
+            "Legger en plan",
+            "Setter opp trinnene"
+          ],
+          "noResponse": [
+            "Runder av",
+            "Avslutter",
+            "Nesten ferdig"
+          ],
+          "switchTo": [
+            "Bytter over",
+            "Fortsetter et annet sted",
+            "Skifter gir"
+          ],
+          "switchDestination": [
+            "Flytter over",
+            "Bytter plass",
+            "Fortsetter et annet sted",
+            "På vei dit"
+          ],
+          "map": [
+            "Lager et kart",
+            "Kartlegger det",
+            "Finner det på kartet",
+            "Tegner det inn"
+          ],
+          "connectorStatus": [
+            "Sjekker tilkoblingene dine",
+            "Sjekker kontoene dine",
+            "Ser på det tilkoblede"
+          ],
+          "videoGen": [
+            "Lager en video",
+            "Filmer det",
+            "Lar kameraet gå",
+            "Starter renderingen"
+          ],
+          "history": [
+            "Ser tilbake"
+          ],
+          "taskHistory": [
+            "Sjekker en oppgave"
+          ],
+          "taskList": [
+            "Sjekker oppgaver"
+          ],
+          "memory": [
+            "Sjekker notatene mine",
+            "Ser tilbake",
+            "Henter frem notatene mine"
+          ],
+          "slackMemory": [
+            "Sjekker notatene mine",
+            "Ser tilbake",
+            "Oppdaterer meg"
+          ],
+          "slackRepo": [
+            "Velger repositoriet",
+            "Velger prosjektet"
+          ],
+          "fallback": [
+            "Jobber med det",
+            "Er i gang",
+            "Et lite sekund",
+            "Et øyeblikk",
+            "Tar hånd om det",
+            "Ser nærmere på det",
+            "Er på saken"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Venter på {name}",
+        "working": "Jobber…",
+        "completed": "Fullført",
+        "aMessage": "en melding",
+        "counts": {
+          "running": {
+            "one": "{count} kjører",
+            "other": "{count} kjører"
+          },
+          "done": {
+            "one": "{count} fullført",
+            "other": "{count} fullført"
+          },
+          "stopped": {
+            "one": "{count} stoppet",
+            "other": "{count} stoppet"
+          },
+          "failed": {
+            "one": "{count} mislyktes",
+            "other": "{count} mislyktes"
+          },
+          "failedTask": {
+            "one": "{count} mislyktes — {name}",
+            "other": "{count} mislyktes — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Den modellen"
+      },
+      "resource": {
+        "canvas": "Canvas"
+      },
+      "brainPlace": {
+        "thisComputer": "denne datamaskinen",
+        "yourComputer": "datamaskinen din",
+        "anotherComputer": "en annen datamaskin",
+        "workingHereUntil": "Jobber på denne datamaskinen til {away} er tilbake",
+        "workingInCloudUntil": "Jobber i skyen til {away} er tilbake",
+        "workingOnUntil": "Jobber på {computer} til {away} er tilbake",
+        "signInRequired": "Logg inn på Stella for å velge hvor Stella kjører.",
+        "conversationGone": "Denne samtalen finnes ikke for denne kontoen.",
+        "readFailed": "Kunne ikke lese hvor Stella kjører ({status})."
+      },
+      "notice": {
+        "outputLimit": "Stellas svar ble kuttet ved modellens utdatagrense.",
+        "couldntAnswer": "Stella klarte ikke å svare akkurat nå. Prøv igjen.",
+        "claudeCodeMissing": "Stella klarte ikke å svare: Claude Code er ikke installert på denne datamaskinen.",
+        "stopped": "Stoppet.",
+        "modelUnavailable": "{model} er ikke tilgjengelig akkurat nå. Prøv igjen om noen minutter, eller velg en annen modell.",
+        "couldntAnswerModelUnavailable": "Stella klarte ikke å svare: {model} er ikke tilgjengelig akkurat nå. Prøv igjen om noen minutter, eller velg en annen modell.",
+        "geminiLimit": "Stella klarte ikke å svare: Google-kontoen din har nådd bruksgrensen for Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella klarte ikke å svare: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Se på dette opptaket.",
+        "attachedContext": "Hjelp meg med den vedlagte konteksten."
       }
     },
     "media": {
@@ -465,7 +1063,9 @@
         "submitting": "Sender inn…",
         "title": "Medier",
         "transformVideo": "Transformer video"
-      }
+      },
+      "download3dModel": "Last ned 3D-modell",
+      "downloadResult": "Last ned resultat"
     },
     "usage": {
       "calls": {
@@ -551,7 +1151,15 @@
       },
       "truncatedWarning": "Viser de siste 10 000 kallene i dette området. Snevre inn tidsrommet for nøyaktige totaler.",
       "tryAgain": "Prøv igjen",
-      "viewAllThreads": "Vis alle tråder"
+      "viewAllThreads": "Vis alle tråder",
+      "execution": {
+        "orchestrator": "Orkestrator",
+        "subAgent": "Underagent",
+        "agent": "Agent"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "ukjent",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -568,7 +1176,13 @@
       "tryingOn": "Prøver utseender",
       "keep": "Behold",
       "default": "Standard",
-      "kept": "Beholdt. Be Stella om å endre hva som helst annet."
+      "kept": "Beholdt. Be Stella om å endre hva som helst annet.",
+      "places": "Steder",
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} t",
+        "days": "{count} d"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Hopp til slutten",
@@ -805,7 +1419,7 @@
         "usedOneTime": "av gratisbruken din brukt",
         "rollingNote": "Fordeler bruken din så én travel periode ikke bruker opp uken.",
         "weeklyNote": "Fordeler bruken din så én uke ikke bruker opp måneden.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "5-timersgrensen og den ukentlige grensen fordeler bruken din utover måneden, slik at én travel periode ikke kan bruke opp alt.",
         "lighterModel": {
           "rolling": "Du har brukt {percent} av {hours}-timersgrensen din, så nye chatter bruker den lettere modellen til {date}.",
           "weekly": "Du har brukt {percent} av den ukentlige grensen din, så nye chatter bruker den lettere modellen til {date}.",
@@ -873,6 +1487,17 @@
         "pro": "Høyere bruk",
         "max": "Høyeste bruk"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Oppgrader",
+      "descriptionWill": "{model} er ikke tilgjengelig i {plan}-abonnementet. Stella kommer til å bruke den anbefalte modellen sin. Oppgrader for å bytte modell.",
+      "descriptionIs": "{model} er ikke tilgjengelig i {plan}-abonnementet. Stella bruker den anbefalte modellen sin. Oppgrader for å bytte modell."
+    },
+    "byok": {
+      "useMyOwnKey": "Bruk min egen nøkkel"
+    },
+    "planUsage": {
+      "tabsLabel": "Abonnement og bruk"
     }
   },
   "chat": {
@@ -949,65 +1574,218 @@
       "pillAction": "Koble til abonnementet ditt",
       "continue": "Jeg har koblet til {plan}. Fortsett.",
       "continueUpgraded": "Jeg har {plan} nå. Fortsett.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Eller koble til et abonnement du allerede har",
+      "orConnectChatGpt": "Eller koble til ChatGPT-abonnementet ditt",
+      "planReady": "{plan}-abonnementet ditt er aktivt.",
+      "planSending": "{plan}-abonnementet ditt er aktivt. Sender meldingen din…",
       "starterLead": "Du bruker start-AI-en. Har du Claude, ChatGPT eller Gemini?",
       "starterLeadChatGpt": "Du bruker start-AI-en. Har du ChatGPT?",
       "starterAction": "Koble til for 0 $ ekstra"
+    },
+    "providerError": {
+      "chooseModel": "Velg modell",
+      "upgrade": "Oppgrader",
+      "openAiPlans": "Åpne AI-abonnementer",
+      "chatGptMissing": {
+        "title": "Logg inn på ChatGPT på denne datamaskinen",
+        "description": "Den valgte ChatGPT-modellen krever at du er logget inn på ChatGPT her. Logg inn under Innstillinger › AI-abonnementer, eller velg en annen modell."
+      },
+      "keyNeeded": {
+        "title": "Leverandørnøkkel kreves",
+        "description": "Stella kunne ikke bruke den valgte modellen fordi API-nøkkelen mangler eller ikke kan leses. Legg den til eller sjekk den på nytt under Modeller, eller velg en annen modell.",
+        "descriptionNamed": "Stella kunne ikke bruke den valgte modellen fordi API-nøkkelen for {name} mangler eller ikke kan leses. Legg den til eller sjekk den på nytt under Modeller, eller velg en annen modell.",
+        "addKey": "Legg til {name}-nøkkel"
+      },
+      "modelUnavailable": {
+        "title": "Modellen er utilgjengelig",
+        "routeDescription": "Stella kunne ikke bruke den valgte modellen. Velg en annen modell for å fortsette.",
+        "description": "Stella kunne ikke bruke den valgte modellen hos leverandøren. Velg en annen modell for å fortsette."
+      },
+      "noModel": {
+        "title": "Ingen modell tilgjengelig",
+        "description": "Logg inn for å bruke Stella, eller legg til din egen leverandørnøkkel for å fortsette."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code kan ikke starte"
+      },
+      "claudeUsageLimit": {
+        "title": "Claudes bruksgrense er nådd",
+        "description": "Claude-abonnementet ditt har nådd bruksgrensen. Prøv igjen når den er nullstilt."
+      },
+      "chatGptAuth": {
+        "title": "Logg inn på ChatGPT igjen",
+        "description": "ChatGPT har avsluttet innloggingen på denne datamaskinen. Logg inn igjen under AI-abonnementer, eller velg en annen modell."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT vil ikke kjøre Stella på denne kontoen",
+        "description": "ChatGPT sier at denne kontoen eller dette arbeidsområdet ikke kan bruke abonnementet sitt i andre apper. Koble til en ChatGPT-konto med et abonnement som inkluderer Codex, eller velg en annen modell."
+      },
+      "chatGptUsageLimit": {
+        "title": "ChatGPTs bruksgrense er nådd",
+        "description": "Bruksgrensen for ChatGPT-abonnementet ditt er nådd. Velg en annen modell nå, eller prøv igjen når den er nullstilt."
+      },
+      "geminiUsageLimit": {
+        "title": "Geminis bruksgrense er nådd",
+        "description": "Gemini-kvoten eller AI-kredittene på Google-kontoen din er brukt opp. Velg en annen modell nå, eller prøv igjen når Google har nullstilt den."
+      },
+      "geminiLogin": {
+        "title": "Gemini er logget ut på denne datamaskinen",
+        "description": "Logg inn med Google under Innstillinger › AI-abonnementer, eller velg en annen modell."
+      },
+      "providerUsageLimit": {
+        "title": "Grensen hos modelleverandøren din er nådd",
+        "description": "Leverandøren av den valgte modellen sier at abonnementet, kvoten eller kredittene dine er brukt opp. Velg en annen modell, eller sjekk den kontoen."
+      },
+      "rateLimit": {
+        "tooManyTitle": "For mange forespørsler på én gang",
+        "title": "Modellens bruksgrense er nådd",
+        "description": "Denne modellen har nådd en midlertidig bruksgrense. Velg en annen modell, eller prøv igjen om litt.",
+        "stellaDetail": "Stella får flere modellforespørsler fra denne kontoen enn hun tar imot på én gang. Vent et minutt og prøv igjen."
+      },
+      "accountAuth": {
+        "title": "Logg inn igjen",
+        "description": "Stella trenger at du kobler til kontoen din på nytt før du fortsetter."
+      },
+      "providerAccess": {
+        "title": "Tilgang til leverandøren kreves",
+        "description": "Koble til den valgte leverandøren på nytt, eller velg en annen modell for å fortsette."
+      },
+      "chatGptModelRestriction": {
+        "title": "Denne modellen er ikke med i ChatGPT-abonnementet ditt",
+        "description": "ChatGPT tilbyr ikke den valgte modellen til denne kontoen. Velg en av modellene i abonnementet ditt."
+      },
+      "contextLimit": {
+        "title": "Denne samtalen er for lang",
+        "description": "Start en ny samtale eller fjern noen vedlegg, og prøv igjen."
+      },
+      "contentBlocked": {
+        "title": "Modellen kunne ikke svare på det",
+        "description": "Modellen blokkerte denne forespørselen. Prøv å omformulere den, eller velg en annen modell."
+      },
+      "localModelUnreachable": {
+        "title": "Den lokale modellen din kjører ikke"
+      },
+      "localModelMissing": {
+        "title": "Den lokale modellen er ikke installert"
+      },
+      "timeout": {
+        "title": "Svaret tok for lang tid",
+        "description": "Modellen brukte for lang tid på å svare. Prøv igjen."
+      },
+      "network": {
+        "title": "Stella kunne ikke koble til",
+        "description": "Sjekk internettforbindelsen og prøv igjen."
+      },
+      "modelUnavailableNow": {
+        "title": "Denne modellen er utilgjengelig akkurat nå"
+      },
+      "couldntAnswer": {
+        "title": "Stella kunne ikke svare akkurat nå"
+      },
+      "serviceUnavailable": {
+        "title": "Stella har problemer med å koble til",
+        "description": "Modelltjenesten er midlertidig utilgjengelig. Prøv igjen om et øyeblikk."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT godtok ikke forespørselen",
+        "description": "ChatGPT avviste denne forespørselen på abonnementet ditt. Prøv igjen, eller velg en annen modell."
+      },
+      "malformed": {
+        "title": "Stella kunne ikke sende forespørselen",
+        "description": "Noe ved formatet på forespørselen ble ikke godtatt. Prøv igjen."
+      },
+      "unknown": {
+        "title": "Stella kunne ikke fullføre",
+        "description": "Stella kunne ikke fullføre dette svaret. Prøv igjen."
+      },
+      "planLimit": {
+        "description": "Stella tar pause til grensen din nullstilles. Legg til ekstra kreditt eller oppgrader for å fortsette nå."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella starter fortsatt opp",
+      "startingDescription": "Prøv igjen om et øyeblikk.",
+      "syncingTitle": "Innloggingen synkroniseres fortsatt",
+      "syncingDescription": "Vent noen sekunder og prøv igjen.",
+      "setupTitle": "Oppsettet av Stella er ikke fullført",
+      "setupDescription": "Start Stella på nytt og prøv igjen.",
+      "couldNotStartTitle": "Stella kunne ikke starte",
+      "runtimeMissing": "Stellas kjøremiljø er ikke tilgjengelig.",
+      "runtimeUnavailable": "Stellas kjøremiljø er ikke tilgjengelig.",
+      "holdFailed": "Kunne ikke sette denne meldingen i kø bak den forrige. Send den på nytt om et øyeblikk."
+    },
+    "messageNotSent": "Meldingen ble ikke sendt",
+    "messageNotDelivered": "Meldingen ble ikke levert",
+    "safeguard": {
+      "failed": "Det gikk ikke gjennom: {error}",
+      "title": "Dette svaret ble stoppet",
+      "titleAfterRemoval": "Fortsatt stoppet av sikkerhetssystemet",
+      "description": "Det kan skje ved en feil. Fjern meldingene det stoppet på, og gå videre.",
+      "descriptionSwitch": "Det kan skje ved en feil. Fjern meldingene det stoppet på, og gå videre, eller fortsett med {label}.",
+      "descriptionModel": "Sikkerhetssystemet i {model} stoppet det. Det kan skje ved en feil. Fjern meldingene det stoppet på, og gå videre.",
+      "descriptionModelSwitch": "Sikkerhetssystemet i {model} stoppet det. Det kan skje ved en feil. Fjern meldingene det stoppet på, og gå videre, eller fortsett med {label}.",
+      "descriptionAfterRemoval": "Noe tidligere i samtalen utløser det sannsynligvis. Fjern disse meldingene også, eller start med blanke ark: historikken din blir værende, og Stella begynner på nytt uten den tidligere konteksten.",
+      "remove": "Fjern meldinger",
+      "continueWith": "Fortsett med {label}",
+      "startFresh": "Start med blanke ark",
+      "cleared": "Startet med blanke ark. Stella ser ikke lenger samtalen før dette punktet.",
+      "continuing": "Fortsetter med {label}.",
+      "stoppedReply": "Modellens sikkerhetssystem stoppet dette svaret."
+    },
+    "messageSound": {
+      "unavailable": "Innstillinger for meldingslyd er ikke tilgjengelige i dette vinduet."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Avbryter…",
+      "done": "Ferdig",
+      "finishing": "Fullfører…",
+      "useCloudBrowser": "Bruk Stellas nettleser"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "Skriv inn denne koden på nettstedet, og kom deretter tilbake hit.",
+      "codeLabel": "Kode",
+      "copied": "Kopiert",
+      "copy": "Kopier kode",
+      "open": "Åpne nettstedet",
+      "title": "Logg inn på {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Det gikk ikke. Prøv igjen.",
+      "expired": "Denne innloggingen trengs ikke lenger.",
+      "liveView": "Kunne ikke laste innloggingssiden. Prøv igjen.",
+      "liveViewBoundary": "Kunne ikke laste innloggingssiden.",
+      "verificationUrl": "Kunne ikke åpne den siden."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Skriv inn en kode for {origin}",
+      "open": "Åpne",
+      "signIn": "Logg inn på {origin}",
+      "title": "Trenger deg"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella ber deg logge inn igjen neste gang.",
+      "confirmTitle": "Logge ut av alle nettsteder?",
+      "defaultProfile": "Lagrede innlogginger",
+      "description": "Nettsteder Stella har logget inn på for deg.",
+      "reset": "Tilbakestill",
+      "resetComplete": "Logget ut av alle nettsteder.",
+      "resetFailed": "Kunne ikke logge ut. Prøv igjen.",
+      "resetting": "Tilbakestiller…",
+      "title": "Innlogginger i nettleseren"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Logg inn for å fortsette. Stella kan ikke se hva du skriver.",
+      "checking": "Fullfører innloggingen på {origin}",
+      "frameTitle": "Logg inn på {origin}",
+      "localNotice": "Stella kan ikke se hva du skriver",
+      "localOriginFallback": "Byttet til Stellas nettleser for å fullføre innloggingen.",
+      "localTransferFallback": "Kunne ikke bekrefte innloggingen. Prøv igjen i Stellas nettleser.",
+      "preparing": "Laster innlogging…",
+      "privateNotice": "Stella kan ikke se hva du skriver",
+      "resumingBody": "Stella fortsetter der hun slapp.",
+      "title": "Logg inn på {origin}"
     }
   },
   "cloudConnector": {
@@ -1025,7 +1803,9 @@
       "connected": "Google koblet til",
       "connectedBody": "{email} er koblet til Stella.",
       "failed": "Google ble ikke koblet til",
-      "failedBody": "Start tilkoblingen til Google på nytt fra Stella."
+      "failedBody": "Start tilkoblingen til Google på nytt fra Stella.",
+      "signInFirst": "Logg inn på Stella, og koble så til Google på nytt.",
+      "checkConnection": "Sjekk tilkoblingen og prøv igjen."
     }
   },
   "common": {
@@ -1051,12 +1831,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Dikter en melding",
+      "dictateStop": "Stopp dikteringen og send",
+      "readAloudOff": "Les opp svar: av",
+      "readAloudOn": "Les opp svar: på",
+      "voice": "Start talesamtale",
+      "voiceStop": "Avslutt talesamtale"
     },
     "badge": {
       "running": {
@@ -1065,20 +1845,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Åpne i Stella",
+      "typing": "Stella svarer"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Spør Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Lukk skrivefeltet",
+      "open": "Spør Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Skjul følgesvennen",
+      "openStella": "Åpne Stella",
+      "quit": "Avslutt Stella"
     }
   },
   "desktop": {
@@ -1092,6 +1872,13 @@
         "quit": "Avslutt",
         "relaunch": "Start på nytt",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Kopier kommando",
+        "message": "Linux kan lukke Stella uten forvarsel på denne datamaskinen",
+        "detailNoRtkit": "Stella ble startet med en CPU-grense for sanntid på 0, så Linux kan lukke deler av den uten forvarsel: vinduet kan bli lastet inn på nytt, eller Stella kan avslutte av seg selv.\n\nDette skjer når RealtimeKit (rtkit) ikke er installert: PipeWire setter da den grensen i skrivebordsmiljøet ditt, og alle apper du åpner derfra, arver den.\n\nDu løser det ved å installere rtkit (for eksempel {pacman} eller {apt}) og deretter logge ut og inn igjen.\n\nEller du kan, uten å installere noe, slå av PipeWires sanntidsforespørsel for apper: {button} legger kommandoen på utklippstavlen. Kjør den i en terminal, og logg deretter ut og inn igjen.",
+        "detailInherited": "Stella ble startet med en CPU-grense for sanntid på 0, så Linux kan lukke deler av den uten forvarsel: vinduet kan bli lastet inn på nytt, eller Stella kan avslutte av seg selv.\n\nDet som åpnet Stella, ga den grensen videre. Logg ut og inn igjen, og åpne så Stella fra appmenyen. Hvis det fortsetter, kjør {command} i en terminal: resultatet skal ikke være 0. Skrivebordsmiljøer uten RealtimeKit (rtkit) forårsaker dette via PipeWire, og det løses ved å installere rtkit."
       }
     },
     "oauth": {
@@ -1120,6 +1907,311 @@
     },
     "update": {
       "holding": "Oppdaterer Stella"
+    },
+    "startup": {
+      "profileInUse": "En annen kopi av Stella kjører fortsatt på denne datamaskinen og svarer ikke. Den avsluttes hvis du starter datamaskinen på nytt.",
+      "failedFallback": "Det oppstod en feil da Stella startet."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Denne endringen hindret Stella i å kjøre, så den ble tatt tilbake.",
+        "stoppedShowing": "Denne endringen hindret Stella i å vises, så den ble tatt tilbake.",
+        "runtimeStopped": "Denne endringen hindret Stellas kjøremiljø i å starte, så den ble tatt tilbake.",
+        "runtimeWouldNotStart": "Stellas kjøremiljø starter ikke med denne endringen, så den ble ikke lagt til.",
+        "windowCouldNotShow": "Vinduet kunne ikke vise denne endringen."
+      },
+      "unknownUpdate": "Ukjent oppdatering."
+    },
+    "menu": {
+      "delete": "Slett",
+      "forceReload": "Tving innlasting på nytt",
+      "bringAllToFront": "Legg alle øverst",
+      "help": "Hjelp",
+      "hideOthers": "Skjul andre",
+      "minimize": "Minimer",
+      "pasteAndMatchStyle": "Lim inn og tilpass stil",
+      "redo": "Utfør likevel",
+      "actualSize": "Faktisk størrelse",
+      "selectAll": "Marker alt",
+      "services": "Tjenester",
+      "openRecent": "Åpne sist brukte",
+      "clearMenu": "Tøm meny",
+      "showSubstitutions": "Vis erstatninger",
+      "smartQuotes": "Smarte anførselstegn",
+      "smartDashes": "Smarte tankestreker",
+      "textReplacement": "Teksterstatning",
+      "startSpeaking": "Start opplesing",
+      "stopSpeaking": "Stopp opplesing",
+      "toggleDeveloperTools": "Vis/skjul utviklerverktøy",
+      "toggleFullScreen": "Slå fullskjerm av/på",
+      "undo": "Angre",
+      "showAll": "Vis alle",
+      "window": "Vindu",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom inn",
+      "zoomOut": "Zoom ut",
+      "checkSpellingWhileTyping": "Kontroller stavemåte mens du skriver",
+      "file": "Arkiv",
+      "edit": "Rediger",
+      "view": "Vis",
+      "share": "Del",
+      "closeWindow": "Lukk vindu",
+      "close": "Lukk",
+      "about": "Om",
+      "aboutApp": "Om {app}",
+      "hideApp": "Skjul {app}",
+      "quitApp": "Avslutt {app}",
+      "exit": "Avslutt",
+      "quit": "Avslutt",
+      "substitutions": "Erstatninger",
+      "speech": "Tale"
+    },
+    "power": {
+      "working": "Stella jobber"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Denne appen finnes ikke lenger på denne datamaskinen.",
+        "noHelper": "Denne appen har ingen hjelper på denne datamaskinen.",
+        "untrusted": "Denne appens hjelper kjører ikke for andre enheter: Stella har ikke lagret den på denne datamaskinen.",
+        "changed": "Denne appens hjelper er endret siden Stella lagret den, så den kjører ikke. Be Stella på denne datamaskinen om å lagre appen på nytt.",
+        "badPath": "Det er ikke en bane hos appens hjelper.",
+        "badMethod": "Appens hjelper kan ikke ta imot en {method}-forespørsel.",
+        "tooLarge": "Det appen sender til hjelperen sin fra en annen enhet, kan være på høyst {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "Mikrofonen startet ikke: sjekk at en er koblet til, og at Stella har lov til å bruke den",
+        "micUnavailable": "Mikrofonen er ikke tilgjengelig: den er slått av i Stellas innstillinger, eller Stella har ikke tillatelse til å bruke den",
+        "micCouldNotOpen": "Mikrofonen kunne ikke åpnes",
+        "micStopped": "Mikrofonen stoppet",
+        "audioTookTooLong": "Det tok for lang tid å lese lyden",
+        "audioTooLong": "Lyden er for lang til å transkriberes",
+        "audioSampleRate": "Lyden har en samplingsfrekvens som Stella ikke kan lese",
+        "audioChannels": "Lyden har flere kanaler enn Stella kan lese",
+        "dictationNotReady": "Stellas diktering er ikke klar ennå: prøv igjen om et øyeblikk"
+      },
+      "versionGone": "Den versjonen finnes ikke lenger i denne samtalen.",
+      "engineDidNotStart": "Stellas vindusmotor startet den ikke (ikke noe svar etter {seconds} s)",
+      "fileGone": "Filen til visningen er borte.",
+      "cannotRead": "Kan ikke lese visningen: {error}",
+      "folders": {
+        "nothingAt": "Det finnes ingenting på «{path}» i mappen",
+        "gone": "Mappen «{name}» finnes ikke lenger: velg den på nytt",
+        "moved": "Mappen «{name}» er flyttet eller endret: velg den på nytt",
+        "replaced": "Mappen «{name}» er erstattet av en annen: velg den på nytt",
+        "protected": "Det er Stellas egne data, som visninger ikke har tilgang til: velg en annen mappe",
+        "cannotRead": "Systemet lar ikke Stella lese «{path}»",
+        "cannotChange": "Systemet lar ikke Stella endre «{path}»",
+        "exists": "«{path}» finnes allerede",
+        "outside": "«{path}» fører ut av mappen, så visningen kan ikke nå den",
+        "needsView": "Mapper fungerer i en visning eller app som view-verktøyet har laget, og som er åpen på denne datamaskinen",
+        "protectedPath": "«{path}» er Stellas egne data, som visninger ikke har tilgang til",
+        "notFolderAnymore": "«{name}» er ikke lenger en mappe",
+        "fileInPath": "«{name}» i «{path}» er en fil, ikke en mappe",
+        "folderNotFile": "«{path}» er en mappe, ikke en fil",
+        "tooBigToRead": "«{path}» er på {size} MB; visninger leser filer på opptil {max} MB (bruk {call} for å vise eller beholde en større)",
+        "isFolder": "«{path}» er en mappe",
+        "fileNotFolder": "«{path}» er en fil, ikke en mappe",
+        "isFile": "«{path}» er en fil",
+        "copyEntries": "En kopiering kan opprette opptil {count} filer og mapper",
+        "copyBytes": "En kopiering kan omfatte opptil {gigabytes} GB",
+        "tooBigToHold": "«{path}» er større enn {gigabytes} GB, for stor til at en visning kan romme den",
+        "holdsData": "«{path}» inneholder Stellas egne data, som visninger ikke kan flytte eller kopiere",
+        "insideItself": "«{path}» kan ikke plasseres inni seg selv",
+        "existsOverwrite": "«{path}» finnes allerede (angi {option} for å erstatte den)",
+        "onlyFileReplaces": "«{path}» finnes allerede; bare en fil kan erstatte en fil",
+        "differentDisks": "«{from}» og «{to}» ligger på forskjellige disker: kopier den, og fjern så originalen",
+        "notThisView": "Den mappen tilhører ikke lenger denne visningen: velg den på nytt med {call}",
+        "pickedGone": "{path} finnes ikke",
+        "pickedNotFolder": "{path} er ikke en mappe",
+        "wholeDisk": "En hel disk kan ikke være mappen til en visning: velg en mappe på den",
+        "bytesLimit": "Byte fra en visning kan være på høyst {megabytes} MB",
+        "holdsDataRemove": "«{path}» inneholder Stellas egne data, som visninger ikke kan fjerne"
+      },
+      "trash": {
+        "otherDisk": "{name} ligger på en annen disk enn papirkurven, så den ble ikke fjernet",
+        "failed": "{name} kunne ikke flyttes til papirkurven ({error})",
+        "recycleBinFailed": "{name} kunne ikke flyttes til papirkurven",
+        "recycleBinFailedDetail": "{name} kunne ikke flyttes til papirkurven: {error}",
+        "none": "Dette systemet har ingen papirkurv som Stella kan bruke"
+      },
+      "files": {
+        "limit": "Filer fra en visning kan være på høyst {megabytes} MB",
+        "tooBig": "{name} er større enn {megabytes} MB, for stor til å leses i en visning"
+      }
+    },
+    "draftPreview": {
+      "gone": "Utkastet «{name}» er ikke lenger under arbeid (det ble fullført eller fjernet).",
+      "title": "Forhåndsvisning: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "En annen diktering startet.",
+      "stopped": "Mikrofonen stoppet.",
+      "couldNotOpen": "Mikrofonen kunne ikke åpnes.",
+      "takenElsewhere": "Noe annet i Stella begynte å bruke mikrofonen."
+    },
+    "fileDialog": {
+      "images": "Bilder",
+      "files": "Filer"
+    },
+    "files": {
+      "missingSource": "Kildefilen mangler.",
+      "onlyFiles": "Bare filer kan lagres.",
+      "missingLink": "Lenken til filen mangler.",
+      "onlyWebLinks": "Bare nettlenker kan lagres.",
+      "downloadFailed": "Kunne ikke laste ned filen ({status}).",
+      "couldNotReadImage": "Kunne ikke lese bildet.",
+      "nothingCopyableInAttachment": "Vedlegget har ikke noe innhold som kan kopieres.",
+      "nothingToCopy": "Ingenting å kopiere."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Bruk ved låst maskin er bare tilgjengelig på macOS.",
+      "statusUnavailable": "Status for bruk ved låst maskin er ikke tilgjengelig.",
+      "enableFailed": "Kunne ikke slå på bruk ved låst maskin.",
+      "installIncomplete": "Installasjonen av bruk ved låst maskin ble ikke fullført."
+    },
+    "permissions": {
+      "resetScreen": "Tilbakestille skjermtillatelsen for Stella?",
+      "resetMicrophone": "Tilbakestille mikrofontillatelsen for Stella?",
+      "resetDetail": "Stella må be om denne tillatelsen på nytt neste gang du bruker en funksjon som krever den."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Modellkatalogen i Stellas kjøremiljø er ikke klar."
+    },
+    "shortcuts": {
+      "unavailable": "{label}: snarveien «{shortcut}» er ikke tilgjengelig.",
+      "keptInstead": "{error} «{shortcut}» er fortsatt aktiv i stedet.",
+      "noFallback": "{error} Ingen reservesnarvei er aktiv.",
+      "dictation": "Diktering",
+      "voiceRealtime": "Stemme i sanntid",
+      "recordScreen": "Ta opp skjermen"
+    },
+    "voice": {
+      "addOpenAiKey": "Legg til en OpenAI-nøkkel under Modeller for å bruke den til stemme.",
+      "addXaiKey": "Legg til en xAI-nøkkel under Modeller for å bruke den til stemme.",
+      "standInRefused": "AI-en i denne kopien er stedfortrederen, som svarer ut fra manuset sitt og ikke når noen ekte leverandør: stemme er ikke tilgjengelig her (start kopien med --ai real for å bruke den)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Tillate arbeid fra de andre enhetene dine?",
+      "notificationBodyNamed": "{device} ba om å få utføre arbeid på denne datamaskinen. Åpne Stella for å svare.",
+      "notificationBody": "En annen av enhetene dine ba om å få utføre arbeid på denne datamaskinen. Åpne Stella for å svare."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "{count} ulest fra Stella",
+        "other": "{count} uleste fra Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella bekrefter fortsatt innloggingen din.",
+      "verificationTimeout": "Bekreftelsen av at du er et menneske, ble ikke fullført i nettleseren din. Prøv igjen.",
+      "verificationBrowser": "Stella kunne ikke åpne nettleseren din for å bekrefte at du er et menneske.",
+      "unreachable": "Fikk ikke kontakt med innloggingstjenesten.",
+      "malformedSession": "Innloggingstjenesten returnerte ugyldige øktdata.",
+      "verificationPending": "Økten venter på bekreftelse.",
+      "sessionListUnreadable": "Øktlisten kunne ikke leses.",
+      "sessionInactive": "Den økten er ikke lenger aktiv."
+    },
+    "agentWork": {
+      "backgroundWork": "Bakgrunnsarbeid",
+      "canvas": "Canvas",
+      "workingOnTasks": {
+        "one": "Jobber med {count} oppgave",
+        "other": "Jobber med {count} oppgaver"
+      },
+      "progress": "{completed} av {total} fullført",
+      "finished": "Fullført",
+      "workingInBackground": "Jobber i bakgrunnen",
+      "task": "Oppgave"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella må åpne {name} i nettleseren din. Skriv inn koden som vises her, for å godkjenne tilkoblingen.",
+      "purpose": "Koble til {name}",
+      "apiKeyDetail": "Stella trenger {name}-nøkkelen din for å bruke tjenesten. Den lagres på denne datamaskinen, kun for {name}, og vises aldri til agenten.",
+      "keyLabel": "{name}-nøkkel",
+      "withCode": "{description} Skriv inn denne koden der: {code}",
+      "openDefault": "Stella må åpne {name} i nettleseren din.",
+      "signInDetail": "Stella trenger at du logger inn på {name} i nettleseren din.",
+      "signInLabel": "Logg inn på {name}",
+      "openSignInPage": "Åpne innloggingssiden",
+      "notNow": "Ikke nå"
+    },
+    "browserExtensionConnect": {
+      "name": "Stellas nettleserutvidelse",
+      "description": "Lar Stella jobbe i din egen nettleser, i egne faner, slik at nettsteder åpnes med deg innlogget.",
+      "reason": "Stellas nettleser fungerer uten den, men denne oppgaven trenger et nettsted du er logget inn på.",
+      "rootUnavailable": "Stellas rotmappe er ikke tilgjengelig.",
+      "failed": "Tilkoblingen mislyktes."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} ligger bare på nett i Stella Drive, og Stella er ikke klar til å laste den ned ennå. Prøv igjen om et øyeblikk.",
+      "onlineOnly": "{name} ligger bare på nett. Koble til internett for å åpne den.",
+      "downloadFailedDetail": "Stella Drive kunne ikke laste ned {name} ({error}).",
+      "downloadFailed": "Stella Drive kunne ikke laste ned {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Logg inn for å åpne filer fra de andre enhetene dine.",
+      "computerNoAnswer": "Den datamaskinen kunne ikke svare.",
+      "signedOutComputers": "Logg inn for å åpne filer fra de andre datamaskinene dine.",
+      "cloudUnreachable": "Fikk ikke kontakt med Stellas sky for å åpne den filen.",
+      "unreadableAnswer": "Den datamaskinen sendte et svar som ikke kunne leses."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter avviste API-nøkkelen din. Sjekk den i Modeller, under OpenRouter.",
+      "openRouterNoCredit": "OpenRouter-kontoen din er tom for kreditt.",
+      "openRouterFailedDetail": "OpenRouter kunne ikke transkribere det ({status}): {error}.",
+      "openRouterFailed": "OpenRouter kunne ikke transkribere det ({status}).",
+      "endedEarly": "Dikteringen ble avsluttet før den ble transkribert.",
+      "slowToGetReady": "Det tok for lang tid å gjøre diktering klar på denne datamaskinen.",
+      "tooSlow": "Diktering på denne datamaskinen tok for lang tid.",
+      "onDeviceMissing": "Diktering på enheten er ikke installert.",
+      "onDeviceStopped": "Diktering på enheten stoppet.",
+      "onDeviceFailed": "Diktering på enheten mislyktes ({code})."
+    },
+    "modelDownload": {
+      "locked": "En annen Stella på denne datamaskinen laster ned denne modellen.",
+      "lockedDictation": "En annen Stella på denne datamaskinen laster ned dikteringsmodellen.",
+      "lockedWakeWord": "En annen Stella på denne datamaskinen laster ned vekkeordmodellen."
+    },
+    "showStella": {
+      "windowUnavailable": "Stellas vindu kunne ikke åpnes for å klargjøre opptaket.",
+      "notWaiting": "Dette opptaket venter ikke lenger.",
+      "discarded": "Opptaket ble forkastet.",
+      "notInstalled": "Skjermopptak er ikke installert på denne datamaskinen."
+    },
+    "officePreview": {
+      "failed": "Office-forhåndsvisningen mislyktes.",
+      "timedOut": "Office-forhåndsvisningen tok for lang tid.",
+      "unsupportedFormat": "Office-forhåndsvisning støtter .docx-, .xlsx-, .xlsm- og .pptx-filer.",
+      "deviceOffline": "Denne filen ligger på {device}, som ikke er på nett. Åpne Stella der for å forhåndsvise den.",
+      "notAFile": "Målet for Office-forhåndsvisningen er ikke en fil: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Drive-en din er ikke tilgjengelig akkurat nå.",
+      "noPagePreview": "Denne siden har ingen forhåndsvisning.",
+      "notAFolder": "Ikke en mappe: {path}",
+      "fileTooLarge": "Filen er for stor til å vises ({size} byte, grense {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Stella-nettleseren fungerer, men uten innloggingene fra nettleseren din: denne Stella-instansen kjører en isolert nettleserbro som nettleserutvidelsen ikke kan nå (ingen native-messaging-vert, privat loopback-port). Kjør den installerte Stella-appen, eller start denne instansen med {setting}, for å bruke innloggingene dine.",
+        "bridgeMissing": "Binærfilen for stella-browser-broen er ikke installert for denne plattformen, så agenter kan ikke styre Stella-nettleseren, og innloggingene dine kan ikke importeres. Installer stella-browser på nytt, eller hent den på nytt.",
+        "extensionNotInstalled": "Stella-nettleseren fungerer uten utvidelsen, men sider åpnes uten at du er logget inn. Hvis du vil bruke innloggingene fra nettleseren din, installerer du Stellas nettleserutvidelse fra {url} og trykker deretter på Koble til i Stellas nettleserpanel.",
+        "extensionDisconnected": "Stella-nettleseren fungerer, men den bruker ikke innloggingene fra nettleseren din akkurat nå: Stellas nettleserutvidelse er installert, men har ikke koblet seg til broen. Åpne eller gi fokus til en fane i nettleseren der den er installert, og trykk deretter på Koble til i Stellas nettleserpanel.",
+        "authorizationFailed": "Stella-nettleseren fungerer, men kunne ikke bli godkjent hos nettleserbroens daemon for å importere innloggingene dine. Når Stella startes på nytt, utstedes tokenet på nytt.",
+        "connectionLost": "Stella-nettleseren fungerer, men mistet forbindelsen til nettleserbroen, så innloggingene dine holdes ikke synkronisert. Stella fortsetter å prøve på nytt.",
+        "unreachable": "Stella-nettleseren fungerer, men fikk ikke kontakt med nettleserbroen for å importere innloggingene dine. Stella startet broen på nytt og prøvde igjen; den kom ikke opp.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Ny fane",
+      "invalidAddress": "Skriv inn en gyldig nettadresse.",
+      "unsupportedScheme": "Bare http-, https- og about:blank-URL-er er tillatt.",
+      "closed": "Nettleseren i appen er lukket.",
+      "previewOnlyStella": "En forhåndsvisningsfane for Stella viser bare Stella.",
+      "pageStopped": "Nettlesersiden stoppet: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Minnet på denne datamaskinen synkroniseres med kontoen din: slett først minnet i kontoen, og deretter minnet på denne datamaskinen."
     }
   },
   "errors": {
@@ -1176,11 +2268,73 @@
         "body": "Det du sier nå, skrives ut når den er ferdig.",
         "failedTitle": "Kunne ikke laste ned diktering",
         "failedBody": "Stella prøver igjen om litt."
+      },
+      "errors": {
+        "audioReleased": "Lyden for diktering ble frigitt under oppstarten.",
+        "noSound": "Mikrofonen leverer ingen lyd.",
+        "onlySilence": "Den leverte bare stillhet.",
+        "streamUnavailable": "Dikteringsstrømmen er utilgjengelig.",
+        "failed": "Dikteringen mislyktes.",
+        "signInRequired": "Logg inn på Stella for å bruke diktering.",
+        "connectTimeout": "Det tok for lang tid å koble til diktering.",
+        "connectFailed": "Kunne ikke koble til diktering.",
+        "cancelled": "Diktering avbrutt.",
+        "noFinalTranscript": "Dikteringen ble avsluttet uten en endelig transkripsjon.",
+        "disconnected": "Dikteringen ble koblet fra.",
+        "audioTimeout": "Det tok for lang tid før dikteringen mottok lyd.",
+        "notConnected": "Diktering er ikke tilkoblet.",
+        "finishTimeout": "Det tok for lang tid å fullføre dikteringen.",
+        "unavailableHere": "Diktering er ikke tilgjengelig i dette vinduet.",
+        "microphoneStopped": "Mikrofonen stoppet.",
+        "onDeviceUnavailable": "Diktering på enheten er ikke tilgjengelig i dette vinduet.",
+        "failedStatus": "Dikteringen mislyktes ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Stemme må settes opp",
-      "signInTitle": "Logg på for å bruke stemme"
+      "signInTitle": "Logg på for å bruke stemme",
+      "errors": {
+        "requestFailedDetail": "Stemmeforespørselen mislyktes ({status}): {message}",
+        "leaseEndedConnecting": "Leasen for sanntidsstemme ble avsluttet under tilkoblingen",
+        "connectionLost": "Forbindelsen ble brutt",
+        "connectionLostConnecting": "Forbindelsen til sanntidsstemme ble brutt under tilkoblingen",
+        "backendUnavailable": "Stellas backend er ikke tilgjengelig på denne enheten.",
+        "sessionClosed": "Sanntidsstemmeøkten ble lukket",
+        "leaseInvalid": "Leasen for sanntidsstemme var ugyldig",
+        "leaseExpired": "Leasen for sanntidsstemme har utløpt",
+        "allowanceUsed": "Denne stemmeøkten brukte opp resten av Stella-kvoten din.",
+        "unknownProviderError": "Ukjent feil fra leverandøren av sanntidsstemme",
+        "promptTooLong": "Stemmeledeteksten er på {length} tegn, over grensen på {max}. Kort den ned under Ledetekster.",
+        "gptLiveConnectTimeout": "Tidsavbrudd under tilkobling til GPT-Live-stemmeøkten.",
+        "transportDisconnected": "Kan ikke koble til en frakoblet sanntidstransport.",
+        "alreadyConnecting": "Transporten for sanntidsstemme kobler allerede til.",
+        "gptLiveChannelClosed": "GPT-Live-datakanalen ble lukket under oppsettet.",
+        "gptLiveStartTimeout": "GPT-Live startet ikke stemmeøkten i tide.",
+        "gptLiveError": "GPT-Live-stemmeøkten meldte om en feil.",
+        "providerConnectTimeout": "Tidsavbrudd under tilkobling til leverandøren av sanntidsstemme.",
+        "channelClosed": "Datakanalen for sanntidsstemme ble lukket under oppsettet.",
+        "configureTimeout": "Tidsavbrudd under konfigurering av sanntidsstemmeøkten.",
+        "configRejected": "Sanntidsleverandøren avviste konfigurasjonen av stemmeøkten.",
+        "dataChannelFailed": "Feil i datakanalen",
+        "xaiOpenFailed": "Kunne ikke åpne xAIs sanntids-WebSocket",
+        "xaiDisconnectedBeforeOpen": "xAIs sanntids-WebSocket ble koblet fra før den ble åpnet",
+        "xaiOpenTimeout": "Tidsavbrudd etter 8 sekunder ved åpning av xAIs sanntids-WebSocket",
+        "xaiError": "xAI WebSocket-feil",
+        "xaiClosedBeforeOpen": "xAIs sanntids-WebSocket ble lukket før den ble åpnet ({code} {reason})",
+        "xaiClosed": "xAIs WebSocket ble lukket ({code} {reason})",
+        "sdpFailed": "SDP-forhandlingen mislyktes: {status}",
+        "apiUnavailable": "Stemme-API-et er ikke tilgjengelig.",
+        "missingLease": "Stellas stemmeøkt mangler leasen sin.",
+        "invalidLease": "Svaret for Stellas stemmeøkt inneholdt ingen gyldig lease.",
+        "xaiUnsupported": "Stemme-API-et støtter ikke xAI i denne versjonen.",
+        "microphoneDisabled": "Mikrofontilgang er slått av i innstillingene.",
+        "signInRequired": "Logg inn på Stella for å bruke stemme.",
+        "requestFailed": "Stemmeforespørselen mislyktes ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(kodeblokk)",
+        "link": "(lenke)"
+      }
     },
     "showStella": {
       "done": "Ferdig",
@@ -1192,7 +2346,8 @@
         "open": "Åpne i Stella",
         "discard": "Forkast"
       },
-      "tagline": "Snakk og tegn for å vise Stella hva du mener."
+      "tagline": "Snakk og tegn for å vise Stella hva du mener.",
+      "cantRecordHere": "Dette vinduet kan ikke ta opp skjermen."
     }
   },
   "global": {
@@ -1205,8 +2360,8 @@
       "finishingSub": "Chattene dine flyttes til denne kontoen. Det tar bare et øyeblikk.",
       "finishingTitle": "Fullfører innloggingen",
       "googleContinue": "Fortsett med Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Fortsett med en tilgangsnøkkel",
+      "passkeyFailed": "Kunne ikke fullføre påloggingen med tilgangsnøkkel. Prøv igjen.",
       "googleStartFailed": "Google-pålogging kunne ikke starte.",
       "googleWaiting": "Venter på Google...",
       "browserContinue": "Fortsett i nettleseren",
@@ -1246,7 +2401,10 @@
       "welcomeDescription": "Logg på med e-posten din for å begynne å bruke Stella.",
       "welcomeSub": "Bruk Stella på telefonen og hold alt synkronisert på tvers av enhetene dine.",
       "welcomeSubWeb": "Gratis, uten betalingskort.",
-      "welcomeTitle": "Velkommen til Stella"
+      "welcomeTitle": "Velkommen til Stella",
+      "identityUnverified": "Stella kunne ikke bekrefte den innloggede identiteten.",
+      "handoffFailedTitle": "Kunne ikke fullføre innloggingen",
+      "handoffFailedBody": "Den eksisterende Stella-økten din er fortsatt aktiv. Du kan prøve å logge inn igjen."
     },
     "integrations": {
       "connectStellaApp": "Koble til Stella-appen",
@@ -1292,13 +2450,13 @@
       "synced": "Chatten er lagt til i kontoen din."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Tillat",
+      "body": "En annen av enhetene dine ba om å få kjøre arbeid på denne datamaskinen. Hvis du tillater det, kan arbeid som sendes fra enhetene dine, kjøres her.",
+      "bodyFrom": "{requester} ba om å få kjøre arbeid på denne datamaskinen. Hvis du tillater det, kan arbeid som sendes fra enhetene dine, kjøres her.",
+      "decline": "Ikke nå",
+      "failed": "Svaret gikk ikke gjennom. Prøv igjen.",
       "note": "Du kan når som helst endre dette under Innstillinger › Personvern.",
-      "title": "Allow work from your other devices?"
+      "title": "Tillate arbeid fra de andre enhetene dine?"
     },
     "schedule": {
       "actionFailed": "Handlingen mislyktes.",
@@ -1318,7 +2476,19 @@
         "one": "{count} tidsplan",
         "other": "{count} tidsplaner"
       },
-      "untitledTask": "Planlagt oppgave"
+      "untitledTask": "Planlagt oppgave",
+      "webhookVerify": {
+        "methods": {
+          "github": "GitHub-signatur",
+          "stripe": "Stripe-signatur",
+          "slack": "Slack-signatur",
+          "standard": "Standard Webhooks-signatur",
+          "hmac": "HMAC-signatur",
+          "token": "hemmelig token"
+        },
+        "withHeader": "Verifiseres med {method} i {header}",
+        "plain": "Verifiseres med {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Logget ut",
@@ -2132,22 +3302,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Eller bare spør meg om noe for å komme i gang",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
+        "accessibilityDesc": "Så jeg kan jobbe med markert tekst og det som er under markøren din.",
+        "accessibilityTitle": "Tilgjengelighet",
+        "enable": "Aktiver",
+        "enabled": "Aktivert",
+        "extensionDesc": "Lar meg bruke innloggingene dine ved å jobbe i mine egne faner i nettleseren din. Uten den logger du bare inn én gang i Stellas nettleser. Fungerer i Chrome, Arc, Brave og Edge.",
+        "extensionOpened": "Åpnet",
         "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "getExtension": "Hent utvidelse",
+        "hint": "Alt dette finner du også i Innstillinger.",
+        "restart": "Start Stella på nytt",
+        "restartHint": "Skjermtilgang krever en rask omstart for å tre i kraft.",
+        "screenDesc": "Så jeg kan se skjermen når du ber meg om det.",
+        "screenTitle": "Skjermopptak",
+        "settledTitle": "Tillegg",
         "heading": "Tillegg",
         "lead": "Ingen av disse er påkrevd, men hver av dem gjør meg mer nyttig.",
         "start": "Begynn å chatte"
@@ -2161,7 +3331,7 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Nesten ferdig. Litt småordning, så setter vi i gang.",
         "signin": "Hei, jeg er Stella. Du kan begynne å chatte med en gang."
       },
       "progress": "Oppsettsfremdrift",
@@ -2207,7 +3377,7 @@
         "planLead": "Har du Claude, ChatGPT eller Gemini? Koble det til for 0 $ ekstra, så kjører Stella på de beste modellene.",
         "planLeadClaudeChatGpt": "Har du Claude eller ChatGPT? Koble det til for 0 $ ekstra, så kjører Stella på de beste modellene."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Hopp over oppsettet"
     },
     "legalFooter": "Ved å bruke Stella godtar du våre {terms} og {privacy}.",
     "privacyPolicy": "Personvernerklæring",
@@ -2335,7 +3505,10 @@
       "unavailableChooseAnother": "Utilgjengelig — velg en annen modell",
       "verifyingChatGpt": "Verifiserer ChatGPT-modeller…",
       "voiceProviderAriaLabel": "Stemmeleverandør",
-      "waitingForChatGpt": "Venter på ChatGPT…"
+      "waitingForChatGpt": "Venter på ChatGPT…",
+      "nativeClaudeCodeHint": "Bruker den installerte Claude Code-konfigurasjonen din med ferdigheter og MCP-servere i stedet for Stellas eget agentmiljø.",
+      "nativeClaudeCode": "Bruk Claude Code i stedet",
+      "stellaDefaultWithModel": "Stella-standard ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2444,7 +3617,9 @@
       "supportLabel": "Supporttilgang",
       "supportOff": "Av. Slå dette bare på hvis Stella-support ber om det, for en sak dere jobber med sammen.",
       "supportRevoke": "Avslutt nå",
-      "title": "Dataene dine i Stella Cloud"
+      "title": "Dataene dine i Stella Cloud",
+      "supportActiveUntil": "På til {time}",
+      "logAccessedTool": "Supporttilgang brukt ({tool})"
     },
     "telemetry": {
       "accountError": "Telemetri er slått av på denne enheten. Kontoen din kunne ikke oppdateres ennå; Stella fortsetter å prøve.",
@@ -2629,7 +3804,11 @@
         "removeClaudeBody": "Stella glemmer kontoen på alle datamaskinene dine. Claude Code forblir pålogget på hver datamaskin.",
         "removeClaudeBodyCloud": "Kontoen logges av skyen, og Stella glemmer den på alle datamaskinene dine. Claude Code forblir pålogget på hver datamaskin.",
         "removeSignedOutTitle": "Fjerne denne avloggede Claude Code-påloggingen?"
-      }
+      },
+      "continueWithChatgpt": "Fortsett med ChatGPT",
+      "planWelcomeTitle": "Du bruker ChatGPT-abonnementet ditt",
+      "planWelcomeBody": "ChatGPT-forespørsler i Stella teller mot ChatGPT-abonnementet ditt. Se bruken og angi Stellas grense i innstillingene i ChatGPT.",
+      "openAiPlans": "Åpne AI-abonnementer"
     },
     "engineModels": {
       "ariaLabel": "{engine}-modeller",
@@ -2653,7 +3832,11 @@
       "saveMemory": "Kunne ikke oppdatere minneinnstillingen.",
       "savePermission": "Kunne ikke oppdatere tillatelsen {kind}.",
       "savePower": "Kunne ikke oppdatere strøminnstillingen.",
-      "saveMessageSound": "Kunne ikke oppdatere innstillingen for meldingslyd."
+      "saveMessageSound": "Kunne ikke oppdatere innstillingen for meldingslyd.",
+      "permissionStatusUnavailable": "Tillatelsesstatus for skrivebordet er ikke tilgjengelig i dette vinduet.",
+      "permissionsUnavailable": "Skrivebordstillatelser er ikke tilgjengelige i dette vinduet.",
+      "restartUnavailable": "Omstart er ikke tilgjengelig i dette vinduet.",
+      "microphoneRequestUnavailable": "Forespørsel om mikrofontillatelse er ikke tilgjengelig."
     },
     "executionDevices": {
       "empty": "Ingen datamaskin er logget på denne kontoen ennå.",
@@ -2723,7 +3906,15 @@
         "oauthLogin": "OAuth-pålogging mislyktes.",
         "saveApiKey": "Kunne ikke lagre API-nøkkelen.",
         "accountKeyRejected": "{provider} godtok ikke nøkkelen. Sjekk den og prøv igjen.",
-        "accountSaveFailed": "Lagret på denne datamaskinen, men ikke på Stella-kontoen din. Prøv igjen for å bruke den på telefonen og i skyen."
+        "accountSaveFailed": "Lagret på denne datamaskinen, men ikke på Stella-kontoen din. Prøv igjen for å bruke den på telefonen og i skyen.",
+        "localPreferencesMissing": "Modellinnstillingene for denne datamaskinen ble ikke lastet inn.",
+        "modelUnavailableRemote": "Den modellen kan ikke kjøre på den andre datamaskinen.",
+        "remoteUnreachable": "Får ikke kontakt med den andre datamaskinen.",
+        "apiKeyStorageUnavailable": "Lokal lagring av API-nøkler er ikke tilgjengelig i dette vinduet.",
+        "oauthUnavailable": "OAuth-innlogging er ikke tilgjengelig i dette vinduet.",
+        "loadApiKeys": "Kunne ikke laste inn lokale API-nøkler.",
+        "claudeCodeCatalogUnavailable": "Søk etter Claude Code-modeller er ikke tilgjengelig.",
+        "catalogUnavailable": "IPC-broen til modellkatalogen er ikke tilgjengelig."
       },
       "favorite": {
         "add": "Legg til favoritt",
@@ -2735,12 +3926,16 @@
         "hint": "Enhver lokal OpenAI-kompatibel server, som Ollama.",
         "modelNameAriaLabel": "Navn på lokal modell",
         "none": "Ingen modellserver kjører på denne datamaskinen. Åpne Ollama eller LM Studio med en nedlastet modell, eller legg til serveren din under Egendefinert.",
-        "serverUrlAriaLabel": "URL til lokal server"
+        "serverUrlAriaLabel": "URL til lokal server",
+        "noKeyNeeded": "Ingen API-nøkkel nødvendig",
+        "providerLabel": "Lokal",
+        "modelLabel": "Lokal {model}"
       },
       "openRouter": {
         "hintAfter": "-id. Skriv en for å bruke den direkte.",
         "hintBefore": "OpenRouter godtar hvilken som helst",
-        "modelIdAriaLabel": "OpenRouter-modell-id"
+        "modelIdAriaLabel": "OpenRouter-modell-id",
+        "hint": "OpenRouter godtar enhver {format}-ID. Skriv inn en for å bruke den direkte."
       },
       "reasoning": {
         "high": "Høy",
@@ -2903,7 +4098,17 @@
       "resultsAriaOne": "{count} resultat",
       "resultsAriaOther": "{count} resultater",
       "resultsOne": "{count} resultat for",
-      "resultsOther": "{count} resultater for"
+      "resultsOther": "{count} resultater for",
+      "noMatchingSettings": "Ingen innstillinger samsvarer",
+      "quotedQuery": "«{query}»",
+      "resultsFor": {
+        "one": "{count} resultat for",
+        "other": "{count} resultater for"
+      },
+      "resultsAria": {
+        "one": "{count} resultat",
+        "other": "{count} resultater"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2938,6 +4143,24 @@
       },
       "voiceAgent": {
         "description": "Starter eller stopper en direkte talesamtale med Stella."
+      },
+      "keys": {
+        "space": "Mellomrom",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Escape",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PageUp",
+        "pageDown": "PageDown",
+        "return": "Retur"
       }
     },
     "systemPrompt": {
@@ -2964,7 +4187,8 @@
       "title": "Systemprompt",
       "usingCustom": "Bruker din lagrede prompt.",
       "usingDefault": "Bruker Stellas standardprompt.",
-      "confirmDeleteTitle": "Slette denne ledeteksten?"
+      "confirmDeleteTitle": "Slette denne ledeteksten?",
+      "copyName": "Kopi av {name}"
     },
     "tabs": {
       "account": "Konto",
@@ -3092,6 +4316,139 @@
       "planOnComputer": "{plan} på {computer}",
       "title": "Always-on Stella",
       "uses": "Bruker {plans}."
+    },
+    "theme": {
+      "title": "Tema",
+      "appearance": "Utseende",
+      "light": "Lyst",
+      "dark": "Mørkt",
+      "system": "System",
+      "gradientControls": "Innstillinger for fargeovergang",
+      "gradientStyle": "Overgangsstil",
+      "soft": "Myk",
+      "flat": "Flat",
+      "gradientColor": "Overgangsfarge",
+      "relative": "Relativ",
+      "strong": "Sterk",
+      "names": {
+        "aura": "Fløyel",
+        "ayu": "Rav",
+        "catppuccin": "Rosé",
+        "cocoa": "Kakao",
+        "crimson": "Karmosin",
+        "custom": "Egendefinert",
+        "default": "Standard",
+        "dracula": "Orkidé",
+        "gruvbox": "Høst",
+        "monokai": "Neon",
+        "nightowl": "Midnatt",
+        "oc-1": "Sandstein",
+        "sage": "Salvie",
+        "shadesofpurple": "Ametyst",
+        "slate": "Skifer",
+        "solarized": "Solverv",
+        "vesper": "Glør"
+      }
+    },
+    "trash": {
+      "title": "Papirkurv",
+      "empty": "Tøm",
+      "open": "Åpne papirkurven",
+      "detail": {
+        "one": "{count} element · slettes automatisk etter 30 dager",
+        "other": "{count} elementer · slettes automatisk etter 30 dager"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Kontoen din eller minneepoken er endret. Last inn gjeldende status på nytt før du prøver igjen.",
+          "active": "En sletting av minnet i skyen pågår. Minne kan ikke lastes opp før den er ferdig.",
+          "notRequired": "Denne minneepoken krever ikke lenger tillatelse til opplasting. Last inn gjeldende status på nytt.",
+          "unauthorized": "Den innloggede skyøkten er endret. Koble til på nytt før du laster opp minne.",
+          "accountUnavailable": "Skydata for denne kontoen er midlertidig utilgjengelige.",
+          "unverifiable": "Stella kunne ikke bekrefte denne tillatelsen på en trygg måte. Last inn status på nytt før du starter et nytt forsøk.",
+          "failed": "Stella kunne ikke bekrefte tillatelsen til å laste opp minne til skyen."
+        },
+        "title": "Minne fra før slettingen",
+        "uploadLabel": "Last opp minne som ligger på datamaskiner",
+        "allowing": "Tillater…",
+        "allowUpload": "Tillat opplasting",
+        "syncPaused": "Synkronisering satt på pause. Slett for å starte fra minnet i skyen.",
+        "confirmTitle": "Tillate opplasting av minne for denne kontoen?",
+        "confirmBody": "Alle datamaskiner som er logget inn på denne kontoen og har beholdt minne fra før slettingen, slår det sammen med det nye minnet i skyen. Denne datamaskinen starter med en gang. Det som ble slettet fra skyen, forblir slettet. Ferdigheter påvirkes ikke.",
+        "eraseDescription": "Sletter {personality}, alt under {memories} og sikkerhetskopiene av minnet i Stella-mappen på denne datamaskinen, og synkroniserer deretter med minnet i skyen. Andre datamaskiner beholder sitt. Dette kan ikke angres."
+      },
+      "thisComputer": "Denne datamaskinen",
+      "localErase": {
+        "erasedToast": "Minnet er slettet på denne datamaskinen",
+        "confirmTitle": "Slette minnet på denne datamaskinen?",
+        "erase": "Slett",
+        "title": "Slett minne",
+        "erasing": "Sletter…",
+        "eraseHere": "Slett på denne datamaskinen",
+        "description": "Sletter {personality}, alt under {memories} og sikkerhetskopiene av minnet i Stella-mappen på denne datamaskinen. Dette kan ikke angres."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Sletter krypterte minneobjekter permanent fra skylagringen.",
+          "metadata": "Fjerner metadata og indekser for minnedokumenter.",
+          "releasing": "Frigir den forrige lagringsgenerasjonen for minnet.",
+          "completed": "Den forrige minneepoken ble slettet permanent."
+        },
+        "issues": {
+          "stale": "Kontoen din eller minneepoken er endret. Last inn gjeldende status på nytt før du prøver igjen.",
+          "active": "En sletting av minnet pågår allerede. Last inn gjeldende status på nytt.",
+          "unauthorized": "Den innloggede skyøkten er endret. Koble til på nytt før du administrerer minne.",
+          "accountUnavailable": "Skydata for denne kontoen er midlertidig utilgjengelige.",
+          "unverifiable": "Stella kunne ikke bekrefte denne slettingen på en trygg måte. Last inn status på nytt før du starter et nytt forsøk.",
+          "failed": "Stella kunne ikke bekrefte statusen for slettingen av minnet i skyen."
+        },
+        "progress": "{objects} skyobjekter og {rows} metadatarader slettet.",
+        "title": "Minne i skyen",
+        "erasing": "Sletter minnet i skyen",
+        "retrying": "Forrige gjennomgang ble ikke ferdig. Prøver snart igjen.",
+        "refreshStatus": "Oppdater status",
+        "completed": "Slettingen av minnet er fullført",
+        "cannotUndo": "Kan ikke angres. Datamaskinene dine beholder kopiene sine.",
+        "starting": "Starter…",
+        "erase": "Slett minnet i skyen",
+        "confirmTitle": "Slette minnet i skyen permanent?",
+        "confirmBody": "Dette sletter alt minneinnhold, alle skyobjekter, indekser og dokumentmetadata for denne kontoen i hele skylagringen. Det kan ikke gjenopprettes. Stella beholder bare en kvittering uten innhold for å kunne dokumentere at slettingen ble fullført.",
+        "finalTitle": "Endelig bekreftelse",
+        "finalBody": "Skriv {word} for å fjerne alle tidligere minneobjekter og dokumentmetadataene deres permanent. Den nye minneepoken starter tom.",
+        "typeToConfirm": "Skriv {word} for å bekrefte",
+        "erasePermanently": "Slett permanent"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Hos Stella"
+      },
+      "status": {
+        "active": "aktiv"
+      },
+      "errors": {
+        "generic": "Det fungerte ikke. Prøv igjen.",
+        "codeRejected": "Tilkoblingskoden ble ikke godtatt."
+      },
+      "connectedToast": "GitHub tilkoblet som {account}.",
+      "title": "Skyprosjekter",
+      "connectedAs": "Tilkoblet som {accounts}.",
+      "notConfigured": "GitHub-prosjekter er ikke satt opp i denne installasjonen ennå.",
+      "connectHint": "Gi skyoppgaver tilgang til repositoriene dine.",
+      "manage": "Administrer",
+      "connect": "Koble til",
+      "enterCode": "Skriv inn tilkoblingskoden GitHub viste deg.",
+      "connectCode": "Tilkoblingskode",
+      "finish": "Fullfør",
+      "newProject": "Nytt prosjekt",
+      "projectName": "Prosjektnavn",
+      "repoUrlPlaceholder": "URL til GitHub-repositorium (valgfritt)",
+      "repoUrl": "URL til GitHub-repositorium",
+      "add": "Legg til",
+      "controlUnavailable": "Denne skyfunksjonen er ikke tilgjengelig akkurat nå."
     }
   },
   "shell": {
@@ -3165,7 +4522,8 @@
       "autoUpdate": {
         "label": "Automatiske oppdateringer",
         "detail": "Stella installerer nye versjoner selv på alle datamaskinene dine. De som starter Stella på nytt, venter til du bytter til en annen app."
-      }
+      },
+      "autoUpdateSaveFailed": "Kunne ikke lagre innstillingen for automatisk oppdatering."
     },
     "audioPlayer": {
       "exitFullScreen": "Avslutt fullskjerm",
@@ -3176,7 +4534,8 @@
       "seek": "Spol",
       "unmute": "Slå på lyd",
       "video": "Video",
-      "volume": "Volum"
+      "volume": "Volum",
+      "moreOptions": "Flere alternativer"
     },
     "browser": {
       "connected": "Nettleser tilkoblet",
@@ -3192,7 +4551,26 @@
       "serviceMissing": "Nettlesertjenesten mangler. Installer Stella på nytt for å bruke denne nettleseren.",
       "signInHint": "Logg inn på nettsteder her én gang. Stella husker det.",
       "useMyLogins": "Bruk innloggingene fra nettleseren min",
-      "taskUsingTab": "En oppgave bruker denne fanen"
+      "taskUsingTab": "En oppgave bruker denne fanen",
+      "newTabTitle": "Ny fane",
+      "closeTab": "Lukk {title}",
+      "closeUntitledTab": "Lukk fane",
+      "tabsLabel": "Nettleserfaner",
+      "goBack": "Gå tilbake",
+      "goForward": "Gå fremover",
+      "reloadPage": "Last inn siden på nytt",
+      "back": "Tilbake",
+      "forward": "Frem",
+      "reload": "Last inn på nytt",
+      "address": "Adresse og søk",
+      "errors": {
+        "prepare": "Stella kunne ikke klargjøre nettleseren.",
+        "selectTabs": "Kunne ikke velge nettleserfanene for denne chatten.",
+        "check": "Kunne ikke sjekke nettleseren.",
+        "connectExtension": "Kunne ikke koble til utvidelsen.",
+        "action": "Nettleserhandlingen mislyktes.",
+        "createTab": "Kunne ikke opprette en fane."
+      }
     },
     "capture": {
       "failedDescription": "Noe gikk galt under skjermbildetakingen. Prøv igjen.",
@@ -3213,7 +4591,15 @@
       "primary": "Primær",
       "removeAccountBody": "Stella slutter å bruke denne kontoen til {connector}.",
       "removeAccountTitle": "Fjerne {account}?",
-      "removeAccount": "Fjern"
+      "removeAccount": "Fjern",
+      "on": "På",
+      "off": "Av",
+      "categoryTools": {
+        "one": "{category} · {count} verktøy",
+        "other": "{category} · {count} verktøy"
+      },
+      "accountsLabel": "{connector}-kontoer",
+      "genericError": "Noe gikk galt."
     },
     "display": {
       "agentThread": {
@@ -3232,8 +4618,8 @@
         },
         "newMessagesWithPreview": "{countPhrase} Siste {role}: {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "Resonnering",
+          "other": "{count} resonneringstrinn"
         },
         "retrying": "Prøver igjen…",
         "role": {
@@ -3253,8 +4639,8 @@
           "running": "Jobber"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "{count} verktøykall",
+          "other": "{count} verktøykall"
         },
         "toolInput": "Inndata",
         "toolOutput": "Utdata",
@@ -3263,7 +4649,9 @@
       },
       "canvas": {
         "loadFailed": "Kunne ikke laste inn dette canvaset.",
-        "loading": "Laster inn"
+        "loading": "Laster inn",
+        "desktopRequired": "Forhåndsvisning av canvas krever Stella-skrivebordsappen.",
+        "untitled": "Canvas"
       },
       "canvasShare": {
         "copyLink": "Kopier lenke",
@@ -3286,7 +4674,10 @@
         },
         "untitled": "Canvas uten navn",
         "stopSharing": "Slutt å dele",
-        "allSharedLinks": "Alle delte lenker"
+        "allSharedLinks": "Alle delte lenker",
+        "namesAndMore": "{names} og {count} til",
+        "missingAssets": "Denne siden bruker {names}, som ikke kunne tas med, så den ville vært ødelagt for alle som åpner lenken.",
+        "tooLarge": "Dette canvaset er på {size} med filene det bruker; en offentlig lenke kan romme opptil {max}."
       },
       "diff": {
         "changes": "Endringer",
@@ -3296,7 +4687,23 @@
         "noChanges": "Fant ingen endringer.",
         "emptyTitle": "Ingen endringer ennå",
         "emptyBody": "Når en oppgave redigerer kode, vises endringene her.",
-        "noChangesTitle": "Ingen endringer"
+        "noChangesTitle": "Ingen endringer",
+        "justNow": "nå nettopp",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} t",
+        "daysShort": "{count} d",
+        "batchFiles": {
+          "one": "{count} fil",
+          "other": "{count} filer"
+        },
+        "previousFile": "Forrige fil",
+        "nextFile": "Neste fil",
+        "changedFiles": "Endrede filer",
+        "filesChanged": {
+          "one": "{count} fil endret",
+          "other": "{count} filer endret"
+        },
+        "recentChanges": "Nylige filendringer"
       },
       "filePreview": {
         "copy": "Kopier",
@@ -3340,7 +4747,19 @@
         "zoom": "Zoom inn på bildet",
         "imageUnavailable": "Bildet er ikke tilgjengelig",
         "videoUnavailable": "Videoen er ikke tilgjengelig",
-        "audioUnavailable": "Lyden er ikke tilgjengelig"
+        "audioUnavailable": "Lyden er ikke tilgjengelig",
+        "couldntPlay": "Kunne ikke spille av {name}.",
+        "couldntLoad": "Kunne ikke laste inn {name}.",
+        "desktopRequired": "Forhåndsvisning av medier krever Electron-vertsmiljøet.",
+        "movedOrDeleted": "{name} er flyttet eller slettet.",
+        "copyText": "Kopier tekst",
+        "couldntCopy": "Kunne ikke kopiere",
+        "model3d": "3D-modell",
+        "textTitle": "Tekst",
+        "readFailed": "Kunne ikke lese filen",
+        "importUnavailable": "Medieimport er ikke tilgjengelig",
+        "importSaveFailed": "Kunne ikke lagre den importerte filen",
+        "unsupportedType": "Filtypen støttes ikke"
       },
       "office": {
         "frameTitle": "{kind}-forhåndsvisning: {title}",
@@ -3361,7 +4780,18 @@
           "one": "{count} lysbilde",
           "other": "{count} lysbilder"
         },
-        "zoomAriaLabel": "Zoom i forhåndsvisning"
+        "zoomAriaLabel": "Zoom i forhåndsvisning",
+        "driveUnavailable": "Office-forhåndsvisning av Drive-filer er ikke tilgjengelig ennå.",
+        "desktopRequired": "Office-forhåndsvisning krever Stella-skrivebordsappen.",
+        "slides": "Lysbilder",
+        "outline": "Disposisjon",
+        "slideDetail": "lysbilde {number}",
+        "previousSlide": "Forrige lysbilde",
+        "previousSection": "Forrige avsnitt",
+        "nextSlide": "Neste lysbilde",
+        "nextSection": "Neste avsnitt",
+        "updatedAt": "Oppdatert {time}",
+        "slideFallback": "Lysbilde {number}"
       },
       "preview": {
         "limited": "Begrenset forhåndsvisning. Lagre eller åpne originalfilen for å se alt innholdet.",
@@ -3396,7 +4826,13 @@
         "title": "Papirkurv",
         "trashedAgo": "Kastet for {time} siden",
         "emptyTitle": "Papirkurven er tom",
-        "emptyBody": "Slettede ting blir liggende her i 24 timer."
+        "emptyBody": "Slettede ting blir liggende her i 24 timer.",
+        "justNow": "nå nettopp",
+        "trashedJustNow": "Kastet nå nettopp",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} t",
+        "daysShort": "{count} d",
+        "unavailable": "Papirkurven er ikke tilgjengelig i denne versjonen."
       },
       "url": {
         "eyebrow": "Direkte forhåndsvisning",
@@ -3409,14 +4845,25 @@
         "failedTitle": "Kunne ikke åpne denne mappen",
         "failedBody": "Innholdet i denne mappen kunne ikke vises.",
         "emptyTitle": "Denne mappen er tom",
-        "truncated": "Bare de første {count} vises."
+        "truncated": "Bare de første {count} vises.",
+        "delete": "Slett",
+        "deleteName": "Slett {name}",
+        "keep": {
+          "downloading": "Laster ned for å beholde",
+          "kept": "Beholdes på denne datamaskinen",
+          "keep": "Behold på denne datamaskinen",
+          "keptWith": "Beholdes sammen med «{name}»",
+          "releaseHint": "La den gå tilbake til skyen når den ikke trengs",
+          "keepHint": "Last ned denne mappen og behold den, også filer som legges til senere"
+        }
       },
       "viewerStrip": {
         "fromStella": "Fra Stella",
         "fromYou": "Fra deg",
         "position": "{index} av {count} i dette settet",
         "previousSet": "Forrige sett",
-        "nextSet": "Neste sett"
+        "nextSet": "Neste sett",
+        "everythingInChat": "Alt i denne chatten"
       },
       "viewHistory": {
         "title": "Versjonslogg",
@@ -3449,18 +4896,92 @@
         "emptying": "Tømmer …",
         "emptyConfirmTitle": "Tømme Nylig slettet?",
         "emptyConfirmBody": "Alt her fjernes fra Stella Drive for godt og kan ikke gjenopprettes.",
-        "emptyConfirm": "Tøm permanent"
+        "emptyConfirm": "Tøm permanent",
+        "title": "Nylig slettet",
+        "restore": "Gjenopprett",
+        "folderFiles": {
+          "one": "{count} fil",
+          "other": "{count} filer"
+        },
+        "deletedJustNow": "slettet nå nettopp",
+        "deletedMinutesAgo": {
+          "one": "slettet for {count} min siden",
+          "other": "slettet for {count} min siden"
+        },
+        "deletedHoursAgo": {
+          "one": "slettet for {count} t siden",
+          "other": "slettet for {count} t siden"
+        },
+        "deletedYesterday": "slettet i går",
+        "deletedDaysAgo": {
+          "one": "slettet for {count} dag siden",
+          "other": "slettet for {count} dager siden"
+        },
+        "goesToday": "forsvinner i dag",
+        "daysLeft": {
+          "one": "{count} dag igjen",
+          "other": "{count} dager igjen"
+        },
+        "summary": {
+          "one": "{count} fil · {size} · beholdes i {days} dager og slettes deretter for godt",
+          "other": "{count} filer · {size} · beholdes i {days} dager og slettes deretter for godt"
+        },
+        "retention": "Beholdes i {days} dager og slettes deretter for godt",
+        "loadFailed": "Kunne ikke laste inn Nylig slettet",
+        "emptyStateTitle": "Ingenting her",
+        "emptyStateBody": "Filer du sletter fra Stella Drive, venter her før de forsvinner."
       },
       "viewer": {
         "delete": "Slett",
         "deleteConfirmTitle": "Slette «{name}»?",
-        "deleteConfirmBodyDrive": "Den havner i Nylig slettet i Stella Drive, der du kan gjenopprette den i {days} dager."
+        "deleteConfirmBodyDrive": "Den havner i Nylig slettet i Stella Drive, der du kan gjenopprette den i {days} dager.",
+        "workspace": "Arbeidsområde",
+        "shrinkToWindow": "Krymp til flytende vindu",
+        "closeEsc": "Lukk (Esc)",
+        "saved": "Lagret",
+        "saveFailed": "Kunne ikke lagre",
+        "copied": "Kopiert",
+        "copyFailed": "Kunne ikke kopiere",
+        "linkCopied": "Lenke kopiert",
+        "pathCopied": "Bane kopiert",
+        "download": "Last ned",
+        "more": "Mer",
+        "fileFallback": "Fil"
+      },
+      "pdf": {
+        "previousPage": "Forrige side",
+        "nextPage": "Neste side",
+        "pages": "Sider",
+        "page": "Side {number}",
+        "pageDetail": "s. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Trend fra {from} til {to}",
+        "trend": "Trend",
+        "pickDates": "Velg datoer",
+        "pickDateTime": "Velg dato og tidspunkt",
+        "pickDate": "Velg en dato",
+        "backToCalendar": "Tilbake til kalenderen",
+        "time": "Tidspunkt",
+        "today": "I dag",
+        "previousMonth": "Forrige måned",
+        "nextMonth": "Neste måned",
+        "mapWithMarkers": "Kart: {markers}",
+        "map": "Kart",
+        "zoomIn": "Zoom inn",
+        "zoomOut": "Zoom ut",
+        "openTitle": "Åpne {title}",
+        "view": "Visning",
+        "dialog": "Dialogboks",
+        "loading": "Laster inn"
       }
     },
     "models": {
       "title": "Modeller",
       "aiLabel": "KI",
-      "showInComposer": "Vis i meldingsfeltet"
+      "showInComposer": "Vis i meldingsfeltet",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3504,26 +5025,63 @@
         "historyEmpty": "Ingen samtaler ennå",
         "historyRetry": "Kunne ikke laste inn samtaler. Prøv igjen",
         "newChat": "Ny samtale",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Klikk igjen for å bekrefte",
         "openConversation": "Åpne {title}",
         "openConversations": "Åpne samtaler",
         "unread": "Uleste meldinger"
-      }
+      },
+      "whatsNew": "Nyheter",
+      "openFullSchedule": "Åpne hele tidsplanen",
+      "progress": "Fremdrift"
     },
     "windowControls": {
       "maximize": "Maksimer",
       "minimize": "Minimer",
-      "restore": "Gjenopprett"
+      "restore": "Gjenopprett",
+      "label": "Vinduskontroller",
+      "title": "Vindu",
+      "expand": "Utvid"
     },
     "workspace": {
       "activity": "Aktivitet",
       "moreFiles": {
-        "one": "{count} more file",
-        "other": "{count} more files"
+        "one": "{count} fil til",
+        "other": "{count} filer til"
       },
       "viewFiles": {
         "one": "Vis {count} fil",
         "other": "Vis {count} filer"
+      },
+      "elapsed": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{count} t",
+        "stillGoing": "pågår fortsatt"
+      },
+      "taskState": {
+        "running": "kjører",
+        "done": "ferdig",
+        "failed": "mislyktes",
+        "stopped": "stoppet"
+      },
+      "taskFallback": "Oppgave",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — skjul",
+      "rowExpand": "{title} — vis",
+      "claudeReadOnly": "Claude · skrivebeskyttet",
+      "openClaudeConversation": "Åpne Claude-samtale",
+      "openTask": "Åpne oppgave",
+      "files": "Filer",
+      "schedule": "Tidsplan",
+      "nothingInProgress": "Ingenting pågår akkurat nå",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "Satt på pause · {computer} er slått av",
+        "computerOff": "Satt på pause · datamaskinen dens er slått av",
+        "usageLimit": "Satt på pause · bruksgrensen er nådd",
+        "signIn": "Satt på pause · krever innlogging"
       }
     },
     "notifications": {
@@ -3553,7 +5111,8 @@
         "stopped": "Sluttet å prøve. Åpne denne chatten på nytt for å prøve igjen."
       },
       "modelNotOnPlan": "Modellen er ikke tilgjengelig i abonnementet ditt",
-      "stellaUpdated": "Stella er oppdatert"
+      "stellaUpdated": "Stella er oppdatert",
+      "unreadItem": "Ulest, {title}"
     },
     "whatsNew": {
       "title": "Nyheter",
@@ -3576,12 +5135,154 @@
       "allApps": "Alle apper",
       "searchApps": "Søk i apper og visninger",
       "noMatches": "Ingen treff",
-      "browseAll": "Se alle"
+      "browseAll": "Se alle",
+      "age": {
+        "justNow": "Nå nettopp",
+        "minutes": {
+          "one": "{count} min siden",
+          "other": "{count} min siden"
+        },
+        "hours": {
+          "one": "{count} t siden",
+          "other": "{count} t siden"
+        },
+        "days": {
+          "one": "{count} dag siden",
+          "other": "{count} dager siden"
+        }
+      },
+      "status": {
+        "open": "Åpen",
+        "minimized": "Minimert",
+        "active": "Aktiv"
+      },
+      "appsAndViews": "Apper og visninger",
+      "tab": "Fane",
+      "filesEmptyTitle": "Ingen filer ennå",
+      "filesEmptyBody": "Filer fra Stella vises her.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Abonnement og bruk",
       "theme": "Tema",
       "phone": "Stella på telefonen din"
+    },
+    "cloudStartup": {
+      "title": "Stella kunne ikke starte chatten"
+    },
+    "crash": {
+      "title": "Noe gikk galt",
+      "body": "Det oppsto en uventet feil. Last inn Stella på nytt, eller se i loggene.",
+      "reload": "Last inn på nytt",
+      "openLogs": "Åpne loggmappen",
+      "exportLogs": "Eksporter feilsøkingslogger",
+      "details": "Tekniske detaljer"
+    },
+    "launch": {
+      "slow": "Dette tar lengre tid enn vanlig",
+      "restart": "Start appen på nytt"
+    },
+    "onboardingLabel": "Introduksjon",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Frakoblet",
+        "updating": "Oppdaterer",
+        "reconnecting": "Kobler til igjen",
+        "notEnabled": "Ikke aktivert",
+        "asking": "Venter på godkjenning",
+        "declined": "Avslått",
+        "notReady": "Ikke klar"
+      },
+      "title": "Hvor Stella jobber",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella kunne ikke flytte",
+      "cloud": "Sky",
+      "cloudSignIn": "Sky, logg inn",
+      "computer": "Datamaskin",
+      "automatic": "Automatisk",
+      "thisComputer": "Denne datamaskinen",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Aktiver en datamaskin…"
+    },
+    "stellaMenu": {
+      "showPet": "Vis kjæledyr",
+      "liveVoice": "Live-stemme",
+      "readAloud": "Les opp svar"
+    },
+    "files": {
+      "recency": {
+        "today": "I dag",
+        "yesterday": "I går",
+        "thisWeek": "Denne uken",
+        "thisMonth": "Denne måneden",
+        "older": "Eldre"
+      },
+      "searchGroup": {
+        "files": "Filer",
+        "tasks": "Oppgaver",
+        "related": "Relatert"
+      },
+      "claudeReadOnly": "Claude · skrivebeskyttet",
+      "agent": "Agent",
+      "focusTask": "Fokuser på denne oppgaven",
+      "showInFolder": "Vis i mappe",
+      "delete": "Slett",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Fil",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Slett {title}",
+      "removeItem": "Fjern {title}",
+      "dropMediaOnly": "Slipp en bilde-, video- eller lydfil.",
+      "skippedNonMedia": "Noen filer ble hoppet over fordi de ikke er mediefiler.",
+      "searchPlaceholder": "Søk etter hva som helst",
+      "searching": "Søker…",
+      "noMatches": "Ingen treff",
+      "searchingOlder": "Ser gjennom eldre aktivitet.",
+      "searchIdleTitle": "Ingenting å søke i ennå",
+      "searchIdleBody": "Filer og oppgaver vises her etter hvert som du jobber med Stella.",
+      "emptyTitle": "Ingen filer ennå",
+      "emptyBody": "Filer fra Stella vises her.",
+      "recentlyDeleted": "Nylig slettet",
+      "otherFiles": "Andre filer",
+      "otherFilesLabel": "Andre filer, {count}",
+      "otherFilesTitle": "Kode, logger, arkiver og resten",
+      "backToFiles": "Tilbake til filer",
+      "onlyOtherTitle": "Ingen filer å åpne ennå",
+      "onlyOtherBody": "Kode, logger og arkiver ligger under Andre filer."
+    },
+    "quotedQuery": "«{query}»",
+    "sections": {
+      "home": "Hjem",
+      "schedule": "Tidsplan",
+      "updates": "Oppdateringer"
+    },
+    "selectionChip": {
+      "ask": "Spør Stella",
+      "askTitle": "Spør Stella om denne markeringen"
+    },
+    "regionCapture": {
+      "hint": "Klikk for å ta bilde av vinduet - dra for å velge et område - høyreklikk eller Esc for å avbryte"
+    },
+    "updateTransition": {
+      "label": "Oppdaterer Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella kunne ikke åpne samtalen din.",
+      "openLocalHistoryFailed": "Kunne ikke åpne samtalehistorikken på denne datamaskinen."
+    },
+    "home": {
+      "noActiveTasks": "Ingen aktive oppgaver"
+    },
+    "showStella": {
+      "recordFailed": "Skjermen kunne ikke tas opp."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Kunne ikke kode bildet",
+      "loadFailed": "Kunne ikke laste inn bildet for kopiering"
     }
   },
   "sidebar": {
@@ -3595,6 +5296,47 @@
     "imageLightbox": {
       "close": "Lukk forhåndsvisning",
       "title": "Forhåndsvisning av bilde"
+    },
+    "table": {
+      "copy": "Kopier tabell",
+      "download": "Last ned tabell",
+      "viewFullscreen": "Vis i fullskjerm",
+      "exitFullscreen": "Avslutt fullskjerm",
+      "copyAsMarkdown": "Kopier tabell som Markdown",
+      "copyAsCsv": "Kopier tabell som CSV",
+      "copyAsTsv": "Kopier tabell som TSV",
+      "downloadAsCsv": "Last ned tabell som CSV",
+      "downloadAsMarkdown": "Last ned tabell som Markdown"
+    },
+    "code": {
+      "downloadFile": "Last ned fil",
+      "copyCode": "Kopier kode"
+    },
+    "notice": {
+      "dismiss": "Lukk"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "Bekreftelsen av at du er et menneske, kunne ikke lastes inn.",
+      "verificationTimedOut": "Bekreftelsen av at du er et menneske, tok for lang tid. Prøv igjen.",
+      "verificationFailed": "Bekreftelsen av at du er et menneske, mislyktes. Prøv igjen.",
+      "verificationExpired": "Bekreftelsen av at du er et menneske, har utløpt. Prøv igjen."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella bekrefter fortsatt innloggingen din.",
+      "accountChanged": "Kontoen er byttet."
+    },
+    "media": {
+      "audioUnavailable": "Lyd er ikke tilgjengelig i dette vinduet."
+    },
+    "toast": {
+      "openSettings": "Åpne innstillinger"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "a.m.",
+      "pm": "p.m."
     }
   },
   "reminders": {
@@ -3612,18 +5354,19 @@
     "failed": "Kunne ikke oppdatere påminnelsen. Prøv igjen."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Venter på deg",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Lukkes om {time}",
+      "closing": "Lukkes nå",
       "remaining": "{time} igjen"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Det gikk ikke. Prøv igjen.",
+      "decline": "Kunne ikke avslå. Prøv igjen.",
+      "pinNotSaved": "Stella kunne ikke huske at denne enheten sendte en postkvantenøkkel, så verdien ble ikke sendt."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella trenger en verdi fra deg"
     },
     "question": {
       "confirm": "Bruk dette svaret",
@@ -3638,17 +5381,17 @@
       "submit": "Send"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Velg",
+      "optional": "valgfritt",
+      "privateBadge": "Privat — Stella ser den aldri",
+      "privateNote": "Private verdier blir på denne enheten. Stella bruker dem uten noen gang å lese dem.",
+      "relayedPrivateNote": "Private verdier krypteres på denne enheten, slik at bare datamaskinen som ba om dem, kan lese dem. Stella bruker dem uten noen gang å lese dem.",
+      "required": "Fyll ut {label} først.",
+      "sharedBadge": "Delt med Stella",
+      "sharedNote": "Delte verdier sendes til Stella i klartekst.",
+      "submit": "Send sikkert",
+      "submitting": "Sender…",
+      "decline": "Avslå",
       "remember": "Husk til neste gang",
       "rememberRelayed": "Husk til neste gang",
       "rememberOn": "Lagret som «{label}». Stella bruker den igjen uten å spørre deg på nytt; du kan slette den når som helst i {place}.",
@@ -3658,6 +5401,10 @@
       "note": "Legg til et notat (valgfritt)",
       "provided": "Gitt",
       "declined": "Avslått"
+    },
+    "notification": {
+      "needsAnswer": "{who} trenger et svar",
+      "needsValue": "{who} trenger en verdi"
     }
   },
   "schedule": {
@@ -3837,6 +5584,34 @@
         "showAll": "Vis alle",
         "showLess": "Vis færre"
       }
+    },
+    "nextRun": {
+      "due": "skal kjøres",
+      "now": "nå",
+      "inMinutes": {
+        "one": "om {count} min",
+        "other": "om {count} min"
+      },
+      "inHours": {
+        "one": "om {count} t",
+        "other": "om {count} t"
+      },
+      "inHoursMinutes": "om {hours} t {minutes} min",
+      "tomorrow": "i morgen kl. {time}",
+      "onDay": "{day} kl. {time}"
+    },
+    "eventSource": {
+      "webhook": "Ved webhook",
+      "newMail": "Ved ny e-post",
+      "mail": "Ved e-post {filters}",
+      "mailFrom": "fra {from}",
+      "mailAbout": "om «{subject}»",
+      "mailMatching": "som samsvarer med {query}",
+      "command": "Ved utdata fra {command}",
+      "file": "Ved endring i {path}",
+      "stream": "Ved melding fra {url}",
+      "mcpEvent": "Ved {event} fra {server}",
+      "mcp": "Ved varsel fra {server}"
     }
   },
   "selfHost": {
@@ -3899,6 +5674,36 @@
       "body": "Du er logget inn som eier. Velg hva Stella tenker med. Én er nok.",
       "bodyOptional": "Du er logget inn som eier. Denne serveren har egne modeller, så dette er valgfritt: du kan også bruke Claude- eller ChatGPT-abonnementet ditt, eller en API-nøkkel.",
       "settled": "Koblet til {name}"
+    },
+    "errors": {
+      "timeout": "Serveren brukte for lang tid på å svare.",
+      "unreachableAddress": "Fikk ikke kontakt med serveren. Sjekk adressen og tilkoblingen.",
+      "notStellaServer": "Den adressen er ikke en Stella-server (ingen serverinformasjon på /.well-known/stella).",
+      "infoUnreadable": "Serverinformasjonen kunne ikke leses.",
+      "invalidId": "Serverens ID er ugyldig.",
+      "differentAddress": "Serverinformasjonen oppgir en annen adresse.",
+      "noSession": "Serveren returnerte ingen økt.",
+      "connectFailed": "Serveren kunne ikke fullføre tilkoblingen. Prøv igjen.",
+      "tooManyTries": "For mange forsøk. Vent et minutt og prøv igjen.",
+      "linkExpired": "Denne sammenkoblingslenken er utløpt eller allerede brukt. Lag en ny på serveren.",
+      "notPairingLink": "Det er ikke en sammenkoblingslenke for Stella. Den begynner med stella://pair.",
+      "cannotSwitchUpdate": "Denne versjonen av Stella-appen kan ikke bytte server ennå. Oppdater Stella og prøv igjen.",
+      "cannotSwitch": "Denne versjonen av Stella-appen kan ikke bytte server ennå.",
+      "notSaved": "Denne serveren er ikke lagret på denne datamaskinen.",
+      "differentServer": "Den adressen kjører nå en annen server. Fjern den og koble til på nytt.",
+      "unreachable": "Fikk ikke kontakt med serveren. Sjekk tilkoblingen og prøv igjen.",
+      "signInFirst": "Logg inn på denne serveren først.",
+      "onlySelfHosted": "Bare en egen server kobler sammen enheter på denne måten.",
+      "pairingStartFailed": "Serveren kunne ikke starte sammenkoblingen.",
+      "pairingAnswerUnreadable": "Sammenkoblingssvaret fra serveren kunne ikke leses.",
+      "missingPairing": "Sammenkoblingen mangler.",
+      "pairingCheckFailed": "Serveren kunne ikke sjekke sammenkoblingen.",
+      "pairingStatusUnreadable": "Sammenkoblingsstatusen fra serveren kunne ikke leses.",
+      "signInFailed": "Kunne ikke logge inn på serveren: {error}",
+      "saveFailed": "Kunne ikke lagre tilkoblingen: {error}",
+      "signInExpired": "Innloggingen din på {server} er utløpt. Lim inn en ny sammenkoblingslenke fra serveren for å koble til på nytt.",
+      "switchFailed": "Kunne ikke bytte: {error}",
+      "notAvailableHere": "Ikke tilgjengelig her."
     }
   },
   "contextMenu": {
@@ -3981,7 +5786,23 @@
     "signedInResend": "Logget på Claude. Send meldingen på nytt for å fortsette.",
     "keychainTitle": "Claude finner ikke påloggingen din på denne Mac-en",
     "keychainDescription": "Claude-påloggingen din er fortsatt lagret i påloggingsnøkkelringen på denne Mac-en, men oppslag i Nøkkelring finner den ikke, som regel fordi påloggingsnøkkelringen er fjernet fra søkelisten. Ingenting er logget ut.",
-    "keychainHeldDescription": "Claude-påloggingen din er fortsatt lagret i påloggingsnøkkelringen på denne Mac-en, men oppslag i Nøkkelring finner den ikke. Ingenting er logget ut. Meldingen din tas vare på og sendes så snart den finnes igjen."
+    "keychainHeldDescription": "Claude-påloggingen din er fortsatt lagret i påloggingsnøkkelringen på denne Mac-en, men oppslag i Nøkkelring finner den ikke. Ingenting er logget ut. Meldingen din tas vare på og sendes så snart den finnes igjen.",
+    "errors": {
+      "standIn": "Claude Code i denne kopien er en stedfortreder som ikke trenger innlogging.",
+      "notInstalled": "Claude Code er ikke installert på denne datamaskinen.",
+      "ownLoginSignedIn": "Claude Codes egen innlogging er allerede logget inn på denne datamaskinen.",
+      "loginGone": "Den Claude-innloggingen finnes ikke lenger på denne datamaskinen.",
+      "didNotStart": "Claude Code startet ikke innloggingen. Prøv igjen.",
+      "ended": "Claude Codes innlogging ble avsluttet.",
+      "endedStartAgain": "Denne Claude-innloggingen ble avsluttet. Start den på nytt.",
+      "pasteCode": "Lim inn koden Anthropic viste deg.",
+      "codeChecking": "Denne koden blir allerede sjekket.",
+      "codeRejected": "Claude Code godtok ikke den koden.",
+      "ownLoginSignOut": "Stella logger ikke ut Claude Codes egen innlogging.",
+      "canceled": "Claude-innloggingen ble avbrutt.",
+      "failed": "Claude-innloggingen mislyktes.",
+      "noLogin": "Claude Code fullførte innloggingen, men rapporterer ingen innlogging. Prøv igjen."
+    }
   },
   "email": {
     "title": "E-post",
@@ -4490,6 +6311,16 @@
       "pairingUnfinished": "Paringen ble ikke fullført.",
       "saveFailed": "Kunne ikke lagre det på denne enheten. Prøv igjen.",
       "readFailed": "Kunne ikke lese paringene på denne enheten. Prøv igjen."
+    },
+    "requests": {
+      "couldNotAnswer": "Datamaskinen din kunne ikke svare på den forespørselen.",
+      "stillStarting": "Stella på datamaskinen din starter fortsatt. Prøv igjen om et øyeblikk.",
+      "unsupported": "Denne versjonen av Stella kan ikke gjøre det.",
+      "claudeSignInUnavailable": "Claude Code-innlogging er ikke tilgjengelig på denne datamaskinen.",
+      "appsUnsupported": "Denne versjonen av Stella kan ikke kjøre apper for andre enheter. Oppdater Stella på denne datamaskinen.",
+      "helperNoAnswer": "Appens hjelper svarte ikke.",
+      "savedValuesUnavailable": "Lagrede verdier er ikke tilgjengelige på denne datamaskinen.",
+      "unknown": "Ukjent forespørsel."
     }
   },
   "music": {
@@ -4529,6 +6360,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustisk",
       "cinematic": "Filmatisk"
+    },
+    "errors": {
+      "tooLarge": "Sangen er for stor.",
+      "invalidId": "Ugyldig sang-ID.",
+      "missingLink": "Lenken til sangen mangler.",
+      "publicHttpsOnly": "Bare offentlige https-lenker kan bufres.",
+      "dataFolderNotReady": "Stellas datamappe er ikke klar.",
+      "downloadFailed": "Kunne ikke laste ned sangen ({status})."
     }
   },
   "meetings": {
@@ -4582,6 +6421,372 @@
       "noRecorder": "Opptak krever PipeWire eller PulseAudio på denne datamaskinen.",
       "needsPermission": "Stella trenger tillatelse til å bruke mikrofonen.",
       "failed": "Opptaket kunne ikke starte. Prøv igjen."
+    },
+    "errors": {
+      "pauseFailed": "Opptaket kunne ikke settes på pause.",
+      "resumeFailed": "Opptaket kunne ikke gjenopptas.",
+      "noNotes": "Stella returnerte ingen notater."
+    },
+    "markdown": {
+      "fallbackTitle": "Møte, {date}",
+      "header": "{date} · {minutes} min · tatt opp med Stellas Møter-app",
+      "notes": "Notater",
+      "ownNotes": "Mine egne notater",
+      "transcript": "Transkripsjon",
+      "me": "Meg",
+      "others": "Andre"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "ChatGPT-innlogging på denne datamaskinen krever Stella-skrivebordsappen."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Laster ned for å beholde på denne datamaskinen",
+      "kept": "Beholdes på denne datamaskinen",
+      "onlineHint": "I skyen; lastes ned når den åpnes",
+      "online": "I skyen",
+      "keepFailed": "Kunne ikke beholde på denne datamaskinen",
+      "changeFailed": "Kunne ikke endre det",
+      "keepHere": "Behold på denne datamaskinen",
+      "keepFolderHere": "Behold «{name}» på denne datamaskinen"
+    },
+    "tryAgainSoon": "Prøv igjen om et øyeblikk.",
+    "save": {
+      "saved": "Lagret",
+      "failed": "Kunne ikke lagre"
+    },
+    "trash": {
+      "alreadyDeleted": "Allerede slettet",
+      "deletedOne": "Slettet «{name}»",
+      "undo": "Angre",
+      "restoredTo": "Gjenopprettet til {path}",
+      "restoreFailed": "Kunne ikke gjenopprette",
+      "deleteFailed": "Kunne ikke slette",
+      "title": "Nylig slettet",
+      "deletedMany": {
+        "one": "Slettet {count} element",
+        "other": "Slettet {count} elementer"
+      },
+      "restoredMany": {
+        "one": "Gjenopprettet {count} element",
+        "other": "Gjenopprettet {count} elementer"
+      },
+      "renamed": {
+        "one": "{count} fil ble lagt tilbake med et nytt navn, ved siden av filen som hadde tatt plassen dens.",
+        "other": "{count} filer ble lagt tilbake med nye navn, ved siden av filene som hadde tatt plassen deres."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Denne filen ligger ikke ved siden av Drive-dokumentet.",
+      "peerOffline": "Datamaskinen denne filen ligger på, er ikke tilkoblet akkurat nå.",
+      "loadFailed": "Kunne ikke laste inn denne Drive-filen.",
+      "unreadable": "Denne Drive-filen har ikke noe lesbart innhold.",
+      "offlineOnlineOnly": "Denne filen ligger bare på nett. Koble til internett for å åpne den.",
+      "offline": "Koble til internett for å åpne denne filen.",
+      "copyLoadFailed": "Kunne ikke laste inn kopien av denne filen i Drive-en din.",
+      "computerOffline": "Den datamaskinen er ikke tilkoblet akkurat nå.",
+      "fetchFailedStatus": "Kunne ikke hente Drive-filen ({status})."
+    },
+    "share": {
+      "notInDrive": "Denne filen ligger ikke i Drive-en din ennå.",
+      "peerReadFailed": "Kunne ikke lese denne filen fra datamaskinen den ligger på."
+    },
+    "uploadFailedStatus": "Opplastingen mislyktes ({status}).",
+    "upload": {
+      "failedNamed": "Kunne ikke laste opp {name}.",
+      "anAttachment": "et vedlegg",
+      "gone": "Dette vedlegget er ikke lenger tilgjengelig. Legg det ved på nytt.",
+      "empty": "Denne filen er tom.",
+      "canceled": "Opplastingen ble avbrutt.",
+      "connectionFailed": "Tilkoblingen for opplasting mislyktes.",
+      "timedOut": "Stellas sky svarte ikke innen {seconds} s (opplasting av vedlegget).",
+      "resizeFailed": "Kunne ikke endre størrelsen på dette bildet.",
+      "resizeUnavailable": "Endring av bildestørrelse er ikke tilgjengelig.",
+      "tooLargeImage": "Dette bildet kunne ikke gjøres lite nok til å sendes.",
+      "failed": "Opplastingen mislyktes."
+    },
+    "open": {
+      "notStored": "Filen er ikke lagret i Drive",
+      "notStoredBody": "Dette resultatet ble værende i oppgavens arbeidsområde, og det finnes ingen gjenbrukbar skyfil å åpne.",
+      "failed": "Kunne ikke åpne denne Drive-filen"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Datamaskin",
+      "cloud": "Sky"
+    },
+    "aMessage": "en melding",
+    "toolFailed": "Verktøyet mislyktes."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Logg inn på Stella for å sende meldinger til skyen.",
+      "forbidden": "Denne kontoen kan ikke sende til den samtalen.",
+      "badRequest": "Meldingen kunne ikke sendes slik den er skrevet. Rediger den og prøv igjen.",
+      "conflict": "Denne meldingen er allerede sendt med et annet innhold. Send den på nytt som en ny melding.",
+      "notFound": "Den skykjøringen er ikke lenger tilgjengelig.",
+      "ownerPurged": "Skydataene for denne kontoen ble tilbakestilt. Start en ny samtale.",
+      "generationStale": "Denne forespørselen startet før kontodataene ble tilbakestilt.",
+      "capabilityUnavailable": "Ingen datamaskin med det dette trenger, er tilkoblet akkurat nå.",
+      "signInRequired": "Logg inn på Stella for å bruke skyoppgaver.",
+      "subscriptionRequired": "Kjøring i skyen krever et Stella-abonnement.",
+      "ownerSuspended": "Denne kontoen kan ikke bruke Stellas sky akkurat nå.",
+      "internal": "Det ble ikke sendt. Prøv igjen.",
+      "retryAfter": "{message} Prøv igjen om {seconds} s.",
+      "timedOut": "Forespørselen om å kjøre i skyen fikk tidsavbrudd. Prøv igjen.",
+      "unreachable": "Fikk ikke kontakt med Stellas sky. Sjekk tilkoblingen og prøv igjen.",
+      "malformedReceipt": "Stellas sky returnerte en ugyldig sendekvittering.",
+      "malformedDevices": "Stellas sky returnerte en ugyldig enhetsliste.",
+      "stillStarting": "Stella har tatt imot forespørselen, men holder fortsatt på å starte den. Prøv igjen for å sjekke på nytt.",
+      "noConversation": "Åpne en skysamtale før du sender.",
+      "notReachableYet": "Stellas sky kan ikke nås ennå. Prøv igjen om et øyeblikk.",
+      "stopUnconfirmed": "Stella har ikke kunnet bekrefte stoppet ennå.",
+      "blocked": "Stella kunne ikke ta imot den meldingen akkurat nå.",
+      "turnFailed": "Skykjøringen mislyktes.",
+      "computerUnpaired": "Den datamaskinen er ikke lenger sammenkoblet med denne enheten.",
+      "liveUnavailable": "Direktechat i skyen er ikke tilgjengelig i denne installasjonen.",
+      "connectFailed": "Det gikk ikke å koble til. Prøv igjen."
+    },
+    "subscription": {
+      "computerFree": "Det er fortsatt gratis å kjøre på din egen datamaskin."
+    },
+    "outbox": {
+      "cannotSave": "Meldingen kan ikke lagres for pålitelig levering.",
+      "tooLarge": "Meldingen er for stor til å lagres for pålitelig levering.",
+      "storageUnavailable": "Lagringen for pålitelig levering av meldinger er ikke tilgjengelig. Denne meldingen ble ikke sendt.",
+      "conflicting": "Lagringen for pålitelig levering av meldinger inneholder motstridende tidligere leveringer.",
+      "idBound": "Den meldings-ID-en for pålitelig levering er allerede knyttet til en annen forespørsel.",
+      "tooMany": "For mange meldinger venter på pålitelig levering. Prøv igjen når de er ferdige.",
+      "verifying": "Stella holder fortsatt på å bekrefte pålitelig levering for denne kontoen. Denne meldingen ble ikke sendt."
+    },
+    "send": {
+      "imageFailed": "Bildet kunne ikke sendes",
+      "pasteTooLong": "Den innlimte teksten er for lang til å sendes",
+      "pasteTooLongBody": "Den er på {length} tegn; grensen er {limit}. Legg den ved som en fil i stedet.",
+      "stopFailed": "Kunne ikke stoppe denne skykjøringen",
+      "stopFailedBody": "Stoppet kunne ikke leveres. Prøv igjen om et øyeblikk.",
+      "pastedImageEmpty": "Et innlimt bilde har ingen data å sende."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Lokal import til Cloud Home er tilgjengelig i Stella-skrivebordsappen.",
+      "notAvailable": "Cloud Home er ikke tilgjengelig i denne installasjonen.",
+      "signInAgain": "Logg inn igjen for å synkronisere Cloud Home.",
+      "skillsDidNotLoad": "Ferdighetene i skyen ble ikke lastet inn.",
+      "failed": "Cloud Home kunne ikke synkroniseres. Prøv igjen.",
+      "requestFailed": "Forespørselen til Cloud Home mislyktes.",
+      "confirmOwner": "Bekreft hvilken konto som eier de egendefinerte ferdighetene på denne datamaskinen, før du importerer dem.",
+      "signInToImport": "Logg inn på en tilkoblet konto før du importerer de egendefinerte ferdighetene på denne datamaskinen.",
+      "ownerUnverified": "Stella kunne ikke bekrefte de lagrede eieropplysningene for lokal import på denne datamaskinen, så ingen lokale ferdigheter ble lastet opp.",
+      "boundElsewhere": "De egendefinerte ferdighetene på denne datamaskinen er allerede knyttet til en annen konto og ble ikke lastet opp.",
+      "skillChanged": "Ferdigheten i skyen ble endret, så den lokale pakken ble ikke lastet opp.",
+      "uploadRetry": "Den redigerte ferdigheten kunne ikke lastes opp. Det blir gjort et nytt forsøk.",
+      "concurrentUpdate": "Ferdigheten i skyen vant ved en samtidig oppdatering; den lokale pakken ble bare beholdt på denne enheten.",
+      "unverifiedAfterUpload": "Ferdigheten i skyen kunne ikke bekreftes etter opplasting.",
+      "changedNotRemoved": "Ferdigheten i skyen ble endret, så den ble ikke fjernet fra Cloud Home.",
+      "removeFailed": "Ferdigheten i skyen kunne ikke fjernes etter at den ble slettet på denne datamaskinen."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "en annen datamaskin",
+    "elsewhere": {
+      "file": "Denne filen ligger på {device}, som ikke er på nett. Åpne Stella på {device} for å se den her.",
+      "video": "Denne videoen ligger på {device}, som ikke er på nett. Åpne Stella på {device} for å se den her.",
+      "audio": "Denne lydfilen ligger på {device}, som ikke er på nett. Åpne Stella på {device} for å se den her."
+    },
+    "elsewhereOversized": {
+      "file": "Denne filen ligger på {device}, som ikke er på nett. Den er over {limit} MB og dermed for stor til en kopi i Drive-en din, så åpne Stella på {device} for å se den.",
+      "video": "Denne videoen ligger på {device}, som ikke er på nett. Den er over {limit} MB og dermed for stor til en kopi i Drive-en din, så åpne Stella på {device} for å se den.",
+      "audio": "Denne lydfilen ligger på {device}, som ikke er på nett. Den er over {limit} MB og dermed for stor til en kopi i Drive-en din, så åpne Stella på {device} for å se den."
+    },
+    "unshared": {
+      "file": "Denne filen ligger verken på denne datamaskinen eller på noen av de andre datamaskinene dine som er på nett, og det finnes ingen kopi av den i Drive-en din.",
+      "video": "Denne videoen ligger verken på denne datamaskinen eller på noen av de andre datamaskinene dine som er på nett, og det finnes ingen kopi av den i Drive-en din.",
+      "audio": "Denne lydfilen ligger verken på denne datamaskinen eller på noen av de andre datamaskinene dine som er på nett, og det finnes ingen kopi av den i Drive-en din."
+    },
+    "deleted": "Filen er ikke lenger tilgjengelig — {name} er flyttet eller slettet.",
+    "goneFromHere": "{name} ligger ikke lenger på denne datamaskinen. Den er flyttet eller slettet.",
+    "notHere": "{name} ligger ikke på denne datamaskinen. Den kan ligge på en annen av datamaskinene dine.",
+    "noPreview": "{name} ligger på {device}. Stella kan ikke forhåndsvise denne typen fil, så åpne den på {device}.",
+    "couldntOpen": "Kunne ikke åpne {name}.",
+    "cloudWorkspace": "Denne filen ligger i Stellas arbeidsområde i skyen, ikke på denne datamaskinen, så det finnes ingen lokal fil å åpne. Be Stella om å legge den i Drive-en din."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Skjerm uten navn",
+      "video": "Opptak uten navn",
+      "audio": "Opptak uten navn",
+      "page": "Side uten navn",
+      "pdf": "Dokument uten navn",
+      "office": "Dokument uten navn",
+      "table": "Tabell uten navn",
+      "bundle": "Arkiv uten navn",
+      "folder": "Mappe uten navn",
+      "plain": "Fil uten navn"
+    },
+    "before": "{title}, før",
+    "after": "{title}, etter",
+    "stack": {
+      "image": "{subject}: skjermer",
+      "video": "{subject}: opptak",
+      "audio": "{subject}: opptak",
+      "page": "{subject}: sider",
+      "pdf": "{subject}: dokumenter",
+      "office": "{subject}: dokumenter",
+      "table": "{subject}: tabeller",
+      "bundle": "{subject}: arkiver",
+      "folder": "{subject}: mapper",
+      "plain": "{subject}: filer"
+    },
+    "stackUntitled": {
+      "image": "Skjermer",
+      "video": "Opptak",
+      "audio": "Opptak",
+      "page": "Sider",
+      "pdf": "Dokumenter",
+      "office": "Dokumenter",
+      "table": "Tabeller",
+      "bundle": "Arkiver",
+      "folder": "Mapper",
+      "plain": "Filer"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Stellas sky svarte ikke innen {count} s ({label}).",
+      "minutes": "Stellas sky svarte ikke innen {count} min ({label})."
+    },
+    "inactivity": {
+      "seconds": "Stellas sky sluttet å svare i {count} s ({label}).",
+      "minutes": "Stellas sky sluttet å svare i {count} min ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Canvas",
+      "file": "Fil",
+      "document": "Dokument",
+      "trash": "Papirkurv",
+      "folder": "Mappe",
+      "generatedImages": "Genererte bilder",
+      "generatedImage": "Generert bilde",
+      "generatedVideo": "Generert video",
+      "generatedAudio": "Generert lyd",
+      "generated3dModel": "Generert 3D-modell",
+      "generatedText": "Generert tekst"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Kjører en kommando",
+      "workingInGit": "Jobber i git",
+      "onAnotherComputer": "På en annen datamaskin",
+      "reading": "Leser",
+      "searchingTheFiles": "Søker i filene",
+      "editing": "Redigerer",
+      "runningTests": "Kjører tester",
+      "runningIt": "Kjører det",
+      "checkingTheCode": "Sjekker koden",
+      "building": "Bygger",
+      "typechecking": "Typesjekker",
+      "linting": "Linter",
+      "installingPackages": "Installerer pakker",
+      "deploying": "Deployer",
+      "runningAScript": "Kjører et skript",
+      "lookingForFiles": "Leter etter filer",
+      "writing": "Skriver",
+      "searching": "Søker",
+      "searchingTheWeb": "Søker på nettet",
+      "readingAPage": "Leser en side",
+      "startingAHelper": "Starter en hjelper",
+      "reportingBack": "Rapporterer tilbake",
+      "messagingStella": "Sender melding til Stella",
+      "messagingAnotherTask": "Sender melding til en annen oppgave",
+      "buildingAView": "Bygger en visning",
+      "checkingSchedules": "Sjekker tidsplaner",
+      "scheduling": "Planlegger",
+      "usingTheBrowser": "Bruker nettleseren",
+      "usingTheComputer": "Bruker datamaskinen",
+      "committing": "Committer",
+      "pushing": "Pusher",
+      "pulling": "Puller",
+      "fetching": "Henter",
+      "rebasing": "Rebaser",
+      "merging": "Merger",
+      "cloning": "Kloner",
+      "switchingBranch": "Bytter branch",
+      "settingUpAWorktree": "Setter opp et worktree",
+      "stashing": "Stasher",
+      "pickingACommit": "Plukker en commit",
+      "readingHistory": "Leser historikken",
+      "readingACommit": "Leser en commit",
+      "readingTheDiff": "Leser diffen",
+      "checkingChanges": "Sjekker endringer",
+      "searchingTheCode": "Søker i koden",
+      "stagingChanges": "Stager endringer",
+      "resetting": "Tilbakestiller",
+      "checkingTags": "Sjekker tagger",
+      "lookingAround": "Ser seg rundt",
+      "checkingSizes": "Sjekker størrelser",
+      "checkingDiskSpace": "Sjekker diskplass",
+      "downloading": "Laster ned",
+      "copyingFiles": "Kopierer filer",
+      "movingFiles": "Flytter filer",
+      "removingFiles": "Fjerner filer",
+      "makingFolders": "Oppretter mapper",
+      "packingFiles": "Pakker filer",
+      "unpacking": "Pakker ut",
+      "processingVideo": "Behandler video",
+      "inspectingMedia": "Undersøker medier",
+      "processingImages": "Behandler bilder",
+      "runningContainers": "Kjører containere",
+      "checkingTheCluster": "Sjekker klyngen",
+      "queryingTheDatabase": "Spør databasen",
+      "checkingTheGpu": "Sjekker GPU-en",
+      "checkingProcesses": "Sjekker prosesser",
+      "stoppingAProcess": "Stopper en prosess",
+      "waiting": "Venter",
+      "checkingGithub": "Sjekker GitHub",
+      "workingWithCloudflare": "Jobber med Cloudflare",
+      "readingData": "Leser data",
+      "comparingFiles": "Sammenligner filer",
+      "checkingOnItsHelpers": "Ser til hjelperne sine",
+      "stoppingAHelper": "Stopper en hjelper",
+      "lookingAtStella": "Ser på Stella",
+      "waitingForYou": "Venter på deg",
+      "fillingInASavedValue": "Fyller inn en lagret verdi",
+      "movingToAnotherComputer": "Flytter til en annen datamaskin",
+      "findingATool": "Finner et verktøy",
+      "answeringACommand": "Svarer på en kommando",
+      "stoppingACommand": "Stopper en kommando",
+      "watchingACommand": "Følger med på en kommando",
+      "makingAnImage": "Lager et bilde",
+      "generatingMedia": "Genererer medier",
+      "checkingOnMedia": "Ser til mediene",
+      "usingX": "Bruker X",
+      "makingAVideo": "Lager en video",
+      "checkingItsNotes": "Sjekker notatene sine",
+      "makingANote": "Lager et notat",
+      "lookingBackThroughHistory": "Ser tilbake i historikken",
+      "checkingOnAnotherTask": "Ser til en annen oppgave",
+      "checkingTasks": "Sjekker oppgaver"
+    },
+    "searchingWebFor": "Søker på nettet etter «{query}»",
+    "searchingFor": "Søker etter «{query}»",
+    "buildingTitle": "Bygger «{title}»",
+    "startingHelperFor": "Starter en hjelper: {description}",
+    "readingName": "Leser {name}",
+    "lookingAtName": "Ser på {name}",
+    "editingName": "Redigerer {name}",
+    "writingName": "Skriver {name}",
+    "runningName": "Kjører {name}",
+    "browsingHost": "Surfer på {host}",
+    "fetchingHost": "Henter {host}",
+    "downloadingHost": "Laster ned fra {host}",
+    "onHost": "På {host}",
+    "innerOnHost": "{inner} på {host}"
   }
 }

@@ -1,5 +1,6 @@
 import { Notification } from "../../host/platform/index.ts";
 import { FINISH_CONNECT_PATH } from "@stella/contracts/backend/integrations";
+import { t } from "./i18n-service.js";
 
 export type ConnectClaimDeps = {
   getBackendUrl: () => string | null;
@@ -16,7 +17,7 @@ export const redeemConnectClaim = async (deps: ConnectClaimDeps, code: string): 
   const backendUrl = deps.getBackendUrl();
   const token = await deps.getAuthToken().catch(() => null);
   if (!backendUrl || !token) {
-    notify("Google didn't connect", "Sign in to Stella, then connect Google again.");
+    notify(t("cloudConnector.googleClaim.failed"), t("cloudConnector.googleClaim.signInFirst"));
     return false;
   }
   try {
@@ -36,17 +37,17 @@ export const redeemConnectClaim = async (deps: ConnectClaimDeps, code: string): 
     } | null;
     if (!response.ok || typeof payload?.email !== "string") {
       notify(
-        "Google didn't connect",
+        t("cloudConnector.googleClaim.failed"),
         typeof payload?.error === "string" && payload.error
           ? payload.error
-          : "Start connecting Google again from Stella.",
+          : t("cloudConnector.googleClaim.failedBody"),
       );
       return false;
     }
-    notify("Google connected", `${payload.email} is connected to Stella.`);
+    notify(t("cloudConnector.googleClaim.connected"), t("cloudConnector.googleClaim.connectedBody", { email: payload.email }));
     return true;
   } catch {
-    notify("Google didn't connect", "Check your connection and try again.");
+    notify(t("cloudConnector.googleClaim.failed"), t("cloudConnector.googleClaim.checkConnection"));
     return false;
   }
 };

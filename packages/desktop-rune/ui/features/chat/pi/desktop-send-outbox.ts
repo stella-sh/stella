@@ -30,7 +30,8 @@ const RETRY_MS = [1_000, 2_000, 4_000, 8_000];
 const RECONCILE_MS = [1_000, 3_000, 10_000, 30_000, 60_000, 300_000];
 const GIVE_UP_MS = 30_000;
 const UNCONFIRMED_MS = 24 * 60 * 60 * 1000;
-const NOT_TAKEN = "Stella's runtime on this computer isn't responding.";
+export const SEND_NOT_TAKEN = "Stella's runtime on this computer isn't responding.";
+export const SEND_NOT_SENT = "Not sent.";
 
 const RUNTIME_GONE =
   /Stella runtime not available|runtime client is not connected|Stella's runtime is (?:not available|restarting)|Stella runtime is restarting|The Stella runtime is not running|Runtime worker is not running|RPC peer is closed|read ECONNRESET|write EPIPE/i;
@@ -163,7 +164,7 @@ const armDeadline = (requestId: string) => {
       deadlines.delete(requestId);
       if (!isWaiting(requestId)) return;
       if (delivering.has(requestId)) overdue.add(requestId);
-      else markFailed(requestId, NOT_TAKEN);
+      else markFailed(requestId, SEND_NOT_TAKEN);
     }, GIVE_UP_MS),
   );
 };
@@ -184,7 +185,7 @@ const markFailed = (requestId: string, reason: string, late = false, unconfirmed
   const { lateFailure: _late, unconfirmed: _unconfirmed, ...rest } = entry;
   const failed: QueuedSend = {
     ...rest,
-    failed: reason.slice(0, 500) || "Not sent.",
+    failed: reason.slice(0, 500) || SEND_NOT_SENT,
     ...(late ? { lateFailure: true } : {}),
     ...(unconfirmed ? { unconfirmed: true } : {}),
   };
@@ -223,7 +224,7 @@ const offering = (requestId: string) => {
 const settled = (requestId: string) => {
   delivering.delete(requestId);
   if (!overdue.delete(requestId)) return;
-  if (isWaiting(requestId)) markFailed(requestId, NOT_TAKEN);
+  if (isWaiting(requestId)) markFailed(requestId, SEND_NOT_TAKEN);
 };
 
 const acknowledged = (requestId: string, holder: SendHolder) => {

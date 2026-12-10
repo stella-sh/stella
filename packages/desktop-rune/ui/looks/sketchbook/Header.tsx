@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Icon } from "../../kit";
 import { useViewport } from "../../kit/viewport";
+import { useT } from "../../shared/i18n";
 import { useTokens } from "../../theme/ThemeProvider";
 import type { LookPlace } from "../types";
 import { Ink, Marker, useSize } from "./ink";
@@ -50,6 +51,7 @@ function Tab({ place, p, bare }: { place: LookPlace; p: Page; bare: boolean }) {
 }
 
 export function Header({ places }: { places: LookPlace[] }) {
+  const tr = useT();
   const t = useTokens();
   const p = page(t);
   const margin = usePageMargin();
@@ -65,7 +67,7 @@ export function Header({ places }: { places: LookPlace[] }) {
         {w > 0 ? <PaperPatch p={p} dark={t.dark} left={margin + LINE_ROOM} w={w} h={HEAD_H + RULE_ROOM} /> : null}
       </box>
       {w > 0 ? <vector absolute={{ left: -lead, top: 0 }} w={lead + w + LINE_ROOM} h={HEAD_H + RULE_ROOM} viewBox={[lead + w + LINE_ROOM, HEAD_H + RULE_ROOM]} raise={3} paths={rule} opacity={0.82} cache inert noLook enter="none" /> : null}
-      <row id="sketchbook-tabs" role="toolbar" label="Places" absolute={{ left: narrow ? 50 : GUTTER, top: -FOLD }} raise={4} gap={bare ? 5 : 7} align="start">
+      <row id="sketchbook-tabs" role="toolbar" label={tr("app.looks.places")} absolute={{ left: narrow ? 50 : GUTTER, top: -FOLD }} raise={4} gap={bare ? 5 : 7} align="start">
         {places.map((place) => (
           <Tab key={place.id} place={place} p={p} bare={bare} />
         ))}

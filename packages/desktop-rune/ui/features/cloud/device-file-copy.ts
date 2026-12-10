@@ -1,12 +1,13 @@
 import { backendClient } from "@/platform/backend/backend-client";
 import {
-  deviceFileElsewhereMessage,
+  deviceFileElsewhereText,
   pickDeviceFileLocation,
 } from "@stella/contracts/device-files";
 import {
   fetchWithInactivity,
   REQUEST_BUDGET_MS,
 } from "@stella/contracts/request-deadline";
+import { translateNow } from "@/shared/i18n";
 
 const DEFAULT_MAX_BYTES = 32 * 1024 * 1024;
 
@@ -27,7 +28,7 @@ export const readDeviceFileCopy = async (
   const location = pickDeviceFileLocation(files, filePath);
   if (!location) return null;
   if (!location.drivePath) {
-    throw new Error(deviceFileElsewhereMessage(location.deviceName));
+    throw new Error(deviceFileElsewhereText(location.deviceName, translateNow));
   }
   const { url, contentType, sizeBytes } = await backendClient.call("drive.fileUrl", {
     path: location.drivePath,
@@ -46,7 +47,7 @@ export const readDeviceFileCopy = async (
     },
   );
   if (!response.ok || !response.body) {
-    throw new Error("Couldn't load the copy of this file in your Drive.");
+    throw new Error(translateNow("cloudDrive.file.copyLoadFailed"));
   }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

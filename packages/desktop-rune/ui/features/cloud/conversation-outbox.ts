@@ -22,6 +22,7 @@ import { isWebShell } from "./cloud-composer-store";
 import { journalUserMessageId, rememberSentMessageId } from "./sent-message-ids";
 import { sentPlaces } from "@/features/chat/lib/sent-places";
 import { pendingStops } from "./pending-stops";
+import { translateNow } from "@/shared/i18n";
 
 export type CloudConversationOutboxAuthority = {
   accountScope: string;
@@ -399,14 +400,14 @@ const isValidEntryFields = (candidate: PendingPrompt): boolean =>
 
 const serialize = (entry: PendingPrompt): string => {
   if (!isValidEntryFields(entry)) {
-    throw new Error("That message cannot be saved for reliable delivery.");
+    throw new Error(translateNow("cloudPlacement.outbox.cannotSave"));
   }
   const raw = JSON.stringify({
     version: 2,
     entry: persistedEntry(entry),
   } satisfies PersistedEnvelope);
   if (raw.length > MAX_ENTRY_BYTES) {
-    throw new Error("That message is too large to save for reliable delivery.");
+    throw new Error(translateNow("cloudPlacement.outbox.tooLarge"));
   }
   return raw;
 };
@@ -470,7 +471,7 @@ export const createCloudConversationOutbox = (
     const storage = getStorage();
     if (!storage) {
       throw new Error(
-        "Reliable message storage is unavailable. This message was not sent.",
+        translateNow("cloudPlacement.outbox.storageUnavailable"),
       );
     }
     return storage as FastOutboxStorage;
@@ -548,7 +549,7 @@ export const createCloudConversationOutbox = (
         } else if (authorityMatches(entry, authority)) {
           if (byClientMsgId.has(entry.clientMsgId)) {
             throw new Error(
-              "Reliable message storage contains conflicting prior deliveries.",
+              translateNow("cloudPlacement.outbox.conflicting"),
             );
           }
           byClientMsgId.set(entry.clientMsgId, entry);
@@ -620,13 +621,13 @@ export const createCloudConversationOutbox = (
       if (collisionRow) {
         if (collisionRow.meta.intentJson !== entryIntentJson) {
           throw new Error(
-            "That reliable message id is already bound to a different request.",
+            translateNow("cloudPlacement.outbox.idBound"),
           );
         }
         const parsedCollision = parseEnvelope(collisionRow.meta.raw);
         if (!parsedCollision) {
           throw new Error(
-            "That reliable message id is already bound to a different request.",
+            translateNow("cloudPlacement.outbox.idBound"),
           );
         }
         return { entry: parsedCollision, pruned: [] };
@@ -643,7 +644,7 @@ export const createCloudConversationOutbox = (
       const overflow = conversationRows.length + 1 - MAX_CONVERSATION_ENTRIES;
       if (overflow > failedRows.length) {
         throw new Error(
-          "Too many messages are waiting for reliable delivery. Retry after they finish.",
+          translateNow("cloudPlacement.outbox.tooMany"),
         );
       }
       const prunedRows = overflow > 0 ? failedRows.slice(0, overflow) : [];
@@ -656,7 +657,7 @@ export const createCloudConversationOutbox = (
       const raw = serialize(durable);
       const persisted = parseEnvelope(raw);
       if (!persisted) {
-        throw new Error("That message cannot be saved for reliable delivery.");
+        throw new Error(translateNow("cloudPlacement.outbox.cannotSave"));
       }
       for (const stale of prunedRows) {
         removeKey(storage, stale.key);
@@ -747,7 +748,7 @@ const createPendingPrompts = (
   const reliableStorageError = (error: unknown): string =>
     error instanceof Error && error.message
       ? error.message
-      : "Reliable message storage is unavailable. This message was not sent.";
+      : translateNow("cloudPlacement.outbox.storageUnavailable");
 
   const frozenSubmission = (
     submission: PendingCloudTurnSubmission,
@@ -835,7 +836,7 @@ const createPendingPrompts = (
         activePendingAuthorityReady &&
           activePendingAuthorityKey === authorityKey(authority)
           ? null
-          : "Stella is still verifying reliable delivery for this account. This message was not sent.",
+          : translateNow("cloudPlacement.outbox.verifying"),
       );
       emitPending([...current, entry]);
       return entry;

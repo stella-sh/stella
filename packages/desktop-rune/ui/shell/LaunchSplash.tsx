@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "@/shared/i18n";
 import { font, look, useTokens, fontSize, radius, fixed } from "../theme";
 import { useLaunchSplashPhase } from "./launch-splash";
 import { LAUNCH_COLORS, launchMark } from "./launch-mark";
@@ -12,6 +13,7 @@ const systemDark = () => window.matchMedia?.("(prefers-color-scheme: dark)").mat
 
 export function LaunchSplash() {
   const t = useTokens();
+  const tr = useT();
   const phase = useLaunchSplashPhase();
   const [restarting, setRestarting] = useState(false);
   if (phase === "gone") return null;
@@ -33,7 +35,7 @@ export function LaunchSplash() {
       {launchMark(
         c.fg,
         <col mt={28} align="center" gap={10} opacity={phase === "rescue" ? 1 : 0} motion={{ dur: 0.26 }}>
-          <text {...hint} color={c.fg} opacity={0.6}>Taking longer than usual</text>
+          <text {...hint} color={c.fg} opacity={0.6}>{tr("shell.launch.slow")}</text>
           <row gap={8}>
             <box
               id="stella-launch-restart"
@@ -51,7 +53,7 @@ export function LaunchSplash() {
                 window.desktop?.ui.relaunch?.();
               }}
             >
-              <text {...look(fontSize.base, 500, { em: -0.03, family: font.sans })} color={c.fg}>Restart app</text>
+              <text {...look(fontSize.base, 500, { em: -0.03, family: font.sans })} color={c.fg}>{tr("shell.launch.restart")}</text>
             </box>
           </row>
         </col>,

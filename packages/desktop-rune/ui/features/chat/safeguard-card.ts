@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SafeguardAction, SafeguardNotice } from "@stella/contracts/safeguard-block";
+import { translateNow } from "@/shared/i18n";
 
 export type SafeguardCardState = {
   notice: SafeguardNotice;
@@ -26,6 +27,29 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+export const safeguardNoticeText = (notice: SafeguardNotice, t: Translate) => {
+  const afterRemoval = Boolean(notice.clear);
+  const switchLabel = notice.switchTo?.label;
+  const description = afterRemoval
+    ? t("chat.safeguard.descriptionAfterRemoval")
+    : notice.model
+      ? switchLabel
+        ? t("chat.safeguard.descriptionModelSwitch", { model: notice.model, label: switchLabel })
+        : t("chat.safeguard.descriptionModel", { model: notice.model })
+      : switchLabel
+        ? t("chat.safeguard.descriptionSwitch", { label: switchLabel })
+        : t("chat.safeguard.description");
+  return {
+    title: t(afterRemoval ? "chat.safeguard.titleAfterRemoval" : "chat.safeguard.title"),
+    description,
+    remove: t("chat.safeguard.remove"),
+    ...(switchLabel ? { switchTo: t("chat.safeguard.continueWith", { label: switchLabel }) } : {}),
+    clear: t("chat.safeguard.startFresh"),
+  };
+};
+
 export const useSafeguardCard = (conversationId: string | null | undefined): SafeguardCardState | null => {
   const snapshot = useSyncExternalStore(subscribe, () => cards, () => cards);
   return conversationId ? (snapshot.get(conversationId) ?? null) : null;
@@ -47,7 +71,7 @@ export const presentSafeguardBlock = (
       if (cards.get(conversationId)?.notice !== notice) return;
       set(conversationId, {
         notice,
-        problem: `That didn't go through: ${error instanceof Error ? error.message : String(error)}`,
+        problem: translateNow("chat.safeguard.failed", { error: error instanceof Error ? error.message : String(error) }),
         choose,
       });
     });

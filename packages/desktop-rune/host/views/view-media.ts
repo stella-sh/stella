@@ -12,6 +12,7 @@ import { MicrophoneCapture } from "../services/microphone-capture";
 import { decodeWav, toMono16k } from "../../main/services/meetings/meeting-audio.js";
 import { STELLA_VIEW_TRANSCRIBE_EVENT, type StellaViewTranscribeDetail, type StellaViewTranscript } from "../../ui/shared/lib/stella-view-transcribe";
 import type { ViewFileStore } from "./view-files";
+import { t } from "../../main/services/i18n-service.js";
 
 const LIVE_MS = 6_000;
 const DRAIN_MS = 3_000;
@@ -57,11 +58,11 @@ function captureMic(capture: MicrophoneCapture): RecordingMic {
         const timer = setTimeout(() => {
           if (live) return;
           capture.discard(id);
-          reject(new Error("The microphone didn't start: check that one is connected and Stella may use it"));
+          reject(new Error(t("desktop.views.media.micDidNotStart")));
         }, LIVE_MS);
         if (!capture.open(id, LIVE_MS)) {
           clearTimeout(timer);
-          return reject(new Error("The microphone isn't available: it's off in Stella's settings, or Stella isn't allowed to use it"));
+          return reject(new Error(t("desktop.views.media.micUnavailable")));
         }
         capture.claim(id, {
           audio: (pcm) => {
@@ -79,8 +80,8 @@ function captureMic(capture: MicrophoneCapture): RecordingMic {
               resolve();
             } else if (event.event === "failed") {
               clearTimeout(timer);
-              if (!live) reject(new Error(event.message || "The microphone couldn't be opened"));
-              else failed(event.message || "The microphone stopped");
+              if (!live) reject(new Error(event.message || t("desktop.views.media.micCouldNotOpen")));
+              else failed(event.message || t("desktop.views.media.micStopped"));
               ended?.();
             } else if (event.event === "ended") {
               ended?.();
@@ -160,10 +161,10 @@ function convertWithFfmpeg(input: { path?: string; bytes?: Uint8Array }): Promis
         failure ??= why;
         child.kill("SIGKILL");
       };
-      const timer = setTimeout(() => stop(new Error("That audio took too long to read")), CONVERT_MS);
+      const timer = setTimeout(() => stop(new Error(t("desktop.views.media.audioTookTooLong"))), CONVERT_MS);
       child.stdout.on("data", (b: Buffer) => {
         size += b.byteLength;
-        if (size > MAX_PCM_BYTES) return stop(new Error("That audio is too long to transcribe"));
+        if (size > MAX_PCM_BYTES) return stop(new Error(t("desktop.views.media.audioTooLong")));
         out.push(b);
       });
       child.stderr.on("data", (b: Buffer) => (err += b.toString()).length > 4000 && (err = err.slice(-4000)));
@@ -192,9 +193,9 @@ function pcmOfWav(bytes: Uint8Array): Int16Array | null {
   const decoded = decodeWav(bytes);
   if (!decoded) return null;
   // Its header decides how much the resampling makes: a WAV claiming 1 sample a second would make 16,000 for each.
-  if (decoded.rate < 4_000 || decoded.rate > 384_000) throw new Error("That audio's sample rate isn't one Stella reads");
-  if (decoded.channels > 16) throw new Error("That audio has more channels than Stella reads");
-  if (decoded.samples.length / decoded.channels / decoded.rate > RECORDING.maxSeconds) throw new Error("That audio is too long to transcribe");
+  if (decoded.rate < 4_000 || decoded.rate > 384_000) throw new Error(t("desktop.views.media.audioSampleRate"));
+  if (decoded.channels > 16) throw new Error(t("desktop.views.media.audioChannels"));
+  if (decoded.samples.length / decoded.channels / decoded.rate > RECORDING.maxSeconds) throw new Error(t("desktop.views.media.audioTooLong"));
   return toMono16k(decoded);
 }
 
@@ -212,7 +213,7 @@ async function downloadAudio(source: NonNullable<ReturnType<typeof audioSourceOf
   let size = 0;
   for await (const part of response.body as unknown as AsyncIterable<Uint8Array>) {
     size += part.byteLength;
-    if (size > TRANSCRIBE_DOWNLOAD_BYTES) throw new Error("That audio is too long to transcribe");
+    if (size > TRANSCRIBE_DOWNLOAD_BYTES) throw new Error(t("desktop.views.media.audioTooLong"));
     parts.push(part);
   }
   return Buffer.concat(parts);
@@ -229,7 +230,7 @@ async function wavFor(raw: unknown, store: ViewFileStore, viewId: string, drive:
     const content = fileContentOf(raw, "audio");
     if (content.kind === "held") {
       const path = store.held.get(viewId, content.id).path;
-      if (statSync(path).size > TRANSCRIBE_DOWNLOAD_BYTES) throw new Error("That audio is too long to transcribe");
+      if (statSync(path).size > TRANSCRIBE_DOWNLOAD_BYTES) throw new Error(t("desktop.views.media.audioTooLong"));
       const head = Buffer.alloc(12);
       const fd = openSync(path, "r");
       try {
@@ -277,7 +278,7 @@ function transcribeInUi(wav: ArrayBuffer): Promise<StellaViewTranscript> {
     };
     target.dispatchEvent(new CustomEvent(STELLA_VIEW_TRANSCRIBE_EVENT, { detail }));
     queueMicrotask(() => {
-      if (!answered && !detail.taken) reject(new Error("Stella's dictation isn't ready yet: try again in a moment"));
+      if (!answered && !detail.taken) reject(new Error(t("desktop.views.media.dictationNotReady")));
     });
   });
 }

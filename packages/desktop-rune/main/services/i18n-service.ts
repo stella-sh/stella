@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { requestTimeoutTextKey, setRequestTimeoutText } from "@stella/contracts/request-deadline";
 import {
   DEFAULT_LOCALE,
   isSupportedLocale,
@@ -116,6 +117,51 @@ export const translateForLocale = (
 export const t = (key: string, params?: MainTranslateParams): string =>
   translateForLocale(activeLocale, key, params);
 
+const pluralRulesCache = new Map<Locale, Intl.PluralRules>();
+
+const pluralRulesFor = (locale: Locale): Intl.PluralRules => {
+  let rules = pluralRulesCache.get(locale);
+  if (!rules) {
+    rules = new Intl.PluralRules(locale);
+    pluralRulesCache.set(locale, rules);
+  }
+  return rules;
+};
+
+const lookupPlural = (
+  locale: Locale,
+  key: string,
+  count: number,
+): string | null => {
+  let cursor: unknown = catalogFor(locale);
+  for (const segment of key.split(".")) {
+    if (cursor === null || typeof cursor !== "object") return null;
+    cursor = (cursor as Record<string, unknown>)[segment];
+  }
+  if (cursor === null || typeof cursor !== "object") return null;
+  const forms = cursor as Record<string, unknown>;
+  const exact =
+    count === 0 && typeof forms.zero === "string"
+      ? forms.zero
+      : forms[pluralRulesFor(locale).select(count)];
+  if (typeof exact === "string") return exact;
+  return typeof forms.other === "string" ? forms.other : null;
+};
+
+export const tPlural = (
+  key: string,
+  count: number,
+  params?: MainTranslateParams,
+): string => {
+  const template =
+    lookupPlural(activeLocale, key, count) ??
+    (activeLocale !== DEFAULT_LOCALE
+      ? lookupPlural(DEFAULT_LOCALE, key, count)
+      : null);
+  if (template === null) return key;
+  return interpolate(template, { count, ...params });
+};
+
 export const onMainLocaleChanged = (
   listener: (locale: Locale) => void,
 ): (() => void) => {
@@ -152,3 +198,8 @@ export const applyUiStateLocaleChanges = (
   if (!Object.hasOwn(changes, LOCALE_STORAGE_KEY)) return;
   setMainLocale(changes[LOCALE_STORAGE_KEY]);
 };
+
+setRequestTimeoutText((input) => {
+  const { key, params } = requestTimeoutTextKey(input);
+  return t(key, params);
+});

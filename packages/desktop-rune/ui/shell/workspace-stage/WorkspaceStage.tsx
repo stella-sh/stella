@@ -114,7 +114,8 @@ function StageHeader({
   onToggleMode: () => void;
 }) {
   const tk = useTokens();
-  const title = activeTab ? SIDEBAR_SECTION_META[activeTab.kind]?.label ?? activeTab.kind : "Workspace";
+  const t = useT();
+  const title = activeTab ? SIDEBAR_SECTION_META[activeTab.kind]?.label ?? activeTab.kind : t("shell.display.viewer.workspace");
   const icon = (activeTab && STAGE_SECTION_ICONS[activeTab.kind]) || Icons.stella.Folder;
   return (
     <row
@@ -140,21 +141,21 @@ function StageHeader({
         {activeTab ? (
           <IconButton noWindowDrag
             id="workspace-stage-minimize"
-            label="Minimize"
+            label={t("shell.windowControls.minimize")}
             onPress={() => minimizedTray.minimizeSection(activeTab.kind, title)}
             icon={withStroke(Icons.stella.Minus, 1.85)}
           />
         ) : null}
         <IconButton noWindowDrag
           id="workspace-stage-mode"
-          label={stage ? "Shrink to a floating window" : "Expand"}
+          label={stage ? t("shell.display.viewer.shrinkToWindow") : t("contextMenu.expandViewer")}
           onPress={onToggleMode}
           icon={stage ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)}
         />
         <IconButton noWindowDrag
           id="workspace-stage-close"
-          label="Close"
-          title="Close (Esc)"
+          label={t("common.close")}
+          title={t("shell.display.viewer.closeEsc")}
           onPress={() => {
             if (activeTab) minimizedTray.closeItem(sectionItemId(activeTab.kind));
             else displayTabs.setPanelOpen(false);
@@ -400,13 +401,13 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
           ? await window.desktop?.system?.saveFileAs?.(filePath, fileNameOf(filePath))
           : undefined;
       if (!result || result.canceled) return;
-      setStatus(result.ok ? "Saved" : (result.error ?? "Couldn't save"));
+      setStatus(result.ok ? t("shell.display.viewer.saved") : (result.error ?? t("shell.display.viewer.saveFailed")));
     } catch (err) {
-      setStatus(errorText(err, "Couldn't save"));
+      setStatus(errorText(err, t("shell.display.viewer.saveFailed")));
     } finally {
       setSaving(false);
     }
-  }, [driveOwner, drivePath, filePath, saving]);
+  }, [driveOwner, drivePath, filePath, saving, t]);
 
   const fileShareTarget = useMemo<ShareTarget | null>(() => (Boolean(drivePath || filePath) && item.kind !== "canvas" ? { kind: "file", drivePath, driveOwner, filePath } : null), [drivePath, driveOwner, filePath, item.kind]);
   const shareMenuTarget = shareTarget ?? fileShareTarget;
@@ -416,18 +417,18 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
     if (!actions?.copy) return;
     try {
       await actions.copy();
-      setStatus("Copied");
+      setStatus(t("shell.display.viewer.copied"));
     } catch (err) {
-      setStatus(errorText(err, "Couldn't copy"));
+      setStatus(errorText(err, t("shell.display.viewer.copyFailed")));
     }
-  }, [actions]);
+  }, [actions, t]);
 
   const copyPath = useCallback(async () => {
     if (!path) return;
     setManualLink(null);
-    if (await copyTextToClipboard(path)) setStatus(item.payload?.kind === "url" ? "Link copied" : "Path copied");
+    if (await copyTextToClipboard(path)) setStatus(item.payload?.kind === "url" ? t("shell.display.viewer.linkCopied") : t("shell.display.viewer.pathCopied"));
     else setManualLink(path);
-  }, [item.payload?.kind, path]);
+  }, [item.payload?.kind, path, t]);
 
   const driveDelete = useCallback(() => (drivePath ? deleteFromDrive([drivePath]) : undefined), [drivePath]);
   const remove = actions?.remove ?? (drivePath && !driveOwner ? driveDelete : undefined);
@@ -486,7 +487,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
       </text>
       {manualLink ? (
         <box grow={1} shrink minW={0} enter="fade">
-          <ManualCopyField id={`${idBase}-manual-copy`} value={manualLink} label="Couldn't copy. Select this and copy it." />
+          <ManualCopyField id={`${idBase}-manual-copy`} value={manualLink} label={t("shell.display.media.copyManually")} />
         </box>
       ) : status ? (
         <text {...look(fontSize.xs, 400)} color={tk.c.textWeak} nowrap truncate shrink minW={0} role="status" enter="fade">
@@ -503,7 +504,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
         {viewPath ? (
           <ViewHistoryButton filePath={viewPath} scope={idBase} renderTrigger={(p) => <IconButton noWindowDrag id={p.id} label={p.label} onPress={p.toggle} active={p.active} icon={withStroke(Icons.stella.History, 1.75)} />} />
         ) : canSave ? (
-          <IconButton noWindowDrag id={`${idBase}-download`} label="Download" onPress={() => void download()} busy={saving} icon={withStroke(Icons.stella.Download, 1.75)} />
+          <IconButton noWindowDrag id={`${idBase}-download`} label={t("shell.display.viewer.download")} onPress={() => void download()} busy={saving} icon={withStroke(Icons.stella.Download, 1.75)} />
         ) : null}
         <SharedLinksPopover
           id={`${idBase}-shared-links`}
@@ -520,7 +521,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
                 align="end"
                 sideOffset={6}
                 trigger={(trigger) => (
-                  <IconButton noWindowDrag id={trigger.id} icon={withStroke(Icons.stella.MoreHorizontal, 1.75)} label="More" active={trigger.open} expanded={trigger.open} onPress={trigger.toggle} />
+                  <IconButton noWindowDrag id={trigger.id} icon={withStroke(Icons.stella.MoreHorizontal, 1.75)} label={t("shell.display.viewer.more")} active={trigger.open} expanded={trigger.open} onPress={trigger.toggle} />
                 )}
               >
                 {attachment ? (
@@ -543,12 +544,12 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
                 {(attachment || onDetach || canShareLinks) && (actions?.copy || path) ? <MenuSeparator /> : null}
                 {actions?.copy ? (
                   <MenuItem icon={Icons.stella.Copy} onSelect={() => void copyBody()}>
-                    {actions.copyLabel ?? "Copy"}
+                    {actions.copyLabel ?? t("contextMenu.copy")}
                   </MenuItem>
                 ) : null}
                 {path ? (
                   <MenuItem icon={Icons.stella.Link} onSelect={() => void copyPath()}>
-                    {item.payload?.kind === "url" ? "Copy link" : "Copy path"}
+                    {item.payload?.kind === "url" ? t("contextMenu.copyLink") : t("contextMenu.copyPath")}
                   </MenuItem>
                 ) : null}
                 {remove ? (
@@ -566,14 +567,14 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
         {remove ? <ConfirmDialog id={`${idBase}-delete-confirm`} open={confirmDelete} onOpenChange={setConfirmDelete} title={t("shell.display.viewer.deleteConfirmTitle", { name: item.title })} body={remove === driveDelete ? t("shell.display.viewer.deleteConfirmBodyDrive", { days: DRIVE_TRASH_RETENTION_DAYS }) : undefined} confirmLabel={t("shell.display.viewer.delete")} onConfirm={remove} /> : null}
         <box w={1} h={16} mx={4} fill={l.divider} />
         {!detached && onMinimize ? (
-          <IconButton noWindowDrag id={`${idBase}-minimize`} label="Minimize" onPress={onMinimize} icon={withStroke(Icons.stella.Minus, 1.85)} />
+          <IconButton noWindowDrag id={`${idBase}-minimize`} label={t("shell.windowControls.minimize")} onPress={onMinimize} icon={withStroke(Icons.stella.Minus, 1.85)} />
         ) : null}
         {detached ? (
           <IconButton noWindowDrag id={`${idBase}-dock`} label={t("contextMenu.dockViewer")} onPress={() => onDock?.()} icon={DockIcon} />
         ) : (
           <IconButton noWindowDrag
             id={`${idBase}-mode`}
-            label={stage ? "Shrink to a floating viewer" : "Expand"}
+            label={stage ? t("contextMenu.shrinkViewer") : t("contextMenu.expandViewer")}
             onPress={() => fileViewer.toggleMode()}
             icon={stage ? MinimizeIcon : withStroke(Icons.stella.Maximize2, 1.75)}
           />
@@ -582,7 +583,7 @@ function ViewerHeader({ item, placement, narrow, onDrag, onMinimize, onDetach, o
           <IconButton noWindowDrag id={`${idBase}-detach-btn`} label={t("contextMenu.detachViewer")} onPress={onDetach} icon={PopOutIcon} />
         ) : null}
         {detached && window.desktop?.platform === "darwin" ? null : (
-          <IconButton noWindowDrag id={`${idBase}-close`} label="Close" title={detached ? "Close" : "Close (Esc)"} onPress={onClose} icon={withStroke(Icons.stella.X, 1.75)} />
+          <IconButton noWindowDrag id={`${idBase}-close`} label={t("common.close")} title={detached ? t("common.close") : t("shell.display.viewer.closeEsc")} onPress={onClose} icon={withStroke(Icons.stella.X, 1.75)} />
         )}
       </row>
     </row>
@@ -629,6 +630,7 @@ function EdgeArrows({ nav, idBase }: { nav: ViewerNav | null; idBase: string }) 
 }
 
 const useSiblingNavFrom = (item: DisplayTab | null, siblings: ViewerSiblingsState): ViewerNav | null => {
+  const t = useT();
   const { items, index, sets } = siblings;
   const grouped = sets.length > 1;
   return useMemo(() => {
@@ -640,11 +642,11 @@ const useSiblingNavFrom = (item: DisplayTab | null, siblings: ViewerSiblingsStat
       canNext: Boolean(next),
       previous: () => previous && showSibling(item.id, previous),
       next: () => next && showSibling(item.id, next),
-      previousLabel: "Previous",
-      nextLabel: "Next",
+      previousLabel: t("common.previous"),
+      nextLabel: t("common.next"),
       sets: grouped,
     };
-  }, [grouped, index, item, items]);
+  }, [grouped, index, item, items, t]);
 };
 
 const STEP_CHORDS = ["ArrowLeft", "ArrowRight", "shift+ArrowLeft", "shift+ArrowRight"];

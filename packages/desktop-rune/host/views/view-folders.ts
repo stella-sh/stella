@@ -10,6 +10,7 @@ import type { engine as BridgeEngine } from "../bridge";
 import type { ViewFileStore } from "./view-files";
 import { moveToTrash } from "./os-trash";
 import { scratchName } from "./view-media";
+import { t } from "../../main/services/i18n-service.js";
 
 type Engine = typeof BridgeEngine;
 /** `dev` and `ino` (decimal) pin the very folder the user picked: another one put at its path isn't it. */
@@ -45,8 +46,8 @@ export const within = (root: string, path: string): boolean => {
 
 const real = (path: string): string => realpathSync.native(path);
 
-const notFound = (rel: string) => new Error(`Nothing is at "${rel}" in the folder`);
-const outside = (rel: string) => new Error(`"${rel}" leads outside the folder, so the view can't reach it`);
+const notFound = (rel: string) => new Error(t("desktop.views.folders.nothingAt", { path: rel }));
+const outside = (rel: string) => new Error(t("desktop.views.folders.outside", { path: rel }));
 
 export type FolderHostOptions = {
   dataDir: () => string;
@@ -81,7 +82,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
   };
   const keyFor = (context: ViewCallContext): string => {
     const key = options.keyOf(context.viewId);
-    if (!key) throw new Error("Folders work in a View or App the view tool made, open on this computer");
+    if (!key) throw new Error(t("desktop.views.folders.needsView"));
     return key;
   };
 
@@ -136,19 +137,19 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     }
   };
   const guard = (path: string, rel: string) => {
-    if (protectedAt(path)) throw new Error(`"${rel || "."}" is Stella's own data, which views can't reach`);
+    if (protectedAt(path)) throw new Error(t("desktop.views.folders.protectedPath", { path: rel || "." }));
   };
   const rootOf = (grant: Grant): string => {
     let root: string;
     try {
       root = real(grant.path);
     } catch {
-      throw new Error(`The folder "${grant.name}" isn't there anymore: pick it again`);
+      throw new Error(t("desktop.views.folders.gone", { name: grant.name }));
     }
-    if (root !== grant.path) throw new Error(`The folder "${grant.name}" moved or changed: pick it again`);
+    if (root !== grant.path) throw new Error(t("desktop.views.folders.moved", { name: grant.name }));
     const st = statSync(root, { bigint: true });
-    if (!st.isDirectory()) throw new Error(`"${grant.name}" isn't a folder anymore`);
-    if (String(st.dev) !== grant.dev || String(st.ino) !== grant.ino) throw new Error(`The folder "${grant.name}" was replaced by another: pick it again`);
+    if (!st.isDirectory()) throw new Error(t("desktop.views.folders.notFolderAnymore", { name: grant.name }));
+    if (String(st.dev) !== grant.dev || String(st.ino) !== grant.ino) throw new Error(t("desktop.views.folders.replaced", { name: grant.name }));
     return root;
   };
 
@@ -177,7 +178,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       }
       const resolved = st.isSymbolicLink() ? real(next) : next;
       if (!within(root, resolved)) throw outside(rel);
-      if (!statSync(resolved).isDirectory()) throw new Error(`"${name}" in "${rel}" is a file, not a folder`);
+      if (!statSync(resolved).isDirectory()) throw new Error(t("desktop.views.folders.fileInPath", { name, path: rel }));
       parent = resolved;
     }
     const realParent = real(parent);
@@ -235,8 +236,8 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     const fd = openSync(path, constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     try {
       const st = fstatSync(fd);
-      if (!st.isFile()) throw new Error(`"${rel}" is a folder, not a file`);
-      if (st.size > max) throw new Error(`"${rel}" is ${Math.round(st.size / 1024 / 1024)} MB; views read files up to ${max / 1024 / 1024} MB (use folder.file() to show or keep a bigger one)`);
+      if (!st.isFile()) throw new Error(t("desktop.views.folders.folderNotFile", { path: rel }));
+      if (st.size > max) throw new Error(t("desktop.views.folders.tooBigToRead", { path: rel, size: Math.round(st.size / 1024 / 1024), max: max / 1024 / 1024, call: "folder.file()" }));
       const out = Buffer.allocUnsafe(st.size);
       let offset = 0;
       while (offset < st.size) {
@@ -257,8 +258,8 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     } catch {
       // A new file.
     }
-    if (st?.isDirectory()) throw new Error(`"${spot.rel}" is a folder`);
-    if (st && !overwrite) throw new Error(`"${spot.rel}" already exists`);
+    if (st?.isDirectory()) throw new Error(t("desktop.views.folders.isFolder", { path: spot.rel }));
+    if (st && !overwrite) throw new Error(t("desktop.views.folders.exists", { path: spot.rel }));
     const tmp = join(spot.parent, `.${basename(spot.abs).slice(0, 80)}.stella-${randomBytes(4).toString("hex")}.tmp`);
     try {
       fill(tmp);
@@ -277,7 +278,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     const opts = folderListOptions(raw);
     const start = locate(grant, relInput ?? "", { allowRoot: true });
     const found = must(start);
-    if (!found.st.isDirectory()) throw new Error(`"${start.rel}" is a file, not a folder`);
+    if (!found.st.isDirectory()) throw new Error(t("desktop.views.folders.fileNotFolder", { path: start.rel }));
     guard(found.path, start.rel);
     const f = fences();
     const fenced = (st: Stats) => f !== null && (samePlace(st, f.data) || samePlace(st, f.views));
@@ -331,7 +332,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
   const ensureFolder = (spot: Spot): FolderEntry => {
     const found = existing(spot);
     if (found) {
-      if (!found.st.isDirectory()) throw new Error(`"${spot.rel}" is a file`);
+      if (!found.st.isDirectory()) throw new Error(t("desktop.views.folders.isFile", { path: spot.rel }));
       return entryAt(spot);
     }
     mkdirSync(spot.abs);
@@ -343,7 +344,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     const handle = opendirSync(from);
     try {
       for (let dirent = handle.readSync(); dirent; dirent = handle.readSync()) {
-        if (++budget.entries > COPY_ENTRIES) throw new Error(`A copy can make up to ${COPY_ENTRIES} files and folders`);
+        if (++budget.entries > COPY_ENTRIES) throw new Error(t("desktop.views.folders.copyEntries", { count: COPY_ENTRIES }));
         const src = join(from, dirent.name);
         const st = lstatSync(src);
         if (st.isSymbolicLink() || isFence(st)) continue;
@@ -351,7 +352,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
         if (st.isDirectory()) copyTree(src, dest, root, budget);
         else if (st.isFile()) {
           budget.bytes += st.size;
-          if (budget.bytes > COPY_BYTES) throw new Error(`A copy can carry up to ${COPY_BYTES / 1024 / 1024 / 1024} GB`);
+          if (budget.bytes > COPY_BYTES) throw new Error(t("desktop.views.folders.copyBytes", { gigabytes: COPY_BYTES / 1024 / 1024 / 1024 }));
           copyFileSync(src, dest, constants.COPYFILE_EXCL);
         }
       }
@@ -365,8 +366,8 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     const dest = join(options.scratchDir(), scratchName(basename(path).split(".").pop()?.toLowerCase().replace(/[^0-9a-z]/gu, "").slice(0, 8) || "bin"));
     try {
       const st = await source.stat();
-      if (!st.isFile()) throw new Error(`"${rel}" is a folder, not a file`);
-      if (st.size > SNAPSHOT_BYTES) throw new Error(`"${rel}" is bigger than ${SNAPSHOT_BYTES / 1024 / 1024 / 1024} GB, too big for a view to hold`);
+      if (!st.isFile()) throw new Error(t("desktop.views.folders.folderNotFile", { path: rel }));
+      if (st.size > SNAPSHOT_BYTES) throw new Error(t("desktop.views.folders.tooBigToHold", { path: rel, gigabytes: SNAPSHOT_BYTES / 1024 / 1024 / 1024 }));
       await pipeline(source.createReadStream({ autoClose: false }), createWriteStream(dest, { flags: "wx", mode: 0o600 }));
       return dest;
     } catch (error) {
@@ -389,10 +390,10 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     // A link is moved as itself; copying one copies what it leads to, which must be inside.
     const source = copy && st.isSymbolicLink() ? must(from).path : from.abs;
     if (copy && st.isSymbolicLink()) st = statSync(source);
-    if (st.isDirectory() && holdsData(source)) throw new Error(`"${from.rel}" holds Stella's own data, which views can't move or copy`);
+    if (st.isDirectory() && holdsData(source)) throw new Error(t("desktop.views.folders.holdsData", { path: from.rel }));
     const to = locate(grant, toRel, { create: true });
     if (to.abs === from.abs) return entryAt(to);
-    if (st.isDirectory() && within(from.abs, to.abs)) throw new Error(`"${from.rel}" can't go inside itself`);
+    if (st.isDirectory() && within(from.abs, to.abs)) throw new Error(t("desktop.views.folders.insideItself", { path: from.rel }));
     let there: Stats | null = null;
     try {
       there = lstatSync(to.abs);
@@ -402,8 +403,8 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     // A rename that only changes letters' case finds the same file at both names on some systems.
     const sameFile = there !== null && !copy && there.ino === st.ino && there.dev === st.dev;
     if (there && !sameFile) {
-      if (!overwrite) throw new Error(`"${to.rel}" already exists (pass { overwrite: true } to replace it)`);
-      if (there.isDirectory() || st.isDirectory()) throw new Error(`"${to.rel}" is there already; only a file replaces a file`);
+      if (!overwrite) throw new Error(t("desktop.views.folders.existsOverwrite", { path: to.rel, option: "{ overwrite: true }" }));
+      if (there.isDirectory() || st.isDirectory()) throw new Error(t("desktop.views.folders.onlyFileReplaces", { path: to.rel }));
     }
     if (copy) {
       if (st.isDirectory()) {
@@ -416,7 +417,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
     try {
       renameSync(from.abs, to.abs);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "EXDEV") throw new Error(`"${from.rel}" and "${to.rel}" are on different disks: copy it, then remove the original`);
+      if ((error as NodeJS.ErrnoException).code === "EXDEV") throw new Error(t("desktop.views.folders.differentDisks", { from: from.rel, to: to.rel }));
       throw error;
     }
     return entryAt(to);
@@ -425,7 +426,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
   const grantOf = (context: ViewCallContext, id: unknown): Grant => {
     const grants = load(keyFor(context));
     const grant = grants.folders.find((g) => g.id === id);
-    if (!grant) throw new Error("That folder isn't this view's anymore: pick it again with stella.pickFolder()");
+    if (!grant) throw new Error(t("desktop.views.folders.notThisView", { call: "stella.pickFolder()" }));
     return grant;
   };
   const replyOf = (grant: Grant): FolderReply => ({ id: grant.id, name: grant.name, path: grant.path });
@@ -439,12 +440,12 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
       try {
         path = real(picked);
       } catch {
-        throw new Error(`${picked} isn't there`);
+        throw new Error(t("desktop.views.folders.pickedGone", { path: picked }));
       }
       const st = statSync(path, { bigint: true });
-      if (!st.isDirectory()) throw new Error(`${picked} isn't a folder`);
-      if (parsePath(path).root === path) throw new Error("A whole disk can't be a view's folder: pick a folder on it");
-      if (protectedAt(path)) throw new Error("That's Stella's own data, which views can't reach: pick another folder");
+      if (!st.isDirectory()) throw new Error(t("desktop.views.folders.pickedNotFolder", { path: picked }));
+      if (parsePath(path).root === path) throw new Error(t("desktop.views.folders.wholeDisk"));
+      if (protectedAt(path)) throw new Error(t("desktop.views.folders.protected"));
       const grants = load(key);
       const dev = String(st.dev);
       const ino = String(st.ino);
@@ -498,7 +499,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
           case "file": {
             const spot = locate(grant, a);
             const found = must(spot);
-            if (!found.st.isFile()) throw new Error(`"${spot.rel}" is a folder, not a file`);
+            if (!found.st.isFile()) throw new Error(t("desktop.views.folders.folderNotFile", { path: spot.rel }));
             const size = pickOptionsOf(b, false).imageSize;
             // A copy of it, read through what was checked just now: the view's handle keeps naming what it was given,
             // whatever happens to the folder after.
@@ -522,7 +523,7 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
               const file = store.held.get(context.viewId, content.id);
               return replaceFile(spot, true, (tmp) => copyFileSync(file.path, tmp, constants.COPYFILE_EXCL));
             }
-            if (content.kind === "bytes" && base64Size(content.base64) > VIEW_FILE_LIMITS.readBytes) throw new Error(`Bytes from a view can be up to ${VIEW_FILE_LIMITS.readBytes / 1024 / 1024} MB`);
+            if (content.kind === "bytes" && base64Size(content.base64) > VIEW_FILE_LIMITS.readBytes) throw new Error(t("desktop.views.folders.bytesLimit", { megabytes: VIEW_FILE_LIMITS.readBytes / 1024 / 1024 }));
             const body = content.kind === "text" ? Buffer.from(content.text, "utf8") : Buffer.from(content.base64, "base64");
             return replaceFile(spot, true, (tmp) => writeFileSync(tmp, body, { flag: "wx" }));
           }
@@ -539,17 +540,17 @@ export function viewFolderCapabilities(engine: Engine, store: ViewFileStore, opt
             } catch {
               throw notFound(spot.rel);
             }
-            if (holdsData(spot.abs)) throw new Error(`"${spot.rel}" holds Stella's own data, which views can't remove`);
+            if (holdsData(spot.abs)) throw new Error(t("desktop.views.folders.holdsDataRemove", { path: spot.rel }));
             moveToTrash(spot.abs);
             return null;
           }
         }
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
-        if (code === "ENOENT") throw new Error(`Nothing is at "${String(a ?? "")}" in the folder`);
-        if (code === "EACCES" || code === "EPERM") throw new Error(`The system won't let Stella ${op === "list" || op.startsWith("read") || op === "stat" || op === "file" ? "read" : "change"} "${String(a ?? "")}"`);
+        if (code === "ENOENT") throw new Error(t("desktop.views.folders.nothingAt", { path: String(a ?? "") }));
+        if (code === "EACCES" || code === "EPERM") throw new Error(t(op === "list" || op.startsWith("read") || op === "stat" || op === "file" ? "desktop.views.folders.cannotRead" : "desktop.views.folders.cannotChange", { path: String(a ?? "") }));
         if (code === "ELOOP") throw outside(String(a ?? ""));
-        if (code === "EEXIST") throw new Error(`"${String(b ?? a ?? "")}" already exists`);
+        if (code === "EEXIST") throw new Error(t("desktop.views.folders.exists", { path: String(b ?? a ?? "") }));
         throw error;
       }
       return null;

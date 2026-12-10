@@ -1,17 +1,17 @@
 import { planUsageDialog } from "@/global/billing/plan-usage-dialog-store";
 import { CONVERSATION_ID_PATTERN } from "@stella/contracts/turn-plane/turn-start";
-import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
+import { translateNow } from "@/shared/i18n";
 
 const openBilling = () => planUsageDialog.openPlans();
 
 export const notifyCloudSubscriptionRequired = (message?: string): void => {
   void import("@/kit").then(({ showToast }) => {
     showToast({
-      title: message?.trim() || CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
-      description: "Running on your own computer stays free.",
+      title: message?.trim() || translateNow("cloudPlacement.errors.subscriptionRequired"),
+      description: translateNow("cloudPlacement.subscription.computerFree"),
       variant: "error",
       duration: 10_000,
-      action: { label: "Upgrade", onClick: openBilling },
+      action: { label: translateNow("billing.modelRestriction.upgrade"), onClick: openBilling },
     });
   });
 };

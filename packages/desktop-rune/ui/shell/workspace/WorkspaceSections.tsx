@@ -1,9 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useChatRuntime } from "@/context/use-chat-runtime";
-import { useT, useTPlural } from "@/shared/i18n";
+import { translateNow, useI18n, useT, useTPlural } from "@/shared/i18n";
 import { useUiState } from "@/context/ui-state";
 import { useConversationSchedules, type ScheduleEntry } from "@/global/schedule/use-conversation-schedules";
-import { formatNextRun } from "@stella/contracts/schedule-format";
 import { isEventIdle } from "@stella/contracts/schedule-triggers";
 import { toolCallMinutes } from "@stella/contracts/long-tool-call";
 import { matchesQuery } from "@/features/workspace-display/display-search-store";
@@ -36,7 +35,9 @@ import type { ScheduleToolAffectedRef } from "@stella/contracts/scheduling";
 import type { CloudBrowserInteractionSummary } from "@stella/contracts/cloud-browser";
 import { useWindowFocus } from "@/shared/hooks/use-window-focus";
 import { ACTIVITY_INDICATOR_MENU_MAX_ROWS } from "@stella/contracts/activity-indicator";
-import { agentPauseKey, agentPauseLabel, type AgentPause } from "@stella/contracts/agent-pause";
+import { agentPauseKey, type AgentPause } from "@stella/contracts/agent-pause";
+import { nextRunText } from "@/shell/sidebar-sections/schedule-labels";
+import { taskLineText } from "./task-line-text";
 import { DisplayTabIcon } from "../../features/workspace-display/icons";
 import { Icon, Icons } from "../../kit";
 import { look, mixOklch, useTokens } from "../../theme";
@@ -162,7 +163,20 @@ function WorkspaceSection({ title, sectionId, hideHeader = false, children }: { 
   );
 }
 
-const taskSourceLabel = (task: TaskItem): string | undefined => (task.source === "claude-native" ? "Claude · read-only" : undefined);
+const agentPauseLabel = (pause: AgentPause): string => {
+  switch (pause.reason) {
+    case "computer-off":
+      return pause.computer
+        ? translateNow("shell.workspace.pause.computerOffNamed", { computer: pause.computer })
+        : translateNow("shell.workspace.pause.computerOff");
+    case "usage-limit":
+      return translateNow("shell.workspace.pause.usageLimit");
+    case "sign-in":
+      return translateNow("shell.workspace.pause.signIn");
+  }
+};
+
+const taskSourceLabel = (task: TaskItem): string | undefined => (task.source === "claude-native" ? translateNow("shell.workspace.claudeReadOnly") : undefined);
 
 const FileRow = memo(function FileRow({ file, onOpen }: { file: ConversationFileEntry; onOpen: (file: ConversationFileEntry) => void }) {
   const t = useTokens();
@@ -220,6 +234,7 @@ const TaskRow = memo(function TaskRow({
     [statusOverride, task],
   );
   const tPlural = useTPlural();
+  const tr = useT();
   const t = useTokens();
   const l = stripLook(t);
   const s = useActivityScale();
@@ -256,7 +271,7 @@ const TaskRow = memo(function TaskRow({
   const foldedLine = !running
     ? undefined
     : trace?.line
-      ? plainLine(trace.line) || undefined
+      ? taskLineText(plainLine(trace.line)) || undefined
       : hasAgentUpdates
         ? plainLine(agentUpdates[agentUpdates.length - 1]!) || undefined
         : undefined;
@@ -264,16 +279,22 @@ const TaskRow = memo(function TaskRow({
   const threadW = Math.round(Math.min(112, Math.max(80, s.menu.w * 0.25)) / 4) * 4;
   const toggleText = text.label;
   const title =
-    paused && effectiveTask.paused ? `${label} — ${agentPauseLabel(effectiveTask.paused)}` : waiting && effectiveTask.statusText ? `${label} — ${effectiveTask.statusText}` : effectiveTask.longCall && metaText ? `${label} — ${metaText}` : label;
+    paused && effectiveTask.paused
+      ? tr("shell.workspace.taskTitleWithStatus", { label, status: agentPauseLabel(effectiveTask.paused) })
+      : waiting && effectiveTask.statusText
+        ? tr("shell.workspace.taskTitleWithStatus", { label, status: effectiveTask.statusText })
+        : effectiveTask.longCall && metaText
+          ? tr("shell.workspace.taskTitleWithStatus", { label, status: metaText })
+          : label;
   const dimCompact = effectiveTask.status === "completed" || effectiveTask.status === "canceled";
   const lit = hovered || focused;
   const keyboardFocus = useCallback((on: boolean, visible: boolean) => setFocused(on && visible), []);
   const toggle = useCallback(() => onToggle(effectiveTask.id, !expanded), [effectiveTask.id, expanded, onToggle]);
   const open = useCallback(() => onSelect(effectiveTask), [effectiveTask, onSelect]);
-  const openLabel = effectiveTask.source === "claude-native" ? "Open Claude conversation" : "Open task";
+  const openLabel = effectiveTask.source === "claude-native" ? tr("shell.workspace.openClaudeConversation") : tr("shell.workspace.openTask");
   const titleLineH = Math.round(s.title * 1.4);
   const controls = useRowControls({
-    title: label || "Activity",
+    title: label || tr("shell.workspace.activity"),
     lit,
     expandable: hasDetail,
     expanded,
@@ -300,7 +321,7 @@ const TaskRow = memo(function TaskRow({
         <row
           role="button"
           focusable
-          label={label || "Activity"}
+          label={label || tr("shell.workspace.activity")}
           expanded={hasDetail ? expanded : undefined}
           grow={1}
           minW={0}
@@ -546,8 +567,6 @@ const scheduleEntryToAffectedRef = (entry: ScheduleEntry, conversationId: string
 
 const SECTIONS_FADE = { top: { size: 16, linear: true }, bottom: { size: 32, linear: true } };
 
-export const NOTHING_IN_PROGRESS = "Nothing currently in progress";
-
 export const WorkspaceSections = memo(function WorkspaceSections({
   query = "",
   variant = "strip",
@@ -564,6 +583,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
   focus?: "progress";
 } = {}) {
   const t = useT();
+  const i18n = useI18n();
   const tk = useTokens();
   const s = useActivityScale();
   const text = useActivityText();
@@ -758,7 +778,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
           </WorkspaceSection>
         ) : null}
         {hasActivity ? (
-          <WorkspaceSection title="Activity" sectionId="activity" hideHeader>
+          <WorkspaceSection title={t("shell.workspace.activity")} sectionId="activity" hideHeader>
             {visibleActivity.active.length > 0 ? list(visibleActivity.active) : null}
             {visibleActivity.paused.map((group, index) => (
               <col key={group.key} mt={index > 0 || visibleActivity.active.length > 0 ? 12 : 0}>
@@ -771,7 +791,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
           </WorkspaceSection>
         ) : null}
         {hasFiles ? (
-          <WorkspaceSection title="Files" sectionId="files">
+          <WorkspaceSection title={t("shell.workspace.files")} sectionId="files">
             <col gap={2}>
               {visibleFiles.map((file) => (
                 <FileRow key={file.path} file={file} onOpen={handleOpenFile} />
@@ -780,7 +800,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
           </WorkspaceSection>
         ) : null}
         {hasSchedule ? (
-          <WorkspaceSection title="Schedule" sectionId="schedule">
+          <WorkspaceSection title={t("shell.workspace.schedule")} sectionId="schedule">
             <col gap={2}>
               {upNext.map((entry) => (
                 <row key={`${entry.kind}:${entry.id}`} role="button" focusable label={entry.name.trim()} align="center" gap={s.rowGap - 2} minW={0} py={s.rowPy - 2} px={s.rowPx} mx={-s.rowPx} my={-1} radius={s.radius - 2} hoverFill={stripLook(tk).hover} motion={{ dur: 0.12 }} onPress={() => setOpenScheduleEntry(entry)} hoverGroup>
@@ -788,7 +808,7 @@ export const WorkspaceSections = memo(function WorkspaceSections({
                     {entry.name.trim()}
                   </text>
                   <text {...look(s.meta, 500, { em: 0 })} color={tk.c.textWeak} shrink={false} nowrap>
-                    {formatNextRun(entry.nextRunAtMs, nowMs)}
+                    {nextRunText(entry.nextRunAtMs, nowMs, i18n)}
                   </text>
                 </row>
               ))}

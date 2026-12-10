@@ -49,6 +49,7 @@ import {
   cloudReadinessNow,
   reportCloudReadiness,
 } from "./cloud-readiness-timing";
+import { translateNow } from "@/shared/i18n";
 
 export type ConversationState = ConversationViewState & {
   recordsSource?: "none" | "cached-stale" | "canonical";
@@ -332,7 +333,7 @@ class ConversationStore {
       this.purgeCache();
       this.patch({
         status: "blocked",
-        statusMessage: "Live cloud chat isn't available on this deployment.",
+        statusMessage: translateNow("cloudPlacement.errors.liveUnavailable"),
         statusRetryable: false,
         records: EMPTY_RECORDS,
         recordsSource: "none",

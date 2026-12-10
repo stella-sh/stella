@@ -10,6 +10,7 @@ import { getFileLogger } from "@stella/node-shared/observability/file-logger";
 import { engine } from "../../host/platform/engine.ts";
 import { PhononModel, type ModelState } from "./local-dictation-model.js";
 import { isMeteredConnection } from "./model-download.js";
+import { t } from "./i18n-service.js";
 
 const IDLE_UNLOAD_MS = 3 * 60_000;
 const FINISH_TIMEOUT_MS = 120_000;
@@ -264,19 +265,19 @@ export class LocalDictation {
   async finish(owner: number, sessionId: string): Promise<OnDeviceTranscript> {
     const session = this.sessions.get(sessionId);
     if (!session || session.owner !== owner) {
-      throw new LocalDictationError("Dictation ended before it was transcribed.", "missing-session");
+      throw new LocalDictationError(t("desktop.dictation.endedEarly"), "missing-session");
     }
     session.closed = true;
     const keyUp = Date.now();
     try {
-      await withTimeout(session.opened, SETUP_WAIT_MS, "Dictation on this computer took too long to get ready.");
+      await withTimeout(session.opened, SETUP_WAIT_MS, t("desktop.dictation.slowToGetReady"));
       if (session.failure) throw session.failure;
       if (this.sessions.get(sessionId) !== session) throw new LocalDictationError("Dictation was cancelled.", "cancelled");
       const api = engine();
       if (!api) throw notRunning();
       const finishing = Date.now();
       const waitMs = finishing - keyUp;
-      const result = await withTimeout(api.dictation.finish(session.gen), FINISH_TIMEOUT_MS, "Dictation on this computer took too long.");
+      const result = await withTimeout(api.dictation.finish(session.gen), FINISH_TIMEOUT_MS, t("desktop.dictation.tooSlow"));
       const text = (result.text ?? "").trim();
       logResult(session.audio, text.length, Date.now() - finishing, {
         waitMs,
@@ -314,7 +315,7 @@ export class LocalDictation {
     const api = engine();
     if (!api) return null;
     try {
-      const result = await withTimeout(api.dictation.transcribePcm(toBase64(pcm)), PEEK_TIMEOUT_MS, "Dictation on this computer took too long.");
+      const result = await withTimeout(api.dictation.transcribePcm(toBase64(pcm)), PEEK_TIMEOUT_MS, t("desktop.dictation.tooSlow"));
       return { text: (result.text ?? "").trim() };
     } catch {
       return null;
@@ -338,11 +339,11 @@ export class LocalDictation {
     try {
       await fs.writeFile(file, bytes, { mode: 0o600 });
       await previous;
-      const model = await withTimeout(this.model.ensure(), SETUP_WAIT_MS, "Dictation on this computer took too long to get ready.");
+      const model = await withTimeout(this.model.ensure(), SETUP_WAIT_MS, t("desktop.dictation.slowToGetReady"));
       await this.loadForUse(model);
       const api = engine();
       if (!api) throw notRunning();
-      const result = await withTimeout(api.dictation.transcribe(file), FINISH_TIMEOUT_MS * 4, "Dictation on this computer took too long.");
+      const result = await withTimeout(api.dictation.transcribe(file), FINISH_TIMEOUT_MS * 4, t("desktop.dictation.tooSlow"));
       return { text: (result.text ?? "").trim(), words: words(result.words) };
     } finally {
       release();

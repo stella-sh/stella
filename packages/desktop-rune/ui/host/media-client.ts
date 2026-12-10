@@ -1,4 +1,5 @@
 import { uiState } from "@/platform/ui-state";
+import { translateNow } from "@/shared/i18n";
 import type { MediaPage, PageObject } from "../../host/media/media-page";
 import type { AnalyserFrame, HandleRef } from "../../host/media/protocol";
 
@@ -13,7 +14,7 @@ export const pushUiState = (media: MediaPage) =>
 
 export async function useMediaPage(page: () => MediaPage | null = mediaPage): Promise<{ media: MediaPage; release: () => void }> {
   const media = page();
-  if (!media) throw new Error("Audio is unavailable in this window.");
+  if (!media) throw new Error(translateNow("ui.media.audioUnavailable"));
   const release = await media.use();
   pushUiState(media);
   return { media, release };

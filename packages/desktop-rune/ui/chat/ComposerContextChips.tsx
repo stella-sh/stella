@@ -2,7 +2,7 @@ import { createContext, memo, useCallback, useContext, useId, useMemo, useState,
 import { fileDisplayName } from "@stella/contracts/file-display-name";
 import type { ShowCaptureAttachment } from "@stella/contracts";
 import type { ChatContext, ChatContextFile } from "@/shared/types/desktop";
-import { translateNow, useT } from "@/shared/i18n";
+import { translateNow, useT, useTPlural } from "@/shared/i18n";
 import { showInViewer } from "@/features/workspace-display/open-payload";
 import { EMAIL_CHIP_REMOVED_EVENT, EMAIL_SELECTION_SURFACE, VIEWER_SELECTION_SURFACE } from "@/features/workspace-display/file-viewer-store";
 import { getDesktopApi } from "@/platform/desktop/api";
@@ -439,12 +439,13 @@ export const FileContextChip = memo(function FileContextChip({ file, index, setC
 
 export const PastedTextChip = memo(function PastedTextChip({ text, index, setChatContext }: { text: string; index: number; setChatContext: SetChatContext }) {
   const t = useT();
+  const tPlural = useTPlural();
   const { stats, preview } = useMemo(
     () => ({
-      stats: describePastedText(toPastedTextDescriptor(text)),
+      stats: describePastedText(toPastedTextDescriptor(text), tPlural),
       preview: text.length > PASTED_TEXT_PREVIEW_MAX_CHARS ? `${text.slice(0, PASTED_TEXT_PREVIEW_MAX_CHARS)}…` : text,
     }),
-    [text],
+    [text, tPlural],
   );
   const onRemove = useCallback(() => removeComposerPastedTextContext(index, setChatContext), [index, setChatContext]);
   return (

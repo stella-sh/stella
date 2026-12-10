@@ -4,6 +4,7 @@ import { whatsNewDialog } from "@/features/whats-new/whats-new-store";
 import { Button, IconButton, Icons, PopoverHeader } from "../../kit";
 import { useViewport } from "../../kit/viewport";
 import { useMenuTriggerPress } from "../../kit/menu-switch";
+import { useT } from "@/shared/i18n";
 import { useTokens } from "../../theme";
 import { Panel } from "./chrome";
 import { UpdatesSection } from "../sidebar-sections/UpdatesSection";
@@ -22,6 +23,7 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
   align?: "start" | "end";
 }) {
   const tk = useTokens();
+  const t = useT();
   const state = useAppSourceState();
   const [open, setOpen] = useState(false);
   const hasOffer = Boolean(state && versionOffer(state));
@@ -38,7 +40,7 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
         slot="topbar.button"
         about={{ id: "topbar-updates-button" }}
         icon={Icons.stella.RotateCcw}
-        label="Updates"
+        label={t("shell.sections.updates")}
         titleSide="bottom"
         noWindowDrag
         active={open}
@@ -54,11 +56,11 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
         align={align}
         w={panelW}
         maxH={panelMaxH}
-        label="Updates"
+        label={t("shell.sections.updates")}
       >
         <PanelHead
           id="topbar-updates-head"
-          title="Updates"
+          title={t("shell.sections.updates")}
           trailing={
             !state || state.recent.length === 0 ? (
               <Button
@@ -70,7 +72,7 @@ export const TopBarUpdatesControl = memo(function TopBarUpdatesControl({
                   whatsNewDialog.open();
                 }}
               >
-                What's New
+                {t("shell.topbar.whatsNew")}
               </Button>
             ) : null
           }
@@ -90,6 +92,7 @@ export const TopBarScheduleControl = memo(function TopBarScheduleControl({
   align?: "start" | "end";
 }) {
   const tk = useTokens();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const panelW = useViewport((w) => Math.min(392, w - 24), open);
   const panelMaxH = useViewport((_, h) => Math.min(480, h - 84), open);
@@ -104,7 +107,7 @@ export const TopBarScheduleControl = memo(function TopBarScheduleControl({
         slot="topbar.button"
         about={{ id: "topbar-schedule-button" }}
         icon={Icons.stella.Clock}
-        label="Schedule"
+        label={t("shell.sections.schedule")}
         titleSide="bottom"
         noWindowDrag
         active={open}
@@ -119,16 +122,16 @@ export const TopBarScheduleControl = memo(function TopBarScheduleControl({
         align={align}
         w={panelW}
         maxH={panelMaxH}
-        label="Schedule"
+        label={t("shell.sections.schedule")}
       >
         <PanelHead
           id="topbar-schedule-head"
-          title="Schedule"
+          title={t("shell.sections.schedule")}
           trailing={
             <IconButton
               id="topbar-schedule-expand"
               icon={Icons.stella.Maximize2}
-              label="Open full schedule"
+              label={t("shell.topbar.openFullSchedule")}
               size="sm"
               onPress={() => {
                 setOpen(false);

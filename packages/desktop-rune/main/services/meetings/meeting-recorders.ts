@@ -5,6 +5,7 @@ import { testMicrophone, type MicEvent } from "../../../host/services/test-micro
 import { MeetingCaptureController } from "../meeting-capture-controller.js";
 import { decodeWav, RATE, toMono16k } from "./meeting-audio.js";
 import type { StreamName } from "./meeting-chunker.js";
+import { t } from "../i18n-service.js";
 
 export type RecorderSink = {
   audio(stream: StreamName, pcm: Int16Array, atMs: number): void;
@@ -266,7 +267,7 @@ export class HelperMeetingRecorder implements MeetingRecorder {
   async setPaused(paused: boolean): Promise<void> {
     const ok = paused ? await this.controller.pause() : await this.controller.resume();
     this.drain();
-    if (!ok) throw new Error(paused ? "The recording couldn't pause." : "The recording couldn't resume.");
+    if (!ok) throw new Error(paused ? t("meetings.errors.pauseFailed") : t("meetings.errors.resumeFailed"));
   }
 
   async stop(): Promise<void> {

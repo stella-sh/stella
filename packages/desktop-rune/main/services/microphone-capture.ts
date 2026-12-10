@@ -2,6 +2,7 @@ import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import { resolveNativeHelperPath } from "../native-helper-path.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger";
+import { t } from "./i18n-service.js";
 
 const HELPER = "mic_capture";
 const FRAME_HEADER_BYTES = 9;
@@ -65,7 +66,7 @@ export class MacHelperMicrophoneCapture {
     if (!this.isAllowed()) return false;
     const child = this.ensureChild();
     if (!child) return false;
-    this.abandonCurrent("Another dictation started.");
+    this.abandonCurrent(t("desktop.microphone.anotherDictation"));
     this.cancelIdleExit();
     const capture: Capture = {
       id,
@@ -193,7 +194,7 @@ export class MacHelperMicrophoneCapture {
     if (this.disposed) return;
     this.retryAt = performance.now() + RESPAWN_BACKOFF_MS;
     getFileLogger()?.process("native.mic-capture.gone", { reason });
-    this.abandonCurrent("The microphone stopped.");
+    this.abandonCurrent(t("desktop.microphone.stopped"));
   }
 
   private onData(child: HelperChild, chunk: Buffer): void {
@@ -240,7 +241,7 @@ export class MacHelperMicrophoneCapture {
       this.deliver(capture, { event: "ended" });
     } else if (event.event === "failed") {
       const message =
-        typeof event.message === "string" ? event.message : "The microphone could not be opened.";
+        typeof event.message === "string" ? event.message : t("desktop.microphone.couldNotOpen");
       getFileLogger()?.process("native.mic-capture.failed", { message });
       this.deliver(capture, { event: "failed", message });
     }

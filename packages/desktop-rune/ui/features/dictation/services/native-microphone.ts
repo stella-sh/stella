@@ -1,4 +1,5 @@
 import type { DictationCaptureEvent } from "@stella/contracts/desktop/desktop-types";
+import { translateNow } from "@/shared/i18n";
 
 const DRAIN_TIMEOUT_MS = 500;
 
@@ -93,7 +94,7 @@ export class NativeCapture {
     }
     const expected = this.settleDrain !== null || !this.opened;
     this.finish();
-    if (!expected) this.handlers.onFailed(event.message ?? "The microphone stopped.");
+    if (!expected) this.handlers.onFailed(event.message ?? translateNow("features.dictation.errors.microphoneStopped"));
   }
 
   async drain(): Promise<void> {

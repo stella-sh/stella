@@ -8,8 +8,8 @@ import { forgetSharedCopy, rememberedSharedCopy, shareDriveFile, shareLocalFile,
 import { useCanvasShareDocument } from "./canvas-share-document";
 import { embedCanvasAssetsForShare } from "./use-embedded-canvas-assets";
 import type { CanvasHtmlItem } from "@/shell/display/canvas-tab/canvas-items";
-import { useT } from "@/shared/i18n";
-import { deviceFileMissingMessage } from "@stella/contracts/device-files";
+import { translateNow, useT } from "@/shared/i18n";
+import { deviceFileMissingText } from "@stella/contracts/device-files";
 import { driveLinkPath } from "@stella/contracts/cloud-world-paths";
 import { SHARE_MAX_HTML_BYTES } from "@stella/contracts/backend/shares";
 import { DisplayFileSourceContext, type DisplayFileSource } from "@/shared/hooks/display-file-source";
@@ -24,7 +24,7 @@ const readCanvasHtml = async (filePath: string, source: DisplayFileSource | null
   const readFile = window.desktop?.display?.readFile;
   if (typeof readFile !== "function") throw new Error("Canvas file access requires the Stella desktop app.");
   const result = await readFile(filePath);
-  if (result.missing) throw new Error(deviceFileMissingMessage(result.reason, filePath));
+  if (result.missing) throw new Error(deviceFileMissingText(result.reason, filePath, translateNow));
   return decoder.decode(result.bytes);
 };
 
@@ -48,11 +48,12 @@ const readShareableHtml = async (filePath: string, source: DisplayFileSource | n
   const documentPath = source?.driveOwner && source.drivePath ? `/${source.drivePath.replace(/^\/+/u, "")}` : filePath;
   const { html, unread } = await embedCanvasAssetsForShare(page, documentPath, (path, maxBytes) => readCanvasFile(path, source, maxBytes));
   if (unread.length > 0) {
-    const names = unread.slice(0, 3).map(fileName).join(", ") + (unread.length > 3 ? ` and ${unread.length - 3} more` : "");
-    throw new CanvasNotShareableError(`This page uses ${names}, which couldn't be included, so it would be broken for anyone who opens the link.`);
+    const listed = unread.slice(0, 3).map(fileName).join(", ");
+    const names = unread.length > 3 ? translateNow("shell.display.canvasShare.namesAndMore", { names: listed, count: unread.length - 3 }) : listed;
+    throw new CanvasNotShareableError(translateNow("shell.display.canvasShare.missingAssets", { names }));
   }
   const bytes = new TextEncoder().encode(html).byteLength;
-  if (bytes > SHARE_MAX_HTML_BYTES) throw new CanvasNotShareableError(`This canvas is ${megabytes(bytes)} with the files it uses; a public link can hold up to ${megabytes(SHARE_MAX_HTML_BYTES)}.`);
+  if (bytes > SHARE_MAX_HTML_BYTES) throw new CanvasNotShareableError(translateNow("shell.display.canvasShare.tooLarge", { size: megabytes(bytes), max: megabytes(SHARE_MAX_HTML_BYTES) }));
   return html;
 };
 

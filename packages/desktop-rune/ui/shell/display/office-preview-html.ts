@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { HtmlWalker, type HtmlRewriterLike } from "./html-walker";
 
 export type OfficeOutlineKind = "presentation" | "document";
@@ -120,7 +121,7 @@ export function parseOfficeOutline(html: string | undefined, kind: OfficeOutline
     return slides.slice(0, MAX_ENTRIES).map((slide, index) => {
       const heading = clean(squash(decode(slide.heading ?? "")));
       const fallback = clean(squash(decode(slide.all))).slice(0, 60);
-      return { label: heading || fallback || `Slide ${index + 1}`, level: 1 };
+      return { label: heading || fallback || translateNow("shell.display.office.slideFallback", { number: index + 1 }), level: 1 };
     });
   }
   const headings: { level: number; text: string }[] = [];
@@ -253,7 +254,7 @@ export function parseOfficePreviewDocument(
     const outline = slides.slice(0, MAX_ENTRIES).map((slide, index) => {
       const heading = clean(squash(decode(slide.heading ?? "")));
       const fallback = clean(squash(decode(slide.all))).slice(0, 60);
-      return { label: heading || fallback || `Slide ${index + 1}`, level: 1 };
+      return { label: heading || fallback || translateNow("shell.display.office.slideFallback", { number: index + 1 }), level: 1 };
     });
     return {
       meta: { count: slides.length, sheets: [], activeSheet: null },

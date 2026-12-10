@@ -1,6 +1,7 @@
 import { memo } from "react";
+import { useT } from "@/shared/i18n";
 import { EVIDENCE_TILE_WIDTH, type EvidenceCard } from "@stella/contracts/chat-evidence";
-import { evidenceSourceKind, humanTitleFor } from "@stella/contracts/chat-evidence-naming";
+import { evidenceSourceKind, humanTitleText } from "@stella/contracts/chat-evidence-naming";
 import { cloudWorldDriveName, driveLinkPath } from "@stella/contracts/cloud-world-paths";
 import { isHtmlPagePath } from "@stella/contracts/page-preview";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
@@ -36,6 +37,7 @@ const openCardSource = (card: EvidenceCard, driveOwner?: string | null) => {
 };
 
 export const MediaTile = memo(function MediaTile({ card, driveOwner }: { card: EvidenceCard; driveOwner?: string | null }) {
+  const t = useT();
   const tokens = useTokens();
   const look = derive(tokens, "media-tile", (k) => ({ hover: mixOklch(k.c.foreground, 6, "transparent") }));
   const peaks = card.kind === "audio" ? card.peaks : undefined;
@@ -60,7 +62,7 @@ export const MediaTile = memo(function MediaTile({ card, driveOwner }: { card: E
           absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}
           role="button"
           focusable
-          label={`Open ${card.title}`}
+          label={t("app.chat.evidence.open", { title: card.title })}
           cursor="pointer"
           hoverFill={look.hover}
           focusRing={{ color: tokens.c.ring, width: 2, offset: -2 }}
@@ -92,6 +94,7 @@ export const MediaTile = memo(function MediaTile({ card, driveOwner }: { card: E
 });
 
 export const PendingMediaTile = memo(function PendingMediaTile({ drivePath }: { drivePath: string }) {
+  const t = useT();
   const tokens = useTokens();
   const kind = pendingCardKind(drivePath);
   return (
@@ -99,7 +102,7 @@ export const PendingMediaTile = memo(function PendingMediaTile({ drivePath }: { 
       <box h={MEDIA_TILE_HEIGHT} w="full" radius={radius.lg} fill={kind === "page" ? fixed.white : tokens.c.surfaceInset} border={tokens.c.panelSurfaceBorder} />
       {VISUAL_KINDS.has(kind) ? null : (
         <text size={fontSize.xs} lineHeight={fontSize.xs * 1.3} color={tokens.c.mutedForeground} nowrap truncate>
-          {humanTitleFor(drivePath, kind === "audio" ? "audio" : "page")}
+          {humanTitleText(drivePath, kind === "audio" ? "audio" : "page", t)}
         </text>
       )}
     </col>

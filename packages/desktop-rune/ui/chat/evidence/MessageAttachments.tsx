@@ -192,7 +192,7 @@ export const MessageAttachments = memo(function MessageAttachments({
         ))}
         {overflowCount > 0 ? (
           <text size={fontSize.xs} color={tokens.c.mutedForeground}>
-            {`+${overflowCount} more`}
+            {t("app.chat.replyPreview.more", { count: overflowCount })}
           </text>
         ) : null}
       </row>

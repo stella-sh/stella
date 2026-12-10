@@ -62,8 +62,8 @@ import {
 import type { CloudConversationFileGrants } from "../services/cloud-conversation-file-grants.js";
 import type { DeviceFileLocator } from "../services/device-file-locator.js";
 import {
-  deviceFileMissingMessage,
-  deviceFileUnavailableMessage,
+  deviceFileMissingText,
+  deviceFileUnavailableText,
   type DeviceFileSource,
 } from "@stella/contracts/device-files";
 import { describeMediaSource } from "../source/media-protocol.js";
@@ -88,6 +88,7 @@ import {
   displayOpenShareLink,
   displayUpdate,
 } from "./events.js";
+import { t } from "../services/i18n-service.js";
 
 type DisplayApiOptions = {
   getStellaAppDir: () => string | null;
@@ -520,9 +521,10 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
       case "elsewhere":
       case "unreachable":
         throw new Error(
-          deviceFileUnavailableMessage(
+          deviceFileUnavailableText(
             publicDeviceFileSource(source),
             requestedPath,
+            t,
           ),
         );
     }
@@ -781,9 +783,10 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
       };
     }
     throw new Error(
-      deviceFileUnavailableMessage(
+      deviceFileUnavailableText(
         source.kind === "local" ? { kind: "missing" } : publicDeviceFileSource(source),
         requestedPath,
+        t,
       ),
     );
   };
@@ -797,7 +800,7 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
     const stats = elsewhere ? null : await fs.stat(resolved).catch(() => null);
     if (stats) {
       if (!stats.isDirectory()) {
-        throw new Error(`Not a folder: ${resolved}`);
+        throw new Error(t("desktop.display.notAFolder", { path: resolved }));
       }
       return await listLocalFolder(resolved);
     }
@@ -828,9 +831,10 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
       if (listing) return { ...listing, deviceName: source.deviceName };
     }
     throw new Error(
-      deviceFileUnavailableMessage(
+      deviceFileUnavailableText(
         source.kind === "local" ? { kind: "missing" } : publicDeviceFileSource(source),
         requestedPath,
+        t,
       ),
     );
   };
@@ -925,7 +929,7 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
     if (read.missing) {
       return {
         missing: true as const,
-        message: deviceFileMissingMessage(read.reason, filePath),
+        message: deviceFileMissingText(read.reason, filePath, t),
       };
     }
     if (read.truncated) {
@@ -1013,7 +1017,7 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
       throw new Error("display:canvasDriveUrl requires an HTML drivePath.");
     }
     const locator = options.deviceFileLocator;
-    if (!locator) throw new Error("Your Drive isn't available right now.");
+    if (!locator) throw new Error(t("desktop.display.driveUnavailable"));
     const forceRefresh = payload?.forceRefresh === true;
     const expectedVersion =
       typeof payload?.version === "string" && payload.version.length > 0
@@ -1179,7 +1183,7 @@ export const createDisplayApi = (options: DisplayApiOptions) => {
           mimeType: page ? PAGE_PREVIEW_CONTENT_TYPE : EVIDENCE_THUMBNAIL_CONTENT_TYPE,
         };
       }
-      if (page) throw new Error("This page has no preview.");
+      if (page) throw new Error(t("desktop.display.noPagePreview"));
       return await readDisplayFile(payload, { remote: true });
     },
   };

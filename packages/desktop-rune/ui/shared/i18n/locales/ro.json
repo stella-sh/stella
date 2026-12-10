@@ -68,7 +68,8 @@
         "add": "Adaugă",
         "attachFiles": "Atașează fișiere…",
         "capture": "Captură de ecran",
-        "showStella": "Înregistrează ecranul"
+        "showStella": "Înregistrează ecranul",
+        "chooseFiles": "Alege fișiere"
       },
       "agentCompletion": {
         "openNamedThread": "Deschide sarcina: {title}",
@@ -164,6 +165,16 @@
           "saveVideo": "Salvează videoclipul în Drive",
           "remove": "Elimină înregistrarea",
           "alt": "Momente din înregistrarea ecranului"
+        },
+        "pastedLines": {
+          "one": "{n} linie",
+          "few": "{n} linii",
+          "other": "{n} de linii"
+        },
+        "pastedChars": {
+          "one": "{n} caracter",
+          "few": "{n} caractere",
+          "other": "{n} de caractere"
         }
       },
       "contextRow": {
@@ -201,17 +212,20 @@
       },
       "filePreview": {
         "copy": "Copiază",
-        "save": "Salvează"
+        "save": "Salvează",
+        "saved": "Salvat",
+        "saveFailed": "Nu s-a putut salva",
+        "copyFailed": "Nu s-a putut copia"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "Sarcină",
+        "ariaLabel": "Focalizare: {title}",
+        "close": "Închide focalizarea",
+        "closeHint": "Înapoi la toată conversația (Esc)",
+        "error": "Firul nu a putut fi încărcat.",
+        "kickerAgent": "Sarcină",
+        "kickerMessage": "Mesaj",
+        "messageFallback": "Mesaj",
         "errorTitle": "Firul nu a putut fi încărcat",
         "errorBody": "Închide-l și redeschide-l peste o clipă."
       },
@@ -243,11 +257,11 @@
         "copied": "Copiat",
         "copy": "Copiază",
         "more": "Mai multe acțiuni",
-        "quote": "Quote",
+        "quote": "Citează",
         "readAloud": "Citește cu voce tare",
         "reply": "Răspunde",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Selectează text",
+        "share": "Partajează",
         "stopReading": "Oprește citirea"
       },
       "messageRow": {
@@ -263,7 +277,7 @@
         "clickToEnlarge": "Dă clic pentru a mări {label}",
         "pastedTextLabel": "Text lipit",
         "pastedTextTitle": "Text lipit — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Text citat",
         "reactionsSummary": "Reacții {reactions}",
         "showMoreChips": "Arată încă {count}",
         "stellaReaction": "Stella a reacționat cu {emoji}",
@@ -311,35 +325,40 @@
         "jumpToLatest": "Sari la cel mai recent răspuns"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(mesaj gol)",
+        "more": "încă {count}",
+        "openMessage": "Arată acest mesaj și răspunsurile la el",
+        "openTask": "Arată această sarcină și actualizările ei",
+        "replyingToStella": "Răspuns pentru Stella",
+        "replyingToYou": "Răspuns pentru tine",
+        "statusDone": "Finalizat",
+        "statusFailed": "Eșuat",
+        "statusStopped": "Oprit",
+        "statusRunning": "Lucrează"
       },
       "screenshotPreview": {
         "alt": "Previzualizare captură de ecran {index}"
       },
       "timeline": {
         "empty": "Începe o conversație",
-        "loadingConversation": "Se încarcă conversația"
+        "loadingConversation": "Se încarcă conversația",
+        "loadingEarlier": "Se încarcă mesajele anterioare…"
       },
       "userMessage": {
         "showLess": "Arată mai puțin",
         "showMore": "Arată mai mult"
       },
       "voiceSession": {
-        "label": "Ai vorbit cu Stella"
+        "label": "Ai vorbit cu Stella",
+        "durationHours": "{hours} h {minutes} min",
+        "durationMinutes": "{minutes} min {seconds} s",
+        "durationSeconds": "{seconds} s"
       },
       "attach": {
         "failedTitle": "Fișierul nu a putut fi atașat",
         "failedDescription": "{names} nu a putut fi atașat. Salvează-l într-un folder de pe acest computer și încearcă din nou.",
-        "folderDescription": "{names} este un dosar. Atașează în schimb fișierele din el."
+        "folderDescription": "{names} este un dosar. Atașează în schimb fișierele din el.",
+        "readFailed": "Citirea fișierului a eșuat: {name}"
       },
       "attachmentStrip": {
         "showMore": "Afișează încă {count}",
@@ -368,6 +387,592 @@
       "welcome": {
         "intro": "Salut, sunt Stella. Spre deosebire de un chatbot obișnuit, chiar pot face lucruri pentru tine pe computer și pe web în timp ce vorbim.",
         "ask": "Spune-mi ce vrei să-ți iau de pe cap. Iată o mostră din ce pot face:"
+      },
+      "attachmentTray": {
+        "label": "Atașamente"
+      },
+      "cloudStatus": {
+        "retry": "Reîncearcă",
+        "unreachable": "Nu se poate contacta cloudul Stella."
+      },
+      "sendFailure": {
+        "uploadFailed": "Încărcarea a eșuat.",
+        "uploadFailedTitle": "{error} Dă clic pentru a reîncerca.",
+        "retryUpload": "Reîncearcă încărcarea fișierului {name}",
+        "notSent": "Netrimis",
+        "retry": "Reîncearcă",
+        "remove": "Elimină",
+        "notSentReason": "Netrimis.",
+        "runtimeNotResponding": "Mediul de rulare Stella de pe acest computer nu răspunde.",
+        "unconfirmed": "Stella nu a putut confirma că mesajul a fost livrat."
+      },
+      "evidence": {
+        "open": "Deschide {title}",
+        "play": "Redă",
+        "pause": "Pauză",
+        "unavailable": "Indisponibil"
+      },
+      "working": {
+        "compacting": "Compactare",
+        "done": "Finalizat",
+        "doneWith": "Finalizat · {status}",
+        "retrying": "Se reîncearcă: {error}",
+        "compactingConversation": "Se compactează conversația…",
+        "thinking": "Mă gândesc",
+        "thinkingLong": "Mă gândesc bine",
+        "commandFailed": "Comanda a eșuat",
+        "still": {
+          "searching": "Încă mai caut",
+          "lookingForFiles": "Încă mai caut fișiere",
+          "drawing": "Încă desenez",
+          "generating": "Încă generez",
+          "onX": "Încă sunt pe X",
+          "runningIt": "Încă rulează",
+          "workingOnIt": "Încă lucrez la asta",
+          "reading": "Încă citesc",
+          "writing": "Încă scriu",
+          "makingChanges": "Încă fac modificări",
+          "looking": "Încă mă uit",
+          "browsing": "Încă navighez",
+          "usingTheComputer": "Încă folosesc computerul",
+          "buildingIt": "Încă construiesc",
+          "lookingBack": "Încă mă uit în urmă",
+          "makingANote": "Încă îmi notez",
+          "scheduling": "Încă programez",
+          "waitingOnYou": "Încă te aștept",
+          "askingForAccess": "Încă aștept accesul",
+          "onIt": "Încă mă ocup",
+          "filming": "Încă filmez",
+          "mappingItOut": "Încă fac harta",
+          "checkingOnATask": "Încă verific o sarcină",
+          "checkingTasks": "Încă verific sarcinile",
+          "checkingMyNotes": "Încă îmi verific notițele",
+          "switchingOver": "Încă fac trecerea",
+          "movingOver": "Încă mă mut"
+        },
+        "status": {
+          "image": [
+            "Schițez",
+            "Desenez",
+            "Fac o schiță",
+            "Trasez desenul",
+            "Fac o machetă",
+            "Pictez un tablou",
+            "Pregătesc un vizual",
+            "Creez o imagine",
+            "Mă duc acolo"
+          ],
+          "mediaGenerate": [
+            "Îl creez",
+            "Îl generez",
+            "Pornesc randarea",
+            "E la cuptor"
+          ],
+          "x": [
+            "Verific pe X",
+            "Mă uit pe X",
+            "Caut pe X"
+          ],
+          "imageGen": [
+            "Schițez",
+            "Desenez",
+            "Fac o schiță",
+            "Trasez desenul",
+            "Fac o machetă",
+            "Pictez un tablou",
+            "Pregătesc un vizual",
+            "Creez o imagine",
+            "Pornesc randarea",
+            "Pregătesc scena"
+          ],
+          "web": [
+            "Caut",
+            "Mă documentez",
+            "Fac o căutare",
+            "Verific online",
+            "Caut pe web",
+            "Mă uit după asta",
+            "Navighez",
+            "Îi dau de urmă",
+            "Întreb internetul",
+            "Aflu acum"
+          ],
+          "schedule": [
+            "Programez",
+            "Trec în calendar",
+            "Notez cu creionul",
+            "Rezerv intervalul",
+            "Rețin data",
+            "Adaug în calendarul tău",
+            "Fixez ora",
+            "Îmi notez",
+            "Setez un memento",
+            "Pun în program"
+          ],
+          "context": [
+            "Mă uit în urmă",
+            "Îmi verific notițele",
+            "Verific notițele recente",
+            "Caut referința",
+            "Verific activitatea recentă",
+            "Caut contextul",
+            "Mă pun la curent",
+            "Mă orientez",
+            "Mă uit la ce contează"
+          ],
+          "remember": [
+            "Îmi notez",
+            "Pun la dosar",
+            "Scriu asta",
+            "Țin minte asta",
+            "Notez repede",
+            "Păstrez pentru mai târziu",
+            "Pun bine deoparte",
+            "Adaug la notițele mele"
+          ],
+          "agentWork": [
+            "Mă ocup",
+            "Lucrez la asta",
+            "Am înțeles",
+            "Rezolv",
+            "Am eu grijă",
+            "Pun în ordine",
+            "Fac ce trebuie",
+            "Fac să se întâmple",
+            "O secundă",
+            "Un moment"
+          ],
+          "stopAgent": [
+            "Opresc",
+            "Pun punct",
+            "Închei",
+            "Opresc tot",
+            "Întrerup",
+            "Mă retrag"
+          ],
+          "shellCommand": [
+            "Rulez",
+            "Lucrez la asta",
+            "Rulez o comandă",
+            "Duc la capăt",
+            "Mă ocup",
+            "Rezolv",
+            "Fac să se întâmple",
+            "O secundă"
+          ],
+          "code": [
+            "Lucrez la asta",
+            "Duc la capăt",
+            "Mă ocup",
+            "Rezolv",
+            "Fac să se întâmple",
+            "O secundă"
+          ],
+          "read": [
+            "Citesc",
+            "Trec în revistă",
+            "Arunc o privire",
+            "Citesc cap-coadă",
+            "Verific fișierul",
+            "Citesc pe diagonală",
+            "Îl deschid",
+            "Citesc puțin"
+          ],
+          "write": [
+            "Scriu",
+            "Salvez",
+            "Scriu totul",
+            "Pun pe hârtie",
+            "Redactez fișierul",
+            "Termin de scris",
+            "Pregătesc totul"
+          ],
+          "edit": [
+            "Editez",
+            "Fac modificări",
+            "Ajustez puțin",
+            "Actualizez",
+            "Rafinez",
+            "Fac ajustări",
+            "Fac retușuri"
+          ],
+          "applyPatch": [
+            "Fac modificări",
+            "Aplic modificările",
+            "Editez codul",
+            "Aplic un patch",
+            "Leg totul",
+            "Pun totul cap la cap",
+            "Actualizez codul"
+          ],
+          "strReplace": [
+            "Editez",
+            "Fac modificări",
+            "Ajustez puțin",
+            "Actualizez textul",
+            "Fac înlocuiri",
+            "Rafinez"
+          ],
+          "grep": [
+            "Caut",
+            "Mă uit după asta",
+            "Îi dau de urmă",
+            "Scanez totul",
+            "Îl găsesc",
+            "Sap mai adânc",
+            "Caut în fișiere"
+          ],
+          "glob": [
+            "Caut fișiere",
+            "Găsesc fișiere",
+            "Scanez folderul",
+            "Caut printre fișiere",
+            "Dau de urma fișierelor",
+            "Răsfoiesc fișierele"
+          ],
+          "viewImage": [
+            "Arunc o privire",
+            "Mă uit la imagine",
+            "Verific imaginea",
+            "Mă uit la ea",
+            "Studiez imaginea",
+            "O examinez"
+          ],
+          "writeStdin": [
+            "Trimit datele",
+            "Tastez",
+            "Transmit mai departe",
+            "Introduc datele",
+            "Răspund",
+            "Trimit acum"
+          ],
+          "toolSearch": [
+            "Caut instrumentul potrivit",
+            "Caut instrumente",
+            "Aleg un instrument",
+            "Caut printre instrumente",
+            "Pregătesc instrumentele",
+            "Aleg metoda"
+          ],
+          "requestCredential": [
+            "Cer acces",
+            "Solicit acces",
+            "Cer permisiunea",
+            "Pregătesc accesul",
+            "Verific accesul",
+            "Cer conectarea"
+          ],
+          "askUser": [
+            "Te întreb",
+            "Verific cu tine",
+            "Te aștept",
+            "Aștept decizia ta",
+            "Întreb mai întâi",
+            "Îți cer părerea"
+          ],
+          "requestSecureInput": [
+            "Cer o valoare",
+            "Solicit acces",
+            "Te rog să completezi",
+            "Pregătesc accesul",
+            "Aștept o valoare",
+            "Cer detaliile"
+          ],
+          "useSecureValue": [
+            "O folosesc fără să mă uit",
+            "Completez câmpul",
+            "O introduc",
+            "Transmit mai departe",
+            "O predau",
+            "O trec în câmp"
+          ],
+          "multiToolUseParallel": [
+            "Jonglez cu câteva lucruri",
+            "Fac mai multe lucruri",
+            "Lucrez în paralel",
+            "Mă ocup de câteva lucruri",
+            "Fac multitasking",
+            "Rulez totul împreună"
+          ],
+          "importSource": [
+            "Îl aduc aici",
+            "Îl import",
+            "Îl preiau",
+            "Încarc sursa",
+            "Îl obțin",
+            "Îl citesc"
+          ],
+          "scriptDraft": [
+            "Fac o ciornă",
+            "Fac o schiță",
+            "Scriu scriptul",
+            "Pun totul cap la cap",
+            "Trasez structura",
+            "Schițez pașii"
+          ],
+          "html": [
+            "Construiesc",
+            "Pun totul cap la cap",
+            "Așez în pagină",
+            "Fac designul",
+            "Fac o machetă",
+            "Schițez pagina"
+          ],
+          "computerUse": [
+            "Folosesc computerul",
+            "Lucrez pe desktop",
+            "Controlez computerul",
+            "Rezolv",
+            "Mă ocup"
+          ],
+          "browser": [
+            "Folosesc browserul",
+            "Mă documentez",
+            "Navighez",
+            "Verific pagina",
+            "Mă ocup"
+          ],
+          "task": [
+            "Mă ocup",
+            "Rezolv",
+            "Lucrez la asta",
+            "Am eu grijă",
+            "Duc la capăt",
+            "Fac să se întâmple"
+          ],
+          "cronAdd": [
+            "Programez",
+            "Pregătesc totul",
+            "Adaug",
+            "Notez cu creionul",
+            "Rezerv intervalul"
+          ],
+          "cronList": [
+            "Verific programările",
+            "Mă uit ce e planificat",
+            "Trec în revistă programările",
+            "Deschid programările"
+          ],
+          "cronRemove": [
+            "Șterg",
+            "Elimin",
+            "Anulez",
+            "Scot din program"
+          ],
+          "cronRun": [
+            "Rulez",
+            "Dau startul",
+            "Declanșez",
+            "Pun în mișcare"
+          ],
+          "cronUpdate": [
+            "Actualizez programarea",
+            "Ajustez",
+            "Reprogramez",
+            "Ajustez ora"
+          ],
+          "heartbeatGet": [
+            "Fac o verificare rapidă",
+            "Iau pulsul",
+            "Verific starea",
+            "Văd cum merge"
+          ],
+          "heartbeatRun": [
+            "Rulez o verificare",
+            "Fac o verificare rapidă",
+            "Iau pulsul",
+            "Testez"
+          ],
+          "heartbeatUpsert": [
+            "Salvez starea",
+            "Actualizez verificarea",
+            "Trec în jurnal",
+            "Înregistrez"
+          ],
+          "heartbeat": [
+            "Fac o verificare rapidă",
+            "Iau pulsul",
+            "Verific starea"
+          ],
+          "bashOutput": [
+            "Verific rezultatul",
+            "Văd cum a mers",
+            "Văd cum stă treaba"
+          ],
+          "killShell": [
+            "Opresc",
+            "Întrerup",
+            "Închei"
+          ],
+          "webSearch": [
+            "Caut pe web",
+            "Mă documentez",
+            "Verific online",
+            "Caut",
+            "Întreb internetul"
+          ],
+          "webFetch": [
+            "Citesc o pagină",
+            "Deschid pagina",
+            "Verific pagina",
+            "Citesc online"
+          ],
+          "multiEdit": [
+            "Editez",
+            "Fac modificări",
+            "Ajustez puțin",
+            "Actualizez"
+          ],
+          "notebookEdit": [
+            "Editez notebookul",
+            "Fac modificări",
+            "Actualizez"
+          ],
+          "ls": [
+            "Caut fișiere",
+            "Verific folderul",
+            "Răsfoiesc fișierele"
+          ],
+          "find": [
+            "Caut fișiere",
+            "Găsesc fișiere",
+            "Caut printre fișiere"
+          ],
+          "todoWrite": [
+            "Planific totul",
+            "Fac un plan",
+            "Pun pașii în ordine"
+          ],
+          "noResponse": [
+            "Închei",
+            "Termin",
+            "Aproape gata"
+          ],
+          "switchTo": [
+            "Fac trecerea",
+            "Continui în altă parte",
+            "Schimb viteza"
+          ],
+          "switchDestination": [
+            "Mă mut",
+            "Schimb locul",
+            "Continui în altă parte",
+            "Mă duc acolo"
+          ],
+          "map": [
+            "Fac o hartă",
+            "Cartografiez",
+            "Caut pe hartă",
+            "Pun pe hartă"
+          ],
+          "connectorStatus": [
+            "Îți verific conexiunile",
+            "Îți verific conturile",
+            "Văd ce e conectat"
+          ],
+          "videoGen": [
+            "Fac un videoclip",
+            "Filmez",
+            "Pornesc camera",
+            "Pornesc randarea"
+          ],
+          "history": [
+            "Mă uit în urmă"
+          ],
+          "taskHistory": [
+            "Verific o sarcină"
+          ],
+          "taskList": [
+            "Verific sarcinile"
+          ],
+          "memory": [
+            "Îmi verific notițele",
+            "Mă uit în urmă",
+            "Îmi deschid notițele"
+          ],
+          "slackMemory": [
+            "Îmi verific notițele",
+            "Mă uit în urmă",
+            "Mă pun la curent"
+          ],
+          "slackRepo": [
+            "Aleg repository-ul",
+            "Aleg proiectul"
+          ],
+          "fallback": [
+            "Lucrez la asta",
+            "Mă ocup",
+            "O secundă",
+            "Un moment",
+            "Rezolv",
+            "Mă uit la asta",
+            "Am preluat cazul"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Se așteaptă {name}",
+        "working": "Lucrează…",
+        "completed": "Finalizat",
+        "aMessage": "un mesaj",
+        "counts": {
+          "running": {
+            "one": "{count} în curs",
+            "few": "{count} în curs",
+            "other": "{count} în curs"
+          },
+          "done": {
+            "one": "{count} finalizată",
+            "few": "{count} finalizate",
+            "other": "{count} finalizate"
+          },
+          "stopped": {
+            "one": "{count} oprită",
+            "few": "{count} oprite",
+            "other": "{count} oprite"
+          },
+          "failed": {
+            "one": "{count} eșuată",
+            "few": "{count} eșuate",
+            "other": "{count} eșuate"
+          },
+          "failedTask": {
+            "one": "{count} eșuată — {name}",
+            "few": "{count} eșuate — {name}",
+            "other": "{count} eșuate — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Acest model"
+      },
+      "resource": {
+        "canvas": "Canvas"
+      },
+      "brainPlace": {
+        "thisComputer": "acest computer",
+        "yourComputer": "computerul tău",
+        "anotherComputer": "alt computer",
+        "workingHereUntil": "Lucrează pe acest computer până revine {away}",
+        "workingInCloudUntil": "Lucrează în cloud până revine {away}",
+        "workingOnUntil": "Lucrează pe {computer} până revine {away}",
+        "signInRequired": "Conectează-te la Stella ca să alegi unde rulează.",
+        "conversationGone": "Această conversație nu există pentru acest cont.",
+        "readFailed": "Nu s-a putut afla unde rulează Stella ({status})."
+      },
+      "notice": {
+        "outputLimit": "Răspunsul Stellei a fost întrerupt la limita de ieșire a modelului.",
+        "couldntAnswer": "Stella nu a putut răspunde acum. Încearcă din nou.",
+        "claudeCodeMissing": "Stella nu a putut răspunde: Claude Code nu este instalat pe acest computer.",
+        "stopped": "Oprit.",
+        "modelUnavailable": "{model} este indisponibil momentan. Încearcă din nou peste câteva minute sau alege alt model.",
+        "couldntAnswerModelUnavailable": "Stella nu a putut răspunde: {model} este indisponibil momentan. Încearcă din nou peste câteva minute sau alege alt model.",
+        "geminiLimit": "Stella nu a putut răspunde: contul tău Google a atins limita de utilizare Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella nu a putut răspunde: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Uită-te la această captură.",
+        "attachedContext": "Ajută-mă cu contextul atașat."
       }
     },
     "media": {
@@ -471,7 +1076,9 @@
         "submitting": "Se trimite…",
         "title": "Media",
         "transformVideo": "Transformă videoclipul"
-      }
+      },
+      "download3dModel": "Descarcă modelul 3D",
+      "downloadResult": "Descarcă rezultatul"
     },
     "usage": {
       "calls": {
@@ -557,7 +1164,15 @@
       },
       "truncatedWarning": "Se afișează cele mai recente 10.000 de apeluri din acest interval. Restrânge intervalul de timp pentru totaluri exacte.",
       "tryAgain": "Încearcă din nou",
-      "viewAllThreads": "Vezi toate firele"
+      "viewAllThreads": "Vezi toate firele",
+      "execution": {
+        "orchestrator": "Orchestrator",
+        "subAgent": "Subagent",
+        "agent": "Agent"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "necunoscut",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -574,7 +1189,13 @@
       "tryingOn": "Probarea aspectelor",
       "keep": "Păstrează",
       "default": "Implicit",
-      "kept": "Păstrat. Cere-i Stellei să schimbe orice altceva."
+      "kept": "Păstrat. Cere-i Stellei să schimbe orice altceva.",
+      "places": "Locații",
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "days": "{count} z"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Sari la final",
@@ -811,7 +1432,7 @@
         "usedOneTime": "din utilizarea gratuită folosit",
         "rollingNote": "Îți împarte utilizarea ca o perioadă aglomerată să nu consume toată săptămâna.",
         "weeklyNote": "Îți împarte utilizarea ca o săptămână să nu consume toată luna.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "Limitele de 5 ore și săptămânale îți distribuie utilizarea pe parcursul lunii, astfel încât o perioadă aglomerată să nu o consume pe toată.",
         "lighterModel": {
           "rolling": "Ai folosit {percent} din limita de {hours} ore, așa că chaturile noi folosesc modelul mai ușor până la {date}.",
           "weekly": "Ai folosit {percent} din limita săptămânală, așa că chaturile noi folosesc modelul mai ușor până la {date}.",
@@ -879,6 +1500,17 @@
         "pro": "Utilizare mai mare",
         "max": "Cea mai mare utilizare"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Upgrade",
+      "descriptionWill": "{model} nu este disponibil în planul {plan}. Stella va folosi modelul recomandat. Fă upgrade ca să schimbi modelul.",
+      "descriptionIs": "{model} nu este disponibil în planul {plan}. Stella folosește modelul recomandat. Fă upgrade ca să schimbi modelul."
+    },
+    "byok": {
+      "useMyOwnKey": "Folosește propria mea cheie"
+    },
+    "planUsage": {
+      "tabsLabel": "Plan și utilizare"
     }
   },
   "chat": {
@@ -955,65 +1587,218 @@
       "pillAction": "Conectează-ți planul",
       "continue": "Am conectat {plan}. Continuă.",
       "continueUpgraded": "Acum am {plan}. Continuă.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Sau conectează un abonament pe care îl ai deja",
+      "orConnectChatGpt": "Sau conectează abonamentul tău ChatGPT",
+      "planReady": "Planul tău {plan} este activ.",
+      "planSending": "Planul tău {plan} este activ. Se trimite mesajul…",
       "starterLead": "Folosești AI-ul de început. Ai Claude, ChatGPT sau Gemini?",
       "starterLeadChatGpt": "Folosești AI-ul de început. Ai ChatGPT?",
       "starterAction": "Conectează fără cost suplimentar"
+    },
+    "providerError": {
+      "chooseModel": "Alege modelul",
+      "upgrade": "Upgrade",
+      "openAiPlans": "Deschide Abonamente AI",
+      "chatGptMissing": {
+        "title": "Conectează-te la ChatGPT pe acest computer",
+        "description": "Modelul ChatGPT selectat are nevoie ca ChatGPT să fie conectat aici. Conectează-te din Setări › Abonamente AI sau alege alt model."
+      },
+      "keyNeeded": {
+        "title": "Este necesară cheia furnizorului",
+        "description": "Stella nu a putut folosi modelul selectat, deoarece cheia lui API lipsește sau nu poate fi citită. Adaug-o sau verific-o din nou în Modele ori alege alt model.",
+        "descriptionNamed": "Stella nu a putut folosi modelul selectat, deoarece cheia API {name} lipsește sau nu poate fi citită. Adaug-o sau verific-o din nou în Modele ori alege alt model.",
+        "addKey": "Adaugă cheia {name}"
+      },
+      "modelUnavailable": {
+        "title": "Model indisponibil",
+        "routeDescription": "Stella nu a putut folosi modelul selectat. Alege alt model ca să continui.",
+        "description": "Stella nu a putut folosi modelul selectat cu furnizorul lui. Alege alt model ca să continui."
+      },
+      "noModel": {
+        "title": "Niciun model disponibil",
+        "description": "Conectează-te ca să folosești Stella sau adaugă propria cheie de furnizor ca să continui."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code nu poate porni"
+      },
+      "claudeUsageLimit": {
+        "title": "Limita de utilizare Claude a fost atinsă",
+        "description": "Abonamentul tău Claude a atins limita de utilizare. Încearcă din nou după ce se resetează."
+      },
+      "chatGptAuth": {
+        "title": "Conectează-te din nou la ChatGPT",
+        "description": "ChatGPT a încheiat autentificarea acestui computer. Conectează-te din nou din Abonamente AI sau alege alt model."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT nu permite folosirea Stella cu acest cont",
+        "description": "ChatGPT spune că acest cont sau spațiu de lucru nu își poate folosi abonamentul în alte aplicații. Conectează un cont ChatGPT al cărui abonament include Codex sau alege alt model."
+      },
+      "chatGptUsageLimit": {
+        "title": "Limita de utilizare ChatGPT a fost atinsă",
+        "description": "Limita de utilizare a abonamentului tău ChatGPT a fost atinsă. Alege alt model acum sau încearcă din nou după ce se resetează."
+      },
+      "geminiUsageLimit": {
+        "title": "Limita de utilizare Gemini a fost atinsă",
+        "description": "Cota Gemini sau creditele AI ale contului tău Google s-au epuizat. Alege alt model acum sau încearcă din nou după ce Google le resetează."
+      },
+      "geminiLogin": {
+        "title": "Gemini este deconectat pe acest computer",
+        "description": "Conectează-te cu Google din Setări › Abonamente AI sau alege alt model."
+      },
+      "providerUsageLimit": {
+        "title": "Limita furnizorului tău de modele a fost atinsă",
+        "description": "Furnizorul modelului selectat spune că abonamentul, cota sau creditele tale s-au epuizat. Alege alt model sau verifică acel cont."
+      },
+      "rateLimit": {
+        "tooManyTitle": "Prea multe solicitări deodată",
+        "title": "Limita de utilizare a modelului a fost atinsă",
+        "description": "Acest model a atins o limită temporară de utilizare. Alege alt model sau încearcă din nou în scurt timp.",
+        "stellaDetail": "Stella primește de la acest cont mai multe solicitări de model decât acceptă deodată. Așteaptă un minut și încearcă din nou."
+      },
+      "accountAuth": {
+        "title": "Conectează-te din nou",
+        "description": "Stella are nevoie să-ți reconectezi contul înainte de a continua."
+      },
+      "providerAccess": {
+        "title": "Este necesar accesul la furnizor",
+        "description": "Reconectează furnizorul selectat sau alege alt model ca să continui."
+      },
+      "chatGptModelRestriction": {
+        "title": "Acest model nu este inclus în abonamentul tău ChatGPT",
+        "description": "ChatGPT nu oferă modelul selectat acestui cont. Alege unul dintre modelele din abonamentul tău."
+      },
+      "contextLimit": {
+        "title": "Această conversație este prea lungă",
+        "description": "Începe o conversație nouă sau elimină câteva atașamente, apoi încearcă din nou."
+      },
+      "contentBlocked": {
+        "title": "Modelul nu a putut răspunde la asta",
+        "description": "Modelul a blocat această solicitare. Încearcă s-o reformulezi sau alege alt model."
+      },
+      "localModelUnreachable": {
+        "title": "Modelul tău local nu rulează"
+      },
+      "localModelMissing": {
+        "title": "Acel model local nu este instalat"
+      },
+      "timeout": {
+        "title": "Răspunsul a durat prea mult",
+        "description": "Modelul a răspuns prea greu. Încearcă din nou."
+      },
+      "network": {
+        "title": "Stella nu s-a putut conecta",
+        "description": "Verifică-ți conexiunea la internet și încearcă din nou."
+      },
+      "modelUnavailableNow": {
+        "title": "Acest model este indisponibil momentan"
+      },
+      "couldntAnswer": {
+        "title": "Stella nu a putut răspunde acum"
+      },
+      "serviceUnavailable": {
+        "title": "Stella are probleme de conectare",
+        "description": "Serviciul de modele este temporar indisponibil. Încearcă din nou peste câteva momente."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT nu a acceptat solicitarea",
+        "description": "ChatGPT a refuzat această solicitare pe abonamentul tău. Încearcă din nou sau alege alt model."
+      },
+      "malformed": {
+        "title": "Stella nu a putut trimite solicitarea",
+        "description": "Formatul solicitării nu a fost acceptat. Încearcă din nou."
+      },
+      "unknown": {
+        "title": "Stella nu a putut termina",
+        "description": "Stella nu a putut termina acest răspuns. Încearcă din nou."
+      },
+      "planLimit": {
+        "description": "Stella face o pauză până când limita ta se resetează. Adaugă credit suplimentar sau treci la un plan superior ca să continui acum."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella încă pornește",
+      "startingDescription": "Încearcă din nou peste câteva momente.",
+      "syncingTitle": "Autentificarea încă se sincronizează",
+      "syncingDescription": "Așteaptă câteva secunde și încearcă din nou.",
+      "setupTitle": "Configurarea Stella este incompletă",
+      "setupDescription": "Repornește Stella și încearcă din nou.",
+      "couldNotStartTitle": "Stella nu a putut porni",
+      "runtimeMissing": "Mediul de rulare Stella nu este disponibil.",
+      "runtimeUnavailable": "Mediul de rulare Stella nu este disponibil.",
+      "holdFailed": "Mesajul nu a putut fi pus în așteptare după cel dinainte. Trimite-l din nou peste câteva momente."
+    },
+    "messageNotSent": "Mesaj netrimis",
+    "messageNotDelivered": "Mesaj nelivrat",
+    "safeguard": {
+      "failed": "Nu a mers: {error}",
+      "title": "Acest răspuns a fost oprit",
+      "titleAfterRemoval": "Oprit în continuare de sistemul de siguranță",
+      "description": "Se poate întâmpla din greșeală. Elimină mesajele la care s-a oprit și continuă.",
+      "descriptionSwitch": "Se poate întâmpla din greșeală. Elimină mesajele la care s-a oprit și continuă sau mergi mai departe cu {label}.",
+      "descriptionModel": "Sistemul de siguranță al modelului {model} l-a oprit. Se poate întâmpla din greșeală. Elimină mesajele la care s-a oprit și continuă.",
+      "descriptionModelSwitch": "Sistemul de siguranță al modelului {model} l-a oprit. Se poate întâmpla din greșeală. Elimină mesajele la care s-a oprit și continuă sau mergi mai departe cu {label}.",
+      "descriptionAfterRemoval": "Probabil că ceva de mai devreme din conversație îl declanșează. Elimină și aceste mesaje sau începe de la zero: istoricul tău rămâne, iar Stella o ia de la capăt fără contextul anterior.",
+      "remove": "Elimină mesajele",
+      "continueWith": "Continuă cu {label}",
+      "startFresh": "Începe de la zero",
+      "cleared": "Ai început de la zero. Stella nu mai vede conversația dinaintea acestui punct.",
+      "continuing": "Se continuă cu {label}.",
+      "stoppedReply": "Sistemul de siguranță al modelului a oprit acest răspuns."
+    },
+    "messageSound": {
+      "unavailable": "Setările sunetului pentru mesaje nu sunt disponibile în această fereastră."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Se anulează…",
+      "done": "Gata",
+      "finishing": "Se finalizează…",
+      "useCloudBrowser": "Folosește browserul Stella"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "Introdu acest cod pe site, apoi revino aici.",
+      "codeLabel": "Cod",
+      "copied": "Copiat",
+      "copy": "Copiază codul",
+      "open": "Deschide site-ul",
+      "title": "Conectează-te la {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Nu a mers. Încearcă din nou.",
+      "expired": "Această autentificare nu mai este necesară.",
+      "liveView": "Nu s-a putut încărca pagina de autentificare. Încearcă din nou.",
+      "liveViewBoundary": "Nu s-a putut încărca pagina de autentificare.",
+      "verificationUrl": "Nu s-a putut deschide pagina respectivă."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Introdu un cod pentru {origin}",
+      "open": "Deschide",
+      "signIn": "Conectează-te la {origin}",
+      "title": "Are nevoie de tine"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella îți va cere să te conectezi din nou data viitoare.",
+      "confirmTitle": "Te deconectezi de pe toate site-urile?",
+      "defaultProfile": "Autentificări salvate",
+      "description": "Site-uri pe care Stella s-a autentificat pentru tine.",
+      "reset": "Resetează",
+      "resetComplete": "Te-ai deconectat de pe toate site-urile.",
+      "resetFailed": "Nu te-ai putut deconecta. Încearcă din nou.",
+      "resetting": "Se resetează…",
+      "title": "Autentificări în browser"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Conectează-te ca să continui. Stella nu poate vedea ce tastezi.",
+      "checking": "Se finalizează autentificarea la {origin}",
+      "frameTitle": "Conectează-te la {origin}",
+      "localNotice": "Stella nu poate vedea ce tastezi",
+      "localOriginFallback": "Am trecut la browserul Stella pentru a finaliza autentificarea.",
+      "localTransferFallback": "Nu s-a putut confirma autentificarea. Încearcă din nou în browserul Stella.",
+      "preparing": "Se încarcă autentificarea…",
+      "privateNotice": "Stella nu poate vedea ce tastezi",
+      "resumingBody": "Stella va continua de unde a rămas.",
+      "title": "Conectează-te la {origin}"
     }
   },
   "cloudConnector": {
@@ -1031,7 +1816,9 @@
       "connected": "Google conectat",
       "connectedBody": "{email} este conectat la Stella.",
       "failed": "Google nu s-a conectat",
-      "failedBody": "Reîncepe conectarea Google din Stella."
+      "failedBody": "Reîncepe conectarea Google din Stella.",
+      "signInFirst": "Conectează-te la Stella, apoi conectează din nou Google.",
+      "checkConnection": "Verifică conexiunea și încearcă din nou."
     }
   },
   "common": {
@@ -1057,12 +1844,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Dictează un mesaj",
+      "dictateStop": "Oprește dictarea și trimite",
+      "readAloudOff": "Citește răspunsurile cu voce tare: dezactivat",
+      "readAloudOn": "Citește răspunsurile cu voce tare: activat",
+      "voice": "Începe o conversație vocală",
+      "voiceStop": "Încheie conversația vocală"
     },
     "badge": {
       "running": {
@@ -1072,20 +1859,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Deschide în Stella",
+      "typing": "Stella răspunde"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Întreab-o pe Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Închide caseta de mesaj",
+      "open": "Întreab-o pe Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Ascunde însoțitorul",
+      "openStella": "Deschide Stella",
+      "quit": "Închide Stella"
     }
   },
   "desktop": {
@@ -1099,6 +1886,13 @@
         "quit": "Închide",
         "relaunch": "Repornește",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Copiază comanda",
+        "message": "Linux poate închide Stella fără avertisment pe acest computer",
+        "detailNoRtkit": "Stella a fost pornită cu o limită de timp CPU în timp real de 0, așa că Linux poate închide părți din ea fără avertisment: fereastra se poate reîncărca sau Stella se poate închide singură.\n\nAsta se întâmplă când RealtimeKit (rtkit) nu este instalat: PipeWire stabilește atunci această limită pentru desktopul tău, iar toate aplicațiile pe care le deschizi din el o moștenesc.\n\nCa să rezolvi problema, instalează rtkit (de exemplu {pacman} sau {apt}), apoi închide sesiunea și autentifică-te din nou.\n\nSau, fără să instalezi nimic, dezactivează solicitarea de timp real a PipeWire pentru aplicații: {button} pune comanda în clipboard. Ruleaz-o într-un terminal, apoi închide sesiunea și autentifică-te din nou.",
+        "detailInherited": "Stella a fost pornită cu o limită de timp CPU în timp real de 0, așa că Linux poate închide părți din ea fără avertisment: fereastra se poate reîncărca sau Stella se poate închide singură.\n\nProgramul care a deschis Stella i-a transmis această limită. Închide sesiunea și autentifică-te din nou, apoi deschide Stella din meniul de aplicații. Dacă se întâmplă în continuare, rulează {command} într-un terminal: rezultatul nu ar trebui să fie 0. Desktopurile fără RealtimeKit (rtkit) provoacă asta prin PipeWire, iar instalarea rtkit rezolvă problema."
       }
     },
     "oauth": {
@@ -1127,6 +1921,313 @@
     },
     "update": {
       "holding": "Se actualizează Stella"
+    },
+    "startup": {
+      "profileInUse": "O altă copie Stella rulează încă pe acest computer și nu răspunde. Repornirea computerului o va închide.",
+      "failedFallback": "Stella a întâmpinat o eroare la pornire."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Această modificare a împiedicat Stella să funcționeze, așa că a fost anulată.",
+        "stoppedShowing": "Această modificare a împiedicat afișarea Stella, așa că a fost anulată.",
+        "runtimeStopped": "Această modificare a împiedicat pornirea mediului de rulare Stella, așa că a fost anulată.",
+        "runtimeWouldNotStart": "Mediul de rulare Stella nu pornește cu această modificare, așa că nu a fost adăugată.",
+        "windowCouldNotShow": "Fereastra nu a putut afișa această modificare."
+      },
+      "unknownUpdate": "Actualizare necunoscută."
+    },
+    "menu": {
+      "delete": "Șterge",
+      "forceReload": "Forțează reîncărcarea",
+      "bringAllToFront": "Adu toate în prim-plan",
+      "help": "Ajutor",
+      "hideOthers": "Ascunde restul",
+      "minimize": "Minimizează",
+      "pasteAndMatchStyle": "Lipește și potrivește stilul",
+      "redo": "Refă",
+      "actualSize": "Dimensiune reală",
+      "selectAll": "Selectează tot",
+      "services": "Servicii",
+      "openRecent": "Deschide recente",
+      "clearMenu": "Degajează meniul",
+      "showSubstitutions": "Afișează substituirile",
+      "smartQuotes": "Ghilimele inteligente",
+      "smartDashes": "Liniuțe inteligente",
+      "textReplacement": "Înlocuire text",
+      "startSpeaking": "Începe enunțarea",
+      "stopSpeaking": "Oprește enunțarea",
+      "toggleDeveloperTools": "Comută instrumentele pentru dezvoltatori",
+      "toggleFullScreen": "Comută ecranul complet",
+      "undo": "Anulează",
+      "showAll": "Afișează tot",
+      "window": "Fereastră",
+      "zoom": "Zoom",
+      "zoomIn": "Mărește",
+      "zoomOut": "Micșorează",
+      "checkSpellingWhileTyping": "Verifică ortografia în timpul tastării",
+      "file": "Fișier",
+      "edit": "Editare",
+      "view": "Vizualizare",
+      "share": "Partajează",
+      "closeWindow": "Închide fereastra",
+      "close": "Închide",
+      "about": "Despre",
+      "aboutApp": "Despre {app}",
+      "hideApp": "Ascunde {app}",
+      "quitApp": "Termină {app}",
+      "exit": "Ieșire",
+      "quit": "Termină",
+      "substitutions": "Substituiri",
+      "speech": "Enunțare"
+    },
+    "power": {
+      "working": "Stella lucrează"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Această aplicație nu mai este pe acest computer.",
+        "noHelper": "Această aplicație nu are un program ajutător pe acest computer.",
+        "untrusted": "Programul ajutător al acestei aplicații nu rulează pentru alte dispozitive: Stella nu l-a salvat pe acest computer.",
+        "changed": "Programul ajutător al acestei aplicații s-a schimbat de când l-a salvat Stella, așa că nu rulează. Cere-i Stellei, pe acest computer, să salveze din nou aplicația.",
+        "badPath": "Aceasta nu este o cale a programului ajutător al aplicației.",
+        "badMethod": "Programul ajutător al aplicației nu acceptă cereri {method}.",
+        "tooLarge": "Ce trimite aplicația către programul ei ajutător de pe alt dispozitiv este limitat la {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "Microfonul nu a pornit: verifică dacă este conectat unul și dacă Stella are voie să-l folosească",
+        "micUnavailable": "Microfonul nu este disponibil: este dezactivat în setările Stella sau Stella nu are voie să-l folosească",
+        "micCouldNotOpen": "Microfonul nu a putut fi deschis",
+        "micStopped": "Microfonul s-a oprit",
+        "audioTookTooLong": "Citirea acestui fișier audio a durat prea mult",
+        "audioTooLong": "Acest fișier audio este prea lung pentru a fi transcris",
+        "audioSampleRate": "Rata de eșantionare a acestui fișier audio nu este una pe care Stella o poate citi",
+        "audioChannels": "Acest fișier audio are mai multe canale decât poate citi Stella",
+        "dictationNotReady": "Dictarea Stella nu este încă pregătită: încearcă din nou într-o clipă"
+      },
+      "versionGone": "Această versiune nu mai este în această conversație.",
+      "engineDidNotStart": "Motorul de ferestre Stella nu a pornit-o (niciun răspuns în {seconds} s)",
+      "fileGone": "Fișierul vizualizării a dispărut.",
+      "cannotRead": "Vizualizarea nu poate fi citită: {error}",
+      "folders": {
+        "nothingAt": "Nu există nimic la „{path}” în folder",
+        "gone": "Folderul „{name}” nu mai există: alege-l din nou",
+        "moved": "Folderul „{name}” a fost mutat sau modificat: alege-l din nou",
+        "replaced": "Folderul „{name}” a fost înlocuit cu altul: alege-l din nou",
+        "protected": "Acestea sunt datele proprii ale Stellei, la care vizualizările nu au acces: alege alt folder",
+        "cannotRead": "Sistemul nu îi permite Stellei să citească „{path}”",
+        "cannotChange": "Sistemul nu îi permite Stellei să modifice „{path}”",
+        "exists": "„{path}” există deja",
+        "outside": "„{path}” duce în afara folderului, așa că vizualizarea nu poate ajunge acolo",
+        "needsView": "Folderele funcționează într-o vizualizare sau aplicație creată de instrumentul de vizualizări și deschisă pe acest computer",
+        "protectedPath": "„{path}” face parte din datele proprii ale Stellei, la care vizualizările nu au acces",
+        "notFolderAnymore": "„{name}” nu mai este un folder",
+        "fileInPath": "„{name}” din „{path}” este un fișier, nu un folder",
+        "folderNotFile": "„{path}” este un folder, nu un fișier",
+        "tooBigToRead": "„{path}” are {size} MB; vizualizările citesc fișiere de până la {max} MB (folosește {call} pentru a afișa sau a păstra unul mai mare)",
+        "isFolder": "„{path}” este un folder",
+        "fileNotFolder": "„{path}” este un fișier, nu un folder",
+        "isFile": "„{path}” este un fișier",
+        "copyEntries": "Număr maxim de fișiere și foldere create la o copiere: {count}",
+        "copyBytes": "O copiere poate transfera cel mult {gigabytes} GB",
+        "tooBigToHold": "„{path}” depășește {gigabytes} GB, prea mult pentru o vizualizare",
+        "holdsData": "„{path}” conține date proprii ale Stellei, pe care vizualizările nu le pot muta sau copia",
+        "insideItself": "„{path}” nu poate fi pus în el însuși",
+        "existsOverwrite": "„{path}” există deja (transmite {option} pentru a-l înlocui)",
+        "onlyFileReplaces": "„{path}” există deja; un fișier poate fi înlocuit doar cu un fișier",
+        "differentDisks": "„{from}” și „{to}” sunt pe discuri diferite: copiază elementul, apoi șterge originalul",
+        "notThisView": "Folderul nu mai aparține acestei vizualizări: alege-l din nou cu {call}",
+        "pickedGone": "{path} nu există",
+        "pickedNotFolder": "{path} nu este un folder",
+        "wholeDisk": "Un disc întreg nu poate fi folderul unei vizualizări: alege un folder de pe el",
+        "bytesLimit": "Datele trimise de o vizualizare pot avea cel mult {megabytes} MB",
+        "holdsDataRemove": "„{path}” conține date proprii ale Stellei, pe care vizualizările nu le pot șterge"
+      },
+      "trash": {
+        "otherDisk": "{name} este pe alt disc decât Coșul de gunoi, așa că nu a fost șters",
+        "failed": "{name} nu a putut fi mutat în Coșul de gunoi ({error})",
+        "recycleBinFailed": "{name} nu a putut fi mutat în Coșul de reciclare",
+        "recycleBinFailedDetail": "{name} nu a putut fi mutat în Coșul de reciclare: {error}",
+        "none": "Acest sistem nu are un Coș de gunoi pe care Stella să-l poată folosi"
+      },
+      "files": {
+        "limit": "Fișierele dintr-o vizualizare pot avea cel mult {megabytes} MB",
+        "tooBig": "{name} depășește {megabytes} MB, prea mult pentru a fi citit într-o vizualizare"
+      }
+    },
+    "draftPreview": {
+      "gone": "Ciorna „{name}” nu mai este în lucru (a fost finalizată sau eliminată).",
+      "title": "Previzualizare: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "A început o altă dictare.",
+      "stopped": "Microfonul s-a oprit.",
+      "couldNotOpen": "Microfonul nu a putut fi deschis.",
+      "takenElsewhere": "Altceva din Stella a început să folosească microfonul."
+    },
+    "fileDialog": {
+      "images": "Imagini",
+      "files": "Fișiere"
+    },
+    "files": {
+      "missingSource": "Lipsește fișierul sursă.",
+      "onlyFiles": "Pot fi salvate doar fișiere.",
+      "missingLink": "Lipsește linkul fișierului.",
+      "onlyWebLinks": "Pot fi salvate doar linkuri web.",
+      "downloadFailed": "Fișierul nu a putut fi descărcat ({status}).",
+      "couldNotReadImage": "Imaginea nu a putut fi citită.",
+      "nothingCopyableInAttachment": "Atașamentul nu are conținut care poate fi copiat.",
+      "nothingToCopy": "Nimic de copiat."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Utilizarea cu computerul blocat este disponibilă doar pe macOS.",
+      "statusUnavailable": "Starea utilizării cu computerul blocat nu este disponibilă.",
+      "enableFailed": "Nu s-a putut activa utilizarea cu computerul blocat.",
+      "installIncomplete": "Instalarea pentru utilizarea cu computerul blocat nu s-a finalizat."
+    },
+    "permissions": {
+      "resetScreen": "Resetezi permisiunea de ecran pentru Stella?",
+      "resetMicrophone": "Resetezi permisiunea de microfon pentru Stella?",
+      "resetDetail": "Stella va trebui să ceară din nou această permisiune data viitoare când folosești o funcție care are nevoie de ea."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Catalogul de modele al mediului de rulare Stella nu este pregătit."
+    },
+    "shortcuts": {
+      "unavailable": "Scurtătura „{shortcut}” ({label}) nu este disponibilă.",
+      "keptInstead": "{error} „{shortcut}” a rămas activă în schimb.",
+      "noFallback": "{error} Nicio scurtătură de rezervă nu este activă.",
+      "dictation": "Dictare",
+      "voiceRealtime": "Voce în timp real",
+      "recordScreen": "Înregistrează ecranul"
+    },
+    "voice": {
+      "addOpenAiKey": "Adaugă o cheie OpenAI în Modele ca s-o folosești pentru voce.",
+      "addXaiKey": "Adaugă o cheie xAI în Modele ca s-o folosești pentru voce.",
+      "standInRefused": "AI-ul acestei copii este dublura, care răspunde după scenariul ei și nu contactează niciun furnizor real: vocea nu este disponibilă aici (pornește copia cu --ai real ca s-o folosești)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Permiți lucrul de pe celelalte dispozitive ale tale?",
+      "notificationBodyNamed": "{device} a cerut să ruleze o lucrare pe acest computer. Deschide Stella ca să răspunzi.",
+      "notificationBody": "Un alt dispozitiv al tău a cerut să ruleze o lucrare pe acest computer. Deschide Stella ca să răspunzi."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "{count} mesaj necitit de la Stella",
+        "few": "{count} mesaje necitite de la Stella",
+        "other": "{count} de mesaje necitite de la Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella încă îți confirmă conectarea.",
+      "verificationTimeout": "Verificarea umană nu s-a încheiat în browser. Încearcă din nou.",
+      "verificationBrowser": "Stella nu a putut deschide browserul pentru verificarea umană.",
+      "unreachable": "Serviciul de autentificare nu a putut fi contactat.",
+      "malformedSession": "Serviciul de autentificare a returnat date de sesiune incorecte.",
+      "verificationPending": "Verificarea sesiunii este în așteptare.",
+      "sessionListUnreadable": "Lista de sesiuni primită nu a putut fi citită.",
+      "sessionInactive": "Această sesiune nu mai este activă."
+    },
+    "agentWork": {
+      "backgroundWork": "Lucru în fundal",
+      "canvas": "Canvas",
+      "workingOnTasks": {
+        "one": "Lucrează la {count} sarcină",
+        "few": "Lucrează la {count} sarcini",
+        "other": "Lucrează la {count} de sarcini"
+      },
+      "progress": "{completed} din {total} gata",
+      "finished": "Finalizat",
+      "workingInBackground": "Lucrează în fundal",
+      "task": "Sarcină"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella trebuie să deschidă {name} în browserul tău. Introdu codul afișat aici pentru a aproba conexiunea.",
+      "purpose": "Conectează {name}",
+      "apiKeyDetail": "Stella are nevoie de cheia ta {name} ca să poată folosi serviciul. Este salvată pe acest computer doar pentru {name} și nu îi este arătată niciodată agentului.",
+      "keyLabel": "Cheie {name}",
+      "withCode": "{description} Introdu acolo acest cod: {code}",
+      "openDefault": "Stella trebuie să deschidă {name} în browserul tău.",
+      "signInDetail": "Stella are nevoie să te conectezi la {name} în browser.",
+      "signInLabel": "Conectează-te la {name}",
+      "openSignInPage": "Deschide pagina de autentificare",
+      "notNow": "Nu acum"
+    },
+    "browserExtensionConnect": {
+      "name": "Extensia de browser Stella",
+      "description": "Îi permite Stellei să lucreze în propriul tău browser, în file proprii, astfel încât site-urile să se deschidă cu tine autentificat.",
+      "reason": "Browserul Stella funcționează și fără ea, dar această sarcină are nevoie de un site pe care ești autentificat.",
+      "rootUnavailable": "Folderul rădăcină Stella nu este disponibil.",
+      "failed": "Conectarea a eșuat."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} este păstrat doar online în Stella Drive, iar Stella nu este încă pregătită să-l descarce. Încearcă din nou într-o clipă.",
+      "onlineOnly": "{name} este păstrat doar online. Conectează-te la internet ca să-l deschizi.",
+      "downloadFailedDetail": "Stella Drive nu a putut descărca {name} ({error}).",
+      "downloadFailed": "Stella Drive nu a putut descărca {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Conectează-te ca să deschizi fișiere de pe celelalte dispozitive ale tale.",
+      "computerNoAnswer": "Computerul nu a putut răspunde.",
+      "signedOutComputers": "Conectează-te ca să deschizi fișiere de pe celelalte computere ale tale.",
+      "cloudUnreachable": "Cloudul Stella nu a putut fi contactat pentru a deschide fișierul.",
+      "unreadableAnswer": "Computerul a trimis un răspuns care nu poate fi citit."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter a respins cheia ta API. Verific-o în Modele, la OpenRouter.",
+      "openRouterNoCredit": "Contul tău OpenRouter nu mai are credit.",
+      "openRouterFailedDetail": "OpenRouter nu a putut transcrie asta ({status}): {error}.",
+      "openRouterFailed": "OpenRouter nu a putut transcrie asta ({status}).",
+      "endedEarly": "Dictarea s-a încheiat înainte de a fi transcrisă.",
+      "slowToGetReady": "Dictarea de pe acest computer a avut nevoie de prea mult timp ca să fie gata.",
+      "tooSlow": "Dictarea de pe acest computer a durat prea mult.",
+      "onDeviceMissing": "Dictarea pe dispozitiv nu este instalată.",
+      "onDeviceStopped": "Dictarea pe dispozitiv s-a oprit.",
+      "onDeviceFailed": "Dictarea pe dispozitiv a eșuat ({code})."
+    },
+    "modelDownload": {
+      "locked": "O altă instanță Stella de pe acest computer descarcă acest model.",
+      "lockedDictation": "O altă instanță Stella de pe acest computer descarcă modelul de dictare.",
+      "lockedWakeWord": "O altă instanță Stella de pe acest computer descarcă modelul pentru cuvântul de activare."
+    },
+    "showStella": {
+      "windowUnavailable": "Fereastra Stella nu a putut fi deschisă pentru a pregăti captura.",
+      "notWaiting": "Această captură nu mai este în așteptare.",
+      "discarded": "Captura a fost abandonată.",
+      "notInstalled": "Înregistrarea ecranului nu este instalată pe acest computer."
+    },
+    "officePreview": {
+      "failed": "Previzualizarea Office a eșuat.",
+      "timedOut": "Previzualizarea Office a durat prea mult și a fost oprită.",
+      "unsupportedFormat": "Previzualizarea Office acceptă fișiere .docx, .xlsx, .xlsm și .pptx.",
+      "deviceOffline": "Acest fișier este pe {device}, care nu este online. Deschide Stella acolo ca să-l previzualizezi.",
+      "notAFile": "Ținta previzualizării Office nu este un fișier: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Drive-ul tău nu este disponibil acum.",
+      "noPagePreview": "Această pagină nu are previzualizare.",
+      "notAFolder": "Nu este un folder: {path}",
+      "fileTooLarge": "Fișier prea mare pentru a fi afișat ({size} octeți, limita este {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Browserul Stella funcționează, dar fără autentificările din browserul tău: această instanță Stella rulează o punte de browser izolată, la care extensia de browser nu poate ajunge (fără gazdă de mesagerie nativă, port loopback privat). Rulează aplicația Stella instalată sau pornește această instanță cu {setting} ca să-ți folosești autentificările.",
+        "bridgeMissing": "Binarul punții stella-browser nu este instalat pentru această platformă, așa că agenții nu pot controla Browserul Stella, iar autentificările tale nu pot fi importate. Reinstalează sau rehidratează stella-browser.",
+        "extensionNotInstalled": "Browserul Stella funcționează fără extensie, dar paginile se deschid neautentificate. Ca să folosești autentificările din browserul tău, instalează extensia de browser Stella de la {url}, apoi apasă Conectează în panoul Browser din Stella.",
+        "extensionDisconnected": "Browserul Stella funcționează, dar nu folosește acum autentificările din browserul tău: extensia de browser Stella este instalată, dar nu s-a atașat la punte. Deschide sau adu în prim-plan o filă în browserul în care este instalată, apoi apasă Conectează în panoul Browser din Stella.",
+        "authorizationFailed": "Browserul Stella funcționează, dar nu s-a putut autoriza la daemonul punții de browser pentru a-ți importa autentificările. La repornire, Stella primește un token nou.",
+        "connectionLost": "Browserul Stella funcționează, dar a pierdut legătura cu puntea de browser, așa că autentificările tale nu mai sunt sincronizate. Stella continuă să reîncerce.",
+        "unreachable": "Browserul Stella funcționează, dar nu a putut contacta puntea de browser pentru a-ți importa autentificările. Stella a repornit puntea și a reîncercat; aceasta nu a pornit.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Filă nouă",
+      "invalidAddress": "Introdu o adresă web validă.",
+      "unsupportedScheme": "Sunt permise doar adrese URL http, https și about:blank.",
+      "closed": "Browserul din aplicație a fost închis.",
+      "previewOnlyStella": "O filă de previzualizare Stella afișează doar Stella.",
+      "pageStopped": "Pagina din browser s-a oprit: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Memoria acestui computer se sincronizează cu contul tău: șterge mai întâi memoria contului, apoi pe cea a acestui computer."
     }
   },
   "errors": {
@@ -1184,11 +2285,73 @@
         "body": "Ce spui acum va fi scris imediat ce se termină.",
         "failedTitle": "Dictarea nu a putut fi descărcată",
         "failedBody": "Stella va încerca din nou în curând."
+      },
+      "errors": {
+        "audioReleased": "Sunetul dictării a fost eliberat în timpul pornirii.",
+        "noSound": "Microfonul nu transmite niciun sunet.",
+        "onlySilence": "A transmis doar liniște.",
+        "streamUnavailable": "Fluxul de dictare este indisponibil.",
+        "failed": "Dictarea a eșuat.",
+        "signInRequired": "Conectează-te la Stella pentru a folosi dictarea.",
+        "connectTimeout": "Dictarea s-a conectat prea greu.",
+        "connectFailed": "Nu s-a putut face conectarea la dictare.",
+        "cancelled": "Dictare anulată.",
+        "noFinalTranscript": "Dictarea s-a încheiat fără o transcriere finală.",
+        "disconnected": "Dictarea s-a deconectat.",
+        "audioTimeout": "Dictarea a așteptat prea mult să primească sunet.",
+        "notConnected": "Dictarea nu este conectată.",
+        "finishTimeout": "Dictarea a durat prea mult până s-a încheiat.",
+        "unavailableHere": "Dictarea nu este disponibilă în această fereastră.",
+        "microphoneStopped": "Microfonul s-a oprit.",
+        "onDeviceUnavailable": "Dictarea pe dispozitiv nu este disponibilă în această fereastră.",
+        "failedStatus": "Dictarea a eșuat ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Vocea are nevoie de configurare",
-      "signInTitle": "Conectează-te pentru a folosi vocea"
+      "signInTitle": "Conectează-te pentru a folosi vocea",
+      "errors": {
+        "requestFailedDetail": "Solicitarea vocală a eșuat ({status}): {message}",
+        "leaseEndedConnecting": "Autorizarea pentru vocea în timp real s-a încheiat în timpul conectării",
+        "connectionLost": "Conexiune pierdută",
+        "connectionLostConnecting": "Conexiunea de voce în timp real s-a pierdut în timpul conectării",
+        "backendUnavailable": "Backendul Stella nu este disponibil pe acest dispozitiv.",
+        "sessionClosed": "Sesiunea de voce în timp real a fost închisă",
+        "leaseInvalid": "Autorizarea pentru vocea în timp real nu a fost validă",
+        "leaseExpired": "Autorizarea pentru vocea în timp real a expirat",
+        "allowanceUsed": "Această sesiune vocală a folosit restul alocării tale Stella.",
+        "unknownProviderError": "Eroare necunoscută de la furnizorul de voce în timp real",
+        "promptTooLong": "Promptul vocal are {length} caractere, peste limita de {max}. Scurtează-l în Prompturi.",
+        "gptLiveConnectTimeout": "Timpul a expirat la conectarea la sesiunea vocală GPT-Live.",
+        "transportDisconnected": "Nu se poate conecta un transport în timp real deconectat.",
+        "alreadyConnecting": "Transportul de voce în timp real se conectează deja.",
+        "gptLiveChannelClosed": "Canalul de date GPT-Live s-a închis în timpul configurării.",
+        "gptLiveStartTimeout": "GPT-Live nu a pornit la timp sesiunea vocală.",
+        "gptLiveError": "Sesiunea vocală GPT-Live a raportat o eroare.",
+        "providerConnectTimeout": "Timpul a expirat la conectarea la furnizorul de voce în timp real.",
+        "channelClosed": "Canalul de date pentru vocea în timp real s-a închis în timpul configurării.",
+        "configureTimeout": "Timpul a expirat la configurarea sesiunii de voce în timp real.",
+        "configRejected": "Furnizorul în timp real a respins configurația sesiunii vocale.",
+        "dataChannelFailed": "Canalul de date a eșuat",
+        "xaiOpenFailed": "Deschiderea WebSocket-ului în timp real xAI a eșuat",
+        "xaiDisconnectedBeforeOpen": "WebSocket-ul în timp real xAI s-a deconectat înainte de deschidere",
+        "xaiOpenTimeout": "Timpul a expirat după 8 secunde la deschiderea WebSocket-ului în timp real xAI",
+        "xaiError": "Eroare WebSocket xAI",
+        "xaiClosedBeforeOpen": "WebSocket-ul în timp real xAI s-a închis înainte de deschidere ({code} {reason})",
+        "xaiClosed": "WebSocket-ul xAI s-a închis ({code} {reason})",
+        "sdpFailed": "Negocierea SDP a eșuat: {status}",
+        "apiUnavailable": "API-ul de voce nu este disponibil.",
+        "missingLease": "Sesiunii vocale Stella îi lipsește autorizarea.",
+        "invalidLease": "Răspunsul sesiunii vocale Stella nu a inclus o autorizare validă.",
+        "xaiUnsupported": "API-ul de voce nu acceptă xAI în această versiune.",
+        "microphoneDisabled": "Accesul la microfon este dezactivat în setări.",
+        "signInRequired": "Conectează-te la Stella pentru a folosi vocea.",
+        "requestFailed": "Solicitarea vocală a eșuat ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(bloc de cod)",
+        "link": "(link)"
+      }
     },
     "showStella": {
       "done": "Gata",
@@ -1200,7 +2363,8 @@
         "open": "Deschide în Stella",
         "discard": "Renunță"
       },
-      "tagline": "Vorbește și desenează ca să-i arăți Stellei ce vrei să spui."
+      "tagline": "Vorbește și desenează ca să-i arăți Stellei ce vrei să spui.",
+      "cantRecordHere": "Această fereastră nu poate înregistra ecranul."
     }
   },
   "global": {
@@ -1213,8 +2377,8 @@
       "finishingSub": "Îți mutăm conversațiile în acest cont. Durează doar o clipă.",
       "finishingTitle": "Se finalizează autentificarea",
       "googleContinue": "Continuă cu Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Continuă cu o cheie de acces",
+      "passkeyFailed": "Conectarea cu cheia de acces nu a putut fi finalizată. Încearcă din nou.",
       "googleStartFailed": "Conectarea cu Google nu a putut porni.",
       "googleWaiting": "Se așteaptă Google...",
       "browserContinue": "Continuă în browser",
@@ -1255,7 +2419,10 @@
       "welcomeDescription": "Conectează-te cu adresa ta de e-mail pentru a începe să folosești Stella.",
       "welcomeSub": "Folosește Stella pe telefon și păstrează totul sincronizat pe dispozitivele tale.",
       "welcomeSubWeb": "Gratuit, fără card.",
-      "welcomeTitle": "Bun venit la Stella"
+      "welcomeTitle": "Bun venit la Stella",
+      "identityUnverified": "Stella nu a putut verifica identitatea conectată.",
+      "handoffFailedTitle": "Conectarea nu a putut fi finalizată",
+      "handoffFailedBody": "Sesiunea ta Stella existentă este încă activă. Poți încerca să te conectezi din nou."
     },
     "integrations": {
       "connectStellaApp": "Conectează la aplicația Stella",
@@ -1301,13 +2468,13 @@
       "synced": "Conversația a fost adăugată în contul tău."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Permite",
+      "body": "Un alt dispozitiv al tău a cerut să ruleze lucru pe acest computer. Dacă permiți, lucrul trimis de pe dispozitivele tale va putea rula aici.",
+      "bodyFrom": "{requester} a cerut să ruleze lucru pe acest computer. Dacă permiți, lucrul trimis de pe dispozitivele tale va putea rula aici.",
+      "decline": "Nu acum",
+      "failed": "Răspunsul nu a fost trimis. Încearcă din nou.",
       "note": "Poți schimba asta oricând din Setări › Confidențialitate.",
-      "title": "Allow work from your other devices?"
+      "title": "Permiți lucru de pe celelalte dispozitive?"
     },
     "schedule": {
       "actionFailed": "Acțiunea a eșuat.",
@@ -1328,7 +2495,19 @@
         "one": "{count} programare",
         "other": "{count} de programări"
       },
-      "untitledTask": "Sarcină programată"
+      "untitledTask": "Sarcină programată",
+      "webhookVerify": {
+        "methods": {
+          "github": "semnătură GitHub",
+          "stripe": "semnătură Stripe",
+          "slack": "semnătură Slack",
+          "standard": "semnătură Standard Webhooks",
+          "hmac": "semnătură HMAC",
+          "token": "token secret"
+        },
+        "withHeader": "Verificat cu {method} în antetul {header}",
+        "plain": "Verificat cu {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Deconectat",
@@ -2142,22 +3321,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Sau pur și simplu întreabă-mă ceva ca să începem",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "Ca să pot acționa asupra textului selectat și a ceea ce se află sub cursor.",
+        "accessibilityTitle": "Accesibilitate",
+        "enable": "Activează",
+        "enabled": "Activat",
+        "extensionDesc": "Îmi permite să folosesc autentificările tale, lucrând în file proprii în browserul tău. Fără ea, e suficient să te conectezi o singură dată în browserul Stella. Funcționează în Chrome, Arc, Brave și Edge.",
+        "extensionOpened": "Deschis",
+        "extensionTitle": "Stella pentru Chrome",
+        "getExtension": "Obține extensia",
+        "hint": "Toate acestea se găsesc și în Setări.",
+        "restart": "Repornește Stella",
+        "restartHint": "Accesul la ecran necesită o repornire rapidă ca să intre în vigoare.",
+        "screenDesc": "Ca să pot vedea ecranul când îmi ceri.",
+        "screenTitle": "Înregistrare ecran",
+        "settledTitle": "Extra",
         "heading": "Extra",
         "lead": "Niciunul nu este obligatoriu, dar fiecare mă face mai utilă.",
         "start": "Începe conversația"
@@ -2171,11 +3350,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Aproape gata. Câteva detalii de pus la punct, apoi începem.",
         "signin": "Bună, sunt Stella. Poți începe să conversezi imediat."
       },
       "progress": "Progresul configurării",
-      "send": "Send",
+      "send": "Trimite",
       "signin": {
         "body": "Gratuit la început, fără abonament.",
         "claudeCliMissing": "Instalează mai întâi Claude Code, apoi încearcă din nou.",
@@ -2217,7 +3396,7 @@
         "planLead": "Ai Claude, ChatGPT sau Gemini? Conectează-l fără cost suplimentar ($0) și Stella rulează pe cele mai bune modele ale lui.",
         "planLeadClaudeChatGpt": "Ai Claude sau ChatGPT? Conectează-l fără cost suplimentar ($0) și Stella rulează pe cele mai bune modele ale lui."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Omite configurarea"
     },
     "legalFooter": "Folosind Stella, ești de acord cu {terms} și {privacy}.",
     "privacyPolicy": "Politica de confidențialitate",
@@ -2345,7 +3524,10 @@
       "unavailableChooseAnother": "Indisponibil — alege alt model",
       "verifyingChatGpt": "Se verifică modelele ChatGPT…",
       "voiceProviderAriaLabel": "Furnizor de voce",
-      "waitingForChatGpt": "Se așteaptă ChatGPT…"
+      "waitingForChatGpt": "Se așteaptă ChatGPT…",
+      "nativeClaudeCodeHint": "Folosește configurația, abilitățile și serverele MCP din Claude Code instalat de tine, în locul mediului de agent al Stellei.",
+      "nativeClaudeCode": "Folosește Claude Code în schimb",
+      "stellaDefaultWithModel": "Implicit Stella ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2454,7 +3636,9 @@
       "supportLabel": "Acces pentru asistență",
       "supportOff": "Dezactivat. Activează doar dacă asistența Stella îți cere, pentru un caz la care lucrați împreună.",
       "supportRevoke": "Încheie acum",
-      "title": "Datele tale în Stella Cloud"
+      "title": "Datele tale în Stella Cloud",
+      "supportActiveUntil": "Activ până la {time}",
+      "logAccessedTool": "Acces pentru asistență folosit ({tool})"
     },
     "telemetry": {
       "accountError": "Telemetria este dezactivată pe acest dispozitiv. Contul tău nu a putut fi actualizat încă; Stella va continua să încerce.",
@@ -2639,7 +3823,11 @@
         "removeClaudeBody": "Stella îl uită pe toate computerele tale. Claude Code rămâne conectat pe fiecare computer.",
         "removeClaudeBodyCloud": "Contul este deconectat din cloud, iar Stella îl uită pe toate computerele tale. Claude Code rămâne conectat pe fiecare computer.",
         "removeSignedOutTitle": "Elimini această conectare Claude Code deconectată?"
-      }
+      },
+      "continueWithChatgpt": "Continuă cu ChatGPT",
+      "planWelcomeTitle": "Folosești abonamentul tău ChatGPT",
+      "planWelcomeBody": "Solicitările ChatGPT din Stella se scad din abonamentul tău ChatGPT. Verifică utilizarea și stabilește limita pentru Stella în setările ChatGPT.",
+      "openAiPlans": "Deschide abonamentele AI"
     },
     "engineModels": {
       "ariaLabel": "Modele {engine}",
@@ -2663,7 +3851,11 @@
       "saveMemory": "Nu s-a putut actualiza setarea de memorie.",
       "savePermission": "Nu s-a putut actualiza permisiunea {kind}.",
       "savePower": "Nu s-a putut actualiza setarea de alimentare.",
-      "saveMessageSound": "Setarea sunetului pentru mesaje nu a putut fi actualizată."
+      "saveMessageSound": "Setarea sunetului pentru mesaje nu a putut fi actualizată.",
+      "permissionStatusUnavailable": "Starea permisiunilor de desktop nu este disponibilă în această fereastră.",
+      "permissionsUnavailable": "Permisiunile de desktop nu sunt disponibile în această fereastră.",
+      "restartUnavailable": "Repornirea nu este disponibilă în această fereastră.",
+      "microphoneRequestUnavailable": "Solicitările de permisiune pentru microfon nu sunt disponibile."
     },
     "executionDevices": {
       "empty": "Niciun computer nu este conectat încă la acest cont.",
@@ -2733,7 +3925,15 @@
         "oauthLogin": "Conectarea OAuth a eșuat.",
         "saveApiKey": "Salvarea cheii API a eșuat.",
         "accountKeyRejected": "{provider} nu a acceptat cheia. Verific-o și încearcă din nou.",
-        "accountSaveFailed": "Salvată pe acest computer, dar nu în contul tău Stella. Încearcă din nou ca s-o folosești pe telefon și în cloud."
+        "accountSaveFailed": "Salvată pe acest computer, dar nu în contul tău Stella. Încearcă din nou ca s-o folosești pe telefon și în cloud.",
+        "localPreferencesMissing": "Setările de model ale acestui computer nu s-au încărcat.",
+        "modelUnavailableRemote": "Acel model nu poate rula pe celălalt computer.",
+        "remoteUnreachable": "Celălalt computer nu poate fi contactat.",
+        "apiKeyStorageUnavailable": "Stocarea locală a cheilor API nu este disponibilă în această fereastră.",
+        "oauthUnavailable": "Conectarea OAuth nu este disponibilă în această fereastră.",
+        "loadApiKeys": "Încărcarea cheilor API locale a eșuat.",
+        "claudeCodeCatalogUnavailable": "Descoperirea modelelor Claude Code nu este disponibilă.",
+        "catalogUnavailable": "Puntea IPC a catalogului de modele nu este disponibilă."
       },
       "favorite": {
         "add": "Adaugă la favorite",
@@ -2745,12 +3945,16 @@
         "hint": "Orice server local compatibil cu OpenAI, precum Ollama.",
         "modelNameAriaLabel": "Nume model local",
         "none": "Pe acest computer nu rulează niciun server de modele. Deschide Ollama sau LM Studio cu un model descărcat sau adaugă serverul tău la Personalizat.",
-        "serverUrlAriaLabel": "URL server local"
+        "serverUrlAriaLabel": "URL server local",
+        "noKeyNeeded": "Nu e nevoie de cheie API",
+        "providerLabel": "Local",
+        "modelLabel": "{model} (local)"
       },
       "openRouter": {
         "hintAfter": "id. Tastează unul pentru a-l folosi direct.",
         "hintBefore": "OpenRouter acceptă orice",
-        "modelIdAriaLabel": "id model OpenRouter"
+        "modelIdAriaLabel": "id model OpenRouter",
+        "hint": "OpenRouter acceptă orice ID de forma {format}. Scrie unul ca să-l folosești direct."
       },
       "reasoning": {
         "high": "Ridicat",
@@ -2913,7 +4117,19 @@
       "resultsAriaOne": "{count} rezultat",
       "resultsAriaOther": "{count} rezultate",
       "resultsOne": "{count} rezultat pentru",
-      "resultsOther": "{count} rezultate pentru"
+      "resultsOther": "{count} rezultate pentru",
+      "noMatchingSettings": "Nicio setare potrivită",
+      "quotedQuery": "„{query}”",
+      "resultsFor": {
+        "one": "{count} rezultat pentru",
+        "few": "{count} rezultate pentru",
+        "other": "{count} de rezultate pentru"
+      },
+      "resultsAria": {
+        "one": "{count} rezultat",
+        "few": "{count} rezultate",
+        "other": "{count} de rezultate"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2948,6 +4164,24 @@
       },
       "voiceAgent": {
         "description": "Pornește sau oprește o conversație vocală live cu Stella."
+      },
+      "keys": {
+        "space": "Spațiu",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "Page Up",
+        "pageDown": "Page Down",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2974,7 +4208,8 @@
       "title": "Prompt de sistem",
       "usingCustom": "Se folosește promptul tău salvat.",
       "usingDefault": "Se folosește promptul implicit al Stellei.",
-      "confirmDeleteTitle": "Ștergi acest prompt?"
+      "confirmDeleteTitle": "Ștergi acest prompt?",
+      "copyName": "{name} copie"
     },
     "tabs": {
       "account": "Cont",
@@ -3102,6 +4337,140 @@
       "planOnComputer": "{plan} pe {computer}",
       "title": "Always-on Stella",
       "uses": "Folosește {plans}."
+    },
+    "theme": {
+      "title": "Temă",
+      "appearance": "Aspect",
+      "light": "Luminos",
+      "dark": "Întunecat",
+      "system": "Sistem",
+      "gradientControls": "Opțiuni de gradient",
+      "gradientStyle": "Stil gradient",
+      "soft": "Delicat",
+      "flat": "Uniform",
+      "gradientColor": "Culoare gradient",
+      "relative": "Relativă",
+      "strong": "Intensă",
+      "names": {
+        "aura": "Catifea",
+        "ayu": "Chihlimbar",
+        "catppuccin": "Rosé",
+        "cocoa": "Cacao",
+        "crimson": "Carmin",
+        "custom": "Personalizată",
+        "default": "Implicită",
+        "dracula": "Orhidee",
+        "gruvbox": "Toamnă",
+        "monokai": "Neon",
+        "nightowl": "Miez de noapte",
+        "oc-1": "Gresie",
+        "sage": "Salvie",
+        "shadesofpurple": "Ametist",
+        "slate": "Ardezie",
+        "solarized": "Solstițiu",
+        "vesper": "Jar"
+      }
+    },
+    "trash": {
+      "title": "Coș de gunoi",
+      "empty": "Gol",
+      "open": "Deschide coșul",
+      "detail": {
+        "one": "{count} element · șters automat după 30 de zile",
+        "few": "{count} elemente · șterse automat după 30 de zile",
+        "other": "{count} de elemente · șterse automat după 30 de zile"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Contul tău sau epoca memoriei s-a schimbat. Reîncarcă starea de referință înainte să încerci din nou.",
+          "active": "O ștergere a memoriei din cloud este în curs. Memoria nu poate fi încărcată până nu se termină.",
+          "notRequired": "Această epocă a memoriei nu mai necesită autorizare de încărcare. Reîncarcă starea ei de referință.",
+          "unauthorized": "Sesiunea cloud conectată s-a schimbat. Reconectează-te înainte să încarci memoria.",
+          "accountUnavailable": "Datele din cloud ale acestui cont sunt temporar indisponibile.",
+          "unverifiable": "Stella nu a putut verifica în siguranță această autorizare. Reîncarcă starea înainte de o nouă încercare.",
+          "failed": "Stella nu a putut verifica autorizarea de încărcare a memoriei în cloud."
+        },
+        "title": "Memoria de dinaintea ștergerii",
+        "uploadLabel": "Încarcă memoria păstrată pe computere",
+        "allowing": "Se permite…",
+        "allowUpload": "Permite încărcarea",
+        "syncPaused": "Sincronizare întreruptă. Șterge ca să pornești de la memoria din cloud.",
+        "confirmTitle": "Permiți încărcarea memoriei pentru acest cont?",
+        "confirmBody": "Fiecare computer conectat la acest cont care a păstrat memorie de dinaintea ștergerii o combină cu noua memorie din cloud. Acest computer începe imediat. Ce a fost șters din cloud rămâne șters. Abilitățile nu sunt afectate.",
+        "eraseDescription": "Șterge {personality}, tot ce se află în {memories} și copiile de rezervă ale memoriei din folderul Stella de pe acest computer, apoi sincronizează cu memoria din cloud. Celelalte computere și-o păstrează pe a lor. Această acțiune nu poate fi anulată."
+      },
+      "thisComputer": "Acest computer",
+      "localErase": {
+        "erasedToast": "Memoria a fost ștearsă de pe acest computer",
+        "confirmTitle": "Ștergi memoria acestui computer?",
+        "erase": "Șterge",
+        "title": "Șterge memoria",
+        "erasing": "Se șterge…",
+        "eraseHere": "Șterge de pe acest computer",
+        "description": "Șterge {personality}, tot ce se află în {memories} și copiile de rezervă ale memoriei din folderul Stella de pe acest computer. Această acțiune nu poate fi anulată."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Se șterg definitiv obiectele criptate ale memoriei din stocarea cloud.",
+          "metadata": "Se elimină metadatele și indexurile documentelor din memorie.",
+          "releasing": "Se eliberează generația anterioară de stocare a memoriei.",
+          "completed": "Epoca anterioară a memoriei a fost ștearsă definitiv."
+        },
+        "issues": {
+          "stale": "Contul tău sau epoca memoriei s-a schimbat. Reîncarcă starea de referință înainte să încerci din nou.",
+          "active": "O ștergere a memoriei este deja în curs. Reîncarcă starea ei de referință.",
+          "unauthorized": "Sesiunea cloud conectată s-a schimbat. Reconectează-te înainte să gestionezi memoria.",
+          "accountUnavailable": "Datele din cloud ale acestui cont sunt temporar indisponibile.",
+          "unverifiable": "Stella nu a putut verifica în siguranță această ștergere. Reîncarcă starea înainte de o nouă încercare.",
+          "failed": "Stella nu a putut verifica starea ștergerii memoriei din cloud."
+        },
+        "progress": "Obiecte cloud șterse: {objects}. Rânduri de metadate șterse: {rows}.",
+        "title": "Memoria din cloud",
+        "erasing": "Se șterge memoria din cloud",
+        "retrying": "Ultima trecere nu s-a încheiat. Se reîncearcă în curând.",
+        "refreshStatus": "Reîmprospătează starea",
+        "completed": "Ștergerea memoriei s-a încheiat",
+        "cannotUndo": "Nu poate fi anulată. Computerele tale își păstrează copiile.",
+        "starting": "Se pornește…",
+        "erase": "Șterge memoria din cloud",
+        "confirmTitle": "Ștergi definitiv memoria din cloud?",
+        "confirmBody": "Aceasta șterge tot conținutul memoriei, obiectele cloud, indexurile și metadatele documentelor pentru acest cont din toată stocarea cloud. Nu mai poate fi recuperat. Stella păstrează doar o confirmare de finalizare, fără conținut, ca să poată dovedi că ștergerea s-a încheiat.",
+        "finalTitle": "Confirmare finală",
+        "finalBody": "Scrie {word} ca să elimini definitiv toate obiectele anterioare ale memoriei și metadatele documentelor lor. Noua epocă a memoriei începe goală.",
+        "typeToConfirm": "Scrie {word} pentru a confirma",
+        "erasePermanently": "Șterge definitiv"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Găzduit de Stella"
+      },
+      "status": {
+        "active": "activ"
+      },
+      "errors": {
+        "generic": "Nu a funcționat. Încearcă din nou.",
+        "codeRejected": "Codul de conectare nu a fost acceptat."
+      },
+      "connectedToast": "GitHub conectat ca {account}.",
+      "title": "Proiecte cloud",
+      "connectedAs": "Conectat ca {accounts}.",
+      "notConfigured": "Proiectele GitHub nu sunt configurate încă pe această instanță.",
+      "connectHint": "Oferă sarcinilor din cloud acces la depozitele tale.",
+      "manage": "Gestionează",
+      "connect": "Conectează",
+      "enterCode": "Introdu codul de conectare afișat de GitHub.",
+      "connectCode": "Cod de conectare",
+      "finish": "Finalizează",
+      "newProject": "Proiect nou",
+      "projectName": "Numele proiectului",
+      "repoUrlPlaceholder": "URL-ul depozitului GitHub (opțional)",
+      "repoUrl": "URL-ul depozitului GitHub",
+      "add": "Adaugă",
+      "controlUnavailable": "Acest control cloud nu este disponibil momentan."
     }
   },
   "shell": {
@@ -3176,7 +4545,8 @@
       "autoUpdate": {
         "label": "Actualizări automate",
         "detail": "Stella instalează singură versiunile noi pe toate computerele tale. Cele care repornesc Stella așteaptă până treci în altă aplicație."
-      }
+      },
+      "autoUpdateSaveFailed": "Preferința pentru actualizări automate nu a putut fi salvată."
     },
     "audioPlayer": {
       "exitFullScreen": "Ieși din ecran complet",
@@ -3187,7 +4557,8 @@
       "seek": "Derulează",
       "unmute": "Activează sunetul",
       "video": "Videoclip",
-      "volume": "Volum"
+      "volume": "Volum",
+      "moreOptions": "Mai multe opțiuni"
     },
     "browser": {
       "connected": "Browser conectat",
@@ -3203,7 +4574,26 @@
       "serviceMissing": "Serviciul de browser lipsește. Reinstalează Stella pentru a folosi acest browser.",
       "signInHint": "Conectează-te aici o singură dată la site-uri. Stella își amintește.",
       "useMyLogins": "Folosește autentificările din browserul meu",
-      "taskUsingTab": "O sarcină folosește această filă"
+      "taskUsingTab": "O sarcină folosește această filă",
+      "newTabTitle": "Filă nouă",
+      "closeTab": "Închide {title}",
+      "closeUntitledTab": "Închide fila",
+      "tabsLabel": "Filele browserului",
+      "goBack": "Mergi înapoi",
+      "goForward": "Mergi înainte",
+      "reloadPage": "Reîncarcă pagina",
+      "back": "Înapoi",
+      "forward": "Înainte",
+      "reload": "Reîncarcă",
+      "address": "Adresă și căutare",
+      "errors": {
+        "prepare": "Stella nu a putut pregăti browserul.",
+        "selectTabs": "Nu s-au putut selecta filele de browser ale acestei conversații.",
+        "check": "Nu s-a putut verifica browserul.",
+        "connectExtension": "Nu s-a putut conecta extensia.",
+        "action": "Acțiunea din browser a eșuat.",
+        "createTab": "Nu s-a putut crea o filă."
+      }
     },
     "capture": {
       "failedDescription": "Ceva nu a mers la realizarea capturii de ecran. Încearcă din nou.",
@@ -3224,7 +4614,16 @@
       "primary": "Principal",
       "removeAccountBody": "Stella nu va mai folosi acest cont pentru {connector}.",
       "removeAccountTitle": "Elimini {account}?",
-      "removeAccount": "Elimină"
+      "removeAccount": "Elimină",
+      "on": "Activat",
+      "off": "Dezactivat",
+      "categoryTools": {
+        "one": "{category} · {count} instrument",
+        "few": "{category} · {count} instrumente",
+        "other": "{category} · {count} de instrumente"
+      },
+      "accountsLabel": "Conturi {connector}",
+      "genericError": "Ceva nu a mers bine."
     },
     "display": {
       "agentThread": {
@@ -3245,8 +4644,9 @@
         },
         "newMessagesWithPreview": "{countPhrase} Cel mai recent {role}: {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "Raționare",
+          "few": "{count} pași de raționare",
+          "other": "{count} de pași de raționare"
         },
         "retrying": "Se reîncearcă…",
         "role": {
@@ -3266,8 +4666,9 @@
           "running": "Lucrează"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "{count} apel de instrument",
+          "few": "{count} apeluri de instrument",
+          "other": "{count} de apeluri de instrument"
         },
         "toolInput": "Intrare",
         "toolOutput": "Ieșire",
@@ -3276,7 +4677,9 @@
       },
       "canvas": {
         "loadFailed": "Acest canvas nu a putut fi încărcat.",
-        "loading": "Se încarcă"
+        "loading": "Se încarcă",
+        "desktopRequired": "Previzualizarea canvasului necesită aplicația desktop Stella.",
+        "untitled": "Canvas"
       },
       "canvasShare": {
         "copyLink": "Copiază linkul",
@@ -3299,7 +4702,10 @@
         },
         "untitled": "Canvas fără titlu",
         "stopSharing": "Oprește partajarea",
-        "allSharedLinks": "Toate linkurile partajate"
+        "allSharedLinks": "Toate linkurile partajate",
+        "namesAndMore": "{names} și încă {count}",
+        "missingAssets": "Această pagină folosește {names}, care nu au putut fi incluse, așa că nu ar funcționa corect pentru cine deschide linkul.",
+        "tooLarge": "Acest canvas are {size} împreună cu fișierele pe care le folosește; un link public poate conține cel mult {max}."
       },
       "diff": {
         "changes": "Modificări",
@@ -3309,7 +4715,25 @@
         "noChanges": "Nicio modificare găsită.",
         "emptyTitle": "Încă nicio modificare",
         "emptyBody": "Când o sarcină editează cod, modificările apar aici.",
-        "noChangesTitle": "Nicio modificare"
+        "noChangesTitle": "Nicio modificare",
+        "justNow": "chiar acum",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} h",
+        "daysShort": "{count} z",
+        "batchFiles": {
+          "one": "{count} fișier",
+          "few": "{count} fișiere",
+          "other": "{count} de fișiere"
+        },
+        "previousFile": "Fișierul anterior",
+        "nextFile": "Fișierul următor",
+        "changedFiles": "Fișiere modificate",
+        "filesChanged": {
+          "one": "{count} fișier modificat",
+          "few": "{count} fișiere modificate",
+          "other": "{count} de fișiere modificate"
+        },
+        "recentChanges": "Modificări recente de fișiere"
       },
       "filePreview": {
         "copy": "Copiază",
@@ -3353,7 +4777,19 @@
         "zoom": "Mărește imaginea",
         "imageUnavailable": "Imagine indisponibilă",
         "videoUnavailable": "Videoclip indisponibil",
-        "audioUnavailable": "Audio indisponibil"
+        "audioUnavailable": "Audio indisponibil",
+        "couldntPlay": "Nu s-a putut reda {name}.",
+        "couldntLoad": "Nu s-a putut încărca {name}.",
+        "desktopRequired": "Previzualizarea media necesită mediul de rulare Electron.",
+        "movedOrDeleted": "{name} a fost mutat sau șters.",
+        "copyText": "Copiază textul",
+        "couldntCopy": "Nu s-a putut copia",
+        "model3d": "Model 3D",
+        "textTitle": "Text",
+        "readFailed": "Fișierul nu a putut fi citit",
+        "importUnavailable": "Importul media nu este disponibil",
+        "importSaveFailed": "Fișierul importat nu a putut fi salvat",
+        "unsupportedType": "Tip de fișier neacceptat"
       },
       "office": {
         "frameTitle": "Previzualizare {kind}: {title}",
@@ -3376,7 +4812,18 @@
           "one": "{count} diapozitiv",
           "other": "{count} de diapozitive"
         },
-        "zoomAriaLabel": "Zoom previzualizare"
+        "zoomAriaLabel": "Zoom previzualizare",
+        "driveUnavailable": "Previzualizările Office pentru fișierele din Drive nu sunt disponibile încă.",
+        "desktopRequired": "Previzualizările Office necesită aplicația desktop Stella.",
+        "slides": "Diapozitive",
+        "outline": "Structură",
+        "slideDetail": "diapozitivul {number}",
+        "previousSlide": "Diapozitivul anterior",
+        "previousSection": "Secțiunea anterioară",
+        "nextSlide": "Diapozitivul următor",
+        "nextSection": "Secțiunea următoare",
+        "updatedAt": "Actualizat la {time}",
+        "slideFallback": "Diapozitivul {number}"
       },
       "preview": {
         "limited": "Previzualizare limitată. Salvează sau deschide fișierul original pentru a vedea tot conținutul.",
@@ -3412,7 +4859,13 @@
         "title": "Coș de gunoi",
         "trashedAgo": "Aruncat acum {time}",
         "emptyTitle": "Coșul este gol",
-        "emptyBody": "Elementele șterse rămân aici 24 de ore."
+        "emptyBody": "Elementele șterse rămân aici 24 de ore.",
+        "justNow": "chiar acum",
+        "trashedJustNow": "Aruncat chiar acum",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} h",
+        "daysShort": "{count} z",
+        "unavailable": "Coșul de gunoi nu este disponibil în această versiune."
       },
       "url": {
         "eyebrow": "Previzualizare live",
@@ -3425,14 +4878,25 @@
         "failedTitle": "Acest dosar nu a putut fi deschis",
         "failedBody": "Conținutul acestui dosar nu a putut fi afișat.",
         "emptyTitle": "Acest dosar este gol",
-        "truncated": "Sunt afișate doar primele {count}."
+        "truncated": "Sunt afișate doar primele {count}.",
+        "delete": "Șterge",
+        "deleteName": "Șterge {name}",
+        "keep": {
+          "downloading": "Se descarcă pentru păstrare",
+          "kept": "Păstrat pe acest computer",
+          "keep": "Păstrează pe acest computer",
+          "keptWith": "Păstrat împreună cu „{name}”",
+          "releaseHint": "Lasă-l să se întoarcă în cloud când nu mai e nevoie de el",
+          "keepHint": "Descarcă acest folder și păstrează-l, împreună cu fișierele adăugate ulterior"
+        }
       },
       "viewerStrip": {
         "fromStella": "De la Stella",
         "fromYou": "De la tine",
         "position": "{index} din {count} în acest set",
         "previousSet": "Setul anterior",
-        "nextSet": "Setul următor"
+        "nextSet": "Setul următor",
+        "everythingInChat": "Tot ce e în această conversație"
       },
       "viewHistory": {
         "title": "Istoric versiuni",
@@ -3465,18 +4929,98 @@
         "emptying": "Se golește…",
         "emptyConfirmTitle": "Golești Șterse recent?",
         "emptyConfirmBody": "Tot ce e aici este eliminat definitiv din Stella Drive și nu poate fi restaurat.",
-        "emptyConfirm": "Golește definitiv"
+        "emptyConfirm": "Golește definitiv",
+        "title": "Șterse recent",
+        "restore": "Restaurează",
+        "folderFiles": {
+          "one": "{count} fișier",
+          "few": "{count} fișiere",
+          "other": "{count} de fișiere"
+        },
+        "deletedJustNow": "șters chiar acum",
+        "deletedMinutesAgo": {
+          "one": "șters acum {count} min",
+          "few": "șters acum {count} min",
+          "other": "șters acum {count} min"
+        },
+        "deletedHoursAgo": {
+          "one": "șters acum {count} h",
+          "few": "șters acum {count} h",
+          "other": "șters acum {count} h"
+        },
+        "deletedYesterday": "șters ieri",
+        "deletedDaysAgo": {
+          "one": "șters acum {count} zi",
+          "few": "șters acum {count} zile",
+          "other": "șters acum {count} de zile"
+        },
+        "goesToday": "dispare azi",
+        "daysLeft": {
+          "one": "{count} zi rămasă",
+          "few": "{count} zile rămase",
+          "other": "{count} de zile rămase"
+        },
+        "summary": {
+          "one": "{count} fișier · {size} · păstrat {days} de zile, apoi șters definitiv",
+          "few": "{count} fișiere · {size} · păstrate {days} de zile, apoi șterse definitiv",
+          "other": "{count} de fișiere · {size} · păstrate {days} de zile, apoi șterse definitiv"
+        },
+        "retention": "Păstrate {days} de zile, apoi șterse definitiv",
+        "loadFailed": "Nu s-a putut încărca Șterse recent",
+        "emptyStateTitle": "Nimic aici",
+        "emptyStateBody": "Fișierele pe care le ștergi din Stella Drive așteaptă aici înainte să dispară."
       },
       "viewer": {
         "delete": "Șterge",
         "deleteConfirmTitle": "Ștergi „{name}”?",
-        "deleteConfirmBodyDrive": "Ajunge în Șterse recent din Stella Drive, unde îl poți restaura timp de {days} zile."
+        "deleteConfirmBodyDrive": "Ajunge în Șterse recent din Stella Drive, unde îl poți restaura timp de {days} zile.",
+        "workspace": "Spațiu de lucru",
+        "shrinkToWindow": "Micșorează la fereastră flotantă",
+        "closeEsc": "Închide (Esc)",
+        "saved": "Salvat",
+        "saveFailed": "Nu s-a putut salva",
+        "copied": "Copiat",
+        "copyFailed": "Nu s-a putut copia",
+        "linkCopied": "Link copiat",
+        "pathCopied": "Cale copiată",
+        "download": "Descarcă",
+        "more": "Mai multe",
+        "fileFallback": "Fișier"
+      },
+      "pdf": {
+        "previousPage": "Pagina anterioară",
+        "nextPage": "Pagina următoare",
+        "pages": "Pagini",
+        "page": "Pagina {number}",
+        "pageDetail": "p. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Tendință de la {from} la {to}",
+        "trend": "Tendință",
+        "pickDates": "Alege datele",
+        "pickDateTime": "Alege data și ora",
+        "pickDate": "Alege o dată",
+        "backToCalendar": "Înapoi la calendar",
+        "time": "Oră",
+        "today": "Azi",
+        "previousMonth": "Luna anterioară",
+        "nextMonth": "Luna următoare",
+        "mapWithMarkers": "Hartă: {markers}",
+        "map": "Hartă",
+        "zoomIn": "Mărește",
+        "zoomOut": "Micșorează",
+        "openTitle": "Deschide {title}",
+        "view": "Vizualizare",
+        "dialog": "Dialog",
+        "loading": "Se încarcă"
       }
     },
     "models": {
       "title": "Modele",
       "aiLabel": "IA",
-      "showInComposer": "Afișează în caseta de mesaj"
+      "showInComposer": "Afișează în caseta de mesaj",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3520,28 +5064,65 @@
         "historyEmpty": "Nicio conversație deocamdată",
         "historyRetry": "Conversațiile nu au putut fi încărcate. Încearcă din nou",
         "newChat": "Conversație nouă",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Dă clic din nou pentru confirmare",
         "openConversation": "Deschide {title}",
         "openConversations": "Deschide conversațiile",
         "unread": "Mesaje necitite"
-      }
+      },
+      "whatsNew": "Noutăți",
+      "openFullSchedule": "Deschide tot programul",
+      "progress": "Progres"
     },
     "windowControls": {
       "maximize": "Maximizează",
       "minimize": "Minimizează",
-      "restore": "Restaurează"
+      "restore": "Restaurează",
+      "label": "Controale fereastră",
+      "title": "Fereastră",
+      "expand": "Extinde"
     },
     "workspace": {
       "activity": "Activitate",
       "moreFiles": {
-        "few": "{count} more files",
-        "one": "{count} more file",
-        "other": "{count} more files"
+        "one": "încă {count} fișier",
+        "few": "încă {count} fișiere",
+        "other": "încă {count} de fișiere"
       },
       "viewFiles": {
         "few": "Vezi {count} fișiere",
         "one": "Vezi {count} fișier",
         "other": "Vezi {count} de fișiere"
+      },
+      "elapsed": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "stillGoing": "încă în curs"
+      },
+      "taskState": {
+        "running": "în curs",
+        "done": "finalizată",
+        "failed": "eșuată",
+        "stopped": "oprită"
+      },
+      "taskFallback": "Sarcină",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — restrânge",
+      "rowExpand": "{title} — extinde",
+      "claudeReadOnly": "Claude · doar în citire",
+      "openClaudeConversation": "Deschide conversația Claude",
+      "openTask": "Deschide sarcina",
+      "files": "Fișiere",
+      "schedule": "Program",
+      "nothingInProgress": "Nimic în curs momentan",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "În pauză · {computer} este oprit",
+        "computerOff": "În pauză · computerul ei este oprit",
+        "usageLimit": "În pauză · limita de utilizare a fost atinsă",
+        "signIn": "În pauză · necesită autentificare"
       }
     },
     "notifications": {
@@ -3571,7 +5152,8 @@
         "stopped": "S-a oprit din încercat. Redeschide acest chat pentru a încerca din nou."
       },
       "modelNotOnPlan": "Modelul nu este disponibil în planul tău",
-      "stellaUpdated": "Stella a fost actualizată"
+      "stellaUpdated": "Stella a fost actualizată",
+      "unreadItem": "Necitită, {title}"
     },
     "whatsNew": {
       "title": "Noutăți",
@@ -3594,12 +5176,157 @@
       "allApps": "Toate aplicațiile",
       "searchApps": "Caută aplicații și vizualizări",
       "noMatches": "Niciun rezultat",
-      "browseAll": "Vezi tot"
+      "browseAll": "Vezi tot",
+      "age": {
+        "justNow": "Chiar acum",
+        "minutes": {
+          "one": "acum {count} min",
+          "few": "acum {count} min",
+          "other": "acum {count} min"
+        },
+        "hours": {
+          "one": "acum {count} h",
+          "few": "acum {count} h",
+          "other": "acum {count} h"
+        },
+        "days": {
+          "one": "acum {count} z",
+          "few": "acum {count} z",
+          "other": "acum {count} z"
+        }
+      },
+      "status": {
+        "open": "Deschis",
+        "minimized": "Minimizat",
+        "active": "Activ"
+      },
+      "appsAndViews": "Aplicații și vizualizări",
+      "tab": "Filă",
+      "filesEmptyTitle": "Niciun fișier încă",
+      "filesEmptyBody": "Fișierele de la Stella apar aici.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Plan și utilizare",
       "theme": "Temă",
       "phone": "Stella pe telefonul tău"
+    },
+    "cloudStartup": {
+      "title": "Stella nu a putut porni conversația"
+    },
+    "crash": {
+      "title": "Ceva nu a mers",
+      "body": "A apărut o eroare neașteptată. Reîncarcă Stella sau verifică jurnalele.",
+      "reload": "Reîncarcă",
+      "openLogs": "Deschide folderul cu jurnale",
+      "exportLogs": "Exportă jurnalele de depanare",
+      "details": "Detalii tehnice"
+    },
+    "launch": {
+      "slow": "Durează mai mult decât de obicei",
+      "restart": "Repornește aplicația"
+    },
+    "onboardingLabel": "Ghid de început",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Offline",
+        "updating": "Se actualizează",
+        "reconnecting": "Se reconectează",
+        "notEnabled": "Neactivat",
+        "asking": "Se așteaptă aprobarea",
+        "declined": "Refuzat",
+        "notReady": "Nu este pregătit"
+      },
+      "title": "Unde lucrează Stella",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella nu s-a putut muta",
+      "cloud": "Cloud",
+      "cloudSignIn": "Cloud, conectează-te",
+      "computer": "Computer",
+      "automatic": "Automat",
+      "thisComputer": "Acest computer",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Activează un computer…"
+    },
+    "stellaMenu": {
+      "showPet": "Arată însoțitorul",
+      "liveVoice": "Voce live",
+      "readAloud": "Citește răspunsurile cu voce tare"
+    },
+    "files": {
+      "recency": {
+        "today": "Azi",
+        "yesterday": "Ieri",
+        "thisWeek": "Săptămâna aceasta",
+        "thisMonth": "Luna aceasta",
+        "older": "Mai vechi"
+      },
+      "searchGroup": {
+        "files": "Fișiere",
+        "tasks": "Sarcini",
+        "related": "Conexe"
+      },
+      "claudeReadOnly": "Claude · doar în citire",
+      "agent": "Agent",
+      "focusTask": "Focalizează pe această sarcină",
+      "showInFolder": "Arată în folder",
+      "delete": "Șterge",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Fișier",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Șterge {title}",
+      "removeItem": "Elimină {title}",
+      "dropMediaOnly": "Trage aici o imagine, un videoclip sau un fișier audio.",
+      "skippedNonMedia": "Unele fișiere au fost omise deoarece nu sunt fișiere media.",
+      "searchPlaceholder": "Caută orice",
+      "searching": "Se caută…",
+      "noMatches": "Niciun rezultat",
+      "searchingOlder": "Se caută în activitatea mai veche.",
+      "searchIdleTitle": "Nimic de căutat încă",
+      "searchIdleBody": "Fișierele și sarcinile apar aici pe măsură ce lucrezi cu Stella.",
+      "emptyTitle": "Niciun fișier încă",
+      "emptyBody": "Fișierele de la Stella apar aici.",
+      "recentlyDeleted": "Șterse recent",
+      "otherFiles": "Alte fișiere",
+      "otherFilesLabel": "Alte fișiere, {count}",
+      "otherFilesTitle": "Cod, jurnale, arhive și restul",
+      "backToFiles": "Înapoi la fișiere",
+      "onlyOtherTitle": "Niciun fișier de deschis încă",
+      "onlyOtherBody": "Codul, jurnalele și arhivele sunt în Alte fișiere."
+    },
+    "quotedQuery": "„{query}”",
+    "sections": {
+      "home": "Acasă",
+      "schedule": "Program",
+      "updates": "Actualizări"
+    },
+    "selectionChip": {
+      "ask": "Întreab-o pe Stella",
+      "askTitle": "Întreab-o pe Stella despre această selecție"
+    },
+    "regionCapture": {
+      "hint": "Clic pentru a captura fereastra - trage pentru a captura o zonă - clic dreapta sau Esc pentru a anula"
+    },
+    "updateTransition": {
+      "label": "Se actualizează Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella nu a putut deschide conversația ta.",
+      "openLocalHistoryFailed": "Nu s-a putut deschide istoricul conversațiilor de pe acest computer."
+    },
+    "home": {
+      "noActiveTasks": "Nicio sarcină activă"
+    },
+    "showStella": {
+      "recordFailed": "Ecranul nu a putut fi înregistrat."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Imaginea nu a putut fi codificată",
+      "loadFailed": "Imaginea nu a putut fi încărcată pentru copiere"
     }
   },
   "sidebar": {
@@ -3613,6 +5340,47 @@
     "imageLightbox": {
       "close": "Închide previzualizarea",
       "title": "Previzualizare imagine"
+    },
+    "table": {
+      "copy": "Copiază tabelul",
+      "download": "Descarcă tabelul",
+      "viewFullscreen": "Afișează pe ecran complet",
+      "exitFullscreen": "Ieși din ecran complet",
+      "copyAsMarkdown": "Copiază tabelul ca Markdown",
+      "copyAsCsv": "Copiază tabelul ca CSV",
+      "copyAsTsv": "Copiază tabelul ca TSV",
+      "downloadAsCsv": "Descarcă tabelul ca CSV",
+      "downloadAsMarkdown": "Descarcă tabelul ca Markdown"
+    },
+    "code": {
+      "downloadFile": "Descarcă fișierul",
+      "copyCode": "Copiază codul"
+    },
+    "notice": {
+      "dismiss": "Închide"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "Verificarea umană nu s-a putut încărca.",
+      "verificationTimedOut": "Verificarea umană a durat prea mult. Încearcă din nou.",
+      "verificationFailed": "Verificarea umană a eșuat. Încearcă din nou.",
+      "verificationExpired": "Verificarea umană a expirat. Încearcă din nou."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella încă îți confirmă autentificarea.",
+      "accountChanged": "Contul s-a schimbat."
+    },
+    "media": {
+      "audioUnavailable": "Sunetul nu este disponibil în această fereastră."
+    },
+    "toast": {
+      "openSettings": "Deschide setările"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "a.m.",
+      "pm": "p.m."
     }
   },
   "reminders": {
@@ -3630,18 +5398,19 @@
     "failed": "Mementoul nu a putut fi actualizat. Încearcă din nou."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Te așteaptă",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Se închide în {time}",
+      "closing": "Se închide acum",
       "remaining": "Au mai rămas {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Nu a mers. Încearcă din nou.",
+      "decline": "Nu s-a putut refuza. Încearcă din nou.",
+      "pinNotSaved": "Stella nu a putut reține că acest dispozitiv a trimis o cheie post-cuantică, așa că valoarea nu a fost trimisă."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella are nevoie de o valoare de la tine"
     },
     "question": {
       "confirm": "Folosește acest răspuns",
@@ -3656,17 +5425,17 @@
       "submit": "Trimite"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Alege",
+      "optional": "opțional",
+      "privateBadge": "Privat — Stella nu o vede niciodată",
+      "privateNote": "Valorile private rămân pe acest dispozitiv. Stella le folosește fără să le citească vreodată.",
+      "relayedPrivateNote": "Valorile private sunt criptate pe acest dispozitiv, astfel încât doar computerul care le-a cerut să le poată citi. Stella le folosește fără să le citească vreodată.",
+      "required": "Completează mai întâi {label}.",
+      "sharedBadge": "Partajat cu Stella",
+      "sharedNote": "Valorile partajate sunt trimise către Stella ca text simplu.",
+      "submit": "Trimite în siguranță",
+      "submitting": "Se trimite…",
+      "decline": "Refuză",
       "remember": "Ține minte pentru data viitoare",
       "rememberRelayed": "Ține minte pentru data viitoare",
       "rememberOn": "Salvat ca „{label}”. Stella îl refolosește fără să te mai întrebe; îl poți șterge oricând din {place}.",
@@ -3676,6 +5445,10 @@
       "note": "Adaugă o notă (opțional)",
       "provided": "Furnizat",
       "declined": "Refuzat"
+    },
+    "notification": {
+      "needsAnswer": "{who} așteaptă un răspuns",
+      "needsValue": "{who} are nevoie de o valoare"
     }
   },
   "schedule": {
@@ -3869,6 +5642,36 @@
         "showAll": "Arată tot",
         "showLess": "Arată mai puțin"
       }
+    },
+    "nextRun": {
+      "due": "scadent",
+      "now": "acum",
+      "inMinutes": {
+        "one": "în {count} min",
+        "few": "în {count} min",
+        "other": "în {count} min"
+      },
+      "inHours": {
+        "one": "în {count} h",
+        "few": "în {count} h",
+        "other": "în {count} h"
+      },
+      "inHoursMinutes": "în {hours} h {minutes} min",
+      "tomorrow": "mâine la {time}",
+      "onDay": "{day}, {time}"
+    },
+    "eventSource": {
+      "webhook": "La fiecare webhook",
+      "newMail": "La fiecare e-mail nou",
+      "mail": "La fiecare e-mail {filters}",
+      "mailFrom": "de la {from}",
+      "mailAbout": "despre „{subject}”",
+      "mailMatching": "care corespunde cu {query}",
+      "command": "La fiecare rezultat al comenzii {command}",
+      "file": "La fiecare modificare a {path}",
+      "stream": "La fiecare mesaj de la {url}",
+      "mcpEvent": "La fiecare {event} de la {server}",
+      "mcp": "La fiecare notificare de la {server}"
     }
   },
   "selfHost": {
@@ -3931,6 +5734,36 @@
       "body": "Ești autentificat ca proprietar. Alege cu ce gândește Stella. Una este suficientă.",
       "bodyOptional": "Ești autentificat ca proprietar. Acest server are propriile modele, deci e opțional: poți folosi și planul Claude sau ChatGPT ori o cheie API.",
       "settled": "Conectat la {name}"
+    },
+    "errors": {
+      "timeout": "Serverul a avut nevoie de prea mult timp ca să răspundă.",
+      "unreachableAddress": "Serverul nu a putut fi contactat. Verifică adresa și conexiunea.",
+      "notStellaServer": "Adresa nu este a unui server Stella (nu există informații despre server la /.well-known/stella).",
+      "infoUnreadable": "Informațiile serverului nu au putut fi citite.",
+      "invalidId": "ID-ul serverului nu este valid.",
+      "differentAddress": "Informațiile serverului indică o altă adresă.",
+      "noSession": "Serverul nu a returnat o sesiune.",
+      "connectFailed": "Serverul nu a putut finaliza conectarea. Încearcă din nou.",
+      "tooManyTries": "Prea multe încercări. Așteaptă un minut și încearcă din nou.",
+      "linkExpired": "Acest link de asociere a expirat sau a fost deja folosit. Creează unul nou pe server.",
+      "notPairingLink": "Acesta nu este un link de asociere Stella. Un astfel de link începe cu stella://pair.",
+      "cannotSwitchUpdate": "Această versiune a aplicației Stella nu poate încă schimba serverul. Actualizează Stella și încearcă din nou.",
+      "cannotSwitch": "Această versiune a aplicației Stella nu poate încă schimba serverul.",
+      "notSaved": "Acest server nu este salvat pe acest computer.",
+      "differentServer": "La această adresă rulează acum alt server. Elimină-l și conectează-te din nou.",
+      "unreachable": "Serverul nu a putut fi contactat. Verifică conexiunea și încearcă din nou.",
+      "signInFirst": "Conectează-te mai întâi la acest server.",
+      "onlySelfHosted": "Doar un server găzduit de tine asociază dispozitive în acest fel.",
+      "pairingStartFailed": "Serverul nu a putut porni asocierea.",
+      "pairingAnswerUnreadable": "Răspunsul de asociere al serverului nu a putut fi citit.",
+      "missingPairing": "Lipsește asocierea.",
+      "pairingCheckFailed": "Serverul nu a putut verifica asocierea.",
+      "pairingStatusUnreadable": "Starea asocierii de pe server nu a putut fi citită.",
+      "signInFailed": "Conectarea la server nu a reușit: {error}",
+      "saveFailed": "Conexiunea nu a putut fi salvată: {error}",
+      "signInExpired": "Conectarea ta la {server} a expirat. Lipește un nou link de asociere de pe server ca să te conectezi din nou.",
+      "switchFailed": "Schimbarea serverului nu a reușit: {error}",
+      "notAvailableHere": "Indisponibil aici."
     }
   },
   "contextMenu": {
@@ -4013,7 +5846,23 @@
     "signedInResend": "Conectat la Claude. Trimite din nou mesajul pentru a continua.",
     "keychainTitle": "Claude nu găsește autentificarea ta pe acest Mac",
     "keychainDescription": "Autentificarea ta Claude este încă salvată în portchei-ul de autentificare al acestui Mac, dar căutările în Acces Portchei nu o găsesc, de obicei pentru că portchei-ul de autentificare a fost scos din lista de căutare. Nu a fost deconectat nimic.",
-    "keychainHeldDescription": "Autentificarea ta Claude este încă salvată în portchei-ul de autentificare al acestui Mac, dar căutările în Acces Portchei nu o găsesc. Nu a fost deconectat nimic. Mesajul tău este păstrat și pleacă de îndată ce este găsită din nou."
+    "keychainHeldDescription": "Autentificarea ta Claude este încă salvată în portchei-ul de autentificare al acestui Mac, dar căutările în Acces Portchei nu o găsesc. Nu a fost deconectat nimic. Mesajul tău este păstrat și pleacă de îndată ce este găsită din nou.",
+    "errors": {
+      "standIn": "Claude Code din această copie este un înlocuitor, care nu are nevoie de conectare.",
+      "notInstalled": "Claude Code nu este instalat pe acest computer.",
+      "ownLoginSignedIn": "Conectarea proprie a Claude Code este deja activă pe acest computer.",
+      "loginGone": "Această conectare Claude nu mai este pe acest computer.",
+      "didNotStart": "Claude Code nu a pornit conectarea. Încearcă din nou.",
+      "ended": "Procesul de conectare al Claude Code s-a încheiat.",
+      "endedStartAgain": "Acest proces de conectare la Claude s-a încheiat. Pornește-l din nou.",
+      "pasteCode": "Lipește codul afișat de Anthropic.",
+      "codeChecking": "Acest cod este deja în curs de verificare.",
+      "codeRejected": "Claude Code nu a acceptat codul.",
+      "ownLoginSignOut": "Stella nu deconectează conectarea proprie a Claude Code.",
+      "canceled": "Conectarea la Claude a fost anulată.",
+      "failed": "Conectarea la Claude a eșuat.",
+      "noLogin": "Claude Code a terminat conectarea, dar nu raportează niciun cont conectat. Încearcă din nou."
+    }
   },
   "email": {
     "title": "E-mail",
@@ -4548,6 +6397,16 @@
       "pairingUnfinished": "Asocierea nu s-a finalizat.",
       "saveFailed": "Nu s-a putut salva pe acest dispozitiv. Încearcă din nou.",
       "readFailed": "Asocierile acestui dispozitiv nu au putut fi citite. Încearcă din nou."
+    },
+    "requests": {
+      "couldNotAnswer": "Computerul tău nu a putut răspunde la această solicitare.",
+      "stillStarting": "Stella încă pornește pe computerul tău. Încearcă din nou într-o clipă.",
+      "unsupported": "Această versiune Stella nu poate face asta.",
+      "claudeSignInUnavailable": "Conectarea la Claude Code nu este disponibilă pe acest computer.",
+      "appsUnsupported": "Această versiune Stella nu poate rula aplicații pentru alte dispozitive. Actualizează Stella pe acest computer.",
+      "helperNoAnswer": "Programul ajutător al aplicației nu a răspuns.",
+      "savedValuesUnavailable": "Valorile salvate nu sunt disponibile pe acest computer.",
+      "unknown": "Solicitare necunoscută."
     }
   },
   "music": {
@@ -4587,6 +6446,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Acustică",
       "cinematic": "Cinematică"
+    },
+    "errors": {
+      "tooLarge": "Melodia este prea mare.",
+      "invalidId": "ID de melodie nevalid.",
+      "missingLink": "Lipsește linkul melodiei.",
+      "publicHttpsOnly": "Doar linkurile https publice pot fi stocate în cache.",
+      "dataFolderNotReady": "Folderul de date Stella nu este pregătit.",
+      "downloadFailed": "Melodia nu a putut fi descărcată ({status})."
     }
   },
   "meetings": {
@@ -4640,6 +6507,375 @@
       "noRecorder": "Pentru înregistrare, acest computer are nevoie de PipeWire sau PulseAudio.",
       "needsPermission": "Stella are nevoie de permisiunea de a folosi microfonul.",
       "failed": "Înregistrarea nu a putut porni. Încearcă din nou."
+    },
+    "errors": {
+      "pauseFailed": "Înregistrarea nu a putut fi pusă pe pauză.",
+      "resumeFailed": "Înregistrarea nu a putut fi reluată.",
+      "noNotes": "Stella nu a returnat nicio notiță."
+    },
+    "markdown": {
+      "fallbackTitle": "Întâlnire, {date}",
+      "header": "{date} · {minutes} min · înregistrat cu aplicația Întâlniri din Stella",
+      "notes": "Notițe",
+      "ownNotes": "Notițele mele",
+      "transcript": "Transcriere",
+      "me": "Eu",
+      "others": "Ceilalți"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "Conectarea la ChatGPT pe acest computer necesită aplicația desktop Stella."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Se descarcă pentru a fi păstrat pe acest computer",
+      "kept": "Păstrat pe acest computer",
+      "onlineHint": "În cloud; se descarcă la deschidere",
+      "online": "În cloud",
+      "keepFailed": "Nu s-a putut păstra pe acest computer",
+      "changeFailed": "Nu s-a putut modifica",
+      "keepHere": "Păstrează pe acest computer",
+      "keepFolderHere": "Păstrează „{name}” pe acest computer"
+    },
+    "tryAgainSoon": "Încearcă din nou peste o clipă.",
+    "save": {
+      "saved": "Salvat",
+      "failed": "Nu s-a putut salva"
+    },
+    "trash": {
+      "alreadyDeleted": "Deja șters",
+      "deletedOne": "„{name}” a fost șters",
+      "undo": "Anulează",
+      "restoredTo": "Restaurat în {path}",
+      "restoreFailed": "Nu s-a putut restaura",
+      "deleteFailed": "Nu s-a putut șterge",
+      "title": "Șterse recent",
+      "deletedMany": {
+        "one": "{count} element șters",
+        "few": "{count} elemente șterse",
+        "other": "{count} de elemente șterse"
+      },
+      "restoredMany": {
+        "one": "{count} element restaurat",
+        "few": "{count} elemente restaurate",
+        "other": "{count} de elemente restaurate"
+      },
+      "renamed": {
+        "one": "{count} fișier a fost pus înapoi sub un nume nou, lângă fișierul care i-a luat locul.",
+        "few": "{count} fișiere au fost puse înapoi sub un nume nou, lângă fișierul care le-a luat locul.",
+        "other": "{count} de fișiere au fost puse înapoi sub un nume nou, lângă fișierul care le-a luat locul."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Acest fișier nu se află lângă documentul din Drive.",
+      "peerOffline": "Computerul pe care se află acest fișier nu este conectat acum.",
+      "loadFailed": "Nu s-a putut încărca acest fișier din Drive.",
+      "unreadable": "Acest fișier din Drive nu are conținut care poate fi citit.",
+      "offlineOnlineOnly": "Acest fișier este păstrat doar online. Conectează-te la internet ca să-l deschizi.",
+      "offline": "Conectează-te la internet ca să deschizi acest fișier.",
+      "copyLoadFailed": "Nu s-a putut încărca copia acestui fișier din Drive-ul tău.",
+      "computerOffline": "Acel computer nu este conectat acum.",
+      "fetchFailedStatus": "Preluarea fișierului din Drive a eșuat ({status})."
+    },
+    "share": {
+      "notInDrive": "Acest fișier nu este încă în Drive-ul tău.",
+      "peerReadFailed": "Nu s-a putut citi acest fișier de pe computerul pe care se află."
+    },
+    "uploadFailedStatus": "Încărcarea a eșuat ({status}).",
+    "upload": {
+      "failedNamed": "Nu s-a putut încărca {name}.",
+      "anAttachment": "un atașament",
+      "gone": "Acest atașament nu mai este disponibil. Atașează-l din nou.",
+      "empty": "Acest fișier este gol.",
+      "canceled": "Încărcare anulată.",
+      "connectionFailed": "Conexiunea pentru încărcare a eșuat.",
+      "timedOut": "Cloudul Stella nu a răspuns în {seconds} s (încărcarea atașamentului).",
+      "resizeFailed": "Nu s-a putut redimensiona această imagine.",
+      "resizeUnavailable": "Redimensionarea imaginilor nu este disponibilă.",
+      "tooLargeImage": "Această imagine nu a putut fi micșorată suficient pentru a fi trimisă.",
+      "failed": "Încărcarea a eșuat."
+    },
+    "open": {
+      "notStored": "Fișierul nu este stocat în Drive",
+      "notStoredBody": "Acest rezultat a rămas în spațiul de lucru al sarcinii și nu are un fișier cloud reutilizabil care să poată fi deschis.",
+      "failed": "Nu s-a putut deschide acest fișier din Drive"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Computer",
+      "cloud": "Cloud"
+    },
+    "aMessage": "un mesaj",
+    "toolFailed": "Instrumentul a eșuat."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Conectează-te la Stella ca să trimiți mesaje în cloud.",
+      "forbidden": "Acest cont nu poate trimite în acea conversație.",
+      "badRequest": "Mesajul nu a putut fi trimis așa cum e scris. Editează-l și încearcă din nou.",
+      "conflict": "Acest mesaj a fost deja trimis cu alt conținut. Trimite-l din nou ca mesaj nou.",
+      "notFound": "Acea rulare în cloud nu mai este disponibilă.",
+      "ownerPurged": "Datele din cloud ale acestui cont au fost resetate. Începe o conversație nouă.",
+      "generationStale": "Această solicitare a început înainte ca datele contului să fie resetate.",
+      "capabilityUnavailable": "Niciun computer care are ce trebuie pentru asta nu este online acum.",
+      "signInRequired": "Conectează-te la Stella ca să folosești sarcinile din cloud.",
+      "subscriptionRequired": "Rularea în cloud necesită un abonament Stella.",
+      "ownerSuspended": "Acest cont nu poate folosi cloudul Stella acum.",
+      "internal": "Nu s-a trimis. Încearcă din nou.",
+      "retryAfter": "{message} Încearcă din nou peste {seconds} s.",
+      "timedOut": "Solicitarea de trimitere în cloud a expirat. Încearcă din nou.",
+      "unreachable": "Cloudul Stella nu a putut fi contactat. Verifică conexiunea și încearcă din nou.",
+      "malformedReceipt": "Cloudul Stella a returnat o confirmare de trimitere formatată greșit.",
+      "malformedDevices": "Cloudul Stella a returnat o listă de dispozitive formatată greșit.",
+      "stillStarting": "Stella a acceptat solicitarea, dar încă o pornește. Reîncearcă pentru a verifica din nou.",
+      "noConversation": "Deschide o conversație în cloud înainte să trimiți.",
+      "notReachableYet": "Cloudul Stella nu poate fi contactat încă. Încearcă din nou peste o clipă.",
+      "stopUnconfirmed": "Stella nu a putut confirma încă oprirea.",
+      "blocked": "Stella nu a putut prelua mesajul acum.",
+      "turnFailed": "Acea rulare în cloud a eșuat.",
+      "computerUnpaired": "Acel computer nu mai este asociat cu acest dispozitiv.",
+      "liveUnavailable": "Chatul live în cloud nu este disponibil pe această instanță.",
+      "connectFailed": "Conectarea nu a reușit. Încearcă din nou."
+    },
+    "subscription": {
+      "computerFree": "Rularea pe propriul computer rămâne gratuită."
+    },
+    "outbox": {
+      "cannotSave": "Mesajul nu poate fi salvat pentru livrare sigură.",
+      "tooLarge": "Mesajul este prea mare pentru a fi salvat pentru livrare sigură.",
+      "storageUnavailable": "Stocarea sigură a mesajelor nu este disponibilă. Acest mesaj nu a fost trimis.",
+      "conflicting": "Stocarea sigură a mesajelor conține livrări anterioare contradictorii.",
+      "idBound": "Acest ID de mesaj sigur este deja asociat cu altă solicitare.",
+      "tooMany": "Prea multe mesaje așteaptă livrarea sigură. Reîncearcă după ce se termină.",
+      "verifying": "Stella încă verifică livrarea sigură pentru acest cont. Acest mesaj nu a fost trimis."
+    },
+    "send": {
+      "imageFailed": "Imaginea nu a putut fi trimisă",
+      "pasteTooLong": "Textul lipit este prea lung pentru a fi trimis",
+      "pasteTooLongBody": "Numărul de caractere este {length}; limita este {limit}. Atașează-l ca fișier.",
+      "stopFailed": "Nu s-a putut opri această rulare în cloud",
+      "stopFailedBody": "Oprirea nu a putut fi transmisă. Încearcă din nou peste o clipă.",
+      "pastedImageEmpty": "O imagine lipită nu conține date de trimis."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Importul local în Cloud Home este disponibil în aplicația desktop Stella.",
+      "notAvailable": "Cloud Home nu este disponibil pe această instanță.",
+      "signInAgain": "Conectează-te din nou ca să sincronizezi Cloud Home.",
+      "skillsDidNotLoad": "Abilitățile din cloud nu s-au încărcat.",
+      "failed": "Cloud Home nu a putut fi sincronizat. Încearcă din nou.",
+      "requestFailed": "Solicitarea către Cloud Home a eșuat.",
+      "confirmOwner": "Confirmă cărui cont îi aparțin abilitățile personalizate ale acestui computer înainte să le imporți.",
+      "signInToImport": "Conectează-te la un cont conectat înainte să imporți abilitățile personalizate ale acestui computer.",
+      "ownerUnverified": "Stella nu a putut verifica înregistrarea durabilă a proprietarului importului local de pe acest computer, așa că nu a fost încărcată nicio abilitate locală.",
+      "boundElsewhere": "Abilitățile personalizate ale acestui computer sunt deja asociate cu alt cont și nu au fost încărcate.",
+      "skillChanged": "Abilitatea din cloud s-a schimbat, așa că pachetul local nu a fost încărcat.",
+      "uploadRetry": "Abilitatea editată nu a putut fi încărcată. Se va încerca din nou.",
+      "concurrentUpdate": "Abilitatea din cloud a avut prioritate la o actualizare simultană; pachetul local a fost păstrat doar pe acest dispozitiv.",
+      "unverifiedAfterUpload": "Abilitatea din cloud nu a putut fi verificată după încărcare.",
+      "changedNotRemoved": "Abilitatea din cloud s-a schimbat, așa că nu a fost eliminată din Cloud Home.",
+      "removeFailed": "Abilitatea din cloud nu a putut fi eliminată după ce a fost ștearsă de pe acest computer."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "alt computer",
+    "elsewhere": {
+      "file": "Acest fișier se află pe {device}, care nu este online. Deschide Stella pe {device} ca să-l vezi aici.",
+      "video": "Acest videoclip se află pe {device}, care nu este online. Deschide Stella pe {device} ca să-l vezi aici.",
+      "audio": "Acest fișier audio se află pe {device}, care nu este online. Deschide Stella pe {device} ca să-l asculți aici."
+    },
+    "elsewhereOversized": {
+      "file": "Acest fișier se află pe {device}, care nu este online. Are peste {limit} MB, prea mult pentru o copie în Drive-ul tău, așa că deschide Stella pe {device} ca să-l vezi.",
+      "video": "Acest videoclip se află pe {device}, care nu este online. Are peste {limit} MB, prea mult pentru o copie în Drive-ul tău, așa că deschide Stella pe {device} ca să-l vezi.",
+      "audio": "Acest fișier audio se află pe {device}, care nu este online. Are peste {limit} MB, prea mult pentru o copie în Drive-ul tău, așa că deschide Stella pe {device} ca să-l asculți."
+    },
+    "unshared": {
+      "file": "Acest fișier nu se află pe acest computer și nici pe vreunul dintre celelalte computere ale tale care sunt online, iar în Drive-ul tău nu există nicio copie a lui.",
+      "video": "Acest videoclip nu se află pe acest computer și nici pe vreunul dintre celelalte computere ale tale care sunt online, iar în Drive-ul tău nu există nicio copie a lui.",
+      "audio": "Acest fișier audio nu se află pe acest computer și nici pe vreunul dintre celelalte computere ale tale care sunt online, iar în Drive-ul tău nu există nicio copie a lui."
+    },
+    "deleted": "Fișierul nu mai este disponibil — {name} a fost mutat sau șters.",
+    "goneFromHere": "{name} nu mai este pe acest computer. A fost mutat sau șters.",
+    "notHere": "{name} nu este pe acest computer. S-ar putea să fie pe alt computer de-al tău.",
+    "noPreview": "{name} se află pe {device}. Stella nu poate previzualiza acest tip de fișier, așa că deschide-l pe {device}.",
+    "couldntOpen": "Nu s-a putut deschide {name}.",
+    "cloudWorkspace": "Acest fișier se află în spațiul de lucru cloud al Stellei, nu pe acest computer, deci nu există un fișier local de deschis. Cere-i Stellei să-l pună în Drive-ul tău."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Ecran fără titlu",
+      "video": "Înregistrare fără titlu",
+      "audio": "Înregistrare fără titlu",
+      "page": "Pagină fără titlu",
+      "pdf": "Document fără titlu",
+      "office": "Document fără titlu",
+      "table": "Tabel fără titlu",
+      "bundle": "Arhivă fără titlu",
+      "folder": "Folder fără titlu",
+      "plain": "Fișier fără titlu"
+    },
+    "before": "{title}, înainte",
+    "after": "{title}, după",
+    "stack": {
+      "image": "Ecrane {subject}",
+      "video": "Înregistrări {subject}",
+      "audio": "Înregistrări {subject}",
+      "page": "Pagini {subject}",
+      "pdf": "Documente {subject}",
+      "office": "Documente {subject}",
+      "table": "Tabele {subject}",
+      "bundle": "Arhive {subject}",
+      "folder": "Foldere {subject}",
+      "plain": "Fișiere {subject}"
+    },
+    "stackUntitled": {
+      "image": "Ecrane",
+      "video": "Înregistrări",
+      "audio": "Înregistrări",
+      "page": "Pagini",
+      "pdf": "Documente",
+      "office": "Documente",
+      "table": "Tabele",
+      "bundle": "Arhive",
+      "folder": "Foldere",
+      "plain": "Fișiere"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Cloudul Stella nu a răspuns în {count} s ({label}).",
+      "minutes": "Cloudul Stella nu a răspuns în {count} min ({label})."
+    },
+    "inactivity": {
+      "seconds": "Cloudul Stella nu a mai răspuns timp de {count} s ({label}).",
+      "minutes": "Cloudul Stella nu a mai răspuns timp de {count} min ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Canvas",
+      "file": "Fișier",
+      "document": "Document",
+      "trash": "Coș de gunoi",
+      "folder": "Folder",
+      "generatedImages": "Imagini generate",
+      "generatedImage": "Imagine generată",
+      "generatedVideo": "Videoclip generat",
+      "generatedAudio": "Audio generat",
+      "generated3dModel": "Model 3D generat",
+      "generatedText": "Text generat"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Se rulează o comandă",
+      "workingInGit": "Se lucrează în git",
+      "onAnotherComputer": "Pe alt computer",
+      "reading": "Se citește",
+      "searchingTheFiles": "Se caută în fișiere",
+      "editing": "Se editează",
+      "runningTests": "Se rulează testele",
+      "runningIt": "Se rulează",
+      "checkingTheCode": "Se verifică codul",
+      "building": "Se face build",
+      "typechecking": "Se verifică tipurile",
+      "linting": "Se rulează linterul",
+      "installingPackages": "Se instalează pachete",
+      "deploying": "Se face deploy",
+      "runningAScript": "Se rulează un script",
+      "lookingForFiles": "Se caută fișiere",
+      "writing": "Se scrie",
+      "searching": "Se caută",
+      "searchingTheWeb": "Se caută pe web",
+      "readingAPage": "Se citește o pagină",
+      "startingAHelper": "Se pornește un asistent",
+      "reportingBack": "Se trimite raportul",
+      "messagingStella": "Se trimite un mesaj Stellei",
+      "messagingAnotherTask": "Se trimite un mesaj altei sarcini",
+      "buildingAView": "Se construiește o vizualizare",
+      "checkingSchedules": "Se verifică programările",
+      "scheduling": "Se programează",
+      "usingTheBrowser": "Se folosește browserul",
+      "usingTheComputer": "Se folosește computerul",
+      "committing": "Se face commit",
+      "pushing": "Se face push",
+      "pulling": "Se face pull",
+      "fetching": "Se face fetch",
+      "rebasing": "Se face rebase",
+      "merging": "Se face merge",
+      "cloning": "Se clonează",
+      "switchingBranch": "Se schimbă branch-ul",
+      "settingUpAWorktree": "Se pregătește un worktree",
+      "stashing": "Se face stash",
+      "pickingACommit": "Se face cherry-pick",
+      "readingHistory": "Se citește istoricul",
+      "readingACommit": "Se citește un commit",
+      "readingTheDiff": "Se citește diff-ul",
+      "checkingChanges": "Se verifică modificările",
+      "searchingTheCode": "Se caută în cod",
+      "stagingChanges": "Se adaugă modificările în stage",
+      "resetting": "Se face reset",
+      "checkingTags": "Se verifică tagurile",
+      "lookingAround": "Se explorează",
+      "checkingSizes": "Se verifică dimensiunile",
+      "checkingDiskSpace": "Se verifică spațiul pe disc",
+      "downloading": "Se descarcă",
+      "copyingFiles": "Se copiază fișiere",
+      "movingFiles": "Se mută fișiere",
+      "removingFiles": "Se șterg fișiere",
+      "makingFolders": "Se creează foldere",
+      "packingFiles": "Se arhivează fișiere",
+      "unpacking": "Se dezarhivează",
+      "processingVideo": "Se procesează video",
+      "inspectingMedia": "Se inspectează fișiere media",
+      "processingImages": "Se procesează imagini",
+      "runningContainers": "Se rulează containere",
+      "checkingTheCluster": "Se verifică clusterul",
+      "queryingTheDatabase": "Se interoghează baza de date",
+      "checkingTheGpu": "Se verifică GPU-ul",
+      "checkingProcesses": "Se verifică procesele",
+      "stoppingAProcess": "Se oprește un proces",
+      "waiting": "În așteptare",
+      "checkingGithub": "Se verifică GitHub",
+      "workingWithCloudflare": "Se lucrează cu Cloudflare",
+      "readingData": "Se citesc date",
+      "comparingFiles": "Se compară fișiere",
+      "checkingOnItsHelpers": "Își verifică asistenții",
+      "stoppingAHelper": "Se oprește un asistent",
+      "lookingAtStella": "Se uită la Stella",
+      "waitingForYou": "Te așteaptă",
+      "fillingInASavedValue": "Se completează o valoare salvată",
+      "movingToAnotherComputer": "Se mută pe alt computer",
+      "findingATool": "Se caută un instrument",
+      "answeringACommand": "Se răspunde unei comenzi",
+      "stoppingACommand": "Se oprește o comandă",
+      "watchingACommand": "Se urmărește o comandă",
+      "makingAnImage": "Se creează o imagine",
+      "generatingMedia": "Se generează conținut media",
+      "checkingOnMedia": "Se verifică conținutul media",
+      "usingX": "Se folosește X",
+      "makingAVideo": "Se creează un videoclip",
+      "checkingItsNotes": "Își verifică notițele",
+      "makingANote": "Își face o notiță",
+      "lookingBackThroughHistory": "Se uită prin istoric",
+      "checkingOnAnotherTask": "Se verifică altă sarcină",
+      "checkingTasks": "Se verifică sarcinile"
+    },
+    "searchingWebFor": "Se caută pe web „{query}”",
+    "searchingFor": "Se caută „{query}”",
+    "buildingTitle": "Se construiește „{title}”",
+    "startingHelperFor": "Se pornește un asistent: {description}",
+    "readingName": "Se citește {name}",
+    "lookingAtName": "Se uită la {name}",
+    "editingName": "Se editează {name}",
+    "writingName": "Se scrie {name}",
+    "runningName": "Se rulează {name}",
+    "browsingHost": "Se navighează pe {host}",
+    "fetchingHost": "Se preiau date de pe {host}",
+    "downloadingHost": "Se descarcă de pe {host}",
+    "onHost": "Pe {host}",
+    "innerOnHost": "{inner} pe {host}"
   }
 }

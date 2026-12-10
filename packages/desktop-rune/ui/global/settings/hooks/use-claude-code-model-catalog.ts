@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import {
   createResourceStore,
   useResourceStore,
@@ -21,7 +22,7 @@ const claudeCodeCatalogStore = createResourceStore<
   staleMs: ENGINE_MODEL_CATALOG_STALE_MS,
   fetcher: async () => {
     const result = await window.desktop?.system?.listClaudeCodeModels?.();
-    if (!result) throw new Error("Claude Code model discovery is unavailable.");
+    if (!result) throw new Error(translateNow("settings.modelPicker.errors.claudeCodeCatalogUnavailable"));
     return result.models;
   },
 });

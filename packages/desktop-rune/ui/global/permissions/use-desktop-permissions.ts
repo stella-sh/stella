@@ -1,3 +1,4 @@
+import { translateNow } from "@/shared/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type DesktopPermissionKind = "accessibility" | "screen" | "microphone";
@@ -34,7 +35,7 @@ export const useDesktopPermissions = ({
   initialStatus,
   restartKinds = [],
   normalizeStatus,
-  unavailableMessage = "Desktop permission status is unavailable in this window.",
+  unavailableMessage = translateNow("settings.errors.permissionStatusUnavailable"),
   errorMessage = defaultErrorMessage,
 }: UseDesktopPermissionsOptions) => {
   const [status, setStatus] = useState(initialStatus);
@@ -175,7 +176,7 @@ export const useDesktopPermissions = ({
         !systemApi.openPermissionSettings ||
         !systemApi.getPermissionStatus
       ) {
-        throw new Error("Desktop permissions are unavailable in this window.");
+        throw new Error(translateNow("settings.errors.permissionsUnavailable"));
       }
 
       if (activeActionRef.current) {
@@ -208,7 +209,7 @@ export const useDesktopPermissions = ({
   const restart = useCallback(async () => {
     const systemApi = window.desktop?.system;
     if (!systemApi?.restart) {
-      throw new Error("Restart is unavailable in this window.");
+      throw new Error(translateNow("settings.errors.restartUnavailable"));
     }
 
     setIsRestarting(true);

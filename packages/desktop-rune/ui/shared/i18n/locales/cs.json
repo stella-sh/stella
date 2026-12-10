@@ -70,7 +70,8 @@
         "add": "Přidat",
         "attachFiles": "Připojit soubory…",
         "capture": "Snímek obrazovky",
-        "showStella": "Nahrát obrazovku"
+        "showStella": "Nahrát obrazovku",
+        "chooseFiles": "Vybrat soubory"
       },
       "agentCompletion": {
         "openNamedThread": "Otevřít úlohu: {title}",
@@ -168,6 +169,18 @@
           "saveVideo": "Uložit video na Drive",
           "remove": "Odebrat záznam",
           "alt": "Okamžiky ze záznamu obrazovky"
+        },
+        "pastedLines": {
+          "one": "{n} řádek",
+          "few": "{n} řádky",
+          "many": "{n} řádku",
+          "other": "{n} řádků"
+        },
+        "pastedChars": {
+          "one": "{n} znak",
+          "few": "{n} znaky",
+          "many": "{n} znaku",
+          "other": "{n} znaků"
         }
       },
       "contextRow": {
@@ -206,17 +219,20 @@
       },
       "filePreview": {
         "copy": "Kopírovat",
-        "save": "Uložit"
+        "save": "Uložit",
+        "saved": "Uloženo",
+        "saveFailed": "Nepodařilo se uložit",
+        "copyFailed": "Nepodařilo se zkopírovat"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "Úloha",
+        "ariaLabel": "Zaměření: {title}",
+        "close": "Zavřít zaměření",
+        "closeHint": "Zpět na celou konverzaci (Esc)",
+        "error": "Toto vlákno se nepodařilo načíst.",
+        "kickerAgent": "Úloha",
+        "kickerMessage": "Zpráva",
+        "messageFallback": "Zpráva",
         "errorTitle": "Toto vlákno se nepodařilo načíst",
         "errorBody": "Zavřete ho a za chvíli otevřete znovu."
       },
@@ -249,11 +265,11 @@
         "copied": "Zkopírováno",
         "copy": "Kopírovat",
         "more": "Další akce",
-        "quote": "Quote",
+        "quote": "Citovat",
         "readAloud": "Číst nahlas",
         "reply": "Odpovědět",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Vybrat text",
+        "share": "Sdílet",
         "stopReading": "Zastavit čtení"
       },
       "messageRow": {
@@ -269,7 +285,7 @@
         "clickToEnlarge": "Kliknutím zvětšíte {label}",
         "pastedTextLabel": "Vložený text",
         "pastedTextTitle": "Vložený text — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Citovaný text",
         "reactionsSummary": "Reakce {reactions}",
         "showMoreChips": "Zobrazit o {count} více",
         "stellaReaction": "Stella reagovala {emoji}",
@@ -286,7 +302,7 @@
         "triggerLabel": "Model: {model}",
         "unavailable": "Nedostupné",
         "updateFailedTitle": "Nepodařilo se aktualizovat nastavení modelů",
-        "planSuffix": "plan"
+        "planSuffix": "plán"
       },
       "modelMention": {
         "enginesLabel": "Enginy",
@@ -317,35 +333,40 @@
         "jumpToLatest": "Přejít na nejnovější odpověď"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(prázdná zpráva)",
+        "more": "+{count} dalších",
+        "openMessage": "Zobrazit tuto zprávu a odpovědi na ni",
+        "openTask": "Zobrazit tuto úlohu a její aktualizace",
+        "replyingToStella": "Odpověď pro Stellu",
+        "replyingToYou": "Odpověď pro vás",
+        "statusDone": "Dokončeno",
+        "statusFailed": "Selhalo",
+        "statusStopped": "Zastaveno",
+        "statusRunning": "Pracuje"
       },
       "screenshotPreview": {
         "alt": "Náhled snímku obrazovky {index}"
       },
       "timeline": {
         "empty": "Začněte konverzaci",
-        "loadingConversation": "Načítání konverzace"
+        "loadingConversation": "Načítání konverzace",
+        "loadingEarlier": "Načítání starších zpráv..."
       },
       "userMessage": {
         "showLess": "Zobrazit méně",
         "showMore": "Zobrazit více"
       },
       "voiceSession": {
-        "label": "Rozhovor se Stellou"
+        "label": "Rozhovor se Stellou",
+        "durationHours": "{hours} h {minutes} min",
+        "durationMinutes": "{minutes} min {seconds} s",
+        "durationSeconds": "{seconds} s"
       },
       "attach": {
         "failedTitle": "Soubor se nepodařilo připojit",
         "failedDescription": "{names} se nepodařilo připojit. Uložte ho do složky v tomto počítači a zkuste to znovu.",
-        "folderDescription": "{names} je složka. Připojte místo toho soubory, které obsahuje."
+        "folderDescription": "{names} je složka. Připojte místo toho soubory, které obsahuje.",
+        "readFailed": "Soubor se nepodařilo přečíst: {name}"
       },
       "attachmentStrip": {
         "showMore": "Zobrazit další ({count})",
@@ -374,6 +395,597 @@
       "welcome": {
         "intro": "Ahoj, jsem Stella. Na rozdíl od běžného chatbota umím za tebe opravdu dělat věci na počítači i na webu, zatímco si povídáme.",
         "ask": "Řekni mi, co chceš mít z krku. Tady je ochutnávka toho, co umím:"
+      },
+      "attachmentTray": {
+        "label": "Přílohy"
+      },
+      "cloudStatus": {
+        "retry": "Zkusit znovu",
+        "unreachable": "Cloud Stelly není dostupný."
+      },
+      "sendFailure": {
+        "uploadFailed": "Nahrávání se nezdařilo.",
+        "uploadFailedTitle": "{error} Kliknutím to zkuste znovu.",
+        "retryUpload": "Zkusit znovu nahrát {name}",
+        "notSent": "Neodesláno",
+        "retry": "Zkusit znovu",
+        "remove": "Odebrat",
+        "notSentReason": "Neodesláno.",
+        "runtimeNotResponding": "Běhové prostředí Stelly na tomto počítači neodpovídá.",
+        "unconfirmed": "Stella nemohla potvrdit, že byla tato zpráva doručena."
+      },
+      "evidence": {
+        "open": "Otevřít {title}",
+        "play": "Přehrát",
+        "pause": "Pozastavit",
+        "unavailable": "Nedostupné"
+      },
+      "working": {
+        "compacting": "Zhušťování",
+        "done": "Dokončeno",
+        "doneWith": "Dokončeno · {status}",
+        "retrying": "Nový pokus: {error}",
+        "compactingConversation": "Zhušťování konverzace…",
+        "thinking": "Přemýšlím",
+        "thinkingLong": "Promýšlím to",
+        "commandFailed": "Příkaz selhal",
+        "still": {
+          "searching": "Stále hledám",
+          "lookingForFiles": "Stále hledám soubory",
+          "drawing": "Stále kreslím",
+          "generating": "Stále generuji",
+          "onX": "Stále jsem na X",
+          "runningIt": "Stále to běží",
+          "workingOnIt": "Stále na tom pracuji",
+          "reading": "Stále čtu",
+          "writing": "Stále píšu",
+          "makingChanges": "Stále provádím změny",
+          "looking": "Stále se dívám",
+          "browsing": "Stále prohlížím web",
+          "usingTheComputer": "Stále pracuji s počítačem",
+          "buildingIt": "Stále to stavím",
+          "lookingBack": "Stále se ohlížím zpět",
+          "makingANote": "Stále si dělám poznámku",
+          "scheduling": "Stále plánuji",
+          "waitingOnYou": "Stále na vás čekám",
+          "askingForAccess": "Stále žádám o přístup",
+          "onIt": "Stále se tomu věnuji",
+          "filming": "Stále natáčím",
+          "mappingItOut": "Stále to mapuji",
+          "checkingOnATask": "Stále kontroluji úlohu",
+          "checkingTasks": "Stále kontroluji úlohy",
+          "checkingMyNotes": "Stále procházím poznámky",
+          "switchingOver": "Stále přepínám",
+          "movingOver": "Stále se přesouvám"
+        },
+        "status": {
+          "image": [
+            "Skicuji",
+            "Kreslím",
+            "Načrtávám to",
+            "Rýsuji to",
+            "Dělám maketu",
+            "Maluji obrázek",
+            "Kouzlím obrázek",
+            "Vytvářím obrázek",
+            "Jdu na to"
+          ],
+          "mediaGenerate": [
+            "Vytvářím to",
+            "Generuji to",
+            "Spouštím render",
+            "Kuchtím to"
+          ],
+          "x": [
+            "Kontroluji X",
+            "Dívám se na X",
+            "Prohledávám X"
+          ],
+          "imageGen": [
+            "Skicuji",
+            "Kreslím",
+            "Načrtávám to",
+            "Rýsuji to",
+            "Dělám maketu",
+            "Maluji obrázek",
+            "Kouzlím obrázek",
+            "Vytvářím obrázek",
+            "Spouštím render",
+            "Připravuji scénu"
+          ],
+          "web": [
+            "Hledám",
+            "Dohledávám to",
+            "Hledám na webu",
+            "Ověřuji na internetu",
+            "Prohledávám web",
+            "Vyhledávám to",
+            "Prohlížím web",
+            "Jdu po stopě",
+            "Ptám se internetu",
+            "Zjišťuji to"
+          ],
+          "schedule": [
+            "Plánuji",
+            "Zapisuji do kalendáře",
+            "Předběžně to zapisuji",
+            "Rezervuji termín",
+            "Ukládám datum",
+            "Přidávám do vašeho kalendáře",
+            "Potvrzuji čas",
+            "Poznamenávám si to",
+            "Nastavuji připomínku",
+            "Zařazuji to do plánu"
+          ],
+          "context": [
+            "Ohlížím se zpět",
+            "Procházím poznámky",
+            "Procházím nedávné poznámky",
+            "Dohledávám souvislosti",
+            "Kontroluji nedávnou aktivitu",
+            "Zjišťuji pozadí",
+            "Dostávám se do obrazu",
+            "Orientuji se",
+            "Hledám to podstatné"
+          ],
+          "remember": [
+            "Dělám si poznámku",
+            "Zakládám si to",
+            "Zapisuji si to",
+            "Ukládám to do paměti",
+            "Píšu si to",
+            "Ukládám to na později",
+            "Schovávám si to",
+            "Přidávám to do poznámek"
+          ],
+          "agentWork": [
+            "Jdu na to",
+            "Pracuji na tom",
+            "Rozumím",
+            "Řeším to",
+            "Starám se o to",
+            "Dávám to do pořádku",
+            "Dělám, co je třeba",
+            "Zařizuji to",
+            "Vteřinku",
+            "Okamžik"
+          ],
+          "stopAgent": [
+            "Zastavuji",
+            "Dávám stopku",
+            "Uzavírám to",
+            "Zastavuji to",
+            "Přerušuji",
+            "Končím s tím"
+          ],
+          "shellCommand": [
+            "Spouštím to",
+            "Pracuji na tom",
+            "Spouštím příkaz",
+            "Dotahuji to",
+            "Jdu na to",
+            "Řeším to",
+            "Zařizuji to",
+            "Vteřinku"
+          ],
+          "code": [
+            "Pracuji na tom",
+            "Dotahuji to",
+            "Jdu na to",
+            "Řeším to",
+            "Zařizuji to",
+            "Vteřinku"
+          ],
+          "read": [
+            "Čtu",
+            "Procházím to",
+            "Dívám se na to",
+            "Pročítám to",
+            "Kontroluji soubor",
+            "Přelétám to očima",
+            "Otevírám si to",
+            "Začítám se"
+          ],
+          "write": [
+            "Píšu",
+            "Ukládám to",
+            "Sepisuji to",
+            "Dávám to na papír",
+            "Připravuji soubor",
+            "Dopisuji to",
+            "Chystám to"
+          ],
+          "edit": [
+            "Upravuji",
+            "Provádím změny",
+            "Ladím to",
+            "Aktualizuji to",
+            "Piluji to",
+            "Dolaďuji detaily",
+            "Vylepšuji to"
+          ],
+          "applyPatch": [
+            "Provádím změny",
+            "Aplikuji změny",
+            "Upravuji kód",
+            "Záplatuji to",
+            "Propojuji to",
+            "Dávám to dohromady",
+            "Aktualizuji kód"
+          ],
+          "strReplace": [
+            "Upravuji",
+            "Provádím změny",
+            "Ladím to",
+            "Aktualizuji text",
+            "Vyměňuji pár věcí",
+            "Piluji to"
+          ],
+          "grep": [
+            "Hledám",
+            "Dohledávám to",
+            "Jdu po stopě",
+            "Procházím to",
+            "Hledám to",
+            "Nořím se do toho",
+            "Prohledávám soubory"
+          ],
+          "glob": [
+            "Hledám soubory",
+            "Vyhledávám soubory",
+            "Procházím složku",
+            "Prohledávám soubory",
+            "Pátrám po souborech",
+            "Prohlížím soubory"
+          ],
+          "viewImage": [
+            "Jdu se podívat",
+            "Prohlížím si obrázek",
+            "Kontroluji obrázek",
+            "Dívám se na to",
+            "Studuji obrázek",
+            "Zkoumám to"
+          ],
+          "writeStdin": [
+            "Posílám vstup",
+            "Zadávám to",
+            "Předávám to dál",
+            "Vkládám to",
+            "Odpovídám",
+            "Odesílám to"
+          ],
+          "toolSearch": [
+            "Hledám správný nástroj",
+            "Hledám nástroje",
+            "Vybírám nástroj",
+            "Prohledávám nástroje",
+            "Chystám si nástroje",
+            "Volím postup"
+          ],
+          "requestCredential": [
+            "Žádám o přístup",
+            "Prosím o přístup",
+            "Získávám svolení",
+            "Zajišťuji přístup",
+            "Ověřuji přístup",
+            "Žádám o připojení"
+          ],
+          "askUser": [
+            "Ptám se vás",
+            "Ověřuji to s vámi",
+            "Čekám na vás",
+            "Čekám na vaše rozhodnutí",
+            "Nejdřív se ptám",
+            "Konzultuji to s vámi"
+          ],
+          "requestSecureInput": [
+            "Žádám o hodnotu",
+            "Žádám o přístup",
+            "Prosím vás o vyplnění",
+            "Zajišťuji přístup",
+            "Čekám na hodnotu",
+            "Žádám o údaje"
+          ],
+          "useSecureValue": [
+            "Používám to naslepo",
+            "Vyplňuji to",
+            "Zadávám to",
+            "Předávám to dál",
+            "Předávám to",
+            "Vkládám to"
+          ],
+          "multiToolUseParallel": [
+            "Žongluji s pár věcmi",
+            "Dělám několik věcí",
+            "Pracuji souběžně",
+            "Řeším pár věcí",
+            "Dělám víc věcí naráz",
+            "Spouštím věci současně"
+          ],
+          "importSource": [
+            "Natahuji to",
+            "Importuji to",
+            "Přenáším to sem",
+            "Načítám zdroj",
+            "Stahuji to",
+            "Načítám to"
+          ],
+          "scriptDraft": [
+            "Píšu koncept",
+            "Načrtávám to",
+            "Píšu skript",
+            "Dávám to dohromady",
+            "Dělám osnovu",
+            "Rozepisuji kroky"
+          ],
+          "html": [
+            "Stavím to",
+            "Dávám to dohromady",
+            "Rozvrhuji to",
+            "Navrhuji to",
+            "Dělám maketu",
+            "Připravuji stránku"
+          ],
+          "computerUse": [
+            "Pracuji s počítačem",
+            "Pracuji na ploše",
+            "Ovládám počítač",
+            "Řeším to",
+            "Jdu na to"
+          ],
+          "browser": [
+            "Pracuji v prohlížeči",
+            "Dohledávám to",
+            "Prohlížím web",
+            "Kontroluji stránku",
+            "Jdu na to"
+          ],
+          "task": [
+            "Jdu na to",
+            "Řeším to",
+            "Pracuji na tom",
+            "Starám se o to",
+            "Dotahuji to",
+            "Zařizuji to"
+          ],
+          "cronAdd": [
+            "Plánuji to",
+            "Nastavuji to",
+            "Přidávám to",
+            "Předběžně to zapisuji",
+            "Rezervuji termín"
+          ],
+          "cronList": [
+            "Kontroluji plán",
+            "Zjišťuji, co je naplánováno",
+            "Procházím plán",
+            "Otevírám si plán"
+          ],
+          "cronRemove": [
+            "Mažu to",
+            "Odebírám to",
+            "Ruším to",
+            "Vyřazuji to z plánu"
+          ],
+          "cronRun": [
+            "Spouštím to",
+            "Rozjíždím to",
+            "Aktivuji to",
+            "Dávám to do pohybu"
+          ],
+          "cronUpdate": [
+            "Aktualizuji plán",
+            "Upravuji to",
+            "Přeplánovávám",
+            "Ladím načasování"
+          ],
+          "heartbeatGet": [
+            "Jdu to zkontrolovat",
+            "Měřím tep",
+            "Kontroluji stav",
+            "Zjišťuji, jak to jde"
+          ],
+          "heartbeatRun": [
+            "Spouštím kontrolu",
+            "Jdu to zkontrolovat",
+            "Měřím tep",
+            "Testuji to"
+          ],
+          "heartbeatUpsert": [
+            "Ukládám stav",
+            "Aktualizuji kontrolu",
+            "Zapisuji to",
+            "Zaznamenávám to"
+          ],
+          "heartbeat": [
+            "Jdu to zkontrolovat",
+            "Měřím tep",
+            "Kontroluji stav"
+          ],
+          "bashOutput": [
+            "Kontroluji výstup",
+            "Zjišťuji, jak to dopadlo",
+            "Kontroluji to"
+          ],
+          "killShell": [
+            "Zastavuji to",
+            "Přerušuji",
+            "Uzavírám to"
+          ],
+          "webSearch": [
+            "Prohledávám web",
+            "Dohledávám to",
+            "Ověřuji na internetu",
+            "Hledám",
+            "Ptám se internetu"
+          ],
+          "webFetch": [
+            "Čtu stránku",
+            "Otevírám si stránku",
+            "Kontroluji stránku",
+            "Čtu to online"
+          ],
+          "multiEdit": [
+            "Upravuji",
+            "Provádím změny",
+            "Ladím to",
+            "Aktualizuji to"
+          ],
+          "notebookEdit": [
+            "Upravuji notebook",
+            "Provádím změny",
+            "Aktualizuji to"
+          ],
+          "ls": [
+            "Hledám soubory",
+            "Kontroluji složku",
+            "Prohlížím soubory"
+          ],
+          "find": [
+            "Hledám soubory",
+            "Vyhledávám soubory",
+            "Prohledávám soubory"
+          ],
+          "todoWrite": [
+            "Plánuji postup",
+            "Dělám plán",
+            "Řadím si kroky"
+          ],
+          "noResponse": [
+            "Dokončuji",
+            "Dodělávám to",
+            "Skoro hotovo"
+          ],
+          "switchTo": [
+            "Přepínám",
+            "Pokračuji jinde",
+            "Přeřazuji"
+          ],
+          "switchDestination": [
+            "Přesouvám se",
+            "Měním místo",
+            "Pokračuji jinde",
+            "Už tam mířím"
+          ],
+          "map": [
+            "Vytvářím mapu",
+            "Mapuji to",
+            "Hledám to na mapě",
+            "Zakresluji to"
+          ],
+          "connectorStatus": [
+            "Kontroluji vaše připojení",
+            "Kontroluji vaše účty",
+            "Zjišťuji, co je připojeno"
+          ],
+          "videoGen": [
+            "Vytvářím video",
+            "Natáčím to",
+            "Roztáčím kameru",
+            "Spouštím render"
+          ],
+          "history": [
+            "Ohlížím se zpět"
+          ],
+          "taskHistory": [
+            "Kontroluji úlohu"
+          ],
+          "taskList": [
+            "Kontroluji úlohy"
+          ],
+          "memory": [
+            "Procházím poznámky",
+            "Ohlížím se zpět",
+            "Otevírám si poznámky"
+          ],
+          "slackMemory": [
+            "Procházím poznámky",
+            "Ohlížím se zpět",
+            "Dostávám se do obrazu"
+          ],
+          "slackRepo": [
+            "Vybírám repozitář",
+            "Vybírám projekt"
+          ],
+          "fallback": [
+            "Pracuji na tom",
+            "Jdu na to",
+            "Vteřinku",
+            "Okamžik",
+            "Řeším to",
+            "Zkoumám to",
+            "Už se tomu věnuji"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Čekání na {name}",
+        "working": "Pracuje…",
+        "completed": "Dokončeno",
+        "aMessage": "zprávu",
+        "counts": {
+          "running": {
+            "one": "{count} běží",
+            "few": "{count} běží",
+            "many": "{count} běží",
+            "other": "{count} běží"
+          },
+          "done": {
+            "one": "{count} hotovo",
+            "few": "{count} hotovo",
+            "many": "{count} hotovo",
+            "other": "{count} hotovo"
+          },
+          "stopped": {
+            "one": "{count} zastaveno",
+            "few": "{count} zastaveno",
+            "many": "{count} zastaveno",
+            "other": "{count} zastaveno"
+          },
+          "failed": {
+            "one": "{count} selhalo",
+            "few": "{count} selhalo",
+            "many": "{count} selhalo",
+            "other": "{count} selhalo"
+          },
+          "failedTask": {
+            "one": "{count} selhalo — {name}",
+            "few": "{count} selhalo — {name}",
+            "many": "{count} selhalo — {name}",
+            "other": "{count} selhalo — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Tento model"
+      },
+      "resource": {
+        "canvas": "Plátno"
+      },
+      "brainPlace": {
+        "thisComputer": "tento počítač",
+        "yourComputer": "váš počítač",
+        "anotherComputer": "jiný počítač",
+        "workingHereUntil": "Pracuje na tomto počítači, než bude {away} zase online",
+        "workingInCloudUntil": "Pracuje v cloudu, než bude {away} zase online",
+        "workingOnUntil": "Pracuje na počítači {computer}, než bude {away} zase online",
+        "signInRequired": "Přihlaste se do Stelly, abyste mohli zvolit, kde Stella běží.",
+        "conversationGone": "Tato konverzace u tohoto účtu není.",
+        "readFailed": "Nepodařilo se načíst, kde Stella běží ({status})."
+      },
+      "notice": {
+        "outputLimit": "Odpověď Stelly se přerušila na limitu výstupu modelu.",
+        "couldntAnswer": "Stella teď nemohla odpovědět. Zkuste to znovu.",
+        "claudeCodeMissing": "Stella nemohla odpovědět: Claude Code není na tomto počítači nainstalovaný.",
+        "stopped": "Zastaveno.",
+        "modelUnavailable": "Model {model} teď není dostupný. Zkuste to za pár minut znovu, nebo vyberte jiný model.",
+        "couldntAnswerModelUnavailable": "Stella nemohla odpovědět: model {model} teď není dostupný. Zkuste to za pár minut znovu, nebo vyberte jiný model.",
+        "geminiLimit": "Stella nemohla odpovědět: váš účet Google dosáhl limitu využití Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella nemohla odpovědět: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Podívej se na tento záznam.",
+        "attachedContext": "Pomoz mi s přiloženým kontextem."
       }
     },
     "media": {
@@ -477,7 +1089,9 @@
         "submitting": "Odesílání…",
         "title": "Média",
         "transformVideo": "Přeměnit video"
-      }
+      },
+      "download3dModel": "Stáhnout 3D model",
+      "downloadResult": "Stáhnout výsledek"
     },
     "usage": {
       "calls": {
@@ -563,7 +1177,15 @@
       },
       "truncatedWarning": "Zobrazujeme posledních 10 000 volání v tomto rozsahu. Pro přesné součty zúžte časový rozsah.",
       "tryAgain": "Zkusit znovu",
-      "viewAllThreads": "Zobrazit všechna vlákna"
+      "viewAllThreads": "Zobrazit všechna vlákna",
+      "execution": {
+        "orchestrator": "Orchestrátor",
+        "subAgent": "Subagent",
+        "agent": "Agent"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "neznámý",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -580,7 +1202,13 @@
       "tryingOn": "Zkoušení vzhledů",
       "keep": "Ponechat",
       "default": "Výchozí",
-      "kept": "Ponecháno. Požádejte Stellu o jakoukoli další změnu."
+      "kept": "Ponecháno. Požádejte Stellu o jakoukoli další změnu.",
+      "places": "Místa",
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "days": "{count} d"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Přeskočit na konec",
@@ -817,7 +1445,7 @@
         "usedOneTime": "bezplatného využití využito",
         "rollingNote": "Rozkládá využití, aby jedno rušné období nevyčerpalo celý týden.",
         "weeklyNote": "Rozkládá využití, aby jeden týden nevyčerpal celý měsíc.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "Limit na 5 hodin a týdenní limit rozkládají využití na celý měsíc, aby ho jedno rušné období nevyčerpalo celé.",
         "lighterModel": {
           "rolling": "Využili jste {percent} limitu na {hours} hodin, takže nové chaty používají lehčí model až do {date}.",
           "weekly": "Využili jste {percent} týdenního limitu, takže nové chaty používají lehčí model až do {date}.",
@@ -885,6 +1513,17 @@
         "pro": "Vyšší využití",
         "max": "Nejvyšší využití"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Upgradovat",
+      "descriptionWill": "Model {model} není v plánu {plan} dostupný. Stella použije svůj doporučený model. Chcete-li modely přepínat, upgradujte.",
+      "descriptionIs": "Model {model} není v plánu {plan} dostupný. Stella používá svůj doporučený model. Chcete-li modely přepínat, upgradujte."
+    },
+    "byok": {
+      "useMyOwnKey": "Použít vlastní klíč"
+    },
+    "planUsage": {
+      "tabsLabel": "Plán a využití"
     }
   },
   "chat": {
@@ -961,65 +1600,218 @@
       "pillAction": "Připojte svůj tarif",
       "continue": "Připojil jsem {plan}. Pokračuj.",
       "continueUpgraded": "Teď mám {plan}. Pokračuj.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Nebo připojte předplatné, které už máte",
+      "orConnectChatGpt": "Nebo připojte své předplatné ChatGPT",
+      "planReady": "Váš plán {plan} je aktivní.",
+      "planSending": "Váš plán {plan} je aktivní. Odesílám vaši zprávu…",
       "starterLead": "Používáte startovní AI. Máte Claude, ChatGPT nebo Gemini?",
       "starterLeadChatGpt": "Používáte startovní AI. Máte ChatGPT?",
       "starterAction": "Připojit za 0 $ navíc"
+    },
+    "providerError": {
+      "chooseModel": "Vybrat model",
+      "upgrade": "Upgradovat",
+      "openAiPlans": "Otevřít Tarify AI",
+      "chatGptMissing": {
+        "title": "Přihlaste se k ChatGPT na tomto počítači",
+        "description": "Vybraný model ChatGPT vyžaduje, abyste tu byli přihlášeni k ChatGPT. Přihlaste se v Nastavení › Tarify AI, nebo vyberte jiný model."
+      },
+      "keyNeeded": {
+        "title": "Je potřeba klíč poskytovatele",
+        "description": "Stella nemohla použít vybraný model, protože jeho klíč API chybí nebo ho nelze přečíst. Přidejte ho nebo ho znovu zkontrolujte v části Modely, nebo vyberte jiný model.",
+        "descriptionNamed": "Stella nemohla použít vybraný model, protože jeho klíč API {name} chybí nebo ho nelze přečíst. Přidejte ho nebo ho znovu zkontrolujte v části Modely, nebo vyberte jiný model.",
+        "addKey": "Přidat klíč {name}"
+      },
+      "modelUnavailable": {
+        "title": "Model není dostupný",
+        "routeDescription": "Stella nemohla použít vybraný model. Chcete-li pokračovat, vyberte jiný model.",
+        "description": "Stella nemohla použít vybraný model u jeho poskytovatele. Chcete-li pokračovat, vyberte jiný model."
+      },
+      "noModel": {
+        "title": "Není dostupný žádný model",
+        "description": "Přihlaste se, abyste mohli Stellu používat, nebo přidejte vlastní klíč poskytovatele a pokračujte."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code se nedaří spustit"
+      },
+      "claudeUsageLimit": {
+        "title": "Byl dosažen limit využití Claude",
+        "description": "Váš tarif Claude dosáhl limitu využití. Zkuste to znovu, až se obnoví."
+      },
+      "chatGptAuth": {
+        "title": "Přihlaste se k ChatGPT znovu",
+        "description": "ChatGPT ukončil přihlášení tohoto počítače. Přihlaste se znovu v části Tarify AI, nebo vyberte jiný model."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT u tohoto účtu používání ve Stelle neumožňuje",
+        "description": "ChatGPT uvádí, že tento účet nebo pracovní prostor nemůže používat svůj tarif v jiných aplikacích. Připojte účet ChatGPT, jehož tarif zahrnuje Codex, nebo vyberte jiný model."
+      },
+      "chatGptUsageLimit": {
+        "title": "Byl dosažen limit využití ChatGPT",
+        "description": "Limit využití vašeho tarifu ChatGPT byl vyčerpán. Vyberte teď jiný model, nebo to zkuste znovu, až se obnoví."
+      },
+      "geminiUsageLimit": {
+        "title": "Byl dosažen limit využití Gemini",
+        "description": "Kvóta Gemini nebo kredity AI vašeho účtu Google byly vyčerpány. Vyberte teď jiný model, nebo to zkuste znovu, až je Google obnoví."
+      },
+      "geminiLogin": {
+        "title": "Gemini je na tomto počítači odhlášen",
+        "description": "Přihlaste se přes Google v Nastavení › Tarify AI, nebo vyberte jiný model."
+      },
+      "providerUsageLimit": {
+        "title": "Byl dosažen limit poskytovatele modelu",
+        "description": "Poskytovatel vybraného modelu uvádí, že váš tarif, kvóta nebo kredity byly vyčerpány. Vyberte jiný model, nebo zkontrolujte příslušný účet."
+      },
+      "rateLimit": {
+        "tooManyTitle": "Příliš mnoho požadavků najednou",
+        "title": "Byl dosažen limit využití modelu",
+        "description": "Tento model dosáhl dočasného limitu využití. Vyberte jiný model, nebo to za chvíli zkuste znovu.",
+        "stellaDetail": "Stella dostává z tohoto účtu víc požadavků na model, než kolik jich najednou přijímá. Počkejte minutu a zkuste to znovu."
+      },
+      "accountAuth": {
+        "title": "Přihlaste se prosím znovu",
+        "description": "Než bude Stella pokračovat, musíte znovu připojit svůj účet."
+      },
+      "providerAccess": {
+        "title": "Je potřeba přístup k poskytovateli",
+        "description": "Chcete-li pokračovat, znovu připojte vybraného poskytovatele, nebo vyberte jiný model."
+      },
+      "chatGptModelRestriction": {
+        "title": "Tento model není součástí vašeho tarifu ChatGPT",
+        "description": "ChatGPT tomuto účtu vybraný model nenabízí. Vyberte některý z modelů svého tarifu."
+      },
+      "contextLimit": {
+        "title": "Tento chat je příliš dlouhý",
+        "description": "Začněte nový chat nebo odeberte některé přílohy a zkuste to znovu."
+      },
+      "contentBlocked": {
+        "title": "Na tohle model nemohl odpovědět",
+        "description": "Model tento požadavek zablokoval. Zkuste ho přeformulovat, nebo vyberte jiný model."
+      },
+      "localModelUnreachable": {
+        "title": "Váš místní model neběží"
+      },
+      "localModelMissing": {
+        "title": "Tento místní model není nainstalovaný"
+      },
+      "timeout": {
+        "title": "Čas na odpověď vypršel",
+        "description": "Modelu trvala odpověď příliš dlouho. Zkuste to znovu."
+      },
+      "network": {
+        "title": "Stella se nemohla připojit",
+        "description": "Zkontrolujte připojení k internetu a zkuste to znovu."
+      },
+      "modelUnavailableNow": {
+        "title": "Tento model teď není dostupný"
+      },
+      "couldntAnswer": {
+        "title": "Stella teď nemohla odpovědět"
+      },
+      "serviceUnavailable": {
+        "title": "Stella má potíže s připojením",
+        "description": "Služba modelu je dočasně nedostupná. Zkuste to za chvíli znovu."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT tento požadavek nepřijal",
+        "description": "ChatGPT tento požadavek ve vašem tarifu odmítl. Zkuste to znovu, nebo vyberte jiný model."
+      },
+      "malformed": {
+        "title": "Stella nemohla tento požadavek odeslat",
+        "description": "Formát požadavku nebyl přijat. Zkuste to znovu."
+      },
+      "unknown": {
+        "title": "Stella nemohla dokončit",
+        "description": "Stella nemohla tuto odpověď dokončit. Zkuste to znovu."
+      },
+      "planLimit": {
+        "description": "Stella se pozastaví, dokud se váš limit neobnoví. Chcete-li pokračovat hned, přidejte kredit navíc nebo přejděte na vyšší tarif."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella se ještě spouští",
+      "startingDescription": "Zkuste to za chvíli znovu.",
+      "syncingTitle": "Přihlášení se ještě synchronizuje",
+      "syncingDescription": "Počkejte pár sekund a zkuste to znovu.",
+      "setupTitle": "Nastavení Stelly není dokončené",
+      "setupDescription": "Restartujte Stellu a zkuste to znovu.",
+      "couldNotStartTitle": "Stellu se nepodařilo spustit",
+      "runtimeMissing": "Běhové prostředí Stelly není dostupné.",
+      "runtimeUnavailable": "Běhové prostředí Stelly není dostupné.",
+      "holdFailed": "Tuto zprávu se nepodařilo zařadit za předchozí. Za chvíli ji odešlete znovu."
+    },
+    "messageNotSent": "Zpráva nebyla odeslána",
+    "messageNotDelivered": "Zpráva nebyla doručena",
+    "safeguard": {
+      "failed": "Nepodařilo se to: {error}",
+      "title": "Tato odpověď byla zastavena",
+      "titleAfterRemoval": "Bezpečnostní systém ji stále zastavuje",
+      "description": "To se může stát i omylem. Odeberte zprávy, na kterých se to zastavilo, a pokračujte dál.",
+      "descriptionSwitch": "To se může stát i omylem. Odeberte zprávy, na kterých se to zastavilo, a pokračujte dál, nebo pokračujte s modelem {label}.",
+      "descriptionModel": "Zastavil ji bezpečnostní systém modelu {model}. To se může stát i omylem. Odeberte zprávy, na kterých se to zastavilo, a pokračujte dál.",
+      "descriptionModelSwitch": "Zastavil ji bezpečnostní systém modelu {model}. To se může stát i omylem. Odeberte zprávy, na kterých se to zastavilo, a pokračujte dál, nebo pokračujte s modelem {label}.",
+      "descriptionAfterRemoval": "Nejspíš to způsobuje něco dřívějšího v konverzaci. Odeberte i tyto zprávy, nebo začněte načisto: historie vám zůstane a Stella začne znovu bez předchozího kontextu.",
+      "remove": "Odebrat zprávy",
+      "continueWith": "Pokračovat s {label}",
+      "startFresh": "Začít načisto",
+      "cleared": "Začínáme načisto. Stella už konverzaci před tímto místem nevidí.",
+      "continuing": "Pokračujeme s modelem {label}.",
+      "stoppedReply": "Tuto odpověď zastavil bezpečnostní systém modelu."
+    },
+    "messageSound": {
+      "unavailable": "Nastavení zvuku zpráv nejsou v tomto okně dostupná."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Rušení…",
+      "done": "Hotovo",
+      "finishing": "Dokončování…",
+      "useCloudBrowser": "Použít prohlížeč Stella"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "Zadejte tento kód na webu a pak se vraťte sem.",
+      "codeLabel": "Kód",
+      "copied": "Zkopírováno",
+      "copy": "Kopírovat kód",
+      "open": "Otevřít web",
+      "title": "Přihlaste se na {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Nepodařilo se to. Zkuste to znovu.",
+      "expired": "Toto přihlášení už není potřeba.",
+      "liveView": "Přihlašovací stránku se nepodařilo načíst. Zkuste to znovu.",
+      "liveViewBoundary": "Přihlašovací stránku se nepodařilo načíst.",
+      "verificationUrl": "Tuto stránku se nepodařilo otevřít."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Zadejte kód pro {origin}",
+      "open": "Otevřít",
+      "signIn": "Přihlaste se na {origin}",
+      "title": "Potřebuje vás"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella vás příště požádá, abyste se přihlásili znovu.",
+      "confirmTitle": "Odhlásit se ze všech webů?",
+      "defaultProfile": "Uložená přihlášení",
+      "description": "Weby, na které se za vás Stella přihlásila.",
+      "reset": "Obnovit",
+      "resetComplete": "Odhlášeno ze všech webů.",
+      "resetFailed": "Odhlášení se nezdařilo. Zkuste to znovu.",
+      "resetting": "Obnovování…",
+      "title": "Přihlášení v prohlížeči"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Přihlaste se a pokračujte. Stella nevidí, co píšete.",
+      "checking": "Dokončuje se přihlášení na {origin}",
+      "frameTitle": "Přihlaste se na {origin}",
+      "localNotice": "Stella nevidí, co píšete",
+      "localOriginFallback": "Přepnuto do prohlížeče Stella, aby šlo přihlášení dokončit.",
+      "localTransferFallback": "Toto přihlášení se nepodařilo potvrdit. Zkuste to znovu v prohlížeči Stella.",
+      "preparing": "Načítání přihlášení…",
+      "privateNotice": "Stella nevidí, co píšete",
+      "resumingBody": "Stella naváže tam, kde skončila.",
+      "title": "Přihlaste se na {origin}"
     }
   },
   "cloudConnector": {
@@ -1037,7 +1829,9 @@
       "connected": "Google připojen",
       "connectedBody": "{email} je připojen ke Stelle.",
       "failed": "Google se nepřipojil",
-      "failedBody": "Začněte připojovat Google znovu ze Stelly."
+      "failedBody": "Začněte připojovat Google znovu ze Stelly.",
+      "signInFirst": "Přihlaste se ke Stelle a pak Google připojte znovu.",
+      "checkConnection": "Zkontrolujte připojení a zkuste to znovu."
     }
   },
   "common": {
@@ -1063,12 +1857,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Nadiktovat zprávu",
+      "dictateStop": "Ukončit diktování a odeslat",
+      "readAloudOff": "Číst odpovědi nahlas: vypnuto",
+      "readAloudOn": "Číst odpovědi nahlas: zapnuto",
+      "voice": "Zahájit hlasový rozhovor",
+      "voiceStop": "Ukončit hlasový rozhovor"
     },
     "badge": {
       "running": {
@@ -1079,20 +1873,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Otevřít ve Stelle",
+      "typing": "Stella odpovídá"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Zeptejte se Stelly…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Zavřít pole pro dotaz",
+      "open": "Zeptat se Stelly"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Skrýt společníka",
+      "openStella": "Otevřít Stellu",
+      "quit": "Ukončit Stellu"
     }
   },
   "desktop": {
@@ -1106,6 +1900,13 @@
         "quit": "Ukončit",
         "relaunch": "Spustit znovu",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Kopírovat příkaz",
+        "message": "Linux může na tomto počítači Stellu bez varování zavřít",
+        "detailNoRtkit": "Stella byla spuštěna s limitem procesorového času pro běh v reálném čase nastaveným na 0, takže Linux může její části bez varování ukončit: okno se může znovu načíst nebo se Stella může sama ukončit.\n\nStává se to, když není nainstalovaný RealtimeKit (rtkit): PipeWire pak tento limit nastaví ve vašem desktopovém prostředí a zdědí ho každá aplikace, kterou z něj otevřete.\n\nOpravíte to tak, že nainstalujete rtkit (například {pacman} nebo {apt}) a pak se odhlásíte a znovu přihlásíte.\n\nNebo můžete bez jakékoli instalace vypnout požadavek PipeWire na běh aplikací v reálném čase: tlačítko {button} zkopíruje příkaz do schránky. Spusťte ho v terminálu a pak se odhlaste a znovu přihlaste.",
+        "detailInherited": "Stella byla spuštěna s limitem procesorového času pro běh v reálném čase nastaveným na 0, takže Linux může její části bez varování ukončit: okno se může znovu načíst nebo se Stella může sama ukončit.\n\nTento limit jí předal program, který Stellu otevřel. Odhlaste se, znovu se přihlaste a pak Stellu otevřete z nabídky aplikací. Pokud se to opakuje, spusťte v terminálu {command}: výsledek by neměl být 0. Způsobují to desktopová prostředí bez RealtimeKit (rtkit) prostřednictvím PipeWire a instalace rtkit to opraví."
       }
     },
     "oauth": {
@@ -1134,6 +1935,315 @@
     },
     "update": {
       "holding": "Aktualizace Stelly"
+    },
+    "startup": {
+      "profileInUse": "Na tomto počítači stále běží jiná kopie Stelly a neodpovídá. Ukončíte ji restartováním počítače.",
+      "failedFallback": "Při spouštění Stelly došlo k chybě."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Kvůli této změně Stella přestala běžet, takže byla vrácena zpět.",
+        "stoppedShowing": "Kvůli této změně se Stella nezobrazovala, takže byla vrácena zpět.",
+        "runtimeStopped": "Kvůli této změně se nespustilo běhové prostředí Stelly, takže byla vrácena zpět.",
+        "runtimeWouldNotStart": "S touto změnou se běhové prostředí Stelly nespustí, takže nebyla přidána.",
+        "windowCouldNotShow": "Okno tuto změnu nedokázalo zobrazit."
+      },
+      "unknownUpdate": "Neznámá aktualizace."
+    },
+    "menu": {
+      "delete": "Smazat",
+      "forceReload": "Vynutit opětovné načtení",
+      "bringAllToFront": "Přenést vše do popředí",
+      "help": "Nápověda",
+      "hideOthers": "Skrýt ostatní",
+      "minimize": "Minimalizovat",
+      "pasteAndMatchStyle": "Vložit a přizpůsobit styl",
+      "redo": "Znovu",
+      "actualSize": "Skutečná velikost",
+      "selectAll": "Vybrat vše",
+      "services": "Služby",
+      "openRecent": "Otevřít poslední",
+      "clearMenu": "Vymazat nabídku",
+      "showSubstitutions": "Zobrazit záměny",
+      "smartQuotes": "Chytré uvozovky",
+      "smartDashes": "Chytré pomlčky",
+      "textReplacement": "Nahrazování textu",
+      "startSpeaking": "Spustit předčítání",
+      "stopSpeaking": "Zastavit předčítání",
+      "toggleDeveloperTools": "Přepnout nástroje pro vývojáře",
+      "toggleFullScreen": "Přepnout režim celé obrazovky",
+      "undo": "Zpět",
+      "showAll": "Zobrazit vše",
+      "window": "Okno",
+      "zoom": "Zvětšit",
+      "zoomIn": "Přiblížit",
+      "zoomOut": "Oddálit",
+      "checkSpellingWhileTyping": "Kontrolovat pravopis při psaní",
+      "file": "Soubor",
+      "edit": "Úpravy",
+      "view": "Zobrazení",
+      "share": "Sdílet",
+      "closeWindow": "Zavřít okno",
+      "close": "Zavřít",
+      "about": "O aplikaci",
+      "aboutApp": "O aplikaci {app}",
+      "hideApp": "Skrýt aplikaci {app}",
+      "quitApp": "Ukončit aplikaci {app}",
+      "exit": "Ukončit",
+      "quit": "Ukončit",
+      "substitutions": "Záměny",
+      "speech": "Řeč"
+    },
+    "power": {
+      "working": "Stella pracuje"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Tato aplikace už na tomto počítači není.",
+        "noHelper": "Tato aplikace nemá na tomto počítači pomocný program.",
+        "untrusted": "Pomocný program této aplikace pro jiná zařízení neběží: Stella ho na tomto počítači neuložila.",
+        "changed": "Pomocný program této aplikace se od doby, kdy ho Stella uložila, změnil, takže neběží. Požádejte Stellu na tomto počítači, aby aplikaci uložila znovu.",
+        "badPath": "Taková cesta v pomocném programu aplikace není.",
+        "badMethod": "Pomocný program aplikace nepřijímá požadavky {method}.",
+        "tooLarge": "Aplikace může svému pomocnému programu z jiného zařízení poslat nejvýše {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "Mikrofon se nespustil: zkontrolujte, že je nějaký připojený a že ho Stella smí používat",
+        "micUnavailable": "Mikrofon není dostupný: je vypnutý v nastavení Stelly, nebo ho Stella nesmí používat",
+        "micCouldNotOpen": "Mikrofon se nepodařilo otevřít",
+        "micStopped": "Mikrofon se zastavil",
+        "audioTookTooLong": "Čtení tohoto zvuku trvalo příliš dlouho",
+        "audioTooLong": "Tento zvuk je na přepis příliš dlouhý",
+        "audioSampleRate": "Vzorkovací frekvenci tohoto zvuku Stella neumí číst",
+        "audioChannels": "Tento zvuk má víc kanálů, než Stella umí číst",
+        "dictationNotReady": "Diktování Stelly ještě není připravené: zkuste to za chvíli znovu"
+      },
+      "versionGone": "Tato verze už v této konverzaci není.",
+      "engineDidNotStart": "Okenní jádro Stelly ho nespustilo ({seconds} s bez odpovědi)",
+      "fileGone": "Soubor zobrazení už neexistuje.",
+      "cannotRead": "Zobrazení nelze přečíst: {error}",
+      "folders": {
+        "nothingAt": "Na cestě „{path}“ ve složce nic není",
+        "gone": "Složka „{name}“ už tam není: vyberte ji znovu",
+        "moved": "Složka „{name}“ byla přesunuta nebo změněna: vyberte ji znovu",
+        "replaced": "Složku „{name}“ nahradila jiná: vyberte ji znovu",
+        "protected": "To jsou vlastní data Stelly, ke kterým zobrazení nemají přístup: vyberte jinou složku",
+        "cannotRead": "Systém Stelle nedovolí číst „{path}“",
+        "cannotChange": "Systém Stelle nedovolí měnit „{path}“",
+        "exists": "„{path}“ už existuje",
+        "outside": "„{path}“ vede mimo složku, takže se tam zobrazení nedostane",
+        "needsView": "Složky fungují v zobrazení nebo aplikaci, které vytvořil nástroj pro zobrazení a které jsou otevřené na tomto počítači",
+        "protectedPath": "„{path}“ jsou vlastní data Stelly, ke kterým zobrazení nemají přístup",
+        "notFolderAnymore": "„{name}“ už není složka",
+        "fileInPath": "„{name}“ v cestě „{path}“ je soubor, ne složka",
+        "folderNotFile": "„{path}“ je složka, ne soubor",
+        "tooBigToRead": "„{path}“ má {size} MB; zobrazení čtou soubory do {max} MB (větší soubor zobrazíte nebo uchováte pomocí {call})",
+        "isFolder": "„{path}“ je složka",
+        "fileNotFolder": "„{path}“ je soubor, ne složka",
+        "isFile": "„{path}“ je soubor",
+        "copyEntries": "Kopírováním může vzniknout nejvýše {count} souborů a složek",
+        "copyBytes": "Kopírovat lze nejvýše {gigabytes} GB",
+        "tooBigToHold": "„{path}“ má víc než {gigabytes} GB, což je víc, než zobrazení pojme",
+        "holdsData": "„{path}“ obsahuje vlastní data Stelly, která zobrazení nemohou přesouvat ani kopírovat",
+        "insideItself": "„{path}“ nelze umístit do sebe sama",
+        "existsOverwrite": "„{path}“ už existuje (k nahrazení předejte {option})",
+        "onlyFileReplaces": "„{path}“ už existuje; soubor lze nahradit jen souborem",
+        "differentDisks": "„{from}“ a „{to}“ jsou na různých discích: položku zkopírujte a pak odstraňte originál",
+        "notThisView": "Tato složka už tomuto zobrazení nepatří: vyberte ji znovu pomocí {call}",
+        "pickedGone": "{path} neexistuje",
+        "pickedNotFolder": "{path} není složka",
+        "wholeDisk": "Celý disk nemůže být složkou zobrazení: vyberte složku na něm",
+        "bytesLimit": "Bajty ze zobrazení mohou mít nejvýše {megabytes} MB",
+        "holdsDataRemove": "„{path}“ obsahuje vlastní data Stelly, která zobrazení nemohou odstranit"
+      },
+      "trash": {
+        "otherDisk": "{name} je na jiném disku než Koš, takže položka nebyla odstraněna",
+        "failed": "{name} se nepodařilo přesunout do Koše ({error})",
+        "recycleBinFailed": "{name} se nepodařilo přesunout do Koše",
+        "recycleBinFailedDetail": "{name} se nepodařilo přesunout do Koše: {error}",
+        "none": "Tento systém nemá Koš, který by Stella mohla použít"
+      },
+      "files": {
+        "limit": "Soubory ze zobrazení mohou mít nejvýše {megabytes} MB",
+        "tooBig": "{name} má víc než {megabytes} MB, což je na čtení v zobrazení příliš mnoho"
+      }
+    },
+    "draftPreview": {
+      "gone": "Na konceptu „{name}“ se už nepracuje (byl dokončen nebo odebrán).",
+      "title": "Náhled: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "Začalo jiné diktování.",
+      "stopped": "Mikrofon se zastavil.",
+      "couldNotOpen": "Mikrofon se nepodařilo otevřít.",
+      "takenElsewhere": "Mikrofon začalo používat něco jiného ve Stelle."
+    },
+    "fileDialog": {
+      "images": "Obrázky",
+      "files": "Soubory"
+    },
+    "files": {
+      "missingSource": "Chybí zdrojový soubor.",
+      "onlyFiles": "Uložit lze jen soubory.",
+      "missingLink": "Chybí odkaz na soubor.",
+      "onlyWebLinks": "Uložit lze jen webové odkazy.",
+      "downloadFailed": "Soubor se nepodařilo stáhnout ({status}).",
+      "couldNotReadImage": "Obrázek se nepodařilo přečíst.",
+      "nothingCopyableInAttachment": "Příloha neobsahuje nic, co by šlo zkopírovat.",
+      "nothingToCopy": "Není co kopírovat."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Použití při zamčeném počítači je dostupné pouze v systému macOS.",
+      "statusUnavailable": "Stav použití při zamčeném počítači není dostupný.",
+      "enableFailed": "Použití při zamčeném počítači se nepodařilo zapnout.",
+      "installIncomplete": "Instalace použití při zamčeném počítači se nedokončila."
+    },
+    "permissions": {
+      "resetScreen": "Resetovat oprávnění k obrazovce pro Stellu?",
+      "resetMicrophone": "Resetovat oprávnění k mikrofonu pro Stellu?",
+      "resetDetail": "Až příště použijete funkci, která toto oprávnění vyžaduje, Stella o něj bude muset požádat znovu."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Katalog modelů běhového prostředí Stelly není připravený."
+    },
+    "shortcuts": {
+      "unavailable": "Zkratka „{shortcut}“ ({label}) není dostupná.",
+      "keptInstead": "{error} Aktivní proto zůstala zkratka „{shortcut}“.",
+      "noFallback": "{error} Žádná náhradní zkratka není aktivní.",
+      "dictation": "Diktování",
+      "voiceRealtime": "Hlas v reálném čase",
+      "recordScreen": "Nahrát obrazovku"
+    },
+    "voice": {
+      "addOpenAiKey": "Chcete-li pro hlas používat OpenAI, přidejte v Modelech klíč OpenAI.",
+      "addXaiKey": "Chcete-li pro hlas používat xAI, přidejte v Modelech klíč xAI.",
+      "standInRefused": "AI této kopie je jen náhradní: odpovídá podle svého skriptu a nepřipojuje se k žádnému skutečnému poskytovateli. Hlas tu proto není dostupný (chcete-li ho používat, spusťte kopii s --ai real)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Povolit práci z vašich dalších zařízení?",
+      "notificationBodyNamed": "Zařízení {device} požádalo o spuštění práce na tomto počítači. Otevřete Stellu a odpovězte.",
+      "notificationBody": "Jiné vaše zařízení požádalo o spuštění práce na tomto počítači. Otevřete Stellu a odpovězte."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "{count} nepřečtená zpráva od Stelly",
+        "few": "{count} nepřečtené zprávy od Stelly",
+        "many": "{count} nepřečtené zprávy od Stelly",
+        "other": "{count} nepřečtených zpráv od Stelly"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella ještě potvrzuje vaše přihlášení.",
+      "verificationTimeout": "Ověření, že jste člověk, se ve vašem prohlížeči nedokončilo. Zkuste to znovu.",
+      "verificationBrowser": "Stella nemohla otevřít prohlížeč pro ověření, že jste člověk.",
+      "unreachable": "Ověřovací službu se nepodařilo zastihnout.",
+      "malformedSession": "Ověřovací služba vrátila poškozená data relace.",
+      "verificationPending": "Ověření relace ještě probíhá.",
+      "sessionListUnreadable": "Seznam relací se vrátil nečitelný.",
+      "sessionInactive": "Tato relace už není aktivní."
+    },
+    "agentWork": {
+      "backgroundWork": "Práce na pozadí",
+      "canvas": "Plátno",
+      "workingOnTasks": {
+        "one": "Pracuje na {count} úloze",
+        "few": "Pracuje na {count} úlohách",
+        "many": "Pracuje na {count} úlohy",
+        "other": "Pracuje na {count} úlohách"
+      },
+      "progress": "Hotovo {completed} z {total}",
+      "finished": "Dokončeno",
+      "workingInBackground": "Pracuje na pozadí",
+      "task": "Úloha"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella potřebuje otevřít {name} ve vašem prohlížeči. Připojení schválíte zadáním kódu, který vidíte tady.",
+      "purpose": "Připojit {name}",
+      "apiKeyDetail": "Stella potřebuje váš klíč {name}, aby mohla tuto službu používat. Uloží se na tomto počítači jen pro {name} a agentovi se nikdy nezobrazí.",
+      "keyLabel": "Klíč {name}",
+      "withCode": "{description} Zadejte tam tento kód: {code}",
+      "openDefault": "Stella potřebuje otevřít {name} ve vašem prohlížeči.",
+      "signInDetail": "Stella potřebuje, abyste se v prohlížeči přihlásili k {name}.",
+      "signInLabel": "Přihlásit se k {name}",
+      "openSignInPage": "Otevřít přihlašovací stránku",
+      "notNow": "Teď ne"
+    },
+    "browserExtensionConnect": {
+      "name": "Rozšíření Stella pro prohlížeč",
+      "description": "Umožní Stelle pracovat ve vašem vlastním prohlížeči, ve vlastních kartách, takže se weby otevírají s vaším přihlášením.",
+      "reason": "Prohlížeč Stella funguje i bez něj, ale tato úloha potřebuje web, ke kterému jste přihlášeni.",
+      "rootUnavailable": "Kořenová složka Stelly není dostupná.",
+      "failed": "Připojení se nezdařilo."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} je ve Stella Drive uložen jen online a Stella ho zatím nemůže stáhnout. Zkuste to za chvíli znovu.",
+      "onlineOnly": "{name} je uložen jen online. Abyste ho mohli otevřít, připojte se k internetu.",
+      "downloadFailedDetail": "Stella Drive nedokázal stáhnout {name} ({error}).",
+      "downloadFailed": "Stella Drive nedokázal stáhnout {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Přihlaste se, abyste mohli otevírat soubory ze svých dalších zařízení.",
+      "computerNoAnswer": "Tento počítač nedokázal odpovědět.",
+      "signedOutComputers": "Přihlaste se, abyste mohli otevírat soubory ze svých dalších počítačů.",
+      "cloudUnreachable": "Cloud Stelly se nepodařilo zastihnout, takže soubor nejde otevřít.",
+      "unreadableAnswer": "Tento počítač poslal nečitelnou odpověď."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter odmítl váš klíč API. Zkontrolujte ho v Modelech v části OpenRouter.",
+      "openRouterNoCredit": "Na vašem účtu OpenRouter došel kredit.",
+      "openRouterFailedDetail": "OpenRouter to nedokázal přepsat ({status}): {error}.",
+      "openRouterFailed": "OpenRouter to nedokázal přepsat ({status}).",
+      "endedEarly": "Diktování skončilo dřív, než bylo přepsáno.",
+      "slowToGetReady": "Příprava diktování na tomto počítači trvala příliš dlouho.",
+      "tooSlow": "Diktování na tomto počítači trvalo příliš dlouho.",
+      "onDeviceMissing": "Diktování v zařízení není nainstalované.",
+      "onDeviceStopped": "Diktování v zařízení se zastavilo.",
+      "onDeviceFailed": "Diktování v zařízení selhalo ({code})."
+    },
+    "modelDownload": {
+      "locked": "Tento model právě stahuje jiná Stella na tomto počítači.",
+      "lockedDictation": "Model pro diktování právě stahuje jiná Stella na tomto počítači.",
+      "lockedWakeWord": "Model pro aktivační slovo právě stahuje jiná Stella na tomto počítači."
+    },
+    "showStella": {
+      "windowUnavailable": "Okno Stelly se nepodařilo otevřít, aby se záznam připravil.",
+      "notWaiting": "Tento záznam už nečeká.",
+      "discarded": "Záznam byl zahozen.",
+      "notInstalled": "Nahrávání obrazovky není na tomto počítači nainstalované."
+    },
+    "officePreview": {
+      "failed": "Náhled Office se nezdařil.",
+      "timedOut": "Časový limit náhledu Office vypršel.",
+      "unsupportedFormat": "Náhled Office podporuje soubory .docx, .xlsx, .xlsm a .pptx.",
+      "deviceOffline": "Tento soubor je na zařízení {device}, které není online. Chcete-li zobrazit náhled, otevřete Stellu tam.",
+      "notAFile": "Cíl náhledu Office není soubor: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Váš Drive teď není dostupný.",
+      "noPagePreview": "Tato stránka nemá náhled.",
+      "notAFolder": "Není to složka: {path}",
+      "fileTooLarge": "Soubor je příliš velký na zobrazení ({size} bajtů, limit {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Prohlížeč Stella funguje, ale bez přihlášení z vašeho prohlížeče: tato instance Stelly používá izolovaný most do prohlížeče, ke kterému se rozšíření prohlížeče nedostane (chybí hostitel native messaging, soukromý port zpětné smyčky). Chcete-li používat svá přihlášení, spusťte nainstalovanou aplikaci Stella nebo tuto instanci spusťte s nastavením {setting}.",
+        "bridgeMissing": "Binární soubor mostu stella-browser není pro tuto platformu nainstalovaný, takže agenti nemohou prohlížeč Stella ovládat a vaše přihlášení nelze importovat. Přeinstalujte stella-browser nebo ho znovu stáhněte.",
+        "extensionNotInstalled": "Prohlížeč Stella funguje i bez rozšíření, ale stránky se otevírají bez přihlášení. Chcete-li používat přihlášení ze svého prohlížeče, nainstalujte rozšíření Stella pro prohlížeč z adresy {url} a pak v panelu Prohlížeč ve Stelle stiskněte Připojit.",
+        "extensionDisconnected": "Prohlížeč Stella funguje, ale přihlášení z vašeho prohlížeče teď nepoužívá: rozšíření Stella pro prohlížeč je nainstalované, ale k mostu se nepřipojilo. Otevřete nebo aktivujte kartu v prohlížeči, kde je nainstalované, a pak v panelu Prohlížeč ve Stelle stiskněte Připojit.",
+        "authorizationFailed": "Prohlížeč Stella funguje, ale nepodařilo se mu autorizovat u démona mostu do prohlížeče, aby importoval vaše přihlášení. Restartováním Stelly se jeho token vydá znovu.",
+        "connectionLost": "Prohlížeč Stella funguje, ale ztratil spojení s mostem do prohlížeče, takže se vaše přihlášení nesynchronizují. Stella to zkouší dál.",
+        "unreachable": "Prohlížeč Stella funguje, ale nepodařilo se mu spojit s mostem do prohlížeče, aby importoval vaše přihlášení. Stella most restartovala a zkusila to znovu, ale nenaběhl.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Nová karta",
+      "invalidAddress": "Zadejte platnou webovou adresu.",
+      "unsupportedScheme": "Povolené jsou jen adresy URL http, https a about:blank.",
+      "closed": "Prohlížeč v aplikaci byl zavřen.",
+      "previewOnlyStella": "Karta náhledu Stelly zobrazuje jen Stellu.",
+      "pageStopped": "Stránka prohlížeče se zastavila: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Paměť tohoto počítače se synchronizuje s vaším účtem: nejdřív vymažte paměť účtu, potom paměť tohoto počítače."
     }
   },
   "errors": {
@@ -1192,11 +2302,73 @@
         "body": "Co teď řeknete, se přepíše, jakmile bude hotovo.",
         "failedTitle": "Diktování se nepodařilo stáhnout",
         "failedBody": "Stella to brzy zkusí znovu."
+      },
+      "errors": {
+        "audioReleased": "Zvuk diktování byl při spouštění uvolněn.",
+        "noSound": "Mikrofon nepřenáší žádný zvuk.",
+        "onlySilence": "Přenášel jen ticho.",
+        "streamUnavailable": "Datový proud diktování není dostupný.",
+        "failed": "Diktování se nezdařilo.",
+        "signInRequired": "Pro diktování se přihlaste do Stelly.",
+        "connectTimeout": "Připojování diktování trvalo příliš dlouho.",
+        "connectFailed": "K diktování se nepodařilo připojit.",
+        "cancelled": "Diktování zrušeno.",
+        "noFinalTranscript": "Diktování skončilo bez konečného přepisu.",
+        "disconnected": "Diktování se odpojilo.",
+        "audioTimeout": "Diktování čekalo na zvuk příliš dlouho.",
+        "notConnected": "Diktování není připojeno.",
+        "finishTimeout": "Dokončování diktování trvalo příliš dlouho.",
+        "unavailableHere": "Diktování není v tomto okně dostupné.",
+        "microphoneStopped": "Mikrofon se zastavil.",
+        "onDeviceUnavailable": "Diktování v zařízení není v tomto okně dostupné.",
+        "failedStatus": "Diktování se nezdařilo ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Hlas vyžaduje nastavení",
-      "signInTitle": "Pro hlas se přihlaste"
+      "signInTitle": "Pro hlas se přihlaste",
+      "errors": {
+        "requestFailedDetail": "Hlasový požadavek se nezdařil ({status}): {message}",
+        "leaseEndedConnecting": "Zápůjčka hlasu v reálném čase skončila během připojování",
+        "connectionLost": "Připojení ztraceno",
+        "connectionLostConnecting": "Připojení hlasu v reálném čase bylo během připojování ztraceno",
+        "backendUnavailable": "Server Stelly není na tomto zařízení dostupný.",
+        "sessionClosed": "Relace hlasu v reálném čase byla ukončena",
+        "leaseInvalid": "Zápůjčka hlasu v reálném čase byla neplatná",
+        "leaseExpired": "Zápůjčka hlasu v reálném čase vypršela",
+        "allowanceUsed": "Tato hlasová relace vyčerpala zbytek vašeho limitu Stella.",
+        "unknownProviderError": "Neznámá chyba poskytovatele hlasu v reálném čase",
+        "promptTooLong": "Hlasový prompt má {length} znaků, což překračuje limit {max}. Zkraťte ho v části Prompty.",
+        "gptLiveConnectTimeout": "Při připojování k hlasové relaci GPT-Live vypršel časový limit.",
+        "transportDisconnected": "Odpojený transport v reálném čase nelze připojit.",
+        "alreadyConnecting": "Transport hlasu v reálném čase se už připojuje.",
+        "gptLiveChannelClosed": "Datový kanál GPT-Live se během nastavování uzavřel.",
+        "gptLiveStartTimeout": "GPT-Live nezahájil hlasovou relaci včas.",
+        "gptLiveError": "Hlasová relace GPT-Live ohlásila chybu.",
+        "providerConnectTimeout": "Při připojování k poskytovateli hlasu v reálném čase vypršel časový limit.",
+        "channelClosed": "Datový kanál hlasu v reálném čase se během nastavování uzavřel.",
+        "configureTimeout": "Při konfiguraci relace hlasu v reálném čase vypršel časový limit.",
+        "configRejected": "Poskytovatel hlasu v reálném čase odmítl konfiguraci hlasové relace.",
+        "dataChannelFailed": "Datový kanál selhal",
+        "xaiOpenFailed": "Nepodařilo se otevřít spojení WebSocket xAI v reálném čase",
+        "xaiDisconnectedBeforeOpen": "Spojení WebSocket xAI v reálném čase bylo přerušeno před otevřením",
+        "xaiOpenTimeout": "Otevírání spojení WebSocket xAI v reálném čase vypršelo po 8 sekundách",
+        "xaiError": "Chyba spojení WebSocket xAI",
+        "xaiClosedBeforeOpen": "Spojení WebSocket xAI v reálném čase se zavřelo před otevřením ({code} {reason})",
+        "xaiClosed": "Spojení WebSocket xAI se zavřelo ({code} {reason})",
+        "sdpFailed": "Vyjednávání SDP se nezdařilo: {status}",
+        "apiUnavailable": "Hlasové API není dostupné.",
+        "missingLease": "Hlasové relaci Stelly chybí zápůjčka.",
+        "invalidLease": "Odpověď hlasové relace Stelly neobsahovala platnou zápůjčku.",
+        "xaiUnsupported": "Hlasové API v tomto sestavení nepodporuje xAI.",
+        "microphoneDisabled": "Přístup k mikrofonu je v nastavení vypnutý.",
+        "signInRequired": "Pro používání hlasu se přihlaste do Stelly.",
+        "requestFailed": "Hlasový požadavek se nezdařil ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(blok kódu)",
+        "link": "(odkaz)"
+      }
     },
     "showStella": {
       "done": "Hotovo",
@@ -1208,7 +2380,8 @@
         "open": "Otevřít ve Stelle",
         "discard": "Zahodit"
       },
-      "tagline": "Mluvte a kreslete, ať Stella vidí, co myslíte."
+      "tagline": "Mluvte a kreslete, ať Stella vidí, co myslíte.",
+      "cantRecordHere": "Toto okno nemůže nahrávat obrazovku."
     }
   },
   "global": {
@@ -1221,8 +2394,8 @@
       "finishingSub": "Přesouváme vaše chaty do tohoto účtu. Zabere to jen chvilku.",
       "finishingTitle": "Dokončování přihlášení",
       "googleContinue": "Pokračovat přes Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Pokračovat s přístupovým klíčem",
+      "passkeyFailed": "Přihlášení přístupovým klíčem se nepodařilo dokončit. Zkuste to znovu.",
       "googleStartFailed": "Přihlášení přes Google se nepodařilo spustit.",
       "googleWaiting": "Čekání na Google...",
       "browserContinue": "Pokračovat v prohlížeči",
@@ -1264,7 +2437,10 @@
       "welcomeDescription": "Přihlaste se e-mailem a začněte Stellu používat.",
       "welcomeSub": "Používejte Stellu i v telefonu a mějte vše synchronizované napříč zařízeními.",
       "welcomeSubWeb": "Zdarma, bez platební karty.",
-      "welcomeTitle": "Vítejte ve Stelle"
+      "welcomeTitle": "Vítejte ve Stelle",
+      "identityUnverified": "Stella nemohla ověřit přihlášenou identitu.",
+      "handoffFailedTitle": "Přihlášení se nepodařilo dokončit",
+      "handoffFailedBody": "Vaše stávající relace Stelly je stále aktivní. Můžete se zkusit přihlásit znovu."
     },
     "integrations": {
       "connectStellaApp": "Připojit k aplikaci Stella",
@@ -1310,13 +2486,13 @@
       "synced": "Chat byl přidán do vašeho účtu."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Povolit",
+      "body": "Jiné z vašich zařízení požádalo o spuštění práce na tomto počítači. Když to povolíte, může tady běžet práce odeslaná z vašich zařízení.",
+      "bodyFrom": "Zařízení {requester} požádalo o spuštění práce na tomto počítači. Když to povolíte, může tady běžet práce odeslaná z vašich zařízení.",
+      "decline": "Teď ne",
+      "failed": "Odpověď se nepodařilo odeslat. Zkuste to znovu.",
       "note": "Kdykoli to můžete změnit v Nastavení › Soukromí.",
-      "title": "Allow work from your other devices?"
+      "title": "Povolit práci z vašich dalších zařízení?"
     },
     "schedule": {
       "actionFailed": "Akce selhala.",
@@ -1338,7 +2514,19 @@
         "one": "{count} plán",
         "other": "{count} plánů"
       },
-      "untitledTask": "Naplánovaná úloha"
+      "untitledTask": "Naplánovaná úloha",
+      "webhookVerify": {
+        "methods": {
+          "github": "podpis GitHub",
+          "stripe": "podpis Stripe",
+          "slack": "podpis Slack",
+          "standard": "podpis Standard Webhooks",
+          "hmac": "podpis HMAC",
+          "token": "tajný token"
+        },
+        "withHeader": "Ověření: {method} v hlavičce {header}",
+        "plain": "Ověření: {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Odhlášeno",
@@ -2152,22 +3340,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Nebo se mě pro začátek prostě na něco zeptejte",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "Abych mohla pracovat s vybraným textem a s tím, co máte pod kurzorem.",
+        "accessibilityTitle": "Zpřístupnění",
+        "enable": "Povolit",
+        "enabled": "Povoleno",
+        "extensionDesc": "Díky němu můžu používat vaše přihlášení a pracovat ve vlastních kartách ve vašem prohlížeči. Bez něj se stačí jednou přihlásit v prohlížeči Stella. Funguje v prohlížečích Chrome, Arc, Brave a Edge.",
+        "extensionOpened": "Otevřeno",
+        "extensionTitle": "Stella pro Chrome",
+        "getExtension": "Získat rozšíření",
+        "hint": "Tohle všechno najdete i v Nastavení.",
+        "restart": "Restartovat Stellu",
+        "restartHint": "Aby přístup k obrazovce začal platit, je potřeba krátký restart.",
+        "screenDesc": "Abych viděla obrazovku, když mě o to požádáte.",
+        "screenTitle": "Záznam obrazovky",
+        "settledTitle": "Doplňky",
         "heading": "Doplňky",
         "lead": "Nic z toho není povinné, ale každá z nich mě udělá užitečnější.",
         "start": "Začít chatovat"
@@ -2181,11 +3369,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Už to skoro je. Ještě pár drobností a můžeme začít.",
         "signin": "Ahoj, jsem Stella. Můžete hned začít psát."
       },
       "progress": "Průběh nastavení",
-      "send": "Send",
+      "send": "Odeslat",
       "signin": {
         "body": "Zdarma na začátek, bez předplatného.",
         "claudeCliMissing": "Nejdřív nainstalujte Claude Code a pak to zkuste znovu.",
@@ -2227,7 +3415,7 @@
         "planLead": "Máte Claude, ChatGPT nebo Gemini? Připojte ho za 0 $ navíc a Stella poběží na jeho nejlepších modelech.",
         "planLeadClaudeChatGpt": "Máte Claude nebo ChatGPT? Připojte ho za 0 $ navíc a Stella poběží na jeho nejlepších modelech."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Přeskočit nastavení"
     },
     "legalFooter": "Používáním Stelly souhlasíte s našimi {terms} a {privacy}.",
     "privacyPolicy": "Zásadami ochrany osobních údajů",
@@ -2355,7 +3543,10 @@
       "unavailableChooseAnother": "Nedostupné — vyberte jiný model",
       "verifyingChatGpt": "Ověřování modelů ChatGPT…",
       "voiceProviderAriaLabel": "Poskytovatel hlasu",
-      "waitingForChatGpt": "Čekání na ChatGPT…"
+      "waitingForChatGpt": "Čekání na ChatGPT…",
+      "nativeClaudeCodeHint": "Použije konfiguraci, dovednosti a servery MCP z vaší instalace Claude Code místo vlastního běhového prostředí Stelly.",
+      "nativeClaudeCode": "Použít místo toho Claude Code",
+      "stellaDefaultWithModel": "Výchozí Stella ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2464,7 +3655,9 @@
       "supportLabel": "Přístup podpory",
       "supportOff": "Vypnuto. Zapněte to jen na žádost podpory Stelly, kvůli případu, který spolu řešíte.",
       "supportRevoke": "Ukončit hned",
-      "title": "Vaše data ve Stella Cloud"
+      "title": "Vaše data ve Stella Cloud",
+      "supportActiveUntil": "Zapnuto do {time}",
+      "logAccessedTool": "Přístup podpory využit ({tool})"
     },
     "telemetry": {
       "accountError": "Telemetrie je na tomto zařízení vypnutá. Váš účet se zatím nepodařilo aktualizovat; Stella to bude zkoušet dál.",
@@ -2649,7 +3842,11 @@
         "removeClaudeBody": "Stella ho zapomene na všech vašich počítačích. Claude Code zůstane přihlášený na každém počítači.",
         "removeClaudeBodyCloud": "Účet bude odhlášen z cloudu a Stella ho zapomene na všech vašich počítačích. Claude Code zůstane přihlášený na každém počítači.",
         "removeSignedOutTitle": "Odebrat toto odhlášené přihlášení Claude Code?"
-      }
+      },
+      "continueWithChatgpt": "Pokračovat s ChatGPT",
+      "planWelcomeTitle": "Používáte svůj tarif ChatGPT",
+      "planWelcomeBody": "Požadavky na ChatGPT ve Stelle se započítávají do vašeho tarifu ChatGPT. Využití zkontrolujete a limit pro Stellu nastavíte v nastavení ChatGPT.",
+      "openAiPlans": "Otevřít Tarify AI"
     },
     "engineModels": {
       "ariaLabel": "Modely {engine}",
@@ -2673,7 +3870,11 @@
       "saveMemory": "Nepodařilo se aktualizovat nastavení paměti.",
       "savePermission": "Nepodařilo se aktualizovat oprávnění {kind}.",
       "savePower": "Nepodařilo se aktualizovat nastavení napájení.",
-      "saveMessageSound": "Nastavení zvuku zpráv se nepodařilo uložit."
+      "saveMessageSound": "Nastavení zvuku zpráv se nepodařilo uložit.",
+      "permissionStatusUnavailable": "Stav oprávnění plochy není v tomto okně dostupný.",
+      "permissionsUnavailable": "Oprávnění plochy nejsou v tomto okně dostupná.",
+      "restartUnavailable": "Restartování není v tomto okně dostupné.",
+      "microphoneRequestUnavailable": "Žádosti o oprávnění k mikrofonu nejsou dostupné."
     },
     "executionDevices": {
       "empty": "K tomuto účtu zatím není přihlášený žádný počítač.",
@@ -2743,7 +3944,15 @@
         "oauthLogin": "Přihlášení přes OAuth se nezdařilo.",
         "saveApiKey": "Nepodařilo se uložit klíč API.",
         "accountKeyRejected": "{provider} tento klíč nepřijal. Zkontrolujte ho a zkuste to znovu.",
-        "accountSaveFailed": "Uloženo v tomto počítači, ale ne ve vašem účtu Stella. Zkuste to znovu, abyste ho mohli používat v telefonu a v cloudu."
+        "accountSaveFailed": "Uloženo v tomto počítači, ale ne ve vašem účtu Stella. Zkuste to znovu, abyste ho mohli používat v telefonu a v cloudu.",
+        "localPreferencesMissing": "Nastavení modelů tohoto počítače se nenačetlo.",
+        "modelUnavailableRemote": "Tento model na druhém počítači nelze spustit.",
+        "remoteUnreachable": "Druhý počítač není dostupný.",
+        "apiKeyStorageUnavailable": "Místní úložiště klíčů API není v tomto okně dostupné.",
+        "oauthUnavailable": "Přihlášení přes OAuth není v tomto okně dostupné.",
+        "loadApiKeys": "Nepodařilo se načíst místní klíče API.",
+        "claudeCodeCatalogUnavailable": "Zjišťování modelů Claude Code není dostupné.",
+        "catalogUnavailable": "Most IPC katalogu modelů není dostupný."
       },
       "favorite": {
         "add": "Přidat do oblíbených",
@@ -2755,12 +3964,16 @@
         "hint": "Jakýkoli místní server kompatibilní s OpenAI, např. Ollama.",
         "modelNameAriaLabel": "Název místního modelu",
         "none": "Na tomto počítači neběží žádný server modelů. Otevřete Ollama nebo LM Studio se staženým modelem, nebo přidejte svůj server v části Vlastní.",
-        "serverUrlAriaLabel": "URL místního serveru"
+        "serverUrlAriaLabel": "URL místního serveru",
+        "noKeyNeeded": "Klíč API není potřeba",
+        "providerLabel": "Místní",
+        "modelLabel": "Místní {model}"
       },
       "openRouter": {
         "hintAfter": "id. Zadejte ho a použijte přímo.",
         "hintBefore": "OpenRouter přijímá jakékoli",
-        "modelIdAriaLabel": "id modelu OpenRouter"
+        "modelIdAriaLabel": "id modelu OpenRouter",
+        "hint": "OpenRouter přijme jakékoli ID ve tvaru {format}. Zadejte ho a rovnou ho použijte."
       },
       "reasoning": {
         "high": "Vysoká",
@@ -2923,7 +4136,21 @@
       "resultsAriaOne": "{count} výsledek",
       "resultsAriaOther": "Výsledky: {count}",
       "resultsOne": "{count} výsledek pro",
-      "resultsOther": "Výsledků ({count}) pro"
+      "resultsOther": "Výsledků ({count}) pro",
+      "noMatchingSettings": "Žádná odpovídající nastavení",
+      "quotedQuery": "„{query}“",
+      "resultsFor": {
+        "one": "{count} výsledek pro",
+        "few": "{count} výsledky pro",
+        "many": "{count} výsledku pro",
+        "other": "{count} výsledků pro"
+      },
+      "resultsAria": {
+        "one": "{count} výsledek",
+        "few": "{count} výsledky",
+        "many": "{count} výsledku",
+        "other": "{count} výsledků"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2958,6 +4185,24 @@
       },
       "voiceAgent": {
         "description": "Spustí nebo ukončí živý hlasový rozhovor se Stellou."
+      },
+      "keys": {
+        "space": "Mezerník",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "Page Up",
+        "pageDown": "Page Down",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2984,7 +4229,8 @@
       "title": "Systémový prompt",
       "usingCustom": "Používá se váš uložený prompt.",
       "usingDefault": "Používá se výchozí prompt Stelly.",
-      "confirmDeleteTitle": "Smazat tento pokyn?"
+      "confirmDeleteTitle": "Smazat tento pokyn?",
+      "copyName": "{name} – kopie"
     },
     "tabs": {
       "account": "Účet",
@@ -3112,6 +4358,141 @@
       "planOnComputer": "{plan} na {computer}",
       "title": "Always-on Stella",
       "uses": "Používá {plans}."
+    },
+    "theme": {
+      "title": "Motiv",
+      "appearance": "Vzhled",
+      "light": "Světlý",
+      "dark": "Tmavý",
+      "system": "Systém",
+      "gradientControls": "Nastavení přechodu",
+      "gradientStyle": "Styl přechodu",
+      "soft": "Jemný",
+      "flat": "Plochý",
+      "gradientColor": "Barva přechodu",
+      "relative": "Relativní",
+      "strong": "Výrazná",
+      "names": {
+        "aura": "Samet",
+        "ayu": "Jantar",
+        "catppuccin": "Rosé",
+        "cocoa": "Kakao",
+        "crimson": "Karmín",
+        "custom": "Vlastní",
+        "default": "Výchozí",
+        "dracula": "Orchidej",
+        "gruvbox": "Podzim",
+        "monokai": "Neon",
+        "nightowl": "Půlnoc",
+        "oc-1": "Pískovec",
+        "sage": "Šalvěj",
+        "shadesofpurple": "Ametyst",
+        "slate": "Břidlice",
+        "solarized": "Slunovrat",
+        "vesper": "Žár"
+      }
+    },
+    "trash": {
+      "title": "Koš",
+      "empty": "Vysypat",
+      "open": "Otevřít koš",
+      "detail": {
+        "one": "{count} položka · automatické smazání po 30 dnech",
+        "few": "{count} položky · automatické smazání po 30 dnech",
+        "many": "{count} položky · automatické smazání po 30 dnech",
+        "other": "{count} položek · automatické smazání po 30 dnech"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Váš účet nebo verze paměti se změnily. Než to zkusíte znovu, načtěte aktuální stav.",
+          "active": "Právě probíhá mazání paměti v cloudu. Dokud neskončí, paměť nahrát nelze.",
+          "notRequired": "Tato verze paměti už povolení k nahrání nevyžaduje. Načtěte znovu její aktuální stav.",
+          "unauthorized": "Přihlášená cloudová relace se změnila. Před nahráním paměti se připojte znovu.",
+          "accountUnavailable": "Cloudová data tohoto účtu jsou dočasně nedostupná.",
+          "unverifiable": "Stella nemohla toto povolení bezpečně ověřit. Než začnete nový pokus, načtěte stav znovu.",
+          "failed": "Stella nemohla ověřit povolení k nahrání paměti do cloudu."
+        },
+        "title": "Paměť z doby před vymazáním",
+        "uploadLabel": "Nahrát paměť uchovanou v počítačích",
+        "allowing": "Povolování…",
+        "allowUpload": "Povolit nahrání",
+        "syncPaused": "Synchronizace je pozastavena. Vymažte paměť a začněte z paměti v cloudu.",
+        "confirmTitle": "Povolit nahrání paměti pro tento účet?",
+        "confirmBody": "Každý počítač přihlášený k tomuto účtu, který si uchoval paměť z doby před vymazáním, ji sloučí s novou pamětí v cloudu. Tento počítač začne hned. Co bylo z cloudu vymazáno, zůstane vymazáno. Dovedností se to netýká.",
+        "eraseDescription": "Smaže {personality}, vše v {memories} a zálohy paměti ve složce Stella v tomto počítači a pak provede synchronizaci s pamětí v cloudu. Ostatní počítače si svou paměť ponechají. Toto nelze vrátit zpět."
+      },
+      "thisComputer": "Tento počítač",
+      "localErase": {
+        "erasedToast": "Paměť v tomto počítači byla vymazána",
+        "confirmTitle": "Vymazat paměť tohoto počítače?",
+        "erase": "Vymazat",
+        "title": "Vymazat paměť",
+        "erasing": "Mazání…",
+        "eraseHere": "Vymazat v tomto počítači",
+        "description": "Smaže {personality}, vše v {memories} a zálohy paměti ve složce Stella v tomto počítači. Toto nelze vrátit zpět."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Z cloudového úložiště se trvale mažou šifrované objekty paměti.",
+          "metadata": "Odstraňují se metadata dokumentů paměti a indexy.",
+          "releasing": "Uvolňuje se předchozí generace úložiště paměti.",
+          "completed": "Předchozí verze paměti byla trvale vymazána."
+        },
+        "issues": {
+          "stale": "Váš účet nebo verze paměti se změnily. Než to zkusíte znovu, načtěte aktuální stav.",
+          "active": "Mazání paměti už probíhá. Načtěte znovu jeho aktuální stav.",
+          "unauthorized": "Přihlášená cloudová relace se změnila. Před správou paměti se připojte znovu.",
+          "accountUnavailable": "Cloudová data tohoto účtu jsou dočasně nedostupná.",
+          "unverifiable": "Stella nemohla toto mazání bezpečně ověřit. Než začnete nový pokus, načtěte stav znovu.",
+          "failed": "Stella nemohla ověřit stav mazání paměti v cloudu."
+        },
+        "progress": "Vymazáno cloudových objektů: {objects}, řádků metadat: {rows}.",
+        "title": "Paměť v cloudu",
+        "erasing": "Mazání paměti v cloudu",
+        "retrying": "Poslední průchod se nedokončil. Brzy proběhne další pokus.",
+        "refreshStatus": "Obnovit stav",
+        "completed": "Vymazání paměti dokončeno",
+        "cannotUndo": "Nelze vrátit zpět. Vaše počítače si své kopie ponechají.",
+        "starting": "Spouštění…",
+        "erase": "Vymazat paměť v cloudu",
+        "confirmTitle": "Trvale vymazat paměť v cloudu?",
+        "confirmBody": "Tímto se z celého cloudového úložiště smaže veškerý obsah paměti, cloudové objekty, indexy a metadata dokumentů tohoto účtu. Nelze to obnovit. Stella si ponechá jen potvrzení o dokončení bez jakéhokoli obsahu, aby mohla doložit, že mazání proběhlo.",
+        "finalTitle": "Poslední potvrzení",
+        "finalBody": "Napište {word} a trvale odstraňte všechny dosavadní objekty paměti i metadata jejich dokumentů. Nová verze paměti začne prázdná.",
+        "typeToConfirm": "Pro potvrzení napište {word}",
+        "erasePermanently": "Trvale vymazat"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Hostuje Stella"
+      },
+      "status": {
+        "active": "aktivní"
+      },
+      "errors": {
+        "generic": "To se nepovedlo. Zkuste to znovu.",
+        "codeRejected": "Tento kód pro připojení nebyl přijat."
+      },
+      "connectedToast": "GitHub připojen jako {account}.",
+      "title": "Cloudové projekty",
+      "connectedAs": "Připojeno jako {accounts}.",
+      "notConfigured": "Projekty GitHub zatím nejsou v tomto nasazení nastavené.",
+      "connectHint": "Dejte úlohám v cloudu přístup ke svým repozitářům.",
+      "manage": "Spravovat",
+      "connect": "Připojit",
+      "enterCode": "Zadejte kód pro připojení, který vám GitHub zobrazil.",
+      "connectCode": "Kód pro připojení",
+      "finish": "Dokončit",
+      "newProject": "Nový projekt",
+      "projectName": "Název projektu",
+      "repoUrlPlaceholder": "URL repozitáře GitHub (volitelné)",
+      "repoUrl": "URL repozitáře GitHub",
+      "add": "Přidat",
+      "controlUnavailable": "Tato cloudová funkce teď není dostupná."
     }
   },
   "shell": {
@@ -3187,7 +4568,8 @@
       "autoUpdate": {
         "label": "Automatické aktualizace",
         "detail": "Stella instaluje nové verze sama na všech tvých počítačích. Ty, které Stellu restartují, počkají, až přepneš do jiné aplikace."
-      }
+      },
+      "autoUpdateSaveFailed": "Nastavení automatických aktualizací se nepodařilo uložit."
     },
     "audioPlayer": {
       "exitFullScreen": "Ukončit režim celé obrazovky",
@@ -3198,7 +4580,8 @@
       "seek": "Přetočit",
       "unmute": "Zrušit ztlumení",
       "video": "Video",
-      "volume": "Hlasitost"
+      "volume": "Hlasitost",
+      "moreOptions": "Další možnosti"
     },
     "browser": {
       "connected": "Prohlížeč připojen",
@@ -3214,7 +4597,26 @@
       "serviceMissing": "Chybí služba prohlížeče. Pro použití tohoto prohlížeče přeinstalujte Stellu.",
       "signInHint": "Přihlaste se zde ke stránkám jednou. Stella si to zapamatuje.",
       "useMyLogins": "Použít přihlášení z mého prohlížeče",
-      "taskUsingTab": "Tuto kartu používá úloha"
+      "taskUsingTab": "Tuto kartu používá úloha",
+      "newTabTitle": "Nová karta",
+      "closeTab": "Zavřít {title}",
+      "closeUntitledTab": "Zavřít kartu",
+      "tabsLabel": "Karty prohlížeče",
+      "goBack": "Přejít zpět",
+      "goForward": "Přejít vpřed",
+      "reloadPage": "Načíst stránku znovu",
+      "back": "Zpět",
+      "forward": "Vpřed",
+      "reload": "Načíst znovu",
+      "address": "Adresa a hledání",
+      "errors": {
+        "prepare": "Stelle se nepodařilo připravit prohlížeč.",
+        "selectTabs": "Karty prohlížeče tohoto chatu se nepodařilo vybrat.",
+        "check": "Prohlížeč se nepodařilo zkontrolovat.",
+        "connectExtension": "Rozšíření se nepodařilo připojit.",
+        "action": "Akce prohlížeče se nezdařila.",
+        "createTab": "Kartu se nepodařilo vytvořit."
+      }
     },
     "capture": {
       "failedDescription": "Při pořizování snímku obrazovky se něco pokazilo. Zkuste to znovu.",
@@ -3235,7 +4637,17 @@
       "primary": "Hlavní",
       "removeAccountBody": "Stella přestane tento účet používat pro {connector}.",
       "removeAccountTitle": "Odebrat {account}?",
-      "removeAccount": "Odebrat"
+      "removeAccount": "Odebrat",
+      "on": "Zapnuto",
+      "off": "Vypnuto",
+      "categoryTools": {
+        "one": "{category} · {count} nástroj",
+        "few": "{category} · {count} nástroje",
+        "many": "{category} · {count} nástroje",
+        "other": "{category} · {count} nástrojů"
+      },
+      "accountsLabel": "Účty {connector}",
+      "genericError": "Něco se pokazilo."
     },
     "display": {
       "agentThread": {
@@ -3258,8 +4670,10 @@
         },
         "newMessagesWithPreview": "{countPhrase} Poslední — {role}: {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "Uvažování",
+          "few": "{count} kroky uvažování",
+          "many": "{count} kroku uvažování",
+          "other": "{count} kroků uvažování"
         },
         "retrying": "Opakování…",
         "role": {
@@ -3279,8 +4693,10 @@
           "running": "Pracuje"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "{count} volání nástroje",
+          "few": "{count} volání nástrojů",
+          "many": "{count} volání nástrojů",
+          "other": "{count} volání nástrojů"
         },
         "toolInput": "Vstup",
         "toolOutput": "Výstup",
@@ -3289,7 +4705,9 @@
       },
       "canvas": {
         "loadFailed": "Toto plátno se nepodařilo načíst.",
-        "loading": "Načítání"
+        "loading": "Načítání",
+        "desktopRequired": "Náhled plátna vyžaduje desktopovou aplikaci Stella.",
+        "untitled": "Plátno"
       },
       "canvasShare": {
         "copyLink": "Kopírovat odkaz",
@@ -3312,7 +4730,10 @@
         },
         "untitled": "Plátno bez názvu",
         "stopSharing": "Přestat sdílet",
-        "allSharedLinks": "Všechny sdílené odkazy"
+        "allSharedLinks": "Všechny sdílené odkazy",
+        "namesAndMore": "{names} a další ({count})",
+        "missingAssets": "Tato stránka používá {names}, které se nepodařilo zahrnout, takže by nefungovala správně nikomu, kdo odkaz otevře.",
+        "tooLarge": "Toto plátno má i s použitými soubory {size}; veřejný odkaz pojme nejvýše {max}."
       },
       "diff": {
         "changes": "Změny",
@@ -3322,7 +4743,27 @@
         "noChanges": "Nebyly nalezeny žádné změny.",
         "emptyTitle": "Zatím žádné změny",
         "emptyBody": "Když úloha upraví kód, změny se zobrazí tady.",
-        "noChangesTitle": "Žádné změny"
+        "noChangesTitle": "Žádné změny",
+        "justNow": "právě teď",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} h",
+        "daysShort": "{count} d",
+        "batchFiles": {
+          "one": "{count} soubor",
+          "few": "{count} soubory",
+          "many": "{count} souboru",
+          "other": "{count} souborů"
+        },
+        "previousFile": "Předchozí soubor",
+        "nextFile": "Další soubor",
+        "changedFiles": "Změněné soubory",
+        "filesChanged": {
+          "one": "{count} změněný soubor",
+          "few": "{count} změněné soubory",
+          "many": "{count} změněného souboru",
+          "other": "{count} změněných souborů"
+        },
+        "recentChanges": "Nedávné změny souborů"
       },
       "filePreview": {
         "copy": "Kopírovat",
@@ -3366,7 +4807,19 @@
         "zoom": "Přiblížit obrázek",
         "imageUnavailable": "Obrázek není dostupný",
         "videoUnavailable": "Video není dostupné",
-        "audioUnavailable": "Zvuk není dostupný"
+        "audioUnavailable": "Zvuk není dostupný",
+        "couldntPlay": "{name} se nepodařilo přehrát.",
+        "couldntLoad": "{name} se nepodařilo načíst.",
+        "desktopRequired": "Náhled médií vyžaduje hostitelské prostředí Electron.",
+        "movedOrDeleted": "Soubor {name} byl přesunut nebo smazán.",
+        "copyText": "Kopírovat text",
+        "couldntCopy": "Nepodařilo se zkopírovat",
+        "model3d": "3D model",
+        "textTitle": "Text",
+        "readFailed": "Soubor se nepodařilo přečíst",
+        "importUnavailable": "Import médií není dostupný",
+        "importSaveFailed": "Importovaný soubor se nepodařilo uložit",
+        "unsupportedType": "Nepodporovaný typ souboru"
       },
       "office": {
         "frameTitle": "Náhled — {kind}: {title}",
@@ -3391,7 +4844,18 @@
           "one": "{count} snímek",
           "other": "{count} snímků"
         },
-        "zoomAriaLabel": "Přiblížení náhledu"
+        "zoomAriaLabel": "Přiblížení náhledu",
+        "driveUnavailable": "Náhledy dokumentů Office pro soubory z Drive zatím nejsou dostupné.",
+        "desktopRequired": "Náhledy dokumentů Office vyžadují desktopovou aplikaci Stella.",
+        "slides": "Snímky",
+        "outline": "Osnova",
+        "slideDetail": "snímek {number}",
+        "previousSlide": "Předchozí snímek",
+        "previousSection": "Předchozí oddíl",
+        "nextSlide": "Další snímek",
+        "nextSection": "Další oddíl",
+        "updatedAt": "Aktualizováno {time}",
+        "slideFallback": "Snímek {number}"
       },
       "preview": {
         "limited": "Náhled je omezený. Uložte nebo otevřete původní soubor, abyste viděli celý obsah.",
@@ -3428,7 +4892,13 @@
         "title": "Koš",
         "trashedAgo": "Smazáno před {time}",
         "emptyTitle": "Koš je prázdný",
-        "emptyBody": "Smazané položky tu zůstávají 24 hodin."
+        "emptyBody": "Smazané položky tu zůstávají 24 hodin.",
+        "justNow": "právě teď",
+        "trashedJustNow": "Smazáno právě teď",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} h",
+        "daysShort": "{count} d",
+        "unavailable": "Koš není v tomto sestavení dostupný."
       },
       "url": {
         "eyebrow": "Živý náhled",
@@ -3441,14 +4911,25 @@
         "failedTitle": "Tuto složku nelze otevřít",
         "failedBody": "Obsah této složky nelze zobrazit.",
         "emptyTitle": "Tato složka je prázdná",
-        "truncated": "Zobrazuje se jen prvních {count}."
+        "truncated": "Zobrazuje se jen prvních {count}.",
+        "delete": "Smazat",
+        "deleteName": "Smazat {name}",
+        "keep": {
+          "downloading": "Stahuje se k uchování",
+          "kept": "Uchováváno na tomto počítači",
+          "keep": "Uchovávat na tomto počítači",
+          "keptWith": "Uchováváno spolu s „{name}“",
+          "releaseHint": "Nechat ji vrátit se do cloudu, když není potřeba",
+          "keepHint": "Stáhnout tuto složku a uchovávat ji, včetně později přidaných souborů"
+        }
       },
       "viewerStrip": {
         "fromStella": "Od Stelly",
         "fromYou": "Od vás",
         "position": "{index} z {count} v této sadě",
         "previousSet": "Předchozí sada",
-        "nextSet": "Další sada"
+        "nextSet": "Další sada",
+        "everythingInChat": "Vše v tomto chatu"
       },
       "viewHistory": {
         "title": "Historie verzí",
@@ -3481,18 +4962,104 @@
         "emptying": "Vysypávání…",
         "emptyConfirmTitle": "Vysypat Nedávno smazané?",
         "emptyConfirmBody": "Vše, co tu je, bude ze Stella Drive odstraněno natrvalo a nepůjde to obnovit.",
-        "emptyConfirm": "Vysypat natrvalo"
+        "emptyConfirm": "Vysypat natrvalo",
+        "title": "Nedávno smazané",
+        "restore": "Obnovit",
+        "folderFiles": {
+          "one": "{count} soubor",
+          "few": "{count} soubory",
+          "many": "{count} souboru",
+          "other": "{count} souborů"
+        },
+        "deletedJustNow": "smazáno právě teď",
+        "deletedMinutesAgo": {
+          "one": "smazáno před {count} min",
+          "few": "smazáno před {count} min",
+          "many": "smazáno před {count} min",
+          "other": "smazáno před {count} min"
+        },
+        "deletedHoursAgo": {
+          "one": "smazáno před {count} h",
+          "few": "smazáno před {count} h",
+          "many": "smazáno před {count} h",
+          "other": "smazáno před {count} h"
+        },
+        "deletedYesterday": "smazáno včera",
+        "deletedDaysAgo": {
+          "one": "smazáno před {count} dnem",
+          "few": "smazáno před {count} dny",
+          "many": "smazáno před {count} dne",
+          "other": "smazáno před {count} dny"
+        },
+        "goesToday": "zmizí dnes",
+        "daysLeft": {
+          "one": "zbývá {count} den",
+          "few": "zbývají {count} dny",
+          "many": "zbývá {count} dne",
+          "other": "zbývá {count} dní"
+        },
+        "summary": {
+          "one": "{count} soubor · {size} · uchovává se {days} dní, pak se smaže natrvalo",
+          "few": "{count} soubory · {size} · uchovávají se {days} dní, pak se smažou natrvalo",
+          "many": "{count} souboru · {size} · uchovává se {days} dní, pak se smaže natrvalo",
+          "other": "{count} souborů · {size} · uchovávají se {days} dní, pak se smažou natrvalo"
+        },
+        "retention": "Uchovává se {days} dní, pak se smaže natrvalo",
+        "loadFailed": "Nedávno smazané se nepodařilo načíst",
+        "emptyStateTitle": "Nic tu není",
+        "emptyStateBody": "Soubory, které smažete ze Stella Drive, tu čekají, než zmizí natrvalo."
       },
       "viewer": {
         "delete": "Smazat",
         "deleteConfirmTitle": "Smazat „{name}“?",
-        "deleteConfirmBodyDrive": "Přesune se do Nedávno smazaných ve Stella Drive, kde ho můžete {days} dní obnovit."
+        "deleteConfirmBodyDrive": "Přesune se do Nedávno smazaných ve Stella Drive, kde ho můžete {days} dní obnovit.",
+        "workspace": "Pracovní prostor",
+        "shrinkToWindow": "Zmenšit do plovoucího okna",
+        "closeEsc": "Zavřít (Esc)",
+        "saved": "Uloženo",
+        "saveFailed": "Nepodařilo se uložit",
+        "copied": "Zkopírováno",
+        "copyFailed": "Nepodařilo se zkopírovat",
+        "linkCopied": "Odkaz zkopírován",
+        "pathCopied": "Cesta zkopírována",
+        "download": "Stáhnout",
+        "more": "Více",
+        "fileFallback": "Soubor"
+      },
+      "pdf": {
+        "previousPage": "Předchozí stránka",
+        "nextPage": "Další stránka",
+        "pages": "Stránky",
+        "page": "Stránka {number}",
+        "pageDetail": "s. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Trend od {from} do {to}",
+        "trend": "Trend",
+        "pickDates": "Vybrat data",
+        "pickDateTime": "Vybrat datum a čas",
+        "pickDate": "Vybrat datum",
+        "backToCalendar": "Zpět na kalendář",
+        "time": "Čas",
+        "today": "Dnes",
+        "previousMonth": "Předchozí měsíc",
+        "nextMonth": "Další měsíc",
+        "mapWithMarkers": "Mapa: {markers}",
+        "map": "Mapa",
+        "zoomIn": "Přiblížit",
+        "zoomOut": "Oddálit",
+        "openTitle": "Otevřít {title}",
+        "view": "Zobrazení",
+        "dialog": "Dialogové okno",
+        "loading": "Načítání"
       }
     },
     "models": {
       "title": "Modely",
       "aiLabel": "AI",
-      "showInComposer": "Zobrazit v poli zprávy"
+      "showInComposer": "Zobrazit v poli zprávy",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3536,30 +5103,67 @@
         "historyEmpty": "Zatím žádné konverzace",
         "historyRetry": "Konverzace se nepodařilo načíst. Zkuste to znovu",
         "newChat": "Nový chat",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Klikněte znovu pro potvrzení",
         "openConversation": "Otevřít {title}",
         "openConversations": "Otevřít konverzace",
         "unread": "Nepřečtené zprávy"
-      }
+      },
+      "whatsNew": "Co je nového",
+      "openFullSchedule": "Otevřít celý plán",
+      "progress": "Průběh"
     },
     "windowControls": {
       "maximize": "Maximalizovat",
       "minimize": "Minimalizovat",
-      "restore": "Obnovit"
+      "restore": "Obnovit",
+      "label": "Ovládání okna",
+      "title": "Okno",
+      "expand": "Rozbalit"
     },
     "workspace": {
       "activity": "Aktivita",
       "moreFiles": {
-        "few": "{count} more files",
-        "many": "{count} more files",
-        "one": "{count} more file",
-        "other": "{count} more files"
+        "one": "{count} další soubor",
+        "few": "{count} další soubory",
+        "many": "{count} dalšího souboru",
+        "other": "{count} dalších souborů"
       },
       "viewFiles": {
         "few": "Zobrazit {count} soubory",
         "many": "Zobrazit {count} souboru",
         "one": "Zobrazit {count} soubor",
         "other": "Zobrazit {count} souborů"
+      },
+      "elapsed": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "stillGoing": "stále běží"
+      },
+      "taskState": {
+        "running": "běží",
+        "done": "dokončeno",
+        "failed": "selhalo",
+        "stopped": "zastaveno"
+      },
+      "taskFallback": "Úloha",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — sbalit",
+      "rowExpand": "{title} — rozbalit",
+      "claudeReadOnly": "Claude · jen pro čtení",
+      "openClaudeConversation": "Otevřít konverzaci Claude",
+      "openTask": "Otevřít úlohu",
+      "files": "Soubory",
+      "schedule": "Plán",
+      "nothingInProgress": "Teď nic neprobíhá",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "Pozastaveno · {computer} je vypnutý",
+        "computerOff": "Pozastaveno · její počítač je vypnutý",
+        "usageLimit": "Pozastaveno · dosažen limit využití",
+        "signIn": "Pozastaveno · je potřeba přihlášení"
       }
     },
     "notifications": {
@@ -3589,7 +5193,8 @@
         "stopped": "Pokusy byly zastaveny. Znovu otevřete tento chat a zkuste to znovu."
       },
       "modelNotOnPlan": "Model není ve vašem tarifu k dispozici",
-      "stellaUpdated": "Stella je aktualizovaná"
+      "stellaUpdated": "Stella je aktualizovaná",
+      "unreadItem": "Nepřečteno, {title}"
     },
     "whatsNew": {
       "title": "Co je nového",
@@ -3612,12 +5217,160 @@
       "allApps": "Všechny aplikace",
       "searchApps": "Hledat v aplikacích a zobrazeních",
       "noMatches": "Žádné shody",
-      "browseAll": "Zobrazit vše"
+      "browseAll": "Zobrazit vše",
+      "age": {
+        "justNow": "Právě teď",
+        "minutes": {
+          "one": "před {count} min",
+          "few": "před {count} min",
+          "many": "před {count} min",
+          "other": "před {count} min"
+        },
+        "hours": {
+          "one": "před {count} h",
+          "few": "před {count} h",
+          "many": "před {count} h",
+          "other": "před {count} h"
+        },
+        "days": {
+          "one": "před {count} dnem",
+          "few": "před {count} dny",
+          "many": "před {count} dne",
+          "other": "před {count} dny"
+        }
+      },
+      "status": {
+        "open": "Otevřeno",
+        "minimized": "Minimalizováno",
+        "active": "Aktivní"
+      },
+      "appsAndViews": "Aplikace a zobrazení",
+      "tab": "Karta",
+      "filesEmptyTitle": "Zatím žádné soubory",
+      "filesEmptyBody": "Tady se zobrazují soubory od Stelly.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Tarif a využití",
       "theme": "Motiv",
       "phone": "Stella v tvém telefonu"
+    },
+    "cloudStartup": {
+      "title": "Stelle se nepodařilo spustit chat"
+    },
+    "crash": {
+      "title": "Něco se pokazilo",
+      "body": "Došlo k neočekávané chybě. Načtěte Stellu znovu nebo si prohlédněte protokoly.",
+      "reload": "Načíst znovu",
+      "openLogs": "Otevřít složku s protokoly",
+      "exportLogs": "Exportovat ladicí protokoly",
+      "details": "Technické podrobnosti"
+    },
+    "launch": {
+      "slow": "Trvá to déle než obvykle",
+      "restart": "Restartovat aplikaci"
+    },
+    "onboardingLabel": "Úvodní nastavení",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Offline",
+        "updating": "Aktualizuje se",
+        "reconnecting": "Připojuje se znovu",
+        "notEnabled": "Nepovoleno",
+        "asking": "Čeká na schválení",
+        "declined": "Odmítnuto",
+        "notReady": "Není připraven"
+      },
+      "title": "Kde Stella pracuje",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella se nemohla přesunout",
+      "cloud": "Cloud",
+      "cloudSignIn": "Cloud, přihlásit se",
+      "computer": "Počítač",
+      "automatic": "Automaticky",
+      "thisComputer": "Tento počítač",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Povolit počítač…"
+    },
+    "stellaMenu": {
+      "showPet": "Zobrazit společníka",
+      "liveVoice": "Živý hlas",
+      "readAloud": "Číst odpovědi nahlas"
+    },
+    "files": {
+      "recency": {
+        "today": "Dnes",
+        "yesterday": "Včera",
+        "thisWeek": "Tento týden",
+        "thisMonth": "Tento měsíc",
+        "older": "Starší"
+      },
+      "searchGroup": {
+        "files": "Soubory",
+        "tasks": "Úlohy",
+        "related": "Související"
+      },
+      "claudeReadOnly": "Claude · jen pro čtení",
+      "agent": "Agent",
+      "focusTask": "Zaměřit se na tuto úlohu",
+      "showInFolder": "Zobrazit ve složce",
+      "delete": "Smazat",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Soubor",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Smazat {title}",
+      "removeItem": "Odebrat {title}",
+      "dropMediaOnly": "Přetáhněte sem obrázek, video nebo zvukový soubor.",
+      "skippedNonMedia": "Některé soubory byly přeskočeny, protože to nejsou média.",
+      "searchPlaceholder": "Hledat cokoli",
+      "searching": "Hledání…",
+      "noMatches": "Žádné shody",
+      "searchingOlder": "Prohledává se starší aktivita.",
+      "searchIdleTitle": "Zatím není co hledat",
+      "searchIdleBody": "Soubory a úlohy se tu objevují, jak se Stellou pracujete.",
+      "emptyTitle": "Zatím žádné soubory",
+      "emptyBody": "Tady se zobrazují soubory od Stelly.",
+      "recentlyDeleted": "Nedávno smazané",
+      "otherFiles": "Ostatní soubory",
+      "otherFilesLabel": "Ostatní soubory, {count}",
+      "otherFilesTitle": "Kód, protokoly, archivy a všechno ostatní",
+      "backToFiles": "Zpět na soubory",
+      "onlyOtherTitle": "Zatím žádné soubory k otevření",
+      "onlyOtherBody": "Kód, protokoly a archivy najdete v části Ostatní soubory."
+    },
+    "quotedQuery": "„{query}“",
+    "sections": {
+      "home": "Domů",
+      "schedule": "Plán",
+      "updates": "Aktualizace"
+    },
+    "selectionChip": {
+      "ask": "Zeptat se Stelly",
+      "askTitle": "Zeptat se Stelly na tento výběr"
+    },
+    "regionCapture": {
+      "hint": "Kliknutím zachytíte okno - tažením zachytíte oblast - pravým tlačítkem nebo klávesou Esc zrušíte"
+    },
+    "updateTransition": {
+      "label": "Aktualizace Stelly"
+    },
+    "startup": {
+      "openConversationFailed": "Stelle se nepodařilo otevřít vaši konverzaci.",
+      "openLocalHistoryFailed": "Historii chatů na tomto počítači se nepodařilo otevřít."
+    },
+    "home": {
+      "noActiveTasks": "Žádné aktivní úlohy"
+    },
+    "showStella": {
+      "recordFailed": "Obrazovku se nepodařilo nahrát."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Obrázek se nepodařilo zakódovat",
+      "loadFailed": "Obrázek se nepodařilo načíst ke zkopírování"
     }
   },
   "sidebar": {
@@ -3631,6 +5384,47 @@
     "imageLightbox": {
       "close": "Zavřít náhled",
       "title": "Náhled obrázku"
+    },
+    "table": {
+      "copy": "Kopírovat tabulku",
+      "download": "Stáhnout tabulku",
+      "viewFullscreen": "Zobrazit na celou obrazovku",
+      "exitFullscreen": "Ukončit režim celé obrazovky",
+      "copyAsMarkdown": "Kopírovat tabulku jako Markdown",
+      "copyAsCsv": "Kopírovat tabulku jako CSV",
+      "copyAsTsv": "Kopírovat tabulku jako TSV",
+      "downloadAsCsv": "Stáhnout tabulku jako CSV",
+      "downloadAsMarkdown": "Stáhnout tabulku jako Markdown"
+    },
+    "code": {
+      "downloadFile": "Stáhnout soubor",
+      "copyCode": "Kopírovat kód"
+    },
+    "notice": {
+      "dismiss": "Zavřít"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "Ověření, že jste člověk, se nepodařilo načíst.",
+      "verificationTimedOut": "Čas na ověření, že jste člověk, vypršel. Zkuste to znovu.",
+      "verificationFailed": "Ověření, že jste člověk, se nezdařilo. Zkuste to znovu.",
+      "verificationExpired": "Platnost ověření, že jste člověk, vypršela. Zkuste to znovu."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella ještě potvrzuje vaše přihlášení.",
+      "accountChanged": "Účet se změnil."
+    },
+    "media": {
+      "audioUnavailable": "Zvuk není v tomto okně dostupný."
+    },
+    "toast": {
+      "openSettings": "Otevřít nastavení"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "dop.",
+      "pm": "odp."
     }
   },
   "reminders": {
@@ -3648,18 +5442,19 @@
     "failed": "Připomínku se nepodařilo aktualizovat. Zkuste to znovu."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Čeká na vás",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Zavře se za {time}",
+      "closing": "Právě se zavírá",
       "remaining": "Zbývá {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Nepodařilo se to. Zkuste to znovu.",
+      "decline": "Odmítnutí se nezdařilo. Zkuste to znovu.",
+      "pinNotSaved": "Stella si nemohla zapamatovat, že toto zařízení odeslalo postkvantový klíč, takže hodnota nebyla odeslána."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella od vás potřebuje hodnotu"
     },
     "question": {
       "confirm": "Použít tuto odpověď",
@@ -3674,17 +5469,17 @@
       "submit": "Odeslat"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Vyberte",
+      "optional": "nepovinné",
+      "privateBadge": "Soukromé — Stella to nikdy neuvidí",
+      "privateNote": "Soukromé hodnoty zůstávají na tomto zařízení. Stella je používá, aniž by je kdy četla.",
+      "relayedPrivateNote": "Soukromé hodnoty se na tomto zařízení šifrují, takže je přečte jen počítač, který o ně požádal. Stella je používá, aniž by je kdy četla.",
+      "required": "Nejdřív vyplňte pole {label}.",
+      "sharedBadge": "Sdíleno se Stellou",
+      "sharedNote": "Sdílené hodnoty se Stelle posílají jako prostý text.",
+      "submit": "Odeslat bezpečně",
+      "submitting": "Odesílání…",
+      "decline": "Odmítnout",
       "remember": "Zapamatovat pro příště",
       "rememberRelayed": "Zapamatovat pro příště",
       "rememberOn": "Uloženo jako „{label}“. Stella to znovu použije, aniž by se vás znovu ptala; kdykoli to můžete smazat v {place}.",
@@ -3694,6 +5489,10 @@
       "note": "Přidat poznámku (nepovinné)",
       "provided": "Poskytnuto",
       "declined": "Odmítnuto"
+    },
+    "notification": {
+      "needsAnswer": "{who} potřebuje odpověď",
+      "needsValue": "{who} potřebuje hodnotu"
     }
   },
   "schedule": {
@@ -3901,6 +5700,38 @@
         "showAll": "Zobrazit vše",
         "showLess": "Zobrazit méně"
       }
+    },
+    "nextRun": {
+      "due": "čeká na spuštění",
+      "now": "teď",
+      "inMinutes": {
+        "one": "za {count} min",
+        "few": "za {count} min",
+        "many": "za {count} min",
+        "other": "za {count} min"
+      },
+      "inHours": {
+        "one": "za {count} h",
+        "few": "za {count} h",
+        "many": "za {count} h",
+        "other": "za {count} h"
+      },
+      "inHoursMinutes": "za {hours} h {minutes} min",
+      "tomorrow": "zítra {time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "Při webhooku",
+      "newMail": "Při nové poště",
+      "mail": "Při e-mailu {filters}",
+      "mailFrom": "od {from}",
+      "mailAbout": "s předmětem „{subject}“",
+      "mailMatching": "odpovídajícím {query}",
+      "command": "Při výstupu příkazu {command}",
+      "file": "Při změně {path}",
+      "stream": "Při zprávě z {url}",
+      "mcpEvent": "Při {event} ze serveru {server}",
+      "mcp": "Při oznámení ze serveru {server}"
     }
   },
   "selfHost": {
@@ -3963,6 +5794,36 @@
       "body": "Jsi přihlášen jako vlastník. Vyber, čím Stella myslí. Stačí jedno.",
       "bodyOptional": "Jsi přihlášen jako vlastník. Tento server má vlastní modely, takže je to volitelné: můžeš použít i svůj plán Claude nebo ChatGPT, nebo klíč API.",
       "settled": "Připojeno k {name}"
+    },
+    "errors": {
+      "timeout": "Serveru trvala odpověď příliš dlouho.",
+      "unreachableAddress": "Server se nepodařilo zastihnout. Zkontrolujte adresu a připojení.",
+      "notStellaServer": "Na této adrese není server Stella (na /.well-known/stella nejsou informace o serveru).",
+      "infoUnreadable": "Informace o serveru se nepodařilo přečíst.",
+      "invalidId": "ID serveru není platné.",
+      "differentAddress": "Informace o serveru uvádějí jinou adresu.",
+      "noSession": "Server nevrátil relaci.",
+      "connectFailed": "Serveru se nepodařilo dokončit připojení. Zkuste to znovu.",
+      "tooManyTries": "Příliš mnoho pokusů. Počkejte minutu a zkuste to znovu.",
+      "linkExpired": "Platnost tohoto párovacího odkazu vypršela nebo už byl použit. Vytvořte na serveru nový.",
+      "notPairingLink": "Toto není párovací odkaz Stelly. Ten začíná na stella://pair.",
+      "cannotSwitchUpdate": "Tato verze aplikace Stella zatím neumí přepínat servery. Aktualizujte Stellu a zkuste to znovu.",
+      "cannotSwitch": "Tato verze aplikace Stella zatím neumí přepínat servery.",
+      "notSaved": "Tento server není na tomto počítači uložený.",
+      "differentServer": "Na této adrese teď běží jiný server. Odeberte ho a připojte se znovu.",
+      "unreachable": "Server se nepodařilo zastihnout. Zkontrolujte připojení a zkuste to znovu.",
+      "signInFirst": "Nejdřív se přihlaste k tomuto serveru.",
+      "onlySelfHosted": "Takto zařízení páruje jen vlastní server.",
+      "pairingStartFailed": "Serveru se nepodařilo zahájit párování.",
+      "pairingAnswerUnreadable": "Odpověď serveru na párování se nepodařilo přečíst.",
+      "missingPairing": "Chybí párování.",
+      "pairingCheckFailed": "Serveru se nepodařilo párování ověřit.",
+      "pairingStatusUnreadable": "Stav párování na serveru se nepodařilo přečíst.",
+      "signInFailed": "K serveru se nepodařilo přihlásit: {error}",
+      "saveFailed": "Připojení se nepodařilo uložit: {error}",
+      "signInExpired": "Vaše přihlášení k serveru {server} vypršelo. Chcete-li se připojit znovu, vložte nový párovací odkaz ze serveru.",
+      "switchFailed": "Přepnutí se nezdařilo: {error}",
+      "notAvailableHere": "Tady to není dostupné."
     }
   },
   "contextMenu": {
@@ -4045,7 +5906,23 @@
     "signedInResend": "Přihlášeno ke Claude. Pokračujte odesláním zprávy znovu.",
     "keychainTitle": "Claude na tomto Macu nemůže najít vaše přihlášení",
     "keychainDescription": "Vaše přihlášení ke Claude je stále uložené v přihlašovací klíčence tohoto Macu, ale vyhledávání v Klíčence ho nenajde, obvykle proto, že přihlašovací klíčenka byla odebrána ze seznamu hledání. Nic nebylo odhlášeno.",
-    "keychainHeldDescription": "Vaše přihlášení ke Claude je stále uložené v přihlašovací klíčence tohoto Macu, ale vyhledávání v Klíčence ho nenajde. Nic nebylo odhlášeno. Vaše zpráva je uložená a odejde, jakmile se přihlášení znovu najde."
+    "keychainHeldDescription": "Vaše přihlášení ke Claude je stále uložené v přihlašovací klíčence tohoto Macu, ale vyhledávání v Klíčence ho nenajde. Nic nebylo odhlášeno. Vaše zpráva je uložená a odejde, jakmile se přihlášení znovu najde.",
+    "errors": {
+      "standIn": "Claude Code v této kopii je jen zástupný a přihlášení nepotřebuje.",
+      "notInstalled": "Claude Code není na tomto počítači nainstalovaný.",
+      "ownLoginSignedIn": "Vlastní přihlášení Claude Code je na tomto počítači už aktivní.",
+      "loginGone": "Toto přihlášení ke Claude už na tomto počítači není.",
+      "didNotStart": "Claude Code přihlášení nezahájil. Zkuste to znovu.",
+      "ended": "Přihlášení ke Claude Code skončilo.",
+      "endedStartAgain": "Toto přihlášení ke Claude skončilo. Začněte znovu.",
+      "pasteCode": "Vložte kód, který vám zobrazil Anthropic.",
+      "codeChecking": "Tento kód se už ověřuje.",
+      "codeRejected": "Claude Code tento kód nepřijal.",
+      "ownLoginSignOut": "Stella vlastní přihlášení Claude Code neodhlašuje.",
+      "canceled": "Přihlášení ke Claude bylo zrušeno.",
+      "failed": "Přihlášení ke Claude se nezdařilo.",
+      "noLogin": "Claude Code přihlášení dokončil, ale žádné přihlášení nehlásí. Zkuste to znovu."
+    }
   },
   "email": {
     "title": "E-mail",
@@ -4606,6 +6483,16 @@
       "pairingUnfinished": "Párování se nedokončilo.",
       "saveFailed": "Na tomto zařízení se to nepodařilo uložit. Zkuste to znovu.",
       "readFailed": "Párování tohoto zařízení se nepodařilo načíst. Zkuste to znovu."
+    },
+    "requests": {
+      "couldNotAnswer": "Váš počítač na tento požadavek nedokázal odpovědět.",
+      "stillStarting": "Stella se na vašem počítači ještě spouští. Zkuste to za chvíli znovu.",
+      "unsupported": "Tato verze Stelly to neumí.",
+      "claudeSignInUnavailable": "Přihlášení ke Claude Code není na tomto počítači dostupné.",
+      "appsUnsupported": "Tato verze Stelly neumí spouštět aplikace pro jiná zařízení. Aktualizujte Stellu na tomto počítači.",
+      "helperNoAnswer": "Pomocný program aplikace neodpověděl.",
+      "savedValuesUnavailable": "Uložené hodnoty nejsou na tomto počítači dostupné.",
+      "unknown": "Neznámý požadavek."
     }
   },
   "music": {
@@ -4645,6 +6532,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustická",
       "cinematic": "Filmová"
+    },
+    "errors": {
+      "tooLarge": "Skladba je příliš velká.",
+      "invalidId": "Neplatné ID skladby.",
+      "missingLink": "Chybí odkaz na skladbu.",
+      "publicHttpsOnly": "Do mezipaměti lze ukládat jen veřejné odkazy https.",
+      "dataFolderNotReady": "Datová složka Stelly není připravená.",
+      "downloadFailed": "Skladbu se nepodařilo stáhnout ({status})."
     }
   },
   "meetings": {
@@ -4698,6 +6593,378 @@
       "noRecorder": "Nahrávání vyžaduje na tomto počítači PipeWire nebo PulseAudio.",
       "needsPermission": "Stella potřebuje oprávnění k používání mikrofonu.",
       "failed": "Nahrávání se nepodařilo spustit. Zkus to znovu."
+    },
+    "errors": {
+      "pauseFailed": "Nahrávání se nepodařilo pozastavit.",
+      "resumeFailed": "V nahrávání se nepodařilo pokračovat.",
+      "noNotes": "Stella nevrátila žádné poznámky."
+    },
+    "markdown": {
+      "fallbackTitle": "Schůzka, {date}",
+      "header": "{date} · {minutes} min · nahráno v aplikaci Schůzky ve Stelle",
+      "notes": "Poznámky",
+      "ownNotes": "Moje vlastní poznámky",
+      "transcript": "Přepis",
+      "me": "Já",
+      "others": "Ostatní"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "Přihlášení k ChatGPT na tomto počítači vyžaduje desktopovou aplikaci Stella."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Stahuje se k uchování v tomto počítači",
+      "kept": "Uchováno v tomto počítači",
+      "onlineHint": "V cloudu; stáhne se při otevření",
+      "online": "V cloudu",
+      "keepFailed": "Nepodařilo se uchovat v tomto počítači",
+      "changeFailed": "To se nepodařilo změnit",
+      "keepHere": "Uchovávat v tomto počítači",
+      "keepFolderHere": "Uchovávat „{name}“ v tomto počítači"
+    },
+    "tryAgainSoon": "Zkuste to za chvíli znovu.",
+    "save": {
+      "saved": "Uloženo",
+      "failed": "Nepodařilo se uložit"
+    },
+    "trash": {
+      "alreadyDeleted": "Už smazáno",
+      "deletedOne": "Smazáno: „{name}“",
+      "undo": "Vrátit zpět",
+      "restoredTo": "Obnoveno do {path}",
+      "restoreFailed": "Nepodařilo se obnovit",
+      "deleteFailed": "Nepodařilo se smazat",
+      "title": "Nedávno smazané",
+      "deletedMany": {
+        "one": "Smazána {count} položka",
+        "few": "Smazány {count} položky",
+        "many": "Smazáno {count} položky",
+        "other": "Smazáno {count} položek"
+      },
+      "restoredMany": {
+        "one": "Obnovena {count} položka",
+        "few": "Obnoveny {count} položky",
+        "many": "Obnoveno {count} položky",
+        "other": "Obnoveno {count} položek"
+      },
+      "renamed": {
+        "one": "{count} soubor byl vrácen pod novým názvem vedle souboru, který zaujal jeho místo.",
+        "few": "{count} soubory byly vráceny pod novým názvem vedle souborů, které zaujaly jejich místo.",
+        "many": "{count} souboru bylo vráceno pod novým názvem vedle souborů, které zaujaly jejich místo.",
+        "other": "{count} souborů bylo vráceno pod novým názvem vedle souborů, které zaujaly jejich místo."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Tento soubor není uložen vedle dokumentu na Drive.",
+      "peerOffline": "Počítač, ve kterém tento soubor je, teď není připojený.",
+      "loadFailed": "Tento soubor z Drive se nepodařilo načíst.",
+      "unreadable": "Tento soubor z Drive nemá žádný čitelný obsah.",
+      "offlineOnlineOnly": "Tento soubor je uložen jen online. Chcete-li ho otevřít, připojte se k internetu.",
+      "offline": "Chcete-li tento soubor otevřít, připojte se k internetu.",
+      "copyLoadFailed": "Kopii tohoto souboru na vašem Drive se nepodařilo načíst.",
+      "computerOffline": "Tento počítač teď není připojený.",
+      "fetchFailedStatus": "Načtení souboru z Drive se nezdařilo ({status})."
+    },
+    "share": {
+      "notInDrive": "Tento soubor ještě není na vašem Drive.",
+      "peerReadFailed": "Tento soubor se nepodařilo přečíst z počítače, ve kterém je uložen."
+    },
+    "uploadFailedStatus": "Nahrávání se nezdařilo ({status}).",
+    "upload": {
+      "failedNamed": "Nepodařilo se nahrát {name}.",
+      "anAttachment": "přílohu",
+      "gone": "Tato příloha už není dostupná. Přiložte ji znovu.",
+      "empty": "Tento soubor je prázdný.",
+      "canceled": "Nahrávání zrušeno.",
+      "connectionFailed": "Připojení pro nahrávání selhalo.",
+      "timedOut": "Cloud Stelly neodpověděl do {seconds} s (nahrávání přílohy).",
+      "resizeFailed": "Velikost tohoto obrázku se nepodařilo změnit.",
+      "resizeUnavailable": "Změna velikosti obrázků není dostupná.",
+      "tooLargeImage": "Tento obrázek se nepodařilo zmenšit natolik, aby šel odeslat.",
+      "failed": "Nahrávání se nezdařilo."
+    },
+    "open": {
+      "notStored": "Soubor není uložen na Drive",
+      "notStoredBody": "Tento výstup zůstal v pracovním prostoru úlohy a nemá žádný cloudový soubor, který by šlo otevřít.",
+      "failed": "Tento soubor z Drive se nepodařilo otevřít"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Počítač",
+      "cloud": "Cloud"
+    },
+    "aMessage": "zprávu",
+    "toolFailed": "Nástroj selhal."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Chcete-li posílat zprávy do cloudu, přihlaste se ke Stelle.",
+      "forbidden": "Tento účet nemůže do této konverzace posílat zprávy.",
+      "badRequest": "Tuto zprávu se v této podobě nepodařilo odeslat. Upravte ji a zkuste to znovu.",
+      "conflict": "Tato zpráva už byla odeslána s jiným obsahem. Odešlete ji znovu jako novou zprávu.",
+      "notFound": "Tento cloudový požadavek už není dostupný.",
+      "ownerPurged": "Cloudová data tohoto účtu byla resetována. Začněte novou konverzaci.",
+      "generationStale": "Tento požadavek začal ještě před resetováním dat účtu.",
+      "capabilityUnavailable": "Teď není online žádný počítač, který má vše, co je k tomu potřeba.",
+      "signInRequired": "Chcete-li používat úlohy v cloudu, přihlaste se ke Stelle.",
+      "subscriptionRequired": "Ke spouštění v cloudu je potřeba předplatné Stelly.",
+      "ownerSuspended": "Tento účet teď nemůže cloud Stelly používat.",
+      "internal": "Odeslání se nezdařilo. Zkuste to znovu.",
+      "retryAfter": "{message} Zkuste to znovu za {seconds} s.",
+      "timedOut": "Vypršel časový limit požadavku na odeslání do cloudu. Zkuste to znovu.",
+      "unreachable": "S cloudem Stelly se nepodařilo spojit. Zkontrolujte připojení a zkuste to znovu.",
+      "malformedReceipt": "Cloud Stelly vrátil neplatné potvrzení o odeslání.",
+      "malformedDevices": "Cloud Stelly vrátil neplatný seznam zařízení.",
+      "stillStarting": "Stella tento požadavek přijala, ale stále ho spouští. Zkuste to znovu, stav se tím ověří.",
+      "noConversation": "Před odesláním otevřete cloudovou konverzaci.",
+      "notReachableYet": "Cloud Stelly zatím není dostupný. Zkuste to za chvíli znovu.",
+      "stopUnconfirmed": "Stella zatím nemohla zastavení potvrdit.",
+      "blocked": "Stella teď tuto zprávu nemohla přijmout.",
+      "turnFailed": "Tento cloudový požadavek selhal.",
+      "computerUnpaired": "Tento počítač už není s tímto zařízením spárovaný.",
+      "liveUnavailable": "Živý cloudový chat není v tomto nasazení dostupný.",
+      "connectFailed": "Připojení se nezdařilo. Zkuste to znovu."
+    },
+    "subscription": {
+      "computerFree": "Spouštění ve vlastním počítači zůstává zdarma."
+    },
+    "outbox": {
+      "cannotSave": "Tuto zprávu nelze uložit pro spolehlivé doručení.",
+      "tooLarge": "Tato zpráva je příliš velká na to, aby ji šlo uložit pro spolehlivé doručení.",
+      "storageUnavailable": "Úložiště pro spolehlivé doručování zpráv není dostupné. Tato zpráva nebyla odeslána.",
+      "conflicting": "Úložiště pro spolehlivé doručování zpráv obsahuje dřívější doručení, která si odporují.",
+      "idBound": "Toto ID spolehlivě doručované zprávy je už svázáno s jiným požadavkem.",
+      "tooMany": "Na spolehlivé doručení čeká příliš mnoho zpráv. Zkuste to znovu, až se doručí.",
+      "verifying": "Stella u tohoto účtu stále ověřuje spolehlivé doručování. Tato zpráva nebyla odeslána."
+    },
+    "send": {
+      "imageFailed": "Tento obrázek se nepodařilo odeslat",
+      "pasteTooLong": "Vložený text je příliš dlouhý na odeslání",
+      "pasteTooLongBody": "Počet znaků: {length}; limit je {limit}. Přiložte ho raději jako soubor.",
+      "stopFailed": "Tento cloudový požadavek se nepodařilo zastavit",
+      "stopFailedBody": "Pokyn k zastavení se nepodařilo doručit. Zkuste to za chvíli znovu.",
+      "pastedImageEmpty": "Vložený obrázek neobsahuje žádná data k odeslání."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Místní import do Cloud Home je dostupný v desktopové aplikaci Stella.",
+      "notAvailable": "Cloud Home není v tomto nasazení dostupný.",
+      "signInAgain": "Chcete-li synchronizovat Cloud Home, přihlaste se znovu.",
+      "skillsDidNotLoad": "Cloudové dovednosti se nenačetly.",
+      "failed": "Cloud Home se nepodařilo synchronizovat. Zkuste to znovu.",
+      "requestFailed": "Požadavek na Cloud Home selhal.",
+      "confirmOwner": "Před importem potvrďte, kterému účtu patří vlastní dovednosti tohoto počítače.",
+      "signInToImport": "Před importem vlastních dovedností tohoto počítače se přihlaste k připojenému účtu.",
+      "ownerUnverified": "Stella nemohla ověřit trvalý záznam o vlastníkovi místního importu v tomto počítači, takže se žádné místní dovednosti nenahrály.",
+      "boundElsewhere": "Vlastní dovednosti tohoto počítače jsou už svázány s jiným účtem a nebyly nahrány.",
+      "skillChanged": "Dovednost v cloudu se změnila, takže místní balíček nebyl nahrán.",
+      "uploadRetry": "Upravenou dovednost se nepodařilo nahrát. Zkusí se to znovu.",
+      "concurrentUpdate": "Při souběžné aktualizaci dostala přednost dovednost v cloudu; místní balíček zůstal jen na tomto zařízení.",
+      "unverifiedAfterUpload": "Dovednost v cloudu se po nahrání nepodařilo ověřit.",
+      "changedNotRemoved": "Dovednost v cloudu se změnila, takže nebyla z Cloud Home odebrána.",
+      "removeFailed": "Dovednost v cloudu se nepodařilo odebrat poté, co byla smazána v tomto počítači."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "jiném počítači",
+    "elsewhere": {
+      "file": "Tento soubor je na {device}, který teď není online. Otevřete Stellu na {device} a soubor se zobrazí i tady.",
+      "video": "Toto video je na {device}, který teď není online. Otevřete Stellu na {device} a video se zobrazí i tady.",
+      "audio": "Tento zvukový soubor je na {device}, který teď není online. Otevřete Stellu na {device} a soubor se zobrazí i tady."
+    },
+    "elsewhereOversized": {
+      "file": "Tento soubor je na {device}, který teď není online. Má přes {limit} MB, což je na kopii na vašem Drive příliš, proto otevřete Stellu na {device}, abyste ho viděli.",
+      "video": "Toto video je na {device}, který teď není online. Má přes {limit} MB, což je na kopii na vašem Drive příliš, proto otevřete Stellu na {device}, abyste ho viděli.",
+      "audio": "Tento zvukový soubor je na {device}, který teď není online. Má přes {limit} MB, což je na kopii na vašem Drive příliš, proto otevřete Stellu na {device}, abyste si ho mohli přehrát."
+    },
+    "unshared": {
+      "file": "Tento soubor není na tomto počítači ani na žádném z vašich dalších počítačů, které jsou online, a jeho kopie není ani na vašem Drive.",
+      "video": "Toto video není na tomto počítači ani na žádném z vašich dalších počítačů, které jsou online, a jeho kopie není ani na vašem Drive.",
+      "audio": "Tento zvukový soubor není na tomto počítači ani na žádném z vašich dalších počítačů, které jsou online, a jeho kopie není ani na vašem Drive."
+    },
+    "deleted": "Soubor už není dostupný — {name} byl přesunut nebo smazán.",
+    "goneFromHere": "Soubor {name} už na tomto počítači není. Byl přesunut nebo smazán.",
+    "notHere": "Soubor {name} na tomto počítači není. Může být na jiném z vašich počítačů.",
+    "noPreview": "Soubor {name} je na {device}. Stella u tohoto typu souboru neumí zobrazit náhled, otevřete ho proto na {device}.",
+    "couldntOpen": "Soubor {name} se nepodařilo otevřít.",
+    "cloudWorkspace": "Tento soubor je v cloudovém pracovním prostoru Stelly, ne na tomto počítači, takže tu není žádný místní soubor, který by šlo otevřít. Požádejte Stellu, aby ho umístila na váš Drive."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Obrazovka bez názvu",
+      "video": "Záznam bez názvu",
+      "audio": "Záznam bez názvu",
+      "page": "Stránka bez názvu",
+      "pdf": "Dokument bez názvu",
+      "office": "Dokument bez názvu",
+      "table": "Tabulka bez názvu",
+      "bundle": "Archiv bez názvu",
+      "folder": "Složka bez názvu",
+      "plain": "Soubor bez názvu"
+    },
+    "before": "{title}, předtím",
+    "after": "{title}, potom",
+    "stack": {
+      "image": "{subject} – obrazovky",
+      "video": "{subject} – záznamy",
+      "audio": "{subject} – záznamy",
+      "page": "{subject} – stránky",
+      "pdf": "{subject} – dokumenty",
+      "office": "{subject} – dokumenty",
+      "table": "{subject} – tabulky",
+      "bundle": "{subject} – archivy",
+      "folder": "{subject} – složky",
+      "plain": "{subject} – soubory"
+    },
+    "stackUntitled": {
+      "image": "Obrazovky",
+      "video": "Záznamy",
+      "audio": "Záznamy",
+      "page": "Stránky",
+      "pdf": "Dokumenty",
+      "office": "Dokumenty",
+      "table": "Tabulky",
+      "bundle": "Archivy",
+      "folder": "Složky",
+      "plain": "Soubory"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Cloud Stelly neodpověděl do {count} s ({label}).",
+      "minutes": "Cloud Stelly neodpověděl do {count} min ({label})."
+    },
+    "inactivity": {
+      "seconds": "Cloud Stelly už {count} s neodpovídá ({label}).",
+      "minutes": "Cloud Stelly už {count} min neodpovídá ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Plátno",
+      "file": "Soubor",
+      "document": "Dokument",
+      "trash": "Koš",
+      "folder": "Složka",
+      "generatedImages": "Vygenerované obrázky",
+      "generatedImage": "Vygenerovaný obrázek",
+      "generatedVideo": "Vygenerované video",
+      "generatedAudio": "Vygenerovaný zvuk",
+      "generated3dModel": "Vygenerovaný 3D model",
+      "generatedText": "Vygenerovaný text"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Spouští příkaz",
+      "workingInGit": "Pracuje v gitu",
+      "onAnotherComputer": "Na jiném počítači",
+      "reading": "Čte",
+      "searchingTheFiles": "Prohledává soubory",
+      "editing": "Upravuje",
+      "runningTests": "Spouští testy",
+      "runningIt": "Spouští to",
+      "checkingTheCode": "Kontroluje kód",
+      "building": "Sestavuje",
+      "typechecking": "Kontroluje typy",
+      "linting": "Spouští linter",
+      "installingPackages": "Instaluje balíčky",
+      "deploying": "Nasazuje",
+      "runningAScript": "Spouští skript",
+      "lookingForFiles": "Hledá soubory",
+      "writing": "Píše",
+      "searching": "Hledá",
+      "searchingTheWeb": "Prohledává web",
+      "readingAPage": "Čte stránku",
+      "startingAHelper": "Spouští pomocníka",
+      "reportingBack": "Podává hlášení",
+      "messagingStella": "Píše Stelle",
+      "messagingAnotherTask": "Píše jiné úloze",
+      "buildingAView": "Vytváří zobrazení",
+      "checkingSchedules": "Kontroluje plány",
+      "scheduling": "Plánuje",
+      "usingTheBrowser": "Pracuje v prohlížeči",
+      "usingTheComputer": "Pracuje s počítačem",
+      "committing": "Commituje",
+      "pushing": "Pushuje",
+      "pulling": "Dělá pull",
+      "fetching": "Dělá fetch",
+      "rebasing": "Dělá rebase",
+      "merging": "Slučuje větve",
+      "cloning": "Klonuje",
+      "switchingBranch": "Přepíná větev",
+      "settingUpAWorktree": "Připravuje worktree",
+      "stashing": "Dělá stash",
+      "pickingACommit": "Dělá cherry-pick",
+      "readingHistory": "Čte historii",
+      "readingACommit": "Čte commit",
+      "readingTheDiff": "Čte diff",
+      "checkingChanges": "Kontroluje změny",
+      "searchingTheCode": "Prohledává kód",
+      "stagingChanges": "Připravuje změny ke commitu",
+      "resetting": "Resetuje",
+      "checkingTags": "Kontroluje tagy",
+      "lookingAround": "Rozhlíží se",
+      "checkingSizes": "Kontroluje velikosti",
+      "checkingDiskSpace": "Kontroluje místo na disku",
+      "downloading": "Stahuje",
+      "copyingFiles": "Kopíruje soubory",
+      "movingFiles": "Přesouvá soubory",
+      "removingFiles": "Odstraňuje soubory",
+      "makingFolders": "Vytváří složky",
+      "packingFiles": "Balí soubory",
+      "unpacking": "Rozbaluje",
+      "processingVideo": "Zpracovává video",
+      "inspectingMedia": "Zkoumá média",
+      "processingImages": "Zpracovává obrázky",
+      "runningContainers": "Spouští kontejnery",
+      "checkingTheCluster": "Kontroluje cluster",
+      "queryingTheDatabase": "Dotazuje se databáze",
+      "checkingTheGpu": "Kontroluje GPU",
+      "checkingProcesses": "Kontroluje procesy",
+      "stoppingAProcess": "Zastavuje proces",
+      "waiting": "Čeká",
+      "checkingGithub": "Kontroluje GitHub",
+      "workingWithCloudflare": "Pracuje s Cloudflare",
+      "readingData": "Čte data",
+      "comparingFiles": "Porovnává soubory",
+      "checkingOnItsHelpers": "Kontroluje své pomocníky",
+      "stoppingAHelper": "Zastavuje pomocníka",
+      "lookingAtStella": "Dívá se na Stellu",
+      "waitingForYou": "Čeká na vás",
+      "fillingInASavedValue": "Vyplňuje uloženou hodnotu",
+      "movingToAnotherComputer": "Přesouvá se na jiný počítač",
+      "findingATool": "Hledá nástroj",
+      "answeringACommand": "Odpovídá příkazu",
+      "stoppingACommand": "Zastavuje příkaz",
+      "watchingACommand": "Sleduje příkaz",
+      "makingAnImage": "Vytváří obrázek",
+      "generatingMedia": "Generuje média",
+      "checkingOnMedia": "Kontroluje stav médií",
+      "usingX": "Používá X",
+      "makingAVideo": "Vytváří video",
+      "checkingItsNotes": "Prochází své poznámky",
+      "makingANote": "Dělá si poznámku",
+      "lookingBackThroughHistory": "Prochází historii",
+      "checkingOnAnotherTask": "Kontroluje jinou úlohu",
+      "checkingTasks": "Kontroluje úlohy"
+    },
+    "searchingWebFor": "Hledá na webu „{query}“",
+    "searchingFor": "Hledá „{query}“",
+    "buildingTitle": "Vytváří „{title}“",
+    "startingHelperFor": "Spouští pomocníka: {description}",
+    "readingName": "Čte {name}",
+    "lookingAtName": "Prohlíží si {name}",
+    "editingName": "Upravuje {name}",
+    "writingName": "Zapisuje {name}",
+    "runningName": "Spouští {name}",
+    "browsingHost": "Prohlíží {host}",
+    "fetchingHost": "Načítá {host}",
+    "downloadingHost": "Stahuje z {host}",
+    "onHost": "Na {host}",
+    "innerOnHost": "{inner} na {host}"
   }
 }

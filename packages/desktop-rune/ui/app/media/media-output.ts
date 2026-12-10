@@ -1,3 +1,5 @@
+import { translateNow } from "@/shared/i18n";
+
 export type OutputMedia =
   | {
       kind: "image";
@@ -63,11 +65,11 @@ export function extractOutput(output: unknown): OutputMedia {
     };
   };
 
-  const mesh = download(o.model_mesh, "Download 3D model");
+  const mesh = download(o.model_mesh, translateNow("app.media.download3dModel"));
   if (mesh) return mesh;
 
   for (const val of Object.values(o)) {
-    const found = download(val, "Download result");
+    const found = download(val, translateNow("app.media.downloadResult"));
     if (found) return found;
   }
 

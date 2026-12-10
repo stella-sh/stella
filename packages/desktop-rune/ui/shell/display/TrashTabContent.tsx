@@ -17,15 +17,17 @@ type TrashRecord = {
 
 type TrashListResult = { items: TrashRecord[]; errors: string[] };
 
-const formatRelative = (ms: number): string => {
+const MINUTE_MS = 60_000;
+
+const formatRelative = (ms: number, t: ReturnType<typeof useT>): string => {
   const abs = Math.abs(ms);
   const minute = 60_000;
   const hour = 60 * minute;
   const day = 24 * hour;
-  if (abs < minute) return "just now";
-  if (abs < hour) return `${Math.round(abs / minute)}m`;
-  if (abs < day) return `${Math.round(abs / hour)}h`;
-  return `${Math.round(abs / day)}d`;
+  if (abs < minute) return t("shell.display.trash.justNow");
+  if (abs < hour) return t("shell.display.trash.minutesShort", { count: Math.round(abs / minute) });
+  if (abs < day) return t("shell.display.trash.hoursShort", { count: Math.round(abs / hour) });
+  return t("shell.display.trash.daysShort", { count: Math.round(abs / day) });
 };
 
 const basenameOf = (filePath: string): string => filePath.split(/[\\/]/).filter(Boolean).pop() ?? filePath;
@@ -66,7 +68,7 @@ export const TrashTabContent = () => {
     const api = window.desktop?.display?.listTrash;
     if (!api) {
       setLoading(false);
-      setErrors(["Trash is unavailable in this build."]);
+      setErrors([t("shell.display.trash.unavailable")]);
       return;
     }
     try {
@@ -79,7 +81,7 @@ export const TrashTabContent = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void refresh();
@@ -172,10 +174,10 @@ export const TrashTabContent = () => {
                   ) : null}
                   <row pt={4} gap={12} wrap>
                     <text {...look(fontSize.sm, 400)} color={tk.c.textBase}>
-                      {t("shell.display.trash.trashedAgo", { time: formatRelative(now - item.trashedAt) })}
+                      {now - item.trashedAt < MINUTE_MS ? t("shell.display.trash.trashedJustNow") : t("shell.display.trash.trashedAgo", { time: formatRelative(now - item.trashedAt, t) })}
                     </text>
                     <text {...look(fontSize.sm, 400)} color={tk.c.textBase}>
-                      {remaining <= 0 ? t("shell.display.trash.pendingPurge") : t("shell.display.trash.autoDeletesIn", { time: formatRelative(remaining) })}
+                      {remaining <= 0 ? t("shell.display.trash.pendingPurge") : t("shell.display.trash.autoDeletesIn", { time: formatRelative(remaining, t) })}
                     </text>
                   </row>
                 </col>

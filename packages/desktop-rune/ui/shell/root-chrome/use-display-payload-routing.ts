@@ -6,6 +6,7 @@ import {
 } from "@stella/contracts/desktop/display-payload";
 import type { WorkspaceStageHandle } from "@/shell/workspace-stage/WorkspaceStage";
 import { maybeHandleCanvasShareUrl } from "@/features/canvas-share/open-shared-canvas";
+import { translateNow } from "@/shared/i18n";
 
 type UseDisplayPayloadRoutingOptions = {
   workspaceStageRef: RefObject<WorkspaceStageHandle | null>;
@@ -48,7 +49,7 @@ export function useDisplayPayloadRouting({
         workspaceStageRef.current?.update(
           {
             kind: "trash",
-            title: "Trash",
+            title: translateNow("shell.display.trash.title"),
             createdAt: Date.now(),
           },
           { tab: false },

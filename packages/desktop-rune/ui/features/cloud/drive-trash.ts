@@ -4,6 +4,7 @@ import { backendClient } from "@/platform/backend/backend-client";
 import { displayTabs } from "@/features/workspace-display/tab-store";
 import { showInViewer } from "@/features/workspace-display/open-payload";
 import { showToast } from "@/kit";
+import { translateNow, translatePluralNow } from "@/shared/i18n";
 import { forgetDrivePathKinds } from "./drive-folder";
 
 export const DRIVE_TRASH_TAB_ID = "drive-trash";
@@ -40,26 +41,26 @@ const closeTabsOf = (entries: readonly DriveTrashEntry[]): void => {
   }
 };
 
-const whatWent = (entries: readonly DriveTrashEntry[]): string =>
-  entries.length === 1 ? `“${entries[0]!.name}”` : `${entries.length} items`;
-
 export const deleteFromDrive = async (paths: readonly string[]): Promise<boolean> => {
   try {
     const { entries } = await backendClient.call("drive.moveToTrash", { paths: paths.map(drivePathOf), exact: true });
     changed();
     if (entries.length === 0) {
-      showToast({ title: "Already deleted" });
+      showToast({ title: translateNow("cloudDrive.trash.alreadyDeleted") });
       return false;
     }
     closeTabsOf(entries);
     showToast({
-      title: `Deleted ${whatWent(entries)}`,
+      title:
+        entries.length === 1
+          ? translateNow("cloudDrive.trash.deletedOne", { name: entries[0]!.name })
+          : translatePluralNow("cloudDrive.trash.deletedMany", entries.length),
       duration: UNDO_TOAST_MS,
-      action: { label: "Undo", onClick: () => void restoreToDrive(entries.map((entry) => entry.id)) },
+      action: { label: translateNow("cloudDrive.trash.undo"), onClick: () => void restoreToDrive(entries.map((entry) => entry.id)) },
     });
     return true;
   } catch (error) {
-    showToast({ title: "Couldn't delete", description: errorText(error, "Try again in a moment."), variant: "error" });
+    showToast({ title: translateNow("cloudDrive.trash.deleteFailed"), description: errorText(error, translateNow("cloudDrive.tryAgainSoon")), variant: "error" });
     return false;
   }
 };
@@ -71,14 +72,17 @@ export const restoreToDrive = async (ids: readonly string[]): Promise<boolean> =
     if (restored.length > 0) {
       const renamed = restored.reduce((sum, item) => sum + item.renamed, 0);
       showToast({
-        title: restored.length === 1 ? `Restored to ${restored[0]!.path}` : `Restored ${restored.length} items`,
-        ...(renamed > 0 ? { description: `${renamed} file${renamed === 1 ? " was" : "s were"} put back under a new name, beside the file that took its place.` } : {}),
+        title:
+          restored.length === 1
+            ? translateNow("cloudDrive.trash.restoredTo", { path: restored[0]!.path })
+            : translatePluralNow("cloudDrive.trash.restoredMany", restored.length),
+        ...(renamed > 0 ? { description: translatePluralNow("cloudDrive.trash.renamed", renamed) } : {}),
       });
     }
-    if (failed.length > 0) showToast({ title: "Couldn't restore", description: failed[0]!.reason, variant: "error" });
+    if (failed.length > 0) showToast({ title: translateNow("cloudDrive.trash.restoreFailed"), description: failed[0]!.reason, variant: "error" });
     return restored.length > 0;
   } catch (error) {
-    showToast({ title: "Couldn't restore", description: errorText(error, "Try again in a moment."), variant: "error" });
+    showToast({ title: translateNow("cloudDrive.trash.restoreFailed"), description: errorText(error, translateNow("cloudDrive.tryAgainSoon")), variant: "error" });
     return false;
   }
 };
@@ -89,7 +93,7 @@ export const deleteFromDriveForever = async (which: readonly string[] | "all"): 
     changed();
     return true;
   } catch (error) {
-    showToast({ title: "Couldn't delete", description: errorText(error, "Try again in a moment."), variant: "error" });
+    showToast({ title: translateNow("cloudDrive.trash.deleteFailed"), description: errorText(error, translateNow("cloudDrive.tryAgainSoon")), variant: "error" });
     return false;
   }
 };
@@ -97,7 +101,7 @@ export const deleteFromDriveForever = async (which: readonly string[] | "all"): 
 export const openDriveTrashTab = async (): Promise<void> => {
   const { DriveTrashTabContent } = await import("@/shell/display/DriveTrashTabContent");
   displayTabs.openTab(
-    { id: DRIVE_TRASH_TAB_ID, kind: "trash", title: "Recently deleted", render: () => createElement(DriveTrashTabContent) },
+    { id: DRIVE_TRASH_TAB_ID, kind: "trash", title: translateNow("cloudDrive.trash.title"), render: () => createElement(DriveTrashTabContent) },
     { activate: true, openPanel: displayTabs.getLayoutSnapshot().panelOpen },
   );
   showInViewer(DRIVE_TRASH_TAB_ID);

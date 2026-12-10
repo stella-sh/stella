@@ -118,7 +118,7 @@ export function YourDataCard() {
           </text>
           <text w="full" {...s.settingsRowSublabel}>
             {until
-              ? `${t("settings.yourData.supportActive")} ${new Date(until).toLocaleString()}`
+              ? t("settings.yourData.supportActiveUntil", { time: new Date(until).toLocaleString() })
               : t("settings.yourData.supportOff")}
           </text>
         </col>
@@ -140,7 +140,9 @@ export function YourDataCard() {
                     ? t("settings.yourData.logGranted")
                     : entry.action === "revoked"
                       ? t("settings.yourData.logRevoked")
-                      : `${t("settings.yourData.logAccessed")}${entry.tool ? ` (${entry.tool})` : ""}`
+                      : entry.tool
+                        ? t("settings.yourData.logAccessedTool", { tool: entry.tool })
+                        : t("settings.yourData.logAccessed")
                 }`,
             )
             .join("\n")}

@@ -79,6 +79,7 @@ const StellaBubbleTrigger = memo(function StellaBubbleTrigger({
 });
 
 const StellaBubblePopover = memo(function StellaBubblePopover() {
+  const t = useT();
   const open = stellaBubbleMenu.use();
   const setOpen = stellaBubbleMenu.set;
   const openMenu = useCallback(() => setOpen(true), [setOpen]);
@@ -100,7 +101,7 @@ const StellaBubblePopover = memo(function StellaBubblePopover() {
       replace
       w={menuW}
       maxH={menuMaxH}
-      label="Progress"
+      label={t("shell.topbar.progress")}
     >
       <col w="full" maxH={menuMaxH} shrink minH={0} clip={0}>
         <ActivityScaleScope scale={ACTIVITY_SCALE.desktop}>

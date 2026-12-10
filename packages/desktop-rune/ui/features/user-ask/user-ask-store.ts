@@ -1,5 +1,6 @@
 import { serverNow } from "@stella/contracts/server-clock";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { translateNow } from "@/shared/i18n";
 import type {
   UserAsk,
   UserAskAnswer,
@@ -178,7 +179,7 @@ const webHybridPeers = (server: string): UserAskHybridPeers => ({
     if (window.localStorage.getItem(key) === "1") return;
     window.localStorage.setItem(key, "1");
     if (window.localStorage.getItem(key) !== "1") {
-      throw new Error("Stella couldn't remember that this device sent a post-quantum key, so the value was not sent.");
+      throw new Error(translateNow("userAsk.errors.pinNotSaved"));
     }
   },
 });

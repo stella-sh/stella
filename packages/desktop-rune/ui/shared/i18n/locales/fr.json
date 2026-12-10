@@ -68,7 +68,8 @@
         "add": "Ajouter",
         "attachFiles": "Joindre des fichiers…",
         "capture": "Capture d’écran",
-        "showStella": "Enregistrer l’écran"
+        "showStella": "Enregistrer l’écran",
+        "chooseFiles": "Choisir des fichiers"
       },
       "agentCompletion": {
         "openNamedThread": "Ouvrir la tâche : {title}",
@@ -164,6 +165,16 @@
           "saveVideo": "Enregistrer la vidéo dans Drive",
           "remove": "Retirer l’enregistrement",
           "alt": "Moments de votre enregistrement d’écran"
+        },
+        "pastedLines": {
+          "one": "{n} ligne",
+          "many": "{n} lignes",
+          "other": "{n} lignes"
+        },
+        "pastedChars": {
+          "one": "{n} caractère",
+          "many": "{n} caractères",
+          "other": "{n} caractères"
         }
       },
       "contextRow": {
@@ -201,15 +212,18 @@
       },
       "filePreview": {
         "copy": "Copier",
-        "save": "Enregistrer"
+        "save": "Enregistrer",
+        "saved": "Enregistré",
+        "saveFailed": "Impossible d’enregistrer",
+        "copyFailed": "Impossible de copier"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
+        "agentFallback": "Tâche",
+        "ariaLabel": "Focus : {title}",
+        "close": "Fermer le focus",
+        "closeHint": "Retour à toute la conversation (Échap)",
+        "error": "Impossible de charger ce fil.",
+        "kickerAgent": "Tâche",
         "kickerMessage": "Message",
         "messageFallback": "Message",
         "errorTitle": "Impossible de charger ce fil",
@@ -243,11 +257,11 @@
         "copied": "Copié",
         "copy": "Copier",
         "more": "Plus d'actions",
-        "quote": "Quote",
+        "quote": "Citer",
         "readAloud": "Lire à voix haute",
         "reply": "Répondre",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Sélectionner le texte",
+        "share": "Partager",
         "stopReading": "Arrêter la lecture"
       },
       "messageRow": {
@@ -263,7 +277,7 @@
         "clickToEnlarge": "Cliquez pour agrandir {label}",
         "pastedTextLabel": "Texte collé",
         "pastedTextTitle": "Texte collé — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Texte cité",
         "reactionsSummary": "Réactions {reactions}",
         "showMoreChips": "Afficher {count} de plus",
         "stellaReaction": "Stella a réagi {emoji}",
@@ -280,7 +294,7 @@
         "triggerLabel": "Modèle : {model}",
         "unavailable": "Indisponible",
         "updateFailedTitle": "Impossible de mettre à jour les réglages de modèle",
-        "planSuffix": "plan"
+        "planSuffix": "forfait"
       },
       "modelMention": {
         "enginesLabel": "Moteurs",
@@ -311,35 +325,40 @@
         "jumpToLatest": "Aller à la dernière réponse"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(message vide)",
+        "more": "+{count} autres",
+        "openMessage": "Afficher ce message et ses réponses",
+        "openTask": "Afficher cette tâche et ses mises à jour",
+        "replyingToStella": "En réponse à Stella",
+        "replyingToYou": "En réponse à vous",
+        "statusDone": "Terminé",
+        "statusFailed": "Échec",
+        "statusStopped": "Arrêté",
+        "statusRunning": "En cours"
       },
       "screenshotPreview": {
         "alt": "Aperçu de la capture d’écran {index}"
       },
       "timeline": {
         "empty": "Démarrer une conversation",
-        "loadingConversation": "Chargement de la conversation"
+        "loadingConversation": "Chargement de la conversation",
+        "loadingEarlier": "Chargement des messages précédents…"
       },
       "userMessage": {
         "showLess": "Afficher moins",
         "showMore": "Afficher plus"
       },
       "voiceSession": {
-        "label": "Conversation avec Stella"
+        "label": "Conversation avec Stella",
+        "durationHours": "{hours} h {minutes} min",
+        "durationMinutes": "{minutes} min {seconds} s",
+        "durationSeconds": "{seconds} s"
       },
       "attach": {
         "failedTitle": "Impossible de joindre un fichier",
         "failedDescription": "Impossible de joindre {names}. Enregistrez-le dans un dossier de cet ordinateur et réessayez.",
-        "folderDescription": "{names} est un dossier. Joignez plutôt les fichiers qu’il contient."
+        "folderDescription": "{names} est un dossier. Joignez plutôt les fichiers qu’il contient.",
+        "readFailed": "Échec de la lecture du fichier : {name}"
       },
       "attachmentStrip": {
         "showMore": "Afficher {count} de plus",
@@ -368,6 +387,587 @@
       "welcome": {
         "intro": "Salut, je suis Stella. Contrairement à un chatbot classique, je peux vraiment faire des choses pour toi sur ton ordinateur et sur le web pendant qu'on discute.",
         "ask": "Dis-moi ce que tu veux que je prenne en charge. Voici un aperçu de ce que je sais faire :"
+      },
+      "attachmentTray": {
+        "label": "Pièces jointes"
+      },
+      "cloudStatus": {
+        "retry": "Réessayer",
+        "unreachable": "Impossible de joindre le cloud de Stella."
+      },
+      "sendFailure": {
+        "uploadFailed": "Échec de l’envoi.",
+        "uploadFailedTitle": "{error} Cliquez pour réessayer.",
+        "retryUpload": "Relancer l’envoi de {name}",
+        "notSent": "Non envoyé",
+        "retry": "Réessayer",
+        "remove": "Retirer",
+        "notSentReason": "Non envoyé.",
+        "runtimeNotResponding": "L’environnement d’exécution de Stella sur cet ordinateur ne répond pas.",
+        "unconfirmed": "Stella n’a pas pu confirmer que ce message a bien été remis."
+      },
+      "evidence": {
+        "open": "Ouvrir {title}",
+        "play": "Lire",
+        "pause": "Pause",
+        "unavailable": "Indisponible"
+      },
+      "working": {
+        "compacting": "Compactage",
+        "done": "Terminé",
+        "doneWith": "Terminé · {status}",
+        "retrying": "Nouvelle tentative : {error}",
+        "compactingConversation": "Compactage de la conversation…",
+        "thinking": "Je réfléchis",
+        "thinkingLong": "Je creuse la question",
+        "commandFailed": "Échec de la commande",
+        "still": {
+          "searching": "Je cherche encore",
+          "lookingForFiles": "Je cherche encore des fichiers",
+          "drawing": "Je dessine encore",
+          "generating": "Je génère encore",
+          "onX": "Toujours sur X",
+          "runningIt": "Ça tourne encore",
+          "workingOnIt": "J’y travaille encore",
+          "reading": "Je lis encore",
+          "writing": "J’écris encore",
+          "makingChanges": "Je modifie encore",
+          "looking": "Je regarde encore",
+          "browsing": "Je navigue encore",
+          "usingTheComputer": "J’utilise encore l’ordinateur",
+          "buildingIt": "Je le construis encore",
+          "lookingBack": "Je remonte encore le fil",
+          "makingANote": "Je prends encore note",
+          "scheduling": "Je planifie encore",
+          "waitingOnYou": "J’attends toujours votre réponse",
+          "askingForAccess": "Je demande encore l’accès",
+          "onIt": "Je m’en occupe encore",
+          "filming": "Je filme encore",
+          "mappingItOut": "Je cartographie encore",
+          "checkingOnATask": "Je vérifie encore une tâche",
+          "checkingTasks": "Je vérifie encore les tâches",
+          "checkingMyNotes": "Je consulte encore mes notes",
+          "switchingOver": "Je bascule encore",
+          "movingOver": "Je change encore d’endroit"
+        },
+        "status": {
+          "image": [
+            "J’esquisse",
+            "Je dessine",
+            "Je fais un croquis",
+            "Je trace le dessin",
+            "Je prépare une maquette",
+            "Je peins un tableau",
+            "Je concocte un visuel",
+            "Je crée une image",
+            "J’y vais"
+          ],
+          "mediaGenerate": [
+            "Je le crée",
+            "Je le génère",
+            "Je lance le rendu",
+            "Je mijote ça"
+          ],
+          "x": [
+            "Je consulte X",
+            "Je regarde sur X",
+            "Je cherche sur X"
+          ],
+          "imageGen": [
+            "J’esquisse",
+            "Je dessine",
+            "Je fais un croquis",
+            "Je trace le dessin",
+            "Je prépare une maquette",
+            "Je peins un tableau",
+            "Je concocte un visuel",
+            "Je crée une image",
+            "Je lance le rendu",
+            "Je plante le décor"
+          ],
+          "web": [
+            "Je cherche",
+            "Je me renseigne",
+            "Je lance une recherche",
+            "Je vérifie en ligne",
+            "Je cherche sur le web",
+            "Je regarde ça",
+            "Je navigue",
+            "Je pars en chasse",
+            "J’interroge Internet",
+            "Je me documente"
+          ],
+          "schedule": [
+            "Je planifie",
+            "Je mets ça à l’agenda",
+            "Je le note au crayon",
+            "Je réserve le créneau",
+            "Je retiens la date",
+            "J’ajoute à votre agenda",
+            "Je bloque l’horaire",
+            "Je le note",
+            "Je crée un rappel",
+            "Je l’inscris au programme"
+          ],
+          "context": [
+            "Je remonte le fil",
+            "Je consulte mes notes",
+            "Je consulte les notes récentes",
+            "Je cherche la référence",
+            "Je vérifie l’activité récente",
+            "Je retrouve le contexte",
+            "Je me mets à jour",
+            "Je prends mes repères",
+            "Je regarde l’essentiel"
+          ],
+          "remember": [
+            "Je prends note",
+            "Je classe ça",
+            "Je l’écris",
+            "Je le mémorise",
+            "Je griffonne ça",
+            "Je garde ça pour plus tard",
+            "Je le mets de côté",
+            "Je l’ajoute à mes notes"
+          ],
+          "agentWork": [
+            "Je m’en occupe",
+            "J’y travaille",
+            "C’est noté",
+            "Je gère",
+            "Je m’en charge",
+            "Je règle ça",
+            "Je fais le nécessaire",
+            "Je mets ça en route",
+            "Une petite seconde",
+            "Un instant"
+          ],
+          "stopAgent": [
+            "J’arrête",
+            "Je siffle la fin",
+            "Je boucle",
+            "Je mets à l’arrêt",
+            "Je stoppe",
+            "Je me retire"
+          ],
+          "shellCommand": [
+            "Je l’exécute",
+            "J’y travaille",
+            "J’exécute une commande",
+            "Je m’y attelle",
+            "Je m’en occupe",
+            "Je gère",
+            "Je mets ça en route",
+            "Une petite seconde"
+          ],
+          "code": [
+            "J’y travaille",
+            "Je m’y attelle",
+            "Je m’en occupe",
+            "Je gère",
+            "Je mets ça en route",
+            "Une petite seconde"
+          ],
+          "read": [
+            "Je lis",
+            "Je parcours ça",
+            "Je jette un œil",
+            "Je lis tout",
+            "Je vérifie le fichier",
+            "Je survole",
+            "Je l’ouvre",
+            "Je fais un peu de lecture"
+          ],
+          "write": [
+            "J’écris",
+            "J’enregistre",
+            "Je rédige tout",
+            "Je couche ça par écrit",
+            "Je rédige le fichier",
+            "Je finis de l’écrire",
+            "Je mets en place"
+          ],
+          "edit": [
+            "Je modifie",
+            "J’apporte des changements",
+            "J’ajuste un peu",
+            "Je mets à jour",
+            "Je peaufine",
+            "Je fais des réglages",
+            "Je fais des retouches"
+          ],
+          "applyPatch": [
+            "J’apporte des changements",
+            "J’applique les changements",
+            "Je modifie le code",
+            "J’applique un correctif",
+            "Je branche tout",
+            "J’assemble le tout",
+            "Je mets à jour le code"
+          ],
+          "strReplace": [
+            "Je modifie",
+            "J’apporte des changements",
+            "J’ajuste un peu",
+            "Je mets à jour le texte",
+            "Je fais des remplacements",
+            "Je peaufine"
+          ],
+          "grep": [
+            "Je cherche",
+            "Je regarde ça",
+            "Je pars en chasse",
+            "Je passe tout en revue",
+            "Je le retrouve",
+            "Je creuse",
+            "Je cherche dans les fichiers"
+          ],
+          "glob": [
+            "Je cherche des fichiers",
+            "Je repère des fichiers",
+            "J’explore le dossier",
+            "Je fouille les fichiers",
+            "Je piste des fichiers",
+            "Je parcours les fichiers"
+          ],
+          "viewImage": [
+            "Je jette un œil",
+            "Je regarde l’image",
+            "Je vérifie l’image",
+            "Je regarde ça",
+            "J’étudie l’image",
+            "J’examine ça"
+          ],
+          "writeStdin": [
+            "J’envoie la saisie",
+            "Je le tape",
+            "Je transmets",
+            "Je fournis l’entrée",
+            "Je réponds",
+            "Je l’envoie"
+          ],
+          "toolSearch": [
+            "Je cherche le bon outil",
+            "Je cherche des outils",
+            "Je choisis un outil",
+            "Je fouille les outils",
+            "Je prépare les outils",
+            "Je choisis la méthode"
+          ],
+          "requestCredential": [
+            "Je demande l’accès",
+            "Je sollicite l’accès",
+            "Je demande l’autorisation",
+            "Je prépare l’accès",
+            "Je vérifie l’accès",
+            "Je demande à me connecter"
+          ],
+          "askUser": [
+            "Je vous pose la question",
+            "Je vérifie avec vous",
+            "J’attends votre réponse",
+            "Je vous laisse trancher",
+            "Je demande d’abord",
+            "Je vous soumets ça"
+          ],
+          "requestSecureInput": [
+            "Je demande une valeur",
+            "Je sollicite l’accès",
+            "Je vous laisse la saisir",
+            "Je prépare l’accès",
+            "J’attends une valeur",
+            "Je demande les informations"
+          ],
+          "useSecureValue": [
+            "Je l’utilise sans regarder",
+            "Je remplis le champ",
+            "Je fais la saisie",
+            "Je transmets",
+            "Je remets la valeur",
+            "Je l’insère"
+          ],
+          "multiToolUseParallel": [
+            "Je jongle un peu",
+            "Je fais plusieurs choses",
+            "Je travaille en parallèle",
+            "Je gère plusieurs choses",
+            "Je fais du multitâche",
+            "Je mène tout de front"
+          ],
+          "importSource": [
+            "Je le rapatrie",
+            "Je l’importe",
+            "Je l’intègre",
+            "Je charge la source",
+            "Je le récupère",
+            "Je le lis"
+          ],
+          "scriptDraft": [
+            "Je rédige un brouillon",
+            "J’ébauche",
+            "J’écris le script",
+            "J’assemble le tout",
+            "Je trace les grandes lignes",
+            "Je prépare les étapes"
+          ],
+          "html": [
+            "Je le construis",
+            "J’assemble le tout",
+            "Je mets en page",
+            "Je le conçois",
+            "Je prépare une maquette",
+            "J’ébauche la page"
+          ],
+          "computerUse": [
+            "J’utilise l’ordinateur",
+            "Je travaille sur le bureau",
+            "Je pilote l’ordinateur",
+            "Je gère",
+            "Je m’en occupe"
+          ],
+          "browser": [
+            "J’utilise le navigateur",
+            "Je me renseigne",
+            "Je navigue",
+            "Je vérifie la page",
+            "Je m’en occupe"
+          ],
+          "task": [
+            "Je m’en occupe",
+            "Je gère",
+            "J’y travaille",
+            "Je m’en charge",
+            "Je m’y attelle",
+            "Je mets ça en route"
+          ],
+          "cronAdd": [
+            "Je le planifie",
+            "Je mets en place",
+            "Je l’ajoute",
+            "Je le note au crayon",
+            "Je réserve le créneau"
+          ],
+          "cronList": [
+            "Je vérifie les planifications",
+            "Je regarde ce qui est prévu",
+            "Je passe les planifications en revue",
+            "J’ouvre les planifications"
+          ],
+          "cronRemove": [
+            "Je l’efface",
+            "Je le retire",
+            "Je l’annule",
+            "Je le déprogramme"
+          ],
+          "cronRun": [
+            "Je l’exécute",
+            "Je donne le coup d’envoi",
+            "Je le déclenche",
+            "Je mets ça en mouvement"
+          ],
+          "cronUpdate": [
+            "Je mets à jour la planification",
+            "Je l’ajuste",
+            "Je reprogramme",
+            "J’ajuste l’horaire"
+          ],
+          "heartbeatGet": [
+            "Je fais le point",
+            "Je prends le pouls",
+            "Je vérifie l’état",
+            "Je regarde où ça en est"
+          ],
+          "heartbeatRun": [
+            "Je lance une vérification",
+            "Je fais le point",
+            "Je prends le pouls",
+            "Je teste"
+          ],
+          "heartbeatUpsert": [
+            "J’enregistre l’état",
+            "Je mets à jour le suivi",
+            "Je le consigne",
+            "Je l’enregistre"
+          ],
+          "heartbeat": [
+            "Je fais le point",
+            "Je prends le pouls",
+            "Je vérifie l’état"
+          ],
+          "bashOutput": [
+            "Je vérifie la sortie",
+            "Je regarde le résultat",
+            "Je vois où ça en est"
+          ],
+          "killShell": [
+            "Je l’arrête",
+            "Je stoppe",
+            "Je boucle"
+          ],
+          "webSearch": [
+            "Je cherche sur le web",
+            "Je me renseigne",
+            "Je vérifie en ligne",
+            "Je cherche",
+            "J’interroge Internet"
+          ],
+          "webFetch": [
+            "Je lis une page",
+            "J’ouvre la page",
+            "Je vérifie la page",
+            "Je lis ça en ligne"
+          ],
+          "multiEdit": [
+            "Je modifie",
+            "J’apporte des changements",
+            "J’ajuste un peu",
+            "Je mets à jour"
+          ],
+          "notebookEdit": [
+            "Je modifie le notebook",
+            "J’apporte des changements",
+            "Je mets à jour"
+          ],
+          "ls": [
+            "Je cherche des fichiers",
+            "Je vérifie le dossier",
+            "Je parcours les fichiers"
+          ],
+          "find": [
+            "Je cherche des fichiers",
+            "Je repère des fichiers",
+            "Je fouille les fichiers"
+          ],
+          "todoWrite": [
+            "J’organise tout ça",
+            "Je fais un plan",
+            "J’aligne les étapes"
+          ],
+          "noResponse": [
+            "Je conclus",
+            "Je termine",
+            "Presque fini"
+          ],
+          "switchTo": [
+            "Je bascule",
+            "Je reprends ailleurs",
+            "Je change de vitesse"
+          ],
+          "switchDestination": [
+            "Je change d’endroit",
+            "Je change de place",
+            "Je reprends ailleurs",
+            "J’y vais"
+          ],
+          "map": [
+            "Je crée une carte",
+            "Je cartographie",
+            "Je cherche sur la carte",
+            "Je place les repères"
+          ],
+          "connectorStatus": [
+            "Je vérifie vos connexions",
+            "Je vérifie vos comptes",
+            "Je regarde ce qui est connecté"
+          ],
+          "videoGen": [
+            "Je crée une vidéo",
+            "Je filme",
+            "Ça tourne",
+            "Je lance le rendu"
+          ],
+          "history": [
+            "Je remonte le fil"
+          ],
+          "taskHistory": [
+            "Je vérifie une tâche"
+          ],
+          "taskList": [
+            "Je vérifie les tâches"
+          ],
+          "memory": [
+            "Je consulte mes notes",
+            "Je remonte le fil",
+            "Je ressors mes notes"
+          ],
+          "slackMemory": [
+            "Je consulte mes notes",
+            "Je remonte le fil",
+            "Je me mets à jour"
+          ],
+          "slackRepo": [
+            "Je choisis le dépôt",
+            "Je choisis le projet"
+          ],
+          "fallback": [
+            "J’y travaille",
+            "Je m’en occupe",
+            "Une petite seconde",
+            "Un instant",
+            "Je gère",
+            "Je me penche dessus",
+            "Je mène l’enquête"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "En attente : {name}",
+        "working": "En cours…",
+        "completed": "Terminé",
+        "aMessage": "un message",
+        "counts": {
+          "running": {
+            "one": "{count} en cours",
+            "other": "{count} en cours"
+          },
+          "done": {
+            "one": "{count} terminée",
+            "other": "{count} terminées"
+          },
+          "stopped": {
+            "one": "{count} arrêtée",
+            "other": "{count} arrêtées"
+          },
+          "failed": {
+            "one": "{count} en échec",
+            "other": "{count} en échec"
+          },
+          "failedTask": {
+            "one": "{count} en échec — {name}",
+            "other": "{count} en échec — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Ce modèle"
+      },
+      "resource": {
+        "canvas": "Canvas"
+      },
+      "brainPlace": {
+        "thisComputer": "cet ordinateur",
+        "yourComputer": "votre ordinateur",
+        "anotherComputer": "un autre ordinateur",
+        "workingHereUntil": "Travaille sur cet ordinateur jusqu’au retour de {away}",
+        "workingInCloudUntil": "Travaille dans le cloud jusqu’au retour de {away}",
+        "workingOnUntil": "Travaille sur {computer} jusqu’au retour de {away}",
+        "signInRequired": "Connectez-vous à Stella pour choisir où elle s’exécute.",
+        "conversationGone": "Cette conversation n’existe pas pour ce compte.",
+        "readFailed": "Impossible de savoir où Stella s’exécute ({status})."
+      },
+      "notice": {
+        "outputLimit": "La réponse de Stella a été coupée à la limite de sortie du modèle.",
+        "couldntAnswer": "Stella n’a pas pu répondre pour le moment. Réessayez.",
+        "claudeCodeMissing": "Stella n’a pas pu répondre : Claude Code n’est pas installé sur cet ordinateur.",
+        "stopped": "Arrêté.",
+        "modelUnavailable": "{model} est indisponible pour le moment. Réessayez dans quelques minutes, ou choisissez un autre modèle.",
+        "couldntAnswerModelUnavailable": "Stella n’a pas pu répondre : {model} est indisponible pour le moment. Réessayez dans quelques minutes, ou choisissez un autre modèle.",
+        "geminiLimit": "Stella n’a pas pu répondre : votre compte Google a atteint sa limite d’utilisation de Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella n’a pas pu répondre : {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Regarde cette capture.",
+        "attachedContext": "Aide-moi avec le contexte joint."
       }
     },
     "media": {
@@ -471,7 +1071,9 @@
         "submitting": "Envoi…",
         "title": "Médias",
         "transformVideo": "Transformer la vidéo"
-      }
+      },
+      "download3dModel": "Télécharger le modèle 3D",
+      "downloadResult": "Télécharger le résultat"
     },
     "usage": {
       "calls": {
@@ -557,7 +1159,15 @@
       },
       "truncatedWarning": "Affichage des 10 000 derniers appels de cette plage. Réduisez la plage de temps pour des totaux exacts.",
       "tryAgain": "Réessayer",
-      "viewAllThreads": "Voir tous les fils"
+      "viewAllThreads": "Voir tous les fils",
+      "execution": {
+        "orchestrator": "Orchestrateur",
+        "subAgent": "Sous-agent",
+        "agent": "Agent"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "inconnu",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -574,7 +1184,13 @@
       "tryingOn": "Essai des looks",
       "keep": "Garder",
       "default": "Par défaut",
-      "kept": "Gardé. Demandez à Stella de changer quoi que ce soit d’autre."
+      "kept": "Gardé. Demandez à Stella de changer quoi que ce soit d’autre.",
+      "places": "Emplacements",
+      "age": {
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "days": "{count} j"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Aller à la fin",
@@ -811,7 +1427,7 @@
         "usedOneTime": "de votre utilisation gratuite utilisé",
         "rollingNote": "Répartit votre utilisation pour qu'une période chargée n'épuise pas la semaine.",
         "weeklyNote": "Répartit votre utilisation pour qu'une semaine n'épuise pas le mois.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "La limite de 5 heures et la limite hebdomadaire répartissent votre utilisation sur le mois pour qu'une période chargée n'épuise pas tout.",
         "lighterModel": {
           "rolling": "Vous avez utilisé {percent} de votre limite de {hours} heures, donc les nouvelles conversations utilisent le modèle plus léger jusqu'à {date}.",
           "weekly": "Vous avez utilisé {percent} de votre limite hebdomadaire, donc les nouvelles conversations utilisent le modèle plus léger jusqu'à {date}.",
@@ -879,6 +1495,17 @@
         "pro": "Utilisation supérieure",
         "max": "Utilisation maximale"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Passer à un forfait supérieur",
+      "descriptionWill": "{model} n'est pas disponible avec le forfait {plan}. Stella utilisera son modèle recommandé. Passez à un forfait supérieur pour changer de modèle.",
+      "descriptionIs": "{model} n'est pas disponible avec le forfait {plan}. Stella utilise son modèle recommandé. Passez à un forfait supérieur pour changer de modèle."
+    },
+    "byok": {
+      "useMyOwnKey": "Utiliser ma propre clé"
+    },
+    "planUsage": {
+      "tabsLabel": "Forfait et utilisation"
     }
   },
   "chat": {
@@ -955,65 +1582,218 @@
       "pillAction": "Connectez votre forfait",
       "continue": "J'ai connecté {plan}. Vas-y.",
       "continueUpgraded": "Je suis passé à {plan}. Vas-y.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Ou connecte un abonnement que tu as déjà",
+      "orConnectChatGpt": "Ou connecte ton abonnement ChatGPT",
+      "planReady": "Ton forfait {plan} est actif.",
+      "planSending": "Ton forfait {plan} est actif. Envoi de ton message…",
       "starterLead": "Vous utilisez l'IA Découverte. Vous avez Claude, ChatGPT ou Gemini ?",
       "starterLeadChatGpt": "Vous utilisez l'IA Découverte. Vous avez ChatGPT ?",
       "starterAction": "Connecter pour 0 $ de plus"
+    },
+    "providerError": {
+      "chooseModel": "Choisir un modèle",
+      "upgrade": "Passer à un forfait supérieur",
+      "openAiPlans": "Ouvrir Forfaits IA",
+      "chatGptMissing": {
+        "title": "Connectez-vous à ChatGPT sur cet ordinateur",
+        "description": "Le modèle ChatGPT sélectionné nécessite une connexion à ChatGPT sur cet ordinateur. Connectez-vous dans Paramètres › Forfaits IA, ou choisissez un autre modèle."
+      },
+      "keyNeeded": {
+        "title": "Clé du fournisseur requise",
+        "description": "Stella n’a pas pu utiliser le modèle sélectionné, car sa clé d’API est absente ou illisible. Ajoutez-la ou vérifiez-la de nouveau dans Modèles, ou choisissez un autre modèle.",
+        "descriptionNamed": "Stella n’a pas pu utiliser le modèle sélectionné, car sa clé d’API {name} est absente ou illisible. Ajoutez-la ou vérifiez-la de nouveau dans Modèles, ou choisissez un autre modèle.",
+        "addKey": "Ajouter une clé {name}"
+      },
+      "modelUnavailable": {
+        "title": "Modèle indisponible",
+        "routeDescription": "Stella n’a pas pu utiliser le modèle sélectionné. Choisissez un autre modèle pour continuer.",
+        "description": "Stella n’a pas pu utiliser le modèle sélectionné avec son fournisseur. Choisissez un autre modèle pour continuer."
+      },
+      "noModel": {
+        "title": "Aucun modèle disponible",
+        "description": "Connectez-vous pour utiliser Stella, ou ajoutez votre propre clé de fournisseur pour continuer."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code ne peut pas démarrer"
+      },
+      "claudeUsageLimit": {
+        "title": "Limite d’utilisation de Claude atteinte",
+        "description": "Votre forfait Claude a atteint sa limite d’utilisation. Réessayez après sa réinitialisation."
+      },
+      "chatGptAuth": {
+        "title": "Reconnectez-vous à ChatGPT",
+        "description": "ChatGPT a mis fin à la connexion de cet ordinateur. Reconnectez-vous dans Forfaits IA, ou choisissez un autre modèle."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT ne permet pas d’utiliser Stella avec ce compte",
+        "description": "ChatGPT indique que ce compte ou cet espace de travail ne peut pas utiliser son forfait dans d’autres apps. Connectez un compte ChatGPT dont le forfait inclut Codex, ou choisissez un autre modèle."
+      },
+      "chatGptUsageLimit": {
+        "title": "Limite d’utilisation de ChatGPT atteinte",
+        "description": "La limite d’utilisation de votre forfait ChatGPT est atteinte. Choisissez un autre modèle dès maintenant, ou réessayez après sa réinitialisation."
+      },
+      "geminiUsageLimit": {
+        "title": "Limite d’utilisation de Gemini atteinte",
+        "description": "Le quota Gemini ou les crédits IA de votre compte Google sont épuisés. Choisissez un autre modèle dès maintenant, ou réessayez une fois que Google les aura réinitialisés."
+      },
+      "geminiLogin": {
+        "title": "Gemini est déconnecté sur cet ordinateur",
+        "description": "Connectez-vous avec Google dans Paramètres › Forfaits IA, ou choisissez un autre modèle."
+      },
+      "providerUsageLimit": {
+        "title": "La limite de votre fournisseur de modèle est atteinte",
+        "description": "Le fournisseur du modèle sélectionné indique que votre forfait, votre quota ou vos crédits sont épuisés. Choisissez un autre modèle, ou vérifiez ce compte."
+      },
+      "rateLimit": {
+        "tooManyTitle": "Trop de requêtes à la fois",
+        "title": "Limite d’utilisation du modèle atteinte",
+        "description": "Ce modèle a atteint une limite d’utilisation temporaire. Choisissez un autre modèle ou réessayez dans un instant.",
+        "stellaDetail": "Stella reçoit de ce compte plus de requêtes de modèle qu’elle n’en accepte à la fois. Patientez une minute, puis réessayez."
+      },
+      "accountAuth": {
+        "title": "Veuillez vous reconnecter",
+        "description": "Stella a besoin que vous reconnectiez votre compte avant de continuer."
+      },
+      "providerAccess": {
+        "title": "Accès au fournisseur requis",
+        "description": "Reconnectez le fournisseur sélectionné ou choisissez un autre modèle pour continuer."
+      },
+      "chatGptModelRestriction": {
+        "title": "Ce modèle n’est pas inclus dans votre forfait ChatGPT",
+        "description": "ChatGPT ne propose pas le modèle sélectionné à ce compte. Choisissez l’un des modèles de votre forfait."
+      },
+      "contextLimit": {
+        "title": "Cette conversation est trop longue",
+        "description": "Démarrez une nouvelle conversation ou retirez des pièces jointes, puis réessayez."
+      },
+      "contentBlocked": {
+        "title": "Le modèle n’a pas pu répondre à cela",
+        "description": "Le modèle a bloqué cette requête. Essayez de la reformuler ou choisissez un autre modèle."
+      },
+      "localModelUnreachable": {
+        "title": "Votre modèle local n’est pas lancé"
+      },
+      "localModelMissing": {
+        "title": "Ce modèle local n’est pas installé"
+      },
+      "timeout": {
+        "title": "Délai de réponse dépassé",
+        "description": "Le modèle a mis trop de temps à répondre. Veuillez réessayer."
+      },
+      "network": {
+        "title": "Stella n’a pas pu se connecter",
+        "description": "Vérifiez votre connexion Internet et réessayez."
+      },
+      "modelUnavailableNow": {
+        "title": "Ce modèle est indisponible pour le moment"
+      },
+      "couldntAnswer": {
+        "title": "Stella n’a pas pu répondre pour le moment"
+      },
+      "serviceUnavailable": {
+        "title": "Stella a du mal à se connecter",
+        "description": "Le service de modèles est temporairement indisponible. Veuillez réessayer dans un instant."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT n’a pas accepté cette requête",
+        "description": "ChatGPT a refusé cette requête avec votre forfait. Réessayez, ou choisissez un autre modèle."
+      },
+      "malformed": {
+        "title": "Stella n’a pas pu envoyer cette requête",
+        "description": "Le format de la requête n’a pas été accepté. Veuillez réessayer."
+      },
+      "unknown": {
+        "title": "Stella n’a pas pu terminer",
+        "description": "Stella n’a pas pu terminer cette réponse. Veuillez réessayer."
+      },
+      "planLimit": {
+        "description": "Stella se met en pause jusqu’à la réinitialisation de votre limite. Ajoutez du crédit supplémentaire ou passez à un forfait supérieur pour continuer maintenant."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella est encore en train de démarrer",
+      "startingDescription": "Veuillez réessayer dans un instant.",
+      "syncingTitle": "La connexion est encore en cours de synchronisation",
+      "syncingDescription": "Veuillez patienter quelques secondes, puis réessayer.",
+      "setupTitle": "La configuration de Stella est incomplète",
+      "setupDescription": "Veuillez redémarrer Stella et réessayer.",
+      "couldNotStartTitle": "Stella n’a pas pu démarrer",
+      "runtimeMissing": "L’environnement d’exécution de Stella n’est pas disponible.",
+      "runtimeUnavailable": "L’environnement d’exécution de Stella n’est pas disponible.",
+      "holdFailed": "Impossible de mettre ce message en attente derrière le précédent. Renvoyez-le dans un instant."
+    },
+    "messageNotSent": "Message non envoyé",
+    "messageNotDelivered": "Message non remis",
+    "safeguard": {
+      "failed": "Ça n’a pas abouti : {error}",
+      "title": "Cette réponse a été arrêtée",
+      "titleAfterRemoval": "Toujours arrêtée par le système de sécurité",
+      "description": "Cela peut arriver par erreur. Retirez les messages qui ont déclenché l’arrêt et poursuivez.",
+      "descriptionSwitch": "Cela peut arriver par erreur. Retirez les messages qui ont déclenché l’arrêt et poursuivez, ou continuez avec {label}.",
+      "descriptionModel": "Le système de sécurité de {model} l’a arrêtée. Cela peut arriver par erreur. Retirez les messages qui ont déclenché l’arrêt et poursuivez.",
+      "descriptionModelSwitch": "Le système de sécurité de {model} l’a arrêtée. Cela peut arriver par erreur. Retirez les messages qui ont déclenché l’arrêt et poursuivez, ou continuez avec {label}.",
+      "descriptionAfterRemoval": "Un élément plus ancien de la conversation le déclenche probablement. Retirez aussi ces messages, ou repartez de zéro : votre historique est conservé et Stella reprend sans le contexte précédent.",
+      "remove": "Retirer les messages",
+      "continueWith": "Continuer avec {label}",
+      "startFresh": "Repartir de zéro",
+      "cleared": "Nouveau départ. Stella ne voit plus la conversation antérieure à ce point.",
+      "continuing": "Poursuite avec {label}.",
+      "stoppedReply": "Le système de sécurité du modèle a arrêté cette réponse."
+    },
+    "messageSound": {
+      "unavailable": "Les réglages du son des messages ne sont pas disponibles dans cette fenêtre."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Annulation…",
+      "done": "Terminé",
+      "finishing": "Finalisation…",
+      "useCloudBrowser": "Utiliser le navigateur de Stella"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
+      "body": "Saisissez ce code sur le site, puis revenez ici.",
       "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "copied": "Copié",
+      "copy": "Copier le code",
+      "open": "Ouvrir le site",
+      "title": "Connectez-vous à {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Ça n'a pas abouti. Réessayez.",
+      "expired": "Cette connexion n'est plus nécessaire.",
+      "liveView": "Impossible de charger la page de connexion. Réessayez.",
+      "liveViewBoundary": "Impossible de charger la page de connexion.",
+      "verificationUrl": "Impossible d'ouvrir cette page."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Saisissez un code pour {origin}",
+      "open": "Ouvrir",
+      "signIn": "Connectez-vous à {origin}",
+      "title": "Besoin de vous"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella vous demandera de vous reconnecter la prochaine fois.",
+      "confirmTitle": "Se déconnecter de tous les sites ?",
+      "defaultProfile": "Connexions enregistrées",
+      "description": "Sites auxquels Stella s’est connectée pour vous.",
+      "reset": "Réinitialiser",
+      "resetComplete": "Déconnecté de tous les sites.",
+      "resetFailed": "Impossible de se déconnecter. Réessayez.",
+      "resetting": "Réinitialisation…",
+      "title": "Connexions du navigateur"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Connectez-vous pour continuer. Stella ne voit pas ce que vous saisissez.",
+      "checking": "Finalisation de la connexion à {origin}",
+      "frameTitle": "Connectez-vous à {origin}",
+      "localNotice": "Stella ne voit pas ce que vous saisissez",
+      "localOriginFallback": "Passage au navigateur de Stella pour terminer la connexion.",
+      "localTransferFallback": "Impossible de confirmer cette connexion. Réessayez dans le navigateur de Stella.",
+      "preparing": "Chargement de la connexion…",
+      "privateNotice": "Stella ne voit pas ce que vous saisissez",
+      "resumingBody": "Stella reprendra là où elle s'était arrêtée.",
+      "title": "Connectez-vous à {origin}"
     }
   },
   "cloudConnector": {
@@ -1031,7 +1811,9 @@
       "connected": "Google connecté",
       "connectedBody": "{email} est connecté à Stella.",
       "failed": "Google ne s'est pas connecté",
-      "failedBody": "Relancez la connexion à Google depuis Stella."
+      "failedBody": "Relancez la connexion à Google depuis Stella.",
+      "signInFirst": "Connectez-vous à Stella, puis connectez à nouveau Google.",
+      "checkConnection": "Vérifiez votre connexion et réessayez."
     }
   },
   "common": {
@@ -1057,12 +1839,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Dicter un message",
+      "dictateStop": "Arrêter la dictée et envoyer",
+      "readAloudOff": "Lire les réponses à voix haute : désactivé",
+      "readAloudOn": "Lire les réponses à voix haute : activé",
+      "voice": "Démarrer une conversation vocale",
+      "voiceStop": "Terminer la conversation vocale"
     },
     "badge": {
       "running": {
@@ -1072,20 +1854,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Ouvrir dans Stella",
+      "typing": "Stella répond"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Demandez à Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Fermer la zone de saisie",
+      "open": "Demander à Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Masquer le compagnon",
+      "openStella": "Ouvrir Stella",
+      "quit": "Quitter Stella"
     }
   },
   "desktop": {
@@ -1099,6 +1881,13 @@
         "quit": "Quitter",
         "relaunch": "Relancer",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "Copier la commande",
+        "message": "Linux peut fermer Stella sans prévenir sur cet ordinateur",
+        "detailNoRtkit": "Stella a été lancée avec une limite de temps processeur en temps réel de 0 ; Linux peut donc en fermer certaines parties sans prévenir : la fenêtre peut se recharger ou Stella peut se fermer toute seule.\n\nCela se produit quand RealtimeKit (rtkit) n’est pas installé : PipeWire fixe alors cette limite pour votre bureau, et toutes les apps que vous y ouvrez en héritent.\n\nPour corriger cela, installez rtkit (par exemple {pacman} ou {apt}), puis fermez votre session et rouvrez-la.\n\nOu bien, sans rien installer, désactivez la demande de temps réel de PipeWire pour les apps : {button} place la commande dans votre presse-papiers. Exécutez-la dans un terminal, puis fermez votre session et rouvrez-la.",
+        "detailInherited": "Stella a été lancée avec une limite de temps processeur en temps réel de 0 ; Linux peut donc en fermer certaines parties sans prévenir : la fenêtre peut se recharger ou Stella peut se fermer toute seule.\n\nLe programme qui a ouvert Stella lui a transmis cette limite. Fermez votre session et rouvrez-la, puis ouvrez Stella depuis votre menu d’applications. Si cela continue, exécutez {command} dans un terminal : le résultat ne doit pas être 0. Les bureaux sans RealtimeKit (rtkit) provoquent ce problème via PipeWire, et l’installation de rtkit le corrige."
       }
     },
     "oauth": {
@@ -1127,6 +1916,313 @@
     },
     "update": {
       "holding": "Mise à jour de Stella"
+    },
+    "startup": {
+      "profileInUse": "Une autre copie de Stella est toujours en cours d’exécution sur cet ordinateur et ne répond pas. Redémarrer l’ordinateur y mettra fin.",
+      "failedFallback": "Stella a rencontré une erreur au démarrage."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Cette modification empêchait Stella de fonctionner, elle a donc été annulée.",
+        "stoppedShowing": "Cette modification empêchait Stella de s’afficher, elle a donc été annulée.",
+        "runtimeStopped": "Cette modification empêchait l’environnement d’exécution de Stella de démarrer, elle a donc été annulée.",
+        "runtimeWouldNotStart": "L’environnement d’exécution de Stella ne démarre pas avec cette modification, elle n’a donc pas été ajoutée.",
+        "windowCouldNotShow": "La fenêtre n’a pas pu afficher cette modification."
+      },
+      "unknownUpdate": "Mise à jour inconnue."
+    },
+    "menu": {
+      "delete": "Supprimer",
+      "forceReload": "Forcer le rechargement",
+      "bringAllToFront": "Tout ramener au premier plan",
+      "help": "Aide",
+      "hideOthers": "Masquer les autres",
+      "minimize": "Réduire",
+      "pasteAndMatchStyle": "Coller et adapter le style",
+      "redo": "Rétablir",
+      "actualSize": "Taille réelle",
+      "selectAll": "Tout sélectionner",
+      "services": "Services",
+      "openRecent": "Ouvrir l’élément récent",
+      "clearMenu": "Effacer le menu",
+      "showSubstitutions": "Afficher les substitutions",
+      "smartQuotes": "Guillemets intelligents",
+      "smartDashes": "Tirets intelligents",
+      "textReplacement": "Remplacement de texte",
+      "startSpeaking": "Commencer la lecture",
+      "stopSpeaking": "Arrêter la lecture",
+      "toggleDeveloperTools": "Afficher/masquer les outils de développement",
+      "toggleFullScreen": "Activer/désactiver le plein écran",
+      "undo": "Annuler",
+      "showAll": "Tout afficher",
+      "window": "Fenêtre",
+      "zoom": "Réduire/agrandir",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière",
+      "checkSpellingWhileTyping": "Vérifier l’orthographe lors de la saisie",
+      "file": "Fichier",
+      "edit": "Édition",
+      "view": "Présentation",
+      "share": "Partager",
+      "closeWindow": "Fermer la fenêtre",
+      "close": "Fermer",
+      "about": "À propos",
+      "aboutApp": "À propos de {app}",
+      "hideApp": "Masquer {app}",
+      "quitApp": "Quitter {app}",
+      "exit": "Quitter",
+      "quit": "Quitter",
+      "substitutions": "Substitutions",
+      "speech": "Parole"
+    },
+    "power": {
+      "working": "Stella travaille"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Cette app n’est plus sur cet ordinateur.",
+        "noHelper": "Cette app n’a pas de programme auxiliaire sur cet ordinateur.",
+        "untrusted": "Le programme auxiliaire de cette app ne s’exécute pas pour d’autres appareils : Stella ne l’a pas enregistré sur cet ordinateur.",
+        "changed": "Le programme auxiliaire de cette app a changé depuis que Stella l’a enregistré, il ne s’exécute donc pas. Demandez à Stella, sur cet ordinateur, d’enregistrer à nouveau l’app.",
+        "badPath": "Ce chemin n’existe pas dans le programme auxiliaire de l’app.",
+        "badMethod": "Le programme auxiliaire de l’app n’accepte pas les requêtes {method}.",
+        "tooLarge": "Ce que l’app envoie à son programme auxiliaire depuis un autre appareil est limité à {megabytes} Mo."
+      },
+      "media": {
+        "micDidNotStart": "Le micro n’a pas démarré : vérifiez qu’un micro est branché et que Stella a le droit de l’utiliser",
+        "micUnavailable": "Le micro n’est pas disponible : il est désactivé dans les réglages de Stella, ou Stella n’est pas autorisée à l’utiliser",
+        "micCouldNotOpen": "Impossible d’ouvrir le micro",
+        "micStopped": "Le micro s’est arrêté",
+        "audioTookTooLong": "La lecture de cet audio a pris trop de temps",
+        "audioTooLong": "Cet audio est trop long pour être transcrit",
+        "audioSampleRate": "La fréquence d’échantillonnage de cet audio n’est pas prise en charge par Stella",
+        "audioChannels": "Cet audio comporte plus de canaux que Stella n’en prend en charge",
+        "dictationNotReady": "La dictée de Stella n’est pas encore prête : réessayez dans un instant"
+      },
+      "versionGone": "Cette version n’est plus dans cette conversation.",
+      "engineDidNotStart": "Le moteur de fenêtres de Stella ne l’a pas démarrée (aucune réponse en {seconds} s)",
+      "fileGone": "Le fichier de la vue a disparu.",
+      "cannotRead": "Impossible de lire la vue : {error}",
+      "folders": {
+        "nothingAt": "Il n’y a rien à l’emplacement « {path} » dans le dossier",
+        "gone": "Le dossier « {name} » n’existe plus : choisissez-le à nouveau",
+        "moved": "Le dossier « {name} » a été déplacé ou modifié : choisissez-le à nouveau",
+        "replaced": "Le dossier « {name} » a été remplacé par un autre : choisissez-le à nouveau",
+        "protected": "Ce sont les données propres à Stella, auxquelles les vues n’ont pas accès : choisissez un autre dossier",
+        "cannotRead": "Le système n’autorise pas Stella à lire « {path} »",
+        "cannotChange": "Le système n’autorise pas Stella à modifier « {path} »",
+        "exists": "« {path} » existe déjà",
+        "outside": "« {path} » mène hors du dossier, la vue ne peut donc pas y accéder",
+        "needsView": "Les dossiers fonctionnent dans une vue ou une app créée par l’outil de vues et ouverte sur cet ordinateur",
+        "protectedPath": "« {path} » fait partie des données propres à Stella, auxquelles les vues n’ont pas accès",
+        "notFolderAnymore": "« {name} » n’est plus un dossier",
+        "fileInPath": "« {name} » dans « {path} » est un fichier, pas un dossier",
+        "folderNotFile": "« {path} » est un dossier, pas un fichier",
+        "tooBigToRead": "« {path} » fait {size} Mo ; les vues lisent les fichiers jusqu’à {max} Mo (utilisez {call} pour afficher ou conserver un fichier plus volumineux)",
+        "isFolder": "« {path} » est un dossier",
+        "fileNotFolder": "« {path} » est un fichier, pas un dossier",
+        "isFile": "« {path} » est un fichier",
+        "copyEntries": "Une copie peut créer jusqu’à {count} fichiers et dossiers",
+        "copyBytes": "Une copie peut transférer jusqu’à {gigabytes} Go",
+        "tooBigToHold": "« {path} » dépasse {gigabytes} Go, c’est trop volumineux pour une vue",
+        "holdsData": "« {path} » contient des données propres à Stella, que les vues ne peuvent ni déplacer ni copier",
+        "insideItself": "« {path} » ne peut pas être placé à l’intérieur de lui-même",
+        "existsOverwrite": "« {path} » existe déjà (passez {option} pour le remplacer)",
+        "onlyFileReplaces": "« {path} » existe déjà ; seul un fichier peut remplacer un fichier",
+        "differentDisks": "« {from} » et « {to} » sont sur des disques différents : copiez l’élément, puis supprimez l’original",
+        "notThisView": "Ce dossier n’appartient plus à cette vue : choisissez-le à nouveau avec {call}",
+        "pickedGone": "{path} est introuvable",
+        "pickedNotFolder": "{path} n’est pas un dossier",
+        "wholeDisk": "Un disque entier ne peut pas servir de dossier à une vue : choisissez un dossier sur ce disque",
+        "bytesLimit": "Les données envoyées par une vue sont limitées à {megabytes} Mo",
+        "holdsDataRemove": "« {path} » contient des données propres à Stella, que les vues ne peuvent pas supprimer"
+      },
+      "trash": {
+        "otherDisk": "{name} se trouve sur un autre disque que la Corbeille et n’a donc pas été supprimé",
+        "failed": "Impossible de placer {name} dans la Corbeille ({error})",
+        "recycleBinFailed": "Impossible de placer {name} dans la Corbeille",
+        "recycleBinFailedDetail": "Impossible de placer {name} dans la Corbeille : {error}",
+        "none": "Ce système n’a pas de Corbeille utilisable par Stella"
+      },
+      "files": {
+        "limit": "Les fichiers provenant d’une vue sont limités à {megabytes} Mo",
+        "tooBig": "{name} dépasse {megabytes} Mo, c’est trop volumineux pour être lu dans une vue"
+      }
+    },
+    "draftPreview": {
+      "gone": "Le brouillon « {name} » n’est plus en cours (il a été terminé ou supprimé).",
+      "title": "Aperçu : {name}"
+    },
+    "microphone": {
+      "anotherDictation": "Une autre dictée a démarré.",
+      "stopped": "Le micro s’est arrêté.",
+      "couldNotOpen": "Impossible d’ouvrir le micro.",
+      "takenElsewhere": "Une autre fonction de Stella a commencé à utiliser le micro."
+    },
+    "fileDialog": {
+      "images": "Images",
+      "files": "Fichiers"
+    },
+    "files": {
+      "missingSource": "Fichier source manquant.",
+      "onlyFiles": "Seuls les fichiers peuvent être enregistrés.",
+      "missingLink": "Lien du fichier manquant.",
+      "onlyWebLinks": "Seuls les liens web peuvent être enregistrés.",
+      "downloadFailed": "Impossible de télécharger le fichier ({status}).",
+      "couldNotReadImage": "Impossible de lire l’image.",
+      "nothingCopyableInAttachment": "Aucun contenu copiable dans la pièce jointe.",
+      "nothingToCopy": "Rien à copier."
+    },
+    "lockedComputerUse": {
+      "macOnly": "L’utilisation de l’ordinateur verrouillé n’est disponible que sur macOS.",
+      "statusUnavailable": "État de l’utilisation de l’ordinateur verrouillé indisponible.",
+      "enableFailed": "Échec de l’activation de l’utilisation de l’ordinateur verrouillé.",
+      "installIncomplete": "L’installation de l’utilisation de l’ordinateur verrouillé n’a pas abouti."
+    },
+    "permissions": {
+      "resetScreen": "Réinitialiser l’autorisation d’accès à l’écran pour Stella ?",
+      "resetMicrophone": "Réinitialiser l’autorisation du micro pour Stella ?",
+      "resetDetail": "Stella devra redemander cette autorisation la prochaine fois que vous utiliserez une fonction qui en a besoin."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Le catalogue de modèles de l’environnement d’exécution de Stella n’est pas prêt."
+    },
+    "shortcuts": {
+      "unavailable": "Le raccourci « {shortcut} » ({label}) n’est pas disponible.",
+      "keptInstead": "{error} « {shortcut} » reste actif à la place.",
+      "noFallback": "{error} Aucun raccourci de secours n’est actif.",
+      "dictation": "Dictée",
+      "voiceRealtime": "Voix en temps réel",
+      "recordScreen": "Enregistrer l’écran"
+    },
+    "voice": {
+      "addOpenAiKey": "Ajoutez une clé OpenAI dans Modèles pour l’utiliser pour la voix.",
+      "addXaiKey": "Ajoutez une clé xAI dans Modèles pour l’utiliser pour la voix.",
+      "standInRefused": "L’IA de cette copie est la doublure, qui répond d’après son script et ne contacte aucun vrai fournisseur : la voix n’est pas disponible ici (lancez la copie avec --ai real pour l’utiliser)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Autoriser le travail depuis vos autres appareils ?",
+      "notificationBodyNamed": "{device} demande à exécuter du travail sur cet ordinateur. Ouvrez Stella pour répondre.",
+      "notificationBody": "Un autre de vos appareils demande à exécuter du travail sur cet ordinateur. Ouvrez Stella pour répondre."
+    },
+    "chatAlert": {
+      "unread": {
+        "one": "{count} message non lu de Stella",
+        "many": "{count} messages non lus de Stella",
+        "other": "{count} messages non lus de Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella est encore en train de confirmer votre connexion.",
+      "verificationTimeout": "La vérification humaine n’a pas abouti dans votre navigateur. Réessayez.",
+      "verificationBrowser": "Stella n’a pas pu ouvrir votre navigateur pour la vérification humaine.",
+      "unreachable": "Impossible de joindre le service d’authentification.",
+      "malformedSession": "Le service d’authentification a renvoyé des données de session mal formées.",
+      "verificationPending": "La vérification de la session est en attente.",
+      "sessionListUnreadable": "La liste des sessions reçue est illisible.",
+      "sessionInactive": "Cette session n’est plus active."
+    },
+    "agentWork": {
+      "backgroundWork": "Travail en arrière-plan",
+      "canvas": "Canvas",
+      "workingOnTasks": {
+        "one": "Travaille sur {count} tâche",
+        "many": "Travaille sur {count} tâches",
+        "other": "Travaille sur {count} tâches"
+      },
+      "progress": "Terminé : {completed} sur {total}",
+      "finished": "Terminé",
+      "workingInBackground": "Travaille en arrière-plan",
+      "task": "Tâche"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella doit ouvrir {name} dans votre navigateur. Saisissez le code affiché ici pour approuver la connexion.",
+      "purpose": "Connecter {name}",
+      "apiKeyDetail": "Stella a besoin de votre clé {name} pour utiliser ce service. Elle est enregistrée sur cet ordinateur, pour {name} uniquement, et n’est jamais montrée à l’agent.",
+      "keyLabel": "Clé {name}",
+      "withCode": "{description} Saisissez-y ce code : {code}",
+      "openDefault": "Stella doit ouvrir {name} dans votre navigateur.",
+      "signInDetail": "Stella a besoin que vous vous connectiez à {name} dans votre navigateur.",
+      "signInLabel": "Se connecter à {name}",
+      "openSignInPage": "Ouvrir la page de connexion",
+      "notNow": "Pas maintenant"
+    },
+    "browserExtensionConnect": {
+      "name": "Extension de navigateur Stella",
+      "description": "Permet à Stella de travailler dans votre propre navigateur, dans des onglets à elle, pour que les sites s’ouvrent connectés à vos comptes.",
+      "reason": "Le navigateur de Stella fonctionne sans elle, mais cette tâche a besoin d’un site auquel vous êtes connecté.",
+      "rootUnavailable": "Le dossier racine de Stella est indisponible.",
+      "failed": "Échec de la connexion."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} est conservé uniquement en ligne dans Stella Drive, et Stella n’est pas encore prête à le télécharger. Réessayez dans un instant.",
+      "onlineOnly": "{name} est conservé uniquement en ligne. Connectez-vous à Internet pour l’ouvrir.",
+      "downloadFailedDetail": "Stella Drive n’a pas pu télécharger {name} ({error}).",
+      "downloadFailed": "Stella Drive n’a pas pu télécharger {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Connectez-vous pour ouvrir les fichiers de vos autres appareils.",
+      "computerNoAnswer": "Cet ordinateur n’a pas pu répondre.",
+      "signedOutComputers": "Connectez-vous pour ouvrir les fichiers de vos autres ordinateurs.",
+      "cloudUnreachable": "Impossible de joindre le cloud de Stella pour ouvrir ce fichier.",
+      "unreadableAnswer": "Cet ordinateur a envoyé une réponse illisible."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter a refusé votre clé API. Vérifiez-la dans Modèles, sous OpenRouter.",
+      "openRouterNoCredit": "Votre compte OpenRouter n’a plus de crédit.",
+      "openRouterFailedDetail": "OpenRouter n’a pas pu transcrire cela ({status}) : {error}.",
+      "openRouterFailed": "OpenRouter n’a pas pu transcrire cela ({status}).",
+      "endedEarly": "La dictée s’est terminée avant d’être transcrite.",
+      "slowToGetReady": "La dictée sur cet ordinateur a mis trop de temps à être prête.",
+      "tooSlow": "La dictée sur cet ordinateur a pris trop de temps.",
+      "onDeviceMissing": "La dictée sur l’appareil n’est pas installée.",
+      "onDeviceStopped": "La dictée sur l’appareil s’est arrêtée.",
+      "onDeviceFailed": "La dictée sur l’appareil a échoué ({code})."
+    },
+    "modelDownload": {
+      "locked": "Une autre instance de Stella sur cet ordinateur télécharge ce modèle.",
+      "lockedDictation": "Une autre instance de Stella sur cet ordinateur télécharge le modèle de dictée.",
+      "lockedWakeWord": "Une autre instance de Stella sur cet ordinateur télécharge le modèle du mot d’activation."
+    },
+    "showStella": {
+      "windowUnavailable": "Impossible d’ouvrir la fenêtre de Stella pour préparer la capture.",
+      "notWaiting": "Cette capture n’est plus en attente.",
+      "discarded": "La capture a été abandonnée.",
+      "notInstalled": "L’enregistrement d’écran n’est pas installé sur cet ordinateur."
+    },
+    "officePreview": {
+      "failed": "L’aperçu Office a échoué.",
+      "timedOut": "Le délai de l’aperçu Office a expiré.",
+      "unsupportedFormat": "L’aperçu Office prend en charge les fichiers .docx, .xlsx, .xlsm et .pptx.",
+      "deviceOffline": "Ce fichier se trouve sur {device}, qui n’est pas en ligne. Ouvrez Stella sur cet appareil pour en afficher l’aperçu.",
+      "notAFile": "La cible de l’aperçu Office n’est pas un fichier : {path}"
+    },
+    "display": {
+      "driveUnavailable": "Votre Drive n’est pas disponible pour le moment.",
+      "noPagePreview": "Cette page n’a pas d’aperçu.",
+      "notAFolder": "Ce n’est pas un dossier : {path}",
+      "fileTooLarge": "Fichier trop volumineux pour être affiché ({size} octets, limite : {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Le navigateur Stella fonctionne, mais sans les connexions de votre navigateur : cette instance de Stella utilise un pont navigateur isolé, que l’extension de navigateur ne peut pas atteindre (pas d’hôte de messagerie native, port de bouclage privé). Lancez l’app Stella installée, ou démarrez cette instance avec {setting}, pour utiliser vos connexions.",
+        "bridgeMissing": "Le binaire du pont stella-browser n’est pas installé pour cette plateforme ; les agents ne peuvent donc pas piloter le navigateur Stella et vos connexions ne peuvent pas être importées. Réinstallez ou réhydratez stella-browser.",
+        "extensionNotInstalled": "Le navigateur Stella fonctionne sans l’extension, mais les pages s’ouvrent déconnectées. Pour utiliser les connexions de votre navigateur, installez l’extension de navigateur Stella depuis {url}, puis cliquez sur Connecter dans le panneau Navigateur de Stella.",
+        "extensionDisconnected": "Le navigateur Stella fonctionne, mais il n’utilise pas les connexions de votre navigateur pour le moment : l’extension de navigateur Stella est installée mais ne s’est pas rattachée au pont. Ouvrez un onglet, ou placez-en un au premier plan, dans le navigateur où elle est installée, puis cliquez sur Connecter dans le panneau Navigateur de Stella.",
+        "authorizationFailed": "Le navigateur Stella fonctionne, mais n’a pas pu s’authentifier auprès du démon du pont navigateur pour importer vos connexions. Redémarrer Stella régénère son jeton.",
+        "connectionLost": "Le navigateur Stella fonctionne, mais a perdu sa liaison avec le pont navigateur ; vos connexions ne sont donc plus synchronisées. Stella continue de réessayer.",
+        "unreachable": "Le navigateur Stella fonctionne, mais n’a pas pu joindre le pont navigateur pour importer vos connexions. Stella a redémarré le pont et réessayé ; il n’a pas démarré.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Nouvel onglet",
+      "invalidAddress": "Saisissez une adresse web valide.",
+      "unsupportedScheme": "Seules les URL http, https et about:blank sont autorisées.",
+      "closed": "Le navigateur intégré a été fermé.",
+      "previewOnlyStella": "Un onglet d’aperçu de Stella n’affiche que Stella.",
+      "pageStopped": "La page du navigateur s’est arrêtée : {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "La mémoire de cet ordinateur se synchronise avec votre compte : effacez d’abord la mémoire du compte, puis celle de cet ordinateur."
     }
   },
   "errors": {
@@ -1184,11 +2280,73 @@
         "body": "Ce que vous dites maintenant sera écrit dès que ce sera prêt.",
         "failedTitle": "Impossible de télécharger la dictée",
         "failedBody": "Stella réessaiera bientôt."
+      },
+      "errors": {
+        "audioReleased": "L’audio de la dictée a été libéré pendant le démarrage.",
+        "noSound": "Le microphone ne transmet aucun son.",
+        "onlySilence": "Il n’a transmis que du silence.",
+        "streamUnavailable": "Le flux de dictée est indisponible.",
+        "failed": "La dictée a échoué.",
+        "signInRequired": "Connectez-vous à Stella pour utiliser la dictée.",
+        "connectTimeout": "La dictée a mis trop de temps à se connecter.",
+        "connectFailed": "Impossible de se connecter à la dictée.",
+        "cancelled": "Dictée annulée.",
+        "noFinalTranscript": "La dictée s’est terminée sans transcription finale.",
+        "disconnected": "Dictée déconnectée.",
+        "audioTimeout": "La dictée a mis trop de temps à recevoir l’audio.",
+        "notConnected": "La dictée n’est pas connectée.",
+        "finishTimeout": "La dictée a mis trop de temps à se terminer.",
+        "unavailableHere": "La dictée n’est pas disponible dans cette fenêtre.",
+        "microphoneStopped": "Le microphone s’est arrêté.",
+        "onDeviceUnavailable": "La dictée sur l’appareil n’est pas disponible dans cette fenêtre.",
+        "failedStatus": "La dictée a échoué ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "La voix doit être configurée",
-      "signInTitle": "Connectez-vous pour utiliser la voix"
+      "signInTitle": "Connectez-vous pour utiliser la voix",
+      "errors": {
+        "requestFailedDetail": "Échec de la requête vocale ({status}) : {message}",
+        "leaseEndedConnecting": "L’autorisation de voix en temps réel a pris fin pendant la connexion",
+        "connectionLost": "Connexion perdue",
+        "connectionLostConnecting": "La connexion de voix en temps réel a été perdue pendant son établissement",
+        "backendUnavailable": "Le backend de Stella n’est pas disponible sur cet appareil.",
+        "sessionClosed": "La session de voix en temps réel a été fermée",
+        "leaseInvalid": "L’autorisation de voix en temps réel n’était pas valide",
+        "leaseExpired": "L’autorisation de voix en temps réel a expiré",
+        "allowanceUsed": "Cette session vocale a utilisé le reste de votre allocation Stella.",
+        "unknownProviderError": "Erreur inconnue du fournisseur de voix en temps réel",
+        "promptTooLong": "Le prompt vocal fait {length} caractères, au-delà de la limite de {max}. Raccourcissez-le dans Prompts.",
+        "gptLiveConnectTimeout": "Délai dépassé lors de la connexion à la session vocale GPT-Live.",
+        "transportDisconnected": "Impossible de connecter un transport temps réel déconnecté.",
+        "alreadyConnecting": "Le transport de voix en temps réel est déjà en cours de connexion.",
+        "gptLiveChannelClosed": "Le canal de données GPT-Live s’est fermé pendant la configuration.",
+        "gptLiveStartTimeout": "GPT-Live n’a pas démarré la session vocale à temps.",
+        "gptLiveError": "La session vocale GPT-Live a signalé une erreur.",
+        "providerConnectTimeout": "Délai dépassé lors de la connexion au fournisseur de voix en temps réel.",
+        "channelClosed": "Le canal de données de voix en temps réel s’est fermé pendant la configuration.",
+        "configureTimeout": "Délai dépassé lors de la configuration de la session de voix en temps réel.",
+        "configRejected": "Le fournisseur temps réel a rejeté la configuration de la session vocale.",
+        "dataChannelFailed": "Échec du canal de données",
+        "xaiOpenFailed": "Échec de l’ouverture du WebSocket temps réel xAI",
+        "xaiDisconnectedBeforeOpen": "Le WebSocket temps réel xAI s’est déconnecté avant son ouverture",
+        "xaiOpenTimeout": "Délai dépassé après 8 secondes lors de l’ouverture du WebSocket temps réel xAI",
+        "xaiError": "Erreur du WebSocket xAI",
+        "xaiClosedBeforeOpen": "Le WebSocket temps réel xAI s’est fermé avant son ouverture ({code} {reason})",
+        "xaiClosed": "WebSocket xAI fermé ({code} {reason})",
+        "sdpFailed": "Échec de la négociation SDP : {status}",
+        "apiUnavailable": "L’API vocale n’est pas disponible.",
+        "missingLease": "La session vocale Stella n’a pas reçu son autorisation.",
+        "invalidLease": "La réponse de la session vocale Stella ne contenait pas d’autorisation valide.",
+        "xaiUnsupported": "L’API vocale ne prend pas en charge xAI dans cette version.",
+        "microphoneDisabled": "L’accès au microphone est désactivé dans les réglages.",
+        "signInRequired": "Connectez-vous à Stella pour utiliser la voix.",
+        "requestFailed": "Échec de la requête vocale ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(bloc de code)",
+        "link": "(lien)"
+      }
     },
     "showStella": {
       "done": "Terminé",
@@ -1200,7 +2358,8 @@
         "open": "Ouvrir dans Stella",
         "discard": "Supprimer"
       },
-      "tagline": "Parlez et dessinez pour montrer à Stella ce que vous voulez dire."
+      "tagline": "Parlez et dessinez pour montrer à Stella ce que vous voulez dire.",
+      "cantRecordHere": "Cette fenêtre ne peut pas enregistrer l’écran."
     }
   },
   "global": {
@@ -1213,8 +2372,8 @@
       "finishingSub": "Vos conversations sont transférées vers ce compte. Cela ne prend qu'un instant.",
       "finishingTitle": "Finalisation de la connexion",
       "googleContinue": "Continuer avec Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Continuer avec une clé d’accès",
+      "passkeyFailed": "La connexion par clé d’accès n’a pas pu aboutir. Réessayez.",
       "googleStartFailed": "La connexion Google n’a pas pu démarrer.",
       "googleWaiting": "En attente de Google...",
       "browserContinue": "Continuer dans le navigateur",
@@ -1255,7 +2414,10 @@
       "welcomeDescription": "Connectez-vous avec votre e-mail pour commencer à utiliser Stella.",
       "welcomeSub": "Utilisez Stella sur votre téléphone et gardez tout synchronisé sur vos appareils.",
       "welcomeSubWeb": "Gratuit, sans carte bancaire.",
-      "welcomeTitle": "Bienvenue dans Stella"
+      "welcomeTitle": "Bienvenue dans Stella",
+      "identityUnverified": "Stella n'a pas pu vérifier l'identité connectée.",
+      "handoffFailedTitle": "Impossible de terminer la connexion",
+      "handoffFailedBody": "Votre session Stella actuelle est toujours active. Vous pouvez réessayer de vous connecter."
     },
     "integrations": {
       "connectStellaApp": "Se connecter à l’app Stella",
@@ -1301,13 +2463,13 @@
       "synced": "Cette conversation a été ajoutée à votre compte."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Autoriser",
+      "body": "Un autre de vos appareils a demandé à exécuter du travail sur cet ordinateur. Si vous l'autorisez, le travail envoyé depuis vos appareils pourra s'exécuter ici.",
+      "bodyFrom": "{requester} a demandé à exécuter du travail sur cet ordinateur. Si vous l'autorisez, le travail envoyé depuis vos appareils pourra s'exécuter ici.",
+      "decline": "Pas maintenant",
+      "failed": "Cette réponse n'a pas abouti. Réessayez.",
       "note": "Vous pouvez changer cela à tout moment dans Réglages › Confidentialité.",
-      "title": "Allow work from your other devices?"
+      "title": "Autoriser le travail venant de vos autres appareils ?"
     },
     "schedule": {
       "actionFailed": "L’action a échoué.",
@@ -1328,7 +2490,19 @@
         "one": "{count} planification",
         "other": "{count} planifications"
       },
-      "untitledTask": "Tâche planifiée"
+      "untitledTask": "Tâche planifiée",
+      "webhookVerify": {
+        "methods": {
+          "github": "signature GitHub",
+          "stripe": "signature Stripe",
+          "slack": "signature Slack",
+          "standard": "signature Standard Webhooks",
+          "hmac": "signature HMAC",
+          "token": "jeton secret"
+        },
+        "withHeader": "Vérifié par {method} dans l'en-tête {header}",
+        "plain": "Vérifié par {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Déconnecté",
@@ -2142,21 +3316,21 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Ou posez-moi simplement une question pour commencer",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
+        "accessibilityDesc": "Pour que je puisse agir sur le texte sélectionné et sur ce qui se trouve sous votre curseur.",
+        "accessibilityTitle": "Accessibilité",
+        "enable": "Activer",
+        "enabled": "Activé",
+        "extensionDesc": "Me permet d'utiliser vos connexions en travaillant dans mes propres onglets de votre navigateur. Sans elle, connectez-vous simplement une fois dans le navigateur de Stella. Fonctionne dans Chrome, Arc, Brave et Edge.",
+        "extensionOpened": "Ouvert",
+        "extensionTitle": "Stella pour Chrome",
+        "getExtension": "Obtenir l'extension",
+        "hint": "Tout cela se trouve aussi dans les réglages.",
+        "restart": "Redémarrer Stella",
+        "restartHint": "L'accès à l'écran nécessite un redémarrage rapide pour prendre effet.",
+        "screenDesc": "Pour que je puisse voir l'écran quand vous me le demandez.",
+        "screenTitle": "Enregistrement d'écran",
         "settledTitle": "Extras",
         "heading": "Extras",
         "lead": "Rien de tout cela n’est obligatoire, mais chacun me rend plus utile.",
@@ -2171,11 +3345,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Presque terminé. Quelques derniers réglages, puis on commence.",
         "signin": "Bonjour, je suis Stella. Vous pouvez commencer à discuter tout de suite."
       },
       "progress": "Progression de la configuration",
-      "send": "Send",
+      "send": "Envoyer",
       "signin": {
         "body": "Gratuit pour commencer, sans abonnement.",
         "claudeCliMissing": "Installez d'abord Claude Code, puis réessayez.",
@@ -2217,7 +3391,7 @@
         "planLead": "Vous avez Claude, ChatGPT ou Gemini ? Connectez-le pour 0 $ de plus et Stella utilise ses meilleurs modèles.",
         "planLeadClaudeChatGpt": "Vous avez Claude ou ChatGPT ? Connectez-le pour 0 $ de plus et Stella utilise ses meilleurs modèles."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Passer la configuration"
     },
     "legalFooter": "En utilisant Stella, vous acceptez nos {terms} et notre {privacy}.",
     "privacyPolicy": "Politique de confidentialité",
@@ -2345,7 +3519,10 @@
       "unavailableChooseAnother": "Indisponible — choisissez un autre modèle",
       "verifyingChatGpt": "Vérification des modèles ChatGPT…",
       "voiceProviderAriaLabel": "Fournisseur de voix",
-      "waitingForChatGpt": "En attente de ChatGPT…"
+      "waitingForChatGpt": "En attente de ChatGPT…",
+      "nativeClaudeCodeHint": "Utilise la configuration, les compétences et les serveurs MCP de votre installation Claude Code à la place de l'environnement d'agent de Stella.",
+      "nativeClaudeCode": "Utiliser Claude Code à la place",
+      "stellaDefaultWithModel": "Stella par défaut ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2454,7 +3631,9 @@
       "supportLabel": "Accès du support",
       "supportOff": "Désactivé. Ne l’activez que si le support Stella vous le demande, pour un dossier sur lequel vous travaillez ensemble.",
       "supportRevoke": "Arrêter maintenant",
-      "title": "Vos données dans Stella Cloud"
+      "title": "Vos données dans Stella Cloud",
+      "supportActiveUntil": "Activé jusqu'au {time}",
+      "logAccessedTool": "Accès du support utilisé ({tool})"
     },
     "telemetry": {
       "accountError": "La télémétrie est désactivée sur cet appareil. Votre compte n’a pas encore pu être mis à jour ; Stella va continuer d’essayer.",
@@ -2639,7 +3818,11 @@
         "removeClaudeBody": "Stella l'oublie sur tous vos ordinateurs. Claude Code reste connecté sur chaque ordinateur.",
         "removeClaudeBodyCloud": "Le compte est déconnecté du cloud et Stella l'oublie sur tous vos ordinateurs. Claude Code reste connecté sur chaque ordinateur.",
         "removeSignedOutTitle": "Supprimer cette connexion Claude Code déconnectée ?"
-      }
+      },
+      "continueWithChatgpt": "Continuer avec ChatGPT",
+      "planWelcomeTitle": "Vous utilisez votre forfait ChatGPT",
+      "planWelcomeBody": "Les requêtes ChatGPT dans Stella sont décomptées de votre forfait ChatGPT. Consultez votre utilisation et définissez la limite de Stella dans les réglages de ChatGPT.",
+      "openAiPlans": "Ouvrir les forfaits IA"
     },
     "engineModels": {
       "ariaLabel": "Modèles {engine}",
@@ -2663,7 +3846,11 @@
       "saveMemory": "Échec de la mise à jour du réglage de mémoire.",
       "savePermission": "Échec de la mise à jour de l'autorisation {kind}.",
       "savePower": "Échec de la mise à jour du réglage d'alimentation.",
-      "saveMessageSound": "Impossible de mettre à jour le réglage du son des messages."
+      "saveMessageSound": "Impossible de mettre à jour le réglage du son des messages.",
+      "permissionStatusUnavailable": "L'état des autorisations du bureau n'est pas disponible dans cette fenêtre.",
+      "permissionsUnavailable": "Les autorisations du bureau ne sont pas disponibles dans cette fenêtre.",
+      "restartUnavailable": "Le redémarrage n'est pas disponible dans cette fenêtre.",
+      "microphoneRequestUnavailable": "Les demandes d'autorisation du microphone ne sont pas disponibles."
     },
     "executionDevices": {
       "empty": "Aucun ordinateur n’est encore connecté à ce compte.",
@@ -2733,7 +3920,15 @@
         "oauthLogin": "Échec de la connexion OAuth.",
         "saveApiKey": "Échec de l'enregistrement de la clé API.",
         "accountKeyRejected": "{provider} n’a pas accepté cette clé. Vérifiez-la et réessayez.",
-        "accountSaveFailed": "Enregistrée sur cet ordinateur, mais pas dans votre compte Stella. Réessayez pour l’utiliser sur votre téléphone et dans le cloud."
+        "accountSaveFailed": "Enregistrée sur cet ordinateur, mais pas dans votre compte Stella. Réessayez pour l’utiliser sur votre téléphone et dans le cloud.",
+        "localPreferencesMissing": "Les réglages de modèle de cet ordinateur n'ont pas été chargés.",
+        "modelUnavailableRemote": "Ce modèle ne peut pas fonctionner sur l'autre ordinateur.",
+        "remoteUnreachable": "L'autre ordinateur est injoignable.",
+        "apiKeyStorageUnavailable": "Le stockage local des clés API n'est pas disponible dans cette fenêtre.",
+        "oauthUnavailable": "La connexion OAuth n'est pas disponible dans cette fenêtre.",
+        "loadApiKeys": "Échec du chargement des clés API locales.",
+        "claudeCodeCatalogUnavailable": "La détection des modèles Claude Code n'est pas disponible.",
+        "catalogUnavailable": "Le pont IPC du catalogue de modèles n'est pas disponible."
       },
       "favorite": {
         "add": "Ajouter aux favoris",
@@ -2745,12 +3940,16 @@
         "hint": "Tout serveur local compatible OpenAI, comme Ollama.",
         "modelNameAriaLabel": "Nom du modèle local",
         "none": "Aucun serveur de modèles ne tourne sur cet ordinateur. Ouvrez Ollama ou LM Studio avec un modèle téléchargé, ou ajoutez votre serveur dans Personnalisé.",
-        "serverUrlAriaLabel": "URL du serveur local"
+        "serverUrlAriaLabel": "URL du serveur local",
+        "noKeyNeeded": "Aucune clé API requise",
+        "providerLabel": "Local",
+        "modelLabel": "{model} (local)"
       },
       "openRouter": {
         "hintAfter": "id. Saisissez-en un pour l'utiliser directement.",
         "hintBefore": "OpenRouter accepte n'importe quel",
-        "modelIdAriaLabel": "id de modèle OpenRouter"
+        "modelIdAriaLabel": "id de modèle OpenRouter",
+        "hint": "OpenRouter accepte n'importe quel identifiant au format {format}. Saisissez-en un pour l'utiliser directement."
       },
       "reasoning": {
         "high": "Élevé",
@@ -2913,7 +4112,19 @@
       "resultsAriaOne": "{count} résultat",
       "resultsAriaOther": "{count} résultats",
       "resultsOne": "{count} résultat pour",
-      "resultsOther": "{count} résultats pour"
+      "resultsOther": "{count} résultats pour",
+      "noMatchingSettings": "Aucun réglage correspondant",
+      "quotedQuery": "« {query} »",
+      "resultsFor": {
+        "one": "{count} résultat pour",
+        "many": "{count} résultats pour",
+        "other": "{count} résultats pour"
+      },
+      "resultsAria": {
+        "one": "{count} résultat",
+        "many": "{count} résultats",
+        "other": "{count} résultats"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2948,6 +4159,24 @@
       },
       "voiceAgent": {
         "description": "Démarre ou arrête une conversation vocale en direct avec Stella."
+      },
+      "keys": {
+        "space": "Espace",
+        "ctrl": "Ctrl",
+        "meta": "Méta",
+        "alt": "Alt",
+        "shift": "Maj",
+        "enter": "Entrée",
+        "tab": "Tab",
+        "backspace": "Retour arrière",
+        "delete": "Suppr",
+        "escape": "Échap",
+        "insert": "Inser",
+        "home": "Début",
+        "end": "Fin",
+        "pageUp": "Page préc.",
+        "pageDown": "Page suiv.",
+        "return": "Retour"
       }
     },
     "systemPrompt": {
@@ -2974,7 +4203,8 @@
       "title": "Prompt système",
       "usingCustom": "Utilise votre prompt enregistré.",
       "usingDefault": "Utilise le prompt par défaut de Stella.",
-      "confirmDeleteTitle": "Supprimer ce prompt ?"
+      "confirmDeleteTitle": "Supprimer ce prompt ?",
+      "copyName": "{name} copie"
     },
     "tabs": {
       "account": "Compte",
@@ -3102,6 +4332,140 @@
       "planOnComputer": "{plan} sur {computer}",
       "title": "Always-on Stella",
       "uses": "Utilise {plans}."
+    },
+    "theme": {
+      "title": "Thème",
+      "appearance": "Apparence",
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système",
+      "gradientControls": "Réglages du dégradé",
+      "gradientStyle": "Style du dégradé",
+      "soft": "Doux",
+      "flat": "Uni",
+      "gradientColor": "Couleur du dégradé",
+      "relative": "Relative",
+      "strong": "Intense",
+      "names": {
+        "aura": "Velours",
+        "ayu": "Ambre",
+        "catppuccin": "Rosé",
+        "cocoa": "Cacao",
+        "crimson": "Cramoisi",
+        "custom": "Personnalisé",
+        "default": "Par défaut",
+        "dracula": "Orchidée",
+        "gruvbox": "Automne",
+        "monokai": "Néon",
+        "nightowl": "Minuit",
+        "oc-1": "Grès",
+        "sage": "Sauge",
+        "shadesofpurple": "Améthyste",
+        "slate": "Ardoise",
+        "solarized": "Solstice",
+        "vesper": "Braise"
+      }
+    },
+    "trash": {
+      "title": "Corbeille",
+      "empty": "Vide",
+      "open": "Ouvrir la corbeille",
+      "detail": {
+        "one": "{count} élément · supprimé automatiquement après 30 jours",
+        "many": "{count} éléments · supprimés automatiquement après 30 jours",
+        "other": "{count} éléments · supprimés automatiquement après 30 jours"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Votre compte ou l'époque de la mémoire a changé. Rechargez l'état de référence avant de réessayer.",
+          "active": "Un effacement de la mémoire du cloud est en cours. La mémoire ne peut pas être envoyée tant qu'il n'est pas terminé.",
+          "notRequired": "Cette époque de la mémoire ne nécessite plus d'autorisation d'envoi. Rechargez son état de référence.",
+          "unauthorized": "La session cloud connectée a changé. Reconnectez-vous avant d'envoyer la mémoire.",
+          "accountUnavailable": "Les données cloud de ce compte sont temporairement indisponibles.",
+          "unverifiable": "Stella n'a pas pu vérifier cette autorisation de façon sûre. Rechargez l'état avant de lancer une nouvelle tentative.",
+          "failed": "Stella n'a pas pu vérifier l'autorisation d'envoi de la mémoire vers le cloud."
+        },
+        "title": "Mémoire d'avant l'effacement",
+        "uploadLabel": "Envoyer la mémoire conservée sur les ordinateurs",
+        "allowing": "Autorisation…",
+        "allowUpload": "Autoriser l'envoi",
+        "syncPaused": "Synchronisation en pause. Effacez pour repartir de la mémoire du cloud.",
+        "confirmTitle": "Autoriser l'envoi de la mémoire pour ce compte ?",
+        "confirmBody": "Chaque ordinateur connecté à ce compte qui a conservé de la mémoire d'avant l'effacement la fusionne avec la nouvelle mémoire du cloud. Cet ordinateur commence tout de suite. Ce qui a été effacé du cloud reste effacé. Les compétences ne sont pas concernées.",
+        "eraseDescription": "Supprime {personality}, tout le contenu de {memories} et les sauvegardes de la mémoire dans le dossier Stella de cet ordinateur, puis synchronise avec la mémoire du cloud. Les autres ordinateurs gardent la leur. Cette action est irréversible."
+      },
+      "thisComputer": "Cet ordinateur",
+      "localErase": {
+        "erasedToast": "Mémoire effacée sur cet ordinateur",
+        "confirmTitle": "Effacer la mémoire de cet ordinateur ?",
+        "erase": "Effacer",
+        "title": "Effacer la mémoire",
+        "erasing": "Effacement…",
+        "eraseHere": "Effacer sur cet ordinateur",
+        "description": "Supprime {personality}, tout le contenu de {memories} et les sauvegardes de la mémoire dans le dossier Stella de cet ordinateur. Cette action est irréversible."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Suppression définitive des objets chiffrés de la mémoire dans le stockage cloud.",
+          "metadata": "Suppression des métadonnées et des index des documents de la mémoire.",
+          "releasing": "Libération de la génération précédente du stockage de la mémoire.",
+          "completed": "L'époque précédente de la mémoire a été définitivement effacée."
+        },
+        "issues": {
+          "stale": "Votre compte ou l'époque de la mémoire a changé. Rechargez l'état de référence avant de réessayer.",
+          "active": "Un effacement de la mémoire est déjà en cours. Rechargez son état de référence.",
+          "unauthorized": "La session cloud connectée a changé. Reconnectez-vous avant de gérer la mémoire.",
+          "accountUnavailable": "Les données cloud de ce compte sont temporairement indisponibles.",
+          "unverifiable": "Stella n'a pas pu vérifier cet effacement de façon sûre. Rechargez l'état avant de lancer une nouvelle tentative.",
+          "failed": "Stella n'a pas pu vérifier l'état de l'effacement de la mémoire du cloud."
+        },
+        "progress": "{objects} objets cloud et {rows} lignes de métadonnées effacés.",
+        "title": "Mémoire du cloud",
+        "erasing": "Effacement de la mémoire du cloud",
+        "retrying": "Le dernier passage n'a pas abouti. Nouvelle tentative bientôt.",
+        "refreshStatus": "Actualiser l'état",
+        "completed": "Effacement de la mémoire terminé",
+        "cannotUndo": "Irréversible. Vos ordinateurs gardent leurs copies.",
+        "starting": "Démarrage…",
+        "erase": "Effacer la mémoire du cloud",
+        "confirmTitle": "Effacer définitivement la mémoire du cloud ?",
+        "confirmBody": "Cela supprime tout le contenu de la mémoire, les objets cloud, les index et les métadonnées de documents de ce compte dans l'ensemble du stockage cloud. Rien ne pourra être récupéré. Stella ne conserve qu'un reçu de fin d'opération, sans aucun contenu, pour pouvoir prouver que l'effacement est terminé.",
+        "finalTitle": "Confirmation finale",
+        "finalBody": "Saisissez {word} pour supprimer définitivement tous les anciens objets de la mémoire et leurs métadonnées de documents. La nouvelle époque de la mémoire démarre vide.",
+        "typeToConfirm": "Saisissez {word} pour confirmer",
+        "erasePermanently": "Effacer définitivement"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Hébergé par Stella"
+      },
+      "status": {
+        "active": "actif"
+      },
+      "errors": {
+        "generic": "Cela n'a pas fonctionné. Réessayez.",
+        "codeRejected": "Ce code de connexion n'a pas été accepté."
+      },
+      "connectedToast": "GitHub connecté en tant que {account}.",
+      "title": "Projets cloud",
+      "connectedAs": "Connecté en tant que {accounts}.",
+      "notConfigured": "Les projets GitHub ne sont pas encore configurés sur ce déploiement.",
+      "connectHint": "Donnez aux tâches cloud l'accès à vos dépôts.",
+      "manage": "Gérer",
+      "connect": "Connecter",
+      "enterCode": "Saisissez le code de connexion affiché par GitHub.",
+      "connectCode": "Code de connexion",
+      "finish": "Terminer",
+      "newProject": "Nouveau projet",
+      "projectName": "Nom du projet",
+      "repoUrlPlaceholder": "URL du dépôt GitHub (facultatif)",
+      "repoUrl": "URL du dépôt GitHub",
+      "add": "Ajouter",
+      "controlUnavailable": "Cette commande cloud n'est pas disponible pour le moment."
     }
   },
   "shell": {
@@ -3176,7 +4540,8 @@
       "autoUpdate": {
         "label": "Mises à jour automatiques",
         "detail": "Stella installe les nouvelles versions toute seule sur tous vos ordinateurs. Celles qui redémarrent Stella attendent que vous passiez à une autre app."
-      }
+      },
+      "autoUpdateSaveFailed": "Impossible d'enregistrer la préférence de mise à jour automatique."
     },
     "audioPlayer": {
       "exitFullScreen": "Quitter le plein écran",
@@ -3187,7 +4552,8 @@
       "seek": "Parcourir",
       "unmute": "Réactiver le son",
       "video": "Vidéo",
-      "volume": "Volume"
+      "volume": "Volume",
+      "moreOptions": "Plus d’options"
     },
     "browser": {
       "connected": "Navigateur connecté",
@@ -3203,7 +4569,26 @@
       "serviceMissing": "Le service du navigateur est manquant. Réinstallez Stella pour utiliser ce navigateur.",
       "signInHint": "Connectez-vous aux sites ici une seule fois. Stella s'en souvient.",
       "useMyLogins": "Utiliser les connexions de mon navigateur",
-      "taskUsingTab": "Une tâche utilise cet onglet"
+      "taskUsingTab": "Une tâche utilise cet onglet",
+      "newTabTitle": "Nouvel onglet",
+      "closeTab": "Fermer {title}",
+      "closeUntitledTab": "Fermer l’onglet",
+      "tabsLabel": "Onglets du navigateur",
+      "goBack": "Revenir en arrière",
+      "goForward": "Avancer",
+      "reloadPage": "Recharger la page",
+      "back": "Précédent",
+      "forward": "Suivant",
+      "reload": "Recharger",
+      "address": "Adresse et recherche",
+      "errors": {
+        "prepare": "Stella n’a pas pu préparer le navigateur.",
+        "selectTabs": "Impossible de sélectionner les onglets du navigateur de cette conversation.",
+        "check": "Impossible de vérifier le navigateur.",
+        "connectExtension": "Impossible de connecter l’extension.",
+        "action": "L’action du navigateur a échoué.",
+        "createTab": "Impossible de créer un onglet."
+      }
     },
     "capture": {
       "failedDescription": "Un problème est survenu lors de la capture d’écran. Réessayez.",
@@ -3224,7 +4609,16 @@
       "primary": "Principal",
       "removeAccountBody": "Stella n'utilisera plus ce compte pour {connector}.",
       "removeAccountTitle": "Retirer {account} ?",
-      "removeAccount": "Retirer"
+      "removeAccount": "Retirer",
+      "on": "Activé",
+      "off": "Désactivé",
+      "categoryTools": {
+        "one": "{category} · {count} outil",
+        "many": "{category} · {count} outils",
+        "other": "{category} · {count} outils"
+      },
+      "accountsLabel": "Comptes {connector}",
+      "genericError": "Une erreur est survenue."
     },
     "display": {
       "agentThread": {
@@ -3245,8 +4639,9 @@
         },
         "newMessagesWithPreview": "{countPhrase} Dernier {role} : {preview}",
         "reasoningGroup": {
-          "one": "Reasoning",
-          "other": "{count} reasoning steps"
+          "one": "Raisonnement",
+          "many": "{count} étapes de raisonnement",
+          "other": "{count} étapes de raisonnement"
         },
         "retrying": "Nouvelle tentative…",
         "role": {
@@ -3266,8 +4661,9 @@
           "running": "En cours"
         },
         "toolGroup": {
-          "one": "{count} tool call",
-          "other": "{count} tool calls"
+          "one": "{count} appel d'outil",
+          "many": "{count} appels d'outils",
+          "other": "{count} appels d'outils"
         },
         "toolInput": "Entrée",
         "toolOutput": "Sortie",
@@ -3276,7 +4672,9 @@
       },
       "canvas": {
         "loadFailed": "Impossible de charger ce canvas.",
-        "loading": "Chargement"
+        "loading": "Chargement",
+        "desktopRequired": "L’aperçu du canvas nécessite l’app Stella pour ordinateur.",
+        "untitled": "Canvas"
       },
       "canvasShare": {
         "copyLink": "Copier le lien",
@@ -3299,7 +4697,10 @@
         },
         "untitled": "Canvas sans titre",
         "stopSharing": "Arrêter le partage",
-        "allSharedLinks": "Tous les liens partagés"
+        "allSharedLinks": "Tous les liens partagés",
+        "namesAndMore": "{names} et {count} de plus",
+        "missingAssets": "Cette page utilise {names}, qui n’ont pas pu être inclus ; elle s’afficherait donc mal pour toute personne qui ouvre le lien.",
+        "tooLarge": "Ce canvas pèse {size} avec les fichiers qu’il utilise ; un lien public peut contenir jusqu’à {max}."
       },
       "diff": {
         "changes": "Modifications",
@@ -3309,7 +4710,25 @@
         "noChanges": "Aucune modification trouvée.",
         "emptyTitle": "Aucune modification pour l'instant",
         "emptyBody": "Quand une tâche modifie du code, les changements apparaissent ici.",
-        "noChangesTitle": "Aucune modification"
+        "noChangesTitle": "Aucune modification",
+        "justNow": "à l’instant",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} h",
+        "daysShort": "{count} j",
+        "batchFiles": {
+          "one": "{count} fichier",
+          "many": "{count} fichiers",
+          "other": "{count} fichiers"
+        },
+        "previousFile": "Fichier précédent",
+        "nextFile": "Fichier suivant",
+        "changedFiles": "Fichiers modifiés",
+        "filesChanged": {
+          "one": "{count} fichier modifié",
+          "many": "{count} fichiers modifiés",
+          "other": "{count} fichiers modifiés"
+        },
+        "recentChanges": "Modifications récentes de fichiers"
       },
       "filePreview": {
         "copy": "Copier",
@@ -3353,7 +4772,19 @@
         "zoom": "Zoomer sur l’image",
         "imageUnavailable": "Image indisponible",
         "videoUnavailable": "Vidéo indisponible",
-        "audioUnavailable": "Audio indisponible"
+        "audioUnavailable": "Audio indisponible",
+        "couldntPlay": "Impossible de lire {name}.",
+        "couldntLoad": "Impossible de charger {name}.",
+        "desktopRequired": "L’aperçu multimédia nécessite l’environnement hôte Electron.",
+        "movedOrDeleted": "{name} a été déplacé ou supprimé.",
+        "copyText": "Copier le texte",
+        "couldntCopy": "Impossible de copier",
+        "model3d": "Modèle 3D",
+        "textTitle": "Texte",
+        "readFailed": "Impossible de lire le fichier",
+        "importUnavailable": "L’importation de médias n’est pas disponible",
+        "importSaveFailed": "Impossible d’enregistrer le fichier importé",
+        "unsupportedType": "Type de fichier non pris en charge"
       },
       "office": {
         "frameTitle": "Aperçu {kind} : {title}",
@@ -3376,7 +4807,18 @@
           "one": "{count} diapositive",
           "other": "{count} diapositives"
         },
-        "zoomAriaLabel": "Zoom de l’aperçu"
+        "zoomAriaLabel": "Zoom de l’aperçu",
+        "driveUnavailable": "Les aperçus Office ne sont pas encore disponibles pour les fichiers Drive.",
+        "desktopRequired": "Les aperçus Office nécessitent l’app Stella pour ordinateur.",
+        "slides": "Diapositives",
+        "outline": "Plan",
+        "slideDetail": "diapositive {number}",
+        "previousSlide": "Diapositive précédente",
+        "previousSection": "Section précédente",
+        "nextSlide": "Diapositive suivante",
+        "nextSection": "Section suivante",
+        "updatedAt": "Mis à jour à {time}",
+        "slideFallback": "Diapositive {number}"
       },
       "preview": {
         "limited": "Aperçu limité. Enregistrez ou ouvrez le fichier d'origine pour voir tout le contenu.",
@@ -3412,7 +4854,13 @@
         "title": "Corbeille",
         "trashedAgo": "Mis à la corbeille il y a {time}",
         "emptyTitle": "La corbeille est vide",
-        "emptyBody": "Les éléments supprimés restent ici pendant 24 heures."
+        "emptyBody": "Les éléments supprimés restent ici pendant 24 heures.",
+        "justNow": "à l’instant",
+        "trashedJustNow": "Mis à la corbeille à l’instant",
+        "minutesShort": "{count} min",
+        "hoursShort": "{count} h",
+        "daysShort": "{count} j",
+        "unavailable": "La corbeille n’est pas disponible dans cette version."
       },
       "url": {
         "eyebrow": "Aperçu en direct",
@@ -3425,14 +4873,25 @@
         "failedTitle": "Impossible d'ouvrir ce dossier",
         "failedBody": "Impossible d'afficher le contenu de ce dossier.",
         "emptyTitle": "Ce dossier est vide",
-        "truncated": "Seuls les {count} premiers sont affichés."
+        "truncated": "Seuls les {count} premiers sont affichés.",
+        "delete": "Supprimer",
+        "deleteName": "Supprimer {name}",
+        "keep": {
+          "downloading": "Téléchargement pour conservation",
+          "kept": "Conservé sur cet ordinateur",
+          "keep": "Conserver sur cet ordinateur",
+          "keptWith": "Conservé avec « {name} »",
+          "releaseHint": "Le laisser retourner dans le cloud quand il n’est plus utile",
+          "keepHint": "Télécharger ce dossier et le conserver, y compris les fichiers ajoutés plus tard"
+        }
       },
       "viewerStrip": {
         "fromStella": "De Stella",
         "fromYou": "De vous",
         "position": "{index} sur {count} dans cet ensemble",
         "previousSet": "Ensemble précédent",
-        "nextSet": "Ensemble suivant"
+        "nextSet": "Ensemble suivant",
+        "everythingInChat": "Tout le contenu de cette conversation"
       },
       "viewHistory": {
         "title": "Historique des versions",
@@ -3465,18 +4924,98 @@
         "emptying": "Vidage…",
         "emptyConfirmTitle": "Vider Récemment supprimés ?",
         "emptyConfirmBody": "Tout ce qui est ici est retiré de Stella Drive pour de bon et ne peut pas être restauré.",
-        "emptyConfirm": "Vider définitivement"
+        "emptyConfirm": "Vider définitivement",
+        "title": "Récemment supprimés",
+        "restore": "Restaurer",
+        "folderFiles": {
+          "one": "{count} fichier",
+          "many": "{count} fichiers",
+          "other": "{count} fichiers"
+        },
+        "deletedJustNow": "supprimé à l’instant",
+        "deletedMinutesAgo": {
+          "one": "supprimé il y a {count} min",
+          "many": "supprimé il y a {count} min",
+          "other": "supprimé il y a {count} min"
+        },
+        "deletedHoursAgo": {
+          "one": "supprimé il y a {count} h",
+          "many": "supprimé il y a {count} h",
+          "other": "supprimé il y a {count} h"
+        },
+        "deletedYesterday": "supprimé hier",
+        "deletedDaysAgo": {
+          "one": "supprimé il y a {count} jour",
+          "many": "supprimé il y a {count} jours",
+          "other": "supprimé il y a {count} jours"
+        },
+        "goesToday": "disparaît aujourd’hui",
+        "daysLeft": {
+          "one": "{count} jour restant",
+          "many": "{count} jours restants",
+          "other": "{count} jours restants"
+        },
+        "summary": {
+          "one": "{count} fichier · {size} · conservé {days} jours, puis supprimé définitivement",
+          "many": "{count} fichiers · {size} · conservés {days} jours, puis supprimés définitivement",
+          "other": "{count} fichiers · {size} · conservés {days} jours, puis supprimés définitivement"
+        },
+        "retention": "Conservés {days} jours, puis supprimés définitivement",
+        "loadFailed": "Impossible de charger Récemment supprimés",
+        "emptyStateTitle": "Rien ici",
+        "emptyStateBody": "Les fichiers que vous supprimez de Stella Drive restent ici avant de disparaître."
       },
       "viewer": {
         "delete": "Supprimer",
         "deleteConfirmTitle": "Supprimer « {name} » ?",
-        "deleteConfirmBodyDrive": "Il va dans Récemment supprimés de Stella Drive, où vous pouvez le restaurer pendant {days} jours."
+        "deleteConfirmBodyDrive": "Il va dans Récemment supprimés de Stella Drive, où vous pouvez le restaurer pendant {days} jours.",
+        "workspace": "Espace de travail",
+        "shrinkToWindow": "Réduire en fenêtre flottante",
+        "closeEsc": "Fermer (Échap)",
+        "saved": "Enregistré",
+        "saveFailed": "Impossible d’enregistrer",
+        "copied": "Copié",
+        "copyFailed": "Impossible de copier",
+        "linkCopied": "Lien copié",
+        "pathCopied": "Chemin copié",
+        "download": "Télécharger",
+        "more": "Plus",
+        "fileFallback": "Fichier"
+      },
+      "pdf": {
+        "previousPage": "Page précédente",
+        "nextPage": "Page suivante",
+        "pages": "Pages",
+        "page": "Page {number}",
+        "pageDetail": "p. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Tendance de {from} à {to}",
+        "trend": "Tendance",
+        "pickDates": "Choisir des dates",
+        "pickDateTime": "Choisir une date et une heure",
+        "pickDate": "Choisir une date",
+        "backToCalendar": "Retour au calendrier",
+        "time": "Heure",
+        "today": "Aujourd’hui",
+        "previousMonth": "Mois précédent",
+        "nextMonth": "Mois suivant",
+        "mapWithMarkers": "Carte : {markers}",
+        "map": "Carte",
+        "zoomIn": "Zoom avant",
+        "zoomOut": "Zoom arrière",
+        "openTitle": "Ouvrir {title}",
+        "view": "Vue",
+        "dialog": "Boîte de dialogue",
+        "loading": "Chargement"
       }
     },
     "models": {
       "title": "Modèles",
       "aiLabel": "IA",
-      "showInComposer": "Afficher dans la zone de message"
+      "showInComposer": "Afficher dans la zone de message",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3520,28 +5059,65 @@
         "historyEmpty": "Aucune conversation pour l’instant",
         "historyRetry": "Impossible de charger les conversations. Réessayer",
         "newChat": "Nouvelle conversation",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Cliquez à nouveau pour confirmer",
         "openConversation": "Ouvrir {title}",
         "openConversations": "Ouvrir les conversations",
         "unread": "Messages non lus"
-      }
+      },
+      "whatsNew": "Nouveautés",
+      "openFullSchedule": "Ouvrir toute la planification",
+      "progress": "Progression"
     },
     "windowControls": {
       "maximize": "Agrandir",
       "minimize": "Réduire",
-      "restore": "Restaurer"
+      "restore": "Restaurer",
+      "label": "Contrôles de la fenêtre",
+      "title": "Fenêtre",
+      "expand": "Agrandir"
     },
     "workspace": {
       "activity": "Activité",
       "moreFiles": {
-        "many": "{count} more files",
-        "one": "{count} more file",
-        "other": "{count} more files"
+        "one": "{count} fichier de plus",
+        "many": "{count} fichiers de plus",
+        "other": "{count} fichiers de plus"
       },
       "viewFiles": {
         "many": "Voir {count} fichiers",
         "one": "Voir {count} fichier",
         "other": "Voir {count} fichiers"
+      },
+      "elapsed": {
+        "seconds": "{count} s",
+        "minutes": "{count} min",
+        "hours": "{count} h",
+        "stillGoing": "toujours en cours"
+      },
+      "taskState": {
+        "running": "en cours",
+        "done": "terminée",
+        "failed": "échec",
+        "stopped": "arrêtée"
+      },
+      "taskFallback": "Tâche",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — réduire",
+      "rowExpand": "{title} — développer",
+      "claudeReadOnly": "Claude · lecture seule",
+      "openClaudeConversation": "Ouvrir la conversation Claude",
+      "openTask": "Ouvrir la tâche",
+      "files": "Fichiers",
+      "schedule": "Planification",
+      "nothingInProgress": "Rien en cours pour le moment",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "En pause · {computer} est éteint",
+        "computerOff": "En pause · son ordinateur est éteint",
+        "usageLimit": "En pause · limite d’utilisation atteinte",
+        "signIn": "En pause · connexion requise"
       }
     },
     "notifications": {
@@ -3571,7 +5147,8 @@
         "stopped": "Nouvelles tentatives arrêtées. Rouvrez ce chat pour réessayer."
       },
       "modelNotOnPlan": "Modèle non disponible avec votre forfait",
-      "stellaUpdated": "Stella a été mise à jour"
+      "stellaUpdated": "Stella a été mise à jour",
+      "unreadItem": "Non lue, {title}"
     },
     "whatsNew": {
       "title": "Nouveautés",
@@ -3594,12 +5171,157 @@
       "allApps": "Toutes les apps",
       "searchApps": "Rechercher des apps et des vues",
       "noMatches": "Aucun résultat",
-      "browseAll": "Tout parcourir"
+      "browseAll": "Tout parcourir",
+      "age": {
+        "justNow": "À l’instant",
+        "minutes": {
+          "one": "il y a {count} min",
+          "many": "il y a {count} min",
+          "other": "il y a {count} min"
+        },
+        "hours": {
+          "one": "il y a {count} h",
+          "many": "il y a {count} h",
+          "other": "il y a {count} h"
+        },
+        "days": {
+          "one": "il y a {count} j",
+          "many": "il y a {count} j",
+          "other": "il y a {count} j"
+        }
+      },
+      "status": {
+        "open": "Ouvert",
+        "minimized": "Réduit",
+        "active": "Actif"
+      },
+      "appsAndViews": "Apps et vues",
+      "tab": "Onglet",
+      "filesEmptyTitle": "Aucun fichier pour l’instant",
+      "filesEmptyBody": "Les fichiers de Stella apparaissent ici.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Forfait et utilisation",
       "theme": "Thème",
       "phone": "Stella sur ton téléphone"
+    },
+    "cloudStartup": {
+      "title": "Stella n’a pas pu démarrer la conversation"
+    },
+    "crash": {
+      "title": "Une erreur est survenue",
+      "body": "Une erreur inattendue s’est produite. Rechargez Stella ou consultez les journaux.",
+      "reload": "Recharger",
+      "openLogs": "Ouvrir le dossier des journaux",
+      "exportLogs": "Exporter les journaux de débogage",
+      "details": "Détails techniques"
+    },
+    "launch": {
+      "slow": "Plus long que d’habitude",
+      "restart": "Redémarrer l’app"
+    },
+    "onboardingLabel": "Accueil",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Hors ligne",
+        "updating": "Mise à jour en cours",
+        "reconnecting": "Reconnexion",
+        "notEnabled": "Non activé",
+        "asking": "En attente d’approbation",
+        "declined": "Refusé",
+        "notReady": "Pas prêt"
+      },
+      "title": "Où Stella travaille",
+      "triggerLabel": "{title} : {target}",
+      "moveFailed": "Stella n’a pas pu changer d’endroit",
+      "cloud": "Cloud",
+      "cloudSignIn": "Cloud, se connecter",
+      "computer": "Ordinateur",
+      "automatic": "Automatique",
+      "thisComputer": "Cet ordinateur",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Activer un ordinateur…"
+    },
+    "stellaMenu": {
+      "showPet": "Afficher le compagnon",
+      "liveVoice": "Voix en direct",
+      "readAloud": "Lire les réponses à voix haute"
+    },
+    "files": {
+      "recency": {
+        "today": "Aujourd’hui",
+        "yesterday": "Hier",
+        "thisWeek": "Cette semaine",
+        "thisMonth": "Ce mois-ci",
+        "older": "Plus anciens"
+      },
+      "searchGroup": {
+        "files": "Fichiers",
+        "tasks": "Tâches",
+        "related": "Associés"
+      },
+      "claudeReadOnly": "Claude · lecture seule",
+      "agent": "Agent",
+      "focusTask": "Mettre le focus sur cette tâche",
+      "showInFolder": "Afficher dans le dossier",
+      "delete": "Supprimer",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "Fichier",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Supprimer {title}",
+      "removeItem": "Retirer {title}",
+      "dropMediaOnly": "Déposez une image, une vidéo ou un fichier audio.",
+      "skippedNonMedia": "Certains fichiers ont été ignorés, car ce ne sont pas des médias.",
+      "searchPlaceholder": "Rechercher n’importe quoi",
+      "searching": "Recherche…",
+      "noMatches": "Aucun résultat",
+      "searchingOlder": "Recherche dans l’activité plus ancienne.",
+      "searchIdleTitle": "Rien à rechercher pour l’instant",
+      "searchIdleBody": "Les fichiers et les tâches apparaissent ici au fil de votre travail avec Stella.",
+      "emptyTitle": "Aucun fichier pour l’instant",
+      "emptyBody": "Les fichiers de Stella apparaissent ici.",
+      "recentlyDeleted": "Récemment supprimés",
+      "otherFiles": "Autres fichiers",
+      "otherFilesLabel": "Autres fichiers, {count}",
+      "otherFilesTitle": "Code, journaux, archives et le reste",
+      "backToFiles": "Retour aux fichiers",
+      "onlyOtherTitle": "Aucun fichier à ouvrir pour l’instant",
+      "onlyOtherBody": "Le code, les journaux et les archives se trouvent dans Autres fichiers."
+    },
+    "quotedQuery": "« {query} »",
+    "sections": {
+      "home": "Accueil",
+      "schedule": "Planification",
+      "updates": "Mises à jour"
+    },
+    "selectionChip": {
+      "ask": "Demander à Stella",
+      "askTitle": "Interroger Stella sur cette sélection"
+    },
+    "regionCapture": {
+      "hint": "Cliquez pour capturer une fenêtre - faites glisser pour capturer une zone - clic droit ou Échap pour annuler"
+    },
+    "updateTransition": {
+      "label": "Mise à jour de Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella n’a pas pu ouvrir votre conversation.",
+      "openLocalHistoryFailed": "Impossible d’ouvrir l’historique des conversations sur cet ordinateur."
+    },
+    "home": {
+      "noActiveTasks": "Aucune tâche active"
+    },
+    "showStella": {
+      "recordFailed": "L’écran n’a pas pu être enregistré."
+    },
+    "keys": {
+      "shift": "Maj"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Impossible d’encoder l’image",
+      "loadFailed": "Impossible de charger l’image à copier"
     }
   },
   "sidebar": {
@@ -3613,6 +5335,47 @@
     "imageLightbox": {
       "close": "Fermer l’aperçu",
       "title": "Aperçu de l’image"
+    },
+    "table": {
+      "copy": "Copier le tableau",
+      "download": "Télécharger le tableau",
+      "viewFullscreen": "Afficher en plein écran",
+      "exitFullscreen": "Quitter le plein écran",
+      "copyAsMarkdown": "Copier le tableau en Markdown",
+      "copyAsCsv": "Copier le tableau en CSV",
+      "copyAsTsv": "Copier le tableau en TSV",
+      "downloadAsCsv": "Télécharger le tableau en CSV",
+      "downloadAsMarkdown": "Télécharger le tableau en Markdown"
+    },
+    "code": {
+      "downloadFile": "Télécharger le fichier",
+      "copyCode": "Copier le code"
+    },
+    "notice": {
+      "dismiss": "Fermer"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "La vérification humaine n’a pas pu se charger.",
+      "verificationTimedOut": "La vérification humaine a pris trop de temps. Veuillez réessayer.",
+      "verificationFailed": "La vérification humaine a échoué. Veuillez réessayer.",
+      "verificationExpired": "La vérification humaine a expiré. Veuillez réessayer."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella confirme encore votre connexion.",
+      "accountChanged": "Le compte a changé."
+    },
+    "media": {
+      "audioUnavailable": "L’audio n’est pas disponible dans cette fenêtre."
+    },
+    "toast": {
+      "openSettings": "Ouvrir les paramètres"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "AM",
+      "pm": "PM"
     }
   },
   "reminders": {
@@ -3630,18 +5393,19 @@
     "failed": "Impossible de mettre à jour le rappel. Réessayez."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Attend votre réponse",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Se ferme dans {time}",
+      "closing": "Fermeture en cours",
       "remaining": "{time} restantes"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Ça n'a pas abouti. Réessayez.",
+      "decline": "Impossible de refuser. Réessayez.",
+      "pinNotSaved": "Stella n’a pas pu mémoriser que cet appareil avait envoyé une clé post-quantique ; la valeur n’a donc pas été envoyée."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella a besoin d'une valeur de votre part"
     },
     "question": {
       "confirm": "Utiliser cette réponse",
@@ -3656,17 +5420,17 @@
       "submit": "Envoyer"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Choisir",
+      "optional": "facultatif",
+      "privateBadge": "Privé — Stella ne le voit jamais",
+      "privateNote": "Les valeurs privées restent sur cet appareil. Stella les utilise sans jamais les lire.",
+      "relayedPrivateNote": "Les valeurs privées sont chiffrées sur cet appareil afin que seul l'ordinateur qui les a demandées puisse les lire. Stella les utilise sans jamais les lire.",
+      "required": "Renseignez d'abord {label}.",
+      "sharedBadge": "Partagé avec Stella",
+      "sharedNote": "Les valeurs partagées sont envoyées à Stella en texte clair.",
+      "submit": "Envoyer en toute sécurité",
+      "submitting": "Envoi…",
+      "decline": "Refuser",
       "remember": "Mémoriser pour la prochaine fois",
       "rememberRelayed": "Mémoriser pour la prochaine fois",
       "rememberOn": "Enregistré sous « {label} ». Stella le réutilise sans vous le redemander ; supprimez-le quand vous voulez dans {place}.",
@@ -3676,6 +5440,10 @@
       "note": "Ajouter une note (facultatif)",
       "provided": "Fourni",
       "declined": "Refusé"
+    },
+    "notification": {
+      "needsAnswer": "{who} attend une réponse",
+      "needsValue": "{who} a besoin d’une valeur"
     }
   },
   "schedule": {
@@ -3869,6 +5637,36 @@
         "showAll": "Tout afficher",
         "showLess": "Afficher moins"
       }
+    },
+    "nextRun": {
+      "due": "en retard",
+      "now": "maintenant",
+      "inMinutes": {
+        "one": "dans {count} min",
+        "many": "dans {count} min",
+        "other": "dans {count} min"
+      },
+      "inHours": {
+        "one": "dans {count} h",
+        "many": "dans {count} h",
+        "other": "dans {count} h"
+      },
+      "inHoursMinutes": "dans {hours} h {minutes} min",
+      "tomorrow": "demain à {time}",
+      "onDay": "{day} à {time}"
+    },
+    "eventSource": {
+      "webhook": "À chaque webhook",
+      "newMail": "À chaque nouvel e-mail",
+      "mail": "À chaque e-mail {filters}",
+      "mailFrom": "de {from}",
+      "mailAbout": "au sujet de « {subject} »",
+      "mailMatching": "correspondant à {query}",
+      "command": "À chaque sortie de {command}",
+      "file": "À chaque modification de {path}",
+      "stream": "À chaque message de {url}",
+      "mcpEvent": "À chaque {event} de {server}",
+      "mcp": "À chaque notification de {server}"
     }
   },
   "selfHost": {
@@ -3931,6 +5729,36 @@
       "body": "Tu es connecté en tant que propriétaire. Choisis ce qui fait réfléchir Stella. Un seul suffit.",
       "bodyOptional": "Tu es connecté en tant que propriétaire. Ce serveur a ses propres modèles, c'est donc facultatif : tu peux aussi utiliser ton abonnement Claude ou ChatGPT, ou une clé API.",
       "settled": "Connecté à {name}"
+    },
+    "errors": {
+      "timeout": "Le serveur a mis trop de temps à répondre.",
+      "unreachableAddress": "Impossible de joindre le serveur. Vérifiez l’adresse et votre connexion.",
+      "notStellaServer": "Cette adresse n’est pas un serveur Stella (aucune information de serveur à /.well-known/stella).",
+      "infoUnreadable": "Impossible de lire les informations du serveur.",
+      "invalidId": "L’identifiant du serveur n’est pas valide.",
+      "differentAddress": "Les informations du serveur indiquent une autre adresse.",
+      "noSession": "Le serveur n’a renvoyé aucune session.",
+      "connectFailed": "Le serveur n’a pas pu terminer la connexion. Réessayez.",
+      "tooManyTries": "Trop de tentatives. Attendez une minute et réessayez.",
+      "linkExpired": "Ce lien d’association a expiré ou a déjà été utilisé. Créez-en un nouveau sur le serveur.",
+      "notPairingLink": "Ce n’est pas un lien d’association Stella. Un tel lien commence par stella://pair.",
+      "cannotSwitchUpdate": "Cette version de l’app Stella ne peut pas encore changer de serveur. Mettez Stella à jour et réessayez.",
+      "cannotSwitch": "Cette version de l’app Stella ne peut pas encore changer de serveur.",
+      "notSaved": "Ce serveur n’est pas enregistré sur cet ordinateur.",
+      "differentServer": "Cette adresse héberge maintenant un autre serveur. Retirez-le et connectez-vous à nouveau.",
+      "unreachable": "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
+      "signInFirst": "Connectez-vous d’abord à ce serveur.",
+      "onlySelfHosted": "Seul un serveur auto-hébergé associe des appareils de cette façon.",
+      "pairingStartFailed": "Le serveur n’a pas pu lancer l’association.",
+      "pairingAnswerUnreadable": "Impossible de lire la réponse d’association du serveur.",
+      "missingPairing": "Association manquante.",
+      "pairingCheckFailed": "Le serveur n’a pas pu vérifier l’association.",
+      "pairingStatusUnreadable": "Impossible de lire l’état d’association du serveur.",
+      "signInFailed": "Impossible de se connecter au serveur : {error}",
+      "saveFailed": "Impossible d’enregistrer la connexion : {error}",
+      "signInExpired": "Votre connexion à {server} a expiré. Collez un nouveau lien d’association fourni par le serveur pour vous reconnecter.",
+      "switchFailed": "Impossible de changer de serveur : {error}",
+      "notAvailableHere": "Non disponible ici."
     }
   },
   "contextMenu": {
@@ -4013,7 +5841,23 @@
     "signedInResend": "Connecté à Claude. Renvoyez votre message pour continuer.",
     "keychainTitle": "Claude ne trouve pas votre connexion sur ce Mac",
     "keychainDescription": "Votre connexion Claude est toujours enregistrée dans le trousseau de session de ce Mac, mais les recherches du Trousseau ne la trouvent pas, généralement parce que le trousseau de session a été retiré de la liste de recherche. Aucune session n’a été fermée.",
-    "keychainHeldDescription": "Votre connexion Claude est toujours enregistrée dans le trousseau de session de ce Mac, mais les recherches du Trousseau ne la trouvent pas. Aucune session n’a été fermée. Votre message est conservé et partira dès qu’elle sera de nouveau trouvée."
+    "keychainHeldDescription": "Votre connexion Claude est toujours enregistrée dans le trousseau de session de ce Mac, mais les recherches du Trousseau ne la trouvent pas. Aucune session n’a été fermée. Votre message est conservé et partira dès qu’elle sera de nouveau trouvée.",
+    "errors": {
+      "standIn": "Sur cette copie, Claude Code est une version de substitution, qui ne nécessite aucune connexion.",
+      "notInstalled": "Claude Code n’est pas installé sur cet ordinateur.",
+      "ownLoginSignedIn": "La connexion propre à Claude Code est déjà active sur cet ordinateur.",
+      "loginGone": "Cette connexion Claude n’est plus sur cet ordinateur.",
+      "didNotStart": "Claude Code n’a pas lancé la connexion. Réessayez.",
+      "ended": "La procédure de connexion de Claude Code a pris fin.",
+      "endedStartAgain": "Cette procédure de connexion à Claude a pris fin. Relancez-la.",
+      "pasteCode": "Collez le code affiché par Anthropic.",
+      "codeChecking": "Ce code est déjà en cours de vérification.",
+      "codeRejected": "Claude Code n’a pas accepté ce code.",
+      "ownLoginSignOut": "Stella ne déconnecte pas la connexion propre à Claude Code.",
+      "canceled": "La connexion à Claude a été annulée.",
+      "failed": "La connexion à Claude a échoué.",
+      "noLogin": "Claude Code a terminé la connexion mais ne signale aucun compte connecté. Réessayez."
+    }
   },
   "email": {
     "title": "E-mail",
@@ -4548,6 +6392,16 @@
       "pairingUnfinished": "L’association n’a pas abouti.",
       "saveFailed": "Impossible d'enregistrer cela sur cet appareil. Réessayez.",
       "readFailed": "Impossible de lire les associations de cet appareil. Réessayez."
+    },
+    "requests": {
+      "couldNotAnswer": "Votre ordinateur n’a pas pu répondre à cette demande.",
+      "stillStarting": "Stella est encore en train de démarrer sur votre ordinateur. Réessayez dans un instant.",
+      "unsupported": "Cette version de Stella ne peut pas faire cela.",
+      "claudeSignInUnavailable": "La connexion à Claude Code n’est pas disponible sur cet ordinateur.",
+      "appsUnsupported": "Cette version de Stella ne peut pas exécuter d’apps pour d’autres appareils. Mettez Stella à jour sur cet ordinateur.",
+      "helperNoAnswer": "Le programme auxiliaire de l’app n’a pas répondu.",
+      "savedValuesUnavailable": "Les valeurs enregistrées ne sont pas disponibles sur cet ordinateur.",
+      "unknown": "Demande inconnue."
     }
   },
   "music": {
@@ -4587,6 +6441,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Acoustique",
       "cinematic": "Cinématique"
+    },
+    "errors": {
+      "tooLarge": "Le morceau est trop volumineux.",
+      "invalidId": "Identifiant de morceau invalide.",
+      "missingLink": "Lien du morceau manquant.",
+      "publicHttpsOnly": "Seuls les liens https publics peuvent être mis en cache.",
+      "dataFolderNotReady": "Le dossier de données de Stella n’est pas prêt.",
+      "downloadFailed": "Impossible de télécharger le morceau ({status})."
     }
   },
   "meetings": {
@@ -4640,6 +6502,375 @@
       "noRecorder": "L’enregistrement nécessite PipeWire ou PulseAudio sur cet ordinateur.",
       "needsPermission": "Stella a besoin de l’autorisation d’utiliser le micro.",
       "failed": "L’enregistrement n’a pas pu démarrer. Réessaie."
+    },
+    "errors": {
+      "pauseFailed": "Impossible de mettre l’enregistrement en pause.",
+      "resumeFailed": "Impossible de reprendre l’enregistrement.",
+      "noNotes": "Stella n’a renvoyé aucune note."
+    },
+    "markdown": {
+      "fallbackTitle": "Réunion, {date}",
+      "header": "{date} · {minutes} min · enregistré avec l’app Réunions de Stella",
+      "notes": "Notes",
+      "ownNotes": "Mes notes",
+      "transcript": "Transcription",
+      "me": "Moi",
+      "others": "Autres"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "La connexion à ChatGPT sur cet ordinateur nécessite l’app Stella pour ordinateur."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Téléchargement pour conserver sur cet ordinateur",
+      "kept": "Conservé sur cet ordinateur",
+      "onlineHint": "Dans le cloud ; téléchargé à l'ouverture",
+      "online": "Dans le cloud",
+      "keepFailed": "Impossible de conserver sur cet ordinateur",
+      "changeFailed": "Impossible de modifier cela",
+      "keepHere": "Conserver sur cet ordinateur",
+      "keepFolderHere": "Conserver « {name} » sur cet ordinateur"
+    },
+    "tryAgainSoon": "Réessayez dans un instant.",
+    "save": {
+      "saved": "Enregistré",
+      "failed": "Impossible d'enregistrer"
+    },
+    "trash": {
+      "alreadyDeleted": "Déjà supprimé",
+      "deletedOne": "« {name} » supprimé",
+      "undo": "Annuler",
+      "restoredTo": "Restauré dans {path}",
+      "restoreFailed": "Impossible de restaurer",
+      "deleteFailed": "Impossible de supprimer",
+      "title": "Supprimés récemment",
+      "deletedMany": {
+        "one": "{count} élément supprimé",
+        "many": "{count} éléments supprimés",
+        "other": "{count} éléments supprimés"
+      },
+      "restoredMany": {
+        "one": "{count} élément restauré",
+        "many": "{count} éléments restaurés",
+        "other": "{count} éléments restaurés"
+      },
+      "renamed": {
+        "one": "{count} fichier a été remis sous un nouveau nom, à côté du fichier qui avait pris sa place.",
+        "many": "{count} fichiers ont été remis sous un nouveau nom, à côté du fichier qui avait pris leur place.",
+        "other": "{count} fichiers ont été remis sous un nouveau nom, à côté du fichier qui avait pris leur place."
+      }
+    },
+    "file": {
+      "notBesideDocument": "Ce fichier ne se trouve pas à côté du document Drive.",
+      "peerOffline": "L’ordinateur où se trouve ce fichier n’est pas connecté pour le moment.",
+      "loadFailed": "Impossible de charger ce fichier Drive.",
+      "unreadable": "Ce fichier Drive n'a aucun contenu lisible.",
+      "offlineOnlineOnly": "Ce fichier est conservé uniquement en ligne. Connectez-vous à internet pour l'ouvrir.",
+      "offline": "Connectez-vous à internet pour ouvrir ce fichier.",
+      "copyLoadFailed": "Impossible de charger la copie de ce fichier dans votre Drive.",
+      "computerOffline": "L'ordinateur concerné n'est pas connecté pour le moment.",
+      "fetchFailedStatus": "Échec de la récupération du fichier Drive ({status})."
+    },
+    "share": {
+      "notInDrive": "Ce fichier n'est pas encore dans votre Drive.",
+      "peerReadFailed": "Impossible de lire ce fichier depuis l'ordinateur où il se trouve."
+    },
+    "uploadFailedStatus": "Échec de l'envoi ({status}).",
+    "upload": {
+      "failedNamed": "Impossible d’envoyer {name}.",
+      "anAttachment": "une pièce jointe",
+      "gone": "Cette pièce jointe n'est plus disponible. Joignez-la à nouveau.",
+      "empty": "Ce fichier est vide.",
+      "canceled": "Envoi annulé.",
+      "connectionFailed": "La connexion d'envoi a échoué.",
+      "timedOut": "Le cloud de Stella n'a pas répondu en {seconds} s (envoi de la pièce jointe).",
+      "resizeFailed": "Impossible de redimensionner cette image.",
+      "resizeUnavailable": "Le redimensionnement d’image n’est pas disponible.",
+      "tooLargeImage": "Cette image n’a pas pu être suffisamment réduite pour être envoyée.",
+      "failed": "Échec de l'envoi."
+    },
+    "open": {
+      "notStored": "Le fichier n’est pas stocké dans Drive",
+      "notStoredBody": "Ce résultat est resté dans l’espace de travail de la tâche et n’a pas de fichier cloud réutilisable à ouvrir.",
+      "failed": "Impossible d’ouvrir ce fichier Drive"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Ordinateur",
+      "cloud": "Cloud"
+    },
+    "aMessage": "un message",
+    "toolFailed": "L'outil a échoué."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Connectez-vous à Stella pour envoyer des messages cloud.",
+      "forbidden": "Ce compte ne peut pas envoyer de messages dans cette conversation.",
+      "badRequest": "Ce message n'a pas pu être envoyé tel quel. Modifiez-le et réessayez.",
+      "conflict": "Ce message a déjà été envoyé avec un contenu différent. Renvoyez-le comme nouveau message.",
+      "notFound": "Cette exécution cloud n'est plus disponible.",
+      "ownerPurged": "Les données cloud de ce compte ont été réinitialisées. Démarrez une nouvelle conversation.",
+      "generationStale": "Cette demande a commencé avant la réinitialisation des données du compte.",
+      "capabilityUnavailable": "Aucun ordinateur disposant de ce qu'il faut n'est en ligne pour le moment.",
+      "signInRequired": "Connectez-vous à Stella pour utiliser les tâches cloud.",
+      "subscriptionRequired": "L'exécution dans le cloud nécessite un abonnement Stella.",
+      "ownerSuspended": "Ce compte ne peut pas utiliser le cloud de Stella pour le moment.",
+      "internal": "L'envoi n'a pas abouti. Réessayez.",
+      "retryAfter": "{message} Réessayez dans {seconds} s.",
+      "timedOut": "La demande d'envoi vers le cloud a expiré. Réessayez.",
+      "unreachable": "Impossible de joindre le cloud de Stella. Vérifiez la connexion et réessayez.",
+      "malformedReceipt": "Le cloud de Stella a renvoyé un accusé d'envoi mal formé.",
+      "malformedDevices": "Le cloud de Stella a renvoyé une liste d'appareils mal formée.",
+      "stillStarting": "Stella a accepté cette demande mais ne l'a pas encore démarrée. Réessayez pour vérifier à nouveau.",
+      "noConversation": "Ouvrez une conversation cloud avant d'envoyer.",
+      "notReachableYet": "Le cloud de Stella n'est pas encore joignable. Réessayez dans un instant.",
+      "stopUnconfirmed": "Stella n'a pas encore pu confirmer l'arrêt.",
+      "blocked": "Stella n'a pas pu prendre en charge ce message pour le moment.",
+      "turnFailed": "Cette exécution cloud a échoué.",
+      "computerUnpaired": "L'ordinateur concerné n'est plus associé à cet appareil.",
+      "liveUnavailable": "La discussion cloud en direct n'est pas disponible sur ce déploiement.",
+      "connectFailed": "La connexion n'a pas abouti. Réessayez."
+    },
+    "subscription": {
+      "computerFree": "L'exécution sur votre propre ordinateur reste gratuite."
+    },
+    "outbox": {
+      "cannotSave": "Ce message ne peut pas être enregistré pour une remise fiable.",
+      "tooLarge": "Ce message est trop volumineux pour être enregistré en vue d'une remise fiable.",
+      "storageUnavailable": "Le stockage fiable des messages n'est pas disponible. Ce message n'a pas été envoyé.",
+      "conflicting": "Le stockage fiable des messages contient des remises antérieures contradictoires.",
+      "idBound": "Cet identifiant de message fiable est déjà lié à une autre demande.",
+      "tooMany": "Trop de messages attendent une remise fiable. Réessayez une fois qu'ils seront partis.",
+      "verifying": "Stella vérifie encore la remise fiable pour ce compte. Ce message n'a pas été envoyé."
+    },
+    "send": {
+      "imageFailed": "Impossible d'envoyer cette image",
+      "pasteTooLong": "Ce texte collé est trop long pour être envoyé",
+      "pasteTooLongBody": "Il fait {length} caractères ; la limite est de {limit}. Joignez-le plutôt en tant que fichier.",
+      "stopFailed": "Impossible d’arrêter cette exécution cloud",
+      "stopFailedBody": "La demande d'arrêt n'a pas pu être transmise. Réessayez dans un instant.",
+      "pastedImageEmpty": "Une image collée ne contient aucune donnée à envoyer."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "L'import local vers Cloud Home est disponible dans l'app de bureau Stella.",
+      "notAvailable": "Cloud Home n'est pas disponible sur ce déploiement.",
+      "signInAgain": "Reconnectez-vous pour synchroniser Cloud Home.",
+      "skillsDidNotLoad": "Les compétences cloud n'ont pas été chargées.",
+      "failed": "Impossible de synchroniser Cloud Home. Réessayez.",
+      "requestFailed": "La requête Cloud Home a échoué.",
+      "confirmOwner": "Confirmez à quel compte appartiennent les compétences personnalisées de cet ordinateur avant de les importer.",
+      "signInToImport": "Connectez-vous à un compte connecté avant d'importer les compétences personnalisées de cet ordinateur.",
+      "ownerUnverified": "Stella n'a pas pu vérifier l'enregistrement durable du propriétaire de l'import local de cet ordinateur ; aucune compétence locale n'a donc été envoyée.",
+      "boundElsewhere": "Les compétences personnalisées de cet ordinateur sont déjà liées à un autre compte et n'ont pas été envoyées.",
+      "skillChanged": "La compétence cloud a changé ; le paquet local n'a donc pas été envoyé.",
+      "uploadRetry": "La compétence modifiée n'a pas pu être envoyée. Une nouvelle tentative aura lieu.",
+      "concurrentUpdate": "La compétence cloud l'a emporté lors d'une mise à jour simultanée ; le paquet local n'a été conservé que sur cet appareil.",
+      "unverifiedAfterUpload": "La compétence cloud n'a pas pu être vérifiée après l'envoi.",
+      "changedNotRemoved": "La compétence cloud a changé ; elle n'a donc pas été retirée de Cloud Home.",
+      "removeFailed": "La compétence cloud n'a pas pu être retirée après sa suppression sur cet ordinateur."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "un autre ordinateur",
+    "elsewhere": {
+      "file": "Ce fichier se trouve sur {device}, qui n’est pas en ligne. Ouvrez Stella sur {device} pour le voir ici.",
+      "video": "Cette vidéo se trouve sur {device}, qui n’est pas en ligne. Ouvrez Stella sur {device} pour la voir ici.",
+      "audio": "Ce fichier audio se trouve sur {device}, qui n’est pas en ligne. Ouvrez Stella sur {device} pour l’écouter ici."
+    },
+    "elsewhereOversized": {
+      "file": "Ce fichier se trouve sur {device}, qui n’est pas en ligne. Il dépasse {limit} Mo, ce qui est trop volumineux pour une copie dans votre Drive : ouvrez Stella sur {device} pour le voir.",
+      "video": "Cette vidéo se trouve sur {device}, qui n’est pas en ligne. Elle dépasse {limit} Mo, ce qui est trop volumineux pour une copie dans votre Drive : ouvrez Stella sur {device} pour la voir.",
+      "audio": "Ce fichier audio se trouve sur {device}, qui n’est pas en ligne. Il dépasse {limit} Mo, ce qui est trop volumineux pour une copie dans votre Drive : ouvrez Stella sur {device} pour l’écouter."
+    },
+    "unshared": {
+      "file": "Ce fichier ne se trouve ni sur cet ordinateur ni sur aucun de vos autres ordinateurs en ligne, et votre Drive n’en contient aucune copie.",
+      "video": "Cette vidéo ne se trouve ni sur cet ordinateur ni sur aucun de vos autres ordinateurs en ligne, et votre Drive n’en contient aucune copie.",
+      "audio": "Ce fichier audio ne se trouve ni sur cet ordinateur ni sur aucun de vos autres ordinateurs en ligne, et votre Drive n’en contient aucune copie."
+    },
+    "deleted": "Fichier indisponible — {name} a été déplacé ou supprimé.",
+    "goneFromHere": "{name} n’est plus sur cet ordinateur. Il a été déplacé ou supprimé.",
+    "notHere": "{name} n’est pas sur cet ordinateur. Il se trouve peut-être sur un autre de vos ordinateurs.",
+    "noPreview": "{name} se trouve sur {device}. Stella ne peut pas afficher d’aperçu pour ce type de fichier : ouvrez-le sur {device}.",
+    "couldntOpen": "Impossible d’ouvrir {name}.",
+    "cloudWorkspace": "Ce fichier se trouve dans l’espace de travail cloud de Stella, pas sur cet ordinateur : il n’y a donc aucun fichier local à ouvrir. Demandez à Stella de le placer dans votre Drive."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Écran sans titre",
+      "video": "Enregistrement sans titre",
+      "audio": "Enregistrement sans titre",
+      "page": "Page sans titre",
+      "pdf": "Document sans titre",
+      "office": "Document sans titre",
+      "table": "Tableau sans titre",
+      "bundle": "Archive sans titre",
+      "folder": "Dossier sans titre",
+      "plain": "Fichier sans titre"
+    },
+    "before": "{title}, avant",
+    "after": "{title}, après",
+    "stack": {
+      "image": "Écrans {subject}",
+      "video": "Enregistrements {subject}",
+      "audio": "Enregistrements {subject}",
+      "page": "Pages {subject}",
+      "pdf": "Documents {subject}",
+      "office": "Documents {subject}",
+      "table": "Tableaux {subject}",
+      "bundle": "Archives {subject}",
+      "folder": "Dossiers {subject}",
+      "plain": "Fichiers {subject}"
+    },
+    "stackUntitled": {
+      "image": "Écrans",
+      "video": "Enregistrements",
+      "audio": "Enregistrements",
+      "page": "Pages",
+      "pdf": "Documents",
+      "office": "Documents",
+      "table": "Tableaux",
+      "bundle": "Archives",
+      "folder": "Dossiers",
+      "plain": "Fichiers"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Le cloud de Stella n’a pas répondu en {count} s ({label}).",
+      "minutes": "Le cloud de Stella n’a pas répondu en {count} min ({label})."
+    },
+    "inactivity": {
+      "seconds": "Le cloud de Stella a cessé de répondre pendant {count} s ({label}).",
+      "minutes": "Le cloud de Stella a cessé de répondre pendant {count} min ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Canvas",
+      "file": "Fichier",
+      "document": "Document",
+      "trash": "Corbeille",
+      "folder": "Dossier",
+      "generatedImages": "Images générées",
+      "generatedImage": "Image générée",
+      "generatedVideo": "Vidéo générée",
+      "generatedAudio": "Audio généré",
+      "generated3dModel": "Modèle 3D généré",
+      "generatedText": "Texte généré"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Exécution d’une commande",
+      "workingInGit": "Travail dans git",
+      "onAnotherComputer": "Sur un autre ordinateur",
+      "reading": "Lecture",
+      "searchingTheFiles": "Recherche dans les fichiers",
+      "editing": "Modification",
+      "runningTests": "Exécution des tests",
+      "runningIt": "Exécution",
+      "checkingTheCode": "Vérification du code",
+      "building": "Build en cours",
+      "typechecking": "Vérification des types",
+      "linting": "Linting",
+      "installingPackages": "Installation des paquets",
+      "deploying": "Déploiement",
+      "runningAScript": "Exécution d’un script",
+      "lookingForFiles": "Recherche de fichiers",
+      "writing": "Écriture",
+      "searching": "Recherche",
+      "searchingTheWeb": "Recherche sur le web",
+      "readingAPage": "Lecture d’une page",
+      "startingAHelper": "Lancement d’un assistant",
+      "reportingBack": "Envoi du compte rendu",
+      "messagingStella": "Message à Stella",
+      "messagingAnotherTask": "Message à une autre tâche",
+      "buildingAView": "Création d’une vue",
+      "checkingSchedules": "Vérification des planifications",
+      "scheduling": "Planification",
+      "usingTheBrowser": "Utilisation du navigateur",
+      "usingTheComputer": "Utilisation de l’ordinateur",
+      "committing": "Commit en cours",
+      "pushing": "Push en cours",
+      "pulling": "Pull en cours",
+      "fetching": "Fetch en cours",
+      "rebasing": "Rebase en cours",
+      "merging": "Fusion en cours",
+      "cloning": "Clonage",
+      "switchingBranch": "Changement de branche",
+      "settingUpAWorktree": "Préparation d’un worktree",
+      "stashing": "Stash en cours",
+      "pickingACommit": "Cherry-pick d’un commit",
+      "readingHistory": "Lecture de l’historique",
+      "readingACommit": "Lecture d’un commit",
+      "readingTheDiff": "Lecture du diff",
+      "checkingChanges": "Vérification des modifications",
+      "searchingTheCode": "Recherche dans le code",
+      "stagingChanges": "Indexation des modifications",
+      "resetting": "Réinitialisation",
+      "checkingTags": "Vérification des tags",
+      "lookingAround": "Exploration",
+      "checkingSizes": "Vérification des tailles",
+      "checkingDiskSpace": "Vérification de l’espace disque",
+      "downloading": "Téléchargement",
+      "copyingFiles": "Copie de fichiers",
+      "movingFiles": "Déplacement de fichiers",
+      "removingFiles": "Suppression de fichiers",
+      "makingFolders": "Création de dossiers",
+      "packingFiles": "Archivage de fichiers",
+      "unpacking": "Extraction",
+      "processingVideo": "Traitement vidéo",
+      "inspectingMedia": "Inspection des médias",
+      "processingImages": "Traitement d’images",
+      "runningContainers": "Exécution de conteneurs",
+      "checkingTheCluster": "Vérification du cluster",
+      "queryingTheDatabase": "Interrogation de la base de données",
+      "checkingTheGpu": "Vérification du GPU",
+      "checkingProcesses": "Vérification des processus",
+      "stoppingAProcess": "Arrêt d’un processus",
+      "waiting": "En attente",
+      "checkingGithub": "Consultation de GitHub",
+      "workingWithCloudflare": "Travail avec Cloudflare",
+      "readingData": "Lecture de données",
+      "comparingFiles": "Comparaison de fichiers",
+      "checkingOnItsHelpers": "Suivi de ses assistants",
+      "stoppingAHelper": "Arrêt d’un assistant",
+      "lookingAtStella": "Coup d’œil à Stella",
+      "waitingForYou": "En attente de votre réponse",
+      "fillingInASavedValue": "Saisie d’une valeur enregistrée",
+      "movingToAnotherComputer": "Passage à un autre ordinateur",
+      "findingATool": "Recherche d’un outil",
+      "answeringACommand": "Réponse à une commande",
+      "stoppingACommand": "Arrêt d’une commande",
+      "watchingACommand": "Suivi d’une commande",
+      "makingAnImage": "Création d’une image",
+      "generatingMedia": "Génération de médias",
+      "checkingOnMedia": "Suivi des médias",
+      "usingX": "Utilisation de X",
+      "makingAVideo": "Création d’une vidéo",
+      "checkingItsNotes": "Consultation de ses notes",
+      "makingANote": "Prise de note",
+      "lookingBackThroughHistory": "Relecture de l’historique",
+      "checkingOnAnotherTask": "Suivi d’une autre tâche",
+      "checkingTasks": "Vérification des tâches"
+    },
+    "searchingWebFor": "Recherche de « {query} » sur le web",
+    "searchingFor": "Recherche de « {query} »",
+    "buildingTitle": "Création de « {title} »",
+    "startingHelperFor": "Lancement d’un assistant : {description}",
+    "readingName": "Lecture de {name}",
+    "lookingAtName": "Examen de {name}",
+    "editingName": "Modification de {name}",
+    "writingName": "Écriture de {name}",
+    "runningName": "Exécution de {name}",
+    "browsingHost": "Navigation sur {host}",
+    "fetchingHost": "Récupération depuis {host}",
+    "downloadingHost": "Téléchargement depuis {host}",
+    "onHost": "Sur {host}",
+    "innerOnHost": "{inner} sur {host}"
   }
 }

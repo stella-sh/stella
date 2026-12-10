@@ -76,11 +76,11 @@ const forgetEntry = (entry: WorkEntry) => {
 
 const taskTimestamp = (task: TaskItem) => task.lastUpdatedAtMs || task.completedAtMs || task.startedAtMs;
 
-const RECENCY_LABELS: Record<string, string> = { today: "Today", yesterday: "Yesterday", thisWeek: "This week", thisMonth: "This month", older: "Older" };
+const RECENCY_LABEL_KEYS: Record<string, string> = { today: "shell.files.recency.today", yesterday: "shell.files.recency.yesterday", thisWeek: "shell.files.recency.thisWeek", thisMonth: "shell.files.recency.thisMonth", older: "shell.files.recency.older" };
 
 /** While searching, results are grouped by how they match instead of by date. */
 type SearchGroupId = "files" | "tasks" | "related";
-const SEARCH_GROUP_LABELS: Record<SearchGroupId, string> = { files: "Files", tasks: "Tasks", related: "Related" };
+const SEARCH_GROUP_LABEL_KEYS: Record<SearchGroupId, string> = { files: "shell.files.searchGroup.files", tasks: "shell.files.searchGroup.tasks", related: "shell.files.searchGroup.related" };
 type SearchResults = { items: readonly WorkItem[]; groupOf: ReadonlyMap<string, SearchGroupId> };
 
 const groupConsecutive = (items: readonly WorkItem[], groupOf: ReadonlyMap<string, SearchGroupId>) => {
@@ -154,17 +154,18 @@ const AgentThreadRow = memo(function AgentThreadRow({ task, conversationId, nest
       onPress={onPress}
       leading={<AgentLifecycleStatusIcon status={task.status} size={17} strokeWidth={1.75} color={tk.c.textWeak} />}
       text={task.description}
-      meta={task.source === "claude-native" ? "Claude · read-only" : t("shell.sidebar.taskSource")}
+      meta={task.source === "claude-native" ? t("shell.files.claudeReadOnly") : t("shell.sidebar.taskSource")}
     />
   );
 });
 
 const AgentGroupRow = memo(function AgentGroupRow({ id, hierarchy, conversationId, expanded, onToggleId, onPick }: { id: string; hierarchy: ActivityHierarchy; conversationId: string | null; expanded: boolean; onToggleId: (id: string) => void; onPick?: () => void }) {
+  const t = useT();
   const tk = useTokens();
   const owner = hierarchy.owner;
   const descendants = useMemo(() => flattenActivityTasks(hierarchy.children), [hierarchy.children]);
   const summary = useMemo(() => summarizeCompactActivity(descendants), [descendants]);
-  const label = owner.description.trim() || owner.agentType || "Agent";
+  const label = owner.description.trim() || owner.agentType || t("shell.files.agent");
   const onToggle = useCallback(() => onToggleId(id), [id, onToggleId]);
   const onFocusTask = useCallback(() => {
     if (!conversationId) return;
@@ -190,7 +191,7 @@ const AgentGroupRow = memo(function AgentGroupRow({ id, hierarchy, conversationI
         meta=""
         trailing={
           <RowAction
-            label="Focus on this task"
+            label={t("shell.files.focusTask")}
             icon={Icons.stella.Eye}
             iconSize={13}
             strokeWidth={2}
@@ -206,6 +207,7 @@ const AgentGroupRow = memo(function AgentGroupRow({ id, hierarchy, conversationI
 });
 
 const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEntry; onPick?: () => void }) {
+  const t = useT();
   const tk = useTokens();
   const keep = useDriveKeepView();
   const open = useCallback(() => {
@@ -225,11 +227,11 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
       contextMenu(async () => {
         const opening = [{ label: translateNow("contextMenu.open"), run: open }];
         if (drive && entry.filePath) opening.push(driveSaveMenuItem(entry.filePath));
-        if (drive && folder) opening.push({ label: "Show in folder", run: () => void openConversationFile(cloudDriveEntry({ path: folder, name: folder.split("/").pop() ?? folder, sizeBytes: 0, contentType: "", kind: "folder" }, Date.now())) });
+        if (drive && folder) opening.push({ label: translateNow("shell.files.showInFolder"), run: () => void openConversationFile(cloudDriveEntry({ path: folder, name: folder.split("/").pop() ?? folder, sizeBytes: 0, contentType: "", kind: "folder" }, Date.now())) });
         const own = drive || !entry.filePath ? [opening] : await fileMenu(entry.filePath, { open, image: entry.kind === "image" })();
         if (!drive) return [...own, [{ label: translateNow("contextMenu.removeFromList"), run: onRemove }]];
         const keeping = entry.filePath ? keepMenuItems(keepRef.current, entry.filePath, folder) : [];
-        return [...own, ...(keeping.length > 0 ? [keeping] : []), [{ label: "Delete", run: onDelete }]];
+        return [...own, ...(keeping.length > 0 ? [keeping] : []), [{ label: translateNow("shell.files.delete"), run: onDelete }]];
       }),
     [drive, entry.filePath, entry.kind, folder, onDelete, onRemove, open],
   );
@@ -243,9 +245,9 @@ const FileItemRow = memo(function FileItemRow({ entry, onPick }: { entry: WorkEn
       leading={<DisplayTabIcon kind={entry.kind} size={17} color={tk.c.textWeak} />}
       text={entry.title}
       badge={kept ? <KeptMark /> : undefined}
-      meta={drive ? (folder ? `Drive · ${folder.split("/").pop()}` : "Drive") : "File"}
-      metaTitle={drive ? `Stella Drive${folder ? ` / ${folder}` : ""}` : undefined}
-      trailing={drive ? <RowAction label={`Delete ${entry.title}`} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={`Remove ${entry.title}`} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
+      meta={drive ? (folder ? t("shell.files.driveFolderMeta", { folder: folder.split("/").pop() ?? folder }) : t("shell.files.driveMeta")) : t("shell.files.fileMeta")}
+      metaTitle={drive ? (folder ? t("shell.files.driveFolderTitle", { folder }) : "Stella Drive") : undefined}
+      trailing={drive ? <RowAction label={t("shell.files.deleteItem", { title: entry.title })} icon={Icons.stella.Trash2} iconSize={13} strokeWidth={1.9} onPress={onDelete} /> : <RowAction label={t("shell.files.removeItem", { title: entry.title })} icon={Icons.stella.X} iconSize={12} strokeWidth={2.2} onPress={onRemove} />}
     />
   );
 });
@@ -325,12 +327,12 @@ const importDroppedMediaFiles = async (paths: string[]) => {
   const files = paths.map((filePath) => fileFromPath(filePath));
   const supported = files.filter(isSupportedMediaFile);
   if (supported.length === 0) {
-    notifyMediaGenerationError(new Error("Drop an image, video, or audio file."));
+    notifyMediaGenerationError(new Error(translateNow("shell.files.dropMediaOnly")));
     return;
   }
   try {
     for (const file of supported) await importLocalMedia(file);
-    if (supported.length < files.length) notifyMediaGenerationError(new Error("Some files were skipped because they are not media."));
+    if (supported.length < files.length) notifyMediaGenerationError(new Error(translateNow("shell.files.skippedNonMedia")));
   } catch (error) {
     notifyMediaGenerationError(error);
   }
@@ -374,6 +376,7 @@ function WorkListBody({
   groupOf?: ReadonlyMap<string, SearchGroupId>;
   resetKey: string;
 }) {
+  const t = useT();
   const tk = useTokens();
   const [draggingMedia, setDraggingMedia] = useState(false);
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set());
@@ -405,13 +408,13 @@ function WorkListBody({
       out.push({
         kind: "heading",
         key: `h:${group.id}`,
-        label: RECENCY_LABELS[group.id] ?? SEARCH_GROUP_LABELS[group.id as SearchGroupId] ?? group.id,
+        label: t(RECENCY_LABEL_KEYS[group.id] ?? SEARCH_GROUP_LABEL_KEYS[group.id as SearchGroupId] ?? group.id),
         gapTop: g > 0,
       });
       for (const item of group.items) out.push({ kind: "item", key: item.id, item });
     }
     return out;
-  }, [bucketNowMs, groupOf, items]);
+  }, [bucketNowMs, groupOf, items, t]);
 
   const onVisibleRows = useCallback((visible: { first: number; last: number }) => {
     const first = Math.max(0, visible.first - 10);
@@ -456,9 +459,9 @@ function WorkListBody({
             minW={0}
             h={28}
             value={inputValue}
-            placeholder="Search anything"
+            placeholder={t("shell.files.searchPlaceholder")}
             placeholderColor={tk.c.textBase}
-            label="Search anything"
+            label={t("shell.files.searchPlaceholder")}
             {...look(embeddedSearch ? fontSize.sm : fontSize.base, 400)}
             color={tk.c.textStrong}
             keys={["Escape"]}
@@ -484,20 +487,20 @@ function WorkListBody({
             motif="search"
             size={embedded ? "compact" : "regular"}
             searching={searchingOlderActivity}
-            title={searchingOlderActivity ? "Searching…" : "No matches"}
-            detail={searchingOlderActivity ? undefined : `“${inputValue.trim()}”`}
-            body={searchingOlderActivity ? "Looking through older activity." : undefined}
+            title={searchingOlderActivity ? t("shell.files.searching") : t("shell.files.noMatches")}
+            detail={searchingOlderActivity ? undefined : t("shell.quotedQuery", { query: inputValue.trim() })}
+            body={searchingOlderActivity ? t("shell.files.searchingOlder") : undefined}
           />
         ) : showSearch ? (
           <EmptyState
             id="files-list-search-idle"
             motif="search"
             size={embedded ? "compact" : "regular"}
-            title="Nothing to search yet"
-            body="Files and tasks appear here as you work with Stella."
+            title={t("shell.files.searchIdleTitle")}
+            body={t("shell.files.searchIdleBody")}
           />
         ) : (
-          <EmptyState id="files-list-empty" motif="files" size={embedded ? "compact" : "regular"} title="No files yet" body="Files from Stella show up here." />
+          <EmptyState id="files-list-empty" motif="files" size={embedded ? "compact" : "regular"} title={t("shell.files.emptyTitle")} body={t("shell.files.emptyBody")} />
         )
       ) : (
         <col id={`files-list-scroll-${section}`} grow={1} minH={0} maxH={embedded ? 380 : undefined} scrollY pt={embedded ? 4 : 8} px={embedded ? 4 : 10} pb={embedded ? 4 : 14}>
@@ -685,6 +688,7 @@ export function WorkList({ section = "files", idleContent = null, embedded = fal
 const TRASH_PEEK_ARGS = { limit: 1 };
 
 const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
+  const t = useT();
   const tk = useTokens();
   const l = filesLook(tk);
   const { isCloudConversationReady } = useCloudConversationSession();
@@ -692,10 +696,10 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
   const trash = useBackendValue("drive.trash", isCloudConversationReady || localOwner ? TRASH_PEEK_ARGS : "skip");
   if (!trash || trash.files === 0) return null;
   return (
-    <row id="files-recently-deleted" role="button" label="Recently deleted" focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={10} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void openDriveTrashTab()}>
+    <row id="files-recently-deleted" role="button" label={t("shell.files.recentlyDeleted")} focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={10} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={() => void openDriveTrashTab()}>
       <Icon icon={Icons.stella.Trash2} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
       <text {...ROW_TEXT} grow={1} minW={0} color={tk.c.textBase} nowrap truncate>
-        Recently deleted
+        {t("shell.files.recentlyDeleted")}
       </text>
       <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
         {trash.files}
@@ -705,13 +709,14 @@ const RecentlyDeletedLink = memo(function RecentlyDeletedLink() {
 });
 
 const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count: number; onPress: () => void }) {
+  const t = useT();
   const tk = useTokens();
   const l = filesLook(tk);
   return (
-    <row id="files-other" role="button" label={`Other files, ${count}`} title="Code, logs, archives and the rest" focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={2} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onPress}>
+    <row id="files-other" role="button" label={t("shell.files.otherFilesLabel", { count })} title={t("shell.files.otherFilesTitle")} focusable shrink={false} align="center" gap={8} h={30} mx={10} mb={2} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onPress}>
       <Icon icon={Icons.stella.Code} size={15} strokeWidth={1.75} color={tk.c.textMuted} />
       <text {...ROW_TEXT} grow={1} minW={0} color={tk.c.textBase} nowrap truncate>
-        Other files
+        {t("shell.files.otherFiles")}
       </text>
       <text {...META_TEXT} shrink={false} color={tk.c.textWeak} features="'tnum' 1">
         {count}
@@ -721,19 +726,21 @@ const OtherFilesLink = memo(function OtherFilesLink({ count, onPress }: { count:
 });
 
 const OtherFilesHeader = memo(function OtherFilesHeader({ onBack }: { onBack: () => void }) {
+  const t = useT();
   const tk = useTokens();
   const l = filesLook(tk);
   return (
-    <row id="files-other-back" role="button" label="Back to files" focusable shrink={false} align="center" gap={6} h={32} mx={10} mt={8} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onBack}>
+    <row id="files-other-back" role="button" label={t("shell.files.backToFiles")} focusable shrink={false} align="center" gap={6} h={32} mx={10} mt={8} px={6} radius={radius.sm} hover={l.rowHover} focusRing={{ width: 2, offset: 0, color: tk.c.ring, radius: radius.sm }} onPress={onBack}>
       <Icon icon={Icons.stella.ChevronLeft} size={15} strokeWidth={2} color={tk.c.textMuted} />
       <text {...look(fontSize.base, 500)} grow={1} minW={0} color={tk.c.textStrong} nowrap truncate>
-        Other files
+        {t("shell.files.otherFiles")}
       </text>
     </row>
   );
 });
 
 export function FilesSection() {
+  const t = useT();
   const entries = useWorkFileEntries();
   const split = splitWorkFiles(entries);
   const [otherOpen, setOtherOpen] = useViewState("files.otherOpen", false);
@@ -745,7 +752,7 @@ export function FilesSection() {
         <WorkListFilesOnly
           key={showingOther ? "other" : "everyday"}
           section={showingOther ? "files-other" : "files"}
-          idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title="No files to open yet" body="Code, logs and archives are under Other files." /> : null}
+          idleContent={!showingOther && split.everyday.length === 0 && split.other.length > 0 ? <EmptyState id="files-list-only-other" motif="files" size="regular" title={t("shell.files.onlyOtherTitle")} body={t("shell.files.onlyOtherBody")} /> : null}
           embedded={false}
           entries={showingOther ? split.other : split.everyday}
         />

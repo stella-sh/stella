@@ -74,10 +74,11 @@ function HeaderAction({ id, label, icon, onPress }: { id: string; label: string;
 }
 
 function OfficeOutlineRail({ entries, kind, current, onJump }: { entries: OfficeOutlineEntry[]; kind: OfficeOutlineKind; current: number; onJump: (index: number) => void }) {
+  const t = useT();
   const tokens = useTokens();
   const tone = officeLook(tokens);
   return (
-    <col role="navigation" label={kind === "presentation" ? "Slides" : "Outline"} w={200} shrink={false} minH={0} gap={1} py={10} px={6} scrollY borderSides={[0, 1, 0, 0]} border={tokens.c.borderWeak} fill={tokens.c.background}>
+    <col role="navigation" label={kind === "presentation" ? t("shell.display.office.slides") : t("shell.display.office.outline")} w={200} shrink={false} minH={0} gap={1} py={10} px={6} scrollY borderSides={[0, 1, 0, 0]} border={tokens.c.borderWeak} fill={tokens.c.background}>
       {entries.map((entry, index) => {
         const isCurrent = index === current;
         return (
@@ -200,8 +201,8 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
       reportDetail(null);
       return;
     }
-    reportDetail(outlineKind === "presentation" ? `slide ${current + 1}` : (entries[current]?.label.slice(0, 32) ?? null));
-  }, [current, entries, outlineKind, reportDetail]);
+    reportDetail(outlineKind === "presentation" ? t("shell.display.office.slideDetail", { number: current + 1 }) : (entries[current]?.label.slice(0, 32) ?? null));
+  }, [current, entries, outlineKind, reportDetail, t]);
 
   const jumpTo = useCallback(
     (index: number) => {
@@ -218,8 +219,8 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
           canNext: current < entries.length - 1,
           previous: () => jumpTo(Math.max(0, current - 1)),
           next: () => jumpTo(Math.min(entries.length - 1, current + 1)),
-          previousLabel: outlineKind === "presentation" ? "Previous slide" : "Previous section",
-          nextLabel: outlineKind === "presentation" ? "Next slide" : "Next section",
+          previousLabel: outlineKind === "presentation" ? t("shell.display.office.previousSlide") : t("shell.display.office.previousSection"),
+          nextLabel: outlineKind === "presentation" ? t("shell.display.office.nextSlide") : t("shell.display.office.nextSection"),
         }
       : null,
   );
@@ -311,7 +312,7 @@ export function OfficeArtifactPanel({ previewRef }: { previewRef: OfficePreviewR
       {actionStatus || snapshot?.status === "ready" ? (
         <row shrink={false} align="center" justify="between" gap={10} minH={30} pt={6 + 1} px={12} pb={6} borderSides={[1, 0, 0, 0]} border={tone.rule}>
           <text {...look(fontSize.xs, 400)} color={tokens.c.textWeak}>
-            {snapshot?.updatedAt ? `Updated ${new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}` : t("shell.display.office.livePreview")}
+            {snapshot?.updatedAt ? t("shell.display.office.updatedAt", { time: new Date(snapshot.updatedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) }) : t("shell.display.office.livePreview")}
           </text>
           {actionStatus ? (
             <text {...look(fontSize.xs, 600)} color={tokens.c.textBase}>

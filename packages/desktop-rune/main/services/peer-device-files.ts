@@ -19,6 +19,7 @@ import {
   type DeviceFileStat,
   type DeviceFolderListing,
 } from "@stella/contracts/device-file-reads";
+import { t } from "./i18n-service.js";
 
 const REQUEST_TIMEOUT_MS = 60_000;
 const DEVICES_CACHE_MS = 10_000;
@@ -74,7 +75,7 @@ const CLASSICAL_PROOF_RECHECK_MS = 60 * 60_000;
 
 const readError = async (response: Response): Promise<PeerDeviceFileError> => {
   let code: DeviceRequestErrorCode = "failed";
-  let message = "That computer could not answer.";
+  let message = t("desktop.deviceFiles.computerNoAnswer");
   try {
     const parsed = (await response.json()) as {
       error?: { code?: unknown; message?: unknown };
@@ -110,7 +111,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
     const ownDeviceId = deps.getDeviceId();
     if (!baseUrl || !token || !ownDeviceId) {
       throw new PeerDeviceFileError(
-        "Sign in to open files from your other computers.",
+        t("desktop.deviceFiles.signedOutComputers"),
         "unauthorized",
       );
     }
@@ -157,7 +158,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
         return { response, hybrid: Boolean(proof.publicKey) };
       } catch {
         throw new PeerDeviceFileError(
-          "Couldn't reach Stella's cloud to open that file.",
+          t("desktop.deviceFiles.cloudUnreachable"),
           "network",
         );
       }
@@ -189,7 +190,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
     });
     const value = (await response.json().catch(() => null)) as unknown;
     if (!isDeviceFileStat(value)) {
-      throw new PeerDeviceFileError("That computer sent an unreadable answer.", "failed");
+      throw new PeerDeviceFileError(t("desktop.deviceFiles.unreadableAnswer"), "failed");
     }
     return value;
   };
@@ -245,7 +246,7 @@ export const createPeerDeviceFiles = (deps: Deps): PeerDeviceFiles => {
       });
       const listing = parseDeviceFolderListing(await response.json().catch(() => null));
       if (!listing) {
-        throw new PeerDeviceFileError("That computer sent an unreadable answer.", "failed");
+        throw new PeerDeviceFileError(t("desktop.deviceFiles.unreadableAnswer"), "failed");
       }
       return listing;
     },

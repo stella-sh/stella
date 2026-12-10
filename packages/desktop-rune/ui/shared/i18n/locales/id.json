@@ -64,7 +64,8 @@
         "add": "Tambah",
         "attachFiles": "Lampirkan berkas…",
         "capture": "Tangkapan layar",
-        "showStella": "Rekam layar"
+        "showStella": "Rekam layar",
+        "chooseFiles": "Pilih file"
       },
       "agentCompletion": {
         "openNamedThread": "Buka tugas: {title}",
@@ -156,6 +157,12 @@
           "saveVideo": "Simpan video ke Drive",
           "remove": "Hapus rekaman",
           "alt": "Momen dari rekaman layar Anda"
+        },
+        "pastedLines": {
+          "other": "{n} baris"
+        },
+        "pastedChars": {
+          "other": "{n} karakter"
         }
       },
       "contextRow": {
@@ -191,17 +198,20 @@
       },
       "filePreview": {
         "copy": "Salin",
-        "save": "Simpan"
+        "save": "Simpan",
+        "saved": "Tersimpan",
+        "saveFailed": "Tidak dapat menyimpan",
+        "copyFailed": "Tidak dapat menyalin"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "Tugas",
+        "ariaLabel": "Fokus: {title}",
+        "close": "Tutup fokus",
+        "closeHint": "Kembali ke seluruh percakapan (Esc)",
+        "error": "Tidak bisa memuat utas ini.",
+        "kickerAgent": "Tugas",
+        "kickerMessage": "Pesan",
+        "messageFallback": "Pesan",
         "errorTitle": "Tidak bisa memuat utas ini",
         "errorBody": "Tutup lalu buka lagi sebentar lagi."
       },
@@ -231,11 +241,11 @@
         "copied": "Disalin",
         "copy": "Salin",
         "more": "Tindakan lainnya",
-        "quote": "Quote",
+        "quote": "Kutip",
         "readAloud": "Bacakan",
         "reply": "Balas",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "Pilih teks",
+        "share": "Bagikan",
         "stopReading": "Hentikan pembacaan"
       },
       "messageRow": {
@@ -251,7 +261,7 @@
         "clickToEnlarge": "Klik untuk memperbesar {label}",
         "pastedTextLabel": "Teks tempelan",
         "pastedTextTitle": "Teks tempelan — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "Teks kutipan",
         "reactionsSummary": "Reaksi {reactions}",
         "showMoreChips": "Tampilkan {count} lagi",
         "stellaReaction": "Stella bereaksi {emoji}",
@@ -268,7 +278,7 @@
         "triggerLabel": "Model: {model}",
         "unavailable": "Tidak tersedia",
         "updateFailedTitle": "Tidak dapat memperbarui pengaturan model",
-        "planSuffix": "plan"
+        "planSuffix": "paket"
       },
       "modelMention": {
         "enginesLabel": "Mesin",
@@ -299,35 +309,40 @@
         "jumpToLatest": "Lompat ke balasan terbaru"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "(pesan kosong)",
+        "more": "+{count} lagi",
+        "openMessage": "Tampilkan pesan ini dan balasannya",
+        "openTask": "Tampilkan tugas ini dan pembaruannya",
+        "replyingToStella": "Membalas Stella",
+        "replyingToYou": "Membalas Anda",
+        "statusDone": "Selesai",
+        "statusFailed": "Gagal",
+        "statusStopped": "Dihentikan",
+        "statusRunning": "Sedang berjalan"
       },
       "screenshotPreview": {
         "alt": "Pratinjau tangkapan layar {index}"
       },
       "timeline": {
         "empty": "Mulai percakapan",
-        "loadingConversation": "Memuat percakapan"
+        "loadingConversation": "Memuat percakapan",
+        "loadingEarlier": "Memuat pesan sebelumnya..."
       },
       "userMessage": {
         "showLess": "Tampilkan lebih sedikit",
         "showMore": "Tampilkan lebih banyak"
       },
       "voiceSession": {
-        "label": "Berbicara dengan Stella"
+        "label": "Berbicara dengan Stella",
+        "durationHours": "{hours} jam {minutes} mnt",
+        "durationMinutes": "{minutes} mnt {seconds} dtk",
+        "durationSeconds": "{seconds} dtk"
       },
       "attach": {
         "failedTitle": "Tidak dapat melampirkan file",
         "failedDescription": "{names} tidak dapat dilampirkan. Simpan ke folder di komputer ini lalu coba lagi.",
-        "folderDescription": "{names} adalah folder. Lampirkan file di dalamnya sebagai gantinya."
+        "folderDescription": "{names} adalah folder. Lampirkan file di dalamnya sebagai gantinya.",
+        "readFailed": "Gagal membaca file: {name}"
       },
       "attachmentStrip": {
         "showMore": "Tampilkan {count} lagi",
@@ -356,6 +371,582 @@
       "welcome": {
         "intro": "Hai, aku Stella. Tidak seperti chatbot biasa, aku benar-benar bisa mengerjakan hal-hal untukmu di komputer dan di web sambil kita mengobrol.",
         "ask": "Katakan apa yang ingin kamu lepaskan dari pikiranmu. Ini sedikit gambaran yang bisa aku lakukan:"
+      },
+      "attachmentTray": {
+        "label": "Lampiran"
+      },
+      "cloudStatus": {
+        "retry": "Coba lagi",
+        "unreachable": "Tidak dapat menjangkau cloud Stella."
+      },
+      "sendFailure": {
+        "uploadFailed": "Unggahan gagal.",
+        "uploadFailedTitle": "{error} Klik untuk mencoba lagi.",
+        "retryUpload": "Coba unggah {name} lagi",
+        "notSent": "Tidak terkirim",
+        "retry": "Coba lagi",
+        "remove": "Hapus",
+        "notSentReason": "Tidak terkirim.",
+        "runtimeNotResponding": "Runtime Stella di komputer ini tidak merespons.",
+        "unconfirmed": "Stella tidak dapat memastikan pesan ini tersampaikan."
+      },
+      "evidence": {
+        "open": "Buka {title}",
+        "play": "Putar",
+        "pause": "Jeda",
+        "unavailable": "Tidak tersedia"
+      },
+      "working": {
+        "compacting": "Memadatkan",
+        "done": "Selesai",
+        "doneWith": "Selesai · {status}",
+        "retrying": "Mencoba lagi: {error}",
+        "compactingConversation": "Memadatkan percakapan…",
+        "thinking": "Berpikir",
+        "thinkingLong": "Memikirkannya matang-matang",
+        "commandFailed": "Perintah gagal",
+        "still": {
+          "searching": "Masih mencari",
+          "lookingForFiles": "Masih mencari file",
+          "drawing": "Masih menggambar",
+          "generating": "Masih membuatnya",
+          "onX": "Masih di X",
+          "runningIt": "Masih menjalankannya",
+          "workingOnIt": "Masih mengerjakannya",
+          "reading": "Masih membaca",
+          "writing": "Masih menulis",
+          "makingChanges": "Masih membuat perubahan",
+          "looking": "Masih melihat",
+          "browsing": "Masih menjelajah",
+          "usingTheComputer": "Masih menggunakan komputer",
+          "buildingIt": "Masih menyusunnya",
+          "lookingBack": "Masih menengok ke belakang",
+          "makingANote": "Masih mencatat",
+          "scheduling": "Masih menjadwalkan",
+          "waitingOnYou": "Masih menunggu Anda",
+          "askingForAccess": "Masih meminta akses",
+          "onIt": "Masih dikerjakan",
+          "filming": "Masih merekam",
+          "mappingItOut": "Masih memetakannya",
+          "checkingOnATask": "Masih mengecek satu tugas",
+          "checkingTasks": "Masih memeriksa tugas",
+          "checkingMyNotes": "Masih memeriksa catatan saya",
+          "switchingOver": "Masih beralih",
+          "movingOver": "Masih berpindah"
+        },
+        "status": {
+          "image": [
+            "Membuat sketsa",
+            "Menggambar",
+            "Menyusun sketsanya",
+            "Menggambarnya",
+            "Membuat mockup",
+            "Melukis gambar",
+            "Menyiapkan visual",
+            "Membuat gambar",
+            "Menuju ke sana"
+          ],
+          "mediaGenerate": [
+            "Membuatnya",
+            "Menghasilkannya",
+            "Memulai render",
+            "Meraciknya"
+          ],
+          "x": [
+            "Memeriksa X",
+            "Melihat di X",
+            "Mencari di X"
+          ],
+          "imageGen": [
+            "Membuat sketsa",
+            "Menggambar",
+            "Menyusun sketsanya",
+            "Menggambarnya",
+            "Membuat mockup",
+            "Melukis gambar",
+            "Menyiapkan visual",
+            "Membuat gambar",
+            "Memulai render",
+            "Menata adegan"
+          ],
+          "web": [
+            "Mencari",
+            "Mencari tahu",
+            "Menelusuri",
+            "Mengecek di internet",
+            "Mencari di web",
+            "Mengeceknya",
+            "Menjelajah",
+            "Memburunya",
+            "Bertanya ke internet",
+            "Mencari jawabannya"
+          ],
+          "schedule": [
+            "Menjadwalkan",
+            "Mengatur kalender",
+            "Menuliskannya di agenda",
+            "Mengamankan slotnya",
+            "Mencatat tanggalnya",
+            "Menambahkan ke kalender Anda",
+            "Mengunci waktunya",
+            "Menandainya",
+            "Membuat pengingat",
+            "Memasukkan ke jadwal"
+          ],
+          "context": [
+            "Menengok ke belakang",
+            "Memeriksa catatan saya",
+            "Memeriksa catatan terbaru",
+            "Mencari rujukannya",
+            "Memeriksa aktivitas terbaru",
+            "Mencari latar belakangnya",
+            "Mengejar ketertinggalan",
+            "Memahami situasinya",
+            "Melihat yang penting"
+          ],
+          "remember": [
+            "Mencatat",
+            "Mengarsipkannya",
+            "Menuliskannya",
+            "Mengingatnya baik-baik",
+            "Mencatatnya cepat",
+            "Menyimpannya untuk nanti",
+            "Menyimpannya di tempat aman",
+            "Menambahkan ke catatan saya"
+          ],
+          "agentWork": [
+            "Langsung dikerjakan",
+            "Sedang dikerjakan",
+            "Mengerti",
+            "Menanganinya",
+            "Mengurusnya",
+            "Membereskannya",
+            "Mengerjakannya",
+            "Mewujudkannya",
+            "Sebentar ya",
+            "Tunggu sebentar"
+          ],
+          "stopAgent": [
+            "Menghentikan",
+            "Meminta berhenti",
+            "Menyudahinya",
+            "Menghentikannya",
+            "Berhenti",
+            "Mundur dulu"
+          ],
+          "shellCommand": [
+            "Menjalankannya",
+            "Sedang dikerjakan",
+            "Menjalankan perintah",
+            "Menyelesaikannya",
+            "Langsung dikerjakan",
+            "Menanganinya",
+            "Mewujudkannya",
+            "Sebentar ya"
+          ],
+          "code": [
+            "Sedang dikerjakan",
+            "Menyelesaikannya",
+            "Langsung dikerjakan",
+            "Menanganinya",
+            "Mewujudkannya",
+            "Sebentar ya"
+          ],
+          "read": [
+            "Membaca",
+            "Memeriksanya",
+            "Melihat sebentar",
+            "Membaca sampai habis",
+            "Memeriksa file",
+            "Membaca sekilas",
+            "Membukanya",
+            "Membacanya"
+          ],
+          "write": [
+            "Menulis",
+            "Menyimpannya",
+            "Menuliskannya",
+            "Menuangkannya",
+            "Menyusun file",
+            "Merampungkan tulisannya",
+            "Menyiapkannya"
+          ],
+          "edit": [
+            "Mengedit",
+            "Membuat perubahan",
+            "Menyetelnya",
+            "Memperbaruinya",
+            "Menyempurnakannya",
+            "Menyesuaikan beberapa hal",
+            "Merapikannya"
+          ],
+          "applyPatch": [
+            "Membuat perubahan",
+            "Menerapkan perubahan",
+            "Mengedit kode",
+            "Menambalnya",
+            "Menyambungkannya",
+            "Merangkainya",
+            "Memperbarui kode"
+          ],
+          "strReplace": [
+            "Mengedit",
+            "Membuat perubahan",
+            "Menyetelnya",
+            "Memperbarui teks",
+            "Menukar beberapa bagian",
+            "Menyempurnakannya"
+          ],
+          "grep": [
+            "Mencari",
+            "Mencari tahu",
+            "Memburunya",
+            "Memindai",
+            "Menemukannya",
+            "Menggali lebih dalam",
+            "Mencari di file"
+          ],
+          "glob": [
+            "Mencari file",
+            "Menemukan file",
+            "Memindai folder",
+            "Menelusuri file",
+            "Melacak file",
+            "Menjelajahi file"
+          ],
+          "viewImage": [
+            "Melihat sebentar",
+            "Melihat gambar",
+            "Memeriksa gambar",
+            "Melihatnya",
+            "Mengamati gambarnya",
+            "Memeriksanya"
+          ],
+          "writeStdin": [
+            "Mengirim input",
+            "Mengetikkannya",
+            "Meneruskannya",
+            "Memasukkannya",
+            "Merespons",
+            "Mengirimkannya"
+          ],
+          "toolSearch": [
+            "Mencari alat yang tepat",
+            "Mencari alat",
+            "Memilih alat",
+            "Menelusuri alat",
+            "Menyiapkan alat",
+            "Memilih caranya"
+          ],
+          "requestCredential": [
+            "Meminta akses",
+            "Mengajukan akses",
+            "Meminta izin",
+            "Menyiapkan akses",
+            "Memeriksa akses",
+            "Meminta untuk terhubung"
+          ],
+          "askUser": [
+            "Bertanya kepada Anda",
+            "Memastikan dengan Anda",
+            "Menunggu Anda",
+            "Meminta keputusan Anda",
+            "Bertanya dulu",
+            "Meminta pendapat Anda"
+          ],
+          "requestSecureInput": [
+            "Meminta sebuah nilai",
+            "Mengajukan akses",
+            "Meminta Anda mengisinya",
+            "Menyiapkan akses",
+            "Menunggu sebuah nilai",
+            "Meminta detailnya"
+          ],
+          "useSecureValue": [
+            "Memakainya tanpa melihat",
+            "Mengisinya",
+            "Memasukkannya",
+            "Meneruskannya",
+            "Menyerahkannya",
+            "Menaruhnya"
+          ],
+          "multiToolUseParallel": [
+            "Menangani beberapa hal sekaligus",
+            "Mengerjakan beberapa hal",
+            "Bekerja secara paralel",
+            "Mengurus beberapa hal",
+            "Multitasking",
+            "Menjalankan semuanya bersamaan"
+          ],
+          "importSource": [
+            "Menariknya masuk",
+            "Mengimpornya",
+            "Membawanya masuk",
+            "Memuat sumber",
+            "Mengambilnya",
+            "Membaca isinya"
+          ],
+          "scriptDraft": [
+            "Menyusun draf",
+            "Membuat sketsanya",
+            "Menulis skrip",
+            "Merangkainya",
+            "Membuat kerangkanya",
+            "Menyusun langkah-langkahnya"
+          ],
+          "html": [
+            "Membangunnya",
+            "Merangkainya",
+            "Menata letaknya",
+            "Mendesainnya",
+            "Membuat mockup",
+            "Menyusun draf halaman"
+          ],
+          "computerUse": [
+            "Menggunakan komputer",
+            "Bekerja di desktop",
+            "Mengendalikan komputer",
+            "Menanganinya",
+            "Langsung dikerjakan"
+          ],
+          "browser": [
+            "Menggunakan browser",
+            "Mencari tahu",
+            "Menjelajah",
+            "Memeriksa halaman",
+            "Langsung dikerjakan"
+          ],
+          "task": [
+            "Langsung dikerjakan",
+            "Menanganinya",
+            "Sedang dikerjakan",
+            "Mengurusnya",
+            "Menyelesaikannya",
+            "Mewujudkannya"
+          ],
+          "cronAdd": [
+            "Menjadwalkannya",
+            "Menyiapkannya",
+            "Menambahkannya",
+            "Menuliskannya di agenda",
+            "Mengamankan slotnya"
+          ],
+          "cronList": [
+            "Memeriksa jadwal",
+            "Melihat apa yang direncanakan",
+            "Meninjau jadwal",
+            "Membuka jadwal"
+          ],
+          "cronRemove": [
+            "Membersihkannya",
+            "Menghapusnya",
+            "Membatalkannya",
+            "Mengeluarkannya dari jadwal"
+          ],
+          "cronRun": [
+            "Menjalankannya",
+            "Memulainya",
+            "Memicunya",
+            "Menggerakkannya"
+          ],
+          "cronUpdate": [
+            "Memperbarui jadwal",
+            "Menyesuaikannya",
+            "Menjadwalkan ulang",
+            "Menyetel waktunya"
+          ],
+          "heartbeatGet": [
+            "Mengecek kabar",
+            "Memeriksa denyutnya",
+            "Memeriksa status",
+            "Melihat perkembangannya"
+          ],
+          "heartbeatRun": [
+            "Menjalankan pemeriksaan",
+            "Mengecek kabar",
+            "Memeriksa denyutnya",
+            "Mengujinya"
+          ],
+          "heartbeatUpsert": [
+            "Menyimpan status",
+            "Memperbarui check-in",
+            "Mencatatnya di log",
+            "Merekamnya"
+          ],
+          "heartbeat": [
+            "Mengecek kabar",
+            "Memeriksa denyutnya",
+            "Memeriksa status"
+          ],
+          "bashOutput": [
+            "Memeriksa keluaran",
+            "Melihat hasilnya",
+            "Mengeceknya"
+          ],
+          "killShell": [
+            "Menghentikannya",
+            "Berhenti",
+            "Menyudahinya"
+          ],
+          "webSearch": [
+            "Mencari di web",
+            "Mencari tahu",
+            "Mengecek di internet",
+            "Mencari",
+            "Bertanya ke internet"
+          ],
+          "webFetch": [
+            "Membaca halaman",
+            "Membuka halaman",
+            "Memeriksa halaman",
+            "Membacanya secara online"
+          ],
+          "multiEdit": [
+            "Mengedit",
+            "Membuat perubahan",
+            "Menyetelnya",
+            "Memperbaruinya"
+          ],
+          "notebookEdit": [
+            "Mengedit notebook",
+            "Membuat perubahan",
+            "Memperbaruinya"
+          ],
+          "ls": [
+            "Mencari file",
+            "Memeriksa folder",
+            "Menjelajahi file"
+          ],
+          "find": [
+            "Mencari file",
+            "Menemukan file",
+            "Menelusuri file"
+          ],
+          "todoWrite": [
+            "Merencanakannya",
+            "Membuat rencana",
+            "Menyusun langkah-langkahnya"
+          ],
+          "noResponse": [
+            "Merampungkan",
+            "Menyelesaikan",
+            "Hampir selesai"
+          ],
+          "switchTo": [
+            "Beralih",
+            "Melanjutkan di tempat lain",
+            "Ganti haluan"
+          ],
+          "switchDestination": [
+            "Berpindah",
+            "Bertukar tempat",
+            "Melanjutkan di tempat lain",
+            "Menuju ke sana"
+          ],
+          "map": [
+            "Membuat peta",
+            "Memetakannya",
+            "Mencarinya di peta",
+            "Menandainya di peta"
+          ],
+          "connectorStatus": [
+            "Memeriksa koneksi Anda",
+            "Memeriksa akun Anda",
+            "Melihat apa yang terhubung"
+          ],
+          "videoGen": [
+            "Membuat video",
+            "Merekamnya",
+            "Menyalakan kamera",
+            "Memulai render"
+          ],
+          "history": [
+            "Menengok ke belakang"
+          ],
+          "taskHistory": [
+            "Mengecek satu tugas"
+          ],
+          "taskList": [
+            "Memeriksa tugas"
+          ],
+          "memory": [
+            "Memeriksa catatan saya",
+            "Menengok ke belakang",
+            "Membuka catatan saya"
+          ],
+          "slackMemory": [
+            "Memeriksa catatan saya",
+            "Menengok ke belakang",
+            "Mengejar ketertinggalan"
+          ],
+          "slackRepo": [
+            "Memilih repositori",
+            "Menentukan proyek"
+          ],
+          "fallback": [
+            "Sedang dikerjakan",
+            "Langsung dikerjakan",
+            "Sebentar ya",
+            "Tunggu sebentar",
+            "Menanganinya",
+            "Menyelidikinya",
+            "Mengusutnya"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "Menunggu {name}",
+        "working": "Bekerja…",
+        "completed": "Selesai",
+        "aMessage": "sebuah pesan",
+        "counts": {
+          "running": {
+            "other": "{count} berjalan"
+          },
+          "done": {
+            "other": "{count} selesai"
+          },
+          "stopped": {
+            "other": "{count} dihentikan"
+          },
+          "failed": {
+            "other": "{count} gagal"
+          },
+          "failedTask": {
+            "other": "{count} gagal — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "Model itu"
+      },
+      "resource": {
+        "canvas": "Kanvas"
+      },
+      "brainPlace": {
+        "thisComputer": "komputer ini",
+        "yourComputer": "komputer Anda",
+        "anotherComputer": "komputer lain",
+        "workingHereUntil": "Bekerja di komputer ini sampai {away} kembali",
+        "workingInCloudUntil": "Bekerja di cloud sampai {away} kembali",
+        "workingOnUntil": "Bekerja di {computer} sampai {away} kembali",
+        "signInRequired": "Masuk ke Stella untuk memilih tempat Stella berjalan.",
+        "conversationGone": "Percakapan ini tidak ada di akun ini.",
+        "readFailed": "Tempat Stella berjalan tidak dapat dibaca ({status})."
+      },
+      "notice": {
+        "outputLimit": "Jawaban Stella terpotong karena mencapai batas keluaran model.",
+        "couldntAnswer": "Stella belum bisa menjawab saat ini. Coba lagi.",
+        "claudeCodeMissing": "Stella tidak dapat menjawab: Claude Code belum terpasang di komputer ini.",
+        "stopped": "Dihentikan.",
+        "modelUnavailable": "{model} sedang tidak tersedia. Coba lagi beberapa menit lagi, atau pilih model lain.",
+        "couldntAnswerModelUnavailable": "Stella tidak dapat menjawab: {model} sedang tidak tersedia. Coba lagi beberapa menit lagi, atau pilih model lain.",
+        "geminiLimit": "Stella tidak dapat menjawab: akun Google Anda sudah mencapai batas penggunaan Gemini ({detail}).",
+        "couldntAnswerDetail": "Stella tidak dapat menjawab: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "Lihat rekaman ini.",
+        "attachedContext": "Bantu saya dengan konteks terlampir."
       }
     },
     "media": {
@@ -459,7 +1050,9 @@
         "submitting": "Mengirim…",
         "title": "Media",
         "transformVideo": "Ubah video"
-      }
+      },
+      "download3dModel": "Unduh model 3D",
+      "downloadResult": "Unduh hasil"
     },
     "usage": {
       "calls": {
@@ -545,7 +1138,15 @@
       },
       "truncatedWarning": "Menampilkan 10.000 panggilan terbaru dalam rentang ini. Persempit rentang waktu untuk total yang akurat.",
       "tryAgain": "Coba lagi",
-      "viewAllThreads": "Lihat semua utas"
+      "viewAllThreads": "Lihat semua utas",
+      "execution": {
+        "orchestrator": "Orkestrator",
+        "subAgent": "Subagen",
+        "agent": "Agen"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "tidak diketahui",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -562,7 +1163,13 @@
       "tryingOn": "Mencoba tampilan",
       "keep": "Simpan",
       "default": "Default",
-      "kept": "Disimpan. Minta Stella mengubah apa pun lainnya."
+      "kept": "Disimpan. Minta Stella mengubah apa pun lainnya.",
+      "places": "Tempat",
+      "age": {
+        "minutes": "{count} mnt",
+        "hours": "{count} jam",
+        "days": "{count} hr"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "Lewati ke akhir",
@@ -799,7 +1406,7 @@
         "usedOneTime": "dari penggunaan gratis Anda terpakai",
         "rollingNote": "Membagi penggunaan Anda agar satu periode sibuk tidak menghabiskan seminggu.",
         "weeklyNote": "Membagi penggunaan Anda agar satu minggu tidak menghabiskan sebulan.",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "Batas 5 jam dan batas mingguan membagi penggunaan Anda sepanjang bulan agar satu periode sibuk tidak menghabiskan semuanya.",
         "lighterModel": {
           "rolling": "Kamu sudah memakai {percent} dari batas {hours} jam, jadi chat baru memakai model yang lebih ringan sampai {date}.",
           "weekly": "Kamu sudah memakai {percent} dari batas mingguan, jadi chat baru memakai model yang lebih ringan sampai {date}.",
@@ -867,6 +1474,17 @@
         "pro": "Penggunaan lebih tinggi",
         "max": "Penggunaan tertinggi"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "Tingkatkan",
+      "descriptionWill": "{model} tidak tersedia pada paket {plan}. Stella akan memakai model yang direkomendasikannya. Tingkatkan paket untuk berganti model.",
+      "descriptionIs": "{model} tidak tersedia pada paket {plan}. Stella memakai model yang direkomendasikannya. Tingkatkan paket untuk berganti model."
+    },
+    "byok": {
+      "useMyOwnKey": "Pakai kunci saya sendiri"
+    },
+    "planUsage": {
+      "tabsLabel": "Paket dan penggunaan"
     }
   },
   "chat": {
@@ -943,65 +1561,218 @@
       "pillAction": "Hubungkan paket Anda",
       "continue": "Aku sudah menghubungkan {plan}. Lanjutkan.",
       "continueUpgraded": "Aku sudah pakai {plan}. Lanjutkan.",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "Atau hubungkan paket yang sudah kamu punya",
+      "orConnectChatGpt": "Atau hubungkan paket ChatGPT-mu",
+      "planReady": "Paket {plan} kamu sudah aktif.",
+      "planSending": "Paket {plan} kamu sudah aktif. Mengirim pesanmu…",
       "starterLead": "Kamu memakai AI pemula. Punya Claude, ChatGPT, atau Gemini?",
       "starterLeadChatGpt": "Kamu memakai AI pemula. Punya ChatGPT?",
       "starterAction": "Hubungkan tanpa biaya tambahan"
+    },
+    "providerError": {
+      "chooseModel": "Pilih model",
+      "upgrade": "Tingkatkan",
+      "openAiPlans": "Buka Paket AI",
+      "chatGptMissing": {
+        "title": "Masuk ke ChatGPT di komputer ini",
+        "description": "Model ChatGPT yang kamu pilih memerlukan ChatGPT yang sudah masuk di sini. Masuk di Pengaturan › Paket AI, atau pilih model lain."
+      },
+      "keyNeeded": {
+        "title": "Kunci penyedia diperlukan",
+        "description": "Stella tidak dapat memakai model yang kamu pilih karena kunci API-nya tidak ada atau tidak terbaca. Tambahkan atau periksa lagi di Model, atau pilih model lain.",
+        "descriptionNamed": "Stella tidak dapat memakai model yang kamu pilih karena kunci API {name} tidak ada atau tidak terbaca. Tambahkan atau periksa lagi di Model, atau pilih model lain.",
+        "addKey": "Tambahkan kunci {name}"
+      },
+      "modelUnavailable": {
+        "title": "Model tidak tersedia",
+        "routeDescription": "Stella tidak dapat memakai model yang kamu pilih. Pilih model lain untuk melanjutkan.",
+        "description": "Stella tidak dapat memakai model yang dipilih dengan penyedianya. Pilih model lain untuk melanjutkan."
+      },
+      "noModel": {
+        "title": "Tidak ada model yang tersedia",
+        "description": "Masuk untuk memakai Stella, atau tambahkan kunci penyediamu sendiri untuk melanjutkan."
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code tidak dapat dimulai"
+      },
+      "claudeUsageLimit": {
+        "title": "Batas penggunaan Claude tercapai",
+        "description": "Paket Claude-mu sudah mencapai batas penggunaannya. Coba lagi setelah batasnya direset."
+      },
+      "chatGptAuth": {
+        "title": "Masuk lagi ke ChatGPT",
+        "description": "ChatGPT mengakhiri sesi masuk di komputer ini. Masuk lagi di Paket AI, atau pilih model lain."
+      },
+      "chatGptPlanUnavailable": {
+        "title": "ChatGPT tidak mau menjalankan Stella di akun ini",
+        "description": "Menurut ChatGPT, akun atau ruang kerja ini tidak dapat memakai paketnya di aplikasi lain. Hubungkan akun ChatGPT yang paketnya mencakup Codex, atau pilih model lain."
+      },
+      "chatGptUsageLimit": {
+        "title": "Batas penggunaan ChatGPT tercapai",
+        "description": "Batas penggunaan paket ChatGPT-mu sudah tercapai. Pilih model lain sekarang, atau coba lagi setelah batasnya direset."
+      },
+      "geminiUsageLimit": {
+        "title": "Batas penggunaan Gemini tercapai",
+        "description": "Kuota Gemini atau kredit AI di akun Google-mu sudah habis. Pilih model lain sekarang, atau coba lagi setelah Google meresetnya."
+      },
+      "geminiLogin": {
+        "title": "Gemini sudah keluar di komputer ini",
+        "description": "Masuk dengan Google di Pengaturan › Paket AI, atau pilih model lain."
+      },
+      "providerUsageLimit": {
+        "title": "Batas penyedia modelmu tercapai",
+        "description": "Menurut penyedia model yang dipilih, paket, kuota, atau kreditmu sudah habis. Pilih model lain, atau periksa akun tersebut."
+      },
+      "rateLimit": {
+        "tooManyTitle": "Terlalu banyak permintaan sekaligus",
+        "title": "Batas penggunaan model tercapai",
+        "description": "Model ini mencapai batas penggunaan sementara. Pilih model lain atau coba lagi sebentar lagi.",
+        "stellaDetail": "Stella menerima lebih banyak permintaan model dari akun ini daripada yang bisa dilayaninya sekaligus. Tunggu satu menit lalu coba lagi."
+      },
+      "accountAuth": {
+        "title": "Silakan masuk lagi",
+        "description": "Kamu perlu menghubungkan ulang akunmu sebelum Stella bisa melanjutkan."
+      },
+      "providerAccess": {
+        "title": "Akses penyedia diperlukan",
+        "description": "Hubungkan ulang penyedia yang dipilih atau pilih model lain untuk melanjutkan."
+      },
+      "chatGptModelRestriction": {
+        "title": "Model ini tidak ada di paket ChatGPT-mu",
+        "description": "ChatGPT tidak menawarkan model yang dipilih untuk akun ini. Pilih salah satu model di paketmu."
+      },
+      "contextLimit": {
+        "title": "Obrolan ini terlalu panjang",
+        "description": "Mulai obrolan baru atau hapus beberapa lampiran, lalu coba lagi."
+      },
+      "contentBlocked": {
+        "title": "Model tidak dapat menjawab itu",
+        "description": "Model memblokir permintaan ini. Coba ubah kata-katanya atau pilih model lain."
+      },
+      "localModelUnreachable": {
+        "title": "Model lokalmu tidak berjalan"
+      },
+      "localModelMissing": {
+        "title": "Model lokal itu belum terpasang"
+      },
+      "timeout": {
+        "title": "Waktu respons habis",
+        "description": "Model terlalu lama merespons. Silakan coba lagi."
+      },
+      "network": {
+        "title": "Stella tidak dapat terhubung",
+        "description": "Periksa koneksi internetmu dan coba lagi."
+      },
+      "modelUnavailableNow": {
+        "title": "Model ini sedang tidak tersedia"
+      },
+      "couldntAnswer": {
+        "title": "Stella belum bisa menjawab saat ini"
+      },
+      "serviceUnavailable": {
+        "title": "Stella mengalami masalah koneksi",
+        "description": "Layanan model sedang tidak tersedia untuk sementara. Silakan coba lagi sebentar lagi."
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT tidak menerima permintaan itu",
+        "description": "ChatGPT menolak permintaan ini di paketmu. Coba lagi, atau pilih model lain."
+      },
+      "malformed": {
+        "title": "Stella tidak dapat mengirim permintaan itu",
+        "description": "Ada bagian dari format permintaan yang tidak diterima. Silakan coba lagi."
+      },
+      "unknown": {
+        "title": "Stella tidak dapat menyelesaikan",
+        "description": "Stella tidak dapat menyelesaikan balasan ini. Silakan coba lagi."
+      },
+      "planLimit": {
+        "description": "Stella dijeda sampai batasmu direset. Tambahkan kredit tambahan atau tingkatkan paket untuk lanjut sekarang."
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella masih memulai",
+      "startingDescription": "Silakan coba lagi sebentar lagi.",
+      "syncingTitle": "Proses masuk masih disinkronkan",
+      "syncingDescription": "Tunggu beberapa detik lalu coba lagi.",
+      "setupTitle": "Penyiapan Stella belum selesai",
+      "setupDescription": "Mulai ulang Stella lalu coba lagi.",
+      "couldNotStartTitle": "Stella tidak dapat dimulai",
+      "runtimeMissing": "Runtime Stella tidak tersedia.",
+      "runtimeUnavailable": "Runtime Stella tidak tersedia.",
+      "holdFailed": "Tidak dapat menahan pesan ini di belakang pesan sebelumnya. Kirim lagi sebentar lagi."
+    },
+    "messageNotSent": "Pesan tidak terkirim",
+    "messageNotDelivered": "Pesan tidak tersampaikan",
+    "safeguard": {
+      "failed": "Itu tidak berhasil: {error}",
+      "title": "Balasan ini dihentikan",
+      "titleAfterRemoval": "Masih dihentikan oleh sistem keamanan",
+      "description": "Ini bisa terjadi karena keliru. Hapus pesan yang membuatnya berhenti, lalu lanjutkan.",
+      "descriptionSwitch": "Ini bisa terjadi karena keliru. Hapus pesan yang membuatnya berhenti lalu lanjutkan, atau teruskan dengan {label}.",
+      "descriptionModel": "Sistem keamanan {model} menghentikannya. Ini bisa terjadi karena keliru. Hapus pesan yang membuatnya berhenti, lalu lanjutkan.",
+      "descriptionModelSwitch": "Sistem keamanan {model} menghentikannya. Ini bisa terjadi karena keliru. Hapus pesan yang membuatnya berhenti lalu lanjutkan, atau teruskan dengan {label}.",
+      "descriptionAfterRemoval": "Kemungkinan ada sesuatu di bagian awal percakapan yang memicunya. Hapus juga pesan-pesan ini, atau mulai dari awal: riwayat Anda tetap ada, dan Stella memulai lagi tanpa konteks sebelumnya.",
+      "remove": "Hapus pesan",
+      "continueWith": "Lanjutkan dengan {label}",
+      "startFresh": "Mulai dari awal",
+      "cleared": "Dimulai dari awal. Stella tidak lagi melihat percakapan sebelum titik ini.",
+      "continuing": "Melanjutkan dengan {label}.",
+      "stoppedReply": "Sistem keamanan model menghentikan balasan ini."
+    },
+    "messageSound": {
+      "unavailable": "Pengaturan suara pesan tidak tersedia di jendela ini."
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "Membatalkan…",
+      "done": "Selesai",
+      "finishing": "Menyelesaikan…",
+      "useCloudBrowser": "Gunakan browser Stella"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "Masukkan kode ini di situs tersebut, lalu kembali ke sini.",
+      "codeLabel": "Kode",
+      "copied": "Disalin",
+      "copy": "Salin kode",
+      "open": "Buka situs",
+      "title": "Masuk ke {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "Tidak berhasil. Coba lagi.",
+      "expired": "Proses masuk ini sudah tidak diperlukan.",
+      "liveView": "Tidak dapat memuat halaman masuk. Coba lagi.",
+      "liveViewBoundary": "Tidak dapat memuat halaman masuk.",
+      "verificationUrl": "Tidak dapat membuka halaman itu."
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "Masukkan kode untuk {origin}",
+      "open": "Buka",
+      "signIn": "Masuk ke {origin}",
+      "title": "Perlu tindakan Anda"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "Stella akan meminta Anda masuk lagi lain kali.",
+      "confirmTitle": "Keluar dari semua situs?",
+      "defaultProfile": "Login tersimpan",
+      "description": "Situs tempat Stella sudah masuk untuk Anda.",
+      "reset": "Atur ulang",
+      "resetComplete": "Sudah keluar dari semua situs.",
+      "resetFailed": "Tidak dapat keluar. Coba lagi.",
+      "resetting": "Mengatur ulang…",
+      "title": "Login browser"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "Masuk untuk melanjutkan. Stella tidak dapat melihat apa yang Anda ketik.",
+      "checking": "Menyelesaikan proses masuk ke {origin}",
+      "frameTitle": "Masuk ke {origin}",
+      "localNotice": "Stella tidak dapat melihat apa yang Anda ketik",
+      "localOriginFallback": "Beralih ke browser Stella untuk menyelesaikan proses masuk.",
+      "localTransferFallback": "Tidak dapat mengonfirmasi proses masuk itu. Coba lagi di browser Stella.",
+      "preparing": "Memuat halaman masuk…",
+      "privateNotice": "Stella tidak dapat melihat apa yang Anda ketik",
+      "resumingBody": "Stella akan melanjutkan dari titik terakhirnya.",
+      "title": "Masuk ke {origin}"
     }
   },
   "cloudConnector": {
@@ -1019,7 +1790,9 @@
       "connected": "Google terhubung",
       "connectedBody": "{email} terhubung ke Stella.",
       "failed": "Google tidak terhubung",
-      "failedBody": "Mulai hubungkan Google lagi dari Stella."
+      "failedBody": "Mulai hubungkan Google lagi dari Stella.",
+      "signInFirst": "Masuk ke Stella, lalu hubungkan Google lagi.",
+      "checkConnection": "Periksa koneksi Anda dan coba lagi."
     }
   },
   "common": {
@@ -1045,12 +1818,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "Diktekan pesan",
+      "dictateStop": "Hentikan dikte dan kirim",
+      "readAloudOff": "Bacakan balasan: nonaktif",
+      "readAloudOn": "Bacakan balasan: aktif",
+      "voice": "Mulai percakapan suara",
+      "voiceStop": "Akhiri percakapan suara"
     },
     "badge": {
       "running": {
@@ -1058,20 +1831,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Buka di Stella",
+      "typing": "Stella sedang membalas"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Tanya Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "Tutup kolom pesan",
+      "open": "Tanya Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "Sembunyikan pendamping",
+      "openStella": "Buka Stella",
+      "quit": "Keluar dari Stella"
     }
   },
   "desktop": {
@@ -1085,6 +1858,13 @@
         "quit": "Keluar",
         "relaunch": "Jalankan ulang",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OKE",
+        "copyCommand": "Salin perintah",
+        "message": "Linux dapat menutup Stella tanpa peringatan di komputer ini",
+        "detailNoRtkit": "Stella dijalankan dengan batas CPU realtime 0, sehingga Linux dapat menutup sebagian darinya tanpa peringatan: jendela bisa dimuat ulang atau Stella bisa keluar sendiri.\n\nIni terjadi jika RealtimeKit (rtkit) tidak terpasang: PipeWire lalu menetapkan batas itu di desktop Anda, dan setiap aplikasi yang Anda buka dari sana mewarisinya.\n\nUntuk memperbaikinya, pasang rtkit (misalnya {pacman}, atau {apt}), lalu logout dan login kembali.\n\nAtau, tanpa memasang apa pun, matikan permintaan realtime PipeWire untuk aplikasi: tombol {button} menyalin perintahnya ke papan klip Anda. Jalankan di terminal, lalu logout dan login kembali.",
+        "detailInherited": "Stella dijalankan dengan batas CPU realtime 0, sehingga Linux dapat menutup sebagian darinya tanpa peringatan: jendela bisa dimuat ulang atau Stella bisa keluar sendiri.\n\nApa pun yang membuka Stella meneruskan batas itu. Logout dan login kembali, lalu buka Stella dari menu aplikasi Anda. Jika masih terjadi, jalankan {command} di terminal: hasilnya seharusnya bukan 0. Desktop tanpa RealtimeKit (rtkit) menyebabkan hal ini melalui PipeWire, dan memasang rtkit akan memperbaikinya."
       }
     },
     "oauth": {
@@ -1113,6 +1893,309 @@
     },
     "update": {
       "holding": "Memperbarui Stella"
+    },
+    "startup": {
+      "profileInUse": "Salinan Stella lain masih berjalan di komputer ini dan tidak merespons. Memulai ulang komputer akan menghentikannya.",
+      "failedFallback": "Stella mengalami kesalahan saat memulai."
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "Perubahan ini membuat Stella tidak berjalan, jadi perubahan ini dibatalkan.",
+        "stoppedShowing": "Perubahan ini membuat Stella tidak tampil, jadi perubahan ini dibatalkan.",
+        "runtimeStopped": "Perubahan ini membuat runtime Stella tidak bisa dimulai, jadi perubahan ini dibatalkan.",
+        "runtimeWouldNotStart": "Runtime Stella tidak bisa dimulai dengan perubahan ini, jadi perubahan ini tidak ditambahkan.",
+        "windowCouldNotShow": "Jendela tidak dapat menampilkan perubahan ini."
+      },
+      "unknownUpdate": "Pembaruan tidak dikenal."
+    },
+    "menu": {
+      "delete": "Hapus",
+      "forceReload": "Muat Ulang Paksa",
+      "bringAllToFront": "Bawa Semua ke Depan",
+      "help": "Bantuan",
+      "hideOthers": "Sembunyikan Lainnya",
+      "minimize": "Kecilkan",
+      "pasteAndMatchStyle": "Tempel dan Cocokkan Gaya",
+      "redo": "Ulang",
+      "actualSize": "Ukuran Sebenarnya",
+      "selectAll": "Pilih Semua",
+      "services": "Layanan",
+      "openRecent": "Buka Terbaru",
+      "clearMenu": "Bersihkan Menu",
+      "showSubstitutions": "Tampilkan Penggantian",
+      "smartQuotes": "Tanda Kutip Cerdas",
+      "smartDashes": "Tanda Pisah Cerdas",
+      "textReplacement": "Penggantian Teks",
+      "startSpeaking": "Mulai Berbicara",
+      "stopSpeaking": "Berhenti Berbicara",
+      "toggleDeveloperTools": "Alihkan Alat Pengembang",
+      "toggleFullScreen": "Alihkan Layar Penuh",
+      "undo": "Urungkan",
+      "showAll": "Tampilkan Semua",
+      "window": "Jendela",
+      "zoom": "Zoom",
+      "zoomIn": "Perbesar",
+      "zoomOut": "Perkecil",
+      "checkSpellingWhileTyping": "Periksa Ejaan Saat Mengetik",
+      "file": "File",
+      "edit": "Edit",
+      "view": "Lihat",
+      "share": "Bagikan",
+      "closeWindow": "Tutup Jendela",
+      "close": "Tutup",
+      "about": "Tentang",
+      "aboutApp": "Tentang {app}",
+      "hideApp": "Sembunyikan {app}",
+      "quitApp": "Keluar dari {app}",
+      "exit": "Keluar",
+      "quit": "Keluar",
+      "substitutions": "Penggantian",
+      "speech": "Ucapan"
+    },
+    "power": {
+      "working": "Stella sedang bekerja"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "Aplikasi ini sudah tidak ada di komputer ini.",
+        "noHelper": "Aplikasi ini tidak memiliki program pembantu di komputer ini.",
+        "untrusted": "Program pembantu aplikasi ini tidak berjalan untuk perangkat lain: bukan Stella yang menyimpannya di komputer ini.",
+        "changed": "Program pembantu aplikasi ini berubah sejak Stella menyimpannya, jadi tidak dijalankan. Minta Stella di komputer ini untuk menyimpan aplikasinya lagi.",
+        "badPath": "Itu bukan jalur pada program pembantu aplikasi.",
+        "badMethod": "Program pembantu aplikasi tidak dapat menerima permintaan {method}.",
+        "tooLarge": "Data yang dikirim aplikasi ke program pembantunya dari perangkat lain dibatasi hingga {megabytes} MB."
+      },
+      "media": {
+        "micDidNotStart": "Mikrofon tidak menyala: pastikan ada mikrofon yang terhubung dan Stella boleh menggunakannya",
+        "micUnavailable": "Mikrofon tidak tersedia: mikrofon dinonaktifkan di pengaturan Stella, atau Stella tidak diizinkan menggunakannya",
+        "micCouldNotOpen": "Mikrofon tidak dapat dibuka",
+        "micStopped": "Mikrofon berhenti",
+        "audioTookTooLong": "Audio itu terlalu lama dibaca",
+        "audioTooLong": "Audio itu terlalu panjang untuk ditranskripsi",
+        "audioSampleRate": "Laju sampel audio itu bukan yang dapat dibaca Stella",
+        "audioChannels": "Audio itu memiliki lebih banyak kanal daripada yang dapat dibaca Stella",
+        "dictationNotReady": "Dikte Stella belum siap: coba lagi sebentar lagi"
+      },
+      "versionGone": "Versi itu sudah tidak ada di percakapan ini.",
+      "engineDidNotStart": "Mesin jendela Stella tidak memulainya (tidak ada jawaban dalam {seconds} dtk)",
+      "fileGone": "File tampilan ini sudah tidak ada.",
+      "cannotRead": "Tidak dapat membaca tampilan: {error}",
+      "folders": {
+        "nothingAt": "Tidak ada apa pun di “{path}” dalam folder ini",
+        "gone": "Folder “{name}” sudah tidak ada: pilih lagi",
+        "moved": "Folder “{name}” dipindahkan atau berubah: pilih lagi",
+        "replaced": "Folder “{name}” digantikan oleh folder lain: pilih lagi",
+        "protected": "Itu data milik Stella sendiri, yang tidak dapat dijangkau tampilan: pilih folder lain",
+        "cannotRead": "Sistem tidak mengizinkan Stella membaca “{path}”",
+        "cannotChange": "Sistem tidak mengizinkan Stella mengubah “{path}”",
+        "exists": "“{path}” sudah ada",
+        "outside": "“{path}” mengarah ke luar folder, jadi tampilan tidak dapat menjangkaunya",
+        "needsView": "Folder berfungsi di Tampilan atau Aplikasi buatan alat view yang terbuka di komputer ini",
+        "protectedPath": "“{path}” adalah data milik Stella sendiri, yang tidak dapat dijangkau tampilan",
+        "notFolderAnymore": "“{name}” bukan lagi folder",
+        "fileInPath": "“{name}” di “{path}” adalah file, bukan folder",
+        "folderNotFile": "“{path}” adalah folder, bukan file",
+        "tooBigToRead": "“{path}” berukuran {size} MB; tampilan membaca file hingga {max} MB (gunakan {call} untuk menampilkan atau menyimpan file yang lebih besar)",
+        "isFolder": "“{path}” adalah folder",
+        "fileNotFolder": "“{path}” adalah file, bukan folder",
+        "isFile": "“{path}” adalah file",
+        "copyEntries": "Satu penyalinan dapat membuat hingga {count} file dan folder",
+        "copyBytes": "Satu penyalinan dapat membawa hingga {gigabytes} GB",
+        "tooBigToHold": "“{path}” lebih besar dari {gigabytes} GB, terlalu besar untuk ditampung tampilan",
+        "holdsData": "“{path}” berisi data milik Stella sendiri, yang tidak dapat dipindahkan atau disalin oleh tampilan",
+        "insideItself": "“{path}” tidak dapat dimasukkan ke dalam dirinya sendiri",
+        "existsOverwrite": "“{path}” sudah ada (berikan {option} untuk menggantinya)",
+        "onlyFileReplaces": "“{path}” sudah ada di sana; file hanya dapat digantikan oleh file",
+        "differentDisks": "“{from}” dan “{to}” berada di disk yang berbeda: salin dulu, lalu hapus aslinya",
+        "notThisView": "Folder itu bukan lagi milik tampilan ini: pilih lagi dengan {call}",
+        "pickedGone": "{path} tidak ada",
+        "pickedNotFolder": "{path} bukan folder",
+        "wholeDisk": "Seluruh disk tidak dapat menjadi folder tampilan: pilih salah satu folder di dalamnya",
+        "bytesLimit": "Byte dari tampilan dapat berukuran hingga {megabytes} MB",
+        "holdsDataRemove": "“{path}” berisi data milik Stella sendiri, yang tidak dapat dihapus oleh tampilan"
+      },
+      "trash": {
+        "otherDisk": "{name} berada di disk yang berbeda dengan Tong Sampah, jadi tidak dihapus",
+        "failed": "{name} tidak dapat dipindahkan ke Tong Sampah ({error})",
+        "recycleBinFailed": "{name} tidak dapat dipindahkan ke Keranjang Sampah",
+        "recycleBinFailedDetail": "{name} tidak dapat dipindahkan ke Keranjang Sampah: {error}",
+        "none": "Sistem ini tidak memiliki tempat sampah yang dapat digunakan Stella"
+      },
+      "files": {
+        "limit": "File dari tampilan dapat berukuran hingga {megabytes} MB",
+        "tooBig": "{name} lebih besar dari {megabytes} MB, terlalu besar untuk dibaca di tampilan"
+      }
+    },
+    "draftPreview": {
+      "gone": "Draf “{name}” sudah tidak dalam proses (sudah selesai atau dihapus).",
+      "title": "Pratinjau: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "Dikte lain dimulai.",
+      "stopped": "Mikrofon berhenti.",
+      "couldNotOpen": "Mikrofon tidak dapat dibuka.",
+      "takenElsewhere": "Bagian lain di Stella mulai menggunakan mikrofon."
+    },
+    "fileDialog": {
+      "images": "Gambar",
+      "files": "File"
+    },
+    "files": {
+      "missingSource": "File sumber tidak ada.",
+      "onlyFiles": "Hanya file yang dapat disimpan.",
+      "missingLink": "Tautan file tidak ada.",
+      "onlyWebLinks": "Hanya tautan web yang dapat disimpan.",
+      "downloadFailed": "Tidak dapat mengunduh file ({status}).",
+      "couldNotReadImage": "Tidak dapat membaca gambar.",
+      "nothingCopyableInAttachment": "Tidak ada isi lampiran yang dapat disalin.",
+      "nothingToCopy": "Tidak ada yang bisa disalin."
+    },
+    "lockedComputerUse": {
+      "macOnly": "Penggunaan komputer saat terkunci hanya tersedia di macOS.",
+      "statusUnavailable": "Status penggunaan komputer saat terkunci tidak tersedia.",
+      "enableFailed": "Gagal mengaktifkan penggunaan komputer saat terkunci.",
+      "installIncomplete": "Pemasangan penggunaan komputer saat terkunci tidak selesai."
+    },
+    "permissions": {
+      "resetScreen": "Atur ulang izin layar untuk Stella?",
+      "resetMicrophone": "Atur ulang izin mikrofon untuk Stella?",
+      "resetDetail": "Stella perlu meminta izin ini lagi saat Anda berikutnya menggunakan fitur yang memerlukannya."
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Katalog model runtime Stella belum siap."
+    },
+    "shortcuts": {
+      "unavailable": "Pintasan {label} “{shortcut}” tidak tersedia.",
+      "keptInstead": "{error} Sebagai gantinya, “{shortcut}” tetap aktif.",
+      "noFallback": "{error} Tidak ada pintasan cadangan yang aktif.",
+      "dictation": "Dikte",
+      "voiceRealtime": "Suara realtime",
+      "recordScreen": "Rekam layar"
+    },
+    "voice": {
+      "addOpenAiKey": "Tambahkan kunci OpenAI di Model agar bisa digunakan untuk suara.",
+      "addXaiKey": "Tambahkan kunci xAI di Model agar bisa digunakan untuk suara.",
+      "standInRefused": "AI di salinan ini adalah pengganti, yang menjawab dari skripnya dan tidak menghubungi penyedia sungguhan: suara tidak tersedia di sini (jalankan salinan dengan --ai real untuk menggunakannya)."
+    },
+    "remoteExecution": {
+      "notificationTitle": "Izinkan pekerjaan dari perangkat Anda yang lain?",
+      "notificationBodyNamed": "{device} meminta untuk menjalankan pekerjaan di komputer ini. Buka Stella untuk menjawab.",
+      "notificationBody": "Perangkat Anda yang lain meminta untuk menjalankan pekerjaan di komputer ini. Buka Stella untuk menjawab."
+    },
+    "chatAlert": {
+      "unread": {
+        "other": "{count} pesan belum dibaca dari Stella"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella masih mengonfirmasi proses masuk Anda.",
+      "verificationTimeout": "Verifikasi manusia tidak selesai di browser Anda. Coba lagi.",
+      "verificationBrowser": "Stella tidak dapat membuka browser Anda untuk verifikasi manusia.",
+      "unreachable": "Layanan autentikasi tidak dapat dijangkau.",
+      "malformedSession": "Layanan autentikasi mengembalikan data sesi yang rusak.",
+      "verificationPending": "Verifikasi sesi masih tertunda.",
+      "sessionListUnreadable": "Daftar sesi yang diterima tidak dapat dibaca.",
+      "sessionInactive": "Sesi itu sudah tidak aktif."
+    },
+    "agentWork": {
+      "backgroundWork": "Pekerjaan latar belakang",
+      "canvas": "Kanvas",
+      "workingOnTasks": {
+        "other": "Mengerjakan {count} tugas"
+      },
+      "progress": "{completed} dari {total} selesai",
+      "finished": "Selesai",
+      "workingInBackground": "Bekerja di latar belakang",
+      "task": "Tugas"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella perlu membuka {name} di browser Anda. Masukkan kode yang ditampilkan di sini untuk menyetujui koneksi.",
+      "purpose": "Hubungkan {name}",
+      "apiKeyDetail": "Stella memerlukan kunci {name} Anda untuk menggunakannya. Kunci disimpan di komputer ini hanya untuk {name} dan tidak pernah diperlihatkan kepada agen.",
+      "keyLabel": "Kunci {name}",
+      "withCode": "{description} Masukkan kode ini di sana: {code}",
+      "openDefault": "Stella perlu membuka {name} di browser Anda.",
+      "signInDetail": "Stella perlu Anda masuk ke {name} di browser Anda.",
+      "signInLabel": "Masuk ke {name}",
+      "openSignInPage": "Buka halaman masuk",
+      "notNow": "Nanti saja"
+    },
+    "browserExtensionConnect": {
+      "name": "Ekstensi browser Stella",
+      "description": "Memungkinkan Stella bekerja di browser Anda sendiri, di tab miliknya sendiri, sehingga situs terbuka dalam keadaan sudah masuk sebagai Anda.",
+      "reason": "Browser Stella berfungsi tanpa ekstensi ini, tetapi tugas ini memerlukan situs tempat Anda sudah masuk.",
+      "rootUnavailable": "Folder root Stella tidak tersedia.",
+      "failed": "Koneksi gagal."
+    },
+    "drive": {
+      "notReadyToDownload": "{name} hanya disimpan secara online di Stella Drive, dan Stella belum siap mengunduhnya. Coba lagi sebentar lagi.",
+      "onlineOnly": "{name} hanya disimpan secara online. Sambungkan ke internet untuk membukanya.",
+      "downloadFailedDetail": "Stella Drive tidak dapat mengunduh {name} ({error}).",
+      "downloadFailed": "Stella Drive tidak dapat mengunduh {name}."
+    },
+    "deviceFiles": {
+      "signedOut": "Masuk untuk membuka file dari perangkat Anda yang lain.",
+      "computerNoAnswer": "Komputer itu tidak dapat menjawab.",
+      "signedOutComputers": "Masuk untuk membuka file dari komputer Anda yang lain.",
+      "cloudUnreachable": "Tidak dapat menjangkau cloud Stella untuk membuka file itu.",
+      "unreadableAnswer": "Komputer itu mengirim jawaban yang tidak dapat dibaca."
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter menolak kunci API Anda. Periksa di Model, di bagian OpenRouter.",
+      "openRouterNoCredit": "Kredit akun OpenRouter Anda habis.",
+      "openRouterFailedDetail": "OpenRouter tidak dapat mentranskripsi itu ({status}): {error}.",
+      "openRouterFailed": "OpenRouter tidak dapat mentranskripsi itu ({status}).",
+      "endedEarly": "Dikte berakhir sebelum ditranskripsi.",
+      "slowToGetReady": "Dikte di komputer ini terlalu lama bersiap.",
+      "tooSlow": "Dikte di komputer ini memakan waktu terlalu lama.",
+      "onDeviceMissing": "Dikte di perangkat belum terpasang.",
+      "onDeviceStopped": "Dikte di perangkat berhenti.",
+      "onDeviceFailed": "Dikte di perangkat gagal ({code})."
+    },
+    "modelDownload": {
+      "locked": "Stella lain di komputer ini sedang mengunduh model ini.",
+      "lockedDictation": "Stella lain di komputer ini sedang mengunduh model dikte.",
+      "lockedWakeWord": "Stella lain di komputer ini sedang mengunduh model kata pemicu."
+    },
+    "showStella": {
+      "windowUnavailable": "Jendela Stella tidak dapat dibuka untuk menyiapkan rekaman.",
+      "notWaiting": "Rekaman ini sudah tidak menunggu.",
+      "discarded": "Rekaman dibuang.",
+      "notInstalled": "Perekaman layar belum terpasang di komputer ini."
+    },
+    "officePreview": {
+      "failed": "Pratinjau Office gagal.",
+      "timedOut": "Waktu pratinjau Office habis.",
+      "unsupportedFormat": "Pratinjau Office mendukung file .docx, .xlsx, .xlsm, dan .pptx.",
+      "deviceOffline": "File ini ada di {device}, yang sedang tidak online. Buka Stella di sana untuk melihat pratinjaunya.",
+      "notAFile": "Target pratinjau Office bukan file: {path}"
+    },
+    "display": {
+      "driveUnavailable": "Drive Anda sedang tidak tersedia.",
+      "noPagePreview": "Halaman ini tidak memiliki pratinjau.",
+      "notAFolder": "Bukan folder: {path}",
+      "fileTooLarge": "File terlalu besar untuk ditampilkan ({size} byte, batas {limit})."
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Browser Stella berfungsi, tetapi tanpa login browser Anda: instans Stella ini menjalankan jembatan browser terisolasi yang tidak dapat dijangkau ekstensi browser (tidak ada host native-messaging, port loopback privat). Jalankan aplikasi Stella yang terpasang, atau mulai instans ini dengan {setting}, untuk menggunakan login Anda.",
+        "bridgeMissing": "Biner jembatan stella-browser tidak terpasang untuk platform ini, sehingga agen tidak dapat mengendalikan Browser Stella dan login Anda tidak dapat diimpor. Pasang ulang atau pulihkan stella-browser.",
+        "extensionNotInstalled": "Browser Stella berfungsi tanpa ekstensi, tetapi halaman terbuka dalam keadaan belum masuk. Untuk menggunakan login browser Anda, pasang ekstensi browser Stella dari {url}, lalu tekan Hubungkan di panel Browser Stella.",
+        "extensionDisconnected": "Browser Stella berfungsi, tetapi saat ini tidak menggunakan login browser Anda: ekstensi browser Stella sudah terpasang tetapi tidak tersambung ke jembatan. Buka atau fokuskan sebuah tab di browser tempat ekstensi itu terpasang, lalu tekan Hubungkan di panel Browser Stella.",
+        "authorizationFailed": "Browser Stella berfungsi, tetapi tidak dapat memperoleh otorisasi dari daemon jembatan browser untuk mengimpor login Anda. Memulai ulang Stella akan menerbitkan ulang tokennya.",
+        "connectionLost": "Browser Stella berfungsi, tetapi kehilangan sambungan ke jembatan browser, sehingga login Anda tidak tetap tersinkron. Stella terus mencoba lagi.",
+        "unreachable": "Browser Stella berfungsi, tetapi tidak dapat menjangkau jembatan browser untuk mengimpor login Anda. Stella memulai ulang jembatan dan mencoba lagi; jembatan tetap tidak aktif.",
+        "withDetail": "{message} ({detail})"
+      },
+      "newTab": "Tab baru",
+      "invalidAddress": "Masukkan alamat web yang valid.",
+      "unsupportedScheme": "Hanya URL http, https, dan about:blank yang diizinkan.",
+      "closed": "Browser dalam aplikasi telah ditutup.",
+      "previewOnlyStella": "Tab pratinjau Stella hanya menampilkan Stella.",
+      "pageStopped": "Halaman browser berhenti: {reason}."
+    },
+    "memory": {
+      "eraseAccountFirst": "Memori komputer ini disinkronkan dengan akun Anda: hapus dulu memori akun, lalu memori komputer ini."
     }
   },
   "errors": {
@@ -1168,11 +2251,73 @@
         "body": "Yang Anda ucapkan sekarang akan ditulis setelah selesai.",
         "failedTitle": "Tidak dapat mengunduh dikte",
         "failedBody": "Stella akan mencoba lagi sebentar lagi."
+      },
+      "errors": {
+        "audioReleased": "Audio dikte dilepas saat memulai.",
+        "noSound": "Mikrofon tidak menghasilkan suara apa pun.",
+        "onlySilence": "Mikrofon hanya menghasilkan keheningan.",
+        "streamUnavailable": "Aliran dikte tidak tersedia.",
+        "failed": "Dikte gagal.",
+        "signInRequired": "Masuk ke Stella untuk memakai dikte.",
+        "connectTimeout": "Dikte terlalu lama terhubung.",
+        "connectFailed": "Tidak dapat terhubung ke dikte.",
+        "cancelled": "Dikte dibatalkan.",
+        "noFinalTranscript": "Dikte berakhir tanpa transkrip akhir.",
+        "disconnected": "Dikte terputus.",
+        "audioTimeout": "Dikte terlalu lama menerima audio.",
+        "notConnected": "Dikte tidak terhubung.",
+        "finishTimeout": "Dikte terlalu lama selesai.",
+        "unavailableHere": "Dikte tidak tersedia di jendela ini.",
+        "microphoneStopped": "Mikrofon berhenti.",
+        "onDeviceUnavailable": "Dikte di perangkat tidak tersedia di jendela ini.",
+        "failedStatus": "Dikte gagal ({status})."
       }
     },
     "voice": {
       "needsSetupTitle": "Suara perlu disiapkan",
-      "signInTitle": "Masuk untuk memakai suara"
+      "signInTitle": "Masuk untuk memakai suara",
+      "errors": {
+        "requestFailedDetail": "Permintaan suara gagal ({status}): {message}",
+        "leaseEndedConnecting": "Lease suara realtime berakhir saat menghubungkan",
+        "connectionLost": "Koneksi terputus",
+        "connectionLostConnecting": "Koneksi suara realtime terputus saat menghubungkan",
+        "backendUnavailable": "Backend Stella tidak tersedia di perangkat ini.",
+        "sessionClosed": "Sesi suara realtime ditutup",
+        "leaseInvalid": "Lease suara realtime tidak valid",
+        "leaseExpired": "Lease suara realtime kedaluwarsa",
+        "allowanceUsed": "Sesi suara ini menghabiskan sisa jatah Stella Anda.",
+        "unknownProviderError": "Kesalahan penyedia suara realtime yang tidak diketahui",
+        "promptTooLong": "Prompt suara berisi {length} karakter, melebihi batas {max}. Persingkat di Prompt.",
+        "gptLiveConnectTimeout": "Waktu habis saat menghubungkan ke sesi suara GPT-Live.",
+        "transportDisconnected": "Tidak dapat menghubungkan transport realtime yang sudah terputus.",
+        "alreadyConnecting": "Transport suara realtime sudah sedang menghubungkan.",
+        "gptLiveChannelClosed": "Kanal data GPT-Live tertutup saat penyiapan.",
+        "gptLiveStartTimeout": "GPT-Live tidak memulai sesi suara tepat waktu.",
+        "gptLiveError": "Sesi suara GPT-Live melaporkan kesalahan.",
+        "providerConnectTimeout": "Waktu habis saat menghubungkan ke penyedia suara realtime.",
+        "channelClosed": "Kanal data suara realtime tertutup saat penyiapan.",
+        "configureTimeout": "Waktu habis saat mengonfigurasi sesi suara realtime.",
+        "configRejected": "Penyedia realtime menolak konfigurasi sesi suara.",
+        "dataChannelFailed": "Kanal data gagal",
+        "xaiOpenFailed": "Gagal membuka WebSocket realtime xAI",
+        "xaiDisconnectedBeforeOpen": "WebSocket realtime xAI terputus sebelum terbuka",
+        "xaiOpenTimeout": "Waktu habis saat membuka WebSocket realtime xAI setelah 8 detik",
+        "xaiError": "Kesalahan WebSocket xAI",
+        "xaiClosedBeforeOpen": "WebSocket realtime xAI tertutup sebelum terbuka ({code} {reason})",
+        "xaiClosed": "WebSocket xAI tertutup ({code} {reason})",
+        "sdpFailed": "Negosiasi SDP gagal: {status}",
+        "apiUnavailable": "API suara tidak tersedia.",
+        "missingLease": "Sesi suara Stella tidak memiliki lease.",
+        "invalidLease": "Respons sesi suara Stella tidak menyertakan lease yang valid.",
+        "xaiUnsupported": "API suara tidak mendukung xAI di versi ini.",
+        "microphoneDisabled": "Akses mikrofon dinonaktifkan di pengaturan.",
+        "signInRequired": "Masuk ke Stella untuk memakai suara.",
+        "requestFailed": "Permintaan suara gagal ({status})"
+      },
+      "readAloud": {
+        "codeBlock": "(blok kode)",
+        "link": "(tautan)"
+      }
     },
     "showStella": {
       "done": "Selesai",
@@ -1184,7 +2329,8 @@
         "open": "Buka di Stella",
         "discard": "Buang"
       },
-      "tagline": "Bicara dan menggambarlah untuk menunjukkan maksud Anda kepada Stella."
+      "tagline": "Bicara dan menggambarlah untuk menunjukkan maksud Anda kepada Stella.",
+      "cantRecordHere": "Jendela ini tidak dapat merekam layar."
     }
   },
   "global": {
@@ -1197,8 +2343,8 @@
       "finishingSub": "Memindahkan obrolan Anda ke akun ini. Hanya butuh sesaat.",
       "finishingTitle": "Menyelesaikan proses masuk",
       "googleContinue": "Lanjutkan dengan Google",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "Lanjutkan dengan passkey",
+      "passkeyFailed": "Proses masuk dengan passkey tidak dapat diselesaikan. Silakan coba lagi.",
       "googleStartFailed": "Proses masuk dengan Google tidak dapat dimulai.",
       "googleWaiting": "Menunggu Google...",
       "browserContinue": "Lanjutkan di browser",
@@ -1237,7 +2383,10 @@
       "welcomeDescription": "Masuk dengan email Anda untuk mulai memakai Stella.",
       "welcomeSub": "Gunakan Stella di ponselmu dan jaga semuanya tetap sinkron di semua perangkatmu.",
       "welcomeSubWeb": "Gratis, tanpa kartu kredit.",
-      "welcomeTitle": "Selamat datang di Stella"
+      "welcomeTitle": "Selamat datang di Stella",
+      "identityUnverified": "Stella tidak dapat memverifikasi identitas yang masuk.",
+      "handoffFailedTitle": "Tidak dapat menyelesaikan proses masuk",
+      "handoffFailedBody": "Sesi Stella Anda yang ada masih aktif. Anda dapat mencoba masuk lagi."
     },
     "integrations": {
       "connectStellaApp": "Hubungkan ke Aplikasi Stella",
@@ -1283,13 +2432,13 @@
       "synced": "Obrolan ini sudah ditambahkan ke akunmu."
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "Izinkan",
+      "body": "Perangkat Anda yang lain meminta untuk menjalankan pekerjaan di komputer ini. Jika diizinkan, pekerjaan yang dikirim dari perangkat Anda dapat berjalan di sini.",
+      "bodyFrom": "{requester} meminta untuk menjalankan pekerjaan di komputer ini. Jika diizinkan, pekerjaan yang dikirim dari perangkat Anda dapat berjalan di sini.",
+      "decline": "Nanti saja",
+      "failed": "Jawaban itu gagal terkirim. Coba lagi.",
       "note": "Anda bisa mengubahnya kapan saja di Pengaturan › Privasi.",
-      "title": "Allow work from your other devices?"
+      "title": "Izinkan pekerjaan dari perangkat Anda yang lain?"
     },
     "schedule": {
       "actionFailed": "Tindakan gagal.",
@@ -1308,7 +2457,19 @@
       "scheduleCount": {
         "other": "{count} jadwal"
       },
-      "untitledTask": "Tugas terjadwal"
+      "untitledTask": "Tugas terjadwal",
+      "webhookVerify": {
+        "methods": {
+          "github": "tanda tangan GitHub",
+          "stripe": "tanda tangan Stripe",
+          "slack": "tanda tangan Slack",
+          "standard": "tanda tangan Standard Webhooks",
+          "hmac": "tanda tangan HMAC",
+          "token": "token rahasia"
+        },
+        "withHeader": "Diverifikasi dengan {method} di {header}",
+        "plain": "Diverifikasi dengan {method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "Sudah keluar",
@@ -2122,22 +3283,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "Atau langsung tanyakan sesuatu kepada saya untuk memulai",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
-        "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "accessibilityDesc": "Agar saya bisa bertindak atas teks terpilih dan apa yang ada di bawah kursor Anda.",
+        "accessibilityTitle": "Aksesibilitas",
+        "enable": "Aktifkan",
+        "enabled": "Aktif",
+        "extensionDesc": "Memungkinkan saya memakai login Anda dengan bekerja di tab saya sendiri di browser Anda. Tanpa ekstensi ini, cukup masuk sekali di browser Stella. Berfungsi di Chrome, Arc, Brave, dan Edge.",
+        "extensionOpened": "Dibuka",
+        "extensionTitle": "Stella untuk Chrome",
+        "getExtension": "Dapatkan ekstensi",
+        "hint": "Semua ini juga ada di Pengaturan.",
+        "restart": "Mulai ulang Stella",
+        "restartHint": "Akses layar perlu mulai ulang sebentar agar berlaku.",
+        "screenDesc": "Agar saya bisa melihat layar saat Anda memintanya.",
+        "screenTitle": "Perekaman Layar",
+        "settledTitle": "Tambahan",
         "heading": "Tambahan",
         "lead": "Tidak ada yang wajib, tapi masing-masing membuatku lebih berguna.",
         "start": "Mulai mengobrol"
@@ -2151,11 +3312,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "Hampir selesai. Sedikit persiapan lagi, lalu kita mulai.",
         "signin": "Hai, saya Stella. Anda bisa langsung mulai mengobrol."
       },
       "progress": "Kemajuan penyiapan",
-      "send": "Send",
+      "send": "Kirim",
       "signin": {
         "body": "Gratis untuk memulai, tanpa langganan.",
         "claudeCliMissing": "Pasang Claude Code terlebih dahulu, lalu coba lagi.",
@@ -2197,7 +3358,7 @@
         "planLead": "Punya Claude, ChatGPT, atau Gemini? Hubungkan tanpa biaya tambahan ($0) dan Stella berjalan dengan model terbaiknya.",
         "planLeadClaudeChatGpt": "Punya Claude atau ChatGPT? Hubungkan tanpa biaya tambahan ($0) dan Stella berjalan dengan model terbaiknya."
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "Lewati penyiapan"
     },
     "legalFooter": "Dengan menggunakan Stella, Anda menyetujui {terms} dan {privacy} kami.",
     "privacyPolicy": "Kebijakan Privasi",
@@ -2325,7 +3486,10 @@
       "unavailableChooseAnother": "Tidak tersedia — pilih model lain",
       "verifyingChatGpt": "Memverifikasi model ChatGPT…",
       "voiceProviderAriaLabel": "Penyedia suara",
-      "waitingForChatGpt": "Menunggu ChatGPT…"
+      "waitingForChatGpt": "Menunggu ChatGPT…",
+      "nativeClaudeCodeHint": "Menggunakan konfigurasi, skill, dan server MCP dari Claude Code yang terpasang, bukan kerangka kerja Stella.",
+      "nativeClaudeCode": "Gunakan Claude Code saja",
+      "stellaDefaultWithModel": "Default Stella ({model})"
     },
     "audio": {
       "dictationSounds": {
@@ -2434,7 +3598,9 @@
       "supportLabel": "Akses dukungan",
       "supportOff": "Nonaktif. Aktifkan hanya jika tim dukungan Stella memintanya, untuk kasus yang sedang Anda tangani bersama.",
       "supportRevoke": "Akhiri sekarang",
-      "title": "Data Anda di Stella Cloud"
+      "title": "Data Anda di Stella Cloud",
+      "supportActiveUntil": "Aktif hingga {time}",
+      "logAccessedTool": "Akses dukungan digunakan ({tool})"
     },
     "telemetry": {
       "accountError": "Telemetri nonaktif di perangkat ini. Akun Anda belum dapat diperbarui; Stella akan terus mencoba.",
@@ -2619,7 +3785,11 @@
         "removeClaudeBody": "Stella melupakannya di semua komputermu. Claude Code tetap masuk di setiap komputer.",
         "removeClaudeBodyCloud": "Akun dikeluarkan dari cloud, dan Stella melupakannya di semua komputermu. Claude Code tetap masuk di setiap komputer.",
         "removeSignedOutTitle": "Hapus login Claude Code yang sudah keluar ini?"
-      }
+      },
+      "continueWithChatgpt": "Lanjutkan dengan ChatGPT",
+      "planWelcomeTitle": "Anda menggunakan paket ChatGPT Anda",
+      "planWelcomeBody": "Permintaan ChatGPT di Stella dihitung dari paket ChatGPT Anda. Tinjau penggunaan dan atur batas Stella di Pengaturan ChatGPT.",
+      "openAiPlans": "Buka Paket AI"
     },
     "engineModels": {
       "ariaLabel": "Model {engine}",
@@ -2643,7 +3813,11 @@
       "saveMemory": "Gagal memperbarui pengaturan memori.",
       "savePermission": "Gagal memperbarui izin {kind}.",
       "savePower": "Gagal memperbarui pengaturan daya.",
-      "saveMessageSound": "Gagal memperbarui pengaturan suara pesan."
+      "saveMessageSound": "Gagal memperbarui pengaturan suara pesan.",
+      "permissionStatusUnavailable": "Status izin desktop tidak tersedia di jendela ini.",
+      "permissionsUnavailable": "Izin desktop tidak tersedia di jendela ini.",
+      "restartUnavailable": "Mulai ulang tidak tersedia di jendela ini.",
+      "microphoneRequestUnavailable": "Permintaan izin mikrofon tidak tersedia."
     },
     "executionDevices": {
       "empty": "Belum ada komputer yang masuk ke akun ini.",
@@ -2713,7 +3887,15 @@
         "oauthLogin": "Login OAuth gagal.",
         "saveApiKey": "Gagal menyimpan kunci API.",
         "accountKeyRejected": "{provider} tidak menerima kunci itu. Periksa lalu coba lagi.",
-        "accountSaveFailed": "Tersimpan di komputer ini, tetapi tidak di akun Stella Anda. Coba lagi agar bisa dipakai di ponsel dan di cloud."
+        "accountSaveFailed": "Tersimpan di komputer ini, tetapi tidak di akun Stella Anda. Coba lagi agar bisa dipakai di ponsel dan di cloud.",
+        "localPreferencesMissing": "Pengaturan model komputer ini tidak termuat.",
+        "modelUnavailableRemote": "Model itu tidak dapat dijalankan di komputer lainnya.",
+        "remoteUnreachable": "Komputer lainnya tidak dapat dijangkau.",
+        "apiKeyStorageUnavailable": "Penyimpanan kunci API lokal tidak tersedia di jendela ini.",
+        "oauthUnavailable": "Login OAuth tidak tersedia di jendela ini.",
+        "loadApiKeys": "Gagal memuat kunci API lokal.",
+        "claudeCodeCatalogUnavailable": "Penemuan model Claude Code tidak tersedia.",
+        "catalogUnavailable": "Jembatan IPC katalog model tidak tersedia."
       },
       "favorite": {
         "add": "Tambahkan ke favorit",
@@ -2725,12 +3907,16 @@
         "hint": "Server lokal apa pun yang kompatibel dengan OpenAI, seperti Ollama.",
         "modelNameAriaLabel": "Nama model lokal",
         "none": "Tidak ada server model yang berjalan di komputer ini. Buka Ollama atau LM Studio dengan model yang sudah diunduh, atau tambahkan server Anda di Kustom.",
-        "serverUrlAriaLabel": "URL server lokal"
+        "serverUrlAriaLabel": "URL server lokal",
+        "noKeyNeeded": "Tidak perlu kunci API",
+        "providerLabel": "Lokal",
+        "modelLabel": "{model} lokal"
       },
       "openRouter": {
         "hintAfter": "id apa pun. Ketik salah satu untuk langsung memakainya.",
         "hintBefore": "OpenRouter menerima",
-        "modelIdAriaLabel": "id model OpenRouter"
+        "modelIdAriaLabel": "id model OpenRouter",
+        "hint": "OpenRouter menerima id {format} apa pun. Ketik salah satu untuk langsung memakainya."
       },
       "reasoning": {
         "high": "Tinggi",
@@ -2893,7 +4079,15 @@
       "resultsAriaOne": "{count} hasil",
       "resultsAriaOther": "{count} hasil",
       "resultsOne": "{count} hasil untuk",
-      "resultsOther": "{count} hasil untuk"
+      "resultsOther": "{count} hasil untuk",
+      "noMatchingSettings": "Tidak ada pengaturan yang cocok",
+      "quotedQuery": "“{query}”",
+      "resultsFor": {
+        "other": "{count} hasil untuk"
+      },
+      "resultsAria": {
+        "other": "{count} hasil"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2928,6 +4122,24 @@
       },
       "voiceAgent": {
         "description": "Memulai atau menghentikan percakapan suara langsung dengan Stella."
+      },
+      "keys": {
+        "space": "Spasi",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "Page Up",
+        "pageDown": "Page Down",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2954,7 +4166,8 @@
       "title": "Prompt sistem",
       "usingCustom": "Menggunakan prompt tersimpan Anda.",
       "usingDefault": "Menggunakan prompt bawaan Stella.",
-      "confirmDeleteTitle": "Hapus prompt ini?"
+      "confirmDeleteTitle": "Hapus prompt ini?",
+      "copyName": "Salinan {name}"
     },
     "tabs": {
       "account": "Akun",
@@ -3082,6 +4295,138 @@
       "planOnComputer": "{plan} di {computer}",
       "title": "Always-on Stella",
       "uses": "Menggunakan {plans}."
+    },
+    "theme": {
+      "title": "Tema",
+      "appearance": "Tampilan",
+      "light": "Terang",
+      "dark": "Gelap",
+      "system": "Sistem",
+      "gradientControls": "Kontrol gradien",
+      "gradientStyle": "Gaya gradien",
+      "soft": "Lembut",
+      "flat": "Polos",
+      "gradientColor": "Warna gradien",
+      "relative": "Relatif",
+      "strong": "Tegas",
+      "names": {
+        "aura": "Beludru",
+        "ayu": "Ambar",
+        "catppuccin": "Rosé",
+        "cocoa": "Kakao",
+        "crimson": "Krimson",
+        "custom": "Kustom",
+        "default": "Default",
+        "dracula": "Anggrek",
+        "gruvbox": "Musim Gugur",
+        "monokai": "Neon",
+        "nightowl": "Tengah Malam",
+        "oc-1": "Batu Pasir",
+        "sage": "Sage",
+        "shadesofpurple": "Ametis",
+        "slate": "Batu Sabak",
+        "solarized": "Solstis",
+        "vesper": "Bara"
+      }
+    },
+    "trash": {
+      "title": "Sampah",
+      "empty": "Kosongkan",
+      "open": "Buka Sampah",
+      "detail": {
+        "other": "{count} item · terhapus otomatis setelah 30 hari"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "Akun atau periode memori Anda berubah. Muat ulang status resminya sebelum mencoba lagi.",
+          "active": "Penghapusan memori cloud sedang berlangsung. Memori tidak dapat diunggah sampai selesai.",
+          "notRequired": "Periode memori ini tidak lagi memerlukan otorisasi unggah. Muat ulang status resminya.",
+          "unauthorized": "Sesi cloud yang sedang masuk berubah. Sambungkan kembali sebelum mengunggah memori.",
+          "accountUnavailable": "Data cloud untuk akun ini sementara tidak tersedia.",
+          "unverifiable": "Stella tidak dapat memverifikasi otorisasi ini dengan aman. Muat ulang status sebelum memulai percobaan baru.",
+          "failed": "Stella tidak dapat memverifikasi otorisasi unggah memori cloud."
+        },
+        "title": "Memori dari sebelum penghapusan",
+        "uploadLabel": "Unggah memori yang tersimpan di komputer",
+        "allowing": "Mengizinkan…",
+        "allowUpload": "Izinkan unggahan",
+        "syncPaused": "Sinkronisasi dijeda. Hapus untuk memulai dari memori cloud.",
+        "confirmTitle": "Izinkan unggahan memori untuk akun ini?",
+        "confirmBody": "Setiap komputer yang masuk ke akun ini dan masih menyimpan memori dari sebelum penghapusan akan menggabungkannya ke memori baru di cloud. Komputer ini langsung mulai. Yang sudah dihapus dari cloud tetap terhapus. Skill tidak terpengaruh.",
+        "eraseDescription": "Menghapus {personality}, semua isi {memories}, dan cadangan memori di folder Stella komputer ini, lalu menyinkronkan dengan memori cloud. Komputer lain tetap menyimpan miliknya. Ini tidak dapat dibatalkan."
+      },
+      "thisComputer": "Komputer ini",
+      "localErase": {
+        "erasedToast": "Memori dihapus di komputer ini",
+        "confirmTitle": "Hapus memori komputer ini?",
+        "erase": "Hapus",
+        "title": "Hapus memori",
+        "erasing": "Menghapus…",
+        "eraseHere": "Hapus di komputer ini",
+        "description": "Menghapus {personality}, semua isi {memories}, dan cadangan memori di folder Stella komputer ini. Ini tidak dapat dibatalkan."
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "Menghapus permanen objek memori terenkripsi dari penyimpanan cloud.",
+          "metadata": "Menghapus metadata dan indeks dokumen memori.",
+          "releasing": "Melepaskan generasi penyimpanan memori sebelumnya.",
+          "completed": "Periode memori sebelumnya telah dihapus permanen."
+        },
+        "issues": {
+          "stale": "Akun atau periode memori Anda berubah. Muat ulang status resminya sebelum mencoba lagi.",
+          "active": "Penghapusan memori sudah berlangsung. Muat ulang status resminya.",
+          "unauthorized": "Sesi cloud yang sedang masuk berubah. Sambungkan kembali sebelum mengelola memori.",
+          "accountUnavailable": "Data cloud untuk akun ini sementara tidak tersedia.",
+          "unverifiable": "Stella tidak dapat memverifikasi penghapusan ini dengan aman. Muat ulang status sebelum memulai percobaan baru.",
+          "failed": "Stella tidak dapat memverifikasi status penghapusan memori cloud."
+        },
+        "progress": "{objects} objek cloud dan {rows} baris metadata dihapus.",
+        "title": "Memori cloud",
+        "erasing": "Menghapus memori cloud",
+        "retrying": "Proses terakhir belum selesai. Segera dicoba lagi.",
+        "refreshStatus": "Segarkan status",
+        "completed": "Penghapusan memori selesai",
+        "cannotUndo": "Tidak dapat dibatalkan. Komputer Anda tetap menyimpan salinannya.",
+        "starting": "Memulai…",
+        "erase": "Hapus memori cloud",
+        "confirmTitle": "Hapus memori cloud secara permanen?",
+        "confirmBody": "Ini menghapus semua konten memori, objek cloud, indeks, dan metadata dokumen untuk akun ini di seluruh penyimpanan cloud. Tidak dapat dipulihkan. Stella hanya menyimpan tanda terima penyelesaian tanpa konten agar dapat membuktikan bahwa penghapusan telah selesai.",
+        "finalTitle": "Konfirmasi akhir",
+        "finalBody": "Ketik {word} untuk menghapus permanen setiap objek memori sebelumnya beserta metadata dokumennya. Periode memori baru dimulai kosong.",
+        "typeToConfirm": "Ketik {word} untuk mengonfirmasi",
+        "erasePermanently": "Hapus permanen"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Di-hosting Stella"
+      },
+      "status": {
+        "active": "aktif"
+      },
+      "errors": {
+        "generic": "Tidak berhasil. Coba lagi.",
+        "codeRejected": "Kode penghubung itu tidak diterima."
+      },
+      "connectedToast": "GitHub terhubung sebagai {account}.",
+      "title": "Proyek cloud",
+      "connectedAs": "Terhubung sebagai {accounts}.",
+      "notConfigured": "Proyek GitHub belum dikonfigurasi di deployment ini.",
+      "connectHint": "Beri tugas cloud akses ke repositori Anda.",
+      "manage": "Kelola",
+      "connect": "Hubungkan",
+      "enterCode": "Masukkan kode penghubung yang ditampilkan GitHub.",
+      "connectCode": "Kode penghubung",
+      "finish": "Selesai",
+      "newProject": "Proyek baru",
+      "projectName": "Nama proyek",
+      "repoUrlPlaceholder": "URL repositori GitHub (opsional)",
+      "repoUrl": "URL repositori GitHub",
+      "add": "Tambah",
+      "controlUnavailable": "Kontrol cloud ini sedang tidak tersedia."
     }
   },
   "shell": {
@@ -3154,7 +4499,8 @@
       "autoUpdate": {
         "label": "Pembaruan otomatis",
         "detail": "Stella memasang versi baru sendiri di semua komputermu. Versi yang memulai ulang Stella menunggu sampai kamu beralih ke aplikasi lain."
-      }
+      },
+      "autoUpdateSaveFailed": "Tidak dapat menyimpan preferensi pembaruan otomatis."
     },
     "audioPlayer": {
       "exitFullScreen": "Keluar dari layar penuh",
@@ -3165,7 +4511,8 @@
       "seek": "Cari posisi",
       "unmute": "Bunyikan",
       "video": "Video",
-      "volume": "Volume"
+      "volume": "Volume",
+      "moreOptions": "Opsi lainnya"
     },
     "browser": {
       "connected": "Browser terhubung",
@@ -3181,7 +4528,26 @@
       "serviceMissing": "Layanan browser tidak ada. Instal ulang Stella untuk menggunakan browser ini.",
       "signInHint": "Masuk ke situs di sini sekali. Stella mengingatnya.",
       "useMyLogins": "Gunakan login dari browser saya",
-      "taskUsingTab": "Sebuah tugas sedang memakai tab ini"
+      "taskUsingTab": "Sebuah tugas sedang memakai tab ini",
+      "newTabTitle": "Tab baru",
+      "closeTab": "Tutup {title}",
+      "closeUntitledTab": "Tutup tab",
+      "tabsLabel": "Tab browser",
+      "goBack": "Kembali",
+      "goForward": "Maju",
+      "reloadPage": "Muat ulang halaman",
+      "back": "Kembali",
+      "forward": "Maju",
+      "reload": "Muat ulang",
+      "address": "Alamat dan pencarian",
+      "errors": {
+        "prepare": "Stella tidak dapat menyiapkan browser.",
+        "selectTabs": "Tidak dapat memilih tab browser chat ini.",
+        "check": "Tidak dapat memeriksa browser.",
+        "connectExtension": "Tidak dapat menghubungkan ekstensi.",
+        "action": "Tindakan browser gagal.",
+        "createTab": "Tidak dapat membuat tab."
+      }
     },
     "capture": {
       "failedDescription": "Terjadi masalah saat mengambil tangkapan layar. Coba lagi.",
@@ -3202,7 +4568,14 @@
       "primary": "Utama",
       "removeAccountBody": "Stella berhenti memakai akun ini untuk {connector}.",
       "removeAccountTitle": "Hapus {account}?",
-      "removeAccount": "Hapus"
+      "removeAccount": "Hapus",
+      "on": "Aktif",
+      "off": "Nonaktif",
+      "categoryTools": {
+        "other": "{category} · {count} alat"
+      },
+      "accountsLabel": "Akun {connector}",
+      "genericError": "Terjadi kesalahan."
     },
     "display": {
       "agentThread": {
@@ -3219,7 +4592,7 @@
         },
         "newMessagesWithPreview": "{countPhrase} {role} terbaru: {preview}",
         "reasoningGroup": {
-          "other": "{count} reasoning steps"
+          "other": "{count} langkah penalaran"
         },
         "retrying": "Mencoba lagi…",
         "role": {
@@ -3239,7 +4612,7 @@
           "running": "Sedang bekerja"
         },
         "toolGroup": {
-          "other": "{count} tool calls"
+          "other": "{count} panggilan alat"
         },
         "toolInput": "Masukan",
         "toolOutput": "Keluaran",
@@ -3248,7 +4621,9 @@
       },
       "canvas": {
         "loadFailed": "Tidak dapat memuat kanvas ini.",
-        "loading": "Memuat"
+        "loading": "Memuat",
+        "desktopRequired": "Pratinjau kanvas memerlukan aplikasi desktop Stella.",
+        "untitled": "Kanvas"
       },
       "canvasShare": {
         "copyLink": "Salin tautan",
@@ -3271,7 +4646,10 @@
         },
         "untitled": "Kanvas tanpa judul",
         "stopSharing": "Berhenti berbagi",
-        "allSharedLinks": "Semua tautan yang dibagikan"
+        "allSharedLinks": "Semua tautan yang dibagikan",
+        "namesAndMore": "{names} dan {count} lainnya",
+        "missingAssets": "Halaman ini memakai {names}, yang tidak dapat disertakan, sehingga akan rusak bagi siapa pun yang membuka tautannya.",
+        "tooLarge": "Kanvas ini berukuran {size} beserta file yang dipakainya; tautan publik dapat menampung hingga {max}."
       },
       "diff": {
         "changes": "Perubahan",
@@ -3281,7 +4659,21 @@
         "noChanges": "Tidak ada perubahan ditemukan.",
         "emptyTitle": "Belum ada perubahan",
         "emptyBody": "Saat tugas mengedit kode, perubahannya muncul di sini.",
-        "noChangesTitle": "Tidak ada perubahan"
+        "noChangesTitle": "Tidak ada perubahan",
+        "justNow": "baru saja",
+        "minutesShort": "{count} mnt",
+        "hoursShort": "{count} jam",
+        "daysShort": "{count} hr",
+        "batchFiles": {
+          "other": "{count} file"
+        },
+        "previousFile": "File sebelumnya",
+        "nextFile": "File berikutnya",
+        "changedFiles": "File yang diubah",
+        "filesChanged": {
+          "other": "{count} file diubah"
+        },
+        "recentChanges": "Perubahan file terbaru"
       },
       "filePreview": {
         "copy": "Salin",
@@ -3325,7 +4717,19 @@
         "zoom": "Perbesar gambar",
         "imageUnavailable": "Gambar tidak tersedia",
         "videoUnavailable": "Video tidak tersedia",
-        "audioUnavailable": "Audio tidak tersedia"
+        "audioUnavailable": "Audio tidak tersedia",
+        "couldntPlay": "Tidak dapat memutar {name}.",
+        "couldntLoad": "Tidak dapat memuat {name}.",
+        "desktopRequired": "Pratinjau media memerlukan runtime host Electron.",
+        "movedOrDeleted": "{name} sudah dipindahkan atau dihapus.",
+        "copyText": "Salin teks",
+        "couldntCopy": "Tidak dapat menyalin",
+        "model3d": "Model 3D",
+        "textTitle": "Teks",
+        "readFailed": "Tidak dapat membaca file",
+        "importUnavailable": "Impor media tidak tersedia",
+        "importSaveFailed": "Tidak dapat menyimpan file yang diimpor",
+        "unsupportedType": "Jenis file tidak didukung"
       },
       "office": {
         "frameTitle": "Pratinjau {kind}: {title}",
@@ -3344,7 +4748,18 @@
         "slideCount": {
           "other": "{count} slide"
         },
-        "zoomAriaLabel": "Zoom pratinjau"
+        "zoomAriaLabel": "Zoom pratinjau",
+        "driveUnavailable": "Pratinjau Office untuk file Drive belum tersedia.",
+        "desktopRequired": "Pratinjau Office memerlukan aplikasi desktop Stella.",
+        "slides": "Slide",
+        "outline": "Kerangka",
+        "slideDetail": "slide {number}",
+        "previousSlide": "Slide sebelumnya",
+        "previousSection": "Bagian sebelumnya",
+        "nextSlide": "Slide berikutnya",
+        "nextSection": "Bagian berikutnya",
+        "updatedAt": "Diperbarui {time}",
+        "slideFallback": "Slide {number}"
       },
       "preview": {
         "limited": "Pratinjau terbatas. Simpan atau buka berkas asli untuk melihat seluruh isinya.",
@@ -3378,7 +4793,13 @@
         "title": "Sampah",
         "trashedAgo": "Dibuang {time} lalu",
         "emptyTitle": "Sampah kosong",
-        "emptyBody": "Item yang dihapus tetap di sini selama 24 jam."
+        "emptyBody": "Item yang dihapus tetap di sini selama 24 jam.",
+        "justNow": "baru saja",
+        "trashedJustNow": "Baru saja dibuang",
+        "minutesShort": "{count} mnt",
+        "hoursShort": "{count} jam",
+        "daysShort": "{count} hr",
+        "unavailable": "Sampah tidak tersedia di versi ini."
       },
       "url": {
         "eyebrow": "Pratinjau langsung",
@@ -3391,14 +4812,25 @@
         "failedTitle": "Folder ini tidak dapat dibuka",
         "failedBody": "Isi folder ini tidak dapat ditampilkan.",
         "emptyTitle": "Folder ini kosong",
-        "truncated": "Hanya {count} item pertama yang ditampilkan."
+        "truncated": "Hanya {count} item pertama yang ditampilkan.",
+        "delete": "Hapus",
+        "deleteName": "Hapus {name}",
+        "keep": {
+          "downloading": "Mengunduh untuk disimpan",
+          "kept": "Disimpan di komputer ini",
+          "keep": "Simpan di komputer ini",
+          "keptWith": "Disimpan bersama “{name}”",
+          "releaseHint": "Biarkan kembali ke cloud saat tidak diperlukan",
+          "keepHint": "Unduh folder ini dan simpan, termasuk file yang ditambahkan nanti"
+        }
       },
       "viewerStrip": {
         "fromStella": "Dari Stella",
         "fromYou": "Dari Anda",
         "position": "{index} dari {count} di set ini",
         "previousSet": "Set sebelumnya",
-        "nextSet": "Set berikutnya"
+        "nextSet": "Set berikutnya",
+        "everythingInChat": "Semua yang ada di chat ini"
       },
       "viewHistory": {
         "title": "Riwayat versi",
@@ -3431,18 +4863,86 @@
         "emptying": "Mengosongkan…",
         "emptyConfirmTitle": "Kosongkan Baru dihapus?",
         "emptyConfirmBody": "Semua yang ada di sini dihapus dari Stella Drive untuk selamanya dan tidak bisa dipulihkan.",
-        "emptyConfirm": "Kosongkan permanen"
+        "emptyConfirm": "Kosongkan permanen",
+        "title": "Baru dihapus",
+        "restore": "Pulihkan",
+        "folderFiles": {
+          "other": "{count} file"
+        },
+        "deletedJustNow": "baru saja dihapus",
+        "deletedMinutesAgo": {
+          "other": "dihapus {count} mnt lalu"
+        },
+        "deletedHoursAgo": {
+          "other": "dihapus {count} jam lalu"
+        },
+        "deletedYesterday": "dihapus kemarin",
+        "deletedDaysAgo": {
+          "other": "dihapus {count} hari lalu"
+        },
+        "goesToday": "hilang hari ini",
+        "daysLeft": {
+          "other": "sisa {count} hari"
+        },
+        "summary": {
+          "other": "{count} file · {size} · disimpan {days} hari, lalu dihapus permanen"
+        },
+        "retention": "Disimpan {days} hari, lalu dihapus permanen",
+        "loadFailed": "Tidak dapat memuat Baru dihapus",
+        "emptyStateTitle": "Tidak ada apa-apa di sini",
+        "emptyStateBody": "File yang dihapus dari Stella Drive menunggu di sini sebelum hilang."
       },
       "viewer": {
         "delete": "Hapus",
         "deleteConfirmTitle": "Hapus “{name}”?",
-        "deleteConfirmBodyDrive": "Item masuk ke Baru dihapus di Stella Drive, tempat kamu bisa memulihkannya selama {days} hari."
+        "deleteConfirmBodyDrive": "Item masuk ke Baru dihapus di Stella Drive, tempat kamu bisa memulihkannya selama {days} hari.",
+        "workspace": "Ruang kerja",
+        "shrinkToWindow": "Perkecil ke jendela mengambang",
+        "closeEsc": "Tutup (Esc)",
+        "saved": "Tersimpan",
+        "saveFailed": "Tidak dapat menyimpan",
+        "copied": "Disalin",
+        "copyFailed": "Tidak dapat menyalin",
+        "linkCopied": "Tautan disalin",
+        "pathCopied": "Jalur disalin",
+        "download": "Unduh",
+        "more": "Lainnya",
+        "fileFallback": "File"
+      },
+      "pdf": {
+        "previousPage": "Halaman sebelumnya",
+        "nextPage": "Halaman berikutnya",
+        "pages": "Halaman",
+        "page": "Halaman {number}",
+        "pageDetail": "hlm. {page}"
+      },
+      "viewKit": {
+        "trendFromTo": "Tren dari {from} ke {to}",
+        "trend": "Tren",
+        "pickDates": "Pilih beberapa tanggal",
+        "pickDateTime": "Pilih tanggal dan waktu",
+        "pickDate": "Pilih tanggal",
+        "backToCalendar": "Kembali ke kalender",
+        "time": "Waktu",
+        "today": "Hari ini",
+        "previousMonth": "Bulan sebelumnya",
+        "nextMonth": "Bulan berikutnya",
+        "mapWithMarkers": "Peta: {markers}",
+        "map": "Peta",
+        "zoomIn": "Perbesar",
+        "zoomOut": "Perkecil",
+        "openTitle": "Buka {title}",
+        "view": "Tampilan",
+        "dialog": "Dialog",
+        "loading": "Memuat"
       }
     },
     "models": {
       "title": "Model",
       "aiLabel": "AI",
-      "showInComposer": "Tampilkan di kotak pesan"
+      "showInComposer": "Tampilkan di kotak pesan",
+      "buttonLabel": "{ai}, {model}, {device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3486,24 +4986,61 @@
         "historyEmpty": "Belum ada percakapan",
         "historyRetry": "Tidak dapat memuat percakapan. Coba lagi",
         "newChat": "Obrolan baru",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "Klik lagi untuk mengonfirmasi",
         "openConversation": "Buka {title}",
         "openConversations": "Buka percakapan",
         "unread": "Pesan belum dibaca"
-      }
+      },
+      "whatsNew": "Yang baru",
+      "openFullSchedule": "Buka jadwal lengkap",
+      "progress": "Progres"
     },
     "windowControls": {
       "maximize": "Perbesar",
       "minimize": "Perkecil",
-      "restore": "Pulihkan"
+      "restore": "Pulihkan",
+      "label": "Kontrol jendela",
+      "title": "Jendela",
+      "expand": "Perluas"
     },
     "workspace": {
       "activity": "Aktivitas",
       "moreFiles": {
-        "other": "{count} more files"
+        "other": "{count} file lagi"
       },
       "viewFiles": {
         "other": "Lihat {count} berkas"
+      },
+      "elapsed": {
+        "seconds": "{count} dtk",
+        "minutes": "{count} mnt",
+        "hours": "{count} jam",
+        "stillGoing": "masih berjalan"
+      },
+      "taskState": {
+        "running": "berjalan",
+        "done": "selesai",
+        "failed": "gagal",
+        "stopped": "dihentikan"
+      },
+      "taskFallback": "Tugas",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — ciutkan",
+      "rowExpand": "{title} — luaskan",
+      "claudeReadOnly": "Claude · hanya-baca",
+      "openClaudeConversation": "Buka percakapan Claude",
+      "openTask": "Buka tugas",
+      "files": "File",
+      "schedule": "Jadwal",
+      "nothingInProgress": "Tidak ada yang sedang berjalan",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "Dijeda · {computer} mati",
+        "computerOff": "Dijeda · komputernya mati",
+        "usageLimit": "Dijeda · batas penggunaan tercapai",
+        "signIn": "Dijeda · perlu masuk"
       }
     },
     "notifications": {
@@ -3533,7 +5070,8 @@
         "stopped": "Berhenti mencoba. Buka lagi chat ini untuk mencoba lagi."
       },
       "modelNotOnPlan": "Model tidak tersedia di paketmu",
-      "stellaUpdated": "Stella diperbarui"
+      "stellaUpdated": "Stella diperbarui",
+      "unreadItem": "Belum dibaca, {title}"
     },
     "whatsNew": {
       "title": "Yang baru",
@@ -3556,12 +5094,151 @@
       "allApps": "Semua aplikasi",
       "searchApps": "Cari aplikasi dan tampilan",
       "noMatches": "Tidak ada yang cocok",
-      "browseAll": "Lihat semua"
+      "browseAll": "Lihat semua",
+      "age": {
+        "justNow": "Baru saja",
+        "minutes": {
+          "other": "{count} mnt lalu"
+        },
+        "hours": {
+          "other": "{count} jam lalu"
+        },
+        "days": {
+          "other": "{count} hr lalu"
+        }
+      },
+      "status": {
+        "open": "Terbuka",
+        "minimized": "Diperkecil",
+        "active": "Aktif"
+      },
+      "appsAndViews": "Aplikasi & Tampilan",
+      "tab": "Tab",
+      "filesEmptyTitle": "Belum ada file",
+      "filesEmptyBody": "File dari Stella muncul di sini.",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "Paket & penggunaan",
       "theme": "Tema",
       "phone": "Stella di ponselmu"
+    },
+    "cloudStartup": {
+      "title": "Stella tidak dapat memulai chat"
+    },
+    "crash": {
+      "title": "Terjadi kesalahan",
+      "body": "Terjadi kesalahan tak terduga. Muat ulang Stella atau periksa log.",
+      "reload": "Muat ulang",
+      "openLogs": "Buka folder log",
+      "exportLogs": "Ekspor log debug",
+      "details": "Detail teknis"
+    },
+    "launch": {
+      "slow": "Lebih lama dari biasanya",
+      "restart": "Mulai ulang aplikasi"
+    },
+    "onboardingLabel": "Orientasi",
+    "executionTarget": {
+      "blocker": {
+        "offline": "Offline",
+        "updating": "Memperbarui",
+        "reconnecting": "Menghubungkan kembali",
+        "notEnabled": "Tidak diaktifkan",
+        "asking": "Menunggu persetujuan",
+        "declined": "Ditolak",
+        "notReady": "Belum siap"
+      },
+      "title": "Tempat Stella bekerja",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella tidak dapat pindah",
+      "cloud": "Cloud",
+      "cloudSignIn": "Cloud, masuk",
+      "computer": "Komputer",
+      "automatic": "Otomatis",
+      "thisComputer": "Komputer ini",
+      "deviceWithNote": "{name}, {note}",
+      "enableComputer": "Aktifkan komputer…"
+    },
+    "stellaMenu": {
+      "showPet": "Tampilkan pendamping",
+      "liveVoice": "Suara langsung",
+      "readAloud": "Bacakan balasan"
+    },
+    "files": {
+      "recency": {
+        "today": "Hari ini",
+        "yesterday": "Kemarin",
+        "thisWeek": "Minggu ini",
+        "thisMonth": "Bulan ini",
+        "older": "Lebih lama"
+      },
+      "searchGroup": {
+        "files": "File",
+        "tasks": "Tugas",
+        "related": "Terkait"
+      },
+      "claudeReadOnly": "Claude · hanya-baca",
+      "agent": "Agen",
+      "focusTask": "Fokus pada tugas ini",
+      "showInFolder": "Tampilkan di folder",
+      "delete": "Hapus",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "File",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "Hapus {title}",
+      "removeItem": "Hapus {title}",
+      "dropMediaOnly": "Letakkan file gambar, video, atau audio.",
+      "skippedNonMedia": "Beberapa file dilewati karena bukan media.",
+      "searchPlaceholder": "Cari apa saja",
+      "searching": "Mencari…",
+      "noMatches": "Tidak ada yang cocok",
+      "searchingOlder": "Menelusuri aktivitas yang lebih lama.",
+      "searchIdleTitle": "Belum ada yang bisa dicari",
+      "searchIdleBody": "File dan tugas muncul di sini seiring kamu bekerja dengan Stella.",
+      "emptyTitle": "Belum ada file",
+      "emptyBody": "File dari Stella muncul di sini.",
+      "recentlyDeleted": "Baru dihapus",
+      "otherFiles": "File lainnya",
+      "otherFilesLabel": "File lainnya, {count}",
+      "otherFilesTitle": "Kode, log, arsip, dan lainnya",
+      "backToFiles": "Kembali ke file",
+      "onlyOtherTitle": "Belum ada file untuk dibuka",
+      "onlyOtherBody": "Kode, log, dan arsip ada di File lainnya."
+    },
+    "quotedQuery": "“{query}”",
+    "sections": {
+      "home": "Beranda",
+      "schedule": "Jadwal",
+      "updates": "Pembaruan"
+    },
+    "selectionChip": {
+      "ask": "Tanya Stella",
+      "askTitle": "Tanya Stella tentang pilihan ini"
+    },
+    "regionCapture": {
+      "hint": "Klik untuk menangkap jendela - seret untuk menangkap area - klik kanan atau Esc untuk membatalkan"
+    },
+    "updateTransition": {
+      "label": "Memperbarui Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella tidak dapat membuka percakapan Anda.",
+      "openLocalHistoryFailed": "Tidak dapat membuka riwayat chat di komputer ini."
+    },
+    "home": {
+      "noActiveTasks": "Tidak ada tugas aktif"
+    },
+    "showStella": {
+      "recordFailed": "Layar tidak dapat direkam."
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "Tidak dapat mengenkode gambar",
+      "loadFailed": "Tidak dapat memuat gambar untuk disalin"
     }
   },
   "sidebar": {
@@ -3575,6 +5252,47 @@
     "imageLightbox": {
       "close": "Tutup pratinjau",
       "title": "Pratinjau gambar"
+    },
+    "table": {
+      "copy": "Salin tabel",
+      "download": "Unduh tabel",
+      "viewFullscreen": "Lihat layar penuh",
+      "exitFullscreen": "Keluar dari layar penuh",
+      "copyAsMarkdown": "Salin tabel sebagai Markdown",
+      "copyAsCsv": "Salin tabel sebagai CSV",
+      "copyAsTsv": "Salin tabel sebagai TSV",
+      "downloadAsCsv": "Unduh tabel sebagai CSV",
+      "downloadAsMarkdown": "Unduh tabel sebagai Markdown"
+    },
+    "code": {
+      "downloadFile": "Unduh file",
+      "copyCode": "Salin kode"
+    },
+    "notice": {
+      "dismiss": "Tutup"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "Verifikasi manusia tidak dapat dimuat.",
+      "verificationTimedOut": "Waktu verifikasi manusia habis. Silakan coba lagi.",
+      "verificationFailed": "Verifikasi manusia gagal. Silakan coba lagi.",
+      "verificationExpired": "Verifikasi manusia kedaluwarsa. Silakan coba lagi."
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella masih mengonfirmasi proses masuk Anda.",
+      "accountChanged": "Akun berubah."
+    },
+    "media": {
+      "audioUnavailable": "Audio tidak tersedia di jendela ini."
+    },
+    "toast": {
+      "openSettings": "Buka pengaturan"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "AM",
+      "pm": "PM"
     }
   },
   "reminders": {
@@ -3592,18 +5310,19 @@
     "failed": "Tidak dapat memperbarui pengingat. Coba lagi."
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "Menunggumu",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "Ditutup dalam {time}",
+      "closing": "Segera ditutup",
       "remaining": "Sisa {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "Tidak berhasil. Coba lagi.",
+      "decline": "Tidak dapat menolaknya. Coba lagi.",
+      "pinNotSaved": "Stella tidak dapat mengingat bahwa perangkat ini mengirim kunci pasca-kuantum, jadi nilainya tidak dikirim."
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella memerlukan sebuah nilai dari Anda"
     },
     "question": {
       "confirm": "Gunakan jawaban ini",
@@ -3618,17 +5337,17 @@
       "submit": "Kirim"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "Pilih",
+      "optional": "opsional",
+      "privateBadge": "Pribadi — Stella tidak pernah melihatnya",
+      "privateNote": "Nilai pribadi tetap berada di perangkat ini. Stella menggunakannya tanpa pernah membacanya.",
+      "relayedPrivateNote": "Nilai pribadi dienkripsi di perangkat ini sehingga hanya komputer yang memintanya yang dapat membacanya. Stella menggunakannya tanpa pernah membacanya.",
+      "required": "Isi {label} terlebih dahulu.",
+      "sharedBadge": "Dibagikan ke Stella",
+      "sharedNote": "Nilai yang dibagikan dikirim ke Stella sebagai teks biasa.",
+      "submit": "Kirim dengan aman",
+      "submitting": "Mengirim…",
+      "decline": "Tolak",
       "remember": "Ingat untuk lain kali",
       "rememberRelayed": "Ingat untuk lain kali",
       "rememberOn": "Disimpan sebagai “{label}”. Stella akan memakainya lagi tanpa bertanya kepada Anda; hapus kapan saja di {place}.",
@@ -3638,6 +5357,10 @@
       "note": "Tambahkan catatan (opsional)",
       "provided": "Diberikan",
       "declined": "Ditolak"
+    },
+    "notification": {
+      "needsAnswer": "{who} memerlukan jawaban",
+      "needsValue": "{who} memerlukan sebuah nilai"
     }
   },
   "schedule": {
@@ -3803,6 +5526,32 @@
         "showAll": "Tampilkan semua",
         "showLess": "Tampilkan lebih sedikit"
       }
+    },
+    "nextRun": {
+      "due": "jatuh tempo",
+      "now": "sekarang",
+      "inMinutes": {
+        "other": "dalam {count} mnt"
+      },
+      "inHours": {
+        "other": "dalam {count} jam"
+      },
+      "inHoursMinutes": "dalam {hours} jam {minutes} mnt",
+      "tomorrow": "besok {time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "Saat ada webhook",
+      "newMail": "Saat ada email baru",
+      "mail": "Saat ada email {filters}",
+      "mailFrom": "dari {from}",
+      "mailAbout": "tentang “{subject}”",
+      "mailMatching": "yang cocok dengan {query}",
+      "command": "Saat ada keluaran dari {command}",
+      "file": "Saat {path} berubah",
+      "stream": "Saat ada pesan dari {url}",
+      "mcpEvent": "Saat ada {event} dari {server}",
+      "mcp": "Saat ada notifikasi dari {server}"
     }
   },
   "selfHost": {
@@ -3865,6 +5614,36 @@
       "body": "Anda masuk sebagai pemilik. Pilih apa yang dipakai Stella untuk berpikir. Satu saja cukup.",
       "bodyOptional": "Anda masuk sebagai pemilik. Server ini punya model sendiri, jadi ini opsional: Anda juga bisa memakai paket Claude atau ChatGPT, atau kunci API.",
       "settled": "Terhubung ke {name}"
+    },
+    "errors": {
+      "timeout": "Server terlalu lama menjawab.",
+      "unreachableAddress": "Tidak dapat menjangkau server. Periksa alamat dan koneksi Anda.",
+      "notStellaServer": "Alamat itu bukan server Stella (tidak ada info server di /.well-known/stella).",
+      "infoUnreadable": "Info server tidak dapat dibaca.",
+      "invalidId": "ID server tidak valid.",
+      "differentAddress": "Info server menyebutkan alamat yang berbeda.",
+      "noSession": "Server tidak mengembalikan sesi.",
+      "connectFailed": "Server tidak dapat menyelesaikan koneksi. Coba lagi.",
+      "tooManyTries": "Terlalu banyak percobaan. Tunggu satu menit, lalu coba lagi.",
+      "linkExpired": "Tautan pemasangan ini sudah kedaluwarsa atau sudah digunakan. Buat yang baru di server.",
+      "notPairingLink": "Itu bukan tautan pemasangan Stella. Tautannya diawali stella://pair.",
+      "cannotSwitchUpdate": "Versi aplikasi Stella ini belum dapat berpindah server. Perbarui Stella dan coba lagi.",
+      "cannotSwitch": "Versi aplikasi Stella ini belum dapat berpindah server.",
+      "notSaved": "Server ini tidak tersimpan di komputer ini.",
+      "differentServer": "Alamat itu kini menjalankan server yang berbeda. Hapus server itu dan hubungkan lagi.",
+      "unreachable": "Tidak dapat menjangkau server. Periksa koneksi Anda dan coba lagi.",
+      "signInFirst": "Masuk ke server ini terlebih dahulu.",
+      "onlySelfHosted": "Hanya server yang di-host sendiri yang memasangkan perangkat dengan cara ini.",
+      "pairingStartFailed": "Server tidak dapat memulai pemasangan perangkat.",
+      "pairingAnswerUnreadable": "Jawaban pemasangan dari server tidak dapat dibaca.",
+      "missingPairing": "Data pemasangan tidak ada.",
+      "pairingCheckFailed": "Server tidak dapat memeriksa pemasangan perangkat.",
+      "pairingStatusUnreadable": "Status pemasangan dari server tidak dapat dibaca.",
+      "signInFailed": "Tidak dapat masuk ke server: {error}",
+      "saveFailed": "Tidak dapat menyimpan koneksi: {error}",
+      "signInExpired": "Sesi masuk Anda ke {server} sudah kedaluwarsa. Tempel tautan pemasangan baru dari server untuk terhubung lagi.",
+      "switchFailed": "Tidak dapat berpindah: {error}",
+      "notAvailableHere": "Tidak tersedia di sini."
     }
   },
   "contextMenu": {
@@ -3947,7 +5726,23 @@
     "signedInResend": "Sudah masuk ke Claude. Kirim ulang pesan Anda untuk melanjutkan.",
     "keychainTitle": "Claude tidak dapat menemukan proses masuk Anda di Mac ini",
     "keychainDescription": "Proses masuk Claude Anda masih tersimpan di rantai kunci login Mac ini, tetapi pencarian Rantai Kunci tidak menemukannya, biasanya karena rantai kunci login dihapus dari daftar pencarian. Tidak ada yang dikeluarkan.",
-    "keychainHeldDescription": "Proses masuk Claude Anda masih tersimpan di rantai kunci login Mac ini, tetapi pencarian Rantai Kunci tidak menemukannya. Tidak ada yang dikeluarkan. Pesan Anda disimpan dan dikirim begitu ditemukan lagi."
+    "keychainHeldDescription": "Proses masuk Claude Anda masih tersimpan di rantai kunci login Mac ini, tetapi pencarian Rantai Kunci tidak menemukannya. Tidak ada yang dikeluarkan. Pesan Anda disimpan dan dikirim begitu ditemukan lagi.",
+    "errors": {
+      "standIn": "Claude Code pada salinan ini adalah versi pengganti, yang tidak memerlukan login.",
+      "notInstalled": "Claude Code belum terpasang di komputer ini.",
+      "ownLoginSignedIn": "Login milik Claude Code sendiri sudah masuk di komputer ini.",
+      "loginGone": "Login Claude itu sudah tidak ada di komputer ini.",
+      "didNotStart": "Claude Code tidak memulai proses masuk. Coba lagi.",
+      "ended": "Proses masuk Claude Code telah berakhir.",
+      "endedStartAgain": "Proses masuk Claude ini telah berakhir. Mulai lagi.",
+      "pasteCode": "Tempel kode yang ditampilkan Anthropic kepada Anda.",
+      "codeChecking": "Kode ini sedang diperiksa.",
+      "codeRejected": "Claude Code tidak menerima kode itu.",
+      "ownLoginSignOut": "Stella tidak mengeluarkan login milik Claude Code sendiri.",
+      "canceled": "Proses masuk Claude dibatalkan.",
+      "failed": "Proses masuk Claude gagal.",
+      "noLogin": "Claude Code menyelesaikan proses masuk tetapi tidak melaporkan adanya login. Coba lagi."
+    }
   },
   "email": {
     "title": "Email",
@@ -4430,6 +6225,16 @@
       "pairingUnfinished": "Penyandingan tidak selesai.",
       "saveFailed": "Tidak dapat menyimpannya di perangkat ini. Coba lagi.",
       "readFailed": "Tidak dapat membaca pasangan perangkat ini. Coba lagi."
+    },
+    "requests": {
+      "couldNotAnswer": "Komputer Anda tidak dapat menjawab permintaan itu.",
+      "stillStarting": "Stella di komputer Anda masih memulai. Coba lagi sebentar lagi.",
+      "unsupported": "Versi Stella ini tidak dapat melakukannya.",
+      "claudeSignInUnavailable": "Proses masuk Claude Code tidak tersedia di komputer ini.",
+      "appsUnsupported": "Versi Stella ini tidak dapat menjalankan Aplikasi untuk perangkat lain. Perbarui Stella di komputer ini.",
+      "helperNoAnswer": "Program pembantu aplikasi tidak menjawab.",
+      "savedValuesUnavailable": "Nilai tersimpan tidak tersedia di komputer ini.",
+      "unknown": "Permintaan tidak dikenal."
     }
   },
   "music": {
@@ -4469,6 +6274,14 @@
       "synthwave": "Synthwave",
       "acoustic": "Akustik",
       "cinematic": "Sinematik"
+    },
+    "errors": {
+      "tooLarge": "Lagu terlalu besar.",
+      "invalidId": "ID lagu tidak valid.",
+      "missingLink": "Tautan lagu tidak ada.",
+      "publicHttpsOnly": "Hanya tautan https publik yang dapat di-cache.",
+      "dataFolderNotReady": "Folder data Stella belum siap.",
+      "downloadFailed": "Tidak dapat mengunduh lagu ({status})."
     }
   },
   "meetings": {
@@ -4522,6 +6335,369 @@
       "noRecorder": "Perekaman memerlukan PipeWire atau PulseAudio di komputer ini.",
       "needsPermission": "Stella memerlukan izin untuk menggunakan mikrofon.",
       "failed": "Perekaman tidak dapat dimulai. Coba lagi."
+    },
+    "errors": {
+      "pauseFailed": "Rekaman tidak dapat dijeda.",
+      "resumeFailed": "Rekaman tidak dapat dilanjutkan.",
+      "noNotes": "Stella tidak mengembalikan catatan."
+    },
+    "markdown": {
+      "fallbackTitle": "Rapat, {date}",
+      "header": "{date} · {minutes} mnt · direkam dengan aplikasi Rapat Stella",
+      "notes": "Catatan",
+      "ownNotes": "Catatan saya sendiri",
+      "transcript": "Transkrip",
+      "me": "Saya",
+      "others": "Orang lain"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "Masuk ke ChatGPT di komputer ini memerlukan aplikasi desktop Stella."
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "Mengunduh untuk disimpan di komputer ini",
+      "kept": "Disimpan di komputer ini",
+      "onlineHint": "Di cloud; diunduh saat dibuka",
+      "online": "Di cloud",
+      "keepFailed": "Tidak dapat menyimpan di komputer ini",
+      "changeFailed": "Tidak dapat mengubahnya",
+      "keepHere": "Simpan di komputer ini",
+      "keepFolderHere": "Simpan “{name}” di komputer ini"
+    },
+    "tryAgainSoon": "Coba lagi sebentar lagi.",
+    "save": {
+      "saved": "Tersimpan",
+      "failed": "Tidak dapat menyimpan"
+    },
+    "trash": {
+      "alreadyDeleted": "Sudah dihapus",
+      "deletedOne": "“{name}” dihapus",
+      "undo": "Urungkan",
+      "restoredTo": "Dipulihkan ke {path}",
+      "restoreFailed": "Tidak dapat memulihkan",
+      "deleteFailed": "Tidak dapat menghapus",
+      "title": "Baru dihapus",
+      "deletedMany": {
+        "other": "{count} item dihapus"
+      },
+      "restoredMany": {
+        "other": "{count} item dipulihkan"
+      },
+      "renamed": {
+        "other": "{count} file dikembalikan dengan nama baru, di samping file yang menggantikannya."
+      }
+    },
+    "file": {
+      "notBesideDocument": "File ini tidak berada di samping dokumen Drive.",
+      "peerOffline": "Komputer tempat file ini berada sedang tidak terhubung.",
+      "loadFailed": "Tidak dapat memuat file Drive ini.",
+      "unreadable": "File Drive ini tidak memiliki konten yang dapat dibaca.",
+      "offlineOnlineOnly": "File ini hanya disimpan secara online. Sambungkan ke internet untuk membukanya.",
+      "offline": "Sambungkan ke internet untuk membuka file ini.",
+      "copyLoadFailed": "Tidak dapat memuat salinan file ini di Drive Anda.",
+      "computerOffline": "Komputer itu sedang tidak terhubung.",
+      "fetchFailedStatus": "Gagal mengambil file Drive ({status})."
+    },
+    "share": {
+      "notInDrive": "File ini belum ada di Drive Anda.",
+      "peerReadFailed": "Tidak dapat membaca file ini dari komputer tempatnya berada."
+    },
+    "uploadFailedStatus": "Unggahan gagal ({status}).",
+    "upload": {
+      "failedNamed": "Tidak dapat mengunggah {name}.",
+      "anAttachment": "sebuah lampiran",
+      "gone": "Lampiran ini sudah tidak tersedia. Lampirkan lagi.",
+      "empty": "File ini kosong.",
+      "canceled": "Unggahan dibatalkan.",
+      "connectionFailed": "Koneksi unggahan gagal.",
+      "timedOut": "Cloud Stella tidak menjawab dalam {seconds} dtk (saat mengunggah lampiran).",
+      "resizeFailed": "Tidak dapat mengubah ukuran gambar ini.",
+      "resizeUnavailable": "Pengubahan ukuran gambar tidak tersedia.",
+      "tooLargeImage": "Gambar ini tidak bisa diperkecil secukupnya untuk dikirim.",
+      "failed": "Unggahan gagal."
+    },
+    "open": {
+      "notStored": "File tidak disimpan di Drive",
+      "notStoredBody": "Keluaran ini tetap berada di ruang kerja tugas dan tidak memiliki file cloud yang dapat dibuka kembali.",
+      "failed": "Tidak dapat membuka file Drive ini"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "Komputer",
+      "cloud": "Cloud"
+    },
+    "aMessage": "sebuah pesan",
+    "toolFailed": "Alat gagal."
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "Masuk ke Stella untuk mengirim pesan cloud.",
+      "forbidden": "Akun ini tidak dapat mengirim ke percakapan itu.",
+      "badRequest": "Pesan itu tidak dapat dikirim seperti yang tertulis. Edit lalu coba lagi.",
+      "conflict": "Pesan ini sudah dikirim dengan isi yang berbeda. Kirim lagi sebagai pesan baru.",
+      "notFound": "Permintaan cloud itu sudah tidak tersedia.",
+      "ownerPurged": "Data cloud akun ini telah direset. Mulai percakapan baru.",
+      "generationStale": "Permintaan ini dimulai sebelum data akun direset.",
+      "capabilityUnavailable": "Saat ini tidak ada komputer online yang memiliki apa yang dibutuhkan untuk ini.",
+      "signInRequired": "Masuk ke Stella untuk menggunakan tugas cloud.",
+      "subscriptionRequired": "Menjalankan di cloud memerlukan langganan Stella.",
+      "ownerSuspended": "Akun ini sedang tidak dapat menggunakan cloud Stella.",
+      "internal": "Tidak terkirim. Coba lagi.",
+      "retryAfter": "{message} Coba lagi dalam {seconds} dtk.",
+      "timedOut": "Permintaan pengiriman ke cloud kehabisan waktu. Coba lagi.",
+      "unreachable": "Cloud Stella tidak dapat dijangkau. Periksa koneksi dan coba lagi.",
+      "malformedReceipt": "Cloud Stella mengembalikan tanda terima pengiriman yang formatnya salah.",
+      "malformedDevices": "Cloud Stella mengembalikan daftar perangkat yang formatnya salah.",
+      "stillStarting": "Stella menerima permintaan itu tetapi masih memulainya. Coba lagi untuk memeriksa ulang.",
+      "noConversation": "Buka percakapan cloud sebelum mengirim.",
+      "notReachableYet": "Cloud Stella belum dapat dijangkau. Coba lagi sebentar lagi.",
+      "stopUnconfirmed": "Stella belum dapat mengonfirmasi penghentian.",
+      "blocked": "Stella tidak dapat menerima pesan itu saat ini.",
+      "turnFailed": "Permintaan cloud itu gagal.",
+      "computerUnpaired": "Komputer itu tidak lagi dipasangkan dengan perangkat ini.",
+      "liveUnavailable": "Obrolan cloud langsung tidak tersedia di deployment ini.",
+      "connectFailed": "Tidak tersambung. Coba lagi."
+    },
+    "subscription": {
+      "computerFree": "Menjalankan di komputer Anda sendiri tetap gratis."
+    },
+    "outbox": {
+      "cannotSave": "Pesan itu tidak dapat disimpan untuk pengiriman andal.",
+      "tooLarge": "Pesan itu terlalu besar untuk disimpan demi pengiriman andal.",
+      "storageUnavailable": "Penyimpanan pesan andal tidak tersedia. Pesan ini tidak terkirim.",
+      "conflicting": "Penyimpanan pesan andal berisi pengiriman sebelumnya yang saling bertentangan.",
+      "idBound": "Id pesan andal itu sudah terikat ke permintaan lain.",
+      "tooMany": "Terlalu banyak pesan menunggu pengiriman andal. Coba lagi setelah selesai.",
+      "verifying": "Stella masih memverifikasi pengiriman andal untuk akun ini. Pesan ini tidak terkirim."
+    },
+    "send": {
+      "imageFailed": "Gambar itu tidak dapat dikirim",
+      "pasteTooLong": "Teks tempelan itu terlalu panjang untuk dikirim",
+      "pasteTooLongBody": "Panjangnya {length} karakter; batasnya {limit}. Lampirkan sebagai file saja.",
+      "stopFailed": "Tidak dapat menghentikan permintaan cloud ini",
+      "stopFailedBody": "Perintah berhenti tidak dapat disampaikan. Coba lagi sebentar lagi.",
+      "pastedImageEmpty": "Salah satu gambar yang ditempel kosong, tidak ada data untuk dikirim."
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "Impor Cloud Home lokal tersedia di aplikasi desktop Stella.",
+      "notAvailable": "Cloud Home tidak tersedia di deployment ini.",
+      "signInAgain": "Masuk lagi untuk menyinkronkan Cloud Home.",
+      "skillsDidNotLoad": "Skill cloud tidak termuat.",
+      "failed": "Cloud Home tidak dapat disinkronkan. Coba lagi.",
+      "requestFailed": "Permintaan Cloud Home gagal.",
+      "confirmOwner": "Konfirmasikan akun mana yang memiliki skill kustom komputer ini sebelum mengimpornya.",
+      "signInToImport": "Masuk ke akun yang terhubung sebelum mengimpor skill kustom komputer ini.",
+      "ownerUnverified": "Stella tidak dapat memverifikasi catatan pemilik impor lokal yang tersimpan permanen di komputer ini, jadi tidak ada skill lokal yang diunggah.",
+      "boundElsewhere": "Skill kustom komputer ini sudah terikat ke akun lain dan tidak diunggah.",
+      "skillChanged": "Skill cloud berubah, jadi paket lokal tidak diunggah.",
+      "uploadRetry": "Skill yang diedit tidak dapat diunggah. Akan dicoba lagi.",
+      "concurrentUpdate": "Skill cloud menang dalam pembaruan bersamaan; paket lokal hanya disimpan di perangkat ini.",
+      "unverifiedAfterUpload": "Skill cloud tidak dapat diverifikasi setelah diunggah.",
+      "changedNotRemoved": "Skill cloud berubah, jadi tidak dihapus dari Cloud Home.",
+      "removeFailed": "Skill cloud tidak dapat dihapus setelah dihapus di komputer ini."
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "komputer lain",
+    "elsewhere": {
+      "file": "File ini ada di {device}, yang sedang tidak online. Buka Stella di {device} untuk melihatnya di sini.",
+      "video": "Video ini ada di {device}, yang sedang tidak online. Buka Stella di {device} untuk melihatnya di sini.",
+      "audio": "File audio ini ada di {device}, yang sedang tidak online. Buka Stella di {device} untuk melihatnya di sini."
+    },
+    "elsewhereOversized": {
+      "file": "File ini ada di {device}, yang sedang tidak online. Ukurannya lebih dari {limit} MB, terlalu besar untuk disalin ke Drive Anda, jadi buka Stella di {device} untuk melihatnya.",
+      "video": "Video ini ada di {device}, yang sedang tidak online. Ukurannya lebih dari {limit} MB, terlalu besar untuk disalin ke Drive Anda, jadi buka Stella di {device} untuk melihatnya.",
+      "audio": "File audio ini ada di {device}, yang sedang tidak online. Ukurannya lebih dari {limit} MB, terlalu besar untuk disalin ke Drive Anda, jadi buka Stella di {device} untuk melihatnya."
+    },
+    "unshared": {
+      "file": "File ini tidak ada di komputer ini maupun di komputer Anda lainnya yang sedang online, dan tidak ada salinannya di Drive Anda.",
+      "video": "Video ini tidak ada di komputer ini maupun di komputer Anda lainnya yang sedang online, dan tidak ada salinannya di Drive Anda.",
+      "audio": "File audio ini tidak ada di komputer ini maupun di komputer Anda lainnya yang sedang online, dan tidak ada salinannya di Drive Anda."
+    },
+    "deleted": "File tidak tersedia lagi — {name} sudah dipindahkan atau dihapus.",
+    "goneFromHere": "{name} sudah tidak ada di komputer ini. File itu sudah dipindahkan atau dihapus.",
+    "notHere": "{name} tidak ada di komputer ini. Mungkin ada di komputer Anda yang lain.",
+    "noPreview": "{name} ada di {device}. Stella tidak dapat menampilkan pratinjau untuk jenis file ini, jadi buka di {device}.",
+    "couldntOpen": "Tidak dapat membuka {name}.",
+    "cloudWorkspace": "File ini berada di ruang kerja cloud Stella, bukan di komputer ini, jadi tidak ada file lokal yang bisa dibuka. Minta Stella untuk menaruhnya di Drive Anda."
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "Layar tanpa judul",
+      "video": "Rekaman tanpa judul",
+      "audio": "Rekaman tanpa judul",
+      "page": "Halaman tanpa judul",
+      "pdf": "Dokumen tanpa judul",
+      "office": "Dokumen tanpa judul",
+      "table": "Tabel tanpa judul",
+      "bundle": "Arsip tanpa judul",
+      "folder": "Folder tanpa judul",
+      "plain": "File tanpa judul"
+    },
+    "before": "{title}, sebelum",
+    "after": "{title}, sesudah",
+    "stack": {
+      "image": "Layar {subject}",
+      "video": "Rekaman {subject}",
+      "audio": "Rekaman {subject}",
+      "page": "Halaman {subject}",
+      "pdf": "Dokumen {subject}",
+      "office": "Dokumen {subject}",
+      "table": "Tabel {subject}",
+      "bundle": "Arsip {subject}",
+      "folder": "Folder {subject}",
+      "plain": "File {subject}"
+    },
+    "stackUntitled": {
+      "image": "Layar",
+      "video": "Rekaman",
+      "audio": "Rekaman",
+      "page": "Halaman",
+      "pdf": "Dokumen",
+      "office": "Dokumen",
+      "table": "Tabel",
+      "bundle": "Arsip",
+      "folder": "Folder",
+      "plain": "File"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Cloud Stella tidak menjawab dalam {count} dtk ({label}).",
+      "minutes": "Cloud Stella tidak menjawab dalam {count} mnt ({label})."
+    },
+    "inactivity": {
+      "seconds": "Cloud Stella berhenti merespons selama {count} dtk ({label}).",
+      "minutes": "Cloud Stella berhenti merespons selama {count} mnt ({label})."
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "Kanvas",
+      "file": "File",
+      "document": "Dokumen",
+      "trash": "Sampah",
+      "folder": "Folder",
+      "generatedImages": "Gambar yang dibuat",
+      "generatedImage": "Gambar yang dibuat",
+      "generatedVideo": "Video yang dibuat",
+      "generatedAudio": "Audio yang dibuat",
+      "generated3dModel": "Model 3D yang dibuat",
+      "generatedText": "Teks yang dibuat"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "Menjalankan perintah",
+      "workingInGit": "Bekerja di git",
+      "onAnotherComputer": "Di komputer lain",
+      "reading": "Membaca",
+      "searchingTheFiles": "Mencari di file",
+      "editing": "Mengedit",
+      "runningTests": "Menjalankan tes",
+      "runningIt": "Menjalankannya",
+      "checkingTheCode": "Memeriksa kode",
+      "building": "Melakukan build",
+      "typechecking": "Memeriksa tipe",
+      "linting": "Menjalankan lint",
+      "installingPackages": "Memasang paket",
+      "deploying": "Men-deploy",
+      "runningAScript": "Menjalankan skrip",
+      "lookingForFiles": "Mencari file",
+      "writing": "Menulis",
+      "searching": "Mencari",
+      "searchingTheWeb": "Mencari di web",
+      "readingAPage": "Membaca halaman",
+      "startingAHelper": "Memulai agen pembantu",
+      "reportingBack": "Melapor kembali",
+      "messagingStella": "Mengirim pesan ke Stella",
+      "messagingAnotherTask": "Mengirim pesan ke tugas lain",
+      "buildingAView": "Membuat tampilan",
+      "checkingSchedules": "Memeriksa jadwal",
+      "scheduling": "Menjadwalkan",
+      "usingTheBrowser": "Menggunakan browser",
+      "usingTheComputer": "Menggunakan komputer",
+      "committing": "Melakukan commit",
+      "pushing": "Melakukan push",
+      "pulling": "Melakukan pull",
+      "fetching": "Melakukan fetch",
+      "rebasing": "Melakukan rebase",
+      "merging": "Melakukan merge",
+      "cloning": "Melakukan clone",
+      "switchingBranch": "Berpindah branch",
+      "settingUpAWorktree": "Menyiapkan worktree",
+      "stashing": "Melakukan stash",
+      "pickingACommit": "Melakukan cherry-pick",
+      "readingHistory": "Membaca riwayat",
+      "readingACommit": "Membaca commit",
+      "readingTheDiff": "Membaca diff",
+      "checkingChanges": "Memeriksa perubahan",
+      "searchingTheCode": "Mencari di kode",
+      "stagingChanges": "Men-stage perubahan",
+      "resetting": "Melakukan reset",
+      "checkingTags": "Memeriksa tag",
+      "lookingAround": "Melihat-lihat",
+      "checkingSizes": "Memeriksa ukuran",
+      "checkingDiskSpace": "Memeriksa ruang disk",
+      "downloading": "Mengunduh",
+      "copyingFiles": "Menyalin file",
+      "movingFiles": "Memindahkan file",
+      "removingFiles": "Menghapus file",
+      "makingFolders": "Membuat folder",
+      "packingFiles": "Mengemas file",
+      "unpacking": "Mengekstrak",
+      "processingVideo": "Memproses video",
+      "inspectingMedia": "Menganalisis media",
+      "processingImages": "Memproses gambar",
+      "runningContainers": "Menjalankan kontainer",
+      "checkingTheCluster": "Memeriksa klaster",
+      "queryingTheDatabase": "Mengkueri database",
+      "checkingTheGpu": "Memeriksa GPU",
+      "checkingProcesses": "Memeriksa proses",
+      "stoppingAProcess": "Menghentikan proses",
+      "waiting": "Menunggu",
+      "checkingGithub": "Memeriksa GitHub",
+      "workingWithCloudflare": "Bekerja dengan Cloudflare",
+      "readingData": "Membaca data",
+      "comparingFiles": "Membandingkan file",
+      "checkingOnItsHelpers": "Memeriksa agen pembantunya",
+      "stoppingAHelper": "Menghentikan agen pembantu",
+      "lookingAtStella": "Melihat Stella",
+      "waitingForYou": "Menunggu Anda",
+      "fillingInASavedValue": "Mengisi nilai tersimpan",
+      "movingToAnotherComputer": "Pindah ke komputer lain",
+      "findingATool": "Mencari alat",
+      "answeringACommand": "Menjawab perintah",
+      "stoppingACommand": "Menghentikan perintah",
+      "watchingACommand": "Memantau perintah",
+      "makingAnImage": "Membuat gambar",
+      "generatingMedia": "Membuat media",
+      "checkingOnMedia": "Mengecek status media",
+      "usingX": "Menggunakan X",
+      "makingAVideo": "Membuat video",
+      "checkingItsNotes": "Memeriksa catatannya",
+      "makingANote": "Mencatat",
+      "lookingBackThroughHistory": "Menelusuri riwayat",
+      "checkingOnAnotherTask": "Mengecek tugas lain",
+      "checkingTasks": "Memeriksa tugas"
+    },
+    "searchingWebFor": "Mencari “{query}” di web",
+    "searchingFor": "Mencari “{query}”",
+    "buildingTitle": "Membuat “{title}”",
+    "startingHelperFor": "Memulai agen pembantu: {description}",
+    "readingName": "Membaca {name}",
+    "lookingAtName": "Melihat {name}",
+    "editingName": "Mengedit {name}",
+    "writingName": "Menulis {name}",
+    "runningName": "Menjalankan {name}",
+    "browsingHost": "Menjelajahi {host}",
+    "fetchingHost": "Mengambil dari {host}",
+    "downloadingHost": "Mengunduh dari {host}",
+    "onHost": "Di {host}",
+    "innerOnHost": "{inner} di {host}"
   }
 }

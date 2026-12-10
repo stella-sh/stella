@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { uiState } from "@/platform/ui-state";
+import { translateNow } from "@/shared/i18n";
 import { getFileEntryById } from "./files-index";
 import { displayTabs } from "./tab-store";
 import { fileViewer } from "./file-viewer-store";
@@ -149,7 +150,7 @@ export const fileNameFromDisplayTabId = (location: string): string => {
   const rest =
     separator > 0 ? withoutDrive.slice(separator + 1) : withoutDrive;
   const first = rest.split("|")[0] ?? rest;
-  return first.split(/[\\/]/).filter(Boolean).pop() || first || "File";
+  return first.split(/[\\/]/).filter(Boolean).pop() || first || translateNow("shell.display.viewer.fileFallback");
 };
 
 export const isDocumentTab = (tab: SidebarTab): boolean =>

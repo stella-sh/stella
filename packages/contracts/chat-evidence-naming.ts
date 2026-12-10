@@ -266,3 +266,21 @@ export const formatDuration = (milliseconds: number): string => {
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 };
+
+type EvidenceTranslate = (key: string, params?: Record<string, string | number>) => string;
+
+export const humanTitleText = (filePath: string, kind: EvidenceSourceKind, t: EvidenceTranslate): string => {
+  const parts = parseEvidenceName(filePath);
+  const title = sentenceCase(parts.subject) || t(`chatEvidence.untitled.${kind}`);
+  if (parts.variant === "before") return t("chatEvidence.before", { title });
+  if (parts.variant === "after") return t("chatEvidence.after", { title });
+  return title;
+};
+
+export const stackTitleText = (filePaths: string[], kind: EvidenceSourceKind, t: EvidenceTranslate): string => {
+  const tokenLists = filePaths.map((filePath) => parseEvidenceName(filePath).subject);
+  const first = tokenLists[0] ?? [];
+  const shared = first.filter((token) => tokenLists.every((tokens) => tokens.includes(token)));
+  const subject = sentenceCase(shared);
+  return subject ? t(`chatEvidence.stack.${kind}`, { subject }) : t(`chatEvidence.stackUntitled.${kind}`);
+};

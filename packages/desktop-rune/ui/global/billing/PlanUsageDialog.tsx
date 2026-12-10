@@ -7,15 +7,16 @@ import { useRef, useState } from "react";
 import { lazyScreen, useLazyReady } from "../../kit/lazy";
 import { CloudBoundary } from "@/features/cloud/CloudBoundary";
 import { SettingsTabContent } from "../../settings/parts";
+import { useT } from "@/shared/i18n";
 
 const BillingPanel = lazyScreen(() => import("./BillingScreen"), (module) => module.BillingPanel);
 const ProviderAccountsCard = lazyScreen(() => import("../cloud/ProviderAccountsCard"), (module) => module.ProviderAccountsCard);
 const UsagePanel = lazyScreen(() => import("../../usage/App"), (module) => module.UsagePanel);
 
 const TABS = [
-  { key: "plan", label: "Plan" },
-  { key: "ai", label: "AI plans" },
-  { key: "usage", label: "Usage" },
+  { key: "plan", labelKey: "billing.v3.plan.title" },
+  { key: "ai", labelKey: "settings.tabs.ai" },
+  { key: "usage", labelKey: "billing.v3.usage.title" },
 ] as const;
 
 type PlanUsageTab = (typeof TABS)[number]["key"];
@@ -27,6 +28,7 @@ type PlanUsageDialogProps = {
 
 export function PlanUsageDialog({ open, onOpenChange }: PlanUsageDialogProps) {
   const s = usePlanUsageDialog();
+  const t = useT();
   const b = useBillingScreen();
   const [tab, setTab] = useState<PlanUsageTab>("plan");
   const focusRing = focusRingFor(useTokens());
@@ -37,10 +39,10 @@ export function PlanUsageDialog({ open, onOpenChange }: PlanUsageDialogProps) {
   else if (ready) shown.current = true;
 
   return (
-    <Dialog id="plan-usage-dialog" open={shown.current} onOpenChange={onOpenChange} size="xl" focusSelf instant label="Plan & usage">
+    <Dialog id="plan-usage-dialog" open={shown.current} onOpenChange={onOpenChange} size="xl" focusSelf instant label={t("shell.accountMenu.planUsage")}>
         <row w="full" shrink={false} justify="between" align="center" {...s.planUsageDialogHeader}>
-          <row {...s.planUsageTabs} role="tablist" label="Plan and usage">
-            {TABS.map(({ key, label }) => {
+          <row {...s.planUsageTabs} role="tablist" label={t("billing.planUsage.tabsLabel")}>
+            {TABS.map(({ key, labelKey }) => {
               const active = tab === key;
               const preload = key === "usage" ? () => preloadUsageSurface("7d") : undefined;
               return (
@@ -57,7 +59,7 @@ export function PlanUsageDialog({ open, onOpenChange }: PlanUsageDialogProps) {
                   onFocus={preload ? (focused: boolean) => { if (focused) preload(); } : undefined}
                   onPress={() => setTab(key)}
                 >
-                  <text {...s.planUsageTabsItemText} color={active ? s.planUsageTabsItemActive.color : s.planUsageTabsItem.color}>{label}</text>
+                  <text {...s.planUsageTabsItemText} color={active ? s.planUsageTabsItemActive.color : s.planUsageTabsItem.color}>{t(labelKey)}</text>
                   <box {...s.planUsageTabsDot} opacity={active ? 1 : 0} scale={active ? 1 : 0} />
                 </col>
               );

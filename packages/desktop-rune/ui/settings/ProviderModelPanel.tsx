@@ -29,7 +29,8 @@ import {
 import {
   compareProviderRailOrder,
   LLM_PROVIDERS,
-  isApiKeyOnlyPlaceholder,
+  llmProviderLabel,
+  llmProviderPlaceholder,
   type LlmProviderEntry,
 } from "@/global/settings/lib/llm-providers";
 import { findApiKey, findOauthCredential, useLlmCredentials, } from "@/global/settings/hooks/use-llm-credentials";
@@ -169,7 +170,7 @@ export function buildProviderTabs(groups: readonly ProviderGroup[], visibleProvi
         }
         tabs.set(entry.key, {
             key: entry.key,
-            label: entry.label,
+            label: llmProviderLabel(entry),
             models: [],
             llmEntry: entry,
             runtimeManaged: false,
@@ -185,11 +186,12 @@ export function buildProviderTabs(groups: readonly ProviderGroup[], visibleProvi
             continue;
         }
         const models = group.models;
+        const llmEntry = LLM_PROVIDERS.find((entry) => entry.key === group.provider);
         tabs.set(group.provider, {
             key: group.provider,
-            label: group.providerName,
+            label: llmEntry?.labelKey ? llmProviderLabel(llmEntry) : group.providerName,
             models,
-            llmEntry: LLM_PROVIDERS.find((entry) => entry.key === group.provider),
+            llmEntry,
             runtimeManaged: group.runtimeManaged,
             runtimeManagedAuth: group.runtimeManagedAuth,
             runtimeCredentialless: group.runtimeCredentialless,
@@ -221,7 +223,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
     const shownProviders = useMemo(() => (linkedProviders
         ? [...linkedProviders].filter((provider) => !visibleProviders || visibleProviders.includes(provider))
         : visibleProviders), [linkedProviders, visibleProviders]);
-    const tabs = useMemo(() => buildProviderTabs(groups, shownProviders, hiddenProviders), [groups, hiddenProviders, shownProviders]);
+    const tabs = useMemo(() => buildProviderTabs(groups, shownProviders, hiddenProviders).map((tab) => tab.key === LOCAL_PROVIDER_KEY ? { ...tab, label: t("settings.modelPicker.local.providerLabel") } : tab), [groups, hiddenProviders, shownProviders, t]);
     const [favorites, setFavorites] = useState<string[]>(() => favoriteScope ? readEngineModelFavorites(favoriteScope) : []);
     const favoritesSet = useMemo(() => new Set(favorites), [favorites]);
     const apiKeysByProvider = useMemo(() => {
@@ -577,7 +579,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
             !connected &&
             Boolean(llmEntry);
         const supportsApiKey = Boolean(llmEntry) &&
-            !isApiKeyOnlyPlaceholder(llmEntry?.placeholder ?? "");
+            !llmEntry?.oauthOnly;
         const supportsOAuth = Boolean(oauthEntry);
         const onlyHere = Boolean(destination) && !requiresAuth && providerOnlyHere(destination!, tab.key);
         const sectionDisabled = disabled || onlyHere || disabledProviderSet.has(tab.key);
@@ -775,7 +777,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
                         ? t("settings.modelPicker.cancelSignIn")
                         : t("settings.modelPicker.signInWith", { provider: tab.label })}
               </Button>) : null}
-            {supportsApiKey ? (<TextField id={`model-picker-key-${tab.key}`} secure icon={withStroke(Icons.stella.KeyRound, 1.75)} placeholder={llmEntry?.placeholder ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onValueChange={setDraftKey} onSubmit={() => {
+            {supportsApiKey ? (<TextField id={`model-picker-key-${tab.key}`} secure icon={withStroke(Icons.stella.KeyRound, 1.75)} placeholder={llmProviderPlaceholder(llmEntry) ?? t("settings.modelPicker.apiKeyPlaceholder")} value={draftKey} onValueChange={setDraftKey} onSubmit={() => {
                     if (draftKey.trim() && savingProvider !== tab.key)
                         void handleSaveKey(tab.key, tab.label);
                 }} autoFocus={!supportsOAuth} disabled={sectionDisabled} label={t("settings.modelPicker.apiKeyAriaLabel", { provider: tab.label })} hideLabel trailing={<Button variant="primary" size="sm" busy={savingProvider === tab.key} onPress={() => void handleSaveKey(tab.key, tab.label)} disabled={!draftKey.trim() || sectionDisabled}>
@@ -807,7 +809,7 @@ export function ProviderModelPanel({ value, defaultLabel, currentLabel, groups, 
           {acceptsModelId && !requiresAuth && expanded ? (<col {...s.modelPickerConnect}>
               <text w="full" {...s.modelPickerConnectHint}>
                 {isOpenRouter
-                    ? `${t("settings.modelPicker.openRouter.hintBefore")} vendor/model ${t("settings.modelPicker.openRouter.hintAfter")}`
+                    ? t("settings.modelPicker.openRouter.hint", { format: "vendor/model" })
                     : t("settings.modelPicker.customModel.hint", { provider: tab.label })}
               </text>
               <TextField id={`model-picker-custom-${tab.key}`} placeholder={isOpenRouter ? "anthropic/claude-opus-4.7" : (models.at(-1)?.modelId ?? "")} value={customModelId} onValueChange={setCustomModelId} onSubmit={() => handleSubmitCustomModel(tab.key)} disabled={sectionDisabled} label={t("settings.modelPicker.customModel.modelIdAriaLabel", { provider: tab.label })} hideLabel trailing={<Button variant="primary" size="sm" onPress={() => handleSubmitCustomModel(tab.key)} disabled={!customModelId.trim() || sectionDisabled}>

@@ -2,6 +2,7 @@ import {
   isRestrictedModelOverrideAudience,
   type ManagedModelAudience,
 } from "@/global/billing/audience";
+import { translateNow } from "@/shared/i18n";
 
 export type NoticeRuntimeEngine = "default" | "claude_code_local" | "codex_cli";
 
@@ -22,7 +23,7 @@ const getModelToastLabel = (model: string): string => {
     lastSlash >= 0
       ? withoutStellaPrefix.slice(lastSlash + 1)
       : withoutStellaPrefix;
-  return displayId || "That model";
+  return displayId || translateNow("app.chat.tierRestricted.thatModel");
 };
 
 export const resolveTierRestrictedModelNotice = (args: {

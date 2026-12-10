@@ -12,7 +12,7 @@ import {
   SETTINGS_TABS,
   type SettingsTab,
 } from "@/global/settings/settings-tabs";
-import { useT } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { platformCapabilities } from "@/platform/capabilities";
 import { useRealtimeVoiceOffered } from "@/shared/lib/realtime-voice-visibility";
 import { useAutoUpdateAvailable } from "@/features/app-source/app-source-store";
@@ -87,6 +87,7 @@ export function SettingsSearchResults({
 }: SettingsSearchResultsProps) {
   const s = useSettings();
   const t = useT();
+  const tPlural = useTPlural();
 
   const realtimeVoice = useRealtimeVoiceOffered();
   const autoUpdate = useAutoUpdateAvailable();
@@ -109,8 +110,8 @@ export function SettingsSearchResults({
           id="settings-search-no-results"
           motif="search"
           size="compact"
-          title="No matching settings"
-          detail={trimmedQuery ? `“${trimmedQuery}”` : undefined}
+          title={t("settings.search.noMatchingSettings")}
+          detail={trimmedQuery ? t("settings.search.quotedQuery", { query: trimmedQuery }) : undefined}
           action={{ label: t("settings.search.clear"), onClick: onClear }}
         />
       </col>
@@ -118,19 +119,11 @@ export function SettingsSearchResults({
   }
 
   const resultsCount = results.length;
-  const countKey =
-    resultsCount === 1
-      ? "settings.search.resultsOne"
-      : "settings.search.resultsOther";
-  const ariaKey =
-    resultsCount === 1
-      ? "settings.search.resultsAriaOne"
-      : "settings.search.resultsAriaOther";
 
   return (
-    <col {...s.settingsSearchResults} role="listbox" label={t(ariaKey, { count: resultsCount })}>
+    <col {...s.settingsSearchResults} role="listbox" label={tPlural("settings.search.resultsAria", resultsCount)}>
       <row w="full" wrap {...s.settingsSearchResultsHeader}>
-        <text {...s.settingsSearchResultsHeader} pt={0} pb={0} border={undefined} borderSides={undefined}>{`${t(countKey, { count: resultsCount })}\u00a0`}</text>
+        <text {...s.settingsSearchResultsHeader} pt={0} pb={0} border={undefined} borderSides={undefined}>{`${tPlural("settings.search.resultsFor", resultsCount)}\u00a0`}</text>
         <text {...s.settingsSearchResultsHeader} pt={0} pb={0} border={undefined} borderSides={undefined} {...s.settingsSearchResultsHeaderQuery}>
           {trimmedQuery}
         </text>

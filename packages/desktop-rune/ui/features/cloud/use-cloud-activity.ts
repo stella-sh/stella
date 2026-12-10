@@ -16,9 +16,12 @@ import { useBackendView } from "@/platform/backend/use-backend-view";
 import { cloudConversationBelongsToOwnerSubject } from "./cloud-conversation-selection";
 import type { CloudAgentThread } from "./cloud-api";
 import { compareIds } from "@stella/contracts/compare-ids";
+import { translateNow } from "@/shared/i18n";
 
 export const cloudPlacementLabel = (placement: string): string =>
-  placement === "computer" ? "Computer" : "Cloud";
+  placement === "computer"
+    ? translateNow("cloudActivity.placement.computer")
+    : translateNow("cloudActivity.placement.cloud");
 
 export const cloudThreadReport = (
   thread: CloudAgentThread,
@@ -43,7 +46,7 @@ export const cloudThreadToTask = (
   const status = ledgerThreadTaskStatus(thread.status);
   const report = cloudThreadReport(thread);
   const waitingFor =
-    thread.status === "waiting" ? resultWaitingFor(thread.resultJson) ?? "a message" : undefined;
+    thread.status === "waiting" ? resultWaitingFor(thread.resultJson) ?? translateNow("cloudActivity.aMessage") : undefined;
   const paused = agentThreadPause(thread, devices);
   return {
     id: thread.threadId,
@@ -52,7 +55,7 @@ export const cloudThreadToTask = (
     ...(thread.parentThreadId ? { parentAgentId: thread.parentThreadId } : {}),
     source: "stella",
     status,
-    ...(waitingFor ? { waitingFor, statusText: `Waiting for ${waitingFor}` } : {}),
+    ...(waitingFor ? { waitingFor, statusText: translateNow("app.chat.activity.waitingFor", { name: waitingFor }) } : {}),
     ...(thread.status === "waiting_for_helpers" ? { waitingForHelpers: true } : {}),
     ...(paused ? { paused } : {}),
     startedAtMs: thread.createdAt,
@@ -253,7 +256,7 @@ export const mergeCloudConversationTasks = (
       ...task,
       ...(paused ? { paused } : {}),
       ...(overlay.statusText ? { statusText: overlay.statusText } : {}),
-      ...(waitingFor ? { waitingFor, statusText: `Waiting for ${waitingFor}` } : {}),
+      ...(waitingFor ? { waitingFor, statusText: translateNow("app.chat.activity.waitingFor", { name: waitingFor }) } : {}),
       ...(!waitingFor && !paused && overlay.longCall ? { longCall: overlay.longCall } : {}),
       ...(overlay.reasoningText
         ? { reasoningText: overlay.reasoningText }

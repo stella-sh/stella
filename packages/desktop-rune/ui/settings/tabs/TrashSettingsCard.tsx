@@ -4,9 +4,12 @@ import { settingsDialog } from "@/shell/settings-dialog-store";
 import { Button } from "../../kit";
 import { SettingsCard, SettingsRow } from "../parts";
 import { useSettings } from "../settings.styles";
+import { useT, useTPlural } from "@/shared/i18n";
 
 export function TrashSettingsCard() {
   const s = useSettings();
+  const t = useT();
+  const tPlural = useTPlural();
   const [count, setCount] = useState<number | null>(null);
   const available = Boolean(window.desktop?.display?.listTrash);
 
@@ -32,15 +35,15 @@ export function TrashSettingsCard() {
     count === null
       ? undefined
       : count === 0
-        ? "Empty"
-        : `${count} ${count === 1 ? "item" : "items"} · auto-deleted after 30 days`;
+        ? t("settings.trash.empty")
+        : tPlural("settings.trash.detail", count);
 
   return (
     <SettingsCard>
       <SettingsRow>
         <col {...s.settingsRowInfo}>
           <text w="full" {...s.settingsRowLabel}>
-            Trash
+            {t("settings.trash.title")}
           </text>
           {detail ? (
             <text w="full" {...s.settingsRowSublabel}>
@@ -52,7 +55,7 @@ export function TrashSettingsCard() {
           <Button size="sm" onPress={() => {
               settingsDialog.close();
               openTrashDisplayTab();
-            }}>Open Trash
+            }}>{t("settings.trash.open")}
           </Button>
         </row>
       </SettingsRow>

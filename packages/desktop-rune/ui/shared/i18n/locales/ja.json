@@ -64,7 +64,8 @@
         "add": "追加",
         "attachFiles": "ファイルを添付…",
         "capture": "スクリーンショット",
-        "showStella": "画面を録画"
+        "showStella": "画面を録画",
+        "chooseFiles": "ファイルを選択"
       },
       "agentCompletion": {
         "openNamedThread": "タスクを開く: {title}",
@@ -156,6 +157,12 @@
           "saveVideo": "ビデオをDriveに保存",
           "remove": "録画を削除",
           "alt": "画面録画のハイライト"
+        },
+        "pastedLines": {
+          "other": "{n} 行"
+        },
+        "pastedChars": {
+          "other": "{n} 文字"
         }
       },
       "contextRow": {
@@ -191,17 +198,20 @@
       },
       "filePreview": {
         "copy": "コピー",
-        "save": "保存"
+        "save": "保存",
+        "saved": "保存しました",
+        "saveFailed": "保存できませんでした",
+        "copyFailed": "コピーできませんでした"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "タスク",
+        "ariaLabel": "フォーカス: {title}",
+        "close": "フォーカスを閉じる",
+        "closeHint": "会話全体に戻る (Esc)",
+        "error": "このスレッドを読み込めませんでした。",
+        "kickerAgent": "タスク",
+        "kickerMessage": "メッセージ",
+        "messageFallback": "メッセージ",
         "errorTitle": "このスレッドを読み込めませんでした",
         "errorBody": "閉じて、少ししてからもう一度開いてください。"
       },
@@ -231,11 +241,11 @@
         "copied": "コピーしました",
         "copy": "コピー",
         "more": "その他の操作",
-        "quote": "Quote",
+        "quote": "引用",
         "readAloud": "読み上げ",
         "reply": "返信",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "テキストを選択",
+        "share": "共有",
         "stopReading": "読み上げを停止"
       },
       "messageRow": {
@@ -251,7 +261,7 @@
         "clickToEnlarge": "クリックして {label} を拡大",
         "pastedTextLabel": "貼り付けたテキスト",
         "pastedTextTitle": "貼り付けたテキスト — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "引用テキスト",
         "reactionsSummary": "リアクション {reactions}",
         "showMoreChips": "他 {count} 件を表示",
         "stellaReaction": "Stella が {emoji} でリアクションしました",
@@ -268,7 +278,7 @@
         "triggerLabel": "モデル: {model}",
         "unavailable": "利用不可",
         "updateFailedTitle": "モデル設定を更新できませんでした",
-        "planSuffix": "plan"
+        "planSuffix": "プラン"
       },
       "modelMention": {
         "enginesLabel": "エンジン",
@@ -299,35 +309,40 @@
         "jumpToLatest": "最新の返信へ移動"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "（空のメッセージ）",
+        "more": "他 {count} 件",
+        "openMessage": "このメッセージと返信を表示",
+        "openTask": "このタスクと更新を表示",
+        "replyingToStella": "Stella への返信",
+        "replyingToYou": "あなたへの返信",
+        "statusDone": "完了",
+        "statusFailed": "失敗",
+        "statusStopped": "停止",
+        "statusRunning": "作業中"
       },
       "screenshotPreview": {
         "alt": "スクリーンショットのプレビュー {index}"
       },
       "timeline": {
         "empty": "会話を始めましょう",
-        "loadingConversation": "会話を読み込み中"
+        "loadingConversation": "会話を読み込み中",
+        "loadingEarlier": "以前のメッセージを読み込み中..."
       },
       "userMessage": {
         "showLess": "表示を減らす",
         "showMore": "もっと見る"
       },
       "voiceSession": {
-        "label": "Stella と会話しました"
+        "label": "Stella と会話しました",
+        "durationHours": "{hours}時間{minutes}分",
+        "durationMinutes": "{minutes}分{seconds}秒",
+        "durationSeconds": "{seconds}秒"
       },
       "attach": {
         "failedTitle": "ファイルを添付できませんでした",
         "failedDescription": "{names} を添付できませんでした。このコンピュータのフォルダに保存してから、もう一度お試しください。",
-        "folderDescription": "{names} はフォルダです。代わりにフォルダ内のファイルを添付してください。"
+        "folderDescription": "{names} はフォルダです。代わりにフォルダ内のファイルを添付してください。",
+        "readFailed": "ファイルを読み込めませんでした: {name}"
       },
       "attachmentStrip": {
         "showMore": "さらに{count}件を表示",
@@ -356,6 +371,582 @@
       "welcome": {
         "intro": "こんにちは、Stellaです。普通のチャットボットと違って、話している間にあなたのパソコンやウェブで実際に作業ができます。",
         "ask": "手放したいことを何でも教えてください。私にできることを少しだけお見せします："
+      },
+      "attachmentTray": {
+        "label": "添付ファイル"
+      },
+      "cloudStatus": {
+        "retry": "再試行",
+        "unreachable": "Stella のクラウドに接続できません。"
+      },
+      "sendFailure": {
+        "uploadFailed": "アップロードに失敗しました。",
+        "uploadFailedTitle": "{error} クリックして再試行してください。",
+        "retryUpload": "{name} のアップロードを再試行",
+        "notSent": "未送信",
+        "retry": "再試行",
+        "remove": "削除",
+        "notSentReason": "送信されませんでした。",
+        "runtimeNotResponding": "このコンピュータの Stella ランタイムが応答していません。",
+        "unconfirmed": "Stella はこのメッセージが届いたことを確認できませんでした。"
+      },
+      "evidence": {
+        "open": "{title} を開く",
+        "play": "再生",
+        "pause": "一時停止",
+        "unavailable": "利用不可"
+      },
+      "working": {
+        "compacting": "圧縮中",
+        "done": "完了",
+        "doneWith": "完了 · {status}",
+        "retrying": "再試行中: {error}",
+        "compactingConversation": "会話を圧縮中…",
+        "thinking": "考え中",
+        "thinkingLong": "じっくり考え中",
+        "commandFailed": "コマンドが失敗しました",
+        "still": {
+          "searching": "まだ検索中",
+          "lookingForFiles": "まだファイルを探しています",
+          "drawing": "まだ描いています",
+          "generating": "まだ生成中",
+          "onX": "まだ X を確認中",
+          "runningIt": "まだ実行中",
+          "workingOnIt": "まだ作業中",
+          "reading": "まだ読んでいます",
+          "writing": "まだ書いています",
+          "makingChanges": "まだ変更中",
+          "looking": "まだ見ています",
+          "browsing": "まだブラウズ中",
+          "usingTheComputer": "まだコンピュータを操作中",
+          "buildingIt": "まだ作成中",
+          "lookingBack": "まだ振り返っています",
+          "makingANote": "まだメモしています",
+          "scheduling": "まだスケジュール設定中",
+          "waitingOnYou": "まだお返事を待っています",
+          "askingForAccess": "まだアクセスをお願いしています",
+          "onIt": "まだ対応中",
+          "filming": "まだ撮影中",
+          "mappingItOut": "まだ地図を作成中",
+          "checkingOnATask": "まだタスクの様子を確認中",
+          "checkingTasks": "まだタスクを確認中",
+          "checkingMyNotes": "まだメモを確認中",
+          "switchingOver": "まだ切り替え中",
+          "movingOver": "まだ移動中"
+        },
+        "status": {
+          "image": [
+            "スケッチ中",
+            "描いています",
+            "ラフを描いています",
+            "絵に起こしています",
+            "モックアップを作成中",
+            "絵を描いています",
+            "ビジュアルを用意中",
+            "画像を作成中",
+            "向かっています"
+          ],
+          "mediaGenerate": [
+            "作成中",
+            "生成中",
+            "レンダリングを開始しています",
+            "腕によりをかけています"
+          ],
+          "x": [
+            "X を確認中",
+            "X を見ています",
+            "X を検索中"
+          ],
+          "imageGen": [
+            "スケッチ中",
+            "描いています",
+            "ラフを描いています",
+            "絵に起こしています",
+            "モックアップを作成中",
+            "絵を描いています",
+            "ビジュアルを用意中",
+            "画像を作成中",
+            "レンダリングを開始しています",
+            "シーンを整えています"
+          ],
+          "web": [
+            "検索中",
+            "調べています",
+            "ネットで検索中",
+            "オンラインで確認中",
+            "ウェブを検索中",
+            "それを調べています",
+            "ブラウズ中",
+            "探し出しています",
+            "ネットに聞いています",
+            "確かめています"
+          ],
+          "schedule": [
+            "スケジュール設定中",
+            "カレンダーに登録中",
+            "仮で入れています",
+            "予定を押さえています",
+            "日付を確保しています",
+            "カレンダーに追加中",
+            "時間を確定しています",
+            "書き留めています",
+            "リマインダーを設定中",
+            "スケジュールに入れています"
+          ],
+          "context": [
+            "振り返っています",
+            "メモを確認中",
+            "最近のメモを確認中",
+            "参照元を探しています",
+            "最近のアクティビティを確認中",
+            "背景を調べています",
+            "流れを追いかけています",
+            "全体像をつかんでいます",
+            "大事な点を見ています"
+          ],
+          "remember": [
+            "メモしています",
+            "しまっておきます",
+            "書き留めています",
+            "記憶に刻んでいます",
+            "さっとメモしています",
+            "あとのために保存中",
+            "大切にしまっています",
+            "メモに追加中"
+          ],
+          "agentWork": [
+            "取りかかっています",
+            "作業中",
+            "了解です",
+            "対応中",
+            "お任せください",
+            "片付けています",
+            "進めています",
+            "形にしています",
+            "少しだけお待ちを",
+            "少々お待ちください"
+          ],
+          "stopAgent": [
+            "停止中",
+            "ストップをかけています",
+            "切り上げています",
+            "止めています",
+            "中断中",
+            "手を止めています"
+          ],
+          "shellCommand": [
+            "実行中",
+            "作業中",
+            "コマンドを実行中",
+            "仕上げています",
+            "取りかかっています",
+            "対応中",
+            "形にしています",
+            "少しだけお待ちを"
+          ],
+          "code": [
+            "作業中",
+            "仕上げています",
+            "取りかかっています",
+            "対応中",
+            "形にしています",
+            "少しだけお待ちを"
+          ],
+          "read": [
+            "読んでいます",
+            "目を通しています",
+            "見てみます",
+            "読み進めています",
+            "ファイルを確認中",
+            "ざっと見ています",
+            "開いています",
+            "ひと通り読んでいます"
+          ],
+          "write": [
+            "書いています",
+            "保存中",
+            "書き出しています",
+            "書き留めています",
+            "ファイルを下書き中",
+            "書き上げています",
+            "準備しています"
+          ],
+          "edit": [
+            "編集中",
+            "変更中",
+            "微調整中",
+            "更新中",
+            "磨きをかけています",
+            "調整しています",
+            "手直し中"
+          ],
+          "applyPatch": [
+            "変更中",
+            "変更を適用中",
+            "コードを編集中",
+            "パッチを当てています",
+            "つなぎ込んでいます",
+            "組み立てています",
+            "コードを更新中"
+          ],
+          "strReplace": [
+            "編集中",
+            "変更中",
+            "微調整中",
+            "テキストを更新中",
+            "入れ替えています",
+            "磨きをかけています"
+          ],
+          "grep": [
+            "検索中",
+            "調べています",
+            "探し出しています",
+            "くまなく見ています",
+            "見つけ出しています",
+            "掘り下げています",
+            "ファイルを検索中"
+          ],
+          "glob": [
+            "ファイルを探しています",
+            "ファイルを見つけ出しています",
+            "フォルダをスキャン中",
+            "ファイルを検索中",
+            "ファイルを突き止めています",
+            "ファイルを見て回っています"
+          ],
+          "viewImage": [
+            "見てみます",
+            "画像を表示中",
+            "画像を確認中",
+            "見ています",
+            "画像をじっくり見ています",
+            "詳しく調べています"
+          ],
+          "writeStdin": [
+            "入力を送信中",
+            "入力しています",
+            "渡しています",
+            "流し込んでいます",
+            "応答中",
+            "送っています"
+          ],
+          "toolSearch": [
+            "最適なツールを探しています",
+            "ツールを探しています",
+            "ツールを選んでいます",
+            "ツールを検索中",
+            "ツールを揃えています",
+            "方法を選んでいます"
+          ],
+          "requestCredential": [
+            "アクセスをお願いしています",
+            "アクセスをリクエスト中",
+            "許可をいただいています",
+            "アクセスを準備中",
+            "アクセスを確認中",
+            "接続をお願いしています"
+          ],
+          "askUser": [
+            "質問しています",
+            "確認をお願いしています",
+            "お返事を待っています",
+            "ご判断を仰いでいます",
+            "先に伺います",
+            "ご相談しています"
+          ],
+          "requestSecureInput": [
+            "値の入力をお願いしています",
+            "アクセスをリクエスト中",
+            "入力をお願いしています",
+            "アクセスを準備中",
+            "値を待っています",
+            "詳細を伺っています"
+          ],
+          "useSecureValue": [
+            "中身を見ずに使っています",
+            "記入しています",
+            "入力しています",
+            "渡しています",
+            "引き渡しています",
+            "入れています"
+          ],
+          "multiToolUseParallel": [
+            "いくつか同時に進めています",
+            "複数の作業をしています",
+            "並行して作業中",
+            "いくつか対応中",
+            "マルチタスク中",
+            "まとめて実行中"
+          ],
+          "importSource": [
+            "取り込んでいます",
+            "インポート中",
+            "持ってきています",
+            "ソースを読み込み中",
+            "取得中",
+            "読み込んでいます"
+          ],
+          "scriptDraft": [
+            "下書き中",
+            "ざっと形にしています",
+            "スクリプトを書いています",
+            "組み立てています",
+            "アウトラインを作成中",
+            "手順を下書き中"
+          ],
+          "html": [
+            "作成中",
+            "組み立てています",
+            "レイアウト中",
+            "デザイン中",
+            "モックアップを作成中",
+            "ページを下書き中"
+          ],
+          "computerUse": [
+            "コンピュータを操作中",
+            "デスクトップで作業中",
+            "コンピュータを動かしています",
+            "対応中",
+            "取りかかっています"
+          ],
+          "browser": [
+            "ブラウザを使用中",
+            "調べています",
+            "ブラウズ中",
+            "ページを確認中",
+            "取りかかっています"
+          ],
+          "task": [
+            "取りかかっています",
+            "対応中",
+            "作業中",
+            "お任せください",
+            "仕上げています",
+            "形にしています"
+          ],
+          "cronAdd": [
+            "スケジュール設定中",
+            "設定しています",
+            "追加中",
+            "仮で入れています",
+            "予定を押さえています"
+          ],
+          "cronList": [
+            "スケジュールを確認中",
+            "予定を見ています",
+            "スケジュールを見直しています",
+            "スケジュールを開いています"
+          ],
+          "cronRemove": [
+            "クリアしています",
+            "削除中",
+            "キャンセル中",
+            "スケジュールから外しています"
+          ],
+          "cronRun": [
+            "実行中",
+            "スタートさせています",
+            "起動しています",
+            "動かし始めています"
+          ],
+          "cronUpdate": [
+            "スケジュールを更新中",
+            "調整しています",
+            "予定を変更中",
+            "タイミングを微調整中"
+          ],
+          "heartbeatGet": [
+            "様子を見ています",
+            "状況をチェック中",
+            "ステータスを確認中",
+            "進み具合を見ています"
+          ],
+          "heartbeatRun": [
+            "チェックを実行中",
+            "様子を見ています",
+            "状況をチェック中",
+            "テスト中"
+          ],
+          "heartbeatUpsert": [
+            "ステータスを保存中",
+            "定期チェックを更新中",
+            "ログに残しています",
+            "記録しています"
+          ],
+          "heartbeat": [
+            "様子を見ています",
+            "状況をチェック中",
+            "ステータスを確認中"
+          ],
+          "bashOutput": [
+            "出力を確認中",
+            "結果を見ています",
+            "様子を確認中"
+          ],
+          "killShell": [
+            "停止中",
+            "中断中",
+            "切り上げています"
+          ],
+          "webSearch": [
+            "ウェブを検索中",
+            "調べています",
+            "オンラインで確認中",
+            "検索中",
+            "ネットに聞いています"
+          ],
+          "webFetch": [
+            "ページを読んでいます",
+            "ページを開いています",
+            "ページを確認中",
+            "オンラインで読んでいます"
+          ],
+          "multiEdit": [
+            "編集中",
+            "変更中",
+            "微調整中",
+            "更新中"
+          ],
+          "notebookEdit": [
+            "ノートブックを編集中",
+            "変更中",
+            "更新中"
+          ],
+          "ls": [
+            "ファイルを探しています",
+            "フォルダを確認中",
+            "ファイルを見て回っています"
+          ],
+          "find": [
+            "ファイルを探しています",
+            "ファイルを見つけ出しています",
+            "ファイルを検索中"
+          ],
+          "todoWrite": [
+            "計画を練っています",
+            "計画を立てています",
+            "手順を整理中"
+          ],
+          "noResponse": [
+            "まとめています",
+            "仕上げ中",
+            "もうすぐ完了"
+          ],
+          "switchTo": [
+            "切り替え中",
+            "別の場所で続けます",
+            "ギアを切り替えています"
+          ],
+          "switchDestination": [
+            "移動中",
+            "場所を切り替えています",
+            "別の場所で続けます",
+            "向かっています"
+          ],
+          "map": [
+            "地図を作成中",
+            "地図にまとめています",
+            "地図で探しています",
+            "地点をプロット中"
+          ],
+          "connectorStatus": [
+            "接続を確認中",
+            "アカウントを確認中",
+            "接続状況を見ています"
+          ],
+          "videoGen": [
+            "動画を作成中",
+            "撮影中",
+            "カメラを回しています",
+            "レンダリングを開始しています"
+          ],
+          "history": [
+            "振り返っています"
+          ],
+          "taskHistory": [
+            "タスクの様子を確認中"
+          ],
+          "taskList": [
+            "タスクを確認中"
+          ],
+          "memory": [
+            "メモを確認中",
+            "振り返っています",
+            "メモを開いています"
+          ],
+          "slackMemory": [
+            "メモを確認中",
+            "振り返っています",
+            "流れを追いかけています"
+          ],
+          "slackRepo": [
+            "リポジトリを選んでいます",
+            "プロジェクトを選んでいます"
+          ],
+          "fallback": [
+            "作業中",
+            "取りかかっています",
+            "少しだけお待ちを",
+            "少々お待ちください",
+            "対応中",
+            "調べています",
+            "お任せください"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "{name} を待っています",
+        "working": "作業中…",
+        "completed": "完了",
+        "aMessage": "メッセージ",
+        "counts": {
+          "running": {
+            "other": "{count} 件実行中"
+          },
+          "done": {
+            "other": "{count} 件完了"
+          },
+          "stopped": {
+            "other": "{count} 件停止"
+          },
+          "failed": {
+            "other": "{count} 件失敗"
+          },
+          "failedTask": {
+            "other": "{count} 件失敗 — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "そのモデル"
+      },
+      "resource": {
+        "canvas": "キャンバス"
+      },
+      "brainPlace": {
+        "thisComputer": "このコンピュータ",
+        "yourComputer": "お使いのコンピュータ",
+        "anotherComputer": "別のコンピュータ",
+        "workingHereUntil": "{away} が戻るまでこのコンピュータで作業中",
+        "workingInCloudUntil": "{away} が戻るまでクラウドで作業中",
+        "workingOnUntil": "{away} が戻るまで {computer} で作業中",
+        "signInRequired": "Stella の実行場所を選ぶには、Stella にサインインしてください。",
+        "conversationGone": "このアカウントにはこの会話がありません。",
+        "readFailed": "Stella の実行場所を読み取れませんでした（{status}）。"
+      },
+      "notice": {
+        "outputLimit": "Stella の回答は、モデルの出力上限に達したため途中で切れました。",
+        "couldntAnswer": "Stella は今回答できませんでした。もう一度お試しください。",
+        "claudeCodeMissing": "Stella は回答できませんでした: このコンピュータに Claude Code がインストールされていません。",
+        "stopped": "停止しました。",
+        "modelUnavailable": "{model} は現在利用できません。数分後にもう一度試すか、別のモデルを選んでください。",
+        "couldntAnswerModelUnavailable": "Stella は回答できませんでした: {model} は現在利用できません。数分後にもう一度試すか、別のモデルを選んでください。",
+        "geminiLimit": "Stella は回答できませんでした: Google アカウントが Gemini の利用上限に達しました（{detail}）。",
+        "couldntAnswerDetail": "Stella は回答できませんでした: {detail}"
+      },
+      "sendPrompt": {
+        "capture": "このキャプチャを見て。",
+        "attachedContext": "添付したコンテキストについて手伝って。"
       }
     },
     "media": {
@@ -459,7 +1050,9 @@
         "submitting": "送信中…",
         "title": "メディア",
         "transformVideo": "動画を変換"
-      }
+      },
+      "download3dModel": "3D モデルをダウンロード",
+      "downloadResult": "結果をダウンロード"
     },
     "usage": {
       "calls": {
@@ -545,7 +1138,15 @@
       },
       "truncatedWarning": "この範囲の最新 10,000 件の呼び出しを表示しています。正確な合計を見るには期間を絞り込んでください。",
       "tryAgain": "もう一度試す",
-      "viewAllThreads": "すべてのスレッドを表示"
+      "viewAllThreads": "すべてのスレッドを表示",
+      "execution": {
+        "orchestrator": "オーケストレーター",
+        "subAgent": "サブエージェント",
+        "agent": "エージェント"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "不明",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -562,7 +1163,13 @@
       "tryingOn": "見た目を試着中",
       "keep": "これにする",
       "default": "デフォルト",
-      "kept": "この見た目にしました。ほかの変更も Stella に頼めます。"
+      "kept": "この見た目にしました。ほかの変更も Stella に頼めます。",
+      "places": "場所",
+      "age": {
+        "minutes": "{count}分",
+        "hours": "{count}時間",
+        "days": "{count}日"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "最後までスキップ",
@@ -799,7 +1406,7 @@
         "usedOneTime": "無料利用分の使用量",
         "rollingNote": "忙しい時間帯だけで1週間分を使い切らないよう利用を分散します。",
         "weeklyNote": "1週間だけで1か月分を使い切らないよう利用を分散します。",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "5時間ごとの上限と週間の上限が利用量を1か月全体に分散させ、忙しい時期に一度で使い切ってしまうのを防ぎます。",
         "lighterModel": {
           "rolling": "{hours}時間の上限の{percent}を使用したため、{date}まで新しいチャットは軽量モデルを使います。",
           "weekly": "週間の上限の{percent}を使用したため、{date}まで新しいチャットは軽量モデルを使います。",
@@ -867,6 +1474,17 @@
         "pro": "さらに多くの利用",
         "max": "最大の利用"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "アップグレード",
+      "descriptionWill": "{model} は {plan} プランでは利用できません。Stella は推奨モデルを使用します。モデルを切り替えるにはアップグレードしてください。",
+      "descriptionIs": "{model} は {plan} プランでは利用できません。Stella は推奨モデルを使用しています。モデルを切り替えるにはアップグレードしてください。"
+    },
+    "byok": {
+      "useMyOwnKey": "自分のキーを使う"
+    },
+    "planUsage": {
+      "tabsLabel": "プランと利用状況"
     }
   },
   "chat": {
@@ -943,65 +1561,218 @@
       "pillAction": "プランを接続",
       "continue": "{plan}を接続しました。続けてください。",
       "continueUpgraded": "{plan}にアップグレードしました。続けてください。",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "または、お持ちのプランを接続",
+      "orConnectChatGpt": "または、ChatGPT プランを接続",
+      "planReady": "{plan} プランが有効になりました。",
+      "planSending": "{plan} プランが有効になりました。メッセージを送信しています…",
       "starterLead": "スターター AI を使っています。Claude、ChatGPT、Gemini をお持ちですか？",
       "starterLeadChatGpt": "スターター AI を使っています。ChatGPT をお持ちですか？",
       "starterAction": "追加料金 $0 で接続"
+    },
+    "providerError": {
+      "chooseModel": "モデルを選択",
+      "upgrade": "アップグレード",
+      "openAiPlans": "AI プランを開く",
+      "chatGptMissing": {
+        "title": "このコンピュータで ChatGPT にサインインしてください",
+        "description": "選択中の ChatGPT モデルを使うには、このコンピュータで ChatGPT にサインインする必要があります。「設定 › AI プラン」でサインインするか、別のモデルを選んでください。"
+      },
+      "keyNeeded": {
+        "title": "プロバイダのキーが必要です",
+        "description": "API キーがないか読み取れないため、Stella は選択中のモデルを使用できませんでした。「モデル」でキーを追加または再確認するか、別のモデルを選んでください。",
+        "descriptionNamed": "{name} の API キーがないか読み取れないため、Stella は選択中のモデルを使用できませんでした。「モデル」でキーを追加または再確認するか、別のモデルを選んでください。",
+        "addKey": "{name} のキーを追加"
+      },
+      "modelUnavailable": {
+        "title": "モデルを利用できません",
+        "routeDescription": "Stella は選択中のモデルを使用できませんでした。続けるには別のモデルを選んでください。",
+        "description": "Stella は選択中のモデルをそのプロバイダで使用できませんでした。続けるには別のモデルを選んでください。"
+      },
+      "noModel": {
+        "title": "利用できるモデルがありません",
+        "description": "続けるには、サインインして Stella を使うか、自分のプロバイダキーを追加してください。"
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code を起動できません"
+      },
+      "claudeUsageLimit": {
+        "title": "Claude の利用上限に達しました",
+        "description": "Claude プランの利用上限に達しました。リセット後にもう一度お試しください。"
+      },
+      "chatGptAuth": {
+        "title": "ChatGPT にもう一度サインインしてください",
+        "description": "ChatGPT がこのコンピュータのサインインを終了しました。「AI プラン」でもう一度サインインするか、別のモデルを選んでください。"
+      },
+      "chatGptPlanUnavailable": {
+        "title": "このアカウントでは ChatGPT で Stella を利用できません",
+        "description": "ChatGPT によると、このアカウントまたはワークスペースではプランをほかのアプリで利用できません。Codex を含むプランの ChatGPT アカウントを接続するか、別のモデルを選んでください。"
+      },
+      "chatGptUsageLimit": {
+        "title": "ChatGPT の利用上限に達しました",
+        "description": "ChatGPT プランの利用上限に達しました。今すぐ別のモデルを選ぶか、リセット後にもう一度お試しください。"
+      },
+      "geminiUsageLimit": {
+        "title": "Gemini の利用上限に達しました",
+        "description": "Google アカウントの Gemini の割り当てまたは AI クレジットを使い切りました。今すぐ別のモデルを選ぶか、Google がリセットした後にもう一度お試しください。"
+      },
+      "geminiLogin": {
+        "title": "このコンピュータでは Gemini からサインアウトしています",
+        "description": "「設定 › AI プラン」で Google でサインインするか、別のモデルを選んでください。"
+      },
+      "providerUsageLimit": {
+        "title": "モデルプロバイダの上限に達しました",
+        "description": "選択中のモデルのプロバイダによると、プラン、割り当て、またはクレジットを使い切っています。別のモデルを選ぶか、そのアカウントを確認してください。"
+      },
+      "rateLimit": {
+        "tooManyTitle": "同時リクエストが多すぎます",
+        "title": "モデルの利用上限に達しました",
+        "description": "このモデルは一時的な利用上限に達しました。別のモデルを選ぶか、しばらくしてからもう一度お試しください。",
+        "stellaDetail": "このアカウントから Stella に届くモデルリクエストが、一度に処理できる数を超えています。1 分ほど待ってからもう一度お試しください。"
+      },
+      "accountAuth": {
+        "title": "もう一度サインインしてください",
+        "description": "続けるには、アカウントを再接続する必要があります。"
+      },
+      "providerAccess": {
+        "title": "プロバイダへのアクセスが必要です",
+        "description": "続けるには、選択中のプロバイダを再接続するか、別のモデルを選んでください。"
+      },
+      "chatGptModelRestriction": {
+        "title": "このモデルはお使いの ChatGPT プランに含まれていません",
+        "description": "ChatGPT はこのアカウントに選択中のモデルを提供していません。プランに含まれるモデルを選んでください。"
+      },
+      "contextLimit": {
+        "title": "このチャットは長すぎます",
+        "description": "新しいチャットを始めるか、添付ファイルをいくつか削除してから、もう一度お試しください。"
+      },
+      "contentBlocked": {
+        "title": "モデルはこれに回答できませんでした",
+        "description": "モデルがこのリクエストをブロックしました。言い回しを変えるか、別のモデルを選んでください。"
+      },
+      "localModelUnreachable": {
+        "title": "ローカルモデルが起動していません"
+      },
+      "localModelMissing": {
+        "title": "そのローカルモデルはインストールされていません"
+      },
+      "timeout": {
+        "title": "応答がタイムアウトしました",
+        "description": "モデルの応答に時間がかかりすぎました。もう一度お試しください。"
+      },
+      "network": {
+        "title": "Stella は接続できませんでした",
+        "description": "インターネット接続を確認して、もう一度お試しください。"
+      },
+      "modelUnavailableNow": {
+        "title": "このモデルは現在利用できません"
+      },
+      "couldntAnswer": {
+        "title": "Stella は今は回答できませんでした"
+      },
+      "serviceUnavailable": {
+        "title": "Stella の接続に問題が発生しています",
+        "description": "モデルサービスが一時的に利用できません。しばらくしてからもう一度お試しください。"
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT がそのリクエストを受け付けませんでした",
+        "description": "ChatGPT がお使いのプランでこのリクエストを拒否しました。もう一度試すか、別のモデルを選んでください。"
+      },
+      "malformed": {
+        "title": "Stella はそのリクエストを送信できませんでした",
+        "description": "リクエストの形式に受け付けられない点がありました。もう一度お試しください。"
+      },
+      "unknown": {
+        "title": "Stella は完了できませんでした",
+        "description": "Stella はこの応答を完了できませんでした。もう一度お試しください。"
+      },
+      "planLimit": {
+        "description": "上限がリセットされるまで Stella は一時停止します。今すぐ続けるには、クレジットを追加するかアップグレードしてください。"
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella はまだ起動中です",
+      "startingDescription": "しばらくしてからもう一度お試しください。",
+      "syncingTitle": "サインインをまだ同期中です",
+      "syncingDescription": "数秒待ってからもう一度お試しください。",
+      "setupTitle": "Stella のセットアップが完了していません",
+      "setupDescription": "Stella を再起動して、もう一度お試しください。",
+      "couldNotStartTitle": "Stella を起動できませんでした",
+      "runtimeMissing": "Stella のランタイムを利用できません。",
+      "runtimeUnavailable": "Stella のランタイムを利用できません。",
+      "holdFailed": "このメッセージを前のメッセージの後ろで待機させられませんでした。少ししてからもう一度送信してください。"
+    },
+    "messageNotSent": "メッセージは送信されませんでした",
+    "messageNotDelivered": "メッセージは届きませんでした",
+    "safeguard": {
+      "failed": "実行できませんでした: {error}",
+      "title": "この返信は停止されました",
+      "titleAfterRemoval": "まだ安全システムに止められています",
+      "description": "誤って停止されることもあります。停止の原因になったメッセージを削除して、そのまま続けてください。",
+      "descriptionSwitch": "誤って停止されることもあります。停止の原因になったメッセージを削除してそのまま続けるか、{label} で続けてください。",
+      "descriptionModel": "{model} の安全システムが停止しました。誤って停止されることもあります。停止の原因になったメッセージを削除して、そのまま続けてください。",
+      "descriptionModelSwitch": "{model} の安全システムが停止しました。誤って停止されることもあります。停止の原因になったメッセージを削除してそのまま続けるか、{label} で続けてください。",
+      "descriptionAfterRemoval": "会話のもっと前の部分が原因になっているようです。これらのメッセージも削除するか、新しく始めてください。履歴は残り、Stella は以前のコンテキストなしでやり直します。",
+      "remove": "メッセージを削除",
+      "continueWith": "{label} で続ける",
+      "startFresh": "新しく始める",
+      "cleared": "新しく始めました。Stella にはここより前の会話は見えなくなりました。",
+      "continuing": "{label} で続けます。",
+      "stoppedReply": "モデルの安全システムがこの返信を停止しました。"
+    },
+    "messageSound": {
+      "unavailable": "このウィンドウではメッセージ音の設定を利用できません。"
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "キャンセル中…",
+      "done": "完了",
+      "finishing": "完了処理中…",
+      "useCloudBrowser": "Stella のブラウザを使う"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "サイトでこのコードを入力してから、ここに戻ってください。",
+      "codeLabel": "コード",
+      "copied": "コピーしました",
+      "copy": "コードをコピー",
+      "open": "サイトを開く",
+      "title": "{origin} にサインイン"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "実行できませんでした。もう一度お試しください。",
+      "expired": "このサインインは不要になりました。",
+      "liveView": "サインインページを読み込めませんでした。もう一度お試しください。",
+      "liveViewBoundary": "サインインページを読み込めませんでした。",
+      "verificationUrl": "そのページを開けませんでした。"
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "{origin} のコードを入力",
+      "open": "開く",
+      "signIn": "{origin} にサインイン",
+      "title": "対応が必要"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "次回、Stella がもう一度サインインを求めます。",
+      "confirmTitle": "すべてのサイトからサインアウトしますか？",
+      "defaultProfile": "保存済みのサインイン",
+      "description": "Stella があなたに代わってサインインしたサイトです。",
+      "reset": "リセット",
+      "resetComplete": "すべてのサイトからサインアウトしました。",
+      "resetFailed": "サインアウトできませんでした。もう一度お試しください。",
+      "resetting": "リセット中…",
+      "title": "ブラウザのサインイン"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "続けるにはサインインしてください。入力内容は Stella には見えません。",
+      "checking": "{origin} へのサインインを完了しています",
+      "frameTitle": "{origin} にサインイン",
+      "localNotice": "入力内容は Stella には見えません",
+      "localOriginFallback": "サインインを完了するため、Stella のブラウザに切り替えました。",
+      "localTransferFallback": "サインインを確認できませんでした。Stella のブラウザでもう一度お試しください。",
+      "preparing": "サインインを読み込み中…",
+      "privateNotice": "入力内容は Stella には見えません",
+      "resumingBody": "Stella が中断したところから再開します。",
+      "title": "{origin} にサインイン"
     }
   },
   "cloudConnector": {
@@ -1019,7 +1790,9 @@
       "connected": "Google を接続しました",
       "connectedBody": "{email} を Stella に接続しました。",
       "failed": "Google を接続できませんでした",
-      "failedBody": "Stella から Google の接続をやり直してください。"
+      "failedBody": "Stella から Google の接続をやり直してください。",
+      "signInFirst": "Stella にサインインしてから、もう一度 Google を接続してください。",
+      "checkConnection": "接続を確認して、もう一度お試しください。"
     }
   },
   "common": {
@@ -1045,12 +1818,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "メッセージを音声入力",
+      "dictateStop": "音声入力を止めて送信",
+      "readAloudOff": "返信の読み上げ: オフ",
+      "readAloudOn": "返信の読み上げ: オン",
+      "voice": "音声会話を開始",
+      "voiceStop": "音声会話を終了"
     },
     "badge": {
       "running": {
@@ -1058,20 +1831,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "Stella で開く",
+      "typing": "Stella が返信中"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "Stella に聞く…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "入力欄を閉じる",
+      "open": "Stella に聞く"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "コンパニオンを隠す",
+      "openStella": "Stella を開く",
+      "quit": "Stella を終了"
     }
   },
   "desktop": {
@@ -1085,6 +1858,13 @@
         "quit": "終了",
         "relaunch": "再起動",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "OK",
+        "copyCommand": "コマンドをコピー",
+        "message": "このコンピュータでは、Linux が予告なく Stella を終了することがあります",
+        "detailNoRtkit": "Stella はリアルタイム CPU 制限が 0 の状態で起動されたため、Linux が予告なくその一部を終了することがあります。ウィンドウが再読み込みされたり、Stella がひとりでに終了したりする場合があります。\n\nこれは RealtimeKit (rtkit) がインストールされていないときに起こります。PipeWire がデスクトップにこの制限を設定し、そこから開くすべてのアプリがそれを引き継ぎます。\n\n解決するには、rtkit をインストールしてから（例: {pacman} または {apt}）、ログアウトしてログインし直してください。\n\n何もインストールせずに解決するには、PipeWire がアプリのために行うリアルタイム要求をオフにします。{button} を押すと、コマンドがクリップボードにコピーされます。ターミナルで実行してから、ログアウトしてログインし直してください。",
+        "detailInherited": "Stella はリアルタイム CPU 制限が 0 の状態で起動されたため、Linux が予告なくその一部を終了することがあります。ウィンドウが再読み込みされたり、Stella がひとりでに終了したりする場合があります。\n\nStella を開いたプログラムがこの制限を引き継がせました。ログアウトしてログインし直してから、アプリメニューから Stella を開いてください。それでも繰り返し起きる場合は、ターミナルで {command} を実行してください。0 と表示されなければ正常です。RealtimeKit (rtkit) のないデスクトップでは PipeWire を通じてこの問題が起こり、rtkit をインストールすると解決します。"
       }
     },
     "oauth": {
@@ -1113,6 +1893,309 @@
     },
     "update": {
       "holding": "Stella をアップデート中"
+    },
+    "startup": {
+      "profileInUse": "このコンピュータで別の Stella がまだ実行中で、応答していません。コンピュータを再起動すると終了します。",
+      "failedFallback": "Stella の起動中にエラーが発生しました。"
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "この変更で Stella が動作しなくなったため、元に戻しました。",
+        "stoppedShowing": "この変更で Stella が表示されなくなったため、元に戻しました。",
+        "runtimeStopped": "この変更で Stella のランタイムが起動しなくなったため、元に戻しました。",
+        "runtimeWouldNotStart": "この変更では Stella のランタイムが起動しないため、追加されませんでした。",
+        "windowCouldNotShow": "ウィンドウでこの変更を表示できませんでした。"
+      },
+      "unknownUpdate": "不明なアップデートです。"
+    },
+    "menu": {
+      "delete": "削除",
+      "forceReload": "強制的に再読み込み",
+      "bringAllToFront": "すべてを手前に移動",
+      "help": "ヘルプ",
+      "hideOthers": "ほかを非表示",
+      "minimize": "しまう",
+      "pasteAndMatchStyle": "ペーストしてスタイルを合わせる",
+      "redo": "やり直す",
+      "actualSize": "実際のサイズ",
+      "selectAll": "すべてを選択",
+      "services": "サービス",
+      "openRecent": "最近使った項目を開く",
+      "clearMenu": "メニューを消去",
+      "showSubstitutions": "自動置換を表示",
+      "smartQuotes": "スマート引用符",
+      "smartDashes": "スマートダッシュ",
+      "textReplacement": "テキストの置き換え",
+      "startSpeaking": "読み上げを開始",
+      "stopSpeaking": "読み上げを停止",
+      "toggleDeveloperTools": "デベロッパーツールを切り替える",
+      "toggleFullScreen": "フルスクリーンを切り替える",
+      "undo": "取り消す",
+      "showAll": "すべてを表示",
+      "window": "ウインドウ",
+      "zoom": "拡大/縮小",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "checkSpellingWhileTyping": "入力中にスペルチェック",
+      "file": "ファイル",
+      "edit": "編集",
+      "view": "表示",
+      "share": "共有",
+      "closeWindow": "ウインドウを閉じる",
+      "close": "閉じる",
+      "about": "バージョン情報",
+      "aboutApp": "{app} について",
+      "hideApp": "{app} を非表示",
+      "quitApp": "{app} を終了",
+      "exit": "終了",
+      "quit": "終了",
+      "substitutions": "自動置換",
+      "speech": "スピーチ"
+    },
+    "power": {
+      "working": "Stella が作業中です"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "このアプリはもうこのコンピュータにありません。",
+        "noHelper": "このアプリのヘルパーはこのコンピュータにありません。",
+        "untrusted": "このアプリのヘルパーは、ほかのデバイス向けには動作しません。Stella がこのコンピュータに保存したものではないためです。",
+        "changed": "このアプリのヘルパーは Stella が保存した後に変更されたため、動作しません。このコンピュータの Stella に、アプリをもう一度保存するよう頼んでください。",
+        "badPath": "それはアプリのヘルパーにあるパスではありません。",
+        "badMethod": "アプリのヘルパーは {method} リクエストを受け付けられません。",
+        "tooLarge": "アプリがほかのデバイスからヘルパーに送れるデータは {megabytes} MB までです。"
+      },
+      "media": {
+        "micDidNotStart": "マイクが開始しませんでした：マイクが接続されていて、Stella に使用が許可されていることを確認してください",
+        "micUnavailable": "マイクを利用できません：Stella の設定でオフになっているか、Stella に使用が許可されていません",
+        "micCouldNotOpen": "マイクを開けませんでした",
+        "micStopped": "マイクが停止しました",
+        "audioTookTooLong": "その音声の読み取りに時間がかかりすぎました",
+        "audioTooLong": "その音声は長すぎて文字起こしできません",
+        "audioSampleRate": "その音声のサンプルレートは Stella が読み取れるものではありません",
+        "audioChannels": "その音声のチャンネル数は Stella が読み取れる数を超えています",
+        "dictationNotReady": "Stella の音声入力はまだ準備ができていません：少ししてからもう一度お試しください"
+      },
+      "versionGone": "そのバージョンはもうこの会話にありません。",
+      "engineDidNotStart": "Stella のウィンドウエンジンが開始しませんでした（{seconds} 秒間応答なし）",
+      "fileGone": "ビューのファイルがなくなっています。",
+      "cannotRead": "ビューを読み取れません: {error}",
+      "folders": {
+        "nothingAt": "フォルダ内の「{path}」には何もありません",
+        "gone": "フォルダ「{name}」はもうありません：もう一度選んでください",
+        "moved": "フォルダ「{name}」は移動または変更されました：もう一度選んでください",
+        "replaced": "フォルダ「{name}」は別のフォルダに置き換えられました：もう一度選んでください",
+        "protected": "それは Stella 自身のデータで、ビューからはアクセスできません：別のフォルダを選んでください",
+        "cannotRead": "システムにより、Stella は「{path}」を読み取れません",
+        "cannotChange": "システムにより、Stella は「{path}」を変更できません",
+        "exists": "「{path}」はすでに存在します",
+        "outside": "「{path}」はフォルダの外を指しているため、ビューからはアクセスできません",
+        "needsView": "フォルダは、view ツールで作成され、このコンピュータで開いているビューまたはアプリで使えます",
+        "protectedPath": "「{path}」は Stella 自身のデータで、ビューからはアクセスできません",
+        "notFolderAnymore": "「{name}」はもうフォルダではありません",
+        "fileInPath": "「{path}」内の「{name}」はフォルダではなくファイルです",
+        "folderNotFile": "「{path}」はファイルではなくフォルダです",
+        "tooBigToRead": "「{path}」は {size} MB です。ビューが読み取れるファイルは {max} MB までです（これより大きいファイルを表示または保持するには {call} を使ってください）",
+        "isFolder": "「{path}」はフォルダです",
+        "fileNotFolder": "「{path}」はフォルダではなくファイルです",
+        "isFile": "「{path}」はファイルです",
+        "copyEntries": "1 回のコピーで作成できるファイルとフォルダは {count} 個までです",
+        "copyBytes": "1 回のコピーで扱えるのは {gigabytes} GB までです",
+        "tooBigToHold": "「{path}」は {gigabytes} GB を超えており、ビューで保持するには大きすぎます",
+        "holdsData": "「{path}」には Stella 自身のデータが含まれており、ビューからは移動もコピーもできません",
+        "insideItself": "「{path}」をそれ自身の中に入れることはできません",
+        "existsOverwrite": "「{path}」はすでに存在します（置き換えるには {option} を渡してください）",
+        "onlyFileReplaces": "「{path}」はすでに存在します。ファイルを置き換えられるのはファイルだけです",
+        "differentDisks": "「{from}」と「{to}」は別のディスクにあります：コピーしてから元のものを削除してください",
+        "notThisView": "そのフォルダはもうこのビューのものではありません：{call} でもう一度選んでください",
+        "pickedGone": "{path} はありません",
+        "pickedNotFolder": "{path} はフォルダではありません",
+        "wholeDisk": "ディスク全体をビューのフォルダにすることはできません：その中のフォルダを選んでください",
+        "bytesLimit": "ビューから渡せるデータは {megabytes} MB までです",
+        "holdsDataRemove": "「{path}」には Stella 自身のデータが含まれており、ビューからは削除できません"
+      },
+      "trash": {
+        "otherDisk": "{name} はゴミ箱とは別のディスクにあるため、削除されませんでした",
+        "failed": "{name} をゴミ箱に入れられませんでした（{error}）",
+        "recycleBinFailed": "{name} をごみ箱に移動できませんでした",
+        "recycleBinFailedDetail": "{name} をごみ箱に移動できませんでした: {error}",
+        "none": "このシステムには Stella が使えるゴミ箱がありません"
+      },
+      "files": {
+        "limit": "ビューから渡せるファイルは {megabytes} MB までです",
+        "tooBig": "{name} は {megabytes} MB を超えており、ビューで読み取るには大きすぎます"
+      }
+    },
+    "draftPreview": {
+      "gone": "下書き「{name}」はもう進行中ではありません（完了したか、削除されました）。",
+      "title": "プレビュー: {name}"
+    },
+    "microphone": {
+      "anotherDictation": "別の音声入力が開始されました。",
+      "stopped": "マイクが停止しました。",
+      "couldNotOpen": "マイクを開けませんでした。",
+      "takenElsewhere": "Stella の別の機能がマイクを使い始めました。"
+    },
+    "fileDialog": {
+      "images": "画像",
+      "files": "ファイル"
+    },
+    "files": {
+      "missingSource": "元のファイルが指定されていません。",
+      "onlyFiles": "保存できるのはファイルだけです。",
+      "missingLink": "ファイルのリンクが指定されていません。",
+      "onlyWebLinks": "保存できるのはウェブリンクだけです。",
+      "downloadFailed": "ファイルをダウンロードできませんでした（{status}）。",
+      "couldNotReadImage": "画像を読み取れませんでした。",
+      "nothingCopyableInAttachment": "添付ファイルにコピーできる内容がありません。",
+      "nothingToCopy": "コピーするものがありません。"
+    },
+    "lockedComputerUse": {
+      "macOnly": "ロック中のコンピュータ操作は macOS でのみ利用できます。",
+      "statusUnavailable": "ロック中のコンピュータ操作の状態を取得できません。",
+      "enableFailed": "ロック中のコンピュータ操作を有効にできませんでした。",
+      "installIncomplete": "ロック中のコンピュータ操作のインストールが完了しませんでした。"
+    },
+    "permissions": {
+      "resetScreen": "Stella の画面収録の許可をリセットしますか？",
+      "resetMicrophone": "Stella のマイクの許可をリセットしますか？",
+      "resetDetail": "この許可が必要な機能を次に使うときに、Stella がもう一度許可を求めます。"
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Stella ランタイムのモデルカタログの準備ができていません。"
+    },
+    "shortcuts": {
+      "unavailable": "{label}のショートカット「{shortcut}」は利用できません。",
+      "keptInstead": "{error} 代わりに「{shortcut}」を有効のままにしました。",
+      "noFallback": "{error} 代わりに使えるショートカットは有効になっていません。",
+      "dictation": "音声入力",
+      "voiceRealtime": "リアルタイム音声",
+      "recordScreen": "画面を録画"
+    },
+    "voice": {
+      "addOpenAiKey": "音声に使うには、「モデル」で OpenAI のキーを追加してください。",
+      "addXaiKey": "音声に使うには、「モデル」で xAI のキーを追加してください。",
+      "standInRefused": "このコピーの AI は代役で、台本どおりに応答するだけで実際のプロバイダには接続しません。そのため、ここでは音声を利用できません（利用するには --ai real を付けてコピーを起動してください）。"
+    },
+    "remoteExecution": {
+      "notificationTitle": "ほかのデバイスからの作業を許可しますか？",
+      "notificationBodyNamed": "{device} がこのコンピュータでの作業の実行を求めています。Stella を開いて回答してください。",
+      "notificationBody": "あなたの別のデバイスがこのコンピュータでの作業の実行を求めています。Stella を開いて回答してください。"
+    },
+    "chatAlert": {
+      "unread": {
+        "other": "Stella からの未読 {count} 件"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella はまだサインインを確認しています。",
+      "verificationTimeout": "ブラウザでの「人間であることの確認」が完了しませんでした。もう一度お試しください。",
+      "verificationBrowser": "Stella は「人間であることの確認」のためのブラウザを開けませんでした。",
+      "unreachable": "認証サービスに接続できませんでした。",
+      "malformedSession": "認証サービスから不正な形式のセッションデータが返されました。",
+      "verificationPending": "セッションの確認が保留中です。",
+      "sessionListUnreadable": "セッション一覧を読み取れませんでした。",
+      "sessionInactive": "そのセッションはもう有効ではありません。"
+    },
+    "agentWork": {
+      "backgroundWork": "バックグラウンドの作業",
+      "canvas": "キャンバス",
+      "workingOnTasks": {
+        "other": "{count} 件のタスクを作業中"
+      },
+      "progress": "{completed}/{total}件完了",
+      "finished": "完了しました",
+      "workingInBackground": "バックグラウンドで作業中",
+      "task": "タスク"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella がブラウザで {name} を開く必要があります。ここに表示されているコードを入力して、接続を承認してください。",
+      "purpose": "{name} を接続",
+      "apiKeyDetail": "Stella が使うには、{name} のキーが必要です。キーは {name} 専用としてこのコンピュータに保存され、エージェントに表示されることはありません。",
+      "keyLabel": "{name} のキー",
+      "withCode": "{description} そこでこのコードを入力してください: {code}",
+      "openDefault": "Stella がブラウザで {name} を開く必要があります。",
+      "signInDetail": "Stella が続けるには、ブラウザで {name} にサインインしていただく必要があります。",
+      "signInLabel": "{name} にサインイン",
+      "openSignInPage": "サインインページを開く",
+      "notNow": "今はしない"
+    },
+    "browserExtensionConnect": {
+      "name": "Stella ブラウザ拡張機能",
+      "description": "Stella があなた自身のブラウザの専用タブで作業できるようにします。サイトはあなたがサインインした状態で開きます。",
+      "reason": "Stella のブラウザは拡張機能なしでも動作しますが、このタスクにはあなたがサインイン済みのサイトが必要です。",
+      "rootUnavailable": "Stella のルートフォルダを利用できません。",
+      "failed": "接続に失敗しました。"
+    },
+    "drive": {
+      "notReadyToDownload": "{name} は Stella Drive のオンラインにのみ保存されていて、Stella はまだダウンロードの準備ができていません。少ししてからもう一度お試しください。",
+      "onlineOnly": "{name} はオンラインにのみ保存されています。開くにはインターネットに接続してください。",
+      "downloadFailedDetail": "Stella Drive は {name} をダウンロードできませんでした（{error}）。",
+      "downloadFailed": "Stella Drive は {name} をダウンロードできませんでした。"
+    },
+    "deviceFiles": {
+      "signedOut": "ほかのデバイスのファイルを開くには、サインインしてください。",
+      "computerNoAnswer": "そのコンピュータは応答できませんでした。",
+      "signedOutComputers": "ほかのコンピュータのファイルを開くには、サインインしてください。",
+      "cloudUnreachable": "そのファイルを開くために Stella のクラウドに接続できませんでした。",
+      "unreadableAnswer": "そのコンピュータから読み取れない応答が返されました。"
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter が API キーを拒否しました。「モデル」の OpenRouter で確認してください。",
+      "openRouterNoCredit": "OpenRouter アカウントのクレジットがなくなりました。",
+      "openRouterFailedDetail": "OpenRouter はそれを文字起こしできませんでした（{status}）: {error}。",
+      "openRouterFailed": "OpenRouter はそれを文字起こしできませんでした（{status}）。",
+      "endedEarly": "文字起こしの前に音声入力が終了しました。",
+      "slowToGetReady": "このコンピュータでの音声入力の準備に時間がかかりすぎました。",
+      "tooSlow": "このコンピュータでの音声入力に時間がかかりすぎました。",
+      "onDeviceMissing": "オンデバイスの音声入力がインストールされていません。",
+      "onDeviceStopped": "オンデバイスの音声入力が停止しました。",
+      "onDeviceFailed": "オンデバイスの音声入力に失敗しました（{code}）。"
+    },
+    "modelDownload": {
+      "locked": "このコンピュータの別の Stella がこのモデルをダウンロードしています。",
+      "lockedDictation": "このコンピュータの別の Stella が音声入力モデルをダウンロードしています。",
+      "lockedWakeWord": "このコンピュータの別の Stella がウェイクワードモデルをダウンロードしています。"
+    },
+    "showStella": {
+      "windowUnavailable": "録画を準備するための Stella のウィンドウを開けませんでした。",
+      "notWaiting": "この録画はもう待機中ではありません。",
+      "discarded": "録画は破棄されました。",
+      "notInstalled": "このコンピュータには画面収録がインストールされていません。"
+    },
+    "officePreview": {
+      "failed": "Office プレビューに失敗しました。",
+      "timedOut": "Office プレビューがタイムアウトしました。",
+      "unsupportedFormat": "Office プレビューは .docx、.xlsx、.xlsm、.pptx ファイルに対応しています。",
+      "deviceOffline": "このファイルは {device} にありますが、そのデバイスはオンラインではありません。プレビューするには、そこで Stella を開いてください。",
+      "notAFile": "Office プレビューの対象がファイルではありません: {path}"
+    },
+    "display": {
+      "driveUnavailable": "現在 Drive を利用できません。",
+      "noPagePreview": "このページにはプレビューがありません。",
+      "notAFolder": "フォルダではありません: {path}",
+      "fileTooLarge": "ファイルが大きすぎて表示できません（{size} バイト、上限 {limit}）。"
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Stella ブラウザは動作していますが、お使いのブラウザのログイン情報は使えません。この Stella インスタンスは分離されたブラウザブリッジを実行しており、ブラウザ拡張機能からは接続できません（ネイティブメッセージングホストがなく、ループバックポートが非公開のため）。ログイン情報を使うには、インストール済みの Stella アプリを実行するか、{setting} を指定してこのインスタンスを起動してください。",
+        "bridgeMissing": "このプラットフォーム用の stella-browser ブリッジのバイナリがインストールされていないため、エージェントは Stella ブラウザを操作できず、ログイン情報も取り込めません。stella-browser を再インストールするか、再取得（rehydrate）してください。",
+        "extensionNotInstalled": "Stella ブラウザは拡張機能なしでも動作しますが、ページはサインアウトした状態で開きます。お使いのブラウザのログイン情報を使うには、{url} から Stella ブラウザ拡張機能をインストールし、Stella のブラウザパネルで「接続」を押してください。",
+        "extensionDisconnected": "Stella ブラウザは動作していますが、現在お使いのブラウザのログイン情報を使用していません。Stella ブラウザ拡張機能はインストールされていますが、ブリッジに接続されませんでした。拡張機能がインストールされているブラウザでタブを開くかフォーカスしてから、Stella のブラウザパネルで「接続」を押してください。",
+        "authorizationFailed": "Stella ブラウザは動作していますが、ログイン情報を取り込むためのブラウザブリッジデーモンへの認証に失敗しました。Stella を再起動するとトークンが再発行されます。",
+        "connectionLost": "Stella ブラウザは動作していますが、ブラウザブリッジとの接続が切れたため、ログイン情報が同期されていません。Stella は再試行を続けます。",
+        "unreachable": "Stella ブラウザは動作していますが、ログイン情報を取り込むためのブラウザブリッジに接続できませんでした。Stella がブリッジを再起動して再試行しましたが、起動しませんでした。",
+        "withDetail": "{message}（{detail}）"
+      },
+      "newTab": "新しいタブ",
+      "invalidAddress": "有効なウェブアドレスを入力してください。",
+      "unsupportedScheme": "使用できるのは http、https、about:blank の URL だけです。",
+      "closed": "アプリ内ブラウザは閉じられました。",
+      "previewOnlyStella": "Stella のプレビュータブには Stella だけが表示されます。",
+      "pageStopped": "ブラウザのページが停止しました: {reason}。"
+    },
+    "memory": {
+      "eraseAccountFirst": "このコンピュータのメモリはアカウントと同期しています：先にアカウントのメモリを消去してから、このコンピュータのメモリを消去してください。"
     }
   },
   "errors": {
@@ -1168,11 +2251,73 @@
         "body": "今話した内容は、完了しだい文字になります。",
         "failedTitle": "音声入力をダウンロードできませんでした",
         "failedBody": "Stella がまもなく再試行します。"
+      },
+      "errors": {
+        "audioReleased": "音声入力の開始中にオーディオが解放されました。",
+        "noSound": "マイクから音が届いていません。",
+        "onlySilence": "無音しか届きませんでした。",
+        "streamUnavailable": "音声入力のストリームを利用できません。",
+        "failed": "音声入力に失敗しました。",
+        "signInRequired": "音声入力を使うには Stella にサインインしてください。",
+        "connectTimeout": "音声入力の接続に時間がかかりすぎました。",
+        "connectFailed": "音声入力に接続できませんでした。",
+        "cancelled": "音声入力をキャンセルしました。",
+        "noFinalTranscript": "最終的な文字起こしが得られないまま音声入力が終了しました。",
+        "disconnected": "音声入力が切断されました。",
+        "audioTimeout": "音声入力で音声の受信に時間がかかりすぎました。",
+        "notConnected": "音声入力は接続されていません。",
+        "finishTimeout": "音声入力の完了に時間がかかりすぎました。",
+        "unavailableHere": "このウィンドウでは音声入力を利用できません。",
+        "microphoneStopped": "マイクが停止しました。",
+        "onDeviceUnavailable": "このウィンドウではデバイス上の音声入力を利用できません。",
+        "failedStatus": "音声入力に失敗しました（{status}）。"
       }
     },
     "voice": {
       "needsSetupTitle": "音声の設定が必要です",
-      "signInTitle": "音声を使うにはサインインしてください"
+      "signInTitle": "音声を使うにはサインインしてください",
+      "errors": {
+        "requestFailedDetail": "音声リクエストに失敗しました（{status}）: {message}",
+        "leaseEndedConnecting": "接続中にリアルタイム音声のリースが終了しました",
+        "connectionLost": "接続が切れました",
+        "connectionLostConnecting": "接続中にリアルタイム音声の接続が切れました",
+        "backendUnavailable": "このデバイスでは Stella のバックエンドを利用できません。",
+        "sessionClosed": "リアルタイム音声セッションが閉じられました",
+        "leaseInvalid": "リアルタイム音声のリースが無効でした",
+        "leaseExpired": "リアルタイム音声のリースの期限が切れました",
+        "allowanceUsed": "この音声セッションで Stella の残りの利用枠を使い切りました。",
+        "unknownProviderError": "リアルタイム音声プロバイダの不明なエラー",
+        "promptTooLong": "音声プロンプトは {length} 文字で、上限の {max} 文字を超えています。「プロンプト」で短くしてください。",
+        "gptLiveConnectTimeout": "GPT-Live 音声セッションへの接続中にタイムアウトしました。",
+        "transportDisconnected": "切断済みのリアルタイムトランスポートには接続できません。",
+        "alreadyConnecting": "リアルタイム音声トランスポートはすでに接続中です。",
+        "gptLiveChannelClosed": "セットアップ中に GPT-Live のデータチャネルが閉じました。",
+        "gptLiveStartTimeout": "GPT-Live が時間内に音声セッションを開始しませんでした。",
+        "gptLiveError": "GPT-Live 音声セッションでエラーが報告されました。",
+        "providerConnectTimeout": "リアルタイム音声プロバイダへの接続中にタイムアウトしました。",
+        "channelClosed": "セットアップ中にリアルタイム音声のデータチャネルが閉じました。",
+        "configureTimeout": "リアルタイム音声セッションの構成中にタイムアウトしました。",
+        "configRejected": "リアルタイムプロバイダが音声セッションの構成を拒否しました。",
+        "dataChannelFailed": "データチャネルでエラーが発生しました",
+        "xaiOpenFailed": "xAI のリアルタイム WebSocket を開けませんでした",
+        "xaiDisconnectedBeforeOpen": "xAI のリアルタイム WebSocket が開く前に切断されました",
+        "xaiOpenTimeout": "xAI のリアルタイム WebSocket を 8 秒以内に開けず、タイムアウトしました",
+        "xaiError": "xAI WebSocket エラー",
+        "xaiClosedBeforeOpen": "xAI のリアルタイム WebSocket が開く前に閉じました（{code} {reason}）",
+        "xaiClosed": "xAI WebSocket が閉じました（{code} {reason}）",
+        "sdpFailed": "SDP ネゴシエーションに失敗しました: {status}",
+        "apiUnavailable": "音声 API を利用できません。",
+        "missingLease": "Stella の音声セッションにリースがありません。",
+        "invalidLease": "Stella の音声セッションの応答に有効なリースが含まれていませんでした。",
+        "xaiUnsupported": "このビルドの音声 API は xAI に対応していません。",
+        "microphoneDisabled": "マイクへのアクセスが設定で無効になっています。",
+        "signInRequired": "音声を使うには Stella にサインインしてください。",
+        "requestFailed": "音声リクエストに失敗しました（{status}）"
+      },
+      "readAloud": {
+        "codeBlock": "（コードブロック）",
+        "link": "（リンク）"
+      }
     },
     "showStella": {
       "done": "完了",
@@ -1184,7 +2329,8 @@
         "open": "Stellaで開く",
         "discard": "破棄"
       },
-      "tagline": "話しながら描いて、伝えたいことをStellaに見せましょう。"
+      "tagline": "話しながら描いて、伝えたいことをStellaに見せましょう。",
+      "cantRecordHere": "このウィンドウでは画面を録画できません。"
     }
   },
   "global": {
@@ -1197,8 +2343,8 @@
       "finishingSub": "チャットをこのアカウントに移行しています。少しお待ちください。",
       "finishingTitle": "サインインを完了しています",
       "googleContinue": "Google で続ける",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "パスキーで続ける",
+      "passkeyFailed": "パスキーでのサインインを完了できませんでした。もう一度お試しください。",
       "googleStartFailed": "Google のサインインを開始できませんでした。",
       "googleWaiting": "Google を待っています...",
       "browserContinue": "ブラウザで続ける",
@@ -1237,7 +2383,10 @@
       "welcomeDescription": "メールでサインインして Stella を使い始めましょう。",
       "welcomeSub": "スマホでもStellaを使えて、すべてのデバイスで同期されます。",
       "welcomeSubWeb": "無料、カード登録は不要です。",
-      "welcomeTitle": "Stella へようこそ"
+      "welcomeTitle": "Stella へようこそ",
+      "identityUnverified": "Stella はサインイン中のアカウントを確認できませんでした。",
+      "handoffFailedTitle": "サインインを完了できませんでした",
+      "handoffFailedBody": "既存の Stella セッションは引き続き有効です。もう一度サインインをお試しいただけます。"
     },
     "integrations": {
       "connectStellaApp": "Stella アプリに接続",
@@ -1283,13 +2432,13 @@
       "synced": "このチャットをアカウントに追加しました。"
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "許可",
+      "body": "ほかのデバイスから、このコンピュータで作業を実行するリクエストがありました。許可すると、あなたのデバイスから送られた作業をここで実行できるようになります。",
+      "bodyFrom": "{requester} から、このコンピュータで作業を実行するリクエストがありました。許可すると、あなたのデバイスから送られた作業をここで実行できるようになります。",
+      "decline": "今はしない",
+      "failed": "回答を送信できませんでした。もう一度お試しください。",
       "note": "設定 › プライバシー でいつでも変更できます。",
-      "title": "Allow work from your other devices?"
+      "title": "ほかのデバイスからの作業を許可しますか？"
     },
     "schedule": {
       "actionFailed": "操作に失敗しました。",
@@ -1308,7 +2457,19 @@
       "scheduleCount": {
         "other": "{count} 件のスケジュール"
       },
-      "untitledTask": "スケジュールされたタスク"
+      "untitledTask": "スケジュールされたタスク",
+      "webhookVerify": {
+        "methods": {
+          "github": "GitHub 署名",
+          "stripe": "Stripe 署名",
+          "slack": "Slack 署名",
+          "standard": "Standard Webhooks 署名",
+          "hmac": "HMAC 署名",
+          "token": "シークレットトークン"
+        },
+        "withHeader": "{header} の {method} で検証済み",
+        "plain": "{method} で検証済み"
+      }
     },
     "sessionPaused": {
       "accountLabel": "サインアウト中",
@@ -2122,22 +3283,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "または、まずは何か聞いてみてください",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
+        "accessibilityDesc": "選択したテキストやカーソルの下にあるものを扱えるようにします。",
+        "accessibilityTitle": "アクセシビリティ",
+        "enable": "有効にする",
+        "enabled": "有効",
+        "extensionDesc": "あなたのブラウザ内の私専用のタブで作業し、あなたのログイン情報を使えるようになります。なくても、Stella のブラウザで一度サインインすれば大丈夫です。Chrome、Arc、Brave、Edge で使えます。",
+        "extensionOpened": "開きました",
         "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "getExtension": "拡張機能を入手",
+        "hint": "これらはすべて設定にもあります。",
+        "restart": "Stella を再起動",
+        "restartHint": "画面へのアクセスを有効にするには、再起動が必要です。",
+        "screenDesc": "頼まれたときに画面を見られるようにします。",
+        "screenTitle": "画面収録",
+        "settledTitle": "追加機能",
         "heading": "追加機能",
         "lead": "どれも必須ではありませんが、それぞれが私をもっと役立つようにします。",
         "start": "チャットを始める"
@@ -2151,11 +3312,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "あと少しです。簡単な準備を済ませたら、始めましょう。",
         "signin": "こんにちは、Stella です。すぐにチャットを始められます。"
       },
       "progress": "セットアップの進行状況",
-      "send": "Send",
+      "send": "送信",
       "signin": {
         "body": "無料で始められます。サブスクリプションは不要です。",
         "claudeCliMissing": "先に Claude Code をインストールしてから、もう一度お試しください。",
@@ -2197,7 +3358,7 @@
         "planLead": "Claude、ChatGPT、Gemini をお持ちですか？追加料金 $0 で接続すると、Stella がその最上位モデルで動きます。",
         "planLeadClaudeChatGpt": "Claude、ChatGPT をお持ちですか？追加料金 $0 で接続すると、Stella がその最上位モデルで動きます。"
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "セットアップをスキップ"
     },
     "legalFooter": "Stella を利用することで、{terms}および{privacy}に同意したことになります。",
     "privacyPolicy": "プライバシーポリシー",
@@ -2325,7 +3486,10 @@
       "unavailableChooseAnother": "利用不可 — 別のモデルを選択してください",
       "verifyingChatGpt": "ChatGPT のモデルを確認中…",
       "voiceProviderAriaLabel": "音声プロバイダ",
-      "waitingForChatGpt": "ChatGPT を待っています…"
+      "waitingForChatGpt": "ChatGPT を待っています…",
+      "nativeClaudeCodeHint": "Stella のハーネスの代わりに、インストール済みの Claude Code の設定、スキル、MCP サーバーを使います。",
+      "nativeClaudeCode": "代わりに Claude Code を使う",
+      "stellaDefaultWithModel": "Stella のデフォルト（{model}）"
     },
     "audio": {
       "dictationSounds": {
@@ -2434,7 +3598,9 @@
       "supportLabel": "サポートアクセス",
       "supportOff": "オフ。Stella サポートから依頼があった場合にのみ、一緒に対応中の件のためにオンにしてください。",
       "supportRevoke": "今すぐ終了",
-      "title": "Stella Cloud 内のあなたのデータ"
+      "title": "Stella Cloud 内のあなたのデータ",
+      "supportActiveUntil": "{time} までオン",
+      "logAccessedTool": "サポートアクセスが使用されました（{tool}）"
     },
     "telemetry": {
       "accountError": "このデバイスのテレメトリーはオフです。アカウントはまだ更新できていません。Stella が再試行を続けます。",
@@ -2619,7 +3785,11 @@
         "removeClaudeBody": "Stella はすべてのコンピュータでこのアカウントを忘れます。各コンピュータの Claude Code はサインインしたままです。",
         "removeClaudeBodyCloud": "クラウドからサインアウトし、Stella はすべてのコンピュータでこのアカウントを忘れます。各コンピュータの Claude Code はサインインしたままです。",
         "removeSignedOutTitle": "サインアウト済みのこの Claude Code ログインを削除しますか？"
-      }
+      },
+      "continueWithChatgpt": "ChatGPT で続ける",
+      "planWelcomeTitle": "ChatGPT プランを使用中です",
+      "planWelcomeBody": "Stella での ChatGPT へのリクエストは、ChatGPT プランの利用枠から消費されます。使用量の確認と Stella の上限の設定は、ChatGPT の設定で行えます。",
+      "openAiPlans": "AI プランを開く"
     },
     "engineModels": {
       "ariaLabel": "{engine} のモデル",
@@ -2643,7 +3813,11 @@
       "saveMemory": "メモリ設定を更新できませんでした。",
       "savePermission": "{kind} のアクセス権を更新できませんでした。",
       "savePower": "電源設定を更新できませんでした。",
-      "saveMessageSound": "メッセージ音の設定を更新できませんでした。"
+      "saveMessageSound": "メッセージ音の設定を更新できませんでした。",
+      "permissionStatusUnavailable": "このウィンドウではデスクトップのアクセス権の状態を利用できません。",
+      "permissionsUnavailable": "このウィンドウではデスクトップのアクセス権を利用できません。",
+      "restartUnavailable": "このウィンドウでは再起動を利用できません。",
+      "microphoneRequestUnavailable": "マイクのアクセス権をリクエストできません。"
     },
     "executionDevices": {
       "empty": "このアカウントにサインインしているコンピュータはまだありません。",
@@ -2713,7 +3887,15 @@
         "oauthLogin": "OAuth ログインに失敗しました。",
         "saveApiKey": "API キーを保存できませんでした。",
         "accountKeyRejected": "{provider} がこのキーを受け付けませんでした。確認してもう一度お試しください。",
-        "accountSaveFailed": "このコンピュータには保存されましたが、Stella アカウントには保存されませんでした。スマートフォンやクラウドで使うには、もう一度お試しください。"
+        "accountSaveFailed": "このコンピュータには保存されましたが、Stella アカウントには保存されませんでした。スマートフォンやクラウドで使うには、もう一度お試しください。",
+        "localPreferencesMissing": "このコンピュータのモデル設定を読み込めませんでした。",
+        "modelUnavailableRemote": "そのモデルはもう一方のコンピュータでは実行できません。",
+        "remoteUnreachable": "もう一方のコンピュータに接続できません。",
+        "apiKeyStorageUnavailable": "このウィンドウではローカルの API キーストレージを利用できません。",
+        "oauthUnavailable": "このウィンドウでは OAuth ログインを利用できません。",
+        "loadApiKeys": "ローカルの API キーを読み込めませんでした。",
+        "claudeCodeCatalogUnavailable": "Claude Code のモデル検出を利用できません。",
+        "catalogUnavailable": "モデルカタログの IPC ブリッジを利用できません。"
       },
       "favorite": {
         "add": "お気に入りに追加",
@@ -2725,12 +3907,16 @@
         "hint": "Ollama など、OpenAI 互換のローカルサーバー。",
         "modelNameAriaLabel": "ローカルモデル名",
         "none": "このコンピューターではモデルサーバーが動作していません。モデルをダウンロード済みの Ollama または LM Studio を開くか、「カスタム」でサーバーを追加してください。",
-        "serverUrlAriaLabel": "ローカルサーバーの URL"
+        "serverUrlAriaLabel": "ローカルサーバーの URL",
+        "noKeyNeeded": "API キーは不要です",
+        "providerLabel": "ローカル",
+        "modelLabel": "ローカル {model}"
       },
       "openRouter": {
         "hintAfter": "ID を受け付けます。入力すると直接使用できます。",
         "hintBefore": "OpenRouter は任意の",
-        "modelIdAriaLabel": "OpenRouter のモデル ID"
+        "modelIdAriaLabel": "OpenRouter のモデル ID",
+        "hint": "OpenRouter は任意の {format} ID を受け付けます。入力すると直接使用できます。"
       },
       "reasoning": {
         "high": "高",
@@ -2893,7 +4079,15 @@
       "resultsAriaOne": "{count} 件の結果",
       "resultsAriaOther": "{count} 件の結果",
       "resultsOne": "{count} 件の結果:",
-      "resultsOther": "{count} 件の結果:"
+      "resultsOther": "{count} 件の結果:",
+      "noMatchingSettings": "一致する設定はありません",
+      "quotedQuery": "「{query}」",
+      "resultsFor": {
+        "other": "{count} 件の結果:"
+      },
+      "resultsAria": {
+        "other": "{count} 件の結果"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2928,6 +4122,24 @@
       },
       "voiceAgent": {
         "description": "Stella とのライブ音声会話を開始または終了します。"
+      },
+      "keys": {
+        "space": "Space",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PageUp",
+        "pageDown": "PageDown",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2954,7 +4166,8 @@
       "title": "システムプロンプト",
       "usingCustom": "保存したプロンプトを使用中です。",
       "usingDefault": "Stella の既定プロンプトを使用中です。",
-      "confirmDeleteTitle": "このプロンプトを削除しますか？"
+      "confirmDeleteTitle": "このプロンプトを削除しますか？",
+      "copyName": "{name} のコピー"
     },
     "tabs": {
       "account": "アカウント",
@@ -3082,6 +4295,138 @@
       "planOnComputer": "{computer} の {plan}",
       "title": "Always-on Stella",
       "uses": "{plans} を使用します。"
+    },
+    "theme": {
+      "title": "テーマ",
+      "appearance": "外観",
+      "light": "ライト",
+      "dark": "ダーク",
+      "system": "システム",
+      "gradientControls": "グラデーションの設定",
+      "gradientStyle": "グラデーションのスタイル",
+      "soft": "ソフト",
+      "flat": "フラット",
+      "gradientColor": "グラデーションの色",
+      "relative": "相対",
+      "strong": "強め",
+      "names": {
+        "aura": "ベルベット",
+        "ayu": "アンバー",
+        "catppuccin": "ロゼ",
+        "cocoa": "ココア",
+        "crimson": "クリムゾン",
+        "custom": "カスタム",
+        "default": "デフォルト",
+        "dracula": "オーキッド",
+        "gruvbox": "オータム",
+        "monokai": "ネオン",
+        "nightowl": "ミッドナイト",
+        "oc-1": "サンドストーン",
+        "sage": "セージ",
+        "shadesofpurple": "アメジスト",
+        "slate": "スレート",
+        "solarized": "ソルスティス",
+        "vesper": "エンバー"
+      }
+    },
+    "trash": {
+      "title": "ゴミ箱",
+      "empty": "空",
+      "open": "ゴミ箱を開く",
+      "detail": {
+        "other": "{count} 件 · 30 日後に自動削除"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "アカウントまたはメモリの世代が変更されました。最新の状態を再読み込みしてから、もう一度お試しください。",
+          "active": "クラウドのメモリを消去中です。完了するまでメモリをアップロードできません。",
+          "notRequired": "このメモリの世代では、アップロードの許可は不要になりました。最新の状態を再読み込みしてください。",
+          "unauthorized": "サインイン中のクラウドセッションが変更されました。メモリをアップロードする前に再接続してください。",
+          "accountUnavailable": "このアカウントのクラウドデータは一時的に利用できません。",
+          "unverifiable": "Stella はこの許可を安全に確認できませんでした。やり直す前に状態を再読み込みしてください。",
+          "failed": "Stella はクラウドのメモリのアップロード許可を確認できませんでした。"
+        },
+        "title": "消去前のメモリ",
+        "uploadLabel": "コンピュータに残っているメモリをアップロード",
+        "allowing": "許可しています…",
+        "allowUpload": "アップロードを許可",
+        "syncPaused": "同期は一時停止中です。消去すると、クラウドのメモリから始められます。",
+        "confirmTitle": "このアカウントでメモリのアップロードを許可しますか？",
+        "confirmBody": "このアカウントにサインインしていて、消去前のメモリが残っているすべてのコンピュータが、そのメモリをクラウドの新しいメモリに統合します。このコンピュータはすぐに開始します。クラウドから消去されたものは消去されたままです。スキルには影響しません。",
+        "eraseDescription": "このコンピュータの Stella フォルダにある {personality}、{memories} 以下のすべて、メモリのバックアップを削除してから、クラウドのメモリと同期します。ほかのコンピュータのメモリは残ります。この操作は元に戻せません。"
+      },
+      "thisComputer": "このコンピュータ",
+      "localErase": {
+        "erasedToast": "このコンピュータのメモリを消去しました",
+        "confirmTitle": "このコンピュータのメモリを消去しますか？",
+        "erase": "消去",
+        "title": "メモリを消去",
+        "erasing": "消去中…",
+        "eraseHere": "このコンピュータで消去",
+        "description": "このコンピュータの Stella フォルダにある {personality}、{memories} 以下のすべて、メモリのバックアップを削除します。この操作は元に戻せません。"
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "暗号化されたメモリオブジェクトをクラウドストレージから完全に削除しています。",
+          "metadata": "メモリのドキュメントメタデータとインデックスを削除しています。",
+          "releasing": "以前のメモリのストレージ世代を解放しています。",
+          "completed": "以前のメモリの世代は完全に消去されました。"
+        },
+        "issues": {
+          "stale": "アカウントまたはメモリの世代が変更されました。最新の状態を再読み込みしてから、もう一度お試しください。",
+          "active": "メモリの消去はすでに進行中です。最新の状態を再読み込みしてください。",
+          "unauthorized": "サインイン中のクラウドセッションが変更されました。メモリを管理する前に再接続してください。",
+          "accountUnavailable": "このアカウントのクラウドデータは一時的に利用できません。",
+          "unverifiable": "Stella はこの消去を安全に確認できませんでした。やり直す前に状態を再読み込みしてください。",
+          "failed": "Stella はクラウドのメモリの消去状況を確認できませんでした。"
+        },
+        "progress": "クラウドオブジェクト {objects} 件とメタデータ行 {rows} 件を消去しました。",
+        "title": "クラウドのメモリ",
+        "erasing": "クラウドのメモリを消去中",
+        "retrying": "前回の処理は完了しませんでした。まもなく再試行します。",
+        "refreshStatus": "状態を更新",
+        "completed": "メモリの消去が完了しました",
+        "cannotUndo": "元に戻せません。お使いのコンピュータにあるコピーは残ります。",
+        "starting": "開始しています…",
+        "erase": "クラウドのメモリを消去",
+        "confirmTitle": "クラウドのメモリを完全に消去しますか？",
+        "confirmBody": "このアカウントのメモリの内容、クラウドオブジェクト、インデックス、ドキュメントメタデータが、クラウドストレージ全体からすべて削除されます。復元はできません。Stella は、消去が完了したことを証明できるように、内容を含まない完了記録だけを保持します。",
+        "finalTitle": "最終確認",
+        "finalBody": "{word} と入力すると、以前のメモリオブジェクトとそのドキュメントメタデータがすべて完全に削除されます。新しいメモリは空の状態から始まります。",
+        "typeToConfirm": "確認のため {word} と入力",
+        "erasePermanently": "完全に消去"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Stella ホスト"
+      },
+      "status": {
+        "active": "有効"
+      },
+      "errors": {
+        "generic": "うまくいきませんでした。もう一度お試しください。",
+        "codeRejected": "その接続コードは受け付けられませんでした。"
+      },
+      "connectedToast": "{account} として GitHub に接続しました。",
+      "title": "クラウドプロジェクト",
+      "connectedAs": "{accounts} として接続済み。",
+      "notConfigured": "この環境では、GitHub プロジェクトはまだ設定されていません。",
+      "connectHint": "クラウドタスクがリポジトリにアクセスできるようにします。",
+      "manage": "管理",
+      "connect": "接続",
+      "enterCode": "GitHub に表示された接続コードを入力してください。",
+      "connectCode": "接続コード",
+      "finish": "完了",
+      "newProject": "新しいプロジェクト",
+      "projectName": "プロジェクト名",
+      "repoUrlPlaceholder": "GitHub リポジトリの URL（任意）",
+      "repoUrl": "GitHub リポジトリの URL",
+      "add": "追加",
+      "controlUnavailable": "このクラウド設定は現在利用できません。"
     }
   },
   "shell": {
@@ -3154,7 +4499,8 @@
       "autoUpdate": {
         "label": "自動アップデート",
         "detail": "Stella はすべてのコンピュータで新しいバージョンを自動でインストールします。Stella の再起動が必要なものは、ほかのアプリに切り替えるまで待機します。"
-      }
+      },
+      "autoUpdateSaveFailed": "自動アップデートの設定を保存できませんでした。"
     },
     "audioPlayer": {
       "exitFullScreen": "全画面表示を終了",
@@ -3165,7 +4511,8 @@
       "seek": "シーク",
       "unmute": "ミュート解除",
       "video": "動画",
-      "volume": "音量"
+      "volume": "音量",
+      "moreOptions": "その他のオプション"
     },
     "browser": {
       "connected": "ブラウザに接続済み",
@@ -3181,7 +4528,26 @@
       "serviceMissing": "ブラウザサービスが見つかりません。このブラウザを使うには Stella を再インストールしてください。",
       "signInHint": "ここでサイトに一度サインインすれば、Stella が覚えています。",
       "useMyLogins": "ブラウザのログイン情報を使う",
-      "taskUsingTab": "タスクがこのタブを使用中"
+      "taskUsingTab": "タスクがこのタブを使用中",
+      "newTabTitle": "新しいタブ",
+      "closeTab": "{title} を閉じる",
+      "closeUntitledTab": "タブを閉じる",
+      "tabsLabel": "ブラウザのタブ",
+      "goBack": "戻る",
+      "goForward": "進む",
+      "reloadPage": "ページを再読み込み",
+      "back": "戻る",
+      "forward": "進む",
+      "reload": "再読み込み",
+      "address": "アドレスと検索",
+      "errors": {
+        "prepare": "Stella はブラウザを準備できませんでした。",
+        "selectTabs": "このチャットのブラウザタブを選択できませんでした。",
+        "check": "ブラウザを確認できませんでした。",
+        "connectExtension": "拡張機能に接続できませんでした。",
+        "action": "ブラウザの操作に失敗しました。",
+        "createTab": "タブを作成できませんでした。"
+      }
     },
     "capture": {
       "failedDescription": "スクリーンショットの取得中に問題が発生しました。もう一度お試しください。",
@@ -3202,7 +4568,14 @@
       "primary": "メイン",
       "removeAccountBody": "Stella は {connector} でこのアカウントを使わなくなります。",
       "removeAccountTitle": "{account} を削除しますか？",
-      "removeAccount": "削除"
+      "removeAccount": "削除",
+      "on": "オン",
+      "off": "オフ",
+      "categoryTools": {
+        "other": "{category} · {count} 個のツール"
+      },
+      "accountsLabel": "{connector} のアカウント",
+      "genericError": "問題が発生しました。"
     },
     "display": {
       "agentThread": {
@@ -3219,7 +4592,7 @@
         },
         "newMessagesWithPreview": "{countPhrase} 最新の {role}: {preview}",
         "reasoningGroup": {
-          "other": "{count} reasoning steps"
+          "other": "推論 {count} ステップ"
         },
         "retrying": "再試行中…",
         "role": {
@@ -3239,7 +4612,7 @@
           "running": "作業中"
         },
         "toolGroup": {
-          "other": "{count} tool calls"
+          "other": "ツール呼び出し {count} 件"
         },
         "toolInput": "入力",
         "toolOutput": "出力",
@@ -3248,7 +4621,9 @@
       },
       "canvas": {
         "loadFailed": "このキャンバスを読み込めませんでした。",
-        "loading": "読み込み中"
+        "loading": "読み込み中",
+        "desktopRequired": "キャンバスのプレビューには Stella デスクトップアプリが必要です。",
+        "untitled": "キャンバス"
       },
       "canvasShare": {
         "copyLink": "リンクをコピー",
@@ -3271,7 +4646,10 @@
         },
         "untitled": "無題のキャンバス",
         "stopSharing": "共有を停止",
-        "allSharedLinks": "共有中のすべてのリンク"
+        "allSharedLinks": "共有中のすべてのリンク",
+        "namesAndMore": "{names}、ほか {count} 件",
+        "missingAssets": "このページは {names} を使用していますが、含めることができなかったため、リンクを開いた人には正しく表示されません。",
+        "tooLarge": "このキャンバスは使用しているファイルを含めて {size} あります。公開リンクで扱えるのは {max} までです。"
       },
       "diff": {
         "changes": "変更",
@@ -3281,7 +4659,21 @@
         "noChanges": "変更は見つかりません。",
         "emptyTitle": "まだ変更はありません",
         "emptyBody": "タスクがコードを編集すると、変更がここに表示されます。",
-        "noChangesTitle": "変更はありません"
+        "noChangesTitle": "変更はありません",
+        "justNow": "たった今",
+        "minutesShort": "{count}分",
+        "hoursShort": "{count}時間",
+        "daysShort": "{count}日",
+        "batchFiles": {
+          "other": "{count} 個のファイル"
+        },
+        "previousFile": "前のファイル",
+        "nextFile": "次のファイル",
+        "changedFiles": "変更されたファイル",
+        "filesChanged": {
+          "other": "{count} 個のファイルを変更"
+        },
+        "recentChanges": "最近のファイルの変更"
       },
       "filePreview": {
         "copy": "コピー",
@@ -3325,7 +4717,19 @@
         "zoom": "画像を拡大",
         "imageUnavailable": "画像を利用できません",
         "videoUnavailable": "動画を利用できません",
-        "audioUnavailable": "音声を利用できません"
+        "audioUnavailable": "音声を利用できません",
+        "couldntPlay": "{name} を再生できませんでした。",
+        "couldntLoad": "{name} を読み込めませんでした。",
+        "desktopRequired": "メディアのプレビューには Electron のホストランタイムが必要です。",
+        "movedOrDeleted": "{name} は移動または削除されました。",
+        "copyText": "テキストをコピー",
+        "couldntCopy": "コピーできませんでした",
+        "model3d": "3D モデル",
+        "textTitle": "テキスト",
+        "readFailed": "ファイルを読み込めませんでした",
+        "importUnavailable": "メディアのインポートは利用できません",
+        "importSaveFailed": "インポートしたファイルを保存できませんでした",
+        "unsupportedType": "対応していないファイル形式です"
       },
       "office": {
         "frameTitle": "{kind} のプレビュー: {title}",
@@ -3344,7 +4748,18 @@
         "slideCount": {
           "other": "{count} 枚のスライド"
         },
-        "zoomAriaLabel": "プレビューのズーム"
+        "zoomAriaLabel": "プレビューのズーム",
+        "driveUnavailable": "Drive のファイルの Office プレビューはまだ利用できません。",
+        "desktopRequired": "Office のプレビューには Stella デスクトップアプリが必要です。",
+        "slides": "スライド",
+        "outline": "アウトライン",
+        "slideDetail": "スライド {number}",
+        "previousSlide": "前のスライド",
+        "previousSection": "前のセクション",
+        "nextSlide": "次のスライド",
+        "nextSection": "次のセクション",
+        "updatedAt": "更新: {time}",
+        "slideFallback": "スライド {number}"
       },
       "preview": {
         "limited": "プレビューは一部のみです。すべての内容を見るには、元のファイルを保存するか開いてください。",
@@ -3378,7 +4793,13 @@
         "title": "ゴミ箱",
         "trashedAgo": "{time} 前に削除",
         "emptyTitle": "ゴミ箱は空です",
-        "emptyBody": "削除したものは24時間ここに残ります。"
+        "emptyBody": "削除したものは24時間ここに残ります。",
+        "justNow": "たった今",
+        "trashedJustNow": "たった今削除",
+        "minutesShort": "{count}分",
+        "hoursShort": "{count}時間",
+        "daysShort": "{count}日",
+        "unavailable": "このビルドではゴミ箱を利用できません。"
       },
       "url": {
         "eyebrow": "ライブプレビュー",
@@ -3391,14 +4812,25 @@
         "failedTitle": "このフォルダを開けませんでした",
         "failedBody": "このフォルダの内容を表示できませんでした。",
         "emptyTitle": "このフォルダは空です",
-        "truncated": "最初の {count} 件のみ表示しています。"
+        "truncated": "最初の {count} 件のみ表示しています。",
+        "delete": "削除",
+        "deleteName": "{name} を削除",
+        "keep": {
+          "downloading": "保持するためにダウンロード中",
+          "kept": "このコンピュータに保持中",
+          "keep": "このコンピュータに保持",
+          "keptWith": "「{name}」と一緒に保持中",
+          "releaseHint": "不要なときはクラウドに戻す",
+          "keepHint": "このフォルダと、あとで追加されるファイルをダウンロードして保持します"
+        }
       },
       "viewerStrip": {
         "fromStella": "Stella から",
         "fromYou": "あなたから",
         "position": "このセットの {count} 件中 {index} 件目",
         "previousSet": "前のセット",
-        "nextSet": "次のセット"
+        "nextSet": "次のセット",
+        "everythingInChat": "このチャットのすべて"
       },
       "viewHistory": {
         "title": "バージョン履歴",
@@ -3431,18 +4863,86 @@
         "emptying": "空にしています…",
         "emptyConfirmTitle": "最近削除した項目を空にしますか？",
         "emptyConfirmBody": "ここにあるものはすべて Stella Drive から完全に削除され、復元できません。",
-        "emptyConfirm": "完全に空にする"
+        "emptyConfirm": "完全に空にする",
+        "title": "最近削除した項目",
+        "restore": "復元",
+        "folderFiles": {
+          "other": "{count} 個のファイル"
+        },
+        "deletedJustNow": "たった今削除",
+        "deletedMinutesAgo": {
+          "other": "{count}分前に削除"
+        },
+        "deletedHoursAgo": {
+          "other": "{count}時間前に削除"
+        },
+        "deletedYesterday": "昨日削除",
+        "deletedDaysAgo": {
+          "other": "{count}日前に削除"
+        },
+        "goesToday": "今日完全に削除",
+        "daysLeft": {
+          "other": "残り{count}日"
+        },
+        "summary": {
+          "other": "{count} 個のファイル · {size} · {days}日間保管後、完全に削除"
+        },
+        "retention": "{days}日間保管後、完全に削除されます",
+        "loadFailed": "「最近削除した項目」を読み込めませんでした",
+        "emptyStateTitle": "何もありません",
+        "emptyStateBody": "Stella Drive から削除したファイルは、完全に削除されるまでここに保管されます。"
       },
       "viewer": {
         "delete": "削除",
         "deleteConfirmTitle": "「{name}」を削除しますか？",
-        "deleteConfirmBodyDrive": "Stella Drive の「最近削除した項目」に移動し、{days}日間は復元できます。"
+        "deleteConfirmBodyDrive": "Stella Drive の「最近削除した項目」に移動し、{days}日間は復元できます。",
+        "workspace": "ワークスペース",
+        "shrinkToWindow": "フローティングウィンドウに縮小",
+        "closeEsc": "閉じる (Esc)",
+        "saved": "保存しました",
+        "saveFailed": "保存できませんでした",
+        "copied": "コピーしました",
+        "copyFailed": "コピーできませんでした",
+        "linkCopied": "リンクをコピーしました",
+        "pathCopied": "パスをコピーしました",
+        "download": "ダウンロード",
+        "more": "その他",
+        "fileFallback": "ファイル"
+      },
+      "pdf": {
+        "previousPage": "前のページ",
+        "nextPage": "次のページ",
+        "pages": "ページ",
+        "page": "{number} ページ",
+        "pageDetail": "p.{page}"
+      },
+      "viewKit": {
+        "trendFromTo": "{from} から {to} への推移",
+        "trend": "推移",
+        "pickDates": "日付を選択",
+        "pickDateTime": "日時を選択",
+        "pickDate": "日付を選択",
+        "backToCalendar": "カレンダーに戻る",
+        "time": "時刻",
+        "today": "今日",
+        "previousMonth": "前の月",
+        "nextMonth": "次の月",
+        "mapWithMarkers": "地図: {markers}",
+        "map": "地図",
+        "zoomIn": "拡大",
+        "zoomOut": "縮小",
+        "openTitle": "{title} を開く",
+        "view": "ビュー",
+        "dialog": "ダイアログ",
+        "loading": "読み込み中"
       }
     },
     "models": {
       "title": "モデル",
       "aiLabel": "AI",
-      "showInComposer": "メッセージ入力欄に表示"
+      "showInComposer": "メッセージ入力欄に表示",
+      "buttonLabel": "{ai}、{model}、{device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3486,24 +4986,61 @@
         "historyEmpty": "会話はまだありません",
         "historyRetry": "会話を読み込めませんでした。もう一度試す",
         "newChat": "新しいチャット",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "もう一度クリックして確定",
         "openConversation": "{title} を開く",
         "openConversations": "会話を開く",
         "unread": "未読メッセージ"
-      }
+      },
+      "whatsNew": "新機能",
+      "openFullSchedule": "スケジュール全体を開く",
+      "progress": "進行状況"
     },
     "windowControls": {
       "maximize": "最大化",
       "minimize": "最小化",
-      "restore": "元のサイズに戻す"
+      "restore": "元のサイズに戻す",
+      "label": "ウィンドウコントロール",
+      "title": "ウィンドウ",
+      "expand": "拡大"
     },
     "workspace": {
       "activity": "アクティビティ",
       "moreFiles": {
-        "other": "{count} more files"
+        "other": "他 {count} 件のファイル"
       },
       "viewFiles": {
         "other": "{count} 個のファイルを表示"
+      },
+      "elapsed": {
+        "seconds": "{count}秒",
+        "minutes": "{count}分",
+        "hours": "{count}時間",
+        "stillGoing": "まだ実行中"
+      },
+      "taskState": {
+        "running": "実行中",
+        "done": "完了",
+        "failed": "失敗",
+        "stopped": "停止"
+      },
+      "taskFallback": "タスク",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — 折りたたむ",
+      "rowExpand": "{title} — 展開する",
+      "claudeReadOnly": "Claude · 読み取り専用",
+      "openClaudeConversation": "Claude の会話を開く",
+      "openTask": "タスクを開く",
+      "files": "ファイル",
+      "schedule": "スケジュール",
+      "nothingInProgress": "現在実行中のものはありません",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "一時停止中 · {computer} の電源がオフ",
+        "computerOff": "一時停止中 · 実行先のコンピュータの電源がオフ",
+        "usageLimit": "一時停止中 · 利用上限に到達",
+        "signIn": "一時停止中 · サインインが必要"
       }
     },
     "notifications": {
@@ -3533,7 +5070,8 @@
         "stopped": "再試行を停止しました。もう一度試すには、このチャットを開き直してください。"
       },
       "modelNotOnPlan": "このモデルはご利用のプランでは使えません",
-      "stellaUpdated": "Stella をアップデートしました"
+      "stellaUpdated": "Stella をアップデートしました",
+      "unreadItem": "未読、{title}"
     },
     "whatsNew": {
       "title": "新機能",
@@ -3556,12 +5094,151 @@
       "allApps": "すべてのアプリ",
       "searchApps": "アプリとビューを検索",
       "noMatches": "一致なし",
-      "browseAll": "すべて表示"
+      "browseAll": "すべて表示",
+      "age": {
+        "justNow": "たった今",
+        "minutes": {
+          "other": "{count}分前"
+        },
+        "hours": {
+          "other": "{count}時間前"
+        },
+        "days": {
+          "other": "{count}日前"
+        }
+      },
+      "status": {
+        "open": "開いています",
+        "minimized": "最小化中",
+        "active": "アクティブ"
+      },
+      "appsAndViews": "アプリとビュー",
+      "tab": "タブ",
+      "filesEmptyTitle": "ファイルはまだありません",
+      "filesEmptyBody": "Stella からのファイルはここに表示されます。",
+      "searchTitle": "{label} (⌘K)"
     },
     "accountMenu": {
       "planUsage": "プランと使用量",
       "theme": "テーマ",
       "phone": "スマホで Stella"
+    },
+    "cloudStartup": {
+      "title": "Stella はチャットを開始できませんでした"
+    },
+    "crash": {
+      "title": "問題が発生しました",
+      "body": "予期しないエラーが発生しました。Stella を再読み込みするか、ログを確認してください。",
+      "reload": "再読み込み",
+      "openLogs": "ログフォルダを開く",
+      "exportLogs": "デバッグログを書き出す",
+      "details": "技術的な詳細"
+    },
+    "launch": {
+      "slow": "通常より時間がかかっています",
+      "restart": "アプリを再起動"
+    },
+    "onboardingLabel": "オンボーディング",
+    "executionTarget": {
+      "blocker": {
+        "offline": "オフライン",
+        "updating": "アップデート中",
+        "reconnecting": "再接続中",
+        "notEnabled": "有効になっていません",
+        "asking": "承認待ち",
+        "declined": "拒否されました",
+        "notReady": "準備ができていません"
+      },
+      "title": "Stella が作業する場所",
+      "triggerLabel": "{title}: {target}",
+      "moveFailed": "Stella は移動できませんでした",
+      "cloud": "クラウド",
+      "cloudSignIn": "クラウド、サインイン",
+      "computer": "コンピュータ",
+      "automatic": "自動",
+      "thisComputer": "このコンピュータ",
+      "deviceWithNote": "{name}、{note}",
+      "enableComputer": "コンピュータを有効にする…"
+    },
+    "stellaMenu": {
+      "showPet": "ペットを表示",
+      "liveVoice": "ライブ音声",
+      "readAloud": "返信を読み上げる"
+    },
+    "files": {
+      "recency": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "thisWeek": "今週",
+        "thisMonth": "今月",
+        "older": "それ以前"
+      },
+      "searchGroup": {
+        "files": "ファイル",
+        "tasks": "タスク",
+        "related": "関連"
+      },
+      "claudeReadOnly": "Claude · 読み取り専用",
+      "agent": "エージェント",
+      "focusTask": "このタスクにフォーカス",
+      "showInFolder": "フォルダで表示",
+      "delete": "削除",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "ファイル",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "{title} を削除",
+      "removeItem": "{title} を取り除く",
+      "dropMediaOnly": "画像、動画、または音声ファイルをドロップしてください。",
+      "skippedNonMedia": "メディアではないため、一部のファイルはスキップされました。",
+      "searchPlaceholder": "何でも検索",
+      "searching": "検索中…",
+      "noMatches": "一致なし",
+      "searchingOlder": "以前のアクティビティを調べています。",
+      "searchIdleTitle": "検索できるものはまだありません",
+      "searchIdleBody": "Stella と作業すると、ファイルやタスクがここに表示されます。",
+      "emptyTitle": "ファイルはまだありません",
+      "emptyBody": "Stella からのファイルはここに表示されます。",
+      "recentlyDeleted": "最近削除した項目",
+      "otherFiles": "その他のファイル",
+      "otherFilesLabel": "その他のファイル、{count} 件",
+      "otherFilesTitle": "コード、ログ、アーカイブなど",
+      "backToFiles": "ファイルに戻る",
+      "onlyOtherTitle": "開けるファイルはまだありません",
+      "onlyOtherBody": "コード、ログ、アーカイブは「その他のファイル」にあります。"
+    },
+    "quotedQuery": "「{query}」",
+    "sections": {
+      "home": "ホーム",
+      "schedule": "スケジュール",
+      "updates": "更新"
+    },
+    "selectionChip": {
+      "ask": "Stella に聞く",
+      "askTitle": "この選択範囲について Stella に聞く"
+    },
+    "regionCapture": {
+      "hint": "クリックでウィンドウをキャプチャ - ドラッグで範囲をキャプチャ - 右クリックまたは Esc でキャンセル"
+    },
+    "updateTransition": {
+      "label": "Stella をアップデート中"
+    },
+    "startup": {
+      "openConversationFailed": "Stella は会話を開けませんでした。",
+      "openLocalHistoryFailed": "このコンピュータのチャット履歴を開けませんでした。"
+    },
+    "home": {
+      "noActiveTasks": "実行中のタスクはありません"
+    },
+    "showStella": {
+      "recordFailed": "画面を録画できませんでした。"
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "画像をエンコードできませんでした",
+      "loadFailed": "コピーする画像を読み込めませんでした"
     }
   },
   "sidebar": {
@@ -3575,6 +5252,47 @@
     "imageLightbox": {
       "close": "プレビューを閉じる",
       "title": "画像のプレビュー"
+    },
+    "table": {
+      "copy": "表をコピー",
+      "download": "表をダウンロード",
+      "viewFullscreen": "全画面で表示",
+      "exitFullscreen": "全画面表示を終了",
+      "copyAsMarkdown": "表を Markdown としてコピー",
+      "copyAsCsv": "表を CSV としてコピー",
+      "copyAsTsv": "表を TSV としてコピー",
+      "downloadAsCsv": "表を CSV としてダウンロード",
+      "downloadAsMarkdown": "表を Markdown としてダウンロード"
+    },
+    "code": {
+      "downloadFile": "ファイルをダウンロード",
+      "copyCode": "コードをコピー"
+    },
+    "notice": {
+      "dismiss": "閉じる"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "人間であることの確認を読み込めませんでした。",
+      "verificationTimedOut": "人間であることの確認がタイムアウトしました。もう一度お試しください。",
+      "verificationFailed": "人間であることの確認に失敗しました。もう一度お試しください。",
+      "verificationExpired": "人間であることの確認の有効期限が切れました。もう一度お試しください。"
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella はまだサインインを確認中です。",
+      "accountChanged": "アカウントが変更されました。"
+    },
+    "media": {
+      "audioUnavailable": "このウィンドウではオーディオを利用できません。"
+    },
+    "toast": {
+      "openSettings": "設定を開く"
+    },
+    "messageBox": {
+      "ok": "OK"
+    },
+    "time": {
+      "am": "午前",
+      "pm": "午後"
     }
   },
   "reminders": {
@@ -3592,18 +5310,19 @@
     "failed": "リマインダーを更新できませんでした。もう一度お試しください。"
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "あなたを待っています",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "あと {time} で終了",
+      "closing": "まもなく終了",
       "remaining": "残り {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "実行できませんでした。もう一度お試しください。",
+      "decline": "辞退できませんでした。もう一度お試しください。",
+      "pinNotSaved": "このデバイスが耐量子鍵を送信したことを Stella が記録できなかったため、値は送信されませんでした。"
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella が値の入力を求めています"
     },
     "question": {
       "confirm": "この回答を使う",
@@ -3618,17 +5337,17 @@
       "submit": "送信"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "選択",
+      "optional": "任意",
+      "privateBadge": "プライベート — Stella には見えません",
+      "privateNote": "プライベートな値はこのデバイスにとどまります。Stella は値を読むことなく使用します。",
+      "relayedPrivateNote": "プライベートな値はこのデバイスで暗号化され、リクエストしたコンピュータだけが読み取れます。Stella は値を読むことなく使用します。",
+      "required": "先に {label} を入力してください。",
+      "sharedBadge": "Stella と共有",
+      "sharedNote": "共有した値は、プレーンテキストで Stella に送信されます。",
+      "submit": "安全に送信",
+      "submitting": "送信中…",
+      "decline": "辞退",
       "remember": "次回のために記憶する",
       "rememberRelayed": "次回のために記憶する",
       "rememberOn": "「{label}」として保存しました。Stella は次回からあなたに尋ねずに再利用します。{place} からいつでも削除できます。",
@@ -3638,6 +5357,10 @@
       "note": "メモを追加（任意）",
       "provided": "入力済み",
       "declined": "辞退"
+    },
+    "notification": {
+      "needsAnswer": "{who} が回答を待っています",
+      "needsValue": "{who} が値の入力を待っています"
     }
   },
   "schedule": {
@@ -3803,6 +5526,32 @@
         "showAll": "すべて表示",
         "showLess": "閉じる"
       }
+    },
+    "nextRun": {
+      "due": "実行待ち",
+      "now": "今すぐ",
+      "inMinutes": {
+        "other": "{count}分後"
+      },
+      "inHours": {
+        "other": "{count}時間後"
+      },
+      "inHoursMinutes": "{hours}時間{minutes}分後",
+      "tomorrow": "明日 {time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "Webhook 受信時",
+      "newMail": "新着メール受信時",
+      "mail": "メール受信時: {filters}",
+      "mailFrom": "差出人 {from}",
+      "mailAbout": "件名「{subject}」",
+      "mailMatching": "条件 {query}",
+      "command": "{command} の出力時",
+      "file": "{path} の変更時",
+      "stream": "{url} からのメッセージ受信時",
+      "mcpEvent": "{server} の {event} 発生時",
+      "mcp": "{server} からの通知受信時"
     }
   },
   "selfHost": {
@@ -3865,6 +5614,36 @@
       "body": "オーナーとしてサインインしています。Stella が使うものを選んでください。1つで十分です。",
       "bodyOptional": "オーナーとしてサインインしています。このサーバーには独自のモデルがあるため、これは任意です。Claude や ChatGPT のプラン、または API キーも使えます。",
       "settled": "{name} に接続済み"
+    },
+    "errors": {
+      "timeout": "サーバーの応答に時間がかかりすぎました。",
+      "unreachableAddress": "サーバーに接続できませんでした。アドレスと接続を確認してください。",
+      "notStellaServer": "そのアドレスは Stella サーバーではありません（/.well-known/stella にサーバー情報がありません）。",
+      "infoUnreadable": "サーバーの情報を読み取れませんでした。",
+      "invalidId": "サーバーの ID が無効です。",
+      "differentAddress": "サーバーの情報に別のアドレスが記載されています。",
+      "noSession": "サーバーからセッションが返されませんでした。",
+      "connectFailed": "サーバーが接続を完了できませんでした。もう一度お試しください。",
+      "tooManyTries": "試行回数が多すぎます。1分待ってからもう一度お試しください。",
+      "linkExpired": "このペアリングリンクは期限切れか、すでに使用されています。サーバーで新しいリンクを作成してください。",
+      "notPairingLink": "それは Stella のペアリングリンクではありません。ペアリングリンクは stella://pair で始まります。",
+      "cannotSwitchUpdate": "このバージョンの Stella アプリは、まだサーバーを切り替えられません。Stella をアップデートしてから、もう一度お試しください。",
+      "cannotSwitch": "このバージョンの Stella アプリは、まだサーバーを切り替えられません。",
+      "notSaved": "このサーバーはこのコンピュータに保存されていません。",
+      "differentServer": "そのアドレスでは現在、別のサーバーが動作しています。削除してから、もう一度接続してください。",
+      "unreachable": "サーバーに接続できませんでした。接続を確認して、もう一度お試しください。",
+      "signInFirst": "先にこのサーバーにサインインしてください。",
+      "onlySelfHosted": "この方法でデバイスをペアリングできるのは、セルフホストサーバーだけです。",
+      "pairingStartFailed": "サーバーがペアリングを開始できませんでした。",
+      "pairingAnswerUnreadable": "サーバーからのペアリングの応答を読み取れませんでした。",
+      "missingPairing": "ペアリング情報がありません。",
+      "pairingCheckFailed": "サーバーがペアリングを確認できませんでした。",
+      "pairingStatusUnreadable": "サーバーのペアリング状態を読み取れませんでした。",
+      "signInFailed": "サーバーにサインインできませんでした: {error}",
+      "saveFailed": "接続を保存できませんでした: {error}",
+      "signInExpired": "{server} へのサインインの有効期限が切れました。もう一度接続するには、サーバーの新しいペアリングリンクを貼り付けてください。",
+      "switchFailed": "切り替えられませんでした: {error}",
+      "notAvailableHere": "ここでは利用できません。"
     }
   },
   "contextMenu": {
@@ -3947,7 +5726,23 @@
     "signedInResend": "Claude にサインインしました。続けるにはメッセージをもう一度送信してください。",
     "keychainTitle": "この Mac で Claude のサインインが見つかりません",
     "keychainDescription": "Claude のサインインはこの Mac のログインキーチェーンにまだ保存されていますが、キーチェーンの検索で見つかりません。多くの場合、ログインキーチェーンが検索リストから外されたためです。サインアウトはされていません。",
-    "keychainHeldDescription": "Claude のサインインはこの Mac のログインキーチェーンにまだ保存されていますが、キーチェーンの検索で見つかりません。サインアウトはされていません。メッセージは保持され、再び見つかりしだい送信されます。"
+    "keychainHeldDescription": "Claude のサインインはこの Mac のログインキーチェーンにまだ保存されていますが、キーチェーンの検索で見つかりません。サインアウトはされていません。メッセージは保持され、再び見つかりしだい送信されます。",
+    "errors": {
+      "standIn": "このコピーの Claude Code は代役のため、ログインは不要です。",
+      "notInstalled": "このコンピュータには Claude Code がインストールされていません。",
+      "ownLoginSignedIn": "このコンピュータでは、Claude Code 自体のログインですでにサインイン済みです。",
+      "loginGone": "その Claude のログインはもうこのコンピュータにありません。",
+      "didNotStart": "Claude Code がサインインを開始しませんでした。もう一度お試しください。",
+      "ended": "Claude Code のサインインが終了しました。",
+      "endedStartAgain": "この Claude のサインインは終了しました。もう一度開始してください。",
+      "pasteCode": "Anthropic が表示したコードを貼り付けてください。",
+      "codeChecking": "このコードはすでに確認中です。",
+      "codeRejected": "Claude Code がそのコードを受け付けませんでした。",
+      "ownLoginSignOut": "Stella は Claude Code 自体のログインをサインアウトしません。",
+      "canceled": "Claude のサインインがキャンセルされました。",
+      "failed": "Claude のサインインに失敗しました。",
+      "noLogin": "Claude Code はサインインを完了しましたが、ログインが確認できません。もう一度お試しください。"
+    }
   },
   "email": {
     "title": "メール",
@@ -4430,6 +6225,16 @@
       "pairingUnfinished": "ペアリングが完了しませんでした。",
       "saveFailed": "このデバイスに保存できませんでした。もう一度お試しください。",
       "readFailed": "このデバイスのペアリングを読み込めませんでした。もう一度お試しください。"
+    },
+    "requests": {
+      "couldNotAnswer": "お使いのコンピュータはそのリクエストに応答できませんでした。",
+      "stillStarting": "コンピュータの Stella はまだ起動中です。少ししてからもう一度お試しください。",
+      "unsupported": "このバージョンの Stella ではその操作はできません。",
+      "claudeSignInUnavailable": "このコンピュータでは Claude Code のサインインを利用できません。",
+      "appsUnsupported": "このバージョンの Stella は、ほかのデバイス向けにアプリを実行できません。このコンピュータの Stella をアップデートしてください。",
+      "helperNoAnswer": "アプリのヘルパーから応答がありませんでした。",
+      "savedValuesUnavailable": "このコンピュータでは保存済みの値を利用できません。",
+      "unknown": "不明なリクエストです。"
     }
   },
   "music": {
@@ -4469,6 +6274,14 @@
       "synthwave": "シンセウェイブ",
       "acoustic": "アコースティック",
       "cinematic": "シネマティック"
+    },
+    "errors": {
+      "tooLarge": "曲のサイズが大きすぎます。",
+      "invalidId": "曲の ID が無効です。",
+      "missingLink": "曲のリンクが指定されていません。",
+      "publicHttpsOnly": "キャッシュできるのは公開の https リンクだけです。",
+      "dataFolderNotReady": "Stella のデータフォルダの準備ができていません。",
+      "downloadFailed": "曲をダウンロードできませんでした（{status}）。"
     }
   },
   "meetings": {
@@ -4522,6 +6335,369 @@
       "noRecorder": "録音するには、このコンピュータに PipeWire または PulseAudio が必要です。",
       "needsPermission": "Stella にはマイクを使用する権限が必要です。",
       "failed": "録音を開始できませんでした。もう一度お試しください。"
+    },
+    "errors": {
+      "pauseFailed": "録音を一時停止できませんでした。",
+      "resumeFailed": "録音を再開できませんでした。",
+      "noNotes": "Stella からノートが返されませんでした。"
+    },
+    "markdown": {
+      "fallbackTitle": "{date} のミーティング",
+      "header": "{date} · {minutes} 分 · Stella のミーティングアプリで録音",
+      "notes": "ノート",
+      "ownNotes": "自分のメモ",
+      "transcript": "文字起こし",
+      "me": "自分",
+      "others": "他の参加者"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "このコンピュータで ChatGPT にサインインするには、Stella デスクトップアプリが必要です。"
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "このコンピュータに保持するためダウンロード中",
+      "kept": "このコンピュータに保持中",
+      "onlineHint": "クラウドにあります。開くとダウンロードされます",
+      "online": "クラウド上",
+      "keepFailed": "このコンピュータに保持できませんでした",
+      "changeFailed": "変更できませんでした",
+      "keepHere": "このコンピュータに保持する",
+      "keepFolderHere": "「{name}」をこのコンピュータに保持する"
+    },
+    "tryAgainSoon": "しばらくしてからもう一度お試しください。",
+    "save": {
+      "saved": "保存しました",
+      "failed": "保存できませんでした"
+    },
+    "trash": {
+      "alreadyDeleted": "すでに削除されています",
+      "deletedOne": "「{name}」を削除しました",
+      "undo": "元に戻す",
+      "restoredTo": "{path} に復元しました",
+      "restoreFailed": "復元できませんでした",
+      "deleteFailed": "削除できませんでした",
+      "title": "最近削除した項目",
+      "deletedMany": {
+        "other": "{count} 件を削除しました"
+      },
+      "restoredMany": {
+        "other": "{count} 件を復元しました"
+      },
+      "renamed": {
+        "other": "{count} 件のファイルは、元の場所に別のファイルがあったため、その隣に新しい名前で戻しました。"
+      }
+    },
+    "file": {
+      "notBesideDocument": "このファイルは Drive ドキュメントと同じ場所にありません。",
+      "peerOffline": "このファイルがあるコンピュータは現在接続されていません。",
+      "loadFailed": "この Drive ファイルを読み込めませんでした。",
+      "unreadable": "この Drive ファイルには読み取れる内容がありません。",
+      "offlineOnlineOnly": "このファイルはオンラインにのみ保存されています。開くにはインターネットに接続してください。",
+      "offline": "このファイルを開くにはインターネットに接続してください。",
+      "copyLoadFailed": "Drive にあるこのファイルのコピーを読み込めませんでした。",
+      "computerOffline": "そのコンピュータは現在接続されていません。",
+      "fetchFailedStatus": "Drive ファイルの取得に失敗しました（{status}）。"
+    },
+    "share": {
+      "notInDrive": "このファイルはまだ Drive にありません。",
+      "peerReadFailed": "このファイルがあるコンピュータからファイルを読み取れませんでした。"
+    },
+    "uploadFailedStatus": "アップロードに失敗しました（{status}）。",
+    "upload": {
+      "failedNamed": "{name} をアップロードできませんでした。",
+      "anAttachment": "添付ファイル",
+      "gone": "この添付ファイルは利用できなくなりました。もう一度添付してください。",
+      "empty": "このファイルは空です。",
+      "canceled": "アップロードをキャンセルしました。",
+      "connectionFailed": "アップロードの接続に失敗しました。",
+      "timedOut": "Stella のクラウドから {seconds} 秒以内に応答がありませんでした（添付ファイルのアップロード中）。",
+      "resizeFailed": "この画像のサイズを変更できませんでした。",
+      "resizeUnavailable": "画像のサイズ変更は利用できません。",
+      "tooLargeImage": "この画像は送信できるサイズまで小さくできませんでした。",
+      "failed": "アップロードに失敗しました。"
+    },
+    "open": {
+      "notStored": "ファイルは Drive に保存されていません",
+      "notStoredBody": "この出力はタスクのワークスペースに残っており、開いて再利用できるクラウドファイルがありません。",
+      "failed": "この Drive ファイルを開けませんでした"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "コンピュータ",
+      "cloud": "クラウド"
+    },
+    "aMessage": "メッセージ",
+    "toolFailed": "ツールが失敗しました。"
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "クラウドメッセージを送信するには Stella にサインインしてください。",
+      "forbidden": "このアカウントではその会話に送信できません。",
+      "badRequest": "そのメッセージはそのままでは送信できませんでした。編集してもう一度お試しください。",
+      "conflict": "このメッセージは別の内容ですでに送信されています。新しいメッセージとして送信し直してください。",
+      "notFound": "そのクラウドでの実行は利用できなくなりました。",
+      "ownerPurged": "このアカウントのクラウドデータはリセットされました。新しい会話を開始してください。",
+      "generationStale": "このリクエストは、アカウントデータがリセットされる前に開始されたものです。",
+      "capabilityUnavailable": "必要な機能を備えたコンピュータが、現在オンラインにありません。",
+      "signInRequired": "クラウドタスクを使うには Stella にサインインしてください。",
+      "subscriptionRequired": "クラウドで実行するには Stella のサブスクリプションが必要です。",
+      "ownerSuspended": "このアカウントは現在 Stella のクラウドを利用できません。",
+      "internal": "送信できませんでした。もう一度お試しください。",
+      "retryAfter": "{message} {seconds} 秒後にもう一度お試しください。",
+      "timedOut": "クラウドへの送信リクエストがタイムアウトしました。もう一度お試しください。",
+      "unreachable": "Stella のクラウドに接続できませんでした。接続を確認して、もう一度お試しください。",
+      "malformedReceipt": "Stella のクラウドから不正な形式の送信確認が返されました。",
+      "malformedDevices": "Stella のクラウドから不正な形式のデバイス一覧が返されました。",
+      "stillStarting": "Stella はそのリクエストを受け付けましたが、まだ開始処理中です。再試行して、もう一度確認してください。",
+      "noConversation": "送信する前にクラウドの会話を開いてください。",
+      "notReachableYet": "Stella のクラウドにまだ接続できません。しばらくしてからもう一度お試しください。",
+      "stopUnconfirmed": "Stella はまだ停止を確認できていません。",
+      "blocked": "Stella は今そのメッセージを受け取れませんでした。",
+      "turnFailed": "クラウドでの実行に失敗しました。",
+      "computerUnpaired": "そのコンピュータは、このデバイスとのペアリングが解除されています。",
+      "liveUnavailable": "この環境ではライブクラウドチャットを利用できません。",
+      "connectFailed": "接続できませんでした。もう一度お試しください。"
+    },
+    "subscription": {
+      "computerFree": "自分のコンピュータでの実行は引き続き無料です。"
+    },
+    "outbox": {
+      "cannotSave": "そのメッセージは、確実な配信のために保存できません。",
+      "tooLarge": "そのメッセージは大きすぎるため、確実な配信のために保存できません。",
+      "storageUnavailable": "確実な配信のためのメッセージ保存を利用できません。このメッセージは送信されませんでした。",
+      "conflicting": "確実な配信のためのメッセージ保存に、矛盾する以前の配信記録が含まれています。",
+      "idBound": "そのメッセージ ID は、すでに別のリクエストに関連付けられています。",
+      "tooMany": "確実な配信を待っているメッセージが多すぎます。完了してから再試行してください。",
+      "verifying": "Stella はこのアカウントの確実な配信をまだ確認中です。このメッセージは送信されませんでした。"
+    },
+    "send": {
+      "imageFailed": "その画像を送信できませんでした",
+      "pasteTooLong": "貼り付けた内容が長すぎて送信できません",
+      "pasteTooLongBody": "{length} 文字あります（上限は {limit} 文字）。代わりにファイルとして添付してください。",
+      "stopFailed": "クラウドでの実行を停止できませんでした",
+      "stopFailedBody": "停止の指示を届けられませんでした。しばらくしてからもう一度お試しください。",
+      "pastedImageEmpty": "貼り付けた画像に送信できるデータがありません。"
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "ローカルの Cloud Home インポートは Stella デスクトップアプリで利用できます。",
+      "notAvailable": "この環境では Cloud Home を利用できません。",
+      "signInAgain": "Cloud Home を同期するには、もう一度サインインしてください。",
+      "skillsDidNotLoad": "クラウドのスキルを読み込めませんでした。",
+      "failed": "Cloud Home を同期できませんでした。もう一度お試しください。",
+      "requestFailed": "Cloud Home へのリクエストに失敗しました。",
+      "confirmOwner": "インポートする前に、このコンピュータのカスタムスキルがどのアカウントのものかを確認してください。",
+      "signInToImport": "このコンピュータのカスタムスキルをインポートする前に、接続済みのアカウントにサインインしてください。",
+      "ownerUnverified": "Stella はこのコンピュータに保存されたローカルインポートの所有者記録を確認できなかったため、ローカルのスキルはアップロードされませんでした。",
+      "boundElsewhere": "このコンピュータのカスタムスキルはすでに別のアカウントに関連付けられているため、アップロードされませんでした。",
+      "skillChanged": "クラウドのスキルが変更されたため、ローカルのパッケージはアップロードされませんでした。",
+      "uploadRetry": "編集したスキルをアップロードできませんでした。あとで再試行されます。",
+      "concurrentUpdate": "同時に行われた更新でクラウドのスキルが優先されました。ローカルのパッケージはこのデバイスにのみ残されています。",
+      "unverifiedAfterUpload": "アップロード後にクラウドのスキルを確認できませんでした。",
+      "changedNotRemoved": "クラウドのスキルが変更されたため、Cloud Home から削除されませんでした。",
+      "removeFailed": "このコンピュータで削除された後、クラウドのスキルを削除できませんでした。"
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "別のコンピュータ",
+    "elsewhere": {
+      "file": "このファイルは {device} にありますが、現在オンラインではありません。ここで見るには、{device} で Stella を開いてください。",
+      "video": "この動画は {device} にありますが、現在オンラインではありません。ここで見るには、{device} で Stella を開いてください。",
+      "audio": "このオーディオファイルは {device} にありますが、現在オンラインではありません。ここで聴くには、{device} で Stella を開いてください。"
+    },
+    "elsewhereOversized": {
+      "file": "このファイルは {device} にありますが、現在オンラインではありません。{limit} MB を超えていて Drive にコピーを置くには大きすぎるため、見るには {device} で Stella を開いてください。",
+      "video": "この動画は {device} にありますが、現在オンラインではありません。{limit} MB を超えていて Drive にコピーを置くには大きすぎるため、見るには {device} で Stella を開いてください。",
+      "audio": "このオーディオファイルは {device} にありますが、現在オンラインではありません。{limit} MB を超えていて Drive にコピーを置くには大きすぎるため、聴くには {device} で Stella を開いてください。"
+    },
+    "unshared": {
+      "file": "このファイルは、このコンピュータにも、オンラインになっているほかのコンピュータにもなく、Drive にもコピーがありません。",
+      "video": "この動画は、このコンピュータにも、オンラインになっているほかのコンピュータにもなく、Drive にもコピーがありません。",
+      "audio": "このオーディオファイルは、このコンピュータにも、オンラインになっているほかのコンピュータにもなく、Drive にもコピーがありません。"
+    },
+    "deleted": "ファイルは利用できなくなりました — {name} は移動または削除されました。",
+    "goneFromHere": "{name} はこのコンピュータにはもうありません。移動または削除されました。",
+    "notHere": "{name} はこのコンピュータにありません。ほかのコンピュータにある可能性があります。",
+    "noPreview": "{name} は {device} にあります。Stella ではこの種類のファイルをプレビューできないため、{device} で開いてください。",
+    "couldntOpen": "{name} を開けませんでした。",
+    "cloudWorkspace": "このファイルはこのコンピュータではなく Stella のクラウドワークスペースにあるため、開けるローカルファイルがありません。Stella に Drive へ入れるよう頼んでください。"
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "無題の画面",
+      "video": "無題の録画",
+      "audio": "無題の録音",
+      "page": "無題のページ",
+      "pdf": "無題のドキュメント",
+      "office": "無題のドキュメント",
+      "table": "無題の表",
+      "bundle": "無題のアーカイブ",
+      "folder": "無題のフォルダ",
+      "plain": "無題のファイル"
+    },
+    "before": "{title}（変更前）",
+    "after": "{title}（変更後）",
+    "stack": {
+      "image": "{subject} の画面",
+      "video": "{subject} の録画",
+      "audio": "{subject} の録音",
+      "page": "{subject} のページ",
+      "pdf": "{subject} のドキュメント",
+      "office": "{subject} のドキュメント",
+      "table": "{subject} の表",
+      "bundle": "{subject} のアーカイブ",
+      "folder": "{subject} のフォルダ",
+      "plain": "{subject} のファイル"
+    },
+    "stackUntitled": {
+      "image": "画面",
+      "video": "録画",
+      "audio": "録音",
+      "page": "ページ",
+      "pdf": "ドキュメント",
+      "office": "ドキュメント",
+      "table": "表",
+      "bundle": "アーカイブ",
+      "folder": "フォルダ",
+      "plain": "ファイル"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Stella のクラウドが {count} 秒以内に応答しませんでした（{label}）。",
+      "minutes": "Stella のクラウドが {count} 分以内に応答しませんでした（{label}）。"
+    },
+    "inactivity": {
+      "seconds": "Stella のクラウドからの応答が {count} 秒間途絶えました（{label}）。",
+      "minutes": "Stella のクラウドからの応答が {count} 分間途絶えました（{label}）。"
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "キャンバス",
+      "file": "ファイル",
+      "document": "ドキュメント",
+      "trash": "ゴミ箱",
+      "folder": "フォルダ",
+      "generatedImages": "生成された画像",
+      "generatedImage": "生成された画像",
+      "generatedVideo": "生成された動画",
+      "generatedAudio": "生成されたオーディオ",
+      "generated3dModel": "生成された 3D モデル",
+      "generatedText": "生成されたテキスト"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "コマンドを実行中",
+      "workingInGit": "git で作業中",
+      "onAnotherComputer": "別のコンピュータで作業中",
+      "reading": "読み取り中",
+      "searchingTheFiles": "ファイルを検索中",
+      "editing": "編集中",
+      "runningTests": "テストを実行中",
+      "runningIt": "実行中",
+      "checkingTheCode": "コードをチェック中",
+      "building": "ビルド中",
+      "typechecking": "型チェック中",
+      "linting": "リント中",
+      "installingPackages": "パッケージをインストール中",
+      "deploying": "デプロイ中",
+      "runningAScript": "スクリプトを実行中",
+      "lookingForFiles": "ファイルを探しています",
+      "writing": "書き込み中",
+      "searching": "検索中",
+      "searchingTheWeb": "ウェブを検索中",
+      "readingAPage": "ページを読み取り中",
+      "startingAHelper": "ヘルパーを起動中",
+      "reportingBack": "結果を報告中",
+      "messagingStella": "Stella にメッセージを送信中",
+      "messagingAnotherTask": "別のタスクにメッセージを送信中",
+      "buildingAView": "ビューを作成中",
+      "checkingSchedules": "スケジュールを確認中",
+      "scheduling": "スケジュール設定中",
+      "usingTheBrowser": "ブラウザを使用中",
+      "usingTheComputer": "コンピュータを操作中",
+      "committing": "コミット中",
+      "pushing": "プッシュ中",
+      "pulling": "プル中",
+      "fetching": "フェッチ中",
+      "rebasing": "リベース中",
+      "merging": "マージ中",
+      "cloning": "クローン中",
+      "switchingBranch": "ブランチを切り替え中",
+      "settingUpAWorktree": "ワークツリーを準備中",
+      "stashing": "スタッシュ中",
+      "pickingACommit": "コミットをチェリーピック中",
+      "readingHistory": "履歴を確認中",
+      "readingACommit": "コミットを確認中",
+      "readingTheDiff": "差分を確認中",
+      "checkingChanges": "変更を確認中",
+      "searchingTheCode": "コードを検索中",
+      "stagingChanges": "変更をステージング中",
+      "resetting": "リセット中",
+      "checkingTags": "タグを確認中",
+      "lookingAround": "あたりを見回しています",
+      "checkingSizes": "サイズを確認中",
+      "checkingDiskSpace": "ディスクの空き容量を確認中",
+      "downloading": "ダウンロード中",
+      "copyingFiles": "ファイルをコピー中",
+      "movingFiles": "ファイルを移動中",
+      "removingFiles": "ファイルを削除中",
+      "makingFolders": "フォルダを作成中",
+      "packingFiles": "ファイルを圧縮中",
+      "unpacking": "展開中",
+      "processingVideo": "動画を処理中",
+      "inspectingMedia": "メディアを調べています",
+      "processingImages": "画像を処理中",
+      "runningContainers": "コンテナを実行中",
+      "checkingTheCluster": "クラスターを確認中",
+      "queryingTheDatabase": "データベースに問い合わせ中",
+      "checkingTheGpu": "GPU を確認中",
+      "checkingProcesses": "プロセスを確認中",
+      "stoppingAProcess": "プロセスを停止中",
+      "waiting": "待機中",
+      "checkingGithub": "GitHub を確認中",
+      "workingWithCloudflare": "Cloudflare で作業中",
+      "readingData": "データを読み取り中",
+      "comparingFiles": "ファイルを比較中",
+      "checkingOnItsHelpers": "ヘルパーの様子を確認中",
+      "stoppingAHelper": "ヘルパーを停止中",
+      "lookingAtStella": "Stella の画面を見ています",
+      "waitingForYou": "あなたを待っています",
+      "fillingInASavedValue": "保存済みの値を入力中",
+      "movingToAnotherComputer": "別のコンピュータへ移動中",
+      "findingATool": "ツールを探しています",
+      "answeringACommand": "コマンドに応答中",
+      "stoppingACommand": "コマンドを停止中",
+      "watchingACommand": "コマンドを監視中",
+      "makingAnImage": "画像を作成中",
+      "generatingMedia": "メディアを生成中",
+      "checkingOnMedia": "メディアの状況を確認中",
+      "usingX": "X を使用中",
+      "makingAVideo": "動画を作成中",
+      "checkingItsNotes": "メモを確認中",
+      "makingANote": "メモを作成中",
+      "lookingBackThroughHistory": "履歴を振り返っています",
+      "checkingOnAnotherTask": "別のタスクの様子を確認中",
+      "checkingTasks": "タスクを確認中"
+    },
+    "searchingWebFor": "「{query}」をウェブで検索中",
+    "searchingFor": "「{query}」を検索中",
+    "buildingTitle": "「{title}」を作成中",
+    "startingHelperFor": "ヘルパーを起動中: {description}",
+    "readingName": "{name} を読み取り中",
+    "lookingAtName": "{name} を見ています",
+    "editingName": "{name} を編集中",
+    "writingName": "{name} を書き込み中",
+    "runningName": "{name} を実行中",
+    "browsingHost": "{host} を閲覧中",
+    "fetchingHost": "{host} から取得中",
+    "downloadingHost": "{host} からダウンロード中",
+    "onHost": "{host} で作業中",
+    "innerOnHost": "{inner}（{host}）"
   }
 }

@@ -3,7 +3,7 @@ import { useTheme } from "@/context/theme-context";
 import { getPlatform } from "@/platform/desktop/platform";
 import { Icon } from "../../kit";
 import { useWindowFocus } from "../../shared/hooks/use-window-focus";
-import { useLocale } from "../../shared/i18n";
+import { useLocale, useT } from "../../shared/i18n";
 import { ThemeScope } from "../../theme";
 import { useLookText, useSceneEvery } from "../seams";
 import type { LookPlace, TopBarParts } from "../types";
@@ -20,10 +20,11 @@ const HELD = "#ffffff2b";
 const BUTTON = 36;
 
 export function Places({ places }: { places: LookPlace[] }) {
+  const tr = useT();
   const p = usePlan();
   const at = p.wide ? { left: p.edge + p.column + PLACES.gap, bottom: ROW.centre - BUTTON / 2 } : { left: p.edge, bottom: (FOOT - BUTTON) / 2 - FOOT };
   return (
-    <row id="horizon-places" role="toolbar" label="Places" absolute={at} gap={2} align="center" raise={3} noWindowDrag>
+    <row id="horizon-places" role="toolbar" label={tr("app.looks.places")} absolute={at} gap={2} align="center" raise={3} noWindowDrag>
       {places.map((item) => {
         const lit = item.open || item.active;
         return (

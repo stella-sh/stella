@@ -4,6 +4,7 @@ import type {
   PiChatMoveTarget,
 } from "@stella/contracts/pi-chat";
 import { onConversationBrainChanged } from "./conversation-brain-signal";
+import { translateNow } from "@/shared/i18n";
 
 const api = () =>
   typeof window === "undefined" ? undefined : window.desktop?.piChat;
@@ -100,19 +101,25 @@ export function chosenBrainPlace(
   if (!brain || !away) return { chosen: running };
   const awayHere = away.deviceId === currentDeviceId;
   const awayName = awayHere
-    ? "this computer"
+    ? translateNow("app.chat.brainPlace.thisComputer")
     : (computerName(labelOf(away.deviceId)) ??
       computerName(away.label) ??
-      "your computer");
-  const where = brain.here
-    ? "on this computer"
+      translateNow("app.chat.brainPlace.yourComputer"));
+  const awayNote = brain.here
+    ? translateNow("app.chat.brainPlace.workingHereUntil", { away: awayName })
     : brain.target.mode === "cloud"
-      ? "in the cloud"
-      : `on ${computerName(brain.label) ?? computerName(labelOf(brain.target.deviceId)) ?? "another computer"}`;
+      ? translateNow("app.chat.brainPlace.workingInCloudUntil", { away: awayName })
+      : translateNow("app.chat.brainPlace.workingOnUntil", {
+          computer:
+            computerName(brain.label) ??
+            computerName(labelOf(brain.target.deviceId)) ??
+            translateNow("app.chat.brainPlace.anotherComputer"),
+          away: awayName,
+        });
   return {
     chosen: awayHere
       ? { mode: "automatic" }
       : { mode: "device", deviceId: away.deviceId },
-    awayNote: `Working ${where} until ${awayName} is back`,
+    awayNote,
   };
 }

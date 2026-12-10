@@ -18,6 +18,7 @@ import { deliverAppServiceProgress, resolveLlmOAuthApiKeyInRuntime, } from "../s
 import { getLocalLlmCredential, listLocalLlmCredentials, } from "@stella/node-shared/storage/llm-credentials";
 import { getLocalLlmOAuthApiKey, listLocalLlmOAuthCredentials, } from "@stella/node-shared/storage/llm-oauth-credentials";
 import { activeChatGptPlanType, getChatGptAccessToken, hasUsableChatGptProfile, } from "@stella/node-shared/storage/chatgpt-profiles";
+import { t } from "../services/i18n-service.js";
 import { displayUpdate, executionRemoteRequest, executionTargetSet, piChatEvents, upkeepChoiceChanged } from "../api/events.js";
 export const loadStellaDeviceIdentity = async (context) => {
     const { state } = context;
@@ -252,10 +253,10 @@ export const createHostRunnerHandlers = (context, options) => ({
         const windowManager = context.state.windowManager;
         if (fresh && !(windowManager?.isWindowVisible() && windowManager.isWindowFocused())) {
             showStellaNotification(context, {
-                title: "Allow work from your other devices?",
+                title: t("desktop.remoteExecution.notificationTitle"),
                 body: payload?.requesterLabel
-                    ? `${payload.requesterLabel} asked to run work on this computer. Open Stella to answer.`
-                    : "Another of your devices asked to run work on this computer. Open Stella to answer.",
+                    ? t("desktop.remoteExecution.notificationBodyNamed", { device: payload.requesterLabel })
+                    : t("desktop.remoteExecution.notificationBody"),
             });
         }
     },

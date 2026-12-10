@@ -16,8 +16,8 @@ import {
   type DispatchSubmitResponse,
   type DispatchSummary,
 } from "@stella/contracts/turn-plane/placement";
-import { CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE } from "@stella/contracts/backend/billing";
 import { notifyCloudSubscriptionRequired } from "./turn-start-client";
+import { translateNow } from "@/shared/i18n";
 
 export const PLACEMENT_REQUEST_TIMEOUT_MS = 30_000;
 
@@ -26,29 +26,22 @@ export type PlacementGetToken = (
   options?: PlacementTokenOptions,
 ) => Promise<string | null>;
 
-export const PLACEMENT_SIGN_IN_REQUIRED_MESSAGE =
-  "Sign in to Stella to send cloud messages.";
-
-const FALLBACK_MESSAGES: Record<DispatchErrorCode, string> = {
-  unauthorized: PLACEMENT_SIGN_IN_REQUIRED_MESSAGE,
-  forbidden: "This account can't send to that conversation.",
-  bad_request:
-    "That message couldn't be sent as written. Edit it and try again.",
-  conflict:
-    "This message was already sent with different content. Send it again as a new message.",
-  not_found: "That cloud turn is no longer available.",
-  owner_purged:
-    "This account's cloud data was reset. Start a new conversation.",
-  generation_stale: "This request started before the account data was reset.",
-  capability_unavailable:
-    "No computer with what this needs is online right now.",
-  sign_in_required: "Sign in to Stella to use cloud tasks.",
-  subscription_required: CLOUD_SANDBOX_SUBSCRIPTION_REQUIRED_MESSAGE,
-  owner_suspended: "This account can't use Stella's cloud right now.",
-  internal: "That didn't send. Try again.",
+const FALLBACK_MESSAGE_KEYS: Record<DispatchErrorCode, string> = {
+  unauthorized: "cloudPlacement.errors.unauthorized",
+  forbidden: "cloudPlacement.errors.forbidden",
+  bad_request: "cloudPlacement.errors.badRequest",
+  conflict: "cloudPlacement.errors.conflict",
+  not_found: "cloudPlacement.errors.notFound",
+  owner_purged: "cloudPlacement.errors.ownerPurged",
+  generation_stale: "cloudPlacement.errors.generationStale",
+  capability_unavailable: "cloudPlacement.errors.capabilityUnavailable",
+  sign_in_required: "cloudPlacement.errors.signInRequired",
+  subscription_required: "cloudPlacement.errors.subscriptionRequired",
+  owner_suspended: "cloudPlacement.errors.ownerSuspended",
+  internal: "cloudPlacement.errors.internal",
 };
 
-const ERROR_CODES = new Set<string>(Object.keys(FALLBACK_MESSAGES));
+const ERROR_CODES = new Set<string>(Object.keys(FALLBACK_MESSAGE_KEYS));
 
 const isErrorCode = (value: unknown): value is DispatchErrorCode =>
   typeof value === "string" && ERROR_CODES.has(value);
@@ -72,10 +65,13 @@ export class PlacementClientError extends Error {
       args.retryAfterMs > 0
         ? Math.round(args.retryAfterMs)
         : null;
-    const base = args.message?.trim() || FALLBACK_MESSAGES[args.code];
+    const base = args.message?.trim() || translateNow(FALLBACK_MESSAGE_KEYS[args.code]);
     super(
       retryAfterMs !== null
-        ? `${base} Try again in ${Math.max(1, Math.ceil(retryAfterMs / 1000))}s.`
+        ? translateNow("cloudPlacement.errors.retryAfter", {
+            message: base,
+            seconds: Math.max(1, Math.ceil(retryAfterMs / 1000)),
+          })
         : base,
     );
     this.name = "PlacementClientError";
@@ -218,12 +214,12 @@ const requestOnce = async (
     const name = (error as { name?: unknown })?.name;
     if (name === "TimeoutError" || name === "AbortError") {
       throw new PlacementTransportError(
-        "The cloud placement request timed out. Try again.",
+        translateNow("cloudPlacement.errors.timedOut"),
         { cause: error },
       );
     }
     throw new PlacementTransportError(
-      "Stella's cloud could not be reached. Check the connection and try again.",
+      translateNow("cloudPlacement.errors.unreachable"),
       { cause: error },
     );
   }
@@ -264,7 +260,7 @@ const readDispatch = async (response: Response): Promise<DispatchSummary> => {
     throw new PlacementClientError({
       code: "internal",
       status: response.status,
-      message: "Stella's cloud returned a malformed dispatch receipt.",
+      message: translateNow("cloudPlacement.errors.malformedReceipt"),
       retryable: true,
     });
   }
@@ -356,7 +352,7 @@ export const listExecutionDevices = async (
     throw new PlacementClientError({
       code: "internal",
       status: response.status,
-      message: "Stella's cloud returned a malformed device list.",
+      message: translateNow("cloudPlacement.errors.malformedDevices"),
       retryable: true,
     });
   }

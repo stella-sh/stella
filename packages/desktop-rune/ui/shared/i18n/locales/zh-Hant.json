@@ -64,7 +64,8 @@
         "add": "新增",
         "attachFiles": "附加檔案…",
         "capture": "截圖",
-        "showStella": "錄製螢幕"
+        "showStella": "錄製螢幕",
+        "chooseFiles": "選擇檔案"
       },
       "agentCompletion": {
         "openNamedThread": "開啟任務：{title}",
@@ -156,6 +157,12 @@
           "saveVideo": "將影片儲存到 Drive",
           "remove": "移除錄製",
           "alt": "螢幕錄製中的片段"
+        },
+        "pastedLines": {
+          "other": "{n} 行"
+        },
+        "pastedChars": {
+          "other": "{n} 個字元"
         }
       },
       "contextRow": {
@@ -191,17 +198,20 @@
       },
       "filePreview": {
         "copy": "複製",
-        "save": "儲存"
+        "save": "儲存",
+        "saved": "已儲存",
+        "saveFailed": "無法儲存",
+        "copyFailed": "無法複製"
       },
       "focus": {
-        "agentFallback": "Task",
-        "ariaLabel": "Focus: {title}",
-        "close": "Close focus",
-        "closeHint": "Back to the whole conversation (Esc)",
-        "error": "Couldn't load this thread.",
-        "kickerAgent": "Task",
-        "kickerMessage": "Message",
-        "messageFallback": "Message",
+        "agentFallback": "任務",
+        "ariaLabel": "聚焦：{title}",
+        "close": "關閉聚焦",
+        "closeHint": "返回完整對話（Esc）",
+        "error": "無法載入此對話串。",
+        "kickerAgent": "任務",
+        "kickerMessage": "訊息",
+        "messageFallback": "訊息",
         "errorTitle": "無法載入此對話串",
         "errorBody": "請關閉後稍待片刻再開啟。"
       },
@@ -231,11 +241,11 @@
         "copied": "已複製",
         "copy": "複製",
         "more": "更多操作",
-        "quote": "Quote",
+        "quote": "引用",
         "readAloud": "朗讀",
         "reply": "回覆",
-        "selectText": "Select text",
-        "share": "Share",
+        "selectText": "選取文字",
+        "share": "分享",
         "stopReading": "停止朗讀"
       },
       "messageRow": {
@@ -251,7 +261,7 @@
         "clickToEnlarge": "點擊以放大 {label}",
         "pastedTextLabel": "貼上的文字",
         "pastedTextTitle": "貼上的文字 — {stats}",
-        "quotedTextLabel": "Quoted text",
+        "quotedTextLabel": "引用的文字",
         "reactionsSummary": "回應 {reactions}",
         "showMoreChips": "再顯示 {count} 個",
         "stellaReaction": "Stella 回應了 {emoji}",
@@ -268,7 +278,7 @@
         "triggerLabel": "模型：{model}",
         "unavailable": "無法使用",
         "updateFailedTitle": "無法更新模型設定",
-        "planSuffix": "plan"
+        "planSuffix": "方案"
       },
       "modelMention": {
         "enginesLabel": "引擎",
@@ -299,35 +309,40 @@
         "jumpToLatest": "跳到最新回覆"
       },
       "replyPreview": {
-        "emptyMessage": "(empty message)",
-        "more": "+{count} more",
-        "openMessage": "Show this message and its replies",
-        "openTask": "Show this task and its updates",
-        "replyingToStella": "Replying to Stella",
-        "replyingToYou": "Replying to you",
-        "statusDone": "Done",
-        "statusFailed": "Failed",
-        "statusStopped": "Stopped",
-        "statusRunning": "Working"
+        "emptyMessage": "（空白訊息）",
+        "more": "還有 {count} 個",
+        "openMessage": "顯示這則訊息及其回覆",
+        "openTask": "顯示這個任務及其進展",
+        "replyingToStella": "回覆 Stella",
+        "replyingToYou": "回覆你",
+        "statusDone": "已完成",
+        "statusFailed": "失敗",
+        "statusStopped": "已停止",
+        "statusRunning": "工作中"
       },
       "screenshotPreview": {
         "alt": "螢幕截圖預覽 {index}"
       },
       "timeline": {
         "empty": "開始對話",
-        "loadingConversation": "正在載入對話"
+        "loadingConversation": "正在載入對話",
+        "loadingEarlier": "正在載入更早的訊息..."
       },
       "userMessage": {
         "showLess": "顯示較少",
         "showMore": "顯示更多"
       },
       "voiceSession": {
-        "label": "與 Stella 通話"
+        "label": "與 Stella 通話",
+        "durationHours": "{hours} 小時 {minutes} 分",
+        "durationMinutes": "{minutes} 分 {seconds} 秒",
+        "durationSeconds": "{seconds} 秒"
       },
       "attach": {
         "failedTitle": "無法附加檔案",
         "failedDescription": "無法附加 {names}。請將其儲存到這台電腦上的資料夾後再試一次。",
-        "folderDescription": "{names} 是資料夾。請改為附加其中的檔案。"
+        "folderDescription": "{names} 是資料夾。請改為附加其中的檔案。",
+        "readFailed": "讀取檔案失敗：{name}"
       },
       "attachmentStrip": {
         "showMore": "再顯示 {count} 個",
@@ -356,6 +371,582 @@
       "welcome": {
         "intro": "嗨，我是 Stella。和一般聊天機器人不同，我們聊天的同時，我能真的在你的電腦和網路上幫你把事情辦好。",
         "ask": "告訴我你想甩掉哪些事。先看看我能做些什麼："
+      },
+      "attachmentTray": {
+        "label": "附件"
+      },
+      "cloudStatus": {
+        "retry": "重試",
+        "unreachable": "無法連線到 Stella 的雲端。"
+      },
+      "sendFailure": {
+        "uploadFailed": "上傳失敗。",
+        "uploadFailedTitle": "{error} 點一下即可重試。",
+        "retryUpload": "重新上傳 {name}",
+        "notSent": "未傳送",
+        "retry": "重試",
+        "remove": "移除",
+        "notSentReason": "未傳送。",
+        "runtimeNotResponding": "這台電腦上的 Stella 執行環境沒有回應。",
+        "unconfirmed": "Stella 無法確認這則訊息是否已送達。"
+      },
+      "evidence": {
+        "open": "開啟 {title}",
+        "play": "播放",
+        "pause": "暫停",
+        "unavailable": "無法使用"
+      },
+      "working": {
+        "compacting": "正在壓縮",
+        "done": "已完成",
+        "doneWith": "已完成 · {status}",
+        "retrying": "正在重試：{error}",
+        "compactingConversation": "正在壓縮對話…",
+        "thinking": "正在思考",
+        "thinkingLong": "正在仔細思考",
+        "commandFailed": "指令執行失敗",
+        "still": {
+          "searching": "仍在搜尋",
+          "lookingForFiles": "仍在尋找檔案",
+          "drawing": "仍在繪製",
+          "generating": "仍在生成",
+          "onX": "仍在查看 X",
+          "runningIt": "仍在執行",
+          "workingOnIt": "仍在處理",
+          "reading": "仍在閱讀",
+          "writing": "仍在寫入",
+          "makingChanges": "仍在修改",
+          "looking": "仍在查看",
+          "browsing": "仍在瀏覽",
+          "usingTheComputer": "仍在使用電腦",
+          "buildingIt": "仍在打造",
+          "lookingBack": "仍在回顧",
+          "makingANote": "仍在做筆記",
+          "scheduling": "仍在安排排程",
+          "waitingOnYou": "仍在等你",
+          "askingForAccess": "仍在請求存取權限",
+          "onIt": "仍在進行",
+          "filming": "仍在拍攝",
+          "mappingItOut": "仍在繪製地圖",
+          "checkingOnATask": "仍在查看任務進度",
+          "checkingTasks": "仍在查看任務",
+          "checkingMyNotes": "仍在翻看我的筆記",
+          "switchingOver": "仍在切換",
+          "movingOver": "仍在轉移"
+        },
+        "status": {
+          "image": [
+            "正在勾勒",
+            "正在繪製",
+            "正在畫草圖",
+            "正在畫出來",
+            "正在做示意圖",
+            "正在作畫",
+            "正在趕製畫面",
+            "正在生成圖片",
+            "這就過去"
+          ],
+          "mediaGenerate": [
+            "正在製作",
+            "正在生成",
+            "正在開始算圖",
+            "正在醞釀"
+          ],
+          "x": [
+            "正在查看 X",
+            "正在 X 上尋找",
+            "正在搜尋 X"
+          ],
+          "imageGen": [
+            "正在勾勒",
+            "正在繪製",
+            "正在畫草圖",
+            "正在畫出來",
+            "正在做示意圖",
+            "正在作畫",
+            "正在趕製畫面",
+            "正在生成圖片",
+            "正在開始算圖",
+            "正在佈置場景"
+          ],
+          "web": [
+            "正在搜尋",
+            "正在查詢",
+            "正在上網搜尋",
+            "正在上網查看",
+            "正在搜尋網頁",
+            "正在查資料",
+            "正在瀏覽",
+            "正在四處搜尋",
+            "正在問問網路",
+            "正在一探究竟"
+          ],
+          "schedule": [
+            "正在安排排程",
+            "正在排進行事曆",
+            "正在暫定時間",
+            "正在預約",
+            "正在保留日期",
+            "正在加入你的行事曆",
+            "正在敲定時間",
+            "正在記下來",
+            "正在設定提醒",
+            "正在加入排程"
+          ],
+          "context": [
+            "正在回顧",
+            "正在翻看我的筆記",
+            "正在查看最近的筆記",
+            "正在尋找參考資料",
+            "正在查看近期活動",
+            "正在了解背景",
+            "正在跟上進度",
+            "正在理出頭緒",
+            "正在關注重點"
+          ],
+          "remember": [
+            "正在做筆記",
+            "正在歸檔",
+            "正在寫下來",
+            "正在牢牢記住",
+            "正在隨手記下",
+            "正在存起來備用",
+            "正在收好",
+            "正在加入我的筆記"
+          ],
+          "agentWork": [
+            "這就去辦",
+            "正在處理",
+            "收到",
+            "正在辦理",
+            "交給我吧",
+            "正在安排",
+            "正在動手",
+            "正在落實",
+            "稍等一下",
+            "請稍候"
+          ],
+          "stopAgent": [
+            "正在停止",
+            "正在喊停",
+            "正在收尾",
+            "正在讓它停下",
+            "正在中止",
+            "正在收工"
+          ],
+          "shellCommand": [
+            "正在執行",
+            "正在處理",
+            "正在執行指令",
+            "正在搞定",
+            "這就去辦",
+            "正在辦理",
+            "正在落實",
+            "稍等一下"
+          ],
+          "code": [
+            "正在處理",
+            "正在搞定",
+            "這就去辦",
+            "正在辦理",
+            "正在落實",
+            "稍等一下"
+          ],
+          "read": [
+            "正在閱讀",
+            "正在看過一遍",
+            "正在看一下",
+            "正在通讀",
+            "正在查看檔案",
+            "正在快速瀏覽",
+            "正在開啟",
+            "正在讀一讀"
+          ],
+          "write": [
+            "正在寫入",
+            "正在儲存",
+            "正在寫出來",
+            "正在落筆",
+            "正在起草檔案",
+            "正在寫好",
+            "正在設定"
+          ],
+          "edit": [
+            "正在編輯",
+            "正在修改",
+            "正在微調",
+            "正在更新",
+            "正在精修",
+            "正在調整",
+            "正在潤飾"
+          ],
+          "applyPatch": [
+            "正在修改",
+            "正在套用變更",
+            "正在編輯程式碼",
+            "正在修補",
+            "正在串接起來",
+            "正在整合",
+            "正在更新程式碼"
+          ],
+          "strReplace": [
+            "正在編輯",
+            "正在修改",
+            "正在微調",
+            "正在更新文字",
+            "正在替換內容",
+            "正在精修"
+          ],
+          "grep": [
+            "正在搜尋",
+            "正在查詢",
+            "正在四處搜尋",
+            "正在逐一掃描",
+            "正在找出來",
+            "正在深入尋找",
+            "正在搜尋檔案"
+          ],
+          "glob": [
+            "正在尋找檔案",
+            "正在找檔案",
+            "正在掃描資料夾",
+            "正在搜尋檔案",
+            "正在追查檔案",
+            "正在瀏覽檔案"
+          ],
+          "viewImage": [
+            "正在看一下",
+            "正在查看圖片",
+            "正在檢查圖片",
+            "正在瞧一瞧",
+            "正在端詳圖片",
+            "正在仔細查看"
+          ],
+          "writeStdin": [
+            "正在傳送輸入",
+            "正在打字輸入",
+            "正在傳遞過去",
+            "正在送入",
+            "正在回應",
+            "正在傳送過去"
+          ],
+          "toolSearch": [
+            "正在找合適的工具",
+            "正在尋找工具",
+            "正在挑選工具",
+            "正在搜尋工具",
+            "正在備齊工具",
+            "正在選擇方法"
+          ],
+          "requestCredential": [
+            "正在請求存取權限",
+            "正在申請存取權限",
+            "正在取得許可",
+            "正在準備存取權限",
+            "正在檢查存取權限",
+            "正在請求連接"
+          ],
+          "askUser": [
+            "正在問你",
+            "正在向你確認",
+            "正在等你",
+            "正在等你拿主意",
+            "先問問你",
+            "正在請你過目"
+          ],
+          "requestSecureInput": [
+            "正在請你提供資訊",
+            "正在申請存取權限",
+            "正在請你填寫",
+            "正在準備存取權限",
+            "正在等你提供資訊",
+            "正在詢問詳細資訊"
+          ],
+          "useSecureValue": [
+            "不看內容，直接使用",
+            "正在填入",
+            "正在輸入",
+            "正在傳遞過去",
+            "正在轉交",
+            "正在填進去"
+          ],
+          "multiToolUseParallel": [
+            "正在兼顧幾件事",
+            "正在同時做幾件事",
+            "正在平行處理",
+            "正在處理幾件事",
+            "正在一心多用",
+            "正在一併執行"
+          ],
+          "importSource": [
+            "正在拉進來",
+            "正在匯入",
+            "正在帶進來",
+            "正在載入來源",
+            "正在取得",
+            "正在讀入"
+          ],
+          "scriptDraft": [
+            "正在起草",
+            "正在勾勒構想",
+            "正在寫腳本",
+            "正在整合",
+            "正在列大綱",
+            "正在起草步驟"
+          ],
+          "html": [
+            "正在打造",
+            "正在整合",
+            "正在排版",
+            "正在設計",
+            "正在做樣稿",
+            "正在起草頁面"
+          ],
+          "computerUse": [
+            "正在使用電腦",
+            "正在桌面上操作",
+            "正在操控電腦",
+            "正在辦理",
+            "這就去辦"
+          ],
+          "browser": [
+            "正在使用瀏覽器",
+            "正在查詢",
+            "正在瀏覽",
+            "正在查看頁面",
+            "這就去辦"
+          ],
+          "task": [
+            "這就去辦",
+            "正在辦理",
+            "正在處理",
+            "交給我吧",
+            "正在搞定",
+            "正在落實"
+          ],
+          "cronAdd": [
+            "正在排入排程",
+            "正在設定",
+            "正在新增",
+            "正在暫定時間",
+            "正在預約"
+          ],
+          "cronList": [
+            "正在查看排程",
+            "正在看看有哪些安排",
+            "正在核對排程",
+            "正在叫出排程"
+          ],
+          "cronRemove": [
+            "正在清除",
+            "正在移除",
+            "正在取消",
+            "正在從排程中拿掉"
+          ],
+          "cronRun": [
+            "正在執行",
+            "正在啟動",
+            "正在觸發",
+            "正在讓它動起來"
+          ],
+          "cronUpdate": [
+            "正在更新排程",
+            "正在調整",
+            "正在重新安排",
+            "正在微調時間"
+          ],
+          "heartbeatGet": [
+            "正在查看情況",
+            "正在把把脈",
+            "正在檢查狀態",
+            "正在看看進展如何"
+          ],
+          "heartbeatRun": [
+            "正在執行檢查",
+            "正在查看情況",
+            "正在把把脈",
+            "正在測試"
+          ],
+          "heartbeatUpsert": [
+            "正在儲存狀態",
+            "正在更新檢查記錄",
+            "正在記入日誌",
+            "正在記錄"
+          ],
+          "heartbeat": [
+            "正在查看情況",
+            "正在把把脈",
+            "正在檢查狀態"
+          ],
+          "bashOutput": [
+            "正在查看輸出",
+            "正在看看結果如何",
+            "正在查看進展"
+          ],
+          "killShell": [
+            "正在停止",
+            "正在中止",
+            "正在收尾"
+          ],
+          "webSearch": [
+            "正在搜尋網頁",
+            "正在查詢",
+            "正在上網查看",
+            "正在搜尋",
+            "正在問問網路"
+          ],
+          "webFetch": [
+            "正在閱讀網頁",
+            "正在開啟頁面",
+            "正在查看頁面",
+            "正在線上閱讀"
+          ],
+          "multiEdit": [
+            "正在編輯",
+            "正在修改",
+            "正在微調",
+            "正在更新"
+          ],
+          "notebookEdit": [
+            "正在編輯筆記本",
+            "正在修改",
+            "正在更新"
+          ],
+          "ls": [
+            "正在尋找檔案",
+            "正在查看資料夾",
+            "正在瀏覽檔案"
+          ],
+          "find": [
+            "正在尋找檔案",
+            "正在找檔案",
+            "正在搜尋檔案"
+          ],
+          "todoWrite": [
+            "正在規劃",
+            "正在擬定計畫",
+            "正在排好步驟"
+          ],
+          "noResponse": [
+            "正在收尾",
+            "正在做最後整理",
+            "馬上就好"
+          ],
+          "switchTo": [
+            "正在切換",
+            "換個地方繼續",
+            "正在換檔"
+          ],
+          "switchDestination": [
+            "正在轉移",
+            "正在換個位置",
+            "換個地方繼續",
+            "這就過去"
+          ],
+          "map": [
+            "正在製作地圖",
+            "正在繪製地圖",
+            "正在地圖上尋找",
+            "正在標示位置"
+          ],
+          "connectorStatus": [
+            "正在檢查你的連接",
+            "正在檢查你的帳號",
+            "正在查看已連接的服務"
+          ],
+          "videoGen": [
+            "正在製作影片",
+            "正在拍攝",
+            "正在開拍",
+            "正在開始算圖"
+          ],
+          "history": [
+            "正在回顧"
+          ],
+          "taskHistory": [
+            "正在查看任務進度"
+          ],
+          "taskList": [
+            "正在查看任務"
+          ],
+          "memory": [
+            "正在翻看我的筆記",
+            "正在回顧",
+            "正在叫出我的筆記"
+          ],
+          "slackMemory": [
+            "正在翻看我的筆記",
+            "正在回顧",
+            "正在跟上進度"
+          ],
+          "slackRepo": [
+            "正在選擇儲存庫",
+            "正在挑選專案"
+          ],
+          "fallback": [
+            "正在處理",
+            "這就去辦",
+            "稍等一下",
+            "請稍候",
+            "正在辦理",
+            "正在了解情況",
+            "正在跟進"
+          ]
+        }
+      },
+      "activity": {
+        "waitingFor": "正在等待 {name}",
+        "working": "工作中…",
+        "completed": "已完成",
+        "aMessage": "訊息",
+        "counts": {
+          "running": {
+            "other": "{count} 個執行中"
+          },
+          "done": {
+            "other": "{count} 個已完成"
+          },
+          "stopped": {
+            "other": "{count} 個已停止"
+          },
+          "failed": {
+            "other": "{count} 個失敗"
+          },
+          "failedTask": {
+            "other": "{count} 個失敗 — {name}"
+          }
+        }
+      },
+      "tierRestricted": {
+        "thatModel": "該模型"
+      },
+      "resource": {
+        "canvas": "畫布"
+      },
+      "brainPlace": {
+        "thisComputer": "這台電腦",
+        "yourComputer": "你的電腦",
+        "anotherComputer": "另一台電腦",
+        "workingHereUntil": "{away} 恢復連線前，在這台電腦上工作",
+        "workingInCloudUntil": "{away} 恢復連線前，在雲端工作",
+        "workingOnUntil": "{away} 恢復連線前，在 {computer} 上工作",
+        "signInRequired": "登入 Stella 以選擇 Stella 的執行位置。",
+        "conversationGone": "此帳號下沒有這個對話。",
+        "readFailed": "無法讀取 Stella 的執行位置（{status}）。"
+      },
+      "notice": {
+        "outputLimit": "Stella 的回答達到了模型的輸出上限，已被截斷。",
+        "couldntAnswer": "Stella 暫時無法回答。請再試一次。",
+        "claudeCodeMissing": "Stella 無法回答：這台電腦上未安裝 Claude Code。",
+        "stopped": "已停止。",
+        "modelUnavailable": "{model} 目前無法使用。請過幾分鐘再試，或選擇其他模型。",
+        "couldntAnswerModelUnavailable": "Stella 無法回答：{model} 目前無法使用。請過幾分鐘再試，或選擇其他模型。",
+        "geminiLimit": "Stella 無法回答：你的 Google 帳號已達到 Gemini 用量限制（{detail}）。",
+        "couldntAnswerDetail": "Stella 無法回答：{detail}"
+      },
+      "sendPrompt": {
+        "capture": "看看這段螢幕錄製。",
+        "attachedContext": "請根據附帶的情境幫幫我。"
       }
     },
     "media": {
@@ -459,7 +1050,9 @@
         "submitting": "正在送出…",
         "title": "媒體",
         "transformVideo": "轉換影片"
-      }
+      },
+      "download3dModel": "下載 3D 模型",
+      "downloadResult": "下載結果"
     },
     "usage": {
       "calls": {
@@ -545,7 +1138,15 @@
       },
       "truncatedWarning": "僅顯示此範圍內最近的 10,000 次呼叫。縮小時間範圍可取得準確總計。",
       "tryAgain": "重試",
-      "viewAllThreads": "查看所有執行緒"
+      "viewAllThreads": "查看所有執行緒",
+      "execution": {
+        "orchestrator": "協調器",
+        "subAgent": "子代理",
+        "agent": "代理"
+      },
+      "threadFallback": "{execution} · {agentType}",
+      "unknownAgentType": "未知",
+      "threadOption": "{execution} · {thread}"
     },
     "looks": {
       "names": {
@@ -562,7 +1163,13 @@
       "tryingOn": "正在試穿外觀",
       "keep": "保留",
       "default": "預設",
-      "kept": "已保留。還想改什麼，儘管告訴 Stella。"
+      "kept": "已保留。還想改什麼，儘管告訴 Stella。",
+      "places": "地點",
+      "age": {
+        "minutes": "{count} 分鐘",
+        "hours": "{count} 小時",
+        "days": "{count} 天"
+      }
     },
     "meetStella": {
       "skipToTheEnd": "跳到結尾",
@@ -799,7 +1406,7 @@
         "usedOneTime": "免費用量已用",
         "rollingNote": "分散你的用量，避免某段忙碌時間用完整週額度。",
         "weeklyNote": "分散你的用量，避免某一週用完整月額度。",
-        "pacingNote": "5-hour and weekly limits pace your usage across the month so one busy stretch can't use it all up.",
+        "pacingNote": "5 小時限額和每週限額會把你的用量分攤到整個月，避免一段時間的密集使用把額度全部用完。",
         "lighterModel": {
           "rolling": "你已用掉 {hours} 小時限額的 {percent}，因此在{date}之前，新對話會使用較輕量的模型。",
           "weekly": "你已用掉每週限額的 {percent}，因此在{date}之前，新對話會使用較輕量的模型。",
@@ -867,6 +1474,17 @@
         "pro": "更高用量",
         "max": "最高用量"
       }
+    },
+    "modelRestriction": {
+      "upgrade": "升級",
+      "descriptionWill": "{plan} 方案不支援 {model}。Stella 將使用其推薦的模型。升級後即可切換模型。",
+      "descriptionIs": "{plan} 方案不支援 {model}。Stella 正在使用其推薦的模型。升級後即可切換模型。"
+    },
+    "byok": {
+      "useMyOwnKey": "使用我自己的金鑰"
+    },
+    "planUsage": {
+      "tabsLabel": "方案與用量"
     }
   },
   "chat": {
@@ -943,65 +1561,218 @@
       "pillAction": "連結你的方案",
       "continue": "我已連接 {plan}，繼續吧。",
       "continueUpgraded": "我已升級到 {plan}，繼續吧。",
-      "orConnect": "Or connect a plan you already have",
-      "orConnectChatGpt": "Or connect your ChatGPT plan",
-      "planReady": "Your {plan} plan is active.",
-      "planSending": "Your {plan} plan is active. Sending your message…",
+      "orConnect": "或連結你已有的訂閱",
+      "orConnectChatGpt": "或連結你的 ChatGPT 訂閱",
+      "planReady": "你的 {plan} 方案已生效。",
+      "planSending": "你的 {plan} 方案已生效。正在傳送你的訊息…",
       "starterLead": "你正在使用入門 AI。有 Claude、ChatGPT 或 Gemini？",
       "starterLeadChatGpt": "你正在使用入門 AI。有 ChatGPT？",
       "starterAction": "連結，無需額外付費"
+    },
+    "providerError": {
+      "chooseModel": "選擇模型",
+      "upgrade": "升級方案",
+      "openAiPlans": "開啟 AI 方案",
+      "chatGptMissing": {
+        "title": "在這台電腦上登入 ChatGPT",
+        "description": "你選擇的 ChatGPT 模型需要在這台電腦上登入 ChatGPT。請在「設定 › AI 方案」中登入，或選擇其他模型。"
+      },
+      "keyNeeded": {
+        "title": "需要供應商金鑰",
+        "description": "Stella 無法使用你選擇的模型，因為它的 API 金鑰遺失或無法讀取。請在「模型」中新增或重新檢查金鑰，或選擇其他模型。",
+        "descriptionNamed": "Stella 無法使用你選擇的模型，因為它的 {name} API 金鑰遺失或無法讀取。請在「模型」中新增或重新檢查金鑰，或選擇其他模型。",
+        "addKey": "新增 {name} 金鑰"
+      },
+      "modelUnavailable": {
+        "title": "模型無法使用",
+        "routeDescription": "Stella 無法使用你選擇的模型。請選擇其他模型以繼續。",
+        "description": "Stella 無法透過對應的供應商使用所選模型。請選擇其他模型以繼續。"
+      },
+      "noModel": {
+        "title": "沒有可用的模型",
+        "description": "登入以使用 Stella，或新增你自己的供應商金鑰以繼續。"
+      },
+      "claudeCodeUnusable": {
+        "title": "Claude Code 無法啟動"
+      },
+      "claudeUsageLimit": {
+        "title": "已達到 Claude 用量限制",
+        "description": "你的 Claude 方案已達到用量限制。請在限制重設後再試一次。"
+      },
+      "chatGptAuth": {
+        "title": "重新登入 ChatGPT",
+        "description": "ChatGPT 已結束這台電腦的登入狀態。請在「AI 方案」中重新登入，或選擇其他模型。"
+      },
+      "chatGptPlanUnavailable": {
+        "title": "此帳號的 ChatGPT 無法用於 Stella",
+        "description": "ChatGPT 表示此帳號或工作區不能在其他 App 中使用其方案。請連接方案包含 Codex 的 ChatGPT 帳號，或選擇其他模型。"
+      },
+      "chatGptUsageLimit": {
+        "title": "已達到 ChatGPT 用量限制",
+        "description": "你的 ChatGPT 方案已達到用量限制。請現在選擇其他模型，或在限制重設後再試一次。"
+      },
+      "geminiUsageLimit": {
+        "title": "已達到 Gemini 用量限制",
+        "description": "你的 Google 帳號的 Gemini 配額或 AI 點數已用完。請現在選擇其他模型，或等 Google 重設後再試一次。"
+      },
+      "geminiLogin": {
+        "title": "這台電腦上的 Gemini 已登出",
+        "description": "請在「設定 › AI 方案」中使用 Google 登入，或選擇其他模型。"
+      },
+      "providerUsageLimit": {
+        "title": "已達到模型供應商的限制",
+        "description": "所選模型的供應商表示你的方案、配額或額度已用完。請選擇其他模型，或檢查該帳號。"
+      },
+      "rateLimit": {
+        "tooManyTitle": "同時送出的請求過多",
+        "title": "已達到模型用量限制",
+        "description": "此模型已達到暫時的用量限制。請選擇其他模型，或稍後再試。",
+        "stellaDetail": "此帳號同時傳給 Stella 的模型請求超出了可處理的數量。請等一分鐘後再試一次。"
+      },
+      "accountAuth": {
+        "title": "請重新登入",
+        "description": "你需要重新連接帳號，Stella 才能繼續。"
+      },
+      "providerAccess": {
+        "title": "需要供應商存取權",
+        "description": "請重新連接所選供應商，或選擇其他模型以繼續。"
+      },
+      "chatGptModelRestriction": {
+        "title": "你的 ChatGPT 方案不包含此模型",
+        "description": "ChatGPT 未向此帳號提供所選模型。請從你的方案包含的模型中選擇。"
+      },
+      "contextLimit": {
+        "title": "此對話太長了",
+        "description": "請開始新對話或移除部分附件，然後再試一次。"
+      },
+      "contentBlocked": {
+        "title": "模型無法回答這個問題",
+        "description": "模型封鎖了此請求。請換個說法，或選擇其他模型。"
+      },
+      "localModelUnreachable": {
+        "title": "你的本機模型未在執行"
+      },
+      "localModelMissing": {
+        "title": "該本機模型尚未安裝"
+      },
+      "timeout": {
+        "title": "回應逾時",
+        "description": "模型回應時間過長。請再試一次。"
+      },
+      "network": {
+        "title": "Stella 無法連線",
+        "description": "請檢查網路連線後再試一次。"
+      },
+      "modelUnavailableNow": {
+        "title": "此模型目前無法使用"
+      },
+      "couldntAnswer": {
+        "title": "Stella 暫時無法回答"
+      },
+      "serviceUnavailable": {
+        "title": "Stella 連線遇到問題",
+        "description": "模型服務暫時無法使用。請稍後再試。"
+      },
+      "chatGptMalformed": {
+        "title": "ChatGPT 沒有接受該請求",
+        "description": "ChatGPT 拒絕了在你的方案下處理此請求。請再試一次，或選擇其他模型。"
+      },
+      "malformed": {
+        "title": "Stella 無法傳送該請求",
+        "description": "請求的格式未被接受。請再試一次。"
+      },
+      "unknown": {
+        "title": "Stella 未能完成",
+        "description": "Stella 未能完成此次回覆。請再試一次。"
+      },
+      "planLimit": {
+        "description": "Stella 會暫停，直到你的限額重設。新增額外額度或升級即可立即繼續。"
+      }
+    },
+    "agentNotReady": {
+      "startingTitle": "Stella 仍在啟動",
+      "startingDescription": "請稍後再試。",
+      "syncingTitle": "登入狀態仍在同步",
+      "syncingDescription": "請等待幾秒後再試一次。",
+      "setupTitle": "Stella 設定尚未完成",
+      "setupDescription": "請重新啟動 Stella 後再試一次。",
+      "couldNotStartTitle": "Stella 無法啟動",
+      "runtimeMissing": "Stella 的執行環境無法使用。",
+      "runtimeUnavailable": "Stella 的執行環境無法使用。",
+      "holdFailed": "無法讓這則訊息排在上一則之後等待。請稍後重新傳送。"
+    },
+    "messageNotSent": "訊息未傳送",
+    "messageNotDelivered": "訊息未送達",
+    "safeguard": {
+      "failed": "未能成功：{error}",
+      "title": "此回覆已被中止",
+      "titleAfterRemoval": "仍被安全系統中止",
+      "description": "這有時是誤判。移除觸發中止的訊息，然後繼續。",
+      "descriptionSwitch": "這有時是誤判。移除觸發中止的訊息後繼續，或改用 {label} 繼續。",
+      "descriptionModel": "{model} 的安全系統中止了回覆。這有時是誤判。移除觸發中止的訊息，然後繼續。",
+      "descriptionModelSwitch": "{model} 的安全系統中止了回覆。這有時是誤判。移除觸發中止的訊息後繼續，或改用 {label} 繼續。",
+      "descriptionAfterRemoval": "很可能是對話中更早的內容觸發了它。把這些訊息也移除，或者重新開始：你的歷史記錄會保留，Stella 會拋開先前的情境重新開始。",
+      "remove": "移除訊息",
+      "continueWith": "改用 {label} 繼續",
+      "startFresh": "重新開始",
+      "cleared": "已重新開始。Stella 不再看到此處之前的對話。",
+      "continuing": "正在改用 {label} 繼續。",
+      "stoppedReply": "模型的安全系統中止了此回覆。"
+    },
+    "messageSound": {
+      "unavailable": "此視窗中無法使用訊息提示音設定。"
     }
   },
   "cloudBrowser": {
     "actions": {
-      "canceling": "Canceling…",
-      "done": "Done",
-      "finishing": "Finishing…",
-      "useCloudBrowser": "Use Stella's browser"
+      "canceling": "正在取消…",
+      "done": "完成",
+      "finishing": "正在完成…",
+      "useCloudBrowser": "使用 Stella 的瀏覽器"
     },
     "deviceCode": {
-      "body": "Enter this code on the site, then come back here.",
-      "codeLabel": "Code",
-      "copied": "Copied",
-      "copy": "Copy code",
-      "open": "Open site",
-      "title": "Sign in to {origin}"
+      "body": "在網站上輸入此代碼，然後回到這裡。",
+      "codeLabel": "代碼",
+      "copied": "已複製",
+      "copy": "複製代碼",
+      "open": "開啟網站",
+      "title": "登入 {origin}"
     },
     "errors": {
-      "decision": "That didn't go through. Try again.",
-      "expired": "This sign-in is no longer needed.",
-      "liveView": "Couldn't load the sign-in page. Try again.",
-      "liveViewBoundary": "Couldn't load the sign-in page.",
-      "verificationUrl": "Couldn't open that page."
+      "decision": "沒有成功，請再試一次。",
+      "expired": "已不再需要這次登入。",
+      "liveView": "無法載入登入頁面，請再試一次。",
+      "liveViewBoundary": "無法載入登入頁面。",
+      "verificationUrl": "無法開啟該頁面。"
     },
     "needsYou": {
-      "deviceCode": "Enter a code for {origin}",
-      "open": "Open",
-      "signIn": "Sign in to {origin}",
-      "title": "Needs you"
+      "deviceCode": "為 {origin} 輸入代碼",
+      "open": "開啟",
+      "signIn": "登入 {origin}",
+      "title": "需要你處理"
     },
     "settings": {
-      "confirmBody": "Stella will ask you to sign in again next time.",
-      "confirmTitle": "Sign out of all sites?",
-      "defaultProfile": "Saved sign-ins",
-      "description": "Sites Stella has signed in to for you. Reset to sign out of all of them.",
-      "reset": "Reset",
-      "resetComplete": "Signed out of all sites.",
-      "resetFailed": "Couldn't sign out. Try again.",
-      "resetting": "Resetting…",
-      "title": "Browser sign-ins"
+      "confirmBody": "下次 Stella 會請你重新登入。",
+      "confirmTitle": "要登出所有網站嗎？",
+      "defaultProfile": "已儲存的登入狀態",
+      "description": "Stella 替你登入過的網站。",
+      "reset": "重設",
+      "resetComplete": "已登出所有網站。",
+      "resetFailed": "無法登出，請再試一次。",
+      "resetting": "正在重設…",
+      "title": "瀏覽器登入"
     },
     "takeover": {
-      "body": "Sign in to keep going. Stella can't see what you type.",
-      "checking": "Finishing sign-in to {origin}",
-      "frameTitle": "Sign in to {origin}",
-      "localNotice": "Stella can't see what you type",
-      "localOriginFallback": "Switched to Stella's browser to finish signing in.",
-      "localTransferFallback": "Couldn't confirm that sign-in. Try again in Stella's browser.",
-      "preparing": "Loading sign-in…",
-      "privateNotice": "Stella can't see what you type",
-      "resumingBody": "Stella will pick up where it left off.",
-      "title": "Sign in to {origin}"
+      "body": "登入後即可繼續。Stella 看不到你輸入的內容。",
+      "checking": "正在完成 {origin} 的登入",
+      "frameTitle": "登入 {origin}",
+      "localNotice": "Stella 看不到你輸入的內容",
+      "localOriginFallback": "已切換到 Stella 的瀏覽器以完成登入。",
+      "localTransferFallback": "無法確認這次登入。請在 Stella 的瀏覽器中再試一次。",
+      "preparing": "正在載入登入頁面…",
+      "privateNotice": "Stella 看不到你輸入的內容",
+      "resumingBody": "Stella 會從上次停下的地方繼續。",
+      "title": "登入 {origin}"
     }
   },
   "cloudConnector": {
@@ -1019,7 +1790,9 @@
       "connected": "已連線 Google",
       "connectedBody": "{email} 已連線到 Stella。",
       "failed": "Google 未連線",
-      "failedBody": "請在 Stella 中重新連線 Google。"
+      "failedBody": "請在 Stella 中重新連線 Google。",
+      "signInFirst": "請先登入 Stella，然後重新連接 Google。",
+      "checkConnection": "請檢查網路連線後再試一次。"
     }
   },
   "common": {
@@ -1045,12 +1818,12 @@
   },
   "companion": {
     "arc": {
-      "dictate": "Dictate a message",
-      "dictateStop": "Stop dictating and send",
-      "readAloudOff": "Read replies aloud: off",
-      "readAloudOn": "Read replies aloud: on",
-      "voice": "Start voice conversation",
-      "voiceStop": "End voice conversation"
+      "dictate": "聽寫訊息",
+      "dictateStop": "停止聽寫並傳送",
+      "readAloudOff": "朗讀回覆：已關閉",
+      "readAloudOn": "朗讀回覆：已開啟",
+      "voice": "開始語音對話",
+      "voiceStop": "結束語音對話"
     },
     "badge": {
       "running": {
@@ -1058,20 +1831,20 @@
       }
     },
     "bubble": {
-      "openStella": "Open in Stella",
-      "typing": "Stella is replying"
+      "openStella": "在 Stella 中開啟",
+      "typing": "Stella 正在回覆"
     },
     "composer": {
-      "placeholder": "Ask Stella…"
+      "placeholder": "問問 Stella…"
     },
     "mark": {
-      "close": "Close the prompt",
-      "open": "Ask Stella"
+      "close": "關閉輸入框",
+      "open": "問問 Stella"
     },
     "menu": {
-      "hide": "Hide companion",
-      "openStella": "Open Stella",
-      "quit": "Quit Stella"
+      "hide": "隱藏桌面夥伴",
+      "openStella": "開啟 Stella",
+      "quit": "結束 Stella"
     }
   },
   "desktop": {
@@ -1085,6 +1858,13 @@
         "quit": "結束",
         "relaunch": "重新啟動",
         "title": "Stella"
+      },
+      "realtimeLimit": {
+        "ok": "好",
+        "copyCommand": "複製指令",
+        "message": "Linux 可能會在這台電腦上毫無預警地關閉 Stella",
+        "detailNoRtkit": "Stella 啟動時的即時 CPU 限制為 0，因此 Linux 可能會毫無預警地關閉它的某些部分：視窗可能會重新載入，Stella 也可能自行結束。\n\n未安裝 RealtimeKit (rtkit) 時就會發生這種情況：PipeWire 會在你的桌面環境中設定該限制，你從桌面開啟的每個 App 都會繼承它。\n\n若要解決此問題，請安裝 rtkit（例如 {pacman} 或 {apt}），然後登出並重新登入。\n\n或者，不必安裝任何東西，關閉 PipeWire 為 App 發出的即時要求即可：「{button}」會把指令複製到剪貼簿。在終端機中執行該指令，然後登出並重新登入。",
+        "detailInherited": "Stella 啟動時的即時 CPU 限制為 0，因此 Linux 可能會毫無預警地關閉它的某些部分：視窗可能會重新載入，Stella 也可能自行結束。\n\n這項限制是由開啟 Stella 的程式傳下來的。請登出並重新登入，然後從應用程式選單開啟 Stella。如果問題持續發生，請在終端機中執行 {command}：結果不應為 0。沒有 RealtimeKit (rtkit) 的桌面環境會透過 PipeWire 造成此問題，安裝 rtkit 即可解決。"
       }
     },
     "oauth": {
@@ -1113,6 +1893,309 @@
     },
     "update": {
       "holding": "正在更新 Stella"
+    },
+    "startup": {
+      "profileInUse": "這台電腦上還有另一個 Stella 在執行，且沒有回應。重新啟動電腦即可將其結束。",
+      "failedFallback": "Stella 啟動時發生錯誤。"
+    },
+    "appSource": {
+      "problem": {
+        "stoppedRunning": "這項變更導致 Stella 無法執行，所以已撤回。",
+        "stoppedShowing": "這項變更導致 Stella 無法顯示，所以已撤回。",
+        "runtimeStopped": "這項變更導致 Stella 的執行環境無法啟動，所以已撤回。",
+        "runtimeWouldNotStart": "加入這項變更後，Stella 的執行環境無法啟動，所以未加入。",
+        "windowCouldNotShow": "視窗無法顯示這項變更。"
+      },
+      "unknownUpdate": "未知的更新。"
+    },
+    "menu": {
+      "delete": "刪除",
+      "forceReload": "強制重新載入",
+      "bringAllToFront": "將此程式所有視窗移至最前",
+      "help": "輔助說明",
+      "hideOthers": "隱藏其他",
+      "minimize": "縮到最小",
+      "pasteAndMatchStyle": "貼上並符合樣式",
+      "redo": "重做",
+      "actualSize": "實際大小",
+      "selectAll": "全選",
+      "services": "服務",
+      "openRecent": "打開最近使用過的項目",
+      "clearMenu": "清除選單",
+      "showSubstitutions": "顯示替代項目",
+      "smartQuotes": "智慧型引號",
+      "smartDashes": "智慧型破折號",
+      "textReplacement": "替代文字",
+      "startSpeaking": "開始朗讀",
+      "stopSpeaking": "停止朗讀",
+      "toggleDeveloperTools": "切換開發者工具",
+      "toggleFullScreen": "切換全螢幕",
+      "undo": "還原",
+      "showAll": "顯示全部",
+      "window": "視窗",
+      "zoom": "縮放",
+      "zoomIn": "放大",
+      "zoomOut": "縮小",
+      "checkSpellingWhileTyping": "輸入時同步檢查拼字",
+      "file": "檔案",
+      "edit": "編輯",
+      "view": "顯示方式",
+      "share": "分享",
+      "closeWindow": "關閉視窗",
+      "close": "關閉",
+      "about": "關於",
+      "aboutApp": "關於 {app}",
+      "hideApp": "隱藏 {app}",
+      "quitApp": "結束 {app}",
+      "exit": "結束",
+      "quit": "結束",
+      "substitutions": "替代項目",
+      "speech": "語音"
+    },
+    "power": {
+      "working": "Stella 正在工作"
+    },
+    "views": {
+      "helperRemote": {
+        "appGone": "此 App 已不在這台電腦上。",
+        "noHelper": "此 App 在這台電腦上沒有輔助程式。",
+        "untrusted": "此 App 的輔助程式不會為其他裝置執行：它不是由 Stella 在這台電腦上儲存的。",
+        "changed": "此 App 的輔助程式在 Stella 儲存後有過變動，因此不會執行。請讓這台電腦上的 Stella 重新儲存此 App。",
+        "badPath": "這不是此 App 輔助程式上的路徑。",
+        "badMethod": "此 App 的輔助程式無法接受 {method} 請求。",
+        "tooLarge": "App 從其他裝置傳送給輔助程式的內容不能超過 {megabytes} MB。"
+      },
+      "media": {
+        "micDidNotStart": "麥克風未能啟動：請檢查是否已連接麥克風，以及 Stella 是否有權使用",
+        "micUnavailable": "麥克風無法使用：它在 Stella 的設定中已關閉，或 Stella 未獲准使用",
+        "micCouldNotOpen": "無法開啟麥克風",
+        "micStopped": "麥克風已停止",
+        "audioTookTooLong": "讀取這段音訊花費時間過久",
+        "audioTooLong": "這段音訊太長，無法轉寫",
+        "audioSampleRate": "Stella 無法讀取這段音訊的取樣率",
+        "audioChannels": "這段音訊的聲道數超出 Stella 可讀取的範圍",
+        "dictationNotReady": "Stella 的聽寫尚未就緒：請稍後再試"
+      },
+      "versionGone": "該版本已不在此對話中。",
+      "engineDidNotStart": "Stella 的視窗引擎未能啟動它（{seconds} 秒內沒有回應）",
+      "fileGone": "此檢視的檔案已不存在。",
+      "cannotRead": "無法讀取此檢視：{error}",
+      "folders": {
+        "nothingAt": "資料夾中的「{path}」沒有任何內容",
+        "gone": "資料夾「{name}」已不存在：請重新選擇",
+        "moved": "資料夾「{name}」已移動或變更：請重新選擇",
+        "replaced": "資料夾「{name}」已被另一個資料夾取代：請重新選擇",
+        "protected": "那是 Stella 自己的資料，檢視無法存取：請選擇其他資料夾",
+        "cannotRead": "系統不允許 Stella 讀取「{path}」",
+        "cannotChange": "系統不允許 Stella 變更「{path}」",
+        "exists": "「{path}」已存在",
+        "outside": "「{path}」指向資料夾之外，因此檢視無法存取",
+        "needsView": "資料夾功能僅適用於由檢視工具建立、並在這台電腦上開啟的檢視或 App",
+        "protectedPath": "「{path}」是 Stella 自己的資料，檢視無法存取",
+        "notFolderAnymore": "「{name}」已不再是資料夾",
+        "fileInPath": "「{path}」中的「{name}」是檔案，不是資料夾",
+        "folderNotFile": "「{path}」是資料夾，不是檔案",
+        "tooBigToRead": "「{path}」有 {size} MB；檢視最多可讀取 {max} MB 的檔案（若要顯示或保留更大的檔案，請使用 {call}）",
+        "isFolder": "「{path}」是資料夾",
+        "fileNotFolder": "「{path}」是檔案，不是資料夾",
+        "isFile": "「{path}」是檔案",
+        "copyEntries": "一次複製最多可產生 {count} 個檔案和資料夾",
+        "copyBytes": "一次複製最多可傳輸 {gigabytes} GB",
+        "tooBigToHold": "「{path}」超過 {gigabytes} GB，太大，檢視無法容納",
+        "holdsData": "「{path}」包含 Stella 自己的資料，檢視無法移動或複製",
+        "insideItself": "「{path}」不能放進它自己裡面",
+        "existsOverwrite": "「{path}」已存在（傳入 {option} 即可將其取代）",
+        "onlyFileReplaces": "「{path}」已存在；只有檔案才能取代檔案",
+        "differentDisks": "「{from}」和「{to}」位於不同的磁碟：請先複製，再移除原件",
+        "notThisView": "該資料夾已不再屬於此檢視：請用 {call} 重新選擇",
+        "pickedGone": "{path} 不存在",
+        "pickedNotFolder": "{path} 不是資料夾",
+        "wholeDisk": "整個磁碟不能作為檢視的資料夾：請選擇其中的一個資料夾",
+        "bytesLimit": "檢視傳來的位元組資料上限為 {megabytes} MB",
+        "holdsDataRemove": "「{path}」包含 Stella 自己的資料，檢視無法移除"
+      },
+      "trash": {
+        "otherDisk": "{name} 與垃圾桶不在同一個磁碟上，因此未被移除",
+        "failed": "無法將 {name} 丟到垃圾桶（{error}）",
+        "recycleBinFailed": "無法將 {name} 移到資源回收筒",
+        "recycleBinFailedDetail": "無法將 {name} 移到資源回收筒：{error}",
+        "none": "此系統沒有 Stella 可用的垃圾桶"
+      },
+      "files": {
+        "limit": "檢視傳來的檔案上限為 {megabytes} MB",
+        "tooBig": "{name} 超過 {megabytes} MB，太大，無法在檢視中讀取"
+      }
+    },
+    "draftPreview": {
+      "gone": "草稿「{name}」已不在進行中（已完成或已移除）。",
+      "title": "預覽：{name}"
+    },
+    "microphone": {
+      "anotherDictation": "另一次聽寫已開始。",
+      "stopped": "麥克風已停止。",
+      "couldNotOpen": "無法開啟麥克風。",
+      "takenElsewhere": "Stella 中的其他功能開始使用麥克風了。"
+    },
+    "fileDialog": {
+      "images": "圖片",
+      "files": "檔案"
+    },
+    "files": {
+      "missingSource": "缺少來源檔案。",
+      "onlyFiles": "只能儲存檔案。",
+      "missingLink": "缺少檔案連結。",
+      "onlyWebLinks": "只能儲存網頁連結。",
+      "downloadFailed": "無法下載檔案（{status}）。",
+      "couldNotReadImage": "無法讀取圖片。",
+      "nothingCopyableInAttachment": "附件中沒有可複製的內容。",
+      "nothingToCopy": "沒有可複製的內容。"
+    },
+    "lockedComputerUse": {
+      "macOnly": "鎖定時使用電腦僅在 macOS 上可用。",
+      "statusUnavailable": "無法取得鎖定時使用電腦的狀態。",
+      "enableFailed": "啟用鎖定時使用電腦失敗。",
+      "installIncomplete": "鎖定時使用電腦的安裝未完成。"
+    },
+    "permissions": {
+      "resetScreen": "要為 Stella 重設螢幕權限嗎？",
+      "resetMicrophone": "要為 Stella 重設麥克風權限嗎？",
+      "resetDetail": "下次使用需要此權限的功能時，Stella 需要重新請求此權限。"
+    },
+    "runtime": {
+      "modelCatalogNotReady": "Stella 執行環境的模型目錄尚未就緒。"
+    },
+    "shortcuts": {
+      "unavailable": "{label}快速鍵「{shortcut}」無法使用。",
+      "keptInstead": "{error}「{shortcut}」仍保持啟用。",
+      "noFallback": "{error}目前沒有啟用任何備用快速鍵。",
+      "dictation": "聽寫",
+      "voiceRealtime": "即時語音",
+      "recordScreen": "錄製螢幕"
+    },
+    "voice": {
+      "addOpenAiKey": "在「模型」中加入 OpenAI 金鑰，即可將其用於語音。",
+      "addXaiKey": "在「模型」中加入 xAI 金鑰，即可將其用於語音。",
+      "standInRefused": "此副本的 AI 是替身，只會依腳本作答，不會連接任何真實的供應商：這裡無法使用語音（如需使用，請以 --ai real 啟動此副本）。"
+    },
+    "remoteExecution": {
+      "notificationTitle": "允許來自你其他裝置的工作嗎？",
+      "notificationBodyNamed": "{device} 要求在這台電腦上執行工作。開啟 Stella 進行答覆。",
+      "notificationBody": "你的另一部裝置要求在這台電腦上執行工作。開啟 Stella 進行答覆。"
+    },
+    "chatAlert": {
+      "unread": {
+        "other": "Stella 傳來 {count} 則未讀訊息"
+      }
+    },
+    "auth": {
+      "confirmingSignIn": "Stella 仍在確認你的登入。",
+      "verificationTimeout": "真人驗證未在瀏覽器中完成。請再試一次。",
+      "verificationBrowser": "Stella 無法開啟你的瀏覽器進行真人驗證。",
+      "unreachable": "無法連線到驗證服務。",
+      "malformedSession": "驗證服務傳回的工作階段資料格式有誤。",
+      "verificationPending": "工作階段驗證尚未完成。",
+      "sessionListUnreadable": "傳回的工作階段列表無法讀取。",
+      "sessionInactive": "該工作階段已不再有效。"
+    },
+    "agentWork": {
+      "backgroundWork": "背景工作",
+      "canvas": "畫布",
+      "workingOnTasks": {
+        "other": "正在處理 {count} 個任務"
+      },
+      "progress": "已完成 {completed}/{total}",
+      "finished": "已完成",
+      "workingInBackground": "正在背景工作",
+      "task": "任務"
+    },
+    "connectorCredential": {
+      "oauthDescription": "Stella 需要在你的瀏覽器中開啟 {name}。請輸入這裡顯示的代碼以核准連接。",
+      "purpose": "連接 {name}",
+      "apiKeyDetail": "Stella 需要你的 {name} 金鑰才能使用它。金鑰儲存在這台電腦上，僅用於 {name}，絕不會顯示給代理。",
+      "keyLabel": "{name} 金鑰",
+      "withCode": "{description}請在那裡輸入此代碼：{code}",
+      "openDefault": "Stella 需要在你的瀏覽器中開啟 {name}。",
+      "signInDetail": "Stella 需要你在瀏覽器中登入 {name}。",
+      "signInLabel": "登入 {name}",
+      "openSignInPage": "開啟登入頁面",
+      "notNow": "暫不"
+    },
+    "browserExtensionConnect": {
+      "name": "Stella 瀏覽器擴充功能",
+      "description": "讓 Stella 在你自己的瀏覽器中、用它自己的分頁工作，這樣網站開啟時就是你的登入狀態。",
+      "reason": "Stella 的瀏覽器不用它也能運作，但這個任務需要一個你已登入的網站。",
+      "rootUnavailable": "Stella 根目錄無法使用。",
+      "failed": "連線失敗。"
+    },
+    "drive": {
+      "notReadyToDownload": "{name} 僅線上儲存在 Stella Drive 中，而 Stella 還沒準備好下載它。請稍後再試。",
+      "onlineOnly": "{name} 僅線上儲存。請連上網際網路後再開啟。",
+      "downloadFailedDetail": "Stella Drive 無法下載 {name}（{error}）。",
+      "downloadFailed": "Stella Drive 無法下載 {name}。"
+    },
+    "deviceFiles": {
+      "signedOut": "登入後即可開啟你其他裝置上的檔案。",
+      "computerNoAnswer": "那台電腦未能回應。",
+      "signedOutComputers": "登入後即可開啟你其他電腦上的檔案。",
+      "cloudUnreachable": "無法連線到 Stella 雲端來開啟該檔案。",
+      "unreadableAnswer": "那台電腦傳回的回應無法讀取。"
+    },
+    "dictation": {
+      "openRouterKeyRejected": "OpenRouter 拒絕了你的 API 金鑰。請在「模型」的 OpenRouter 下檢查。",
+      "openRouterNoCredit": "你的 OpenRouter 帳戶額度已用完。",
+      "openRouterFailedDetail": "OpenRouter 無法轉寫該內容（{status}）：{error}。",
+      "openRouterFailed": "OpenRouter 無法轉寫該內容（{status}）。",
+      "endedEarly": "聽寫在轉寫完成前就結束了。",
+      "slowToGetReady": "這台電腦上的聽寫準備時間過久。",
+      "tooSlow": "這台電腦上的聽寫花費時間過久。",
+      "onDeviceMissing": "未安裝裝置端聽寫。",
+      "onDeviceStopped": "裝置端聽寫已停止。",
+      "onDeviceFailed": "裝置端聽寫失敗（{code}）。"
+    },
+    "modelDownload": {
+      "locked": "這台電腦上的另一個 Stella 正在下載此模型。",
+      "lockedDictation": "這台電腦上的另一個 Stella 正在下載聽寫模型。",
+      "lockedWakeWord": "這台電腦上的另一個 Stella 正在下載喚醒詞模型。"
+    },
+    "showStella": {
+      "windowUnavailable": "無法開啟 Stella 的視窗來準備這次錄製。",
+      "notWaiting": "這次錄製已不在等待中。",
+      "discarded": "錄製已放棄。",
+      "notInstalled": "這台電腦上未安裝螢幕錄製功能。"
+    },
+    "officePreview": {
+      "failed": "Office 預覽失敗。",
+      "timedOut": "Office 預覽逾時。",
+      "unsupportedFormat": "Office 預覽支援 .docx、.xlsx、.xlsm 和 .pptx 檔案。",
+      "deviceOffline": "此檔案在 {device} 上，而它目前不在線上。請在那部裝置上開啟 Stella 以預覽。",
+      "notAFile": "Office 預覽的目標不是檔案：{path}"
+    },
+    "display": {
+      "driveUnavailable": "你的 Drive 目前無法使用。",
+      "noPagePreview": "此頁面沒有預覽。",
+      "notAFolder": "不是資料夾：{path}",
+      "fileTooLarge": "檔案過大，無法顯示（{size} 位元組，上限 {limit}）。"
+    },
+    "browser": {
+      "connection": {
+        "isolated": "Stella 瀏覽器可以使用，但沒有你瀏覽器中的登入資訊：這個 Stella 執行個體執行的是隔離的瀏覽器橋接，瀏覽器擴充功能無法連上它（沒有原生訊息傳遞主機，迴路連接埠為私有）。若要使用你的登入資訊，請執行已安裝的 Stella App，或使用 {setting} 啟動此執行個體。",
+        "bridgeMissing": "此平台未安裝 stella-browser 橋接程式，因此代理無法操控 Stella 瀏覽器，也無法匯入你的登入資訊。請重新安裝或重新取得 stella-browser。",
+        "extensionNotInstalled": "Stella 瀏覽器不裝擴充功能也能使用，但開啟的頁面會是未登入狀態。若要使用你瀏覽器中的登入資訊，請從 {url} 安裝 Stella 瀏覽器擴充功能，然後在 Stella 的「瀏覽器」面板中按「連接」。",
+        "extensionDisconnected": "Stella 瀏覽器可以使用，但目前沒有使用你瀏覽器中的登入資訊：Stella 瀏覽器擴充功能已安裝，但未連上橋接。請在安裝了該擴充功能的瀏覽器中開啟或切換到一個分頁，然後在 Stella 的「瀏覽器」面板中按「連接」。",
+        "authorizationFailed": "Stella 瀏覽器可以使用，但未能通過瀏覽器橋接常駐程式的授權，無法匯入你的登入資訊。重新啟動 Stella 會重新簽發權杖。",
+        "connectionLost": "Stella 瀏覽器可以使用，但與瀏覽器橋接的連線已中斷，因此你的登入資訊未保持同步。Stella 會持續重試。",
+        "unreachable": "Stella 瀏覽器可以使用，但無法連線到瀏覽器橋接來匯入你的登入資訊。Stella 已重新啟動橋接並重試，但它仍未啟動。",
+        "withDetail": "{message}（{detail}）"
+      },
+      "newTab": "新分頁",
+      "invalidAddress": "請輸入有效的網址。",
+      "unsupportedScheme": "僅允許 http、https 和 about:blank URL。",
+      "closed": "App 內建瀏覽器已關閉。",
+      "previewOnlyStella": "Stella 預覽分頁只顯示 Stella。",
+      "pageStopped": "瀏覽器頁面已停止：{reason}。"
+    },
+    "memory": {
+      "eraseAccountFirst": "這台電腦的記憶與你的帳戶同步：請先清除帳戶的記憶，再清除這台電腦的記憶。"
     }
   },
   "errors": {
@@ -1168,11 +2251,73 @@
         "body": "你現在說的話會在下載完成後轉成文字。",
         "failedTitle": "無法下載聽寫",
         "failedBody": "Stella 稍後會重試。"
+      },
+      "errors": {
+        "audioReleased": "聽寫音訊在啟動時被釋放。",
+        "noSound": "麥克風沒有傳來任何聲音。",
+        "onlySilence": "只傳來了靜音。",
+        "streamUnavailable": "聽寫串流無法使用。",
+        "failed": "聽寫失敗。",
+        "signInRequired": "登入 Stella 以使用聽寫。",
+        "connectTimeout": "聽寫連線耗時過長。",
+        "connectFailed": "無法連線到聽寫服務。",
+        "cancelled": "聽寫已取消。",
+        "noFinalTranscript": "聽寫結束時沒有最終的逐字稿。",
+        "disconnected": "聽寫已中斷連線。",
+        "audioTimeout": "聽寫接收音訊耗時過長。",
+        "notConnected": "聽寫未連線。",
+        "finishTimeout": "聽寫完成耗時過長。",
+        "unavailableHere": "此視窗中無法使用聽寫。",
+        "microphoneStopped": "麥克風已停止。",
+        "onDeviceUnavailable": "此視窗中無法使用裝置端聽寫。",
+        "failedStatus": "聽寫失敗（{status}）。"
       }
     },
     "voice": {
       "needsSetupTitle": "語音需要設定",
-      "signInTitle": "登入以使用語音"
+      "signInTitle": "登入以使用語音",
+      "errors": {
+        "requestFailedDetail": "語音請求失敗（{status}）：{message}",
+        "leaseEndedConnecting": "即時語音授權在連線過程中已結束",
+        "connectionLost": "連線已中斷",
+        "connectionLostConnecting": "即時語音在連線過程中中斷",
+        "backendUnavailable": "Stella 的後端在此裝置上無法使用。",
+        "sessionClosed": "即時語音工作階段已關閉",
+        "leaseInvalid": "即時語音授權無效",
+        "leaseExpired": "即時語音授權已過期",
+        "allowanceUsed": "這次語音工作階段用完了你剩餘的 Stella 額度。",
+        "unknownProviderError": "即時語音供應商發生未知錯誤",
+        "promptTooLong": "語音提示詞有 {length} 個字元，超過了 {max} 的上限。請在「提示詞」中將其縮短。",
+        "gptLiveConnectTimeout": "連線到 GPT-Live 語音工作階段逾時。",
+        "transportDisconnected": "無法連接已中斷的即時傳輸通道。",
+        "alreadyConnecting": "即時語音傳輸通道已在連線中。",
+        "gptLiveChannelClosed": "GPT-Live 資料通道在設定過程中關閉。",
+        "gptLiveStartTimeout": "GPT-Live 未能及時啟動語音工作階段。",
+        "gptLiveError": "GPT-Live 語音工作階段回報了錯誤。",
+        "providerConnectTimeout": "連線到即時語音供應商逾時。",
+        "channelClosed": "即時語音資料通道在設定過程中關閉。",
+        "configureTimeout": "設定即時語音工作階段逾時。",
+        "configRejected": "即時語音供應商拒絕了語音工作階段設定。",
+        "dataChannelFailed": "資料通道發生錯誤",
+        "xaiOpenFailed": "無法開啟 xAI 即時 WebSocket",
+        "xaiDisconnectedBeforeOpen": "xAI 即時 WebSocket 在開啟前已中斷",
+        "xaiOpenTimeout": "開啟 xAI 即時 WebSocket 逾時（8 秒）",
+        "xaiError": "xAI WebSocket 錯誤",
+        "xaiClosedBeforeOpen": "xAI 即時 WebSocket 在開啟前已關閉（{code} {reason}）",
+        "xaiClosed": "xAI WebSocket 已關閉（{code} {reason}）",
+        "sdpFailed": "SDP 協商失敗：{status}",
+        "apiUnavailable": "語音 API 無法使用。",
+        "missingLease": "Stella 語音工作階段缺少授權。",
+        "invalidLease": "Stella 語音工作階段的回應中沒有有效的授權。",
+        "xaiUnsupported": "此版本的語音 API 不支援 xAI。",
+        "microphoneDisabled": "麥克風存取權已在設定中關閉。",
+        "signInRequired": "登入 Stella 以使用語音。",
+        "requestFailed": "語音請求失敗（{status}）"
+      },
+      "readAloud": {
+        "codeBlock": "（程式碼區塊）",
+        "link": "（連結）"
+      }
     },
     "showStella": {
       "done": "完成",
@@ -1184,7 +2329,8 @@
         "open": "在 Stella 中開啟",
         "discard": "放棄"
       },
-      "tagline": "邊說邊畫，讓 Stella 明白你的意思。"
+      "tagline": "邊說邊畫，讓 Stella 明白你的意思。",
+      "cantRecordHere": "此視窗無法錄製螢幕。"
     }
   },
   "global": {
@@ -1197,8 +2343,8 @@
       "finishingSub": "正在將你的聊天移至此帳戶，只需片刻。",
       "finishingTitle": "正在完成登入",
       "googleContinue": "使用 Google 繼續",
-      "passkeyContinue": "Continue with a passkey",
-      "passkeyFailed": "Passkey sign-in could not finish. Please try again.",
+      "passkeyContinue": "使用通行金鑰繼續",
+      "passkeyFailed": "無法完成通行金鑰登入。請再試一次。",
       "googleStartFailed": "無法開始 Google 登入。",
       "googleWaiting": "正在等待 Google...",
       "browserContinue": "在瀏覽器中繼續",
@@ -1237,7 +2383,10 @@
       "welcomeDescription": "用你的電子郵件登入即可開始使用 Stella。",
       "welcomeSub": "在手機上也能使用 Stella，所有裝置保持同步。",
       "welcomeSubWeb": "免費使用，無須綁定信用卡。",
-      "welcomeTitle": "歡迎使用 Stella"
+      "welcomeTitle": "歡迎使用 Stella",
+      "identityUnverified": "Stella 無法驗證已登入的身分。",
+      "handoffFailedTitle": "無法完成登入",
+      "handoffFailedBody": "你現有的 Stella 工作階段仍然有效。你可以再試一次登入。"
     },
     "integrations": {
       "connectStellaApp": "連接到 Stella App",
@@ -1283,13 +2432,13 @@
       "synced": "這段聊天已加入你的帳號。"
     },
     "remoteExecutionConsent": {
-      "allow": "Allow",
-      "body": "Another of your devices asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "bodyFrom": "{requester} asked to run work on this computer. Allowing lets work sent from your devices run here.",
-      "decline": "Not now",
-      "failed": "That answer didn't go through. Try again.",
+      "allow": "允許",
+      "body": "你的另一台裝置要求在這台電腦上執行工作。允許後，從你的裝置傳來的工作就能在這裡執行。",
+      "bodyFrom": "{requester} 要求在這台電腦上執行工作。允許後，從你的裝置傳來的工作就能在這裡執行。",
+      "decline": "暫不",
+      "failed": "回答沒有傳送成功，請再試一次。",
       "note": "你可以隨時在「設定 › 隱私權」中更改。",
-      "title": "Allow work from your other devices?"
+      "title": "允許來自你其他裝置的工作嗎？"
     },
     "schedule": {
       "actionFailed": "操作失敗。",
@@ -1308,7 +2457,19 @@
       "scheduleCount": {
         "other": "{count} 個排程"
       },
-      "untitledTask": "排程工作"
+      "untitledTask": "排程工作",
+      "webhookVerify": {
+        "methods": {
+          "github": "GitHub 簽章",
+          "stripe": "Stripe 簽章",
+          "slack": "Slack 簽章",
+          "standard": "Standard Webhooks 簽章",
+          "hmac": "HMAC 簽章",
+          "token": "密鑰權杖"
+        },
+        "withHeader": "驗證方式：{header} 中的 {method}",
+        "plain": "驗證方式：{method}"
+      }
     },
     "sessionPaused": {
       "accountLabel": "已登出",
@@ -2122,22 +3283,22 @@
   },
   "onboarding": {
     "chat": {
-      "composerPlaceholder": "Or just ask me something to get started",
+      "composerPlaceholder": "或者直接問我點什麼來開始",
       "extras": {
-        "accessibilityDesc": "So I can act on selected text and what's under your cursor.",
-        "accessibilityTitle": "Accessibility",
-        "enable": "Enable",
-        "enabled": "Enabled",
-        "extensionDesc": "Lets me use your logins by working in tabs of my own in your browser. Without it, just sign in once in Stella's browser. Works in Chrome, Arc, Brave, and Edge.",
-        "extensionOpened": "Opened",
+        "accessibilityDesc": "這樣我就能處理所選文字和游標下的內容。",
+        "accessibilityTitle": "輔助使用",
+        "enable": "啟用",
+        "enabled": "已啟用",
+        "extensionDesc": "讓我在你的瀏覽器中用自己的分頁工作，藉此使用你的登入資訊。沒有它的話，只要在 Stella 的瀏覽器中登入一次。支援 Chrome、Arc、Brave 和 Edge。",
+        "extensionOpened": "已開啟",
         "extensionTitle": "Stella for Chrome",
-        "getExtension": "Get extension",
-        "hint": "All of this lives in Settings too.",
-        "restart": "Restart Stella",
-        "restartHint": "Screen access needs a quick restart to take effect.",
-        "screenDesc": "So I can see the screen when you ask me to.",
-        "screenTitle": "Screen Recording",
-        "settledTitle": "Extras",
+        "getExtension": "取得擴充功能",
+        "hint": "這些也都可以在「設定」中找到。",
+        "restart": "重新啟動 Stella",
+        "restartHint": "螢幕存取權限需要快速重新啟動一下才會生效。",
+        "screenDesc": "這樣在你需要時，我就能看到螢幕。",
+        "screenTitle": "螢幕錄製",
+        "settledTitle": "附加功能",
         "heading": "附加功能",
         "lead": "這些都不是必要的，但每一項都能讓我更有用。",
         "start": "開始聊天"
@@ -2151,11 +3312,11 @@
         "title": "Gmail"
       },
       "messages": {
-        "extras": "Almost done. A little housekeeping, then we start.",
+        "extras": "快好了。再處理幾件小事，我們就開始。",
         "signin": "你好，我是 Stella。現在就可以開始聊天。"
       },
       "progress": "設定進度",
-      "send": "Send",
+      "send": "傳送",
       "signin": {
         "body": "免費開始，無需訂閱。",
         "claudeCliMissing": "請先安裝 Claude Code，然後再試一次。",
@@ -2197,7 +3358,7 @@
         "planLead": "有 Claude、ChatGPT 或 Gemini？連結它無需額外付費（$0），Stella 將使用它最強的模型。",
         "planLeadClaudeChatGpt": "有 Claude 或 ChatGPT？連結它無需額外付費（$0），Stella 將使用它最強的模型。"
       },
-      "skipSetup": "Skip setup"
+      "skipSetup": "略過設定"
     },
     "legalFooter": "使用 Stella 即表示您同意我們的{terms}與{privacy}。",
     "privacyPolicy": "隱私權政策",
@@ -2325,7 +3486,10 @@
       "unavailableChooseAnother": "無法使用 — 請另選一個模型",
       "verifyingChatGpt": "正在驗證 ChatGPT 模型…",
       "voiceProviderAriaLabel": "語音供應商",
-      "waitingForChatGpt": "正在等待 ChatGPT…"
+      "waitingForChatGpt": "正在等待 ChatGPT…",
+      "nativeClaudeCodeHint": "使用你已安裝的 Claude Code 設定、技能和 MCP 伺服器，而不是 Stella 自己的執行框架。",
+      "nativeClaudeCode": "改用 Claude Code",
+      "stellaDefaultWithModel": "Stella 預設（{model}）"
     },
     "audio": {
       "dictationSounds": {
@@ -2434,7 +3598,9 @@
       "supportLabel": "支援存取權",
       "supportOff": "已關閉。僅在 Stella 支援團隊為你們正在共同處理的案件提出要求時才開啟。",
       "supportRevoke": "立即結束",
-      "title": "你在 Stella Cloud 中的資料"
+      "title": "你在 Stella Cloud 中的資料",
+      "supportActiveUntil": "開啟至 {time}",
+      "logAccessedTool": "支援團隊已使用存取權（{tool}）"
     },
     "telemetry": {
       "accountError": "此裝置上的遙測已關閉。暫時無法更新你的帳戶，Stella 會繼續重試。",
@@ -2619,7 +3785,11 @@
         "removeClaudeBody": "Stella 會在你所有的電腦上忘記此帳號。每台電腦上的 Claude Code 仍保持登入。",
         "removeClaudeBodyCloud": "此帳號會在雲端登出，Stella 會在你所有的電腦上忘記它。每台電腦上的 Claude Code 仍保持登入。",
         "removeSignedOutTitle": "要移除這個已登出的 Claude Code 登入嗎？"
-      }
+      },
+      "continueWithChatgpt": "使用 ChatGPT 繼續",
+      "planWelcomeTitle": "你正在使用 ChatGPT 方案",
+      "planWelcomeBody": "Stella 中的 ChatGPT 請求會計入你的 ChatGPT 方案。請在 ChatGPT 設定中查看用量並設定 Stella 的上限。",
+      "openAiPlans": "開啟 AI 訂閱"
     },
     "engineModels": {
       "ariaLabel": "{engine} 模型",
@@ -2643,7 +3813,11 @@
       "saveMemory": "更新記憶設定失敗。",
       "savePermission": "更新「{kind}」權限失敗。",
       "savePower": "更新電源設定失敗。",
-      "saveMessageSound": "無法更新訊息提示音設定。"
+      "saveMessageSound": "無法更新訊息提示音設定。",
+      "permissionStatusUnavailable": "此視窗中無法取得桌面權限狀態。",
+      "permissionsUnavailable": "此視窗中無法使用桌面權限。",
+      "restartUnavailable": "此視窗中無法重新啟動。",
+      "microphoneRequestUnavailable": "無法要求麥克風權限。"
     },
     "executionDevices": {
       "empty": "尚無電腦登入此帳號。",
@@ -2713,7 +3887,15 @@
         "oauthLogin": "OAuth 登入失敗。",
         "saveApiKey": "儲存 API 金鑰失敗。",
         "accountKeyRejected": "{provider} 不接受該金鑰。請檢查後再試一次。",
-        "accountSaveFailed": "已儲存在這部電腦上，但未儲存到你的 Stella 帳戶。請再試一次，以便在手機和雲端使用。"
+        "accountSaveFailed": "已儲存在這部電腦上，但未儲存到你的 Stella 帳戶。請再試一次，以便在手機和雲端使用。",
+        "localPreferencesMissing": "這台電腦的模型設定未能載入。",
+        "modelUnavailableRemote": "該模型無法在另一台電腦上執行。",
+        "remoteUnreachable": "無法連線到另一台電腦。",
+        "apiKeyStorageUnavailable": "此視窗中無法使用本機 API 金鑰儲存空間。",
+        "oauthUnavailable": "此視窗中無法使用 OAuth 登入。",
+        "loadApiKeys": "無法載入本機 API 金鑰。",
+        "claudeCodeCatalogUnavailable": "Claude Code 模型探索功能無法使用。",
+        "catalogUnavailable": "模型目錄 IPC 橋接無法使用。"
       },
       "favorite": {
         "add": "加入收藏",
@@ -2725,12 +3907,16 @@
         "hint": "任何相容 OpenAI 的本機伺服器，例如 Ollama。",
         "modelNameAriaLabel": "本機模型名稱",
         "none": "這台電腦上沒有正在執行的模型伺服器。請開啟已下載模型的 Ollama 或 LM Studio，或在「自訂」中新增你的伺服器。",
-        "serverUrlAriaLabel": "本機伺服器網址"
+        "serverUrlAriaLabel": "本機伺服器網址",
+        "noKeyNeeded": "不需要 API 金鑰",
+        "providerLabel": "本機",
+        "modelLabel": "本機 {model}"
       },
       "openRouter": {
         "hintAfter": "ID。輸入一個即可直接使用。",
         "hintBefore": "OpenRouter 接受任何",
-        "modelIdAriaLabel": "OpenRouter 模型 ID"
+        "modelIdAriaLabel": "OpenRouter 模型 ID",
+        "hint": "OpenRouter 接受任何 {format} ID。輸入一個即可直接使用。"
       },
       "reasoning": {
         "high": "高",
@@ -2893,7 +4079,15 @@
       "resultsAriaOne": "{count} 筆結果",
       "resultsAriaOther": "{count} 筆結果",
       "resultsOne": "{count} 筆結果：",
-      "resultsOther": "{count} 筆結果："
+      "resultsOther": "{count} 筆結果：",
+      "noMatchingSettings": "沒有符合的設定",
+      "quotedQuery": "「{query}」",
+      "resultsFor": {
+        "other": "{count} 筆結果："
+      },
+      "resultsAria": {
+        "other": "{count} 筆結果"
+      }
     },
     "shortcuts": {
       "actions": {
@@ -2928,6 +4122,24 @@
       },
       "voiceAgent": {
         "description": "開始或結束與 Stella 的即時語音對話。"
+      },
+      "keys": {
+        "space": "空白鍵",
+        "ctrl": "Ctrl",
+        "meta": "Meta",
+        "alt": "Alt",
+        "shift": "Shift",
+        "enter": "Enter",
+        "tab": "Tab",
+        "backspace": "Backspace",
+        "delete": "Delete",
+        "escape": "Esc",
+        "insert": "Insert",
+        "home": "Home",
+        "end": "End",
+        "pageUp": "PageUp",
+        "pageDown": "PageDown",
+        "return": "Return"
       }
     },
     "systemPrompt": {
@@ -2954,7 +4166,8 @@
       "title": "系統提示詞",
       "usingCustom": "正在使用你儲存的提示詞。",
       "usingDefault": "正在使用 Stella 的預設提示詞。",
-      "confirmDeleteTitle": "要刪除此提示詞嗎？"
+      "confirmDeleteTitle": "要刪除此提示詞嗎？",
+      "copyName": "{name} 副本"
     },
     "tabs": {
       "account": "帳戶",
@@ -3082,6 +4295,138 @@
       "planOnComputer": "{computer} 上的 {plan}",
       "title": "Always-on Stella",
       "uses": "使用 {plans}。"
+    },
+    "theme": {
+      "title": "主題",
+      "appearance": "外觀",
+      "light": "淺色",
+      "dark": "深色",
+      "system": "系統",
+      "gradientControls": "漸層控制項",
+      "gradientStyle": "漸層樣式",
+      "soft": "柔和",
+      "flat": "純色",
+      "gradientColor": "漸層顏色",
+      "relative": "相對",
+      "strong": "濃烈",
+      "names": {
+        "aura": "絲絨",
+        "ayu": "琥珀",
+        "catppuccin": "玫瑰",
+        "cocoa": "可可",
+        "crimson": "緋紅",
+        "custom": "自訂",
+        "default": "預設",
+        "dracula": "蘭花",
+        "gruvbox": "秋日",
+        "monokai": "霓虹",
+        "nightowl": "午夜",
+        "oc-1": "砂岩",
+        "sage": "鼠尾草",
+        "shadesofpurple": "紫水晶",
+        "slate": "板岩",
+        "solarized": "夏至",
+        "vesper": "餘燼"
+      }
+    },
+    "trash": {
+      "title": "垃圾桶",
+      "empty": "清空",
+      "open": "開啟垃圾桶",
+      "detail": {
+        "other": "{count} 個項目 · 30 天後自動刪除"
+      }
+    },
+    "cloudMemory": {
+      "reimport": {
+        "issues": {
+          "stale": "你的帳號或記憶週期已變更。請先重新載入最新狀態，然後再試一次。",
+          "active": "雲端記憶清除正在進行。完成之前無法上傳記憶。",
+          "notRequired": "此記憶週期已不再需要上傳授權。請重新載入其最新狀態。",
+          "unauthorized": "已登入的雲端工作階段已變更。請重新連線後再上傳記憶。",
+          "accountUnavailable": "此帳號的雲端資料暫時無法使用。",
+          "unverifiable": "Stella 無法安全地驗證此授權。請先重新載入狀態，再開始新的嘗試。",
+          "failed": "Stella 無法驗證雲端記憶的上傳授權。"
+        },
+        "title": "清除前的記憶",
+        "uploadLabel": "上傳保留在電腦上的記憶",
+        "allowing": "正在允許…",
+        "allowUpload": "允許上傳",
+        "syncPaused": "同步已暫停。清除後即可從雲端的記憶開始。",
+        "confirmTitle": "要允許此帳號上傳記憶嗎？",
+        "confirmBody": "登入此帳號且保留了清除前記憶的每台電腦，都會將其合併到雲端的新記憶中。這台電腦會立即開始。已從雲端清除的內容不會恢復。技能不受影響。",
+        "eraseDescription": "將刪除這台電腦 Stella 資料夾中的 {personality}、{memories} 底下的所有內容以及記憶的備份，然後與雲端的記憶同步。其他電腦上的記憶會保留。此操作無法復原。"
+      },
+      "thisComputer": "這台電腦",
+      "localErase": {
+        "erasedToast": "已清除這台電腦上的記憶",
+        "confirmTitle": "要清除這台電腦的記憶嗎？",
+        "erase": "清除",
+        "title": "清除記憶",
+        "erasing": "正在清除…",
+        "eraseHere": "在這台電腦上清除",
+        "description": "將刪除這台電腦 Stella 資料夾中的 {personality}、{memories} 底下的所有內容以及記憶的備份。此操作無法復原。"
+      },
+      "wipe": {
+        "stages": {
+          "sweeping": "正在從雲端儲存空間永久刪除加密的記憶物件。",
+          "metadata": "正在移除記憶文件的中繼資料和索引。",
+          "releasing": "正在釋放上一代記憶儲存空間。",
+          "completed": "上一個記憶週期已永久清除。"
+        },
+        "issues": {
+          "stale": "你的帳號或記憶週期已變更。請先重新載入最新狀態，然後再試一次。",
+          "active": "記憶清除已在進行中。請重新載入其最新狀態。",
+          "unauthorized": "已登入的雲端工作階段已變更。請重新連線後再管理記憶。",
+          "accountUnavailable": "此帳號的雲端資料暫時無法使用。",
+          "unverifiable": "Stella 無法安全地驗證這次清除。請先重新載入狀態，再開始新的嘗試。",
+          "failed": "Stella 無法驗證雲端記憶的清除狀態。"
+        },
+        "progress": "已清除 {objects} 個雲端物件和 {rows} 列中繼資料。",
+        "title": "雲端記憶",
+        "erasing": "正在清除雲端記憶",
+        "retrying": "上一輪未完成。即將重試。",
+        "refreshStatus": "重新整理狀態",
+        "completed": "記憶清除已完成",
+        "cannotUndo": "無法復原。你的電腦會保留各自的副本。",
+        "starting": "正在開始…",
+        "erase": "清除雲端記憶",
+        "confirmTitle": "要永久清除雲端記憶嗎？",
+        "confirmBody": "這將刪除此帳號在雲端儲存空間中的所有記憶內容、雲端物件、索引和文件中繼資料，且無法復原。Stella 只會保留一份不含內容的完成回執，用來證明清除已完成。",
+        "finalTitle": "最終確認",
+        "finalBody": "輸入 {word} 以永久移除先前的所有記憶物件及其文件中繼資料。新的記憶週期將從空白開始。",
+        "typeToConfirm": "輸入 {word} 以確認",
+        "erasePermanently": "永久清除"
+      }
+    },
+    "cloudProjects": {
+      "providers": {
+        "github": "GitHub",
+        "stella": "Stella 託管"
+      },
+      "status": {
+        "active": "使用中"
+      },
+      "errors": {
+        "generic": "操作未成功，請再試一次。",
+        "codeRejected": "該連接代碼未被接受。"
+      },
+      "connectedToast": "已以 {account} 的身分連接 GitHub。",
+      "title": "雲端專案",
+      "connectedAs": "已以 {accounts} 的身分連接。",
+      "notConfigured": "此部署尚未設定 GitHub 專案。",
+      "connectHint": "讓雲端任務可以存取你的儲存庫。",
+      "manage": "管理",
+      "connect": "連接",
+      "enterCode": "輸入 GitHub 顯示給你的連接代碼。",
+      "connectCode": "連接代碼",
+      "finish": "完成",
+      "newProject": "新增專案",
+      "projectName": "專案名稱",
+      "repoUrlPlaceholder": "GitHub 儲存庫 URL（選填）",
+      "repoUrl": "GitHub 儲存庫 URL",
+      "add": "新增",
+      "controlUnavailable": "此雲端控制功能目前無法使用。"
     }
   },
   "shell": {
@@ -3154,7 +4499,8 @@
       "autoUpdate": {
         "label": "自動更新",
         "detail": "Stella 會在你所有的電腦上自行安裝新版本。需要重新啟動 Stella 的版本會等到你切換到其他應用程式時再安裝。"
-      }
+      },
+      "autoUpdateSaveFailed": "無法儲存自動更新偏好設定。"
     },
     "audioPlayer": {
       "exitFullScreen": "結束全螢幕",
@@ -3165,7 +4511,8 @@
       "seek": "尋找位置",
       "unmute": "取消靜音",
       "video": "影片",
-      "volume": "音量"
+      "volume": "音量",
+      "moreOptions": "更多選項"
     },
     "browser": {
       "connected": "瀏覽器已連接",
@@ -3181,7 +4528,26 @@
       "serviceMissing": "缺少瀏覽器服務。請重新安裝 Stella 以使用此瀏覽器。",
       "signInHint": "在這裡登入網站一次，Stella 會記住。",
       "useMyLogins": "使用我瀏覽器的登入資訊",
-      "taskUsingTab": "有任務正在使用此分頁"
+      "taskUsingTab": "有任務正在使用此分頁",
+      "newTabTitle": "新分頁",
+      "closeTab": "關閉 {title}",
+      "closeUntitledTab": "關閉分頁",
+      "tabsLabel": "瀏覽器分頁",
+      "goBack": "返回",
+      "goForward": "往前",
+      "reloadPage": "重新載入頁面",
+      "back": "返回",
+      "forward": "往前",
+      "reload": "重新載入",
+      "address": "網址和搜尋",
+      "errors": {
+        "prepare": "Stella 無法準備瀏覽器。",
+        "selectTabs": "無法選取此對話的瀏覽器分頁。",
+        "check": "無法檢查瀏覽器。",
+        "connectExtension": "無法連接擴充功能。",
+        "action": "瀏覽器操作失敗。",
+        "createTab": "無法建立分頁。"
+      }
     },
     "capture": {
       "failedDescription": "擷取螢幕截圖時出了問題。請再試一次。",
@@ -3202,7 +4568,14 @@
       "primary": "主要帳號",
       "removeAccountBody": "Stella 將不再為 {connector} 使用此帳號。",
       "removeAccountTitle": "移除 {account}？",
-      "removeAccount": "移除"
+      "removeAccount": "移除",
+      "on": "開啟",
+      "off": "關閉",
+      "categoryTools": {
+        "other": "{category} · {count} 個工具"
+      },
+      "accountsLabel": "{connector} 帳號",
+      "genericError": "發生了問題。"
     },
     "display": {
       "agentThread": {
@@ -3219,7 +4592,7 @@
         },
         "newMessagesWithPreview": "{countPhrase} 最新 {role}：{preview}",
         "reasoningGroup": {
-          "other": "{count} reasoning steps"
+          "other": "{count} 個推理步驟"
         },
         "retrying": "正在重試…",
         "role": {
@@ -3239,7 +4612,7 @@
           "running": "工作中"
         },
         "toolGroup": {
-          "other": "{count} tool calls"
+          "other": "{count} 次工具呼叫"
         },
         "toolInput": "輸入",
         "toolOutput": "輸出",
@@ -3248,7 +4621,9 @@
       },
       "canvas": {
         "loadFailed": "無法載入此畫布。",
-        "loading": "載入中"
+        "loading": "載入中",
+        "desktopRequired": "畫布預覽需要 Stella 桌面 App。",
+        "untitled": "畫布"
       },
       "canvasShare": {
         "copyLink": "複製連結",
@@ -3271,7 +4646,10 @@
         },
         "untitled": "未命名畫布",
         "stopSharing": "停止共享",
-        "allSharedLinks": "所有共享連結"
+        "allSharedLinks": "所有共享連結",
+        "namesAndMore": "{names} 以及另外 {count} 項",
+        "missingAssets": "此頁面用到了 {names}，但無法一併包含，因此別人開啟連結時頁面會顯示不正常。",
+        "tooLarge": "此畫布連同所用檔案共 {size}，而公開連結最多可容納 {max}。"
       },
       "diff": {
         "changes": "變更",
@@ -3281,7 +4659,21 @@
         "noChanges": "找不到變更。",
         "emptyTitle": "尚無變更",
         "emptyBody": "當任務編輯程式碼時，變更會顯示在這裡。",
-        "noChangesTitle": "沒有變更"
+        "noChangesTitle": "沒有變更",
+        "justNow": "剛剛",
+        "minutesShort": "{count} 分鐘",
+        "hoursShort": "{count} 小時",
+        "daysShort": "{count} 天",
+        "batchFiles": {
+          "other": "{count} 個檔案"
+        },
+        "previousFile": "上一個檔案",
+        "nextFile": "下一個檔案",
+        "changedFiles": "已變更的檔案",
+        "filesChanged": {
+          "other": "已變更 {count} 個檔案"
+        },
+        "recentChanges": "最近的檔案變更"
       },
       "filePreview": {
         "copy": "複製",
@@ -3325,7 +4717,19 @@
         "zoom": "縮放圖片",
         "imageUnavailable": "圖片無法使用",
         "videoUnavailable": "影片無法使用",
-        "audioUnavailable": "音訊無法使用"
+        "audioUnavailable": "音訊無法使用",
+        "couldntPlay": "無法播放 {name}。",
+        "couldntLoad": "無法載入 {name}。",
+        "desktopRequired": "媒體預覽需要 Electron 主機執行環境。",
+        "movedOrDeleted": "{name} 已被移動或刪除。",
+        "copyText": "複製文字",
+        "couldntCopy": "無法複製",
+        "model3d": "3D 模型",
+        "textTitle": "文字",
+        "readFailed": "無法讀取檔案",
+        "importUnavailable": "無法使用媒體匯入",
+        "importSaveFailed": "無法儲存匯入的檔案",
+        "unsupportedType": "不支援的檔案類型"
       },
       "office": {
         "frameTitle": "{kind} 預覽：{title}",
@@ -3344,7 +4748,18 @@
         "slideCount": {
           "other": "{count} 張投影片"
         },
-        "zoomAriaLabel": "預覽縮放"
+        "zoomAriaLabel": "預覽縮放",
+        "driveUnavailable": "目前尚不支援預覽 Drive 中的 Office 檔案。",
+        "desktopRequired": "Office 預覽需要 Stella 桌面 App。",
+        "slides": "投影片",
+        "outline": "大綱",
+        "slideDetail": "第 {number} 張投影片",
+        "previousSlide": "上一張投影片",
+        "previousSection": "上一節",
+        "nextSlide": "下一張投影片",
+        "nextSection": "下一節",
+        "updatedAt": "更新於 {time}",
+        "slideFallback": "投影片 {number}"
       },
       "preview": {
         "limited": "預覽內容有限。請儲存或開啟原始檔案以檢視全部內容。",
@@ -3378,7 +4793,13 @@
         "title": "垃圾桶",
         "trashedAgo": "{time}前移到垃圾桶",
         "emptyTitle": "垃圾桶是空的",
-        "emptyBody": "刪除的項目會在這裡保留 24 小時。"
+        "emptyBody": "刪除的項目會在這裡保留 24 小時。",
+        "justNow": "剛剛",
+        "trashedJustNow": "剛剛移到垃圾桶",
+        "minutesShort": "{count} 分鐘",
+        "hoursShort": "{count} 小時",
+        "daysShort": "{count} 天",
+        "unavailable": "此版本不支援垃圾桶。"
       },
       "url": {
         "eyebrow": "即時預覽",
@@ -3391,14 +4812,25 @@
         "failedTitle": "無法開啟此資料夾",
         "failedBody": "無法顯示此資料夾的內容。",
         "emptyTitle": "此資料夾是空的",
-        "truncated": "僅顯示前 {count} 項。"
+        "truncated": "僅顯示前 {count} 項。",
+        "delete": "刪除",
+        "deleteName": "刪除 {name}",
+        "keep": {
+          "downloading": "正在下載以保留",
+          "kept": "已保留在這台電腦上",
+          "keep": "保留在這台電腦上",
+          "keptWith": "隨「{name}」一起保留",
+          "releaseHint": "不需要時讓它回到雲端",
+          "keepHint": "下載並保留此資料夾，包括之後加入的檔案"
+        }
       },
       "viewerStrip": {
         "fromStella": "來自 Stella",
         "fromYou": "來自你",
         "position": "本組 {count} 項中的第 {index} 項",
         "previousSet": "上一組",
-        "nextSet": "下一組"
+        "nextSet": "下一組",
+        "everythingInChat": "此對話中的所有內容"
       },
       "viewHistory": {
         "title": "版本記錄",
@@ -3431,18 +4863,86 @@
         "emptying": "正在清空…",
         "emptyConfirmTitle": "要清空「最近刪除」嗎？",
         "emptyConfirmBody": "這裡的所有內容都會從 Stella Drive 中徹底移除，無法復原。",
-        "emptyConfirm": "永久清空"
+        "emptyConfirm": "永久清空",
+        "title": "最近刪除",
+        "restore": "還原",
+        "folderFiles": {
+          "other": "{count} 個檔案"
+        },
+        "deletedJustNow": "剛剛刪除",
+        "deletedMinutesAgo": {
+          "other": "{count} 分鐘前刪除"
+        },
+        "deletedHoursAgo": {
+          "other": "{count} 小時前刪除"
+        },
+        "deletedYesterday": "昨天刪除",
+        "deletedDaysAgo": {
+          "other": "{count} 天前刪除"
+        },
+        "goesToday": "今天清除",
+        "daysLeft": {
+          "other": "剩餘 {count} 天"
+        },
+        "summary": {
+          "other": "{count} 個檔案 · {size} · 保留 {days} 天後永久刪除"
+        },
+        "retention": "保留 {days} 天後永久刪除",
+        "loadFailed": "無法載入「最近刪除」",
+        "emptyStateTitle": "這裡什麼都沒有",
+        "emptyStateBody": "從 Stella Drive 刪除的檔案會先在這裡保留一段時間，之後才會被清除。"
       },
       "viewer": {
         "delete": "刪除",
         "deleteConfirmTitle": "要刪除「{name}」嗎？",
-        "deleteConfirmBodyDrive": "它會移到 Stella Drive 的「最近刪除」，{days} 天內可以復原。"
+        "deleteConfirmBodyDrive": "它會移到 Stella Drive 的「最近刪除」，{days} 天內可以復原。",
+        "workspace": "工作區",
+        "shrinkToWindow": "縮小為浮動視窗",
+        "closeEsc": "關閉（Esc）",
+        "saved": "已儲存",
+        "saveFailed": "無法儲存",
+        "copied": "已複製",
+        "copyFailed": "無法複製",
+        "linkCopied": "連結已複製",
+        "pathCopied": "路徑已複製",
+        "download": "下載",
+        "more": "更多",
+        "fileFallback": "檔案"
+      },
+      "pdf": {
+        "previousPage": "上一頁",
+        "nextPage": "下一頁",
+        "pages": "頁面",
+        "page": "第 {number} 頁",
+        "pageDetail": "第 {page} 頁"
+      },
+      "viewKit": {
+        "trendFromTo": "從 {from} 到 {to} 的趨勢",
+        "trend": "趨勢",
+        "pickDates": "選擇日期",
+        "pickDateTime": "選擇日期和時間",
+        "pickDate": "選擇日期",
+        "backToCalendar": "返回日曆",
+        "time": "時間",
+        "today": "今天",
+        "previousMonth": "上個月",
+        "nextMonth": "下個月",
+        "mapWithMarkers": "地圖：{markers}",
+        "map": "地圖",
+        "zoomIn": "放大",
+        "zoomOut": "縮小",
+        "openTitle": "開啟 {title}",
+        "view": "檢視",
+        "dialog": "對話方塊",
+        "loading": "載入中"
       }
     },
     "models": {
       "title": "模型",
       "aiLabel": "AI",
-      "showInComposer": "在訊息輸入框中顯示"
+      "showInComposer": "在訊息輸入框中顯示",
+      "buttonLabel": "{ai}，{model}，{device}",
+      "buttonTitle": "{model} · {device}"
     },
     "sidebar": {
       "account": {
@@ -3486,24 +4986,61 @@
         "historyEmpty": "還沒有對話",
         "historyRetry": "無法載入對話。請再試一次",
         "newChat": "新對話",
-        "newChatConfirm": "Click again to confirm",
+        "newChatConfirm": "再次點擊以確認",
         "openConversation": "開啟 {title}",
         "openConversations": "開啟對話列表",
         "unread": "未讀訊息"
-      }
+      },
+      "whatsNew": "新功能",
+      "openFullSchedule": "開啟完整排程",
+      "progress": "進度"
     },
     "windowControls": {
       "maximize": "放到最大",
       "minimize": "縮到最小",
-      "restore": "還原"
+      "restore": "還原",
+      "label": "視窗控制",
+      "title": "視窗",
+      "expand": "展開"
     },
     "workspace": {
       "activity": "活動",
       "moreFiles": {
-        "other": "{count} more files"
+        "other": "還有 {count} 個檔案"
       },
       "viewFiles": {
         "other": "查看 {count} 個檔案"
+      },
+      "elapsed": {
+        "seconds": "{count} 秒",
+        "minutes": "{count} 分鐘",
+        "hours": "{count} 小時",
+        "stillGoing": "仍在進行"
+      },
+      "taskState": {
+        "running": "執行中",
+        "done": "已完成",
+        "failed": "失敗",
+        "stopped": "已停止"
+      },
+      "taskFallback": "任務",
+      "taskTooltip": "{label} · {state}",
+      "taskTooltipWithDetail": "{label} · {state} — {detail}",
+      "statusWithElapsed": "{status} · {elapsed}",
+      "rowCollapse": "{title} — 收合",
+      "rowExpand": "{title} — 展開",
+      "claudeReadOnly": "Claude · 唯讀",
+      "openClaudeConversation": "開啟 Claude 對話",
+      "openTask": "開啟任務",
+      "files": "檔案",
+      "schedule": "排程",
+      "nothingInProgress": "目前沒有正在進行的任務",
+      "taskTitleWithStatus": "{label} — {status}",
+      "pause": {
+        "computerOffNamed": "已暫停 · {computer} 已關機",
+        "computerOff": "已暫停 · 所在電腦已關機",
+        "usageLimit": "已暫停 · 已達到用量限制",
+        "signIn": "已暫停 · 需要登入"
       }
     },
     "notifications": {
@@ -3533,7 +5070,8 @@
         "stopped": "已停止重試。重新開啟這個聊天即可再試一次。"
       },
       "modelNotOnPlan": "你的方案不支援此模型",
-      "stellaUpdated": "Stella 已更新"
+      "stellaUpdated": "Stella 已更新",
+      "unreadItem": "未讀，{title}"
     },
     "whatsNew": {
       "title": "新功能",
@@ -3556,12 +5094,151 @@
       "allApps": "所有應用程式",
       "searchApps": "搜尋應用程式和檢視",
       "noMatches": "沒有相符項目",
-      "browseAll": "瀏覽全部"
+      "browseAll": "瀏覽全部",
+      "age": {
+        "justNow": "剛剛",
+        "minutes": {
+          "other": "{count} 分鐘前"
+        },
+        "hours": {
+          "other": "{count} 小時前"
+        },
+        "days": {
+          "other": "{count} 天前"
+        }
+      },
+      "status": {
+        "open": "開啟",
+        "minimized": "已縮到最小",
+        "active": "使用中"
+      },
+      "appsAndViews": "應用程式和檢視",
+      "tab": "分頁",
+      "filesEmptyTitle": "還沒有檔案",
+      "filesEmptyBody": "Stella 建立或分享的檔案會顯示在這裡。",
+      "searchTitle": "{label}（⌘K）"
     },
     "accountMenu": {
       "planUsage": "方案與用量",
       "theme": "主題",
       "phone": "手機上的 Stella"
+    },
+    "cloudStartup": {
+      "title": "Stella 無法開始聊天"
+    },
+    "crash": {
+      "title": "出了一點問題",
+      "body": "發生了未預期的錯誤。請重新載入 Stella 或查看記錄。",
+      "reload": "重新載入",
+      "openLogs": "開啟記錄資料夾",
+      "exportLogs": "匯出偵錯記錄",
+      "details": "技術詳細資訊"
+    },
+    "launch": {
+      "slow": "耗時比平常久",
+      "restart": "重新啟動 App"
+    },
+    "onboardingLabel": "新手導覽",
+    "executionTarget": {
+      "blocker": {
+        "offline": "離線",
+        "updating": "正在更新",
+        "reconnecting": "正在重新連線",
+        "notEnabled": "未啟用",
+        "asking": "等待核准",
+        "declined": "已拒絕",
+        "notReady": "尚未就緒"
+      },
+      "title": "Stella 在哪裡工作",
+      "triggerLabel": "{title}：{target}",
+      "moveFailed": "Stella 無法轉移",
+      "cloud": "雲端",
+      "cloudSignIn": "雲端，登入",
+      "computer": "電腦",
+      "automatic": "自動",
+      "thisComputer": "這台電腦",
+      "deviceWithNote": "{name}，{note}",
+      "enableComputer": "啟用一台電腦…"
+    },
+    "stellaMenu": {
+      "showPet": "顯示桌面夥伴",
+      "liveVoice": "即時語音",
+      "readAloud": "朗讀回覆"
+    },
+    "files": {
+      "recency": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "thisWeek": "本週",
+        "thisMonth": "本月",
+        "older": "更早"
+      },
+      "searchGroup": {
+        "files": "檔案",
+        "tasks": "任務",
+        "related": "相關"
+      },
+      "claudeReadOnly": "Claude · 唯讀",
+      "agent": "代理",
+      "focusTask": "聚焦此任務",
+      "showInFolder": "在資料夾中顯示",
+      "delete": "刪除",
+      "driveMeta": "Drive",
+      "driveFolderMeta": "Drive · {folder}",
+      "fileMeta": "檔案",
+      "driveFolderTitle": "Stella Drive / {folder}",
+      "deleteItem": "刪除 {title}",
+      "removeItem": "移除 {title}",
+      "dropMediaOnly": "拖入圖片、影片或音訊檔案。",
+      "skippedNonMedia": "部分檔案不是媒體檔案，已略過。",
+      "searchPlaceholder": "搜尋任何內容",
+      "searching": "正在搜尋…",
+      "noMatches": "沒有相符項目",
+      "searchingOlder": "正在查找更早的活動。",
+      "searchIdleTitle": "尚無可搜尋的內容",
+      "searchIdleBody": "你和 Stella 一起工作時，檔案和任務會出現在這裡。",
+      "emptyTitle": "還沒有檔案",
+      "emptyBody": "Stella 建立或分享的檔案會顯示在這裡。",
+      "recentlyDeleted": "最近刪除",
+      "otherFiles": "其他檔案",
+      "otherFilesLabel": "其他檔案，{count} 個",
+      "otherFilesTitle": "程式碼、記錄、壓縮檔及其他檔案",
+      "backToFiles": "返回檔案",
+      "onlyOtherTitle": "還沒有可開啟的檔案",
+      "onlyOtherBody": "程式碼、記錄和壓縮檔在「其他檔案」中。"
+    },
+    "quotedQuery": "「{query}」",
+    "sections": {
+      "home": "首頁",
+      "schedule": "排程",
+      "updates": "更新"
+    },
+    "selectionChip": {
+      "ask": "問問 Stella",
+      "askTitle": "就所選內容詢問 Stella"
+    },
+    "regionCapture": {
+      "hint": "點一下擷取視窗 - 拖曳擷取區域 - 按右鍵或 Esc 取消"
+    },
+    "updateTransition": {
+      "label": "正在更新 Stella"
+    },
+    "startup": {
+      "openConversationFailed": "Stella 無法開啟你的對話。",
+      "openLocalHistoryFailed": "無法開啟這台電腦上的聊天記錄。"
+    },
+    "home": {
+      "noActiveTasks": "沒有進行中的任務"
+    },
+    "showStella": {
+      "recordFailed": "無法錄製螢幕。"
+    },
+    "keys": {
+      "shift": "Shift"
+    },
+    "mediaClipboard": {
+      "encodeFailed": "無法編碼圖片",
+      "loadFailed": "無法載入要複製的圖片"
     }
   },
   "sidebar": {
@@ -3575,6 +5252,47 @@
     "imageLightbox": {
       "close": "關閉預覽",
       "title": "圖片預覽"
+    },
+    "table": {
+      "copy": "複製表格",
+      "download": "下載表格",
+      "viewFullscreen": "全螢幕檢視",
+      "exitFullscreen": "結束全螢幕",
+      "copyAsMarkdown": "將表格複製為 Markdown",
+      "copyAsCsv": "將表格複製為 CSV",
+      "copyAsTsv": "將表格複製為 TSV",
+      "downloadAsCsv": "將表格下載為 CSV",
+      "downloadAsMarkdown": "將表格下載為 Markdown"
+    },
+    "code": {
+      "downloadFile": "下載檔案",
+      "copyCode": "複製程式碼"
+    },
+    "notice": {
+      "dismiss": "忽略"
+    },
+    "auth": {
+      "verificationCouldNotLoad": "真人驗證無法載入。",
+      "verificationTimedOut": "真人驗證逾時。請再試一次。",
+      "verificationFailed": "真人驗證失敗。請再試一次。",
+      "verificationExpired": "真人驗證已過期。請再試一次。"
+    },
+    "backend": {
+      "signInUnconfirmed": "Stella 仍在確認你的登入狀態。",
+      "accountChanged": "帳號已變更。"
+    },
+    "media": {
+      "audioUnavailable": "此視窗中無法使用音訊。"
+    },
+    "toast": {
+      "openSettings": "開啟設定"
+    },
+    "messageBox": {
+      "ok": "好"
+    },
+    "time": {
+      "am": "上午",
+      "pm": "下午"
     }
   },
   "reminders": {
@@ -3592,18 +5310,19 @@
     "failed": "無法更新提醒。請再試一次。"
   },
   "userAsk": {
-    "blocking": "Waiting on you",
+    "blocking": "正在等你",
     "deadline": {
-      "closes": "Closes in {time}",
-      "closing": "Closing now",
+      "closes": "{time} 後關閉",
+      "closing": "即將關閉",
       "remaining": "剩餘 {time}"
     },
     "errors": {
-      "answer": "That didn't go through. Try again.",
-      "decline": "Couldn’t decline that. Try again."
+      "answer": "沒有成功，請再試一次。",
+      "decline": "無法拒絕，請再試一次。",
+      "pinNotSaved": "Stella 未能記下這台裝置已傳送過後量子金鑰，因此沒有傳送該值。"
     },
     "eyebrow": {
-      "secureInput": "Stella needs a value from you"
+      "secureInput": "Stella 需要你提供一個值"
     },
     "question": {
       "confirm": "使用這個回答",
@@ -3618,17 +5337,17 @@
       "submit": "提交"
     },
     "secureInput": {
-      "choosePlaceholder": "Choose",
-      "optional": "optional",
-      "privateBadge": "Private — Stella never sees it",
-      "privateNote": "Private values stay on this device. Stella uses them without ever reading them.",
-      "relayedPrivateNote": "Private values are encrypted on this device so only the computer that asked can read them. Stella uses them without ever reading them.",
-      "required": "Fill in {label} first.",
-      "sharedBadge": "Shared with Stella",
-      "sharedNote": "Shared values are sent to Stella as plain text.",
-      "submit": "Send securely",
-      "submitting": "Sending…",
-      "decline": "Decline",
+      "choosePlaceholder": "請選擇",
+      "optional": "選填",
+      "privateBadge": "私密 — Stella 永遠看不到",
+      "privateNote": "私密值只會保存在此裝置上。Stella 使用它們時不會讀取其內容。",
+      "relayedPrivateNote": "私密值會在此裝置上加密，只有提出要求的那台電腦才能讀取。Stella 使用它們時不會讀取其內容。",
+      "required": "請先填寫「{label}」。",
+      "sharedBadge": "與 Stella 分享",
+      "sharedNote": "分享的值會以純文字傳送給 Stella。",
+      "submit": "安全傳送",
+      "submitting": "正在傳送…",
+      "decline": "拒絕",
       "remember": "記住，下次使用",
       "rememberRelayed": "記住，下次使用",
       "rememberOn": "已儲存為「{label}」。Stella 之後會直接重複使用，不再詢問你；你可以隨時在「{place}」中刪除。",
@@ -3638,6 +5357,10 @@
       "note": "新增備註（選填）",
       "provided": "已提供",
       "declined": "已拒絕"
+    },
+    "notification": {
+      "needsAnswer": "{who} 需要你的回答",
+      "needsValue": "{who} 需要一個值"
     }
   },
   "schedule": {
@@ -3803,6 +5526,32 @@
         "showAll": "全部顯示",
         "showLess": "收合"
       }
+    },
+    "nextRun": {
+      "due": "已到時間",
+      "now": "現在",
+      "inMinutes": {
+        "other": "{count} 分鐘後"
+      },
+      "inHours": {
+        "other": "{count} 小時後"
+      },
+      "inHoursMinutes": "{hours} 小時 {minutes} 分後",
+      "tomorrow": "明天 {time}",
+      "onDay": "{day} {time}"
+    },
+    "eventSource": {
+      "webhook": "收到 webhook 時",
+      "newMail": "收到新郵件時",
+      "mail": "收到郵件時：{filters}",
+      "mailFrom": "來自 {from}",
+      "mailAbout": "主旨含「{subject}」",
+      "mailMatching": "符合 {query}",
+      "command": "{command} 有輸出時",
+      "file": "{path} 有變更時",
+      "stream": "收到來自 {url} 的訊息時",
+      "mcpEvent": "收到來自 {server} 的 {event} 時",
+      "mcp": "收到來自 {server} 的通知時"
     }
   },
   "selfHost": {
@@ -3865,6 +5614,36 @@
       "body": "你已作為擁有者登入。選擇 Stella 用什麼來思考，選一個就夠了。",
       "bodyOptional": "你已作為擁有者登入。此伺服器有自己的模型，所以這一步是選用的：你也可以使用 Claude 或 ChatGPT 方案，或 API 金鑰。",
       "settled": "已連線到 {name}"
+    },
+    "errors": {
+      "timeout": "伺服器回應時間過久。",
+      "unreachableAddress": "無法連線到伺服器。請檢查位址和網路連線。",
+      "notStellaServer": "該位址不是 Stella 伺服器（/.well-known/stella 沒有伺服器資訊）。",
+      "infoUnreadable": "無法讀取伺服器資訊。",
+      "invalidId": "伺服器的 ID 無效。",
+      "differentAddress": "伺服器資訊中指明的是另一個位址。",
+      "noSession": "伺服器未傳回工作階段。",
+      "connectFailed": "伺服器未能完成連線。請再試一次。",
+      "tooManyTries": "嘗試次數過多。請等一分鐘後再試一次。",
+      "linkExpired": "此配對連結已過期或已被使用。請在伺服器上產生新的連結。",
+      "notPairingLink": "這不是 Stella 配對連結。配對連結以 stella://pair 開頭。",
+      "cannotSwitchUpdate": "此版本的 Stella App 尚無法切換伺服器。請更新 Stella 後再試一次。",
+      "cannotSwitch": "此版本的 Stella App 尚無法切換伺服器。",
+      "notSaved": "這台電腦上未儲存此伺服器。",
+      "differentServer": "該位址現在執行的是另一台伺服器。請將其移除後重新連接。",
+      "unreachable": "無法連線到伺服器。請檢查網路連線後再試一次。",
+      "signInFirst": "請先登入此伺服器。",
+      "onlySelfHosted": "只有自架伺服器才能以這種方式配對裝置。",
+      "pairingStartFailed": "伺服器無法開始配對。",
+      "pairingAnswerUnreadable": "無法讀取伺服器的配對回應。",
+      "missingPairing": "缺少配對資訊。",
+      "pairingCheckFailed": "伺服器無法檢查配對。",
+      "pairingStatusUnreadable": "無法讀取伺服器的配對狀態。",
+      "signInFailed": "無法登入伺服器：{error}",
+      "saveFailed": "無法儲存連線：{error}",
+      "signInExpired": "你在 {server} 上的登入已過期。請貼上伺服器提供的新配對連結以重新連接。",
+      "switchFailed": "無法切換：{error}",
+      "notAvailableHere": "這裡無法使用。"
     }
   },
   "contextMenu": {
@@ -3947,7 +5726,23 @@
     "signedInResend": "已登入 Claude。請重新傳送訊息以繼續。",
     "keychainTitle": "Claude 在這台 Mac 上找不到你的登入",
     "keychainDescription": "你的 Claude 登入仍儲存在這台 Mac 的登入鑰匙圈中，但鑰匙圈查找不到它，通常是因為登入鑰匙圈被移出了鑰匙圈搜尋列表。沒有任何帳號被登出。",
-    "keychainHeldDescription": "你的 Claude 登入仍儲存在這台 Mac 的登入鑰匙圈中，但鑰匙圈查找不到它。沒有任何帳號被登出。你的訊息已保留，一旦再次找到就會傳送。"
+    "keychainHeldDescription": "你的 Claude 登入仍儲存在這台 Mac 的登入鑰匙圈中，但鑰匙圈查找不到它。沒有任何帳號被登出。你的訊息已保留，一旦再次找到就會傳送。",
+    "errors": {
+      "standIn": "此副本中的 Claude Code 是替代版本，不需要登入。",
+      "notInstalled": "這台電腦上未安裝 Claude Code。",
+      "ownLoginSignedIn": "這台電腦上的 Claude Code 已用它自己的登入資訊登入。",
+      "loginGone": "該 Claude 登入已不在這台電腦上。",
+      "didNotStart": "Claude Code 未能開始登入。請再試一次。",
+      "ended": "Claude Code 的登入已結束。",
+      "endedStartAgain": "這次 Claude 登入已結束。請重新開始。",
+      "pasteCode": "請貼上 Anthropic 向你顯示的代碼。",
+      "codeChecking": "此代碼正在驗證中。",
+      "codeRejected": "Claude Code 未接受該代碼。",
+      "ownLoginSignOut": "Stella 不會登出 Claude Code 自己的登入。",
+      "canceled": "Claude 登入已取消。",
+      "failed": "Claude 登入失敗。",
+      "noLogin": "Claude Code 已完成登入流程，但回報沒有登入資訊。請再試一次。"
+    }
   },
   "email": {
     "title": "郵件",
@@ -4430,6 +6225,16 @@
       "pairingUnfinished": "配對未完成。",
       "saveFailed": "無法在此裝置上儲存。請再試一次。",
       "readFailed": "無法讀取此裝置的配對。請再試一次。"
+    },
+    "requests": {
+      "couldNotAnswer": "你的電腦無法回應該請求。",
+      "stillStarting": "你電腦上的 Stella 仍在啟動。請稍後再試。",
+      "unsupported": "此版本的 Stella 無法執行此操作。",
+      "claudeSignInUnavailable": "這台電腦上無法進行 Claude Code 登入。",
+      "appsUnsupported": "此版本的 Stella 無法為其他裝置執行 App。請在這台電腦上更新 Stella。",
+      "helperNoAnswer": "App 的輔助程式沒有回應。",
+      "savedValuesUnavailable": "這台電腦上無法使用已儲存的值。",
+      "unknown": "未知的請求。"
     }
   },
   "music": {
@@ -4469,6 +6274,14 @@
       "synthwave": "合成器浪潮",
       "acoustic": "原聲",
       "cinematic": "電影配樂"
+    },
+    "errors": {
+      "tooLarge": "歌曲檔案過大。",
+      "invalidId": "歌曲 ID 無效。",
+      "missingLink": "缺少歌曲連結。",
+      "publicHttpsOnly": "只能快取公開的 https 連結。",
+      "dataFolderNotReady": "Stella 的資料存放資料夾尚未就緒。",
+      "downloadFailed": "無法下載歌曲（{status}）。"
     }
   },
   "meetings": {
@@ -4522,6 +6335,369 @@
       "noRecorder": "這台電腦需要 PipeWire 或 PulseAudio 才能錄音。",
       "needsPermission": "Stella 需要使用麥克風的權限。",
       "failed": "無法開始錄音。請再試一次。"
+    },
+    "errors": {
+      "pauseFailed": "錄音無法暫停。",
+      "resumeFailed": "錄音無法繼續。",
+      "noNotes": "Stella 未傳回任何筆記。"
+    },
+    "markdown": {
+      "fallbackTitle": "會議，{date}",
+      "header": "{date} · {minutes} 分鐘 · 使用 Stella 的「會議」App 錄製",
+      "notes": "筆記",
+      "ownNotes": "我自己的筆記",
+      "transcript": "逐字稿",
+      "me": "我",
+      "others": "其他人"
     }
+  },
+  "chatgptLogin": {
+    "needsDesktop": "在這台電腦上登入 ChatGPT 需要 Stella 桌面 App。"
+  },
+  "cloudDrive": {
+    "keep": {
+      "downloading": "正在下載以保留在這台電腦上",
+      "kept": "已保留在這台電腦上",
+      "onlineHint": "在雲端；開啟時下載",
+      "online": "在雲端",
+      "keepFailed": "無法保留在這台電腦上",
+      "changeFailed": "無法變更",
+      "keepHere": "保留在這台電腦上",
+      "keepFolderHere": "將「{name}」保留在這台電腦上"
+    },
+    "tryAgainSoon": "請稍後再試一次。",
+    "save": {
+      "saved": "已儲存",
+      "failed": "無法儲存"
+    },
+    "trash": {
+      "alreadyDeleted": "已被刪除",
+      "deletedOne": "已刪除「{name}」",
+      "undo": "還原",
+      "restoredTo": "已還原到 {path}",
+      "restoreFailed": "無法還原",
+      "deleteFailed": "無法刪除",
+      "title": "最近刪除",
+      "deletedMany": {
+        "other": "已刪除 {count} 個項目"
+      },
+      "restoredMany": {
+        "other": "已還原 {count} 個項目"
+      },
+      "renamed": {
+        "other": "{count} 個檔案已用新名稱放回，位於佔用其原位置的檔案旁邊。"
+      }
+    },
+    "file": {
+      "notBesideDocument": "此檔案與該 Drive 文件不在同一個資料夾中。",
+      "peerOffline": "存放此檔案的電腦目前未連線。",
+      "loadFailed": "無法載入此 Drive 檔案。",
+      "unreadable": "此 Drive 檔案沒有可讀取的內容。",
+      "offlineOnlineOnly": "此檔案僅保存在線上。請連上網路後再開啟。",
+      "offline": "請連上網路後再開啟此檔案。",
+      "copyLoadFailed": "無法載入此檔案在你 Drive 中的副本。",
+      "computerOffline": "那台電腦目前未連線。",
+      "fetchFailedStatus": "取得 Drive 檔案失敗（{status}）。"
+    },
+    "share": {
+      "notInDrive": "此檔案尚未放入你的 Drive。",
+      "peerReadFailed": "無法從存放此檔案的電腦讀取它。"
+    },
+    "uploadFailedStatus": "上傳失敗（{status}）。",
+    "upload": {
+      "failedNamed": "無法上傳 {name}。",
+      "anAttachment": "附件",
+      "gone": "此附件已無法使用。請重新附加。",
+      "empty": "此檔案是空的。",
+      "canceled": "上傳已取消。",
+      "connectionFailed": "上傳連線失敗。",
+      "timedOut": "Stella 的雲端未在 {seconds} 秒內回應（正在上傳附件）。",
+      "resizeFailed": "無法調整此圖片的大小。",
+      "resizeUnavailable": "無法使用圖片大小調整功能。",
+      "tooLargeImage": "此圖片無法縮小到可傳送的大小。",
+      "failed": "上傳失敗。"
+    },
+    "open": {
+      "notStored": "檔案未儲存在 Drive 中",
+      "notStoredBody": "此輸出留在了任務的工作區中，沒有可重複使用的雲端檔案可供開啟。",
+      "failed": "無法開啟此 Drive 檔案"
+    }
+  },
+  "cloudActivity": {
+    "placement": {
+      "computer": "電腦",
+      "cloud": "雲端"
+    },
+    "aMessage": "一則訊息",
+    "toolFailed": "工具執行失敗。"
+  },
+  "cloudPlacement": {
+    "errors": {
+      "unauthorized": "登入 Stella 以傳送雲端訊息。",
+      "forbidden": "此帳號無法傳送訊息到該對話。",
+      "badRequest": "這則訊息無法照原樣傳送。請編輯後再試一次。",
+      "conflict": "這則訊息已用不同的內容傳送過。請當作新訊息重新傳送。",
+      "notFound": "這一輪雲端對話已無法使用。",
+      "ownerPurged": "此帳號的雲端資料已重設。請開始新對話。",
+      "generationStale": "此請求是在帳號資料重設之前發出的。",
+      "capabilityUnavailable": "目前沒有符合所需條件的電腦在線上。",
+      "signInRequired": "登入 Stella 以使用雲端任務。",
+      "subscriptionRequired": "在雲端執行需要 Stella 訂閱。",
+      "ownerSuspended": "此帳號目前無法使用 Stella 的雲端。",
+      "internal": "傳送未成功，請再試一次。",
+      "retryAfter": "{message}請在 {seconds} 秒後再試一次。",
+      "timedOut": "傳送到雲端的請求已逾時。請再試一次。",
+      "unreachable": "無法連線到 Stella 的雲端。請檢查網路連線後再試一次。",
+      "malformedReceipt": "Stella 的雲端回傳了格式錯誤的分派回執。",
+      "malformedDevices": "Stella 的雲端回傳了格式錯誤的裝置清單。",
+      "stillStarting": "Stella 已接受這一輪請求，但仍在啟動中。請重試以再次檢查。",
+      "noConversation": "請先開啟一個雲端對話再傳送。",
+      "notReachableYet": "暫時還無法連線到 Stella 的雲端。請稍後再試一次。",
+      "stopUnconfirmed": "Stella 尚未能確認已停止。",
+      "blocked": "Stella 暫時無法接收這則訊息。",
+      "turnFailed": "這一輪雲端對話失敗了。",
+      "computerUnpaired": "那台電腦已不再與此裝置配對。",
+      "liveUnavailable": "此部署不支援即時雲端聊天。",
+      "connectFailed": "連線失敗。請再試一次。"
+    },
+    "subscription": {
+      "computerFree": "在你自己的電腦上執行一律免費。"
+    },
+    "outbox": {
+      "cannotSave": "無法儲存這則訊息以進行可靠傳遞。",
+      "tooLarge": "這則訊息太大，無法儲存以進行可靠傳遞。",
+      "storageUnavailable": "可靠訊息儲存空間無法使用。這則訊息未傳送。",
+      "conflicting": "可靠訊息儲存空間中有互相衝突的先前傳遞記錄。",
+      "idBound": "該可靠訊息 ID 已綁定到另一個請求。",
+      "tooMany": "等待可靠傳遞的訊息過多。請在它們完成後重試。",
+      "verifying": "Stella 仍在為此帳號驗證可靠傳遞。這則訊息未傳送。"
+    },
+    "send": {
+      "imageFailed": "無法傳送該圖片",
+      "pasteTooLong": "貼上的內容太長，無法傳送",
+      "pasteTooLongBody": "內容長度為 {length} 個字元，上限為 {limit}。請改以檔案形式附加。",
+      "stopFailed": "無法停止這一輪雲端對話",
+      "stopFailedBody": "停止指令未能送達。請稍後再試一次。",
+      "pastedImageEmpty": "貼上的圖片沒有可傳送的資料。"
+    }
+  },
+  "cloudHome": {
+    "sync": {
+      "desktopOnly": "本機 Cloud Home 匯入可在 Stella 桌面 App 中使用。",
+      "notAvailable": "此部署不支援 Cloud Home。",
+      "signInAgain": "請重新登入以同步 Cloud Home。",
+      "skillsDidNotLoad": "雲端技能未能載入。",
+      "failed": "無法同步 Cloud Home。請再試一次。",
+      "requestFailed": "Cloud Home 請求失敗。",
+      "confirmOwner": "匯入這台電腦的自訂技能之前，請先確認它們屬於哪個帳號。",
+      "signInToImport": "匯入這台電腦的自訂技能之前，請先登入已連結的帳號。",
+      "ownerUnverified": "Stella 無法驗證這台電腦上持久保存的本機匯入擁有者記錄，因此未上傳任何本機技能。",
+      "boundElsewhere": "這台電腦的自訂技能已綁定到另一個帳號，因此未上傳。",
+      "skillChanged": "雲端技能已變更，因此未上傳本機技能套件。",
+      "uploadRetry": "編輯後的技能未能上傳。稍後會再試一次。",
+      "concurrentUpdate": "同時更新時以雲端技能為準；本機技能套件僅保留在此裝置上。",
+      "unverifiedAfterUpload": "上傳後無法驗證雲端技能。",
+      "changedNotRemoved": "雲端技能已變更，因此未從 Cloud Home 中移除。",
+      "removeFailed": "在這台電腦上刪除該技能後，未能移除對應的雲端技能。"
+    }
+  },
+  "deviceFiles": {
+    "anotherComputer": "另一台電腦",
+    "elsewhere": {
+      "file": "此檔案在 {device} 上，而該裝置不在線上。在 {device} 上開啟 Stella，即可在這裡查看。",
+      "video": "此影片在 {device} 上，而該裝置不在線上。在 {device} 上開啟 Stella，即可在這裡查看。",
+      "audio": "此音訊檔在 {device} 上，而該裝置不在線上。在 {device} 上開啟 Stella，即可在這裡查看。"
+    },
+    "elsewhereOversized": {
+      "file": "此檔案在 {device} 上，而該裝置不在線上。它超過 {limit} MB，太大而無法在你的 Drive 中保留副本，請在 {device} 上開啟 Stella 查看。",
+      "video": "此影片在 {device} 上，而該裝置不在線上。它超過 {limit} MB，太大而無法在你的 Drive 中保留副本，請在 {device} 上開啟 Stella 查看。",
+      "audio": "此音訊檔在 {device} 上，而該裝置不在線上。它超過 {limit} MB，太大而無法在你的 Drive 中保留副本，請在 {device} 上開啟 Stella 查看。"
+    },
+    "unshared": {
+      "file": "此檔案不在這台電腦上，也不在你其他在線上的電腦上，你的 Drive 中也沒有它的副本。",
+      "video": "此影片不在這台電腦上，也不在你其他在線上的電腦上，你的 Drive 中也沒有它的副本。",
+      "audio": "此音訊檔不在這台電腦上，也不在你其他在線上的電腦上，你的 Drive 中也沒有它的副本。"
+    },
+    "deleted": "檔案已無法使用 — {name} 已被移動或刪除。",
+    "goneFromHere": "{name} 已不在這台電腦上。它已被移動或刪除。",
+    "notHere": "{name} 不在這台電腦上。它可能在你的另一台電腦上。",
+    "noPreview": "{name} 在 {device} 上。Stella 無法預覽這類檔案，請在 {device} 上開啟它。",
+    "couldntOpen": "無法開啟 {name}。",
+    "cloudWorkspace": "此檔案位於 Stella 的雲端工作區，而不在這台電腦上，因此沒有可開啟的本機檔案。請讓 Stella 將它放入你的 Drive。"
+  },
+  "chatEvidence": {
+    "untitled": {
+      "image": "未命名畫面",
+      "video": "未命名錄製",
+      "audio": "未命名錄音",
+      "page": "未命名頁面",
+      "pdf": "未命名文件",
+      "office": "未命名文件",
+      "table": "未命名表格",
+      "bundle": "未命名壓縮檔",
+      "folder": "未命名資料夾",
+      "plain": "未命名檔案"
+    },
+    "before": "{title}，之前",
+    "after": "{title}，之後",
+    "stack": {
+      "image": "{subject} 畫面",
+      "video": "{subject} 錄製",
+      "audio": "{subject} 錄音",
+      "page": "{subject} 頁面",
+      "pdf": "{subject} 文件",
+      "office": "{subject} 文件",
+      "table": "{subject} 表格",
+      "bundle": "{subject} 壓縮檔",
+      "folder": "{subject} 資料夾",
+      "plain": "{subject} 檔案"
+    },
+    "stackUntitled": {
+      "image": "畫面",
+      "video": "錄製",
+      "audio": "錄音",
+      "page": "頁面",
+      "pdf": "文件",
+      "office": "文件",
+      "table": "表格",
+      "bundle": "壓縮檔",
+      "folder": "資料夾",
+      "plain": "檔案"
+    }
+  },
+  "requestTimeout": {
+    "deadline": {
+      "seconds": "Stella 的雲端未在 {count} 秒內回應（{label}）。",
+      "minutes": "Stella 的雲端未在 {count} 分鐘內回應（{label}）。"
+    },
+    "inactivity": {
+      "seconds": "Stella 的雲端已有 {count} 秒沒有回應（{label}）。",
+      "minutes": "Stella 的雲端已有 {count} 分鐘沒有回應（{label}）。"
+    }
+  },
+  "displayPayload": {
+    "title": {
+      "canvas": "畫布",
+      "file": "檔案",
+      "document": "文件",
+      "trash": "垃圾桶",
+      "folder": "資料夾",
+      "generatedImages": "生成的圖片",
+      "generatedImage": "生成的圖片",
+      "generatedVideo": "生成的影片",
+      "generatedAudio": "生成的音訊",
+      "generated3dModel": "生成的 3D 模型",
+      "generatedText": "生成的文字"
+    }
+  },
+  "taskLine": {
+    "phrase": {
+      "runningACommand": "正在執行指令",
+      "workingInGit": "正在使用 git",
+      "onAnotherComputer": "在另一台電腦上",
+      "reading": "正在閱讀",
+      "searchingTheFiles": "正在搜尋檔案",
+      "editing": "正在編輯",
+      "runningTests": "正在執行測試",
+      "runningIt": "正在執行",
+      "checkingTheCode": "正在檢查程式碼",
+      "building": "正在建置",
+      "typechecking": "正在進行型別檢查",
+      "linting": "正在進行 lint 檢查",
+      "installingPackages": "正在安裝套件",
+      "deploying": "正在部署",
+      "runningAScript": "正在執行腳本",
+      "lookingForFiles": "正在尋找檔案",
+      "writing": "正在寫入",
+      "searching": "正在搜尋",
+      "searchingTheWeb": "正在搜尋網頁",
+      "readingAPage": "正在閱讀網頁",
+      "startingAHelper": "正在啟動助手",
+      "reportingBack": "正在回報",
+      "messagingStella": "正在傳訊息給 Stella",
+      "messagingAnotherTask": "正在傳訊息給另一個任務",
+      "buildingAView": "正在建立檢視",
+      "checkingSchedules": "正在查看排程",
+      "scheduling": "正在安排排程",
+      "usingTheBrowser": "正在使用瀏覽器",
+      "usingTheComputer": "正在使用電腦",
+      "committing": "正在提交",
+      "pushing": "正在推送",
+      "pulling": "正在拉取",
+      "fetching": "正在抓取",
+      "rebasing": "正在進行 rebase",
+      "merging": "正在合併",
+      "cloning": "正在複製儲存庫",
+      "switchingBranch": "正在切換分支",
+      "settingUpAWorktree": "正在設定 worktree",
+      "stashing": "正在貯存變更",
+      "pickingACommit": "正在揀選提交",
+      "readingHistory": "正在查看歷史記錄",
+      "readingACommit": "正在查看提交",
+      "readingTheDiff": "正在查看差異",
+      "checkingChanges": "正在檢查變更",
+      "searchingTheCode": "正在搜尋程式碼",
+      "stagingChanges": "正在暫存變更",
+      "resetting": "正在重設",
+      "checkingTags": "正在查看標籤",
+      "lookingAround": "正在瀏覽目錄",
+      "checkingSizes": "正在檢查大小",
+      "checkingDiskSpace": "正在檢查磁碟空間",
+      "downloading": "正在下載",
+      "copyingFiles": "正在複製檔案",
+      "movingFiles": "正在移動檔案",
+      "removingFiles": "正在刪除檔案",
+      "makingFolders": "正在建立資料夾",
+      "packingFiles": "正在打包檔案",
+      "unpacking": "正在解壓縮",
+      "processingVideo": "正在處理影片",
+      "inspectingMedia": "正在檢查媒體檔案",
+      "processingImages": "正在處理圖片",
+      "runningContainers": "正在執行容器",
+      "checkingTheCluster": "正在檢查叢集",
+      "queryingTheDatabase": "正在查詢資料庫",
+      "checkingTheGpu": "正在檢查 GPU",
+      "checkingProcesses": "正在檢查處理程序",
+      "stoppingAProcess": "正在停止處理程序",
+      "waiting": "正在等待",
+      "checkingGithub": "正在查看 GitHub",
+      "workingWithCloudflare": "正在使用 Cloudflare",
+      "readingData": "正在讀取資料",
+      "comparingFiles": "正在比較檔案",
+      "checkingOnItsHelpers": "正在查看助手的進度",
+      "stoppingAHelper": "正在停止助手",
+      "lookingAtStella": "正在查看 Stella",
+      "waitingForYou": "正在等你",
+      "fillingInASavedValue": "正在填入已儲存的值",
+      "movingToAnotherComputer": "正在轉移到另一台電腦",
+      "findingATool": "正在尋找工具",
+      "answeringACommand": "正在回應指令",
+      "stoppingACommand": "正在停止指令",
+      "watchingACommand": "正在觀察指令",
+      "makingAnImage": "正在生成圖片",
+      "generatingMedia": "正在生成媒體",
+      "checkingOnMedia": "正在查看媒體生成進度",
+      "usingX": "正在使用 X",
+      "makingAVideo": "正在製作影片",
+      "checkingItsNotes": "正在翻看筆記",
+      "makingANote": "正在做筆記",
+      "lookingBackThroughHistory": "正在回顧歷史記錄",
+      "checkingOnAnotherTask": "正在查看另一個任務的進度",
+      "checkingTasks": "正在查看任務"
+    },
+    "searchingWebFor": "正在網路上搜尋「{query}」",
+    "searchingFor": "正在搜尋「{query}」",
+    "buildingTitle": "正在建立「{title}」",
+    "startingHelperFor": "正在啟動助手：{description}",
+    "readingName": "正在閱讀 {name}",
+    "lookingAtName": "正在查看 {name}",
+    "editingName": "正在編輯 {name}",
+    "writingName": "正在寫入 {name}",
+    "runningName": "正在執行 {name}",
+    "browsingHost": "正在瀏覽 {host}",
+    "fetchingHost": "正在抓取 {host}",
+    "downloadingHost": "正在從 {host} 下載",
+    "onHost": "在 {host} 上",
+    "innerOnHost": "{inner}（在 {host} 上）"
   }
 }

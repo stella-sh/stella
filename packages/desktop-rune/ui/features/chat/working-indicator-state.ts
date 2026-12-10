@@ -1,12 +1,19 @@
 import type { TaskItem } from "@/features/chat/lib/event-transforms";
 import { isStandaloneTaskStatusText } from "@/features/chat/lib/event-transforms";
+import { translateNow } from "@/shared/i18n";
 import {
-  computeStatus,
+  computeStatusRef,
+  computeStillStatusRef,
+  getWorkingIndicatorThinkingRef,
   normalizeDisplayStatusText,
 } from "@stella/contracts/working-status";
+import {
+  normalizeTranslatedStatusText,
+  translateWorkingStatusRef,
+  translateWorkingStatusText,
+} from "@/features/chat/working-status-text";
 
 export {
-  getWorkingIndicatorThinkingText,
   WORKING_INDICATOR_LONG_THINKING_MS,
   WORKING_INDICATOR_LONG_TOOL_MS,
   WORKING_INDICATOR_THINKING_LABEL_MS,
@@ -21,7 +28,16 @@ export const WORKING_INDICATOR_DOTS_SETTLE_MS = 400;
 
 export const WORKING_INDICATOR_HANDOFF_MS = 240;
 
-export const WORKING_INDICATOR_COMPACTING_TEXT = "Compacting";
+export const WORKING_INDICATOR_COMPACTING_KEY = "app.chat.working.compacting";
+
+export const getWorkingIndicatorThinkingText = (elapsedMs: number): string =>
+  translateWorkingStatusRef(getWorkingIndicatorThinkingRef(elapsedMs));
+
+export const getWorkingIndicatorStillText = (toolName: string): string =>
+  translateWorkingStatusRef(computeStillStatusRef(toolName));
+
+const translatedStatus = (args: { toolName?: string; seed?: string }): string =>
+  translateWorkingStatusRef(computeStatusRef(args));
 
 export type InlineWorkingIndicatorProps = {
   runningTool?: string;
@@ -148,7 +164,7 @@ export function getRunningTaskIndicatorText(
   const statusText = normalizeDisplayStatusText(task.statusText);
   if (!statusText) return undefined;
   if (statusText === task.description.trim()) return undefined;
-  return statusText;
+  return translateWorkingStatusText(statusText);
 }
 
 export function getInlineWorkingIndicatorActive({
@@ -187,14 +203,14 @@ export function getWorkingIndicatorDisplayStatus({
   tasks?: TaskItem[];
 }): string {
   if (status) {
-    return normalizeDisplayStatusText(status) ?? status;
+    return normalizeTranslatedStatusText(status) ?? status;
   }
 
   if (tasks && tasks.length > 0) {
     const task = tasks[0];
     if (task.status === "completed") {
-      const taskText = normalizeDisplayStatusText(task.statusText);
-      return taskText ? `Done · ${taskText}` : "Done";
+      const taskText = normalizeTranslatedStatusText(task.statusText);
+      return taskText ? translateNow("app.chat.working.doneWith", { status: taskText }) : translateNow("app.chat.working.done");
     }
     if (task.status === "running") {
       const statusText = getRunningTaskIndicatorText(task);
@@ -205,11 +221,11 @@ export function getWorkingIndicatorDisplayStatus({
         return statusText;
       }
       if (toolName) {
-        return computeStatus({ toolName, seed: toolCallId });
+        return translatedStatus({ toolName, seed: toolCallId });
       }
-      return computeStatus({ toolName: "spawn_agent", seed: "" });
+      return translatedStatus({ toolName: "spawn_agent", seed: "" });
     }
   }
 
-  return computeStatus({ toolName, seed: toolCallId });
+  return translatedStatus({ toolName, seed: toolCallId });
 }

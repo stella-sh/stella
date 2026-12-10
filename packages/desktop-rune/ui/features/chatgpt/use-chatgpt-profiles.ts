@@ -4,6 +4,7 @@ import type {
   ChatGptProfilesState,
 } from "@stella/contracts/chatgpt-siwc-types";
 import { subscribeBackendAccount } from "@/platform/backend/backend-client";
+import { translateNow } from "@/shared/i18n";
 
 type StoreSnapshot = {
   state: ChatGptProfilesState | null;
@@ -119,7 +120,7 @@ export function useChatGptProfiles() {
       enablePlanUsage?: boolean;
     }): Promise<ChatGptProfileSummary | null> => {
       const run = window.desktop?.system?.signInChatGpt;
-      if (!run) throw new Error("ChatGPT sign-in on this computer needs the Stella desktop app.");
+      if (!run) throw new Error(translateNow("chatgptLogin.needsDesktop"));
       const signInGen = generation;
       update({ signingIn: true });
       try {

@@ -1,7 +1,8 @@
 import {
-  deviceFileNoPreviewMessage,
-  deviceFileUnavailableMessage,
+  deviceFileNoPreviewText,
+  deviceFileUnavailableText,
 } from "@stella/contracts/device-files";
+import { translateNow } from "@/shared/i18n";
 import { openDisplayPayloadTab } from "@/features/workspace-display/open-payload";
 import { showToast } from "@/kit";
 import { displayPayloadForStellaFile } from "./stella-file-links";
@@ -37,7 +38,7 @@ export const openLocalPath = async (
       openDisplayPayloadTab({ kind: "folder", filePath, createdAt: Date.now() });
       return null;
     }
-    return deviceFileNoPreviewMessage(filePath, stat.value.deviceName);
+    return deviceFileNoPreviewText(filePath, stat.value.deviceName, translateNow);
   }
   if (stat && !stat.ok && stat.message) return stat.message;
   const api = window.desktop?.system;
@@ -47,15 +48,15 @@ export const openLocalPath = async (
       return null;
     }
     if (!stat?.ok || !api?.showItemInFolder) {
-      return deviceFileUnavailableMessage(null, filePath);
+      return deviceFileUnavailableText(null, filePath, translateNow);
     }
     api.showItemInFolder(filePath);
     return null;
   }
-  if (!api?.openPath) return deviceFileUnavailableMessage(null, filePath);
+  if (!api?.openPath) return deviceFileUnavailableText(null, filePath, translateNow);
   const result = await api.openPath(filePath).catch(() => null);
   if (result?.ok) return null;
-  return result?.error || deviceFileUnavailableMessage(null, filePath);
+  return result?.error || deviceFileUnavailableText(null, filePath, translateNow);
 };
 
 export const showOpenPathError = (error: string) => {

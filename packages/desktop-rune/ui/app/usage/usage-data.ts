@@ -1,4 +1,5 @@
 import type { LocalModelUsageRecord } from "@stella/contracts/local-chat";
+import { translateNow } from "@/shared/i18n";
 import { getCachedDateTimeFormat } from "./format";
 
 export type UsageRange = "24h" | "7d" | "30d" | "all";
@@ -320,7 +321,7 @@ export const buildUsageTimeline = (
 export const executionLabel = (
   record: Pick<LocalModelUsageRecord, "agentType" | "agentDepth">,
 ) => {
-  if (record.agentType === "orchestrator") return "Orchestrator";
-  if ((record.agentDepth ?? 0) > 1) return "Sub-agent";
-  return "Agent";
+  if (record.agentType === "orchestrator") return translateNow("app.usage.execution.orchestrator");
+  if ((record.agentDepth ?? 0) > 1) return translateNow("app.usage.execution.subAgent");
+  return translateNow("app.usage.execution.agent");
 };
