@@ -5166,6 +5166,11 @@
       "notifyGroup": "{name} กำลังโทรหากลุ่ม",
       "accept": "รับสาย",
       "decline": "ปฏิเสธ"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

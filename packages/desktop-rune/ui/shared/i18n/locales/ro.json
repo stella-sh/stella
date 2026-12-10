@@ -5298,6 +5298,11 @@
       "notifyGroup": "{name} sună grupul",
       "accept": "Acceptă",
       "decline": "Refuză"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

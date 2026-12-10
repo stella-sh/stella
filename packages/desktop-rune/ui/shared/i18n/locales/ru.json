@@ -5363,6 +5363,11 @@
       "notifyGroup": "{name} звонит группе",
       "accept": "Принять",
       "decline": "Отклонить"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

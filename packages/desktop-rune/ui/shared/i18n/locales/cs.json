@@ -5363,6 +5363,11 @@
       "notifyGroup": "{name} volá skupině",
       "accept": "Přijmout",
       "decline": "Odmítnout"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

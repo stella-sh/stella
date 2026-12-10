@@ -26,6 +26,7 @@ import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
 import { CallHeaderButton } from "../calls/CallHeaderButton";
+import { CallLine } from "../calls/CallLine";
 
 const NAME = look(fontSize.sm, 600, { lh: 1.3 });
 const SMALL = look(fontSize.xs, 400, { lh: 1.35 });
@@ -57,14 +58,33 @@ type Row =
   | { kind: "day"; key: string; at: number }
   | { kind: "unread"; key: string }
   | { kind: "system"; key: string; message: SocialMessage }
+  | { kind: "call"; key: string; seq: number; started: SocialMessage | null; ended: SocialMessage | null }
   | { kind: "message"; key: string; message: SocialMessage; first: boolean; last: boolean };
 
 export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread: number): Row[] {
   const rows: Row[] = [];
+  // A call reads as one line: each call_started pairs with the next call_ended, which carries it.
+  const startedOf = new Map<number, SocialMessage>();
+  let open: SocialMessage | null = null;
+  for (const m of messages) {
+    if (m.system?.event === "call_started") open = m;
+    else if (m.system?.event === "call_ended" && open) {
+      startedOf.set(m.seq, open);
+      open = null;
+    }
+  }
+  const paired = new Set([...startedOf.values()].map((m) => m.seq));
   let prev: SocialMessage | null = null;
   messages.forEach((m, i) => {
+    if (paired.has(m.seq)) return;
     if (!prev || !sameDay(prev.createdAt, m.createdAt)) rows.push({ kind: "day", key: `day-${m.seq}`, at: m.createdAt });
     if (unread > 0 && m.seq === lastReadSeq + 1) rows.push({ kind: "unread", key: "unread" });
+    if (m.system?.event === "call_started" || m.system?.event === "call_ended") {
+      const started = m.system.event === "call_started" ? m : (startedOf.get(m.seq) ?? null);
+      rows.push({ kind: "call", key: `m-${m.seq}`, seq: started?.seq ?? m.seq, started, ended: m.system.event === "call_ended" ? m : null });
+      prev = m;
+      return;
+    }
     if (m.system) {
       rows.push({ kind: "system", key: `m-${m.seq}`, message: m });
       prev = m;
@@ -770,6 +790,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
                     <box grow={1} h={1} fill={l.divider} />
                   </row>
                 );
+              if (row.kind === "call") return <CallLine key={row.key} id={`messages-msg-${row.seq}`} started={row.started} ended={row.ended} people={people} meId={meId} conversation={conversation ?? null} />;
               if (row.kind === "system")
                 return (
                   <row key={row.key} id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>

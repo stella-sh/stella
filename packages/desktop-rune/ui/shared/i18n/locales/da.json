@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} ringer til gruppen",
       "accept": "Accepter",
       "decline": "Afvis"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

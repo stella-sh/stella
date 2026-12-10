@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} ruft die Gruppe an",
       "accept": "Annehmen",
       "decline": "Ablehnen"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

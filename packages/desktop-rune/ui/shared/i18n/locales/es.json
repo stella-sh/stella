@@ -5298,6 +5298,11 @@
       "notifyGroup": "{name} está llamando al grupo",
       "accept": "Aceptar",
       "decline": "Rechazar"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} belt de groep",
       "accept": "Accepteren",
       "decline": "Weigeren"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

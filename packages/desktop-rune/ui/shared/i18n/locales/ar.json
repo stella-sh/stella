@@ -5493,6 +5493,11 @@
       "notifyGroup": "{name} يتصل بالمجموعة",
       "accept": "قبول",
       "decline": "رفض"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

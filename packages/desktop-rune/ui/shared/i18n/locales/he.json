@@ -5298,6 +5298,11 @@
       "notifyGroup": "{name} מתקשר/ת לקבוצה",
       "accept": "מענה",
       "decline": "דחייה"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

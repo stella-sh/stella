@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} grubu arıyor",
       "accept": "Kabul et",
       "decline": "Reddet"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

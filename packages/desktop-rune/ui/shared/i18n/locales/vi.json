@@ -5173,6 +5173,11 @@
       "notifyGroup": "{name} đang gọi cho nhóm",
       "accept": "Chấp nhận",
       "decline": "Từ chối"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

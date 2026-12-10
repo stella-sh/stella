@@ -5166,6 +5166,11 @@
       "notifyGroup": "{name} がグループに発信しています",
       "accept": "応答",
       "decline": "拒否"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

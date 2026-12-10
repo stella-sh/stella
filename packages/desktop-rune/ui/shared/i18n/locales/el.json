@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} καλεί το γκρουπ",
       "accept": "Αποδοχή",
       "decline": "Απόρριψη"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} hívja a csoportot",
       "accept": "Fogadás",
       "decline": "Elutasítás"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

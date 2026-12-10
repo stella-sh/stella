@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} ग्रुप को कॉल कर रहे हैं",
       "accept": "स्वीकारें",
       "decline": "अस्वीकारें"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

@@ -5363,6 +5363,11 @@
       "notifyGroup": "{name} dzwoni do grupy",
       "accept": "Odbierz",
       "decline": "Odrzuć"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

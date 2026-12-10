@@ -5166,6 +5166,11 @@
       "notifyGroup": "{name} memanggil grup",
       "accept": "Terima",
       "decline": "Tolak"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

@@ -5166,6 +5166,11 @@
       "notifyGroup": "{name} 正在呼叫群組",
       "accept": "接聽",
       "decline": "拒絕"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }

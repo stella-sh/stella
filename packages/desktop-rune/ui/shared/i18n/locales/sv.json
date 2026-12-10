@@ -5233,6 +5233,11 @@
       "notifyGroup": "{name} ringer gruppen",
       "accept": "Acceptera",
       "decline": "Avböj"
+    },
+    "timeline": {
+      "call": "Call · {duration}",
+      "missed": "Missed call",
+      "noAnswer": "No answer"
     }
   }
 }
