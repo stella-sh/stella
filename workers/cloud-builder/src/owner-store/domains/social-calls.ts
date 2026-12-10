@@ -149,7 +149,7 @@ export const socialCallsDomain = {
     "social.callSignal": {
       scope: "owner",
       maxBodyBytes: 160 * 1024,
-      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device(), signal: json({ maxBytes: 150 * 1024 }) as Parser<SocialCallSignal>, leg: optional(literal("main", "screen")) }),
+      parse: object({ conversationId: conversation(), callId: callId(), deviceId: device(), signal: json({ maxBytes: 150 * 1024 }) as Parser<SocialCallSignal>, leg: optional(literal("main", "screen")), sessionId: optional(string({ min: 16, max: 128 })) }),
       handler: async (ctx, args) => {
         const identity = me(ctx);
         const { channelId } = target(args.conversationId);
@@ -161,6 +161,7 @@ export const socialCallsDomain = {
           deviceId: args.deviceId,
           signal: args.signal,
           ...(args.leg ? { leg: args.leg } : {}),
+          ...(args.sessionId ? { sessionId: args.sessionId } : {}),
         });
       },
     },

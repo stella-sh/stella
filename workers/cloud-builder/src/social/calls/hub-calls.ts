@@ -66,7 +66,7 @@ export type HubCallPush = {
 
 export type HubCallInput =
   | { op: "join"; identity: HubIdentity; channelId: string; deviceId: string; muted: boolean; ring: boolean }
-  | { op: "signal"; personId: string; channelId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen" }
+  | { op: "signal"; personId: string; channelId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen"; sessionId?: string }
   | { op: "screen"; personId: string; channelId: string; callId: string; deviceId: string; open: boolean }
   | {
       op: "update";

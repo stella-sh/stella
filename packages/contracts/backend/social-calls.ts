@@ -92,6 +92,10 @@ export type SocialCallSignalResult = {
   /** The SFU's answer (publish) or offer that needs an answer (subscribe). */
   sdp?: SocialCallSdp;
   requiresImmediateRenegotiation?: boolean;
+  /**
+   * Per track. A subscribe track the hub refuses (its owner left, or it isn't theirs) comes back with
+   * `error` and no `mid`, while the rest of the batch goes ahead: back off on that track only.
+   */
   tracks?: Array<{ mid?: string; trackName?: string; sessionId?: string; error?: string }>;
 };
 
@@ -111,8 +115,12 @@ export type SocialCallCalls = {
     result: { call: SocialCall; sessionId: string; iceServers: SocialIceServer[] };
   };
   "social.callSignal": {
-    /** `leg` "screen" talks to the native screen publisher's session (see `social.callScreen`). */
-    args: { conversationId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen" };
+    /**
+     * `leg` "screen" talks to the native screen publisher's session (see `social.callScreen`).
+     * `sessionId` is the session this signal belongs to: a signal from a connection that a re-join
+     * replaced is refused (CONFLICT) instead of landing on the new one.
+     */
+    args: { conversationId: string; callId: string; deviceId: string; signal: SocialCallSignal; leg?: "main" | "screen"; sessionId?: string };
     result: SocialCallSignalResult;
   };
   /** Mute/deafen/published tracks changed; also the heartbeat (empty change). */
