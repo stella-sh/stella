@@ -23,6 +23,7 @@ import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
 import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
 import { openReceivedFile } from "./received-files";
+import { linkHref } from "../../chat/text-links";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -174,7 +175,7 @@ export function MessageText({ m, color, mine = false, conversationId }: { m: Soc
       <PeopleMarkdown id={`social:${m.id}:${m.editedAt ?? 0}`} text={text} chat={chat} mine={mine} />
     </col>
   ) : (
-    <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={openPersonLink} />
+    <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={(link) => { const href = linkHref(spans, link); if (href) openPersonLink(href); }} />
   );
   if (m.emotes) return <EmoteMessageText m={m} color={color} mine={mine} communityId={communityId} fallback={plain} />;
   return plain;
