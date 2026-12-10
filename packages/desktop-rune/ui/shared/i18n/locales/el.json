@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Χρήση χρώματος φόντου {name}",
       "useBackgroundLabel": "Χρήση φόντου {name}",
       "useThemeLabel": "Χρήση θέματος {name}",
-      "voiceSection": "Φωνή"
+      "voiceSection": "Φωνή",
+      "providers": "Πάροχοι"
     },
     "sidebar": {
       "searchPlaceholder": "Αναζήτηση σε δραστηριότητα και αρχεία",

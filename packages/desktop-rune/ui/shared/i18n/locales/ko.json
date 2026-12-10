@@ -1848,7 +1848,8 @@
       "useBackgroundColorLabel": "{name} 배경색 사용",
       "useBackgroundLabel": "{name} 배경 사용",
       "useThemeLabel": "{name} 테마 사용",
-      "voiceSection": "음성"
+      "voiceSection": "음성",
+      "providers": "제공업체"
     },
     "sidebar": {
       "searchPlaceholder": "활동과 파일 검색",

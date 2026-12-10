@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Käytä taustaväriä {name}",
       "useBackgroundLabel": "Käytä taustaa {name}",
       "useThemeLabel": "Käytä teemaa {name}",
-      "voiceSection": "Ääni"
+      "voiceSection": "Ääni",
+      "providers": "Palveluntarjoajat"
     },
     "sidebar": {
       "searchPlaceholder": "Hae toiminnasta ja tiedostoista",

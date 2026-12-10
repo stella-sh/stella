@@ -1878,7 +1878,8 @@
       "useBackgroundColorLabel": "Использовать цвет фона {name}",
       "useBackgroundLabel": "Использовать фон {name}",
       "useThemeLabel": "Использовать тему {name}",
-      "voiceSection": "Голос"
+      "voiceSection": "Голос",
+      "providers": "Провайдеры"
     },
     "sidebar": {
       "searchPlaceholder": "Искать в активности и файлах",

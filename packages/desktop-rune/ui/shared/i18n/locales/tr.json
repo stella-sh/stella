@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Şu arka plan rengini kullan: {name}",
       "useBackgroundLabel": "Şu arka planı kullan: {name}",
       "useThemeLabel": "Şu temayı kullan: {name}",
-      "voiceSection": "Ses"
+      "voiceSection": "Ses",
+      "providers": "Sağlayıcılar"
     },
     "sidebar": {
       "searchPlaceholder": "Etkinlik ve dosyalarda ara",

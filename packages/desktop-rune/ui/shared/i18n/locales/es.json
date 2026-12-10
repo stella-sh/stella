@@ -1868,7 +1868,8 @@
       "useBackgroundColorLabel": "Usar el color de fondo {name}",
       "useBackgroundLabel": "Usar el fondo {name}",
       "useThemeLabel": "Usar el tema {name}",
-      "voiceSection": "Voz"
+      "voiceSection": "Voz",
+      "providers": "Proveedores"
     },
     "sidebar": {
       "searchPlaceholder": "Buscar actividad y archivos",

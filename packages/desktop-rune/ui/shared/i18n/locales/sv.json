@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Använd bakgrundsfärgen {name}",
       "useBackgroundLabel": "Använd bakgrunden {name}",
       "useThemeLabel": "Använd temat {name}",
-      "voiceSection": "Röst"
+      "voiceSection": "Röst",
+      "providers": "Leverantörer"
     },
     "sidebar": {
       "searchPlaceholder": "Sök i aktivitet och filer",

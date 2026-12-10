@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "{name} बैकग्राउंड रंग इस्तेमाल करें",
       "useBackgroundLabel": "{name} बैकग्राउंड इस्तेमाल करें",
       "useThemeLabel": "{name} थीम इस्तेमाल करें",
-      "voiceSection": "आवाज़"
+      "voiceSection": "आवाज़",
+      "providers": "प्रदाता"
     },
     "sidebar": {
       "searchPlaceholder": "गतिविधि और फ़ाइलों में खोजें",

@@ -1848,7 +1848,8 @@
       "useBackgroundColorLabel": "使用{name}背景色",
       "useBackgroundLabel": "使用{name}背景",
       "useThemeLabel": "使用{name}主題",
-      "voiceSection": "語音"
+      "voiceSection": "語音",
+      "providers": "提供者"
     },
     "sidebar": {
       "searchPlaceholder": "搜尋活動與檔案",

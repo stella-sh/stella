@@ -1898,7 +1898,8 @@
       "useBackgroundColorLabel": "استخدام لون خلفية {name}",
       "useBackgroundLabel": "استخدام خلفية {name}",
       "useThemeLabel": "استخدام سِمة {name}",
-      "voiceSection": "الصوت"
+      "voiceSection": "الصوت",
+      "providers": "المزوّدون"
     },
     "sidebar": {
       "searchPlaceholder": "البحث في النشاط والملفات",

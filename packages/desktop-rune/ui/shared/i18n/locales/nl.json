@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Achtergrondkleur {name} gebruiken",
       "useBackgroundLabel": "Achtergrond {name} gebruiken",
       "useThemeLabel": "Thema {name} gebruiken",
-      "voiceSection": "Stem"
+      "voiceSection": "Stem",
+      "providers": "Providers"
     },
     "sidebar": {
       "searchPlaceholder": "Zoek in activiteit en bestanden",

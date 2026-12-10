@@ -1848,7 +1848,8 @@
       "useBackgroundColorLabel": "Dùng màu nền {name}",
       "useBackgroundLabel": "Dùng nền {name}",
       "useThemeLabel": "Dùng chủ đề {name}",
-      "voiceSection": "Giọng nói"
+      "voiceSection": "Giọng nói",
+      "providers": "Nhà cung cấp"
     },
     "sidebar": {
       "searchPlaceholder": "Tìm trong hoạt động và tệp",

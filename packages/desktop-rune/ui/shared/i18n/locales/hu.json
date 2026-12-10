@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Háttérszín használata: {name}",
       "useBackgroundLabel": "Háttér használata: {name}",
       "useThemeLabel": "Téma használata: {name}",
-      "voiceSection": "Hang"
+      "voiceSection": "Hang",
+      "providers": "Szolgáltatók"
     },
     "sidebar": {
       "searchPlaceholder": "Keresés a tevékenységben és a fájlokban",

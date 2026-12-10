@@ -1858,7 +1858,8 @@
       "useBackgroundColorLabel": "Brug baggrundsfarven {name}",
       "useBackgroundLabel": "Brug baggrunden {name}",
       "useThemeLabel": "Brug temaet {name}",
-      "voiceSection": "Stemme"
+      "voiceSection": "Stemme",
+      "providers": "Udbydere"
     },
     "sidebar": {
       "searchPlaceholder": "Søg i aktivitet og filer",

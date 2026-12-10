@@ -1878,7 +1878,8 @@
       "useBackgroundColorLabel": "Použít barvu pozadí {name}",
       "useBackgroundLabel": "Použít pozadí {name}",
       "useThemeLabel": "Použít motiv {name}",
-      "voiceSection": "Hlas"
+      "voiceSection": "Hlas",
+      "providers": "Poskytovatelé"
     },
     "sidebar": {
       "searchPlaceholder": "Hledat v aktivitě a souborech",

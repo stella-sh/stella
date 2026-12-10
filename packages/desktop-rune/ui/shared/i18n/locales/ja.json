@@ -1848,7 +1848,8 @@
       "useBackgroundColorLabel": "{name} の背景色を使う",
       "useBackgroundLabel": "{name} の背景を使う",
       "useThemeLabel": "{name} のテーマを使う",
-      "voiceSection": "音声"
+      "voiceSection": "音声",
+      "providers": "プロバイダ"
     },
     "sidebar": {
       "searchPlaceholder": "アクティビティとファイルを検索",

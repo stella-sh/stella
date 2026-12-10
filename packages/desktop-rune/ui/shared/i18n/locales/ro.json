@@ -1868,7 +1868,8 @@
       "useBackgroundColorLabel": "Folosește culoarea de fundal {name}",
       "useBackgroundLabel": "Folosește fundalul {name}",
       "useThemeLabel": "Folosește tema {name}",
-      "voiceSection": "Voce"
+      "voiceSection": "Voce",
+      "providers": "Furnizori"
     },
     "sidebar": {
       "searchPlaceholder": "Caută în activitate și fișiere",
