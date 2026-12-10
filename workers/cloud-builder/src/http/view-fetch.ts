@@ -115,6 +115,12 @@ const checkResolves = async (hostname: string, env: ViewFetchEnv, signal: AbortS
   if (addresses.some((address) => !isPublicAddress(address))) throw blocked(hostname);
 };
 
+/** One hop of a fetch the backend makes on someone's behalf: refuses anything but the public web, same rules as above. */
+export const checkPublicHop = async (url: URL, env: ViewFetchEnv, signal: AbortSignal): Promise<void> => {
+  checkUrl(url, env);
+  await checkResolves(url.hostname, env, signal);
+};
+
 const dropped = (name: string, exact: Set<string>, prefixes: readonly string[]) => exact.has(name) || prefixes.some((prefix) => name.startsWith(prefix));
 
 export const relayRequestHeaders = (given: Record<string, string> | undefined): Record<string, string> => {
