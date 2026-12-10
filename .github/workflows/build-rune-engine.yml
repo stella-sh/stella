@@ -263,6 +263,8 @@ jobs:
       # that sees the raw build sees this too.
       - name: Sign the darwin engine (master)
         if: runner.os == 'macOS' && !matrix.stored && github.event_name == 'push' && github.ref == 'refs/heads/master'
+        # A signing failure must not keep the raw build from being stored: the publish then signs on macOS itself.
+        continue-on-error: true
         env:
           APPLE_TEAM: ${{ vars.STELLA_APPLE_TEAM_ID || '7UVYHQ763X' }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
