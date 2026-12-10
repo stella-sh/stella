@@ -31,6 +31,8 @@ import {
   VOICE_FAILURE_NOTICE_ID,
 } from "@/features/chat/composer-notice-store";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
+import { CONNECT_AI_NOTICE_ID } from "@/features/own-ai/connect-ai";
+import { needsOwnAiNow } from "@/features/own-ai/own-ai-state";
 import {
   emptyPiChat,
   reducePiChat,
@@ -163,6 +165,9 @@ const clearStaleNotices = (
     conversationId,
     (notice) =>
       notice.id === usageLimit ||
+      // "Connect your AI" stays until an AI is connected or the person closes it: the welcome message landing a
+      // moment after first launch is not a reply that makes it stale.
+      (notice.id === CONNECT_AI_NOTICE_ID && needsOwnAiNow()) ||
       (options.keepVoiceFailure === true &&
         notice.id === VOICE_FAILURE_NOTICE_ID),
   );
