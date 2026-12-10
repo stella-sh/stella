@@ -5251,6 +5251,11 @@
       "shareAudio": "Share audio",
       "share": "Share",
       "cancel": "Cancel"
+    },
+    "errors": {
+      "lost": "The call's connection was lost.",
+      "elsewhere": "You're in this call on another device.",
+      "camera": "Your camera didn't start."
     }
   }
 }

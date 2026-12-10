@@ -5251,6 +5251,11 @@
       "shareAudio": "Sesi paylaş",
       "share": "Paylaş",
       "cancel": "İptal"
+    },
+    "errors": {
+      "lost": "Aramanın bağlantısı koptu.",
+      "elsewhere": "Bu aramaya başka bir cihazdan katılıyorsun.",
+      "camera": "Kameran başlamadı."
     }
   }
 }

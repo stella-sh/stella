@@ -5251,6 +5251,11 @@
       "shareAudio": "Geluid delen",
       "share": "Delen",
       "cancel": "Annuleren"
+    },
+    "errors": {
+      "lost": "De verbinding met het gesprek is verbroken.",
+      "elsewhere": "Je zit in dit gesprek op een ander apparaat.",
+      "camera": "Je camera is niet gestart."
     }
   }
 }

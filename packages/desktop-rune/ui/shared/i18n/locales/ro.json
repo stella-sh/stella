@@ -5316,6 +5316,11 @@
       "shareAudio": "Partajează sunetul",
       "share": "Partajează",
       "cancel": "Anulează"
+    },
+    "errors": {
+      "lost": "Conexiunea apelului s-a pierdut.",
+      "elsewhere": "Ești în acest apel pe alt dispozitiv.",
+      "camera": "Camera nu a pornit."
     }
   }
 }

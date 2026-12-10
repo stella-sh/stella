@@ -5251,6 +5251,11 @@
       "shareAudio": "Audio teilen",
       "share": "Teilen",
       "cancel": "Abbrechen"
+    },
+    "errors": {
+      "lost": "Die Verbindung zum Anruf wurde unterbrochen.",
+      "elsewhere": "Du bist auf einem anderen Gerät in diesem Anruf.",
+      "camera": "Deine Kamera ist nicht gestartet."
     }
   }
 }

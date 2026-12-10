@@ -5381,6 +5381,11 @@
       "shareAudio": "Udostępnij dźwięk",
       "share": "Udostępnij",
       "cancel": "Anuluj"
+    },
+    "errors": {
+      "lost": "Utracono połączenie z rozmową.",
+      "elsewhere": "Jesteś w tej rozmowie na innym urządzeniu.",
+      "camera": "Kamera się nie uruchomiła."
     }
   }
 }

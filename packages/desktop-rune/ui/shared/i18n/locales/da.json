@@ -5251,6 +5251,11 @@
       "shareAudio": "Del lyd",
       "share": "Del",
       "cancel": "Annuller"
+    },
+    "errors": {
+      "lost": "Forbindelsen til opkaldet blev afbrudt.",
+      "elsewhere": "Du er med i opkaldet på en anden enhed.",
+      "camera": "Dit kamera startede ikke."
     }
   }
 }

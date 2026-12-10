@@ -5316,6 +5316,11 @@
       "shareAudio": "Condividi audio",
       "share": "Condividi",
       "cancel": "Annulla"
+    },
+    "errors": {
+      "lost": "La connessione alla chiamata si è interrotta.",
+      "elsewhere": "Sei in questa chiamata su un altro dispositivo.",
+      "camera": "La fotocamera non si è avviata."
     }
   }
 }

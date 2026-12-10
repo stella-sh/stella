@@ -5251,6 +5251,11 @@
       "shareAudio": "Hang megosztása",
       "share": "Megosztás",
       "cancel": "Mégse"
+    },
+    "errors": {
+      "lost": "Megszakadt a hívás kapcsolata.",
+      "elsewhere": "Egy másik eszközön vagy ebben a hívásban.",
+      "camera": "A kamerád nem indult el."
     }
   }
 }

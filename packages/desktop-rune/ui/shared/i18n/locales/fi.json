@@ -5251,6 +5251,11 @@
       "shareAudio": "Jaa ääni",
       "share": "Jaa",
       "cancel": "Peruuta"
+    },
+    "errors": {
+      "lost": "Puhelun yhteys katkesi.",
+      "elsewhere": "Olet tässä puhelussa toisella laitteella.",
+      "camera": "Kamerasi ei käynnistynyt."
     }
   }
 }

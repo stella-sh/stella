@@ -5251,6 +5251,11 @@
       "shareAudio": "Del lyd",
       "share": "Del",
       "cancel": "Avbryt"
+    },
+    "errors": {
+      "lost": "Forbindelsen til samtalen ble brutt.",
+      "elsewhere": "Du er med i samtalen på en annen enhet.",
+      "camera": "Kameraet ditt startet ikke."
     }
   }
 }

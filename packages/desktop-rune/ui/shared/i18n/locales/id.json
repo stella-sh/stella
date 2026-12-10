@@ -5184,6 +5184,11 @@
       "shareAudio": "Bagikan audio",
       "share": "Bagikan",
       "cancel": "Batal"
+    },
+    "errors": {
+      "lost": "Koneksi panggilan terputus.",
+      "elsewhere": "Anda ada di panggilan ini di perangkat lain.",
+      "camera": "Kamera Anda tidak menyala."
     }
   }
 }

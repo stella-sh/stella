@@ -5191,6 +5191,11 @@
       "shareAudio": "Chia sẻ âm thanh",
       "share": "Chia sẻ",
       "cancel": "Hủy"
+    },
+    "errors": {
+      "lost": "Mất kết nối cuộc gọi.",
+      "elsewhere": "Bạn đang tham gia cuộc gọi này trên thiết bị khác.",
+      "camera": "Camera của bạn không khởi động được."
     }
   }
 }

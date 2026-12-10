@@ -5316,6 +5316,11 @@
       "shareAudio": "Compartir audio",
       "share": "Compartir",
       "cancel": "Cancelar"
+    },
+    "errors": {
+      "lost": "Se perdió la conexión de la llamada.",
+      "elsewhere": "Estás en esta llamada desde otro dispositivo.",
+      "camera": "Tu cámara no se inició."
     }
   }
 }

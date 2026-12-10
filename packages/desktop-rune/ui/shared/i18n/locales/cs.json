@@ -5381,6 +5381,11 @@
       "shareAudio": "Sdílet zvuk",
       "share": "Sdílet",
       "cancel": "Zrušit"
+    },
+    "errors": {
+      "lost": "Spojení hovoru bylo ztraceno.",
+      "elsewhere": "V tomto hovoru jste na jiném zařízení.",
+      "camera": "Kameru se nepodařilo spustit."
     }
   }
 }
