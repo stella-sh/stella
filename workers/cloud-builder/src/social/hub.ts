@@ -167,6 +167,11 @@ const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
   (sql) => {
     sql.exec("ALTER TABLE messages ADD COLUMN hidden_from TEXT");
   },
+  (sql) => {
+    sql.exec(`CREATE TABLE IF NOT EXISTS reaction_emotes (
+       channel_id TEXT NOT NULL, seq INTEGER NOT NULL, emoji TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
+       PRIMARY KEY (channel_id, seq, emoji))`);
+  },
 ];
 
 const previewEmotes = (text: string, emotes: Record<string, string>): { emotes?: Record<string, string> } => {
