@@ -179,7 +179,7 @@ export class ScreenPublisher {
   }
 
   private emit(event: ScreenShareEvent) {
-    if (event.t === "log" && event.level !== "debug") console.error(`[screen-share] ${event.text}`);
+    if (event.t === "log") (event.level === "debug" ? console.log : console.error)(`[screen-share] ${event.text}`);
     if (event.t === "state") console.error(`[screen-share] ${event.state}: ${JSON.stringify(event)}`);
     for (const listener of this.listeners) listener(event);
   }
