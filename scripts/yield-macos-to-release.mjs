@@ -7,7 +7,9 @@
 //                                                                     that hold or wait for one, each with a note (a
 //                                                                     neutral check run on its commit) naming the release
 //   node scripts/yield-macos-to-release.mjs resume --for <run id>   once that release run succeeded: re-run what it made
-//                                                                     yield, unless a newer run of the same branch exists
+//                                                                     yield, unless a newer run of the same branch exists;
+//                                                                     when it failed: wait (45 min) for a re-run of it and
+//                                                                     watch that like yield (a re-run sends no event)
 // Never touched: master's push runs, release-line runs (release*/ branches) and dispatches on master or a release line
 // that aren't engine-pin-gate runs ("Build Rune Engine for <sha> (<branch>, <targets>)"). --dry-run says what it would do.
 // Needs GH_TOKEN (actions: write, checks: write) and GITHUB_REPOSITORY.
@@ -88,12 +90,11 @@ const yieldFeatureRuns = async (yielded, forJobs) => {
   }
 };
 
-if (mode === "yield") {
-  // Watch the release run until it ends (or its macOS jobs have all started): whenever one of its jobs waits for a
-  // macOS runner, feature runs holding or waiting for one are cancelled. A release that needs no macOS (stored, signed
-  // builds) never makes anything yield.
+// Watch the release run until its current attempt ends: whenever one of its jobs waits for a macOS runner, feature
+// runs holding or waiting for one are cancelled. A release that needs no macOS (stored, signed builds) makes nothing yield.
+const watchAttempt = async (minutes) => {
   const yielded = new Set();
-  const deadline = Date.now() + Number(option("--watch-minutes") ?? 90) * 60000;
+  const deadline = Date.now() + minutes * 60000;
   let waited = false;
   while (Date.now() < deadline) {
     const now = await get(`actions/runs/${releaseRunId}`);
@@ -103,15 +104,31 @@ if (mode === "yield") {
     if (waiting.length) {
       waited = true;
       await yieldFeatureRuns(yielded, waiting.map((job) => job.name).join(", "));
-    } else if (own.length && own.every((job) => job.status !== "queued") && dryRun) break;
+    }
     if (dryRun) break;
     await new Promise((resolve) => setTimeout(resolve, 20000));
   }
   if (!yielded.size) say(waited ? "Its macOS jobs waited, but no feature Build Rune Engine run held or waited for a macOS runner." : "It never waited for a macOS runner: nothing yielded.");
+};
+
+if (mode === "yield") {
+  await watchAttempt(Number(option("--watch-minutes") ?? 90));
 } else {
   // resume: re-run the runs this release made yield, once it has succeeded.
   if (release.conclusion !== "success") {
-    say(`${release.name} ${releaseRunId} ended ${release.conclusion}: nothing re-run yet (a re-run of it yields again; the engine pin gate re-dispatches its own runs after a 30 min cool-down).`);
+    // GitHub sends no "requested" event for a re-run (seen on #103's publish), so this job waits for one itself and
+    // watches it as the yield job would. The re-run's own "completed" event then resumes or waits again.
+    say(`${release.name} ${releaseRunId} attempt ${release.run_attempt} ended ${release.conclusion}: nothing re-run yet; waiting for a re-run of it to give the macOS runners to.`);
+    const deadline = Date.now() + Number(option("--rerun-wait-minutes") ?? 45) * 60000;
+    while (Date.now() < deadline && !dryRun) {
+      const now = await get(`actions/runs/${releaseRunId}`);
+      if (now.run_attempt > release.run_attempt && now.status !== "completed") {
+        say(`Attempt ${now.run_attempt} started.`);
+        await watchAttempt(Number(option("--watch-minutes") ?? 90));
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 30000));
+    }
   } else {
     const since = release.run_started_at ?? release.created_at;
     const cancelled = ((await get(`actions/workflows/build-rune-engine.yml/runs?status=cancelled&per_page=100&created=>=${since.slice(0, 10)}`)).workflow_runs ?? [])
