@@ -37,6 +37,7 @@ import { RemoteExecutionConsentLayer } from "../global/execution/RemoteExecution
 import { DeviceWorkOfferLayer } from "../global/execution/DeviceWorkOfferLayer";
 import { PresenceBridge } from "../features/presence/PresenceBridge";
 import { SavedValuesDeviceLayer } from "@/global/saved-values/SavedValuesDeviceLayer";
+import { CallRuntime } from "../features/calls/CallRuntime";
 
 function ToastProvider({ children }: { children: ReactNode }) {
   return (
@@ -115,6 +116,7 @@ function App() {
         {platformCapabilities.nativeBridges ? <SelfHostLayer /> : null}
         {platformCapabilities.nativeBridges ? <NearbyRequestLayer /> : null}
         <FullShell />
+        {platformCapabilities.nativeBridges ? <CallRuntime /> : null}
       </ChatStoreProvider>
       <LookRuntime />
       <LaunchSplash />

@@ -49,6 +49,7 @@ import { MessagesMain, MessagesOverlays, MessagesSidebar, useSidePanelOverlays }
 import { MessagesComposer } from "../features/messages/MessagesComposer";
 import { useNeedsProfile } from "../features/messages/profile";
 import { SIDE_PANEL_W, useMessagesPanel } from "../features/messages/search/panel-store";
+import { CallBar } from "../features/calls/CallBar";
 
 export type { ChatColumnProps };
 
@@ -460,6 +461,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
             <col w="full" onLayout={composerArea.chatAbove}>
               {peopleShown ? null : <ComposerStackPeek replyPeek={chatReplyPeek} />}
               {peopleShown ? null : <AboveComposerCards conversationId={conversationId} starters={showStarters} />}
+              <CallBar onScreen={peopleConversationId} />
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
               {peopleShown ? (peopleConversationId ? <MessagesComposer conversationId={peopleConversationId} /> : null) : renderComposer(null)}

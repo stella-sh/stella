@@ -25,6 +25,7 @@ import { handleBesideName } from "./person-name";
 import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
+import { CallHeaderButton } from "../calls/CallHeaderButton";
 
 const NAME = look(fontSize.sm, 600, { lh: 1.3 });
 const SMALL = look(fontSize.xs, 400, { lh: 1.35 });
@@ -609,7 +610,7 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
         </row>
       </col>
       <row gap={2} align="center" shrink={false}>
-        <IconButton id="messages-header-call" icon={MessagesIcons.Phone} label={t("messages.header.call")} title={t("messages.header.call")} size="md" />
+        <CallHeaderButton conversation={conversation} />
         <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" active={panel.kind === "pins"} onPress={() => messagesPanel.toggle("pins")} />
         <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" active={panel.kind === "search"} onPress={() => messagesPanel.toggle("search")} />
         {p.team && listHidden ? <TeamMenuButton team={p.team} size="md" /> : null}
