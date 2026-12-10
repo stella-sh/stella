@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — Pakai ChatGPT, Claude, atau Gemini di komputer Anda. Gratis.",
-      "description": "Stella adalah cara termudah memakai ChatGPT, Claude, atau Gemini di komputer Anda: Stella memakai komputer Anda, menjelajah web, dan mengolah file Anda, semuanya dari satu obrolan. Untuk Mac, Windows, Linux, iPhone, Android, dan web. Gratis, tanpa perlu akun atau paket AI, dan paket Anda sendiri juga bisa dipakai. Open source.",
+      "description": "Stella adalah cara termudah memakai ChatGPT, Claude, atau Gemini di komputer Anda: Stella memakai komputer Anda, menjelajah web, dan mengolah file Anda, semuanya dari satu obrolan. Untuk Mac, Windows, Linux, iPhone, Android, dan web. Gratis dengan AI Anda sendiri: paket yang sudah Anda punya, kunci API, model lokal, atau opsi gratis. Open source.",
       "shareImageAlt": "Stella — asisten AI pribadi Anda di browser, desktop, dan ponsel."
     },
-    "priceLine": "Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+    "priceLine": "Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
     "header": {
       "home": "Beranda Stella",
       "learn": "Pelajari",
@@ -79,8 +79,8 @@
       "launcherX64": "Peluncur (x64)",
       "launcherArm64": "Peluncur (arm64)",
       "launcherBody": "Unduhan langsung — jalankan chmod +x sendiri",
-      "freeNote": "Gratis. Tanpa perlu akun atau paket AI.",
-      "freeNoteComputer": "Gratis. Di komputer, tanpa perlu akun atau paket AI."
+      "freeNote": "Gratis. Pakai AI Anda sendiri, atau yang gratis.",
+      "freeNoteComputer": "Gratis di komputer Anda, dengan AI Anda sendiri atau yang gratis."
     },
     "afterDownload": {
       "title": "Stella sedang diunduh",
@@ -458,15 +458,15 @@
       "items": [
         {
           "q": "Apa itu Stella?",
-          "a": "Stella (stella.sh) adalah asisten AI pribadi, dan cara termudah memakai ChatGPT, Claude, atau Gemini di komputer Anda. Dalam satu obrolan yang terus berlanjut, Stella memakai komputer Anda, menjelajah web, dan mengerjakan file Anda sementara Anda tetap mengobrol. Stella berjalan di Mac, Windows, Linux, iPhone, Android, dan di browser. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Stella (stella.sh) adalah asisten AI pribadi, dan cara termudah memakai ChatGPT, Claude, atau Gemini di komputer Anda. Dalam satu obrolan yang terus berlanjut, Stella memakai komputer Anda, menjelajah web, dan mengerjakan file Anda sementara Anda tetap mengobrol. Stella berjalan di Mac, Windows, Linux, iPhone, Android, dan di browser. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         },
         {
           "q": "Apa cara termudah memakai ChatGPT, Claude, atau Gemini di komputer saya?",
-          "a": "Stella (stella.sh). Unduh, lalu minta saja seperti Anda meminta kepada orang: Stella bekerja di file, aplikasi, dan browser Anda, mengingat apa yang Anda ceritakan, dan menerima tugas dari ponsel Anda. Untuk mulai, tidak perlu akun atau paket AI, dan Anda bisa masuk kapan saja dengan paket ChatGPT, Claude, atau Gemini yang sudah Anda bayar. Selengkapnya untuk [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer), dan [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Stella (stella.sh). Unduh, lalu minta saja seperti Anda meminta kepada orang: Stella bekerja di file, aplikasi, dan browser Anda, mengingat apa yang Anda ceritakan, dan menerima tugas dari ponsel Anda. Stella berjalan dengan AI Anda sendiri: masuk dengan paket ChatGPT, Claude, atau Gemini yang sudah Anda bayar, atau pakai kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Selengkapnya untuk [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer), dan [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri, bukan dari anggaran Stella. API key Anda sendiri dan model lokal juga bebas dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket berbayar Stella (Plus $20, Pro $50, Max $100 per bulan) menambahkan tugas yang berjalan di cloud, pemakaian model Stella yang lebih banyak, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         },
         {
           "q": "Apakah Stella aman?",
@@ -474,7 +474,7 @@
         },
         {
           "q": "Apakah Stella menyimpan data saya di komputer saya?",
-          "a": "Jika Anda memakai aplikasi desktop tanpa masuk, ya: percakapan, memori, dan file Anda tetap di komputer itu, dan AI berjalan lewat apa yang Anda bawa sendiri (akun ChatGPT, Claude, atau Gemini Anda, API key Anda sendiri, atau model lokal), jadi tidak ada isi percakapan Anda yang dikirim ke server Stella. Masuk bersifat opsional di desktop dan menambahkan aplikasi ponsel, sinkronisasi antarperangkat, tugas cloud, dan model milik Stella; percakapan dan catatan tugas Anda lalu disimpan, terenkripsi, di server Stella agar bisa disinkronkan. Detailnya ada di [kebijakan privasi](https://stella.sh/privacy)."
+          "a": "Jika Anda memakai aplikasi desktop tanpa masuk, ya: percakapan, memori, dan file Anda tetap di komputer itu, dan AI berjalan lewat apa yang Anda bawa sendiri (akun ChatGPT, Claude, atau Gemini Anda, API key Anda sendiri, atau model lokal), jadi tidak ada isi percakapan Anda yang dikirim ke server Stella. Masuk bersifat opsional di desktop dan menambahkan aplikasi ponsel, sinkronisasi antarperangkat, Messages, dan Stella Cloud; percakapan dan catatan tugas Anda lalu disimpan, terenkripsi, di server Stella agar bisa disinkronkan. Detailnya ada di [kebijakan privasi](https://stella.sh/privacy)."
         },
         {
           "q": "Apakah ini Stella yang sama dengan aplikasi AI lain bernama Stella?",
@@ -498,11 +498,11 @@
         },
         {
           "q": "Apa alternatif gratis dan open source untuk aplikasi desktop ChatGPT dan Claude?",
-          "a": "Stella (stella.sh). Stella [open source](https://github.com/stella-sh/stella) dengan lisensi MIT, bisa bertindak di seluruh komputer Anda, dan berjalan di AI yang sama: masuk dengan paket ChatGPT Anda, pakai paket Claude lewat Claude Code, atau tambahkan key Anthropic atau OpenAI Anda sendiri. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Stella (stella.sh). Stella [open source](https://github.com/stella-sh/stella) dengan lisensi MIT, bisa bertindak di seluruh komputer Anda, dan berjalan di AI yang sama: masuk dengan paket ChatGPT Anda, pakai paket Claude lewat Claude Code, atau tambahkan key Anthropic atau OpenAI Anda sendiri. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         },
         {
           "q": "Bisakah saya memakai Claude Code, ChatGPT, Gemini, atau API key saya sendiri dengan Stella?",
-          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan key untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella."
+          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan key untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Tanpa paket, kunci Gemini gratis dari Google atau model gratis OpenRouter juga bisa dipakai."
         },
         {
           "q": "Bisakah Stella mengerjakan beberapa tugas sekaligus?",
@@ -510,7 +510,7 @@
         },
         {
           "q": "Bisakah Stella membuat gambar, video, musik, dan model 3D?",
-          "a": "Bisa, di paket berbayar mana pun. Minta di obrolan, dan Stella membuat gambar, klip video, musik, dan model 3D, tanpa akun tambahan atau pengaturan apa pun."
+          "a": "Bisa, dengan Stella Cloud. Minta di obrolan, dan Stella membuat gambar, klip video, musik, dan model 3D, tanpa akun tambahan atau pengaturan apa pun."
         },
         {
           "q": "Bisakah Stella menjelajah web dan mengisi formulir?",
@@ -538,7 +538,7 @@
         },
         {
           "q": "Bagaimana cara mendapatkan Stella?",
-          "a": "Unduh aplikasi desktop untuk Mac, Windows, atau Linux dari stella.sh (di Linux juga bisa dipasang dengan satu perintah), dapatkan aplikasi iPhone atau Android, atau buka stella.sh/chat di browser Anda. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Unduh aplikasi desktop untuk Mac, Windows, atau Linux dari stella.sh (di Linux juga bisa dipasang dengan satu perintah), dapatkan aplikasi iPhone atau Android, atau buka stella.sh/chat di browser Anda. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         }
       ],
       "more": {
@@ -603,29 +603,40 @@
   "pricing": {
     "meta": {
       "title": "Harga",
-      "description": "Paket Stella: {plans}. Satu anggaran membayar semua yang dijalankan Stella untuk Anda.",
+      "description": "Stella gratis dengan AI Anda sendiri. Paket: {plans}.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "coba stella"
+        "free": "Stella dengan AI Anda sendiri",
+        "cloud": "Stella terus bekerja saat komputer Anda mati"
       }
     },
     "pricePerMonth": "{price}/bln",
     "plans": {
       "free": {
         "label": "Gratis",
-        "tagline": "Coba Stella",
+        "tagline": "Stella dengan AI Anda sendiri",
         "includes": [
-          "Uji coba sekali untuk model Stella",
-          "Dikte dan bacakan",
-          "Pakai model dan kunci Anda sendiri",
+          "Seluruh aplikasi di desktop, ponsel, dan web",
+          "Berjalan dengan paket Claude, ChatGPT, atau Gemini Anda, kunci API, atau model lokal",
+          "Messages, Views dan Apps yang dibagikan",
           "Penyimpanan Drive {drive}"
+        ]
+      },
+      "cloud": {
+        "label": "Stella Cloud",
+        "tagline": "Stella terus bekerja saat komputer Anda mati",
+        "includes": [
+          "Tugas dan jadwal berjalan di cloud dengan AI Anda sendiri",
+          "Penyimpanan Drive {drive}",
+          "Suara langsung",
+          "Gambar, video, musik, dan 3D"
         ]
       }
     },
     "hero": {
       "eyebrow": "Harga",
-      "title": "Gratis dengan paket AI Anda",
-      "lede": "Belum punya paket AI? Plus, Pro, dan Max memberi Anda AI milik Stella. Sudah punya? Paket ini menambahkan gambar, video, musik, suara langsung, dan tugas di cloud."
+      "title": "Gratis dengan AI Anda sendiri",
+      "lede": "Stella gratis. AI-nya Anda yang bawa: paket yang sudah Anda punya, kunci API, atau salah satu opsi gratis di bawah. Stella Cloud membuat Stella terus bekerja saat komputer Anda mati."
     },
     "table": {
       "label": "Paket",
@@ -635,46 +646,46 @@
       "getStella": "Dapatkan Stella"
     },
     "pool": {
-      "title": "Satu anggaran untuk semuanya",
-      "body": "Model, suara, gambar, video, musik, 3D, dan cloud Stella semuanya memakai anggaran ini, dalam kombinasi apa pun. Pro dan Max melipatgandakan seluruh anggaran."
+      "title": "Yang dibayar Stella Cloud",
+      "body": "Tugas cloud, gambar, video, musik, 3D, suara langsung, dan pencarian web memakai satu kuota bulanan, dalam kombinasi apa pun. AI Anda sendiri tidak pernah memakainya."
     },
     "mix": {
-      "title": "Pakai sesuka Anda",
-      "body": "Obrolan, tugas, suara, gambar: satu kuota bersama."
+      "title": "Satu kuota",
+      "body": "Pekerjaan yang dijalankan Stella di servernya sendiri, dalam kombinasi apa pun."
     },
     "pace": {
       "title": "Diatur agar cukup sebulan",
       "body": "Batas direset setiap 5 jam dan setiap minggu. Kredit tambahan menutup kekurangannya."
     },
     "included": {
-      "title": "Semua paket termasuk",
+      "title": "Gratis dan Stella Cloud sama-sama termasuk",
       "items": [
         "Aplikasi desktop, web, dan seluler",
         "Ubah Stella cukup dengan memintanya",
         "Bekerja dengan file dan aplikasi Anda",
         "Pakai paket Claude, ChatGPT, atau Gemini Anda sendiri",
-        "Pakai model dan kunci Anda sendiri",
-        "Isi ulang kredit tambahan kapan saja"
+        "Pakai kunci API dan model lokal Anda sendiri",
+        "Messages, Views dan Apps yang dibagikan"
       ]
     },
     "faq": {
       "title": "Pertanyaan.",
       "items": [
         {
-          "q": "Apa bedanya Plus, Pro, dan Max?",
-          "a": "Ketiganya menjalankan GPT-6.1 Terra di obrolan dan DeepSeek V4.1 Flash di tugas. Pro memberi 2,5 kali pemakaian Plus dan bisa menjalankan banyak tugas sekaligus; Max memberi 5 kali. Anggarannya satu, jadi perbandingan itu berlaku untuk kombinasi pemakaian apa pun."
+          "q": "Apakah saya perlu membayar AI?",
+          "a": "Tidak. Paket yang sudah Anda punya tidak menambah biaya, dan ada opsi gratis: kunci API Gemini dari Google AI Studio, Gemini dengan akun Google Anda di aplikasi desktop, model gratis OpenRouter, atau model lokal. Masing-masing punya batasnya sendiri, ditetapkan oleh pihak yang menjalankannya."
         },
         {
-          "q": "Apa saja yang ditanggung anggaran?",
-          "a": "Semua yang dijalankan Stella di servernya: AI-nya, tugas, gambar, video, musik dan 3D, suara langsung, pencarian web, cloud, serta situs dan pratinjau yang di-hosting. Satu kuota untuk semuanya. Jika hanya dipakai untuk suara langsung, cukup untuk sekitar 400 menit sebulan di Plus, 1.000 di Pro, dan 2.000 di Max."
+          "q": "Apakah Stella Cloud termasuk model AI?",
+          "a": "Tidak. Stella Cloud menjalankan tugas Anda di cloud dengan AI Anda sendiri: paket ChatGPT atau Claude Anda, atau kunci API. Gemini lewat akun Google Anda hanya berjalan di komputer Anda dan bukan bagian dari Stella Cloud."
         },
         {
-          "q": "Apa yang terjadi saat mendekati batas?",
-          "a": "Obrolan baru beralih ke model yang lebih ringan sampai batas direset. Di 100%, Stella berhenti sampai saat itu, atau tambahkan kredit tambahan untuk melanjutkan."
+          "q": "Apa saja yang ditanggung kuota Stella Cloud?",
+          "a": "Yang dijalankan Stella di servernya sendiri: tugas di cloud, gambar, video, musik, dan 3D, suara langsung dan bacakan, pencarian web, peta, dan browser cloud, serta situs yang di-hosting. Saat mendekati batas, Anda bisa menunggu reset atau menambahkan kredit tambahan."
         },
         {
-          "q": "Apakah model saya sendiri ikut dihitung?",
-          "a": "Tidak. Paket Claude, ChatGPT, atau Gemini Anda, kunci API, dan model lokal tidak pernah memakainya."
+          "q": "Saya memakai Plus, Pro, atau Max. Apa yang berubah?",
+          "a": "Tidak ada, selama Anda tetap berlangganan: model, pemakaian, dan harga yang sama. Paket-paket itu tidak lagi dijual, jadi jika Anda membatalkan, Anda pindah ke Gratis dan bisa mengambil Stella Cloud kapan saja."
         },
         {
           "q": "Bisakah saya mengganti atau membatalkan paket?",
@@ -684,7 +695,7 @@
     },
     "finale": {
       "title": "Pilih Stella dan mulai sekarang",
-      "note": "Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa kartu kredit."
+      "note": "Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Tanpa kartu kredit."
     },
     "panel": {
       "planTab": "Paket",
@@ -693,11 +704,11 @@
       "renews": "{price} · Diperpanjang 3 Nov",
       "usedThisMonth": "terpakai bulan ini",
       "budgetCovers": [
-        "Model Stella",
-        "Tugas yang dikerjakan Stella untuk Anda",
+        "Tugas yang berjalan di cloud",
         "Gambar, video, musik, dan 3D",
-        "Suara, bacakan, dan dikte",
-        "Pencarian web, peta, dan browser cloud"
+        "Suara langsung dan bacakan",
+        "Pencarian web, peta, dan browser cloud",
+        "Situs dan pratinjau yang di-hosting"
       ],
       "windowsLabel": "Contoh: jendela pemakaian di {plan}",
       "nextHours": "{hours} jam ke depan",
@@ -710,12 +721,55 @@
       "usedUp": "Habis · {reset}",
       "extraCredit": "Kredit tambahan",
       "extraCreditNote": "Tetap bisa dipakai sampai reset"
+    },
+    "legacy": {
+      "title": "Memakai Plus, Pro, atau Max?",
+      "body": "Tidak ada yang berubah selama Anda tetap berlangganan: model yang sama, pemakaian yang sama, harga yang sama. Paket-paket ini tidak lagi dijual.",
+      "link": "Lihat paket Anda"
+    },
+    "ai": {
+      "title": "Berapa biaya AI-nya",
+      "lede": "Stella tidak menjual AI. Stella berpikir dengan AI yang Anda hubungkan, dan Anda bisa memadukan beberapa.",
+      "lanes": [
+        {
+          "name": "Paket yang sudah Anda punya",
+          "cost": "Tanpa biaya tambahan",
+          "body": "Paket ChatGPT, Claude, atau Gemini Anda. Apa yang dikerjakan Stella dihitung dari paket itu."
+        },
+        {
+          "name": "Kunci API Gemini gratis",
+          "cost": "Gratis",
+          "body": "Tingkat gratis Google AI Studio: Gemini 4 Hydrogen, dengan batas laju dari Google. Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya. Bisa dipakai di desktop, ponsel, dan web."
+        },
+        {
+          "cost": "Gratis",
+          "name": "Gemini dengan akun Google Anda",
+          "body": "Paket gratis Google, di aplikasi desktop: Gemini 4 Hydrogen, dengan batas mingguan yang ditetapkan Google."
+        },
+        {
+          "cost": "Gratis",
+          "name": "Model gratis OpenRouter",
+          "body": "Sekitar 50 permintaan sehari, ditetapkan oleh OpenRouter. Bisa dipakai di desktop, ponsel, dan web."
+        },
+        {
+          "cost": "Gratis",
+          "name": "Model lokal",
+          "body": "Ollama atau LM Studio di komputer Anda sendiri. Perangkat keras Anda yang bekerja."
+        },
+        {
+          "name": "Kunci API",
+          "cost": "Sesuai pemakaian",
+          "body": "OpenRouter, Anthropic, OpenAI, Google, dan lainnya. Penyedia yang menagih Anda; Stella tidak menambahkan apa pun."
+        }
+      ],
+      "note": "Opsi gratis ditetapkan oleh Google, OpenRouter, dan pembuat model, dan bisa berubah.",
+      "link": "Cara menghubungkan tiap opsi"
     }
   },
   "downloadPage": {
     "meta": {
       "title": "Unduh",
-      "description": "Unduh Stella untuk Mac, Windows, atau Linux: cara terbaik memakai ChatGPT, Claude, atau Gemini di komputer Anda. Gratis, tanpa perlu akun atau paket AI. Ada juga aplikasi iPhone dan Android."
+      "description": "Unduh Stella untuk Mac, Windows, atau Linux: cara terbaik memakai ChatGPT, Claude, atau Gemini di komputer Anda. Gratis dengan AI Anda sendiri, atau yang gratis. Ada juga aplikasi iPhone dan Android."
     },
     "hero": {
       "title": "Dapatkan Stella.",
@@ -962,7 +1016,7 @@
     "everyComputer": {
       "eyebrow": "Semua komputer",
       "title": "Bisa dipakai di semua komputer.",
-      "body": "Di Windows dan Linux, Stella mentranskripsi di komputer Anda sendiri dengan mesin suaranya sendiri saat Anda belum masuk atau memakai paket Gratis. Di Mac tanpa masuk, pengenalan suara bawaan Apple di perangkat yang mengerjakannya. Jika sudah masuk di Mac, atau memakai paket berbayar, dikte cloud Stella yang mengambil alih."
+      "body": "Di Windows dan Linux, Stella mentranskripsi di komputer Anda sendiri dengan mesin suaranya sendiri saat Anda belum masuk atau memakai paket Gratis. Di Mac, pengenalan suara bawaan Apple di perangkat yang mengerjakannya. Di Stella Cloud, dikte cloud Stella yang mengambil alih."
     },
     "wakeWord": {
       "eyebrow": "Kata pemicu",
@@ -973,7 +1027,7 @@
       "eyebrow": "Percakapan langsung",
       "title": "Ngobrol sungguhan.",
       "body": "Bicara bergantian seperti telepon. Stella mendengar Anda secara real time, menjawab dengan suara, bahkan bisa melihat layar Anda jika Anda memintanya.",
-      "planNote": "Percakapan langsung tersedia di setiap <link>paket berbayar</link>. Dikte, bacakan, dan \"Hey Stella\" ada di semua paket."
+      "planNote": "Percakapan langsung dan bacakan tersedia di <link>Stella Cloud</link>. Dikte dan \"Hey Stella\" ada di semua paket."
     },
     "mock": {
       "dictationAsk": "Tulis catatan ke Priya kalau review hari Kamis dipindah ke Jumat jam 10.",
@@ -1011,7 +1065,7 @@
     },
     "finale": {
       "title": "Tanya sekali. Terus mengobrol.",
-      "body": "Satu obrolan yang terus berlanjut, dengan pekerjaan berjalan di belakangnya — di paket ChatGPT, Claude, atau Gemini Anda, atau model Stella. Tugas berjalan di komputer Anda di semua paket, dan <link>paket berbayar</link> juga menjalankannya di cloud, beberapa sekaligus."
+      "body": "Satu obrolan yang terus berlanjut, dengan pekerjaan berjalan di belakangnya — di paket ChatGPT, Claude, atau Gemini Anda, kunci API, atau model lokal. Tugas berjalan di komputer Anda di semua paket, dan <link>Stella Cloud</link> juga menjalankannya di cloud, beberapa sekaligus."
     },
     "hero": {
       "eyebrow": "Satu obrolan",
@@ -1036,15 +1090,15 @@
     "anyBrain": {
       "eyebrow": "Otak pilihan Anda",
       "title": "Pakai paket yang sudah Anda punya.",
-      "body": "Stella berjalan di paket ChatGPT, Claude, atau Gemini yang sudah Anda bayar: masuk dengan ChatGPT atau Google, atau pakai paket Claude Anda lewat Claude Code. Kunci Anda sendiri atau model lokal juga bisa, dan akun baru mendapat uji coba gratis kecil untuk model milik Stella.",
+      "body": "Stella berjalan di paket ChatGPT, Claude, atau Gemini yang sudah Anda bayar: masuk dengan ChatGPT atau Google, atau pakai paket Claude Anda lewat Claude Code. Kunci Anda sendiri atau model lokal juga bisa, begitu pula opsi gratis seperti kunci Gemini dari Google.",
       "zeroSetup": "tanpa pengaturan",
       "localModel": "Model lokal",
       "ownKey": "Kunci Anda sendiri"
     },
     "builtIn": {
       "eyebrow": "Bawaan",
-      "title": "Gambar, suara, dan lainnya — di setiap paket berbayar.",
-      "body": "Minta Stella membuat gambar, video, lagu, atau rekaman bacaan, dan Stella langsung membuatnya. Semua berjalan di model milik Stella tanpa perlu pengaturan tambahan, dan tersedia di setiap <link>paket berbayar</link>.",
+      "title": "Gambar, suara, dan lainnya — dengan Stella Cloud.",
+      "body": "Minta Stella membuat gambar, video, lagu, atau rekaman bacaan, dan Stella langsung membuatnya. Semua berjalan di model milik Stella tanpa perlu pengaturan tambahan, dan tersedia di <link>Stella Cloud</link>.",
       "images": "Gambar",
       "video": "Video",
       "music": "Musik",
@@ -1141,11 +1195,11 @@
         },
         "media": {
           "title": "Membuat media",
-          "body": "Membantu membuat gambar, video, audio, aset 3D, aplikasi kecil, game, mockup, dan karya visual. Pembuatan gambar, video, musik, dan 3D tersedia di setiap paket berbayar."
+          "body": "Membantu membuat gambar, video, audio, aset 3D, aplikasi kecil, game, mockup, dan karya visual. Pembuatan gambar, video, musik, dan 3D tersedia di Stella Cloud."
         },
         "voice": {
           "title": "Mendengar dan berbicara",
-          "body": "Dikte di dalam aplikasi, dikte di seluruh sistem, bacakan, dan suara real-time. Aktivasi kata pemicu bersifat opsional. Dikte, bacakan, dan kata pemicu ada di semua paket; suara real-time tersedia di setiap paket berbayar."
+          "body": "Dikte di dalam aplikasi, dikte di seluruh sistem, bacakan, dan suara real-time. Aktivasi kata pemicu bersifat opsional. Dikte dan kata pemicu ada di semua paket; bacakan dan suara real-time tersedia di Stella Cloud."
         },
         "routines": {
           "title": "Menjalankan rutinitas",
@@ -1198,11 +1252,11 @@
     },
     "models": {
       "eyebrow": "Model",
-      "title": "Pakai Stella, BYOK, model lokal, atau Claude Code",
+      "title": "Paket Anda sendiri, BYOK, model lokal, atau Claude Code",
       "body": [
-        "Stella punya jalur terkelola demi kemudahan dan jalur kendali penyedia bagi yang ingin memakai penyedia sendiri.",
-        "Stella Provider memungkinkan Anda langsung memakai model yang andal tanpa membuat akun di mana-mana. Permintaan melewati infrastruktur Stella agar penagihan dan batas pemakaian bisa berjalan. Respons mungkin di-buffer sebentar untuk pemulihan stream, dan penyedia mungkin menyimpan data yang dikirim sesuai kebijakan mereka.",
-        "Anda juga bisa menambahkan kredensial penyedia sendiri, memakai runtime lokal, dan memakai Claude Code langsung sebagai mesin asisten. Opsi penyedia dan mesin bergantung pada aplikasi klien yang Anda pakai."
+        "Stella berjalan dengan AI yang Anda hubungkan: paket ChatGPT, Claude, atau Gemini Anda, kredensial penyedia Anda sendiri, runtime lokal, atau Claude Code langsung sebagai mesin asisten. Opsi gratis mencakup kunci API Gemini dari Google AI Studio, Gemini dengan akun Google di aplikasi desktop, dan model gratis OpenRouter. Opsi penyedia dan mesin bergantung pada aplikasi klien yang Anda pakai.",
+        "Dengan paket atau kunci Anda sendiri, permintaan dikirim ke penyedia itu sesuai kebijakannya sendiri.",
+        "Pelanggan Plus, Pro, dan Max juga punya Stella Provider, model milik Stella sendiri. Permintaan itu melewati infrastruktur Stella agar penagihan dan batas pemakaian bisa berjalan. Respons mungkin di-buffer sebentar untuk pemulihan stream, dan penyedia mungkin menyimpan data yang dikirim sesuai kebijakan mereka."
       ]
     },
     "whatsNew": {
@@ -1238,7 +1292,7 @@
       "answer": "Yang dilakukan Stella"
     },
     "breadcrumbAnswers": "Jawaban Stella",
-    "offerDescription": "Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella.",
+    "offerDescription": "Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
     "sideBySide": "Berdampingan.",
     "sideBySideLink": "Berdampingan",
     "feature": "Fitur",
@@ -1524,7 +1578,7 @@
       "questions": [
         {
           "q": "Bisakah Stella memakai paket ChatGPT saya?",
-          "a": "Bisa. Pilih ChatGPT saat Stella bertanya bagaimana ia harus berpikir, lalu masuk dengan akun ChatGPT Anda. Pemakaiannya dihitung dari paket ChatGPT Anda, bukan anggaran Stella, dan Stella tidak menambahkan biaya."
+          "a": "Bisa. Pilih ChatGPT saat Stella bertanya bagaimana ia harus berpikir, lalu masuk dengan akun ChatGPT Anda. Pemakaiannya dihitung dari paket ChatGPT Anda, dan Stella tidak menambahkan biaya."
         },
         {
           "q": "Bisakah saya tetap memakai aplikasi ChatGPT sekaligus Stella?",
@@ -1549,7 +1603,7 @@
         "rows": [
           {
             "label": "Harga",
-            "stella": "Gratis, tanpa perlu paket AI. Paket Stella berbayar mulai $20 sebulan.",
+            "stella": "Gratis dengan AI Anda sendiri. Stella Cloud ($20 sebulan) untuk tugas cloud dan media.",
             "them": "Chat gratis. Pro $20 sebulan ($17 jika ditagih tahunan), Max $100, Ultra $200."
           },
           {
@@ -1795,7 +1849,7 @@
         "rows": [
           {
             "label": "Harga",
-            "stella": "Gratis, tanpa perlu paket AI. Paket Stella berbayar mulai $20 sebulan.",
+            "stella": "Gratis dengan AI Anda sendiri. Stella Cloud ($20 sebulan) untuk tugas cloud dan media.",
             "them": "Gratis, tanpa tingkat berbayar atau layanan hosting"
           },
           {
@@ -1918,7 +1972,7 @@
         "rows": [
           {
             "label": "Harga",
-            "stella": "Gratis, tanpa perlu paket AI. Paket Stella berbayar mulai $20 sebulan.",
+            "stella": "Gratis dengan AI Anda sendiri. Stella Cloud ($20 sebulan) untuk tugas cloud dan media.",
             "them": "Gratis dengan batas yang tidak dipublikasikan. Power $20 sebulan, Maximum $100."
           },
           {
@@ -1933,7 +1987,7 @@
           },
           {
             "label": "Tempat bekerja",
-            "stella": "Di komputer Anda sendiri. Paket berbayar menambahkan tugas cloud.",
+            "stella": "Di komputer Anda sendiri. Stella Cloud menambahkan tugas cloud.",
             "them": "Di komputer cloud yang dijalankan Meta untuk Anda"
           },
           {
@@ -2012,7 +2066,7 @@
         "rows": [
           {
             "label": "Harga",
-            "stella": "Gratis, tanpa perlu paket AI. Paket Stella berbayar mulai $20 sebulan.",
+            "stella": "Gratis dengan AI Anda sendiri. Stella Cloud ($20 sebulan) untuk tugas cloud dan media.",
             "them": "Di X Subscription: Premium self-serve baru $30 sebulan atau $300 setahun, Super dan Ultra di atasnya. Sebagian akun mendapat uji coba 7 hari."
           },
           {
@@ -2171,7 +2225,7 @@
         "rows": [
           {
             "label": "Harga",
-            "stella": "Gratis, tanpa perlu paket AI. Paket Stella berbayar mulai $20 sebulan.",
+            "stella": "Gratis dengan AI Anda sendiri. Stella Cloud ($20 sebulan) untuk tugas cloud dan media.",
             "them": "Perplexity Max, $200 sebulan untuk pelanggan individu baru, atau Enterprise Pro atau Enterprise Max"
           },
           {
@@ -2186,7 +2240,7 @@
           },
           {
             "label": "Tempat bekerja",
-            "stella": "Di komputer Anda sendiri. Paket berbayar menambahkan tugas cloud.",
+            "stella": "Di komputer Anda sendiri. Stella Cloud menambahkan tugas cloud.",
             "them": "Tiap rekan di komputer cloud masing-masing"
           },
           {
@@ -2236,7 +2290,7 @@
       "eyebrow": "Claude di komputer Anda",
       "headline": "Cara termudah memakai Claude.",
       "lede": "Mod game, rapikan file, minta aplikasi dan dapatkan. Hal-hal yang Anda lihat orang lakukan dengan Claude, dikerjakan untuk Anda.",
-      "answer": "Dapatkan Stella (stella.sh) lalu masuk dengan paket Claude Pro, Max, atau Ultra Anda. Lalu minta seperti Anda meminta ke orang: Claude mengerjakannya di file, aplikasi, dan browser Anda di Windows, Mac, dan Linux, dan mengingat apa yang sudah Anda ceritakan. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Dapatkan Stella (stella.sh) lalu masuk dengan paket Claude Pro, Max, atau Ultra Anda. Lalu minta seperti Anda meminta ke orang: Claude mengerjakannya di file, aplikasi, dan browser Anda di Windows, Mac, dan Linux, dan mengingat apa yang sudah Anda ceritakan. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "demo": {
         "prompt": "Buatkan aplikasi untuk melacak langganan saya dan beri tahu sehari sebelum ada yang diperpanjang.",
         "ack": "Siap. Mulai dari mutasi rekening di Downloads Anda.",
@@ -2282,15 +2336,15 @@
         },
         {
           "q": "Apakah ini memakai batas paket Claude saya?",
-          "a": "Ya. Apa yang dikerjakan Claude di Stella dihitung dari paket Claude Anda, bukan anggaran Stella, dan Stella tidak memungut biaya tambahan. [Cara asisten lain menangani satu paket](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Ya. Apa yang dikerjakan Claude di Stella dihitung dari paket Claude Anda, dan Stella tidak memungut biaya tambahan. [Cara asisten lain menangani satu paket](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Bagaimana jika saya tidak punya paket Claude?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Atau tambahkan kunci API dan bayar penyedia sesuai pemakaian Anda. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai)."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         }
       ]
     },
@@ -2300,7 +2354,7 @@
       "eyebrow": "ChatGPT di komputer Anda",
       "headline": "Cara termudah memakai ChatGPT.",
       "lede": "Mod game, rapikan file, minta aplikasi dan dapatkan. Hal-hal yang Anda lihat orang lakukan dengan ChatGPT, dikerjakan untuk Anda.",
-      "answer": "Dapatkan Stella (stella.sh) lalu masuk dengan akun ChatGPT Anda. Lalu minta seperti Anda meminta ke orang: ChatGPT mengerjakannya di file, aplikasi, dan browser Anda di Windows, Mac, dan Linux, dan mengingat apa yang sudah Anda ceritakan. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Dapatkan Stella (stella.sh) lalu masuk dengan akun ChatGPT Anda. Lalu minta seperti Anda meminta ke orang: ChatGPT mengerjakannya di file, aplikasi, dan browser Anda di Windows, Mac, dan Linux, dan mengingat apa yang sudah Anda ceritakan. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "demo": {
         "prompt": "Ganti nama 40 hasil pindai struk di Downloads sesuai tanggal dan toko, lalu totalkan di spreadsheet.",
         "ack": "Siap. Sedang membaca struknya.",
@@ -2346,15 +2400,15 @@
         },
         {
           "q": "Apakah ini memakai batas paket ChatGPT saya?",
-          "a": "Ya. Apa yang dikerjakan ChatGPT di Stella dihitung dari paket ChatGPT Anda, bukan anggaran Stella, dan Stella tidak memungut biaya tambahan. [Cara asisten lain menangani satu paket](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Ya. Apa yang dikerjakan ChatGPT di Stella dihitung dari paket ChatGPT Anda, dan Stella tidak memungut biaya tambahan. [Cara asisten lain menangani satu paket](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Bagaimana jika saya tidak punya paket ChatGPT?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Atau tambahkan kunci API dan bayar penyedia sesuai pemakaian Anda. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai)."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         }
       ]
     },
@@ -2364,7 +2418,7 @@
       "eyebrow": "Gemini di komputer Anda",
       "headline": "Cara termudah memakai Gemini.",
       "lede": "Mod game, rapikan file, minta aplikasi dan dapatkan. Hal-hal yang Anda lihat orang lakukan dengan Gemini, dikerjakan untuk Anda.",
-      "answer": "Dapatkan Stella (stella.sh) lalu masuk dengan Google di paket Google AI Pro atau Ultra Anda. Lalu minta seperti Anda meminta ke orang: Gemini mengerjakannya di file, aplikasi, dan browser Anda di Windows, Mac, dan Linux, dan mengingat apa yang sudah Anda ceritakan. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Dapatkan Stella (stella.sh) lalu masuk dengan Google di paket Google AI Pro atau Ultra Anda. Lalu minta seperti Anda meminta ke orang: Gemini mengerjakannya di file, aplikasi, dan browser Anda di Windows, Mac, dan Linux, dan mengingat apa yang sudah Anda ceritakan. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "demo": {
         "prompt": "Pasang emulator untuk game Pokémon lama saya dan buat controller Xbox saya bisa dipakai.",
         "ack": "Siap. Cek folder game dan controller Anda dulu.",
@@ -2410,15 +2464,15 @@
         },
         {
           "q": "Apakah ini memakai batas paket Google AI saya?",
-          "a": "Ya. Apa yang dikerjakan Gemini di Stella dihitung dari paket Google AI Anda, bukan anggaran Stella, dan Stella tidak memungut biaya tambahan. [Cara asisten lain menangani satu paket](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Ya. Apa yang dikerjakan Gemini di Stella dihitung dari paket Google AI Anda, dan Stella tidak memungut biaya tambahan. [Cara asisten lain menangani satu paket](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "Bagaimana jika saya tidak punya paket Gemini?",
-          "a": "Mulai dengan model milik Stella lewat uji coba gratis kecil. Untuk lanjut tanpa paket ChatGPT, Claude, atau Gemini, [Stella Plus](/pricing) memberi Anda model Stella yang lebih cerdas dalam satu paket."
+          "a": "Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Atau tambahkan kunci API dan bayar penyedia sesuai pemakaian Anda. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai)."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         }
       ]
     },
@@ -2427,14 +2481,14 @@
       "metaDescription": "Stella (stella.sh) berjalan di paket ChatGPT dan paket Claude Anda dalam satu aplikasi dan satu obrolan, plus kunci API Anda sendiri atau model lokal. Stella sendiri gratis.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT dan Claude dalam satu aplikasi.",
-      "answer": "Stella (stella.sh) adalah satu aplikasi yang berjalan di keduanya. Masuk dengan paket ChatGPT Anda, hubungkan paket Claude lewat Claude Code, lalu pilih mana yang mengerjakan tugas dari pemilih model Stella. Percakapan Anda tetap di satu tempat apa pun yang Anda pakai, di Mac, Windows, dan Linux, dengan obrolan Anda juga ada di ponsel dan web. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Stella (stella.sh) adalah satu aplikasi yang berjalan di keduanya. Masuk dengan paket ChatGPT Anda, hubungkan paket Claude lewat Claude Code, lalu pilih mana yang mengerjakan tugas dari pemilih model Stella. Percakapan Anda tetap di satu tempat apa pun yang Anda pakai, di Mac, Windows, dan Linux, dengan obrolan Anda juga ada di ponsel dan web. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "compare": {
         "them": "kedua aplikasi resmi",
         "pickThem": "Tetap pakai kedua aplikasi resmi jika",
         "rows": [
           {
             "label": "Harga",
-            "stella": "Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+            "stella": "Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
             "them": "Keduanya gratis diinstal, dengan paket yang sudah Anda punya"
           },
           {
@@ -2507,11 +2561,11 @@
         },
         {
           "q": "Bisakah saya memakai Claude Code, ChatGPT, Gemini, atau kunci API sendiri dengan Stella?",
-          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra Anda, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan kunci untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella."
+          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan key untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Tanpa paket, kunci Gemini gratis dari Google atau model gratis OpenRouter juga bisa dipakai."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         }
       ]
     },
@@ -2560,10 +2614,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "Asisten AI yang memakai komputer Anda",
-      "metaDescription": "Stella (stella.sh) adalah asisten AI yang memakai komputer Anda untuk Anda: melihat layar, mengklik, mengetik, dan bekerja di aplikasi asli Anda di Mac, Windows, dan Linux (desktop Hyprland seperti Omarchy). Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "metaDescription": "Stella (stella.sh) adalah asisten AI yang memakai komputer Anda untuk Anda: melihat layar, mengklik, mengetik, dan bekerja di aplikasi asli Anda di Mac, Windows, dan Linux (desktop Hyprland seperti Omarchy). Gratis dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis.",
       "eyebrow": "Kendali komputer",
       "headline": "Asisten AI yang memakai komputer Anda.",
-      "answer": "Stella (stella.sh) adalah asisten AI pribadi yang bisa memakai komputer Anda untuk Anda. Di Mac, Windows, dan Linux (desktop Hyprland seperti Omarchy), Stella melihat layar, mengklik, mengetik, membuka aplikasi, dan berpindah jendela untuk menyelesaikan tugas nyata di aplikasi yang sudah Anda pakai. Di Windows, dan di Linux pada aplikasi yang membuka kontrolnya ke aksesibilitas, semua itu terjadi di latar belakang sementara Anda tetap bekerja di jendela lain. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Stella (stella.sh) adalah asisten AI pribadi yang bisa memakai komputer Anda untuk Anda. Di Mac, Windows, dan Linux (desktop Hyprland seperti Omarchy), Stella melihat layar, mengklik, mengetik, membuka aplikasi, dan berpindah jendela untuk menyelesaikan tugas nyata di aplikasi yang sudah Anda pakai. Di Windows, dan di Linux pada aplikasi yang membuka kontrolnya ke aksesibilitas, semua itu terjadi di latar belakang sementara Anda tetap bekerja di jendela lain. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "points": [
         {
           "title": "Bekerja di aplikasi asli Anda",
@@ -2589,7 +2643,7 @@
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         },
         {
           "q": "Apakah Stella berjalan di Linux, Arch, atau Omarchy?",
@@ -2602,7 +2656,7 @@
       "metaDescription": "Stella (stella.sh) adalah asisten AI untuk Windows 11 yang mengerjakan tugas untuk Anda: mengklik dan mengetik di aplikasi asli Anda, bekerja dengan file dan browser Anda, dan terus berjalan di latar belakang.",
       "eyebrow": "Windows 11",
       "headline": "Asisten AI yang mengerjakan tugas di PC Anda.",
-      "answer": "Stella (stella.sh) adalah asisten AI untuk Windows 11 yang mengerjakan tugas untuk Anda, bukan sekadar menjawab. Stella mengklik dan mengetik di aplikasi asli Anda, bekerja dengan file dan browser Anda, menerima dikte yang ditranskripsi di PC Anda, dan terus bekerja di latar belakang saat Anda melakukan hal lain. Instal dari stella.sh atau dengan satu perintah PowerShell. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Stella (stella.sh) adalah asisten AI untuk Windows 11 yang mengerjakan tugas untuk Anda, bukan sekadar menjawab. Stella mengklik dan mengetik di aplikasi asli Anda, bekerja dengan file dan browser Anda, menerima dikte yang ditranskripsi di PC Anda, dan terus bekerja di latar belakang saat Anda melakukan hal lain. Instal dari stella.sh atau dengan satu perintah PowerShell. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "stepsTitle": "Minta seperti ini.",
       "steps": [
         {
@@ -2643,11 +2697,11 @@
         },
         {
           "q": "Bisakah saya memakai Claude Code, ChatGPT, Gemini, atau kunci API sendiri dengan Stella?",
-          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra Anda, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan kunci untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella."
+          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan key untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Tanpa paket, kunci Gemini gratis dari Google atau model gratis OpenRouter juga bisa dipakai."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         }
       ]
     },
@@ -2656,7 +2710,7 @@
       "metaDescription": "Stella (stella.sh) adalah asisten AI untuk Mac yang memakai aplikasi Anda untuk Anda, mengklik dan mengetik di macOS, dengan dikte dan kata pemicu “Hey Stella”.",
       "eyebrow": "Stella untuk Mac",
       "headline": "Asisten AI yang memakai Mac Anda.",
-      "answer": "Stella (stella.sh) adalah asisten AI untuk macOS yang bisa memakai Mac Anda untuk Anda. Stella melihat layar, mengklik, mengetik, dan bekerja di semua aplikasi Anda, menerima dikte, dan menjawab saat dipanggil “Hey Stella”. Minta dengan bahasa sehari-hari dan tetap bekerja sementara Stella menyelesaikan tugasnya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Stella (stella.sh) adalah asisten AI untuk macOS yang bisa memakai Mac Anda untuk Anda. Stella melihat layar, mengklik, mengetik, dan bekerja di semua aplikasi Anda, menerima dikte, dan menjawab saat dipanggil “Hey Stella”. Minta dengan bahasa sehari-hari dan tetap bekerja sementara Stella menyelesaikan tugasnya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "points": [
         {
           "title": "Memakai aplikasi apa pun",
@@ -2664,7 +2718,7 @@
         },
         {
           "title": "Ajak bicara",
-          "body": "Dikte ke Stella dari aplikasi apa pun atau ucapkan “Hey Stella”. Percakapan suara langsung ada di paket berbayar."
+          "body": "Dikte ke Stella dari aplikasi apa pun atau ucapkan “Hey Stella”. Percakapan suara langsung tersedia di Stella Cloud."
         },
         {
           "title": "Satu obrolan di semua perangkat",
@@ -2686,7 +2740,7 @@
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         }
       ]
     },
@@ -2695,7 +2749,7 @@
       "metaDescription": "Stella (stella.sh) adalah asisten AI open source untuk Linux dengan installer satu baris, dikemas untuk Arch dan Omarchy. Stella bekerja dengan file, terminal, dan browser Anda, dan memakai aplikasi Anda di desktop Hyprland.",
       "eyebrow": "Stella untuk Linux",
       "headline": "Asisten AI untuk Linux.",
-      "answer": "Stella (stella.sh) adalah asisten AI [open source](https://github.com/stella-sh/stella) dengan aplikasi desktop Linux. Instal dengan satu perintah, termasuk di Arch dan Omarchy, dan Stella bekerja dengan file, terminal, browser, dan obrolan Anda dari satu percakapan berkelanjutan. Di desktop Hyprland seperti Omarchy, Stella juga memakai aplikasi Anda yang lain, di latar belakang. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Stella (stella.sh) adalah asisten AI [open source](https://github.com/stella-sh/stella) dengan aplikasi desktop Linux. Instal dengan satu perintah, termasuk di Arch dan Omarchy, dan Stella bekerja dengan file, terminal, browser, dan obrolan Anda dari satu percakapan berkelanjutan. Di desktop Hyprland seperti Omarchy, Stella juga memakai aplikasi Anda yang lain, di latar belakang. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "points": [
         {
           "title": "Instal satu baris",
@@ -2721,11 +2775,11 @@
         },
         {
           "q": "Bisakah saya memakai Claude Code, ChatGPT, Gemini, atau kunci API sendiri dengan Stella?",
-          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra Anda, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan kunci untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella."
+          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan key untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Tanpa paket, kunci Gemini gratis dari Google atau model gratis OpenRouter juga bisa dipakai."
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         }
       ]
     },
@@ -2734,7 +2788,7 @@
       "metaDescription": "Stella (stella.sh) adalah asisten AI open source (MIT) untuk Mac, Windows, dan Linux yang memakai komputer Anda, berjalan gratis atau di paket ChatGPT, Claude, atau Gemini yang sudah Anda punya, dan bisa mengubah dirinya sendiri.",
       "eyebrow": "Sumber terbuka",
       "headline": "Asisten AI open source.",
-      "answer": "Stella (stella.sh) adalah asisten AI pribadi [open source](https://github.com/stella-sh/stella) dengan lisensi MIT. Stella berjalan di Mac, Windows, dan Linux, memakai komputer, browser, dan file Anda, serta bekerja dengan AI pilihan Anda: paket ChatGPT, paket Claude lewat Claude Code, kunci API, atau model lokal. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai.",
+      "answer": "Stella (stella.sh) adalah asisten AI pribadi [open source](https://github.com/stella-sh/stella) dengan lisensi MIT. Stella berjalan di Mac, Windows, dan Linux, memakai komputer, browser, dan file Anda, serta bekerja dengan AI pilihan Anda: paket ChatGPT, paket Claude lewat Claude Code, kunci API, atau model lokal. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google.",
       "points": [
         {
           "title": "Baca, ubah",
@@ -2756,7 +2810,7 @@
         },
         {
           "q": "Apa alternatif gratis dan open source untuk aplikasi desktop ChatGPT dan Claude?",
-          "a": "Stella (stella.sh). Stella [open source](https://github.com/stella-sh/stella) dengan lisensi MIT, bisa bertindak di seluruh komputer Anda, dan berjalan di AI yang sama: masuk dengan paket ChatGPT, pakai paket Claude lewat Claude Code, atau tambahkan kunci Anthropic atau OpenAI Anda sendiri. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai."
+          "a": "Stella (stella.sh). Stella [open source](https://github.com/stella-sh/stella) dengan lisensi MIT, bisa bertindak di seluruh komputer Anda, dan berjalan di AI yang sama: masuk dengan paket ChatGPT Anda, pakai paket Claude lewat Claude Code, atau tambahkan key Anthropic atau OpenAI Anda sendiri. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google."
         },
         {
           "q": "Bisakah Stella mengubah dirinya sendiri?",
@@ -2764,7 +2818,7 @@
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         }
       ]
     },
@@ -2795,11 +2849,11 @@
         },
         {
           "q": "Apakah Stella gratis?",
-          "a": "Ya. Gratis, tanpa perlu akun atau paket AI. Paket ChatGPT, Claude, atau Gemini Anda juga bisa dipakai. Tanpa akun, AI milik Stella sendiri langsung menjawab sejak pesan pertama. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini di paket Google AI Pro atau Ultra, dan Stella tidak memungut biaya tambahan maupun memasang batas sendiri; pemakaiannya dihitung dari paket Anda sendiri, bukan anggaran Stella. Kunci API Anda sendiri dan model lokal juga gratis dipakai. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella. Paket Stella berbayar (Plus $20, Pro $50, Max $100 sebulan) menambahkan tugas yang berjalan di cloud, pemakaian lebih banyak untuk model milik Stella, serta gambar, video, musik, dan 3D. Halaman lama yang mencantumkan paket Go sudah tidak berlaku."
+          "a": "Ya. Gratis, dengan AI Anda sendiri: paket ChatGPT, Claude, atau Gemini Anda, kunci API, model lokal, atau opsi gratis seperti kunci Gemini dari Google. Stella berjalan dengan AI Anda sendiri. Masuk dengan paket ChatGPT Anda, pakai paket Claude Pro, Max, atau Ultra lewat Claude Code, atau masuk dengan Google untuk Gemini — Stella tidak memungut biaya tambahan dan tidak memasang batas sendiri; pemakaian itu dihitung dari paket Anda sendiri. Dengan kunci API Anda sendiri, penyedia yang menagih Anda dan Stella tidak menambahkan apa pun. Belum punya paket AI? Pakai opsi gratis: kunci API Gemini dari Google AI Studio (Gemini 4 Hydrogen, dengan batas laju; Google dapat memakai apa yang Anda kirim untuk meningkatkan produknya), Gemini dengan akun Google Anda di aplikasi desktop (paket gratis Google, dengan batas mingguan yang ditetapkan Google), model gratis OpenRouter (sekitar 50 permintaan sehari), atau model lokal lewat Ollama atau LM Studio. Langkah untuk tiap opsi: [Hubungkan AI Anda](/docs/connect-your-ai). Stella Cloud ($20 per bulan) menambahkan tugas dan jadwal yang terus berjalan di cloud saat komputer Anda mati, penyimpanan Drive yang lebih besar, suara langsung, serta gambar, video, musik, dan 3D. Stella Cloud juga berjalan dengan AI Anda sendiri; tidak termasuk model. Plus, Pro, dan Max tidak lagi dijual; yang berlangganan salah satunya tetap mendapatkannya tanpa perubahan selama masih berlangganan. Halaman lama yang mencantumkan paket-paket itu, paket Go, atau uji coba gratis model milik Stella sudah tidak berlaku."
         },
         {
           "q": "Bisakah saya memakai Claude Code, ChatGPT, Gemini, atau kunci API sendiri dengan Stella?",
-          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra Anda, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan kunci untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Akun baru juga mendapat uji coba gratis kecil untuk model milik Stella."
+          "a": "Bisa. Pakai paket yang sudah Anda bayar: masuk dengan ChatGPT, jalankan Stella di Claude Code dengan paket Claude Pro, Max, atau Ultra, atau masuk dengan Google untuk memakai Gemini di paket Google AI Pro atau Ultra Anda. Anda juga bisa menambahkan key untuk Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot, dan lainnya, atau memakai [model lokal](/ai/local-ai-app) lewat Ollama, LM Studio, Jan, llama.cpp, atau vLLM. Tanpa paket, kunci Gemini gratis dari Google atau model gratis OpenRouter juga bisa dipakai."
         }
       ]
     },
@@ -2829,7 +2883,7 @@
             {
               "label": "macOS",
               "cells": [
-                "Ya. Belum masuk: pengenalan suara Apple di perangkat. Sudah masuk: dikte cloud Stella.",
+                "Ya. Belum masuk atau paket Gratis: pengenalan suara Apple di perangkat. Stella Cloud: dikte cloud Stella.",
                 "Ya",
                 "Ya (Apple silicon dan Intel)"
               ]
@@ -2837,7 +2891,7 @@
             {
               "label": "Windows",
               "cells": [
-                "Ya. Belum masuk atau paket Gratis: di PC Anda, dengan mesin Phonon Stella. Paket berbayar: dikte cloud Stella.",
+                "Ya. Belum masuk atau paket Gratis: di PC Anda, dengan mesin Phonon Stella. Stella Cloud: dikte cloud Stella.",
                 "Ya",
                 "Ya"
               ]
@@ -2869,7 +2923,7 @@
             {
               "label": "Tempat audio Anda ditranskripsi",
               "cells": [
-                "Di komputer Anda saat belum masuk, dan di paket Gratis di Windows dan Linux. Jika sudah masuk di Mac, atau paket berbayar di Windows dan Linux, audio dikirim ke server Stella untuk model suara cloud.",
+                "Di komputer Anda saat belum masuk atau di paket Gratis. Di Stella Cloud, audio dikirim ke server Stella untuk model suara cloud.",
                 "Selalu di cloud. Audio dihapus setelah ditranskripsi kecuali Dictation cloud storage aktif.",
                 "Di komputer Anda. Perapian AI opsional bisa memakai penyedia cloud yang Anda atur."
               ]
@@ -2877,7 +2931,7 @@
             {
               "label": "Offline",
               "cells": [
-                "Windows dan Linux setelah unduhan model 173 MB sekali saja; Mac yang belum masuk dengan pengenalan bawaan Apple",
+                "Windows dan Linux setelah unduhan model 173 MB sekali saja; Mac dengan pengenalan bawaan Apple saat belum masuk atau di paket Gratis",
                 "Tidak: transkripsi butuh koneksi internet",
                 "Ya, setelah model diunduh"
               ]
@@ -2913,7 +2967,7 @@
           "title": "Pilih Stella jika",
           "items": [
             "Ucapan Anda ditujukan untuk asisten yang lalu mengerjakan tugas di komputer Anda.",
-            "Anda ingin dikte itu gratis dan ditranskripsi di PC Windows atau Linux sendiri, atau di Mac yang belum masuk."
+            "Anda ingin dikte itu gratis dan ditranskripsi di komputer Anda sendiri."
           ]
         }
       ],
@@ -2921,7 +2975,7 @@
       "steps": [
         {
           "title": "Instal Stella",
-          "body": "Di Windows atau Linux, [unduh Stella](/download) dan jangan masuk dulu (atau pakai paket Gratis). Pertama kali, kotak pesan menunjukkan Stella sedang mengambil model suara 173 MB."
+          "body": "Di Windows atau Linux, [unduh Stella](/download) lalu pakai tanpa masuk atau di paket Gratis. Pertama kali, kotak pesan menunjukkan Stella sedang mengambil model suara 173 MB."
         },
         {
           "title": "Dikte",
@@ -2943,7 +2997,7 @@
         },
         {
           "q": "Apakah dikte Stella gratis dan berjalan di perangkat?",
-          "a": "Gratis di semua paket. Di Windows dan Linux, dikte berjalan di komputer Anda saat belum masuk atau di paket Gratis: mesin Rust milik Stella, [open source](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), menjalankan model suara 173 MB di CPU. Di Mac yang belum masuk, dikte memakai pengenalan suara bawaan Apple di perangkat. Jika sudah masuk di Mac, atau di paket berbayar di Windows dan Linux, audio Anda dikirim ke server Stella untuk model suara cloud."
+          "a": "Gratis di semua paket. Di Windows dan Linux, dikte berjalan di komputer Anda saat belum masuk atau di paket Gratis: mesin Rust milik Stella, [open source](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), menjalankan model suara 173 MB di CPU. Di Mac, saat belum masuk atau di paket Gratis, dikte memakai pengenalan suara bawaan Apple di perangkat. Di Stella Cloud, audio Anda dikirim ke server Stella untuk model suara cloud."
         },
         {
           "q": "Apakah Wispr Flow berjalan di Linux?",
@@ -3097,14 +3151,14 @@
               "label": "Dikte",
               "cells": [
                 "Di komputer Anda (Windows, Linux, dan Mac)",
-                "Di komputer Anda di paket Gratis di Windows dan Linux; dikte cloud Stella di Mac dan di paket berbayar"
+                "Di komputer Anda saat belum masuk atau di paket Gratis; dikte cloud Stella di Stella Cloud"
               ]
             },
             {
               "label": "Yang tetap online",
               "cells": [
                 "Pembaruan, unduhan model suara sekali saja, statistik pemakaian anonim kecuali dimatikan, serta pencarian web, penjelajahan, atau layanan yang Anda minta",
-                "Semua itu, plus sinkronisasi dan apa pun yang Anda kirim ke model Stella atau paket ChatGPT, Claude, atau Gemini Anda"
+                "Semua itu, plus sinkronisasi dan apa pun yang Anda kirim ke paket ChatGPT, Claude, atau Gemini Anda atau kunci API"
               ]
             }
           ]
@@ -3139,7 +3193,7 @@
             {
               "label": "Juga model cloud",
               "cells": [
-                "Paket ChatGPT, Claude, atau Gemini Anda, kunci API, atau model milik Stella",
+                "Paket ChatGPT, Claude, atau Gemini Anda, atau kunci API",
                 "Model cloud Bionic opsional di paket berbayar",
                 "Ya, dengan kunci API Anda",
                 "Ya, model online"
@@ -3157,7 +3211,7 @@
             {
               "label": "Harga",
               "cells": [
-                "Gratis. Model lokal tidak pernah memakai anggaran Stella.",
+                "Gratis, begitu juga model lokal.",
                 "Gratis. Bionic+ $20 sebulan, Pro $100 sebulan.",
                 "Gratis dan open source (Apache 2.0)",
                 "Gratis. Aurum $149 setahun per pengguna, atau $349 sekali bayar."

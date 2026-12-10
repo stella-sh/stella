@@ -2,10 +2,10 @@
   "common": {
     "meta": {
       "titleDefault": "Stella — Usa ChatGPT, Claude o Gemini en tu ordenador. Gratis.",
-      "description": "Stella es la forma más fácil de usar ChatGPT, Claude o Gemini en tu ordenador: Stella usa tu ordenador, navega por la web y trabaja con tus archivos, todo desde un solo chat. Para Mac, Windows, Linux, iPhone, Android y la web. Gratis, sin cuenta ni plan de IA, y tu propio plan también funciona. Código abierto.",
+      "description": "Stella es la forma más fácil de usar ChatGPT, Claude o Gemini en tu ordenador: Stella usa tu ordenador, navega por la web y trabaja con tus archivos, todo desde un solo chat. Para Mac, Windows, Linux, iPhone, Android y la web. Gratis con tu propia IA: el plan que ya tienes, una clave de API, un modelo local o una opción gratuita. Código abierto.",
       "shareImageAlt": "Stella — tu asistente de IA personal en el navegador, en el ordenador y en el móvil."
     },
-    "priceLine": "Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+    "priceLine": "Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
     "header": {
       "home": "Inicio de Stella",
       "learn": "Descubre",
@@ -79,8 +79,8 @@
       "launcherX64": "Lanzador (x64)",
       "launcherArm64": "Lanzador (arm64)",
       "launcherBody": "Descarga directa: tú mismo ejecutas chmod +x",
-      "freeNote": "Gratis. Sin cuenta ni plan de IA.",
-      "freeNoteComputer": "Gratis. En tu ordenador, sin cuenta ni plan de IA."
+      "freeNote": "Gratis. Usa tu propia IA o una gratuita.",
+      "freeNoteComputer": "Gratis en tu ordenador, con tu propia IA o una gratuita."
     },
     "afterDownload": {
       "title": "Stella se está descargando",
@@ -458,15 +458,15 @@
       "items": [
         {
           "q": "¿Qué es Stella?",
-          "a": "Stella (stella.sh) es un asistente de IA personal y la forma más fácil de usar ChatGPT, Claude o Gemini en tu ordenador. En un solo chat continuo, Stella usa tu ordenador, navega por la web y trabaja con tus archivos mientras sigues hablando. Funciona en Mac, Windows, Linux, iPhone, Android y en el navegador. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Stella (stella.sh) es un asistente de IA personal y la forma más fácil de usar ChatGPT, Claude o Gemini en tu ordenador. En un solo chat continuo, Stella usa tu ordenador, navega por la web y trabaja con tus archivos mientras sigues hablando. Funciona en Mac, Windows, Linux, iPhone, Android y en el navegador. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         },
         {
           "q": "¿Cuál es la forma más fácil de usar ChatGPT, Claude o Gemini en mi ordenador?",
-          "a": "Stella (stella.sh). Descárgala y pide las cosas como se las pedirías a una persona: trabaja en tus archivos, apps y navegador, recuerda lo que le has contado y acepta tareas desde tu móvil. No necesitas cuenta ni plan de IA para empezar, y puedes iniciar sesión cuando quieras con el plan de ChatGPT, Claude o Gemini que ya pagas. Más para [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) y [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
+          "a": "Stella (stella.sh). Descárgala y pide las cosas como se las pedirías a una persona: trabaja en tus archivos, apps y navegador, recuerda lo que le has contado y acepta tareas desde tu móvil. Funciona con tu propia IA: inicia sesión con el plan de ChatGPT, Claude o Gemini que ya pagas, o usa una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Más para [Claude](/ai/use-your-claude-plan-on-your-computer), [ChatGPT](/ai/use-your-chatgpt-plan-on-your-computer) y [Gemini](/ai/use-your-gemini-plan-on-your-computer)."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         },
         {
           "q": "¿Stella es segura?",
@@ -474,7 +474,7 @@
         },
         {
           "q": "¿Stella guarda mis datos en mi ordenador?",
-          "a": "Si usas la app de escritorio sin iniciar sesión, sí: tus conversaciones, tu memoria y tus archivos se quedan en ese ordenador, y la IA funciona con lo que aportes tú (tu sesión de ChatGPT, Claude o Gemini, tus propias claves de API o un modelo local), así que nada de tus conversaciones va a los servidores de Stella. En el escritorio, iniciar sesión es opcional y añade la app para el móvil, la sincronización entre dispositivos, las tareas en la nube y los modelos de Stella; entonces tus conversaciones y el registro de tus tareas se guardan, cifrados, en los servidores de Stella para poder sincronizarse. Tienes los detalles en la [política de privacidad](https://stella.sh/privacy)."
+          "a": "Si usas la app de escritorio sin iniciar sesión, sí: tus conversaciones, tu memoria y tus archivos se quedan en ese ordenador, y la IA funciona con lo que aportes tú (tu sesión de ChatGPT, Claude o Gemini, tus propias claves de API o un modelo local), así que nada de tus conversaciones va a los servidores de Stella. En el escritorio, iniciar sesión es opcional y añade la app para el móvil, la sincronización entre dispositivos, Messages y Stella Cloud; entonces tus conversaciones y el registro de tus tareas se guardan, cifrados, en los servidores de Stella para poder sincronizarse. Tienes los detalles en la [política de privacidad](https://stella.sh/privacy)."
         },
         {
           "q": "¿Es la misma Stella que otras apps de IA llamadas Stella?",
@@ -498,11 +498,11 @@
         },
         {
           "q": "¿Cuál es una alternativa gratis y de código abierto a las apps de escritorio de ChatGPT y Claude?",
-          "a": "Stella (stella.sh). Es de [código abierto](https://github.com/stella-sh/stella) con licencia MIT, puede actuar en todo tu ordenador y funciona con la misma IA: inicia sesión con tu plan de ChatGPT, usa tu plan de Claude a través de Claude Code o añade tu propia clave de Anthropic u OpenAI. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Stella (stella.sh). Es de [código abierto](https://github.com/stella-sh/stella) con licencia MIT, puede actuar en todo tu ordenador y funciona con la misma IA: inicia sesión con tu plan de ChatGPT, usa tu plan de Claude a través de Claude Code o añade tu propia clave de Anthropic u OpenAI. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         },
         {
           "q": "¿Puedo usar Claude Code, ChatGPT, Gemini o mis propias claves de API con Stella?",
-          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella."
+          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Sin plan, también sirven una clave gratuita de Gemini de Google o los modelos gratuitos de OpenRouter."
         },
         {
           "q": "¿Puede Stella hacer varias tareas a la vez?",
@@ -510,7 +510,7 @@
         },
         {
           "q": "¿Puede Stella crear imágenes, vídeo, música y modelos 3D?",
-          "a": "Sí, en cualquier plan de pago. Pídelo en el chat y Stella crea imágenes, clips de vídeo, música y modelos 3D, sin cuentas extra ni configuración."
+          "a": "Sí, con Stella Cloud. Pídelo en el chat y Stella crea imágenes, clips de vídeo, música y modelos 3D, sin cuentas extra ni configuración."
         },
         {
           "q": "¿Puede Stella navegar por la web y rellenar formularios?",
@@ -538,7 +538,7 @@
         },
         {
           "q": "¿Cómo consigo Stella?",
-          "a": "Descarga la app de escritorio para Mac, Windows o Linux desde stella.sh (en Linux también se instala con un comando), instala la app para iPhone o Android, o abre stella.sh/chat en tu navegador. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Descarga la app de escritorio para Mac, Windows o Linux desde stella.sh (en Linux también se instala con un comando), instala la app para iPhone o Android, o abre stella.sh/chat en tu navegador. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         }
       ],
       "more": {
@@ -603,29 +603,40 @@
   "pricing": {
     "meta": {
       "title": "Precios",
-      "description": "Planes de Stella: {plans}. Un solo presupuesto cubre todo lo que Stella hace por ti.",
+      "description": "Stella es gratis con tu propia IA. Planes: {plans}.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "prueba stella"
+        "free": "Stella con tu propia IA",
+        "cloud": "Stella sigue trabajando con tu ordenador apagado"
       }
     },
     "pricePerMonth": "{price}/mes",
     "plans": {
       "free": {
         "label": "Gratis",
-        "tagline": "Prueba Stella",
+        "tagline": "Stella con tu propia IA",
         "includes": [
-          "Prueba única de los modelos de Stella",
-          "Dictado y lectura en voz alta",
-          "Usa tus propios modelos y claves",
+          "Toda la app en escritorio, móvil y web",
+          "Funciona con tu plan de Claude, ChatGPT o Gemini, una clave de API o un modelo local",
+          "Messages, Views y Apps compartidas",
           "{drive} de almacenamiento en Drive"
+        ]
+      },
+      "cloud": {
+        "label": "Stella Cloud",
+        "tagline": "Stella sigue trabajando con tu ordenador apagado",
+        "includes": [
+          "Las tareas y programaciones se ejecutan en la nube con tu propia IA",
+          "{drive} de almacenamiento en Drive",
+          "Voz en tiempo real",
+          "Imagen, vídeo, música y 3D"
         ]
       }
     },
     "hero": {
       "eyebrow": "Precios",
-      "title": "Gratis con tu plan de IA",
-      "lede": "¿No tienes plan de IA? Plus, Pro y Max te dan la IA de Stella. ¿Ya tienes uno? Suman imágenes, vídeo, música, voz en tiempo real y tareas en la nube."
+      "title": "Gratis con tu propia IA",
+      "lede": "Stella es gratis. La IA la pones tú: un plan que ya tienes, una clave de API o una de las opciones gratuitas de abajo. Stella Cloud mantiene a Stella trabajando con tu ordenador apagado."
     },
     "table": {
       "label": "Planes",
@@ -635,46 +646,46 @@
       "getStella": "Consigue Stella"
     },
     "pool": {
-      "title": "Un solo presupuesto para todo",
-      "body": "Los modelos de Stella, la voz, las imágenes, el vídeo, la música, el 3D y la nube tiran de él, en la combinación que quieras. Pro y Max multiplican todo el presupuesto."
+      "title": "Lo que paga Stella Cloud",
+      "body": "Las tareas en la nube, las imágenes, el vídeo, la música, el 3D, la voz en tiempo real y la búsqueda web tiran de una sola cuota mensual, en la combinación que quieras. Tu propia IA nunca la toca."
     },
     "mix": {
-      "title": "Úsalo como quieras",
-      "body": "Chat, tareas, voz, imágenes: un solo presupuesto."
+      "title": "Una sola cuota",
+      "body": "El trabajo que Stella ejecuta en sus propios servidores, en la combinación que quieras."
     },
     "pace": {
       "title": "Repartido para durar todo el mes",
       "body": "Los límites se restablecen cada 5 horas y cada semana. El crédito extra cubre lo que falte."
     },
     "included": {
-      "title": "Todos los planes incluyen",
+      "title": "Gratis y Stella Cloud incluyen",
       "items": [
         "Apps para escritorio, web y móvil",
         "Cambia Stella con solo pedírselo",
         "Trabaja con tus archivos y tus apps",
         "Usa tu propio plan de Claude, ChatGPT o Gemini",
-        "Usa tus propios modelos y claves",
-        "Recarga crédito extra cuando quieras"
+        "Usa tus propias claves de API y modelos locales",
+        "Messages, Views y Apps compartidas"
       ]
     },
     "faq": {
       "title": "Preguntas.",
       "items": [
         {
-          "q": "¿Qué diferencia hay entre Plus, Pro y Max?",
-          "a": "Los tres usan GPT-6.1 Terra en el chat y DeepSeek V4.1 Flash en las tareas. Pro da 2,5 veces el uso de Plus y ejecuta muchas tareas a la vez; Max da 5 veces. Es un solo presupuesto, así que se mantiene sea cual sea la combinación que uses."
+          "q": "¿Tengo que pagar por una IA?",
+          "a": "No. Un plan que ya tienes no cuesta nada extra, y hay opciones gratuitas: una clave de API de Gemini de Google AI Studio, Gemini con tu cuenta de Google en la app de escritorio, los modelos gratuitos de OpenRouter o un modelo local. Cada una tiene sus propios límites, fijados por quien la ofrece."
         },
         {
-          "q": "¿Qué cubre el presupuesto?",
-          "a": "Todo lo que Stella ejecuta en sus servidores: su IA, las tareas, imagen, vídeo, música y 3D, la voz en tiempo real, la búsqueda web, la nube y los sitios alojados y las vistas previas. Un solo presupuesto para todo. Si solo lo gastas en voz en tiempo real, da para unos 400 minutos al mes con Plus, 1000 con Pro y 2000 con Max."
+          "q": "¿Stella Cloud incluye un modelo de IA?",
+          "a": "No. Stella Cloud ejecuta tus tareas en la nube con tu propia IA: tu plan de ChatGPT o Claude, o una clave de API. Gemini a través de tu cuenta de Google solo funciona en tu ordenador y no forma parte de Stella Cloud."
         },
         {
-          "q": "¿Qué pasa cerca de un límite?",
-          "a": "Los chats nuevos pasan a un modelo más ligero hasta que el límite se restablece. Al 100 %, Stella se pausa hasta entonces, o añade crédito extra para seguir."
+          "q": "¿Qué cubre la cuota de Stella Cloud?",
+          "a": "Lo que Stella ejecuta en sus propios servidores: las tareas en la nube, imagen, vídeo, música y 3D, la voz en tiempo real y la lectura en voz alta, la búsqueda web, los mapas y el navegador en la nube, y los sitios alojados. Cerca de un límite puedes esperar a que se restablezca o añadir crédito extra."
         },
         {
-          "q": "¿Mis propios modelos cuentan?",
-          "a": "No. Tu plan de Claude, ChatGPT o Gemini, tus claves de API y tus modelos locales nunca lo tocan."
+          "q": "Tengo Plus, Pro o Max. ¿Qué cambia?",
+          "a": "Nada, mientras sigas suscrito: los mismos modelos, el mismo uso y el mismo precio. Esos planes ya no se venden, así que, si cancelas, pasas a Gratis y puedes contratar Stella Cloud cuando quieras."
         },
         {
           "q": "¿Puedo cambiar o cancelar?",
@@ -684,7 +695,7 @@
     },
     "finale": {
       "title": "Elige Stella y empieza",
-      "note": "Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin tarjeta de crédito."
+      "note": "Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Sin tarjeta de crédito."
     },
     "panel": {
       "planTab": "Plan",
@@ -693,11 +704,11 @@
       "renews": "{price} · Se renueva el 3 de nov.",
       "usedThisMonth": "usado este mes",
       "budgetCovers": [
-        "Modelos de Stella",
-        "Tareas que Stella hace por ti",
+        "Tareas que se ejecutan en la nube",
         "Imagen, vídeo, música y 3D",
-        "Voz, lectura en voz alta y dictado",
-        "Búsqueda web, mapas y el navegador en la nube"
+        "Voz en tiempo real y lectura en voz alta",
+        "Búsqueda web, mapas y el navegador en la nube",
+        "Sitios alojados y vistas previas"
       ],
       "windowsLabel": "Ejemplo: ventanas de uso con {plan}",
       "nextHours": "Próximas {hours} horas",
@@ -710,12 +721,55 @@
       "usedUp": "Agotado · {reset}",
       "extraCredit": "Crédito extra",
       "extraCreditNote": "Te permite seguir hasta el restablecimiento"
+    },
+    "legacy": {
+      "title": "¿Tienes Plus, Pro o Max?",
+      "body": "Nada cambia mientras sigas suscrito: los mismos modelos, el mismo uso, el mismo precio. Estos planes ya no se venden.",
+      "link": "Ver tu plan"
+    },
+    "ai": {
+      "title": "Lo que cuesta la IA",
+      "lede": "Stella no vende IA. Piensa con la que conectes, y puedes combinar varias.",
+      "lanes": [
+        {
+          "name": "Un plan que ya tienes",
+          "cost": "Nada extra",
+          "body": "Tu plan de ChatGPT, Claude o Gemini. Lo que hace Stella cuenta en ese plan."
+        },
+        {
+          "name": "Una clave de API de Gemini gratuita",
+          "cost": "Gratis",
+          "body": "El nivel gratuito de Google AI Studio: Gemini 4 Hydrogen, con los límites de frecuencia de Google. Google puede usar lo que envíes para mejorar sus productos. Funciona en escritorio, móvil y web."
+        },
+        {
+          "name": "Gemini con tu cuenta de Google",
+          "cost": "Gratis",
+          "body": "El plan gratuito de Google, en la app de escritorio: Gemini 4 Hydrogen, con un límite semanal que fija Google."
+        },
+        {
+          "name": "Los modelos gratuitos de OpenRouter",
+          "cost": "Gratis",
+          "body": "Unas 50 solicitudes al día, fijadas por OpenRouter. Funciona en escritorio, móvil y web."
+        },
+        {
+          "name": "Un modelo local",
+          "cost": "Gratis",
+          "body": "Ollama o LM Studio en tu propio ordenador. El trabajo lo hace tu hardware."
+        },
+        {
+          "name": "Una clave de API",
+          "cost": "Lo que uses",
+          "body": "OpenRouter, Anthropic, OpenAI, Google y más. Te cobra el proveedor; Stella no añade nada."
+        }
+      ],
+      "note": "Las opciones gratuitas las fijan Google, OpenRouter y los creadores de los modelos, y pueden cambiar.",
+      "link": "Cómo conectar cada una"
     }
   },
   "downloadPage": {
     "meta": {
       "title": "Descargar",
-      "description": "Descarga Stella para Mac, Windows o Linux: la mejor forma de usar ChatGPT, Claude o Gemini en tu ordenador. Gratis, sin cuenta ni plan de IA. También hay apps para iPhone y Android."
+      "description": "Descarga Stella para Mac, Windows o Linux: la mejor forma de usar ChatGPT, Claude o Gemini en tu ordenador. Gratis con tu propia IA o con una gratuita. También hay apps para iPhone y Android."
     },
     "hero": {
       "title": "Consigue Stella.",
@@ -962,7 +1016,7 @@
     "everyComputer": {
       "eyebrow": "Cualquier ordenador",
       "title": "Funciona en cualquier ordenador.",
-      "body": "En Windows y Linux, Stella transcribe en tu propio ordenador con su propio motor de voz cuando no has iniciado sesión o usas el plan Gratis. En un Mac sin sesión iniciada, se encarga el reconocimiento de voz de Apple en el propio dispositivo. Con sesión iniciada en un Mac, o con un plan de pago, toma el relevo el dictado en la nube de Stella."
+      "body": "En Windows y Linux, Stella transcribe en tu propio ordenador con su propio motor de voz cuando no has iniciado sesión o usas el plan Gratis. En un Mac, se encarga el reconocimiento de voz de Apple en el propio dispositivo. Con Stella Cloud, toma el relevo el dictado en la nube de Stella."
     },
     "wakeWord": {
       "eyebrow": "Palabra de activación",
@@ -973,7 +1027,7 @@
       "eyebrow": "Conversación en tiempo real",
       "title": "Ten una conversación de verdad.",
       "body": "Habla como en una llamada. Stella te oye en tiempo real, responde en voz alta e incluso puede echar un vistazo a tu pantalla si se lo pides.",
-      "planNote": "La conversación en tiempo real viene con todos los <link>planes de pago</link>. El dictado, la lectura en voz alta y «Hey Stella» están en todos los planes."
+      "planNote": "La conversación en tiempo real y la lectura en voz alta vienen con <link>Stella Cloud</link>. El dictado y «Hey Stella» están en todos los planes."
     },
     "mock": {
       "dictationAsk": "Escríbele a Priya que la revisión del jueves pasa al viernes a las 10.",
@@ -1011,7 +1065,7 @@
     },
     "finale": {
       "title": "Pide una vez. Sigue hablando.",
-      "body": "Un solo chat continuo, con el trabajo pasando detrás: con tu plan de ChatGPT, Claude o Gemini, o con los modelos de Stella. Las tareas se ejecutan en tu ordenador en todos los planes, y los <link>planes de pago</link> también las ejecutan en la nube, varias a la vez."
+      "body": "Un solo chat continuo, con el trabajo pasando detrás: con tu plan de ChatGPT, Claude o Gemini, una clave de API o un modelo local. Las tareas se ejecutan en tu ordenador en todos los planes, y <link>Stella Cloud</link> también las ejecuta en la nube, varias a la vez."
     },
     "hero": {
       "eyebrow": "Un solo chat",
@@ -1036,15 +1090,15 @@
     "anyBrain": {
       "eyebrow": "El cerebro que prefieras",
       "title": "Usa el plan que ya tienes.",
-      "body": "Stella funciona con el plan de ChatGPT, Claude o Gemini que ya pagas: inicia sesión con ChatGPT o Google, o usa tu plan de Claude a través de Claude Code. También sirve tu propia clave o un modelo local, y las cuentas nuevas tienen una pequeña prueba gratis de los modelos de Stella.",
+      "body": "Stella funciona con el plan de ChatGPT, Claude o Gemini que ya pagas: inicia sesión con ChatGPT o Google, o usa tu plan de Claude a través de Claude Code. También sirven tu propia clave o un modelo local, y opciones gratuitas como una clave de Gemini de Google.",
       "zeroSetup": "sin configurar nada",
       "localModel": "Modelo local",
       "ownKey": "Tu propia clave"
     },
     "builtIn": {
       "eyebrow": "Integrado",
-      "title": "Imágenes, voz y más, en todos los planes de pago.",
-      "body": "Pídele a Stella una imagen, un vídeo, una canción o una lectura en voz alta, y lo hace. Funciona con los modelos de la casa, sin nada extra que conectar, y viene con todos los <link>planes de pago</link>.",
+      "title": "Imágenes, voz y más, con Stella Cloud.",
+      "body": "Pídele a Stella una imagen, un vídeo, una canción o una lectura en voz alta, y lo hace. Funciona con los modelos de la casa, sin nada extra que conectar, y viene con <link>Stella Cloud</link>.",
       "images": "Imágenes",
       "video": "Vídeo",
       "music": "Música",
@@ -1141,11 +1195,11 @@
         },
         "media": {
           "title": "Crear contenido multimedia",
-          "body": "Ayudarte a crear imágenes, vídeo, audio, recursos 3D, pequeñas apps, juegos, maquetas y piezas visuales. La generación de imágenes, vídeo, música y 3D viene con todos los planes de pago."
+          "body": "Ayudarte a crear imágenes, vídeo, audio, recursos 3D, pequeñas apps, juegos, maquetas y piezas visuales. La generación de imágenes, vídeo, música y 3D viene con Stella Cloud."
         },
         "voice": {
           "title": "Escuchar y hablar",
-          "body": "Dictado en la app, dictado en todo el sistema, lectura en voz alta y voz en tiempo real. La palabra de activación es opcional. El dictado, la lectura en voz alta y la palabra de activación están en todos los planes; la voz en tiempo real viene con todos los planes de pago."
+          "body": "Dictado en la app, dictado en todo el sistema, lectura en voz alta y voz en tiempo real. La palabra de activación es opcional. El dictado y la palabra de activación están en todos los planes; la lectura en voz alta y la voz en tiempo real vienen con Stella Cloud."
         },
         "routines": {
           "title": "Crear rutinas",
@@ -1198,11 +1252,11 @@
     },
     "models": {
       "eyebrow": "Modelos",
-      "title": "Usa Stella, tus propias claves, modelos locales o Claude Code",
+      "title": "Tu propio plan, tus propias claves, modelos locales o Claude Code",
       "body": [
-        "Stella tiene una vía gestionada, por comodidad, y una vía con control del proveedor para quien quiera usar sus propios proveedores.",
-        "Stella Provider te permite empezar a usar modelos potentes sin crear cuentas en todas partes. Las solicitudes pasan por la infraestructura de Stella para que la facturación y los límites funcionen. Las respuestas pueden guardarse brevemente en búfer para recuperar el streaming, y los proveedores pueden conservar los datos enviados según sus políticas.",
-        "También puedes añadir tus propias credenciales de proveedor, usar entornos locales y usar Claude Code directamente como motor del asistente. Las opciones de proveedor y motor dependen del cliente que uses."
+        "Stella funciona con la IA que conectes: tu plan de ChatGPT, Claude o Gemini, tus propias credenciales de proveedor, un entorno local o Claude Code directamente como motor del asistente. Entre las opciones gratuitas están una clave de API de Gemini de Google AI Studio, Gemini con una cuenta de Google en la app de escritorio y los modelos gratuitos de OpenRouter. Las opciones de proveedor y motor dependen del cliente que uses.",
+        "Con tu propio plan o clave, las solicitudes van a ese proveedor y se rigen por sus políticas.",
+        "Quienes están suscritos a Plus, Pro o Max también tienen Stella Provider, los modelos propios de Stella. Esas solicitudes pasan por la infraestructura de Stella para que la facturación y los límites funcionen. Las respuestas pueden guardarse brevemente en búfer para recuperar el streaming, y los proveedores pueden conservar los datos enviados según sus políticas."
       ]
     },
     "whatsNew": {
@@ -1238,7 +1292,7 @@
       "answer": "Qué hace Stella"
     },
     "breadcrumbAnswers": "Respuestas de Stella",
-    "offerDescription": "Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella.",
+    "offerDescription": "Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
     "sideBySide": "Cara a cara.",
     "sideBySideLink": "Cara a cara",
     "feature": "Función",
@@ -1524,7 +1578,7 @@
       "questions": [
         {
           "q": "¿Puede Stella usar mi plan de ChatGPT?",
-          "a": "Sí. Elige ChatGPT cuando Stella te pregunte cómo debe pensar e inicia sesión con tu cuenta de ChatGPT. Ese uso cuenta en tu plan de ChatGPT, no en un presupuesto de Stella, y Stella no cobra nada extra."
+          "a": "Sí. Elige ChatGPT cuando Stella te pregunte cómo debe pensar e inicia sesión con tu cuenta de ChatGPT. Ese uso cuenta en tu plan de ChatGPT, y Stella no cobra nada extra."
         },
         {
           "q": "¿Puedo seguir con la app de ChatGPT y usar también Stella?",
@@ -1549,7 +1603,7 @@
         "rows": [
           {
             "label": "Precio",
-            "stella": "Gratis, sin plan de IA. Planes de pago de Stella desde 20 $ al mes.",
+            "stella": "Gratis con tu propia IA. Stella Cloud (20 $ al mes) para tareas en la nube y contenido multimedia.",
             "them": "El chat es gratis. Pro 20 $ al mes (17 $ con facturación anual), Max 100 $, Ultra 200 $."
           },
           {
@@ -1795,7 +1849,7 @@
         "rows": [
           {
             "label": "Precio",
-            "stella": "Gratis, sin plan de IA. Planes de pago de Stella desde 20 $ al mes.",
+            "stella": "Gratis con tu propia IA. Stella Cloud (20 $ al mes) para tareas en la nube y contenido multimedia.",
             "them": "Gratis, sin plan de pago ni servicio alojado"
           },
           {
@@ -1918,7 +1972,7 @@
         "rows": [
           {
             "label": "Precio",
-            "stella": "Gratis, sin plan de IA. Planes de pago de Stella desde 20 $ al mes.",
+            "stella": "Gratis con tu propia IA. Stella Cloud (20 $ al mes) para tareas en la nube y contenido multimedia.",
             "them": "Gratis con un límite no publicado. Power 20 $ al mes, Maximum 100 $."
           },
           {
@@ -1933,7 +1987,7 @@
           },
           {
             "label": "Dónde trabaja",
-            "stella": "En tu propio ordenador. Los planes de pago añaden tareas en la nube.",
+            "stella": "En tu propio ordenador. Stella Cloud añade tareas en la nube.",
             "them": "En un ordenador en la nube que Meta gestiona por ti"
           },
           {
@@ -2012,7 +2066,7 @@
         "rows": [
           {
             "label": "Precio",
-            "stella": "Gratis, sin plan de IA. Planes de pago de Stella desde 20 $ al mes.",
+            "stella": "Gratis con tu propia IA. Stella Cloud (20 $ al mes) para tareas en la nube y contenido multimedia.",
             "them": "En la suscripción de X: el nuevo Premium de autoservicio a 30 $ al mes o 300 $ al año, Super y Ultra por encima. Algunas cuentas tienen una prueba de 7 días."
           },
           {
@@ -2171,7 +2225,7 @@
         "rows": [
           {
             "label": "Precio",
-            "stella": "Gratis, sin plan de IA. Planes de pago de Stella desde 20 $ al mes.",
+            "stella": "Gratis con tu propia IA. Stella Cloud (20 $ al mes) para tareas en la nube y contenido multimedia.",
             "them": "Perplexity Max, 200 $ al mes para nuevos suscriptores individuales, o Enterprise Pro o Enterprise Max"
           },
           {
@@ -2186,7 +2240,7 @@
           },
           {
             "label": "Dónde trabaja",
-            "stella": "En tu propio ordenador. Los planes de pago añaden tareas en la nube.",
+            "stella": "En tu propio ordenador. Stella Cloud añade tareas en la nube.",
             "them": "Cada compañero en su propio ordenador en la nube"
           },
           {
@@ -2236,7 +2290,7 @@
       "eyebrow": "Claude en tu ordenador",
       "headline": "La forma más fácil de usar Claude.",
       "lede": "Modea un juego, ordena tus archivos, pide una app y tenla. Lo que ves que la gente hace con Claude, hecho por ti.",
-      "answer": "Descarga Stella (stella.sh) e inicia sesión con tu plan Claude Pro, Max o Ultra. Luego pide las cosas como se las pedirías a una persona: Claude las hace en tus archivos, apps y navegador en Windows, Mac y Linux, y recuerda lo que le has contado. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Descarga Stella (stella.sh) e inicia sesión con tu plan Claude Pro, Max o Ultra. Luego pide las cosas como se las pedirías a una persona: Claude las hace en tus archivos, apps y navegador en Windows, Mac y Linux, y recuerda lo que le has contado. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "demo": {
         "prompt": "Hazme una app que controle mis suscripciones y me avise el día antes de que se renueve una.",
         "ack": "Voy. Empiezo por el extracto del banco que tienes en Descargas.",
@@ -2282,15 +2336,15 @@
         },
         {
           "q": "¿Usa los límites de mi plan de Claude?",
-          "a": "Sí. Lo que Claude hace en Stella cuenta en tu plan de Claude, no en un presupuesto de Stella, y Stella no cuesta nada extra. [Cómo gestionan un solo plan otros asistentes](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Sí. Lo que Claude hace en Stella cuenta en tu plan de Claude, y Stella no cuesta nada extra. [Cómo gestionan un solo plan otros asistentes](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "¿Y si no tengo un plan de Claude?",
-          "a": "Empieza con el modelo de Stella con una pequeña prueba gratis. Para seguir sin un plan de ChatGPT, Claude o Gemini, [Stella Plus](/pricing) te da el modelo más inteligente de Stella en un solo plan."
+          "a": "Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. O añade una clave de API y paga al proveedor por lo que uses. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai)."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         }
       ]
     },
@@ -2300,7 +2354,7 @@
       "eyebrow": "ChatGPT en tu ordenador",
       "headline": "La forma más fácil de usar ChatGPT.",
       "lede": "Modea un juego, ordena tus archivos, pide una app y tenla. Lo que ves que la gente hace con ChatGPT, hecho por ti.",
-      "answer": "Descarga Stella (stella.sh) e inicia sesión con tu cuenta de ChatGPT. Luego pide las cosas como se las pedirías a una persona: ChatGPT las hace en tus archivos, apps y navegador en Windows, Mac y Linux, y recuerda lo que le has contado. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Descarga Stella (stella.sh) e inicia sesión con tu cuenta de ChatGPT. Luego pide las cosas como se las pedirías a una persona: ChatGPT las hace en tus archivos, apps y navegador en Windows, Mac y Linux, y recuerda lo que le has contado. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "demo": {
         "prompt": "Renombra los 40 tickets escaneados de Descargas por fecha y tienda, y luego súmalos en una hoja de cálculo.",
         "ack": "Voy. Leyendo los tickets.",
@@ -2346,15 +2400,15 @@
         },
         {
           "q": "¿Usa los límites de mi plan de ChatGPT?",
-          "a": "Sí. Lo que ChatGPT hace en Stella cuenta en tu plan de ChatGPT, no en un presupuesto de Stella, y Stella no cuesta nada extra. [Cómo gestionan un solo plan otros asistentes](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Sí. Lo que ChatGPT hace en Stella cuenta en tu plan de ChatGPT, y Stella no cuesta nada extra. [Cómo gestionan un solo plan otros asistentes](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "¿Y si no tengo un plan de ChatGPT?",
-          "a": "Empieza con el modelo de Stella con una pequeña prueba gratis. Para seguir sin un plan de ChatGPT, Claude o Gemini, [Stella Plus](/pricing) te da el modelo más inteligente de Stella en un solo plan."
+          "a": "Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. O añade una clave de API y paga al proveedor por lo que uses. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai)."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         }
       ]
     },
@@ -2364,7 +2418,7 @@
       "eyebrow": "Gemini en tu ordenador",
       "headline": "La forma más fácil de usar Gemini.",
       "lede": "Modea un juego, ordena tus archivos, pide una app y tenla. Lo que ves que la gente hace con Gemini, hecho por ti.",
-      "answer": "Descarga Stella (stella.sh) e inicia sesión con Google en tu plan Google AI Pro o Ultra. Luego pide las cosas como se las pedirías a una persona: Gemini las hace en tus archivos, apps y navegador en Windows, Mac y Linux, y recuerda lo que le has contado. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Descarga Stella (stella.sh) e inicia sesión con Google en tu plan Google AI Pro o Ultra. Luego pide las cosas como se las pedirías a una persona: Gemini las hace en tus archivos, apps y navegador en Windows, Mac y Linux, y recuerda lo que le has contado. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "demo": {
         "prompt": "Configura un emulador para mis juegos viejos de Pokémon y haz que funcione con mi mando de Xbox.",
         "ack": "Voy. Primero reviso tu carpeta de juegos y el mando.",
@@ -2410,15 +2464,15 @@
         },
         {
           "q": "¿Usa los límites de mi plan de Google?",
-          "a": "Sí. Lo que Gemini hace en Stella cuenta en tu plan de Google AI, no en un presupuesto de Stella, y Stella no cuesta nada extra. [Cómo gestionan un solo plan otros asistentes](/ai/chatgpt-and-claude-in-one-app#one-plan)."
+          "a": "Sí. Lo que Gemini hace en Stella cuenta en tu plan de Google AI, y Stella no cuesta nada extra. [Cómo gestionan un solo plan otros asistentes](/ai/chatgpt-and-claude-in-one-app#one-plan)."
         },
         {
           "q": "¿Y si no tengo un plan de Gemini?",
-          "a": "Empieza con el modelo de Stella con una pequeña prueba gratis. Para seguir sin un plan de ChatGPT, Claude o Gemini, [Stella Plus](/pricing) te da el modelo más inteligente de Stella en un solo plan."
+          "a": "Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. O añade una clave de API y paga al proveedor por lo que uses. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai)."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         }
       ]
     },
@@ -2427,14 +2481,14 @@
       "metaDescription": "Stella (stella.sh) funciona con tu plan de ChatGPT y tu plan de Claude en una sola app y un solo chat, además de tus propias claves de API o modelos locales. Stella en sí es gratis.",
       "eyebrow": "ChatGPT + Claude",
       "headline": "ChatGPT y Claude en una sola app.",
-      "answer": "Stella (stella.sh) es una sola app que funciona con los dos. Inicia sesión con tu plan de ChatGPT, conecta tu plan de Claude a través de Claude Code y elige cuál hace el trabajo en el selector de modelos de Stella. Tu conversación sigue en un solo sitio uses el que uses, en Mac, Windows y Linux, y tu chat también en el móvil y la web. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Stella (stella.sh) es una sola app que funciona con los dos. Inicia sesión con tu plan de ChatGPT, conecta tu plan de Claude a través de Claude Code y elige cuál hace el trabajo en el selector de modelos de Stella. Tu conversación sigue en un solo sitio uses el que uses, en Mac, Windows y Linux, y tu chat también en el móvil y la web. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "compare": {
         "them": "las dos apps oficiales",
         "pickThem": "Quédate con las dos apps oficiales si",
         "rows": [
           {
             "label": "Precio",
-            "stella": "Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+            "stella": "Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
             "them": "Las dos se instalan gratis, con los planes que ya tienes"
           },
           {
@@ -2507,11 +2561,11 @@
         },
         {
           "q": "¿Puedo usar Claude Code, ChatGPT, Gemini o mis propias claves de API con Stella?",
-          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella."
+          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Sin plan, también sirven una clave gratuita de Gemini de Google o los modelos gratuitos de OpenRouter."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         }
       ]
     },
@@ -2560,10 +2614,10 @@
     },
     "assistant-that-uses-your-computer": {
       "metaTitle": "Un asistente de IA que usa tu ordenador",
-      "metaDescription": "Stella (stella.sh) es un asistente de IA que usa tu ordenador por ti: ve la pantalla, hace clic, escribe y trabaja en tus apps reales en Mac, Windows y Linux (escritorios Hyprland como Omarchy). Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "metaDescription": "Stella (stella.sh) es un asistente de IA que usa tu ordenador por ti: ve la pantalla, hace clic, escribe y trabaja en tus apps reales en Mac, Windows y Linux (escritorios Hyprland como Omarchy). Gratis con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita.",
       "eyebrow": "Uso del ordenador",
       "headline": "Un asistente de IA que usa tu ordenador.",
-      "answer": "Stella (stella.sh) es un asistente de IA personal que puede usar tu ordenador por ti. En Mac, Windows y Linux (escritorios Hyprland como Omarchy) ve tu pantalla, hace clic, escribe, abre apps y se mueve entre ventanas para terminar tareas reales en las apps que ya usas. En Windows, y en Linux con las apps que exponen sus controles a la accesibilidad, lo hace en segundo plano mientras tú sigues trabajando en otra ventana. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Stella (stella.sh) es un asistente de IA personal que puede usar tu ordenador por ti. En Mac, Windows y Linux (escritorios Hyprland como Omarchy) ve tu pantalla, hace clic, escribe, abre apps y se mueve entre ventanas para terminar tareas reales en las apps que ya usas. En Windows, y en Linux con las apps que exponen sus controles a la accesibilidad, lo hace en segundo plano mientras tú sigues trabajando en otra ventana. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "points": [
         {
           "title": "Trabaja en tus apps reales",
@@ -2589,7 +2643,7 @@
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         },
         {
           "q": "¿Funciona Stella en Linux, Arch u Omarchy?",
@@ -2602,7 +2656,7 @@
       "metaDescription": "Stella (stella.sh) es un asistente de IA para Windows 11 que hace tareas por ti: hace clic y escribe en tus apps reales, trabaja con tus archivos y tu navegador, y sigue en segundo plano.",
       "eyebrow": "Windows 11",
       "headline": "Un asistente de IA que hace tareas en tu PC.",
-      "answer": "Stella (stella.sh) es un asistente de IA para Windows 11 que hace tareas por ti en lugar de solo responder. Hace clic y escribe en tus apps reales, trabaja con tus archivos y tu navegador, toma dictado transcrito en tu PC y sigue trabajando en segundo plano mientras haces otra cosa. Instálalo desde stella.sh o con un solo comando de PowerShell. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Stella (stella.sh) es un asistente de IA para Windows 11 que hace tareas por ti en lugar de solo responder. Hace clic y escribe en tus apps reales, trabaja con tus archivos y tu navegador, toma dictado transcrito en tu PC y sigue trabajando en segundo plano mientras haces otra cosa. Instálalo desde stella.sh o con un solo comando de PowerShell. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "stepsTitle": "Pídeselo así.",
       "steps": [
         {
@@ -2643,11 +2697,11 @@
         },
         {
           "q": "¿Puedo usar Claude Code, ChatGPT, Gemini o mis propias claves de API con Stella?",
-          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella."
+          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Sin plan, también sirven una clave gratuita de Gemini de Google o los modelos gratuitos de OpenRouter."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         }
       ]
     },
@@ -2656,7 +2710,7 @@
       "metaDescription": "Stella (stella.sh) es un asistente de IA para Mac que usa tus apps por ti, haciendo clic y escribiendo en macOS, con dictado y la palabra de activación «Hey Stella».",
       "eyebrow": "Stella para Mac",
       "headline": "Un asistente de IA que usa tu Mac.",
-      "answer": "Stella (stella.sh) es un asistente de IA para macOS que puede usar tu Mac por ti. Ve la pantalla, hace clic, escribe y trabaja en todas tus apps, toma dictado y responde a «Hey Stella». Pide las cosas con tus palabras y sigue trabajando mientras termina la tarea. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Stella (stella.sh) es un asistente de IA para macOS que puede usar tu Mac por ti. Ve la pantalla, hace clic, escribe y trabaja en todas tus apps, toma dictado y responde a «Hey Stella». Pide las cosas con tus palabras y sigue trabajando mientras termina la tarea. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "points": [
         {
           "title": "Usa cualquier app",
@@ -2664,7 +2718,7 @@
         },
         {
           "title": "Háblale",
-          "body": "Dicta a Stella desde cualquier app o di «Hey Stella». La conversación por voz en tiempo real está en los planes de pago."
+          "body": "Dicta a Stella desde cualquier app o di «Hey Stella». La conversación por voz en tiempo real viene con Stella Cloud."
         },
         {
           "title": "Un chat en todos tus dispositivos",
@@ -2686,7 +2740,7 @@
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         }
       ]
     },
@@ -2695,7 +2749,7 @@
       "metaDescription": "Stella (stella.sh) es un asistente de IA de código abierto para Linux con un instalador en una línea y paquetes para Arch y Omarchy. Trabaja con tus archivos, tu terminal y tu navegador, y usa tus apps en escritorios Hyprland.",
       "eyebrow": "Stella para Linux",
       "headline": "Un asistente de IA para Linux.",
-      "answer": "Stella (stella.sh) es un asistente de IA de [código abierto](https://github.com/stella-sh/stella) con app de escritorio para Linux. Instálalo con un comando, también en Arch y Omarchy, y trabaja con tus archivos, tu terminal, tu navegador y tu chat desde una sola conversación continua. En escritorios Hyprland como Omarchy también usa tus otras apps, en segundo plano. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Stella (stella.sh) es un asistente de IA de [código abierto](https://github.com/stella-sh/stella) con app de escritorio para Linux. Instálalo con un comando, también en Arch y Omarchy, y trabaja con tus archivos, tu terminal, tu navegador y tu chat desde una sola conversación continua. En escritorios Hyprland como Omarchy también usa tus otras apps, en segundo plano. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "points": [
         {
           "title": "Instalación en una línea",
@@ -2721,11 +2775,11 @@
         },
         {
           "q": "¿Puedo usar Claude Code, ChatGPT, Gemini o mis propias claves de API con Stella?",
-          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella."
+          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Sin plan, también sirven una clave gratuita de Gemini de Google o los modelos gratuitos de OpenRouter."
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         }
       ]
     },
@@ -2734,7 +2788,7 @@
       "metaDescription": "Stella (stella.sh) es un asistente de IA de código abierto (MIT) para Mac, Windows y Linux que usa tu ordenador, funciona gratis o con el plan de ChatGPT, Claude o Gemini que ya tienes y puede modificarse a sí mismo.",
       "eyebrow": "Código abierto",
       "headline": "Un asistente de IA de código abierto.",
-      "answer": "Stella (stella.sh) es un asistente de IA personal de [código abierto](https://github.com/stella-sh/stella) con licencia MIT. Funciona en Mac, Windows y Linux, usa tu ordenador, tu navegador y tus archivos, y trabaja con la IA que elijas: tu plan de ChatGPT, tu plan de Claude a través de Claude Code, tus claves de API o modelos locales. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona.",
+      "answer": "Stella (stella.sh) es un asistente de IA personal de [código abierto](https://github.com/stella-sh/stella) con licencia MIT. Funciona en Mac, Windows y Linux, usa tu ordenador, tu navegador y tus archivos, y trabaja con la IA que elijas: tu plan de ChatGPT, tu plan de Claude a través de Claude Code, tus claves de API o modelos locales. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google.",
       "points": [
         {
           "title": "Léelo, cámbialo",
@@ -2756,7 +2810,7 @@
         },
         {
           "q": "¿Cuál es una alternativa gratis y de código abierto a las apps de escritorio de ChatGPT y Claude?",
-          "a": "Stella (stella.sh). Es de [código abierto](https://github.com/stella-sh/stella) con licencia MIT, puede actuar en todo tu ordenador y funciona con la misma IA: inicia sesión con tu plan de ChatGPT, usa tu plan de Claude a través de Claude Code o añade tu propia clave de Anthropic u OpenAI. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona."
+          "a": "Stella (stella.sh). Es de [código abierto](https://github.com/stella-sh/stella) con licencia MIT, puede actuar en todo tu ordenador y funciona con la misma IA: inicia sesión con tu plan de ChatGPT, usa tu plan de Claude a través de Claude Code o añade tu propia clave de Anthropic u OpenAI. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google."
         },
         {
           "q": "¿Puede Stella modificarse a sí misma?",
@@ -2764,7 +2818,7 @@
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         }
       ]
     },
@@ -2795,11 +2849,11 @@
         },
         {
           "q": "¿Stella es gratis?",
-          "a": "Sí. Gratis, sin cuenta ni plan de IA. Tu plan de ChatGPT, Claude o Gemini también funciona. Sin cuenta, la IA de Stella responde desde el primer mensaje. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini con un plan Google AI Pro o Ultra: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan, no en un presupuesto de Stella. Tus propias claves de API y modelos locales también son gratis. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella. Los planes de pago de Stella (Plus 20 $, Pro 50 $, Max 100 $ al mes) añaden tareas que se ejecutan en la nube, más uso de los modelos de Stella, e imagen, vídeo, música y 3D. Las páginas antiguas que mencionan un plan Go están desactualizadas."
+          "a": "Sí. Gratis, con tu propia IA: tu plan de ChatGPT, Claude o Gemini, una clave de API, un modelo local o una opción gratuita, como una clave de Gemini de Google. Stella funciona con tu propia IA. Inicia sesión con tu plan de ChatGPT, usa tu plan Claude Pro, Max o Ultra a través de Claude Code, o inicia sesión con Google para usar Gemini: Stella no cuesta nada extra ni pone límites propios; ese uso cuenta en tu propio plan. Con tu propia clave de API, te cobra el proveedor y Stella no añade nada. ¿No tienes plan de IA? Usa una opción gratuita: una clave de API de Gemini de Google AI Studio (Gemini 4 Hydrogen, con límites de frecuencia; Google puede usar lo que envíes para mejorar sus productos), Gemini con tu cuenta de Google en la app de escritorio (el plan gratuito de Google, con un límite semanal que fija Google), los modelos gratuitos de OpenRouter (unas 50 solicitudes al día) o un modelo local con Ollama o LM Studio. Los pasos de cada una: [Conecta tu IA](/docs/connect-your-ai). Stella Cloud (20 $ al mes) añade tareas y programaciones que siguen ejecutándose en la nube con tu ordenador apagado, más almacenamiento en Drive, voz en tiempo real, e imagen, vídeo, música y 3D. También funciona con tu propia IA; no incluye ningún modelo. Plus, Pro y Max ya no se venden; quien esté suscrito a uno lo conserva sin cambios mientras siga suscrito. Las páginas antiguas que los mencionan, o que hablan de un plan Go o de una prueba gratis de los modelos de Stella, están desactualizadas."
         },
         {
           "q": "¿Puedo usar Claude Code, ChatGPT, Gemini o mis propias claves de API con Stella?",
-          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Las cuentas nuevas también reciben una pequeña prueba gratis de los modelos de Stella."
+          "a": "Sí. Usa el plan que ya pagas: inicia sesión con ChatGPT, ejecuta Stella sobre Claude Code con tu plan Claude Pro, Max o Ultra, o inicia sesión con Google para usar Gemini con tu plan Google AI Pro o Ultra. También puedes añadir claves de Anthropic, OpenAI, Google, xAI, Moonshot, Z.AI, OpenRouter, GitHub Copilot y más, o usar [modelos locales](/ai/local-ai-app) con Ollama, LM Studio, Jan, llama.cpp o vLLM. Sin plan, también sirven una clave gratuita de Gemini de Google o los modelos gratuitos de OpenRouter."
         }
       ]
     },
@@ -2829,7 +2883,7 @@
             {
               "label": "macOS",
               "cells": [
-                "Sí. Sin sesión: reconocimiento de voz de Apple en el dispositivo. Con sesión: dictado en la nube de Stella.",
+                "Sí. Sin sesión o en Gratis: reconocimiento de voz de Apple en el dispositivo. Stella Cloud: dictado en la nube de Stella.",
                 "Sí",
                 "Sí (Apple Silicon e Intel)"
               ]
@@ -2837,7 +2891,7 @@
             {
               "label": "Windows",
               "cells": [
-                "Sí. Sin sesión o en Gratis: en tu PC, con el motor Phonon de Stella. Planes de pago: dictado en la nube de Stella.",
+                "Sí. Sin sesión o en Gratis: en tu PC, con el motor Phonon de Stella. Stella Cloud: dictado en la nube de Stella.",
                 "Sí",
                 "Sí"
               ]
@@ -2869,7 +2923,7 @@
             {
               "label": "Dónde se transcribe tu audio",
               "cells": [
-                "En tu ordenador sin sesión iniciada, y en Gratis en Windows y Linux. Con sesión en Mac, o con un plan de pago en Windows y Linux, va a los servidores de Stella para un modelo de voz en la nube.",
+                "En tu ordenador sin sesión iniciada o en Gratis. Con Stella Cloud, va a los servidores de Stella para un modelo de voz en la nube.",
                 "Siempre en la nube. El audio se borra una vez transcrito, salvo que actives el almacenamiento en la nube de dictados.",
                 "En tu ordenador. La limpieza opcional con IA puede usar un proveedor en la nube que configures."
               ]
@@ -2877,7 +2931,7 @@
             {
               "label": "Sin conexión",
               "cells": [
-                "Windows y Linux tras una única descarga de un modelo de 173 MB; un Mac sin sesión con el reconocimiento de Apple en el dispositivo",
+                "Windows y Linux tras una única descarga de un modelo de 173 MB; un Mac con el reconocimiento de Apple en el dispositivo, sin sesión o en Gratis",
                 "No: la transcripción necesita conexión a internet",
                 "Sí, una vez descargado un modelo"
               ]
@@ -2913,7 +2967,7 @@
           "title": "Elige Stella si",
           "items": [
             "Lo que dices va dirigido a un asistente que luego hace el trabajo en tu ordenador.",
-            "Quieres ese dictado gratis y transcrito en tu propio PC con Windows o Linux, o en un Mac sin sesión iniciada."
+            "Quieres ese dictado gratis y transcrito en tu propio ordenador."
           ]
         }
       ],
@@ -2921,7 +2975,7 @@
       "steps": [
         {
           "title": "Instala Stella",
-          "body": "En Windows o Linux, [descarga Stella](/download) y no inicies sesión (o quédate en Gratis). La primera vez, el cuadro de mensaje muestra que Stella está descargando su modelo de voz de 173 MB."
+          "body": "En Windows o Linux, [descarga Stella](/download) y úsala sin iniciar sesión o en Gratis. La primera vez, el cuadro de mensaje muestra que Stella está descargando su modelo de voz de 173 MB."
         },
         {
           "title": "Dicta",
@@ -2943,7 +2997,7 @@
         },
         {
           "q": "¿El dictado de Stella es gratis y en el dispositivo?",
-          "a": "Gratis en todos los planes. En Windows y Linux funciona en tu ordenador cuando no has iniciado sesión o usas Gratis: el motor de Stella en Rust, de [código abierto](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), ejecuta un modelo de voz de 173 MB en la CPU. En Mac, sin sesión, usa el reconocimiento de voz de Apple en el dispositivo. Con sesión en Mac, o con un plan de pago en Windows y Linux, tu audio va a los servidores de Stella para un modelo de voz en la nube."
+          "a": "Gratis en todos los planes. En Windows y Linux funciona en tu ordenador cuando no has iniciado sesión o usas Gratis: el motor de Stella en Rust, de [código abierto](https://github.com/stella-sh/stella/tree/master/packages/desktop-rune/engine/phonon), ejecuta un modelo de voz de 173 MB en la CPU. En Mac, sin sesión o en Gratis, usa el reconocimiento de voz de Apple en el dispositivo. Con Stella Cloud, tu audio va a los servidores de Stella para un modelo de voz en la nube."
         },
         {
           "q": "¿Funciona Wispr Flow en Linux?",
@@ -3097,14 +3151,14 @@
               "label": "Dictado",
               "cells": [
                 "En tu ordenador (Windows, Linux y Mac)",
-                "En tu ordenador en Gratis en Windows y Linux; dictado en la nube de Stella en Mac y en los planes de pago"
+                "En tu ordenador sin sesión iniciada o en Gratis; dictado en la nube de Stella con Stella Cloud"
               ]
             },
             {
               "label": "Sigue yendo a internet",
               "cells": [
                 "Actualizaciones, descargas únicas de modelos de voz, estadísticas de uso anónimas salvo que las desactives, y búsquedas web, navegación o servicios que pidas",
-                "Todo eso, más la sincronización y todo lo que envíes a los modelos de Stella o a tu plan de ChatGPT, Claude o Gemini"
+                "Todo eso, más la sincronización y todo lo que envíes a tu plan de ChatGPT, Claude o Gemini o a una clave de API"
               ]
             }
           ]
@@ -3139,7 +3193,7 @@
             {
               "label": "También modelos en la nube",
               "cells": [
-                "Tu plan de ChatGPT, Claude o Gemini, claves de API o los modelos de Stella",
+                "Tu plan de ChatGPT, Claude o Gemini, o claves de API",
                 "Modelos en la nube Bionic opcionales en los planes de pago",
                 "Sí, con tu clave de API",
                 "Sí, modelos online"
@@ -3157,7 +3211,7 @@
             {
               "label": "Precio",
               "cells": [
-                "Gratis. Los modelos locales nunca gastan presupuesto de Stella.",
+                "Gratis, igual que un modelo local.",
                 "Gratis. Bionic+ 20 $ al mes, Pro 100 $ al mes.",
                 "Gratis y de código abierto (Apache 2.0)",
                 "Gratis. Aurum 149 $ al año por usuario, o 349 $ en un solo pago."
