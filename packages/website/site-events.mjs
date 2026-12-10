@@ -1,4 +1,5 @@
 import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@stella/contracts/locales";
+import { siteVisitorDevice, siteVisitorOs } from "@stella/contracts/site-visitor";
 
 // Events the page posts to /api/site-event. "view" is a landing: the first page of a tab's visit,
 // reached from another site or typed (same meaning as a Cloudflare Web Analytics visit), so visits
@@ -6,16 +7,6 @@ import { DEFAULT_LOCALE, SUPPORTED_LOCALES } from "@stella/contracts/locales";
 const PAGE_EVENTS = new Set(["app-store", "play-store", "send-link", "copy-link", "clip-play", "view"]);
 const DOWNLOAD = /^\/download\/([a-z0-9-]{1,32})\/?$/;
 const GUIDE = /^[a-z0-9-]{1,40}\/[a-z0-9-]{1,100}$/;
-const BOT = /bot|crawl|spider|slurp|curl|wget|python|go-http|headless|axios|okhttp|powershell|winhttp|libwww|java\/|node-fetch|undici|preview/i;
-const TABLET = /iPad|Tablet/i;
-const ANDROID = /Android/i;
-const MOBILE = /Mobile/i;
-const PHONE = /iPhone|iPod|Android|Mobile/i;
-const IOS = /iPhone|iPad|iPod/i;
-const CHROMEOS = /CrOS/i;
-const WINDOWS = /Windows/i;
-const MAC = /Mac OS X|Macintosh/i;
-const LINUX = /Linux|X11/i;
 const VALID_DETAIL = /^[a-z0-9-]{0,40}$/;
 
 const PUBLIC_EXACT_PATHS = new Set([
@@ -64,25 +55,9 @@ const REDACTED_PREFIXES = [
   "/r",
 ];
 
-const deviceOf = (request, ua) => {
-  if (!ua || BOT.test(ua) || request.cf?.verifiedBotCategory) return "bot";
-  if (TABLET.test(ua) || (ANDROID.test(ua) && !MOBILE.test(ua))) return "tablet";
-  if (PHONE.test(ua)) return "phone";
-  // A desktop browser names its system. Link checkers that fetch every installer in one go don't
-  // (Dec 3-10: 4 platforms within a minute, no OS in the user agent), so they aren't people.
-  if (!WINDOWS.test(ua) && !MAC.test(ua) && !LINUX.test(ua) && !CHROMEOS.test(ua)) return "bot";
-  return "desktop";
-};
+const deviceOf = (request, ua) => siteVisitorDevice(ua, Boolean(request.cf?.verifiedBotCategory));
 
-const osOf = (ua) => {
-  if (ANDROID.test(ua)) return "android";
-  if (IOS.test(ua)) return "ios";
-  if (CHROMEOS.test(ua)) return "chromeos";
-  if (WINDOWS.test(ua)) return "windows";
-  if (MAC.test(ua)) return "mac";
-  if (LINUX.test(ua)) return "linux";
-  return "other";
-};
+const osOf = siteVisitorOs;
 
 const LOCALE_SEGMENTS = new Set(SUPPORTED_LOCALES.filter((locale) => locale !== DEFAULT_LOCALE).map((locale) => locale.toLowerCase()));
 
@@ -119,12 +94,16 @@ const sitePath = (value, origin) => {
   }
 };
 
-const write = (env, request, event, detail, page, guide) => {
+const SHARE = /^[A-Za-z0-9_-]{16,64}$/;
+const REF = /^[a-z0-9-]{1,40}$/;
+
+// blob8/blob9: the shared View or App (stellashare.app share slug) a download was made for, and its link's ?ref=; canvas-share writes the same.
+const write = (env, request, event, detail, page, guide, share = "", ref = "") => {
   try {
     const ua = request.headers.get("User-Agent") ?? "";
     env?.SITE_EVENTS?.writeDataPoint({
       indexes: [event],
-      blobs: [event, detail, page, deviceOf(request, ua), guide, String(request.cf?.country ?? ""), osOf(ua)],
+      blobs: [event, detail, page, deviceOf(request, ua), guide, String(request.cf?.country ?? ""), osOf(ua), share, ref],
       doubles: [1],
     });
   } catch {
@@ -137,7 +116,9 @@ export const recordDownload = (request, env, response, parsedUrl) => {
   const match = DOWNLOAD.exec(url.pathname);
   if (!match) return;
   const guide = url.searchParams.get("from")?.trim().toLowerCase() ?? "";
-  write(env, request, "installer", match[1], sitePath(request.headers.get("Referer"), url.origin), GUIDE.test(guide) ? guide : "");
+  const share = url.searchParams.get("share")?.trim() ?? "";
+  const ref = url.searchParams.get("ref")?.trim().toLowerCase() ?? "";
+  write(env, request, "installer", match[1], sitePath(request.headers.get("Referer"), url.origin), GUIDE.test(guide) ? guide : "", SHARE.test(share) ? share : "", SHARE.test(share) && REF.test(ref) ? ref : "");
 };
 
 export const siteEventResponse = async (request, env, parsedUrl) => {
