@@ -581,6 +581,39 @@ curl -s -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" \
 - The owner ledger keeps raw rows 120 days; daily rollups and D1 rows stay.
   Deleting an account deletes its D1 rows.
 
+### Messages reports and moderation
+
+A report (`social.report`) lands in D1 `social_reports` with a snapshot (the
+reported message and five on each side, or the person's profile and their
+latest direct messages with the reporter, or a team's name, size and owner),
+then mails `STELLA_FEEDBACK_TO` from a retrying job on the reporter's owner
+store. A report filed by a test account (`@test.stella.local`, with
+`STELLA_TEST_ACCOUNTS=1`) is logged as `social_report_emailed` instead of
+mailed. The reported person is never told. Five different accounts reporting
+one person's messages or profile within a day (team reports don't count, nor
+reports from before the last review) set D1 `social_moderation` to `limited`:
+they keep talking where they already are but can't add people, start groups
+or teams, or join teams. `suspended` makes Messages read-only. D1 is the
+source of truth; the account's gate copies it on every change.
+
+Admin routes (bearer as above; prod also needs the Access headers):
+
+```bash
+# Open reports, newest first (status=open|reviewed|dismissed|all, ownerId=, communityId=, before=<createdAt>, limit=)
+curl -s -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" "$BACKEND/api/admin/social/reports"
+# One report with its snapshot, the account's standing and how many people reported it
+curl -s -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" "$BACKEND/api/admin/social/report?id=<id>"
+# Close a report without acting
+curl -s -X POST -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" -d '{"id":"<id>"}' "$BACKEND/api/admin/social/report/dismiss"
+# Decide on an account (ownerId, personId or reportId; standing ok|limited|suspended): closes its open reports,
+# restarts the automatic count from now and updates the account's gate (pushed:false means retry the call)
+curl -s -X POST -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" -d '{"reportId":"<id>","standing":"suspended","reason":"spam"}' "$BACKEND/api/admin/social/standing"
+# Delete a team for everyone (messages and files erased) and turn off its invite links
+curl -s -X POST -H "Authorization: Bearer $STELLA_ADMIN_API_SECRET" -d '{"communityId":"c…"}' "$BACKEND/api/admin/social/team/remove"
+```
+
+Deleting an account keeps reports about or by it (the snapshot stays for
+review) but forgets which account filed them and drops its moderation row.
 ### Rotating server secrets
 
 Policy: rotate yearly, and immediately on suspected compromise. Generate with

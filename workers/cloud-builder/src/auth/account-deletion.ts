@@ -1,6 +1,7 @@
 import { createAuth, sendAccountEmail, testAccountsEnabled } from "./auth.js";
 import { EmailOutcomeUnknownError, emailTransports, sendAccountEmailVia, type EmailTransport } from "./config.js";
 import { forgetFeedbackSender } from "../owner-store/domains/feedback.js";
+import { forgetSocialModeration } from "../social/admin.js";
 import { buildAccountDeletionEmail, type AccountDeletionEmailKind } from "./email-templates.js";
 import { ownerGateStub } from "../rpc-release.js";
 import { signOutEverywhere } from "./sign-out-everywhere.js";
@@ -267,6 +268,7 @@ const advanceDeleting = async (env: Cloudflare.Env, row: DeletionRow, now: numbe
       db.prepare(`DELETE FROM slack_github_connects WHERE owner_id = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
       db.prepare(`DELETE FROM device_pairings WHERE owner_user_id = ? AND ${ours}`).bind(row.user_id, ...sameRequest(row)),
       forgetFeedbackSender(db, row.user_id, { when: ours, params: sameRequest(row) }),
+      ...forgetSocialModeration(db, row.user_id, { when: ours, params: sameRequest(row) }),
       db
         .prepare(`UPDATE account_deletions SET owner_closed_at = ? WHERE ${SAME_REQUEST} AND status = 'deleting'`)
         .bind(now, ...sameRequest(row)),

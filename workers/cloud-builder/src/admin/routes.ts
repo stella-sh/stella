@@ -613,6 +613,26 @@ const ROUTES: Record<string, { method: "GET" | "POST"; run: (request: Request, u
   "/api/admin/billing/credit": { method: "POST", run: (request, _url, env) => billingCredit(request, env) },
   "/api/admin/billing/free-computer": { method: "POST", run: (request, _url, env) => billingFreeComputer(request, env) },
   "/api/admin/delete": { method: "POST", run: (request, _url, env) => remove(request, env) },
+  "/api/admin/social/reports": {
+    method: "GET",
+    run: async (_request, url, env) => (await import("../social/admin.js")).listReports(url, env as unknown as Cloudflare.Env),
+  },
+  "/api/admin/social/report": {
+    method: "GET",
+    run: async (_request, url, env) => (await import("../social/admin.js")).readReport(url, env as unknown as Cloudflare.Env),
+  },
+  "/api/admin/social/report/dismiss": {
+    method: "POST",
+    run: async (request, _url, env) => (await import("../social/admin.js")).dismissReport(request, env as unknown as Cloudflare.Env),
+  },
+  "/api/admin/social/standing": {
+    method: "POST",
+    run: async (request, _url, env) => (await import("../social/admin.js")).setStandingRoute(request, env as unknown as Cloudflare.Env),
+  },
+  "/api/admin/social/team/remove": {
+    method: "POST",
+    run: async (request, _url, env) => (await import("../social/admin.js")).removeTeam(request, env as unknown as Cloudflare.Env),
+  },
   "/api/admin/test-accounts/session": { method: "POST", run: (request, _url, env) => testAccountSession(request, env) },
   "/api/admin/selfhost/owner": {
     method: "POST",
