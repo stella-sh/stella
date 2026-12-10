@@ -686,15 +686,15 @@ const readStandingFromD1 = async (env: Cloudflare.Env, ownerId: string): Promise
 };
 
 export type SocialHelpers = {
-  sealPicture: (ctx: OwnerContext, attachmentId: string) => Promise<string>;
+  sealPicture: (ctx: OwnerContext, attachmentId: string, use: "profile" | "group" | "community") => Promise<string>;
 };
 
 /** The files module fills this in; until then pictures can't be set. */
 export const socialFileHooks: Partial<SocialHelpers> = {};
 
-const sealPictureOrThrow = async (ctx: OwnerContext, attachmentId: string): Promise<string> => {
+const sealPictureOrThrow = async (ctx: OwnerContext, attachmentId: string, use: "profile" | "group" | "community"): Promise<string> => {
   if (!socialFileHooks.sealPicture) throw new RpcError("UNAVAILABLE", "Pictures aren't available yet.");
-  return await socialFileHooks.sealPicture(ctx, attachmentId);
+  return await socialFileHooks.sealPicture(ctx, attachmentId, use);
 };
 
 const myHubIds = (db: OwnerDbReader): string[] =>
@@ -767,7 +767,7 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
     );
     me = readMe(ctx.db)!;
     if (args.avatarAttachmentId) {
-      const url = await sealPictureOrThrow(ctx, args.avatarAttachmentId);
+      const url = await sealPictureOrThrow(ctx, args.avatarAttachmentId, "profile");
       ctx.db.run("UPDATE social_me SET picture_url = ? WHERE id = 1", url);
       await d1(ctx.env).prepare("UPDATE social_profiles SET picture_key = ? WHERE person_id = ?").bind(url.split("/").at(-1)!, personId).run();
       me = readMe(ctx.db)!;
@@ -784,7 +784,7 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
     pictureKey = null;
     picture = null;
   } else if (args.avatarAttachmentId !== undefined) {
-    picture = await sealPictureOrThrow(ctx, args.avatarAttachmentId);
+    picture = await sealPictureOrThrow(ctx, args.avatarAttachmentId, "profile");
     pictureKey = picture.split("/").at(-1)!;
   }
   try {
@@ -1454,7 +1454,7 @@ export const updateGroup = async (ctx: OwnerContext, args: Args<"social.updateGr
   if (hubKindOf(hubId) !== "group") throw new RpcError("BAD_REQUEST", "Only groups can be renamed here.");
   const title = args.title?.replace(/\s+/gu, " ").trim();
   if (title !== undefined && title.length > SOCIAL_LIMITS.titleMaxChars) throw new RpcError("BAD_REQUEST", `A title is at most ${SOCIAL_LIMITS.titleMaxChars} characters.`);
-  const picture = args.avatarAttachmentId === undefined ? undefined : args.avatarAttachmentId === null ? null : await sealPictureOrThrow(ctx, args.avatarAttachmentId);
+  const picture = args.avatarAttachmentId === undefined ? undefined : args.avatarAttachmentId === null ? null : await sealPictureOrThrow(ctx, args.avatarAttachmentId, "group");
   await hubValue(hubStub(ctx.env, hubId).update({ personId: me.person_id, ...(title !== undefined ? { title } : {}), ...(picture !== undefined ? { pictureUrl: picture } : {}) }));
   return { ok: true };
 };
@@ -1600,7 +1600,7 @@ export const members = async (ctx: OwnerContext, args: Args<"social.members">): 
 export type SealedAttachment = import("@stella/contracts/backend/social").SocialAttachment & { key: string };
 
 export type SocialSendHooks = {
-  seal: (ctx: OwnerContext, input: { hubId: string; attachmentIds: string[]; drivePaths: string[] }) => Promise<SealedAttachment[]>;
+  seal: (ctx: OwnerContext, input: { hubId: string; attachmentIds: string[]; drivePaths: string[]; clientId: string }) => Promise<SealedAttachment[]>;
   afterSend: (ctx: OwnerContext, input: { hubId: string; channelId: string; seq: number; text: string }) => void;
 };
 
@@ -1630,7 +1630,7 @@ export const send = async (
   let attachments: SealedAttachment[] = [];
   if (attachmentIds.length + drivePaths.length > 0) {
     if (!socialSendHooks.seal) throw new RpcError("UNAVAILABLE", "Files can't be sent yet.");
-    attachments = await socialSendHooks.seal(ctx, { hubId, attachmentIds, drivePaths });
+    attachments = await socialSendHooks.seal(ctx, { hubId, attachmentIds, drivePaths, clientId: args.clientId });
   }
   const posted = await hubValue(
     hubStub(ctx.env, hubId).post({
@@ -1769,7 +1769,7 @@ const communityOf = (db: OwnerDbReader, communityId: string): CommunityRow => {
 export const updateCommunity = async (ctx: OwnerContext, args: Args<"social.updateCommunity">): Promise<Result<"social.updateCommunity">> => {
   const me = requireWriter(ctx);
   communityOf(ctx.db, args.communityId);
-  const picture = args.iconAttachmentId === undefined ? undefined : args.iconAttachmentId === null ? null : await sealPictureOrThrow(ctx, args.iconAttachmentId);
+  const picture = args.iconAttachmentId === undefined ? undefined : args.iconAttachmentId === null ? null : await sealPictureOrThrow(ctx, args.iconAttachmentId, "community");
   await hubValue(
     hubStub(ctx.env, args.communityId).update({
       personId: me.person_id,

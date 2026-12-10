@@ -11,7 +11,7 @@ import { RpcError } from "../errors.js";
 import type { OwnerContext, OwnerDomain } from "../registry.js";
 import { hubKindOf, parseConversationId } from "../../social/protocol.js";
 import * as core from "./social-core.js";
-import { attach, attachDriveFile, attachmentUrl, SOCIAL_FILES_MIGRATION } from "./social-files.js";
+import { attach, attachDriveFile, attachmentUrl, purgeSocialFiles, SOCIAL_FILES_MIGRATION, socialFilesJobs } from "./social-files.js";
 import { report, setStanding } from "./social-safety.js";
 import { socialTool } from "./social-tool.js";
 
@@ -324,7 +324,7 @@ export const socialDomain = {
       read: (ctx, args) => core.readThread(ctx, args.conversationId),
     },
   },
-  jobs: { ...core.socialOpsJob },
+  jobs: { ...core.socialOpsJob, ...socialFilesJobs },
   internal: {
     "social.hubDeliver": core.hubDeliver,
     "social.hubActivity": core.hubActivity,
@@ -336,5 +336,8 @@ export const socialDomain = {
     "social.stellaActivity": stellaActivity,
     "social.setStanding": setStanding,
   },
-  purge: (ctx) => core.purgeSocial(ctx),
+  purge: async (ctx) => {
+    await purgeSocialFiles(ctx);
+    return await core.purgeSocial(ctx);
+  },
 } satisfies OwnerDomain;
