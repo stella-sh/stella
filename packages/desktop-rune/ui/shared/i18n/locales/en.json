@@ -1876,7 +1876,8 @@
       "useThemeLabel": "Use {name} theme",
       "voiceSection": "Voice",
       "shareDiagnostics": "Share diagnostics",
-      "shareDiagnosticsSub": "Saves crash and performance reports to your Drive."
+      "shareDiagnosticsSub": "Saves crash and performance reports to your Drive.",
+      "providers": "Providers"
     },
     "sidebar": {
       "searchPlaceholder": "Search activity and files",
