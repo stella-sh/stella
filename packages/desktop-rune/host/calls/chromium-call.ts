@@ -20,6 +20,12 @@ const BRIDGE_SCRIPT = `(() => {
   window.__stellaBridge = { post, receive(data, origin) { window.dispatchEvent(new MessageEvent("message", { data, origin: origin ?? "stella://host" })); } };
 })();`;
 const JPEG_QUALITY = 70;
+/**
+ * The stage renders and streams at 1× (a 2× stage would software-encode four times the pixels per frame with
+ * --disable-gpu), and every second compositor frame: about 30 fps.
+ */
+const SCREENCAST_SCALE = 1;
+const SCREENCAST_EVERY_NTH_FRAME = 2;
 
 const testMediaArgs = (): string[] => {
   const args = new Set<string>();
@@ -285,7 +291,7 @@ export class ChromiumCallHost {
     this.stageWanted = {
       w: Math.max(1, Math.round(stage.w)),
       h: Math.max(1, Math.round(stage.h)),
-      scale: stage.scale > 0 ? stage.scale : 1,
+      scale: Math.min(stage.scale > 0 ? stage.scale : 1, SCREENCAST_SCALE),
       visible: stage.visible,
     };
     this.stageChain = this.stageChain.then(() => this.applyStage()).catch((error) => console.error("[calls] stage:", (error as Error).message));
@@ -313,7 +319,7 @@ export class ChromiumCallHost {
       quality: JPEG_QUALITY,
       maxWidth: Math.round(stage.w * stage.scale),
       maxHeight: Math.round(stage.h * stage.scale),
-      everyNthFrame: 1,
+      everyNthFrame: SCREENCAST_EVERY_NTH_FRAME,
     }, sessionId);
     this.screencasting = true;
   }
