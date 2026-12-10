@@ -217,6 +217,15 @@ impl Node {
                 }
             }
             NodeData::Element(data) => {
+                // usvg never sees the page's stylesheets, so the cascade's outcome for the SVG paint
+                // properties goes into the element's `style`, where usvg reads it.
+                #[cfg(feature = "svg")]
+                let computed_paint = opts
+                    .resolve_current_color
+                    .then(|| self.svg_computed_paint(nesting))
+                    .flatten();
+                #[cfg(not(feature = "svg"))]
+                let computed_paint: Option<String> = None;
                 if matches!(style, OutputStyle::Pretty) {
                     for _ in 0..nesting {
                         writer.push_str(INDENT);
@@ -270,23 +279,39 @@ impl Node {
                     } else {
                         encode_quoted_attribute_to_string(&attr.value, writer);
                     }
-                    if opts.skip_root_background
-                        && nesting == 0
-                        && attr.name.ns == ns!()
-                        && attr.name.local == local_name!("style")
-                    {
-                        if !attr.value.trim().is_empty() {
-                            writer.push(';');
+                    if attr.name.ns == ns!() && attr.name.local == local_name!("style") {
+                        let mut wrote = !attr.value.trim().is_empty();
+                        if let Some(paint) = &computed_paint {
+                            if wrote {
+                                writer.push(';');
+                            }
+                            encode_quoted_attribute_to_string(paint, writer);
+                            wrote = true;
                         }
-                        writer.push_str("background-color:initial!important");
+                        if opts.skip_root_background && nesting == 0 {
+                            if wrote {
+                                writer.push(';');
+                            }
+                            writer.push_str("background-color:initial!important");
+                        }
                     }
                     writer.push('"');
                 }
-                if opts.skip_root_background
-                    && nesting == 0
-                    && data.attr(local_name!("style")).is_none()
-                {
-                    writer.push_str(" style=\"background-color:initial!important\"");
+                if data.attr(local_name!("style")).is_none() {
+                    let root_background = opts.skip_root_background && nesting == 0;
+                    if computed_paint.is_some() || root_background {
+                        writer.push_str(" style=\"");
+                        if let Some(paint) = &computed_paint {
+                            encode_quoted_attribute_to_string(paint, writer);
+                            if root_background {
+                                writer.push(';');
+                            }
+                        }
+                        if root_background {
+                            writer.push_str("background-color:initial!important");
+                        }
+                        writer.push('"');
+                    }
                 }
                 if !has_children {
                     writer.push_str(" /");
@@ -318,6 +343,120 @@ impl Node {
     }
 }
 
+/// The SVG paint properties Servo's Stylo computes, by name, for [`Node::svg_computed_paint`].
+#[cfg(feature = "svg")]
+const SVG_PAINT_LONGHANDS: [(&str, style::properties::LonghandId); 10] = {
+    use style::properties::LonghandId as L;
+    [
+        ("fill-opacity", L::FillOpacity),
+        ("fill-rule", L::FillRule),
+        ("stroke-width", L::StrokeWidth),
+        ("stroke-linecap", L::StrokeLinecap),
+        ("stroke-linejoin", L::StrokeLinejoin),
+        ("stroke-miterlimit", L::StrokeMiterlimit),
+        ("stroke-dasharray", L::StrokeDasharray),
+        ("stroke-dashoffset", L::StrokeDashoffset),
+        ("stroke-opacity", L::StrokeOpacity),
+        ("visibility", L::Visibility),
+    ]
+};
+
+/// `fill` or `stroke` as usvg reads it: `none` or an sRGB colour (`currentColor` resolved).
+/// Paint servers (`url(#gradient)`) and context paints stay with the element's own attributes.
+#[cfg(feature = "svg")]
+fn svg_paint_css(
+    paint: &style::values::computed::SVGPaint,
+    current_color: &style::color::AbsoluteColor,
+) -> Option<String> {
+    use style::values::generics::svg::SVGPaintKind;
+    match &paint.kind {
+        SVGPaintKind::None => Some("none".to_owned()),
+        SVGPaintKind::Color(color) => {
+            let srgb = color
+                .resolve_to_absolute(current_color)
+                .to_color_space(style::color::ColorSpace::Srgb);
+            let [r, g, b, a] = *srgb.raw_components();
+            let channel = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
+            Some(format!(
+                "rgba({},{},{},{})",
+                channel(r),
+                channel(g),
+                channel(b),
+                a.clamp(0.0, 1.0)
+            ))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(feature = "svg")]
+impl Node {
+    /// The SVG paint properties of this element as the cascade left them (the page's CSS, the
+    /// `style` attribute and the presentation attributes together), written as CSS for usvg,
+    /// which reads only the SVG's own markup. Without it a tick drawn by `.box svg path {
+    /// stroke: #fff }` comes out with no stroke at all. The root gets every value (they are
+    /// what it inherits from the page); below it only a value that differs from the parent's is
+    /// written, so content a `<use>` clones still inherits from the `<use>`.
+    fn svg_computed_paint(&self, nesting: usize) -> Option<String> {
+        use style::properties::PropertyDeclarationId;
+        let data = self.element_data()?;
+        if data.name.ns != ns!(svg) {
+            return None;
+        }
+        let styles = self.primary_styles()?;
+        let parent = (nesting > 0)
+            .then(|| self.parent.and_then(|id| self.tree()[id].primary_styles()))
+            .flatten();
+        let mut css = String::new();
+        let mut push = |name: &str, value: Option<String>, parent_value: Option<String>| {
+            let Some(value) = value else { return };
+            if parent_value.as_deref() == Some(value.as_str()) {
+                return;
+            }
+            if !css.is_empty() {
+                css.push(';');
+            }
+            css.push_str(name);
+            css.push(':');
+            css.push_str(&value);
+        };
+
+        let current_color = styles.clone_color();
+        let parent_color = parent.as_ref().map(|p| p.clone_color());
+        let paint = |s: &style::properties::ComputedValues,
+                     current: &style::color::AbsoluteColor,
+                     stroke: bool| {
+            let svg = s.get_inherited_svg();
+            let value = if stroke { svg.slow_clone_stroke() } else { svg.slow_clone_fill() };
+            svg_paint_css(&value, current)
+        };
+        for (name, stroke) in [("fill", false), ("stroke", true)] {
+            let own = paint(&styles, &current_color, stroke);
+            let inherited = parent
+                .as_ref()
+                .zip(parent_color.as_ref())
+                .and_then(|(p, c)| paint(p, c, stroke));
+            push(name, own, inherited);
+        }
+        for (name, id) in SVG_PAINT_LONGHANDS {
+            let property = PropertyDeclarationId::Longhand(id);
+            let own = styles.computed_value_to_string(property);
+            let inherited = parent.as_ref().map(|p| p.computed_value_to_string(property));
+            push(name, Some(own), inherited);
+        }
+        // Not inherited: the root's opacity is painted with its CSS box, a child's only by usvg.
+        if nesting > 0 {
+            let opacity = styles.computed_value_to_string(PropertyDeclarationId::Longhand(
+                style::properties::LonghandId::Opacity,
+            ));
+            push("opacity", Some(opacity), Some("1".to_owned()));
+            if styles.clone_display().is_none() {
+                push("display", Some("none".to_owned()), None);
+            }
+        }
+        (!css.is_empty()).then_some(css)
+    }
+}
 #[cfg(all(test, feature = "svg"))]
 mod tests {
     use markup5ever::{LocalName, Namespace, Prefix, QualName, local_name, ns};
