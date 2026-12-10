@@ -194,6 +194,8 @@ export type SocialThread = {
   hasOlder: boolean;
   /** Who is typing, and whose Stella is working on a reply here, right now. */
   activity: Array<{ personId: string; kind: "typing" | "stella" }>;
+  /** Seen only by this person: why their own Stella couldn't answer here. */
+  stellaNotice?: "needs_computer";
 };
 
 export type SocialSearchHit = {
@@ -233,6 +235,8 @@ export type SocialSendArgs = {
   attachmentIds?: string[];
   replyToSeq?: number;
   via?: "stella";
+  /** The sending computer's device id (desktop only), so a Stella mention can run on that computer. */
+  deviceId?: string;
 };
 
 export type SocialAttachmentUpload = {

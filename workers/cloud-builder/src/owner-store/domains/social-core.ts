@@ -119,6 +119,11 @@ export const SOCIAL_DECLINES_MIGRATION = {
 };
 
 /** `blocks_me` is never shown: it only turns canMessage off and refuses a direct conversation the same way as for a stranger. */
+export const SOCIAL_STELLA_NOTICE_MIGRATION = {
+  id: "social.5-stella-notice",
+  statements: [`ALTER TABLE social_inbox ADD COLUMN stella_notice TEXT`],
+};
+
 export const SOCIAL_BLOCKS_ME_MIGRATION = {
   id: "social.4-blocks-me",
   statements: [`ALTER TABLE social_contacts ADD COLUMN blocks_me INTEGER NOT NULL DEFAULT 0`],
@@ -186,6 +191,7 @@ export type InboxRow = {
   topic: string;
   general: number;
   call_json: string | null;
+  stella_notice: string | null;
   created_at: number;
 };
 
@@ -218,6 +224,7 @@ export type StellaMention = {
   kind: "dm" | "group" | "channel";
   text: string;
   ownerGeneration: string;
+  originDeviceId?: string;
 };
 
 /** Stella's side registers here; the hook runs on the author's own gate after their own send. */
@@ -587,7 +594,13 @@ export const readThread = (ctx: Pick<OwnerViewContext, "db" | "now">, conversati
     people,
     hasOlder: (cached[0]?.seq ?? row.last_seq + 1) > 1,
     activity,
+    ...(row.stella_notice === "needs_computer" ? { stellaNotice: "needs_computer" as const } : {}),
   };
+};
+
+/** A note only this person sees in a conversation (never sent to the hub); their next Stella reply there clears it. */
+export const setStellaNotice = (ctx: Pick<OwnerContext, "db">, conversationId: string, notice: "needs_computer" | null): void => {
+  ctx.db.run("UPDATE social_inbox SET stella_notice = ? WHERE conversation_id = ?", notice, conversationId);
 };
 export const socialSelf = (ctx: Pick<OwnerContext, "db" | "ownerId">): HubIdentity | null => {
   const me = readMe(ctx.db);
@@ -1840,9 +1853,19 @@ export const send = async (
     socialSendHooks.afterSend?.(ctx, { hubId, channelId, seq: message.seq, text });
     if (args.via === "stella") {
       ctx.db.run("DELETE FROM social_activity WHERE conversation_id = ? AND person_id = ? AND kind = 'stella'", conversationId, me.person_id);
+      ctx.db.run("UPDATE social_inbox SET stella_notice = NULL WHERE conversation_id = ? AND stella_notice IS NOT NULL", conversationId);
     } else if (STELLA_PATTERN.test(text) && socialStellaHooks.length > 0) {
       const ownerGeneration = readOwnerState(ctx.db).generation;
-      const mention: StellaMention = { conversationId, seq: message.seq, title: conversationView(ctx.db, row, me, ctx.now).title, kind: row.kind, text, ownerGeneration };
+      const originDeviceId = args.deviceId?.trim();
+      const mention: StellaMention = {
+        conversationId,
+        seq: message.seq,
+        title: conversationView(ctx.db, row, me, ctx.now).title,
+        kind: row.kind,
+        text,
+        ownerGeneration,
+        ...(originDeviceId ? { originDeviceId } : {}),
+      };
       for (const hook of socialStellaHooks) {
         try {
           await hook(ctx, mention);
