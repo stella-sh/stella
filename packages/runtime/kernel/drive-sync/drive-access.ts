@@ -24,7 +24,9 @@ const METADATA_COMMANDS = new Set([
   "dirname", "echo", "printf", "cd", "pwd", "chmod", "chown", "ln", "tree", "df", "which", "type", "true", "false",
 ]);
 const GLOB_LIMIT = 200;
-const DENIED = /permission denied|EACCES|operation not permitted|access is denied/i;
+// Unix and Windows wordings: "Permission denied", EACCES/EPERM, cmd's "Access is denied.", PowerShell's and .NET's
+// "Access to the path '…' is denied."
+const DENIED = /permission denied|EACCES|EPERM|operation not permitted|access is denied|access to the path .* is denied/i;
 
 const regexEscape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -144,7 +146,8 @@ export const drivePathsNamed = (text: string, folder: string, candidates: readon
 const deniedPathsIn = (output: string, folder: string, candidates: readonly string[], cwd?: string): string[] => {
   const lines = output.split("\n").filter((line) => DENIED.test(line));
   if (lines.length === 0) return [];
-  const text = lines.join("\n");
+  // Windows programs name paths with "\".
+  const text = lines.join("\n").replace(/\\/g, "/");
   const anchored = drivePathsNamed(text, folder, candidates, cwd);
   if (anchored.length > 0) return anchored;
   // A program that opened the file by a path of its own making may name only part of it: a candidate whose last two
