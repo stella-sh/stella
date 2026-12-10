@@ -1142,7 +1142,7 @@ async function startRun() {
     !["127.0.0.1", "localhost", "[::1]"].includes(fixtureUrl.hostname))) fail("--claude-login fixture needs a loopback ANTHROPIC_BASE_URL.");
   const claudeConfigDir = path.join(RUN_DIR, "provider-homes", "claude");
   if (!keepData) {
-    writeFileSync(path.join(dataDir, "ui-state.json"), JSON.stringify(firstRun ? {} : { "stella-onboarding-complete": "true" }));
+    writeFileSync(path.join(dataDir, "ui-state.json"), JSON.stringify(firstRun ? {} : { "stella-onboarding-complete": "true", "stella.ownAi.launchStepShown": "1" }));
     const prefs = { ...(lent?.preferences ?? {}), ...(firstRun ? {} : { onboardingCompleted: true }), ...(claudeLogin ? { agentRuntimeEngine: "claude_code_local", claudeCodeModel: "haiku" } : {}) };
     writeFileSync(path.join(dataDir, "preferences.json"), JSON.stringify(prefs));
   }
