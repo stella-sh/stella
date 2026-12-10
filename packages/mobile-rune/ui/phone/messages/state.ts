@@ -71,3 +71,11 @@ export const newClientId = () => `p-${Date.now().toString(36)}-${Math.random().t
 
 /** First name, for "Message Maya" and the like. */
 export const firstName = (name: string | undefined) => (name ?? "").trim().split(/\s+/u)[0] ?? "";
+
+import { handleBesideName } from "../../../../desktop-rune/ui/features/messages/person-name";
+/** A person's name, with their @handle beside it when the name could pass for Stella's. */
+export const shownName = (person: { name: string; handle: string } | null | undefined, fallback = ""): string => {
+  if (!person) return fallback;
+  const beside = handleBesideName(person);
+  return beside ? `${person.name} ${beside}` : person.name;
+};

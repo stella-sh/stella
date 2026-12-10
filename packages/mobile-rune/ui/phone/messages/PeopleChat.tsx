@@ -20,7 +20,7 @@ import { openExternalUrl } from "@/platform/desktop/open-external";
 import { glyph } from "../icons";
 import { phoneSheet } from "../ask";
 import { errorText, notifyError, rt, useRn } from "../kit";
-import { firstName, newClientId } from "./state";
+import { firstName, newClientId, shownName } from "./state";
 import { takeJump, useJumpTarget } from "./jump";
 import { reportMessage, blockPerson } from "./safety";
 
@@ -272,7 +272,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
         {!mine && first && showName ? (
           <row gap={6} align="center" pl={12}>
             <text {...NAME} color={c.textMuted} maxLines={1}>
-              {author?.name ?? t("messages.someone")}
+              {shownName(author, t("messages.someone"))}
             </text>
             <text {...SMALL} color={c.textWeaker}>
               {clockTime(m.createdAt)}
@@ -541,10 +541,11 @@ function picksOf(context: ChatContext | null): Pick[] {
   return out;
 }
 
-async function upload(conversationId: string, pick: Pick): Promise<string> {
+/** Uploads one file for a message (or, without a conversation, for a picture: a profile's, a group's, a team's). */
+export async function upload(conversationId: string | undefined, pick: Pick): Promise<string> {
   const file = fileFromPath(pick.path);
   const contentType = pick.type || file.type || "application/octet-stream";
-  const up = await socialCall("social.attach", { conversationId, name: pick.name, contentType, bytes: file.size, ...(pick.width && pick.height ? { width: pick.width, height: pick.height } : {}) });
+  const up = await socialCall("social.attach", { ...(conversationId ? { conversationId } : {}), name: pick.name, contentType, bytes: file.size, ...(pick.width && pick.height ? { width: pick.width, height: pick.height } : {}) });
   const res = await fetch(up.uploadUrl, { method: "PUT", headers: { "content-type": contentType, ...up.headers }, body: file });
   if (!res.ok) throw new Error(`upload ${res.status}`);
   return up.attachmentId;

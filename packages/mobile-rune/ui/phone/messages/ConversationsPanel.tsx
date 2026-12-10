@@ -18,8 +18,20 @@ import { Button, DrawerPage, DrawerTitle, errorText, Field, GlassCircle, Hairlin
 import { useWarmMount } from "../stage";
 import { useDrawerBack, useDrawerSubpage } from "../nav";
 import { countLabel } from "./unread";
-import { firstName, messagesPage, openConversation, openStella, useMessagesPage, type MessagesPage } from "./state";
+import { firstName, messagesPage, openConversation, openStella, shownName, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
+import { upload } from "./PeopleChat";
+
+/** Picks one photo and uploads it as a picture (no conversation). */
+export async function pickPicture(): Promise<string | null> {
+  const paths = (await rune().dialog.openFile({ multi: false, source: "photos" })) as string[] | null | undefined;
+  const path = paths?.[0];
+  if (!path) return null;
+  const name = path.split("/").pop() ?? "picture.jpg";
+  const ext = name.split(".").pop()?.toLowerCase() ?? "jpg";
+  const type = ext === "png" ? "image/png" : ext === "heic" ? "image/heic" : ext === "webp" ? "image/webp" : "image/jpeg";
+  return upload(undefined, { path, name, type });
+}
 
 // The drawer at the start, as Discord's sidebar: Stella first, then friend requests, direct
 // conversations and groups, and each team with the channels joined in it; adding a friend,
@@ -334,7 +346,7 @@ function ConversationRow({ conversation, selected, meId }: { conversation: Socia
       <col grow={1} minW={0} gap={1}>
         <row gap={6} align="center">
           <text {...TEXT.listTitle} weight={bold ? 700 : 600} color={c.text} maxLines={1} shrink>
-            {conversation.title}
+            {conversation.kind === "dm" && conversation.peer ? shownName(conversation.peer, conversation.title) : conversation.title}
           </text>
           {muted ? <Icon icon={glyph("bell-slash")} size={13} color={c.textWeaker} /> : null}
           <box grow={1} />
@@ -388,7 +400,7 @@ function RequestRow({ request, incoming }: { request: SocialContact; incoming: b
       <PersonAvatar id={request.id} name={request.name} src={request.avatarUrl} size={AVATAR} />
       <col grow={1} minW={0}>
         <text {...TEXT.listTitle} color={c.text} maxLines={1}>
-          {request.name}
+          {shownName(request)}
         </text>
         <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
           {incoming ? t("messages.list.wantsToBeFriends", { handle: request.handle }) : t("messages.addFriend.pending", { name: firstName(request.name) })}
@@ -533,7 +545,7 @@ function PersonCard({ person, children }: { person: { id: string; name: string; 
       <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={AVATAR} />
       <col grow={1} minW={0}>
         <text {...TEXT.listTitle} color={c.text} maxLines={1}>
-          {person.name}
+          {shownName(person)}
         </text>
         <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
           @{person.handle}
@@ -854,6 +866,7 @@ function ProfilePage({ setup = false }: { setup?: boolean }) {
   const [showActive, setShowActive] = useState(me?.showActive ?? true);
   const [available, setAvailable] = useState<boolean | null>(null);
   const save = useCall<unknown>();
+  const picture = useCall<string | null>();
   // A handle suggested from the name, as the desktop does.
   useEffect(() => {
     if (me || handle) return;
@@ -890,6 +903,17 @@ function ProfilePage({ setup = false }: { setup?: boolean }) {
           <Note>{t("messages.phone.setupBody")}</Note>
         </>
       ) : null}
+      {me ? (
+        <row gap={14} align="center" mb={6}>
+          <PersonAvatar id={me.id} name={me.name} src={me.avatarUrl} size={64} />
+          <Button id="phone-messages-profile-picture" size="sm" label={t("messages.phone.changePicture")} busy={picture.busy} onPress={() => void picture.run(async () => {
+            const id = await pickPicture();
+            if (id) await socialCall("social.setProfile", { avatarAttachmentId: id });
+            return id;
+          })} />
+        </row>
+      ) : null}
+      {picture.error ? <Note tone="danger">{picture.error}</Note> : null}
       <SectionLabel>{t("messages.phone.name")}</SectionLabel>
       <Field id="phone-messages-profile-name" value={name} onChange={setName} placeholder={t("messages.phone.name")} />
       <SectionLabel>{t("messages.phone.handle")}</SectionLabel>

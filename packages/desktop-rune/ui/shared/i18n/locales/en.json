@@ -4771,7 +4771,9 @@
       "stellaRow": "Your chat with Stella",
       "suspended": "Your account can't send messages right now.",
       "teamName": "Team name",
-      "teamNotifications": "Team notifications"
+      "teamNotifications": "Team notifications",
+      "changePicture": "Change picture",
+      "teamPicture": "Team picture"
     }
   }
 }

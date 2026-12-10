@@ -11,9 +11,9 @@ import { glyph } from "../icons";
 import { phoneMenu, phoneSheet } from "../ask";
 import { usePhoneInsets } from "../insets";
 import { Button, errorText, Field, GlassCircle, Hairline, Note, PRESS, rt, SectionLabel, Spinner, tapLight, TEXT, useRn, notifySuccess, phoneGlass } from "../kit";
-import { firstName, messagesPage, openConversation, openStella } from "./state";
+import { firstName, messagesPage, openConversation, openStella, shownName } from "./state";
 import { jumpTo } from "./jump";
-import { pickNotify, SearchHitRow, shareTeamInvite } from "./ConversationsPanel";
+import { pickNotify, pickPicture, SearchHitRow, shareTeamInvite } from "./ConversationsPanel";
 import { blockPerson, report } from "./safety";
 
 // The top bar's middle over a conversation with people (as Stella's status pill is over her chat):
@@ -80,7 +80,7 @@ export const PeopleTitle = memo(function PeopleTitle({ conversationId, maxWidth 
       <Avatar conversation={conversation} size={34} />
       <col minW={0} shrink>
         <text {...rt(15, 700, -0.3, 19)} color={c.text} maxLines={1}>
-          {conversation.kind === "channel" ? `#${conversation.title}` : conversation.title}
+          {conversation.kind === "channel" ? `#${conversation.title}` : conversation.kind === "dm" && conversation.peer ? shownName(conversation.peer, conversation.title) : conversation.title}
         </text>
         {subtitle ? (
           <text {...rt(12, 500, 0, 15)} color={c.textMuted} maxLines={1}>
@@ -272,6 +272,7 @@ function MainPage({ conversation, go }: { conversation: SocialConversation; go: 
           }} />
           {admin ? <Row id="phone-people-sheet-invite" icon="link" label={t("messages.phone.inviteLink")} onPress={() => void shareTeamInvite(team.id, t)} /> : null}
           {admin ? <Row id="phone-people-sheet-invites" icon="list" label={t("messages.phone.inviteLinks")} onPress={() => go("invites")} /> : null}
+          {admin ? <Row id="phone-people-sheet-team-picture" icon="photo" label={t("messages.phone.teamPicture")} onPress={() => void pickPicture().then((id) => void (id ? socialCall("social.updateCommunity", { communityId: team.id, iconAttachmentId: id }).then(() => notifySuccess()) : undefined), fail(t))} /> : null}
           <Row id="phone-people-sheet-team-notify" icon="bell" label={t("messages.phone.teamNotifications")} detail={t(`messages.phone.notify.${team.notify}`)} onPress={() => void pickNotify({ communityId: team.id }, team.notify, t)} />
         </col>
       ) : null}
@@ -281,6 +282,7 @@ function MainPage({ conversation, go }: { conversation: SocialConversation; go: 
           <SectionLabel>{t("messages.phone.groupName")}</SectionLabel>
           <Field id="phone-people-sheet-rename" value={title} onChange={setTitle} placeholder={t("messages.phone.groupName")} onSubmit={() => void socialCall("social.updateGroup", { conversationId: conversation.id, title: title.trim() }).then(() => notifySuccess(), fail(t))} />
           <Row id="phone-people-sheet-add" icon="person-plus" label={t("messages.phone.addPeople")} onPress={() => go("add")} />
+          <Row id="phone-people-sheet-picture" icon="photo" label={t("messages.phone.changePicture")} onPress={() => void pickPicture().then((id) => void (id ? socialCall("social.updateGroup", { conversationId: conversation.id, avatarAttachmentId: id }).then(() => notifySuccess()) : undefined), fail(t))} />
         </col>
       ) : null}
       <Hairline space={14} />
@@ -414,7 +416,7 @@ function MembersPage({ conversation, go }: { conversation: SocialConversation; g
         <row key={m.id} id={`phone-people-member-${m.handle}`} role="button" label={m.name} focusable h={56} gap={12} align="center" {...PRESS} onPress={() => void act(m)}>
           <PersonAvatar id={m.id} name={m.name} src={m.avatarUrl} size={36} presence={m.presence} ring={c.background} />
           <col grow={1} minW={0}>
-            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{m.id === meId ? `${m.name} (${t("messages.you")})` : m.name}</text>
+            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{m.id === meId ? `${m.name} (${t("messages.you")})` : shownName(m)}</text>
             <text {...TEXT.listDetail} size={14} color={c.textMuted} maxLines={1}>@{m.handle}{m.status ? ` · ${m.status}` : ""}</text>
           </col>
           {m.role !== "member" ? <text {...rt(12, 700, 0.3, 16)} color={c.textMuted}>{t(`messages.phone.role.${m.role}`)}</text> : null}
