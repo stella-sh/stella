@@ -27,6 +27,7 @@ import {
   requireMe,
   socialFileHooks,
   socialSendHooks,
+  socialToolRefusal,
   type SealedAttachment,
 } from "./social-core.js";
 
@@ -161,13 +162,26 @@ const sendableHub = (ctx: Pick<OwnerContext, "db">, conversationId: string): str
 const pendingCount = (ctx: Pick<OwnerContext, "db">): number =>
   ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_files WHERE state IN ('pending', 'sealing')")?.n ?? 0;
 
-const guardPending = (ctx: Pick<OwnerContext, "db">): void => {
+const PENDING_MAX_BYTES = 2 * 1024 * 1024 * 1024;
+
+const guardPending = (ctx: Pick<OwnerContext, "db">, adding = 0): void => {
   if (pendingCount(ctx) >= PENDING_MAX) throw new RpcError("BAD_REQUEST", "Too many files are waiting to be sent. Send or remove some first.");
+  const waiting = ctx.db.one<{ n: number }>("SELECT COALESCE(SUM(bytes), 0) AS n FROM social_files WHERE state IN ('pending', 'sealing')")?.n ?? 0;
+  if (waiting + adding > PENDING_MAX_BYTES) throw new RpcError("BAD_REQUEST", "Too many large files are waiting to be sent. Send or remove some first.");
+};
+
+/** An upload that isn't the size it was declared as is dropped at once rather than kept until the staging sweep. */
+const dropMisfit = async (ctx: OwnerContext, bucket: R2Bucket, attachmentId: string, staging: string, name: string): Promise<never> => {
+  await bucket.delete(staging).catch(() => undefined);
+  ctx.db.run("DELETE FROM social_files WHERE attachment_id = ?", attachmentId);
+  throw new RpcError("BAD_REQUEST", `${name} isn't the size it was declared as. Attach it again.`);
 };
 
 export const attach = async (ctx: OwnerContext, args: Args<"social.attach">): Promise<Result<"social.attach">> => {
   if (args.conversationId || readMe(ctx.db)) requireWriter(ctx);
   else if (ctx.ownerId.startsWith(ANON_TRIAL_SUBJECT_PREFIX)) throw new RpcError("UNAUTHENTICATED", "Sign in to use Messages.");
+  const refusal = await socialToolRefusal(ctx, args.task?.trim() || undefined, "attach", args.conversationId ?? null);
+  if (refusal) throw new RpcError("FORBIDDEN", refusal);
   limit(ctx, "attach");
   const hubId = args.conversationId ? sendableHub(ctx, args.conversationId) : null;
   if (args.bytes > SOCIAL_LIMITS.attachmentMaxBytes) throw tooBig();
@@ -175,12 +189,12 @@ export const attach = async (ctx: OwnerContext, args: Args<"social.attach">): Pr
     if (!inlineDeclared(args.contentType)) throw new RpcError("BAD_REQUEST", "A picture must be a PNG, JPEG, GIF or WebP image.");
     if (args.bytes > PICTURE_MAX_SOURCE_BYTES) throw new RpcError("BAD_REQUEST", "A picture can be up to 10 MB.");
   }
-  guardPending(ctx);
+  guardPending(ctx, args.bytes);
   const attachmentId = newAttachmentId();
   const key = stagingKey(attachmentId);
   const contentType = inlineDeclared(args.contentType) ? args.contentType.split(";")[0]!.trim().toLowerCase() : declaredType(args.contentType);
   const now = ctx.now;
-  const uploadUrl = await presignR2Url(signerOf(ctx), { method: "PUT", key, expiresInSeconds: UPLOAD_URL_SECONDS, now });
+  const uploadUrl = await presignR2Url(signerOf(ctx), { method: "PUT", key, expiresInSeconds: UPLOAD_URL_SECONDS, now, contentLength: args.bytes });
   ctx.db.run(
     `INSERT INTO social_files (attachment_id, hub_id, staging_key, name, content_type, bytes, width, height, state, created_at, expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
@@ -322,7 +336,7 @@ const sealUpload = async (ctx: OwnerContext, hubId: string, attachmentId: string
     const staging = row.staging_key ?? stagingKey(attachmentId);
     const typed = await fileTyping(bucket, staging, row.content_type, row);
     if (!typed) throw new RpcError("BAD_REQUEST", `${row.name} hasn't finished uploading.`);
-    if (typed.bytes > SOCIAL_LIMITS.attachmentMaxBytes) throw tooBig();
+    if (typed.bytes > SOCIAL_LIMITS.attachmentMaxBytes || typed.bytes !== row.bytes) await dropMisfit(ctx, bucket, attachmentId, staging, row.name);
     const key = socialAttachmentKey(hubId, attachmentId);
     await copyR2Object(signerOf(ctx), { from: staging, to: key, contentType: typed.contentType });
     const sealed: SealedAttachment = {
@@ -436,9 +450,9 @@ const sealPicture = async (ctx: OwnerContext, attachmentId: string, use: Picture
   const bucket = bucketOf(ctx);
   const object = await bucket.get(row.staging_key);
   if (!object) throw new RpcError("BAD_REQUEST", "That picture hasn't finished uploading.");
-  if (object.size > PICTURE_MAX_SOURCE_BYTES) {
+  if (object.size > PICTURE_MAX_SOURCE_BYTES || object.size !== row.bytes) {
     await object.body.cancel().catch(() => undefined);
-    throw new RpcError("BAD_REQUEST", "A picture can be up to 10 MB.");
+    await dropMisfit(ctx, bucket, attachmentId, row.staging_key, "That picture");
   }
   const bytes = new Uint8Array(await object.arrayBuffer());
   let stored: Awaited<ReturnType<typeof storePicture>>;
