@@ -1,0 +1,620 @@
+/*
+ * The Stella desktop app (release #103, light theme) drawn at its own logical size and scaled as one
+ * piece, so every gap, radius and type size below is the app's value in points (sources noted).
+ */
+
+.frame {
+  --w: var(--hero-app-w, 680);
+  --h: var(--hero-app-h, 520);
+  position: relative;
+  container-type: inline-size;
+  aspect-ratio: var(--w) / var(--h);
+  overflow: hidden;
+  /* A desktop window's corners (12pt), at the window's scale. */
+  border-radius: calc(12 * 100cqw / var(--w));
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.09),
+    0 50px 120px -30px rgba(10, 20, 60, 0.55);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.app {
+  --strong: #1d1d1f;
+  --base: #464647;
+  --weak: #686869;
+  --weaker: #8e8e8f;
+  --muted: #535355;
+  --glass: rgba(242, 242, 244, 0.7);
+  /* chrome-glass.ts lightLift("controls") / ("composer") */
+  --lift-controls:
+    0 0 0 0.5px rgba(28, 36, 56, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 1.5px rgba(20, 28, 48, 0.05),
+    0 4px 12px -4px rgba(20, 28, 48, 0.075);
+  --lift-composer:
+    0 0 0 0.5px rgba(28, 36, 56, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 1.5px rgba(20, 28, 48, 0.04),
+    0 6px 22px -8px rgba(20, 28, 48, 0.085), 0 4px 24px rgba(20, 28, 48, 0.1);
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: calc(var(--w) * 1px);
+  height: calc(var(--h) * 1px);
+  transform: scale(var(--s, tan(atan2(100cqw, calc(var(--w) * 1px)))));
+  transform-origin: 0 0;
+  container-type: inline-size;
+  container-name: app;
+  overflow: hidden;
+  background: #ffffff;
+  color: var(--strong);
+  font-family: var(--font-sans), "Manrope", system-ui, sans-serif;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+  text-align: start;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
+}
+
+.app * {
+  box-sizing: border-box;
+}
+
+.app svg {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+/* ── Chat timeline (ChatColumn FULL_CHAT_CONTENT_STYLE, ChatTimeline gaps) ── */
+
+.scroller {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.column {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 168px 24px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* End clearance: composer stack + 10 bottom − 12 overlap, then the list's own 28. */
+.column::after {
+  content: "";
+  flex: none;
+  height: calc(28px + var(--clear, 98px));
+}
+
+.empty {
+  position: absolute;
+  inset: 0 0 auto;
+  top: 50%;
+  translate: 0 -50%;
+  padding: 40px 20px;
+  font-size: 14px;
+  line-height: 1.45;
+  letter-spacing: -0.14px;
+  color: var(--weaker);
+  text-align: center;
+  transition: opacity 150ms ease;
+}
+
+.divider {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 12px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 15.95px;
+  letter-spacing: 0.11px;
+  font-feature-settings: "tnum" 1;
+  color: var(--weaker);
+}
+
+.row {
+  display: flex;
+  min-width: 0;
+}
+
+.row + .row,
+.divider + .row {
+  margin-top: 0;
+}
+
+.row[data-kind="user"] {
+  justify-content: flex-end;
+}
+
+.row[data-gap="20"] {
+  margin-top: 20px;
+}
+
+/* chat-text.ts FULL_LOOK: user radius 18, py 6, px 13; assistant radius 18, py 8, px 14; maxW 85%. */
+.bubble {
+  max-width: 85%;
+  min-width: 0;
+  border-radius: 18px;
+  font-size: 15px;
+  line-height: 22.5px;
+  letter-spacing: 0;
+  font-feature-settings: "kern" 0, "liga" 0, "clig" 0, "calt" 0;
+  font-kerning: none;
+  overflow-wrap: anywhere;
+}
+
+.user {
+  padding: 6px 13px;
+  background: #2871c9;
+  color: #f2fbff;
+}
+
+.assistant {
+  padding: 8px 14px;
+  background: #e9e9ee;
+  color: #1d1d1f;
+}
+
+.assistant p {
+  margin: 0;
+}
+
+.assistant p + p {
+  margin-top: 12px;
+}
+
+.assistant strong {
+  font-weight: 600;
+}
+
+/* WorkingIndicatorRow: pt 4 under the row gap; InlineWorkingIndicator minH = line + 16. */
+.indicatorRow {
+  margin-top: 20px;
+  padding-top: 4px;
+  min-height: 42.5px;
+  display: flex;
+  align-items: center;
+}
+
+.indicatorRow[data-state="vacated"] {
+  display: none;
+}
+
+.indicator {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 14px;
+  border-radius: 18px;
+  background: #e9e9ee;
+  transform-origin: 0 0;
+}
+
+.indicator[hidden] {
+  display: none;
+}
+
+.indicatorMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 22.5px;
+}
+
+.status {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22.5px;
+  white-space: nowrap;
+}
+
+.status[hidden] {
+  display: none;
+}
+
+.statusLayer {
+  grid-area: 1 / 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--strong);
+}
+
+.statusLayer[data-out] {
+  position: absolute;
+  inset: 0 auto auto 0;
+}
+
+/* TextShimmer: a window 44% of the line, feathered by half its width, draws the text in textWeaker. */
+.shine {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  background-image: linear-gradient(90deg, rgba(142, 142, 143, 0) 0%, #8e8e8f 50%, rgba(142, 142, 143, 0) 100%);
+  background-size: 44% 100%;
+  background-repeat: no-repeat;
+  background-position: -78.5714% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  pointer-events: none;
+}
+
+/* ── Top bar (ShellTopBarFull: 56 tall, 16 side padding, 32 capsules) ── */
+
+.topbar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  z-index: 2;
+}
+
+.topSide {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topSide:last-child {
+  justify-content: flex-end;
+}
+
+.capsule,
+.round,
+.bubbleMark,
+.shell {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(10px) saturate(1.9);
+  backdrop-filter: blur(10px) saturate(1.9);
+  box-shadow: var(--lift-controls);
+}
+
+.capsule {
+  height: 32px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  padding: 0 3px;
+  flex: none;
+}
+
+.capsule[data-side="start"] {
+  gap: 14px;
+}
+
+.capsule[data-side="end"] {
+  gap: 2px;
+  min-width: 0;
+}
+
+.iconBtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--base);
+  position: relative;
+}
+
+.ghostBtn {
+  height: 32px;
+  padding: 0 14px;
+  gap: 6px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+  color: var(--base);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18.85px;
+  letter-spacing: -0.13px;
+  white-space: nowrap;
+  position: relative;
+}
+
+.ghostBtn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.badge {
+  position: absolute;
+  top: 3px;
+  inset-inline-end: 3px;
+  width: 9px;
+  height: 9px;
+}
+
+.iconBtn .badge {
+  inset-inline-end: 2px;
+}
+
+.aiWide {
+  display: flex;
+}
+
+.aiNarrow {
+  display: none;
+}
+
+@container app (max-width: 760px) {
+  .aiWide {
+    display: none;
+  }
+
+  .aiNarrow {
+    display: grid;
+  }
+}
+
+.round {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--base);
+}
+
+.bubbleMark {
+  width: 38px;
+  height: 38px;
+  border-radius: 19px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+/* ── Composer stack (ChatColumn: bottom 10; Composer: pt 4, gap 8, pb 4; BottomDock pt 6) ── */
+
+.stack {
+  position: absolute;
+  inset: auto 0 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 2;
+}
+
+.chips {
+  width: 100%;
+  max-width: calc(800px + 96px);
+  padding: 0 48px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.chips[hidden] {
+  display: none;
+}
+
+.chip {
+  height: 34px;
+  padding: 0 13px;
+  gap: 7px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  background: rgba(29, 29, 31, 0.02);
+  box-shadow: inset 0 0 0 1px rgba(214, 214, 214, 0.8);
+  color: var(--base);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.chip svg {
+  color: var(--muted);
+}
+
+.chip[data-look] {
+  padding-right: 11px;
+}
+
+.composer {
+  width: 100%;
+  padding: 4px 48px 4px;
+  display: flex;
+  justify-content: center;
+}
+
+.shell {
+  width: 100%;
+  max-width: 800px;
+  margin-top: 8px;
+  min-height: 46px;
+  padding: 1px;
+  border-radius: 23px;
+  box-shadow: var(--lift-composer);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "add field tools";
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px 9px;
+  transition: border-radius 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.shell[data-expanded] {
+  border-radius: 20px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "field field field"
+    "add . tools";
+  padding: 1px 9px 7px;
+  row-gap: 2px;
+}
+
+.add,
+.mic,
+.send {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.add {
+  grid-area: add;
+  background: #eeeeee;
+  color: var(--base);
+}
+
+.tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mic {
+  color: var(--base);
+}
+
+.send {
+  background: #ececec;
+  color: #8a8a8b;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.send[data-on] {
+  background: #0a84ff;
+  color: #ffffff;
+}
+
+.field {
+  grid-area: field;
+  min-width: 0;
+  padding: 3.5px 4px;
+  font-size: 14px;
+  line-height: 21px;
+  letter-spacing: -0.15px;
+  color: var(--strong);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.shell[data-expanded] .field {
+  padding: 10px 8px 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.placeholder {
+  color: var(--weaker);
+}
+
+.caret {
+  display: inline-block;
+  width: 1px;
+  height: 17px;
+  margin: 0 -1px -3px 0;
+  background: var(--strong);
+  animation: caret 1060ms steps(1) infinite;
+}
+
+.caret[hidden] {
+  display: none;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* BottomDock: items 32 tall, px 10, icon 14 + 6, gap 4; 13/450 textWeak. */
+.dock {
+  margin-top: 6px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dock-gap, 4px);
+}
+
+.dockItem {
+  height: 32px;
+  padding: 0 10px;
+  gap: 6px;
+  display: flex;
+  align-items: center;
+  color: var(--weak);
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 15.6px;
+  letter-spacing: -0.052px;
+  white-space: nowrap;
+}
+
+/* Narrow composer (< 600 wide): the column drops to 8 side padding and the dock to bare icons. */
+@container app (max-width: 599px) {
+  .composer {
+    padding-inline: 8px;
+  }
+
+  .chips {
+    padding-inline: 8px;
+  }
+
+  .dock {
+    --dock-gap: 20px;
+  }
+
+  .dockItem {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .dockItem span {
+    display: none;
+  }
+
+  .dockItem svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+.paused,
+.paused * {
+  animation-play-state: paused !important;
+}
+
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
