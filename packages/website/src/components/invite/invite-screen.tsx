@@ -25,6 +25,14 @@ type DesktopOs = "windows" | "mac" | "linux";
 const DESKTOP_SCHEME = process.env.NEXT_PUBLIC_STELLA_DESKTOP_SCHEME?.trim() || "stella";
 const SCHEME_GRACE_MS = 1500;
 const DESKTOP_ORDER: DesktopOs[] = ["windows", "mac", "linux"];
+/** Under "Other systems" the system's own name is the whole link, the same in every language. */
+const OS_NAME: Record<DesktopOs, string> = { windows: "Windows", mac: "Mac", linux: "Linux" };
+/**
+ * The title is a name people chose, in whatever script they wrote it. Tracking follows that
+ * script, not the page's language: a Latin name keeps the display face's tight setting on a
+ * Japanese or Arabic page, and a name in another script gets the looser one on any page.
+ */
+const LATIN_ONLY = /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]+$/u;
 
 const noop = () => () => {};
 
@@ -197,7 +205,7 @@ function GetStella({ code, kind, platform }: { code: string; kind: Kind; platfor
   }
   const primary = desktopOs(platform);
   const label: Record<DesktopOs, string> = { windows: d.downloadForWindows, mac: d.downloadForMac, linux: d.installForLinux };
-  const link = (os: DesktopOs, className: string) => {
+  const link = (os: DesktopOs, className: string, text: string) => {
     const href = hrefFor(os);
     return (
       <a
@@ -206,7 +214,7 @@ function GetStella({ code, kind, platform }: { code: string; kind: Kind; platfor
         href={href}
         onClick={os === "linux" ? undefined : () => showAfterDownload(os, href)}
       >
-        {label[os]}
+        {text}
       </a>
     );
   };
@@ -214,11 +222,11 @@ function GetStella({ code, kind, platform }: { code: string; kind: Kind; platfor
     <div ref={ref} className={s.panel} role="region" aria-label={t.title}>
       <h2 className={s.panelTitle}>{t.title}</h2>
       <p className={s.panelBody}>{t.desktop}</p>
-      {link(primary, "button button--download")}
+      {link(primary, "button button--download", label[primary])}
       {primary === "linux" ? <Terminal code={code} /> : null}
       <p className={s.others}>
         <span>{t.otherSystems}</span>
-        {DESKTOP_ORDER.filter((os) => os !== primary).map((os) => link(os, s.otherLink))}
+        {DESKTOP_ORDER.filter((os) => os !== primary).map((os) => link(os, s.otherLink, OS_NAME[os]))}
       </p>
     </div>
   );
@@ -304,7 +312,7 @@ function ShownInvite({ code, invite }: { code: string; invite: Shown }) {
   return (
     <>
       <Art invite={invite} />
-      <h1 className={s.title} dir="auto">
+      <h1 className={s.title} dir="auto" data-script={LATIN_ONLY.test(title) ? "latin" : "other"}>
         {title}
       </h1>
       <p className={s.sub} dir={invite.kind === "friend" ? "ltr" : undefined}>

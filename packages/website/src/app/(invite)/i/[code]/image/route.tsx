@@ -4,11 +4,18 @@ import { ImageResponse } from "next/og";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { getMessages } from "@/i18n/server";
 import { inviteCode, lookupInvite, visitorLocale, type ShownInvite } from "@/lib/invite";
-import { hueOf, initialsOf, memberCountText } from "@/lib/invite-text";
+import { hueOf, initialsOf } from "@/lib/invite-text";
 
 const SIZE = { width: 1200, height: 630 };
 const PICTURE_MAX_BYTES = 2_000_000;
 const PICTURE_TIMEOUT_MS = 2500;
+/**
+ * Scripts next/og can't draw: it has no bidi and no shaping, so Arabic comes out as reversed
+ * loose letters and Hebrew backwards, and Indic and Southeast Asian scripts lose their joins.
+ * Words in these scripts never go into the picture.
+ */
+const UNDRAWABLE =
+  /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Tibetan}\p{Script=Myanmar}\p{Script=Khmer}]/u;
 
 type Assets = { fetch: (request: Request | string) => Promise<Response> };
 
@@ -92,9 +99,38 @@ function GroupFace({ src, size }: { src: string | null; size: number }) {
   );
 }
 
+const untitledGroup = async (): Promise<string> => {
+  const own = (await getMessages(await visitorLocale())).invite.untitledGroup;
+  return UNDRAWABLE.test(own) ? (await getMessages("en")).invite.untitledGroup : own;
+};
+
+/** A name the picture can't draw gets Stella's own picture rather than a garbled one. */
+const undrawable = (invite: ShownInvite): boolean =>
+  UNDRAWABLE.test(invite.from.name) ||
+  (invite.kind === "team" && UNDRAWABLE.test(invite.team.name)) ||
+  (invite.kind === "group" && UNDRAWABLE.test(invite.group.title));
+
+function MemberCount({ count }: { count: number }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <svg width={34} height={34} viewBox="0 0 24 24" fill="none" stroke="rgba(10,10,13,0.5)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+      </svg>
+      {count.toLocaleString("en")}
+    </div>
+  );
+}
+
+/**
+ * Link previews are fetched by the chat app's server, rarely in the reader's language, so the
+ * picture carries no sentences: names, the member count as a figure, and stella.sh. The one
+ * word it may need, an untitled group's "A group", comes in the visitor's language when that
+ * language can be drawn.
+ */
 async function inviteImage(invite: ShownInvite) {
-  const locale = await visitorLocale();
-  const m = (await getMessages(locale)).invite;
   const target = invite.kind === "team" ? invite.team : invite.kind === "group" ? invite.group : null;
   const [medium, heavy, logo, fromPicture, targetPicture] = await Promise.all([
     publicFile("og-fonts/MonaSans-Medium.ttf"),
@@ -103,8 +139,7 @@ async function inviteImage(invite: ShownInvite) {
     pictureData(invite.from.pictureUrl),
     pictureData(target?.pictureUrl ?? null),
   ]);
-  const title = invite.kind === "friend" ? invite.from.name : invite.kind === "team" ? invite.team.name : invite.group.title || m.untitledGroup;
-  const sub = target ? memberCountText(m, locale, target.memberCount) : `@${invite.from.handle}`;
+  const title = invite.kind === "friend" ? invite.from.name : invite.kind === "team" ? invite.team.name : invite.group.title || (await untitledGroup());
   const size = title.length > 34 ? 72 : title.length > 22 ? 92 : 112;
   const art = 168;
   return new ImageResponse(
@@ -132,7 +167,7 @@ async function inviteImage(invite: ShownInvite) {
           </div>
           <div style={{ display: "flex", flexDirection: "column", minWidth: 0, flex: 1 }}>
             <div style={{ display: "flex", fontSize: size, fontWeight: 800, lineHeight: 0.95, letterSpacing: "-0.055em" }}>{title}</div>
-            <div style={{ display: "flex", marginTop: 22, fontSize: 32, fontWeight: 500, letterSpacing: "-0.015em", color: "rgba(10,10,13,0.5)" }}>{sub}</div>
+            <div style={{ display: "flex", marginTop: 22, fontSize: 32, fontWeight: 500, letterSpacing: "-0.015em", color: "rgba(10,10,13,0.5)" }}>{target ? <MemberCount count={target.memberCount} /> : `@${invite.from.handle}`}</div>
           </div>
         </div>
         <div
@@ -148,7 +183,7 @@ async function inviteImage(invite: ShownInvite) {
             color: "rgba(10,10,13,0.6)",
           }}
         >
-          <span>{target ? `${invite.from.name} · @${invite.from.handle}` : m.open}</span>
+          <span>{target ? `${invite.from.name} · @${invite.from.handle}` : ""}</span>
           <span style={{ color: "#4878db" }}>stella.sh</span>
         </div>
       </div>
@@ -168,6 +203,6 @@ async function inviteImage(invite: ShownInvite) {
 export async function GET(request: Request, { params }: { params: Promise<{ code: string }> }): Promise<Response> {
   const code = inviteCode((await params).code);
   const result = code ? await lookupInvite(code) : null;
-  if (result?.status !== "ok") return Response.redirect(new URL("/og.png", request.url), 302);
+  if (result?.status !== "ok" || undrawable(result)) return Response.redirect(new URL("/og.png", request.url), 302);
   return inviteImage(result);
 }

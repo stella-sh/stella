@@ -141,6 +141,17 @@
   animation: arrive 620ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* Beats the site's per-language h1 setting (globals.css): see LATIN_ONLY in invite-screen.tsx. */
+html[lang] .title[data-script="latin"] {
+  line-height: 0.9;
+  letter-spacing: -0.058em;
+}
+
+html[lang] .title[data-script="other"] {
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+}
+
 .noticeTitle {
   max-width: 13ch;
   font-size: clamp(42px, 6vw, 96px);
@@ -239,6 +250,7 @@
 
 .panelBody {
   margin: -6px 0 4px;
+  text-wrap: pretty;
   font-size: 15.5px;
   line-height: 1.45;
   color: var(--i-text);
