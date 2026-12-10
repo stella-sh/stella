@@ -17,6 +17,8 @@ import { buildRecentModelRows, createKnownModelIdPredicate, readRecentModels, re
 import { modelBlockedAt, planOfModel, useModelDestination } from "@/features/execution-placement/use-model-destination";
 import { useClaudeFableUsesCredits } from "@/features/claude/use-claude-fable-credits";
 import { isClaudeFableModel } from "@stella/contracts/claude-plan";
+import { useHostedModels } from "@/global/billing/hosted-models";
+import { useNeedsOwnAi } from "@/features/own-ai/own-ai-state";
 import { enginePlaceBadge } from "@/global/execution-placement/EnginePlace";
 import { useT } from "@/shared/i18n";
 import { showToast, BrandIcon, Icon, Icons, Popover } from "../kit";
@@ -157,7 +159,8 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
     (id: string) => (id === "" || id === "stella/default" ? stellaDefaultLabel : getModelPickerDisplayLabel(id, modelNamesById)),
     [modelNamesById, stellaDefaultLabel],
   );
-  const triggerLabel = preferences === null ? t("app.chat.miniModelPicker.loading") : isStellaPlanModel ? stellaDefaultLabel : labelForModel(currentId || defaultModelId);
+  const needsOwnAi = useNeedsOwnAi();
+  const triggerLabel = preferences === null ? t("app.chat.miniModelPicker.loading") : needsOwnAi ? t("chat.ownAi.title") : isStellaPlanModel ? stellaDefaultLabel : labelForModel(currentId || defaultModelId);
   const triggerBrand = isStellaPlanModel ? "stella" : getModelBrandKey(currentId || defaultModelId, modelProvidersById);
 
   return (
@@ -195,9 +198,11 @@ export const MiniModelPicker = memo(function MiniModelPicker() {
           focusRing={{ width: 2, offset: 2, color: c.ring }}
           motion={{ dur: 0.15 }}
         >
-          <box opacity={0.85} shrink={false}>
-            <BrandIcon brand={triggerBrand} size={13} />
-          </box>
+          {needsOwnAi ? null : (
+            <box opacity={0.85} shrink={false}>
+              <BrandIcon brand={triggerBrand} size={13} />
+            </box>
+          )}
           <text {...TRIGGER_LABEL} color={open ? c.textStrong : c.textWeak} minW={0} shrink nowrap truncate>
             {triggerLabel}
           </text>
@@ -283,7 +288,11 @@ function MiniModelPickerPopoverBody({
     reasoningLevels,
   );
   const fableOnCredits = useClaudeFableUsesCredits(destination);
-  const hiddenFable = useCallback((id: string) => fableOnCredits && id.startsWith("claude-code/") && isClaudeFableModel(id), [fableOnCredits]);
+  const stellaModelsShown = useHostedModels() === true;
+  const hiddenFable = useCallback(
+    (id: string) => (fableOnCredits && id.startsWith("claude-code/") && isClaudeFableModel(id)) || (!stellaModelsShown && isStellaModelId(id)),
+    [fableOnCredits, stellaModelsShown],
+  );
   const isKnownModelId = useMemo(() => {
     const known = createKnownModelIdPredicate(new Set(allModels.map((model) => model.id)));
     return (id: string) => known(id) && !hiddenFable(id);

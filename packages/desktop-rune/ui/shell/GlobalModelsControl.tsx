@@ -11,6 +11,7 @@ import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state"
 import { useBackendValue } from "@/platform/backend/use-backend-view";
 import { useModelCatalog } from "@/global/settings/hooks/use-model-catalog";
 import { getStellaResolvedModelName } from "@/global/settings/lib/model-catalog";
+import { useNeedsOwnAi } from "@/features/own-ai/own-ai-state";
 import {
   buildModelDefaultsMap,
   buildResolvedModelDefaultsMap,
@@ -226,7 +227,8 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
         : isStellaDefaultModel(resolvedId)
           ? stellaDefaultLabel
           : getModelPickerDisplayLabel(resolvedId, modelNamesById);
-  const modelLabel = shortenModelName(rawModelLabel);
+  const needsOwnAi = useNeedsOwnAi();
+  const modelLabel = needsOwnAi ? tr("chat.ownAi.title") : shortenModelName(rawModelLabel);
   const brandKey = isStellaPlanModel ? "stella" : getModelBrandKey(resolvedId, modelProvidersById);
   const providerBrand = providerBrandKey(brandKey);
 
@@ -253,7 +255,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
   if (!visible) return null;
 
   const deviceIcon = destination.kind === "cloud" ? CLOUD_ICON : DEVICE_ICON;
-  const badgeIcon = <BrandIcon brand={providerBrand} size={BADGE_SIZE} />;
+  const badgeIcon = needsOwnAi ? null : <BrandIcon brand={providerBrand} size={BADGE_SIZE} />;
   const close = () => engineOverlay.setOpen(false);
 
   return (
