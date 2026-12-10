@@ -3,6 +3,7 @@ import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/a
 import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts/backend/social";
 import { backendClient } from "@/platform/backend/backend-client";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
+import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
 import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 
 type SocialCallName = Extract<CallName, `social.${string}`>;
@@ -15,6 +16,8 @@ export function useSocialInbox(): SocialInbox | undefined {
 /** Why the inbox couldn't load, while it has nothing to show: "signedOut" when the session lapsed, else "failed". */
 export function useSocialInboxProblem(): "signedOut" | "failed" | null {
   const state = useBackendView("social.inbox", {});
+  const lapsed = useAuthBootstrapState().status === "reauth_required";
+  if (lapsed) return "signedOut";
   if (state.value !== undefined || state.status !== "error") return null;
   return state.error.code === "UNAUTHENTICATED" ? "signedOut" : "failed";
 }
