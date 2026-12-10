@@ -6,6 +6,7 @@ import { OwnerGate } from "./owner-gate.js";
 export { OrchestratorSession };
 export { OwnerGate };
 export { AuthKeys } from "./auth/auth-keys.js";
+export { SocialHub } from "./social/hub.js";
 export { BillingControl } from "./billing/control.js";
 export { ComputeBilling } from "./billing/compute-billing.js";
 export { WorldStore } from "./world-store.js";

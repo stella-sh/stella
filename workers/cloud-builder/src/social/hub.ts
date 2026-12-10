@@ -1,0 +1,1524 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  SOCIAL_LIMITS,
+  socialMessagePreviewText,
+  type SocialAttachment,
+  type SocialMessagePreview,
+  type SocialPerson,
+  type SocialRole,
+  type SocialSystemEvent,
+} from "@stella/contracts/backend/social";
+import { ownerGateStub } from "../rpc-release.js";
+import {
+  HubError,
+  MAIN_CHANNEL,
+  hubKindOf,
+  newChannelId,
+  socialAttachmentKey,
+  type HubActivity,
+  type HubChannel,
+  type HubDelivery,
+  type HubLinkPreview,
+  type HubPerson,
+  type HubIdentity,
+  type HubKind,
+  type HubMemberState,
+  type HubMessage,
+  type HubResult,
+  type HubSummary,
+} from "./protocol.js";
+
+const MESSAGE_BATCH = 100;
+const PEOPLE_BATCH = 200;
+const CHANNEL_MARKER_MS = 30_000;
+const DELIVERY_PASS = 64;
+const DELIVERY_PARALLEL = 16;
+const RETRY_BASE_MS = 2_000;
+const RETRY_MAX_MS = 30 * 60_000;
+const CONTEXT_AROUND = 5;
+const MENTION_PATTERN = /(^|[^\w@])@([a-z0-9_]{3,20})\b/giu;
+const EVERYONE_PATTERN = /(^|[^\w@])@everyone\b/iu;
+const PRESENCE_REFRESH_MS = 4 * 60_000;
+const SEARCH_SCAN_MAX = 2_000;
+
+export const ftsQuery = (query: string): string | null => {
+  const words = query.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
+  if (words.length === 0) return null;
+  return words.slice(0, 12).map((word, index, list) => `"${word}"${index === list.length - 1 ? "*" : ""}`).join(" ");
+};
+
+type SqlValue = string | number | null;
+
+type MemberRow = {
+  person_id: string;
+  owner_id: string;
+  handle: string;
+  name: string;
+  avatar_url: string | null;
+  role: SocialRole;
+  state: HubMemberState;
+  joined_at: number;
+  left_at: number | null;
+  profile_rev: number;
+  want_rev: number;
+  delivered_rev: number;
+  next_at: number | null;
+  attempts: number;
+  focus_channel: string | null;
+  focus_until: number;
+  gone: number;
+  active_at: number;
+  status: string;
+  show_active: number;
+};
+
+type MessageRow = {
+  channel_id: string;
+  seq: number;
+  id: string;
+  rev: number;
+  author_id: string | null;
+  via: string | null;
+  text: string;
+  attachments: string;
+  reply_to: number | null;
+  mentions: string;
+  system: string | null;
+  created_at: number;
+  edited_at: number | null;
+  deleted: number;
+  client_id: string | null;
+  pinned_at: number | null;
+  link_preview: string | null;
+};
+
+type ChannelRow = { channel_id: string; name: string; created_at: number; deleted: number; last_seq: number; rev: number; private: number; topic: string };
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS members (
+     person_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, handle TEXT NOT NULL, name TEXT NOT NULL, avatar_url TEXT,
+     role TEXT NOT NULL, state TEXT NOT NULL, joined_at INTEGER NOT NULL, left_at INTEGER,
+     profile_rev INTEGER NOT NULL DEFAULT 0, want_rev INTEGER NOT NULL DEFAULT 0, delivered_rev INTEGER NOT NULL DEFAULT 0,
+     next_at INTEGER, attempts INTEGER NOT NULL DEFAULT 0, focus_channel TEXT, focus_until INTEGER NOT NULL DEFAULT 0,
+     gone INTEGER NOT NULL DEFAULT 0, active_at INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT '',
+     show_active INTEGER NOT NULL DEFAULT 1)`,
+  `CREATE INDEX IF NOT EXISTS members_next ON members (next_at) WHERE next_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS members_joined ON members (state, joined_at, person_id)`,
+  `CREATE TABLE IF NOT EXISTS bans (person_id TEXT PRIMARY KEY, at INTEGER NOT NULL, by TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS channels (
+     channel_id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL,
+     deleted INTEGER NOT NULL DEFAULT 0, last_seq INTEGER NOT NULL DEFAULT 0, rev INTEGER NOT NULL DEFAULT 0,
+     private INTEGER NOT NULL DEFAULT 0, topic TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE IF NOT EXISTS channel_members (channel_id TEXT NOT NULL, person_id TEXT NOT NULL, joined_at INTEGER NOT NULL,
+     PRIMARY KEY (channel_id, person_id))`,
+  `CREATE INDEX IF NOT EXISTS channel_members_person ON channel_members (person_id)`,
+  `CREATE TABLE IF NOT EXISTS activity (channel_id TEXT NOT NULL, person_id TEXT NOT NULL, kind TEXT NOT NULL, until INTEGER NOT NULL,
+     PRIMARY KEY (channel_id, person_id, kind))`,
+  `CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(text, channel_id UNINDEXED, seq UNINDEXED, tokenize = 'unicode61 remove_diacritics 2')`,
+  `CREATE TABLE IF NOT EXISTS messages (
+     channel_id TEXT NOT NULL, seq INTEGER NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, author_id TEXT, via TEXT,
+     text TEXT NOT NULL, attachments TEXT NOT NULL DEFAULT '[]', reply_to INTEGER, mentions TEXT NOT NULL DEFAULT '[]',
+     system TEXT, created_at INTEGER NOT NULL, edited_at INTEGER, deleted INTEGER NOT NULL DEFAULT 0, client_id TEXT,
+     pinned_at INTEGER, link_preview TEXT,
+     PRIMARY KEY (channel_id, seq))`,
+  `CREATE INDEX IF NOT EXISTS messages_pinned ON messages (channel_id, pinned_at) WHERE pinned_at IS NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS messages_created ON messages (created_at)`,
+  `CREATE INDEX IF NOT EXISTS messages_rev ON messages (rev)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS messages_client ON messages (author_id, client_id) WHERE client_id IS NOT NULL`,
+  `CREATE TABLE IF NOT EXISTS reactions (
+     channel_id TEXT NOT NULL, seq INTEGER NOT NULL, emoji TEXT NOT NULL, person_id TEXT NOT NULL, at INTEGER NOT NULL,
+     PRIMARY KEY (channel_id, seq, emoji, person_id))`,
+  `CREATE TABLE IF NOT EXISTS attachments (
+     attachment_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, seq INTEGER NOT NULL, r2_key TEXT NOT NULL,
+     name TEXT NOT NULL, content_type TEXT NOT NULL, bytes INTEGER NOT NULL)`,
+];
+
+const fail = (code: HubError["code"], message: string): never => {
+  throw new HubError(code, message);
+};
+
+const parseJson = <T>(text: string | null, fallback: T): T => {
+  if (!text) return fallback;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return fallback;
+  }
+};
+
+const ROLE_RANK: Record<SocialRole, number> = { member: 0, admin: 1, owner: 2 };
+
+export type HubPostInput = {
+  author: HubIdentity;
+  channelId: string;
+  clientId: string;
+  text: string;
+  attachments: Array<SocialAttachment & { key: string }>;
+  replyToSeq?: number;
+  via?: "stella";
+};
+
+export class SocialHub extends DurableObject<Cloudflare.Env> {
+  private readonly sql: SqlStorage;
+  private readonly inflight = new Set<string>();
+
+  constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    for (const statement of SCHEMA) this.sql.exec(statement);
+  }
+
+  private all<T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]): T[] {
+    return this.sql.exec<T>(query, ...params).toArray();
+  }
+
+  private one<T extends Record<string, SqlValue>>(query: string, ...params: SqlValue[]): T | null {
+    return this.all<T>(query, ...params)[0] ?? null;
+  }
+
+  private run(query: string, ...params: SqlValue[]): void {
+    this.sql.exec(query, ...params);
+  }
+
+  private meta(key: string): string | null {
+    return this.one<{ v: string }>("SELECT v FROM meta WHERE k = ?", key)?.v ?? null;
+  }
+
+  private setMeta(key: string, value: string): void {
+    this.run("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v", key, value);
+  }
+
+  private hubId(): string {
+    return this.meta("id") ?? fail("NOT_FOUND", "This conversation doesn't exist.");
+  }
+
+  private kind(): HubKind {
+    return hubKindOf(this.hubId());
+  }
+
+  private nextRev(): number {
+    const rev = Number(this.meta("rev") ?? "0") + 1;
+    this.setMeta("rev", String(rev));
+    return rev;
+  }
+
+  private currentRev(): number {
+    return Number(this.meta("rev") ?? "0");
+  }
+
+  private deleted(): boolean {
+    return this.meta("deleted") === "1";
+  }
+
+  private async guard<T>(run: () => T | Promise<T>): Promise<HubResult<T>> {
+    try {
+      const value = await run();
+      await this.armAlarm();
+      return { ok: true, value };
+    } catch (error) {
+      await this.armAlarm().catch(() => undefined);
+      if (error instanceof HubError) return { ok: false, code: error.code, message: error.message };
+      console.error(JSON.stringify({ event: "social_hub_failed", message: error instanceof Error ? error.message : String(error) }));
+      return { ok: false, code: "INTERNAL", message: "Messages hit an error. Try again." };
+    }
+  }
+
+  private member(personId: string): MemberRow | null {
+    return this.one<MemberRow>("SELECT * FROM members WHERE person_id = ?", personId);
+  }
+
+  private activeMember(personId: string): MemberRow {
+    if (this.deleted()) fail("NOT_FOUND", "This conversation no longer exists.");
+    const row = this.member(personId);
+    if (!row || row.state !== "active") fail("FORBIDDEN", "You're not in this conversation.");
+    return row!;
+  }
+
+  private requireRole(personId: string, role: SocialRole): MemberRow {
+    const row = this.activeMember(personId);
+    if (ROLE_RANK[row.role] < ROLE_RANK[role]) {
+      fail("FORBIDDEN", role === "owner" ? "Only the owner can do that." : "Only admins can do that.");
+    }
+    return row;
+  }
+
+  private activeCount(): number {
+    return this.one<{ n: number }>("SELECT COUNT(*) AS n FROM members WHERE state = 'active'")?.n ?? 0;
+  }
+
+  private channel(channelId: string): ChannelRow {
+    const row = this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ?", channelId);
+    if (!row || row.deleted) fail("NOT_FOUND", "This channel doesn't exist.");
+    return row!;
+  }
+
+  private upsertMember(identity: HubIdentity, role: SocialRole, now: number, rev: number): void {
+    this.run(
+      `INSERT INTO members (person_id, owner_id, handle, name, avatar_url, role, state, joined_at, profile_rev)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)
+       ON CONFLICT (person_id) DO UPDATE SET owner_id = excluded.owner_id, handle = excluded.handle, name = excluded.name,
+         avatar_url = excluded.avatar_url, role = excluded.role, state = 'active', joined_at = excluded.joined_at,
+         left_at = NULL, profile_rev = excluded.profile_rev, gone = 0`,
+      identity.id,
+      identity.ownerId,
+      identity.handle,
+      identity.name,
+      identity.avatarUrl,
+      role,
+      now,
+      rev,
+    );
+  }
+
+  private appendSystem(channelId: string, event: SocialSystemEvent, now: number, rev: number): number {
+    const channel = this.one<ChannelRow>("SELECT * FROM channels WHERE channel_id = ?", channelId);
+    if (!channel) return 0;
+    const seq = channel.last_seq + 1;
+    this.run(
+      `INSERT INTO messages (channel_id, seq, id, rev, author_id, text, system, created_at)
+       VALUES (?, ?, ?, ?, NULL, '', ?, ?)`,
+      channelId,
+      seq,
+      `m_${crypto.randomUUID().replaceAll("-", "")}`,
+      rev,
+      JSON.stringify(event),
+      now,
+    );
+    this.run("UPDATE channels SET last_seq = ?, rev = ? WHERE channel_id = ?", seq, rev, channelId);
+    return seq;
+  }
+
+  private systemChannel(): string {
+    if (this.kind() !== "community") return MAIN_CHANNEL;
+    return this.meta("general") ?? MAIN_CHANNEL;
+  }
+
+  private flag(rev: number, now: number, options: { channelId?: string; mentions?: readonly string[]; persons?: readonly string[] } = {}): void {
+    const community = this.kind() === "community";
+    if (!community || options.channelId === undefined) {
+      this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE state = 'active' AND gone = 0", rev, now);
+    } else {
+      const marker = now + CHANNEL_MARKER_MS;
+      this.run(
+        `UPDATE members SET want_rev = ?,
+           next_at = CASE WHEN (focus_channel = ? AND focus_until > ?) OR person_id IN (SELECT value FROM json_each(?)) THEN ?
+                          ELSE COALESCE(MIN(next_at, ?), ?) END
+         WHERE state = 'active' AND gone = 0 AND person_id IN (${this.channelAudience(options.channelId)})`,
+        rev,
+        options.channelId,
+        now,
+        JSON.stringify(options.mentions ?? []),
+        now,
+        marker,
+        marker,
+      );
+    }
+    for (const personId of options.persons ?? []) {
+      this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE person_id = ? AND gone = 0", rev, now, personId);
+    }
+  }
+
+  private async armAlarm(): Promise<void> {
+    const next = this.one<{ at: number | null }>("SELECT MIN(next_at) AS at FROM members WHERE next_at IS NOT NULL")?.at ?? null;
+    if (next === null) return;
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > next) await this.ctx.storage.setAlarm(Math.max(next, Date.now()));
+  }
+
+  private messageOf(row: MessageRow, reactions: Map<string, Array<{ emoji: string; people: string[] }>>, attachments: SocialAttachment[]): HubMessage {
+    let replyTo: SocialMessagePreview | null = null;
+    if (row.reply_to !== null) {
+      const target = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", row.channel_id, row.reply_to);
+      if (target) replyTo = this.previewOf(target);
+    }
+    return {
+      id: row.id,
+      seq: row.seq,
+      channelId: row.channel_id,
+      rev: row.rev,
+      authorId: row.author_id,
+      ...(row.via === "stella" ? { via: "stella" as const } : {}),
+      text: row.deleted ? "" : row.text,
+      attachments: row.deleted ? [] : attachments,
+      replyTo,
+      reactions: row.deleted ? [] : (reactions.get(`${row.channel_id}:${row.seq}`) ?? []),
+      mentions: parseJson<string[]>(row.mentions, []),
+      system: parseJson<SocialSystemEvent | null>(row.system, null),
+      createdAt: row.created_at,
+      editedAt: row.edited_at,
+      deleted: row.deleted === 1,
+      pinned: row.pinned_at !== null && row.deleted === 0,
+      linkPreview: row.deleted ? null : parseJson<HubLinkPreview | null>(row.link_preview, null),
+    };
+  }
+
+  private systemText(event: SocialSystemEvent): string {
+    const name = (id: string) => this.member(id)?.name ?? "Someone";
+    switch (event.event) {
+      case "created":
+        return `${name(event.actorId)} started this`;
+      case "joined":
+        return `${name(event.actorId)} joined`;
+      case "added":
+        return `${name(event.actorId)} added ${event.targetIds.map(name).join(", ")}`;
+      case "left":
+        return `${name(event.actorId)} left`;
+      case "removed":
+        return `${name(event.actorId)} removed ${name(event.targetId)}`;
+      case "renamed":
+        return `${name(event.actorId)} renamed this to ${event.title}`;
+      case "pinned":
+        return `${name(event.actorId)} pinned a message`;
+      case "call_started":
+        return `${name(event.actorId)} started a call`;
+      case "call_ended":
+        return "Call ended";
+    }
+  }
+
+  private previewOf(row: MessageRow): SocialMessagePreview {
+    const system = parseJson<SocialSystemEvent | null>(row.system, null);
+    const author = row.author_id ? this.member(row.author_id) : null;
+    const attachments = parseJson<SocialAttachment[]>(row.attachments, []);
+    return {
+      seq: row.seq,
+      at: row.created_at,
+      authorId: row.author_id,
+      authorName: system ? "" : (author?.name ?? "Deleted account"),
+      text: system ? this.systemText(system) : socialMessagePreviewText({ text: row.text, attachments, deleted: row.deleted === 1 }),
+    };
+  }
+
+  private render(rows: MessageRow[]): HubMessage[] {
+    if (rows.length === 0) return [];
+    const keys = JSON.stringify(rows.map((row) => `${row.channel_id}:${row.seq}`));
+    const reactions = new Map<string, Array<{ emoji: string; people: string[] }>>();
+    for (const reaction of this.all<{ channel_id: string; seq: number; emoji: string; people: string }>(
+      `SELECT channel_id, seq, emoji, json_group_array(person_id) AS people, MIN(at) AS first FROM reactions
+        WHERE channel_id || ':' || seq IN (SELECT value FROM json_each(?))
+        GROUP BY channel_id, seq, emoji ORDER BY first`,
+      keys,
+    )) {
+      const key = `${reaction.channel_id}:${reaction.seq}`;
+      const list = reactions.get(key) ?? [];
+      list.push({ emoji: reaction.emoji, people: parseJson<string[]>(reaction.people, []) });
+      reactions.set(key, list);
+    }
+    return rows.map((row) => this.messageOf(row, reactions, parseJson<SocialAttachment[]>(row.attachments, [])));
+  }
+
+  private personOf(row: MemberRow): HubPerson {
+    return {
+      id: row.person_id,
+      handle: row.handle,
+      name: row.name,
+      avatarUrl: row.avatar_url,
+      ...(row.show_active ? { activeAt: row.active_at, ...(row.status ? { status: row.status } : {}) } : { showActive: false }),
+    };
+  }
+
+  private general(): string {
+    return this.kind() === "community" ? (this.meta("general") ?? MAIN_CHANNEL) : MAIN_CHANNEL;
+  }
+
+  private inChannel(personId: string, channel: ChannelRow): boolean {
+    if (this.kind() !== "community" || channel.channel_id === this.general()) return true;
+    return this.one("SELECT 1 AS x FROM channel_members WHERE channel_id = ? AND person_id = ?", channel.channel_id, personId) !== null;
+  }
+
+  private canReadChannel(personId: string, channel: ChannelRow): boolean {
+    return !channel.private || this.inChannel(personId, channel);
+  }
+
+  private channelAudience(channelId: string): string {
+    return this.kind() !== "community" || channelId === this.general()
+      ? "SELECT person_id FROM members WHERE state = 'active'"
+      : `SELECT person_id FROM channel_members WHERE channel_id = '${channelId.replace(/[^a-z2-7]/gu, "")}'`;
+  }
+
+  private channelInfo(channel: ChannelRow, personId: string): HubChannel {
+    const last = channel.last_seq
+      ? this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, channel.last_seq)
+      : null;
+    return {
+      id: channel.channel_id,
+      name: channel.name,
+      lastSeq: channel.last_seq,
+      lastAt: last?.created_at ?? channel.created_at,
+      last: last ? this.previewOf(last) : null,
+      topic: channel.topic,
+      private: channel.private === 1,
+      joined: this.inChannel(personId, channel),
+      general: channel.channel_id === this.general(),
+    };
+  }
+
+  private summaryFor(personId: string): HubSummary {
+    const hubId = this.hubId();
+    const kind = hubKindOf(hubId);
+    const me = this.member(personId);
+    const channels: HubChannel[] = this.all<ChannelRow>("SELECT * FROM channels WHERE deleted = 0 ORDER BY created_at, channel_id")
+      .map((channel) => this.channelInfo(channel, personId))
+      .filter((channel) => channel.joined);
+    return {
+      hubId,
+      kind,
+      title: this.meta("title") ?? "",
+      pictureUrl: this.meta("picture") || null,
+      memberCount: this.activeCount(),
+      createdAt: Number(this.meta("created_at") ?? "0"),
+      deleted: this.deleted(),
+      open: kind === "dm" ? this.meta("open") === "1" : !this.deleted(),
+      peerIds: kind === "dm" ? this.all<{ person_id: string }>("SELECT person_id FROM members ORDER BY person_id").map((row) => row.person_id) : [],
+      me: me ? { role: me.role, state: me.state, joinedAt: me.joined_at } : null,
+      channels,
+    };
+  }
+
+  private visibleUntil(member: MemberRow): number {
+    return member.state === "active" ? Number.MAX_SAFE_INTEGER : (member.left_at ?? 0);
+  }
+
+  private reader(personId: string): MemberRow {
+    const member = this.member(personId);
+    if (!member || member.state === "banned" || (member.state !== "active" && this.kind() === "community")) {
+      fail("FORBIDDEN", "You're not in this conversation.");
+    }
+    if (this.deleted()) fail("NOT_FOUND", "This conversation no longer exists.");
+    return member!;
+  }
+
+  async init(input: {
+    hubId: string;
+    creator: HubIdentity;
+    members: HubIdentity[];
+    title?: string;
+    generalName?: string;
+  }): Promise<HubResult<HubSummary>> {
+    return await this.guard(() => {
+      const existing = this.meta("id");
+      const kind = hubKindOf(input.hubId);
+      const now = Date.now();
+      if (existing) {
+        if (existing !== input.hubId) fail("CONFLICT", "This conversation id is taken.");
+        if (kind !== "dm") {
+          if (this.member(input.creator.id)?.role !== "owner") fail("CONFLICT", "This conversation already exists.");
+          return this.summaryFor(input.creator.id);
+        }
+        if (this.deleted()) fail("NOT_FOUND", "This conversation no longer exists.");
+        const rev = this.nextRev();
+        for (const identity of [input.creator, ...input.members]) {
+          const row = this.member(identity.id);
+          if (!row) this.upsertMember(identity, "member", now, rev);
+          else this.run("UPDATE members SET state = 'active', left_at = NULL, gone = 0 WHERE person_id = ?", identity.id);
+        }
+        this.setMeta("open", "1");
+        this.flag(rev, now);
+        return this.summaryFor(input.creator.id);
+      }
+      const max = kind === "community" ? SOCIAL_LIMITS.communityMaxMembers : SOCIAL_LIMITS.groupMaxMembers;
+      if (kind === "dm" && input.members.length !== 1) fail("BAD_REQUEST", "A direct conversation has two people.");
+      if (1 + input.members.length > max) fail("BAD_REQUEST", `A group can have at most ${max} people.`);
+      this.ctx.storage.transactionSync(() => {
+        this.setMeta("id", input.hubId);
+        this.setMeta("created_at", String(now));
+        this.setMeta("title", (input.title ?? "").slice(0, SOCIAL_LIMITS.titleMaxChars));
+        this.setMeta("open", "1");
+        const rev = this.nextRev();
+        const creatorRole: SocialRole = kind === "dm" ? "member" : "owner";
+        this.upsertMember(input.creator, creatorRole, now, rev);
+        for (const identity of input.members) {
+          if (identity.id !== input.creator.id) this.upsertMember(identity, "member", now, rev);
+        }
+        const channelId = kind === "community" ? newChannelId() : MAIN_CHANNEL;
+        this.run(
+          "INSERT INTO channels (channel_id, name, created_at, rev) VALUES (?, ?, ?, ?)",
+          channelId,
+          kind === "community" ? (input.generalName ?? "general") : "",
+          now,
+          rev,
+        );
+        if (kind === "community") this.setMeta("general", channelId);
+        if (kind !== "dm") {
+          this.appendSystem(channelId, { event: "created", actorId: input.creator.id }, now, rev);
+          if (input.members.length > 0) {
+            this.appendSystem(channelId, { event: "added", actorId: input.creator.id, targetIds: input.members.map((m) => m.id) }, now, rev);
+          }
+        }
+        this.flag(rev, now);
+      });
+      return this.summaryFor(input.creator.id);
+    });
+  }
+
+  async summary(input: { personId: string }): Promise<HubResult<HubSummary>> {
+    return await this.guard(() => {
+      this.hubId();
+      return this.summaryFor(input.personId);
+    });
+  }
+
+  async setOpen(input: { open: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      if (this.kind() !== "dm") return null;
+      if ((this.meta("open") === "1") === input.open) return null;
+      this.setMeta("open", input.open ? "1" : "0");
+      this.flag(this.nextRev(), Date.now());
+      return null;
+    });
+  }
+
+  async post(input: HubPostInput): Promise<HubResult<{ message: HubMessage; repeated: boolean }>> {
+    return await this.guard(() => {
+      const author = this.activeMember(input.author.id);
+      const kind = this.kind();
+      if (kind === "dm" && this.meta("open") !== "1") fail("FORBIDDEN", "You can only message friends.");
+      const repeat = this.one<MessageRow>(
+        "SELECT * FROM messages WHERE author_id = ? AND client_id = ?",
+        input.author.id,
+        input.clientId,
+      );
+      if (repeat) return { message: this.render([repeat])[0]!, repeated: true };
+      const channel = this.channel(input.channelId);
+      if (!this.inChannel(author.person_id, channel)) fail("FORBIDDEN", "Join this channel to post in it.");
+      const text = input.text;
+      if (text.length > SOCIAL_LIMITS.messageMaxChars) fail("BAD_REQUEST", `Messages are limited to ${SOCIAL_LIMITS.messageMaxChars} characters.`);
+      if (input.attachments.length > SOCIAL_LIMITS.attachmentsPerMessage) fail("BAD_REQUEST", "Too many attachments.");
+      if (!text.trim() && input.attachments.length === 0) fail("BAD_REQUEST", "A message needs text or an attachment.");
+      if (input.replyToSeq !== undefined && !this.one("SELECT 1 AS x FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, input.replyToSeq)) {
+        fail("BAD_REQUEST", "The message you replied to doesn't exist.");
+      }
+      const handles = new Set<string>();
+      for (const match of text.matchAll(MENTION_PATTERN)) handles.add(match[2]!.toLowerCase());
+      const audience = this.channelAudience(channel.channel_id);
+      const everyone =
+        kind === "community" && ROLE_RANK[author.role] >= ROLE_RANK.admin && EVERYONE_PATTERN.test(text);
+      const mentions = everyone
+        ? this.all<{ person_id: string }>(`SELECT person_id FROM members WHERE state = 'active' AND person_id <> ? AND person_id IN (${audience})`, author.person_id).map((row) => row.person_id)
+        : handles.size
+          ? this.all<{ person_id: string }>(
+              `SELECT person_id FROM members WHERE state = 'active' AND lower(handle) IN (SELECT value FROM json_each(?)) AND person_id <> ? AND person_id IN (${audience})`,
+              JSON.stringify([...handles]),
+              author.person_id,
+            ).map((row) => row.person_id)
+          : [];
+      const now = Date.now();
+      let row!: MessageRow;
+      this.ctx.storage.transactionSync(() => {
+        const rev = this.nextRev();
+        const seq = channel.last_seq + 1;
+        if (
+          author.handle !== input.author.handle ||
+          author.name !== input.author.name ||
+          author.avatar_url !== input.author.avatarUrl
+        ) {
+          this.run(
+            "UPDATE members SET handle = ?, name = ?, avatar_url = ?, profile_rev = ? WHERE person_id = ?",
+            input.author.handle,
+            input.author.name,
+            input.author.avatarUrl,
+            rev,
+            author.person_id,
+          );
+        }
+        const attachments: SocialAttachment[] = input.attachments.map(({ key: _key, ...attachment }) => attachment);
+        this.run(
+          `INSERT INTO messages (channel_id, seq, id, rev, author_id, via, text, attachments, reply_to, mentions, created_at, client_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          channel.channel_id,
+          seq,
+          `m_${crypto.randomUUID().replaceAll("-", "")}`,
+          rev,
+          author.person_id,
+          input.via ?? null,
+          text,
+          JSON.stringify(attachments),
+          input.replyToSeq ?? null,
+          JSON.stringify(mentions),
+          now,
+          input.clientId,
+        );
+        for (const attachment of input.attachments) {
+          this.run(
+            `INSERT OR REPLACE INTO attachments (attachment_id, channel_id, seq, r2_key, name, content_type, bytes)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            attachment.id,
+            channel.channel_id,
+            seq,
+            attachment.key,
+            attachment.name,
+            attachment.contentType,
+            attachment.bytes,
+          );
+        }
+        this.run("UPDATE channels SET last_seq = ?, rev = ? WHERE channel_id = ?", seq, rev, channel.channel_id);
+        if (text.trim()) this.run("INSERT INTO messages_fts (text, channel_id, seq) VALUES (?, ?, ?)", text, channel.channel_id, seq);
+        this.run("DELETE FROM activity WHERE channel_id = ? AND person_id = ? AND (kind = 'typing' OR ? = 'stella')", channel.channel_id, author.person_id, input.via ?? "");
+        this.flag(rev, now, { channelId: channel.channel_id, mentions });
+        row = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, seq)!;
+      });
+      return { message: this.render([row])[0]!, repeated: false };
+    });
+  }
+
+  private changeMessage(channelId: string, seq: number, change: (row: MessageRow, rev: number) => void): void {
+    const row = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channelId, seq);
+    if (!row) fail("NOT_FOUND", "That message doesn't exist.");
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      const rev = this.nextRev();
+      change(row!, rev);
+      this.run("UPDATE messages SET rev = ? WHERE channel_id = ? AND seq = ?", rev, channelId, seq);
+      this.run("UPDATE channels SET rev = ? WHERE channel_id = ?", rev, channelId);
+      this.flag(rev, now, { channelId });
+    });
+  }
+
+  async edit(input: { personId: string; channelId: string; seq: number; text: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.activeMember(input.personId);
+      this.channel(input.channelId);
+      if (input.text.length > SOCIAL_LIMITS.messageMaxChars) fail("BAD_REQUEST", `Messages are limited to ${SOCIAL_LIMITS.messageMaxChars} characters.`);
+      this.changeMessage(input.channelId, input.seq, (row) => {
+        if (row.author_id !== input.personId || row.system) fail("FORBIDDEN", "You can only edit your own messages.");
+        if (row.deleted) fail("CONFLICT", "That message was deleted.");
+        if (!input.text.trim() && parseJson<unknown[]>(row.attachments, []).length === 0) fail("BAD_REQUEST", "A message needs text or an attachment.");
+        this.run("UPDATE messages SET text = ?, edited_at = ? WHERE channel_id = ? AND seq = ?", input.text, Date.now(), row.channel_id, row.seq);
+        this.run("DELETE FROM messages_fts WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        if (input.text.trim()) this.run("INSERT INTO messages_fts (text, channel_id, seq) VALUES (?, ?, ?)", input.text, row.channel_id, row.seq);
+      });
+      return null;
+    });
+  }
+
+  async remove(input: { personId: string; channelId: string; seq: number; moderator: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const actor = this.activeMember(input.personId);
+      this.channel(input.channelId);
+      this.changeMessage(input.channelId, input.seq, (row) => {
+        if (input.moderator) {
+          const kind = this.kind();
+          const allowed = kind === "community" ? ROLE_RANK[actor.role] >= ROLE_RANK.admin : kind === "group" && actor.role === "owner";
+          if (!allowed) fail("FORBIDDEN", "Only admins can remove messages.");
+        } else if (row.author_id !== input.personId) {
+          fail("FORBIDDEN", "You can only delete your own messages.");
+        }
+        if (row.system) fail("FORBIDDEN", "That message can't be removed.");
+        this.run(
+          "UPDATE messages SET deleted = 1, text = '', attachments = '[]', edited_at = ? WHERE channel_id = ? AND seq = ?",
+          Date.now(),
+          row.channel_id,
+          row.seq,
+        );
+        this.run("DELETE FROM reactions WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        this.run("DELETE FROM messages_fts WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        this.run("UPDATE messages SET pinned_at = NULL, link_preview = NULL WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        const keys = this.all<{ r2_key: string }>("SELECT r2_key FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        this.run("DELETE FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+        if (keys.length && this.env.DRIVE) this.ctx.waitUntil(this.env.DRIVE.delete(keys.map((entry) => entry.r2_key)).catch(() => undefined));
+      });
+      return null;
+    });
+  }
+
+  async react(input: { personId: string; channelId: string; seq: number; emoji: string; on: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.activeMember(input.personId);
+      this.channel(input.channelId);
+      const exists = this.one("SELECT 1 AS x FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ? AND person_id = ?", input.channelId, input.seq, input.emoji, input.personId);
+      if (Boolean(exists) === input.on) return null;
+      this.changeMessage(input.channelId, input.seq, (row) => {
+        if (row.deleted || row.system) fail("CONFLICT", "You can't react to that message.");
+        if (input.on) {
+          const distinct = this.all<{ emoji: string }>("SELECT DISTINCT emoji FROM reactions WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
+          if (!distinct.some((entry) => entry.emoji === input.emoji) && distinct.length >= SOCIAL_LIMITS.distinctReactionsPerMessage) {
+            fail("BAD_REQUEST", "That message has as many different reactions as it can hold.");
+          }
+          this.run("INSERT OR IGNORE INTO reactions (channel_id, seq, emoji, person_id, at) VALUES (?, ?, ?, ?, ?)", row.channel_id, row.seq, input.emoji, input.personId, Date.now());
+        } else {
+          this.run("DELETE FROM reactions WHERE channel_id = ? AND seq = ? AND emoji = ? AND person_id = ?", row.channel_id, row.seq, input.emoji, input.personId);
+        }
+      });
+      return null;
+    });
+  }
+
+  async read(input: { personId: string; channelId: string; beforeSeq?: number; afterSeq?: number; aroundSeq?: number; limit: number }): Promise<
+    HubResult<{ messages: HubMessage[]; people: HubPerson[]; hasOlder: boolean; hasNewer: boolean; summary: HubSummary; rev: number; activity: HubActivity[]; channel: HubChannel }>
+  > {
+    return await this.guard(() => {
+      const member = this.reader(input.personId);
+      const channel = this.channel(input.channelId);
+      if (!this.canReadChannel(member.person_id, channel)) fail("FORBIDDEN", "This channel is private.");
+      const until = this.visibleUntil(member);
+      const limit = Math.max(1, Math.min(input.limit, SOCIAL_LIMITS.historyPageMax));
+      let rows: MessageRow[];
+      if (input.aroundSeq !== undefined) {
+        const half = Math.max(CONTEXT_AROUND, Math.floor(limit / 2));
+        rows = this.all<MessageRow>(
+          "SELECT * FROM messages WHERE channel_id = ? AND seq BETWEEN ? AND ? AND created_at <= ? ORDER BY seq",
+          input.channelId,
+          input.aroundSeq - half,
+          input.aroundSeq + half,
+          until,
+        );
+      } else if (input.afterSeq !== undefined) {
+        rows = this.all<MessageRow>(
+          "SELECT * FROM messages WHERE channel_id = ? AND seq > ? AND created_at <= ? ORDER BY seq LIMIT ?",
+          input.channelId,
+          input.afterSeq,
+          until,
+          limit,
+        );
+      } else {
+        rows = this.all<MessageRow>(
+          "SELECT * FROM messages WHERE channel_id = ? AND seq < ? AND created_at <= ? ORDER BY seq DESC LIMIT ?",
+          input.channelId,
+          input.beforeSeq ?? Number.MAX_SAFE_INTEGER,
+          until,
+          limit,
+        ).reverse();
+      }
+      const first = rows[0]?.seq ?? input.beforeSeq ?? 1;
+      const lastSeen = rows.at(-1)?.seq ?? input.afterSeq ?? channel.last_seq;
+      const messages = this.render(rows);
+      return {
+        messages,
+        people: this.peopleFor(messages),
+        hasOlder: first > 1,
+        hasNewer: lastSeen < channel.last_seq,
+        summary: this.summaryFor(input.personId),
+        rev: this.currentRev(),
+        activity: this.activityOf(channel.channel_id),
+        channel: this.channelInfo(channel, member.person_id),
+      };
+    });
+  }
+
+  private activityOf(channelId: string): HubActivity[] {
+    return this.all<{ person_id: string; kind: string; until: number }>(
+      "SELECT person_id, kind, until FROM activity WHERE channel_id = ? AND until > ?",
+      channelId,
+      Date.now(),
+    ).map((row) => ({ personId: row.person_id, kind: row.kind === "stella" ? "stella" : "typing", until: row.until }));
+  }
+
+  private peopleFor(messages: HubMessage[], extra: string[] = []): HubPerson[] {
+    const ids = new Set<string>(extra);
+    for (const message of messages) {
+      if (message.authorId) ids.add(message.authorId);
+      if (message.replyTo?.authorId) ids.add(message.replyTo.authorId);
+      for (const id of message.mentions) ids.add(id);
+      const system = message.system;
+      if (system) {
+        if ("actorId" in system) ids.add(system.actorId);
+        if (system.event === "added") for (const id of system.targetIds) ids.add(id);
+        if (system.event === "removed") ids.add(system.targetId);
+      }
+    }
+    if (ids.size === 0) return [];
+    return this.all<MemberRow>("SELECT * FROM members WHERE person_id IN (SELECT value FROM json_each(?))", JSON.stringify([...ids])).map((row) =>
+      this.personOf(row),
+    );
+  }
+
+  async focus(input: { personId: string; channelId: string | null; until: number }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const member = this.member(input.personId);
+      if (!member || member.state !== "active") return null;
+      this.run("UPDATE members SET focus_channel = ?, focus_until = ? WHERE person_id = ?", input.channelId, input.until, input.personId);
+      return null;
+    });
+  }
+
+  async members(input: { personId: string; channelId?: string; cursor?: string; limit: number }): Promise<HubResult<{ members: Array<HubPerson & { role: SocialRole; joinedAt: number }>; cursor: string | null }>> {
+    return await this.guard(() => {
+      this.reader(input.personId);
+      const audience = input.channelId ? this.channelAudience(this.channel(input.channelId).channel_id) : "SELECT person_id FROM members";
+      const [at, id] = (input.cursor ?? "").split("|");
+      const limit = Math.max(1, Math.min(input.limit, SOCIAL_LIMITS.membersPageMax));
+      const rows = this.all<MemberRow>(
+        `SELECT * FROM members WHERE state = 'active' AND person_id IN (${audience}) AND (joined_at > ? OR (joined_at = ? AND person_id > ?))
+          ORDER BY joined_at, person_id LIMIT ?`,
+        Number(at || "-1"),
+        Number(at || "-1"),
+        id ?? "",
+        limit + 1,
+      );
+      const page = rows.slice(0, limit);
+      const last = page.at(-1);
+      return {
+        members: page.map((row) => ({ ...this.personOf(row), role: row.role, joinedAt: row.joined_at })),
+        cursor: rows.length > limit && last ? `${last.joined_at}|${last.person_id}` : null,
+      };
+    });
+  }
+
+  async addMembers(input: { personId: string; members: HubIdentity[] }): Promise<HubResult<HubSummary>> {
+    return await this.guard(() => {
+      if (this.kind() !== "group") fail("BAD_REQUEST", "People can only be added to groups.");
+      this.activeMember(input.personId);
+      const fresh = input.members.filter((identity) => this.member(identity.id)?.state !== "active");
+      if (fresh.length === 0) return this.summaryFor(input.personId);
+      if (this.activeCount() + fresh.length > SOCIAL_LIMITS.groupMaxMembers) {
+        fail("BAD_REQUEST", `A group can have at most ${SOCIAL_LIMITS.groupMaxMembers} people.`);
+      }
+      const now = Date.now();
+      this.ctx.storage.transactionSync(() => {
+        const rev = this.nextRev();
+        for (const identity of fresh) this.upsertMember(identity, "member", now, rev);
+        this.appendSystem(MAIN_CHANNEL, { event: "added", actorId: input.personId, targetIds: fresh.map((m) => m.id) }, now, rev);
+        this.flag(rev, now);
+      });
+      return this.summaryFor(input.personId);
+    });
+  }
+
+  private departMember(personId: string, state: HubMemberState, event: SocialSystemEvent | null): void {
+    const member = this.member(personId);
+    if (!member || member.state !== "active") return;
+    const now = Date.now();
+    this.ctx.storage.transactionSync(() => {
+      const rev = this.nextRev();
+      this.run("UPDATE members SET state = ?, left_at = ?, focus_channel = NULL, focus_until = 0 WHERE person_id = ?", state, now, personId);
+      this.run("DELETE FROM channel_members WHERE person_id = ?", personId);
+      this.run("DELETE FROM activity WHERE person_id = ?", personId);
+      if (member.role === "owner") this.passOwnership(rev);
+      if (event) this.appendSystem(this.systemChannel(), event, now, rev);
+      if (this.kind() === "dm") this.setMeta("open", "0");
+      this.flag(rev, now, { persons: [personId] });
+    });
+  }
+
+  private passOwnership(_rev: number): void {
+    if (this.kind() === "dm") return;
+    const heir =
+      (this.kind() === "community"
+        ? this.one<{ person_id: string }>("SELECT person_id FROM members WHERE state = 'active' AND role = 'admin' ORDER BY joined_at, person_id LIMIT 1")
+        : null) ?? this.one<{ person_id: string }>("SELECT person_id FROM members WHERE state = 'active' ORDER BY joined_at, person_id LIMIT 1");
+    if (heir) this.run("UPDATE members SET role = 'owner' WHERE person_id = ?", heir.person_id);
+  }
+
+  async leave(input: { personId: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.hubId();
+      this.departMember(input.personId, "left", this.kind() === "dm" ? null : { event: "left", actorId: input.personId });
+      return null;
+    });
+  }
+
+  async removeMember(input: { personId: string; targetId: string; ban: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const kind = this.kind();
+      if (kind === "dm") fail("BAD_REQUEST", "No one can be removed from a direct conversation.");
+      const actor = this.activeMember(input.personId);
+      if (input.targetId === input.personId) fail("BAD_REQUEST", "Leave instead.");
+      const target = this.member(input.targetId);
+      if (kind === "group") {
+        if (actor.role !== "owner") fail("FORBIDDEN", "Only the group's owner can remove people.");
+      } else {
+        if (ROLE_RANK[actor.role] < ROLE_RANK.admin) fail("FORBIDDEN", "Only admins can remove people.");
+        if (target && ROLE_RANK[target.role] >= ROLE_RANK[actor.role]) fail("FORBIDDEN", "You can't remove someone with the same role or higher.");
+      }
+      if (input.ban && kind === "community") {
+        this.run("INSERT OR REPLACE INTO bans (person_id, at, by) VALUES (?, ?, ?)", input.targetId, Date.now(), input.personId);
+      }
+      if (!target || target.state !== "active") {
+        if (target && input.ban) this.run("UPDATE members SET state = 'banned' WHERE person_id = ?", input.targetId);
+        return null;
+      }
+      this.departMember(input.targetId, input.ban && kind === "community" ? "banned" : "removed", {
+        event: "removed",
+        actorId: input.personId,
+        targetId: input.targetId,
+      });
+      return null;
+    });
+  }
+
+  async unban(input: { personId: string; targetId: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.requireRole(input.personId, "admin");
+      this.run("DELETE FROM bans WHERE person_id = ?", input.targetId);
+      this.run("UPDATE members SET state = 'removed' WHERE person_id = ? AND state = 'banned'", input.targetId);
+      return null;
+    });
+  }
+
+  async setRole(input: { personId: string; targetId: string; role: Exclude<SocialRole, "owner"> }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      if (this.kind() !== "community") fail("BAD_REQUEST", "Roles exist only in communities.");
+      this.requireRole(input.personId, "owner");
+      const target = this.activeMember(input.targetId);
+      if (target.role === "owner") fail("FORBIDDEN", "The owner's role can't change.");
+      if (target.role === input.role) return null;
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.run("UPDATE members SET role = ? WHERE person_id = ?", input.role, input.targetId);
+      this.flag(rev, now, { persons: [input.targetId] });
+      return null;
+    });
+  }
+
+  async join(input: { member: HubIdentity; byPersonId?: string }): Promise<HubResult<HubSummary>> {
+    return await this.guard(() => {
+      if (this.kind() !== "community") fail("BAD_REQUEST", "Only teams can be joined.");
+      if (input.byPersonId !== undefined) this.requireRole(input.byPersonId, "admin");
+      if (this.deleted()) fail("NOT_FOUND", "This community no longer exists.");
+      if (this.one("SELECT 1 AS x FROM bans WHERE person_id = ?", input.member.id)) fail("FORBIDDEN", "You can't join this community.");
+      const current = this.member(input.member.id);
+      if (current?.state === "active") return this.summaryFor(input.member.id);
+      if (this.activeCount() >= SOCIAL_LIMITS.communityMaxMembers) fail("CONFLICT", "This community is full.");
+      const now = Date.now();
+      this.ctx.storage.transactionSync(() => {
+        const rev = this.nextRev();
+        this.upsertMember(input.member, "member", now, rev);
+        this.appendSystem(
+          this.systemChannel(),
+          input.byPersonId ? { event: "added", actorId: input.byPersonId, targetIds: [input.member.id] } : { event: "joined", actorId: input.member.id },
+          now,
+          rev,
+        );
+        this.flag(rev, now, { channelId: this.systemChannel(), persons: [input.member.id] });
+      });
+      return this.summaryFor(input.member.id);
+    });
+  }
+
+  async update(input: { personId: string; title?: string; pictureUrl?: string | null }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const kind = this.kind();
+      if (kind === "dm") fail("BAD_REQUEST", "Direct conversations have no title.");
+      if (kind === "community") this.requireRole(input.personId, "admin");
+      else this.activeMember(input.personId);
+      const now = Date.now();
+      this.ctx.storage.transactionSync(() => {
+        const rev = this.nextRev();
+        if (input.title !== undefined && input.title !== (this.meta("title") ?? "")) {
+          this.setMeta("title", input.title.slice(0, SOCIAL_LIMITS.titleMaxChars));
+          if (kind === "group") this.appendSystem(MAIN_CHANNEL, { event: "renamed", actorId: input.personId, title: input.title }, now, rev);
+        }
+        if (input.pictureUrl !== undefined) this.setMeta("picture", input.pictureUrl ?? "");
+        this.flag(rev, now);
+      });
+      return null;
+    });
+  }
+
+  async createChannel(input: { personId: string; name: string; topic: string; private: boolean }): Promise<HubResult<{ channelId: string }>> {
+    return await this.guard(() => {
+      if (this.kind() !== "community") fail("BAD_REQUEST", "Only communities have channels.");
+      this.requireRole(input.personId, "admin");
+      const live = this.all<{ name: string }>("SELECT name FROM channels WHERE deleted = 0");
+      if (live.length >= SOCIAL_LIMITS.communityMaxChannels) fail("BAD_REQUEST", `A community can have at most ${SOCIAL_LIMITS.communityMaxChannels} channels.`);
+      if (live.some((row) => row.name === input.name)) fail("CONFLICT", `#${input.name} already exists.`);
+      const channelId = newChannelId();
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.run(
+        "INSERT INTO channels (channel_id, name, created_at, rev, private, topic) VALUES (?, ?, ?, ?, ?, ?)",
+        channelId,
+        input.name,
+        now,
+        rev,
+        input.private ? 1 : 0,
+        input.topic,
+      );
+      this.run("INSERT INTO channel_members (channel_id, person_id, joined_at) VALUES (?, ?, ?)", channelId, input.personId, now);
+      this.flag(rev, now);
+      return { channelId };
+    });
+  }
+
+  async updateChannel(input: { personId: string; channelId: string; name?: string; topic?: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.requireRole(input.personId, "admin");
+      this.channel(input.channelId);
+      if (input.name !== undefined && this.one("SELECT 1 AS x FROM channels WHERE deleted = 0 AND name = ? AND channel_id <> ?", input.name, input.channelId)) {
+        fail("CONFLICT", `#${input.name} already exists.`);
+      }
+      const now = Date.now();
+      const rev = this.nextRev();
+      if (input.name !== undefined) this.run("UPDATE channels SET name = ? WHERE channel_id = ?", input.name, input.channelId);
+      if (input.topic !== undefined) this.run("UPDATE channels SET topic = ? WHERE channel_id = ?", input.topic, input.channelId);
+      this.flag(rev, now);
+      return null;
+    });
+  }
+
+  async deleteChannel(input: { personId: string; channelId: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.requireRole(input.personId, "admin");
+      this.channel(input.channelId);
+      if ((this.one<{ n: number }>("SELECT COUNT(*) AS n FROM channels WHERE deleted = 0")?.n ?? 0) <= 1) {
+        fail("BAD_REQUEST", "A community needs at least one channel.");
+      }
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.run("UPDATE channels SET deleted = 1 WHERE channel_id = ?", input.channelId);
+      if (this.meta("general") === input.channelId) {
+        const next = this.one<{ channel_id: string }>("SELECT channel_id FROM channels WHERE deleted = 0 ORDER BY created_at LIMIT 1");
+        if (next) this.setMeta("general", next.channel_id);
+      }
+      this.flag(rev, now);
+      return null;
+    });
+  }
+
+  private async eraseFiles(): Promise<void> {
+    const bucket = this.env.DRIVE;
+    if (!bucket) return;
+    const prefix = socialAttachmentKey(this.hubId(), "");
+    let cursor: string | undefined;
+    do {
+      const page = await bucket.list({ prefix, ...(cursor ? { cursor } : {}) });
+      if (page.objects.length) await bucket.delete(page.objects.map((object) => object.key));
+      cursor = page.truncated ? page.cursor : undefined;
+    } while (cursor);
+  }
+
+  async destroy(input: { personId: string | null }): Promise<HubResult<null>> {
+    return await this.guard(async () => {
+      if (input.personId !== null) {
+        if (this.kind() !== "community") fail("BAD_REQUEST", "Only communities can be deleted.");
+        this.requireRole(input.personId, "owner");
+      }
+      if (this.deleted()) return null;
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.setMeta("deleted", "1");
+      this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE gone = 0 AND state = 'active'", rev, now);
+      this.run("DELETE FROM reactions");
+      this.run("DELETE FROM attachments");
+      this.run("UPDATE messages SET text = '', attachments = '[]', deleted = 1");
+      await this.eraseFiles().catch(() => undefined);
+      return null;
+    });
+  }
+
+  async updateProfile(input: { person: SocialPerson }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const member = this.member(input.person.id);
+      if (!member) return null;
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.run(
+        "UPDATE members SET handle = ?, name = ?, avatar_url = ?, profile_rev = ? WHERE person_id = ?",
+        input.person.handle,
+        input.person.name,
+        input.person.avatarUrl,
+        rev,
+        input.person.id,
+      );
+      if (this.kind() !== "community") this.flag(rev, now);
+      return null;
+    });
+  }
+
+  async forget(input: { personId: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      if (!this.meta("id")) return null;
+      const member = this.member(input.personId);
+      if (!member) return null;
+      const now = Date.now();
+      this.ctx.storage.transactionSync(() => {
+        const rev = this.nextRev();
+        if (member.state === "active") {
+          this.run("UPDATE members SET state = 'left', left_at = ? WHERE person_id = ?", now, input.personId);
+          if (member.role === "owner") this.passOwnership(rev);
+          if (this.kind() !== "dm") this.appendSystem(this.systemChannel(), { event: "left", actorId: input.personId }, now, rev);
+        }
+        this.run("UPDATE messages SET author_id = NULL, rev = ? WHERE author_id = ?", rev, input.personId);
+        this.run("DELETE FROM reactions WHERE person_id = ?", input.personId);
+        this.run("DELETE FROM members WHERE person_id = ?", input.personId);
+        this.run("DELETE FROM bans WHERE person_id = ?", input.personId);
+        if (this.kind() === "dm") this.setMeta("open", "0");
+        this.flag(rev, now);
+      });
+      if (this.activeCount() === 0 && !this.deleted()) {
+        this.setMeta("deleted", "1");
+        this.ctx.waitUntil(this.eraseFiles().catch(() => undefined));
+      }
+      return null;
+    });
+  }
+
+  async attachment(input: { personId: string; attachmentId: string }): Promise<HubResult<{ key: string; name: string; contentType: string; bytes: number }>> {
+    return await this.guard(() => {
+      const member = this.reader(input.personId);
+      const row = this.one<{ r2_key: string; name: string; content_type: string; bytes: number; created_at: number }>(
+        `SELECT a.r2_key, a.name, a.content_type, a.bytes, m.created_at FROM attachments a
+           JOIN messages m ON m.channel_id = a.channel_id AND m.seq = a.seq WHERE a.attachment_id = ?`,
+        input.attachmentId,
+      );
+      if (!row || row.created_at > this.visibleUntil(member)) fail("NOT_FOUND", "That file isn't in this conversation.");
+      return { key: row!.r2_key, name: row!.name, contentType: row!.content_type, bytes: row!.bytes };
+    });
+  }
+
+  async snapshot(input: { personId: string; channelId: string; seq: number }): Promise<
+    HubResult<{ messages: HubMessage[]; people: SocialPerson[]; authorOwnerId: string | null; authorId: string | null; title: string }>
+  > {
+    return await this.guard(() => {
+      const member = this.reader(input.personId);
+      const rows = this.all<MessageRow>(
+        "SELECT * FROM messages WHERE channel_id = ? AND seq BETWEEN ? AND ? AND created_at <= ? ORDER BY seq",
+        input.channelId,
+        input.seq - CONTEXT_AROUND,
+        input.seq + CONTEXT_AROUND,
+        this.visibleUntil(member),
+      );
+      const target = rows.find((row) => row.seq === input.seq);
+      if (!target) fail("NOT_FOUND", "That message doesn't exist.");
+      const author = target!.author_id ? this.member(target!.author_id) : null;
+      const messages = this.render(rows);
+      return { messages, people: this.peopleFor(messages), authorOwnerId: author?.owner_id ?? null, authorId: target!.author_id, title: this.meta("title") ?? "" };
+    });
+  }
+
+  async ownerOf(): Promise<HubResult<{ ownerId: string | null; personId: string | null; title: string; memberCount: number; deleted: boolean }>> {
+    return await this.guard(() => {
+      this.hubId();
+      const owner = this.one<MemberRow>("SELECT * FROM members WHERE role = 'owner' AND state = 'active' LIMIT 1");
+      return { ownerId: owner?.owner_id ?? null, personId: owner?.person_id ?? null, title: this.meta("title") ?? "", memberCount: this.activeCount(), deleted: this.deleted() };
+    });
+  }
+
+  async activity(input: { personId: string; channelId: string; kind: "typing" | "stella"; until: number }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const member = this.activeMember(input.personId);
+      const channel = this.channel(input.channelId);
+      if (!this.inChannel(member.person_id, channel)) return null;
+      const now = Date.now();
+      if (input.until > now) {
+        this.run(
+          "INSERT OR REPLACE INTO activity (channel_id, person_id, kind, until) VALUES (?, ?, ?, ?)",
+          channel.channel_id,
+          member.person_id,
+          input.kind,
+          input.until,
+        );
+      } else {
+        this.run("DELETE FROM activity WHERE channel_id = ? AND person_id = ? AND kind = ?", channel.channel_id, member.person_id, input.kind);
+      }
+      this.run("DELETE FROM activity WHERE until <= ?", now);
+      this.ctx.waitUntil(this.fanActivity(channel.channel_id, input.kind === "stella" ? member.person_id : null));
+      return null;
+    });
+  }
+
+  private async fanActivity(channelId: string, alsoPersonId: string | null): Promise<void> {
+    const hubId = this.hubId();
+    const now = Date.now();
+    const targets = this.all<{ person_id: string; owner_id: string }>(
+      "SELECT person_id, owner_id FROM members WHERE state = 'active' AND gone = 0 AND ((focus_channel = ? AND focus_until > ?) OR person_id = ?)",
+      channelId,
+      now,
+      alsoPersonId ?? "",
+    );
+    const activity = this.activityOf(channelId);
+    await Promise.all(
+      targets.map((target) =>
+        ownerGateStub(this.env.OWNER_GATES, target.owner_id)
+          .socialInternal("social.hubActivity", { hubId, channelId, personId: target.person_id, activity })
+          .catch(() => undefined),
+      ),
+    );
+  }
+
+  async presence(input: { personId: string; activeAt: number; status: string; showActive: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const member = this.member(input.personId);
+      if (!member) return null;
+      const visibleChange =
+        member.status !== input.status ||
+        (member.show_active === 1) !== input.showActive ||
+        input.activeAt - member.active_at >= PRESENCE_REFRESH_MS;
+      this.run(
+        "UPDATE members SET active_at = MAX(active_at, ?), status = ?, show_active = ? WHERE person_id = ?",
+        input.activeAt,
+        input.status,
+        input.showActive ? 1 : 0,
+        input.personId,
+      );
+      if (visibleChange && this.kind() !== "community") {
+        const rev = this.nextRev();
+        this.run("UPDATE members SET profile_rev = ? WHERE person_id = ?", rev, input.personId);
+        this.flag(rev, Date.now());
+      }
+      return null;
+    });
+  }
+
+  async setLinkPreview(input: {
+    personId: string;
+    channelId: string;
+    seq: number;
+    preview: HubLinkPreview;
+    image: (SocialAttachment & { key: string }) | null;
+  }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      this.channel(input.channelId);
+      this.changeMessage(input.channelId, input.seq, (row) => {
+        if (row.author_id !== input.personId || row.deleted) fail("FORBIDDEN", "That message can't get a preview.");
+        if (input.image) {
+          this.run(
+            `INSERT OR REPLACE INTO attachments (attachment_id, channel_id, seq, r2_key, name, content_type, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            input.image.id,
+            row.channel_id,
+            row.seq,
+            input.image.key,
+            input.image.name,
+            input.image.contentType,
+            input.image.bytes,
+          );
+        }
+        this.run(
+          "UPDATE messages SET link_preview = ? WHERE channel_id = ? AND seq = ?",
+          JSON.stringify({ ...input.preview, imageAttachmentId: input.image?.id ?? null }),
+          row.channel_id,
+          row.seq,
+        );
+      });
+      return null;
+    });
+  }
+
+  async pin(input: { personId: string; channelId: string; seq: number; on: boolean }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const actor = this.activeMember(input.personId);
+      const channel = this.channel(input.channelId);
+      if (!this.inChannel(actor.person_id, channel)) fail("FORBIDDEN", "Join this channel first.");
+      if (this.kind() === "community" && ROLE_RANK[actor.role] < ROLE_RANK.admin) fail("FORBIDDEN", "Only admins can pin messages in a team.");
+      const row = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", input.channelId, input.seq);
+      if (!row || row.deleted || row.system) fail("NOT_FOUND", "That message can't be pinned.");
+      if ((row!.pinned_at !== null) === input.on) return null;
+      if (input.on) {
+        const count = this.one<{ n: number }>("SELECT COUNT(*) AS n FROM messages WHERE channel_id = ? AND pinned_at IS NOT NULL", input.channelId)?.n ?? 0;
+        if (count >= SOCIAL_LIMITS.pinsPerConversationMax) fail("BAD_REQUEST", `A conversation can have at most ${SOCIAL_LIMITS.pinsPerConversationMax} pins.`);
+      }
+      const now = Date.now();
+      this.changeMessage(input.channelId, input.seq, (target, rev) => {
+        this.run("UPDATE messages SET pinned_at = ? WHERE channel_id = ? AND seq = ?", input.on ? now : null, target.channel_id, target.seq);
+        if (input.on) this.appendSystem(target.channel_id, { event: "pinned", actorId: actor.person_id, seq: target.seq }, now, rev);
+      });
+      return null;
+    });
+  }
+
+  async pins(input: { personId: string; channelId: string }): Promise<HubResult<{ messages: HubMessage[]; people: HubPerson[] }>> {
+    return await this.guard(() => {
+      const member = this.reader(input.personId);
+      const channel = this.channel(input.channelId);
+      if (!this.canReadChannel(member.person_id, channel)) fail("FORBIDDEN", "This channel is private.");
+      const rows = this.all<MessageRow>(
+        "SELECT * FROM messages WHERE channel_id = ? AND pinned_at IS NOT NULL AND deleted = 0 AND created_at <= ? ORDER BY pinned_at DESC",
+        input.channelId,
+        this.visibleUntil(member),
+      );
+      const messages = this.render(rows);
+      return { messages, people: this.peopleFor(messages) };
+    });
+  }
+
+  async search(input: { personId: string; query: string; channelId?: string; fromPersonId?: string; beforeAt?: number; limit: number }): Promise<
+    HubResult<{ hits: HubMessage[]; people: HubPerson[]; title: string; channels: Record<string, string> }>
+  > {
+    return await this.guard(() => {
+      const member = this.reader(input.personId);
+      const match = ftsQuery(input.query);
+      if (!match) return { hits: [], people: [], title: this.meta("title") ?? "", channels: {} };
+      const readable = this.all<ChannelRow>("SELECT * FROM channels WHERE deleted = 0").filter(
+        (channel) => (input.channelId === undefined || channel.channel_id === input.channelId) && this.canReadChannel(member.person_id, channel),
+      );
+      const limit = Math.max(1, Math.min(input.limit, SOCIAL_LIMITS.searchPageMax));
+      const rows = this.all<MessageRow>(
+        `SELECT m.* FROM messages m JOIN (
+           SELECT channel_id, seq FROM messages_fts WHERE messages_fts MATCH ? LIMIT ?
+         ) f ON f.channel_id = m.channel_id AND f.seq = m.seq
+         WHERE m.deleted = 0 AND m.channel_id IN (SELECT value FROM json_each(?)) AND m.created_at < ? AND m.created_at <= ?
+           AND (? = '' OR m.author_id = ?)
+         ORDER BY m.created_at DESC LIMIT ?`,
+        match,
+        SEARCH_SCAN_MAX,
+        JSON.stringify(readable.map((channel) => channel.channel_id)),
+        input.beforeAt ?? Number.MAX_SAFE_INTEGER,
+        this.visibleUntil(member),
+        input.fromPersonId ?? "",
+        input.fromPersonId ?? "",
+        limit,
+      );
+      const hits = this.render(rows);
+      return {
+        hits,
+        people: this.peopleFor(hits),
+        title: this.meta("title") ?? "",
+        channels: Object.fromEntries(readable.map((channel) => [channel.channel_id, channel.name])),
+      };
+    });
+  }
+
+  async browseChannels(input: { personId: string }): Promise<HubResult<HubChannel[]>> {
+    return await this.guard(() => {
+      const member = this.activeMember(input.personId);
+      if (this.kind() !== "community") fail("BAD_REQUEST", "Only teams have channels.");
+      return this.all<ChannelRow>("SELECT * FROM channels WHERE deleted = 0 ORDER BY created_at, channel_id")
+        .filter((channel) => this.canReadChannel(member.person_id, channel))
+        .map((channel) => this.channelInfo(channel, member.person_id));
+    });
+  }
+
+  async joinChannel(input: { personId: string; channelId: string }): Promise<HubResult<HubSummary>> {
+    return await this.guard(() => {
+      const member = this.activeMember(input.personId);
+      const channel = this.channel(input.channelId);
+      if (this.kind() !== "community") fail("BAD_REQUEST", "Only team channels can be joined.");
+      if (this.inChannel(member.person_id, channel)) return this.summaryFor(member.person_id);
+      if (channel.private) fail("FORBIDDEN", "This channel is private: someone in it has to add you.");
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.run("INSERT OR IGNORE INTO channel_members (channel_id, person_id, joined_at) VALUES (?, ?, ?)", channel.channel_id, member.person_id, now);
+      this.flag(rev, now, { persons: [member.person_id] });
+      return this.summaryFor(member.person_id);
+    });
+  }
+
+  async leaveChannel(input: { personId: string; channelId: string }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const member = this.activeMember(input.personId);
+      const channel = this.channel(input.channelId);
+      if (channel.channel_id === this.general()) fail("BAD_REQUEST", "Everyone in the team is in this channel; leave the team instead.");
+      const now = Date.now();
+      const rev = this.nextRev();
+      this.run("DELETE FROM channel_members WHERE channel_id = ? AND person_id = ?", channel.channel_id, member.person_id);
+      this.run("UPDATE members SET focus_channel = NULL WHERE person_id = ? AND focus_channel = ?", member.person_id, channel.channel_id);
+      this.flag(rev, now, { persons: [member.person_id] });
+      return null;
+    });
+  }
+
+  async addChannelMembers(input: { personId: string; channelId: string; targetIds: string[] }): Promise<HubResult<null>> {
+    return await this.guard(() => {
+      const actor = this.activeMember(input.personId);
+      const channel = this.channel(input.channelId);
+      if (channel.channel_id === this.general()) return null;
+      if (!this.inChannel(actor.person_id, channel) && ROLE_RANK[actor.role] < ROLE_RANK.admin) fail("FORBIDDEN", "Join this channel first.");
+      const now = Date.now();
+      const rev = this.nextRev();
+      const added: string[] = [];
+      for (const targetId of input.targetIds) {
+        if (this.member(targetId)?.state !== "active") fail("BAD_REQUEST", "Only people in the team can be added to its channels.");
+        if (this.inChannel(targetId, channel)) continue;
+        this.run("INSERT OR IGNORE INTO channel_members (channel_id, person_id, joined_at) VALUES (?, ?, ?)", channel.channel_id, targetId, now);
+        added.push(targetId);
+      }
+      if (added.length) {
+        this.appendSystem(channel.channel_id, { event: "added", actorId: actor.person_id, targetIds: added }, now, rev);
+        this.flag(rev, now, { channelId: channel.channel_id, persons: added });
+      }
+      return null;
+    });
+  }
+
+  async hasMember(input: { personId: string }): Promise<boolean> {
+    return this.meta("deleted") !== "1" && this.member(input.personId)?.state === "active";
+  }
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    const due = this.all<{ person_id: string }>(
+      "SELECT person_id FROM members WHERE next_at IS NOT NULL AND next_at <= ? ORDER BY next_at LIMIT ?",
+      now,
+      DELIVERY_PASS + this.inflight.size,
+    )
+      .map((row) => row.person_id)
+      .filter((id) => !this.inflight.has(id))
+      .slice(0, DELIVERY_PASS);
+    for (let index = 0; index < due.length; index += DELIVERY_PARALLEL) {
+      await Promise.all(due.slice(index, index + DELIVERY_PARALLEL).map((personId) => this.deliver(personId)));
+    }
+    await this.armAlarm();
+  }
+
+  private buildDelivery(member: MemberRow, now: number): { delivery: HubDelivery; cut: number; more: boolean } {
+    const hubId = this.hubId();
+    const kind = hubKindOf(hubId);
+    const rev = this.currentRev();
+    const summary = this.summaryFor(member.person_id);
+    if (member.state !== "active" || this.deleted()) {
+      return { delivery: { hubId, personId: member.person_id, rev, summary, messages: [], people: [], focused: [] }, cut: rev, more: false };
+    }
+    const focused = kind === "community" ? (member.focus_until > now && member.focus_channel ? [member.focus_channel] : []) : [MAIN_CHANNEL];
+    const rows = this.all<MessageRow>(
+      `SELECT * FROM messages WHERE rev > ? AND rev <= ?
+         AND (channel_id IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM json_each(messages.mentions) WHERE value = ?))
+       ORDER BY rev LIMIT ?`,
+      member.delivered_rev,
+      rev,
+      JSON.stringify(focused),
+      member.person_id,
+      MESSAGE_BATCH,
+    );
+    const more = rows.length === MESSAGE_BATCH;
+    const cut = more ? rows.at(-1)!.rev : rev;
+    const messages = this.render(rows);
+    const changed = this.all<{ person_id: string }>(
+      "SELECT person_id FROM members WHERE profile_rev > ? AND profile_rev <= ? LIMIT ?",
+      member.delivered_rev,
+      cut,
+      PEOPLE_BATCH,
+    ).map((row) => row.person_id);
+    const everyone =
+      kind === "community" ? [] : this.all<{ person_id: string }>("SELECT person_id FROM members").map((row) => row.person_id);
+    return {
+      delivery: {
+        hubId,
+        personId: member.person_id,
+        rev: cut,
+        summary,
+        messages,
+        people: this.peopleFor(messages, [...changed, ...everyone]),
+        focused,
+      },
+      cut,
+      more,
+    };
+  }
+
+  private async deliver(personId: string): Promise<void> {
+    const member = this.member(personId);
+    if (!member || member.gone) return;
+    const now = Date.now();
+    this.inflight.add(personId);
+    this.run("UPDATE members SET next_at = NULL WHERE person_id = ?", personId);
+    try {
+      const { delivery, cut, more } = this.buildDelivery(member, now);
+      const response = (await ownerGateStub(this.env.OWNER_GATES, member.owner_id).socialInternal("social.hubDeliver", delivery)) as
+        | { ok: true; value: { gone?: boolean } | null }
+        | { ok: false; error: { message: string } };
+      if (!response.ok) throw new Error(response.error.message);
+      if (response.value?.gone) {
+        this.run("UPDATE members SET gone = 1, next_at = NULL WHERE person_id = ?", personId);
+        return;
+      }
+      this.run(
+        `UPDATE members SET delivered_rev = MAX(delivered_rev, ?), attempts = 0,
+           next_at = CASE WHEN ? THEN ? ELSE next_at END WHERE person_id = ?`,
+        cut,
+        more ? 1 : 0,
+        Date.now(),
+        personId,
+      );
+    } catch (error) {
+      const attempts = member.attempts + 1;
+      const backoff = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(attempts, 20));
+      const at = Date.now() + backoff;
+      this.run("UPDATE members SET attempts = ?, next_at = COALESCE(MIN(next_at, ?), ?) WHERE person_id = ?", attempts, at, at, personId);
+      console.error(
+        JSON.stringify({ event: "social_delivery_failed", attempts, message: error instanceof Error ? error.message : String(error) }),
+      );
+    } finally {
+      this.inflight.delete(personId);
+    }
+  }
+}
