@@ -4363,7 +4363,12 @@
         "other": "Arkadaşlık istekleri"
       },
       "direct": "Doğrudan mesajlar",
-      "teams": "Ekipler"
+      "teams": "Ekipler",
+      "friendsBadge": {
+        "one": "{count} arkadaşlık isteği",
+        "other": "{count} arkadaşlık isteği"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Kabul et",
@@ -4384,7 +4389,7 @@
       "delete": "Sil",
       "report": "Mesajı bildir…",
       "block": "Engelle: {name}",
-      "remove": "Remove message"
+      "remove": "Mesajı kaldır"
     },
     "header": {
       "call": "Arama başlat",
@@ -4403,17 +4408,19 @@
       "pinned": "{name} bir mesajı sabitledi",
       "callStarted": "{name} bir arama başlattı",
       "callEnded": "Arama sona erdi",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Bu grubu oluşturdun",
+      "youAdded": "Şu kişileri ekledin: {people}",
+      "addedYou": "{name} seni ekledi",
+      "addedYouAnd": "{name} seni ve şu kişileri ekledi: {people}",
+      "youJoined": "Katıldın",
+      "youLeft": "Ayrıldın",
+      "youRemoved": "Şu kişiyi çıkardın: {person}",
+      "removedYou": "{name} seni çıkardı",
+      "youRenamed": "Adı “{title}” olarak değiştirdin",
+      "youPinned": "Bir mesajı sabitledin",
+      "youCallStarted": "Bir arama başlattın",
+      "createdChannel": "{name} bu kanalı oluşturdu",
+      "youCreatedChannel": "Bu kanalı oluşturdun"
     },
     "activity": {
       "typingOne": "{name} yazıyor",
@@ -4424,13 +4431,13 @@
       "person": "Mesaj: {name}",
       "group": "Mesaj: {name}",
       "channel": "Mesaj: #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Buraya mesaj gönderemezsin"
     },
     "empty": {
       "title": "Açık sohbet yok",
       "body": "Başlamak için soldan birini seç ya da bir arkadaş ekle.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Henüz sohbet yok",
+      "firstBody": "Bir arkadaşını @kullanıcı adıyla ekle ya da davet bağlantını paylaş."
     },
     "addFriend": {
       "title": "Arkadaş ekle",
@@ -4447,71 +4454,72 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Ara",
+      "clear": "Aramayı temizle",
+      "placeholderIn": "Ara: {place}",
+      "placeholderEverywhere": "Tüm mesajlarda ara",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Nerede aranacak",
+        "here": "Burada",
+        "hereTitle": "Yalnızca: {name}",
+        "team": "Ekip",
+        "teamTitle": "{team} içinde görebildiğin tüm kanallar",
+        "everywhere": "Her yerde",
+        "everywhereTitle": "Tüm sohbetlerin, grupların ve ekiplerin"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Herkesten",
+      "fromAnyoneItem": "Herkes",
+      "fromPerson": "Gönderen: {name}",
+      "idleTitleIn": "Ara: {place}",
+      "idleTitleEverywhere": "Tüm mesajlarda ara",
+      "idleBody": "Bir iki kelime yaz. Bir sonuca tıklayarak oraya git.",
+      "noneTitle": "Mesaj bulunamadı",
+      "noneBodyIn": "{place} içinde “{query}” ile eşleşen bir şey yok.",
+      "noneBodyEverywhere": "Görebildiğin hiçbir şey “{query}” ile eşleşmiyor.",
+      "failed": "Arama tamamlanamadı. Bağlantını kontrol edip tekrar dene.",
+      "retry": "Tekrar dene",
+      "end": "Hepsi bu kadar",
+      "today": "Bugün {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} ek",
+        "other": "{count} ek"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Sabitlenmiş mesajlar",
+        "emptyTitle": "Henüz sabitlenmiş bir şey yok",
+        "emptyBody": "Bir mesajı menüsünden sabitle; bu sohbetteki herkes için burada kalır.",
+        "failed": "Sabitlenmiş mesajlar yüklenemedi. Bağlantını kontrol edip tekrar dene.",
+        "unpinFailed": "Mesajın sabitlemesi kaldırılamadı. Tekrar dene."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Bir sohbete git",
+        "placeholder": "Nereye? Bir kişi, grup, kanal ya da ekip",
+        "recent": "Son kullanılanlar",
+        "none": "Bu adla eşleşen bir şey yok",
+        "emptyInbox": "Henüz sohbet yok",
+        "searchFor": "Mesajlarda “{query}” ara",
+        "hintMove": "Gezin",
+        "hintOpen": "Aç",
+        "hintPeople": "Kişiler",
+        "hintChannels": "Kanallar",
+        "hintClose": "Kapat"
+      },
+      "withPerson": "{name} ile"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Olmadı. Tekrar dene.",
+    "sendFailed": "Gönderilemedi. Mesajın yeniden yazma kutusunda.",
+    "uploadFailed": "Dosya yüklenemedi. Tekrar dene.",
+    "editing": "Düzenleniyor",
+    "cancelEdit": "Düzenlemeyi iptal et",
+    "jumpLatest": "En yeniye git",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} yeni mesaj",
+      "other": "{count} yeni mesaj"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "{name} ile sohbetinin başlangıcı",
+      "group": "{name} grubunun başlangıcı",
+      "channel": "#{name} kanalına hoş geldin"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4519,39 +4527,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Yeni mesaj",
+      "group": "Yeni grup",
+      "team": "Yeni ekip"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Yeni mesaj",
+      "search": "Arkadaşlarda ara",
+      "none": "Eşleşen arkadaş yok",
+      "noFriends": "Önce bir arkadaş ekle, sonra ona buradan yaz."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "İptal",
+      "deleteTitle": "Bu mesaj silinsin mi?",
+      "deleteBody": "Sohbetteki herkes için kaldırılır.",
+      "blockTitle": "{name} engellensin mi?",
+      "blockBody": "Sana mesaj gönderemez, seni ekleyemez ve ne zaman aktif olduğunu göremez. Sen de onun mesajlarını görmezsin. Kendisine bildirilmez.",
+      "blockConfirm": "Engelle",
+      "reportTitle": "Bildir",
+      "reportMessage": "Mesajı bildir",
+      "reportBody": "Bildirimleri Stella'nın güvenlik ekibi inceler. Kişi, onu kimin bildirdiğini öğrenmez.",
+      "reportNote": "Bilmemiz gereken başka bir şey (isteğe bağlı)",
+      "reportSend": "Bildirimi gönder",
+      "reported": "Teşekkürler. Bildirimin gönderildi.",
+      "alsoBlock": "{name} kişisini de engelle",
+      "leaveTitle": "{title} bırakılsın mı?",
+      "leaveBody": "Artık oradan mesaj almayacaksın. Biri seni daha sonra yeniden ekleyebilir.",
+      "leaveConfirm": "Ayrıl",
+      "reportPerson": "Bildir: {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Taciz veya zorbalık",
+      "sexual": "Cinsel içerik",
+      "violence": "Şiddet veya tehdit",
+      "self_harm": "Kendine zarar verme",
+      "illegal": "Yasa dışı bir şey",
+      "other": "Başka bir şey"
     },
     "phone": {
       "add": "Yeni",
@@ -4689,6 +4701,384 @@
       "friends": "Arkadaşlar",
       "friendsWaiting": "Arkadaşlar, bekleyen {count} istek",
       "sentRequests": "Gönderilenler"
+    },
+    "profile": {
+      "title": "Profilin",
+      "save": "Kaydet",
+      "setup": {
+        "title": "Profilini oluştur",
+        "body": "Arkadaşların ve ekip arkadaşların Mesajlar'da adını, @kullanıcı adını ve fotoğrafını görür.",
+        "continue": "Devam et",
+        "findable": "Başkaları seni yalnızca tam @kullanıcı adınla ya da davet bağlantınla bulabilir."
+      },
+      "signIn": {
+        "title": "Mesajlar'ı kullanmak için giriş yap",
+        "body": "Mesajlar, arkadaşlarına ve ekip arkadaşlarına ulaşmak için Stella hesabını kullanır.",
+        "action": "Giriş yap"
+      },
+      "name": {
+        "label": "Ad",
+        "placeholder": "Adın"
+      },
+      "handle": {
+        "label": "Kullanıcı adı",
+        "placeholder": "kullaniciadi",
+        "invalid": "{min}–{max} harf, rakam veya alt çizgi",
+        "taken": "@{handle} alınmış",
+        "try": "Şunu dene:"
+      },
+      "status": {
+        "label": "Durum",
+        "placeholder": "Neler yapıyorsun?",
+        "clear": "Durumu temizle"
+      },
+      "picture": {
+        "add": "Fotoğraf ekle",
+        "change": "Fotoğrafı değiştir",
+        "remove": "Kaldır",
+        "filter": "Görseller",
+        "failed": "Fotoğrafın ayarlanamadı"
+      },
+      "sections": {
+        "privacy": "Gizlilik",
+        "invite": "Davet bağlantın",
+        "blocked": "Engellenenler"
+      },
+      "showActive": {
+        "label": "Aktif olduğumda göster",
+        "desc": "Buradayken arkadaşların ve ekip arkadaşların bir nokta görür."
+      },
+      "requests": {
+        "label": "Sana kimler arkadaşlık isteği gönderebilir",
+        "everyone": "Herkes",
+        "shared": "Gruplarındaki ve ekiplerindeki kişiler",
+        "nobody": "Hiç kimse"
+      },
+      "privacyNote": "Mesajlar okundu bilgisi göndermez.",
+      "invite": {
+        "hint": "Bu bağlantıya sahip herkes seni arkadaş olarak ekleyebilir.",
+        "rotate": "Yeni bağlantı",
+        "reset": "Eski bağlantın artık çalışmıyor",
+        "title": "Davet",
+        "failedTitle": "Bu davet çalışmıyor",
+        "friendBody": "{name} seni arkadaş olmaya davet etti.",
+        "friends": "{name} ile arkadaşsınız.",
+        "requested": "Kabul etmesi bekleniyor: {name}",
+        "blocked": "{name} kişisini engelledin. Önce engeli kaldır.",
+        "yours": "Bu senin kendi davet bağlantın.",
+        "teamBody": "Bu ekibe katılmaya davet edildin.",
+        "teamJoined": "Zaten bu ekiptesin.",
+        "join": "Ekibe katıl",
+        "done": "Tamam"
+      },
+      "blocked": {
+        "none": "Kimseyi engellemedin.",
+        "hint": "Engellenen kişilere bildirilmez. Mesajları ve istekleri sana ulaşmaz."
+      },
+      "relation": {
+        "self": "Sen",
+        "friend": "Arkadaş",
+        "outgoing": "İstek gönderildi",
+        "incoming": "Arkadaş olmak istiyor",
+        "blocked": "Engellendi"
+      },
+      "card": {
+        "message": "Mesaj",
+        "addFriend": "Arkadaş ekle",
+        "requested": "Gönderildi",
+        "cancelRequest": "İsteği iptal et",
+        "unblock": "Engeli kaldır",
+        "editProfile": "Profili düzenle",
+        "more": "Daha fazla",
+        "setNickname": "Takma ad belirle",
+        "changeNickname": "Takma adı değiştir",
+        "nicknameLabel": "Takma ad",
+        "nicknameHint": "Bunu yalnızca sen görürsün. Stella da bilir.",
+        "remove": "Arkadaşlıktan çıkar",
+        "removeTitle": "{name} arkadaşlıktan çıkarılsın mı?",
+        "removeBody": "Geçmiş mesajlarınız kalır.",
+        "block": "Engelle",
+        "report": "Bildir…"
+      },
+      "errors": {
+        "offline": "Stella'ya ulaşılamadı. Bağlantını kontrol edip tekrar dene.",
+        "generic": "Olmadı. Tekrar dene.",
+        "handleTaken": "Bu kullanıcı adı alınmış.",
+        "needsAccount": "Mesajlar için Stella hesabı gerekir. Önce giriş yap.",
+        "suspended": "Hesabın şu anda Mesajlar'ı okuyabilir ama bir şey gönderemez veya değiştiremez.",
+        "limited": "Bir inceleme tamamlanana kadar hesabın yeni kişi ekleyemez.",
+        "noProfile": "Önce profilini oluştur.",
+        "rateLimited": "Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.",
+        "unavailable": "Mesajlar şu anda kullanılamıyor.",
+        "picturesUnavailable": "Fotoğraflar henüz kullanılamıyor.",
+        "inviteGone": "Bu davet bağlantısının süresi dolmuş ya da bağlantı kapatılmış.",
+        "notTakingRequests": "Bu kişi şu anda arkadaşlık isteği kabul etmiyor.",
+        "cantMessage": "Arkadaşlarına ve ekiplerindeki kişilere mesaj gönderebilirsin.",
+        "youBlocked": "Bu kişiyi engelledin. Önce engeli kaldır.",
+        "ownInvite": "Bu senin kendi davet bağlantın."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Sahip",
+        "admin": "Yönetici"
+      },
+      "add": "Ekle",
+      "addPeople": "Kişi ekle",
+      "back": "Geri",
+      "done": "Bitti",
+      "save": "Kaydet",
+      "optional": "İsteğe bağlı",
+      "loading": "Yükleniyor…",
+      "copied": "Kopyalandı",
+      "copyLink": "Bağlantıyı kopyala",
+      "noMatches": "Eşleşen kimse yok",
+      "searchPeople": "Kişilerde ara",
+      "searchFriends": "Arkadaşlarda ara",
+      "searchMembers": "Üyelerde ara",
+      "youHandle": "@{handle} · sen",
+      "message": "Mesaj gönder: {name}",
+      "report": "Bildir: {name}…",
+      "memberActions": "{name} için işlemler",
+      "selected": {
+        "one": "{count} kişi seçildi",
+        "other": "{count} kişi seçildi"
+      },
+      "makeAdmin": "Yönetici yap",
+      "removeAdmin": "Yöneticilikten çıkar",
+      "removeFromTeam": "Ekipten çıkar",
+      "removeFromGroup": "Gruptan çıkar",
+      "banFromTeam": "Ekipten yasakla",
+      "banned": "Yasaklananlar",
+      "unban": "Yasağı kaldır",
+      "kick": {
+        "title": "{name} çıkarılsın mı?",
+        "body": "{name}, {team} ekibinden ve kanallarından ayrılır. Bir davet bağlantısıyla geri dönebilir.",
+        "confirm": "Çıkar"
+      },
+      "ban": {
+        "title": "{name} yasaklansın mı?",
+        "body": "{name}, {team} ekibinden ayrılır ve bir yönetici yasağını kaldırana kadar davet bağlantısıyla bile yeniden katılamaz.",
+        "confirm": "Yasakla"
+      },
+      "groupRemove": {
+        "title": "{name} çıkarılsın mı?",
+        "body": "{name}, {group} grubundan ayrılır. Önceki mesajlar onda kalır.",
+        "confirm": "Çıkar"
+      },
+      "removeMessage": {
+        "title": "Bu mesaj kaldırılsın mı?",
+        "body": "Buradaki herkes için kaldırılır. Yazan kişiye bildirilmez.",
+        "confirm": "Kaldır"
+      },
+      "create": {
+        "title": "Ekip oluştur",
+        "body": "Kuruluşun tek bir yerde: isteyenin katılabileceği kanallar ve herkes için #general.",
+        "name": "Ekip adı",
+        "namePlaceholder": "Acme Stüdyo",
+        "submit": "Ekip oluştur",
+        "haveLink": "Davet bağlantın mı var?"
+      },
+      "join": {
+        "title": "Bir ekibe katıl",
+        "body": "Sana gönderilen davet bağlantısını yapıştır.",
+        "link": "Davet bağlantısı",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Bunun yerine ekip oluştur",
+        "continue": "Devam et"
+      },
+      "invite": {
+        "title": "{team} ekibine kişi davet et",
+        "link": "Davet bağlantısı",
+        "making": "Bağlantı oluşturuluyor…",
+        "editLink": "Bağlantı ayarları",
+        "newLink": "Yeni davet bağlantısı",
+        "addFriends": "Arkadaşları doğrudan ekle",
+        "noFriends": "Tüm arkadaşların zaten bu ekipte.",
+        "add": "Ekle",
+        "added": "Eklendi",
+        "notAdmin": "Yalnızca ekibin sahibi ve yöneticileri kişi davet edebilir. Onlardan birinden bağlantı iste."
+      },
+      "invites": {
+        "active": "Etkin bağlantılar",
+        "none": "Etkin davet bağlantısı yok",
+        "expireAfter": "Geçerlilik süresi",
+        "maxUsesLabel": "En fazla kullanım",
+        "noLimit": "Sınırsız",
+        "maxUses": "{count} kullanım",
+        "neverExpires": "Süresi dolmaz",
+        "expires": "Bitiş: {when}",
+        "uses": "{count} kez kullanıldı",
+        "usesOf": "{count}/{max} kullanıldı",
+        "expiry": {
+          "1h": "1 saat",
+          "1d": "1 gün",
+          "7d": "7 gün",
+          "30d": "30 gün",
+          "never": "Süresiz"
+        },
+        "revoke": "Bağlantıyı iptal et",
+        "revokeTitle": "Bu bağlantı iptal edilsin mi?",
+        "revokeBody": "Hemen çalışmayı bırakır. Zaten katılmış olanlar ekipte kalır."
+      },
+      "browse": {
+        "title": "Kanallara göz at",
+        "search": "Kanallarda ara",
+        "none": "Henüz kanal yok",
+        "everyone": "Herkes",
+        "joined": "Katıldın",
+        "join": "Katıl",
+        "leave": "Ayrıl",
+        "lastActive": "Son mesaj: {when}",
+        "quiet": "Henüz mesaj yok"
+      },
+      "channel": {
+        "createTitle": "Kanal oluştur",
+        "createShort": "Yeni kanal",
+        "create": "Kanal oluştur",
+        "editTitle": "#{name} kanalını düzenle",
+        "edit": "Kanalı düzenle",
+        "name": "Ad",
+        "namePlaceholder": "tasarim-incelemeleri",
+        "showsAs": "#{name} olarak görünür",
+        "nameRule": "Küçük harf, rakam ve kısa çizgi kullan.",
+        "topic": "Konu",
+        "topicPlaceholder": "Ne için kullanılacak",
+        "private": "Özel kanal",
+        "privateBody": "Yalnızca eklenen kişiler görebilir. Bu sonradan değiştirilemez.",
+        "privateTag": "Özel",
+        "isPrivate": "Özel: yalnızca eklenen kişiler görebilir.",
+        "delete": "Kanalı sil",
+        "deleteTitle": "#{name} silinsin mi?",
+        "deleteBody": "Mesajları herkes için silinir. Bu işlem geri alınamaz.",
+        "deleteConfirm": "Kanalı sil"
+      },
+      "members": {
+        "title": "{name} üyeleri",
+        "addTitle": "Kişi ekle: {name}",
+        "everyone": "Ekipteki herkes · {count}",
+        "allInChannel": "Ekipteki herkes zaten burada."
+      },
+      "group": {
+        "newTitle": "Yeni grup",
+        "name": "Grup adı",
+        "namePlaceholder": "Hafta sonu tırmanışı",
+        "create": "Grup oluştur",
+        "noOneToAdd": "Henüz eklenecek kimse yok. Önce arkadaş ekle ya da bir ekibe katıl."
+      },
+      "leaveChannel": {
+        "title": "#{name} kanalından ayrılmak istiyor musun?",
+        "body": "Kanallara göz at bölümünden yeniden katılabilirsin.",
+        "privateBody": "Bu kanal özel: içindeki birinin seni yeniden eklemesi gerekir.",
+        "confirm": "Kanaldan ayrıl"
+      },
+      "leaveGroup": {
+        "title": "{name} grubundan ayrılmak istiyor musun?",
+        "body": "Mesajlarını artık almazsın ve gruba mesaj gönderemezsin. Birinin seni yeniden eklemesi gerekir.",
+        "confirm": "Gruptan ayrıl"
+      },
+      "leave": {
+        "row": "Ekipten ayrıl",
+        "title": "{team} ekibinden ayrılmak istiyor musun?",
+        "body": "Tüm kanallardan ayrılırsın. Geri dönmek için yeni bir davet gerekir.",
+        "ownerBody": "Tüm kanallardan ayrılırsın ve bir yönetici ya da en eski üye ekibin sahibi olur.",
+        "confirm": "Ekipten ayrıl"
+      },
+      "delete": {
+        "row": "Ekibi sil",
+        "title": "{team} silinsin mi?",
+        "body": "Tüm kanallar ve mesajlar herkes için silinir, davet bağlantıları da çalışmaz. Bu işlem geri alınamaz.",
+        "confirm": "Ekibi sil"
+      },
+      "notify": {
+        "all": "Tüm mesajlar",
+        "mentions": "Yalnızca @bahsetmeler",
+        "none": "Hiçbiri"
+      },
+      "menu": {
+        "label": "{team} seçenekleri",
+        "invite": "Kişi davet et",
+        "settings": "Ekip ayarları",
+        "report": "Ekibi bildir…"
+      },
+      "settings": {
+        "title": "{team} ayarları",
+        "name": "Ekip adı",
+        "notifications": "Bildirimler",
+        "tabs": {
+          "general": "Genel",
+          "channels": "Kanallar",
+          "members": "Üyeler",
+          "invites": "Davetler"
+        },
+        "channelCount": {
+          "one": "{count}/{max} kanal",
+          "other": "{count}/{max} kanal"
+        }
+      },
+      "picture": {
+        "add": "Fotoğraf ekle",
+        "change": "Fotoğrafı değiştir",
+        "remove": "Resmi kaldır",
+        "filter": "Görseller",
+        "failed": "Resim ayarlanamadı"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Emoji ara",
+      "noResults": "Emoji bulunamadı",
+      "skinTone": "Ten rengi",
+      "sections": {
+        "recent": "Son kullanılanlar",
+        "smileys": "İfadeler ve duygular",
+        "people": "İnsanlar ve vücut",
+        "nature": "Hayvanlar ve doğa",
+        "food": "Yiyecek ve içecek",
+        "travel": "Seyahat ve yerler",
+        "activities": "Etkinlikler",
+        "objects": "Nesneler",
+        "symbols": "Semboller",
+        "flags": "Bayraklar"
+      },
+      "tones": {
+        "default": "Varsayılan",
+        "light": "Açık",
+        "mediumLight": "Orta açık",
+        "medium": "Orta",
+        "mediumDark": "Orta koyu",
+        "dark": "Koyu"
+      }
+    },
+    "notify": {
+      "title": "Bildirimler",
+      "all": "Tüm mesajlar",
+      "mentions": "Yalnızca @bahsetmeler",
+      "none": "Hiçbiri"
+    },
+    "more": {
+      "profile": "Profili gör",
+      "report": "Bildir: {name}",
+      "groupSettings": "Üyeler ve ayarlar",
+      "leaveGroup": "Gruptan ayrıl",
+      "leaveChannel": "Kanaldan ayrıl"
+    },
+    "friends": {
+      "title": "Arkadaşlar",
+      "waiting": "Seni bekliyor",
+      "sent": "Gönderilen",
+      "cancel": "İptal et",
+      "handleOrLink": "@kullanıcı adı veya davet bağlantısı",
+      "openLink": "Daveti aç",
+      "already": "Arkadaşsınız",
+      "sentShort": "İstek gönderildi"
+    },
+    "problem": {
+      "signedOutTitle": "Oturumun kapalı",
+      "signedOutBody": "Mesajlarını görmek için yeniden giriş yap.",
+      "signIn": "Giriş yap",
+      "failedTitle": "Mesajlar yüklenemedi",
+      "failedBody": "Bağlantını kontrol et, sonra Mesajlar'ı yeniden aç."
     }
   }
 }

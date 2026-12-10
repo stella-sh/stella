@@ -4300,7 +4300,11 @@
         "other": "友達リクエスト"
       },
       "direct": "ダイレクトメッセージ",
-      "teams": "チーム"
+      "teams": "チーム",
+      "friendsBadge": {
+        "other": "友達リクエスト {count} 件"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "承認",
@@ -4321,7 +4325,7 @@
       "delete": "削除",
       "report": "メッセージを報告…",
       "block": "{name} をブロック",
-      "remove": "Remove message"
+      "remove": "メッセージを削除"
     },
     "header": {
       "call": "通話を開始",
@@ -4340,17 +4344,19 @@
       "pinned": "{name} がメッセージをピン留めしました",
       "callStarted": "{name} が通話を開始しました",
       "callEnded": "通話が終了しました",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "あなたがこのグループを作成しました",
+      "youAdded": "あなたが {people} を追加しました",
+      "addedYou": "{name} があなたを追加しました",
+      "addedYouAnd": "{name} があなたと {people} を追加しました",
+      "youJoined": "あなたが参加しました",
+      "youLeft": "あなたが退出しました",
+      "youRemoved": "あなたが {person} を削除しました",
+      "removedYou": "{name} があなたを削除しました",
+      "youRenamed": "あなたが名前を「{title}」に変更しました",
+      "youPinned": "あなたがメッセージをピン留めしました",
+      "youCallStarted": "あなたが通話を開始しました",
+      "createdChannel": "{name} がこのチャンネルを作成しました",
+      "youCreatedChannel": "あなたがこのチャンネルを作成しました"
     },
     "activity": {
       "typingOne": "{name} が入力中",
@@ -4361,13 +4367,13 @@
       "person": "{name} にメッセージを送信",
       "group": "{name} にメッセージを送信",
       "channel": "#{name} にメッセージを送信",
-      "readOnly": "You can't send messages here"
+      "readOnly": "ここにはメッセージを送信できません"
     },
     "empty": {
       "title": "開いている会話はありません",
       "body": "左から相手を選ぶか、友達を追加して始めましょう。",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "まだ会話はありません",
+      "firstBody": "@ユーザー名で友達を追加するか、招待リンクを共有しましょう。"
     },
     "addFriend": {
       "title": "友達を追加",
@@ -4384,70 +4390,71 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "検索",
+      "clear": "検索をクリア",
+      "placeholderIn": "{place} を検索",
+      "placeholderEverywhere": "すべてのメッセージを検索",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "検索範囲",
+        "here": "ここ",
+        "hereTitle": "{name} のみ",
+        "team": "チーム",
+        "teamTitle": "{team} であなたが見られるすべてのチャンネル",
+        "everywhere": "すべて",
+        "everywhereTitle": "あなたのすべての会話、グループ、チーム"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "全員から",
+      "fromAnyoneItem": "全員",
+      "fromPerson": "{name} から",
+      "idleTitleIn": "{place} を検索",
+      "idleTitleEverywhere": "すべてのメッセージを検索",
+      "idleBody": "1〜2 語を入力してください。結果をクリックするとその場所に移動します。",
+      "noneTitle": "メッセージが見つかりません",
+      "noneBodyIn": "{place} に「{query}」に一致するものはありません。",
+      "noneBodyEverywhere": "あなたが見られる範囲に「{query}」に一致するものはありません。",
+      "failed": "検索できませんでした。接続を確認して、もう一度お試しください。",
+      "retry": "再試行",
+      "end": "以上です",
+      "today": "今日 {time}",
       "attachments": {
         "one": "{count} attachment",
-        "other": "{count} attachments"
+        "other": "添付ファイル {count} 件"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "ピン留めしたメッセージ",
+        "emptyTitle": "まだピン留めはありません",
+        "emptyBody": "メッセージのメニューからピン留めすると、この会話の全員がここで見られます。",
+        "failed": "ピン留めしたメッセージを読み込めませんでした。接続を確認して、もう一度お試しください。",
+        "unpinFailed": "ピン留めを外せませんでした。もう一度お試しください。"
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "会話に移動",
+        "placeholder": "どこへ？ 人、グループ、チャンネル、チーム",
+        "recent": "最近",
+        "none": "一致する名前はありません",
+        "emptyInbox": "まだ会話はありません",
+        "searchFor": "メッセージで「{query}」を検索",
+        "hintMove": "移動",
+        "hintOpen": "開く",
+        "hintPeople": "人",
+        "hintChannels": "チャンネル",
+        "hintClose": "閉じる"
+      },
+      "withPerson": "{name} との会話"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "うまくいきませんでした。もう一度お試しください。",
+    "sendFailed": "送信できませんでした。メッセージは入力欄に戻っています。",
+    "uploadFailed": "ファイルをアップロードできませんでした。もう一度お試しください。",
+    "editing": "編集中",
+    "cancelEdit": "編集をキャンセル",
+    "jumpLatest": "最新へ移動",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "新着メッセージ {count} 件"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "{name} との会話はここから始まります",
+      "group": "{name} はここから始まります",
+      "channel": "#{name} へようこそ"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4455,39 +4462,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "新しいメッセージ",
+      "group": "新しいグループ",
+      "team": "新しいチーム"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "新しいメッセージ",
+      "search": "友達を検索",
+      "none": "一致する友達はいません",
+      "noFriends": "まず友達を追加すると、ここからメッセージを送れます。"
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "キャンセル",
+      "deleteTitle": "このメッセージを削除しますか？",
+      "deleteBody": "会話の全員の画面から削除されます。",
+      "blockTitle": "{name} をブロックしますか？",
+      "blockBody": "相手はあなたにメッセージを送ったり、あなたを追加したり、あなたがアクティブかどうかを見たりできなくなります。あなたにも相手のメッセージは表示されません。相手には通知されません。",
+      "blockConfirm": "ブロック",
+      "reportTitle": "報告",
+      "reportMessage": "メッセージを報告",
+      "reportBody": "報告は Stella の安全チームが確認します。誰が報告したかは相手に知らされません。",
+      "reportNote": "ほかに伝えたいこと（任意）",
+      "reportSend": "報告を送信",
+      "reported": "ありがとうございます。報告を送信しました。",
+      "alsoBlock": "{name} もブロックする",
+      "leaveTitle": "{title} から退出しますか？",
+      "leaveBody": "今後メッセージは届かなくなります。あとで誰かがあなたを再び追加できます。",
+      "leaveConfirm": "退出",
+      "reportPerson": "{name} を報告"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "スパム",
+      "harassment": "嫌がらせやいじめ",
+      "sexual": "性的なコンテンツ",
+      "violence": "暴力や脅迫",
+      "self_harm": "自傷行為",
+      "illegal": "違法な行為",
+      "other": "その他"
     },
     "phone": {
       "add": "新規",
@@ -4624,6 +4635,382 @@
       "friends": "友達",
       "friendsWaiting": "友達、承認待ちのリクエスト {count} 件",
       "sentRequests": "送信済み"
+    },
+    "profile": {
+      "title": "あなたのプロフィール",
+      "save": "保存",
+      "setup": {
+        "title": "プロフィールを設定",
+        "body": "メッセージでは、友達やチームメンバーにあなたの名前、@ユーザー名、写真が表示されます。",
+        "continue": "続ける",
+        "findable": "ほかの人があなたを見つけられるのは、正確な @ユーザー名か招待リンクを使った場合だけです。"
+      },
+      "signIn": {
+        "title": "メッセージを使うにはサインインしてください",
+        "body": "メッセージは Stella アカウントを使って、友達やチームメンバーとつながります。",
+        "action": "サインイン"
+      },
+      "name": {
+        "label": "名前",
+        "placeholder": "あなたの名前"
+      },
+      "handle": {
+        "label": "ユーザー名",
+        "placeholder": "ユーザー名",
+        "invalid": "文字・数字・アンダースコアで {min}〜{max} 文字",
+        "taken": "@{handle} はすでに使われています",
+        "try": "候補"
+      },
+      "status": {
+        "label": "ステータス",
+        "placeholder": "いま何をしていますか？",
+        "clear": "ステータスを消去"
+      },
+      "picture": {
+        "add": "写真を追加",
+        "change": "写真を変更",
+        "remove": "削除",
+        "filter": "画像",
+        "failed": "写真を設定できませんでした"
+      },
+      "sections": {
+        "privacy": "プライバシー",
+        "invite": "あなたの招待リンク",
+        "blocked": "ブロック中"
+      },
+      "showActive": {
+        "label": "アクティブなときに表示する",
+        "desc": "あなたがここにいるとき、友達やチームメンバーにドットが表示されます。"
+      },
+      "requests": {
+        "label": "友達リクエストを送れる人",
+        "everyone": "全員",
+        "shared": "同じグループやチームの人",
+        "nobody": "誰も送れない"
+      },
+      "privacyNote": "メッセージは既読を通知しません。",
+      "invite": {
+        "hint": "このリンクを知っている人は誰でも、あなたを友達に追加できます。",
+        "rotate": "新しいリンク",
+        "reset": "以前のリンクは使えなくなりました",
+        "title": "招待",
+        "failedTitle": "この招待は使えません",
+        "friendBody": "{name} から友達の招待が届きました。",
+        "friends": "あなたと {name} は友達です。",
+        "requested": "{name} の承認待ちです。",
+        "blocked": "{name} をブロックしています。先にブロックを解除してください。",
+        "yours": "これはあなた自身の招待リンクです。",
+        "teamBody": "このチームに招待されました。",
+        "teamJoined": "すでにこのチームに参加しています。",
+        "join": "チームに参加",
+        "done": "完了"
+      },
+      "blocked": {
+        "none": "ブロックしている人はいません。",
+        "hint": "ブロックした相手には通知されません。相手からのメッセージやリクエストは届きません。"
+      },
+      "relation": {
+        "self": "あなた",
+        "friend": "友達",
+        "outgoing": "リクエスト送信済み",
+        "incoming": "友達リクエストが届いています",
+        "blocked": "ブロック中"
+      },
+      "card": {
+        "message": "メッセージ",
+        "addFriend": "友達に追加",
+        "requested": "リクエスト済み",
+        "cancelRequest": "リクエストを取り消す",
+        "unblock": "ブロックを解除",
+        "editProfile": "プロフィールを編集",
+        "more": "その他",
+        "setNickname": "ニックネームを設定",
+        "changeNickname": "ニックネームを変更",
+        "nicknameLabel": "ニックネーム",
+        "nicknameHint": "あなただけに表示されます。Stella もこの名前を知っています。",
+        "remove": "友達から削除",
+        "removeTitle": "{name} を友達から削除しますか？",
+        "removeBody": "これまでのメッセージは残ります。",
+        "block": "ブロック",
+        "report": "報告…"
+      },
+      "errors": {
+        "offline": "Stella に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "generic": "うまくいきませんでした。もう一度お試しください。",
+        "handleTaken": "そのユーザー名はすでに使われています。",
+        "needsAccount": "メッセージには Stella アカウントが必要です。先にサインインしてください。",
+        "suspended": "現在、このアカウントではメッセージの閲覧はできますが、送信や変更はできません。",
+        "limited": "審査が完了するまで、このアカウントでは新しい人を追加できません。",
+        "noProfile": "先にプロフィールを設定してください。",
+        "rateLimited": "試行回数が多すぎます。しばらく待ってから、もう一度お試しください。",
+        "unavailable": "メッセージは現在ご利用いただけません。",
+        "picturesUnavailable": "写真はまだご利用いただけません。",
+        "inviteGone": "この招待リンクは期限切れか、無効になっています。",
+        "notTakingRequests": "相手は現在、友達リクエストを受け付けていません。",
+        "cantMessage": "メッセージを送れるのは、友達と同じチームの人です。",
+        "youBlocked": "この人をブロックしています。先にブロックを解除してください。",
+        "ownInvite": "これはあなた自身の招待リンクです。"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "オーナー",
+        "admin": "管理者"
+      },
+      "add": "追加",
+      "addPeople": "メンバーを追加",
+      "back": "戻る",
+      "done": "完了",
+      "save": "保存",
+      "optional": "任意",
+      "loading": "読み込み中…",
+      "copied": "コピーしました",
+      "copyLink": "リンクをコピー",
+      "noMatches": "一致する人はいません",
+      "searchPeople": "人を検索",
+      "searchFriends": "友達を検索",
+      "searchMembers": "メンバーを検索",
+      "youHandle": "@{handle} · あなた",
+      "message": "{name} にメッセージを送信",
+      "report": "{name} を報告…",
+      "memberActions": "{name} の操作",
+      "selected": {
+        "other": "{count} 人を選択中"
+      },
+      "makeAdmin": "管理者にする",
+      "removeAdmin": "管理者から外す",
+      "removeFromTeam": "チームから削除",
+      "removeFromGroup": "グループから削除",
+      "banFromTeam": "チームへの参加を禁止",
+      "banned": "参加禁止",
+      "unban": "参加禁止を解除",
+      "kick": {
+        "title": "{name} を削除しますか？",
+        "body": "{name} は {team} とそのチャンネルから退出します。招待リンクがあれば再び参加できます。",
+        "confirm": "削除"
+      },
+      "ban": {
+        "title": "{name} を参加禁止にしますか？",
+        "body": "{name} は {team} から退出し、管理者が解除するまで、招待リンクがあっても再び参加できません。",
+        "confirm": "参加禁止にする"
+      },
+      "groupRemove": {
+        "title": "{name} を削除しますか？",
+        "body": "{name} は {group} から退出します。それまでのメッセージは相手の手元に残ります。",
+        "confirm": "削除"
+      },
+      "removeMessage": {
+        "title": "このメッセージを削除しますか？",
+        "body": "ここにいる全員の画面から削除されます。投稿者には通知されません。",
+        "confirm": "削除"
+      },
+      "create": {
+        "title": "チームを作成",
+        "body": "組織のやり取りをひとつの場所に。自由に参加できるチャンネルと、全員が入る #general があります。",
+        "name": "チーム名",
+        "namePlaceholder": "Acme スタジオ",
+        "submit": "チームを作成",
+        "haveLink": "招待リンクをお持ちですか？"
+      },
+      "join": {
+        "title": "チームに参加",
+        "body": "受け取った招待リンクを貼り付けてください。",
+        "link": "招待リンク",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "代わりにチームを作成",
+        "continue": "続ける"
+      },
+      "invite": {
+        "title": "{team} に招待",
+        "link": "招待リンク",
+        "making": "リンクを作成中…",
+        "editLink": "リンクの設定",
+        "newLink": "新しい招待リンク",
+        "addFriends": "友達を直接追加",
+        "noFriends": "友達は全員、すでにこのチームに参加しています。",
+        "add": "追加",
+        "added": "追加済み",
+        "notAdmin": "招待できるのはチームのオーナーと管理者だけです。どなたかにリンクをもらってください。"
+      },
+      "invites": {
+        "active": "有効なリンク",
+        "none": "有効な招待リンクはありません",
+        "expireAfter": "有効期限",
+        "maxUsesLabel": "使用回数の上限",
+        "noLimit": "上限なし",
+        "maxUses": "{count} 回",
+        "neverExpires": "無期限",
+        "expires": "{when} まで有効",
+        "uses": "{count} 回使用",
+        "usesOf": "{count}/{max} 回使用",
+        "expiry": {
+          "1h": "1時間",
+          "1d": "1日",
+          "7d": "7日",
+          "30d": "30日",
+          "never": "無期限"
+        },
+        "revoke": "リンクを無効にする",
+        "revokeTitle": "このリンクを無効にしますか？",
+        "revokeBody": "すぐに使えなくなります。すでに参加した人はチームに残ります。"
+      },
+      "browse": {
+        "title": "チャンネルを探す",
+        "search": "チャンネルを検索",
+        "none": "まだチャンネルはありません",
+        "everyone": "全員",
+        "joined": "参加中",
+        "join": "参加",
+        "leave": "退出",
+        "lastActive": "最後のメッセージ: {when}",
+        "quiet": "まだメッセージはありません"
+      },
+      "channel": {
+        "createTitle": "チャンネルを作成",
+        "createShort": "新しいチャンネル",
+        "create": "チャンネルを作成",
+        "editTitle": "#{name} を編集",
+        "edit": "チャンネルを編集",
+        "name": "名前",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "#{name} と表示されます",
+        "nameRule": "半角の英小文字、数字、ハイフンを使ってください。",
+        "topic": "トピック",
+        "topicPlaceholder": "このチャンネルの用途",
+        "private": "プライベートチャンネル",
+        "privateBody": "追加された人だけが見られます。あとから変更することはできません。",
+        "privateTag": "プライベート",
+        "isPrivate": "プライベート: 追加された人だけが見られます。",
+        "delete": "チャンネルを削除",
+        "deleteTitle": "#{name} を削除しますか？",
+        "deleteBody": "メッセージは全員の画面から削除されます。この操作は取り消せません。",
+        "deleteConfirm": "チャンネルを削除"
+      },
+      "members": {
+        "title": "{name} のメンバー",
+        "addTitle": "{name} にメンバーを追加",
+        "everyone": "チームの全員 · {count}",
+        "allInChannel": "チームの全員がすでに参加しています。"
+      },
+      "group": {
+        "newTitle": "新しいグループ",
+        "name": "グループ名",
+        "namePlaceholder": "週末クライミング",
+        "create": "グループを作成",
+        "noOneToAdd": "追加できる人がまだいません。先に友達を追加するか、チームに参加してください。"
+      },
+      "leaveChannel": {
+        "title": "#{name} から退出しますか？",
+        "body": "「チャンネルを探す」からいつでも再参加できます。",
+        "privateBody": "プライベートチャンネルのため、再参加するにはメンバーに追加してもらう必要があります。",
+        "confirm": "チャンネルから退出"
+      },
+      "leaveGroup": {
+        "title": "{name} から退出しますか？",
+        "body": "このグループのメッセージは届かなくなり、送信もできなくなります。再参加するには誰かに追加してもらう必要があります。",
+        "confirm": "グループから退出"
+      },
+      "leave": {
+        "row": "チームから退出",
+        "title": "{team} から退出しますか？",
+        "body": "すべてのチャンネルから退出します。戻るには新しい招待が必要です。",
+        "ownerBody": "すべてのチャンネルから退出します。管理者、または最も古くからのメンバーが新しいオーナーになります。",
+        "confirm": "チームから退出"
+      },
+      "delete": {
+        "row": "チームを削除",
+        "title": "{team} を削除しますか？",
+        "body": "すべてのチャンネルとメッセージが全員の画面から削除され、招待リンクも使えなくなります。この操作は取り消せません。",
+        "confirm": "チームを削除"
+      },
+      "notify": {
+        "all": "すべてのメッセージ",
+        "mentions": "@メンションのみ",
+        "none": "なし"
+      },
+      "menu": {
+        "label": "{team} のオプション",
+        "invite": "メンバーを招待",
+        "settings": "チームの設定",
+        "report": "チームを報告…"
+      },
+      "settings": {
+        "title": "{team} の設定",
+        "name": "チーム名",
+        "notifications": "通知",
+        "tabs": {
+          "general": "基本",
+          "channels": "チャンネル",
+          "members": "メンバー",
+          "invites": "招待"
+        },
+        "channelCount": {
+          "other": "チャンネル {count}/{max}"
+        }
+      },
+      "picture": {
+        "add": "写真を追加",
+        "change": "写真を変更",
+        "remove": "画像を削除",
+        "filter": "画像",
+        "failed": "画像を設定できませんでした"
+      }
+    },
+    "emoji": {
+      "title": "絵文字",
+      "search": "絵文字を検索",
+      "noResults": "絵文字が見つかりません",
+      "skinTone": "肌の色",
+      "sections": {
+        "recent": "最近使った項目",
+        "smileys": "スマイリーと感情",
+        "people": "人と体",
+        "nature": "動物と自然",
+        "food": "食べ物と飲み物",
+        "travel": "旅行と場所",
+        "activities": "アクティビティ",
+        "objects": "物",
+        "symbols": "記号",
+        "flags": "旗"
+      },
+      "tones": {
+        "default": "デフォルト",
+        "light": "明るい",
+        "mediumLight": "やや明るい",
+        "medium": "中間",
+        "mediumDark": "やや暗い",
+        "dark": "暗い"
+      }
+    },
+    "notify": {
+      "title": "通知",
+      "all": "すべてのメッセージ",
+      "mentions": "@メンションのみ",
+      "none": "なし"
+    },
+    "more": {
+      "profile": "プロフィールを見る",
+      "report": "{name} を報告",
+      "groupSettings": "メンバーと設定",
+      "leaveGroup": "グループから退出",
+      "leaveChannel": "チャンネルから退出"
+    },
+    "friends": {
+      "title": "友達",
+      "waiting": "あなたの返事待ち",
+      "sent": "送信済み",
+      "cancel": "取り消す",
+      "handleOrLink": "@ユーザー名または招待リンク",
+      "openLink": "招待を開く",
+      "already": "友達",
+      "sentShort": "リクエスト送信済み"
+    },
+    "problem": {
+      "signedOutTitle": "サインアウトしています",
+      "signedOutBody": "メッセージを見るには、もう一度サインインしてください。",
+      "signIn": "サインイン",
+      "failedTitle": "メッセージを読み込めませんでした",
+      "failedBody": "接続を確認してから、メッセージをもう一度開いてください。"
     }
   }
 }

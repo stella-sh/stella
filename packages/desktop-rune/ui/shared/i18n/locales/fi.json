@@ -4363,7 +4363,12 @@
         "other": "Ystäväpyynnöt"
       },
       "direct": "Yksityisviestit",
-      "teams": "Tiimit"
+      "teams": "Tiimit",
+      "friendsBadge": {
+        "one": "{count} ystäväpyyntö",
+        "other": "{count} ystäväpyyntöä"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Hyväksy",
@@ -4384,7 +4389,7 @@
       "delete": "Poista",
       "report": "Raportoi viesti…",
       "block": "Estä {name}",
-      "remove": "Remove message"
+      "remove": "Poista viesti"
     },
     "header": {
       "call": "Aloita puhelu",
@@ -4403,17 +4408,19 @@
       "pinned": "{name} kiinnitti viestin",
       "callStarted": "{name} aloitti puhelun",
       "callEnded": "Puhelu päättyi",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Loit tämän ryhmän",
+      "youAdded": "Lisäsit: {people}",
+      "addedYou": "{name} lisäsi sinut",
+      "addedYouAnd": "{name} lisäsi sinut ja: {people}",
+      "youJoined": "Liityit",
+      "youLeft": "Poistuit",
+      "youRemoved": "Poistit: {person}",
+      "removedYou": "{name} poisti sinut",
+      "youRenamed": "Vaihdoit nimeksi {title}",
+      "youPinned": "Kiinnitit viestin",
+      "youCallStarted": "Aloitit puhelun",
+      "createdChannel": "{name} loi tämän kanavan",
+      "youCreatedChannel": "Loit tämän kanavan"
     },
     "activity": {
       "typingOne": "{name} kirjoittaa",
@@ -4424,13 +4431,13 @@
       "person": "Viesti henkilölle {name}",
       "group": "Viesti ryhmälle {name}",
       "channel": "Viesti kanavalle #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Et voi lähettää viestejä tänne"
     },
     "empty": {
       "title": "Ei avointa keskustelua",
       "body": "Valitse joku vasemmalta tai lisää ystävä aloittaaksesi.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Ei vielä keskusteluja",
+      "firstBody": "Lisää ystävä hänen @käyttäjänimellään tai jaa kutsulinkkisi."
     },
     "addFriend": {
       "title": "Lisää ystävä",
@@ -4447,71 +4454,72 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Haku",
+      "clear": "Tyhjennä haku",
+      "placeholderIn": "Hae: {place}",
+      "placeholderEverywhere": "Hae kaikista viesteistä",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Mistä haetaan",
+        "here": "Täältä",
+        "hereTitle": "Vain: {name}",
+        "team": "Tiimi",
+        "teamTitle": "Kaikki kanavat, jotka näet tiimissä {team}",
+        "everywhere": "Kaikkialta",
+        "everywhereTitle": "Kaikki keskustelusi, ryhmäsi ja tiimisi"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Keneltä tahansa",
+      "fromAnyoneItem": "Kuka tahansa",
+      "fromPerson": "Lähettäjä: {name}",
+      "idleTitleIn": "Hae: {place}",
+      "idleTitleEverywhere": "Hae kaikista viesteistä",
+      "idleBody": "Kirjoita sana tai kaksi. Siirry tulokseen napsauttamalla sitä.",
+      "noneTitle": "Viestejä ei löytynyt",
+      "noneBodyIn": "Mikään kohteessa {place} ei vastaa hakua ”{query}”.",
+      "noneBodyEverywhere": "Mikään näkemäsi ei vastaa hakua ”{query}”.",
+      "failed": "Haku ei onnistunut. Tarkista yhteys ja yritä uudelleen.",
+      "retry": "Yritä uudelleen",
+      "end": "Siinä kaikki",
+      "today": "Tänään {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} liite",
+        "other": "{count} liitettä"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Kiinnitetyt viestit",
+        "emptyTitle": "Ei vielä kiinnitettyjä",
+        "emptyBody": "Kiinnitä viesti sen valikosta, niin se pysyy täällä kaikille tämän keskustelun jäsenille.",
+        "failed": "Kiinnitettyjä viestejä ei voitu ladata. Tarkista yhteys ja yritä uudelleen.",
+        "unpinFailed": "Viestin kiinnitystä ei voitu poistaa. Yritä uudelleen."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Siirry keskusteluun",
+        "placeholder": "Minne? Henkilö, ryhmä, kanava tai tiimi",
+        "recent": "Viimeisimmät",
+        "none": "Mikään nimi ei vastaa hakua",
+        "emptyInbox": "Ei vielä keskusteluja",
+        "searchFor": "Hae viesteistä ”{query}”",
+        "hintMove": "Siirry",
+        "hintOpen": "Avaa",
+        "hintPeople": "Henkilöt",
+        "hintChannels": "Kanavat",
+        "hintClose": "Sulje"
+      },
+      "withPerson": "Henkilön {name} kanssa"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Se ei onnistunut. Yritä uudelleen.",
+    "sendFailed": "Lähetys epäonnistui. Viestisi on taas kirjoituskentässä.",
+    "uploadFailed": "Tiedoston lataus epäonnistui. Yritä uudelleen.",
+    "editing": "Muokataan",
+    "cancelEdit": "Peru muokkaus",
+    "jumpLatest": "Siirry uusimpiin",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} uusi viesti",
+      "other": "{count} uutta viestiä"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Tästä alkaa keskustelusi henkilön {name} kanssa",
+      "group": "Tästä alkaa {name}",
+      "channel": "Tervetuloa kanavalle #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4519,39 +4527,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Uusi viesti",
+      "group": "Uusi ryhmä",
+      "team": "Uusi tiimi"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Uusi viesti",
+      "search": "Hae ystäviä",
+      "none": "Ei vastaavia ystäviä",
+      "noFriends": "Lisää ensin ystävä ja lähetä hänelle sitten viesti täällä."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Peruuta",
+      "deleteTitle": "Poistetaanko tämä viesti?",
+      "deleteBody": "Se poistetaan kaikilta keskustelun jäseniltä.",
+      "blockTitle": "Estetäänkö {name}?",
+      "blockBody": "Hän ei voi lähettää sinulle viestejä, lisätä sinua eikä nähdä, milloin olet aktiivinen. Et näe hänen viestejään. Hänelle ei kerrota.",
+      "blockConfirm": "Estä",
+      "reportTitle": "Raportoi",
+      "reportMessage": "Raportoi viesti",
+      "reportBody": "Stellan turvallisuustiimi käy raportit läpi. Henkilö ei saa tietää, kuka hänet raportoi.",
+      "reportNote": "Muuta, mitä meidän pitäisi tietää (valinnainen)",
+      "reportSend": "Lähetä raportti",
+      "reported": "Kiitos. Raporttisi lähetettiin.",
+      "alsoBlock": "Estä myös {name}",
+      "leaveTitle": "Poistutaanko: {title}?",
+      "leaveBody": "Et enää saa sen viestejä. Joku voi lisätä sinut myöhemmin takaisin.",
+      "leaveConfirm": "Poistu",
+      "reportPerson": "Raportoi {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Roskaposti",
+      "harassment": "Häirintä tai kiusaaminen",
+      "sexual": "Seksuaalinen sisältö",
+      "violence": "Väkivalta tai uhkailu",
+      "self_harm": "Itsensä vahingoittaminen",
+      "illegal": "Jotain laitonta",
+      "other": "Jotain muuta"
     },
     "phone": {
       "add": "Uusi",
@@ -4689,6 +4701,384 @@
       "friends": "Ystävät",
       "friendsWaiting": "Ystävät, {count} pyyntöä odottaa",
       "sentRequests": "Lähetetyt"
+    },
+    "profile": {
+      "title": "Profiilisi",
+      "save": "Tallenna",
+      "setup": {
+        "title": "Määritä profiilisi",
+        "body": "Ystävät ja tiimiläiset näkevät nimesi, @käyttäjänimesi ja kuvasi Viesteissä.",
+        "continue": "Jatka",
+        "findable": "Sinut voi löytää vain täsmällisellä @käyttäjänimelläsi tai kutsulinkilläsi."
+      },
+      "signIn": {
+        "title": "Kirjaudu sisään käyttääksesi Viestejä",
+        "body": "Viestit käyttää Stella-tiliäsi, jotta tavoitat ystävät ja tiimiläiset.",
+        "action": "Kirjaudu sisään"
+      },
+      "name": {
+        "label": "Nimi",
+        "placeholder": "Nimesi"
+      },
+      "handle": {
+        "label": "Käyttäjänimi",
+        "placeholder": "käyttäjänimi",
+        "invalid": "{min}–{max} kirjainta, numeroa tai alaviivaa",
+        "taken": "@{handle} on varattu",
+        "try": "Kokeile"
+      },
+      "status": {
+        "label": "Tila",
+        "placeholder": "Mitä puuhaat?",
+        "clear": "Tyhjennä tila"
+      },
+      "picture": {
+        "add": "Lisää kuva",
+        "change": "Vaihda kuva",
+        "remove": "Poista",
+        "filter": "Kuvat",
+        "failed": "Kuvan asettaminen ei onnistunut"
+      },
+      "sections": {
+        "privacy": "Tietosuoja",
+        "invite": "Kutsulinkkisi",
+        "blocked": "Estetyt"
+      },
+      "showActive": {
+        "label": "Näytä, kun olen aktiivinen",
+        "desc": "Ystävät ja tiimiläiset näkevät pisteen, kun olet paikalla."
+      },
+      "requests": {
+        "label": "Kuka voi lähettää sinulle ystäväpyyntöjä",
+        "everyone": "Kaikki",
+        "shared": "Ryhmiesi ja tiimiesi jäsenet",
+        "nobody": "Ei kukaan"
+      },
+      "privacyNote": "Viestit ei lähetä lukukuittauksia.",
+      "invite": {
+        "hint": "Kuka tahansa, jolla on tämä linkki, voi lisätä sinut ystäväkseen.",
+        "rotate": "Uusi linkki",
+        "reset": "Vanha linkkisi ei enää toimi",
+        "title": "Kutsu",
+        "failedTitle": "Tämä kutsu ei toimi",
+        "friendBody": "{name} kutsui sinut ystäväkseen.",
+        "friends": "Sinä ja {name} olette ystäviä.",
+        "requested": "Odotetaan, että {name} hyväksyy.",
+        "blocked": "Olet estänyt käyttäjän {name}. Poista esto ensin.",
+        "yours": "Tämä on oma kutsulinkkisi.",
+        "teamBody": "Sinut on kutsuttu liittymään tähän tiimiin.",
+        "teamJoined": "Olet jo tässä tiimissä.",
+        "join": "Liity tiimiin",
+        "done": "Valmis"
+      },
+      "blocked": {
+        "none": "Et ole estänyt ketään.",
+        "hint": "Estetyille ei kerrota estosta. Heidän viestinsä ja pyyntönsä eivät tule sinulle perille."
+      },
+      "relation": {
+        "self": "Sinä",
+        "friend": "Ystävä",
+        "outgoing": "Pyyntö lähetetty",
+        "incoming": "Haluaa olla ystäväsi",
+        "blocked": "Estetty"
+      },
+      "card": {
+        "message": "Lähetä viesti",
+        "addFriend": "Lisää ystävä",
+        "requested": "Pyydetty",
+        "cancelRequest": "Peru pyyntö",
+        "unblock": "Poista esto",
+        "editProfile": "Muokkaa profiilia",
+        "more": "Lisää",
+        "setNickname": "Aseta lempinimi",
+        "changeNickname": "Vaihda lempinimi",
+        "nicknameLabel": "Lempinimi",
+        "nicknameHint": "Vain sinä näet tämän. Myös Stella tietää sen.",
+        "remove": "Poista ystävä",
+        "removeTitle": "Poistetaanko {name} ystävistä?",
+        "removeBody": "Aiemmat viestinne säilyvät.",
+        "block": "Estä",
+        "report": "Raportoi…"
+      },
+      "errors": {
+        "offline": "Stellaan ei saatu yhteyttä. Tarkista yhteys ja yritä uudelleen.",
+        "generic": "Se ei onnistunut. Yritä uudelleen.",
+        "handleTaken": "Tämä käyttäjänimi on varattu.",
+        "needsAccount": "Viestit vaatii Stella-tilin. Kirjaudu ensin sisään.",
+        "suspended": "Tililläsi voi lukea Viestejä, mutta juuri nyt et voi lähettää tai muuttaa mitään.",
+        "limited": "Tililläsi ei voi lisätä uusia ihmisiä ennen kuin tarkistus on valmis.",
+        "noProfile": "Määritä ensin profiilisi.",
+        "rateLimited": "Liian monta yritystä. Odota hetki ja yritä uudelleen.",
+        "unavailable": "Viestit ei ole juuri nyt käytettävissä.",
+        "picturesUnavailable": "Kuvat eivät ole vielä käytettävissä.",
+        "inviteGone": "Tämä kutsulinkki on vanhentunut tai poistettu käytöstä.",
+        "notTakingRequests": "Hän ei ota juuri nyt vastaan ystäväpyyntöjä.",
+        "cantMessage": "Voit viestiä ystäville ja tiimiesi jäsenille.",
+        "youBlocked": "Olet estänyt tämän henkilön. Poista esto ensin.",
+        "ownInvite": "Tämä on oma kutsulinkkisi."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Omistaja",
+        "admin": "Ylläpitäjä"
+      },
+      "add": "Lisää",
+      "addPeople": "Lisää henkilöitä",
+      "back": "Takaisin",
+      "done": "Valmis",
+      "save": "Tallenna",
+      "optional": "Valinnainen",
+      "loading": "Ladataan…",
+      "copied": "Kopioitu",
+      "copyLink": "Kopioi linkki",
+      "noMatches": "Kukaan ei vastaa hakua",
+      "searchPeople": "Hae henkilöitä",
+      "searchFriends": "Hae ystäviä",
+      "searchMembers": "Hae jäseniä",
+      "youHandle": "@{handle} · sinä",
+      "message": "Viesti henkilölle {name}",
+      "report": "Raportoi {name}…",
+      "memberActions": "Toiminnot: {name}",
+      "selected": {
+        "one": "{count} valittu",
+        "other": "{count} valittu"
+      },
+      "makeAdmin": "Tee ylläpitäjäksi",
+      "removeAdmin": "Poista ylläpitäjän rooli",
+      "removeFromTeam": "Poista tiimistä",
+      "removeFromGroup": "Poista ryhmästä",
+      "banFromTeam": "Anna porttikielto tiimiin",
+      "banned": "Porttikielto",
+      "unban": "Poista porttikielto",
+      "kick": {
+        "title": "Poistetaanko {name}?",
+        "body": "{name} poistuu tiimistä {team} ja sen kanavilta. Hän voi palata kutsulinkillä.",
+        "confirm": "Poista"
+      },
+      "ban": {
+        "title": "Annetaanko porttikielto: {name}?",
+        "body": "{name} poistuu tiimistä {team} eikä voi liittyä uudelleen edes kutsulinkillä, ennen kuin ylläpitäjä poistaa porttikiellon.",
+        "confirm": "Anna porttikielto"
+      },
+      "groupRemove": {
+        "title": "Poistetaanko {name}?",
+        "body": "{name} poistuu ryhmästä {group}. Aiemmat viestit jäävät hänelle.",
+        "confirm": "Poista"
+      },
+      "removeMessage": {
+        "title": "Poistetaanko tämä viesti?",
+        "body": "Se poistetaan kaikilta täällä. Viestin kirjoittajalle ei kerrota.",
+        "confirm": "Poista"
+      },
+      "create": {
+        "title": "Luo tiimi",
+        "body": "Organisaatiosi yhdessä paikassa: kanavia, joille voi liittyä, ja #general kaikille.",
+        "name": "Tiimin nimi",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Luo tiimi",
+        "haveLink": "Onko sinulla kutsulinkki?"
+      },
+      "join": {
+        "title": "Liity tiimiin",
+        "body": "Liitä saamasi kutsulinkki.",
+        "link": "Kutsulinkki",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Luo sen sijaan tiimi",
+        "continue": "Jatka"
+      },
+      "invite": {
+        "title": "Kutsu henkilöitä tiimiin {team}",
+        "link": "Kutsulinkki",
+        "making": "Luodaan linkkiä…",
+        "editLink": "Linkin asetukset",
+        "newLink": "Uusi kutsulinkki",
+        "addFriends": "Lisää ystäviä suoraan",
+        "noFriends": "Kaikki ystäväsi ovat jo tässä tiimissä.",
+        "add": "Lisää",
+        "added": "Lisätty",
+        "notAdmin": "Vain tiimin omistaja ja ylläpitäjät voivat kutsua henkilöitä. Pyydä linkki joltakulta heistä."
+      },
+      "invites": {
+        "active": "Aktiiviset linkit",
+        "none": "Ei aktiivisia kutsulinkkejä",
+        "expireAfter": "Voimassaoloaika",
+        "maxUsesLabel": "Käyttökertoja enintään",
+        "noLimit": "Ei rajaa",
+        "maxUses": "Enintään {count}",
+        "neverExpires": "Ei vanhene",
+        "expires": "Vanhenee {when}",
+        "uses": "Käytetty: {count}",
+        "usesOf": "Käytetty: {count}/{max}",
+        "expiry": {
+          "1h": "1 tunti",
+          "1d": "1 päivä",
+          "7d": "7 päivää",
+          "30d": "30 päivää",
+          "never": "Ei vanhene"
+        },
+        "revoke": "Mitätöi linkki",
+        "revokeTitle": "Mitätöidäänkö tämä linkki?",
+        "revokeBody": "Se lakkaa toimimasta heti. Jo liittyneet pysyvät tiimissä."
+      },
+      "browse": {
+        "title": "Selaa kanavia",
+        "search": "Hae kanavia",
+        "none": "Ei vielä kanavia",
+        "everyone": "Kaikki",
+        "joined": "Liitytty",
+        "join": "Liity",
+        "leave": "Poistu",
+        "lastActive": "Viimeisin viesti: {when}",
+        "quiet": "Ei vielä viestejä"
+      },
+      "channel": {
+        "createTitle": "Luo kanava",
+        "createShort": "Uusi kanava",
+        "create": "Luo kanava",
+        "editTitle": "Muokkaa kanavaa #{name}",
+        "edit": "Muokkaa kanavaa",
+        "name": "Nimi",
+        "namePlaceholder": "design-katselmukset",
+        "showsAs": "Näkyy nimellä #{name}",
+        "nameRule": "Käytä pieniä kirjaimia (a–z), numeroita ja yhdysmerkkejä.",
+        "topic": "Aihe",
+        "topicPlaceholder": "Mihin kanavaa käytetään",
+        "private": "Yksityinen kanava",
+        "privateBody": "Vain kanavalle lisätyt näkevät sen. Tätä ei voi muuttaa myöhemmin.",
+        "privateTag": "Yksityinen",
+        "isPrivate": "Yksityinen: vain lisätyt näkevät sen.",
+        "delete": "Poista kanava",
+        "deleteTitle": "Poistetaanko #{name}?",
+        "deleteBody": "Sen viestit poistetaan kaikilta. Tätä ei voi kumota.",
+        "deleteConfirm": "Poista kanava"
+      },
+      "members": {
+        "title": "Jäsenet: {name}",
+        "addTitle": "Lisää henkilöitä: {name}",
+        "everyone": "Kaikki tiimissä · {count}",
+        "allInChannel": "Kaikki tiimin jäsenet ovat jo täällä."
+      },
+      "group": {
+        "newTitle": "Uusi ryhmä",
+        "name": "Ryhmän nimi",
+        "namePlaceholder": "Viikonlopun kiipeily",
+        "create": "Luo ryhmä",
+        "noOneToAdd": "Ei vielä ketään lisättäväksi. Lisää ensin ystäviä tai liity tiimiin."
+      },
+      "leaveChannel": {
+        "title": "Poistutaanko kanavalta #{name}?",
+        "body": "Voit liittyä uudelleen kohdasta Selaa kanavia.",
+        "privateBody": "Kanava on yksityinen: jonkun sen jäsenen täytyy lisätä sinut takaisin.",
+        "confirm": "Poistu kanavalta"
+      },
+      "leaveGroup": {
+        "title": "Poistutaanko ryhmästä {name}?",
+        "body": "Et enää saa sen viestejä etkä voi lähettää sinne. Jonkun täytyy lisätä sinut takaisin.",
+        "confirm": "Poistu ryhmästä"
+      },
+      "leave": {
+        "row": "Poistu tiimistä",
+        "title": "Poistutaanko tiimistä {team}?",
+        "body": "Poistut kaikilta kanavilta. Tarvitset uuden kutsun palataksesi.",
+        "ownerBody": "Poistut kaikilta kanavilta, ja omistajaksi tulee ylläpitäjä tai pisimpään mukana ollut jäsen.",
+        "confirm": "Poistu tiimistä"
+      },
+      "delete": {
+        "row": "Poista tiimi",
+        "title": "Poistetaanko {team}?",
+        "body": "Kaikki kanavat ja viestit poistetaan kaikilta, ja kutsulinkit lakkaavat toimimasta. Tätä ei voi kumota.",
+        "confirm": "Poista tiimi"
+      },
+      "notify": {
+        "all": "Kaikki viestit",
+        "mentions": "Vain @maininnat",
+        "none": "Ei mitään"
+      },
+      "menu": {
+        "label": "Valinnat: {team}",
+        "invite": "Kutsu henkilöitä",
+        "settings": "Tiimin asetukset",
+        "report": "Raportoi tiimi…"
+      },
+      "settings": {
+        "title": "Asetukset: {team}",
+        "name": "Tiimin nimi",
+        "notifications": "Ilmoitukset",
+        "tabs": {
+          "general": "Yleiset",
+          "channels": "Kanavat",
+          "members": "Jäsenet",
+          "invites": "Kutsut"
+        },
+        "channelCount": {
+          "one": "{count}/{max} kanavaa",
+          "other": "{count}/{max} kanavaa"
+        }
+      },
+      "picture": {
+        "add": "Lisää kuva",
+        "change": "Vaihda kuva",
+        "remove": "Poista kuva",
+        "filter": "Kuvat",
+        "failed": "Kuvaa ei voitu asettaa"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Hae emojia",
+      "noResults": "Emojeja ei löytynyt",
+      "skinTone": "Ihonväri",
+      "sections": {
+        "recent": "Viimeksi käytetyt",
+        "smileys": "Hymiöt ja tunteet",
+        "people": "Ihmiset ja keho",
+        "nature": "Eläimet ja luonto",
+        "food": "Ruoka ja juoma",
+        "travel": "Matkailu ja paikat",
+        "activities": "Aktiviteetit",
+        "objects": "Esineet",
+        "symbols": "Symbolit",
+        "flags": "Liput"
+      },
+      "tones": {
+        "default": "Oletus",
+        "light": "Vaalea",
+        "mediumLight": "Keskivaalea",
+        "medium": "Keskisävy",
+        "mediumDark": "Keskitumma",
+        "dark": "Tumma"
+      }
+    },
+    "notify": {
+      "title": "Ilmoitukset",
+      "all": "Kaikki viestit",
+      "mentions": "Vain @maininnat",
+      "none": "Ei mitään"
+    },
+    "more": {
+      "profile": "Näytä profiili",
+      "report": "Raportoi {name}",
+      "groupSettings": "Jäsenet ja asetukset",
+      "leaveGroup": "Poistu ryhmästä",
+      "leaveChannel": "Poistu kanavalta"
+    },
+    "friends": {
+      "title": "Ystävät",
+      "waiting": "Odottaa sinua",
+      "sent": "Lähetetyt",
+      "cancel": "Peru",
+      "handleOrLink": "@käyttäjänimi tai kutsulinkki",
+      "openLink": "Avaa kutsu",
+      "already": "Ystäviä",
+      "sentShort": "Pyyntö lähetetty"
+    },
+    "problem": {
+      "signedOutTitle": "Olet kirjautunut ulos",
+      "signedOutBody": "Kirjaudu uudelleen sisään nähdäksesi viestisi.",
+      "signIn": "Kirjaudu sisään",
+      "failedTitle": "Viestejä ei voitu ladata",
+      "failedBody": "Tarkista yhteys ja avaa Viestit uudelleen."
     }
   }
 }

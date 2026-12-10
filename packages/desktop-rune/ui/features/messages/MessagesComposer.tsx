@@ -8,7 +8,10 @@ import { IconButton, Icons, showToast } from "../../kit";
 import { fontSize, look, mixOklch, radius, useTokens } from "../../theme";
 import { chromeGlass } from "../../shell/glass";
 import { messagesNav, useMessagesNav } from "./messages-nav";
+import { EmojiPicker } from "./EmojiPicker";
+import { MessagesIcons } from "./icons";
 import { PersonAvatar } from "./PersonAvatar";
+import { useWindowKeys } from "../../shell/window-keys";
 import { socialCall, useSocialInbox, useSocialThread } from "./social-source";
 
 const SMALL = look(fontSize.sm, 400, { lh: 1.35 });
@@ -54,6 +57,17 @@ async function upload(conversationId: string, file: Upload): Promise<string> {
 }
 
 const newClientId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+
+function EmojiButton({ onPick }: { onPick: (emoji: string) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton id="messages-composer-emoji" slot="composer.control" slotVariant="tool" size="lg" icon={MessagesIcons.Smile} label={t("messages.emoji.title")} title={t("messages.emoji.title")} expanded={open} onPress={() => setOpen((v) => !v)} />
+      <EmojiPicker id="messages-composer-emoji-picker" anchor="messages-composer-emoji" open={open} side="top" align="end" onClose={() => setOpen(false)} onPick={onPick} />
+    </>
+  );
+}
 
 function ComposerBar({ id, label, text, onCancel, cancelLabel }: { id: string; label: string; text: string; onCancel: () => void; cancelLabel: string }) {
   const tk = useTokens();
@@ -161,7 +175,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     if (conversation.kind === "dm") return t("messages.composer.person", { name: conversation.title.split(" ")[0] });
     return t("messages.composer.group", { name: conversation.title });
   }, [conversation, t]);
-  const people = useMemo(() => ({ placeholder }), [placeholder]);
+  const people = useMemo(() => ({ placeholder, accessory: <EmojiButton onPick={(emoji) => setMessage((m) => m + emoji)} /> }), [placeholder, setMessage]);
   const uploads = useMemo(() => uploadsFrom(chatContext), [chatContext]);
   const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
   const canEveryone = conversation?.kind === "group" || team?.role === "owner" || team?.role === "admin";
@@ -203,6 +217,29 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
   }, [conversationId, message, nav.replyTo, setMessage, uploads, sending, t]);
 
   const replyTarget = nav.replyTo?.conversationId === conversationId ? nav.replyTo : null;
+  useWindowKeys(
+    ["escape", "Escape"],
+    () => {
+      if (messagesNav.get().editing) messagesNav.edit(null);
+      else if (messagesNav.get().replyTo) messagesNav.replyTo(null);
+      else return false;
+    },
+    Boolean(editing || replyTarget),
+  );
+  const lastMine = useMemo(() => {
+    const meId = inbox?.me?.id;
+    const list = thread?.messages ?? [];
+    for (let i = list.length - 1; i >= 0; i -= 1) if (list[i]!.authorId === meId && !list[i]!.deleted && list[i]!.text) return list[i]!.seq;
+    return null;
+  }, [thread?.messages, inbox?.me?.id]);
+  useWindowKeys(
+    ["up", "ArrowUp", "arrowup"],
+    () => {
+      if (message.length > 0 || editing || lastMine === null) return false;
+      messagesNav.edit({ conversationId, seq: lastMine });
+    },
+    message.length === 0 && lastMine !== null && !editing,
+  );
   const pickMention = useCallback((handle: string) => setMessage((prev) => prev.replace(MENTION_AT_END, (_m, lead: string) => `${lead}@${handle} `)), [setMessage]);
   const tooLong = message.length > SOCIAL_LIMITS.messageMaxChars;
   return (

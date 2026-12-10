@@ -28,11 +28,16 @@ export const SOCIAL_LIMITS = {
 } as const;
 
 export const SOCIAL_HANDLE_PATTERN = /^[a-z0-9_]{3,20}$/u;
-export const SOCIAL_CHANNEL_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/u;
+/** A normalised channel name: letters, combining marks and digits of any script, "-" and "_", starting with a letter or digit, at most 32 characters. */
+export const SOCIAL_CHANNEL_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}_-]{0,31}$/u;
 export const SOCIAL_PERSON_ID_PATTERN = /^p_[a-z2-7]{26}$/u;
 export const SOCIAL_CLIENT_ID_PATTERN = /^[\w.:-]{8,80}$/u;
 
 export const normalizeSocialHandle = (value: string): string => value.trim().replace(/^@/u, "").toLowerCase();
+
+/** What the server stores for a typed channel name (NFKC, lowercase, spaces to "-", leading "#" dropped); test the result with SOCIAL_CHANNEL_NAME_PATTERN. */
+export const normalizeSocialChannelName = (value: string): string =>
+  value.normalize("NFKC").trim().replace(/^#+/u, "").trim().toLowerCase().replace(/\s+/gu, "-");
 
 export const isSocialHandle = (value: string): boolean => SOCIAL_HANDLE_PATTERN.test(value);
 
@@ -68,6 +73,8 @@ export type SocialContact = SocialPerson & {
   nickname: string | null;
   since: number;
   dmConversationId: string | null;
+  /** The viewer may open a direct conversation: a friend or teammate with no block either way. */
+  canMessage?: boolean;
 };
 
 export type SocialConversationKind = "dm" | "group" | "channel";
@@ -195,7 +202,7 @@ export type SocialSearchHit = {
   message: SocialMessage;
 };
 
-export type SocialMember = SocialPerson & { role: SocialRole; joinedAt: number; relation: SocialRelation };
+export type SocialMember = SocialPerson & { role: SocialRole; joinedAt: number; relation: SocialRelation; canMessage?: boolean };
 
 export type SocialInvite = {
   code: string;
@@ -263,9 +270,10 @@ export type SocialCalls = {
   "social.friendInvite": { args: { rotate?: boolean }; result: SocialInvite };
 
   "social.openDm": { args: { personId: string }; result: { conversationId: string } };
-  "social.createGroup": { args: { title?: string; memberIds: string[] }; result: { conversationId: string } };
+  /** `notAdded`: people who can't be added right now (one reason for every cause, never shown). */
+  "social.createGroup": { args: { title?: string; memberIds: string[] }; result: { conversationId: string; notAdded: string[] } };
   "social.updateGroup": { args: { conversationId: string; title?: string; avatarAttachmentId?: string | null }; result: Ok };
-  "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok };
+  "social.addMembers": { args: { conversationId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.removeMember": { args: { conversationId: string; personId: string }; result: Ok };
   "social.leave": { args: { conversationId: string }; result: Ok };
   "social.setNotify": { args: { conversationId?: string; communityId?: string; notify: SocialNotify }; result: Ok };
@@ -308,7 +316,7 @@ export type SocialCalls = {
   "social.updateCommunity": { args: { communityId: string; name?: string; iconAttachmentId?: string | null }; result: Ok };
   "social.deleteCommunity": { args: { communityId: string }; result: Ok };
   "social.leaveCommunity": { args: { communityId: string }; result: Ok };
-  "social.addCommunityMembers": { args: { communityId: string; memberIds: string[] }; result: Ok };
+  "social.addCommunityMembers": { args: { communityId: string; memberIds: string[] }; result: Ok & { notAdded: string[] } };
   "social.createChannel": {
     args: { communityId: string; name: string; topic?: string; private?: boolean };
     result: { conversationId: string };

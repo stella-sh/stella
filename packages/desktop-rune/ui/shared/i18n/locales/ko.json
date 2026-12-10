@@ -4300,7 +4300,11 @@
         "other": "친구 요청"
       },
       "direct": "다이렉트 메시지",
-      "teams": "팀"
+      "teams": "팀",
+      "friendsBadge": {
+        "other": "친구 요청 {count}개"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "수락",
@@ -4321,7 +4325,7 @@
       "delete": "삭제",
       "report": "메시지 신고…",
       "block": "{name}님 차단",
-      "remove": "Remove message"
+      "remove": "메시지 삭제"
     },
     "header": {
       "call": "통화 시작",
@@ -4340,17 +4344,19 @@
       "pinned": "{name}님이 메시지를 고정했어요",
       "callStarted": "{name}님이 통화를 시작했어요",
       "callEnded": "통화가 종료됐어요",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "내가 이 그룹을 만들었어요",
+      "youAdded": "내가 {people}님을 추가했어요",
+      "addedYou": "{name}님이 나를 추가했어요",
+      "addedYouAnd": "{name}님이 나와 {people}님을 추가했어요",
+      "youJoined": "내가 참여했어요",
+      "youLeft": "내가 나갔어요",
+      "youRemoved": "내가 {person}님을 내보냈어요",
+      "removedYou": "{name}님이 나를 내보냈어요",
+      "youRenamed": "내가 이름을 '{title}'(으)로 바꿨어요",
+      "youPinned": "내가 메시지를 고정했어요",
+      "youCallStarted": "내가 통화를 시작했어요",
+      "createdChannel": "{name}님이 이 채널을 만들었어요",
+      "youCreatedChannel": "내가 이 채널을 만들었어요"
     },
     "activity": {
       "typingOne": "{name}님이 입력 중",
@@ -4361,13 +4367,13 @@
       "person": "{name}님에게 메시지 보내기",
       "group": "{name}에 메시지 보내기",
       "channel": "#{name}에 메시지 보내기",
-      "readOnly": "You can't send messages here"
+      "readOnly": "여기에는 메시지를 보낼 수 없어요"
     },
     "empty": {
       "title": "열린 대화가 없어요",
       "body": "왼쪽에서 대화 상대를 고르거나 친구를 추가해 시작하세요.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "아직 대화가 없어요",
+      "firstBody": "@사용자 이름으로 친구를 추가하거나 초대 링크를 공유하세요."
     },
     "addFriend": {
       "title": "친구 추가",
@@ -4384,70 +4390,71 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "검색",
+      "clear": "검색 지우기",
+      "placeholderIn": "{place}에서 검색",
+      "placeholderEverywhere": "모든 메시지 검색",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "검색 범위",
+        "here": "여기",
+        "hereTitle": "{name}에서만",
+        "team": "팀",
+        "teamTitle": "{team}에서 내가 볼 수 있는 모든 채널",
+        "everywhere": "전체",
+        "everywhereTitle": "내 모든 대화, 그룹, 팀"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "모든 사람",
+      "fromAnyoneItem": "모든 사람",
+      "fromPerson": "보낸 사람: {name}",
+      "idleTitleIn": "{place}에서 검색",
+      "idleTitleEverywhere": "모든 메시지 검색",
+      "idleBody": "단어를 한두 개 입력하세요. 결과를 누르면 해당 위치로 이동해요.",
+      "noneTitle": "메시지를 찾을 수 없어요",
+      "noneBodyIn": "{place}에서 '{query}'와(과) 일치하는 항목이 없어요.",
+      "noneBodyEverywhere": "볼 수 있는 항목 중 '{query}'와(과) 일치하는 것이 없어요.",
+      "failed": "검색하지 못했어요. 연결을 확인하고 다시 시도하세요.",
+      "retry": "다시 시도",
+      "end": "여기까지예요",
+      "today": "오늘 {time}",
       "attachments": {
         "one": "{count} attachment",
-        "other": "{count} attachments"
+        "other": "첨부파일 {count}개"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "고정된 메시지",
+        "emptyTitle": "아직 고정된 메시지가 없어요",
+        "emptyBody": "메시지 메뉴에서 고정하면 이 대화의 모든 사람에게 여기에 표시돼요.",
+        "failed": "고정된 메시지를 불러오지 못했어요. 연결을 확인하고 다시 시도하세요.",
+        "unpinFailed": "메시지 고정을 해제하지 못했어요. 다시 시도하세요."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "대화로 이동",
+        "placeholder": "어디로 갈까요? 사람, 그룹, 채널 또는 팀",
+        "recent": "최근",
+        "none": "일치하는 이름이 없어요",
+        "emptyInbox": "아직 대화가 없어요",
+        "searchFor": "메시지에서 '{query}' 검색",
+        "hintMove": "이동",
+        "hintOpen": "열기",
+        "hintPeople": "사람",
+        "hintChannels": "채널",
+        "hintClose": "닫기"
+      },
+      "withPerson": "{name}님과의 대화"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "실패했어요. 다시 시도하세요.",
+    "sendFailed": "보내지 못했어요. 메시지가 입력창에 다시 들어가 있어요.",
+    "uploadFailed": "파일을 업로드하지 못했어요. 다시 시도하세요.",
+    "editing": "수정 중",
+    "cancelEdit": "수정 취소",
+    "jumpLatest": "최신 메시지로 이동",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "새 메시지 {count}개"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "{name}님과의 대화가 여기서 시작돼요",
+      "group": "{name}의 시작이에요",
+      "channel": "#{name}에 오신 걸 환영해요"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4455,39 +4462,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "새 메시지",
+      "group": "새 그룹",
+      "team": "새 팀"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "새 메시지",
+      "search": "친구 검색",
+      "none": "일치하는 친구가 없어요",
+      "noFriends": "먼저 친구를 추가한 다음 여기서 메시지를 보내세요."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "취소",
+      "deleteTitle": "이 메시지를 삭제할까요?",
+      "deleteBody": "대화에 있는 모든 사람에게서 삭제돼요.",
+      "blockTitle": "{name}님을 차단할까요?",
+      "blockBody": "상대는 나에게 메시지를 보내거나, 나를 추가하거나, 내 활동 상태를 볼 수 없어요. 나도 상대의 메시지를 볼 수 없어요. 상대에게는 알리지 않아요.",
+      "blockConfirm": "차단",
+      "reportTitle": "신고",
+      "reportMessage": "메시지 신고",
+      "reportBody": "Stella 안전팀이 신고를 검토해요. 누가 신고했는지는 상대에게 알리지 않아요.",
+      "reportNote": "더 알려 줄 내용(선택 사항)",
+      "reportSend": "신고 보내기",
+      "reported": "감사합니다. 신고가 접수됐어요.",
+      "alsoBlock": "{name}님도 차단",
+      "leaveTitle": "{title}에서 나갈까요?",
+      "leaveBody": "더 이상 메시지를 받지 않아요. 나중에 누군가 다시 추가할 수 있어요.",
+      "leaveConfirm": "나가기",
+      "reportPerson": "{name}님 신고"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "스팸",
+      "harassment": "괴롭힘 또는 따돌림",
+      "sexual": "성적인 콘텐츠",
+      "violence": "폭력 또는 위협",
+      "self_harm": "자해",
+      "illegal": "불법적인 내용",
+      "other": "기타"
     },
     "phone": {
       "add": "새로 만들기",
@@ -4624,6 +4635,382 @@
       "friends": "친구",
       "friendsWaiting": "친구, 대기 중인 요청 {count}개",
       "sentRequests": "보낸 요청"
+    },
+    "profile": {
+      "title": "내 프로필",
+      "save": "저장",
+      "setup": {
+        "title": "프로필 설정하기",
+        "body": "친구와 팀원에게 메시지에서 내 이름, @사용자 이름, 사진이 보여요.",
+        "continue": "계속",
+        "findable": "다른 사람은 정확한 @사용자 이름이나 초대 링크로만 나를 찾을 수 있어요."
+      },
+      "signIn": {
+        "title": "메시지를 쓰려면 로그인하세요",
+        "body": "메시지는 Stella 계정을 사용해 친구와 팀원에게 연락해요.",
+        "action": "로그인"
+      },
+      "name": {
+        "label": "이름",
+        "placeholder": "내 이름"
+      },
+      "handle": {
+        "label": "사용자 이름",
+        "placeholder": "사용자이름",
+        "invalid": "영문자, 숫자, 밑줄로 {min}~{max}자",
+        "taken": "@{handle}은(는) 이미 사용 중이에요",
+        "try": "이건 어때요?"
+      },
+      "status": {
+        "label": "상태",
+        "placeholder": "지금 뭐 하고 있나요?",
+        "clear": "상태 지우기"
+      },
+      "picture": {
+        "add": "사진 추가",
+        "change": "사진 변경",
+        "remove": "삭제",
+        "filter": "이미지",
+        "failed": "사진을 설정하지 못했어요"
+      },
+      "sections": {
+        "privacy": "개인정보 보호",
+        "invite": "내 초대 링크",
+        "blocked": "차단한 사람"
+      },
+      "showActive": {
+        "label": "활동 상태 표시",
+        "desc": "내가 접속해 있으면 친구와 팀원에게 점이 표시돼요."
+      },
+      "requests": {
+        "label": "나에게 친구 요청을 보낼 수 있는 사람",
+        "everyone": "모든 사람",
+        "shared": "같은 그룹이나 팀에 있는 사람",
+        "nobody": "아무도 없음"
+      },
+      "privacyNote": "메시지는 읽음 확인을 보내지 않아요.",
+      "invite": {
+        "hint": "이 링크가 있는 사람은 누구나 나를 친구로 추가할 수 있어요.",
+        "rotate": "새 링크",
+        "reset": "이전 링크는 더 이상 작동하지 않아요",
+        "title": "초대",
+        "failedTitle": "이 초대는 사용할 수 없어요",
+        "friendBody": "{name}님이 친구가 되자고 초대했어요.",
+        "friends": "{name}님과 친구예요.",
+        "requested": "{name}님의 수락을 기다리는 중이에요.",
+        "blocked": "{name}님을 차단했어요. 먼저 차단을 해제하세요.",
+        "yours": "내 초대 링크예요.",
+        "teamBody": "이 팀에 초대받았어요.",
+        "teamJoined": "이미 이 팀의 멤버예요.",
+        "join": "팀 참여",
+        "done": "완료"
+      },
+      "blocked": {
+        "none": "차단한 사람이 없어요.",
+        "hint": "차단한 사람에게는 알리지 않아요. 상대의 메시지와 요청은 나에게 전달되지 않아요."
+      },
+      "relation": {
+        "self": "나",
+        "friend": "친구",
+        "outgoing": "친구 요청 보냄",
+        "incoming": "친구 요청 받음",
+        "blocked": "차단됨"
+      },
+      "card": {
+        "message": "메시지",
+        "addFriend": "친구 추가",
+        "requested": "요청됨",
+        "cancelRequest": "요청 취소",
+        "unblock": "차단 해제",
+        "editProfile": "프로필 수정",
+        "more": "더 보기",
+        "setNickname": "별명 설정",
+        "changeNickname": "별명 변경",
+        "nicknameLabel": "별명",
+        "nicknameHint": "나만 볼 수 있어요. Stella도 알고 있어요.",
+        "remove": "친구 삭제",
+        "removeTitle": "{name}님을 친구에서 삭제할까요?",
+        "removeBody": "이전 메시지는 그대로 남아요.",
+        "block": "차단",
+        "report": "신고…"
+      },
+      "errors": {
+        "offline": "Stella에 연결하지 못했어요. 연결을 확인하고 다시 시도하세요.",
+        "generic": "실패했어요. 다시 시도하세요.",
+        "handleTaken": "이미 사용 중인 사용자 이름이에요.",
+        "needsAccount": "메시지를 쓰려면 Stella 계정이 필요해요. 먼저 로그인하세요.",
+        "suspended": "지금은 계정으로 메시지를 읽을 수만 있고, 보내거나 변경할 수는 없어요.",
+        "limited": "검토가 끝날 때까지 계정에서 새로운 사람을 추가할 수 없어요.",
+        "noProfile": "먼저 프로필을 설정하세요.",
+        "rateLimited": "시도 횟수가 너무 많아요. 잠시 후 다시 시도하세요.",
+        "unavailable": "지금은 메시지를 사용할 수 없어요.",
+        "picturesUnavailable": "사진은 아직 사용할 수 없어요.",
+        "inviteGone": "이 초대 링크는 만료되었거나 사용이 중지됐어요.",
+        "notTakingRequests": "상대가 지금은 친구 요청을 받지 않아요.",
+        "cantMessage": "친구와 같은 팀에 있는 사람에게 메시지를 보낼 수 있어요.",
+        "youBlocked": "이 사람을 차단했어요. 먼저 차단을 해제하세요.",
+        "ownInvite": "내 초대 링크예요."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "소유자",
+        "admin": "관리자"
+      },
+      "add": "추가",
+      "addPeople": "사람 추가",
+      "back": "뒤로",
+      "done": "완료",
+      "save": "저장",
+      "optional": "선택 사항",
+      "loading": "불러오는 중…",
+      "copied": "복사됨",
+      "copyLink": "링크 복사",
+      "noMatches": "일치하는 사람이 없어요",
+      "searchPeople": "사람 검색",
+      "searchFriends": "친구 검색",
+      "searchMembers": "멤버 검색",
+      "youHandle": "@{handle} · 나",
+      "message": "{name}님에게 메시지 보내기",
+      "report": "{name}님 신고…",
+      "memberActions": "{name}님에 대한 작업",
+      "selected": {
+        "other": "{count}명 선택됨"
+      },
+      "makeAdmin": "관리자로 지정",
+      "removeAdmin": "관리자 해제",
+      "removeFromTeam": "팀에서 내보내기",
+      "removeFromGroup": "그룹에서 내보내기",
+      "banFromTeam": "팀에서 추방",
+      "banned": "추방된 멤버",
+      "unban": "추방 해제",
+      "kick": {
+        "title": "{name}님을 내보낼까요?",
+        "body": "{name}님이 {team} 및 그 채널에서 나가게 돼요. 초대 링크가 있으면 다시 들어올 수 있어요.",
+        "confirm": "내보내기"
+      },
+      "ban": {
+        "title": "{name}님을 추방할까요?",
+        "body": "{name}님이 {team}에서 나가게 되며, 관리자가 추방을 해제할 때까지는 초대 링크가 있어도 다시 들어올 수 없어요.",
+        "confirm": "추방"
+      },
+      "groupRemove": {
+        "title": "{name}님을 내보낼까요?",
+        "body": "{name}님이 {group}에서 나가게 돼요. 이전 메시지는 그대로 볼 수 있어요.",
+        "confirm": "내보내기"
+      },
+      "removeMessage": {
+        "title": "이 메시지를 삭제할까요?",
+        "body": "여기 있는 모든 사람에게서 삭제돼요. 작성자에게는 알리지 않아요.",
+        "confirm": "삭제"
+      },
+      "create": {
+        "title": "팀 만들기",
+        "body": "내 조직을 한곳에. 원하는 사람이 참여하는 채널과 모두가 함께하는 #general이 있어요.",
+        "name": "팀 이름",
+        "namePlaceholder": "Acme 스튜디오",
+        "submit": "팀 만들기",
+        "haveLink": "초대 링크가 있나요?"
+      },
+      "join": {
+        "title": "팀 참여하기",
+        "body": "받은 초대 링크를 붙여 넣으세요.",
+        "link": "초대 링크",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "대신 팀 만들기",
+        "continue": "계속"
+      },
+      "invite": {
+        "title": "{team}에 사람 초대",
+        "link": "초대 링크",
+        "making": "링크 만드는 중…",
+        "editLink": "링크 설정",
+        "newLink": "새 초대 링크",
+        "addFriends": "친구 바로 추가",
+        "noFriends": "모든 친구가 이미 이 팀에 있어요.",
+        "add": "추가",
+        "added": "추가됨",
+        "notAdmin": "팀 소유자와 관리자만 사람을 초대할 수 있어요. 그중 한 명에게 링크를 요청하세요."
+      },
+      "invites": {
+        "active": "사용 중인 링크",
+        "none": "사용 중인 초대 링크가 없어요",
+        "expireAfter": "만료 기간",
+        "maxUsesLabel": "최대 사용 횟수",
+        "noLimit": "제한 없음",
+        "maxUses": "{count}회",
+        "neverExpires": "만료되지 않음",
+        "expires": "{when}에 만료",
+        "uses": "{count}회 사용됨",
+        "usesOf": "{max}회 중 {count}회 사용됨",
+        "expiry": {
+          "1h": "1시간",
+          "1d": "1일",
+          "7d": "7일",
+          "30d": "30일",
+          "never": "만료 없음"
+        },
+        "revoke": "링크 사용 중지",
+        "revokeTitle": "이 링크를 사용 중지할까요?",
+        "revokeBody": "링크가 바로 작동을 멈춰요. 이미 참여한 사람은 팀에 그대로 남아요."
+      },
+      "browse": {
+        "title": "채널 둘러보기",
+        "search": "채널 검색",
+        "none": "아직 채널이 없어요",
+        "everyone": "모두",
+        "joined": "참여 중",
+        "join": "참여",
+        "leave": "나가기",
+        "lastActive": "마지막 메시지: {when}",
+        "quiet": "아직 메시지가 없어요"
+      },
+      "channel": {
+        "createTitle": "채널 만들기",
+        "createShort": "새 채널",
+        "create": "채널 만들기",
+        "editTitle": "#{name} 수정",
+        "edit": "채널 수정",
+        "name": "이름",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "#{name}(으)로 표시돼요",
+        "nameRule": "영문 소문자(a–z), 숫자, 하이픈(-)을 사용하세요.",
+        "topic": "주제",
+        "topicPlaceholder": "어떤 채널인가요?",
+        "private": "비공개 채널",
+        "privateBody": "추가된 사람만 볼 수 있어요. 나중에 바꿀 수 없어요.",
+        "privateTag": "비공개",
+        "isPrivate": "비공개: 추가된 사람만 볼 수 있어요.",
+        "delete": "채널 삭제",
+        "deleteTitle": "#{name} 채널을 삭제할까요?",
+        "deleteBody": "채널의 메시지가 모든 사람에게서 삭제돼요. 되돌릴 수 없어요.",
+        "deleteConfirm": "채널 삭제"
+      },
+      "members": {
+        "title": "{name} 멤버",
+        "addTitle": "{name}에 사람 추가",
+        "everyone": "팀의 모든 사람 · {count}",
+        "allInChannel": "팀의 모든 사람이 이미 여기 있어요."
+      },
+      "group": {
+        "newTitle": "새 그룹",
+        "name": "그룹 이름",
+        "namePlaceholder": "주말 클라이밍",
+        "create": "그룹 만들기",
+        "noOneToAdd": "아직 추가할 사람이 없어요. 먼저 친구를 추가하거나 팀에 참여하세요."
+      },
+      "leaveChannel": {
+        "title": "#{name} 채널에서 나갈까요?",
+        "body": "채널 둘러보기에서 다시 참여할 수 있어요.",
+        "privateBody": "비공개 채널이라 채널에 있는 사람이 다시 추가해 줘야 해요.",
+        "confirm": "채널 나가기"
+      },
+      "leaveGroup": {
+        "title": "{name}에서 나갈까요?",
+        "body": "이 그룹의 메시지를 더 이상 받지 않고 보낼 수도 없어요. 다시 들어오려면 누군가 추가해 줘야 해요.",
+        "confirm": "그룹 나가기"
+      },
+      "leave": {
+        "row": "팀 나가기",
+        "title": "{team}에서 나갈까요?",
+        "body": "모든 채널에서 나가게 돼요. 다시 들어오려면 새 초대가 필요해요.",
+        "ownerBody": "모든 채널에서 나가게 되고, 관리자 또는 가장 오래된 멤버가 소유자가 돼요.",
+        "confirm": "팀 나가기"
+      },
+      "delete": {
+        "row": "팀 삭제",
+        "title": "{team} 팀을 삭제할까요?",
+        "body": "모든 채널과 메시지가 모든 사람에게서 삭제되고 초대 링크도 작동하지 않게 돼요. 되돌릴 수 없어요.",
+        "confirm": "팀 삭제"
+      },
+      "notify": {
+        "all": "모든 메시지",
+        "mentions": "@멘션만",
+        "none": "알림 없음"
+      },
+      "menu": {
+        "label": "{team} 옵션",
+        "invite": "사람 초대",
+        "settings": "팀 설정",
+        "report": "팀 신고…"
+      },
+      "settings": {
+        "title": "{team} 설정",
+        "name": "팀 이름",
+        "notifications": "알림",
+        "tabs": {
+          "general": "기본",
+          "channels": "채널",
+          "members": "멤버",
+          "invites": "초대"
+        },
+        "channelCount": {
+          "other": "채널 {max}개 중 {count}개"
+        }
+      },
+      "picture": {
+        "add": "사진 추가",
+        "change": "사진 변경",
+        "remove": "사진 삭제",
+        "filter": "이미지",
+        "failed": "사진을 설정하지 못했어요"
+      }
+    },
+    "emoji": {
+      "title": "이모지",
+      "search": "이모지 검색",
+      "noResults": "이모지를 찾을 수 없습니다",
+      "skinTone": "피부색",
+      "sections": {
+        "recent": "최근 사용",
+        "smileys": "스마일리 및 감정",
+        "people": "사람 및 신체",
+        "nature": "동물 및 자연",
+        "food": "음식 및 음료",
+        "travel": "여행 및 장소",
+        "activities": "활동",
+        "objects": "사물",
+        "symbols": "기호",
+        "flags": "깃발"
+      },
+      "tones": {
+        "default": "기본",
+        "light": "밝은 피부색",
+        "mediumLight": "약간 밝은 피부색",
+        "medium": "중간 피부색",
+        "mediumDark": "약간 어두운 피부색",
+        "dark": "어두운 피부색"
+      }
+    },
+    "notify": {
+      "title": "알림",
+      "all": "모든 메시지",
+      "mentions": "@멘션만",
+      "none": "받지 않음"
+    },
+    "more": {
+      "profile": "프로필 보기",
+      "report": "{name}님 신고",
+      "groupSettings": "멤버 및 설정",
+      "leaveGroup": "그룹 나가기",
+      "leaveChannel": "채널 나가기"
+    },
+    "friends": {
+      "title": "친구",
+      "waiting": "내 응답 대기 중",
+      "sent": "보낸 요청",
+      "cancel": "취소",
+      "handleOrLink": "@사용자 이름 또는 초대 링크",
+      "openLink": "초대 열기",
+      "already": "친구",
+      "sentShort": "요청 보냄"
+    },
+    "problem": {
+      "signedOutTitle": "로그아웃되었어요",
+      "signedOutBody": "메시지를 보려면 다시 로그인하세요.",
+      "signIn": "로그인",
+      "failedTitle": "메시지를 불러오지 못했어요",
+      "failedBody": "연결을 확인한 다음 메시지를 다시 여세요."
     }
   }
 }

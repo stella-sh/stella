@@ -4485,7 +4485,14 @@
         "other": "Zaproszenia do znajomych"
       },
       "direct": "Wiadomości prywatne",
-      "teams": "Zespoły"
+      "teams": "Zespoły",
+      "friendsBadge": {
+        "few": "{count} zaproszenia do znajomych",
+        "many": "{count} zaproszeń do znajomych",
+        "one": "{count} zaproszenie do znajomych",
+        "other": "{count} zaproszenia do znajomych"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Akceptuj",
@@ -4506,7 +4513,7 @@
       "delete": "Usuń",
       "report": "Zgłoś wiadomość…",
       "block": "Zablokuj {name}",
-      "remove": "Remove message"
+      "remove": "Usuń wiadomość"
     },
     "header": {
       "call": "Zadzwoń",
@@ -4525,17 +4532,19 @@
       "pinned": "{name} przypiął(-ęła) wiadomość",
       "callStarted": "{name} rozpoczął(-ęła) połączenie",
       "callEnded": "Połączenie zakończone",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Utworzył(a)ś tę grupę",
+      "youAdded": "Dodał(a)ś {people}",
+      "addedYou": "{name} dodał(a) cię",
+      "addedYouAnd": "{name} dodał(a) ciebie i {people}",
+      "youJoined": "Dołączył(a)ś",
+      "youLeft": "Opuścił(a)ś rozmowę",
+      "youRemoved": "Usunął(-ęła)ś {person}",
+      "removedYou": "{name} usunął(-ęła) cię",
+      "youRenamed": "Zmienił(a)ś nazwę na {title}",
+      "youPinned": "Przypiął(-ęła)ś wiadomość",
+      "youCallStarted": "Rozpoczął(-ęła)ś połączenie",
+      "createdChannel": "{name} utworzył(a) ten kanał",
+      "youCreatedChannel": "Utworzył(a)ś ten kanał"
     },
     "activity": {
       "typingOne": "{name} pisze",
@@ -4546,13 +4555,13 @@
       "person": "Wiadomość do {name}",
       "group": "Wiadomość do {name}",
       "channel": "Wiadomość na #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Nie możesz tu wysyłać wiadomości"
     },
     "empty": {
       "title": "Brak otwartej rozmowy",
       "body": "Wybierz kogoś po lewej albo dodaj znajomego, żeby zacząć.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Nie masz jeszcze rozmów",
+      "firstBody": "Dodaj znajomego po jego @nazwie użytkownika albo udostępnij swój link z zaproszeniem."
     },
     "addFriend": {
       "title": "Dodaj znajomego",
@@ -4569,73 +4578,76 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Szukaj",
+      "clear": "Wyczyść wyszukiwanie",
+      "placeholderIn": "Szukaj: {place}",
+      "placeholderEverywhere": "Szukaj we wszystkich wiadomościach",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Gdzie szukać",
+        "here": "Tutaj",
+        "hereTitle": "Tylko w: {name}",
+        "team": "Zespół",
+        "teamTitle": "Wszystkie kanały w zespole {team}, które widzisz",
+        "everywhere": "Wszędzie",
+        "everywhereTitle": "Wszystkie twoje rozmowy, grupy i zespoły"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Od wszystkich",
+      "fromAnyoneItem": "Wszyscy",
+      "fromPerson": "Od: {name}",
+      "idleTitleIn": "Szukaj: {place}",
+      "idleTitleEverywhere": "Szukaj we wszystkich wiadomościach",
+      "idleBody": "Wpisz słowo lub dwa. Kliknij wynik, żeby do niego przejść.",
+      "noneTitle": "Nie znaleziono wiadomości",
+      "noneBodyIn": "Nic w {place} nie pasuje do „{query}”.",
+      "noneBodyEverywhere": "Nic z tego, co widzisz, nie pasuje do „{query}”.",
+      "failed": "Wyszukiwanie się nie powiodło. Sprawdź połączenie i spróbuj ponownie.",
+      "retry": "Spróbuj ponownie",
+      "end": "To już wszystko",
+      "today": "Dziś {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} załącznik",
+        "other": "{count} załącznika",
+        "few": "{count} załączniki",
+        "many": "{count} załączników"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Przypięte wiadomości",
+        "emptyTitle": "Nic jeszcze nie przypięto",
+        "emptyBody": "Przypnij wiadomość z jej menu, a zostanie tutaj dla wszystkich w tej rozmowie.",
+        "failed": "Nie udało się wczytać przypiętych wiadomości. Sprawdź połączenie i spróbuj ponownie.",
+        "unpinFailed": "Nie udało się odpiąć tej wiadomości. Spróbuj ponownie."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Przejdź do rozmowy",
+        "placeholder": "Dokąd? Osoba, grupa, kanał lub zespół",
+        "recent": "Ostatnie",
+        "none": "Żadna nazwa nie pasuje",
+        "emptyInbox": "Nie masz jeszcze rozmów",
+        "searchFor": "Szukaj „{query}” w wiadomościach",
+        "hintMove": "Przesuń",
+        "hintOpen": "Otwórz",
+        "hintPeople": "Osoby",
+        "hintChannels": "Kanały",
+        "hintClose": "Zamknij"
+      },
+      "withPerson": "Z: {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Nie udało się. Spróbuj ponownie.",
+    "sendFailed": "Nie udało się wysłać. Wiadomość wróciła do pola tekstowego.",
+    "uploadFailed": "Nie udało się przesłać pliku. Spróbuj ponownie.",
+    "editing": "Edytowanie",
+    "cancelEdit": "Anuluj edycję",
+    "jumpLatest": "Przejdź do najnowszych",
     "jumpNew": {
-      "few": "{count} new messages",
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "few": "{count} nowe wiadomości",
+      "many": "{count} nowych wiadomości",
+      "one": "{count} nowa wiadomość",
+      "other": "{count} nowej wiadomości"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "To początek twojej rozmowy z {name}",
+      "group": "To początek grupy {name}",
+      "channel": "Witaj na #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4643,39 +4655,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nowa wiadomość",
+      "group": "Nowa grupa",
+      "team": "Nowy zespół"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nowa wiadomość",
+      "search": "Szukaj znajomych",
+      "none": "Brak pasujących znajomych",
+      "noFriends": "Najpierw dodaj znajomego, a potem napisz do niego tutaj."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Anuluj",
+      "deleteTitle": "Usunąć tę wiadomość?",
+      "deleteBody": "Zniknie dla wszystkich w rozmowie.",
+      "blockTitle": "Zablokować {name}?",
+      "blockBody": "Ta osoba nie będzie mogła do ciebie pisać, dodawać cię ani widzieć, kiedy jesteś aktywny(-a). Nie zobaczysz jej wiadomości. Nie dostanie o tym informacji.",
+      "blockConfirm": "Zablokuj",
+      "reportTitle": "Zgłoś",
+      "reportMessage": "Zgłoś wiadomość",
+      "reportBody": "Zespół bezpieczeństwa Stelli sprawdza zgłoszenia. Osoba nie dowie się, kto ją zgłosił.",
+      "reportNote": "Coś jeszcze, o czym powinniśmy wiedzieć (opcjonalnie)",
+      "reportSend": "Wyślij zgłoszenie",
+      "reported": "Dziękujemy. Zgłoszenie zostało wysłane.",
+      "alsoBlock": "Zablokuj też {name}",
+      "leaveTitle": "Opuścić {title}?",
+      "leaveBody": "Przestaniesz dostawać stamtąd wiadomości. Ktoś może później dodać cię z powrotem.",
+      "leaveConfirm": "Opuść",
+      "reportPerson": "Zgłoś: {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Nękanie lub zastraszanie",
+      "sexual": "Treści seksualne",
+      "violence": "Przemoc lub groźby",
+      "self_harm": "Samookaleczenie",
+      "illegal": "Coś nielegalnego",
+      "other": "Coś innego"
     },
     "phone": {
       "add": "Nowe",
@@ -4815,6 +4831,388 @@
       "friends": "Znajomi",
       "friendsWaiting": "Znajomi, oczekujące zaproszenia: {count}",
       "sentRequests": "Wysłane"
+    },
+    "profile": {
+      "title": "Twój profil",
+      "save": "Zapisz",
+      "setup": {
+        "title": "Skonfiguruj profil",
+        "body": "Znajomi i osoby z twoich zespołów widzą w Wiadomościach twoje imię, @nazwę użytkownika i zdjęcie.",
+        "continue": "Dalej",
+        "findable": "Inni mogą cię znaleźć tylko po dokładnej @nazwie użytkownika albo przez twój link z zaproszeniem."
+      },
+      "signIn": {
+        "title": "Zaloguj się, żeby korzystać z Wiadomości",
+        "body": "Wiadomości korzystają z twojego konta Stella, żeby łączyć cię ze znajomymi i osobami z twoich zespołów.",
+        "action": "Zaloguj się"
+      },
+      "name": {
+        "label": "Imię",
+        "placeholder": "Twoje imię"
+      },
+      "handle": {
+        "label": "Nazwa użytkownika",
+        "placeholder": "nazwa",
+        "invalid": "{min}–{max} znaków: litery, cyfry lub podkreślenia",
+        "taken": "Nazwa @{handle} jest już zajęta",
+        "try": "Spróbuj"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "Co teraz robisz?",
+        "clear": "Wyczyść status"
+      },
+      "picture": {
+        "add": "Dodaj zdjęcie",
+        "change": "Zmień zdjęcie",
+        "remove": "Usuń",
+        "filter": "Obrazy",
+        "failed": "Nie udało się ustawić zdjęcia"
+      },
+      "sections": {
+        "privacy": "Prywatność",
+        "invite": "Twój link z zaproszeniem",
+        "blocked": "Zablokowani"
+      },
+      "showActive": {
+        "label": "Pokazuj, kiedy jestem online",
+        "desc": "Znajomi i osoby z twoich zespołów widzą kropkę, kiedy tu jesteś."
+      },
+      "requests": {
+        "label": "Kto może wysyłać ci zaproszenia do znajomych",
+        "everyone": "Wszyscy",
+        "shared": "Osoby z twoich grup i zespołów",
+        "nobody": "Nikt"
+      },
+      "privacyNote": "Wiadomości nie wysyłają potwierdzeń przeczytania.",
+      "invite": {
+        "hint": "Każdy, kto ma ten link, może dodać cię do znajomych.",
+        "rotate": "Nowy link",
+        "reset": "Twój stary link już nie działa",
+        "title": "Zaproszenie",
+        "failedTitle": "To zaproszenie nie działa",
+        "friendBody": "{name} zaprasza cię do znajomych.",
+        "friends": "Ty i {name} jesteście znajomymi.",
+        "requested": "Czekamy, aż {name} zaakceptuje.",
+        "blocked": "{name} jest u ciebie na liście zablokowanych. Najpierw odblokuj tę osobę.",
+        "yours": "To twój własny link z zaproszeniem.",
+        "teamBody": "Masz zaproszenie do tego zespołu.",
+        "teamJoined": "Już należysz do tego zespołu.",
+        "join": "Dołącz do zespołu",
+        "done": "Gotowe"
+      },
+      "blocked": {
+        "none": "Nie blokujesz nikogo.",
+        "hint": "Zablokowane osoby nie dostają o tym informacji. Ich wiadomości i zaproszenia do ciebie nie docierają."
+      },
+      "relation": {
+        "self": "Ty",
+        "friend": "Znajomi",
+        "outgoing": "Wysłano zaproszenie",
+        "incoming": "Chce dodać cię do znajomych",
+        "blocked": "Zablokowano"
+      },
+      "card": {
+        "message": "Napisz",
+        "addFriend": "Dodaj znajomego",
+        "requested": "Wysłano",
+        "cancelRequest": "Anuluj zaproszenie",
+        "unblock": "Odblokuj",
+        "editProfile": "Edytuj profil",
+        "more": "Więcej",
+        "setNickname": "Ustaw pseudonim",
+        "changeNickname": "Zmień pseudonim",
+        "nicknameLabel": "Pseudonim",
+        "nicknameHint": "Widzisz to tylko ty. Stella też go zna.",
+        "remove": "Usuń ze znajomych",
+        "removeTitle": "Usunąć {name} ze znajomych?",
+        "removeBody": "Wasze dotychczasowe wiadomości zostaną.",
+        "block": "Zablokuj",
+        "report": "Zgłoś…"
+      },
+      "errors": {
+        "offline": "Nie udało się połączyć ze Stellą. Sprawdź połączenie i spróbuj ponownie.",
+        "generic": "Nie udało się. Spróbuj ponownie.",
+        "handleTaken": "Ta nazwa użytkownika jest już zajęta.",
+        "needsAccount": "Wiadomości wymagają konta Stella. Najpierw się zaloguj.",
+        "suspended": "Twoje konto może teraz czytać Wiadomości, ale nie może niczego wysyłać ani zmieniać.",
+        "limited": "Twoje konto nie może dodawać nowych osób, dopóki nie zakończy się weryfikacja.",
+        "noProfile": "Najpierw skonfiguruj profil.",
+        "rateLimited": "Za dużo prób. Poczekaj chwilę i spróbuj ponownie.",
+        "unavailable": "Wiadomości są teraz niedostępne.",
+        "picturesUnavailable": "Zdjęcia nie są jeszcze dostępne.",
+        "inviteGone": "Ten link z zaproszeniem wygasł albo został wyłączony.",
+        "notTakingRequests": "Ta osoba nie przyjmuje teraz zaproszeń do znajomych.",
+        "cantMessage": "Możesz pisać do znajomych i osób z twoich zespołów.",
+        "youBlocked": "Ta osoba jest u ciebie zablokowana. Najpierw ją odblokuj.",
+        "ownInvite": "To twój własny link z zaproszeniem."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Właściciel",
+        "admin": "Administrator"
+      },
+      "add": "Dodaj",
+      "addPeople": "Dodaj osoby",
+      "back": "Wstecz",
+      "done": "Gotowe",
+      "save": "Zapisz",
+      "optional": "Opcjonalnie",
+      "loading": "Ładowanie…",
+      "copied": "Skopiowano",
+      "copyLink": "Kopiuj link",
+      "noMatches": "Nikt nie pasuje",
+      "searchPeople": "Szukaj osób",
+      "searchFriends": "Szukaj znajomych",
+      "searchMembers": "Szukaj członków",
+      "youHandle": "@{handle} · ty",
+      "message": "Napisz do {name}",
+      "report": "Zgłoś {name}…",
+      "memberActions": "Działania: {name}",
+      "selected": {
+        "few": "Wybrano: {count}",
+        "many": "Wybrano: {count}",
+        "one": "Wybrano: {count}",
+        "other": "Wybrano: {count}"
+      },
+      "makeAdmin": "Mianuj administratorem",
+      "removeAdmin": "Odbierz rolę administratora",
+      "removeFromTeam": "Usuń z zespołu",
+      "removeFromGroup": "Usuń z grupy",
+      "banFromTeam": "Zbanuj w zespole",
+      "banned": "Zbanowani",
+      "unban": "Odbanuj",
+      "kick": {
+        "title": "Usunąć {name}?",
+        "body": "{name} opuści zespół {team} i jego kanały. Ta osoba może wrócić dzięki linkowi z zaproszeniem.",
+        "confirm": "Usuń"
+      },
+      "ban": {
+        "title": "Zbanować {name}?",
+        "body": "{name} opuści zespół {team} i nie będzie mieć możliwości powrotu, nawet z linkiem z zaproszeniem, dopóki administrator nie zdejmie bana.",
+        "confirm": "Zbanuj"
+      },
+      "groupRemove": {
+        "title": "Usunąć {name}?",
+        "body": "{name} opuści grupę {group}. Wcześniejsze wiadomości zostaną u tej osoby.",
+        "confirm": "Usuń"
+      },
+      "removeMessage": {
+        "title": "Usunąć tę wiadomość?",
+        "body": "Zniknie dla wszystkich tutaj. Osoba, która ją napisała, nie dostanie o tym informacji.",
+        "confirm": "Usuń"
+      },
+      "create": {
+        "title": "Utwórz zespół",
+        "body": "Twoja organizacja w jednym miejscu: kanały, do których można dołączać, i #general dla wszystkich.",
+        "name": "Nazwa zespołu",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Utwórz zespół",
+        "haveLink": "Masz link z zaproszeniem?"
+      },
+      "join": {
+        "title": "Dołącz do zespołu",
+        "body": "Wklej link z zaproszeniem, który ktoś ci wysłał.",
+        "link": "Link z zaproszeniem",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Jednak utwórz zespół",
+        "continue": "Dalej"
+      },
+      "invite": {
+        "title": "Zaproś osoby do zespołu {team}",
+        "link": "Link z zaproszeniem",
+        "making": "Tworzenie linku…",
+        "editLink": "Ustawienia linku",
+        "newLink": "Nowy link z zaproszeniem",
+        "addFriends": "Dodaj znajomych bezpośrednio",
+        "noFriends": "Wszyscy twoi znajomi są już w tym zespole.",
+        "add": "Dodaj",
+        "added": "Dodano",
+        "notAdmin": "Tylko właściciel i administratorzy zespołu mogą zapraszać osoby. Poproś kogoś z nich o link."
+      },
+      "invites": {
+        "active": "Aktywne linki",
+        "none": "Brak aktywnych linków z zaproszeniem",
+        "expireAfter": "Czas ważności",
+        "maxUsesLabel": "Maks. liczba użyć",
+        "noLimit": "Bez limitu",
+        "maxUses": "Użycia: {count}",
+        "neverExpires": "Nie wygasa",
+        "expires": "Wygasa {when}",
+        "uses": "Użyto: {count}",
+        "usesOf": "Użyto: {count} z {max}",
+        "expiry": {
+          "1h": "1 godzina",
+          "1d": "1 dzień",
+          "7d": "7 dni",
+          "30d": "30 dni",
+          "never": "Bezterminowo"
+        },
+        "revoke": "Unieważnij link",
+        "revokeTitle": "Unieważnić ten link?",
+        "revokeBody": "Od razu przestanie działać. Osoby, które już dołączyły, zostają w zespole."
+      },
+      "browse": {
+        "title": "Przeglądaj kanały",
+        "search": "Szukaj kanałów",
+        "none": "Nie ma jeszcze kanałów",
+        "everyone": "Wszyscy",
+        "joined": "Dołączono",
+        "join": "Dołącz",
+        "leave": "Opuść",
+        "lastActive": "Ostatnia wiadomość: {when}",
+        "quiet": "Nie ma jeszcze wiadomości"
+      },
+      "channel": {
+        "createTitle": "Utwórz kanał",
+        "createShort": "Nowy kanał",
+        "create": "Utwórz kanał",
+        "editTitle": "Edytuj #{name}",
+        "edit": "Edytuj kanał",
+        "name": "Nazwa",
+        "namePlaceholder": "przeglady-projektow",
+        "showsAs": "Wyświetla się jako #{name}",
+        "nameRule": "Użyj małych liter, cyfr i łączników.",
+        "topic": "Temat",
+        "topicPlaceholder": "Do czego służy",
+        "private": "Kanał prywatny",
+        "privateBody": "Widzą go tylko dodane do niego osoby. Nie da się tego później zmienić.",
+        "privateTag": "Prywatny",
+        "isPrivate": "Prywatny: widzą go tylko dodane osoby.",
+        "delete": "Usuń kanał",
+        "deleteTitle": "Usunąć #{name}?",
+        "deleteBody": "Wiadomości z tego kanału zostaną usunięte u wszystkich. Nie da się tego cofnąć.",
+        "deleteConfirm": "Usuń kanał"
+      },
+      "members": {
+        "title": "Członkowie: {name}",
+        "addTitle": "Dodaj osoby do: {name}",
+        "everyone": "Wszyscy w zespole · {count}",
+        "allInChannel": "Wszyscy z zespołu już tu są."
+      },
+      "group": {
+        "newTitle": "Nowa grupa",
+        "name": "Nazwa grupy",
+        "namePlaceholder": "Weekendowa wspinaczka",
+        "create": "Utwórz grupę",
+        "noOneToAdd": "Nie ma jeszcze kogo dodać. Najpierw dodaj znajomych albo dołącz do zespołu."
+      },
+      "leaveChannel": {
+        "title": "Opuścić #{name}?",
+        "body": "Możesz dołączyć ponownie w sekcji Przeglądaj kanały.",
+        "privateBody": "Jest prywatny: ktoś z kanału musi dodać cię ponownie.",
+        "confirm": "Opuść kanał"
+      },
+      "leaveGroup": {
+        "title": "Opuścić {name}?",
+        "body": "Przestaniesz dostawać wiadomości z tej grupy i nie będziesz mieć możliwości pisania w niej. Ktoś musi dodać cię ponownie.",
+        "confirm": "Opuść grupę"
+      },
+      "leave": {
+        "row": "Opuść zespół",
+        "title": "Opuścić {team}?",
+        "body": "Opuścisz wszystkie kanały. Żeby wrócić, potrzebujesz nowego zaproszenia.",
+        "ownerBody": "Opuścisz wszystkie kanały, a właścicielem zostanie administrator albo osoba, która jest w zespole najdłużej.",
+        "confirm": "Opuść zespół"
+      },
+      "delete": {
+        "row": "Usuń zespół",
+        "title": "Usunąć {team}?",
+        "body": "Wszystkie kanały i wiadomości zostaną usunięte u wszystkich, a linki z zaproszeniem przestaną działać. Nie da się tego cofnąć.",
+        "confirm": "Usuń zespół"
+      },
+      "notify": {
+        "all": "Wszystkie wiadomości",
+        "mentions": "Tylko @wzmianki",
+        "none": "Nic"
+      },
+      "menu": {
+        "label": "Opcje: {team}",
+        "invite": "Zaproś osoby",
+        "settings": "Ustawienia zespołu",
+        "report": "Zgłoś zespół…"
+      },
+      "settings": {
+        "title": "Ustawienia: {team}",
+        "name": "Nazwa zespołu",
+        "notifications": "Powiadomienia",
+        "tabs": {
+          "general": "Podstawowe",
+          "channels": "Kanały",
+          "members": "Członkowie",
+          "invites": "Zaproszenia"
+        },
+        "channelCount": {
+          "few": "{count} kanały z {max}",
+          "many": "{count} kanałów z {max}",
+          "one": "{count} kanał z {max}",
+          "other": "{count} kanału z {max}"
+        }
+      },
+      "picture": {
+        "add": "Dodaj zdjęcie",
+        "change": "Zmień zdjęcie",
+        "remove": "Usuń obraz",
+        "filter": "Obrazy",
+        "failed": "Nie udało się ustawić obrazu"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Szukaj emoji",
+      "noResults": "Nie znaleziono emoji",
+      "skinTone": "Odcień skóry",
+      "sections": {
+        "recent": "Ostatnio używane",
+        "smileys": "Buźki i emocje",
+        "people": "Ludzie i ciało",
+        "nature": "Zwierzęta i przyroda",
+        "food": "Jedzenie i picie",
+        "travel": "Podróże i miejsca",
+        "activities": "Aktywności",
+        "objects": "Przedmioty",
+        "symbols": "Symbole",
+        "flags": "Flagi"
+      },
+      "tones": {
+        "default": "Domyślny",
+        "light": "Jasny",
+        "mediumLight": "Średnio jasny",
+        "medium": "Średni",
+        "mediumDark": "Średnio ciemny",
+        "dark": "Ciemny"
+      }
+    },
+    "notify": {
+      "title": "Powiadomienia",
+      "all": "Wszystkie wiadomości",
+      "mentions": "Tylko @wzmianki",
+      "none": "Żadne"
+    },
+    "more": {
+      "profile": "Zobacz profil",
+      "report": "Zgłoś: {name}",
+      "groupSettings": "Członkowie i ustawienia",
+      "leaveGroup": "Opuść grupę",
+      "leaveChannel": "Opuść kanał"
+    },
+    "friends": {
+      "title": "Znajomi",
+      "waiting": "Czekają na ciebie",
+      "sent": "Wysłane",
+      "cancel": "Anuluj",
+      "handleOrLink": "@nazwa lub link z zaproszeniem",
+      "openLink": "Otwórz zaproszenie",
+      "already": "Znajomi",
+      "sentShort": "Zaproszenie wysłane"
+    },
+    "problem": {
+      "signedOutTitle": "Nie jesteś zalogowany(-a)",
+      "signedOutBody": "Zaloguj się ponownie, żeby zobaczyć swoje wiadomości.",
+      "signIn": "Zaloguj się",
+      "failedTitle": "Wiadomości się nie wczytały",
+      "failedBody": "Sprawdź połączenie i otwórz Wiadomości ponownie."
     }
   }
 }

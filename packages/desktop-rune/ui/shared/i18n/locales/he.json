@@ -4424,7 +4424,13 @@
         "two": "בקשות חברות"
       },
       "direct": "הודעות ישירות",
-      "teams": "צוותים"
+      "teams": "צוותים",
+      "friendsBadge": {
+        "one": "בקשת חברות אחת",
+        "other": "{count} בקשות חברות",
+        "two": "{count} בקשות חברות"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "אישור",
@@ -4445,7 +4451,7 @@
       "delete": "מחק",
       "report": "דיווח על ההודעה…",
       "block": "חסימת {name}",
-      "remove": "Remove message"
+      "remove": "הסרת ההודעה"
     },
     "header": {
       "call": "התחלת שיחה",
@@ -4464,17 +4470,19 @@
       "pinned": "{name} הצמיד/ה הודעה",
       "callStarted": "{name} התחיל/ה שיחה",
       "callEnded": "השיחה הסתיימה",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "יצרת את הקבוצה",
+      "youAdded": "הוספת את {people}",
+      "addedYou": "{name} הוסיף/ה אותך",
+      "addedYouAnd": "{name} הוסיף/ה אותך ואת {people}",
+      "youJoined": "הצטרפת",
+      "youLeft": "עזבת",
+      "youRemoved": "הסרת את {person}",
+      "removedYou": "{name} הסיר/ה אותך",
+      "youRenamed": "שינית את השם ל-{title}",
+      "youPinned": "הצמדת הודעה",
+      "youCallStarted": "התחלת שיחה",
+      "createdChannel": "{name} יצר/ה את הערוץ",
+      "youCreatedChannel": "יצרת את הערוץ"
     },
     "activity": {
       "typingOne": "{name} מקליד/ה",
@@ -4485,13 +4493,13 @@
       "person": "הודעה ל-{name}",
       "group": "הודעה ל-{name}",
       "channel": "הודעה ב-#{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "אי אפשר לשלוח הודעות כאן"
     },
     "empty": {
       "title": "אין צ׳אט פתוח",
       "body": "בחרו מישהו מהרשימה, או הוסיפו חבר כדי להתחיל.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "עדיין אין צ׳אטים",
+      "firstBody": "הוסיפו חבר לפי שם המשתמש (@) שלו, או שתפו את קישור ההזמנה שלכם."
     },
     "addFriend": {
       "title": "הוספת חבר",
@@ -4508,72 +4516,74 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "חיפוש",
+      "clear": "ניקוי החיפוש",
+      "placeholderIn": "חיפוש ב-{place}",
+      "placeholderEverywhere": "חיפוש בכל ההודעות",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "איפה לחפש",
+        "here": "כאן",
+        "hereTitle": "רק ב-{name}",
+        "team": "צוות",
+        "teamTitle": "כל הערוצים שגלויים לכם ב-{team}",
+        "everywhere": "בכל מקום",
+        "everywhereTitle": "כל הצ׳אטים, הקבוצות והצוותים שלכם"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "מכולם",
+      "fromAnyoneItem": "כולם",
+      "fromPerson": "מאת {name}",
+      "idleTitleIn": "חיפוש ב-{place}",
+      "idleTitleEverywhere": "חיפוש בכל ההודעות",
+      "idleBody": "הקלידו מילה או שתיים. לחיצה על תוצאה תעביר אליה.",
+      "noneTitle": "לא נמצאו הודעות",
+      "noneBodyIn": "שום דבר ב-{place} לא תואם ל-„{query}”.",
+      "noneBodyEverywhere": "שום דבר שגלוי לכם לא תואם ל-„{query}”.",
+      "failed": "החיפוש לא הצליח. בדקו את החיבור ונסו שוב.",
+      "retry": "ניסיון נוסף",
+      "end": "זה הכול",
+      "today": "היום {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "קובץ מצורף אחד",
+        "other": "{count} קבצים מצורפים",
+        "two": "{count} קבצים מצורפים"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "הודעות מוצמדות",
+        "emptyTitle": "עדיין אין הודעות מוצמדות",
+        "emptyBody": "אפשר להצמיד הודעה מהתפריט שלה, והיא תישאר כאן לכל מי שבצ׳אט.",
+        "failed": "ההודעות המוצמדות לא נטענו. בדקו את החיבור ונסו שוב.",
+        "unpinFailed": "לא הצלחנו לבטל את הצמדת ההודעה. נסו שוב."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "מעבר לצ׳אט",
+        "placeholder": "לאן? אדם, קבוצה, ערוץ או צוות",
+        "recent": "אחרונים",
+        "none": "אין שם שתואם",
+        "emptyInbox": "עדיין אין צ׳אטים",
+        "searchFor": "חיפוש „{query}” בהודעות",
+        "hintMove": "ניווט",
+        "hintOpen": "פתיחה",
+        "hintPeople": "אנשים",
+        "hintChannels": "ערוצים",
+        "hintClose": "סגירה"
+      },
+      "withPerson": "עם {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "זה לא עבד. נסו שוב.",
+    "sendFailed": "השליחה נכשלה. ההודעה חזרה לתיבת הכתיבה.",
+    "uploadFailed": "לא הצלחנו להעלות את הקובץ. נסו שוב.",
+    "editing": "עריכה",
+    "cancelEdit": "ביטול העריכה",
+    "jumpLatest": "מעבר לאחרונות",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages",
-      "two": "{count} new messages"
+      "one": "הודעה חדשה אחת",
+      "other": "{count} הודעות חדשות",
+      "two": "{count} הודעות חדשות"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "כאן מתחיל הצ׳אט שלכם עם {name}",
+      "group": "כאן מתחילה {name}",
+      "channel": "ברוכים הבאים ל-#{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4581,39 +4591,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "הודעה חדשה",
+      "group": "קבוצה חדשה",
+      "team": "צוות חדש"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "הודעה חדשה",
+      "search": "חיפוש חברים",
+      "none": "אין חברים תואמים",
+      "noFriends": "קודם מוסיפים חבר, ואז אפשר לשלוח לו הודעה כאן."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "ביטול",
+      "deleteTitle": "למחוק את ההודעה?",
+      "deleteBody": "היא תוסר אצל כל המשתתפים בצ׳אט.",
+      "blockTitle": "לחסום את {name}?",
+      "blockBody": "לא תהיה לו/ה אפשרות לשלוח לכם הודעות, להוסיף אתכם או לראות מתי אתם פעילים. אתם לא תראו את ההודעות שלו/ה. הוא/היא לא יקבלו הודעה על כך.",
+      "blockConfirm": "חסימה",
+      "reportTitle": "דיווח",
+      "reportMessage": "דיווח על הודעה",
+      "reportBody": "צוות הבטיחות של Stella בודק דיווחים. האדם לא יידע מי דיווח עליו.",
+      "reportNote": "עוד משהו שכדאי שנדע (לא חובה)",
+      "reportSend": "שליחת הדיווח",
+      "reported": "תודה. הדיווח נשלח.",
+      "alsoBlock": "לחסום גם את {name}",
+      "leaveTitle": "לעזוב את {title}?",
+      "leaveBody": "לא תקבלו יותר הודעות משם. מישהו יוכל להוסיף אתכם שוב בהמשך.",
+      "leaveConfirm": "עזיבה",
+      "reportPerson": "דיווח על {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "ספאם",
+      "harassment": "הטרדה או בריונות",
+      "sexual": "תוכן מיני",
+      "violence": "אלימות או איומים",
+      "self_harm": "פגיעה עצמית",
+      "illegal": "משהו לא חוקי",
+      "other": "משהו אחר"
     },
     "phone": {
       "add": "חדש",
@@ -4752,6 +4766,386 @@
       "friends": "חברים",
       "friendsWaiting": "חברים, {count} בקשות ממתינות",
       "sentRequests": "נשלחו"
+    },
+    "profile": {
+      "title": "הפרופיל שלכם",
+      "save": "שמירה",
+      "setup": {
+        "title": "הגדרת הפרופיל",
+        "body": "חברים וחברי צוות רואים בהודעות את השם, שם המשתמש (@) והתמונה שלכם.",
+        "continue": "המשך",
+        "findable": "אפשר למצוא אתכם רק לפי שם המשתמש (@) המדויק או דרך קישור ההזמנה שלכם."
+      },
+      "signIn": {
+        "title": "התחברו כדי להשתמש בהודעות",
+        "body": "הודעות משתמשת בחשבון Stella שלכם כדי להגיע לחברים ולחברי צוות.",
+        "action": "התחברות"
+      },
+      "name": {
+        "label": "שם",
+        "placeholder": "השם שלכם"
+      },
+      "handle": {
+        "label": "שם משתמש",
+        "placeholder": "שם_משתמש",
+        "invalid": "{min} עד {max} אותיות, ספרות או קווים תחתונים",
+        "taken": "@{handle} כבר תפוס",
+        "try": "נסו"
+      },
+      "status": {
+        "label": "סטטוס",
+        "placeholder": "מה אתם עושים עכשיו?",
+        "clear": "ניקוי הסטטוס"
+      },
+      "picture": {
+        "add": "הוספת תמונה",
+        "change": "החלפת התמונה",
+        "remove": "הסרה",
+        "filter": "תמונות",
+        "failed": "לא הצלחנו להגדיר את התמונה"
+      },
+      "sections": {
+        "privacy": "פרטיות",
+        "invite": "קישור ההזמנה שלכם",
+        "blocked": "חסומים"
+      },
+      "showActive": {
+        "label": "להציג מתי אני פעיל/ה",
+        "desc": "חברים וחברי צוות רואים נקודה כשאתם כאן."
+      },
+      "requests": {
+        "label": "מי יכול לשלוח לכם בקשות חברות",
+        "everyone": "כולם",
+        "shared": "אנשים בקבוצות ובצוותים שלכם",
+        "nobody": "אף אחד"
+      },
+      "privacyNote": "הודעות לא שולחת אישורי קריאה.",
+      "invite": {
+        "hint": "כל מי שיש לו את הקישור הזה יכול להוסיף אתכם כחברים.",
+        "rotate": "קישור חדש",
+        "reset": "הקישור הישן שלכם כבר לא פעיל",
+        "title": "הזמנה",
+        "failedTitle": "ההזמנה הזו לא פעילה",
+        "friendBody": "{name} הזמין/ה אתכם להיות חברים.",
+        "friends": "אתם ו-{name} חברים.",
+        "requested": "ממתין לאישור של {name}.",
+        "blocked": "חסמת את {name}. צריך לבטל קודם את החסימה.",
+        "yours": "זה קישור ההזמנה שלכם עצמכם.",
+        "teamBody": "הוזמנת להצטרף לצוות הזה.",
+        "teamJoined": "אתם כבר בצוות הזה.",
+        "join": "הצטרפות לצוות",
+        "done": "סיום"
+      },
+      "blocked": {
+        "none": "לא חסמת אף אחד.",
+        "hint": "אנשים חסומים לא מקבלים על כך הודעה. ההודעות והבקשות שלהם לא מגיעות אליכם."
+      },
+      "relation": {
+        "self": "אני",
+        "friend": "חבר/ה",
+        "outgoing": "הבקשה נשלחה",
+        "incoming": "שלח/ה לכם בקשת חברות",
+        "blocked": "חסום/ה"
+      },
+      "card": {
+        "message": "שליחת הודעה",
+        "addFriend": "הוספה לחברים",
+        "requested": "נשלחה בקשה",
+        "cancelRequest": "ביטול הבקשה",
+        "unblock": "ביטול החסימה",
+        "editProfile": "עריכת הפרופיל",
+        "more": "עוד",
+        "setNickname": "הגדרת כינוי",
+        "changeNickname": "שינוי הכינוי",
+        "nicknameLabel": "כינוי",
+        "nicknameHint": "רק אתם רואים את זה. גם Stella מכירה אותו.",
+        "remove": "הסרה מהחברים",
+        "removeTitle": "להסיר את {name} מהחברים?",
+        "removeBody": "ההודעות הקודמות שלכם יישארו.",
+        "block": "חסימה",
+        "report": "דיווח…"
+      },
+      "errors": {
+        "offline": "לא הצלחנו להתחבר ל-Stella. בדקו את החיבור ונסו שוב.",
+        "generic": "זה לא עבד. נסו שוב.",
+        "handleTaken": "שם המשתמש הזה כבר תפוס.",
+        "needsAccount": "להודעות צריך חשבון Stella. קודם התחברו.",
+        "suspended": "החשבון שלכם יכול לקרוא הודעות, אבל כרגע אי אפשר לשלוח או לשנות דבר.",
+        "limited": "החשבון שלכם לא יכול להוסיף אנשים חדשים עד לסיום הבדיקה.",
+        "noProfile": "קודם הגדירו את הפרופיל שלכם.",
+        "rateLimited": "יותר מדי ניסיונות. חכו קצת ונסו שוב.",
+        "unavailable": "הודעות לא זמינות כרגע.",
+        "picturesUnavailable": "תמונות עדיין לא זמינות.",
+        "inviteGone": "קישור ההזמנה הזה פג או הושבת.",
+        "notTakingRequests": "האדם הזה לא מקבל כרגע בקשות חברות.",
+        "cantMessage": "אפשר לשלוח הודעות לחברים ולאנשים בצוותים שלכם.",
+        "youBlocked": "חסמת את האדם הזה. צריך לבטל קודם את החסימה.",
+        "ownInvite": "זה קישור ההזמנה שלכם עצמכם."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "בעלים",
+        "admin": "מנהל/ת"
+      },
+      "add": "הוספה",
+      "addPeople": "הוספת אנשים",
+      "back": "חזרה",
+      "done": "סיום",
+      "save": "שמירה",
+      "optional": "לא חובה",
+      "loading": "טוען…",
+      "copied": "הועתק",
+      "copyLink": "העתק קישור",
+      "noMatches": "אף אחד לא תואם",
+      "searchPeople": "חיפוש אנשים",
+      "searchFriends": "חיפוש חברים",
+      "searchMembers": "חיפוש משתתפים",
+      "youHandle": "@{handle} · אני",
+      "message": "הודעה ל-{name}",
+      "report": "דיווח על {name}…",
+      "memberActions": "פעולות עבור {name}",
+      "selected": {
+        "one": "נבחר אחד",
+        "other": "נבחרו {count}",
+        "two": "נבחרו {count}"
+      },
+      "makeAdmin": "מינוי למנהל/ת",
+      "removeAdmin": "הסרת הרשאת הניהול",
+      "removeFromTeam": "הסרה מהצוות",
+      "removeFromGroup": "הסרה מהקבוצה",
+      "banFromTeam": "הרחקה מהצוות",
+      "banned": "מורחק/ת",
+      "unban": "ביטול ההרחקה",
+      "kick": {
+        "title": "להסיר את {name}?",
+        "body": "ההסרה תוציא את {name} מ-{team} ומהערוצים שלו. אפשר יהיה לחזור עם קישור הזמנה.",
+        "confirm": "הסרה"
+      },
+      "ban": {
+        "title": "להרחיק את {name}?",
+        "body": "ההרחקה תוציא את {name} מ-{team} בלי אפשרות להצטרף שוב, גם לא עם קישור הזמנה, עד שמישהו מהמנהלים יבטל אותה.",
+        "confirm": "הרחקה"
+      },
+      "groupRemove": {
+        "title": "להסיר את {name}?",
+        "body": "ההסרה תוציא את {name} מ-{group}. ההודעות הקודמות יישארו אצלו/ה.",
+        "confirm": "הסרה"
+      },
+      "removeMessage": {
+        "title": "להסיר את ההודעה?",
+        "body": "היא תוסר אצל כולם כאן. מי שכתב אותה לא יקבל על כך הודעה.",
+        "confirm": "הסרה"
+      },
+      "create": {
+        "title": "יצירת צוות",
+        "body": "הארגון שלכם במקום אחד: ערוצים שאפשר להצטרף אליהם, ו-#general לכולם.",
+        "name": "שם הצוות",
+        "namePlaceholder": "סטודיו אקמה",
+        "submit": "יצירת הצוות",
+        "haveLink": "יש לכם קישור הזמנה?"
+      },
+      "join": {
+        "title": "הצטרפות לצוות",
+        "body": "הדביקו את קישור ההזמנה שנשלח אליכם.",
+        "link": "קישור הזמנה",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "יצירת צוות במקום",
+        "continue": "המשך"
+      },
+      "invite": {
+        "title": "הזמנת אנשים ל-{team}",
+        "link": "קישור הזמנה",
+        "making": "יוצר קישור…",
+        "editLink": "הגדרות הקישור",
+        "newLink": "קישור הזמנה חדש",
+        "addFriends": "הוספת חברים ישירות",
+        "noFriends": "כל החברים שלכם כבר בצוות הזה.",
+        "add": "הוספה",
+        "added": "נוסף/ה",
+        "notAdmin": "רק הבעלים והמנהלים של הצוות יכולים להזמין אנשים. בקשו קישור מאחד מהם."
+      },
+      "invites": {
+        "active": "קישורים פעילים",
+        "none": "אין קישורי הזמנה פעילים",
+        "expireAfter": "תוקף",
+        "maxUsesLabel": "מספר שימושים מרבי",
+        "noLimit": "ללא הגבלה",
+        "maxUses": "עד {count}",
+        "neverExpires": "ללא תאריך תפוגה",
+        "expires": "בתוקף עד {when}",
+        "uses": "שימושים: {count}",
+        "usesOf": "שימושים: {count} מתוך {max}",
+        "expiry": {
+          "1h": "שעה",
+          "1d": "יום",
+          "7d": "7 ימים",
+          "30d": "30 יום",
+          "never": "ללא הגבלה"
+        },
+        "revoke": "ביטול הקישור",
+        "revokeTitle": "לבטל את הקישור?",
+        "revokeBody": "הוא יפסיק לפעול מייד. מי שכבר הצטרף נשאר בצוות."
+      },
+      "browse": {
+        "title": "עיון בערוצים",
+        "search": "חיפוש ערוצים",
+        "none": "עדיין אין ערוצים",
+        "everyone": "כולם",
+        "joined": "הצטרפת",
+        "join": "הצטרפות",
+        "leave": "עזיבה",
+        "lastActive": "הודעה אחרונה: {when}",
+        "quiet": "עדיין אין הודעות"
+      },
+      "channel": {
+        "createTitle": "יצירת ערוץ",
+        "createShort": "ערוץ חדש",
+        "create": "יצירת הערוץ",
+        "editTitle": "עריכת #{name}",
+        "edit": "עריכת הערוץ",
+        "name": "שם",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "יוצג בתור #{name}",
+        "nameRule": "השתמשו באותיות קטנות באנגלית, בספרות ובמקפים.",
+        "topic": "נושא",
+        "topicPlaceholder": "למה הוא משמש",
+        "private": "ערוץ פרטי",
+        "privateBody": "רק מי שנוסף אליו יכול לראות אותו. אי אפשר לשנות את זה אחר כך.",
+        "privateTag": "פרטי",
+        "isPrivate": "פרטי: רק מי שנוסף אליו יכול לראות אותו.",
+        "delete": "מחיקת הערוץ",
+        "deleteTitle": "למחוק את #{name}?",
+        "deleteBody": "ההודעות שבו יימחקו אצל כולם. אי אפשר לבטל את הפעולה.",
+        "deleteConfirm": "מחיקת הערוץ"
+      },
+      "members": {
+        "title": "המשתתפים ב-{name}",
+        "addTitle": "הוספת אנשים ל-{name}",
+        "everyone": "כל הצוות · {count}",
+        "allInChannel": "כל הצוות כבר כאן."
+      },
+      "group": {
+        "newTitle": "קבוצה חדשה",
+        "name": "שם הקבוצה",
+        "namePlaceholder": "טיפוס בסופ״ש",
+        "create": "יצירת הקבוצה",
+        "noOneToAdd": "עדיין אין את מי להוסיף. קודם הוסיפו חברים או הצטרפו לצוות."
+      },
+      "leaveChannel": {
+        "title": "לעזוב את #{name}?",
+        "body": "אפשר להצטרף שוב דרך „עיון בערוצים”.",
+        "privateBody": "הערוץ פרטי: מישהו מהמשתתפים בו יצטרך להוסיף אתכם שוב.",
+        "confirm": "עזיבת הערוץ"
+      },
+      "leaveGroup": {
+        "title": "לעזוב את {name}?",
+        "body": "לא תקבלו יותר את ההודעות שלה ולא תוכלו לשלוח אליה. מישהו יצטרך להוסיף אתכם שוב.",
+        "confirm": "עזיבת הקבוצה"
+      },
+      "leave": {
+        "row": "עזיבת הצוות",
+        "title": "לעזוב את {team}?",
+        "body": "תעזבו את כל הערוצים. כדי לחזור תצטרכו הזמנה חדשה.",
+        "ownerBody": "תעזבו את כל הערוצים, והבעלות תעבור לאחד המנהלים, או למשתתף הוותיק ביותר.",
+        "confirm": "עזיבת הצוות"
+      },
+      "delete": {
+        "row": "מחיקת הצוות",
+        "title": "למחוק את {team}?",
+        "body": "כל הערוצים וההודעות יימחקו אצל כולם, וקישורי ההזמנה יפסיקו לפעול. אי אפשר לבטל את הפעולה.",
+        "confirm": "מחיקת הצוות"
+      },
+      "notify": {
+        "all": "כל ההודעות",
+        "mentions": "רק @אזכורים",
+        "none": "כלום"
+      },
+      "menu": {
+        "label": "אפשרויות של {team}",
+        "invite": "הזמנת אנשים",
+        "settings": "הגדרות הצוות",
+        "report": "דיווח על הצוות…"
+      },
+      "settings": {
+        "title": "ההגדרות של {team}",
+        "name": "שם הצוות",
+        "notifications": "התראות",
+        "tabs": {
+          "general": "כללי",
+          "channels": "ערוצים",
+          "members": "משתתפים",
+          "invites": "הזמנות"
+        },
+        "channelCount": {
+          "one": "ערוץ אחד מתוך {max}",
+          "other": "{count} ערוצים מתוך {max}",
+          "two": "{count} ערוצים מתוך {max}"
+        }
+      },
+      "picture": {
+        "add": "הוספת תמונה",
+        "change": "החלפת התמונה",
+        "remove": "הסרת התמונה",
+        "filter": "תמונות",
+        "failed": "לא הצלחנו להגדיר את התמונה"
+      }
+    },
+    "emoji": {
+      "title": "אמוג׳י",
+      "search": "חיפוש אמוג׳י",
+      "noResults": "לא נמצאו אמוג׳ים",
+      "skinTone": "גוון עור",
+      "sections": {
+        "recent": "בשימוש לאחרונה",
+        "smileys": "פרצופים ורגשות",
+        "people": "אנשים וגוף",
+        "nature": "בעלי חיים וטבע",
+        "food": "אוכל ושתייה",
+        "travel": "טיולים ומקומות",
+        "activities": "פעילויות",
+        "objects": "חפצים",
+        "symbols": "סמלים",
+        "flags": "דגלים"
+      },
+      "tones": {
+        "default": "ברירת מחדל",
+        "light": "בהיר",
+        "mediumLight": "בהיר בינוני",
+        "medium": "בינוני",
+        "mediumDark": "כהה בינוני",
+        "dark": "כהה"
+      }
+    },
+    "notify": {
+      "title": "התראות",
+      "all": "כל ההודעות",
+      "mentions": "רק אזכורי @",
+      "none": "שום דבר"
+    },
+    "more": {
+      "profile": "צפייה בפרופיל",
+      "report": "דיווח על {name}",
+      "groupSettings": "משתתפים והגדרות",
+      "leaveGroup": "עזיבת הקבוצה",
+      "leaveChannel": "עזיבת הערוץ"
+    },
+    "friends": {
+      "title": "חברים",
+      "waiting": "מחכים לכם",
+      "sent": "נשלחו",
+      "cancel": "ביטול",
+      "handleOrLink": "@שם משתמש או קישור הזמנה",
+      "openLink": "פתיחת ההזמנה",
+      "already": "חברים",
+      "sentShort": "הבקשה נשלחה"
+    },
+    "problem": {
+      "signedOutTitle": "התנתקתם",
+      "signedOutBody": "התחברו שוב כדי לראות את ההודעות שלכם.",
+      "signIn": "התחברות",
+      "failedTitle": "ההודעות לא נטענו",
+      "failedBody": "בדקו את החיבור ואז פתחו שוב את ההודעות."
     }
   }
 }

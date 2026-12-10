@@ -4424,7 +4424,13 @@
         "other": "Cereri de prietenie"
       },
       "direct": "Mesaje directe",
-      "teams": "Echipe"
+      "teams": "Echipe",
+      "friendsBadge": {
+        "few": "{count} cereri de prietenie",
+        "one": "{count} cerere de prietenie",
+        "other": "{count} de cereri de prietenie"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Acceptă",
@@ -4445,7 +4451,7 @@
       "delete": "Șterge",
       "report": "Raportează mesajul…",
       "block": "Blochează {name}",
-      "remove": "Remove message"
+      "remove": "Elimină mesajul"
     },
     "header": {
       "call": "Începe un apel",
@@ -4464,17 +4470,19 @@
       "pinned": "{name} a fixat un mesaj",
       "callStarted": "{name} a început un apel",
       "callEnded": "Apel încheiat",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Ai creat acest grup",
+      "youAdded": "Ai adăugat: {people}",
+      "addedYou": "{name} te-a adăugat",
+      "addedYouAnd": "{name} te-a adăugat pe tine și pe {people}",
+      "youJoined": "Te-ai alăturat",
+      "youLeft": "Ai ieșit",
+      "youRemoved": "Ai eliminat: {person}",
+      "removedYou": "{name} te-a eliminat",
+      "youRenamed": "Ai schimbat numele în {title}",
+      "youPinned": "Ai fixat un mesaj",
+      "youCallStarted": "Ai început un apel",
+      "createdChannel": "{name} a creat acest canal",
+      "youCreatedChannel": "Ai creat acest canal"
     },
     "activity": {
       "typingOne": "{name} scrie",
@@ -4485,13 +4493,13 @@
       "person": "Mesaj către {name}",
       "group": "Mesaj către {name}",
       "channel": "Mesaj în #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Nu poți trimite mesaje aici"
     },
     "empty": {
       "title": "Nicio conversație deschisă",
       "body": "Alege pe cineva din stânga sau adaugă un prieten ca să începi.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Încă nu ai conversații",
+      "firstBody": "Adaugă un prieten după @numele lui de utilizator sau trimite linkul tău de invitație."
     },
     "addFriend": {
       "title": "Adaugă un prieten",
@@ -4508,72 +4516,74 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Căutare",
+      "clear": "Șterge căutarea",
+      "placeholderIn": "Caută în {place}",
+      "placeholderEverywhere": "Caută în toate mesajele",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Unde cauți",
+        "here": "Aici",
+        "hereTitle": "Doar în {name}",
+        "team": "Echipă",
+        "teamTitle": "Toate canalele pe care le vezi în {team}",
+        "everywhere": "Peste tot",
+        "everywhereTitle": "Toate conversațiile, grupurile și echipele tale"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "De la oricine",
+      "fromAnyoneItem": "Oricine",
+      "fromPerson": "De la {name}",
+      "idleTitleIn": "Caută în {place}",
+      "idleTitleEverywhere": "Caută în toate mesajele",
+      "idleBody": "Scrie un cuvânt sau două. Apasă pe un rezultat ca să ajungi la el.",
+      "noneTitle": "Nu s-au găsit mesaje",
+      "noneBodyIn": "Nimic din {place} nu se potrivește cu „{query}”.",
+      "noneBodyEverywhere": "Nimic din ce poți vedea nu se potrivește cu „{query}”.",
+      "failed": "Căutarea nu a reușit. Verifică-ți conexiunea și încearcă din nou.",
+      "retry": "Încearcă din nou",
+      "end": "Asta e tot",
+      "today": "Azi {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} atașament",
+        "other": "{count} de atașamente",
+        "few": "{count} atașamente"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Mesaje fixate",
+        "emptyTitle": "Nimic fixat încă",
+        "emptyBody": "Fixează un mesaj din meniul lui și rămâne aici pentru toți cei din această conversație.",
+        "failed": "Mesajele fixate nu s-au încărcat. Verifică-ți conexiunea și încearcă din nou.",
+        "unpinFailed": "Mesajul nu a putut fi anulat de la fixare. Încearcă din nou."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Mergi la o conversație",
+        "placeholder": "Unde mergi? O persoană, un grup, un canal sau o echipă",
+        "recent": "Recente",
+        "none": "Niciun nume nu se potrivește",
+        "emptyInbox": "Încă nu ai conversații",
+        "searchFor": "Caută „{query}” în mesaje",
+        "hintMove": "Navighează",
+        "hintOpen": "Deschide",
+        "hintPeople": "Persoane",
+        "hintChannels": "Canale",
+        "hintClose": "Închide"
+      },
+      "withPerson": "Cu {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Nu a mers. Încearcă din nou.",
+    "sendFailed": "Nu s-a putut trimite. Mesajul tău e din nou în caseta de text.",
+    "uploadFailed": "Fișierul nu a putut fi încărcat. Încearcă din nou.",
+    "editing": "Editezi",
+    "cancelEdit": "Anulează editarea",
+    "jumpLatest": "Mergi la cele mai noi",
     "jumpNew": {
-      "few": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "few": "{count} mesaje noi",
+      "one": "{count} mesaj nou",
+      "other": "{count} de mesaje noi"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Acesta este începutul conversației tale cu {name}",
+      "group": "Acesta este începutul grupului {name}",
+      "channel": "Bun venit pe #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4581,39 +4591,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Mesaj nou",
+      "group": "Grup nou",
+      "team": "Echipă nouă"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Mesaj nou",
+      "search": "Caută prieteni",
+      "none": "Niciun prieten nu se potrivește",
+      "noFriends": "Adaugă mai întâi un prieten, apoi scrie-i aici."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Anulează",
+      "deleteTitle": "Ștergi acest mesaj?",
+      "deleteBody": "Va fi eliminat pentru toți din conversație.",
+      "blockTitle": "Blochezi {name}?",
+      "blockBody": "Persoana nu îți va mai putea scrie, nu te va putea adăuga și nu va vedea când ești activ. Tu nu îi vei vedea mesajele. Nu va fi anunțată.",
+      "blockConfirm": "Blochează",
+      "reportTitle": "Raportează",
+      "reportMessage": "Raportează mesajul",
+      "reportBody": "Echipa de siguranță Stella verifică raportările. Persoana nu va afla cine a raportat-o.",
+      "reportNote": "Altceva ce ar trebui să știm (opțional)",
+      "reportSend": "Trimite raportarea",
+      "reported": "Mulțumim. Raportarea a fost trimisă.",
+      "alsoBlock": "Blochează și {name}",
+      "leaveTitle": "Părăsești {title}?",
+      "leaveBody": "Nu vei mai primi mesajele de acolo. Cineva te poate adăuga din nou mai târziu.",
+      "leaveConfirm": "Părăsește",
+      "reportPerson": "Raportează {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Hărțuire sau bullying",
+      "sexual": "Conținut sexual",
+      "violence": "Violență sau amenințări",
+      "self_harm": "Autovătămare",
+      "illegal": "Ceva ilegal",
+      "other": "Altceva"
     },
     "phone": {
       "add": "Nou",
@@ -4752,6 +4766,386 @@
       "friends": "Prieteni",
       "friendsWaiting": "Prieteni, cereri în așteptare: {count}",
       "sentRequests": "Trimise"
+    },
+    "profile": {
+      "title": "Profilul tău",
+      "save": "Salvează",
+      "setup": {
+        "title": "Configurează-ți profilul",
+        "body": "Prietenii și colegii de echipă îți văd numele, @numele de utilizator și fotografia în Mesaje.",
+        "continue": "Continuă",
+        "findable": "Ceilalți te pot găsi doar după @numele tău de utilizator exact sau prin linkul tău de invitație."
+      },
+      "signIn": {
+        "title": "Conectează-te ca să folosești Mesajele",
+        "body": "Mesajele folosesc contul tău Stella ca să ajungi la prieteni și la colegii de echipă.",
+        "action": "Conectează-te"
+      },
+      "name": {
+        "label": "Nume",
+        "placeholder": "Numele tău"
+      },
+      "handle": {
+        "label": "Nume de utilizator",
+        "placeholder": "utilizator",
+        "invalid": "{min}–{max} caractere: litere, cifre sau liniuțe de subliniere",
+        "taken": "@{handle} este deja folosit",
+        "try": "Încearcă"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "Cu ce te ocupi acum?",
+        "clear": "Șterge statusul"
+      },
+      "picture": {
+        "add": "Adaugă fotografie",
+        "change": "Schimbă fotografia",
+        "remove": "Elimină",
+        "filter": "Imagini",
+        "failed": "Fotografia nu a putut fi setată"
+      },
+      "sections": {
+        "privacy": "Confidențialitate",
+        "invite": "Linkul tău de invitație",
+        "blocked": "Persoane blocate"
+      },
+      "showActive": {
+        "label": "Arată când sunt online",
+        "desc": "Prietenii și colegii de echipă văd un punct când ești aici."
+      },
+      "requests": {
+        "label": "Cine îți poate trimite cereri de prietenie",
+        "everyone": "Oricine",
+        "shared": "Persoanele din grupurile și echipele tale",
+        "nobody": "Nimeni"
+      },
+      "privacyNote": "Mesajele nu trimit confirmări de citire.",
+      "invite": {
+        "hint": "Oricine are acest link te poate adăuga ca prieten.",
+        "rotate": "Link nou",
+        "reset": "Linkul tău vechi nu mai funcționează",
+        "title": "Invitație",
+        "failedTitle": "Această invitație nu funcționează",
+        "friendBody": "{name} te-a invitat să fiți prieteni.",
+        "friends": "Tu și {name} sunteți prieteni.",
+        "requested": "Se așteaptă ca {name} să accepte.",
+        "blocked": "Ai blocat {name}. Deblochează mai întâi persoana.",
+        "yours": "Acesta este propriul tău link de invitație.",
+        "teamBody": "Ai primit o invitație în această echipă.",
+        "teamJoined": "Faci deja parte din această echipă.",
+        "join": "Alătură-te echipei",
+        "done": "Gata"
+      },
+      "blocked": {
+        "none": "Nu ai blocat pe nimeni.",
+        "hint": "Persoanele blocate nu sunt anunțate. Mesajele și cererile lor nu ajung la tine."
+      },
+      "relation": {
+        "self": "Tu",
+        "friend": "Prieteni",
+        "outgoing": "Cerere trimisă",
+        "incoming": "Vrea să fiți prieteni",
+        "blocked": "Ai blocat"
+      },
+      "card": {
+        "message": "Mesaj",
+        "addFriend": "Adaugă prieten",
+        "requested": "Trimisă",
+        "cancelRequest": "Anulează cererea",
+        "unblock": "Deblochează",
+        "editProfile": "Editează profilul",
+        "more": "Mai mult",
+        "setNickname": "Adaugă pseudonim",
+        "changeNickname": "Schimbă pseudonimul",
+        "nicknameLabel": "Pseudonim",
+        "nicknameHint": "Doar tu vezi asta. Îl știe și Stella.",
+        "remove": "Elimină din prieteni",
+        "removeTitle": "Elimini {name} din prieteni?",
+        "removeBody": "Mesajele voastre de până acum rămân.",
+        "block": "Blochează",
+        "report": "Raportează…"
+      },
+      "errors": {
+        "offline": "Stella nu a putut fi contactată. Verifică-ți conexiunea și încearcă din nou.",
+        "generic": "Nu a mers. Încearcă din nou.",
+        "handleTaken": "Acest nume de utilizator este deja folosit.",
+        "needsAccount": "Mesajele au nevoie de un cont Stella. Conectează-te mai întâi.",
+        "suspended": "Contul tău poate citi Mesajele, dar deocamdată nu poate trimite sau modifica nimic.",
+        "limited": "Contul tău nu poate adăuga persoane noi până la încheierea unei verificări.",
+        "noProfile": "Configurează-ți mai întâi profilul.",
+        "rateLimited": "Prea multe încercări. Așteaptă puțin și încearcă din nou.",
+        "unavailable": "Mesajele nu sunt disponibile acum.",
+        "picturesUnavailable": "Fotografiile nu sunt disponibile încă.",
+        "inviteGone": "Acest link de invitație a expirat sau a fost dezactivat.",
+        "notTakingRequests": "Persoana nu primește cereri de prietenie momentan.",
+        "cantMessage": "Le poți scrie prietenilor și persoanelor din echipele tale.",
+        "youBlocked": "Ai blocat această persoană. Deblocheaz-o mai întâi.",
+        "ownInvite": "Acesta este propriul tău link de invitație."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Proprietar",
+        "admin": "Administrator"
+      },
+      "add": "Adaugă",
+      "addPeople": "Adaugă persoane",
+      "back": "Înapoi",
+      "done": "Gata",
+      "save": "Salvează",
+      "optional": "Opțional",
+      "loading": "Se încarcă…",
+      "copied": "Copiat",
+      "copyLink": "Copiază linkul",
+      "noMatches": "Nu se potrivește nimeni",
+      "searchPeople": "Caută persoane",
+      "searchFriends": "Caută prieteni",
+      "searchMembers": "Caută membri",
+      "youHandle": "@{handle} · tu",
+      "message": "Mesaj către {name}",
+      "report": "Raportează {name}…",
+      "memberActions": "Acțiuni pentru {name}",
+      "selected": {
+        "few": "{count} persoane selectate",
+        "one": "{count} persoană selectată",
+        "other": "{count} de persoane selectate"
+      },
+      "makeAdmin": "Fă administrator",
+      "removeAdmin": "Retrage rolul de administrator",
+      "removeFromTeam": "Elimină din echipă",
+      "removeFromGroup": "Elimină din grup",
+      "banFromTeam": "Interzice accesul în echipă",
+      "banned": "Cu acces interzis",
+      "unban": "Permite din nou accesul",
+      "kick": {
+        "title": "Elimini {name}?",
+        "body": "{name} iese din {team} și din canalele ei. Poate reveni cu un link de invitație.",
+        "confirm": "Elimină"
+      },
+      "ban": {
+        "title": "Interzici accesul pentru {name}?",
+        "body": "{name} iese din {team} și nu se mai poate alătura, nici măcar cu un link de invitație, până când un administrator îi permite din nou accesul.",
+        "confirm": "Interzice accesul"
+      },
+      "groupRemove": {
+        "title": "Elimini {name}?",
+        "body": "{name} iese din {group}. Păstrează mesajele de dinainte.",
+        "confirm": "Elimină"
+      },
+      "removeMessage": {
+        "title": "Elimini acest mesaj?",
+        "body": "Este eliminat pentru toți cei de aici. Cine l-a scris nu este anunțat.",
+        "confirm": "Elimină"
+      },
+      "create": {
+        "title": "Creează o echipă",
+        "body": "Organizația ta într-un singur loc: canale la care oamenii se pot alătura și #general pentru toată lumea.",
+        "name": "Numele echipei",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Creează echipa",
+        "haveLink": "Ai un link de invitație?"
+      },
+      "join": {
+        "title": "Alătură-te unei echipe",
+        "body": "Lipește linkul de invitație pe care l-ai primit.",
+        "link": "Link de invitație",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Creează în schimb o echipă",
+        "continue": "Continuă"
+      },
+      "invite": {
+        "title": "Invită persoane în {team}",
+        "link": "Link de invitație",
+        "making": "Se creează un link…",
+        "editLink": "Setările linkului",
+        "newLink": "Link nou de invitație",
+        "addFriends": "Adaugă prieteni direct",
+        "noFriends": "Toți prietenii tăi sunt deja în această echipă.",
+        "add": "Adaugă",
+        "added": "Adăugat",
+        "notAdmin": "Doar proprietarul și administratorii echipei pot invita persoane. Cere-i unuia dintre ei un link."
+      },
+      "invites": {
+        "active": "Linkuri active",
+        "none": "Niciun link de invitație activ",
+        "expireAfter": "Expiră după",
+        "maxUsesLabel": "Număr maxim de utilizări",
+        "noLimit": "Fără limită",
+        "maxUses": "Utilizări: {count}",
+        "neverExpires": "Nu expiră niciodată",
+        "expires": "Expiră: {when}",
+        "uses": "Utilizări: {count}",
+        "usesOf": "Utilizări: {count} din {max}",
+        "expiry": {
+          "1h": "1 oră",
+          "1d": "1 zi",
+          "7d": "7 zile",
+          "30d": "30 de zile",
+          "never": "Niciodată"
+        },
+        "revoke": "Revocă linkul",
+        "revokeTitle": "Revoci acest link?",
+        "revokeBody": "Încetează să funcționeze imediat. Cei care s-au alăturat deja rămân în echipă."
+      },
+      "browse": {
+        "title": "Răsfoiește canalele",
+        "search": "Caută canale",
+        "none": "Încă nu există canale",
+        "everyone": "Toată lumea",
+        "joined": "Membru",
+        "join": "Alătură-te",
+        "leave": "Ieși",
+        "lastActive": "Ultimul mesaj: {when}",
+        "quiet": "Încă niciun mesaj"
+      },
+      "channel": {
+        "createTitle": "Creează un canal",
+        "createShort": "Canal nou",
+        "create": "Creează canalul",
+        "editTitle": "Editează #{name}",
+        "edit": "Editează canalul",
+        "name": "Nume",
+        "namePlaceholder": "recenzii-design",
+        "showsAs": "Apare ca #{name}",
+        "nameRule": "Folosește litere mici, cifre și cratime.",
+        "topic": "Subiect",
+        "topicPlaceholder": "La ce folosește",
+        "private": "Canal privat",
+        "privateBody": "Doar persoanele adăugate îl pot vedea. Nu se poate schimba mai târziu.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: doar persoanele adăugate îl pot vedea.",
+        "delete": "Șterge canalul",
+        "deleteTitle": "Ștergi #{name}?",
+        "deleteBody": "Mesajele lui sunt șterse pentru toată lumea. Acțiunea nu poate fi anulată.",
+        "deleteConfirm": "Șterge canalul"
+      },
+      "members": {
+        "title": "Membri în {name}",
+        "addTitle": "Adaugă persoane în {name}",
+        "everyone": "Toți cei din echipă · {count}",
+        "allInChannel": "Toți cei din echipă sunt deja aici."
+      },
+      "group": {
+        "newTitle": "Grup nou",
+        "name": "Numele grupului",
+        "namePlaceholder": "Escaladă în weekend",
+        "create": "Creează grupul",
+        "noOneToAdd": "Încă nu ai pe cine adăuga. Adaugă mai întâi prieteni sau alătură-te unei echipe."
+      },
+      "leaveChannel": {
+        "title": "Ieși din #{name}?",
+        "body": "Te poți alătura din nou din Răsfoiește canalele.",
+        "privateBody": "Este privat: cineva din canal trebuie să te adauge din nou.",
+        "confirm": "Ieși din canal"
+      },
+      "leaveGroup": {
+        "title": "Ieși din {name}?",
+        "body": "Nu mai primești mesajele grupului și nu mai poți scrie în el. Cineva trebuie să te adauge din nou.",
+        "confirm": "Ieși din grup"
+      },
+      "leave": {
+        "row": "Ieși din echipă",
+        "title": "Ieși din {team}?",
+        "body": "Ieși din toate canalele. Ca să revii, ai nevoie de o invitație nouă.",
+        "ownerBody": "Ieși din toate canalele, iar un administrator sau membrul cu cea mai mare vechime devine proprietar.",
+        "confirm": "Ieși din echipă"
+      },
+      "delete": {
+        "row": "Șterge echipa",
+        "title": "Ștergi {team}?",
+        "body": "Toate canalele și mesajele sunt șterse pentru toată lumea, iar linkurile de invitație nu mai funcționează. Acțiunea nu poate fi anulată.",
+        "confirm": "Șterge echipa"
+      },
+      "notify": {
+        "all": "Toate mesajele",
+        "mentions": "Doar @mențiuni",
+        "none": "Nimic"
+      },
+      "menu": {
+        "label": "Opțiuni pentru {team}",
+        "invite": "Invită persoane",
+        "settings": "Setările echipei",
+        "report": "Raportează echipa…"
+      },
+      "settings": {
+        "title": "Setări pentru {team}",
+        "name": "Numele echipei",
+        "notifications": "Notificări",
+        "tabs": {
+          "general": "General",
+          "channels": "Canale",
+          "members": "Membri",
+          "invites": "Invitații"
+        },
+        "channelCount": {
+          "few": "{count} canale din {max}",
+          "one": "{count} canal din {max}",
+          "other": "{count} de canale din {max}"
+        }
+      },
+      "picture": {
+        "add": "Adaugă fotografie",
+        "change": "Schimbă fotografia",
+        "remove": "Elimină imaginea",
+        "filter": "Imagini",
+        "failed": "Imaginea nu a putut fi setată"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Caută emoji",
+      "noResults": "Niciun emoji găsit",
+      "skinTone": "Nuanța pielii",
+      "sections": {
+        "recent": "Folosite recent",
+        "smileys": "Fețe și emoții",
+        "people": "Oameni și corp",
+        "nature": "Animale și natură",
+        "food": "Mâncare și băutură",
+        "travel": "Călătorii și locuri",
+        "activities": "Activități",
+        "objects": "Obiecte",
+        "symbols": "Simboluri",
+        "flags": "Steaguri"
+      },
+      "tones": {
+        "default": "Implicită",
+        "light": "Deschisă",
+        "mediumLight": "Medie spre deschisă",
+        "medium": "Medie",
+        "mediumDark": "Medie spre închisă",
+        "dark": "Închisă"
+      }
+    },
+    "notify": {
+      "title": "Notificări",
+      "all": "Toate mesajele",
+      "mentions": "Doar @mențiunile",
+      "none": "Niciuna"
+    },
+    "more": {
+      "profile": "Vezi profilul",
+      "report": "Raportează {name}",
+      "groupSettings": "Membri și setări",
+      "leaveGroup": "Părăsește grupul",
+      "leaveChannel": "Părăsește canalul"
+    },
+    "friends": {
+      "title": "Prieteni",
+      "waiting": "Te așteaptă",
+      "sent": "Trimise",
+      "cancel": "Anulează",
+      "handleOrLink": "@utilizator sau link de invitație",
+      "openLink": "Deschide invitația",
+      "already": "Prieteni",
+      "sentShort": "Cerere trimisă"
+    },
+    "problem": {
+      "signedOutTitle": "Ești deconectat",
+      "signedOutBody": "Conectează-te din nou ca să-ți vezi mesajele.",
+      "signIn": "Conectează-te",
+      "failedTitle": "Mesajele nu s-au încărcat",
+      "failedBody": "Verifică-ți conexiunea, apoi deschide din nou Mesaje."
     }
   }
 }

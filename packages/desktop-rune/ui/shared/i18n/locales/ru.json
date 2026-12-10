@@ -4485,7 +4485,14 @@
         "other": "Заявки в друзья"
       },
       "direct": "Личные сообщения",
-      "teams": "Команды"
+      "teams": "Команды",
+      "friendsBadge": {
+        "few": "{count} заявки в друзья",
+        "many": "{count} заявок в друзья",
+        "one": "{count} заявка в друзья",
+        "other": "{count} заявки в друзья"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Принять",
@@ -4506,7 +4513,7 @@
       "delete": "Удалить",
       "report": "Пожаловаться на сообщение…",
       "block": "Заблокировать {name}",
-      "remove": "Remove message"
+      "remove": "Убрать сообщение"
     },
     "header": {
       "call": "Позвонить",
@@ -4525,17 +4532,19 @@
       "pinned": "{name} закрепил(а) сообщение",
       "callStarted": "{name} начал(а) звонок",
       "callEnded": "Звонок завершён",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Ты создал(а) эту группу",
+      "youAdded": "Ты добавил(а) {people}",
+      "addedYou": "{name} добавил(а) тебя",
+      "addedYouAnd": "{name} добавил(а) тебя и {people}",
+      "youJoined": "Ты теперь участник",
+      "youLeft": "Ты вышел(а)",
+      "youRemoved": "Ты удалил(а) {person}",
+      "removedYou": "{name} удалил(а) тебя",
+      "youRenamed": "Ты изменил(а) название на «{title}»",
+      "youPinned": "Ты закрепил(а) сообщение",
+      "youCallStarted": "Ты начал(а) звонок",
+      "createdChannel": "{name} создал(а) этот канал",
+      "youCreatedChannel": "Ты создал(а) этот канал"
     },
     "activity": {
       "typingOne": "{name} печатает",
@@ -4546,13 +4555,13 @@
       "person": "Сообщение для {name}",
       "group": "Сообщение в {name}",
       "channel": "Сообщение в #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Здесь нельзя отправлять сообщения"
     },
     "empty": {
       "title": "Разговор не выбран",
       "body": "Выбери кого-нибудь слева или добавь друга, чтобы начать.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Разговоров пока нет",
+      "firstBody": "Добавь друга по @имени или поделись своей ссылкой-приглашением."
     },
     "addFriend": {
       "title": "Добавить друга",
@@ -4569,73 +4578,76 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Поиск",
+      "clear": "Очистить поиск",
+      "placeholderIn": "Поиск: {place}",
+      "placeholderEverywhere": "Поиск по всем сообщениям",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Где искать",
+        "here": "Здесь",
+        "hereTitle": "Только в {name}",
+        "team": "Команда",
+        "teamTitle": "Все каналы команды {team}, которые тебе видны",
+        "everywhere": "Везде",
+        "everywhereTitle": "Все твои разговоры, группы и команды"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "От всех",
+      "fromAnyoneItem": "Все",
+      "fromPerson": "От {name}",
+      "idleTitleIn": "Поиск: {place}",
+      "idleTitleEverywhere": "Поиск по всем сообщениям",
+      "idleBody": "Введи слово или два. Нажми на результат, чтобы перейти к нему.",
+      "noneTitle": "Сообщения не найдены",
+      "noneBodyIn": "В {place} ничего не нашлось по запросу «{query}».",
+      "noneBodyEverywhere": "Среди доступных тебе сообщений ничего не нашлось по запросу «{query}».",
+      "failed": "Поиск не удался. Проверь подключение и попробуй ещё раз.",
+      "retry": "Повторить",
+      "end": "Больше ничего нет",
+      "today": "Сегодня {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} вложение",
+        "other": "{count} вложения",
+        "few": "{count} вложения",
+        "many": "{count} вложений"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Закреплённые сообщения",
+        "emptyTitle": "Пока ничего не закреплено",
+        "emptyBody": "Закрепи сообщение через его меню, и оно останется здесь для всех участников разговора.",
+        "failed": "Закреплённые сообщения не загрузились. Проверь подключение и попробуй ещё раз.",
+        "unpinFailed": "Не удалось открепить сообщение. Попробуй ещё раз."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Перейти к разговору",
+        "placeholder": "Куда? Человек, группа, канал или команда",
+        "recent": "Недавние",
+        "none": "Ничего не найдено по этому имени",
+        "emptyInbox": "Разговоров пока нет",
+        "searchFor": "Искать «{query}» в сообщениях",
+        "hintMove": "Перемещение",
+        "hintOpen": "Открыть",
+        "hintPeople": "Люди",
+        "hintChannels": "Каналы",
+        "hintClose": "Закрыть"
+      },
+      "withPerson": "С {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Не получилось. Попробуй ещё раз.",
+    "sendFailed": "Не удалось отправить. Сообщение снова в поле ввода.",
+    "uploadFailed": "Не удалось загрузить файл. Попробуй ещё раз.",
+    "editing": "Редактирование",
+    "cancelEdit": "Отменить редактирование",
+    "jumpLatest": "К последним",
     "jumpNew": {
-      "few": "{count} new messages",
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "few": "{count} новых сообщения",
+      "many": "{count} новых сообщений",
+      "one": "{count} новое сообщение",
+      "other": "{count} новых сообщения"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Это начало вашего разговора с {name}",
+      "group": "Это начало группы «{name}»",
+      "channel": "Добро пожаловать в #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4643,39 +4655,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Новое сообщение",
+      "group": "Новая группа",
+      "team": "Новая команда"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Новое сообщение",
+      "search": "Поиск друзей",
+      "none": "Друзей с таким именем нет",
+      "noFriends": "Сначала добавь друга, а потом напиши ему здесь."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Отмена",
+      "deleteTitle": "Удалить это сообщение?",
+      "deleteBody": "Оно исчезнет у всех участников разговора.",
+      "blockTitle": "Заблокировать {name}?",
+      "blockBody": "Этот человек не сможет писать тебе, добавлять тебя и видеть, когда ты в сети. Ты не будешь видеть его сообщения. Ему об этом не сообщат.",
+      "blockConfirm": "Заблокировать",
+      "reportTitle": "Пожаловаться",
+      "reportMessage": "Пожаловаться на сообщение",
+      "reportBody": "Жалобы проверяет команда безопасности Stella. Человек не узнает, кто на него пожаловался.",
+      "reportNote": "Что ещё нам стоит знать (необязательно)",
+      "reportSend": "Отправить жалобу",
+      "reported": "Спасибо. Жалоба отправлена.",
+      "alsoBlock": "Также заблокировать {name}",
+      "leaveTitle": "Выйти из «{title}»?",
+      "leaveBody": "Ты перестанешь получать оттуда сообщения. Позже тебя смогут добавить снова.",
+      "leaveConfirm": "Выйти",
+      "reportPerson": "Пожаловаться на {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Спам",
+      "harassment": "Оскорбления или травля",
+      "sexual": "Сексуальный контент",
+      "violence": "Насилие или угрозы",
+      "self_harm": "Самоповреждение",
+      "illegal": "Что-то незаконное",
+      "other": "Другое"
     },
     "phone": {
       "add": "Новое",
@@ -4815,6 +4831,388 @@
       "friends": "Друзья",
       "friendsWaiting": "Друзья, заявок в ожидании: {count}",
       "sentRequests": "Отправленные"
+    },
+    "profile": {
+      "title": "Твой профиль",
+      "save": "Сохранить",
+      "setup": {
+        "title": "Настрой профиль",
+        "body": "Друзья и участники твоих команд видят в сообщениях твоё имя, @имя пользователя и фото.",
+        "continue": "Продолжить",
+        "findable": "Найти тебя можно только по точному @имени пользователя или по твоей ссылке-приглашению."
+      },
+      "signIn": {
+        "title": "Войди, чтобы пользоваться сообщениями",
+        "body": "Сообщения используют твой аккаунт Stella для связи с друзьями и участниками команд.",
+        "action": "Войти"
+      },
+      "name": {
+        "label": "Имя",
+        "placeholder": "Твоё имя"
+      },
+      "handle": {
+        "label": "Имя пользователя",
+        "placeholder": "имя",
+        "invalid": "{min}–{max} символов: латинские буквы, цифры или подчёркивания",
+        "taken": "Имя @{handle} уже занято",
+        "try": "Попробуй"
+      },
+      "status": {
+        "label": "Статус",
+        "placeholder": "Чем занимаешься?",
+        "clear": "Очистить статус"
+      },
+      "picture": {
+        "add": "Добавить фото",
+        "change": "Сменить фото",
+        "remove": "Удалить",
+        "filter": "Изображения",
+        "failed": "Не удалось установить фото"
+      },
+      "sections": {
+        "privacy": "Конфиденциальность",
+        "invite": "Твоя ссылка-приглашение",
+        "blocked": "Заблокированные"
+      },
+      "showActive": {
+        "label": "Показывать, когда я в сети",
+        "desc": "Друзья и участники твоих команд видят точку, когда ты здесь."
+      },
+      "requests": {
+        "label": "Кто может отправлять тебе заявки в друзья",
+        "everyone": "Все",
+        "shared": "Участники твоих групп и команд",
+        "nobody": "Никто"
+      },
+      "privacyNote": "Отчёты о прочтении в сообщениях не отправляются.",
+      "invite": {
+        "hint": "Любой, у кого есть эта ссылка, может добавить тебя в друзья.",
+        "rotate": "Новая ссылка",
+        "reset": "Старая ссылка больше не работает",
+        "title": "Приглашение",
+        "failedTitle": "Это приглашение не работает",
+        "friendBody": "{name} приглашает тебя в друзья.",
+        "friends": "Ты и {name} — друзья.",
+        "requested": "Ждём, пока {name} примет заявку.",
+        "blocked": "{name} в списке заблокированных. Сначала разблокируй этого человека.",
+        "yours": "Это твоя собственная ссылка-приглашение.",
+        "teamBody": "Тебя приглашают в эту команду.",
+        "teamJoined": "Ты уже в этой команде.",
+        "join": "Вступить в команду",
+        "done": "Готово"
+      },
+      "blocked": {
+        "none": "У тебя нет заблокированных.",
+        "hint": "Заблокированным об этом не сообщают. Их сообщения и заявки до тебя не доходят."
+      },
+      "relation": {
+        "self": "Это ты",
+        "friend": "В друзьях",
+        "outgoing": "Заявка отправлена",
+        "incoming": "Хочет добавить тебя в друзья",
+        "blocked": "Заблокирован(а)"
+      },
+      "card": {
+        "message": "Написать",
+        "addFriend": "Добавить друга",
+        "requested": "Отправлено",
+        "cancelRequest": "Отменить заявку",
+        "unblock": "Разблокировать",
+        "editProfile": "Изменить профиль",
+        "more": "Ещё",
+        "setNickname": "Задать псевдоним",
+        "changeNickname": "Изменить псевдоним",
+        "nicknameLabel": "Псевдоним",
+        "nicknameHint": "Это видишь только ты. Stella тоже его знает.",
+        "remove": "Удалить из друзей",
+        "removeTitle": "Удалить {name} из друзей?",
+        "removeBody": "Ваши прошлые сообщения останутся.",
+        "block": "Заблокировать",
+        "report": "Пожаловаться…"
+      },
+      "errors": {
+        "offline": "Не удалось связаться со Stella. Проверь подключение и попробуй ещё раз.",
+        "generic": "Не получилось. Попробуй ещё раз.",
+        "handleTaken": "Это имя пользователя уже занято.",
+        "needsAccount": "Для сообщений нужен аккаунт Stella. Сначала войди.",
+        "suspended": "Сейчас с твоего аккаунта можно читать сообщения, но нельзя ничего отправлять или менять.",
+        "limited": "С твоего аккаунта нельзя добавлять новых людей, пока не закончится проверка.",
+        "noProfile": "Сначала настрой профиль.",
+        "rateLimited": "Слишком много попыток. Подожди немного и попробуй ещё раз.",
+        "unavailable": "Сообщения сейчас недоступны.",
+        "picturesUnavailable": "Фото пока недоступны.",
+        "inviteGone": "Эта ссылка-приглашение устарела или была отключена.",
+        "notTakingRequests": "Этот человек сейчас не принимает заявки в друзья.",
+        "cantMessage": "Писать можно друзьям и участникам твоих команд.",
+        "youBlocked": "Этот человек у тебя заблокирован. Сначала разблокируй его.",
+        "ownInvite": "Это твоя собственная ссылка-приглашение."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Владелец",
+        "admin": "Администратор"
+      },
+      "add": "Добавить",
+      "addPeople": "Добавить людей",
+      "back": "Назад",
+      "done": "Готово",
+      "save": "Сохранить",
+      "optional": "Необязательно",
+      "loading": "Загрузка…",
+      "copied": "Скопировано",
+      "copyLink": "Скопировать ссылку",
+      "noMatches": "Никого не найдено",
+      "searchPeople": "Поиск людей",
+      "searchFriends": "Поиск друзей",
+      "searchMembers": "Поиск участников",
+      "youHandle": "@{handle} · ты",
+      "message": "Сообщение для {name}",
+      "report": "Пожаловаться на {name}…",
+      "memberActions": "Действия: {name}",
+      "selected": {
+        "few": "Выбрано: {count}",
+        "many": "Выбрано: {count}",
+        "one": "Выбрано: {count}",
+        "other": "Выбрано: {count}"
+      },
+      "makeAdmin": "Назначить администратором",
+      "removeAdmin": "Снять права администратора",
+      "removeFromTeam": "Удалить из команды",
+      "removeFromGroup": "Удалить из группы",
+      "banFromTeam": "Забанить в команде",
+      "banned": "Забаненные",
+      "unban": "Разбанить",
+      "kick": {
+        "title": "Удалить {name}?",
+        "body": "{name} покинет команду {team} и её каналы. Вернуться можно по ссылке-приглашению.",
+        "confirm": "Удалить"
+      },
+      "ban": {
+        "title": "Забанить {name}?",
+        "body": "{name} покинет команду {team} и не сможет вернуться даже по ссылке-приглашению, пока администратор не снимет бан.",
+        "confirm": "Забанить"
+      },
+      "groupRemove": {
+        "title": "Удалить {name}?",
+        "body": "{name} покинет группу «{group}». Прежние сообщения у этого человека останутся.",
+        "confirm": "Удалить"
+      },
+      "removeMessage": {
+        "title": "Убрать это сообщение?",
+        "body": "Оно исчезнет у всех здесь. Автору об этом не сообщат.",
+        "confirm": "Убрать"
+      },
+      "create": {
+        "title": "Создать команду",
+        "body": "Твоя организация в одном месте: каналы, к которым можно присоединиться, и #general для всех.",
+        "name": "Название команды",
+        "namePlaceholder": "Студия Acme",
+        "submit": "Создать команду",
+        "haveLink": "Есть ссылка-приглашение?"
+      },
+      "join": {
+        "title": "Присоединиться к команде",
+        "body": "Вставь ссылку-приглашение, которую тебе прислали.",
+        "link": "Ссылка-приглашение",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Лучше создать команду",
+        "continue": "Продолжить"
+      },
+      "invite": {
+        "title": "Пригласить людей в {team}",
+        "link": "Ссылка-приглашение",
+        "making": "Создаём ссылку…",
+        "editLink": "Настройки ссылки",
+        "newLink": "Новая ссылка-приглашение",
+        "addFriends": "Добавить друзей напрямую",
+        "noFriends": "Все твои друзья уже в этой команде.",
+        "add": "Добавить",
+        "added": "Добавлено",
+        "notAdmin": "Приглашать людей могут только владелец и администраторы команды. Попроси ссылку у кого-нибудь из них."
+      },
+      "invites": {
+        "active": "Активные ссылки",
+        "none": "Нет активных ссылок-приглашений",
+        "expireAfter": "Срок действия",
+        "maxUsesLabel": "Макс. использований",
+        "noLimit": "Без ограничений",
+        "maxUses": "Использований: {count}",
+        "neverExpires": "Бессрочная",
+        "expires": "Действует до {when}",
+        "uses": "Использований: {count}",
+        "usesOf": "Использований: {count} из {max}",
+        "expiry": {
+          "1h": "1 час",
+          "1d": "1 день",
+          "7d": "7 дней",
+          "30d": "30 дней",
+          "never": "Бессрочно"
+        },
+        "revoke": "Отозвать ссылку",
+        "revokeTitle": "Отозвать эту ссылку?",
+        "revokeBody": "Она сразу перестанет работать. Те, кто уже присоединился, останутся в команде."
+      },
+      "browse": {
+        "title": "Обзор каналов",
+        "search": "Поиск каналов",
+        "none": "Каналов пока нет",
+        "everyone": "Все",
+        "joined": "В канале",
+        "join": "Присоединиться",
+        "leave": "Выйти",
+        "lastActive": "Последнее сообщение: {when}",
+        "quiet": "Сообщений пока нет"
+      },
+      "channel": {
+        "createTitle": "Создать канал",
+        "createShort": "Новый канал",
+        "create": "Создать канал",
+        "editTitle": "Изменить #{name}",
+        "edit": "Изменить канал",
+        "name": "Название",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "Будет выглядеть как #{name}",
+        "nameRule": "Используй строчные латинские буквы (a–z), цифры и дефисы.",
+        "topic": "Тема",
+        "topicPlaceholder": "Для чего этот канал",
+        "private": "Приватный канал",
+        "privateBody": "Его видят только добавленные в него люди. Позже это изменить нельзя.",
+        "privateTag": "Приватный",
+        "isPrivate": "Приватный: его видят только добавленные люди.",
+        "delete": "Удалить канал",
+        "deleteTitle": "Удалить #{name}?",
+        "deleteBody": "Его сообщения будут удалены у всех. Это действие нельзя отменить.",
+        "deleteConfirm": "Удалить канал"
+      },
+      "members": {
+        "title": "Участники: {name}",
+        "addTitle": "Добавить людей в {name}",
+        "everyone": "Все в команде · {count}",
+        "allInChannel": "Все из команды уже здесь."
+      },
+      "group": {
+        "newTitle": "Новая группа",
+        "name": "Название группы",
+        "namePlaceholder": "Скалолазание по выходным",
+        "create": "Создать группу",
+        "noOneToAdd": "Пока некого добавить. Сначала добавь друзей или присоединись к команде."
+      },
+      "leaveChannel": {
+        "title": "Выйти из #{name}?",
+        "body": "Вернуться можно через «Обзор каналов».",
+        "privateBody": "Канал приватный: кто-то из участников должен будет добавить тебя снова.",
+        "confirm": "Выйти из канала"
+      },
+      "leaveGroup": {
+        "title": "Выйти из группы «{name}»?",
+        "body": "Ты перестанешь получать её сообщения и не сможешь писать в неё. Вернуться можно, только если кто-то добавит тебя снова.",
+        "confirm": "Выйти из группы"
+      },
+      "leave": {
+        "row": "Выйти из команды",
+        "title": "Выйти из команды {team}?",
+        "body": "Ты выйдешь из всех каналов. Чтобы вернуться, понадобится новое приглашение.",
+        "ownerBody": "Ты выйдешь из всех каналов, а владельцем станет администратор или участник, который в команде дольше всех.",
+        "confirm": "Выйти из команды"
+      },
+      "delete": {
+        "row": "Удалить команду",
+        "title": "Удалить команду {team}?",
+        "body": "Все каналы и сообщения будут удалены у всех, а ссылки-приглашения перестанут работать. Это действие нельзя отменить.",
+        "confirm": "Удалить команду"
+      },
+      "notify": {
+        "all": "Все сообщения",
+        "mentions": "Только @упоминания",
+        "none": "Ничего"
+      },
+      "menu": {
+        "label": "Параметры: {team}",
+        "invite": "Пригласить людей",
+        "settings": "Настройки команды",
+        "report": "Пожаловаться на команду…"
+      },
+      "settings": {
+        "title": "Настройки: {team}",
+        "name": "Название команды",
+        "notifications": "Уведомления",
+        "tabs": {
+          "general": "Основные",
+          "channels": "Каналы",
+          "members": "Участники",
+          "invites": "Приглашения"
+        },
+        "channelCount": {
+          "few": "{count} канала из {max}",
+          "many": "{count} каналов из {max}",
+          "one": "{count} канал из {max}",
+          "other": "{count} канала из {max}"
+        }
+      },
+      "picture": {
+        "add": "Добавить фото",
+        "change": "Сменить фото",
+        "remove": "Удалить изображение",
+        "filter": "Изображения",
+        "failed": "Не удалось установить изображение"
+      }
+    },
+    "emoji": {
+      "title": "Эмодзи",
+      "search": "Поиск эмодзи",
+      "noResults": "Эмодзи не найдены",
+      "skinTone": "Тон кожи",
+      "sections": {
+        "recent": "Недавние",
+        "smileys": "Смайлики и эмоции",
+        "people": "Люди и тело",
+        "nature": "Животные и природа",
+        "food": "Еда и напитки",
+        "travel": "Путешествия и места",
+        "activities": "Занятия",
+        "objects": "Предметы",
+        "symbols": "Символы",
+        "flags": "Флаги"
+      },
+      "tones": {
+        "default": "По умолчанию",
+        "light": "Светлый",
+        "mediumLight": "Умеренно светлый",
+        "medium": "Средний",
+        "mediumDark": "Умеренно тёмный",
+        "dark": "Тёмный"
+      }
+    },
+    "notify": {
+      "title": "Уведомления",
+      "all": "Все сообщения",
+      "mentions": "Только @упоминания",
+      "none": "Никакие"
+    },
+    "more": {
+      "profile": "Открыть профиль",
+      "report": "Пожаловаться на {name}",
+      "groupSettings": "Участники и настройки",
+      "leaveGroup": "Выйти из группы",
+      "leaveChannel": "Выйти из канала"
+    },
+    "friends": {
+      "title": "Друзья",
+      "waiting": "Ждут твоего ответа",
+      "sent": "Отправленные",
+      "cancel": "Отменить",
+      "handleOrLink": "@имя или ссылка-приглашение",
+      "openLink": "Открыть приглашение",
+      "already": "Друзья",
+      "sentShort": "Заявка отправлена"
+    },
+    "problem": {
+      "signedOutTitle": "Ты вышел(а) из аккаунта",
+      "signedOutBody": "Войди снова, чтобы видеть свои сообщения.",
+      "signIn": "Войти",
+      "failedTitle": "Сообщения не загрузились",
+      "failedBody": "Проверь подключение и снова открой Сообщения."
     }
   }
 }

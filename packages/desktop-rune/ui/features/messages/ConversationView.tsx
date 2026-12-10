@@ -1,25 +1,28 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollPos } from "../../rune";
-import type { SocialConversation, SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
-import { useT, useTPlural } from "@/shared/i18n";
+import type { SocialConversation, SocialConversationKind, SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
+import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
+import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { Markdown as ChatMarkdown } from "../../chat/Markdown";
-import { Panel } from "../../shell/topbar/chrome";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { useChatSurfaceLook } from "../../chat/chat-text";
 import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
-import { messagesNav, useMessagesNav } from "./messages-nav";
+import { messagesNav, useMessagesNav, useSidebarCollapsed } from "./messages-nav";
 import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox } from "./social-source";
 import { messagesLinks } from "./messages-links";
+import { EmojiPicker } from "./EmojiPicker";
+import { textDir } from "./text-dir";
+import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
 import { useThreadWindow } from "./thread-window";
 import { handleBesideName } from "./person-name";
+import { messagesPanel, useMessagesPanel } from "./search/panel-store";
 import { rune } from "../../chat/engine";
 import { clockTime, sameDay } from "./time";
 
@@ -75,7 +78,7 @@ export function buildRows(messages: SocialMessage[], lastReadSeq: number, unread
   return rows;
 }
 
-export function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
+export function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>, kind?: SocialConversationKind): string {
   const name = (id: string | undefined) => (id ? (people[id]?.name.split(" ")[0] ?? t("messages.someone")) : t("messages.someone"));
   const e = m.system!;
   const actorId = "actorId" in e ? e.actorId : undefined;
@@ -83,6 +86,7 @@ export function systemText(m: SocialMessage, people: Record<string, SocialPerson
   const actor = name(actorId);
   switch (e.event) {
     case "created":
+      if (kind === "channel") return byMe ? t("messages.system.youCreatedChannel") : t("messages.system.createdChannel", { name: actor });
       return byMe ? t("messages.system.youCreated") : t("messages.system.created", { name: actor });
     case "added": {
       const others = e.targetIds.filter((id) => id !== meId).map(name).join(", ");
@@ -132,8 +136,8 @@ export function MessageText({ m, color }: { m: SocialMessage; color: string }) {
             .map((p) => (p.startsWith("@") ? { t: p, c: t.c.primary, w: 550 } : /^https?:/u.test(p) ? { t: p, c: t.c.primary, href: p } : { t: p })),
     [rich, text, t.c.primary],
   );
-  if (rich) return <ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} />;
-  return <text size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
+  if (rich) return <col minW={0} dir={textDir(text)}><ChatMarkdown text={text} cacheKey={`social:${m.id}:${m.editedAt ?? 0}`} chat={{ ...CHAT_TEXT, color }} /></col>;
+  return <text dir={textDir(text)} size={s.text.size} weight={s.text.weight} lineHeight={s.text.lineHeight} color={color} selectable wrapAnywhere spans={spans} onLink={onMessageLink} />;
 }
 export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNullable<SocialMessage["replyTo"]>; mine: boolean; conversationId: string }) {
   const tk = useTokens();
@@ -145,7 +149,7 @@ export function ReplyQuote({ preview, mine, conversationId }: { preview: NonNull
         <text {...NAME} size={fontSize.xs} color={mine ? tk.c.chatUserBubbleText : tk.c.textStrong} nowrap truncate>
           {preview.authorName}
         </text>
-        <text {...SMALL} size={fontSize.sm} color={mine ? mixOklch(tk.c.chatUserBubbleText, 75, "transparent") : tk.c.textWeak} maxLines={2} truncate>
+        <text {...SMALL} size={fontSize.sm} color={mine ? mixOklch(tk.c.chatUserBubbleText, 75, "transparent") : tk.c.textWeak} maxLines={2} truncate dir={textDir(preview.text)}>
           {preview.text}
         </text>
       </col>
@@ -213,26 +217,6 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
   );
 }
 
-const PICKER_EMOJI = ["👍", "❤️", "😂", "🎉", "😮", "🙏", "🔥", "👀", "💯", "🙌", "😢", "👏", "✅", "🤔", "😍", "🚀"];
-
-/** Pick a reaction from beside a message. */
-function ReactionPicker({ anchor, onClose, onPick }: { anchor: string; onClose: () => void; onPick: (emoji: string) => void }) {
-  const t = useT();
-  const tk = useTokens();
-  return (
-    <Panel id={`${anchor}-picker`} anchor={anchor} open onClose={onClose} side="top" align="center" gap={6} w={8 * 34 + 16} label={t("messages.actions.react")}>
-      <row w="full" pad={8} wrap gap={2}>
-        {PICKER_EMOJI.map((emoji) => (
-          <box key={emoji} id={`${anchor}-emoji-${emoji}`} role="button" label={emoji} focusable w={32} h={32} center radius={radius.md} hover={mixOklch(tk.c.foreground, 9, "transparent")} onPress={() => { onPick(emoji); onClose(); }}>
-            <text size={fontSize.xl} lineHeight={22}>
-              {emoji}
-            </text>
-          </box>
-        ))}
-      </row>
-    </Panel>
-  );
-}
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
   const src = useAttachmentSource(conversationId, attachment.id);
@@ -358,12 +342,13 @@ function HoverActions({ m, conversationId, mine, author }: { m: SocialMessage; c
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
       <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: author?.name.split(" ")[0], text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
-      {picker ? <ReactionPicker anchor={pickerAnchor} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} /> : null}
+      <EmojiPicker id={`${pickerAnchor}-picker`} anchor={pickerAnchor} open={picker} onClose={() => setPicker(false)} onPick={(emoji) => react(conversationId, m, emoji)} />
     </row>
   );
 }
 
 export const MessageRow = memo(function MessageRow({ m, first, mine, author, showName, conversationId, highlight = false, editing = false, actions = true }: { m: SocialMessage; first: boolean; last?: boolean; mine: boolean; author: SocialPerson | undefined; showName: boolean; conversationId: string; highlight?: boolean; editing?: boolean; actions?: boolean }) {
+  const locale = useLocale();
   const t = useT();
   const tk = useTokens();
   const s = useChatSurfaceLook();
@@ -388,7 +373,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
     </col>
   ) : null;
   return (
-    <row w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+    <row id={`messages-msg-${m.seq}`} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
       {mine ? null : first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
@@ -408,7 +393,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
               </text>
             ) : null}
             <text {...SMALL} color={tk.c.textWeaker} nowrap>
-              {clockTime(m.createdAt)}
+              {clockTime(m.createdAt, locale)}
             </text>
           </row>
         ) : null}
@@ -468,7 +453,7 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
       {conversation.kind === "dm" ? (
         <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} src={p.peer?.avatarUrl} size={64} />
       ) : conversation.kind === "group" ? (
-        <GroupAvatar size={64} />
+        <GroupAvatar size={64} src={conversation.avatarUrl} />
       ) : (
         <box w={64} h={64} center radius={radius["4xl"]} fill={mixOklch(tk.c.foreground, tk.dark ? 8 : 5, "transparent")}>
           <ChannelGlyph size={28} isPrivate={conversation.private} color={tk.c.textBase} />
@@ -525,11 +510,71 @@ export function useConversationPresentation(conversation: SocialConversation | n
   return { title: conversation.title, subtitle, team, peer };
 }
 
+export function ConversationMenu({ conversation }: { conversation: SocialConversation }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const notify = (level: SocialConversation["notify"]) => void socialCall("social.setNotify", { conversationId: conversation.id, notify: level }).catch(() => showToast(t("messages.failed")));
+  const peer = conversation.peer;
+  const first = peer?.name.split(" ")[0] ?? conversation.title;
+  return (
+    <DropdownMenu
+      id="messages-header-more"
+      open={open}
+      onOpenChange={setOpen}
+      side="bottom"
+      align="end"
+      minW={230}
+      trigger={(trigger) => <IconButton id={trigger.id} icon={Icons.stella.MoreHorizontal} label={t("messages.header.more")} title={t("messages.header.more")} size="md" expanded={trigger.open} onPress={trigger.toggle} />}
+    >
+      <MenuLabel>{t("messages.notify.title")}</MenuLabel>
+      <MenuRadioItem id="messages-notify-all" checked={conversation.notify === "all"} onSelect={() => notify("all")}>
+        {t("messages.notify.all")}
+      </MenuRadioItem>
+      <MenuRadioItem id="messages-notify-mentions" checked={conversation.notify === "mentions"} onSelect={() => notify("mentions")}>
+        {t("messages.notify.mentions")}
+      </MenuRadioItem>
+      <MenuRadioItem id="messages-notify-none" checked={conversation.notify === "none"} onSelect={() => notify("none")}>
+        {t("messages.notify.none")}
+      </MenuRadioItem>
+      <MenuSeparator />
+      {conversation.kind === "dm" && peer ? (
+        <>
+          <MenuItem id="messages-more-profile" icon={MessagesIcons.Users} onSelect={() => messagesLinks.openPerson(peer)}>
+            {t("messages.more.profile")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem id="messages-more-report" icon={MessagesIcons.Flag} destructive onSelect={() => messageDialogs.open({ kind: "report", target: { kind: "person", personId: peer.id }, personId: peer.id, name: first })}>
+            {t("messages.more.report", { name: first })}
+          </MenuItem>
+          <MenuItem id="messages-more-block" icon={MessagesIcons.Ban} destructive onSelect={() => messageDialogs.open({ kind: "block", personId: peer.id, name: first })}>
+            {t("messages.actions.block", { name: first })}
+          </MenuItem>
+        </>
+      ) : conversation.kind === "group" ? (
+        <>
+          <MenuItem id="messages-more-members" icon={MessagesIcons.Users} onSelect={() => messagesLinks.teamAdmin({ kind: "members", conversationId: conversation.id })}>
+            {t("messages.more.groupSettings")}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem id="messages-more-leave" icon={Icons.stella.LogOut} destructive onSelect={() => messageDialogs.open({ kind: "leave", conversationId: conversation.id, title: conversation.title })}>
+            {t("messages.more.leaveGroup")}
+          </MenuItem>
+        </>
+      ) : (
+        <MenuItem id="messages-more-leave" icon={Icons.stella.LogOut} destructive onSelect={() => messageDialogs.open({ kind: "leave", conversationId: conversation.id, title: `#${conversation.title}` })}>
+          {t("messages.more.leaveChannel")}
+        </MenuItem>
+      )}
+    </DropdownMenu>
+  );
+}
 /** The conversation's name, who it is with, and its actions; drawn above the conversation where the list sits beside it. */
 export function ConversationHeader({ conversation }: { conversation: SocialConversation }) {
   const t = useT();
   const tk = useTokens();
   const p = useConversationPresentation(conversation)!;
+  const panel = useMessagesPanel();
+  const listHidden = useSidebarCollapsed();
   return (
     <row w="full" h={52} px={16} gap={12} align="center" shrink={false} borderSides={[0, 0, 1, 0]} border={tk.c.borderWeak}>
       {conversation.kind === "channel" ? (
@@ -537,16 +582,16 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
           <ChannelGlyph size={16} isPrivate={conversation.private} color={tk.c.textBase} />
         </box>
       ) : conversation.kind === "group" ? (
-        <GroupAvatar size={30} />
+        <GroupAvatar size={30} src={conversation.avatarUrl} />
       ) : (
         <PersonAvatar id={p.peer?.id ?? conversation.id} name={conversation.title} size={30} presence={p.peer?.presence} />
       )}
       <col grow={1} minW={0}>
         <row gap={8} align="center">
-          <text {...HEADER_TITLE} color={tk.c.textStrong} nowrap truncate shrink>
+          <text {...HEADER_TITLE} color={tk.c.textStrong} nowrap truncate shrink dir={textDir(conversation.title)}>
             {conversation.title}
           </text>
-          {conversation.kind === "channel" && p.team ? (
+          {conversation.kind === "channel" && p.team && conversation.topic ? (
             <text {...SMALL} size={fontSize.sm} color={tk.c.textWeaker} nowrap>
               {p.team.name}
             </text>
@@ -561,16 +606,24 @@ export function ConversationHeader({ conversation }: { conversation: SocialConve
       </col>
       <row gap={2} align="center" shrink={false}>
         <IconButton id="messages-header-call" icon={MessagesIcons.Phone} label={t("messages.header.call")} title={t("messages.header.call")} size="md" />
-        <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" />
-        <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" />
-        {conversation.kind !== "dm" ? <IconButton id="messages-header-members" icon={MessagesIcons.Users} label={t("messages.header.members")} title={t("messages.header.members")} size="md" /> : null}
-        <IconButton id="messages-header-more" icon={Icons.stella.MoreHorizontal} label={t("messages.header.more")} title={t("messages.header.more")} size="md" />
+        <IconButton id="messages-header-pins" icon={MessagesIcons.Pin} label={t("messages.header.pins")} title={t("messages.header.pins")} size="md" active={panel.kind === "pins"} onPress={() => messagesPanel.toggle("pins")} />
+        <IconButton id="messages-header-search" icon={Icons.stella.Search} label={t("messages.header.search")} title={t("messages.header.search")} size="md" active={panel.kind === "search"} onPress={() => messagesPanel.toggle("search")} />
+        {p.team && listHidden ? <TeamMenuButton team={p.team} size="md" /> : null}
+        {conversation.kind !== "dm" ? <IconButton id="messages-header-members" icon={MessagesIcons.Users} label={t("messages.header.members")} title={t("messages.header.members")} size="md" onPress={() => messagesLinks.teamAdmin({ kind: "members", conversationId: conversation.id })} /> : null}
+        <ConversationMenu conversation={conversation} />
       </row>
     </row>
   );
 }
 
 /** One conversation's messages: day lines, the unread line, people's bubbles with their pictures, and who is typing. */
+/** Same fade as Stella's chat where the timeline runs under the composer and dock. */
+const END_FADE_STOPS: [number, number][] = [
+  [0.4, 0.86],
+  [0.72, 0.62],
+  [1, 0.4],
+];
+
 export const ConversationTimeline = memo(function ConversationTimeline({ conversationId, topInset, bottomInset }: { conversationId: string; topInset: number; bottomInset: number }) {
   const t = useT();
   const tPlural = useTPlural();
@@ -625,11 +678,12 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
     if (readMark.unread <= 0 || nav.jump) return;
     const firstUnread = readMark.lastReadSeq + 1;
     void win.reveal(firstUnread).then((found) => {
-      if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "unread", 120), 60);
+      if (found) setTimeout(() => void rune().scroll.toKey(scrollId, "messages-unread-line", 120), 60);
     });
   }, [win, readMark, nav.jump, scrollId]);
 
   const jump = nav.jump && nav.jump.conversationId === conversationId ? nav.jump : null;
+  const viewportRef = useRef(600);
   useEffect(() => {
     if (!jump || !win) return;
     let live = true;
@@ -637,8 +691,10 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       if (!live) return;
       messagesNav.clearJump();
       if (!found) return;
+      const centre = () => void rune().scroll.toKey(scrollId, `messages-msg-${jump.seq}`, Math.max(topInset + 24, viewportRef.current / 2 - 48));
       setTimeout(() => {
-        void rune().scroll.toKey(scrollId, `m-${jump.seq}`, 160);
+        centre();
+        setTimeout(centre, 220);
         setHighlight(jump.seq);
         setTimeout(() => setHighlight((h) => (h === jump.seq ? null : h)), 1600);
       }, 60);
@@ -651,6 +707,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const onScroll = useCallback(
     (p: ScrollPos) => {
       const viewport = p.viewport[1];
+      viewportRef.current = viewport;
       const fromEnd = p.maxY - p.y;
       const atEnd = fromEnd < 24;
       if (atEnd !== atEndRef.current) {
@@ -680,7 +737,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
   const newSinceAway = conversation.unread;
   return (
     <box w="full" h="full">
-      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup>
+      <col id={scrollId} w="full" h="full" scrollY stickBottom={!win.detached} onScroll={onScroll} selectionGroup scrollFade={bottomInset > 0 ? { bottom: { size: bottomInset, stops: END_FADE_STOPS } } : undefined}>
         <col w="full" grow={1} />
         <col w="full" maxW={CONTENT_MAX_W} selfAlign="center" px={24} pt={topInset} pb={bottomInset}>
           {win.hasOlder ? (
@@ -710,9 +767,9 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
                 );
               if (row.kind === "system")
                 return (
-                  <row key={row.key} w="full" justify="center" py={6}>
+                  <row key={row.key} id={`messages-msg-${row.message.seq}`} w="full" justify="center" py={6}>
                     <text {...SMALL} color={tk.c.textWeaker} textAlign="center">
-                      {systemText(row.message, people, meId, t)}
+                      {systemText(row.message, people, meId, t, conversation?.kind)}
                     </text>
                   </row>
                 );

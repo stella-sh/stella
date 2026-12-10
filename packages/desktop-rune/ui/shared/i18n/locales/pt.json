@@ -4424,7 +4424,13 @@
         "other": "Pedidos de amizade"
       },
       "direct": "Mensagens diretas",
-      "teams": "Equipes"
+      "teams": "Equipes",
+      "friendsBadge": {
+        "many": "{count} de pedidos de amizade",
+        "one": "{count} pedido de amizade",
+        "other": "{count} pedidos de amizade"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Aceitar",
@@ -4445,7 +4451,7 @@
       "delete": "Excluir",
       "report": "Denunciar mensagem…",
       "block": "Bloquear {name}",
-      "remove": "Remove message"
+      "remove": "Remover mensagem"
     },
     "header": {
       "call": "Iniciar chamada",
@@ -4464,17 +4470,19 @@
       "pinned": "{name} fixou uma mensagem",
       "callStarted": "{name} iniciou uma chamada",
       "callEnded": "Chamada encerrada",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Você criou este grupo",
+      "youAdded": "Você adicionou {people}",
+      "addedYou": "{name} adicionou você",
+      "addedYouAnd": "{name} adicionou você e {people}",
+      "youJoined": "Você entrou",
+      "youLeft": "Você saiu",
+      "youRemoved": "Você removeu {person}",
+      "removedYou": "{name} removeu você",
+      "youRenamed": "Você mudou o nome para {title}",
+      "youPinned": "Você fixou uma mensagem",
+      "youCallStarted": "Você iniciou uma chamada",
+      "createdChannel": "{name} criou este canal",
+      "youCreatedChannel": "Você criou este canal"
     },
     "activity": {
       "typingOne": "{name} está digitando",
@@ -4485,13 +4493,13 @@
       "person": "Mensagem para {name}",
       "group": "Mensagem para {name}",
       "channel": "Mensagem em #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Você não pode enviar mensagens aqui"
     },
     "empty": {
       "title": "Nenhuma conversa aberta",
       "body": "Escolha alguém à esquerda ou adicione um amigo para começar.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Nenhuma conversa ainda",
+      "firstBody": "Adicione um amigo pelo @usuario dele ou compartilhe seu link de convite."
     },
     "addFriend": {
       "title": "Adicionar um amigo",
@@ -4508,72 +4516,74 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Pesquisar",
+      "clear": "Limpar pesquisa",
+      "placeholderIn": "Pesquisar em {place}",
+      "placeholderEverywhere": "Pesquisar em todas as mensagens",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Onde pesquisar",
+        "here": "Aqui",
+        "hereTitle": "Só em {name}",
+        "team": "Equipe",
+        "teamTitle": "Todos os canais que você vê em {team}",
+        "everywhere": "Em todo lugar",
+        "everywhereTitle": "Todas as suas conversas, grupos e equipes"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "De qualquer pessoa",
+      "fromAnyoneItem": "Qualquer pessoa",
+      "fromPerson": "De {name}",
+      "idleTitleIn": "Pesquisar em {place}",
+      "idleTitleEverywhere": "Pesquisar em todas as mensagens",
+      "idleBody": "Digite uma ou duas palavras. Clique em um resultado para ir até ele.",
+      "noneTitle": "Nenhuma mensagem encontrada",
+      "noneBodyIn": "Nada em {place} corresponde a “{query}”.",
+      "noneBodyEverywhere": "Nada que você pode ver corresponde a “{query}”.",
+      "failed": "A pesquisa não foi concluída. Verifique sua conexão e tente de novo.",
+      "retry": "Tentar de novo",
+      "end": "Isso é tudo",
+      "today": "Hoje {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} anexo",
+        "other": "{count} anexos",
+        "many": "{count} de anexos"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Mensagens fixadas",
+        "emptyTitle": "Nada fixado ainda",
+        "emptyBody": "Fixe uma mensagem pelo menu dela e ela fica aqui para todos nesta conversa.",
+        "failed": "As mensagens fixadas não carregaram. Verifique sua conexão e tente de novo.",
+        "unpinFailed": "Não foi possível desafixar essa mensagem. Tente de novo."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Ir para uma conversa",
+        "placeholder": "Para onde? Uma pessoa, grupo, canal ou equipe",
+        "recent": "Recentes",
+        "none": "Nenhum nome corresponde",
+        "emptyInbox": "Nenhuma conversa ainda",
+        "searchFor": "Pesquisar “{query}” nas mensagens",
+        "hintMove": "Mover",
+        "hintOpen": "Abrir",
+        "hintPeople": "Pessoas",
+        "hintChannels": "Canais",
+        "hintClose": "Fechar"
+      },
+      "withPerson": "Com {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Não deu certo. Tente de novo.",
+    "sendFailed": "Não foi possível enviar. Sua mensagem voltou para a caixa de texto.",
+    "uploadFailed": "Não foi possível enviar o arquivo. Tente de novo.",
+    "editing": "Editando",
+    "cancelEdit": "Cancelar edição",
+    "jumpLatest": "Ir para as mais recentes",
     "jumpNew": {
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "many": "{count} de mensagens novas",
+      "one": "{count} mensagem nova",
+      "other": "{count} mensagens novas"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Este é o início da sua conversa com {name}",
+      "group": "Este é o início de {name}",
+      "channel": "Boas-vindas a #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4581,39 +4591,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nova mensagem",
+      "group": "Novo grupo",
+      "team": "Nova equipe"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nova mensagem",
+      "search": "Pesquisar amigos",
+      "none": "Nenhum amigo corresponde",
+      "noFriends": "Adicione um amigo primeiro e depois mande mensagem aqui."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Cancelar",
+      "deleteTitle": "Excluir esta mensagem?",
+      "deleteBody": "Ela será removida para todos na conversa.",
+      "blockTitle": "Bloquear {name}?",
+      "blockBody": "A pessoa não poderá mandar mensagens, adicionar você nem ver quando você está ativo. Você não verá as mensagens dela. Ela não será avisada.",
+      "blockConfirm": "Bloquear",
+      "reportTitle": "Denunciar",
+      "reportMessage": "Denunciar mensagem",
+      "reportBody": "A equipe de segurança da Stella analisa as denúncias. A pessoa não fica sabendo quem a denunciou.",
+      "reportNote": "Mais alguma coisa que devemos saber (opcional)",
+      "reportSend": "Enviar denúncia",
+      "reported": "Obrigado. Sua denúncia foi enviada.",
+      "alsoBlock": "Bloquear {name} também",
+      "leaveTitle": "Sair de {title}?",
+      "leaveBody": "Você vai deixar de receber as mensagens. Alguém pode adicionar você de novo depois.",
+      "leaveConfirm": "Sair",
+      "reportPerson": "Denunciar {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Assédio ou bullying",
+      "sexual": "Conteúdo sexual",
+      "violence": "Violência ou ameaças",
+      "self_harm": "Automutilação",
+      "illegal": "Algo ilegal",
+      "other": "Outro motivo"
     },
     "phone": {
       "add": "Novo",
@@ -4752,6 +4766,386 @@
       "friends": "Amigos",
       "friendsWaiting": "Amigos, {count} pedidos aguardando",
       "sentRequests": "Enviados"
+    },
+    "profile": {
+      "title": "Seu perfil",
+      "save": "Salvar",
+      "setup": {
+        "title": "Configure seu perfil",
+        "body": "Amigos e colegas de equipe veem seu nome, @usuario e foto em Mensagens.",
+        "continue": "Continuar",
+        "findable": "As pessoas só encontram você pelo seu @usuario exato ou pelo seu link de convite."
+      },
+      "signIn": {
+        "title": "Entre para usar Mensagens",
+        "body": "Mensagens usa sua conta Stella para falar com amigos e colegas de equipe.",
+        "action": "Entrar"
+      },
+      "name": {
+        "label": "Nome",
+        "placeholder": "Seu nome"
+      },
+      "handle": {
+        "label": "Nome de usuário",
+        "placeholder": "usuario",
+        "invalid": "De {min} a {max} letras, números ou sublinhados",
+        "taken": "@{handle} já está em uso",
+        "try": "Tente"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "O que você está fazendo?",
+        "clear": "Limpar status"
+      },
+      "picture": {
+        "add": "Adicionar foto",
+        "change": "Trocar foto",
+        "remove": "Remover",
+        "filter": "Imagens",
+        "failed": "Não foi possível definir sua foto"
+      },
+      "sections": {
+        "privacy": "Privacidade",
+        "invite": "Seu link de convite",
+        "blocked": "Bloqueados"
+      },
+      "showActive": {
+        "label": "Mostrar quando estou online",
+        "desc": "Amigos e colegas de equipe veem um ponto quando você está aqui."
+      },
+      "requests": {
+        "label": "Quem pode enviar pedidos de amizade para você",
+        "everyone": "Todos",
+        "shared": "Pessoas dos seus grupos e equipes",
+        "nobody": "Ninguém"
+      },
+      "privacyNote": "Mensagens não envia confirmações de leitura.",
+      "invite": {
+        "hint": "Qualquer pessoa com este link pode adicionar você como amigo.",
+        "rotate": "Novo link",
+        "reset": "Seu link antigo não funciona mais",
+        "title": "Convite",
+        "failedTitle": "Este convite não funciona",
+        "friendBody": "{name} enviou um convite de amizade para você.",
+        "friends": "Você e {name} são amigos.",
+        "requested": "Aguardando {name} aceitar.",
+        "blocked": "Você bloqueou {name}. Desbloqueie a pessoa primeiro.",
+        "yours": "Este é o seu próprio link de convite.",
+        "teamBody": "Você recebeu um convite para entrar nesta equipe.",
+        "teamJoined": "Você já faz parte desta equipe.",
+        "join": "Entrar na equipe",
+        "done": "Concluído"
+      },
+      "blocked": {
+        "none": "Você não bloqueou ninguém.",
+        "hint": "As pessoas bloqueadas não são avisadas. As mensagens e os pedidos delas não chegam até você."
+      },
+      "relation": {
+        "self": "Você",
+        "friend": "Amigos",
+        "outgoing": "Pedido enviado",
+        "incoming": "Quer adicionar você como amigo",
+        "blocked": "Você bloqueou"
+      },
+      "card": {
+        "message": "Mensagem",
+        "addFriend": "Adicionar amigo",
+        "requested": "Solicitado",
+        "cancelRequest": "Cancelar pedido",
+        "unblock": "Desbloquear",
+        "editProfile": "Editar perfil",
+        "more": "Mais",
+        "setNickname": "Definir apelido",
+        "changeNickname": "Mudar apelido",
+        "nicknameLabel": "Apelido",
+        "nicknameHint": "Só você vê isso. A Stella também sabe.",
+        "remove": "Desfazer amizade",
+        "removeTitle": "Desfazer amizade com {name}?",
+        "removeBody": "As mensagens anteriores continuam aqui.",
+        "block": "Bloquear",
+        "report": "Denunciar…"
+      },
+      "errors": {
+        "offline": "Não foi possível conectar à Stella. Verifique sua conexão e tente de novo.",
+        "generic": "Não deu certo. Tente de novo.",
+        "handleTaken": "Esse nome de usuário já está em uso.",
+        "needsAccount": "Mensagens precisa de uma conta Stella. Entre primeiro.",
+        "suspended": "No momento, sua conta pode ler Mensagens, mas não pode enviar nem alterar nada.",
+        "limited": "Sua conta não pode adicionar novas pessoas até que uma análise seja concluída.",
+        "noProfile": "Configure seu perfil primeiro.",
+        "rateLimited": "Muitas tentativas. Espere um pouco e tente de novo.",
+        "unavailable": "Mensagens não está disponível no momento.",
+        "picturesUnavailable": "As fotos ainda não estão disponíveis.",
+        "inviteGone": "Este link de convite expirou ou foi desativado.",
+        "notTakingRequests": "Esta pessoa não está aceitando pedidos de amizade no momento.",
+        "cantMessage": "Você pode mandar mensagens para amigos e pessoas das suas equipes.",
+        "youBlocked": "Você bloqueou esta pessoa. Desbloqueie a pessoa primeiro.",
+        "ownInvite": "Este é o seu próprio link de convite."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Proprietário",
+        "admin": "Administrador"
+      },
+      "add": "Adicionar",
+      "addPeople": "Adicionar pessoas",
+      "back": "Voltar",
+      "done": "Concluído",
+      "save": "Salvar",
+      "optional": "Opcional",
+      "loading": "Carregando…",
+      "copied": "Copiado",
+      "copyLink": "Copiar link",
+      "noMatches": "Ninguém corresponde",
+      "searchPeople": "Pesquisar pessoas",
+      "searchFriends": "Pesquisar amigos",
+      "searchMembers": "Pesquisar membros",
+      "youHandle": "@{handle} · você",
+      "message": "Enviar mensagem para {name}",
+      "report": "Denunciar {name}…",
+      "memberActions": "Ações para {name}",
+      "selected": {
+        "many": "{count} de selecionados",
+        "one": "{count} selecionado",
+        "other": "{count} selecionados"
+      },
+      "makeAdmin": "Tornar administrador",
+      "removeAdmin": "Remover como administrador",
+      "removeFromTeam": "Remover da equipe",
+      "removeFromGroup": "Remover do grupo",
+      "banFromTeam": "Banir da equipe",
+      "banned": "Banidos",
+      "unban": "Desbanir",
+      "kick": {
+        "title": "Remover {name}?",
+        "body": "{name} sai de {team} e dos canais dela. A pessoa pode voltar com um link de convite.",
+        "confirm": "Remover"
+      },
+      "ban": {
+        "title": "Banir {name}?",
+        "body": "{name} sai de {team} e não pode voltar, nem com um link de convite, até que um administrador remova o banimento.",
+        "confirm": "Banir"
+      },
+      "groupRemove": {
+        "title": "Remover {name}?",
+        "body": "{name} sai de {group}. A pessoa continua com as mensagens anteriores.",
+        "confirm": "Remover"
+      },
+      "removeMessage": {
+        "title": "Remover esta mensagem?",
+        "body": "Ela é removida para todos aqui. Quem escreveu não é avisado.",
+        "confirm": "Remover"
+      },
+      "create": {
+        "title": "Criar uma equipe",
+        "body": "Sua organização em um só lugar: canais em que as pessoas podem entrar e #general para todos.",
+        "name": "Nome da equipe",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Criar equipe",
+        "haveLink": "Tem um link de convite?"
+      },
+      "join": {
+        "title": "Entrar em uma equipe",
+        "body": "Cole o link de convite que você recebeu.",
+        "link": "Link de convite",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Prefiro criar uma equipe",
+        "continue": "Continuar"
+      },
+      "invite": {
+        "title": "Convidar pessoas para {team}",
+        "link": "Link de convite",
+        "making": "Criando um link…",
+        "editLink": "Configurações do link",
+        "newLink": "Novo link de convite",
+        "addFriends": "Adicionar amigos diretamente",
+        "noFriends": "Todos os seus amigos já estão nesta equipe.",
+        "add": "Adicionar",
+        "added": "Adicionado",
+        "notAdmin": "Só o proprietário e os administradores da equipe podem convidar pessoas. Peça um link a um deles."
+      },
+      "invites": {
+        "active": "Links ativos",
+        "none": "Nenhum link de convite ativo",
+        "expireAfter": "Expira em",
+        "maxUsesLabel": "Máximo de usos",
+        "noLimit": "Sem limite",
+        "maxUses": "Usos: {count}",
+        "neverExpires": "Nunca expira",
+        "expires": "Expira em {when}",
+        "uses": "Usos: {count}",
+        "usesOf": "Usos: {count} de {max}",
+        "expiry": {
+          "1h": "1 hora",
+          "1d": "1 dia",
+          "7d": "7 dias",
+          "30d": "30 dias",
+          "never": "Nunca"
+        },
+        "revoke": "Revogar link",
+        "revokeTitle": "Revogar este link?",
+        "revokeBody": "Ele para de funcionar na hora. Quem já entrou continua na equipe."
+      },
+      "browse": {
+        "title": "Explorar canais",
+        "search": "Pesquisar canais",
+        "none": "Nenhum canal ainda",
+        "everyone": "Todos",
+        "joined": "Participando",
+        "join": "Entrar",
+        "leave": "Sair",
+        "lastActive": "Última mensagem: {when}",
+        "quiet": "Nenhuma mensagem ainda"
+      },
+      "channel": {
+        "createTitle": "Criar um canal",
+        "createShort": "Novo canal",
+        "create": "Criar canal",
+        "editTitle": "Editar #{name}",
+        "edit": "Editar canal",
+        "name": "Nome",
+        "namePlaceholder": "revisoes-de-design",
+        "showsAs": "Aparece como #{name}",
+        "nameRule": "Use letras minúsculas, números e hifens.",
+        "topic": "Assunto",
+        "topicPlaceholder": "Para que serve",
+        "private": "Canal privado",
+        "privateBody": "Só as pessoas adicionadas podem ver. Isso não pode ser alterado depois.",
+        "privateTag": "Privado",
+        "isPrivate": "Privado: só as pessoas adicionadas podem ver.",
+        "delete": "Excluir canal",
+        "deleteTitle": "Excluir #{name}?",
+        "deleteBody": "As mensagens dele são excluídas para todos. Não é possível desfazer.",
+        "deleteConfirm": "Excluir canal"
+      },
+      "members": {
+        "title": "Membros de {name}",
+        "addTitle": "Adicionar pessoas a {name}",
+        "everyone": "Todos da equipe · {count}",
+        "allInChannel": "Todos da equipe já estão aqui."
+      },
+      "group": {
+        "newTitle": "Novo grupo",
+        "name": "Nome do grupo",
+        "namePlaceholder": "Escalada no fim de semana",
+        "create": "Criar grupo",
+        "noOneToAdd": "Ninguém para adicionar ainda. Primeiro adicione amigos ou entre em uma equipe."
+      },
+      "leaveChannel": {
+        "title": "Sair de #{name}?",
+        "body": "Você pode entrar de novo em Explorar canais.",
+        "privateBody": "É privado: alguém do canal precisa adicionar você de novo.",
+        "confirm": "Sair do canal"
+      },
+      "leaveGroup": {
+        "title": "Sair de {name}?",
+        "body": "Você para de receber as mensagens do grupo e não pode mais enviar. Alguém precisa adicionar você de novo.",
+        "confirm": "Sair do grupo"
+      },
+      "leave": {
+        "row": "Sair da equipe",
+        "title": "Sair de {team}?",
+        "body": "Você sai de todos os canais. Para voltar, vai precisar de um novo convite.",
+        "ownerBody": "Você sai de todos os canais, e um administrador, ou o membro mais antigo, passa a ser o proprietário.",
+        "confirm": "Sair da equipe"
+      },
+      "delete": {
+        "row": "Excluir equipe",
+        "title": "Excluir {team}?",
+        "body": "Todos os canais e mensagens são excluídos para todos, e os links de convite param de funcionar. Não é possível desfazer.",
+        "confirm": "Excluir equipe"
+      },
+      "notify": {
+        "all": "Todas as mensagens",
+        "mentions": "Só @menções",
+        "none": "Nada"
+      },
+      "menu": {
+        "label": "Opções de {team}",
+        "invite": "Convidar pessoas",
+        "settings": "Configurações da equipe",
+        "report": "Denunciar equipe…"
+      },
+      "settings": {
+        "title": "Configurações de {team}",
+        "name": "Nome da equipe",
+        "notifications": "Notificações",
+        "tabs": {
+          "general": "Geral",
+          "channels": "Canais",
+          "members": "Membros",
+          "invites": "Convites"
+        },
+        "channelCount": {
+          "many": "{count} de canais de {max}",
+          "one": "{count} canal de {max}",
+          "other": "{count} canais de {max}"
+        }
+      },
+      "picture": {
+        "add": "Adicionar foto",
+        "change": "Trocar foto",
+        "remove": "Remover imagem",
+        "filter": "Imagens",
+        "failed": "Não foi possível definir a imagem"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Pesquisar emoji",
+      "noResults": "Nenhum emoji encontrado",
+      "skinTone": "Tom de pele",
+      "sections": {
+        "recent": "Usados recentemente",
+        "smileys": "Carinhas e emoções",
+        "people": "Pessoas e corpo",
+        "nature": "Animais e natureza",
+        "food": "Comida e bebida",
+        "travel": "Viagens e lugares",
+        "activities": "Atividades",
+        "objects": "Objetos",
+        "symbols": "Símbolos",
+        "flags": "Bandeiras"
+      },
+      "tones": {
+        "default": "Padrão",
+        "light": "Claro",
+        "mediumLight": "Médio-claro",
+        "medium": "Médio",
+        "mediumDark": "Médio-escuro",
+        "dark": "Escuro"
+      }
+    },
+    "notify": {
+      "title": "Notificações",
+      "all": "Todas as mensagens",
+      "mentions": "Só @menções",
+      "none": "Nenhuma"
+    },
+    "more": {
+      "profile": "Ver perfil",
+      "report": "Denunciar {name}",
+      "groupSettings": "Membros e configurações",
+      "leaveGroup": "Sair do grupo",
+      "leaveChannel": "Sair do canal"
+    },
+    "friends": {
+      "title": "Amigos",
+      "waiting": "Aguardando você",
+      "sent": "Enviados",
+      "cancel": "Cancelar",
+      "handleOrLink": "@usuario ou link de convite",
+      "openLink": "Abrir convite",
+      "already": "Amigos",
+      "sentShort": "Pedido enviado"
+    },
+    "problem": {
+      "signedOutTitle": "Você saiu da conta",
+      "signedOutBody": "Entre de novo para ver suas mensagens.",
+      "signIn": "Entrar",
+      "failedTitle": "As mensagens não carregaram",
+      "failedBody": "Verifique sua conexão e abra Mensagens de novo."
     }
   }
 }

@@ -3,13 +3,14 @@ import type { SocialConversation, SocialPerson, SocialSearchHit } from "@stella/
 import { SOCIAL_LIMITS } from "@stella/contracts/backend/social";
 import type { InputKeyEvent } from "../../../../host/rune-jsx/props";
 import { useT } from "@/shared/i18n";
-import { Button, DropdownMenu, EmptyState, Icon, IconButton, Icons, MenuItem, MenuRadioItem, MenuSeparator, Segmented, WorkingDots, fieldEdge, fieldLook, FIELD_H, FIELD_RADIUS, FIELD_TEXT, type SegmentedItem } from "../../../kit";
+import { Button, DropdownMenu, EmptyState, Icon, IconButton, Icons, MenuRadioItem, MenuSeparator, Segmented, WorkingDots, fieldEdge, fieldLook, FIELD_H, FIELD_RADIUS, FIELD_TEXT, type SegmentedItem } from "../../../kit";
 import { fontSize, look, radius, useTokens } from "../../../theme";
 import { rune } from "../../../chat/engine";
 import { PersonAvatar } from "../PersonAvatar";
+import { handleBesideName } from "../person-name";
 import { socialCall, useSocialContacts, useSocialInbox } from "../social-source";
 import { messagesPanel, useMessagesPanel, type SearchScope } from "./panel-store";
-import { MessageCard, placesOf } from "./MessageCard";
+import { MessageCard, placesOf, type ConversationPlace } from "./MessageCard";
 import { jumpToMessage, searchTerms } from "./hit-text";
 
 const FIELD_ID = "messages-search-field";
@@ -31,6 +32,9 @@ type Results = {
   loadingMore: boolean;
 };
 
+let lastResults: Results | null = null;
+let lastActive: { key: string; index: number } = { key: "", index: -1 };
+
 const hitId = (hit: SocialSearchHit) => `messages-search-hit-${hit.conversationId.replace(/[^\w-]/gu, "_")}-${hit.message.seq}`;
 
 function useSearchTarget(conversation: SocialConversation | null, scope: SearchScope): { scope: SearchScope; target: Target } {
@@ -41,7 +45,7 @@ function useSearchTarget(conversation: SocialConversation | null, scope: SearchS
   return { scope: "everywhere", target: {} };
 }
 
-function FromFilter({ target, scope, fromPersonId, meId }: { target: Target; scope: SearchScope; fromPersonId: string | null; meId: string | undefined }) {
+function FromFilter({ target, scope, fromPersonId, fromName, meId }: { target: Target; scope: SearchScope; fromPersonId: string | null; fromName: string | null; meId: string | undefined }) {
   const t = useT();
   const tk = useTokens();
   const contacts = useSocialContacts();
@@ -65,7 +69,7 @@ function FromFilter({ target, scope, fromPersonId, meId }: { target: Target; sco
     const list = scope === "everywhere" ? (contacts?.friends ?? []) : (members ?? []);
     return list.filter((p) => p.id !== meId).sort((a, b) => a.name.localeCompare(b.name));
   }, [contacts, members, meId, scope]);
-  const chosen = fromPersonId === null ? null : fromPersonId === meId ? { id: meId, name: t("messages.list.you") } : (people.find((p) => p.id === fromPersonId) ?? null);
+  const chosen = fromPersonId === null ? null : fromPersonId === meId ? { id: meId, name: t("messages.list.you") } : { id: fromPersonId, name: fromName ?? "" };
   const label = chosen ? t("messages.search.fromPerson", { name: chosen.name }) : t("messages.search.fromAnyone");
   return (
     <DropdownMenu
@@ -89,7 +93,7 @@ function FromFilter({ target, scope, fromPersonId, meId }: { target: Target; sco
         {t("messages.search.fromAnyoneItem")}
       </MenuRadioItem>
       {meId ? (
-        <MenuRadioItem id="messages-search-from-me" checked={fromPersonId === meId} onSelect={() => messagesPanel.setFrom(meId)}>
+        <MenuRadioItem id="messages-search-from-me" checked={fromPersonId === meId} onSelect={() => messagesPanel.setFrom({ id: meId, name: "" })}>
           {t("messages.list.you")}
         </MenuRadioItem>
       ) : null}
@@ -100,18 +104,25 @@ function FromFilter({ target, scope, fromPersonId, meId }: { target: Target; sco
         </row>
       ) : null}
       {people.map((p) => (
-        <MenuItem key={p.id} id={`messages-search-from-${p.handle}`} onSelect={() => messagesPanel.setFrom(p.id)}>
+        <MenuRadioItem key={p.id} id={`messages-search-from-${p.handle}`} checked={fromPersonId === p.id} onSelect={() => messagesPanel.setFrom({ id: p.id, name: p.name })}>
           <row gap={8} align="center">
             <PersonAvatar id={p.id} name={p.name} src={p.avatarUrl} size={18} />
-            <text {...FILTER} weight={fromPersonId === p.id ? 650 : 450} color={tk.c.textStrong} nowrap>
+            <text {...FILTER} size={fontSize.base} color={tk.c.textStrong} nowrap>
               {p.name}
             </text>
+            {handleBesideName(p) ? (
+              <text {...FILTER} color={tk.c.textWeak} nowrap>
+                {handleBesideName(p)}
+              </text>
+            ) : null}
           </row>
-        </MenuItem>
+        </MenuRadioItem>
       ))}
     </DropdownMenu>
   );
 }
+
+const withoutTeam = (place: ConversationPlace | undefined) => (place ? { ...place, teamName: null } : place);
 
 const cardFill = (tk: ReturnType<typeof useTokens>) => (tk.dark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.045)");
 
@@ -129,9 +140,20 @@ export function SearchPanel({ conversation }: { conversation: SocialConversation
   const query = panel.query;
   const trimmed = query.trim();
   const key = `${scope}|${target.conversationId ?? ""}|${target.communityId ?? ""}|${panel.fromPersonId ?? ""}|${trimmed}`;
-  const [results, setResults] = useState<Results | null>(null);
+  const [results, setResultsState] = useState<Results | null>(() => (lastResults?.key === key ? lastResults : null));
+  const setResults = useCallback((next: Results | null | ((prev: Results | null) => Results | null)) => {
+    setResultsState((prev) => {
+      const value = typeof next === "function" ? next(prev) : next;
+      lastResults = value;
+      return value;
+    });
+  }, []);
   const [focused, setFocused] = useState(false);
-  const [active, setActive] = useState<{ key: string; index: number }>({ key: "", index: -1 });
+  const [active, setActiveState] = useState<{ key: string; index: number }>(() => lastActive);
+  const setActive = (next: { key: string; index: number }) => {
+    lastActive = next;
+    setActiveState(next);
+  };
   const [retry, setRetry] = useState(0);
   const latest = useRef(key);
   latest.current = key;
@@ -159,10 +181,11 @@ export function SearchPanel({ conversation }: { conversation: SocialConversation
       setResults(null);
       return;
     }
+    if (retry === 0 && lastResults?.key === key && lastResults.status === "done") return;
     setResults((prev) => (prev ? { ...prev, status: "loading" } : { key, status: "loading", hits: [], people: {}, next: null, loadingMore: false }));
     const timer = setTimeout(() => void run(key), DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [key, run, trimmed.length, retry]);
+  }, [key, run, setResults, trimmed.length, retry]);
 
   useEffect(() => {
     if (panel.focusNonce > 0) void rune().focus(FIELD_ID);
@@ -178,7 +201,7 @@ export function SearchPanel({ conversation }: { conversation: SocialConversation
     if (!current || current.status !== "done" || current.loadingMore || current.next === null) return;
     setResults({ ...current, loadingMore: true });
     void run(current.key, current.next);
-  }, [current, run]);
+  }, [current, run, setResults]);
 
   const move = (delta: number) => {
     if (hits.length === 0) return;
@@ -243,7 +266,7 @@ export function SearchPanel({ conversation }: { conversation: SocialConversation
     );
   } else {
     body = (
-      <col id={RESULTS_ID} w="full" grow={1} minH={0} scrollY px={6} pb={12} opacity={stale ? 0.55 : 1} motion={{ dur: 0.15 }} onScrollEdge={(p) => p.nearBottom && loadMore()}>
+      <col id={RESULTS_ID} w="full" grow={1} minH={0} scrollY px={8} pb={12} opacity={stale ? 0.55 : 1} motion={{ dur: 0.15 }} onScrollEdge={(p) => p.nearBottom && loadMore()}>
         {hits.map((hit, index) => (
           <MessageCard
             key={`${hit.conversationId}:${hit.message.seq}`}
@@ -251,7 +274,7 @@ export function SearchPanel({ conversation }: { conversation: SocialConversation
             message={hit.message}
             author={hit.message.authorId ? (current?.people[hit.message.authorId] ?? results?.people[hit.message.authorId]) : undefined}
             terms={terms}
-            where={scope === "conversation" ? undefined : { place: places.get(hit.conversationId), fallbackTitle: hit.conversationTitle }}
+            where={scope === "conversation" ? undefined : { place: scope === "team" ? withoutTeam(places.get(hit.conversationId)) : places.get(hit.conversationId), fallbackTitle: hit.conversationTitle }}
             active={index === activeIndex}
             meId={meId}
             onPress={() => {
@@ -313,7 +336,7 @@ export function SearchPanel({ conversation }: { conversation: SocialConversation
         </row>
         {conversation ? <Segmented id="messages-search-scope" size="sm" w="full" value={scope} items={scopeItems} label={t("messages.search.scope.label")} onValueChange={(v) => messagesPanel.setScope(v)} /> : null}
         <row w="full" align="center" gap={8}>
-          <FromFilter target={target} scope={scope} fromPersonId={panel.fromPersonId} meId={meId} />
+          <FromFilter target={target} scope={scope} fromPersonId={panel.fromPersonId} fromName={panel.fromName} meId={meId} />
         </row>
       </col>
       {body}

@@ -4363,7 +4363,12 @@
         "other": "Αιτήματα φιλίας"
       },
       "direct": "Προσωπικά μηνύματα",
-      "teams": "Ομάδες"
+      "teams": "Ομάδες",
+      "friendsBadge": {
+        "one": "{count} αίτημα φιλίας",
+        "other": "{count} αιτήματα φιλίας"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Αποδοχή",
@@ -4384,7 +4389,7 @@
       "delete": "Διαγραφή",
       "report": "Αναφορά μηνύματος…",
       "block": "Αποκλεισμός: {name}",
-      "remove": "Remove message"
+      "remove": "Αφαίρεση μηνύματος"
     },
     "header": {
       "call": "Έναρξη κλήσης",
@@ -4394,7 +4399,7 @@
       "more": "Περισσότερα"
     },
     "system": {
-      "created": "{name} δημιούργησε αυτή την ομάδα",
+      "created": "{name} δημιούργησε αυτό το γκρουπ",
       "added": "{name} πρόσθεσε: {people}",
       "joined": "{name} μπήκε",
       "left": "{name} αποχώρησε",
@@ -4403,17 +4408,19 @@
       "pinned": "{name} καρφίτσωσε ένα μήνυμα",
       "callStarted": "{name} ξεκίνησε μια κλήση",
       "callEnded": "Η κλήση έληξε",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Δημιούργησες αυτό το γκρουπ",
+      "youAdded": "Πρόσθεσες: {people}",
+      "addedYou": "{name} σε πρόσθεσε",
+      "addedYouAnd": "{name} πρόσθεσε εσένα και: {people}",
+      "youJoined": "Μπήκες",
+      "youLeft": "Αποχώρησες",
+      "youRemoved": "Αφαίρεσες: {person}",
+      "removedYou": "{name} σε αφαίρεσε",
+      "youRenamed": "Άλλαξες το όνομα σε {title}",
+      "youPinned": "Καρφίτσωσες ένα μήνυμα",
+      "youCallStarted": "Ξεκίνησες μια κλήση",
+      "createdChannel": "{name} δημιούργησε αυτό το κανάλι",
+      "youCreatedChannel": "Δημιούργησες αυτό το κανάλι"
     },
     "activity": {
       "typingOne": "{name} πληκτρολογεί",
@@ -4424,13 +4431,13 @@
       "person": "Μήνυμα προς {name}",
       "group": "Μήνυμα προς {name}",
       "channel": "Μήνυμα στο #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Δεν μπορείς να στείλεις μηνύματα εδώ"
     },
     "empty": {
       "title": "Καμία ανοιχτή συνομιλία",
       "body": "Διάλεξε κάποιον στα αριστερά ή πρόσθεσε έναν φίλο για να ξεκινήσεις.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Δεν υπάρχουν συνομιλίες ακόμα",
+      "firstBody": "Πρόσθεσε έναν φίλο με το @όνομα χρήστη του ή μοιράσου τον σύνδεσμο πρόσκλησής σου."
     },
     "addFriend": {
       "title": "Προσθήκη φίλου",
@@ -4447,71 +4454,72 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Αναζήτηση",
+      "clear": "Εκκαθάριση αναζήτησης",
+      "placeholderIn": "Αναζήτηση σε {place}",
+      "placeholderEverywhere": "Αναζήτηση σε όλα τα μηνύματα",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Πού να γίνει αναζήτηση",
+        "here": "Εδώ",
+        "hereTitle": "Μόνο σε {name}",
+        "team": "Ομάδα",
+        "teamTitle": "Όλα τα κανάλια που βλέπεις στην ομάδα {team}",
+        "everywhere": "Παντού",
+        "everywhereTitle": "Όλες οι συνομιλίες, οι ομάδες και τα γκρουπ σου"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Από οποιονδήποτε",
+      "fromAnyoneItem": "Οποιοσδήποτε",
+      "fromPerson": "Από {name}",
+      "idleTitleIn": "Αναζήτηση σε {place}",
+      "idleTitleEverywhere": "Αναζήτηση σε όλα τα μηνύματα",
+      "idleBody": "Γράψε μία ή δύο λέξεις. Πάτησε ένα αποτέλεσμα για να μεταβείς σε αυτό.",
+      "noneTitle": "Δεν βρέθηκαν μηνύματα",
+      "noneBodyIn": "Τίποτα σε {place} δεν ταιριάζει με «{query}».",
+      "noneBodyEverywhere": "Τίποτα από όσα βλέπεις δεν ταιριάζει με «{query}».",
+      "failed": "Η αναζήτηση δεν ολοκληρώθηκε. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+      "retry": "Δοκίμασε ξανά",
+      "end": "Αυτά ήταν όλα",
+      "today": "Σήμερα {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} συνημμένο",
+        "other": "{count} συνημμένα"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Καρφιτσωμένα μηνύματα",
+        "emptyTitle": "Τίποτα καρφιτσωμένο ακόμα",
+        "emptyBody": "Καρφίτσωσε ένα μήνυμα από το μενού του και θα μένει εδώ για όλους σε αυτή τη συνομιλία.",
+        "failed": "Τα καρφιτσωμένα μηνύματα δεν φορτώθηκαν. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+        "unpinFailed": "Δεν ήταν δυνατό το ξεκαρφίτσωμα του μηνύματος. Δοκίμασε ξανά."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Μετάβαση σε συνομιλία",
+        "placeholder": "Πού; Άτομο, γκρουπ, κανάλι ή ομάδα",
+        "recent": "Πρόσφατα",
+        "none": "Κανένα όνομα δεν ταιριάζει",
+        "emptyInbox": "Δεν υπάρχουν συνομιλίες ακόμα",
+        "searchFor": "Αναζήτηση «{query}» στα μηνύματα",
+        "hintMove": "Μετακίνηση",
+        "hintOpen": "Άνοιγμα",
+        "hintPeople": "Άτομα",
+        "hintChannels": "Κανάλια",
+        "hintClose": "Κλείσιμο"
+      },
+      "withPerson": "Με {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Δεν έγινε. Δοκίμασε ξανά.",
+    "sendFailed": "Η αποστολή απέτυχε. Το μήνυμά σου είναι ξανά στο πλαίσιο κειμένου.",
+    "uploadFailed": "Δεν ήταν δυνατή η μεταφόρτωση του αρχείου. Δοκίμασε ξανά.",
+    "editing": "Επεξεργασία",
+    "cancelEdit": "Ακύρωση επεξεργασίας",
+    "jumpLatest": "Μετάβαση στα πιο πρόσφατα",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} νέο μήνυμα",
+      "other": "{count} νέα μηνύματα"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Εδώ ξεκινά η συνομιλία σου με {name}",
+      "group": "Εδώ ξεκινά το {name}",
+      "channel": "Καλώς ήρθες στο #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4519,39 +4527,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Νέο μήνυμα",
+      "group": "Νέο γκρουπ",
+      "team": "Νέα ομάδα"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Νέο μήνυμα",
+      "search": "Αναζήτηση φίλων",
+      "none": "Κανένας φίλος δεν ταιριάζει",
+      "noFriends": "Πρόσθεσε πρώτα έναν φίλο και μετά στείλε του μήνυμα εδώ."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Ακύρωση",
+      "deleteTitle": "Διαγραφή αυτού του μηνύματος;",
+      "deleteBody": "Θα αφαιρεθεί για όλους στη συνομιλία.",
+      "blockTitle": "Αποκλεισμός: {name};",
+      "blockBody": "Δεν θα μπορεί να σου στέλνει μηνύματα, να σε προσθέτει ή να βλέπει πότε είσαι ενεργός/ή. Δεν θα βλέπεις τα μηνύματά του/της. Δεν θα ενημερωθεί.",
+      "blockConfirm": "Αποκλεισμός",
+      "reportTitle": "Αναφορά",
+      "reportMessage": "Αναφορά μηνύματος",
+      "reportBody": "Η ομάδα ασφαλείας της Stella εξετάζει τις αναφορές. Το άτομο δεν θα μάθει ποιος το ανέφερε.",
+      "reportNote": "Κάτι άλλο που πρέπει να ξέρουμε (προαιρετικό)",
+      "reportSend": "Αποστολή αναφοράς",
+      "reported": "Ευχαριστούμε. Η αναφορά σου στάλθηκε.",
+      "alsoBlock": "Αποκλεισμός και του/της {name}",
+      "leaveTitle": "Αποχώρηση από {title};",
+      "leaveBody": "Δεν θα λαμβάνεις πια τα μηνύματά του. Κάποιος μπορεί να σε προσθέσει ξανά αργότερα.",
+      "leaveConfirm": "Αποχώρηση",
+      "reportPerson": "Αναφορά: {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Ανεπιθύμητο περιεχόμενο",
+      "harassment": "Παρενόχληση ή εκφοβισμός",
+      "sexual": "Σεξουαλικό περιεχόμενο",
+      "violence": "Βία ή απειλές",
+      "self_harm": "Αυτοτραυματισμός",
+      "illegal": "Κάτι παράνομο",
+      "other": "Κάτι άλλο"
     },
     "phone": {
       "add": "Νέο",
@@ -4689,6 +4701,384 @@
       "friends": "Φίλοι",
       "friendsWaiting": "Φίλοι, {count} αιτήματα σε αναμονή",
       "sentRequests": "Απεσταλμένα"
+    },
+    "profile": {
+      "title": "Το προφίλ σου",
+      "save": "Αποθήκευση",
+      "setup": {
+        "title": "Ρύθμισε το προφίλ σου",
+        "body": "Οι φίλοι και τα μέλη των ομάδων σου βλέπουν το όνομα, το @όνομα χρήστη και την εικόνα σου στα Μηνύματα.",
+        "continue": "Συνέχεια",
+        "findable": "Οι άλλοι μπορούν να σε βρουν μόνο με το ακριβές @όνομα χρήστη σου ή με τον σύνδεσμο πρόσκλησής σου."
+      },
+      "signIn": {
+        "title": "Συνδέσου για να χρησιμοποιήσεις τα Μηνύματα",
+        "body": "Τα Μηνύματα χρησιμοποιούν τον λογαριασμό σου στη Stella για να επικοινωνείς με φίλους και μέλη των ομάδων σου.",
+        "action": "Σύνδεση"
+      },
+      "name": {
+        "label": "Όνομα",
+        "placeholder": "Το όνομά σου"
+      },
+      "handle": {
+        "label": "Όνομα χρήστη",
+        "placeholder": "όνομαχρήστη",
+        "invalid": "{min}–{max} γράμματα, αριθμοί ή κάτω παύλες",
+        "taken": "Το @{handle} χρησιμοποιείται ήδη",
+        "try": "Δοκίμασε"
+      },
+      "status": {
+        "label": "Κατάσταση",
+        "placeholder": "Τι κάνεις τώρα;",
+        "clear": "Εκκαθάριση κατάστασης"
+      },
+      "picture": {
+        "add": "Προσθήκη εικόνας",
+        "change": "Αλλαγή εικόνας",
+        "remove": "Αφαίρεση",
+        "filter": "Εικόνες",
+        "failed": "Δεν ήταν δυνατός ο ορισμός της εικόνας σου"
+      },
+      "sections": {
+        "privacy": "Απόρρητο",
+        "invite": "Ο σύνδεσμος πρόσκλησής σου",
+        "blocked": "Αποκλεισμένοι"
+      },
+      "showActive": {
+        "label": "Να φαίνεται πότε είμαι ενεργός/ή",
+        "desc": "Οι φίλοι και τα μέλη των ομάδων σου βλέπουν μια κουκκίδα όταν είσαι εδώ."
+      },
+      "requests": {
+        "label": "Ποιος μπορεί να σου στέλνει αιτήματα φιλίας",
+        "everyone": "Όλοι",
+        "shared": "Άτομα στα γκρουπ και τις ομάδες σου",
+        "nobody": "Κανείς"
+      },
+      "privacyNote": "Τα Μηνύματα δεν στέλνουν αποδεικτικά ανάγνωσης.",
+      "invite": {
+        "hint": "Όποιος έχει αυτόν τον σύνδεσμο μπορεί να σε προσθέσει ως φίλο.",
+        "rotate": "Νέος σύνδεσμος",
+        "reset": "Ο παλιός σου σύνδεσμος δεν λειτουργεί πια",
+        "title": "Πρόσκληση",
+        "failedTitle": "Αυτή η πρόσκληση δεν λειτουργεί",
+        "friendBody": "{name} σε προσκάλεσε να γίνετε φίλοι.",
+        "friends": "Εσύ και {name} είστε φίλοι.",
+        "requested": "Αναμονή αποδοχής από {name}.",
+        "blocked": "Έχεις αποκλείσει: {name}. Κάνε πρώτα άρση αποκλεισμού.",
+        "yours": "Αυτός είναι ο δικός σου σύνδεσμος πρόσκλησης.",
+        "teamBody": "Έχεις πρόσκληση να μπεις σε αυτή την ομάδα.",
+        "teamJoined": "Είσαι ήδη μέλος αυτής της ομάδας.",
+        "join": "Συμμετοχή στην ομάδα",
+        "done": "Τέλος"
+      },
+      "blocked": {
+        "none": "Δεν έχεις αποκλείσει κανέναν.",
+        "hint": "Τα αποκλεισμένα άτομα δεν ενημερώνονται. Τα μηνύματα και τα αιτήματά τους δεν φτάνουν σε εσένα."
+      },
+      "relation": {
+        "self": "Εσύ",
+        "friend": "Φίλοι",
+        "outgoing": "Το αίτημα στάλθηκε",
+        "incoming": "Θέλει να γίνετε φίλοι",
+        "blocked": "Έχει αποκλειστεί"
+      },
+      "card": {
+        "message": "Μήνυμα",
+        "addFriend": "Προσθήκη φίλου",
+        "requested": "Στάλθηκε αίτημα",
+        "cancelRequest": "Ακύρωση αιτήματος",
+        "unblock": "Άρση αποκλεισμού",
+        "editProfile": "Επεξεργασία προφίλ",
+        "more": "Περισσότερα",
+        "setNickname": "Ορισμός ψευδωνύμου",
+        "changeNickname": "Αλλαγή ψευδωνύμου",
+        "nicknameLabel": "Ψευδώνυμο",
+        "nicknameHint": "Το βλέπεις μόνο εσύ. Το γνωρίζει και η Stella.",
+        "remove": "Αφαίρεση φίλου",
+        "removeTitle": "Αφαίρεση από τους φίλους: {name};",
+        "removeBody": "Τα παλιά σας μηνύματα παραμένουν.",
+        "block": "Αποκλεισμός",
+        "report": "Αναφορά…"
+      },
+      "errors": {
+        "offline": "Δεν ήταν δυνατή η σύνδεση με τη Stella. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+        "generic": "Δεν έγινε. Δοκίμασε ξανά.",
+        "handleTaken": "Αυτό το όνομα χρήστη χρησιμοποιείται ήδη.",
+        "needsAccount": "Τα Μηνύματα χρειάζονται λογαριασμό Stella. Συνδέσου πρώτα.",
+        "suspended": "Ο λογαριασμός σου μπορεί να διαβάζει τα Μηνύματα, αλλά προς το παρόν δεν μπορεί να στείλει ή να αλλάξει τίποτα.",
+        "limited": "Ο λογαριασμός σου δεν μπορεί να προσθέσει νέα άτομα μέχρι να ολοκληρωθεί ένας έλεγχος.",
+        "noProfile": "Ρύθμισε πρώτα το προφίλ σου.",
+        "rateLimited": "Πάρα πολλές προσπάθειες. Περίμενε λίγο και δοκίμασε ξανά.",
+        "unavailable": "Τα Μηνύματα δεν είναι διαθέσιμα αυτή τη στιγμή.",
+        "picturesUnavailable": "Οι εικόνες δεν είναι ακόμα διαθέσιμες.",
+        "inviteGone": "Αυτός ο σύνδεσμος πρόσκλησης έχει λήξει ή έχει απενεργοποιηθεί.",
+        "notTakingRequests": "Αυτό το άτομο δεν δέχεται αιτήματα φιλίας αυτή τη στιγμή.",
+        "cantMessage": "Μπορείς να στέλνεις μηνύματα σε φίλους και σε άτομα στις ομάδες σου.",
+        "youBlocked": "Έχεις αποκλείσει αυτό το άτομο. Κάνε πρώτα άρση αποκλεισμού.",
+        "ownInvite": "Αυτός είναι ο δικός σου σύνδεσμος πρόσκλησης."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Ιδιοκτήτης",
+        "admin": "Διαχειριστής"
+      },
+      "add": "Προσθήκη",
+      "addPeople": "Προσθήκη ατόμων",
+      "back": "Πίσω",
+      "done": "Τέλος",
+      "save": "Αποθήκευση",
+      "optional": "Προαιρετικό",
+      "loading": "Φόρτωση…",
+      "copied": "Αντιγράφηκε",
+      "copyLink": "Αντιγραφή συνδέσμου",
+      "noMatches": "Κανείς δεν ταιριάζει",
+      "searchPeople": "Αναζήτηση ατόμων",
+      "searchFriends": "Αναζήτηση φίλων",
+      "searchMembers": "Αναζήτηση μελών",
+      "youHandle": "@{handle} · εσύ",
+      "message": "Μήνυμα προς {name}",
+      "report": "Αναφορά: {name}…",
+      "memberActions": "Ενέργειες για {name}",
+      "selected": {
+        "one": "Επιλέχθηκε {count}",
+        "other": "Επιλέχθηκαν {count}"
+      },
+      "makeAdmin": "Ορισμός ως διαχειριστή",
+      "removeAdmin": "Αφαίρεση διαχειριστή",
+      "removeFromTeam": "Αφαίρεση από την ομάδα",
+      "removeFromGroup": "Αφαίρεση από το γκρουπ",
+      "banFromTeam": "Αποκλεισμός από την ομάδα",
+      "banned": "Σε αποκλεισμό",
+      "unban": "Άρση αποκλεισμού",
+      "kick": {
+        "title": "Αφαίρεση: {name};",
+        "body": "{name} θα φύγει από την ομάδα {team} και τα κανάλια της. Μπορεί να επιστρέψει με έναν σύνδεσμο πρόσκλησης.",
+        "confirm": "Αφαίρεση"
+      },
+      "ban": {
+        "title": "Αποκλεισμός: {name};",
+        "body": "{name} θα φύγει από την ομάδα {team} και δεν θα μπορεί να ξαναμπεί, ούτε με σύνδεσμο πρόσκλησης, μέχρι κάποιος διαχειριστής να άρει τον αποκλεισμό.",
+        "confirm": "Αποκλεισμός"
+      },
+      "groupRemove": {
+        "title": "Αφαίρεση: {name};",
+        "body": "{name} θα φύγει από το γκρουπ {group}. Θα κρατήσει τα προηγούμενα μηνύματα.",
+        "confirm": "Αφαίρεση"
+      },
+      "removeMessage": {
+        "title": "Αφαίρεση αυτού του μηνύματος;",
+        "body": "Θα αφαιρεθεί για όλους εδώ. Όποιος το έγραψε δεν θα ενημερωθεί.",
+        "confirm": "Αφαίρεση"
+      },
+      "create": {
+        "title": "Δημιουργία ομάδας",
+        "body": "Ο οργανισμός σου σε ένα μέρος: κανάλια στα οποία μπορεί να μπει όποιος θέλει και το #general για όλους.",
+        "name": "Όνομα ομάδας",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Δημιουργία ομάδας",
+        "haveLink": "Έχεις σύνδεσμο πρόσκλησης;"
+      },
+      "join": {
+        "title": "Συμμετοχή σε ομάδα",
+        "body": "Επικόλλησε τον σύνδεσμο πρόσκλησης που σου έστειλαν.",
+        "link": "Σύνδεσμος πρόσκλησης",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Ή δημιούργησε ομάδα",
+        "continue": "Συνέχεια"
+      },
+      "invite": {
+        "title": "Πρόσκληση ατόμων στην ομάδα {team}",
+        "link": "Σύνδεσμος πρόσκλησης",
+        "making": "Δημιουργία συνδέσμου…",
+        "editLink": "Ρυθμίσεις συνδέσμου",
+        "newLink": "Νέος σύνδεσμος πρόσκλησης",
+        "addFriends": "Απευθείας προσθήκη φίλων",
+        "noFriends": "Όλοι οι φίλοι σου είναι ήδη σε αυτή την ομάδα.",
+        "add": "Προσθήκη",
+        "added": "Προστέθηκε",
+        "notAdmin": "Μόνο ο ιδιοκτήτης και οι διαχειριστές της ομάδας μπορούν να προσκαλούν άτομα. Ζήτησε έναν σύνδεσμο από κάποιον από αυτούς."
+      },
+      "invites": {
+        "active": "Ενεργοί σύνδεσμοι",
+        "none": "Δεν υπάρχουν ενεργοί σύνδεσμοι πρόσκλησης",
+        "expireAfter": "Λήξη μετά από",
+        "maxUsesLabel": "Μέγιστες χρήσεις",
+        "noLimit": "Χωρίς όριο",
+        "maxUses": "Έως {count}",
+        "neverExpires": "Δεν λήγει ποτέ",
+        "expires": "Λήγει: {when}",
+        "uses": "Χρήσεις: {count}",
+        "usesOf": "Χρήσεις: {count} από {max}",
+        "expiry": {
+          "1h": "1 ώρα",
+          "1d": "1 ημέρα",
+          "7d": "7 ημέρες",
+          "30d": "30 ημέρες",
+          "never": "Ποτέ"
+        },
+        "revoke": "Ανάκληση συνδέσμου",
+        "revokeTitle": "Ανάκληση αυτού του συνδέσμου;",
+        "revokeBody": "Θα σταματήσει να λειτουργεί αμέσως. Όσοι έχουν ήδη μπει παραμένουν στην ομάδα."
+      },
+      "browse": {
+        "title": "Περιήγηση στα κανάλια",
+        "search": "Αναζήτηση καναλιών",
+        "none": "Δεν υπάρχουν κανάλια ακόμα",
+        "everyone": "Όλοι",
+        "joined": "Συμμετέχεις",
+        "join": "Συμμετοχή",
+        "leave": "Αποχώρηση",
+        "lastActive": "Τελευταίο μήνυμα: {when}",
+        "quiet": "Δεν υπάρχουν μηνύματα ακόμα"
+      },
+      "channel": {
+        "createTitle": "Δημιουργία καναλιού",
+        "createShort": "Νέο κανάλι",
+        "create": "Δημιουργία καναλιού",
+        "editTitle": "Επεξεργασία #{name}",
+        "edit": "Επεξεργασία καναλιού",
+        "name": "Όνομα",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "Θα εμφανίζεται ως #{name}",
+        "nameRule": "Χρησιμοποίησε πεζά λατινικά γράμματα, αριθμούς και παύλες.",
+        "topic": "Θέμα",
+        "topicPlaceholder": "Σε τι χρησιμεύει",
+        "private": "Ιδιωτικό κανάλι",
+        "privateBody": "Το βλέπουν μόνο όσοι έχουν προστεθεί. Αυτό δεν αλλάζει αργότερα.",
+        "privateTag": "Ιδιωτικό",
+        "isPrivate": "Ιδιωτικό: το βλέπουν μόνο όσοι έχουν προστεθεί.",
+        "delete": "Διαγραφή καναλιού",
+        "deleteTitle": "Διαγραφή #{name};",
+        "deleteBody": "Τα μηνύματά του θα διαγραφούν για όλους. Αυτό δεν αναιρείται.",
+        "deleteConfirm": "Διαγραφή καναλιού"
+      },
+      "members": {
+        "title": "Μέλη: {name}",
+        "addTitle": "Προσθήκη ατόμων σε {name}",
+        "everyone": "Όλη η ομάδα · {count}",
+        "allInChannel": "Όλη η ομάδα είναι ήδη εδώ."
+      },
+      "group": {
+        "newTitle": "Νέο γκρουπ",
+        "name": "Όνομα γκρουπ",
+        "namePlaceholder": "Αναρρίχηση το Σαββατοκύριακο",
+        "create": "Δημιουργία γκρουπ",
+        "noOneToAdd": "Δεν υπάρχει κανείς για προσθήκη ακόμα. Πρόσθεσε πρώτα φίλους ή μπες σε μια ομάδα."
+      },
+      "leaveChannel": {
+        "title": "Αποχώρηση από #{name};",
+        "body": "Μπορείς να ξαναμπείς από την «Περιήγηση στα κανάλια».",
+        "privateBody": "Είναι ιδιωτικό: κάποιο μέλος του πρέπει να σε προσθέσει ξανά.",
+        "confirm": "Αποχώρηση από το κανάλι"
+      },
+      "leaveGroup": {
+        "title": "Αποχώρηση από {name};",
+        "body": "Δεν θα λαμβάνεις πια τα μηνύματά του και δεν θα μπορείς να στέλνεις εκεί. Κάποιος πρέπει να σε προσθέσει ξανά.",
+        "confirm": "Αποχώρηση από το γκρουπ"
+      },
+      "leave": {
+        "row": "Αποχώρηση από την ομάδα",
+        "title": "Αποχώρηση από {team};",
+        "body": "Θα φύγεις από όλα τα κανάλια. Για να επιστρέψεις θα χρειαστείς νέα πρόσκληση.",
+        "ownerBody": "Θα φύγεις από όλα τα κανάλια και ιδιοκτήτης θα γίνει ένας διαχειριστής ή το παλαιότερο μέλος.",
+        "confirm": "Αποχώρηση από την ομάδα"
+      },
+      "delete": {
+        "row": "Διαγραφή ομάδας",
+        "title": "Διαγραφή {team};",
+        "body": "Όλα τα κανάλια και τα μηνύματα θα διαγραφούν για όλους και οι σύνδεσμοι πρόσκλησης θα σταματήσουν να λειτουργούν. Αυτό δεν αναιρείται.",
+        "confirm": "Διαγραφή ομάδας"
+      },
+      "notify": {
+        "all": "Όλα τα μηνύματα",
+        "mentions": "Μόνο @αναφορές",
+        "none": "Τίποτα"
+      },
+      "menu": {
+        "label": "Επιλογές: {team}",
+        "invite": "Πρόσκληση ατόμων",
+        "settings": "Ρυθμίσεις ομάδας",
+        "report": "Αναφορά ομάδας…"
+      },
+      "settings": {
+        "title": "Ρυθμίσεις: {team}",
+        "name": "Όνομα ομάδας",
+        "notifications": "Ειδοποιήσεις",
+        "tabs": {
+          "general": "Γενικά",
+          "channels": "Κανάλια",
+          "members": "Μέλη",
+          "invites": "Προσκλήσεις"
+        },
+        "channelCount": {
+          "one": "{count} κανάλι από {max}",
+          "other": "{count} κανάλια από {max}"
+        }
+      },
+      "picture": {
+        "add": "Προσθήκη εικόνας",
+        "change": "Αλλαγή εικόνας",
+        "remove": "Αφαίρεση εικόνας",
+        "filter": "Εικόνες",
+        "failed": "Δεν ήταν δυνατός ο ορισμός της εικόνας"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Αναζήτηση emoji",
+      "noResults": "Δεν βρέθηκαν emoji",
+      "skinTone": "Τόνος δέρματος",
+      "sections": {
+        "recent": "Πρόσφατα",
+        "smileys": "Φατσούλες και συναισθήματα",
+        "people": "Άνθρωποι και σώμα",
+        "nature": "Ζώα και φύση",
+        "food": "Φαγητό και ποτό",
+        "travel": "Ταξίδια και μέρη",
+        "activities": "Δραστηριότητες",
+        "objects": "Αντικείμενα",
+        "symbols": "Σύμβολα",
+        "flags": "Σημαίες"
+      },
+      "tones": {
+        "default": "Προεπιλογή",
+        "light": "Ανοιχτός",
+        "mediumLight": "Μέτρια ανοιχτός",
+        "medium": "Μέτριος",
+        "mediumDark": "Μέτρια σκούρος",
+        "dark": "Σκούρος"
+      }
+    },
+    "notify": {
+      "title": "Ειδοποιήσεις",
+      "all": "Όλα τα μηνύματα",
+      "mentions": "Μόνο @αναφορές",
+      "none": "Καμία"
+    },
+    "more": {
+      "profile": "Προβολή προφίλ",
+      "report": "Αναφορά: {name}",
+      "groupSettings": "Μέλη και ρυθμίσεις",
+      "leaveGroup": "Αποχώρηση από το γκρουπ",
+      "leaveChannel": "Αποχώρηση από το κανάλι"
+    },
+    "friends": {
+      "title": "Φίλοι",
+      "waiting": "Σε περιμένουν",
+      "sent": "Σταλμένα",
+      "cancel": "Ακύρωση",
+      "handleOrLink": "@όνομα χρήστη ή σύνδεσμος πρόσκλησης",
+      "openLink": "Άνοιγμα πρόσκλησης",
+      "already": "Φίλοι",
+      "sentShort": "Το αίτημα στάλθηκε"
+    },
+    "problem": {
+      "signedOutTitle": "Έχεις αποσυνδεθεί",
+      "signedOutBody": "Συνδέσου ξανά για να δεις τα μηνύματά σου.",
+      "signIn": "Σύνδεση",
+      "failedTitle": "Τα μηνύματα δεν φορτώθηκαν",
+      "failedBody": "Έλεγξε τη σύνδεσή σου και άνοιξε ξανά τα Μηνύματα."
     }
   }
 }

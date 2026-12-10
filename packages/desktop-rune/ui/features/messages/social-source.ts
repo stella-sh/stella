@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/api";
 import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts/backend/social";
 import { backendClient } from "@/platform/backend/backend-client";
+import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useBackendView, useLocalOwnerMode } from "@/platform/backend/use-backend-view";
 
 type SocialCallName = Extract<CallName, `social.${string}`>;
@@ -9,6 +10,13 @@ type SocialCallName = Extract<CallName, `social.${string}`>;
 /** The account's Messages inbox (`social.inbox`, live). */
 export function useSocialInbox(): SocialInbox | undefined {
   return useBackendView("social.inbox", {}).value;
+}
+
+/** Why the inbox couldn't load, while it has nothing to show: "signedOut" when the session lapsed, else "failed". */
+export function useSocialInboxProblem(): "signedOut" | "failed" | null {
+  const state = useBackendView("social.inbox", {});
+  if (state.value !== undefined || state.status !== "error") return null;
+  return state.error.code === "UNAUTHENTICATED" ? "signedOut" : "failed";
 }
 
 /** Friends and blocked people (`social.contacts`, live). */
@@ -22,8 +30,12 @@ export function useSocialThread(conversationId: string | null): SocialThread | u
   return state.value?.conversation?.id === conversationId ? state.value : undefined;
 }
 
-/** Messages needs a Stella account; a local-only desktop has none. */
-export const useSocialAvailable = (): boolean => !useLocalOwnerMode();
+/** Messages needs a signed-in Stella account: a local-only desktop, a signed-out one or a trial without an account has none. */
+export function useSocialAvailable(): boolean {
+  const localOwner = useLocalOwnerMode();
+  const { hasConnectedAccount, isLoading } = useAuthSessionState();
+  return !localOwner && (hasConnectedAccount || isLoading);
+}
 
 export function socialCall<K extends SocialCallName>(name: K, args: CallArgs<K>): Promise<CallResult<K>> {
   return backendClient.call(name, args);

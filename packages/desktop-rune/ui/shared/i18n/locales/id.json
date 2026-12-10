@@ -4300,7 +4300,11 @@
         "other": "Permintaan pertemanan"
       },
       "direct": "Pesan langsung",
-      "teams": "Tim"
+      "teams": "Tim",
+      "friendsBadge": {
+        "other": "{count} permintaan pertemanan"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Terima",
@@ -4321,7 +4325,7 @@
       "delete": "Hapus",
       "report": "Laporkan pesan…",
       "block": "Blokir {name}",
-      "remove": "Remove message"
+      "remove": "Hapus pesan"
     },
     "header": {
       "call": "Mulai panggilan",
@@ -4340,17 +4344,19 @@
       "pinned": "{name} menyematkan pesan",
       "callStarted": "{name} memulai panggilan",
       "callEnded": "Panggilan berakhir",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Kamu membuat grup ini",
+      "youAdded": "Kamu menambahkan {people}",
+      "addedYou": "{name} menambahkanmu",
+      "addedYouAnd": "{name} menambahkanmu dan {people}",
+      "youJoined": "Kamu bergabung",
+      "youLeft": "Kamu keluar",
+      "youRemoved": "Kamu mengeluarkan {person}",
+      "removedYou": "{name} mengeluarkanmu",
+      "youRenamed": "Kamu mengubah nama menjadi {title}",
+      "youPinned": "Kamu menyematkan pesan",
+      "youCallStarted": "Kamu memulai panggilan",
+      "createdChannel": "{name} membuat saluran ini",
+      "youCreatedChannel": "Kamu membuat saluran ini"
     },
     "activity": {
       "typingOne": "{name} sedang mengetik",
@@ -4361,13 +4367,13 @@
       "person": "Kirim pesan ke {name}",
       "group": "Kirim pesan ke {name}",
       "channel": "Kirim pesan ke #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Kamu tidak bisa mengirim pesan di sini"
     },
     "empty": {
       "title": "Tidak ada percakapan yang terbuka",
       "body": "Pilih seseorang di kiri, atau tambahkan teman untuk memulai.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Belum ada percakapan",
+      "firstBody": "Tambahkan teman lewat @nama pengguna mereka atau bagikan tautan undanganmu."
     },
     "addFriend": {
       "title": "Tambah teman",
@@ -4384,70 +4390,71 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Cari",
+      "clear": "Hapus pencarian",
+      "placeholderIn": "Cari di {place}",
+      "placeholderEverywhere": "Cari di semua pesan",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "Tempat mencari",
+        "here": "Di sini",
+        "hereTitle": "Hanya di {name}",
+        "team": "Tim",
+        "teamTitle": "Semua saluran yang bisa kamu lihat di {team}",
+        "everywhere": "Di mana saja",
+        "everywhereTitle": "Semua percakapan, grup, dan timmu"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Dari siapa saja",
+      "fromAnyoneItem": "Siapa saja",
+      "fromPerson": "Dari {name}",
+      "idleTitleIn": "Cari di {place}",
+      "idleTitleEverywhere": "Cari di semua pesan",
+      "idleBody": "Ketik satu atau dua kata. Klik hasil untuk melompat ke sana.",
+      "noneTitle": "Pesan tidak ditemukan",
+      "noneBodyIn": "Tidak ada di {place} yang cocok dengan “{query}”.",
+      "noneBodyEverywhere": "Tidak ada yang bisa kamu lihat yang cocok dengan “{query}”.",
+      "failed": "Pencarian gagal. Periksa koneksimu lalu coba lagi.",
+      "retry": "Coba lagi",
+      "end": "Itu saja",
+      "today": "Hari ini {time}",
       "attachments": {
         "one": "{count} attachment",
-        "other": "{count} attachments"
+        "other": "{count} lampiran"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Pesan yang disematkan",
+        "emptyTitle": "Belum ada yang disematkan",
+        "emptyBody": "Sematkan pesan dari menunya, dan pesan itu akan tetap di sini untuk semua orang di percakapan ini.",
+        "failed": "Pesan yang disematkan gagal dimuat. Periksa koneksimu lalu coba lagi.",
+        "unpinFailed": "Sematan pesan itu tidak bisa dilepas. Coba lagi."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Buka percakapan",
+        "placeholder": "Ke mana? Orang, grup, saluran, atau tim",
+        "recent": "Terbaru",
+        "none": "Tidak ada nama yang cocok",
+        "emptyInbox": "Belum ada percakapan",
+        "searchFor": "Cari “{query}” di pesan",
+        "hintMove": "Pindah",
+        "hintOpen": "Buka",
+        "hintPeople": "Orang",
+        "hintChannels": "Saluran",
+        "hintClose": "Tutup"
+      },
+      "withPerson": "Dengan {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Gagal. Coba lagi.",
+    "sendFailed": "Gagal mengirim. Pesanmu kembali ke kotak teks.",
+    "uploadFailed": "File gagal diunggah. Coba lagi.",
+    "editing": "Mengedit",
+    "cancelEdit": "Batalkan edit",
+    "jumpLatest": "Lompat ke terbaru",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "{count} pesan baru"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Ini awal percakapanmu dengan {name}",
+      "group": "Ini awal dari {name}",
+      "channel": "Selamat datang di #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4455,39 +4462,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Pesan baru",
+      "group": "Grup baru",
+      "team": "Tim baru"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Pesan baru",
+      "search": "Cari teman",
+      "none": "Tidak ada teman yang cocok",
+      "noFriends": "Tambahkan teman dulu, lalu kirimi mereka pesan di sini."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Batal",
+      "deleteTitle": "Hapus pesan ini?",
+      "deleteBody": "Pesan akan dihapus untuk semua orang di percakapan.",
+      "blockTitle": "Blokir {name}?",
+      "blockBody": "Mereka tidak bisa mengirimimu pesan, menambahkanmu, atau melihat kapan kamu aktif. Kamu tidak akan melihat pesan mereka. Mereka tidak diberi tahu.",
+      "blockConfirm": "Blokir",
+      "reportTitle": "Laporkan",
+      "reportMessage": "Laporkan pesan",
+      "reportBody": "Tim keamanan Stella meninjau laporan. Orang tersebut tidak diberi tahu siapa yang melaporkannya.",
+      "reportNote": "Hal lain yang perlu kami ketahui (opsional)",
+      "reportSend": "Kirim laporan",
+      "reported": "Terima kasih. Laporanmu sudah terkirim.",
+      "alsoBlock": "Blokir juga {name}",
+      "leaveTitle": "Keluar dari {title}?",
+      "leaveBody": "Kamu tidak akan menerima pesannya lagi. Seseorang bisa menambahkanmu kembali nanti.",
+      "leaveConfirm": "Keluar",
+      "reportPerson": "Laporkan {name}"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Pelecehan atau perundungan",
+      "sexual": "Konten seksual",
+      "violence": "Kekerasan atau ancaman",
+      "self_harm": "Menyakiti diri sendiri",
+      "illegal": "Sesuatu yang ilegal",
+      "other": "Lainnya"
     },
     "phone": {
       "add": "Baru",
@@ -4624,6 +4635,382 @@
       "friends": "Teman",
       "friendsWaiting": "Teman, {count} permintaan menunggu",
       "sentRequests": "Terkirim"
+    },
+    "profile": {
+      "title": "Profilmu",
+      "save": "Simpan",
+      "setup": {
+        "title": "Siapkan profilmu",
+        "body": "Teman dan rekan tim melihat nama, @nama pengguna, dan fotomu di Pesan.",
+        "continue": "Lanjutkan",
+        "findable": "Orang hanya bisa menemukanmu lewat @nama pengguna yang persis sama atau tautan undanganmu."
+      },
+      "signIn": {
+        "title": "Masuk untuk memakai Pesan",
+        "body": "Pesan memakai akun Stella-mu untuk menjangkau teman dan rekan tim.",
+        "action": "Masuk"
+      },
+      "name": {
+        "label": "Nama",
+        "placeholder": "Namamu"
+      },
+      "handle": {
+        "label": "Nama pengguna",
+        "placeholder": "namapengguna",
+        "invalid": "{min}–{max} huruf, angka, atau garis bawah",
+        "taken": "@{handle} sudah dipakai",
+        "try": "Coba"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "Sedang apa?",
+        "clear": "Hapus status"
+      },
+      "picture": {
+        "add": "Tambah foto",
+        "change": "Ganti foto",
+        "remove": "Hapus",
+        "filter": "Gambar",
+        "failed": "Fotomu gagal dipasang"
+      },
+      "sections": {
+        "privacy": "Privasi",
+        "invite": "Tautan undanganmu",
+        "blocked": "Diblokir"
+      },
+      "showActive": {
+        "label": "Tampilkan saat aku aktif",
+        "desc": "Teman dan rekan tim melihat titik saat kamu ada di sini."
+      },
+      "requests": {
+        "label": "Siapa yang bisa mengirimimu permintaan pertemanan",
+        "everyone": "Semua orang",
+        "shared": "Orang di grup dan timmu",
+        "nobody": "Tidak ada"
+      },
+      "privacyNote": "Pesan tidak mengirim laporan dibaca.",
+      "invite": {
+        "hint": "Siapa pun yang punya tautan ini bisa menambahkanmu sebagai teman.",
+        "rotate": "Tautan baru",
+        "reset": "Tautan lamamu sudah tidak berlaku",
+        "title": "Undangan",
+        "failedTitle": "Undangan ini tidak bisa dipakai",
+        "friendBody": "{name} mengajakmu berteman.",
+        "friends": "Kamu dan {name} sudah berteman.",
+        "requested": "Menunggu {name} menerima.",
+        "blocked": "Kamu memblokir {name}. Buka blokirnya dulu.",
+        "yours": "Ini tautan undanganmu sendiri.",
+        "teamBody": "Kamu diundang untuk bergabung dengan tim ini.",
+        "teamJoined": "Kamu sudah ada di tim ini.",
+        "join": "Gabung ke tim",
+        "done": "Selesai"
+      },
+      "blocked": {
+        "none": "Kamu belum memblokir siapa pun.",
+        "hint": "Orang yang diblokir tidak diberi tahu. Pesan dan permintaan mereka tidak sampai kepadamu."
+      },
+      "relation": {
+        "self": "Kamu",
+        "friend": "Teman",
+        "outgoing": "Permintaan terkirim",
+        "incoming": "Ingin berteman",
+        "blocked": "Diblokir"
+      },
+      "card": {
+        "message": "Kirim pesan",
+        "addFriend": "Tambah teman",
+        "requested": "Diminta",
+        "cancelRequest": "Batalkan permintaan",
+        "unblock": "Buka blokir",
+        "editProfile": "Edit profil",
+        "more": "Lainnya",
+        "setNickname": "Atur nama panggilan",
+        "changeNickname": "Ubah nama panggilan",
+        "nicknameLabel": "Nama panggilan",
+        "nicknameHint": "Hanya kamu yang melihat ini. Stella juga mengetahuinya.",
+        "remove": "Hapus teman",
+        "removeTitle": "Hapus {name} dari teman?",
+        "removeBody": "Pesan-pesan lama kalian tetap ada.",
+        "block": "Blokir",
+        "report": "Laporkan…"
+      },
+      "errors": {
+        "offline": "Tidak bisa terhubung ke Stella. Periksa koneksimu lalu coba lagi.",
+        "generic": "Gagal. Coba lagi.",
+        "handleTaken": "Nama pengguna itu sudah dipakai.",
+        "needsAccount": "Pesan memerlukan akun Stella. Masuk dulu.",
+        "suspended": "Akunmu bisa membaca Pesan, tetapi saat ini tidak bisa mengirim atau mengubah apa pun.",
+        "limited": "Akunmu belum bisa menambahkan orang baru sampai peninjauan selesai.",
+        "noProfile": "Siapkan profilmu dulu.",
+        "rateLimited": "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.",
+        "unavailable": "Pesan sedang tidak tersedia.",
+        "picturesUnavailable": "Foto belum tersedia.",
+        "inviteGone": "Tautan undangan ini sudah kedaluwarsa atau dinonaktifkan.",
+        "notTakingRequests": "Mereka sedang tidak menerima permintaan pertemanan.",
+        "cantMessage": "Kamu bisa mengirim pesan ke teman dan orang di timmu.",
+        "youBlocked": "Kamu memblokir orang ini. Buka blokirnya dulu.",
+        "ownInvite": "Ini tautan undanganmu sendiri."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Pemilik",
+        "admin": "Admin"
+      },
+      "add": "Tambah",
+      "addPeople": "Tambah orang",
+      "back": "Kembali",
+      "done": "Selesai",
+      "save": "Simpan",
+      "optional": "Opsional",
+      "loading": "Memuat…",
+      "copied": "Disalin",
+      "copyLink": "Salin tautan",
+      "noMatches": "Tidak ada yang cocok",
+      "searchPeople": "Cari orang",
+      "searchFriends": "Cari teman",
+      "searchMembers": "Cari anggota",
+      "youHandle": "@{handle} · kamu",
+      "message": "Kirim pesan ke {name}",
+      "report": "Laporkan {name}…",
+      "memberActions": "Tindakan untuk {name}",
+      "selected": {
+        "other": "{count} dipilih"
+      },
+      "makeAdmin": "Jadikan admin",
+      "removeAdmin": "Berhentikan sebagai admin",
+      "removeFromTeam": "Keluarkan dari tim",
+      "removeFromGroup": "Keluarkan dari grup",
+      "banFromTeam": "Larang masuk tim",
+      "banned": "Dilarang",
+      "unban": "Cabut larangan",
+      "kick": {
+        "title": "Keluarkan {name}?",
+        "body": "{name} keluar dari {team} dan semua salurannya. Mereka bisa kembali dengan tautan undangan.",
+        "confirm": "Keluarkan"
+      },
+      "ban": {
+        "title": "Larang {name}?",
+        "body": "{name} keluar dari {team} dan tidak bisa bergabung lagi, bahkan dengan tautan undangan, sampai admin mencabut larangannya.",
+        "confirm": "Larang"
+      },
+      "groupRemove": {
+        "title": "Keluarkan {name}?",
+        "body": "{name} keluar dari {group}. Mereka tetap menyimpan pesan sebelumnya.",
+        "confirm": "Keluarkan"
+      },
+      "removeMessage": {
+        "title": "Hapus pesan ini?",
+        "body": "Pesan dihapus untuk semua orang di sini. Penulisnya tidak diberi tahu.",
+        "confirm": "Hapus"
+      },
+      "create": {
+        "title": "Buat tim",
+        "body": "Organisasimu di satu tempat: saluran yang bisa diikuti orang, dan #general untuk semua.",
+        "name": "Nama tim",
+        "namePlaceholder": "Studio Acme",
+        "submit": "Buat tim",
+        "haveLink": "Punya tautan undangan?"
+      },
+      "join": {
+        "title": "Gabung ke tim",
+        "body": "Tempel tautan undangan yang dikirim kepadamu.",
+        "link": "Tautan undangan",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Buat tim saja",
+        "continue": "Lanjutkan"
+      },
+      "invite": {
+        "title": "Undang orang ke {team}",
+        "link": "Tautan undangan",
+        "making": "Membuat tautan…",
+        "editLink": "Pengaturan tautan",
+        "newLink": "Tautan undangan baru",
+        "addFriends": "Tambahkan teman langsung",
+        "noFriends": "Semua temanmu sudah ada di tim ini.",
+        "add": "Tambah",
+        "added": "Ditambahkan",
+        "notAdmin": "Hanya pemilik dan admin tim yang bisa mengundang orang. Minta tautan dari salah satu dari mereka."
+      },
+      "invites": {
+        "active": "Tautan aktif",
+        "none": "Tidak ada tautan undangan aktif",
+        "expireAfter": "Kedaluwarsa setelah",
+        "maxUsesLabel": "Maks. penggunaan",
+        "noLimit": "Tanpa batas",
+        "maxUses": "{count} kali",
+        "neverExpires": "Tidak pernah kedaluwarsa",
+        "expires": "Kedaluwarsa {when}",
+        "uses": "{count} kali dipakai",
+        "usesOf": "{count} dari {max} dipakai",
+        "expiry": {
+          "1h": "1 jam",
+          "1d": "1 hari",
+          "7d": "7 hari",
+          "30d": "30 hari",
+          "never": "Tidak pernah"
+        },
+        "revoke": "Cabut tautan",
+        "revokeTitle": "Cabut tautan ini?",
+        "revokeBody": "Tautan langsung berhenti berfungsi. Orang yang sudah bergabung tetap di tim."
+      },
+      "browse": {
+        "title": "Jelajahi saluran",
+        "search": "Cari saluran",
+        "none": "Belum ada saluran",
+        "everyone": "Semua orang",
+        "joined": "Bergabung",
+        "join": "Gabung",
+        "leave": "Keluar",
+        "lastActive": "Pesan terakhir: {when}",
+        "quiet": "Belum ada pesan"
+      },
+      "channel": {
+        "createTitle": "Buat saluran",
+        "createShort": "Saluran baru",
+        "create": "Buat saluran",
+        "editTitle": "Edit #{name}",
+        "edit": "Edit saluran",
+        "name": "Nama",
+        "namePlaceholder": "ulasan-desain",
+        "showsAs": "Tampil sebagai #{name}",
+        "nameRule": "Gunakan huruf kecil, angka, dan tanda hubung.",
+        "topic": "Topik",
+        "topicPlaceholder": "Untuk apa saluran ini",
+        "private": "Saluran privat",
+        "privateBody": "Hanya orang yang ditambahkan yang bisa melihatnya. Ini tidak bisa diubah nanti.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: hanya orang yang ditambahkan yang bisa melihatnya.",
+        "delete": "Hapus saluran",
+        "deleteTitle": "Hapus #{name}?",
+        "deleteBody": "Pesannya dihapus untuk semua orang. Ini tidak bisa dibatalkan.",
+        "deleteConfirm": "Hapus saluran"
+      },
+      "members": {
+        "title": "Anggota {name}",
+        "addTitle": "Tambah orang ke {name}",
+        "everyone": "Semua orang di tim · {count}",
+        "allInChannel": "Semua orang di tim sudah ada di sini."
+      },
+      "group": {
+        "newTitle": "Grup baru",
+        "name": "Nama grup",
+        "namePlaceholder": "Panjat tebing akhir pekan",
+        "create": "Buat grup",
+        "noOneToAdd": "Belum ada yang bisa ditambahkan. Tambahkan teman atau gabung ke tim dulu."
+      },
+      "leaveChannel": {
+        "title": "Keluar dari #{name}?",
+        "body": "Kamu bisa bergabung lagi dari Jelajahi saluran.",
+        "privateBody": "Saluran ini privat: seseorang di dalamnya harus menambahkanmu lagi.",
+        "confirm": "Keluar dari saluran"
+      },
+      "leaveGroup": {
+        "title": "Keluar dari {name}?",
+        "body": "Kamu tidak lagi menerima pesannya dan tidak bisa mengirim ke sana. Seseorang harus menambahkanmu lagi.",
+        "confirm": "Keluar dari grup"
+      },
+      "leave": {
+        "row": "Keluar dari tim",
+        "title": "Keluar dari {team}?",
+        "body": "Kamu keluar dari semua saluran. Kamu perlu undangan baru untuk kembali.",
+        "ownerBody": "Kamu keluar dari semua saluran, dan seorang admin, atau anggota paling lama, menjadi pemilik.",
+        "confirm": "Keluar dari tim"
+      },
+      "delete": {
+        "row": "Hapus tim",
+        "title": "Hapus {team}?",
+        "body": "Semua saluran dan pesan dihapus untuk semua orang, dan tautan undangan berhenti berfungsi. Ini tidak bisa dibatalkan.",
+        "confirm": "Hapus tim"
+      },
+      "notify": {
+        "all": "Semua pesan",
+        "mentions": "Hanya @sebutan",
+        "none": "Tidak ada"
+      },
+      "menu": {
+        "label": "Opsi {team}",
+        "invite": "Undang orang",
+        "settings": "Pengaturan tim",
+        "report": "Laporkan tim…"
+      },
+      "settings": {
+        "title": "Pengaturan {team}",
+        "name": "Nama tim",
+        "notifications": "Notifikasi",
+        "tabs": {
+          "general": "Umum",
+          "channels": "Saluran",
+          "members": "Anggota",
+          "invites": "Undangan"
+        },
+        "channelCount": {
+          "other": "{count} dari {max} saluran"
+        }
+      },
+      "picture": {
+        "add": "Tambah foto",
+        "change": "Ganti foto",
+        "remove": "Hapus gambar",
+        "filter": "Gambar",
+        "failed": "Gambar tidak dapat dipasang"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Cari emoji",
+      "noResults": "Emoji tidak ditemukan",
+      "skinTone": "Warna kulit",
+      "sections": {
+        "recent": "Baru digunakan",
+        "smileys": "Smiley & emosi",
+        "people": "Orang & tubuh",
+        "nature": "Hewan & alam",
+        "food": "Makanan & minuman",
+        "travel": "Perjalanan & tempat",
+        "activities": "Aktivitas",
+        "objects": "Objek",
+        "symbols": "Simbol",
+        "flags": "Bendera"
+      },
+      "tones": {
+        "default": "Default",
+        "light": "Terang",
+        "mediumLight": "Agak terang",
+        "medium": "Sedang",
+        "mediumDark": "Agak gelap",
+        "dark": "Gelap"
+      }
+    },
+    "notify": {
+      "title": "Notifikasi",
+      "all": "Semua pesan",
+      "mentions": "Hanya @sebutan",
+      "none": "Tidak ada"
+    },
+    "more": {
+      "profile": "Lihat profil",
+      "report": "Laporkan {name}",
+      "groupSettings": "Anggota dan pengaturan",
+      "leaveGroup": "Keluar dari grup",
+      "leaveChannel": "Keluar dari saluran"
+    },
+    "friends": {
+      "title": "Teman",
+      "waiting": "Menunggumu",
+      "sent": "Terkirim",
+      "cancel": "Batalkan",
+      "handleOrLink": "@nama pengguna atau tautan undangan",
+      "openLink": "Buka undangan",
+      "already": "Berteman",
+      "sentShort": "Permintaan terkirim"
+    },
+    "problem": {
+      "signedOutTitle": "Kamu sudah keluar",
+      "signedOutBody": "Masuk lagi untuk melihat pesanmu.",
+      "signIn": "Masuk",
+      "failedTitle": "Pesan gagal dimuat",
+      "failedBody": "Periksa koneksimu, lalu buka Pesan lagi."
     }
   }
 }

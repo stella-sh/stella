@@ -4607,7 +4607,16 @@
         "zero": "طلبات صداقة"
       },
       "direct": "الرسائل المباشرة",
-      "teams": "الفرق"
+      "teams": "الفرق",
+      "friendsBadge": {
+        "few": "{count} طلبات صداقة",
+        "many": "{count} طلب صداقة",
+        "one": "طلب صداقة واحد",
+        "other": "{count} طلب صداقة",
+        "two": "طلبا صداقة",
+        "zero": "لا طلبات صداقة"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "قبول",
@@ -4628,7 +4637,7 @@
       "delete": "حذف",
       "report": "الإبلاغ عن الرسالة…",
       "block": "حظر {name}",
-      "remove": "Remove message"
+      "remove": "إزالة الرسالة"
     },
     "header": {
       "call": "بدء مكالمة",
@@ -4647,17 +4656,19 @@
       "pinned": "ثبّت {name} رسالة",
       "callStarted": "بدأ {name} مكالمة",
       "callEnded": "انتهت المكالمة",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "أنشأتَ هذه المجموعة",
+      "youAdded": "أضفتَ {people}",
+      "addedYou": "أضافك {name}",
+      "addedYouAnd": "أضافك {name} أنت و{people}",
+      "youJoined": "انضممتَ",
+      "youLeft": "غادرتَ",
+      "youRemoved": "أزلتَ {person}",
+      "removedYou": "أزالك {name}",
+      "youRenamed": "غيّرتَ الاسم إلى {title}",
+      "youPinned": "ثبّتَّ رسالة",
+      "youCallStarted": "بدأتَ مكالمة",
+      "createdChannel": "أنشأ {name} هذه القناة",
+      "youCreatedChannel": "أنشأتَ هذه القناة"
     },
     "activity": {
       "typingOne": "{name} يكتب",
@@ -4668,13 +4679,13 @@
       "person": "رسالة إلى {name}",
       "group": "رسالة إلى {name}",
       "channel": "رسالة إلى #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "لا يمكنك إرسال رسائل هنا"
     },
     "empty": {
       "title": "لا توجد محادثة مفتوحة",
       "body": "اختر شخصًا من القائمة، أو أضف صديقًا للبدء.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "لا توجد محادثات بعد",
+      "firstBody": "أضف صديقًا باسم المستخدم (@) الخاص به أو شارك رابط دعوتك."
     },
     "addFriend": {
       "title": "إضافة صديق",
@@ -4691,75 +4702,80 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "البحث",
+      "clear": "مسح البحث",
+      "placeholderIn": "البحث في {place}",
+      "placeholderEverywhere": "البحث في كل الرسائل",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "مكان البحث",
+        "here": "هنا",
+        "hereTitle": "في {name} فقط",
+        "team": "الفريق",
+        "teamTitle": "كل القنوات التي يمكنك رؤيتها في {team}",
+        "everywhere": "في كل مكان",
+        "everywhereTitle": "كل محادثاتك ومجموعاتك وفرقك"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "من أي شخص",
+      "fromAnyoneItem": "أي شخص",
+      "fromPerson": "من {name}",
+      "idleTitleIn": "البحث في {place}",
+      "idleTitleEverywhere": "البحث في كل الرسائل",
+      "idleBody": "اكتب كلمة أو كلمتين. اضغط على نتيجة للانتقال إليها.",
+      "noneTitle": "لم يتم العثور على رسائل",
+      "noneBodyIn": "لا شيء في {place} يطابق «{query}».",
+      "noneBodyEverywhere": "لا شيء مما يمكنك رؤيته يطابق «{query}».",
+      "failed": "تعذّر إتمام البحث. تحقّق من اتصالك ثم حاول مرة أخرى.",
+      "retry": "إعادة المحاولة",
+      "end": "هذا كل شيء",
+      "today": "اليوم {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "مرفق واحد",
+        "other": "{count} مرفق",
+        "few": "{count} مرفقات",
+        "many": "{count} مرفقًا",
+        "two": "مرفقان",
+        "zero": "لا مرفقات"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "الرسائل المثبَّتة",
+        "emptyTitle": "لا شيء مثبَّت بعد",
+        "emptyBody": "ثبّت رسالة من قائمتها وستبقى هنا لكل من في هذه المحادثة.",
+        "failed": "تعذّر تحميل الرسائل المثبَّتة. تحقّق من اتصالك ثم حاول مرة أخرى.",
+        "unpinFailed": "تعذّر إلغاء تثبيت هذه الرسالة. حاول مرة أخرى."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "الانتقال إلى محادثة",
+        "placeholder": "إلى أين؟ شخص أو مجموعة أو قناة أو فريق",
+        "recent": "الأخيرة",
+        "none": "لا يوجد اسم مطابق",
+        "emptyInbox": "لا توجد محادثات بعد",
+        "searchFor": "البحث عن «{query}» في الرسائل",
+        "hintMove": "تنقّل",
+        "hintOpen": "فتح",
+        "hintPeople": "الأشخاص",
+        "hintChannels": "القنوات",
+        "hintClose": "إغلاق"
+      },
+      "withPerson": "مع {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "لم ينجح ذلك. حاول مرة أخرى.",
+    "sendFailed": "تعذّر الإرسال. رسالتك عادت إلى مربع الكتابة.",
+    "uploadFailed": "تعذّر رفع الملف. حاول مرة أخرى.",
+    "editing": "تعديل",
+    "cancelEdit": "إلغاء التعديل",
+    "jumpLatest": "الانتقال إلى الأحدث",
     "jumpNew": {
-      "few": "{count} new messages",
-      "many": "{count} new messages",
-      "one": "{count} new message",
-      "other": "{count} new messages",
-      "two": "{count} new messages",
-      "zero": "{count} new messages"
+      "few": "{count} رسائل جديدة",
+      "many": "{count} رسالة جديدة",
+      "one": "رسالة جديدة واحدة",
+      "other": "{count} رسالة جديدة",
+      "two": "رسالتان جديدتان",
+      "zero": "لا رسائل جديدة"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "هذه بداية محادثتك مع {name}",
+      "group": "هذه بداية {name}",
+      "channel": "مرحبًا بك في #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4767,39 +4783,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "رسالة جديدة",
+      "group": "مجموعة جديدة",
+      "team": "فريق جديد"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "رسالة جديدة",
+      "search": "البحث في الأصدقاء",
+      "none": "لا يوجد أصدقاء مطابقون",
+      "noFriends": "أضف صديقًا أولًا، ثم راسله من هنا."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "إلغاء",
+      "deleteTitle": "حذف هذه الرسالة؟",
+      "deleteBody": "ستُحذف لدى كل من في المحادثة.",
+      "blockTitle": "حظر {name}؟",
+      "blockBody": "لن يتمكن من مراسلتك أو إضافتك أو رؤية متى تكون نشطًا. لن ترى رسائله. ولن يتم إخباره.",
+      "blockConfirm": "حظر",
+      "reportTitle": "إبلاغ",
+      "reportMessage": "الإبلاغ عن الرسالة",
+      "reportBody": "يراجع فريق الأمان في Stella البلاغات. لن يعرف الشخص من أبلغ عنه.",
+      "reportNote": "أي شيء آخر يجب أن نعرفه (اختياري)",
+      "reportSend": "إرسال البلاغ",
+      "reported": "شكرًا. تم إرسال بلاغك.",
+      "alsoBlock": "حظر {name} أيضًا",
+      "leaveTitle": "مغادرة {title}؟",
+      "leaveBody": "لن تصلك رسائلها بعد الآن. يمكن لأحد أن يضيفك مجددًا لاحقًا.",
+      "leaveConfirm": "مغادرة",
+      "reportPerson": "الإبلاغ عن {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "رسائل مزعجة",
+      "harassment": "تحرش أو تنمّر",
+      "sexual": "محتوى جنسي",
+      "violence": "عنف أو تهديد",
+      "self_harm": "إيذاء النفس",
+      "illegal": "شيء غير قانوني",
+      "other": "سبب آخر"
     },
     "phone": {
       "add": "جديد",
@@ -4941,6 +4961,392 @@
       "friends": "الأصدقاء",
       "friendsWaiting": "الأصدقاء، طلبات بالانتظار: {count}",
       "sentRequests": "المُرسَلة"
+    },
+    "profile": {
+      "title": "ملفك الشخصي",
+      "save": "حفظ",
+      "setup": {
+        "title": "إعداد ملفك الشخصي",
+        "body": "يرى أصدقاؤك وزملاؤك في الفرق اسمك واسم المستخدم (@) وصورتك في الرسائل.",
+        "continue": "متابعة",
+        "findable": "لا يمكن العثور عليك إلا باسم المستخدم (@) الخاص بك بالضبط أو برابط دعوتك."
+      },
+      "signIn": {
+        "title": "سجّل الدخول لاستخدام الرسائل",
+        "body": "تستخدم الرسائل حسابك في Stella للوصول إلى أصدقائك وزملائك في الفرق.",
+        "action": "تسجيل الدخول"
+      },
+      "name": {
+        "label": "الاسم",
+        "placeholder": "اسمك"
+      },
+      "handle": {
+        "label": "اسم المستخدم",
+        "placeholder": "اسم_المستخدم",
+        "invalid": "من {min} إلى {max} حرفًا أو رقمًا أو شرطة سفلية",
+        "taken": "@{handle} محجوز",
+        "try": "جرّب"
+      },
+      "status": {
+        "label": "الحالة",
+        "placeholder": "ماذا تفعل الآن؟",
+        "clear": "مسح الحالة"
+      },
+      "picture": {
+        "add": "إضافة صورة",
+        "change": "تغيير الصورة",
+        "remove": "إزالة",
+        "filter": "الصور",
+        "failed": "تعذّر تعيين صورتك"
+      },
+      "sections": {
+        "privacy": "الخصوصية",
+        "invite": "رابط الدعوة الخاص بك",
+        "blocked": "المحظورون"
+      },
+      "showActive": {
+        "label": "إظهار متى أكون نشطًا",
+        "desc": "يرى أصدقاؤك وزملاؤك في الفرق نقطة عندما تكون هنا."
+      },
+      "requests": {
+        "label": "من يمكنه إرسال طلبات صداقة إليك",
+        "everyone": "الجميع",
+        "shared": "الأشخاص في مجموعاتك وفرقك",
+        "nobody": "لا أحد"
+      },
+      "privacyNote": "الرسائل لا ترسل إيصالات قراءة.",
+      "invite": {
+        "hint": "يمكن لأي شخص لديه هذا الرابط أن يضيفك صديقًا.",
+        "rotate": "رابط جديد",
+        "reset": "رابطك القديم لم يعد يعمل",
+        "title": "دعوة",
+        "failedTitle": "هذه الدعوة لا تعمل",
+        "friendBody": "دعاك {name} إلى الصداقة.",
+        "friends": "أنت و{name} صديقان.",
+        "requested": "بانتظار قبول {name}.",
+        "blocked": "لقد حظرتَ {name}. ألغِ الحظر أولًا.",
+        "yours": "هذا رابط دعوتك أنت.",
+        "teamBody": "تمت دعوتك للانضمام إلى هذا الفريق.",
+        "teamJoined": "أنت عضو في هذا الفريق بالفعل.",
+        "join": "الانضمام إلى الفريق",
+        "done": "تم"
+      },
+      "blocked": {
+        "none": "لم تحظر أحدًا.",
+        "hint": "لا يتم إخبار الأشخاص المحظورين. رسائلهم وطلباتهم لا تصل إليك."
+      },
+      "relation": {
+        "self": "أنت",
+        "friend": "صديق",
+        "outgoing": "أُرسل الطلب",
+        "incoming": "يريد إضافتك صديقًا",
+        "blocked": "محظور"
+      },
+      "card": {
+        "message": "مراسلة",
+        "addFriend": "إضافة صديق",
+        "requested": "تم الطلب",
+        "cancelRequest": "إلغاء الطلب",
+        "unblock": "إلغاء الحظر",
+        "editProfile": "تعديل الملف الشخصي",
+        "more": "المزيد",
+        "setNickname": "تعيين اسم مستعار",
+        "changeNickname": "تغيير الاسم المستعار",
+        "nicknameLabel": "الاسم المستعار",
+        "nicknameHint": "أنت فقط من يرى هذا. تعرفه Stella أيضًا.",
+        "remove": "إزالة الصديق",
+        "removeTitle": "إزالة {name} من الأصدقاء؟",
+        "removeBody": "ستبقى رسائلكما السابقة.",
+        "block": "حظر",
+        "report": "إبلاغ…"
+      },
+      "errors": {
+        "offline": "تعذّر الوصول إلى Stella. تحقّق من اتصالك ثم حاول مرة أخرى.",
+        "generic": "لم ينجح ذلك. حاول مرة أخرى.",
+        "handleTaken": "اسم المستخدم هذا محجوز.",
+        "needsAccount": "الرسائل تحتاج إلى حساب Stella. سجّل الدخول أولًا.",
+        "suspended": "يمكن لحسابك قراءة الرسائل، لكنه لا يستطيع الإرسال أو تغيير أي شيء حاليًا.",
+        "limited": "لا يمكن لحسابك إضافة أشخاص جدد حتى تنتهي المراجعة.",
+        "noProfile": "أعدّ ملفك الشخصي أولًا.",
+        "rateLimited": "محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مرة أخرى.",
+        "unavailable": "الرسائل غير متاحة حاليًا.",
+        "picturesUnavailable": "الصور غير متاحة بعد.",
+        "inviteGone": "انتهت صلاحية رابط الدعوة هذا أو تم إيقافه.",
+        "notTakingRequests": "هذا الشخص لا يستقبل طلبات صداقة حاليًا.",
+        "cantMessage": "يمكنك مراسلة أصدقائك والأشخاص في فرقك.",
+        "youBlocked": "لقد حظرتَ هذا الشخص. ألغِ الحظر عنه أولًا.",
+        "ownInvite": "هذا رابط دعوتك أنت."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "المالك",
+        "admin": "مشرف"
+      },
+      "add": "إضافة",
+      "addPeople": "إضافة أشخاص",
+      "back": "رجوع",
+      "done": "تم",
+      "save": "حفظ",
+      "optional": "اختياري",
+      "loading": "جارٍ التحميل…",
+      "copied": "تم النسخ",
+      "copyLink": "انسخ الرابط",
+      "noMatches": "لا يوجد أحد مطابق",
+      "searchPeople": "البحث في الأشخاص",
+      "searchFriends": "البحث في الأصدقاء",
+      "searchMembers": "البحث في الأعضاء",
+      "youHandle": "@{handle} · أنت",
+      "message": "مراسلة {name}",
+      "report": "الإبلاغ عن {name}…",
+      "memberActions": "إجراءات {name}",
+      "selected": {
+        "few": "تم تحديد {count}",
+        "many": "تم تحديد {count}",
+        "one": "تم تحديد {count}",
+        "other": "تم تحديد {count}",
+        "two": "تم تحديد {count}",
+        "zero": "تم تحديد {count}"
+      },
+      "makeAdmin": "تعيين مشرفًا",
+      "removeAdmin": "إزالة الإشراف",
+      "removeFromTeam": "إزالة من الفريق",
+      "removeFromGroup": "إزالة من المجموعة",
+      "banFromTeam": "حظر من الفريق",
+      "banned": "محظور",
+      "unban": "إلغاء الحظر",
+      "kick": {
+        "title": "إزالة {name}؟",
+        "body": "سيغادر {name} فريق {team} وقنواته. يمكنه العودة عبر رابط دعوة.",
+        "confirm": "إزالة"
+      },
+      "ban": {
+        "title": "حظر {name}؟",
+        "body": "سيغادر {name} فريق {team} ولن يتمكن من الانضمام مجددًا، حتى عبر رابط دعوة، إلى أن يلغي أحد المشرفين حظره.",
+        "confirm": "حظر"
+      },
+      "groupRemove": {
+        "title": "إزالة {name}؟",
+        "body": "سيغادر {name} مجموعة {group}. ستبقى لديه الرسائل السابقة.",
+        "confirm": "إزالة"
+      },
+      "removeMessage": {
+        "title": "إزالة هذه الرسالة؟",
+        "body": "ستُزال لدى الجميع هنا. ولن يتم إخبار كاتبها.",
+        "confirm": "إزالة"
+      },
+      "create": {
+        "title": "إنشاء فريق",
+        "body": "مؤسستك في مكان واحد: قنوات يمكن للأشخاص الانضمام إليها، وقناة #general للجميع.",
+        "name": "اسم الفريق",
+        "namePlaceholder": "استوديو أكمي",
+        "submit": "إنشاء الفريق",
+        "haveLink": "لديك رابط دعوة؟"
+      },
+      "join": {
+        "title": "الانضمام إلى فريق",
+        "body": "الصق رابط الدعوة الذي أرسله إليك أحدهم.",
+        "link": "رابط الدعوة",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "إنشاء فريق بدلًا من ذلك",
+        "continue": "متابعة"
+      },
+      "invite": {
+        "title": "دعوة أشخاص إلى {team}",
+        "link": "رابط الدعوة",
+        "making": "جارٍ إنشاء رابط…",
+        "editLink": "إعدادات الرابط",
+        "newLink": "رابط دعوة جديد",
+        "addFriends": "إضافة أصدقاء مباشرةً",
+        "noFriends": "كل أصدقائك في هذا الفريق بالفعل.",
+        "add": "إضافة",
+        "added": "تمت الإضافة",
+        "notAdmin": "مالك الفريق ومشرفوه فقط يمكنهم دعوة أشخاص. اطلب رابطًا من أحدهم."
+      },
+      "invites": {
+        "active": "الروابط النشطة",
+        "none": "لا توجد روابط دعوة نشطة",
+        "expireAfter": "مدة الصلاحية",
+        "maxUsesLabel": "الحد الأقصى للاستخدامات",
+        "noLimit": "بلا حد",
+        "maxUses": "حتى {count}",
+        "neverExpires": "لا تنتهي صلاحيته",
+        "expires": "تنتهي صلاحيته في {when}",
+        "uses": "مرات الاستخدام: {count}",
+        "usesOf": "مرات الاستخدام: {count} من {max}",
+        "expiry": {
+          "1h": "ساعة واحدة",
+          "1d": "يوم واحد",
+          "7d": "7 أيام",
+          "30d": "30 يومًا",
+          "never": "بلا انتهاء"
+        },
+        "revoke": "إبطال الرابط",
+        "revokeTitle": "إبطال هذا الرابط؟",
+        "revokeBody": "سيتوقف عن العمل فورًا. من انضموا بالفعل يبقون في الفريق."
+      },
+      "browse": {
+        "title": "تصفّح القنوات",
+        "search": "البحث في القنوات",
+        "none": "لا توجد قنوات بعد",
+        "everyone": "الجميع",
+        "joined": "منضم",
+        "join": "انضمام",
+        "leave": "مغادرة",
+        "lastActive": "آخر رسالة: {when}",
+        "quiet": "لا توجد رسائل بعد"
+      },
+      "channel": {
+        "createTitle": "إنشاء قناة",
+        "createShort": "قناة جديدة",
+        "create": "إنشاء القناة",
+        "editTitle": "تعديل #{name}",
+        "edit": "تعديل القناة",
+        "name": "الاسم",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "ستظهر باسم #{name}",
+        "nameRule": "استخدم أحرفًا إنجليزية صغيرة وأرقامًا وشرطات.",
+        "topic": "الموضوع",
+        "topicPlaceholder": "الغرض منها",
+        "private": "قناة خاصة",
+        "privateBody": "لا يراها إلا من أُضيف إليها. لا يمكن تغيير ذلك لاحقًا.",
+        "privateTag": "خاصة",
+        "isPrivate": "خاصة: لا يراها إلا من أُضيف إليها.",
+        "delete": "حذف القناة",
+        "deleteTitle": "حذف #{name}؟",
+        "deleteBody": "ستُحذف رسائلها لدى الجميع. لا يمكن التراجع عن ذلك.",
+        "deleteConfirm": "حذف القناة"
+      },
+      "members": {
+        "title": "أعضاء {name}",
+        "addTitle": "إضافة أشخاص إلى {name}",
+        "everyone": "كل من في الفريق · {count}",
+        "allInChannel": "كل من في الفريق موجود هنا بالفعل."
+      },
+      "group": {
+        "newTitle": "مجموعة جديدة",
+        "name": "اسم المجموعة",
+        "namePlaceholder": "تسلّق نهاية الأسبوع",
+        "create": "إنشاء المجموعة",
+        "noOneToAdd": "لا يوجد أحد لإضافته بعد. أضف أصدقاء أو انضم إلى فريق أولًا."
+      },
+      "leaveChannel": {
+        "title": "مغادرة #{name}؟",
+        "body": "يمكنك الانضمام مجددًا من «تصفّح القنوات».",
+        "privateBody": "إنها خاصة: يجب أن يعيد أحد أعضائها إضافتك.",
+        "confirm": "مغادرة القناة"
+      },
+      "leaveGroup": {
+        "title": "مغادرة {name}؟",
+        "body": "لن تصلك رسائلها ولن تتمكن من الإرسال إليها. يجب أن يعيد أحدهم إضافتك.",
+        "confirm": "مغادرة المجموعة"
+      },
+      "leave": {
+        "row": "مغادرة الفريق",
+        "title": "مغادرة {team}؟",
+        "body": "ستغادر كل القنوات. ستحتاج إلى دعوة جديدة للعودة.",
+        "ownerBody": "ستغادر كل القنوات، وسيصبح أحد المشرفين، أو أقدم الأعضاء، هو المالك.",
+        "confirm": "مغادرة الفريق"
+      },
+      "delete": {
+        "row": "حذف الفريق",
+        "title": "حذف {team}؟",
+        "body": "ستُحذف كل القنوات والرسائل لدى الجميع، وستتوقف روابط الدعوة عن العمل. لا يمكن التراجع عن ذلك.",
+        "confirm": "حذف الفريق"
+      },
+      "notify": {
+        "all": "كل الرسائل",
+        "mentions": "الإشارات (@) فقط",
+        "none": "لا شيء"
+      },
+      "menu": {
+        "label": "خيارات {team}",
+        "invite": "دعوة أشخاص",
+        "settings": "إعدادات الفريق",
+        "report": "الإبلاغ عن الفريق…"
+      },
+      "settings": {
+        "title": "إعدادات {team}",
+        "name": "اسم الفريق",
+        "notifications": "الإشعارات",
+        "tabs": {
+          "general": "عام",
+          "channels": "القنوات",
+          "members": "الأعضاء",
+          "invites": "الدعوات"
+        },
+        "channelCount": {
+          "few": "{count} قنوات من أصل {max}",
+          "many": "{count} قناة من أصل {max}",
+          "one": "قناة واحدة من أصل {max}",
+          "other": "{count} قناة من أصل {max}",
+          "two": "قناتان من أصل {max}",
+          "zero": "لا قنوات من أصل {max}"
+        }
+      },
+      "picture": {
+        "add": "إضافة صورة",
+        "change": "تغيير الصورة",
+        "remove": "إزالة الصورة",
+        "filter": "الصور",
+        "failed": "تعذّر تعيين الصورة"
+      }
+    },
+    "emoji": {
+      "title": "الرموز التعبيرية",
+      "search": "البحث عن رمز تعبيري",
+      "noResults": "لم يتم العثور على رموز تعبيرية",
+      "skinTone": "لون البشرة",
+      "sections": {
+        "recent": "المستخدمة مؤخرًا",
+        "smileys": "الوجوه والمشاعر",
+        "people": "الأشخاص والجسم",
+        "nature": "الحيوانات والطبيعة",
+        "food": "الطعام والشراب",
+        "travel": "السفر والأماكن",
+        "activities": "الأنشطة",
+        "objects": "الأشياء",
+        "symbols": "الرموز",
+        "flags": "الأعلام"
+      },
+      "tones": {
+        "default": "افتراضي",
+        "light": "فاتح",
+        "mediumLight": "فاتح متوسط",
+        "medium": "متوسط",
+        "mediumDark": "داكن متوسط",
+        "dark": "داكن"
+      }
+    },
+    "notify": {
+      "title": "الإشعارات",
+      "all": "كل الرسائل",
+      "mentions": "الإشارات (@) فقط",
+      "none": "لا شيء"
+    },
+    "more": {
+      "profile": "عرض الملف الشخصي",
+      "report": "الإبلاغ عن {name}",
+      "groupSettings": "الأعضاء والإعدادات",
+      "leaveGroup": "مغادرة المجموعة",
+      "leaveChannel": "مغادرة القناة"
+    },
+    "friends": {
+      "title": "الأصدقاء",
+      "waiting": "بانتظارك",
+      "sent": "المُرسَلة",
+      "cancel": "إلغاء",
+      "handleOrLink": "@اسم المستخدم أو رابط دعوة",
+      "openLink": "فتح الدعوة",
+      "already": "أصدقاء",
+      "sentShort": "تم إرسال الطلب"
+    },
+    "problem": {
+      "signedOutTitle": "لقد سجّلت الخروج",
+      "signedOutBody": "سجّل الدخول مجددًا لرؤية رسائلك.",
+      "signIn": "تسجيل الدخول",
+      "failedTitle": "لم يتم تحميل الرسائل",
+      "failedBody": "تحقّق من اتصالك، ثم افتح الرسائل مجددًا."
     }
   }
 }

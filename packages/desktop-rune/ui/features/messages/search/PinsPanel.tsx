@@ -77,7 +77,7 @@ export function PinsPanel({ conversation }: { conversation: SocialConversation }
     );
   }
   return (
-    <col id="messages-pins-list" w="full" grow={1} minH={0} scrollY px={6} pb={12}>
+    <col id="messages-pins-list" w="full" grow={1} minH={0} scrollY px={8} pb={12}>
       {unpinFailed ? (
         <text {...NOTE} color={tk.c.destructive} px={10} pb={6}>
           {t("messages.search.pins.unpinFailed")}

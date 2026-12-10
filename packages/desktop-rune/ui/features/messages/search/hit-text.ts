@@ -59,17 +59,25 @@ export function titleRuns(title: string, query: string, color: string, strong: s
   ];
 }
 
-let dayFormatter: Intl.DateTimeFormat | null = null;
-let yearFormatter: Intl.DateTimeFormat | null = null;
+const hitFormatters = new Map<string, Intl.DateTimeFormat>();
+const hitFormat = (locale: string, year: boolean, at: number) => {
+  const key = `${locale}|${year}`;
+  let f = hitFormatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, year ? { year: "numeric", month: "short", day: "numeric" } : { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    hitFormatters.set(key, f);
+  }
+  return f.format(at);
+};
 
 /** When a found message was sent: the clock today, else the date (with the year when it isn't this one). */
-export function hitTime(at: number, todayLabel: (time: string) => string, now = Date.now()): string {
+export function hitTime(at: number, todayLabel: (time: string) => string, locale: string, now = Date.now()): string {
   const then = new Date(at);
   const today = new Date(now);
-  if (then.toDateString() === today.toDateString()) return todayLabel(clockTime(at));
-  if (then.getFullYear() === today.getFullYear()) return (dayFormatter ??= new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })).format(at);
-  return (yearFormatter ??= new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" })).format(at);
+  if (then.toDateString() === today.toDateString()) return todayLabel(clockTime(at, locale));
+  return hitFormat(locale, then.getFullYear() !== today.getFullYear(), at);
 }
+
 
 /** What stands in for a message without text: its picture or file. */
 export function attachmentLine(m: Pick<SocialMessage, "attachments">, words: { photo: string; files: (count: number) => string }): string {
@@ -82,7 +90,5 @@ export function attachmentLine(m: Pick<SocialMessage, "attachments">, words: { p
 
 /** Opens the conversation at that message (the timeline loads around it and marks it). */
 export function jumpToMessage(conversationId: string, seq: number): void {
-  const nav = messagesNav as typeof messagesNav & { jumpTo?: (conversationId: string, seq: number) => void };
-  if (nav.jumpTo) nav.jumpTo(conversationId, seq);
-  else nav.select(conversationId);
+  messagesNav.jumpTo(conversationId, seq);
 }

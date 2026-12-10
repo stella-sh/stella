@@ -4363,7 +4363,12 @@
         "other": "Vriendschapsverzoeken"
       },
       "direct": "Privéberichten",
-      "teams": "Teams"
+      "teams": "Teams",
+      "friendsBadge": {
+        "one": "{count} vriendschapsverzoek",
+        "other": "{count} vriendschapsverzoeken"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Accepteren",
@@ -4384,7 +4389,7 @@
       "delete": "Verwijderen",
       "report": "Bericht melden…",
       "block": "{name} blokkeren",
-      "remove": "Remove message"
+      "remove": "Bericht verwijderen"
     },
     "header": {
       "call": "Bellen",
@@ -4403,17 +4408,19 @@
       "pinned": "{name} heeft een bericht vastgezet",
       "callStarted": "{name} is een oproep gestart",
       "callEnded": "Oproep beëindigd",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Je hebt deze groep gemaakt",
+      "youAdded": "Je hebt {people} toegevoegd",
+      "addedYou": "{name} heeft je toegevoegd",
+      "addedYouAnd": "{name} heeft jou en {people} toegevoegd",
+      "youJoined": "Je doet nu mee",
+      "youLeft": "Je bent vertrokken",
+      "youRemoved": "Je hebt {person} verwijderd",
+      "removedYou": "{name} heeft je verwijderd",
+      "youRenamed": "Je hebt de naam gewijzigd in {title}",
+      "youPinned": "Je hebt een bericht vastgezet",
+      "youCallStarted": "Je bent een oproep gestart",
+      "createdChannel": "{name} heeft dit kanaal gemaakt",
+      "youCreatedChannel": "Je hebt dit kanaal gemaakt"
     },
     "activity": {
       "typingOne": "{name} is aan het typen",
@@ -4424,13 +4431,13 @@
       "person": "Bericht aan {name}",
       "group": "Bericht aan {name}",
       "channel": "Bericht in #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Je kunt hier geen berichten sturen"
     },
     "empty": {
       "title": "Geen gesprek geopend",
       "body": "Kies links iemand, of voeg een vriend toe om te beginnen.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Nog geen gesprekken",
+      "firstBody": "Voeg een vriend toe via zijn @gebruikersnaam of deel je uitnodigingslink."
     },
     "addFriend": {
       "title": "Vriend toevoegen",
@@ -4447,71 +4454,72 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Zoeken",
+      "clear": "Zoekopdracht wissen",
+      "placeholderIn": "Zoeken in {place}",
+      "placeholderEverywhere": "Alle berichten doorzoeken",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
+        "label": "Waar zoeken",
+        "here": "Hier",
+        "hereTitle": "Alleen in {name}",
         "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "teamTitle": "Elk kanaal dat je kunt zien in {team}",
+        "everywhere": "Overal",
+        "everywhereTitle": "Al je gesprekken, groepen en teams"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Van iedereen",
+      "fromAnyoneItem": "Iedereen",
+      "fromPerson": "Van {name}",
+      "idleTitleIn": "Zoeken in {place}",
+      "idleTitleEverywhere": "Alle berichten doorzoeken",
+      "idleBody": "Typ een woord of twee. Klik op een resultaat om ernaartoe te gaan.",
+      "noneTitle": "Geen berichten gevonden",
+      "noneBodyIn": "Niets in {place} komt overeen met ‘{query}’.",
+      "noneBodyEverywhere": "Niets wat je kunt zien komt overeen met ‘{query}’.",
+      "failed": "Zoeken is niet gelukt. Controleer je verbinding en probeer het opnieuw.",
+      "retry": "Opnieuw proberen",
+      "end": "Dat was alles",
+      "today": "Vandaag {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} bijlage",
+        "other": "{count} bijlagen"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Vastgezette berichten",
+        "emptyTitle": "Nog niets vastgezet",
+        "emptyBody": "Zet een bericht vast via het menu, dan blijft het hier staan voor iedereen in dit gesprek.",
+        "failed": "Vastgezette berichten zijn niet geladen. Controleer je verbinding en probeer het opnieuw.",
+        "unpinFailed": "Dat bericht kon niet worden losgemaakt. Probeer het opnieuw."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
+        "label": "Naar een gesprek gaan",
+        "placeholder": "Waarheen? Een persoon, groep, kanaal of team",
         "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "none": "Geen naam komt overeen",
+        "emptyInbox": "Nog geen gesprekken",
+        "searchFor": "Berichten doorzoeken op ‘{query}’",
+        "hintMove": "Navigeren",
+        "hintOpen": "Openen",
+        "hintPeople": "Personen",
+        "hintChannels": "Kanalen",
+        "hintClose": "Sluiten"
+      },
+      "withPerson": "Met {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Dat is niet gelukt. Probeer het opnieuw.",
+    "sendFailed": "Versturen mislukt. Je bericht staat weer in het tekstvak.",
+    "uploadFailed": "Het bestand kon niet worden geüpload. Probeer het opnieuw.",
+    "editing": "Bewerken",
+    "cancelEdit": "Bewerken annuleren",
+    "jumpLatest": "Naar nieuwste",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} nieuw bericht",
+      "other": "{count} nieuwe berichten"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Dit is het begin van je gesprek met {name}",
+      "group": "Dit is het begin van {name}",
+      "channel": "Welkom in #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4519,39 +4527,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nieuw bericht",
+      "group": "Nieuwe groep",
+      "team": "Nieuw team"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nieuw bericht",
+      "search": "Vrienden zoeken",
+      "none": "Geen vrienden gevonden",
+      "noFriends": "Voeg eerst een vriend toe en stuur hem dan hier een bericht."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Annuleren",
+      "deleteTitle": "Dit bericht verwijderen?",
+      "deleteBody": "Het wordt voor iedereen in het gesprek verwijderd.",
+      "blockTitle": "{name} blokkeren?",
+      "blockBody": "Deze persoon kan je geen berichten sturen, je niet toevoegen en niet zien wanneer je actief bent. Jij ziet de berichten van deze persoon niet. Diegene krijgt geen melding.",
+      "blockConfirm": "Blokkeren",
+      "reportTitle": "Melden",
+      "reportMessage": "Bericht melden",
+      "reportBody": "Het veiligheidsteam van Stella bekijkt meldingen. De persoon hoort niet wie de melding heeft gedaan.",
+      "reportNote": "Nog iets wat we moeten weten (optioneel)",
+      "reportSend": "Melding versturen",
+      "reported": "Bedankt. Je melding is verstuurd.",
+      "alsoBlock": "{name} ook blokkeren",
+      "leaveTitle": "{title} verlaten?",
+      "leaveBody": "Je krijgt de berichten niet meer. Iemand kan je later weer toevoegen.",
+      "leaveConfirm": "Verlaten",
+      "reportPerson": "{name} melden"
     },
     "reasons": {
       "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "harassment": "Intimidatie of pesten",
+      "sexual": "Seksuele inhoud",
+      "violence": "Geweld of bedreigingen",
+      "self_harm": "Zelfbeschadiging",
+      "illegal": "Iets illegaals",
+      "other": "Iets anders"
     },
     "phone": {
       "add": "Nieuw",
@@ -4689,6 +4701,384 @@
       "friends": "Vrienden",
       "friendsWaiting": "Vrienden, {count} verzoeken in afwachting",
       "sentRequests": "Verstuurd"
+    },
+    "profile": {
+      "title": "Je profiel",
+      "save": "Opslaan",
+      "setup": {
+        "title": "Stel je profiel in",
+        "body": "Vrienden en teamgenoten zien je naam, @gebruikersnaam en foto in Berichten.",
+        "continue": "Doorgaan",
+        "findable": "Anderen kunnen je alleen vinden via je exacte @gebruikersnaam of je uitnodigingslink."
+      },
+      "signIn": {
+        "title": "Log in om Berichten te gebruiken",
+        "body": "Berichten gebruikt je Stella-account om vrienden en teamgenoten te bereiken.",
+        "action": "Inloggen"
+      },
+      "name": {
+        "label": "Naam",
+        "placeholder": "Je naam"
+      },
+      "handle": {
+        "label": "Gebruikersnaam",
+        "placeholder": "gebruikersnaam",
+        "invalid": "{min}–{max} letters, cijfers of underscores",
+        "taken": "@{handle} is al bezet",
+        "try": "Probeer"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "Waar ben je mee bezig?",
+        "clear": "Status wissen"
+      },
+      "picture": {
+        "add": "Foto toevoegen",
+        "change": "Foto wijzigen",
+        "remove": "Verwijderen",
+        "filter": "Afbeeldingen",
+        "failed": "Je foto kon niet worden ingesteld"
+      },
+      "sections": {
+        "privacy": "Privacy",
+        "invite": "Jouw uitnodigingslink",
+        "blocked": "Geblokkeerd"
+      },
+      "showActive": {
+        "label": "Laten zien wanneer ik actief ben",
+        "desc": "Vrienden en teamgenoten zien een stip als je er bent."
+      },
+      "requests": {
+        "label": "Wie je vriendschapsverzoeken mag sturen",
+        "everyone": "Iedereen",
+        "shared": "Mensen in je groepen en teams",
+        "nobody": "Niemand"
+      },
+      "privacyNote": "Berichten verstuurt geen leesbevestigingen.",
+      "invite": {
+        "hint": "Iedereen met deze link kan je als vriend toevoegen.",
+        "rotate": "Nieuwe link",
+        "reset": "Je oude link werkt niet meer",
+        "title": "Uitnodiging",
+        "failedTitle": "Deze uitnodiging werkt niet",
+        "friendBody": "{name} heeft je uitgenodigd om vrienden te worden.",
+        "friends": "Jij en {name} zijn vrienden.",
+        "requested": "Wachten tot {name} accepteert.",
+        "blocked": "Je hebt {name} geblokkeerd. Deblokkeer deze persoon eerst.",
+        "yours": "Dit is je eigen uitnodigingslink.",
+        "teamBody": "Je bent uitgenodigd voor dit team.",
+        "teamJoined": "Je zit al in dit team.",
+        "join": "Deelnemen aan team",
+        "done": "Klaar"
+      },
+      "blocked": {
+        "none": "Je hebt niemand geblokkeerd.",
+        "hint": "Geblokkeerde personen krijgen geen melding. Hun berichten en verzoeken bereiken je niet."
+      },
+      "relation": {
+        "self": "Jij",
+        "friend": "Vrienden",
+        "outgoing": "Verzoek verstuurd",
+        "incoming": "Wil vrienden worden",
+        "blocked": "Geblokkeerd"
+      },
+      "card": {
+        "message": "Bericht",
+        "addFriend": "Vriend toevoegen",
+        "requested": "Aangevraagd",
+        "cancelRequest": "Verzoek annuleren",
+        "unblock": "Deblokkeren",
+        "editProfile": "Profiel bewerken",
+        "more": "Meer",
+        "setNickname": "Bijnaam instellen",
+        "changeNickname": "Bijnaam wijzigen",
+        "nicknameLabel": "Bijnaam",
+        "nicknameHint": "Alleen jij ziet dit. Stella kent de bijnaam ook.",
+        "remove": "Vriend verwijderen",
+        "removeTitle": "{name} verwijderen als vriend?",
+        "removeBody": "Jullie eerdere berichten blijven staan.",
+        "block": "Blokkeren",
+        "report": "Melden…"
+      },
+      "errors": {
+        "offline": "Stella is niet bereikbaar. Controleer je verbinding en probeer het opnieuw.",
+        "generic": "Dat is niet gelukt. Probeer het opnieuw.",
+        "handleTaken": "Die gebruikersnaam is al bezet.",
+        "needsAccount": "Voor Berichten heb je een Stella-account nodig. Log eerst in.",
+        "suspended": "Je account kan Berichten lezen, maar op dit moment niets versturen of wijzigen.",
+        "limited": "Je account kan geen nieuwe mensen toevoegen totdat een controle is afgerond.",
+        "noProfile": "Stel eerst je profiel in.",
+        "rateLimited": "Te veel pogingen. Wacht even en probeer het opnieuw.",
+        "unavailable": "Berichten is nu niet beschikbaar.",
+        "picturesUnavailable": "Foto's zijn nog niet beschikbaar.",
+        "inviteGone": "Deze uitnodigingslink is verlopen of uitgeschakeld.",
+        "notTakingRequests": "Deze persoon accepteert op dit moment geen vriendschapsverzoeken.",
+        "cantMessage": "Je kunt berichten sturen naar vrienden en mensen in je teams.",
+        "youBlocked": "Je hebt deze persoon geblokkeerd. Deblokkeer deze persoon eerst.",
+        "ownInvite": "Dit is je eigen uitnodigingslink."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Eigenaar",
+        "admin": "Beheerder"
+      },
+      "add": "Toevoegen",
+      "addPeople": "Mensen toevoegen",
+      "back": "Terug",
+      "done": "Klaar",
+      "save": "Opslaan",
+      "optional": "Optioneel",
+      "loading": "Laden…",
+      "copied": "Gekopieerd",
+      "copyLink": "Link kopiëren",
+      "noMatches": "Niemand gevonden",
+      "searchPeople": "Mensen zoeken",
+      "searchFriends": "Vrienden zoeken",
+      "searchMembers": "Leden zoeken",
+      "youHandle": "@{handle} · jij",
+      "message": "Bericht sturen aan {name}",
+      "report": "{name} melden…",
+      "memberActions": "Acties voor {name}",
+      "selected": {
+        "one": "{count} geselecteerd",
+        "other": "{count} geselecteerd"
+      },
+      "makeAdmin": "Beheerder maken",
+      "removeAdmin": "Beheerdersrol intrekken",
+      "removeFromTeam": "Uit team verwijderen",
+      "removeFromGroup": "Uit groep verwijderen",
+      "banFromTeam": "Uit team verbannen",
+      "banned": "Verbannen",
+      "unban": "Verbanning opheffen",
+      "kick": {
+        "title": "{name} verwijderen?",
+        "body": "{name} verlaat {team} en de kanalen ervan. Terugkomen kan met een uitnodigingslink.",
+        "confirm": "Verwijderen"
+      },
+      "ban": {
+        "title": "{name} verbannen?",
+        "body": "{name} verlaat {team} en kan niet opnieuw deelnemen, ook niet met een uitnodigingslink, totdat een beheerder de verbanning opheft.",
+        "confirm": "Verbannen"
+      },
+      "groupRemove": {
+        "title": "{name} verwijderen?",
+        "body": "{name} verlaat {group}. De berichten van daarvoor blijven voor diegene zichtbaar.",
+        "confirm": "Verwijderen"
+      },
+      "removeMessage": {
+        "title": "Dit bericht verwijderen?",
+        "body": "Het wordt voor iedereen hier verwijderd. De schrijver krijgt geen melding.",
+        "confirm": "Verwijderen"
+      },
+      "create": {
+        "title": "Een team maken",
+        "body": "Je organisatie op één plek: kanalen waaraan mensen kunnen deelnemen, en #general voor iedereen.",
+        "name": "Teamnaam",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Team maken",
+        "haveLink": "Heb je een uitnodigingslink?"
+      },
+      "join": {
+        "title": "Deelnemen aan een team",
+        "body": "Plak de uitnodigingslink die je hebt gekregen.",
+        "link": "Uitnodigingslink",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Toch een team maken",
+        "continue": "Doorgaan"
+      },
+      "invite": {
+        "title": "Mensen uitnodigen voor {team}",
+        "link": "Uitnodigingslink",
+        "making": "Link maken…",
+        "editLink": "Linkinstellingen",
+        "newLink": "Nieuwe uitnodigingslink",
+        "addFriends": "Vrienden direct toevoegen",
+        "noFriends": "Al je vrienden zitten al in dit team.",
+        "add": "Toevoegen",
+        "added": "Toegevoegd",
+        "notAdmin": "Alleen de eigenaar en beheerders van het team kunnen mensen uitnodigen. Vraag een van hen om een link."
+      },
+      "invites": {
+        "active": "Actieve links",
+        "none": "Geen actieve uitnodigingslinks",
+        "expireAfter": "Verloopt na",
+        "maxUsesLabel": "Maximaal te gebruiken",
+        "noLimit": "Geen limiet",
+        "maxUses": "{count} keer",
+        "neverExpires": "Verloopt nooit",
+        "expires": "Verloopt op {when}",
+        "uses": "{count} keer gebruikt",
+        "usesOf": "{count} van {max} keer gebruikt",
+        "expiry": {
+          "1h": "1 uur",
+          "1d": "1 dag",
+          "7d": "7 dagen",
+          "30d": "30 dagen",
+          "never": "Nooit"
+        },
+        "revoke": "Link intrekken",
+        "revokeTitle": "Deze link intrekken?",
+        "revokeBody": "De link werkt meteen niet meer. Wie al lid is geworden, blijft in het team."
+      },
+      "browse": {
+        "title": "Kanalen bekijken",
+        "search": "Kanalen zoeken",
+        "none": "Nog geen kanalen",
+        "everyone": "Iedereen",
+        "joined": "Lid",
+        "join": "Deelnemen",
+        "leave": "Verlaten",
+        "lastActive": "Laatste bericht: {when}",
+        "quiet": "Nog geen berichten"
+      },
+      "channel": {
+        "createTitle": "Een kanaal maken",
+        "createShort": "Nieuw kanaal",
+        "create": "Kanaal maken",
+        "editTitle": "#{name} bewerken",
+        "edit": "Kanaal bewerken",
+        "name": "Naam",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "Wordt weergegeven als #{name}",
+        "nameRule": "Gebruik kleine letters, cijfers en streepjes.",
+        "topic": "Onderwerp",
+        "topicPlaceholder": "Waar het voor is",
+        "private": "Privékanaal",
+        "privateBody": "Alleen mensen die zijn toegevoegd, kunnen het zien. Dit kan later niet worden gewijzigd.",
+        "privateTag": "Privé",
+        "isPrivate": "Privé: alleen mensen die zijn toegevoegd, kunnen het zien.",
+        "delete": "Kanaal verwijderen",
+        "deleteTitle": "#{name} verwijderen?",
+        "deleteBody": "De berichten worden voor iedereen verwijderd. Dit kan niet ongedaan worden gemaakt.",
+        "deleteConfirm": "Kanaal verwijderen"
+      },
+      "members": {
+        "title": "Leden van {name}",
+        "addTitle": "Mensen toevoegen aan {name}",
+        "everyone": "Iedereen in het team · {count}",
+        "allInChannel": "Iedereen in het team zit hier al."
+      },
+      "group": {
+        "newTitle": "Nieuwe groep",
+        "name": "Groepsnaam",
+        "namePlaceholder": "Weekendje klimmen",
+        "create": "Groep maken",
+        "noOneToAdd": "Nog niemand om toe te voegen. Voeg eerst vrienden toe of neem deel aan een team."
+      },
+      "leaveChannel": {
+        "title": "#{name} verlaten?",
+        "body": "Je kunt opnieuw deelnemen via Kanalen bekijken.",
+        "privateBody": "Het is privé: iemand in het kanaal moet je opnieuw toevoegen.",
+        "confirm": "Kanaal verlaten"
+      },
+      "leaveGroup": {
+        "title": "{name} verlaten?",
+        "body": "Je krijgt de berichten niet meer en kunt er niets meer naartoe sturen. Iemand moet je opnieuw toevoegen.",
+        "confirm": "Groep verlaten"
+      },
+      "leave": {
+        "row": "Team verlaten",
+        "title": "{team} verlaten?",
+        "body": "Je verlaat alle kanalen. Je hebt een nieuwe uitnodiging nodig om terug te komen.",
+        "ownerBody": "Je verlaat alle kanalen en een beheerder, of het lid dat er het langst bij is, wordt de eigenaar.",
+        "confirm": "Team verlaten"
+      },
+      "delete": {
+        "row": "Team verwijderen",
+        "title": "{team} verwijderen?",
+        "body": "Alle kanalen en berichten worden voor iedereen verwijderd en uitnodigingslinks werken niet meer. Dit kan niet ongedaan worden gemaakt.",
+        "confirm": "Team verwijderen"
+      },
+      "notify": {
+        "all": "Alle berichten",
+        "mentions": "Alleen @vermeldingen",
+        "none": "Niets"
+      },
+      "menu": {
+        "label": "Opties voor {team}",
+        "invite": "Mensen uitnodigen",
+        "settings": "Teaminstellingen",
+        "report": "Team melden…"
+      },
+      "settings": {
+        "title": "Instellingen van {team}",
+        "name": "Teamnaam",
+        "notifications": "Meldingen",
+        "tabs": {
+          "general": "Algemeen",
+          "channels": "Kanalen",
+          "members": "Leden",
+          "invites": "Uitnodigingen"
+        },
+        "channelCount": {
+          "one": "{count} kanaal van {max}",
+          "other": "{count} kanalen van {max}"
+        }
+      },
+      "picture": {
+        "add": "Foto toevoegen",
+        "change": "Foto wijzigen",
+        "remove": "Afbeelding verwijderen",
+        "filter": "Afbeeldingen",
+        "failed": "De afbeelding kon niet worden ingesteld"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Emoji zoeken",
+      "noResults": "Geen emoji gevonden",
+      "skinTone": "Huidskleur",
+      "sections": {
+        "recent": "Recent gebruikt",
+        "smileys": "Smileys en emoties",
+        "people": "Mensen en lichaam",
+        "nature": "Dieren en natuur",
+        "food": "Eten en drinken",
+        "travel": "Reizen en plaatsen",
+        "activities": "Activiteiten",
+        "objects": "Voorwerpen",
+        "symbols": "Symbolen",
+        "flags": "Vlaggen"
+      },
+      "tones": {
+        "default": "Standaard",
+        "light": "Licht",
+        "mediumLight": "Middellicht",
+        "medium": "Middel",
+        "mediumDark": "Middeldonker",
+        "dark": "Donker"
+      }
+    },
+    "notify": {
+      "title": "Meldingen",
+      "all": "Alle berichten",
+      "mentions": "Alleen @vermeldingen",
+      "none": "Geen"
+    },
+    "more": {
+      "profile": "Profiel bekijken",
+      "report": "{name} melden",
+      "groupSettings": "Leden en instellingen",
+      "leaveGroup": "Groep verlaten",
+      "leaveChannel": "Kanaal verlaten"
+    },
+    "friends": {
+      "title": "Vrienden",
+      "waiting": "Wachten op jou",
+      "sent": "Verstuurd",
+      "cancel": "Annuleren",
+      "handleOrLink": "@gebruikersnaam of uitnodigingslink",
+      "openLink": "Uitnodiging openen",
+      "already": "Vrienden",
+      "sentShort": "Verzoek verstuurd"
+    },
+    "problem": {
+      "signedOutTitle": "Je bent uitgelogd",
+      "signedOutBody": "Log opnieuw in om je berichten te zien.",
+      "signIn": "Inloggen",
+      "failedTitle": "Berichten zijn niet geladen",
+      "failedBody": "Controleer je verbinding en open Berichten opnieuw."
     }
   }
 }

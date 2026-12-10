@@ -4363,7 +4363,12 @@
         "other": "फ़्रेंड रिक्वेस्ट"
       },
       "direct": "डायरेक्ट मैसेज",
-      "teams": "टीमें"
+      "teams": "टीमें",
+      "friendsBadge": {
+        "one": "{count} फ़्रेंड रिक्वेस्ट",
+        "other": "{count} फ़्रेंड रिक्वेस्ट"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "स्वीकारें",
@@ -4384,7 +4389,7 @@
       "delete": "मिटाएँ",
       "report": "मैसेज की रिपोर्ट करें…",
       "block": "{name} को ब्लॉक करें",
-      "remove": "Remove message"
+      "remove": "मैसेज हटाएँ"
     },
     "header": {
       "call": "कॉल शुरू करें",
@@ -4403,17 +4408,19 @@
       "pinned": "{name} ने एक मैसेज पिन किया",
       "callStarted": "{name} ने कॉल शुरू की",
       "callEnded": "कॉल खत्म हुई",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "आपने यह ग्रुप बनाया",
+      "youAdded": "आपने {people} को जोड़ा",
+      "addedYou": "{name} ने आपको जोड़ा",
+      "addedYouAnd": "{name} ने आपको और {people} को जोड़ा",
+      "youJoined": "आप जुड़े",
+      "youLeft": "आप चले गए",
+      "youRemoved": "आपने {person} को हटाया",
+      "removedYou": "{name} ने आपको हटाया",
+      "youRenamed": "आपने नाम बदलकर {title} रखा",
+      "youPinned": "आपने एक मैसेज पिन किया",
+      "youCallStarted": "आपने कॉल शुरू की",
+      "createdChannel": "{name} ने यह चैनल बनाया",
+      "youCreatedChannel": "आपने यह चैनल बनाया"
     },
     "activity": {
       "typingOne": "{name} टाइप कर रहे हैं",
@@ -4424,13 +4431,13 @@
       "person": "{name} को मैसेज करें",
       "group": "{name} में मैसेज करें",
       "channel": "#{name} में मैसेज करें",
-      "readOnly": "You can't send messages here"
+      "readOnly": "आप यहाँ मैसेज नहीं भेज सकते"
     },
     "empty": {
       "title": "कोई बातचीत खुली नहीं है",
       "body": "शुरू करने के लिए बाईं ओर किसी को चुनें, या कोई दोस्त जोड़ें।",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "अभी कोई बातचीत नहीं",
+      "firstBody": "किसी दोस्त को उनके @यूज़रनेम से जोड़ें या अपना इनवाइट लिंक शेयर करें।"
     },
     "addFriend": {
       "title": "दोस्त जोड़ें",
@@ -4447,71 +4454,72 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "खोज",
+      "clear": "खोज साफ़ करें",
+      "placeholderIn": "{place} में खोजें",
+      "placeholderEverywhere": "सभी मैसेज में खोजें",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "कहाँ खोजें",
+        "here": "यहाँ",
+        "hereTitle": "सिर्फ़ {name} में",
+        "team": "टीम",
+        "teamTitle": "{team} के वे सभी चैनल जो आपको दिखते हैं",
+        "everywhere": "हर जगह",
+        "everywhereTitle": "आपकी सभी बातचीत, ग्रुप और टीमें"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "किसी से भी",
+      "fromAnyoneItem": "कोई भी",
+      "fromPerson": "{name} से",
+      "idleTitleIn": "{place} में खोजें",
+      "idleTitleEverywhere": "सभी मैसेज में खोजें",
+      "idleBody": "एक-दो शब्द लिखें। किसी नतीजे पर जाने के लिए उसे दबाएँ।",
+      "noneTitle": "कोई मैसेज नहीं मिला",
+      "noneBodyIn": "{place} में “{query}” से मेल खाता कुछ नहीं है।",
+      "noneBodyEverywhere": "आपको दिखने वाली किसी चीज़ में “{query}” नहीं मिला।",
+      "failed": "खोज पूरी नहीं हो सकी। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+      "retry": "फिर कोशिश करें",
+      "end": "बस इतना ही",
+      "today": "आज {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} अटैचमेंट",
+        "other": "{count} अटैचमेंट"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "पिन किए गए मैसेज",
+        "emptyTitle": "अभी कुछ पिन नहीं है",
+        "emptyBody": "किसी मैसेज को उसके मेन्यू से पिन करें, वह इस बातचीत में सभी के लिए यहाँ रहेगा।",
+        "failed": "पिन किए गए मैसेज लोड नहीं हुए। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+        "unpinFailed": "वह मैसेज अनपिन नहीं हो सका। फिर कोशिश करें।"
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "किसी बातचीत पर जाएँ",
+        "placeholder": "कहाँ जाना है? कोई व्यक्ति, ग्रुप, चैनल या टीम",
+        "recent": "हाल के",
+        "none": "इस नाम से कुछ नहीं मिला",
+        "emptyInbox": "अभी कोई बातचीत नहीं",
+        "searchFor": "मैसेज में “{query}” खोजें",
+        "hintMove": "चुनें",
+        "hintOpen": "खोलें",
+        "hintPeople": "लोग",
+        "hintChannels": "चैनल",
+        "hintClose": "बंद करें"
+      },
+      "withPerson": "{name} के साथ"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "यह नहीं हो पाया। फिर कोशिश करें।",
+    "sendFailed": "भेजा नहीं जा सका। आपका मैसेज वापस बॉक्स में है।",
+    "uploadFailed": "फ़ाइल अपलोड नहीं हो सकी। फिर कोशिश करें।",
+    "editing": "बदल रहे हैं",
+    "cancelEdit": "बदलाव रद्द करें",
+    "jumpLatest": "नए पर जाएँ",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} नया मैसेज",
+      "other": "{count} नए मैसेज"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "{name} के साथ आपकी बातचीत यहाँ से शुरू होती है",
+      "group": "{name} यहाँ से शुरू होता है",
+      "channel": "#{name} में आपका स्वागत है"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4519,39 +4527,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "नया मैसेज",
+      "group": "नया ग्रुप",
+      "team": "नई टीम"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "नया मैसेज",
+      "search": "दोस्त खोजें",
+      "none": "कोई दोस्त मेल नहीं खाता",
+      "noFriends": "पहले कोई दोस्त जोड़ें, फिर उन्हें यहाँ मैसेज करें।"
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "रद्द करें",
+      "deleteTitle": "यह मैसेज मिटाएँ?",
+      "deleteBody": "यह बातचीत में सभी के लिए हट जाएगा।",
+      "blockTitle": "{name} को ब्लॉक करें?",
+      "blockBody": "वे आपको मैसेज नहीं कर पाएँगे, आपको जोड़ नहीं पाएँगे और यह नहीं देख पाएँगे कि आप कब सक्रिय हैं। आपको उनके मैसेज नहीं दिखेंगे। उन्हें बताया नहीं जाएगा।",
+      "blockConfirm": "ब्लॉक करें",
+      "reportTitle": "रिपोर्ट करें",
+      "reportMessage": "मैसेज की रिपोर्ट करें",
+      "reportBody": "Stella की सुरक्षा टीम रिपोर्ट की समीक्षा करती है। व्यक्ति को नहीं बताया जाता कि किसने रिपोर्ट की।",
+      "reportNote": "कुछ और जो हमें जानना चाहिए (वैकल्पिक)",
+      "reportSend": "रिपोर्ट भेजें",
+      "reported": "धन्यवाद। आपकी रिपोर्ट भेज दी गई।",
+      "alsoBlock": "{name} को ब्लॉक भी करें",
+      "leaveTitle": "{title} छोड़ें?",
+      "leaveBody": "आपको इसके मैसेज मिलना बंद हो जाएँगे। बाद में कोई आपको फिर से जोड़ सकता है।",
+      "leaveConfirm": "छोड़ें",
+      "reportPerson": "{name} की रिपोर्ट करें"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "स्पैम",
+      "harassment": "उत्पीड़न या धमकाना",
+      "sexual": "यौन सामग्री",
+      "violence": "हिंसा या धमकी",
+      "self_harm": "खुद को नुकसान",
+      "illegal": "कुछ गैरकानूनी",
+      "other": "कुछ और"
     },
     "phone": {
       "add": "नया",
@@ -4689,6 +4701,384 @@
       "friends": "दोस्त",
       "friendsWaiting": "दोस्त, {count} रिक्वेस्ट बाकी",
       "sentRequests": "भेजी गई"
+    },
+    "profile": {
+      "title": "आपकी प्रोफ़ाइल",
+      "save": "सहेजें",
+      "setup": {
+        "title": "अपनी प्रोफ़ाइल सेट अप करें",
+        "body": "दोस्तों और टीम के साथियों को मैसेज में आपका नाम, @यूज़रनेम और फ़ोटो दिखती है।",
+        "continue": "जारी रखें",
+        "findable": "लोग आपको सिर्फ़ आपके सटीक @यूज़रनेम या आपके इनवाइट लिंक से ढूँढ सकते हैं।"
+      },
+      "signIn": {
+        "title": "मैसेज इस्तेमाल करने के लिए साइन इन करें",
+        "body": "दोस्तों और टीम के साथियों तक पहुँचने के लिए मैसेज आपके Stella अकाउंट का इस्तेमाल करता है।",
+        "action": "साइन इन करें"
+      },
+      "name": {
+        "label": "नाम",
+        "placeholder": "आपका नाम"
+      },
+      "handle": {
+        "label": "यूज़रनेम",
+        "placeholder": "यूज़रनेम",
+        "invalid": "{min}–{max} अक्षर, अंक या अंडरस्कोर",
+        "taken": "@{handle} पहले से लिया जा चुका है",
+        "try": "आज़माएँ"
+      },
+      "status": {
+        "label": "स्टेटस",
+        "placeholder": "आप क्या कर रहे हैं?",
+        "clear": "स्टेटस साफ़ करें"
+      },
+      "picture": {
+        "add": "फ़ोटो जोड़ें",
+        "change": "फ़ोटो बदलें",
+        "remove": "हटाएँ",
+        "filter": "चित्र",
+        "failed": "आपकी फ़ोटो सेट नहीं हो सकी"
+      },
+      "sections": {
+        "privacy": "गोपनीयता",
+        "invite": "आपका इनवाइट लिंक",
+        "blocked": "ब्लॉक किए गए लोग"
+      },
+      "showActive": {
+        "label": "दिखाएँ कि मैं कब सक्रिय हूँ",
+        "desc": "जब आप यहाँ होते हैं, तो दोस्तों और टीम के साथियों को एक बिंदु दिखता है।"
+      },
+      "requests": {
+        "label": "आपको फ़्रेंड रिक्वेस्ट कौन भेज सकता है",
+        "everyone": "सभी",
+        "shared": "आपके ग्रुप और टीमों के लोग",
+        "nobody": "कोई नहीं"
+      },
+      "privacyNote": "मैसेज में पढ़े जाने की रसीदें नहीं भेजी जातीं।",
+      "invite": {
+        "hint": "जिसके पास भी यह लिंक है, वह आपको दोस्त के रूप में जोड़ सकता है।",
+        "rotate": "नया लिंक",
+        "reset": "आपका पुराना लिंक अब काम नहीं करता",
+        "title": "इनवाइट",
+        "failedTitle": "यह इनवाइट काम नहीं कर रहा",
+        "friendBody": "{name} ने आपको दोस्त बनने के लिए इनवाइट किया है।",
+        "friends": "आप और {name} दोस्त हैं।",
+        "requested": "{name} के स्वीकार करने का इंतज़ार है।",
+        "blocked": "आपने {name} को ब्लॉक किया है। पहले उन्हें अनब्लॉक करें।",
+        "yours": "यह आपका अपना इनवाइट लिंक है।",
+        "teamBody": "आपको इस टीम में शामिल होने के लिए इनवाइट किया गया है।",
+        "teamJoined": "आप पहले से इस टीम में हैं।",
+        "join": "टीम में शामिल हों",
+        "done": "हो गया"
+      },
+      "blocked": {
+        "none": "आपने किसी को ब्लॉक नहीं किया है।",
+        "hint": "ब्लॉक किए गए लोगों को बताया नहीं जाता। उनके मैसेज और रिक्वेस्ट आप तक नहीं पहुँचते।"
+      },
+      "relation": {
+        "self": "आप",
+        "friend": "दोस्त",
+        "outgoing": "रिक्वेस्ट भेजी गई",
+        "incoming": "आपसे दोस्ती करना चाहते हैं",
+        "blocked": "ब्लॉक किया गया"
+      },
+      "card": {
+        "message": "मैसेज करें",
+        "addFriend": "दोस्त जोड़ें",
+        "requested": "रिक्वेस्ट भेज दी",
+        "cancelRequest": "रिक्वेस्ट रद्द करें",
+        "unblock": "अनब्लॉक करें",
+        "editProfile": "प्रोफ़ाइल बदलें",
+        "more": "और",
+        "setNickname": "उपनाम सेट करें",
+        "changeNickname": "उपनाम बदलें",
+        "nicknameLabel": "उपनाम",
+        "nicknameHint": "यह सिर्फ़ आपको दिखता है। Stella को भी यह पता है।",
+        "remove": "दोस्त हटाएँ",
+        "removeTitle": "{name} को दोस्तों से हटाएँ?",
+        "removeBody": "आपके पुराने मैसेज बने रहेंगे।",
+        "block": "ब्लॉक करें",
+        "report": "रिपोर्ट करें…"
+      },
+      "errors": {
+        "offline": "Stella से संपर्क नहीं हो सका। अपना कनेक्शन जाँचें और फिर कोशिश करें।",
+        "generic": "यह नहीं हो पाया। फिर कोशिश करें।",
+        "handleTaken": "यह यूज़रनेम पहले से लिया जा चुका है।",
+        "needsAccount": "मैसेज के लिए Stella अकाउंट चाहिए। पहले साइन इन करें।",
+        "suspended": "आपका अकाउंट मैसेज पढ़ सकता है, लेकिन अभी कुछ भेज या बदल नहीं सकता।",
+        "limited": "समीक्षा पूरी होने तक आपका अकाउंट नए लोगों को नहीं जोड़ सकता।",
+        "noProfile": "पहले अपनी प्रोफ़ाइल सेट अप करें।",
+        "rateLimited": "बहुत ज़्यादा कोशिशें हो गईं। थोड़ा रुकें और फिर कोशिश करें।",
+        "unavailable": "मैसेज अभी उपलब्ध नहीं है।",
+        "picturesUnavailable": "फ़ोटो अभी उपलब्ध नहीं हैं।",
+        "inviteGone": "यह इनवाइट लिंक एक्सपायर हो गया है या बंद कर दिया गया है।",
+        "notTakingRequests": "वे अभी फ़्रेंड रिक्वेस्ट नहीं ले रहे हैं।",
+        "cantMessage": "आप दोस्तों और अपनी टीमों के लोगों को मैसेज कर सकते हैं।",
+        "youBlocked": "आपने इस व्यक्ति को ब्लॉक किया है। पहले उन्हें अनब्लॉक करें।",
+        "ownInvite": "यह आपका अपना इनवाइट लिंक है।"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "मालिक",
+        "admin": "एडमिन"
+      },
+      "add": "जोड़ें",
+      "addPeople": "लोगों को जोड़ें",
+      "back": "वापस",
+      "done": "हो गया",
+      "save": "सहेजें",
+      "optional": "वैकल्पिक",
+      "loading": "लोड हो रहा है…",
+      "copied": "कॉपी हुआ",
+      "copyLink": "लिंक कॉपी करें",
+      "noMatches": "कोई मेल नहीं खाता",
+      "searchPeople": "लोग खोजें",
+      "searchFriends": "दोस्त खोजें",
+      "searchMembers": "सदस्य खोजें",
+      "youHandle": "@{handle} · आप",
+      "message": "{name} को मैसेज करें",
+      "report": "{name} की रिपोर्ट करें…",
+      "memberActions": "{name} के लिए विकल्प",
+      "selected": {
+        "one": "{count} चुना गया",
+        "other": "{count} चुने गए"
+      },
+      "makeAdmin": "एडमिन बनाएँ",
+      "removeAdmin": "एडमिन से हटाएँ",
+      "removeFromTeam": "टीम से हटाएँ",
+      "removeFromGroup": "ग्रुप से हटाएँ",
+      "banFromTeam": "टीम से बैन करें",
+      "banned": "बैन",
+      "unban": "बैन हटाएँ",
+      "kick": {
+        "title": "{name} को हटाएँ?",
+        "body": "{name} {team} और उसके चैनलों से हट जाएँगे। वे इनवाइट लिंक से वापस आ सकते हैं।",
+        "confirm": "हटाएँ"
+      },
+      "ban": {
+        "title": "{name} को बैन करें?",
+        "body": "{name} {team} से हट जाएँगे और जब तक कोई एडमिन बैन नहीं हटाता, इनवाइट लिंक से भी दोबारा नहीं जुड़ पाएँगे।",
+        "confirm": "बैन करें"
+      },
+      "groupRemove": {
+        "title": "{name} को हटाएँ?",
+        "body": "{name} {group} से हट जाएँगे। पहले के मैसेज उनके पास रहेंगे।",
+        "confirm": "हटाएँ"
+      },
+      "removeMessage": {
+        "title": "यह मैसेज हटाएँ?",
+        "body": "यह यहाँ सभी के लिए हट जाएगा। लिखने वाले को बताया नहीं जाएगा।",
+        "confirm": "हटाएँ"
+      },
+      "create": {
+        "title": "टीम बनाएँ",
+        "body": "आपका संगठन एक ही जगह: चैनल जिनसे लोग जुड़ सकते हैं, और सभी के लिए #general।",
+        "name": "टीम का नाम",
+        "namePlaceholder": "Acme स्टूडियो",
+        "submit": "टीम बनाएँ",
+        "haveLink": "इनवाइट लिंक है?"
+      },
+      "join": {
+        "title": "टीम से जुड़ें",
+        "body": "किसी का भेजा हुआ इनवाइट लिंक पेस्ट करें।",
+        "link": "इनवाइट लिंक",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "इसके बजाय टीम बनाएँ",
+        "continue": "जारी रखें"
+      },
+      "invite": {
+        "title": "{team} में लोगों को इनवाइट करें",
+        "link": "इनवाइट लिंक",
+        "making": "लिंक बन रहा है…",
+        "editLink": "लिंक की सेटिंग्स",
+        "newLink": "नया इनवाइट लिंक",
+        "addFriends": "दोस्तों को सीधे जोड़ें",
+        "noFriends": "आपके सभी दोस्त पहले से इस टीम में हैं।",
+        "add": "जोड़ें",
+        "added": "जोड़ा गया",
+        "notAdmin": "सिर्फ़ टीम के मालिक और एडमिन लोगों को इनवाइट कर सकते हैं। उनमें से किसी से लिंक माँगें।"
+      },
+      "invites": {
+        "active": "सक्रिय लिंक",
+        "none": "कोई सक्रिय इनवाइट लिंक नहीं",
+        "expireAfter": "इतने समय बाद खत्म",
+        "maxUsesLabel": "अधिकतम इस्तेमाल",
+        "noLimit": "कोई सीमा नहीं",
+        "maxUses": "{count} बार",
+        "neverExpires": "कभी खत्म नहीं होगा",
+        "expires": "{when} को खत्म होगा",
+        "uses": "{count} बार इस्तेमाल हुआ",
+        "usesOf": "{max} में से {count} बार इस्तेमाल हुआ",
+        "expiry": {
+          "1h": "1 घंटा",
+          "1d": "1 दिन",
+          "7d": "7 दिन",
+          "30d": "30 दिन",
+          "never": "कभी नहीं"
+        },
+        "revoke": "लिंक रद्द करें",
+        "revokeTitle": "यह लिंक रद्द करें?",
+        "revokeBody": "यह तुरंत काम करना बंद कर देगा। जो लोग पहले ही जुड़ चुके हैं, वे टीम में रहेंगे।"
+      },
+      "browse": {
+        "title": "चैनल देखें",
+        "search": "चैनल खोजें",
+        "none": "अभी कोई चैनल नहीं",
+        "everyone": "सभी",
+        "joined": "जुड़े हुए हैं",
+        "join": "जुड़ें",
+        "leave": "छोड़ें",
+        "lastActive": "आखिरी मैसेज: {when}",
+        "quiet": "अभी कोई मैसेज नहीं"
+      },
+      "channel": {
+        "createTitle": "चैनल बनाएँ",
+        "createShort": "नया चैनल",
+        "create": "चैनल बनाएँ",
+        "editTitle": "#{name} बदलें",
+        "edit": "चैनल बदलें",
+        "name": "नाम",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "#{name} के रूप में दिखेगा",
+        "nameRule": "अंग्रेज़ी के छोटे अक्षर, अंक और डैश इस्तेमाल करें।",
+        "topic": "विषय",
+        "topicPlaceholder": "यह किसलिए है",
+        "private": "प्राइवेट चैनल",
+        "privateBody": "इसे सिर्फ़ वही लोग देख सकते हैं जिन्हें इसमें जोड़ा गया है। इसे बाद में बदला नहीं जा सकता।",
+        "privateTag": "प्राइवेट",
+        "isPrivate": "प्राइवेट: सिर्फ़ जोड़े गए लोग इसे देख सकते हैं।",
+        "delete": "चैनल मिटाएँ",
+        "deleteTitle": "#{name} मिटाएँ?",
+        "deleteBody": "इसके मैसेज सभी के लिए मिट जाएँगे। इसे वापस नहीं लाया जा सकता।",
+        "deleteConfirm": "चैनल मिटाएँ"
+      },
+      "members": {
+        "title": "{name} के सदस्य",
+        "addTitle": "{name} में लोगों को जोड़ें",
+        "everyone": "टीम के सभी लोग · {count}",
+        "allInChannel": "टीम के सभी लोग पहले से यहाँ हैं।"
+      },
+      "group": {
+        "newTitle": "नया ग्रुप",
+        "name": "ग्रुप का नाम",
+        "namePlaceholder": "वीकेंड क्लाइम्बिंग",
+        "create": "ग्रुप बनाएँ",
+        "noOneToAdd": "अभी जोड़ने के लिए कोई नहीं है। पहले दोस्त जोड़ें या किसी टीम से जुड़ें।"
+      },
+      "leaveChannel": {
+        "title": "#{name} छोड़ें?",
+        "body": "आप “चैनल देखें” से दोबारा जुड़ सकते हैं।",
+        "privateBody": "यह प्राइवेट है: इसके किसी सदस्य को आपको दोबारा जोड़ना होगा।",
+        "confirm": "चैनल छोड़ें"
+      },
+      "leaveGroup": {
+        "title": "{name} छोड़ें?",
+        "body": "आपको इसके मैसेज मिलना बंद हो जाएँगे और आप इसमें मैसेज नहीं भेज पाएँगे। किसी को आपको दोबारा जोड़ना होगा।",
+        "confirm": "ग्रुप छोड़ें"
+      },
+      "leave": {
+        "row": "टीम छोड़ें",
+        "title": "{team} छोड़ें?",
+        "body": "आप सभी चैनल छोड़ देंगे। वापस आने के लिए नया इनवाइट चाहिए होगा।",
+        "ownerBody": "आप सभी चैनल छोड़ देंगे और कोई एडमिन, या सबसे पुराना सदस्य, मालिक बन जाएगा।",
+        "confirm": "टीम छोड़ें"
+      },
+      "delete": {
+        "row": "टीम मिटाएँ",
+        "title": "{team} मिटाएँ?",
+        "body": "सभी चैनल और मैसेज सभी के लिए मिट जाएँगे, और इनवाइट लिंक काम करना बंद कर देंगे। इसे वापस नहीं लाया जा सकता।",
+        "confirm": "टीम मिटाएँ"
+      },
+      "notify": {
+        "all": "सभी मैसेज",
+        "mentions": "सिर्फ़ @मेंशन",
+        "none": "कुछ नहीं"
+      },
+      "menu": {
+        "label": "{team} के विकल्प",
+        "invite": "लोगों को इनवाइट करें",
+        "settings": "टीम की सेटिंग्स",
+        "report": "टीम की रिपोर्ट करें…"
+      },
+      "settings": {
+        "title": "{team} की सेटिंग्स",
+        "name": "टीम का नाम",
+        "notifications": "सूचनाएँ",
+        "tabs": {
+          "general": "बुनियादी",
+          "channels": "चैनल",
+          "members": "सदस्य",
+          "invites": "इनवाइट"
+        },
+        "channelCount": {
+          "one": "{max} में से {count} चैनल",
+          "other": "{max} में से {count} चैनल"
+        }
+      },
+      "picture": {
+        "add": "फ़ोटो जोड़ें",
+        "change": "फ़ोटो बदलें",
+        "remove": "तस्वीर हटाएँ",
+        "filter": "चित्र",
+        "failed": "तस्वीर सेट नहीं हो सकी"
+      }
+    },
+    "emoji": {
+      "title": "इमोजी",
+      "search": "इमोजी खोजें",
+      "noResults": "कोई इमोजी नहीं मिला",
+      "skinTone": "त्वचा का रंग",
+      "sections": {
+        "recent": "हाल ही में उपयोग किए गए",
+        "smileys": "स्माइली और भावनाएँ",
+        "people": "लोग और शरीर",
+        "nature": "जानवर और प्रकृति",
+        "food": "खाना और पेय",
+        "travel": "यात्रा और स्थान",
+        "activities": "गतिविधियाँ",
+        "objects": "वस्तुएँ",
+        "symbols": "प्रतीक",
+        "flags": "झंडे"
+      },
+      "tones": {
+        "default": "डिफ़ॉल्ट",
+        "light": "हल्का",
+        "mediumLight": "मध्यम हल्का",
+        "medium": "मध्यम",
+        "mediumDark": "मध्यम गहरा",
+        "dark": "गहरा"
+      }
+    },
+    "notify": {
+      "title": "सूचनाएँ",
+      "all": "सभी मैसेज",
+      "mentions": "सिर्फ़ @मेंशन",
+      "none": "कुछ नहीं"
+    },
+    "more": {
+      "profile": "प्रोफ़ाइल देखें",
+      "report": "{name} की रिपोर्ट करें",
+      "groupSettings": "सदस्य और सेटिंग",
+      "leaveGroup": "ग्रुप छोड़ें",
+      "leaveChannel": "चैनल छोड़ें"
+    },
+    "friends": {
+      "title": "दोस्त",
+      "waiting": "आपका इंतज़ार",
+      "sent": "भेजी गई",
+      "cancel": "रद्द करें",
+      "handleOrLink": "@यूज़रनेम या इनवाइट लिंक",
+      "openLink": "इनवाइट खोलें",
+      "already": "दोस्त",
+      "sentShort": "रिक्वेस्ट भेजी गई"
+    },
+    "problem": {
+      "signedOutTitle": "आप साइन आउट हैं",
+      "signedOutBody": "अपने मैसेज देखने के लिए फिर से साइन इन करें।",
+      "signIn": "साइन इन करें",
+      "failedTitle": "मैसेज लोड नहीं हुए",
+      "failedBody": "अपना कनेक्शन जाँचें, फिर मैसेज दोबारा खोलें।"
     }
   }
 }

@@ -4363,7 +4363,12 @@
         "other": "Vänförfrågningar"
       },
       "direct": "Direktmeddelanden",
-      "teams": "Team"
+      "teams": "Team",
+      "friendsBadge": {
+        "one": "{count} vänförfrågan",
+        "other": "{count} vänförfrågningar"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "Acceptera",
@@ -4384,7 +4389,7 @@
       "delete": "Radera",
       "report": "Rapportera meddelande…",
       "block": "Blockera {name}",
-      "remove": "Remove message"
+      "remove": "Ta bort meddelande"
     },
     "header": {
       "call": "Starta samtal",
@@ -4403,17 +4408,19 @@
       "pinned": "{name} fäste ett meddelande",
       "callStarted": "{name} startade ett samtal",
       "callEnded": "Samtalet avslutades",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "Du skapade den här gruppen",
+      "youAdded": "Du lade till {people}",
+      "addedYou": "{name} lade till dig",
+      "addedYouAnd": "{name} lade till dig och {people}",
+      "youJoined": "Du gick med",
+      "youLeft": "Du lämnade",
+      "youRemoved": "Du tog bort {person}",
+      "removedYou": "{name} tog bort dig",
+      "youRenamed": "Du döpte om den till {title}",
+      "youPinned": "Du fäste ett meddelande",
+      "youCallStarted": "Du startade ett samtal",
+      "createdChannel": "{name} skapade den här kanalen",
+      "youCreatedChannel": "Du skapade den här kanalen"
     },
     "activity": {
       "typingOne": "{name} skriver",
@@ -4424,13 +4431,13 @@
       "person": "Meddelande till {name}",
       "group": "Meddelande till {name}",
       "channel": "Meddelande i #{name}",
-      "readOnly": "You can't send messages here"
+      "readOnly": "Du kan inte skicka meddelanden här"
     },
     "empty": {
       "title": "Ingen konversation öppen",
       "body": "Välj någon till vänster, eller lägg till en vän för att börja.",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "Inga konversationer än",
+      "firstBody": "Lägg till en vän via hens @användarnamn eller dela din inbjudningslänk."
     },
     "addFriend": {
       "title": "Lägg till en vän",
@@ -4447,71 +4454,72 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "Sök",
+      "clear": "Rensa sökning",
+      "placeholderIn": "Sök i {place}",
+      "placeholderEverywhere": "Sök i alla meddelanden",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
+        "label": "Var du söker",
+        "here": "Här",
+        "hereTitle": "Bara i {name}",
         "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "teamTitle": "Alla kanaler du kan se i {team}",
+        "everywhere": "Överallt",
+        "everywhereTitle": "Alla dina konversationer, grupper och team"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "Från alla",
+      "fromAnyoneItem": "Alla",
+      "fromPerson": "Från {name}",
+      "idleTitleIn": "Sök i {place}",
+      "idleTitleEverywhere": "Sök i alla meddelanden",
+      "idleBody": "Skriv ett eller två ord. Klicka på ett resultat för att hoppa dit.",
+      "noneTitle": "Inga meddelanden hittades",
+      "noneBodyIn": "Inget i {place} matchar ”{query}”.",
+      "noneBodyEverywhere": "Inget du kan se matchar ”{query}”.",
+      "failed": "Sökningen gick inte igenom. Kontrollera anslutningen och försök igen.",
+      "retry": "Försök igen",
+      "end": "Det var allt",
+      "today": "I dag {time}",
       "attachments": {
-        "one": "{count} attachment",
-        "other": "{count} attachments"
+        "one": "{count} bilaga",
+        "other": "{count} bilagor"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "Fästa meddelanden",
+        "emptyTitle": "Inget fäst än",
+        "emptyBody": "Fäst ett meddelande från dess meny så stannar det här för alla i konversationen.",
+        "failed": "Fästa meddelanden lästes inte in. Kontrollera anslutningen och försök igen.",
+        "unpinFailed": "Meddelandet kunde inte lossas. Försök igen."
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "Gå till en konversation",
+        "placeholder": "Vart? En person, grupp, kanal eller ett team",
+        "recent": "Senaste",
+        "none": "Inget namn matchar",
+        "emptyInbox": "Inga konversationer än",
+        "searchFor": "Sök efter ”{query}” i meddelanden",
+        "hintMove": "Flytta",
+        "hintOpen": "Öppna",
+        "hintPeople": "Personer",
+        "hintChannels": "Kanaler",
+        "hintClose": "Stäng"
+      },
+      "withPerson": "Med {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "Det gick inte. Försök igen.",
+    "sendFailed": "Kunde inte skicka. Ditt meddelande ligger kvar i textrutan.",
+    "uploadFailed": "Filen kunde inte laddas upp. Försök igen.",
+    "editing": "Redigerar",
+    "cancelEdit": "Avbryt redigering",
+    "jumpLatest": "Gå till senaste",
     "jumpNew": {
-      "one": "{count} new message",
-      "other": "{count} new messages"
+      "one": "{count} nytt meddelande",
+      "other": "{count} nya meddelanden"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "Det här är början på din konversation med {name}",
+      "group": "Det här är början på {name}",
+      "channel": "Välkommen till #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4519,39 +4527,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "Nytt meddelande",
+      "group": "Ny grupp",
+      "team": "Nytt team"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "Nytt meddelande",
+      "search": "Sök bland vänner",
+      "none": "Inga vänner matchar",
+      "noFriends": "Lägg till en vän först och skriv sedan till hen här."
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "Avbryt",
+      "deleteTitle": "Radera det här meddelandet?",
+      "deleteBody": "Det tas bort för alla i konversationen.",
+      "blockTitle": "Blockera {name}?",
+      "blockBody": "Personen kan inte skriva till dig, lägga till dig eller se när du är aktiv. Du ser inte personens meddelanden. Personen får inte veta det.",
+      "blockConfirm": "Blockera",
+      "reportTitle": "Rapportera",
+      "reportMessage": "Rapportera meddelande",
+      "reportBody": "Stellas säkerhetsteam granskar rapporter. Personen får inte veta vem som rapporterade.",
+      "reportNote": "Något mer vi borde veta (valfritt)",
+      "reportSend": "Skicka rapport",
+      "reported": "Tack. Din rapport har skickats.",
+      "alsoBlock": "Blockera även {name}",
+      "leaveTitle": "Lämna {title}?",
+      "leaveBody": "Du får inte längre meddelanden därifrån. Någon kan lägga till dig igen senare.",
+      "leaveConfirm": "Lämna",
+      "reportPerson": "Rapportera {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "Skräppost",
+      "harassment": "Trakasserier eller mobbning",
+      "sexual": "Sexuellt innehåll",
+      "violence": "Våld eller hot",
+      "self_harm": "Självskada",
+      "illegal": "Något olagligt",
+      "other": "Något annat"
     },
     "phone": {
       "add": "Nytt",
@@ -4689,6 +4701,384 @@
       "friends": "Vänner",
       "friendsWaiting": "Vänner, {count} förfrågningar väntar",
       "sentRequests": "Skickade"
+    },
+    "profile": {
+      "title": "Din profil",
+      "save": "Spara",
+      "setup": {
+        "title": "Ställ in din profil",
+        "body": "Vänner och teammedlemmar ser ditt namn, ditt @användarnamn och din bild i Meddelanden.",
+        "continue": "Fortsätt",
+        "findable": "Andra kan bara hitta dig via ditt exakta @användarnamn eller din inbjudningslänk."
+      },
+      "signIn": {
+        "title": "Logga in för att använda Meddelanden",
+        "body": "Meddelanden använder ditt Stella-konto för att nå vänner och teammedlemmar.",
+        "action": "Logga in"
+      },
+      "name": {
+        "label": "Namn",
+        "placeholder": "Ditt namn"
+      },
+      "handle": {
+        "label": "Användarnamn",
+        "placeholder": "användarnamn",
+        "invalid": "{min}–{max} bokstäver, siffror eller understreck",
+        "taken": "@{handle} är upptaget",
+        "try": "Prova"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "Vad har du för dig?",
+        "clear": "Rensa status"
+      },
+      "picture": {
+        "add": "Lägg till bild",
+        "change": "Byt bild",
+        "remove": "Ta bort",
+        "filter": "Bilder",
+        "failed": "Kunde inte ställa in din bild"
+      },
+      "sections": {
+        "privacy": "Integritet",
+        "invite": "Din inbjudningslänk",
+        "blocked": "Blockerade"
+      },
+      "showActive": {
+        "label": "Visa när jag är aktiv",
+        "desc": "Vänner och teammedlemmar ser en prick när du är här."
+      },
+      "requests": {
+        "label": "Vilka som kan skicka vänförfrågningar till dig",
+        "everyone": "Alla",
+        "shared": "Personer i dina grupper och team",
+        "nobody": "Ingen"
+      },
+      "privacyNote": "Meddelanden skickar inga läskvitton.",
+      "invite": {
+        "hint": "Alla med den här länken kan lägga till dig som vän.",
+        "rotate": "Ny länk",
+        "reset": "Din gamla länk fungerar inte längre",
+        "title": "Inbjudan",
+        "failedTitle": "Den här inbjudan fungerar inte",
+        "friendBody": "{name} har bjudit in dig att bli vänner.",
+        "friends": "Du och {name} är vänner.",
+        "requested": "Väntar på att {name} ska acceptera.",
+        "blocked": "Du har blockerat {name}. Häv blockeringen först.",
+        "yours": "Det här är din egen inbjudningslänk.",
+        "teamBody": "Du har bjudits in till det här teamet.",
+        "teamJoined": "Du är redan med i det här teamet.",
+        "join": "Gå med i teamet",
+        "done": "Klar"
+      },
+      "blocked": {
+        "none": "Du har inte blockerat någon.",
+        "hint": "Blockerade personer får inte veta det. Deras meddelanden och förfrågningar når dig inte."
+      },
+      "relation": {
+        "self": "Du",
+        "friend": "Vän",
+        "outgoing": "Förfrågan skickad",
+        "incoming": "Vill bli vänner",
+        "blocked": "Blockerad"
+      },
+      "card": {
+        "message": "Meddelande",
+        "addFriend": "Lägg till vän",
+        "requested": "Skickad",
+        "cancelRequest": "Avbryt förfrågan",
+        "unblock": "Häv blockering",
+        "editProfile": "Redigera profil",
+        "more": "Mer",
+        "setNickname": "Ange smeknamn",
+        "changeNickname": "Ändra smeknamn",
+        "nicknameLabel": "Smeknamn",
+        "nicknameHint": "Bara du ser det här. Stella känner också till det.",
+        "remove": "Ta bort vän",
+        "removeTitle": "Ta bort {name} som vän?",
+        "removeBody": "Era tidigare meddelanden finns kvar.",
+        "block": "Blockera",
+        "report": "Rapportera…"
+      },
+      "errors": {
+        "offline": "Kunde inte nå Stella. Kontrollera anslutningen och försök igen.",
+        "generic": "Det gick inte. Försök igen.",
+        "handleTaken": "Det användarnamnet är upptaget.",
+        "needsAccount": "Meddelanden kräver ett Stella-konto. Logga in först.",
+        "suspended": "Ditt konto kan läsa Meddelanden men kan inte skicka eller ändra något just nu.",
+        "limited": "Ditt konto kan inte lägga till nya personer förrän en granskning är klar.",
+        "noProfile": "Ställ in din profil först.",
+        "rateLimited": "För många försök. Vänta en stund och försök igen.",
+        "unavailable": "Meddelanden är inte tillgängligt just nu.",
+        "picturesUnavailable": "Bilder är inte tillgängliga än.",
+        "inviteGone": "Den här inbjudningslänken har gått ut eller stängts av.",
+        "notTakingRequests": "Personen tar inte emot vänförfrågningar just nu.",
+        "cantMessage": "Du kan skriva till vänner och personer i dina team.",
+        "youBlocked": "Du har blockerat den här personen. Häv blockeringen först.",
+        "ownInvite": "Det här är din egen inbjudningslänk."
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "Ägare",
+        "admin": "Administratör"
+      },
+      "add": "Lägg till",
+      "addPeople": "Lägg till personer",
+      "back": "Tillbaka",
+      "done": "Klar",
+      "save": "Spara",
+      "optional": "Valfritt",
+      "loading": "Laddar…",
+      "copied": "Kopierat",
+      "copyLink": "Kopiera länk",
+      "noMatches": "Ingen matchar",
+      "searchPeople": "Sök bland personer",
+      "searchFriends": "Sök bland vänner",
+      "searchMembers": "Sök bland medlemmar",
+      "youHandle": "@{handle} · du",
+      "message": "Skicka meddelande till {name}",
+      "report": "Rapportera {name}…",
+      "memberActions": "Åtgärder för {name}",
+      "selected": {
+        "one": "{count} vald",
+        "other": "{count} valda"
+      },
+      "makeAdmin": "Gör till administratör",
+      "removeAdmin": "Ta bort som administratör",
+      "removeFromTeam": "Ta bort från teamet",
+      "removeFromGroup": "Ta bort från gruppen",
+      "banFromTeam": "Bannlys från teamet",
+      "banned": "Bannlysta",
+      "unban": "Häv bannlysningen",
+      "kick": {
+        "title": "Ta bort {name}?",
+        "body": "{name} lämnar {team} och dess kanaler. Personen kan komma tillbaka med en inbjudningslänk.",
+        "confirm": "Ta bort"
+      },
+      "ban": {
+        "title": "Bannlysa {name}?",
+        "body": "{name} lämnar {team} och kan inte gå med igen, inte ens med en inbjudningslänk, förrän en administratör häver bannlysningen.",
+        "confirm": "Bannlys"
+      },
+      "groupRemove": {
+        "title": "Ta bort {name}?",
+        "body": "{name} lämnar {group}. Personen behåller meddelandena från tidigare.",
+        "confirm": "Ta bort"
+      },
+      "removeMessage": {
+        "title": "Ta bort det här meddelandet?",
+        "body": "Det tas bort för alla här. Den som skrev det får inte veta det.",
+        "confirm": "Ta bort"
+      },
+      "create": {
+        "title": "Skapa ett team",
+        "body": "Din organisation på ett ställe: kanaler som folk kan gå med i, och #general för alla.",
+        "name": "Teamnamn",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Skapa team",
+        "haveLink": "Har du en inbjudningslänk?"
+      },
+      "join": {
+        "title": "Gå med i ett team",
+        "body": "Klistra in inbjudningslänken du har fått.",
+        "link": "Inbjudningslänk",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Skapa ett team i stället",
+        "continue": "Fortsätt"
+      },
+      "invite": {
+        "title": "Bjud in personer till {team}",
+        "link": "Inbjudningslänk",
+        "making": "Skapar en länk…",
+        "editLink": "Länkinställningar",
+        "newLink": "Ny inbjudningslänk",
+        "addFriends": "Lägg till vänner direkt",
+        "noFriends": "Alla dina vänner är redan med i det här teamet.",
+        "add": "Lägg till",
+        "added": "Tillagd",
+        "notAdmin": "Bara teamets ägare och administratörer kan bjuda in personer. Be någon av dem om en länk."
+      },
+      "invites": {
+        "active": "Aktiva länkar",
+        "none": "Inga aktiva inbjudningslänkar",
+        "expireAfter": "Upphör efter",
+        "maxUsesLabel": "Max antal användningar",
+        "noLimit": "Ingen gräns",
+        "maxUses": "Användningar: {count}",
+        "neverExpires": "Upphör aldrig",
+        "expires": "Upphör {when}",
+        "uses": "Använd {count} ggr",
+        "usesOf": "Använd {count} av {max} ggr",
+        "expiry": {
+          "1h": "1 timme",
+          "1d": "1 dag",
+          "7d": "7 dagar",
+          "30d": "30 dagar",
+          "never": "Aldrig"
+        },
+        "revoke": "Återkalla länken",
+        "revokeTitle": "Återkalla den här länken?",
+        "revokeBody": "Den slutar fungera direkt. De som redan har gått med är kvar i teamet."
+      },
+      "browse": {
+        "title": "Bläddra bland kanaler",
+        "search": "Sök bland kanaler",
+        "none": "Inga kanaler än",
+        "everyone": "Alla",
+        "joined": "Medlem",
+        "join": "Gå med",
+        "leave": "Lämna",
+        "lastActive": "Senaste meddelandet: {when}",
+        "quiet": "Inga meddelanden än"
+      },
+      "channel": {
+        "createTitle": "Skapa en kanal",
+        "createShort": "Ny kanal",
+        "create": "Skapa kanal",
+        "editTitle": "Redigera #{name}",
+        "edit": "Redigera kanal",
+        "name": "Namn",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "Visas som #{name}",
+        "nameRule": "Använd små bokstäver, siffror och bindestreck.",
+        "topic": "Ämne",
+        "topicPlaceholder": "Vad den är till för",
+        "private": "Privat kanal",
+        "privateBody": "Bara de som läggs till kan se den. Det går inte att ändra senare.",
+        "privateTag": "Privat",
+        "isPrivate": "Privat: bara de som har lagts till kan se den.",
+        "delete": "Radera kanal",
+        "deleteTitle": "Radera #{name}?",
+        "deleteBody": "Meddelandena i den raderas för alla. Det går inte att ångra.",
+        "deleteConfirm": "Radera kanal"
+      },
+      "members": {
+        "title": "Medlemmar i {name}",
+        "addTitle": "Lägg till personer i {name}",
+        "everyone": "Alla i teamet · {count}",
+        "allInChannel": "Alla i teamet är redan här."
+      },
+      "group": {
+        "newTitle": "Ny grupp",
+        "name": "Gruppnamn",
+        "namePlaceholder": "Helgklättring",
+        "create": "Skapa grupp",
+        "noOneToAdd": "Ingen att lägga till än. Lägg till vänner eller gå med i ett team först."
+      },
+      "leaveChannel": {
+        "title": "Lämna #{name}?",
+        "body": "Du kan gå med igen från Bläddra bland kanaler.",
+        "privateBody": "Den är privat: någon i den måste lägga till dig igen.",
+        "confirm": "Lämna kanalen"
+      },
+      "leaveGroup": {
+        "title": "Lämna {name}?",
+        "body": "Du får inte längre gruppens meddelanden och kan inte skriva i den. Någon måste lägga till dig igen.",
+        "confirm": "Lämna gruppen"
+      },
+      "leave": {
+        "row": "Lämna teamet",
+        "title": "Lämna {team}?",
+        "body": "Du lämnar alla kanaler. Du behöver en ny inbjudan för att komma tillbaka.",
+        "ownerBody": "Du lämnar alla kanaler, och en administratör, eller den medlem som har varit med längst, blir ägare.",
+        "confirm": "Lämna teamet"
+      },
+      "delete": {
+        "row": "Radera teamet",
+        "title": "Radera {team}?",
+        "body": "Alla kanaler och meddelanden raderas för alla, och inbjudningslänkarna slutar fungera. Det går inte att ångra.",
+        "confirm": "Radera teamet"
+      },
+      "notify": {
+        "all": "Alla meddelanden",
+        "mentions": "Bara @omnämnanden",
+        "none": "Inget"
+      },
+      "menu": {
+        "label": "Alternativ för {team}",
+        "invite": "Bjud in personer",
+        "settings": "Teaminställningar",
+        "report": "Rapportera teamet…"
+      },
+      "settings": {
+        "title": "Inställningar för {team}",
+        "name": "Teamnamn",
+        "notifications": "Aviseringar",
+        "tabs": {
+          "general": "Allmänt",
+          "channels": "Kanaler",
+          "members": "Medlemmar",
+          "invites": "Inbjudningar"
+        },
+        "channelCount": {
+          "one": "{count} kanal av {max}",
+          "other": "{count} kanaler av {max}"
+        }
+      },
+      "picture": {
+        "add": "Lägg till bild",
+        "change": "Byt bild",
+        "remove": "Ta bort bild",
+        "filter": "Bilder",
+        "failed": "Det gick inte att ställa in bilden"
+      }
+    },
+    "emoji": {
+      "title": "Emoji",
+      "search": "Sök emoji",
+      "noResults": "Inga emojier hittades",
+      "skinTone": "Hudton",
+      "sections": {
+        "recent": "Senast använda",
+        "smileys": "Smileys och känslor",
+        "people": "Människor och kropp",
+        "nature": "Djur och natur",
+        "food": "Mat och dryck",
+        "travel": "Resor och platser",
+        "activities": "Aktiviteter",
+        "objects": "Föremål",
+        "symbols": "Symboler",
+        "flags": "Flaggor"
+      },
+      "tones": {
+        "default": "Standard",
+        "light": "Ljus",
+        "mediumLight": "Mellanljus",
+        "medium": "Mellan",
+        "mediumDark": "Mellanmörk",
+        "dark": "Mörk"
+      }
+    },
+    "notify": {
+      "title": "Aviseringar",
+      "all": "Alla meddelanden",
+      "mentions": "Bara @omnämnanden",
+      "none": "Inga"
+    },
+    "more": {
+      "profile": "Visa profil",
+      "report": "Rapportera {name}",
+      "groupSettings": "Medlemmar och inställningar",
+      "leaveGroup": "Lämna gruppen",
+      "leaveChannel": "Lämna kanalen"
+    },
+    "friends": {
+      "title": "Vänner",
+      "waiting": "Väntar på dig",
+      "sent": "Skickade",
+      "cancel": "Avbryt",
+      "handleOrLink": "@användarnamn eller inbjudningslänk",
+      "openLink": "Öppna inbjudan",
+      "already": "Vänner",
+      "sentShort": "Förfrågan skickad"
+    },
+    "problem": {
+      "signedOutTitle": "Du är utloggad",
+      "signedOutBody": "Logga in igen för att se dina meddelanden.",
+      "signIn": "Logga in",
+      "failedTitle": "Meddelanden lästes inte in",
+      "failedBody": "Kontrollera anslutningen och öppna Meddelanden igen."
     }
   }
 }

@@ -1,18 +1,26 @@
 const DAY = 24 * 60 * 60_000;
 
-let timeFormatter: Intl.DateTimeFormat | null = null;
-let dayFormatter: Intl.DateTimeFormat | null = null;
-let dateFormatter: Intl.DateTimeFormat | null = null;
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const format = (locale: string | undefined, kind: "clock" | "day" | "date", at: number) => {
+  const key = `${locale ?? ""}|${kind}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(locale, kind === "clock" ? { hour: "numeric", minute: "2-digit" } : kind === "day" ? { weekday: "short" } : { month: "short", day: "numeric" });
+    formatters.set(key, f);
+  }
+  return f.format(at);
+};
 
-export const clockTime = (at: number) => (timeFormatter ??= new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })).format(at);
+/** The time of day in the app's language (pass `useLocale()`). */
+export const clockTime = (at: number, locale?: string) => format(locale, "clock", at);
 
 /** A list row's time: the clock today, the weekday this week, else the date. */
-export const shortTime = (at: number, now = Date.now()) => {
+export const shortTime = (at: number, locale?: string, now = Date.now()) => {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  if (at >= start.getTime()) return clockTime(at);
-  if (at >= start.getTime() - 6 * DAY) return (dayFormatter ??= new Intl.DateTimeFormat(undefined, { weekday: "short" })).format(at);
-  return (dateFormatter ??= new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" })).format(at);
+  if (at >= start.getTime()) return clockTime(at, locale);
+  if (at >= start.getTime() - 6 * DAY) return format(locale, "day", at);
+  return format(locale, "date", at);
 };
 
 export const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();

@@ -4300,7 +4300,11 @@
         "other": "好友邀請"
       },
       "direct": "私人訊息",
-      "teams": "團隊"
+      "teams": "團隊",
+      "friendsBadge": {
+        "other": "{count} 個好友邀請"
+      },
+      "setUp": "Set up Messages"
     },
     "requests": {
       "accept": "接受",
@@ -4321,7 +4325,7 @@
       "delete": "刪除",
       "report": "檢舉訊息…",
       "block": "封鎖 {name}",
-      "remove": "Remove message"
+      "remove": "移除訊息"
     },
     "header": {
       "call": "開始通話",
@@ -4340,17 +4344,19 @@
       "pinned": "{name} 釘選了一則訊息",
       "callStarted": "{name} 開始了通話",
       "callEnded": "通話已結束",
-      "youCreated": "You started this group",
-      "youAdded": "You added {people}",
-      "addedYou": "{name} added you",
-      "addedYouAnd": "{name} added you and {people}",
-      "youJoined": "You joined",
-      "youLeft": "You left",
-      "youRemoved": "You removed {person}",
-      "removedYou": "{name} removed you",
-      "youRenamed": "You renamed this to {title}",
-      "youPinned": "You pinned a message",
-      "youCallStarted": "You started a call"
+      "youCreated": "你建立了這個群組",
+      "youAdded": "你新增了 {people}",
+      "addedYou": "{name} 新增了你",
+      "addedYouAnd": "{name} 新增了你和 {people}",
+      "youJoined": "你已加入",
+      "youLeft": "你已離開",
+      "youRemoved": "你移除了 {person}",
+      "removedYou": "{name} 移除了你",
+      "youRenamed": "你將名稱改為「{title}」",
+      "youPinned": "你釘選了一則訊息",
+      "youCallStarted": "你開始了通話",
+      "createdChannel": "{name} 建立了這個頻道",
+      "youCreatedChannel": "你建立了這個頻道"
     },
     "activity": {
       "typingOne": "{name} 正在輸入",
@@ -4361,13 +4367,13 @@
       "person": "傳訊息給 {name}",
       "group": "在 {name} 中傳訊息",
       "channel": "在 #{name} 中傳訊息",
-      "readOnly": "You can't send messages here"
+      "readOnly": "你無法在這裡傳送訊息"
     },
     "empty": {
       "title": "沒有開啟的對話",
       "body": "從左側選擇一個人，或新增好友開始聊天。",
-      "firstTitle": "No conversations yet",
-      "firstBody": "Add a friend by their @handle or share your invite link."
+      "firstTitle": "還沒有對話",
+      "firstBody": "用 @使用者名稱 新增好友，或分享你的邀請連結。"
     },
     "addFriend": {
       "title": "新增好友",
@@ -4384,70 +4390,71 @@
     },
     "you": "you",
     "search": {
-      "title": "Search",
-      "clear": "Clear search",
-      "placeholderIn": "Search {place}",
-      "placeholderEverywhere": "Search all messages",
+      "title": "搜尋",
+      "clear": "清除搜尋",
+      "placeholderIn": "在 {place} 中搜尋",
+      "placeholderEverywhere": "搜尋所有訊息",
       "scope": {
-        "label": "Where to search",
-        "here": "Here",
-        "hereTitle": "Only in {name}",
-        "team": "Team",
-        "teamTitle": "Every channel you can see in {team}",
-        "everywhere": "Everywhere",
-        "everywhereTitle": "All your conversations, groups and teams"
+        "label": "搜尋範圍",
+        "here": "這裡",
+        "hereTitle": "僅在 {name} 中",
+        "team": "團隊",
+        "teamTitle": "{team} 中你看得到的所有頻道",
+        "everywhere": "全部",
+        "everywhereTitle": "你的所有對話、群組和團隊"
       },
-      "fromAnyone": "From anyone",
-      "fromAnyoneItem": "Anyone",
-      "fromPerson": "From {name}",
-      "idleTitleIn": "Search {place}",
-      "idleTitleEverywhere": "Search all messages",
-      "idleBody": "Type a word or two. Press a result to jump to it.",
-      "noneTitle": "No messages found",
-      "noneBodyIn": "Nothing in {place} matches “{query}”.",
-      "noneBodyEverywhere": "Nothing you can see matches “{query}”.",
-      "failed": "Search didn’t go through. Check your connection and try again.",
-      "retry": "Try again",
-      "end": "That’s everything",
-      "today": "Today {time}",
+      "fromAnyone": "所有人",
+      "fromAnyoneItem": "所有人",
+      "fromPerson": "來自 {name}",
+      "idleTitleIn": "在 {place} 中搜尋",
+      "idleTitleEverywhere": "搜尋所有訊息",
+      "idleBody": "輸入一兩個詞。點一下結果即可跳到該訊息。",
+      "noneTitle": "找不到訊息",
+      "noneBodyIn": "{place} 中沒有符合「{query}」的內容。",
+      "noneBodyEverywhere": "你看得到的內容中沒有符合「{query}」的。",
+      "failed": "搜尋未完成。請檢查網路連線後再試一次。",
+      "retry": "再試一次",
+      "end": "已經到底了",
+      "today": "今天 {time}",
       "attachments": {
         "one": "{count} attachment",
-        "other": "{count} attachments"
+        "other": "{count} 個附件"
       },
       "pins": {
-        "title": "Pinned messages",
-        "emptyTitle": "Nothing pinned yet",
-        "emptyBody": "Pin a message from its menu and it stays here for everyone in this conversation.",
-        "failed": "Pinned messages didn’t load. Check your connection and try again.",
-        "unpinFailed": "That message couldn’t be unpinned. Try again."
+        "title": "釘選的訊息",
+        "emptyTitle": "還沒有釘選的訊息",
+        "emptyBody": "從訊息選單釘選一則訊息，它會留在這裡，對話中的每個人都看得到。",
+        "failed": "釘選的訊息無法載入。請檢查網路連線後再試一次。",
+        "unpinFailed": "無法取消釘選這則訊息。請再試一次。"
       },
       "switcher": {
-        "label": "Go to a conversation",
-        "placeholder": "Where to? A person, group, channel or team",
-        "recent": "Recent",
-        "none": "Nothing matches that name",
-        "emptyInbox": "No conversations yet",
-        "searchFor": "Search messages for “{query}”",
-        "hintMove": "Move",
-        "hintOpen": "Open",
-        "hintPeople": "People",
-        "hintChannels": "Channels",
-        "hintClose": "Close"
-      }
+        "label": "前往對話",
+        "placeholder": "要去哪裡？某人、群組、頻道或團隊",
+        "recent": "最近",
+        "none": "沒有符合的名稱",
+        "emptyInbox": "還沒有對話",
+        "searchFor": "在訊息中搜尋「{query}」",
+        "hintMove": "移動",
+        "hintOpen": "開啟",
+        "hintPeople": "聯絡人",
+        "hintChannels": "頻道",
+        "hintClose": "關閉"
+      },
+      "withPerson": "與 {name}"
     },
-    "failed": "That didn't go through. Try again.",
-    "sendFailed": "Couldn't send. Your message is back in the box.",
-    "uploadFailed": "Couldn't upload the file. Try again.",
-    "editing": "Editing",
-    "cancelEdit": "Cancel edit",
-    "jumpLatest": "Jump to latest",
+    "failed": "沒有成功，請再試一次。",
+    "sendFailed": "傳送失敗，訊息已放回輸入框。",
+    "uploadFailed": "無法上傳檔案，請再試一次。",
+    "editing": "編輯中",
+    "cancelEdit": "取消編輯",
+    "jumpLatest": "跳到最新",
     "jumpNew": {
-      "other": "{count} new messages"
+      "other": "{count} 則新訊息"
     },
     "start": {
-      "dm": "This is the start of your conversation with {name}",
-      "group": "This is the start of {name}",
-      "channel": "Welcome to #{name}"
+      "dm": "這是你和 {name} 對話的開頭",
+      "group": "這是 {name} 的開頭",
+      "channel": "歡迎來到 #{name}"
     },
     "signedOut": {
       "title": "Messages needs a Stella account",
@@ -4455,39 +4462,43 @@
       "action": "Sign in"
     },
     "new": {
-      "message": "New message",
-      "group": "New group",
-      "team": "New team"
+      "message": "新訊息",
+      "group": "新增群組",
+      "team": "新增團隊"
     },
     "newConversation": {
-      "title": "New message",
-      "search": "Search friends",
-      "none": "No friends match",
-      "noFriends": "Add a friend first, then message them here."
+      "title": "新訊息",
+      "search": "搜尋好友",
+      "none": "沒有符合的好友",
+      "noFriends": "先新增好友，再到這裡傳訊息給對方。"
     },
     "dialogs": {
-      "cancel": "Cancel",
-      "deleteTitle": "Delete this message?",
-      "deleteBody": "It's removed for everyone in the conversation.",
-      "blockTitle": "Block {name}?",
-      "blockBody": "They can't message you, add you or see when you're active. You won't see their messages. They aren't told.",
-      "blockConfirm": "Block",
-      "reportTitle": "Report",
-      "reportMessage": "Report message",
-      "reportBody": "Stella's safety team reviews reports. The person isn't told who reported them.",
-      "reportNote": "Anything else we should know (optional)",
-      "reportSend": "Send report",
-      "reported": "Thanks. Your report was sent.",
-      "alsoBlock": "Also block {name}"
+      "cancel": "取消",
+      "deleteTitle": "要刪除這則訊息嗎？",
+      "deleteBody": "對話中的所有人都將看不到這則訊息。",
+      "blockTitle": "要封鎖 {name} 嗎？",
+      "blockBody": "對方將無法傳訊息給你、新增你或看到你何時在線上。你也不會看到對方的訊息。對方不會收到通知。",
+      "blockConfirm": "封鎖",
+      "reportTitle": "檢舉",
+      "reportMessage": "檢舉訊息",
+      "reportBody": "Stella 安全團隊會審查檢舉。被檢舉的人不會知道是誰檢舉的。",
+      "reportNote": "還有什麼需要我們知道的（選填）",
+      "reportSend": "送出檢舉",
+      "reported": "謝謝，你的檢舉已送出。",
+      "alsoBlock": "同時封鎖 {name}",
+      "leaveTitle": "要退出 {title} 嗎？",
+      "leaveBody": "你將不再收到這裡的訊息。之後別人可以再把你加回來。",
+      "leaveConfirm": "退出",
+      "reportPerson": "檢舉 {name}"
     },
     "reasons": {
-      "spam": "Spam",
-      "harassment": "Harassment or bullying",
-      "sexual": "Sexual content",
-      "violence": "Violence or threats",
-      "self_harm": "Self-harm",
-      "illegal": "Something illegal",
-      "other": "Something else"
+      "spam": "垃圾訊息",
+      "harassment": "騷擾或霸凌",
+      "sexual": "色情內容",
+      "violence": "暴力或威脅",
+      "self_harm": "自我傷害",
+      "illegal": "違法內容",
+      "other": "其他"
     },
     "phone": {
       "add": "新增",
@@ -4624,6 +4635,382 @@
       "friends": "好友",
       "friendsWaiting": "好友，{count} 個邀請待處理",
       "sentRequests": "已傳送"
+    },
+    "profile": {
+      "title": "你的個人檔案",
+      "save": "儲存",
+      "setup": {
+        "title": "設定你的個人檔案",
+        "body": "好友和團隊成員會在訊息中看到你的名字、@使用者名稱 和大頭貼。",
+        "continue": "繼續",
+        "findable": "別人只能透過你的完整 @使用者名稱 或邀請連結找到你。"
+      },
+      "signIn": {
+        "title": "登入後即可使用訊息",
+        "body": "訊息會使用你的 Stella 帳號聯絡好友和團隊成員。",
+        "action": "登入"
+      },
+      "name": {
+        "label": "名字",
+        "placeholder": "你的名字"
+      },
+      "handle": {
+        "label": "使用者名稱",
+        "placeholder": "使用者名稱",
+        "invalid": "{min}–{max} 個英文字母、數字或底線",
+        "taken": "@{handle} 已有人使用",
+        "try": "試試"
+      },
+      "status": {
+        "label": "狀態",
+        "placeholder": "在忙什麼？",
+        "clear": "清除狀態"
+      },
+      "picture": {
+        "add": "新增大頭貼",
+        "change": "更換大頭貼",
+        "remove": "移除",
+        "filter": "圖片",
+        "failed": "無法設定大頭貼"
+      },
+      "sections": {
+        "privacy": "隱私權",
+        "invite": "你的邀請連結",
+        "blocked": "已封鎖"
+      },
+      "showActive": {
+        "label": "顯示我的上線狀態",
+        "desc": "你在線上時，好友和團隊成員會看到一個圓點。"
+      },
+      "requests": {
+        "label": "誰可以傳送好友邀請給你",
+        "everyone": "所有人",
+        "shared": "與你同在群組或團隊的人",
+        "nobody": "沒有人"
+      },
+      "privacyNote": "訊息不會傳送已讀回條。",
+      "invite": {
+        "hint": "任何拿到這個連結的人都可以加你為好友。",
+        "rotate": "新連結",
+        "reset": "舊連結已失效",
+        "title": "邀請",
+        "failedTitle": "這個邀請無效",
+        "friendBody": "{name} 邀請你成為好友。",
+        "friends": "你和 {name} 已是好友。",
+        "requested": "正在等待 {name} 接受。",
+        "blocked": "你已封鎖 {name}。請先解除封鎖。",
+        "yours": "這是你自己的邀請連結。",
+        "teamBody": "你受邀加入這個團隊。",
+        "teamJoined": "你已經在這個團隊中。",
+        "join": "加入團隊",
+        "done": "完成"
+      },
+      "blocked": {
+        "none": "你沒有封鎖任何人。",
+        "hint": "被封鎖的人不會收到通知。對方的訊息和邀請不會傳到你這裡。"
+      },
+      "relation": {
+        "self": "你",
+        "friend": "好友",
+        "outgoing": "已傳送邀請",
+        "incoming": "想加你為好友",
+        "blocked": "已封鎖"
+      },
+      "card": {
+        "message": "傳訊息",
+        "addFriend": "新增好友",
+        "requested": "已送出",
+        "cancelRequest": "取消邀請",
+        "unblock": "解除封鎖",
+        "editProfile": "編輯個人檔案",
+        "more": "更多",
+        "setNickname": "設定暱稱",
+        "changeNickname": "變更暱稱",
+        "nicknameLabel": "暱稱",
+        "nicknameHint": "只有你看得到。Stella 也知道。",
+        "remove": "刪除好友",
+        "removeTitle": "要刪除好友 {name} 嗎？",
+        "removeBody": "你們之前的訊息會保留。",
+        "block": "封鎖",
+        "report": "檢舉…"
+      },
+      "errors": {
+        "offline": "無法連線到 Stella。請檢查網路連線後再試一次。",
+        "generic": "沒有成功，請再試一次。",
+        "handleTaken": "這個使用者名稱已有人使用。",
+        "needsAccount": "使用訊息需要 Stella 帳號。請先登入。",
+        "suspended": "你的帳號目前可以查看訊息，但無法傳送或變更任何內容。",
+        "limited": "審查完成前，你的帳號無法新增其他人。",
+        "noProfile": "請先設定你的個人檔案。",
+        "rateLimited": "嘗試次數過多。請稍候再試一次。",
+        "unavailable": "訊息目前無法使用。",
+        "picturesUnavailable": "大頭貼功能尚未開放。",
+        "inviteGone": "這個邀請連結已過期或已停用。",
+        "notTakingRequests": "對方目前不接受好友邀請。",
+        "cantMessage": "你可以傳訊息給好友和團隊中的人。",
+        "youBlocked": "你已封鎖這個人。請先解除封鎖。",
+        "ownInvite": "這是你自己的邀請連結。"
+      }
+    },
+    "team": {
+      "roles": {
+        "owner": "擁有者",
+        "admin": "管理員"
+      },
+      "add": "新增",
+      "addPeople": "新增成員",
+      "back": "返回",
+      "done": "完成",
+      "save": "儲存",
+      "optional": "選填",
+      "loading": "載入中…",
+      "copied": "已複製",
+      "copyLink": "複製連結",
+      "noMatches": "沒有符合的人",
+      "searchPeople": "搜尋聯絡人",
+      "searchFriends": "搜尋好友",
+      "searchMembers": "搜尋成員",
+      "youHandle": "@{handle} · 你",
+      "message": "傳訊息給 {name}",
+      "report": "檢舉 {name}…",
+      "memberActions": "對 {name} 的操作",
+      "selected": {
+        "other": "已選取 {count} 人"
+      },
+      "makeAdmin": "設為管理員",
+      "removeAdmin": "取消管理員",
+      "removeFromTeam": "從團隊移除",
+      "removeFromGroup": "從群組移除",
+      "banFromTeam": "從團隊停權",
+      "banned": "已停權",
+      "unban": "解除停權",
+      "kick": {
+        "title": "要移除 {name} 嗎？",
+        "body": "{name} 將離開 {team} 及其頻道。對方可以透過邀請連結重新加入。",
+        "confirm": "移除"
+      },
+      "ban": {
+        "title": "要將 {name} 停權嗎？",
+        "body": "{name} 將離開 {team}，在管理員解除停權之前，即使有邀請連結也無法重新加入。",
+        "confirm": "停權"
+      },
+      "groupRemove": {
+        "title": "要移除 {name} 嗎？",
+        "body": "{name} 將離開 {group}。對方仍會保留先前的訊息。",
+        "confirm": "移除"
+      },
+      "removeMessage": {
+        "title": "要移除這則訊息嗎？",
+        "body": "這裡的所有人都將看不到這則訊息。不會通知傳送者。",
+        "confirm": "移除"
+      },
+      "create": {
+        "title": "建立團隊",
+        "body": "把你的組織放在同一個地方：大家可以加入的頻道，以及所有人都在的 #general。",
+        "name": "團隊名稱",
+        "namePlaceholder": "Acme 工作室",
+        "submit": "建立團隊",
+        "haveLink": "有邀請連結嗎？"
+      },
+      "join": {
+        "title": "加入團隊",
+        "body": "貼上別人傳給你的邀請連結。",
+        "link": "邀請連結",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "改為建立團隊",
+        "continue": "繼續"
+      },
+      "invite": {
+        "title": "邀請成員加入 {team}",
+        "link": "邀請連結",
+        "making": "正在產生連結…",
+        "editLink": "連結設定",
+        "newLink": "新增邀請連結",
+        "addFriends": "直接新增好友",
+        "noFriends": "你的好友都已經在這個團隊裡了。",
+        "add": "新增",
+        "added": "已新增",
+        "notAdmin": "只有團隊的擁有者和管理員可以邀請成員。請向他們索取連結。"
+      },
+      "invites": {
+        "active": "有效連結",
+        "none": "沒有有效的邀請連結",
+        "expireAfter": "有效期限",
+        "maxUsesLabel": "使用次數上限",
+        "noLimit": "不限",
+        "maxUses": "{count} 次",
+        "neverExpires": "永不過期",
+        "expires": "{when} 到期",
+        "uses": "已使用 {count} 次",
+        "usesOf": "已使用 {count}/{max} 次",
+        "expiry": {
+          "1h": "1 小時",
+          "1d": "1 天",
+          "7d": "7 天",
+          "30d": "30 天",
+          "never": "永久"
+        },
+        "revoke": "撤銷連結",
+        "revokeTitle": "要撤銷這個連結嗎？",
+        "revokeBody": "連結會立即失效。已加入的人仍會留在團隊中。"
+      },
+      "browse": {
+        "title": "瀏覽頻道",
+        "search": "搜尋頻道",
+        "none": "還沒有頻道",
+        "everyone": "所有人",
+        "joined": "已加入",
+        "join": "加入",
+        "leave": "離開",
+        "lastActive": "最後一則訊息：{when}",
+        "quiet": "還沒有訊息"
+      },
+      "channel": {
+        "createTitle": "建立頻道",
+        "createShort": "新增頻道",
+        "create": "建立頻道",
+        "editTitle": "編輯 #{name}",
+        "edit": "編輯頻道",
+        "name": "名稱",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "顯示為 #{name}",
+        "nameRule": "請使用小寫英文字母 (a–z)、數字和連字號。",
+        "topic": "主題",
+        "topicPlaceholder": "這個頻道的用途",
+        "private": "私人頻道",
+        "privateBody": "只有被加入的人才看得到。之後無法變更。",
+        "privateTag": "私人",
+        "isPrivate": "私人：只有被加入的人才看得到。",
+        "delete": "刪除頻道",
+        "deleteTitle": "要刪除 #{name} 嗎？",
+        "deleteBody": "其中的訊息將對所有人刪除。此動作無法復原。",
+        "deleteConfirm": "刪除頻道"
+      },
+      "members": {
+        "title": "{name} 的成員",
+        "addTitle": "新增成員到 {name}",
+        "everyone": "團隊所有人 · {count}",
+        "allInChannel": "團隊裡的所有人都已經在這裡了。"
+      },
+      "group": {
+        "newTitle": "新增群組",
+        "name": "群組名稱",
+        "namePlaceholder": "週末攀岩",
+        "create": "建立群組",
+        "noOneToAdd": "還沒有可新增的人。請先新增好友或加入團隊。"
+      },
+      "leaveChannel": {
+        "title": "要離開 #{name} 嗎？",
+        "body": "你可以從「瀏覽頻道」重新加入。",
+        "privateBody": "這是私人頻道：需要頻道裡的人重新把你加入。",
+        "confirm": "離開頻道"
+      },
+      "leaveGroup": {
+        "title": "要離開 {name} 嗎？",
+        "body": "你將不再收到其中的訊息，也無法在其中傳送訊息。需要有人重新把你加入。",
+        "confirm": "離開群組"
+      },
+      "leave": {
+        "row": "離開團隊",
+        "title": "要離開 {team} 嗎？",
+        "body": "你將離開所有頻道。需要新的邀請才能回來。",
+        "ownerBody": "你將離開所有頻道，一位管理員或加入最久的成員將成為擁有者。",
+        "confirm": "離開團隊"
+      },
+      "delete": {
+        "row": "刪除團隊",
+        "title": "要刪除 {team} 嗎？",
+        "body": "所有頻道和訊息將對所有人刪除，邀請連結也會失效。此動作無法復原。",
+        "confirm": "刪除團隊"
+      },
+      "notify": {
+        "all": "所有訊息",
+        "mentions": "僅 @提及",
+        "none": "不通知"
+      },
+      "menu": {
+        "label": "{team} 選項",
+        "invite": "邀請成員",
+        "settings": "團隊設定",
+        "report": "檢舉團隊…"
+      },
+      "settings": {
+        "title": "{team} 設定",
+        "name": "團隊名稱",
+        "notifications": "通知",
+        "tabs": {
+          "general": "一般",
+          "channels": "頻道",
+          "members": "成員",
+          "invites": "邀請"
+        },
+        "channelCount": {
+          "other": "{count}/{max} 個頻道"
+        }
+      },
+      "picture": {
+        "add": "新增大頭貼",
+        "change": "更換大頭貼",
+        "remove": "移除圖片",
+        "filter": "圖片",
+        "failed": "無法設定圖片"
+      }
+    },
+    "emoji": {
+      "title": "表情符號",
+      "search": "搜尋表情符號",
+      "noResults": "找不到表情符號",
+      "skinTone": "膚色",
+      "sections": {
+        "recent": "最近使用",
+        "smileys": "笑臉與情緒",
+        "people": "人物與身體",
+        "nature": "動物與自然",
+        "food": "食物與飲料",
+        "travel": "旅遊與地點",
+        "activities": "活動",
+        "objects": "物品",
+        "symbols": "符號",
+        "flags": "旗幟"
+      },
+      "tones": {
+        "default": "預設",
+        "light": "較淺",
+        "mediumLight": "中等偏淺",
+        "medium": "中等",
+        "mediumDark": "中等偏深",
+        "dark": "較深"
+      }
+    },
+    "notify": {
+      "title": "通知",
+      "all": "所有訊息",
+      "mentions": "僅 @提及",
+      "none": "無"
+    },
+    "more": {
+      "profile": "查看個人資料",
+      "report": "檢舉 {name}",
+      "groupSettings": "成員與設定",
+      "leaveGroup": "退出群組",
+      "leaveChannel": "退出頻道"
+    },
+    "friends": {
+      "title": "好友",
+      "waiting": "等你回覆",
+      "sent": "已傳送",
+      "cancel": "收回",
+      "handleOrLink": "@使用者名稱或邀請連結",
+      "openLink": "開啟邀請",
+      "already": "已是好友",
+      "sentShort": "已傳送邀請"
+    },
+    "problem": {
+      "signedOutTitle": "你已登出",
+      "signedOutBody": "請重新登入以查看你的訊息。",
+      "signIn": "登入",
+      "failedTitle": "訊息無法載入",
+      "failedBody": "請檢查網路連線，然後重新開啟訊息。"
     }
   }
 }
