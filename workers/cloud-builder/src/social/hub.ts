@@ -257,10 +257,11 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
           : this.kind() === "group"
             ? (this.meta("title") ?? "")
             : "",
-      appendSystem: (channelId, event, now) => {
+      appendSystem: (channelId, event, now, hiddenFrom) => {
         this.ctx.storage.transactionSync(() => {
           const rev = this.nextRev();
-          this.appendSystem(channelId, event, now, rev);
+          const seq = this.appendSystem(channelId, event, now, rev);
+          if (hiddenFrom && seq) this.run("UPDATE messages SET hidden_from = ? WHERE channel_id = ? AND seq = ?", hiddenFrom, channelId, seq);
           this.flag(rev, now, { channelId });
         });
       },
@@ -274,6 +275,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       },
       defer: (work) => this.ctx.waitUntil(work),
       closedTo: (personId) => this.kind() === "dm" && this.closedBy().some((id) => id !== personId),
+      hiddenFrom: (personId) => (this.kind() === "dm" ? (this.hiddenBy().find((id) => id !== personId) ?? null) : null),
     };
   }
 
@@ -610,7 +612,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       private: channel.private === 1,
       joined: this.inChannel(personId, channel),
       general: channel.channel_id === this.general(),
-      call: this.calls.summary(channel.channel_id),
+      call: this.calls.summary(channel.channel_id, personId),
     };
   }
 

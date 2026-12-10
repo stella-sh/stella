@@ -47,8 +47,8 @@ export type CallHost = {
   person(personId: string): SocialPerson | null;
   /** The conversation's own title (a group's name or a channel's), empty for a direct conversation. */
   title(channelId: string): string;
-  /** Appends a system message to the channel and delivers it to the members. */
-  appendSystem(channelId: string, event: SocialSystemEvent, now: number): void;
+  /** Appends a system message to the channel and delivers it to the members (all but `hiddenFrom`, who never sees it). */
+  appendSystem(channelId: string, event: SocialSystemEvent, now: number, hiddenFrom?: string | null): void;
   /** Wakes the members' gates so their inbox rows pick up the call mark. */
   touch(channelId: string, now: number): void;
   /** Sends one member's gate the call's state (fire and forget). */
@@ -57,6 +57,8 @@ export type CallHost = {
   defer(work: Promise<unknown>): void;
   /** True when this is a direct conversation the other person closed (blocked, or no longer friends). */
   closedTo(personId: string): boolean;
+  /** In a direct conversation the other person hid from this one (a one-sided block): who that is. */
+  hiddenFrom(personId: string): string | null;
 };
 
 /** What a gate receives (internal `social.hubCall`). */
@@ -97,6 +99,8 @@ type CallRow = {
   ringing: string;
   joined_ever: string;
   pushed: string;
+  /** A call the other person in a direct conversation must never see (they hid the conversation from its caller). */
+  hidden_from: string | null;
 };
 
 type PersonRow = {
@@ -142,7 +146,7 @@ const callKind = (kind: HubKind): SocialCall["kind"] => (kind === "community" ? 
 export class HubCalls {
   constructor(private readonly host: CallHost) {
     for (const statement of CALL_SCHEMA) host.sql.exec(statement);
-    for (const column of ["ALTER TABLE call_people ADD COLUMN screen_session_id TEXT", "ALTER TABLE calls ADD COLUMN pushed TEXT NOT NULL DEFAULT '{}'"]) {
+    for (const column of ["ALTER TABLE call_people ADD COLUMN screen_session_id TEXT", "ALTER TABLE calls ADD COLUMN pushed TEXT NOT NULL DEFAULT '{}'", "ALTER TABLE calls ADD COLUMN hidden_from TEXT"]) {
       try {
         host.sql.exec(column);
       } catch {
@@ -240,9 +244,9 @@ export class HubCalls {
   }
 
   /** The inbox mark for a channel: how many people are in its call and since when. */
-  summary(channelId: string): { participants: number; startedAt: number } | null {
+  summary(channelId: string, personId?: string): { participants: number; startedAt: number } | null {
     const call = this.call(channelId);
-    if (!call) return null;
+    if (!call || (personId !== undefined && call.hidden_from === personId)) return null;
     const n = this.one<{ n: number }>("SELECT COUNT(*) AS n FROM call_people WHERE channel_id = ?", channelId)?.n ?? 0;
     return n > 0 ? { participants: n, startedAt: call.started_at } : null;
   }
@@ -326,6 +330,13 @@ export class HubCalls {
     const now = Date.now();
     const kind = this.host.kind();
     let call = this.call(channelId);
+    if (call?.hidden_from === identity.id) {
+      // They start a call while a call they can't see is ringing them (from someone they hid from): that one ends unanswered first.
+      this.remove(this.people(channelId));
+      this.run("UPDATE calls SET ringing = '[]' WHERE channel_id = ?", channelId);
+      await this.settle(channelId, now);
+      call = this.call(channelId);
+    }
     const replaced = this.row(channelId, identity.id);
     if (replaced) this.retire(replaced.session_id, replaced.screen_session_id);
     if (!call) {
@@ -333,16 +344,20 @@ export class HubCalls {
         input.ring && kind !== "community"
           ? this.host.audience(channelId).map((member) => member.personId).filter((id) => id !== identity.id)
           : [];
+      // Calling someone who hid this conversation from you (a one-sided block): it rings and goes unanswered on
+      // your side exactly like any other call, and nothing of it ever reaches them.
+      const hiddenFrom = this.host.hiddenFrom(identity.id);
       this.run(
-        "INSERT INTO calls (channel_id, call_id, started_at, started_by, ring_until, ringing, joined_ever) VALUES (?, ?, ?, ?, ?, ?, '[]')",
+        "INSERT INTO calls (channel_id, call_id, started_at, started_by, ring_until, ringing, joined_ever, hidden_from) VALUES (?, ?, ?, ?, ?, ?, '[]', ?)",
         channelId,
         `c_${crypto.randomUUID().replaceAll("-", "")}`,
         now,
         identity.id,
         ringing.length ? now + SOCIAL_CALL_LIMITS.ringMs : 0,
         JSON.stringify(ringing),
+        hiddenFrom,
       );
-      if (kind !== "community") this.host.appendSystem(channelId, { event: "call_started", actorId: identity.id }, now);
+      if (kind !== "community") this.host.appendSystem(channelId, { event: "call_started", actorId: identity.id }, now, hiddenFrom);
       call = this.call(channelId)!;
     }
     this.run(
@@ -591,15 +606,16 @@ export class HubCalls {
       if (!answered && rows.length > 0 && rows.every((row) => row.person_id === call!.started_by)) this.remove(rows);
     }
     const pushed = call ? parse<Record<string, string>>(call.pushed, {}) : {};
+    const hiddenFrom = call?.hidden_from ?? null;
     if (call && this.people(channelId).length === 0) {
       this.run("DELETE FROM calls WHERE channel_id = ?", channelId);
       if (this.host.kind() !== "community") {
         const answered = parse<string[]>(call.joined_ever, []).some((id) => id !== call!.started_by);
-        this.host.appendSystem(channelId, { event: "call_ended", durationMs: answered ? Math.max(1, now - call.started_at) : 0 }, now);
+        this.host.appendSystem(channelId, { event: "call_ended", durationMs: answered ? Math.max(1, now - call.started_at) : 0 }, now, call.hidden_from);
       } else this.host.touch(channelId, now);
       call = null;
     } else if (membership) this.host.touch(channelId, now);
-    return this.fan(channelId, pushed);
+    return this.fan(channelId, pushed, hiddenFrom);
   }
 
   private render(channelId: string): SocialCall | null {
@@ -639,7 +655,7 @@ export class HubCalls {
    * held it before and no longer should (left a team channel's call, removed, or the call ended).
    * The pushes go out after the request answers; their rev keeps a late one from undoing a newer one.
    */
-  private fan(channelId: string, pushedBefore: Record<string, string>): number {
+  private fan(channelId: string, pushedBefore: Record<string, string>, hiddenFrom: string | null = null): number {
     const call = this.render(channelId);
     const row = this.call(channelId);
     const rev = this.nextRev();
@@ -653,7 +669,9 @@ export class HubCalls {
     // A direct or group call goes to every member. A team channel's call goes to who is in it and who
     // has the channel open; everyone else sees the count on their inbox row through delivery.
     const targets = call
-      ? this.host.audience(channelId).filter((member) => kind !== "community" || member.focused || inCall.has(member.personId))
+      ? this.host
+          .audience(channelId)
+          .filter((member) => member.personId !== hiddenFrom && (kind !== "community" || member.focused || inCall.has(member.personId)))
       : [];
     const pushes: Array<Promise<void>> = [];
     const now: Record<string, string> = {};
@@ -675,7 +693,7 @@ export class HubCalls {
       pushes.push(this.host.push(member.ownerId, { hubId, conversationId, personId: member.personId, call, ring, rev }));
     }
     // An ended call: everyone who could have it (members of a direct or group conversation, or the channel's audience) hears it ended.
-    const ended = call ? [] : this.host.audience(channelId).filter((member) => kind !== "community" || member.focused);
+    const ended = call ? [] : this.host.audience(channelId).filter((member) => member.personId !== hiddenFrom && (kind !== "community" || member.focused));
     for (const member of ended) pushedBefore[member.personId] ??= member.ownerId;
     for (const [personId, ownerId] of Object.entries(pushedBefore)) {
       if (personId in now) continue;
