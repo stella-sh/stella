@@ -1,0 +1,124 @@
+name: Rune shader packs (Windows DXBC)
+
+# Rune's precompiled DX12 bytecode (crates/rune/shaders/dxbc/*.dxbc, src/shaders/wgpu_dxbc.bin and their
+# hash/table files) must be regenerated on Windows whenever a Rune merge changes WGSL, naga or wgpu-hal;
+# stale entries aren't used, so Windows compiles those shaders with FXC at run time (first glass frame,
+# first launch). This runs the regen on a hosted Windows runner for any stella-sh/rune commit and uploads
+# the changed files as a patch, with `runtime_compiles` from shader_first_use before and after.
+# Apply: `git apply --binary rune-dxbc.patch` in a stella-sh/rune checkout of that commit, commit, push.
+# Start it: `gh workflow run rune-shader-packs.yml -f rune_ref=<sha|branch>`, or push any commit to a branch
+# named `rune-shader-packs/<rune sha or branch>` (the branch's own tree is not used).
+
+on:
+  workflow_dispatch:
+    inputs:
+      rune_ref:
+        description: "stella-sh/rune commit or branch"
+        required: true
+  push:
+    branches: ["rune-shader-packs/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rune-shader-packs-${{ inputs.rune_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dxbc:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+      RUNE_REF: ${{ inputs.rune_ref || '' }}
+    steps:
+      - name: Rune ref
+        run: |
+          set -euo pipefail
+          ref="${RUNE_REF:-${GITHUB_REF_NAME#rune-shader-packs/}}"
+          [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "bad rune ref '$ref'" >&2; exit 1; }
+          echo "RUNE_REF=$ref" >> "$GITHUB_ENV"
+
+      # Rune is private, readable with its deploy key (as in build-rune-engine.yml).
+      - name: Rune access
+        env:
+          RUNE_DEPLOY_KEY: ${{ secrets.RUNE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          temp="${RUNNER_TEMP//\\//}"
+          mkdir -p ~/.ssh
+          (umask 077 && printf '%s\n' "$RUNE_DEPLOY_KEY" > "$temp/rune_deploy_key")
+          printf 'Host rune.github.com\n  HostName github.com\n  IdentityFile %s\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' "$temp/rune_deploy_key" >> ~/.ssh/config
+          git config --global url."ssh://git@rune.github.com/stella-sh/rune".insteadOf "https://github.com/stella-sh/rune"
+          git config --global core.autocrlf false
+
+      - name: Check out Rune
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/stella-sh/rune rune
+          cd rune
+          git checkout --detach "$RUNE_REF" 2>/dev/null || git checkout --detach "origin/$RUNE_REF"
+          echo "RUNE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          git log -1 --format='%H %s'
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rune
+          shared-key: rune-shader-packs
+
+      - name: Before (runtime FXC compiles with the packs in the tree)
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/before.json"
+
+      - name: Capture the HLSL every built-in pipeline compiles
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          RUNE_WGPU_HLSL_CAPTURE="$RUNNER_TEMP/hlsl" cargo run --release -p rune-light --example shader_first_use
+          ls "$RUNNER_TEMP/hlsl" | grep -c '\.hlsl$'
+
+      - name: Regenerate the uber/pass bytecode and the wgpu pack
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          old_keys=$(grep -o '("[0-9a-f]\{32\}"' crates/rune/src/render/uber/wgpu_dxbc_table.rs | tr -d '("' | sort)
+          cargo run --release -p rune --example regen_dxbc
+          cargo run --release -p rune --example regen_wgpu_dxbc -- "$RUNNER_TEMP/hlsl"
+          new_keys=$(grep -o '("[0-9a-f]\{32\}"' crates/rune/src/render/uber/wgpu_dxbc_table.rs | tr -d '("' | sort)
+          {
+            echo "### Rune $RUNE_SHA: DXBC regen"
+            echo "wgpu pack keys: $(wc -w <<<"$old_keys") before, $(wc -w <<<"$new_keys") after"
+            echo "dropped (in the old pack, not captured now): $(comm -23 <(echo "$old_keys") <(echo "$new_keys") | tr '\n' ' ')"
+            echo "added: $(comm -13 <(echo "$old_keys") <(echo "$new_keys") | tr '\n' ' ')"
+          } | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
+
+      - name: After (runtime FXC compiles with the regenerated packs)
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          cargo run --release -p rune-light --example shader_first_use | tee "$RUNNER_TEMP/after.json"
+          echo "before: $(cat "$RUNNER_TEMP/before.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
+          echo "after: $(cat "$RUNNER_TEMP/after.json")" | tee -a "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/summary.txt"
+
+      - name: Patch
+        working-directory: rune
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          git add -A crates
+          git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --cached --binary > "$RUNNER_TEMP/out/rune-dxbc.patch"
+          cp "$RUNNER_TEMP/summary.txt" "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" "$RUNNER_TEMP/out/"
+          echo "$RUNE_SHA" > "$RUNNER_TEMP/out/rune-sha.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rune-dxbc-${{ env.RUNE_SHA }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
