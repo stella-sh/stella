@@ -1,14 +1,17 @@
 import {
   SOCIAL_LIMITS,
+  SOCIAL_PUSH_KIND,
   type SocialCalls,
+  type SocialPushData,
   type SocialReportTarget,
 } from "@stella/contracts/backend/social";
 import { sendEmail, TEST_ACCOUNT_EMAIL_SUFFIX, testAccountsEnabled } from "../../auth/config.js";
 import { HUB_ID_PATTERN, MAIN_CHANNEL, hubKindOf, type HubMessage } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
 import type { JobDef, OwnerContext } from "../registry.js";
+import { livePushTokens, sendPushTickets } from "./devices.js";
 import { feedbackInbox } from "./feedback.js";
-import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, type MeRow } from "./social-core.js";
+import { block, conversationRef, d1, hubStub, hubValue, limit, peerCall, profileById, requireMe, socialPushHooks, type MeRow, type SocialPushInput } from "./social-core.js";
 
 type Args<K extends keyof SocialCalls> = SocialCalls[K]["args"];
 type Result<K extends keyof SocialCalls> = SocialCalls[K]["result"];
@@ -16,8 +19,12 @@ type Result<K extends keyof SocialCalls> = SocialCalls[K]["result"];
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 const AUTO_LIMIT_REPORTERS = 5;
+const PUSH_STALE_MS = 10 * MIN;
+const PUSH_FOCUS_MS = MIN;
+const PUSH_RETRY_MS = [5_000, 30_000, 2 * MIN] as const;
 const REPORT_MAIL_JOB = "social.reportMail";
 const STANDING_JOB = "social.standingSync";
+const PUSH_JOB = "social.push";
 
 export type SocialStanding = "ok" | "limited" | "suspended";
 
@@ -399,7 +406,54 @@ const sendReportMail = async (ctx: OwnerContext, payload: unknown): Promise<void
   }
 };
 
+type PushPayload = SocialPushInput & { at: number; sent?: string[]; attempt?: number };
+
+const queuePush = (ctx: OwnerContext, input: SocialPushInput): void => {
+  const payload: PushPayload = { ...input, at: ctx.now };
+  ctx.jobs.schedule(PUSH_JOB, ctx.now, payload, { id: `${PUSH_JOB}:${input.conversationId}` });
+};
+
+const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
+  const push = raw as PushPayload;
+  if (typeof push.conversationId !== "string" || typeof push.seq !== "number") return;
+  const now = Date.now();
+  if (now - push.at > PUSH_STALE_MS) return;
+  const row = ctx.db.one<{ last_read_seq: number; notify: string }>("SELECT last_read_seq, notify FROM social_inbox WHERE conversation_id = ?", push.conversationId);
+  if (!row || row.last_read_seq >= push.seq || row.notify === "none") return;
+  if (ctx.db.one("SELECT 1 AS x FROM social_focus WHERE conversation_id = ? AND at > ?", push.conversationId, now - PUSH_FOCUS_MS)) return;
+  const sent = push.sent ?? [];
+  const tokens = livePushTokens(ctx).filter((token) => !sent.includes(token.token));
+  if (tokens.length === 0) return;
+  const data: SocialPushData = { kind: SOCIAL_PUSH_KIND, conversationId: push.conversationId, seq: push.seq };
+  const thread = `stella-messages:${push.conversationId}`.slice(0, 64);
+  const result = await sendPushTickets(
+    ctx,
+    tokens,
+    tokens.map((token) => ({
+      to: token.token,
+      title: push.title,
+      body: push.body || "New message",
+      data,
+      sound: "default",
+      priority: "high",
+      ...(token.platform === "android" ? {} : { threadId: thread }),
+    })),
+  );
+  console.log(JSON.stringify({ event: "social_push_sent", conversationId: push.conversationId, seq: push.seq, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
+  const accepted = tokens.filter((_token, index) => result.outcomes[index] === "accepted").map((token) => token.token);
+  const retry = !(result.replyLost && result.delivered) && result.outcomes.some((outcome) => outcome === "failed" || outcome === "misconfigured");
+  const attempt = push.attempt ?? 0;
+  const delay = PUSH_RETRY_MS[attempt];
+  if (!retry || delay === undefined) return;
+  const next: PushPayload = { ...push, sent: [...sent, ...accepted], attempt: attempt + 1 };
+  const id = `${PUSH_JOB}:${push.conversationId}`;
+  ctx.jobs.schedule(PUSH_JOB, now + delay, next, { id });
+};
+
+socialPushHooks.push(queuePush);
+
 export const socialSafetyJobs: Record<string, JobDef> = {
   [REPORT_MAIL_JOB]: { run: sendReportMail, maxAttempts: 8 },
   [STANDING_JOB]: { run: syncStanding, maxAttempts: 12 },
+  [PUSH_JOB]: { run: deliverPush, maxAttempts: 1 },
 };
