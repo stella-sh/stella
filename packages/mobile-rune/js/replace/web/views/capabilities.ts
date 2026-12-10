@@ -6,14 +6,16 @@
 // chat for `send`. Folders (`pickFolder`) aren't on phones yet: they answer with that.
 import type { ViewCapabilities } from "@stella/views/session";
 import type { ViewDriveClient } from "@stella/views/picked-files";
-import { ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
+import { ViewAskNeedsOwnAi, ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
+import { BackendRequestError } from "@stella/contracts/backend/client";
 import { STELLA_SEND_MESSAGE_EVENT, type StellaSendMessageDetail } from "@/shared/lib/stella-send-message";
-import { VIEW_ASK_LIMITS, VIEW_SEND_TRIGGER, type ViewFetchArgs, type ViewFetchResult } from "@stella/contracts/backend/views";
+import { VIEW_ASK_LIMITS, VIEW_ASK_OWN_AI_REASON, VIEW_SEND_TRIGGER, type ViewFetchArgs, type ViewFetchResult } from "@stella/contracts/backend/views";
 import { command, engine } from "../../../../../desktop-rune/host/bridge";
 import { browserFileCapabilities, phoneFileStore } from "./view-files";
 import { phoneMediaCapabilities } from "./view-media";
 import { requestAiConsent } from "../../../../ui/phone/ai-consent/ai-consent";
 import { chooseViewLocation, placeLocation } from "../../../../ui/phone/view-location/view-location";
+import { openConnectAi } from "../../../../ui/phone/connect-ai/ai-ready";
 
 /** What closes with a view: its recordings (the shared views host, web/views/views-host.ts, calls `closeBrowserView` as a view goes). */
 const closers = new Set<(viewId: string) => void>();
@@ -35,6 +37,15 @@ export type RelayFetch = (request: ViewFetchArgs) => Promise<ViewFetchResult>;
 const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:|0\.0\.0\.0)/iu;
 const MAX_BODY = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 30_000;
+/**
+ * An ask the account has no AI for: the App shows the error's sentence, and the phone opens Connect your AI,
+ * as a chat refused for the same reason does.
+ */
+const offerConnectAi = (error: unknown): unknown => {
+  if (error instanceof ViewAskNeedsOwnAi || (error instanceof BackendRequestError && error.reason === VIEW_ASK_OWN_AI_REASON)) openConnectAi();
+  return error;
+};
+
 /** How often one view may ask, on top of the backend's hourly limit per account. */
 const ASK_PER_VIEW_PER_MINUTE = 10;
 /** Where the phone is, by its IP address (city-level), once the person chose that for the view. */
@@ -119,9 +130,13 @@ export function browserCapabilities(
             return reply.text;
           } catch (error) {
             // A server from before the ask route: its RPC answers text-only asks.
-            if (!(error instanceof ViewAskRouteMissing) || images.length) throw error;
+            if (!(error instanceof ViewAskRouteMissing) || images.length) throw offerConnectAi(error);
             const { backendClient } = await import("@/platform/backend/backend-client");
-            const reply = await backendClient.call("views.ask", { prompt, ...(system ? { system } : {}) }, { timeoutMs: VIEW_ASK_LIMITS.timeoutMs + 10_000 });
+            const reply = await backendClient
+              .call("views.ask", { prompt, ...(system ? { system } : {}) }, { timeoutMs: VIEW_ASK_LIMITS.timeoutMs + 10_000 })
+              .catch((rpcError: unknown) => {
+                throw offerConnectAi(rpcError);
+              });
             return reply.text;
           }
         },

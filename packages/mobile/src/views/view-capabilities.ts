@@ -3,16 +3,18 @@
 import { Linking, Share } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as Location from "expo-location";
-import { VIEW_ASK_LIMITS } from "@stella/contracts/backend/views";
+import { VIEW_ASK_LIMITS, VIEW_ASK_OWN_AI_REASON } from "@stella/contracts/backend/views";
+import { BackendRequestError } from "@stella/contracts/backend/client";
 import * as Haptics from "expo-haptics";
 import * as Notifications from "expo-notifications";
 import type { ViewCapabilities } from "@stella/views/session";
 import { requireViewOpenableUrl } from "@stella/views/links";
 import { mayBePublicHost } from "@stella/views/network";
 import { fetch as expoFetch } from "expo/fetch";
-import { ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
+import { ViewAskNeedsOwnAi, ViewAskRouteMissing, askStellaBackend, backendAskImages, runViewAsk, viewAskPlan } from "@stella/views/ask";
 import { env } from "../config/env";
 import { ensureAiConsent } from "../lib/ai-consent";
+import { startConnectPlan } from "../lib/connect-plan";
 import { getAuthToken } from "../lib/auth-token";
 import { getBackendClient } from "../lib/backend";
 import { sendToChat } from "../lib/chat-send-queue";
@@ -30,6 +32,12 @@ const HAPTICS: Record<string, () => Promise<void>> = {
   warning: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning),
   error: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error),
   selection: () => Haptics.selectionAsync(),
+};
+
+/** An ask the account has no AI for: the App shows the error's sentence, and chat settings open to connect one. */
+const offerConnectAi = (error: unknown): unknown => {
+  if (error instanceof ViewAskNeedsOwnAi || (error instanceof BackendRequestError && error.reason === VIEW_ASK_OWN_AI_REASON)) startConnectPlan(null);
+  return error;
 };
 
 export const viewCapabilities: ViewCapabilities = {
@@ -106,12 +114,12 @@ export const viewCapabilities: ViewCapabilities = {
           return reply.text;
         } catch (error) {
           // A server from before the ask route: its RPC answers text-only asks.
-          if (!(error instanceof ViewAskRouteMissing) || images.length) throw error;
-          const answer = await getBackendClient().call(
-            "views.ask",
-            { prompt, ...(system ? { system } : {}) },
-            { timeoutMs: VIEW_ASK_LIMITS.timeoutMs + 10_000 },
-          );
+          if (!(error instanceof ViewAskRouteMissing) || images.length) throw offerConnectAi(error);
+          const answer = await getBackendClient()
+            .call("views.ask", { prompt, ...(system ? { system } : {}) }, { timeoutMs: VIEW_ASK_LIMITS.timeoutMs + 10_000 })
+            .catch((rpcError: unknown) => {
+              throw offerConnectAi(rpcError);
+            });
           return answer.text;
         }
       },
