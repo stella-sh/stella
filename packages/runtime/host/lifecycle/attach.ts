@@ -17,6 +17,14 @@ import {
   removeStaleRuntimeArtifacts,
 } from "../../worker/lifecycle-server.js";
 import { ensureRuntimeAuthKey } from "../../worker/runtime-auth.js";
+import {
+  computeRuntimeBuildStamp,
+  RUNTIME_BUILD_STAMP_UNAVAILABLE,
+} from "../../worker/runtime-build-stamp.js";
+import {
+  computeRuntimeSourceStampAsync,
+  stellaRootOfWorkerEntry,
+} from "../../kernel/shared/runtime-bytecode.js";
 import { getFileLogger } from "@stella/node-shared/observability/file-logger.js";
 import type { ExpectedRuntimeServerIdentity } from "../../worker/server-identity.js";
 import {
@@ -34,6 +42,7 @@ import {
   type LifecycleBudgets,
   type LifecycleConnection,
   type LifecycleStartOptions,
+  type RuntimeSourceChange,
 } from "./options.js";
 
 const hostExecutableMatches = (
@@ -51,6 +60,36 @@ const hostExecutableMatches = (
   });
 
 const SOCKET_READY_RAMP_MS = [5, 10, 20, 50] as const;
+
+/**
+ * Whether a live worker runs other runtime sources than the checkout has now: the stamp it reports (written when it
+ * started and again after a hot swap) against the checkout's, the same comparison as the worker's own staleness check.
+ * A worker left from another version (a take-back, a hand-made reset, an update whose restart is still owed) must not
+ * serve this host as if it ran the checkout's code. Unknown on either side is no change.
+ */
+const runtimeSourceChange = (
+  options: LifecycleStartOptions,
+  paths: RuntimePaths,
+): Effect.Effect<RuntimeSourceChange | null> =>
+  Effect.promise(async () => {
+    let workerStamp = "";
+    try {
+      workerStamp = (await fsPromises.readFile(paths.buildStampFile, "utf-8")).trim();
+    } catch {
+      return null;
+    }
+    if (!workerStamp) return null;
+    try {
+      const root = stellaRootOfWorkerEntry(options.workerEntryPath);
+      const checkoutStamp = root
+        ? (options.sourceStamp ?? (await computeRuntimeSourceStampAsync(root))).slice(0, 32)
+        : computeRuntimeBuildStamp(options.workerEntryPath);
+      if (checkoutStamp === RUNTIME_BUILD_STAMP_UNAVAILABLE || checkoutStamp === workerStamp) return null;
+      return { workerStamp, checkoutStamp };
+    } catch {
+      return null;
+    }
+  });
 
 const acquireIpcDirWake = (
   paths: RuntimePaths,
@@ -248,12 +287,14 @@ const discoverExistingWorker = (
       expectedIdentity,
     );
     if (ready.status === "ready") {
+      const sourceChanged = yield* runtimeSourceChange(options, paths);
       return {
         socket: ready.socket,
         pid: existingPid,
         paths,
         spawned: false,
         ...(expectedIdentity ? { identity: ready.identity } : {}),
+        ...(sourceChanged ? { sourceChanged } : {}),
       };
     }
     if (ready.status === "identity-mismatch") {
@@ -301,12 +342,14 @@ const discoverExistingWorker = (
       },
     ).pipe(Effect.catch(() => Effect.succeed(null)));
     if (retry) {
+      const sourceChanged = yield* runtimeSourceChange(options, paths);
       return {
         socket: retry,
         pid: existingPid,
         paths,
         spawned: false,
         ...(expectedIdentity ? { identity: retryIdentity } : {}),
+        ...(sourceChanged ? { sourceChanged } : {}),
       };
     }
     // Truly stale; only reap processes whose command line still matches
