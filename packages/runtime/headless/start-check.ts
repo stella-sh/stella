@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 
 const appDir = path.resolve(import.meta.dirname, "..", "..", "..");
 const INNER = "--inner";
@@ -119,12 +120,12 @@ const runInner = (dataDir: string, timeoutMs: number) =>
       }
     };
     let timedOut = false;
-    const timer = setTimeout(() => {
+    const stopTimer = forkDelayed(timeoutMs, () => {
       timedOut = true;
       stop();
-    }, timeoutMs);
+    });
     child.once("exit", (code) => {
-      clearTimeout(timer);
+      stopTimer();
       const said = stdout
         .split("\n")
         .reverse()
