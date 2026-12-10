@@ -158,12 +158,18 @@ export const createStellaHostRunner = (
       const scope = resolveJwtOwnerScope(authToken);
       return scope ? { baseUrl, authToken, owner: `${baseUrl}\0${scope}` } : null;
     }
+    // Signed in, but the sign-in isn't confirmed (offline, or still starting): the folder stays the account's, with
+    // nothing synced until it is. Only a real sign-out (no connected account) hands it to the signed-out local Drive,
+    // which parks the account's folder; an account switch shows up as a token for another owner.
+    if (context.state.hasConnectedAccount === true) return null;
     const local = readLocalOwnerEndpoint(context.stellaDataDir);
     return local ? { baseUrl: local.baseUrl, authToken: local.token, owner: "local" } : null;
   };
   const ensureDriveSyncStarted = () => {
     if (driveSyncStopped || driveSyncHandle || driveSyncStartPromise) return;
-    if (!resolveDriveAuth()) return;
+    // A signed-in account's sync starts even before its sign-in is confirmed, so its folder works offline: files kept
+    // here open, and one kept online only is reported as needing a connection.
+    if (!resolveDriveAuth() && context.state.hasConnectedAccount !== true) return;
     driveSyncStartPromise = Promise.all([import("./drive-sync/drive-sync.js"), import("./drive-sync/drive-access.js")])
       .then(([{ startDriveSync }, { setDriveAccess }]) => {
         if (driveSyncStopped) return;
@@ -218,8 +224,11 @@ export const createStellaHostRunner = (
     }
   };
   const setHasConnectedAccount = (value: boolean) => {
+    const changed = context.state.hasConnectedAccount !== Boolean(value);
     context.state.hasConnectedAccount = Boolean(value);
     restartReportInbox();
+    // Which Drive the folder holds follows sign-out and sign-in (see resolveDriveAuth).
+    if (changed) driveSync.nudge();
   };
   const webSearch = async (
     query: string,
