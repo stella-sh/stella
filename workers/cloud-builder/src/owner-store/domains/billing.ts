@@ -418,7 +418,7 @@ const hasLegacySubscription = (row: AccountRow): boolean =>
 /**
  * How an account reaches Stella's hosted models (Stella-picked and named Stella models on the gateway's managed lane).
  * "plan": through its plan's allowance and credit, exactly as before they were retired: a paying legacy plan, an
- * unlimited (staff/test) account, a Stella without billing, or any Free account while the rollout switch holds them
+ * unlimited (staff/test) account on any plan but Stella Cloud, a Stella without billing, or any Free account while the rollout switch holds them
  * open. "credit": only through credit bought before the change, never the plan's allowance. "none": not at all; it
  * runs on its own AI.
  */
@@ -428,7 +428,9 @@ const hostedCredit = (row: AccountRow): number =>
   Math.max(0, Math.min(row.hosted_credit ?? 0, row.credit_balance));
 
 const hostedModelAccess = (config: BillingConfig, row: AccountRow): HostedModelAccess => {
-  if (!config.enabled || row.usage_mode === "unlimited" || hasLegacySubscription(row)) return "plan";
+  if (!config.enabled || hasLegacySubscription(row)) return "plan";
+  // Unlimited usage (our own accounts) opens hosted models, except on Stella Cloud, which never includes them.
+  if (row.usage_mode === "unlimited" && plan(row) !== "cloud") return "plan";
   if (config.hostedModelsForEveryone && plan(row) === "free") return "plan";
   return hostedCredit(row) > 0 ? "credit" : "none";
 };
