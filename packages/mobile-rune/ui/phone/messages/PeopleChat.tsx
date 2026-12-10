@@ -64,26 +64,33 @@ function buildRows(messages: SocialMessage[], unreadFrom: number | null): Row[] 
   return rows;
 }
 
+/** A conversation event as a line; the viewer's own are told in the second person ("You started this group"), as on the desktop. */
 function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
-  const name = (id: string | undefined) => (id && id === meId ? t("messages.you") : id ? firstName(people[id]?.name) || t("messages.someone") : t("messages.someone"));
+  const mine = (id: string | undefined) => Boolean(meId && id === meId);
+  const name = (id: string | undefined) => (mine(id) ? t("messages.you") : id ? firstName(people[id]?.name) || t("messages.someone") : t("messages.someone"));
   const e = m.system!;
+  const byMe = e.event !== "call_ended" && mine(e.actorId);
   switch (e.event) {
     case "created":
-      return t("messages.system.created", { name: name(e.actorId) });
-    case "added":
+      return byMe ? t("messages.system.youCreated") : t("messages.system.created", { name: name(e.actorId) });
+    case "added": {
+      if (byMe) return t("messages.system.youAdded", { people: e.targetIds.map(name).join(", ") });
+      const others = e.targetIds.filter((id) => !mine(id));
+      if (others.length < e.targetIds.length) return others.length ? t("messages.system.addedYouAnd", { name: name(e.actorId), people: others.map(name).join(", ") }) : t("messages.system.addedYou", { name: name(e.actorId) });
       return t("messages.system.added", { name: name(e.actorId), people: e.targetIds.map(name).join(", ") });
+    }
     case "joined":
-      return t("messages.system.joined", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youJoined") : t("messages.system.joined", { name: name(e.actorId) });
     case "left":
-      return t("messages.system.left", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youLeft") : t("messages.system.left", { name: name(e.actorId) });
     case "removed":
-      return t("messages.system.removed", { name: name(e.actorId), person: name(e.targetId) });
+      return byMe ? t("messages.system.youRemoved", { person: name(e.targetId) }) : mine(e.targetId) ? t("messages.system.removedYou", { name: name(e.actorId) }) : t("messages.system.removed", { name: name(e.actorId), person: name(e.targetId) });
     case "renamed":
-      return t("messages.system.renamed", { name: name(e.actorId), title: e.title });
+      return byMe ? t("messages.system.youRenamed", { title: e.title }) : t("messages.system.renamed", { name: name(e.actorId), title: e.title });
     case "pinned":
-      return t("messages.system.pinned", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youPinned") : t("messages.system.pinned", { name: name(e.actorId) });
     case "call_started":
-      return t("messages.system.callStarted", { name: name(e.actorId) });
+      return byMe ? t("messages.system.youCallStarted") : t("messages.system.callStarted", { name: name(e.actorId) });
     case "call_ended":
       return t("messages.system.callEnded");
   }

@@ -203,12 +203,9 @@ function ListRoot({ inbox, signedIn, open, fromClosed }: { inbox: SocialInbox | 
           ) : !inbox ? (
             <row mt={16} center><Spinner color={c.textMuted} /></row>
           ) : direct.length === 0 ? (
-            <col gap={10} pt={10}>
+            // The footer's Add friend / New group / Join a team rows follow right under this note.
+            <col pt={10}>
               <Note>{t("messages.phone.noConversations")}</Note>
-              <row gap={8}>
-                <Button id="phone-messages-empty-add-friend" size="sm" label={t("messages.list.addFriend")} icon={glyph("person-plus")} onPress={() => messagesPage.set({ name: "add-friend" })} />
-                <Button id="phone-messages-empty-join-team" size="sm" label={t("messages.phone.joinTeam")} onPress={() => messagesPage.set({ name: "join-team" })} />
-              </row>
             </col>
           ) : (
             direct.map((conversation) => <ConversationRow key={conversation.id} conversation={conversation} selected={selected === conversation.id} meId={inbox.me?.id} />)
@@ -424,8 +421,8 @@ function RequestRow({ request, incoming }: { request: SocialContact; incoming: b
     setBusy(true);
     void socialCall("social.cancelFriendRequest", { personId: request.id }).finally(() => setBusy(false));
   };
-  return (
-    <row id={`phone-messages-request-${request.handle}`} h={ROW_H} gap={12} align="center">
+  const who = (
+    <row h={ROW_H} gap={12} align="center" w="full">
       <PersonAvatar id={request.id} name={request.name} src={request.avatarUrl} size={AVATAR} />
       <col grow={1} minW={0}>
         <text {...TEXT.listTitle} color={c.text} maxLines={1}>
@@ -435,17 +432,21 @@ function RequestRow({ request, incoming }: { request: SocialContact; incoming: b
           {incoming ? t("messages.list.wantsToBeFriends", { handle: request.handle }) : t("messages.addFriend.pending", { name: firstName(request.name) })}
         </text>
       </col>
-      {busy ? (
-        <Spinner color={c.textMuted} />
-      ) : incoming ? (
-        <row gap={6} shrink={false}>
+      {busy ? <Spinner color={c.textMuted} /> : incoming ? null : <Button id={`phone-messages-request-cancel-${request.handle}`} size="sm" label={t("mobile.common.cancel")} onPress={cancel} />}
+    </row>
+  );
+  // An incoming request's answers go on their own line under the name, so a name never gives way to them.
+  if (!incoming) return <col id={`phone-messages-request-${request.handle}`} w="full">{who}</col>;
+  return (
+    <col id={`phone-messages-request-${request.handle}`} w="full" pb={8}>
+      {who}
+      {busy ? null : (
+        <row gap={8} pl={AVATAR + 12}>
           <Button id={`phone-messages-request-accept-${request.handle}`} size="sm" variant="primary" label={t("messages.requests.accept")} onPress={() => answer(true)} />
           <Button id={`phone-messages-request-decline-${request.handle}`} size="sm" label={t("messages.requests.decline")} onPress={() => answer(false)} />
         </row>
-      ) : (
-        <Button id={`phone-messages-request-cancel-${request.handle}`} size="sm" label={t("mobile.common.cancel")} onPress={cancel} />
       )}
-    </row>
+    </col>
   );
 }
 
@@ -570,18 +571,25 @@ function useCall<T>() {
 function PersonCard({ person, children }: { person: { id: string; name: string; handle: string; avatarUrl: string | null }; children?: ReactNode }) {
   const c = useRn();
   return (
-    <row w="full" minH={ROW_H} py={8} px={12} gap={12} align="center" radius={radius["2xl"]} fill={c.surfaceInset}>
-      <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={AVATAR} />
-      <col grow={1} minW={0}>
-        <text {...TEXT.listTitle} color={c.text} maxLines={1}>
-          {shownName(person)}
-        </text>
-        <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
-          @{person.handle}
-        </text>
-      </col>
-      {children}
-    </row>
+    // What can be done with the person goes under their name, so the name is never cut short for a button.
+    <col w="full" py={10} px={12} gap={8} radius={radius["2xl"]} fill={c.surfaceInset}>
+      <row w="full" gap={12} align="center">
+        <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={AVATAR} />
+        <col grow={1} minW={0}>
+          <text {...TEXT.listTitle} color={c.text} maxLines={1}>
+            {shownName(person)}
+          </text>
+          <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
+            @{person.handle}
+          </text>
+        </col>
+      </row>
+      {children ? (
+        <row pl={AVATAR + 12} align="center">
+          {children}
+        </row>
+      ) : null}
+    </col>
   );
 }
 
@@ -656,13 +664,17 @@ function AddFriendPage() {
       <SectionLabel>{t("messages.addFriend.yourLink")}</SectionLabel>
       <Note>{t("messages.addFriend.linkHint")}</Note>
       {link ? (
-        <row gap={8} align="center">
-          <text {...TEXT.listDetail} color={c.text} maxLines={1} grow={1} shrink selectable>
-            {link}
-          </text>
+        <col w="full" gap={10}>
+          <row w="full" h={44} px={14} align="center" radius={radius.xl} fill={c.pill}>
+            <text {...TEXT.listDetail} color={c.text} maxLines={1} grow={1} shrink minW={0} selectable>
+              {link}
+            </text>
+          </row>
+          <row gap={8}>
           <Button id="phone-messages-link-copy" size="sm" label={t("messages.addFriend.copy")} onPress={() => void rune().clipboard.writeText(link).then(() => notifySuccess())} />
           <Button id="phone-messages-link-share" size="sm" label={t("messages.phone.share")} onPress={() => __native.post(JSON.stringify({ cmd: "share", text: link }))} />
-        </row>
+          </row>
+        </col>
       ) : (
         <Spinner color={c.textMuted} />
       )}
@@ -741,8 +753,12 @@ function JoinTeamPage() {
   const look = useCall<SocialInvitePreview>();
   const join = useCall<SocialInvitePreview & { conversationId?: string }>();
   const check = async () => {
-    const r = await look.run(() => socialCall("social.previewInvite", { code: inviteCode(code) }));
-    if (r) setPreview(r);
+    const bare = inviteCode(code);
+    const r = await look.run(() => socialCall("social.previewInvite", { code: bare }));
+    if (!r) return;
+    // A pasted link becomes its code: a whole URL doesn't fit the field's one line.
+    if (bare !== code) setCode(bare);
+    setPreview(r);
   };
   const accept = async () => {
     const r = await join.run(() => socialCall("social.acceptInvite", { code: inviteCode(code) }));
