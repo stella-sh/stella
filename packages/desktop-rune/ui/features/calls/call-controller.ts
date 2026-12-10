@@ -322,9 +322,17 @@ class CallController {
     if (this.reconnecting) return;
     const { conversationId } = this.state;
     if (!conversationId) return;
+    if (this.reconnectSince !== null && Date.now() - this.reconnectSince > RECONNECT_GIVE_UP_MS) {
+      this.stopLocal();
+      this.set({ error: "The call's connection was lost." });
+      return;
+    }
     this.reconnecting = true;
+    const repeat = this.reconnectSince !== null;
     this.reconnectSince ??= Date.now();
     this.set({ phase: "reconnecting" });
+    // A session that keeps failing right after it was made: wait a little before the next one.
+    if (repeat) await new Promise((resolve) => setTimeout(resolve, 1_500));
     const generation = this.generation;
     try {
       while (this.generation === generation && this.state.phase === "reconnecting") {
