@@ -773,6 +773,9 @@ export class Journal {
       return;
     }
     for (const statement of DDL) this.sql.exec(statement);
+    // A fresh (or purged and recreated) journal: nothing in it is filed in the vocabulary yet.
+    this.vocab.forget();
+    this.documentCount = null;
     const existing = this.sql
       .exec<{ count: number }>("SELECT COUNT(*) AS count FROM meta")
       .one().count;
