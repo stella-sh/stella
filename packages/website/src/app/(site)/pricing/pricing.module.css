@@ -287,7 +287,8 @@
   text-align: center;
 }
 
-.plans .poolTitle {
+.plans .poolTitle,
+.ai .poolTitle {
   margin: 0;
   font-size: clamp(26px, 2.4vw, 36px);
   font-weight: 750;

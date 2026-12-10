@@ -606,10 +606,7 @@
       "description": "Plany Stelli: {plans}. Jeden budżet płaci za wszystko, co Stella robi dla Ciebie.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "wypróbuj stellę",
-        "plus": "mądrzejsza stella",
-        "pro": "mądrzejsza stella, więcej użycia",
-        "max": "mądrzejsza stella, najwięcej użycia"
+        "free": "wypróbuj stellę"
       }
     },
     "pricePerMonth": "{price}/mies.",
@@ -623,42 +620,6 @@
           "Własne modele i klucze",
           "{drive} miejsca na Dysku"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Mądrzejsza Stella",
-        "includes": [
-          "Modele Stelli w cenie",
-          "Głos na żywo w cenie",
-          "Obrazy, wideo, muzyka i 3D w cenie",
-          "Chmura w cenie: zadania działają nawet przy wyłączonym komputerze",
-          "{drive} miejsca na Dysku"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Mądrzejsza Stella, więcej użycia",
-        "includes": [
-          "{multiple}× więcej użycia niż Plus",
-          "Wiele zadań naraz",
-          "Modele Stelli w cenie",
-          "Głos na żywo w cenie",
-          "Obrazy, wideo, muzyka i 3D w cenie",
-          "Chmura w cenie: zadania działają nawet przy wyłączonym komputerze",
-          "{drive} miejsca na Dysku"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Mądrzejsza Stella, najwięcej użycia",
-        "includes": [
-          "{multiple}× więcej użycia niż Plus",
-          "Modele Stelli w cenie",
-          "Głos na żywo w cenie",
-          "Obrazy, wideo, muzyka i 3D w cenie",
-          "Chmura w cenie: zadania działają nawet przy wyłączonym komputerze",
-          "{drive} miejsca na Dysku"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Plany",
-      "recommended": "Polecany",
-      "freeTagline": "Na Twoim planie ChatGPT, Claude lub Gemini",
       "perMonth": "miesięcznie",
       "noCardNeeded": "Bez karty",
       "choosePlan": "Wybierz {plan}",
@@ -738,8 +697,7 @@
         "Zadania, które Stella wykonuje za Ciebie",
         "Obrazy, wideo, muzyka i 3D",
         "Głos, czytanie na głos i dyktowanie",
-        "Wyszukiwanie, mapy i przeglądarka w chmurze",
-        "Hostowane strony i podglądy"
+        "Wyszukiwanie, mapy i przeglądarka w chmurze"
       ],
       "windowsLabel": "Przykład: okna limitów w planie {plan}",
       "nextHours": "Najbliższe {hours} godz.",

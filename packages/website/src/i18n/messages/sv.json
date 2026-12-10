@@ -606,10 +606,7 @@
       "description": "Stellas planer: {plans}. En budget betalar för allt Stella kör åt dig.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "testa stella",
-        "plus": "smartare stella",
-        "pro": "smartare stella, mer användning",
-        "max": "smartare stella, mest användning"
+        "free": "testa stella"
       }
     },
     "pricePerMonth": "{price}/mån",
@@ -623,42 +620,6 @@
           "Använd egna modeller och nycklar",
           "{drive} lagring i Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Smartare Stella",
-        "includes": [
-          "Stellas modeller ingår",
-          "Liveröst ingår",
-          "Bild, video, musik och 3D ingår",
-          "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
-          "{drive} lagring i Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Smartare Stella, mer användning",
-        "includes": [
-          "{multiple}x användningen i Plus",
-          "Kör många uppgifter samtidigt",
-          "Stellas modeller ingår",
-          "Liveröst ingår",
-          "Bild, video, musik och 3D ingår",
-          "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
-          "{drive} lagring i Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Smartare Stella, mest användning",
-        "includes": [
-          "{multiple}x användningen i Plus",
-          "Stellas modeller ingår",
-          "Liveröst ingår",
-          "Bild, video, musik och 3D ingår",
-          "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
-          "{drive} lagring i Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Planer",
-      "recommended": "Rekommenderas",
-      "freeTagline": "Med din ChatGPT-, Claude- eller Gemini-plan",
       "perMonth": "per månad",
       "noCardNeeded": "Inget kort behövs",
       "choosePlan": "Välj {plan}",
@@ -738,8 +697,7 @@
         "Uppgifter Stella gör åt dig",
         "Bild, video, musik och 3D",
         "Röst, uppläsning och diktering",
-        "Webbsökning, kartor och molnwebbläsaren",
-        "Webbplatser och förhandsvisningar som hostas"
+        "Webbsökning, kartor och molnwebbläsaren"
       ],
       "windowsLabel": "Exempel: användningsfönster med {plan}",
       "nextHours": "Nästa {hours} timmar",

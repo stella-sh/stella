@@ -606,10 +606,7 @@
       "description": "Stella-abonnementer: {plans}. Ét budget betaler for alt, hvad Stella kører for dig.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "prøv Stella",
-        "plus": "klogere Stella",
-        "pro": "klogere Stella, mere forbrug",
-        "max": "klogere Stella, højeste forbrug"
+        "free": "prøv Stella"
       }
     },
     "pricePerMonth": "{price}/md.",
@@ -623,42 +620,6 @@
           "Brug dine egne modeller og nøgler",
           "{drive} Drive-lagerplads"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Klogere Stella",
-        "includes": [
-          "Stellas modeller inkluderet",
-          "Live-stemme inkluderet",
-          "Billeder, video, musik og 3D inkluderet",
-          "Cloud inkluderet, så opgaver kører videre med computeren slukket",
-          "{drive} Drive-lagerplads"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Klogere Stella, mere forbrug",
-        "includes": [
-          "{multiple}x forbruget i Plus",
-          "Kør mange opgaver på én gang",
-          "Stellas modeller inkluderet",
-          "Live-stemme inkluderet",
-          "Billeder, video, musik og 3D inkluderet",
-          "Cloud inkluderet, så opgaver kører videre med computeren slukket",
-          "{drive} Drive-lagerplads"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Klogere Stella, højeste forbrug",
-        "includes": [
-          "{multiple}x forbruget i Plus",
-          "Stellas modeller inkluderet",
-          "Live-stemme inkluderet",
-          "Billeder, video, musik og 3D inkluderet",
-          "Cloud inkluderet, så opgaver kører videre med computeren slukket",
-          "{drive} Drive-lagerplads"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Abonnementer",
-      "recommended": "Anbefalet",
-      "freeTagline": "Med dit ChatGPT-, Claude- eller Gemini-abonnement",
       "perMonth": "pr. måned",
       "noCardNeeded": "Intet kort nødvendigt",
       "choosePlan": "Vælg {plan}",
@@ -738,8 +697,7 @@
         "Opgaver, Stella klarer for dig",
         "Billeder, video, musik og 3D",
         "Stemme, oplæsning og diktering",
-        "Websøgning, kort og cloud-browseren",
-        "Hostede sites og forhåndsvisninger"
+        "Websøgning, kort og cloud-browseren"
       ],
       "windowsLabel": "Eksempel: forbrugsvinduer på {plan}",
       "nextHours": "Næste {hours} timer",

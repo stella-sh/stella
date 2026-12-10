@@ -606,10 +606,7 @@
       "description": "Piani Stella: {plans}. Un unico budget copre tutto ciò che Stella fa per te.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "prova stella",
-        "plus": "stella più intelligente",
-        "pro": "stella più intelligente, più utilizzo",
-        "max": "stella più intelligente, utilizzo massimo"
+        "free": "prova stella"
       }
     },
     "pricePerMonth": "{price}/mese",
@@ -623,42 +620,6 @@
           "Usa i tuoi modelli e le tue chiavi",
           "{drive} di spazio su Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Stella più intelligente",
-        "includes": [
-          "Modelli di Stella inclusi",
-          "Voce dal vivo inclusa",
-          "Immagini, video, musica e 3D inclusi",
-          "Cloud incluso, così le attività continuano a computer spento",
-          "{drive} di spazio su Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Stella più intelligente, più utilizzo",
-        "includes": [
-          "{multiple}x l’utilizzo di Plus",
-          "Più attività in parallelo",
-          "Modelli di Stella inclusi",
-          "Voce dal vivo inclusa",
-          "Immagini, video, musica e 3D inclusi",
-          "Cloud incluso, così le attività continuano a computer spento",
-          "{drive} di spazio su Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Stella più intelligente, utilizzo massimo",
-        "includes": [
-          "{multiple}x l’utilizzo di Plus",
-          "Modelli di Stella inclusi",
-          "Voce dal vivo inclusa",
-          "Immagini, video, musica e 3D inclusi",
-          "Cloud incluso, così le attività continuano a computer spento",
-          "{drive} di spazio su Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Piani",
-      "recommended": "Consigliato",
-      "freeTagline": "Con il tuo abbonamento ChatGPT, Claude o Gemini",
       "perMonth": "al mese",
       "noCardNeeded": "Nessuna carta richiesta",
       "choosePlan": "Scegli {plan}",
@@ -738,8 +697,7 @@
         "Attività che Stella svolge per te",
         "Immagini, video, musica e 3D",
         "Voce, lettura ad alta voce e dettatura",
-        "Ricerca web, mappe e browser nel cloud",
-        "Siti ospitati e anteprime"
+        "Ricerca web, mappe e browser nel cloud"
       ],
       "windowsLabel": "Esempio: finestre di utilizzo con {plan}",
       "nextHours": "Prossime {hours} ore",

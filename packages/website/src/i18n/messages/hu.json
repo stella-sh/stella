@@ -606,10 +606,7 @@
       "description": "Stella-csomagok: {plans}. Egyetlen keret fedez mindent, amit a Stella elvégez helyetted.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "próbáld ki a Stellát",
-        "plus": "okosabb Stella",
-        "pro": "okosabb Stella, több használat",
-        "max": "okosabb Stella, a legtöbb használat"
+        "free": "próbáld ki a Stellát"
       }
     },
     "pricePerMonth": "{price}/hó",
@@ -623,42 +620,6 @@
           "Saját modellek és kulcsok",
           "{drive} Drive-tárhely"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Okosabb Stella",
-        "includes": [
-          "A Stella modelljei benne vannak",
-          "Élő hang benne van",
-          "Kép, videó, zene és 3D benne van",
-          "Felhő benne van, így a feladatok kikapcsolt gép mellett is futnak",
-          "{drive} Drive-tárhely"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Okosabb Stella, több használat",
-        "includes": [
-          "A Plus {multiple}-szeres kerete",
-          "Sok feladat egyszerre",
-          "A Stella modelljei benne vannak",
-          "Élő hang benne van",
-          "Kép, videó, zene és 3D benne van",
-          "Felhő benne van, így a feladatok kikapcsolt gép mellett is futnak",
-          "{drive} Drive-tárhely"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Okosabb Stella, a legtöbb használat",
-        "includes": [
-          "A Plus {multiple}-szeres kerete",
-          "A Stella modelljei benne vannak",
-          "Élő hang benne van",
-          "Kép, videó, zene és 3D benne van",
-          "Felhő benne van, így a feladatok kikapcsolt gép mellett is futnak",
-          "{drive} Drive-tárhely"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Csomagok",
-      "recommended": "Ajánlott",
-      "freeTagline": "A ChatGPT, Claude vagy Gemini előfizetéseddel",
       "perMonth": "havonta",
       "noCardNeeded": "Nem kell bankkártya",
       "choosePlan": "{plan} választása",
@@ -738,8 +697,7 @@
         "Feladatok, amelyeken a Stella dolgozik helyetted",
         "Kép, videó, zene és 3D",
         "Hang, felolvasás és diktálás",
-        "Webes keresés, térképek és a felhős böngésző",
-        "Hosztolt oldalak és előnézetek"
+        "Webes keresés, térképek és a felhős böngésző"
       ],
       "windowsLabel": "Példa: használati ablakok a {plan} csomaggal",
       "nextHours": "Következő {hours} óra",

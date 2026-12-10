@@ -606,10 +606,7 @@
       "description": "Stella planları: {plans}. Tek bir bütçe, Stella'nın senin için çalıştırdığı her şeyi karşılar.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "Stella'yı dene",
-        "plus": "daha akıllı Stella",
-        "pro": "daha akıllı Stella, daha fazla kullanım",
-        "max": "daha akıllı Stella, en yüksek kullanım"
+        "free": "Stella'yı dene"
       }
     },
     "pricePerMonth": "{price}/ay",
@@ -623,42 +620,6 @@
           "Kendi modellerini ve anahtarlarını kullan",
           "{drive} Drive depolama alanı"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Daha akıllı Stella",
-        "includes": [
-          "Stella modelleri dahil",
-          "Canlı ses dahil",
-          "Görsel, video, müzik ve 3D dahil",
-          "Bulut dahil; bilgisayarın kapalıyken de görevler çalışmaya devam eder",
-          "{drive} Drive depolama alanı"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Daha akıllı Stella, daha fazla kullanım",
-        "includes": [
-          "Plus'ın {multiple} katı kullanım",
-          "Aynı anda birçok görev çalıştır",
-          "Stella modelleri dahil",
-          "Canlı ses dahil",
-          "Görsel, video, müzik ve 3D dahil",
-          "Bulut dahil; bilgisayarın kapalıyken de görevler çalışmaya devam eder",
-          "{drive} Drive depolama alanı"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Daha akıllı Stella, en yüksek kullanım",
-        "includes": [
-          "Plus'ın {multiple} katı kullanım",
-          "Stella modelleri dahil",
-          "Canlı ses dahil",
-          "Görsel, video, müzik ve 3D dahil",
-          "Bulut dahil; bilgisayarın kapalıyken de görevler çalışmaya devam eder",
-          "{drive} Drive depolama alanı"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Planlar",
-      "recommended": "Önerilen",
-      "freeTagline": "ChatGPT, Claude veya Gemini planınla",
       "perMonth": "aylık",
       "noCardNeeded": "Kart gerekmez",
       "choosePlan": "{plan} seç",
@@ -738,8 +697,7 @@
         "Stella'nın senin için yaptığı görevler",
         "Görsel, video, müzik ve 3D",
         "Ses, sesli okuma ve dikte",
-        "Web araması, haritalar ve bulut tarayıcı",
-        "Barındırılan siteler ve önizlemeler"
+        "Web araması, haritalar ve bulut tarayıcı"
       ],
       "windowsLabel": "Örnek: {plan} kullanım pencereleri",
       "nextHours": "Sonraki {hours} saat",

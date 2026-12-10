@@ -606,10 +606,7 @@
       "description": "Stella 套餐：{plans}。一份预算，涵盖 Stella 为你运行的一切。",
       "planSummary": "{plan} — {price}，{tagline}",
       "planSummaryTaglines": {
-        "free": "试用 Stella",
-        "plus": "更聪明的 Stella",
-        "pro": "更聪明的 Stella，更多用量",
-        "max": "更聪明的 Stella，最高用量"
+        "free": "试用 Stella"
       }
     },
     "pricePerMonth": "{price}/月",
@@ -623,42 +620,6 @@
           "使用你自己的模型和密钥",
           "{drive} Drive 存储空间"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "更聪明的 Stella",
-        "includes": [
-          "包含 Stella 的模型",
-          "包含实时语音",
-          "包含图片、视频、音乐和 3D",
-          "包含云端，电脑关机时任务也能继续运行",
-          "{drive} Drive 存储空间"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "更聪明的 Stella，更多用量",
-        "includes": [
-          "Plus 的 {multiple} 倍用量",
-          "同时运行多个任务",
-          "包含 Stella 的模型",
-          "包含实时语音",
-          "包含图片、视频、音乐和 3D",
-          "包含云端，电脑关机时任务也能继续运行",
-          "{drive} Drive 存储空间"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "更聪明的 Stella，最高用量",
-        "includes": [
-          "Plus 的 {multiple} 倍用量",
-          "包含 Stella 的模型",
-          "包含实时语音",
-          "包含图片、视频、音乐和 3D",
-          "包含云端，电脑关机时任务也能继续运行",
-          "{drive} Drive 存储空间"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "套餐",
-      "recommended": "推荐",
-      "freeTagline": "使用你的 ChatGPT、Claude 或 Gemini 套餐",
       "perMonth": "每月",
       "noCardNeeded": "无需银行卡",
       "choosePlan": "选择 {plan}",
@@ -738,8 +697,7 @@
         "Stella 为你处理的任务",
         "图片、视频、音乐和 3D",
         "语音、朗读和听写",
-        "网页搜索、地图和云端浏览器",
-        "托管的网站和预览"
+        "网页搜索、地图和云端浏览器"
       ],
       "windowsLabel": "示例：{plan} 的用量周期",
       "nextHours": "接下来 {hours} 小时",

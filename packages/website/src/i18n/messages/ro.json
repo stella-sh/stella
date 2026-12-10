@@ -606,10 +606,7 @@
       "description": "Planurile Stella: {plans}. Un singur buget plătește tot ce rulează Stella pentru tine.",
       "planSummary": "{plan} — {price}, {tagline}",
       "planSummaryTaglines": {
-        "free": "încearcă stella",
-        "plus": "stella mai inteligentă",
-        "pro": "stella mai inteligentă, mai multă utilizare",
-        "max": "stella mai inteligentă, utilizare maximă"
+        "free": "încearcă stella"
       }
     },
     "pricePerMonth": "{price}/lună",
@@ -623,42 +620,6 @@
           "Folosește propriile modele și chei",
           "{drive} de stocare în Drive"
         ]
-      },
-      "plus": {
-        "label": "Plus",
-        "tagline": "Stella mai inteligentă",
-        "includes": [
-          "Modelele Stella incluse",
-          "Voce live inclusă",
-          "Imagine, video, muzică și 3D incluse",
-          "Cloud inclus, ca sarcinile să ruleze și cu computerul oprit",
-          "{drive} de stocare în Drive"
-        ]
-      },
-      "pro": {
-        "label": "Pro",
-        "tagline": "Stella mai inteligentă, mai multă utilizare",
-        "includes": [
-          "De {multiple} ori utilizarea din Plus",
-          "Rulează multe sarcini deodată",
-          "Modelele Stella incluse",
-          "Voce live inclusă",
-          "Imagine, video, muzică și 3D incluse",
-          "Cloud inclus, ca sarcinile să ruleze și cu computerul oprit",
-          "{drive} de stocare în Drive"
-        ]
-      },
-      "max": {
-        "label": "Max",
-        "tagline": "Stella mai inteligentă, utilizare maximă",
-        "includes": [
-          "De {multiple} ori utilizarea din Plus",
-          "Modelele Stella incluse",
-          "Voce live inclusă",
-          "Imagine, video, muzică și 3D incluse",
-          "Cloud inclus, ca sarcinile să ruleze și cu computerul oprit",
-          "{drive} de stocare în Drive"
-        ]
       }
     },
     "hero": {
@@ -668,8 +629,6 @@
     },
     "table": {
       "label": "Planuri",
-      "recommended": "Recomandat",
-      "freeTagline": "Pe planul tău ChatGPT, Claude sau Gemini",
       "perMonth": "pe lună",
       "noCardNeeded": "Fără card",
       "choosePlan": "Alege {plan}",
@@ -738,8 +697,7 @@
         "Sarcini la care lucrează Stella pentru tine",
         "Imagine, video, muzică și 3D",
         "Voce, citire cu voce tare și dictare",
-        "Căutare pe web, hărți și browserul din cloud",
-        "Site-uri și previzualizări găzduite"
+        "Căutare pe web, hărți și browserul din cloud"
       ],
       "windowsLabel": "Exemplu: ferestre de utilizare pe {plan}",
       "nextHours": "Următoarele {hours} ore",
