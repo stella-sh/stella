@@ -914,6 +914,7 @@ const accessOf = (ctx: OwnerContext, snapshot: OwnerSnapshot): SorterAccess => (
   execution: snapshot.execution,
   audience: snapshot.allowance.audience,
   budgetMicroCents: snapshot.allowance.budgetMicroCents,
+  ...(snapshot.allowance.ownAi ? { ownAi: true as const } : {}),
   ...(payerOf(ctx) === "own_key"
     ? { ownKey: "openrouter" as const, onOwnKeyRefused: (message: string) => ownKeyRefused(ctx, message) }
     : {}),

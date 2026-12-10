@@ -73,6 +73,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
           conversationId: binding.authority.conversationId,
           audience: binding.authority.audience,
           budgetMicroCents: binding.authority.budgetMicroCents,
+          ...(binding.authority.ownAi ? { ownAi: true as const } : {}),
           ...(binding.authority.lighterUntil !== undefined
             ? { lighterUntil: binding.authority.lighterUntil }
             : {}),
@@ -96,6 +97,7 @@ export abstract class OrchestratorCliTurn extends OrchestratorTools {
           audience: authority.audience,
           budgetMicroCents: authority.budgetMicroCents,
           ...(authority.lighterUntil !== undefined ? { lighterUntil: authority.lighterUntil } : {}),
+          ...(authority.ownAi ? { ownAi: true as const } : {}),
           execution,
         };
       },

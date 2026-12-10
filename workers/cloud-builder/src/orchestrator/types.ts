@@ -58,6 +58,7 @@ export type ChatTurnRequest = {
   audience: ManagedModelAudience;
   budgetMicroCents: number;
   lighterUntil?: number;
+  ownAi?: true;
   standing?: AccountStanding;
   lane: CloudTurnLane;
   source?: CloudTurnSource;

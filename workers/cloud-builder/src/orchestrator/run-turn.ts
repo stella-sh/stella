@@ -1099,6 +1099,7 @@ export abstract class OrchestratorRunTurn extends OrchestratorCliTurn {
         audience: turn.audience,
         budgetMicroCents: turn.budgetMicroCents,
         ...(turn.lighterUntil !== undefined ? { lighterUntil: turn.lighterUntil } : {}),
+        ...(turn.ownAi ? { ownAi: true as const } : {}),
         execution: args.execution,
       },
       ...(args.execution.engine === "stella"

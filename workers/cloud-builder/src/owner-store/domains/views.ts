@@ -43,6 +43,7 @@ const askGrant = async (ctx: OwnerContext): Promise<ViewAskGrant> => {
     execution: EXECUTION,
     audience: snapshot.allowance.audience,
     budgetMicroCents: Math.min(snapshot.allowance.budgetMicroCents, RUN_BUDGET_MICRO_CENTS),
+    ...(snapshot.allowance.ownAi ? { ownAi: true as const } : {}),
     agentTypes: ["general"],
   });
   return { token: capability.token, audience: snapshot.allowance.audience };
