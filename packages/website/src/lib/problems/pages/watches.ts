@@ -44,7 +44,7 @@ export const WATCHES_PAGES: ProblemPage[] = [
       "Follow a restock account on X for your country, with post notifications on.",
       "Use an alert service such as [NowInStock](https://www.nowinstock.net), which covers trading cards.",
     ],
-    related: ["downloads/download-instagram-reels", "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram"],
+    related: ["downloads/download-instagram-reels", "downloads/download-youtube-videos"],
     lastChecked: "2026-11-24",
   }),
 ];

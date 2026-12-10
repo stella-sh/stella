@@ -121,7 +121,7 @@ export const DOWNLOADS_PAGES: ProblemPage[] = [
       "Install it with pip install spotdl, then run spotdl followed by the playlist link.",
       "Add --m3u to also get a playlist file for your player.",
     ],
-    related: ["audio/edit-mp3-tags-in-bulk", "chats-data-exports/see-your-spotify-listening-history", "downloads/download-instagram-reels"],
+    related: ["audio/edit-mp3-tags-in-bulk", "downloads/download-instagram-reels"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),

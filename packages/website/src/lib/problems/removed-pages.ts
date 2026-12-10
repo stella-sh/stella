@@ -11,6 +11,7 @@ export const REMOVED_HUBS = [
   "etsy-cricut",
   "planning",
   "weddings-events",
+  "hobbies",
 ];
 
 export const REMOVED_GUIDES = [
@@ -377,6 +378,11 @@ export const REMOVED_AI_PAGES = [
 ];
 
 export const MERGED_PAGES: Record<string, string> = {
+  "/how/chats-data-exports/see-who-doesnt-follow-you-back-on-instagram": "/apps/instagram-unfollowers",
+  "/how/chats-data-exports/see-your-spotify-listening-history": "/apps/spotify-history",
+  "/how/torrenting/speed-up-qbittorrent": "/apps/qbittorrent-speed-fixer",
+  "/how/torrenting/fix-qbittorrent-stalled": "/apps/qbittorrent-speed-fixer",
+  "/how/hobbies/make-a-family-tree-chart-from-gedcom": "/apps/family-tree-chart",
   "/how/downloads/download-youtube-playlist": "/apps/youtube-playlist-downloader",
   "/how/downloads/youtube-to-mp3": "/apps/youtube-playlist-downloader",
   "/how/game-mods/find-broken-sims-4-mods": "/apps/sims-4-mod-checker",

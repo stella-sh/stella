@@ -82,13 +82,6 @@ export const GUIDE_CLIPS: Record<string, TaskClip> = {
     h: 960,
     phone: true,
   },
-  "chats-data-exports/see-who-doesnt-follow-you-back-on-instagram": {
-    id: "guide-chats-data-exports-see-who-doesnt-follow-you-back-on-instagram",
-    caption: "An Instagram data download in, a file of the 27 accounts that don't follow back out, in under a minute.",
-    w: 1280,
-    h: 960,
-    phone: true,
-  },
   "reverse-engineering/extract-renpy-rpa": {
     id: "guide-reverse-engineering-extract-renpy-rpa",
     caption: "A Ren'Py game's archive, unpacked into 60 pictures and a readable script.",

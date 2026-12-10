@@ -321,16 +321,6 @@ export const NICHES: Niche[] = [
     ],
   },
   {
-    slug: "hobbies",
-    name: "Hobbies",
-    h1: "Hobby files, rewritten or ready to print.",
-    title: "Hobby how-tos: transpose chords, scale recipes, family trees",
-    description:
-      "Transpose a folder of chord sheets, scale recipes for a crowd and print a family tree chart from a GEDCOM file. Just ask Stella (stella.sh).",
-    intro:
-      "Chord sheets, recipes and family records, tidied up by Stella (stella.sh).",
-  },
-  {
     slug: "torrenting",
     recommended: "gemini",
     needsTopModel: true,

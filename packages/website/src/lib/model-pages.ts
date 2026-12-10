@@ -228,7 +228,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "It finds why a torrent is stalled, fixes ports and settings, and moves everything to a new drive without breaking it.",
       },
     ],
-    guides: ["torrenting/fix-qbittorrent-stalled", "torrenting/download-torrents-automatically-with-rss", "torrenting/sonarr-radarr-prowlarr-setup", "torrenting/speed-up-qbittorrent"],
+    guides: ["torrenting/download-torrents-automatically-with-rss", "torrenting/sonarr-radarr-prowlarr-setup"],
     questions: [
       { q: "Which Google plan do I need?", a: "Google AI Pro or Ultra. Sign in with Google in Stella and Gemini is ready." },
       { q: "Can Gemini manage my torrents?", a: "Yes, through Stella. It adds, sorts, renames, unpacks and moves them, or fetches new ones every night." },
@@ -426,7 +426,7 @@ export const MODEL_PAGES_DATA: ModelPage[] = [
         body: "New episodes download by themselves, land in the right Plex folder with the right names, and keep seeding.",
       },
     ],
-    guides: ["torrenting/fix-qbittorrent-stalled", "torrenting/speed-up-qbittorrent", "torrenting/download-torrents-automatically-with-rss", "torrenting/sonarr-radarr-prowlarr-setup"],
+    guides: ["torrenting/download-torrents-automatically-with-rss", "torrenting/sonarr-radarr-prowlarr-setup"],
     questions: [
       { q: "Can AI manage my torrents?", a: "Yes. Ask Stella to add, sort, rename, unpack or move them, or to fetch new ones every night." },
       { q: "Which torrent app does it use?", a: "Yours, or it installs qBittorrent, which is free." },

@@ -1159,8 +1159,7 @@ export const CHORE_GUIDES: ChoreGuide[] = [
     },
     "related": [
       "files-folders/keep-leading-zeros-in-csv",
-      "files-folders/combine-csv-files-into-one",
-      "chats-data-exports/see-your-spotify-listening-history"
+      "files-folders/combine-csv-files-into-one"
     ],
     "sources": [
       "https://support.google.com/chrome/answer/96816?hl=en",

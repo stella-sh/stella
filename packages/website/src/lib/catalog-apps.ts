@@ -252,7 +252,6 @@ const PAGES: CatalogAppPage[] = [
   },
   {
     id: "instagram-unfollowers",
-    held: true,
     line: "Open the data download Instagram gives you and see who doesn’t follow you back.",
     metaTitle: "See who doesn’t follow you back on Instagram, free",
     metaDescription:
@@ -281,7 +280,6 @@ const PAGES: CatalogAppPage[] = [
   },
   {
     id: "spotify-history",
-    held: true,
     line: "Open the data download Spotify gives you and see your top artists, songs and hours, all time and by year.",
     metaTitle: "See your whole Spotify listening history, free",
     metaDescription:
@@ -309,7 +307,6 @@ const PAGES: CatalogAppPage[] = [
   },
   {
     id: "qbittorrent-speed-fixer",
-    held: true,
     line: "Find what slows qBittorrent down or stalls torrents, and fix it with Undo.",
     metaTitle: "qBittorrent slow or stalled? Free Speed Fixer",
     metaDescription:
@@ -334,7 +331,6 @@ const PAGES: CatalogAppPage[] = [
   },
   {
     id: "family-tree-chart",
-    held: true,
     line: "Open a GEDCOM file and print a family tree chart of anyone in it.",
     metaTitle: "Make a family tree chart from a GEDCOM file, free",
     metaDescription:

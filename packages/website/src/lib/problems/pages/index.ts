@@ -17,7 +17,6 @@ import { LOCAL_AI_PAGES } from "./local-ai";
 import { MONEY_HOUSEHOLD_PAGES } from "./money-household";
 import { PC_CLEANUP_PAGES } from "./pc-cleanup";
 import { PC_GAMING_PAGES } from "./pc-gaming";
-import { HOBBIES_PAGES } from "./hobbies";
 import { PHOTOS_FILES_PAGES } from "./photos-files";
 import { REVERSE_ENGINEERING_PAGES } from "./reverse-engineering";
 import { STUDY_PAGES } from "./study";
@@ -46,7 +45,6 @@ export const ALL_PROBLEM_PAGES: ProblemPage[] = [
   ...STUDY_PAGES,
   ...MONEY_HOUSEHOLD_PAGES,
   ...CHATS_DATA_EXPORTS_PAGES,
-  ...HOBBIES_PAGES,
   ...TORRENTING_PAGES,
   ...REVERSE_ENGINEERING_PAGES,
 ];

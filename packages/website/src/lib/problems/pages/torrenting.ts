@@ -3,99 +3,6 @@ import type { ProblemPage } from "../types";
 
 export const TORRENTING_PAGES: ProblemPage[] = [
   shortGuide({
-    slug: "fix-qbittorrent-stalled",
-    niche: "torrenting",
-    searchPhrases: [
-      "qbittorrent stalled",
-      "qbittorrent not downloading",
-      "torrent stuck",
-      "qbittorrent stalled downloading metadata",
-      "qbittorrent stalled at 0",
-      "how to fix qbittorrent stalled",
-      "qbittorrent stalled meaning",
-      "torrent stalled",
-    ],
-    title: "qBittorrent stalled? What it means and how to fix it",
-    description:
-      "Stalled means nobody is sending you data: no seeds online, a block list, the wrong VPN network or forced encryption. Stella (stella.sh) finds which and fixes it.",
-    h1: "qBittorrent stalled and not downloading",
-    short: "Fix stalled qBittorrent downloads",
-    lede: "Stuck downloads moving again, and the reason in plain words.",
-    answer:
-      "Stalled means nobody is sending you the file right now: no one online has it, or a block list, a VPN setting or forced encryption shuts them out. Stella (stella.sh) finds which, fixes it and gets your torrents moving again.",
-    gets: [
-      "The reason your downloads stopped, in plain words",
-      "Everything fixed and downloading",
-      "A short list of what was wrong",
-    ],
-    prompt:
-      "All my downloads in qBittorrent say stalled and never start. Find out why, fix it so they finish, and tell me what was wrong.",
-    demo: {
-      ack: "On it. Looking at why nothing is moving.",
-      task: "Fixing stalled downloads",
-      rows: [
-        "Going through qBittorrent's settings",
-        "Fixing four things in the way",
-        "Waiting for the downloads to finish",
-      ],
-      reply:
-        "All three downloads finished. What was wrong:\n- A block list that blocked everyone\n- Your seed box on the banned list\n- One download using an old address\n- Encryption set to Require, now Allow",
-    },
-    faq: [
-      ["Why is qBittorrent stuck on downloading metadata?", "It hasn't found anyone to get the file list from yet. Stella turns on what helps it look, or uses the torrent file."],
-      ["Will I lose what's already downloaded?", "No. The downloads carry on from where they were."],
-    ],
-    byHand: [
-      "Click the stuck download, open the Trackers tab and read the message. In Seeds, 0 (0) means nobody with the whole file is online.",
-      "In Tools → Options → Connection, switch off IP filtering for a moment and check the banned list.",
-      "Under BitTorrent, choose Allow encryption. With a VPN, check Advanced → Network interface names the one that's running.",
-    ],
-    related: ["torrenting/speed-up-qbittorrent", "torrenting/convert-magnet-link-to-torrent-file", "torrenting/download-torrents-automatically-with-rss"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
-    slug: "speed-up-qbittorrent",
-    niche: "torrenting",
-    searchPhrases: [
-      "qbittorrent slow download speed",
-      "qbittorrent settings for faster download",
-      "qbittorrent slow download",
-      "qbittorrent slow download fix",
-      "speed up qbittorrent",
-    ],
-    title: "qBittorrent slow download speed: find the limit and remove it",
-    description:
-      "qBittorrent crawling? Ask Stella (stella.sh) to find what's slowing it down. It fixes it on your computer and tells you the speed before and after.",
-    h1: "qBittorrent slow download speed",
-    short: "Speed up qBittorrent downloads",
-    lede: "Slow downloads back to full speed.",
-    answer:
-      "A slow qBittorrent is usually held back by its own speed limits, often more than one. Stella (stella.sh) finds them on your computer and lifts them.",
-    gets: ["What was slowing it down", "It fixed, and your download finished", "The speed before and after"],
-    prompt:
-      "qBittorrent downloads way too slowly. Find what's slowing it down, fix it and tell me the speed before and after.",
-    demo: {
-      ack: "On it. Measuring the speed before I change anything.",
-      task: "Speeding up qBittorrent",
-      rows: ["Measuring today's speed", "Lifting four limits stacked up", "Letting the download finish"],
-      reply:
-        "Fixed. This download, the overall setting, the alternative limit and a daily schedule each had a speed limit.\n**Before:** 47 KiB/s. **After:** about 33 MiB/s, roughly 700 times faster.",
-    },
-    faq: [
-      ["Why is qBittorrent so slow when my internet is fast?", "Often a speed limit someone turned on and forgot. Stella checks every one."],
-      ["What are the best qBittorrent settings for faster downloads?", "No download limit, uploads at about 80% of your upload speed, 500 connections and encryption on Allow."],
-    ],
-    byHand: [
-      "Untick Tools → Alternative Speed Limits, and its schedule under Options → Speed, so it doesn't switch back on.",
-      "Set the global download limit to 0, then right-click the torrent → Torrent options and set its limit to 0 too.",
-      "In Options → Connection, allow 500 connections overall and 100 per torrent. A file with one or two seeds stays slow regardless.",
-    ],
-    related: ["torrenting/fix-qbittorrent-stalled", "torrenting/download-torrents-automatically-with-rss", "torrenting/convert-magnet-link-to-torrent-file"],
-    platforms: ["windows", "mac", "linux"],
-    lastChecked: "2026-11-24",
-  }),
-  shortGuide({
     slug: "download-torrents-automatically-with-rss",
     niche: "torrenting",
     searchPhrases: [
@@ -134,7 +41,7 @@ export const TORRENTING_PAGES: ProblemPage[] = [
       "Tick View → RSS Reader, open the RSS tab, click New subscription and paste the feed's address.",
       "Click RSS Downloader, add a rule, tick your feed and fill in Must Contain. For exact matches, tick Use Regular Expressions.",
     ],
-    related: ["torrenting/fix-qbittorrent-stalled", "torrenting/speed-up-qbittorrent", "torrenting/convert-magnet-link-to-torrent-file"],
+    related: ["torrenting/convert-magnet-link-to-torrent-file", "torrenting/sonarr-radarr-prowlarr-setup", "torrenting/bind-qbittorrent-to-vpn"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -176,7 +83,7 @@ export const TORRENTING_PAGES: ProblemPage[] = [
       "A working link starts magnet:?xt=urn:btih: and a long code. Change &amp; back to &, and join links split over two lines.",
       "For a whole list, aria2 saves just the torrent files: aria2c --bt-metadata-only=true --bt-save-metadata=true -i links.txt.",
     ],
-    related: ["torrenting/fix-qbittorrent-stalled", "torrenting/speed-up-qbittorrent", "torrenting/download-torrents-automatically-with-rss"],
+    related: ["torrenting/download-torrents-automatically-with-rss", "torrenting/bind-qbittorrent-to-vpn", "torrenting/sonarr-radarr-prowlarr-setup"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -217,7 +124,7 @@ export const TORRENTING_PAGES: ProblemPage[] = [
       "In Prowlarr add your sources, then add Sonarr and Radarr under Settings, Apps.",
       "In Sonarr and Radarr add qBittorrent under Download Clients and choose your media folder.",
     ],
-    related: ["torrenting/download-torrents-automatically-with-rss", "torrenting/speed-up-qbittorrent", "torrenting/fix-qbittorrent-stalled"],
+    related: ["torrenting/download-torrents-automatically-with-rss", "torrenting/bind-qbittorrent-to-vpn", "torrenting/convert-magnet-link-to-torrent-file"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
@@ -258,7 +165,7 @@ export const TORRENTING_PAGES: ProblemPage[] = [
       "Set Network interface to your VPN's name and restart qBittorrent.",
       "Use a torrent address check page to see what others see.",
     ],
-    related: ["torrenting/speed-up-qbittorrent", "torrenting/fix-qbittorrent-stalled", "torrenting/convert-magnet-link-to-torrent-file"],
+    related: ["torrenting/sonarr-radarr-prowlarr-setup", "torrenting/download-torrents-automatically-with-rss", "torrenting/convert-magnet-link-to-torrent-file"],
     platforms: ["windows", "mac", "linux"],
     lastChecked: "2026-11-24",
   }),
