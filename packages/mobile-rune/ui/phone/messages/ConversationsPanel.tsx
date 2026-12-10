@@ -1,4 +1,7 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { MessageRecord } from "@stella/contracts/local-chat";
+import { isUiHiddenChatMessagePayload } from "@stella/contracts/chat-event-visibility";
+import { ChatMessagesContext } from "@/context/chat-messages-context";
 import type { SocialCommunity, SocialContact, SocialConversation, SocialInbox, SocialInvitePreview, SocialSearchHit } from "@stella/contracts/backend/social";
 import { normalizeSocialHandle, SOCIAL_HANDLE_PATTERN } from "@stella/contracts/backend/social";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
@@ -33,8 +36,8 @@ export async function pickPicture(): Promise<string | null> {
   return upload(undefined, { path, name, type });
 }
 
-// The drawer at the start, as Discord's sidebar: Stella first, then friend requests, direct
-// conversations and groups, and each team with the channels joined in it; adding a friend,
+// The drawer at the start, as Discord's sidebar: direct conversations and groups with Stella
+// first among them (drawn as a person is), friend requests behind the Friends button, and each team with the channels joined in it; adding a friend,
 // starting a group, joining or making a team and search are a page of it each.
 
 const ROW_H = 60;
@@ -176,38 +179,33 @@ function ListRoot({ inbox, signedIn, open, fromClosed }: { inbox: SocialInbox | 
           ) : null}
         </row>,
       )}
+      {signedIn && inbox?.me ? rise("search", <col w="full" mt={18}><SearchRow /></col>) : null}
+      {inbox?.standing === "suspended" ? rise("standing", <col mt={12}><Note tone="danger">{t("messages.phone.suspended")}</Note></col>) : null}
       {rise(
-        "stella",
-        <col w="full" mt={18}>
-          {signedIn && inbox?.me ? <SearchRow /> : null}
+        "direct",
+        <col w="full" mt={signedIn && inbox?.me ? 6 : 18}>
+          <SectionLabel>{t("messages.list.direct")}</SectionLabel>
+          {/* Stella is the first of the direct conversations, drawn as a person is (Rahul). */}
           <StellaRow selected={selected === null} />
+          {!signedIn ? (
+            <col mt={10}><Note>{t("messages.phone.signInFirst")}</Note></col>
+          ) : !inbox ? (
+            <row mt={16} center><Spinner color={c.textMuted} /></row>
+          ) : direct.length === 0 ? (
+            <col gap={10} pt={10}>
+              <Note>{t("messages.phone.noConversations")}</Note>
+              <row gap={8}>
+                <Button id="phone-messages-empty-add-friend" size="sm" label={t("messages.list.addFriend")} icon={glyph("person-plus")} onPress={() => messagesPage.set({ name: "add-friend" })} />
+                <Button id="phone-messages-empty-join-team" size="sm" label={t("messages.phone.joinTeam")} onPress={() => messagesPage.set({ name: "join-team" })} />
+              </row>
+            </col>
+          ) : (
+            direct.map((conversation) => <ConversationRow key={conversation.id} conversation={conversation} selected={selected === conversation.id} meId={inbox.me?.id} />)
+          )}
         </col>,
       )}
-      {!signedIn ? (
-        rise("signin", <col mt={16}><Note>{t("messages.phone.signInFirst")}</Note></col>)
-      ) : !inbox ? (
-        rise("loading", <row mt={24} center><Spinner color={c.textMuted} /></row>)
-      ) : (
+      {!signedIn || !inbox ? null : (
         <>
-          {inbox.standing === "suspended" ? rise("standing", <col mt={12}><Note tone="danger">{t("messages.phone.suspended")}</Note></col>) : null}
-          {rise(
-            "direct",
-            <col w="full">
-              <Hairline space={16} />
-              <SectionLabel>{t("messages.list.direct")}</SectionLabel>
-              {direct.length === 0 ? (
-                <col gap={10} pt={4}>
-                  <Note>{t("messages.phone.noConversations")}</Note>
-                  <row gap={8}>
-                    <Button id="phone-messages-empty-add-friend" size="sm" label={t("messages.list.addFriend")} icon={glyph("person-plus")} onPress={() => messagesPage.set({ name: "add-friend" })} />
-                    <Button id="phone-messages-empty-join-team" size="sm" label={t("messages.phone.joinTeam")} onPress={() => messagesPage.set({ name: "join-team" })} />
-                  </row>
-                </col>
-              ) : (
-                direct.map((conversation) => <ConversationRow key={conversation.id} conversation={conversation} selected={selected === conversation.id} meId={inbox.me?.id} />)
-              )}
-            </col>,
-          )}
           {inbox.communities.length > 0
             ? rise(
                 "teams",
@@ -251,21 +249,47 @@ function rowFill(selected: boolean, c: ReturnType<typeof useRn>) {
   return selected ? c.pill : undefined;
 }
 
+function stellaLast(messages: readonly MessageRecord[] | null): { text: string; mine: boolean; at: number } | null {
+  if (!messages) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.type !== "assistant_message" && m.type !== "user_message") continue;
+    if (isUiHiddenChatMessagePayload(m.payload ?? null)) continue;
+    const raw = (m.payload as { text?: unknown } | undefined)?.text;
+    if (typeof raw !== "string") continue;
+    // One line of plain words: markdown marks and links' targets dropped.
+    const text = raw.replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1").replace(/[`*_#>~|]+/gu, "").replace(/\s+/gu, " ").trim();
+    if (text) return { text: text.slice(0, 160), mine: m.type === "user_message", at: m.timestamp };
+  }
+  return null;
+}
+
 function StellaRow({ selected }: { selected: boolean }) {
   const t = useT();
   const c = useRn();
   const tk = useTokens();
+  // Read here (not in the list) so a streaming reply re-renders this row alone.
+  const messages = useContext(ChatMessagesContext);
+  const last = useMemo(() => stellaLast(messages), [messages]);
   return (
     <row id="phone-messages-stella" role="button" label="Stella" selected={selected} focusable h={ROW_H} mx={-10} px={10} gap={12} align="center" radius={radius["2xl"]} fill={rowFill(selected, c)} {...PRESS} onPress={() => openStella()}>
       <box w={AVATAR} h={AVATAR} radius={radius.full} fill={c.surfaceInset} center shrink={false}>
         <StellaCharacter size={30} state="idle" eyeColor={tk.c.surfaceBase} />
       </box>
-      <col grow={1} minW={0}>
-        <text {...TEXT.listTitle} color={c.text} maxLines={1}>
-          Stella
-        </text>
-        <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>
-          {t("messages.phone.stellaRow")}
+      <col grow={1} minW={0} gap={1}>
+        <row gap={6} align="center">
+          <text {...TEXT.listTitle} weight={600} color={c.text} maxLines={1} shrink>
+            Stella
+          </text>
+          <box grow={1} />
+          {last ? (
+            <text {...TEXT.listDetail} size={13} color={c.textWeaker} nowrap shrink={false}>
+              {shortTime(last.at)}
+            </text>
+          ) : null}
+        </row>
+        <text {...TEXT.listDetail} size={15} color={c.textMuted} maxLines={1}>
+          {last ? (last.mine ? `${t("messages.list.you")}: ${last.text}` : last.text) : t("messages.phone.stellaRow")}
         </text>
       </col>
     </row>
