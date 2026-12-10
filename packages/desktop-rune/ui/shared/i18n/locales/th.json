@@ -4848,6 +4848,203 @@
       "illegal": "สิ่งที่ผิดกฎหมาย",
       "other": "อื่นๆ"
     },
+    "team": {
+      "roles": {
+        "owner": "Owner",
+        "admin": "Admin"
+      },
+      "add": "Add",
+      "addPeople": "Add people",
+      "back": "Back",
+      "done": "Done",
+      "save": "Save",
+      "optional": "Optional",
+      "loading": "Loading…",
+      "copied": "Copied",
+      "copyLink": "Copy link",
+      "noMatches": "No one matches",
+      "searchPeople": "Search people",
+      "searchFriends": "Search friends",
+      "searchMembers": "Search members",
+      "youHandle": "@{handle} · you",
+      "message": "Message {name}",
+      "report": "Report {name}…",
+      "memberActions": "Actions for {name}",
+      "selected": {
+        "other": "{count} selected"
+      },
+      "makeAdmin": "Make admin",
+      "removeAdmin": "Remove admin",
+      "removeFromTeam": "Remove from team",
+      "removeFromGroup": "Remove from group",
+      "banFromTeam": "Ban from team",
+      "banned": "Banned",
+      "unban": "Unban",
+      "kick": {
+        "title": "Remove {name}?",
+        "body": "{name} leaves {team} and its channels. They can come back with an invite link.",
+        "confirm": "Remove"
+      },
+      "ban": {
+        "title": "Ban {name}?",
+        "body": "{name} leaves {team} and can't rejoin, even with an invite link, until an admin unbans them.",
+        "confirm": "Ban"
+      },
+      "groupRemove": {
+        "title": "Remove {name}?",
+        "body": "{name} leaves {group}. They keep the messages from before.",
+        "confirm": "Remove"
+      },
+      "removeMessage": {
+        "title": "Remove this message?",
+        "body": "It's removed for everyone here. Whoever wrote it is not told.",
+        "confirm": "Remove"
+      },
+      "create": {
+        "title": "Create a team",
+        "body": "Your organization in one place: channels people can join, and #general for everyone.",
+        "name": "Team name",
+        "namePlaceholder": "Acme Studio",
+        "submit": "Create team",
+        "haveLink": "Have an invite link?"
+      },
+      "join": {
+        "title": "Join a team",
+        "body": "Paste the invite link someone sent you.",
+        "link": "Invite link",
+        "linkPlaceholder": "https://…/i/…",
+        "back": "Create a team instead",
+        "continue": "Continue"
+      },
+      "invite": {
+        "title": "Invite people to {team}",
+        "link": "Invite link",
+        "making": "Making a link…",
+        "editLink": "Link settings",
+        "newLink": "New invite link",
+        "addFriends": "Add friends directly",
+        "noFriends": "All your friends are already on this team.",
+        "add": "Add",
+        "added": "Added",
+        "notAdmin": "Only the team's owner and admins can invite people. Ask one of them for a link."
+      },
+      "invites": {
+        "active": "Active links",
+        "none": "No active invite links",
+        "expireAfter": "Expire after",
+        "maxUsesLabel": "Max uses",
+        "noLimit": "No limit",
+        "maxUses": "{count} uses",
+        "neverExpires": "Never expires",
+        "expires": "Expires {when}",
+        "uses": "{count} used",
+        "usesOf": "{count} of {max} used",
+        "expiry": {
+          "1h": "1 hour",
+          "1d": "1 day",
+          "7d": "7 days",
+          "30d": "30 days",
+          "never": "Never"
+        },
+        "revoke": "Revoke link",
+        "revokeTitle": "Revoke this link?",
+        "revokeBody": "It stops working right away. People who already joined stay on the team."
+      },
+      "browse": {
+        "title": "Browse channels",
+        "search": "Search channels",
+        "none": "No channels yet",
+        "everyone": "Everyone",
+        "joined": "Joined",
+        "join": "Join",
+        "leave": "Leave",
+        "lastActive": "Last message {when}",
+        "quiet": "No messages yet"
+      },
+      "channel": {
+        "createTitle": "Create a channel",
+        "createShort": "New channel",
+        "create": "Create channel",
+        "editTitle": "Edit #{name}",
+        "edit": "Edit channel",
+        "name": "Name",
+        "namePlaceholder": "design-reviews",
+        "showsAs": "Shows as #{name}",
+        "nameRule": "Use lowercase letters, numbers and dashes.",
+        "topic": "Topic",
+        "topicPlaceholder": "What it's for",
+        "private": "Private channel",
+        "privateBody": "Only people added to it can see it. This can't be changed later.",
+        "privateTag": "Private",
+        "isPrivate": "Private: only people added can see it.",
+        "delete": "Delete channel",
+        "deleteTitle": "Delete #{name}?",
+        "deleteBody": "Its messages are deleted for everyone. This can't be undone.",
+        "deleteConfirm": "Delete channel"
+      },
+      "members": {
+        "title": "Members of {name}",
+        "addTitle": "Add people to {name}",
+        "everyone": "Everyone on the team · {count}",
+        "allInChannel": "Everyone on the team is already here."
+      },
+      "group": {
+        "newTitle": "New group",
+        "name": "Group name",
+        "namePlaceholder": "Weekend climbing",
+        "create": "Create group",
+        "noOneToAdd": "No one to add yet. Add friends or join a team first."
+      },
+      "leaveChannel": {
+        "title": "Leave #{name}?",
+        "body": "You can join again from Browse channels.",
+        "privateBody": "It's private: someone in it has to add you back.",
+        "confirm": "Leave channel"
+      },
+      "leaveGroup": {
+        "title": "Leave {name}?",
+        "body": "You stop getting its messages and can't send to it. Someone has to add you back.",
+        "confirm": "Leave group"
+      },
+      "leave": {
+        "row": "Leave team",
+        "title": "Leave {team}?",
+        "body": "You leave every channel. You'll need a new invite to come back.",
+        "ownerBody": "You leave every channel and an admin, or the longest-standing member, becomes the owner.",
+        "confirm": "Leave team"
+      },
+      "delete": {
+        "row": "Delete team",
+        "title": "Delete {team}?",
+        "body": "Every channel and message is deleted for everyone, and invite links stop working. This can't be undone.",
+        "confirm": "Delete team"
+      },
+      "notify": {
+        "all": "All messages",
+        "mentions": "Only @mentions",
+        "none": "Nothing"
+      },
+      "menu": {
+        "label": "{team} options",
+        "invite": "Invite people",
+        "settings": "Team settings",
+        "report": "Report team…"
+      },
+      "settings": {
+        "title": "{team} settings",
+        "name": "Team name",
+        "notifications": "Notifications",
+        "tabs": {
+          "general": "General",
+          "channels": "Channels",
+          "members": "Members",
+          "invites": "Invites"
+        },
+        "channelCount": {
+          "other": "{count} channels of {max}"
+        }
+      }
+    },
     "emoji": {
       "title": "อีโมจิ",
       "search": "ค้นหาอีโมจิ",
