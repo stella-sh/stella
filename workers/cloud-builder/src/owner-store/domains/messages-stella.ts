@@ -1,5 +1,6 @@
 import { setStellaActivity, socialStellaHooks, type StellaMention } from "./social-core.js";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
+import { inertText } from "@stella/contracts/inert-text";
 import { log } from "../../build-session/shared/keys.js";
 import { RpcError } from "../errors.js";
 import type { Migration, OwnerContext, OwnerDb, OwnerDbReader, OwnerDomain, ScheduledTurnStarted } from "../registry.js";
@@ -92,18 +93,21 @@ const mentionJob = (payload: unknown): MentionJob | null => {
 };
 
 const quoted = (text: string): string =>
-  text
+  inertText(text)
     .trim()
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");
 
+/** A name or title other people chose, as one quoted, inert string. */
+const named = (title: string): string => JSON.stringify(inertText(title.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim()));
+
 const whereItIs = (mention: MentionJob): string =>
   mention.kind === "dm"
-    ? `your user's direct conversation with ${mention.title}`
+    ? `your user's direct conversation with ${named(mention.title)}`
     : mention.kind === "group"
-      ? `the group "${mention.title}"`
-      : `the team channel ${mention.title}`;
+      ? `the group ${named(mention.title)}`
+      : `the team channel ${named(mention.title)}`;
 
 export const mentionBrief = (mention: MentionJob): string => `Your user wrote this in ${whereItIs(mention)} in Messages, where people talk to each other inside Stella:
 

@@ -1,4 +1,5 @@
 import type { SocialConversation, SocialInbox } from "./backend/social.js";
+import { inertText } from "./inert-text.js";
 
 /** What Stella knows about Messages without reading any: who has unread messages, and friend requests. Names and counts only. */
 export type MessagesAwareness = {
@@ -18,7 +19,7 @@ const clean = (value: string): string =>
     .slice(0, MAX_NAME_CHARS);
 
 /** Names and titles other people chose go in as one quoted string, so they read as data. */
-const quoted = (value: string): string => JSON.stringify(clean(value));
+const quoted = (value: string): string => JSON.stringify(inertText(clean(value)));
 
 const QUOTED_NAME = /^"(?:[^"\\\u0000-\u001f<>]|\\["\\])*" \((?:@[a-z0-9_]+|group|team channel)\)$/u;
 

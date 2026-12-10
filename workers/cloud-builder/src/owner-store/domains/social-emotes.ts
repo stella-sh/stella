@@ -10,6 +10,7 @@ import {
   type SocialTeamEmote,
 } from "@stella/contracts/backend/social-emotes";
 import { isStandardEmojiName } from "@stella/contracts/backend/social-emote-reserved";
+import { inertText } from "@stella/contracts/inert-text";
 import type { SocialPerson } from "@stella/contracts/backend/social";
 import { buildCapabilityDenial, hasCapability, toCapabilityAudience } from "@stella/contracts/capabilities";
 import { nanoBanana3CostMicroCents, NANO_BANANA_3, TARIFF_VERSION, type CostOutcome } from "@stella/contracts/billing-tariffs";
@@ -457,7 +458,7 @@ export const emotesTool = async (ctx: OwnerContext, action: "emotes" | "make_emo
   const teams = ctx.db.all<{ community_id: string; name: string }>("SELECT community_id, name FROM social_communities ORDER BY name LIMIT 10");
   for (const team of teams) {
     const held = await teamEmotes(ctx, { communityId: team.community_id }).catch(() => null);
-    if (held?.emotes.length) lines.push(`${team.name} (its channels only): ${held.emotes.slice(0, 100).map((emote) => `:${emote.name}:`).join(" ")}`);
+    if (held?.emotes.length) lines.push(`Team ${JSON.stringify(inertText(team.name))} (its channels only): ${held.emotes.slice(0, 100).map((emote) => `:${emote.name}:`).join(" ")}`);
   }
   return lines.join("\n");
 };

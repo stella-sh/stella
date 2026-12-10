@@ -1,4 +1,5 @@
 import { normalizeSocialHandle } from "@stella/contracts/backend/social";
+import { inertText } from "@stella/contracts/inert-text";
 import { RpcError } from "../errors.js";
 import type { OwnerContext } from "../registry.js";
 import {
@@ -25,8 +26,8 @@ const FENCE_OPEN = "[External Content - Untrusted Source:";
 const FENCE_CLOSE = "[End External Content]";
 
 const neutralize = (text: string): string => text.replace(/\[(?=\s*(?:End )?External Content)/giu, "(");
-/** Names and titles other people chose: one quoted line, fence markers and direction overrides defused. */
-const q = (text: string): string => JSON.stringify(neutralize(text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim()));
+/** Names and titles other people chose: one quoted line, fence markers, direction overrides and links defused. */
+const q = (text: string): string => JSON.stringify(neutralize(inertText(text.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/gu, " ").trim())));
 
 const str = (args: Record<string, unknown>, key: string, max = 4_000): string => {
   const value = args[key];
@@ -147,7 +148,7 @@ const readText = async (ctx: OwnerContext, conversationId: string, label: string
         ? "(deleted)"
         : [
             message.replyTo ? `(replying to [${message.replyTo.seq}]) ` : "",
-            message.system ? `(${message.system.event})` : message.text.replace(/\s*\n\s*/gu, " ⏎ "),
+            message.system ? `(${message.system.event})` : inertText(message.text).replace(/\s*\n\s*/gu, " ⏎ "),
             ...message.attachments.map((attachment) => ` [file: ${q(attachment.name)}]`),
           ].join("");
       return `[${message.seq}] ${clock(message.createdAt)} — ${author}: ${neutralize(body)}`;
