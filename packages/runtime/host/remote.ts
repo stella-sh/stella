@@ -61,6 +61,7 @@ import { runtimeSleepEnabled } from "../kernel/shared/runtime-sleep-env.js";
 import { runtimeSleepRecord, type CarriedPresenceSocket, type RuntimeSleepRecord } from "./presence-keeper.js";
 import { registerHibernateHold, takeHibernateCarry } from "@stella/node-shared/shared/hibernate-holds.js";
 import { dropLentAiFront, lentAiFrontFor, type LentAiFront } from "./lent-ai-front.js";
+import { wakeOnDriveChange } from "./drive-wake.js";
 
 export type RemoteRuntimeHostOptions = {
   initializeParams: RuntimeClientAttachParams["initializeParams"];
@@ -213,6 +214,7 @@ export class RemoteRuntimeHost {
   private pendingSleep: PendingSleep | null = null;
   private wakeTimer: HostTimerHandle | null = null;
   private wakeResume: RuntimeSleepResume | undefined;
+  private stopDriveWake: (() => void) | null = null;
   private waking: { reason: string; startedAt: number } | null = null;
   private configSnapshot: RuntimeConfigureParams = {};
   private inFlightCalls = 0;
@@ -323,6 +325,8 @@ export class RemoteRuntimeHost {
     else this.lentFront?.setWaker(null);
     this.wakeTimer?.cancel();
     this.wakeTimer = null;
+    this.stopDriveWake?.();
+    this.stopDriveWake = null;
     if (this.sleepPhase === "asleep") {
       this.sleepRecord.keeper.setSink(null);
       if (options.shutdownRuntime) {
@@ -640,6 +644,8 @@ export class RemoteRuntimeHost {
     this.sleepRecord.keeper.sleep((reason) => this.wake(reason));
     if (how === "worker-exited" || this.zoneAtSleep === null) this.zoneAtSleep = zoneKey();
     this.armWakeTimer(ticket);
+    this.stopDriveWake?.();
+    this.stopDriveWake = wakeOnDriveChange(this.options.initializeParams.stellaDataDirPath, () => this.wake("drive-change"));
     getFileLogger()?.process("host.runtime-asleep", {
       how,
       wakeInMs: ticket.wakeAt === null ? null : Math.max(0, ticket.wakeAt - Date.now()),
@@ -685,6 +691,8 @@ export class RemoteRuntimeHost {
     this.lentFront?.setPhase("awake");
     this.wakeTimer?.cancel();
     this.wakeTimer = null;
+    this.stopDriveWake?.();
+    this.stopDriveWake = null;
     this.sleepRecord.keeper.awake();
     this.waking = { reason, startedAt: performance.now() };
     if (!this.started || this.stopping) return;
