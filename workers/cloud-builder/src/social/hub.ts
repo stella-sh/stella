@@ -30,6 +30,8 @@ import {
   type HubResult,
   type HubSummary,
   nameReadsStella,
+  SOCIAL_NO_THUMB_SUFFIX,
+  SOCIAL_THUMB_SUFFIX,
 } from "./protocol.js";
 
 const MESSAGE_BATCH = 100;
@@ -163,6 +165,11 @@ const SCHEMA_STEPS: Array<(sql: SqlStorage) => void> = [
     sql.exec("ALTER TABLE messages ADD COLUMN hidden_from TEXT");
   },
 ];
+
+const previewEmotes = (text: string, emotes: Record<string, string>): { emotes?: Record<string, string> } => {
+  const used = Object.fromEntries(Object.entries(emotes).filter(([name]) => text.includes(`:${name}:`)));
+  return Object.keys(used).length ? { emotes: used } : {};
+};
 
 const fail = (code: HubError["code"], message: string): never => {
   throw new HubError(code, message);
@@ -518,25 +525,38 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       authorHandle: system ? null : (author?.handle ?? null),
       text: system ? this.systemText(system) : socialMessagePreviewText({ text: row.text, attachments, deleted: row.deleted === 1 }),
       ...(system ? { system, names: this.namesIn(system) } : {}),
+      ...(!system && row.deleted !== 1 && !row.text.trim() && attachments.length
+        ? { attachments: { count: attachments.length, image: attachments[0]!.contentType.startsWith("image/"), name: attachments[0]!.name } }
+        : {}),
+      ...(!system && row.deleted !== 1 && row.emotes ? previewEmotes(row.text, parseJson<Record<string, string>>(row.emotes, {})) : {}),
     };
   }
 
-  private render(rows: MessageRow[]): HubMessage[] {
+  /** `viewer` gets the clientId back on their own messages. */
+  private render(rows: MessageRow[], viewer?: string): HubMessage[] {
     if (rows.length === 0) return [];
-    const keys = JSON.stringify(rows.map((row) => `${row.channel_id}:${row.seq}`));
+    const seqsByChannel = new Map<string, number[]>();
+    for (const row of rows) seqsByChannel.set(row.channel_id, [...(seqsByChannel.get(row.channel_id) ?? []), row.seq]);
     const reactions = new Map<string, Array<{ emoji: string; people: string[] }>>();
-    for (const reaction of this.all<{ channel_id: string; seq: number; emoji: string; people: string }>(
-      `SELECT channel_id, seq, emoji, json_group_array(person_id) AS people, MIN(at) AS first FROM reactions
-        WHERE channel_id || ':' || seq IN (SELECT value FROM json_each(?))
-        GROUP BY channel_id, seq, emoji ORDER BY first`,
-      keys,
-    )) {
+    const found = [...seqsByChannel].flatMap(([channelId, seqs]) =>
+      this.all<{ channel_id: string; seq: number; emoji: string; people: string; first: number }>(
+        `SELECT channel_id, seq, emoji, json_group_array(person_id) AS people, MIN(at) AS first FROM reactions
+          WHERE channel_id = ? AND seq IN (SELECT value FROM json_each(?))
+          GROUP BY channel_id, seq, emoji`,
+        channelId,
+        JSON.stringify(seqs),
+      ),
+    );
+    for (const reaction of found.sort((a, b) => a.first - b.first)) {
       const key = `${reaction.channel_id}:${reaction.seq}`;
       const list = reactions.get(key) ?? [];
       list.push({ emoji: reaction.emoji, people: parseJson<string[]>(reaction.people, []) });
       reactions.set(key, list);
     }
-    return rows.map((row) => this.messageOf(row, reactions, parseJson<SocialAttachment[]>(row.attachments, [])));
+    return rows.map((row) => {
+      const message = this.messageOf(row, reactions, parseJson<SocialAttachment[]>(row.attachments, []));
+      return viewer && row.author_id === viewer && row.client_id ? { ...message, clientId: row.client_id } : message;
+    });
   }
 
   private personOf(row: MemberRow): HubPerson {
@@ -763,7 +783,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         input.clientId,
       );
       if (repeat && repeat.channel_id !== input.channelId) fail("CONFLICT", "This message id was already used in another conversation.");
-      if (repeat) return { message: this.render([repeat])[0]!, repeated: true };
+      if (repeat) return { message: this.render([repeat], author.person_id)[0]!, repeated: true };
       const attachmentIds = input.attachments.map((attachment) => attachment.id);
       if (new Set(attachmentIds).size !== attachmentIds.length) fail("BAD_REQUEST", "The same file is attached twice.");
       if (attachmentIds.length && this.one("SELECT 1 AS x FROM attachments WHERE attachment_id IN (SELECT value FROM json_each(?))", JSON.stringify(attachmentIds))) {
@@ -853,7 +873,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.flag(rev, now, { channelId: channel.channel_id, mentions });
         row = this.one<MessageRow>("SELECT * FROM messages WHERE channel_id = ? AND seq = ?", channel.channel_id, seq)!;
       });
-      return { message: this.render([row])[0]!, repeated: false, ...(stellaNamed !== undefined ? { stellaNamed } : {}) };
+      return { message: this.render([row], author.person_id)[0]!, repeated: false, ...(stellaNamed !== undefined ? { stellaNamed } : {}) };
     });
   }
 
@@ -924,7 +944,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
         this.run("UPDATE messages SET pinned_at = NULL, link_preview = NULL WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         const keys = this.all<{ r2_key: string }>("SELECT r2_key FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
         this.run("DELETE FROM attachments WHERE channel_id = ? AND seq = ?", row.channel_id, row.seq);
-        if (keys.length && this.env.DRIVE) this.ctx.waitUntil(this.env.DRIVE.delete(keys.map((entry) => entry.r2_key)).catch(() => undefined));
+        if (keys.length && this.env.DRIVE) {
+          const all = keys.flatMap((entry) => [entry.r2_key, `${entry.r2_key}${SOCIAL_THUMB_SUFFIX}`, `${entry.r2_key}${SOCIAL_NO_THUMB_SUFFIX}`]);
+          this.ctx.waitUntil(this.env.DRIVE.delete(all).catch(() => undefined));
+        }
       });
       return null;
     });
@@ -961,13 +984,16 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     });
   }
 
-  async read(input: { personId: string; channelId: string; beforeSeq?: number; afterSeq?: number; aroundSeq?: number; limit: number }): Promise<
+  async read(input: { personId: string; channelId: string; beforeSeq?: number; afterSeq?: number; aroundSeq?: number; limit: number; focusUntil?: number }): Promise<
     HubResult<{ messages: HubMessage[]; people: HubPerson[]; hasOlder: boolean; hasNewer: boolean; summary: HubSummary; rev: number; activity: HubActivity[]; channel: HubChannel }>
   > {
     return await this.guard(() => {
       const member = this.reader(input.personId);
       const channel = this.channel(input.channelId);
       if (!this.canReadChannel(member.person_id, channel)) fail("FORBIDDEN", "This channel is private.");
+      if (input.focusUntil !== undefined && member.state === "active") {
+        this.run("UPDATE members SET focus_channel = ?, focus_until = ? WHERE person_id = ?", channel.channel_id, input.focusUntil, member.person_id);
+      }
       const until = this.visibleUntil(member);
       const limit = Math.max(1, Math.min(input.limit, SOCIAL_LIMITS.historyPageMax));
       let rows: MessageRow[];
@@ -999,7 +1025,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       }
       const first = rows[0]?.seq ?? input.beforeSeq ?? 1;
       const lastSeen = rows.at(-1)?.seq ?? input.afterSeq ?? channel.last_seq;
-      const messages = this.render(this.seenBy(rows, member.person_id));
+      const messages = this.render(this.seenBy(rows, member.person_id), member.person_id);
       return {
         messages,
         people: this.peopleFor(messages),
@@ -1754,7 +1780,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     );
     const more = rows.length === MESSAGE_BATCH;
     const cut = more ? rows.at(-1)!.rev : rev;
-    const messages = this.render(this.seenBy(rows, member.person_id));
+    const messages = this.render(this.seenBy(rows, member.person_id), member.person_id);
     const changed = this.all<{ person_id: string }>(
       "SELECT person_id FROM members WHERE profile_rev > ? AND profile_rev <= ? LIMIT ?",
       member.delivered_rev,

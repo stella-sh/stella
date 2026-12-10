@@ -39,6 +39,8 @@ export type HubMessage = {
   linkPreview: HubLinkPreview | null;
   /** Emote name → picture URL, for the `:name:` its text and reactions use. */
   emotes: Record<string, string>;
+  /** Only when rendered for its author. */
+  clientId?: string;
 };
 
 export type HubChannel = {
@@ -132,6 +134,9 @@ export const parseConversationId = (value: string): { hubId: string; channelId: 
 };
 
 export const socialAttachmentKey = (hubId: string, attachmentId: string): string => `social/hubs/${hubId}/${attachmentId}`;
+/** Derived objects stored next to an attachment: its thumbnail, or a marker that one can't be made. */
+export const SOCIAL_THUMB_SUFFIX = ".thumb";
+export const SOCIAL_NO_THUMB_SUFFIX = ".nothumb";
 export const socialPictureKey = (pictureId: string): string => `social/pictures/${pictureId}`;
 export const SOCIAL_PICTURE_PATH = "/api/social/picture/";
 const CONFUSABLES: Record<string, string> = { "0": "o", "1": "l", "!": "l", "|": "l", "3": "e", "4": "a", "@": "a", "5": "s", "$": "s", "7": "t", "і": "i", "ӏ": "l", "е": "e", "а": "a", "ѕ": "s", "т": "t", "с": "c", "о": "o" };

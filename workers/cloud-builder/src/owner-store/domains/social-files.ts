@@ -12,7 +12,7 @@ import {
   SOCIAL_INLINE_IMAGE_TYPES,
   storePicture,
 } from "../../social/pictures.js";
-import { base32OfDigest, randomBase32, socialAttachmentKey } from "../../social/protocol.js";
+import { base32OfDigest, randomBase32, socialAttachmentKey, SOCIAL_NO_THUMB_SUFFIX, SOCIAL_THUMB_SUFFIX } from "../../social/protocol.js";
 import { RpcError } from "../errors.js";
 import type { OwnerContext } from "../registry.js";
 import { getFile, normalizeDrivePath, PERSONAL_DRIVE_SPACE } from "./drive.js";
@@ -428,14 +428,44 @@ export const attachmentUrl = async (ctx: OwnerContext, args: Args<"social.attach
   const file = await hubValue(hubStub(ctx.env, hubId).attachment({ personId: me.person_id, attachmentId: args.attachmentId }));
   if (file.key !== socialAttachmentKey(hubId, args.attachmentId)) throw new RpcError("NOT_FOUND", "That file isn't in this conversation.");
   const signedAt = Math.floor(ctx.now / DOWNLOAD_URL_STEP_MS) * DOWNLOAD_URL_STEP_MS;
+  const thumb = args.variant === "thumb" ? await thumbnailOf(ctx, file) : null;
   const url = await presignR2Url(signerOf(ctx), {
     method: "GET",
-    key: file.key,
+    key: thumb ?? file.key,
     expiresInSeconds: DOWNLOAD_URL_SECONDS,
     now: signedAt,
-    contentDisposition: inlineDisposition(file.name, SOCIAL_INLINE_IMAGE_TYPES.has(file.contentType)),
+    contentDisposition: inlineDisposition(thumb ? `${file.name.replace(/\.[^.]*$/u, "")}.webp` : file.name, thumb !== null || SOCIAL_INLINE_IMAGE_TYPES.has(file.contentType)),
   });
-  return { url, expiresAt: signedAt + DOWNLOAD_URL_SECONDS * 1000 };
+  return { url, expiresAt: signedAt + DOWNLOAD_URL_SECONDS * 1000, ...(args.variant ? { variant: thumb ? ("thumb" as const) : ("original" as const) } : {}) };
+};
+
+const THUMB_EDGE = 640;
+const THUMB_SOURCE_MAX_BYTES = 40 * 1024 * 1024;
+const GIF_KEPT_WHOLE_BYTES = 5 * 1024 * 1024;
+
+/** The key of an image attachment's thumbnail, made once on first ask; null when the original should be used instead. */
+const thumbnailOf = async (ctx: OwnerContext, file: { key: string; contentType: string; bytes: number }): Promise<string | null> => {
+  if (!SOCIAL_INLINE_IMAGE_TYPES.has(file.contentType) || file.bytes > THUMB_SOURCE_MAX_BYTES) return null;
+  if (file.contentType === "image/gif" && file.bytes <= GIF_KEPT_WHOLE_BYTES) return null;
+  const bucket = bucketOf(ctx);
+  const key = `${file.key}${SOCIAL_THUMB_SUFFIX}`;
+  const [made, refused] = await Promise.all([bucket.head(key), bucket.head(`${file.key}${SOCIAL_NO_THUMB_SUFFIX}`)]);
+  if (made) return key;
+  if (refused || !ctx.env.IMAGES) return null;
+  const source = await bucket.get(file.key);
+  if (!source) return null;
+  try {
+    const result = await ctx.env.IMAGES.input(source.body)
+      .transform({ width: THUMB_EDGE, height: THUMB_EDGE, fit: "scale-down" })
+      .output({ format: "image/webp", quality: 80 });
+    const bytes = new Uint8Array(await result.response().arrayBuffer());
+    await bucket.put(key, bytes, { httpMetadata: { contentType: "image/webp" } });
+    return key;
+  } catch (error) {
+    console.error(JSON.stringify({ event: "social_thumb_failed", message: error instanceof Error ? error.message : String(error) }));
+    await bucket.put(`${file.key}${SOCIAL_NO_THUMB_SUFFIX}`, new Uint8Array(0)).catch(() => undefined);
+    return null;
+  }
 };
 
 const sealPicture = async (ctx: OwnerContext, attachmentId: string, use: PictureUse): Promise<string> => {

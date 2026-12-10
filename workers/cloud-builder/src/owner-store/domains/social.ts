@@ -133,7 +133,7 @@ const stellaActivity = async (ctx: OwnerContext, raw: unknown): Promise<null> =>
 
 export const socialDomain = {
   name: "social",
-  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION],
+  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION, core.SOCIAL_BLOCKS_ME_MIGRATION, core.SOCIAL_STELLA_NOTICE_MIGRATION, core.SOCIAL_REVIEW_MIGRATION, core.SOCIAL_CHANGED_MIGRATION],
   calls: {
     "social.setProfile": {
       scope: "owner",
@@ -252,7 +252,11 @@ export const socialDomain = {
       handler: attach,
     },
     "social.attachDriveFile": { scope: "owner", parse: object({ conversationId: conversation(), path: free(1_024) }), handler: attachDriveFile },
-    "social.attachmentUrl": { scope: "owner", parse: object({ conversationId: conversation(), attachmentId: free(80) }), handler: attachmentUrl },
+    "social.attachmentUrl": {
+      scope: "owner",
+      parse: object({ conversationId: conversation(), attachmentId: free(80), variant: optional(literal("thumb")) }),
+      handler: attachmentUrl,
+    },
     "social.createCommunity": { scope: "owner", parse: object({ clientId: optional(string({ pattern: SOCIAL_CLIENT_ID_PATTERN, max: 80 })), name: free(400) }), handler: core.createCommunity },
     "social.updateCommunity": {
       scope: "owner",
@@ -319,11 +323,20 @@ export const socialDomain = {
     "social.inbox": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.inbox, clock: true, read: (ctx) => core.readInbox(ctx) },
     "social.contacts": { parse: empty(), tables: core.SOCIAL_VIEW_TABLES.contacts, clock: true, read: (ctx) => core.readContacts(ctx) },
     "social.thread": {
-      parse: object({ conversationId: conversation() }),
+      parse: object({ conversationId: conversation(), activity: optional(boolean()) }),
       tables: core.SOCIAL_VIEW_TABLES.thread,
       clock: true,
-      scopes: (args) => [{ table: "social_messages", key: `conv:${args.conversationId}` }],
-      read: (ctx, args) => core.readThread(ctx, args.conversationId),
+      scopes: (args) => [
+        { table: "social_messages", key: `conv:${args.conversationId}` },
+        { table: "social_changed", key: `conv:${args.conversationId}` },
+      ],
+      read: (ctx, args) => core.readThread(ctx, args.conversationId, args.activity === false ? { activity: false } : {}),
+    },
+    "social.activity": {
+      parse: object({ conversationId: conversation() }),
+      tables: core.SOCIAL_VIEW_TABLES.activity,
+      clock: true,
+      read: (ctx, args) => core.readActivity(ctx, args.conversationId),
     },
   },
   jobs: { ...core.socialOpsJob, ...socialFilesJobs, ...socialSafetyJobs },

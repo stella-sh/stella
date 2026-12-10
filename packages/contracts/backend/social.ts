@@ -91,6 +91,10 @@ export type SocialMessagePreview = {
   system?: SocialSystemEvent | null;
   /** Display names for the people a system event names, by person id. */
   names?: Record<string, string>;
+  /** Set when the message has files and no text, so the list can word it per locale (`text` stays the English fallback). */
+  attachments?: { count: number; image: boolean; name: string };
+  /** Emote name → picture URL for the `:name:` in `text`, as on SocialMessage. */
+  emotes?: Record<string, string>;
 };
 
 export type SocialConversation = {
@@ -179,6 +183,8 @@ export type SocialMessage = {
   authorId: string | null;
   /** Set when the author's Stella wrote and sent it for them. */
   via?: "stella";
+  /** Only on your own messages: the clientId you sent it with, so an outbox can match a send whose answer was lost. */
+  clientId?: string;
   text: string;
   attachments: SocialAttachment[];
   replyTo: SocialMessagePreview | null;
@@ -195,15 +201,22 @@ export type SocialMessage = {
 };
 
 /** The newest messages of one conversation, kept live on every device. Older ones come from `social.history`. */
+export type SocialActivity = { personId: string; kind: "typing" | "stella" };
+
 export type SocialThread = {
   conversation: SocialConversation | null;
   messages: SocialMessage[];
   people: Record<string, SocialPerson>;
   hasOlder: boolean;
-  /** Who is typing, and whose Stella is working on a reply here, right now. */
-  activity: Array<{ personId: string; kind: "typing" | "stella" }>;
+  /** Who is typing, and whose Stella is working on a reply here, right now. Empty when read with `activity: false`. */
+  activity: SocialActivity[];
   /** Seen only by this person: why their own Stella couldn't answer here. */
   stellaNotice?: "needs_computer";
+  /**
+   * Current copies of messages older than `messages` that changed recently (edited, deleted or removed, reacted to, pinned),
+   * for clients holding older pages: the last 50, newest change last, one per seq. Deleted ones have `deleted: true` and no text.
+   */
+  changed?: SocialMessage[];
 };
 
 export type SocialSearchHit = {
@@ -326,7 +339,11 @@ export type SocialCalls = {
     result: SocialAttachmentUpload;
   };
   "social.attachDriveFile": { args: { conversationId: string; path: string }; result: SocialAttachment };
-  "social.attachmentUrl": { args: { conversationId: string; attachmentId: string }; result: { url: string; expiresAt: number } };
+  /** `variant: "thumb"`: an image's long edge scaled to at most 640 px; `variant` in the result says what the URL serves (an original when no thumbnail can be made). */
+  "social.attachmentUrl": {
+    args: { conversationId: string; attachmentId: string; variant?: "thumb" };
+    result: { url: string; expiresAt: number; variant?: "thumb" | "original" };
+  };
 
   "social.createCommunity": { args: { name: string; clientId?: string }; result: { communityId: string; conversationId: string } };
   "social.updateCommunity": { args: { communityId: string; name?: string; iconAttachmentId?: string | null }; result: Ok };
@@ -364,7 +381,9 @@ export type SocialCalls = {
 export type SocialViews = {
   "social.inbox": { args: Record<string, never>; result: SocialInbox };
   "social.contacts": { args: Record<string, never>; result: { friends: SocialContact[]; blocked: SocialContact[] } };
-  "social.thread": { args: { conversationId: string }; result: SocialThread };
+  /** `activity: false` leaves typing and Stella activity out (read them from social.activity), so typing doesn't re-send the thread. */
+  "social.thread": { args: { conversationId: string; activity?: boolean }; result: SocialThread };
+  "social.activity": { args: { conversationId: string }; result: { activity: SocialActivity[]; people: Record<string, SocialPerson> } };
 };
 
 export const SOCIAL_PUSH_KIND = "social-message" as const;

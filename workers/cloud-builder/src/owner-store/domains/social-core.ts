@@ -3,6 +3,7 @@ import {
   SOCIAL_LIMITS,
   normalizeSocialChannelName,
   normalizeSocialHandle,
+  socialMessagePreviewText,
   type SocialCalls,
   type SocialCommunity,
   type SocialContact,
@@ -18,6 +19,7 @@ import {
   type SocialRequestPolicy,
   type SocialRole,
   type SocialThread,
+  type SocialActivity,
 } from "@stella/contracts/backend/social";
 import { ANON_TRIAL_SUBJECT_PREFIX } from "@stella/contracts/anon-trial";
 import type { RpcResponse } from "@stella/contracts/backend/protocol";
@@ -133,6 +135,15 @@ export const SOCIAL_REVIEW_MIGRATION = {
   ],
 };
 
+/** Changes to messages below the cached window, kept so a client holding older pages can catch them. */
+export const SOCIAL_CHANGED_MIGRATION = {
+  id: "social.7-changed",
+  statements: [
+    `CREATE TABLE social_changed (conversation_id TEXT NOT NULL, seq INTEGER NOT NULL, json TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (conversation_id, seq))`,
+    `CREATE INDEX social_changed_at ON social_changed (conversation_id, at)`,
+  ],
+};
+
 export const SOCIAL_STELLA_NOTICE_MIGRATION = {
   id: "social.5-stella-notice",
   statements: [`ALTER TABLE social_inbox ADD COLUMN stella_notice TEXT`],
@@ -146,7 +157,8 @@ export const SOCIAL_BLOCKS_ME_MIGRATION = {
 export const SOCIAL_VIEW_TABLES = {
   inbox: ["social_me", "social_inbox", "social_communities", "social_contacts"],
   contacts: ["social_contacts", "social_me"],
-  thread: ["social_messages", "social_inbox", "social_people", "social_contacts", "social_activity", "social_me"],
+  thread: ["social_messages", "social_changed", "social_inbox", "social_people", "social_contacts", "social_activity", "social_me"],
+  activity: ["social_activity", "social_people", "social_contacts", "social_me"],
 } as const;
 
 export type MeRow = {
@@ -311,7 +323,16 @@ export const peerCall = async (env: Cloudflare.Env, ownerId: string, name: strin
   unwrapRpc((await ownerGateStub(env.OWNER_GATES, ownerId).socialInternal(name, args)) as RpcResponse);
 
 const scoped = <T>(db: OwnerDb, conversationId: string, fn: () => T): T =>
-  withWriteScope(db, [{ table: "social_messages", keys: [`conv:${conversationId}`] }], fn);
+  withWriteScope(
+    db,
+    [
+      { table: "social_messages", keys: [`conv:${conversationId}`] },
+      { table: "social_changed", keys: [`conv:${conversationId}`] },
+    ],
+    fn,
+  );
+
+const CHANGED_KEPT = 50;
 
 const tierOf = (ctx: Pick<OwnerContext, "db" | "caller" | "now">): number => {
   const level = ctx.caller?.identityLevel ?? readOwnerState(ctx.db).identityLevel;
@@ -397,11 +418,40 @@ const personFrom = (
   ...(visible && row.status ? { status: row.status } : {}),
 });
 
-export const personView = (db: OwnerDbReader, personId: string, now: number): SocialPerson | null => {
-  const people = db.one<PeopleRow>("SELECT * FROM social_people WHERE person_id = ?", personId);
-  const contact = contactOf(db, personId);
+/** Point reads a view needs per person or team; readInbox loads them for all its rows at once. */
+type Lookups = {
+  contact: (personId: string) => ContactRow | null;
+  people: (personId: string) => PeopleRow | null;
+  teammate: (personId: string) => boolean;
+  notify: (communityId: string | null) => SocialNotify;
+};
+
+const dbLookups = (db: OwnerDbReader): Lookups => ({
+  contact: (personId) => contactOf(db, personId),
+  people: (personId) => db.one<PeopleRow>("SELECT * FROM social_people WHERE person_id = ?", personId),
+  teammate: (personId) => hasTeammate(db, personId),
+  notify: (communityId) => communityNotify(db, communityId),
+});
+
+const loadedLookups = (db: OwnerDbReader, personIds: Iterable<string>): Lookups => {
+  const ids = JSON.stringify([...new Set(personIds)]);
+  const contacts = new Map(db.all<ContactRow>("SELECT * FROM social_contacts WHERE person_id IN (SELECT value FROM json_each(?))", ids).map((row) => [row.person_id, row]));
+  const people = new Map(db.all<PeopleRow>("SELECT * FROM social_people WHERE person_id IN (SELECT value FROM json_each(?))", ids).map((row) => [row.person_id, row]));
+  const teammates = new Set(db.all<{ person_id: string }>("SELECT DISTINCT person_id FROM social_teammates WHERE person_id IN (SELECT value FROM json_each(?))", ids).map((row) => row.person_id));
+  const notify = new Map(db.all<{ community_id: string; notify: SocialNotify }>("SELECT community_id, notify FROM social_communities").map((row) => [row.community_id, row.notify]));
+  return {
+    contact: (personId) => contacts.get(personId) ?? null,
+    people: (personId) => people.get(personId) ?? null,
+    teammate: (personId) => teammates.has(personId),
+    notify: (communityId) => (communityId ? (notify.get(communityId) ?? "all") : "all"),
+  };
+};
+
+export const personView = (db: OwnerDbReader, personId: string, now: number, lookups: Lookups = dbLookups(db)): SocialPerson | null => {
+  const people = lookups.people(personId);
+  const contact = lookups.contact(personId);
   const friend = contact?.relation === "friend" && !contact.blocked;
-  const teammate = hasTeammate(db, personId);
+  const teammate = lookups.teammate(personId);
   if (!contact && !people) return null;
   const named = contact && (!people || contact.updated_at >= people.updated_at) ? contact : people!;
   const presence = friend && contact ? contact : (people ?? contact!);
@@ -442,13 +492,13 @@ const contactView = (db: OwnerDbReader, row: ContactRow, me: MeRow | null, now: 
 const communityNotify = (db: OwnerDbReader, communityId: string | null): SocialNotify =>
   communityId ? (db.one<{ notify: SocialNotify }>("SELECT notify FROM social_communities WHERE community_id = ?", communityId)?.notify ?? "all") : "all";
 
-export const conversationView = (db: OwnerDbReader, row: InboxRow, me: MeRow | null, now: number): SocialConversation => {
-  const peer = row.peer_id ? personView(db, row.peer_id, now) : null;
-  const contact = row.peer_id ? contactOf(db, row.peer_id) : null;
+export const conversationView = (db: OwnerDbReader, row: InboxRow, me: MeRow | null, now: number, lookups: Lookups = dbLookups(db)): SocialConversation => {
+  const peer = row.peer_id ? personView(db, row.peer_id, now, lookups) : null;
+  const contact = row.peer_id ? lookups.contact(row.peer_id) : null;
   const stored = parse<SocialMessagePreview | null>(row.last_json, null);
   const last = stored ? { ...stored, authorHandle: stored.authorHandle ?? null } : null;
-  const blocked = last?.authorId ? contactOf(db, last.authorId)?.blocked === 1 : false;
-  const notify = row.notify === "all" && row.community_id ? communityNotify(db, row.community_id) : row.notify;
+  const blocked = last?.authorId ? lookups.contact(last.authorId)?.blocked === 1 : false;
+  const notify = row.notify === "all" && row.community_id ? lookups.notify(row.community_id) : row.notify;
   const title =
     row.kind === "dm"
       ? (contact?.nickname ?? peer?.name ?? row.title)
@@ -506,19 +556,23 @@ export const readInbox = (ctx: Pick<OwnerViewContext, "db" | "now">): SocialInbo
     else unread += conversation.unread;
   };
   const blockedPeers = blockedIds(db);
+  const lookups = loadedLookups(
+    db,
+    rows.flatMap((row) => [row.peer_id ?? "", parse<SocialMessagePreview | null>(row.last_json, null)?.authorId ?? ""]).filter(Boolean),
+  );
   const conversations = rows
     .filter(
       (row) =>
         row.kind !== "channel" &&
         (row.kind !== "dm" || (row.peer_id && blockedPeers.has(row.peer_id) ? row.last_json !== null : row.last_seq > 0 || now - row.created_at < 10 * MIN)),
     )
-    .map((row) => conversationView(db, row, me, now));
+    .map((row) => conversationView(db, row, me, now, lookups));
   conversations.forEach(count);
   const communityViews: SocialCommunity[] = communities.map((community) => {
     const channels = rows
       .filter((row) => row.community_id === community.community_id)
       .sort((a, b) => b.general - a.general || a.title.localeCompare(b.title))
-      .map((row) => conversationView(db, row, me, now));
+      .map((row) => conversationView(db, row, me, now, lookups));
     channels.forEach(count);
     return {
       id: community.community_id,
@@ -560,6 +614,7 @@ export const messageView = (message: HubMessage, me: MeRow | null): SocialMessag
   seq: message.seq,
   authorId: message.authorId,
   ...(message.via ? { via: message.via } : {}),
+  ...(message.clientId && me && message.authorId === me.person_id ? { clientId: message.clientId } : {}),
   text: message.text,
   attachments: message.attachments,
   replyTo: message.replyTo,
@@ -587,7 +642,25 @@ export const peopleMap = (db: OwnerDbReader, ids: Iterable<string>, now: number)
   return map;
 };
 
-export const readThread = (ctx: Pick<OwnerViewContext, "db" | "now">, conversationId: string): SocialThread => {
+const activityIn = (db: OwnerDbReader, conversationId: string, me: MeRow, blocked: Set<string>, now: number): SocialActivity[] =>
+  db
+    .all<{ person_id: string; kind: string }>(
+      "SELECT person_id, kind FROM social_activity WHERE conversation_id = ? AND until > ? ORDER BY person_id",
+      conversationId,
+      now,
+    )
+    .filter((entry) => !blocked.has(entry.person_id) && !(entry.kind === "typing" && entry.person_id === me.person_id))
+    .map((entry) => ({ personId: entry.person_id, kind: entry.kind === "stella" ? ("stella" as const) : ("typing" as const) }));
+
+export const readActivity = (ctx: Pick<OwnerViewContext, "db" | "now">, conversationId: string): { activity: SocialActivity[]; people: Record<string, SocialPerson> } => {
+  const { db, now } = ctx;
+  const me = readMe(db);
+  if (!me) return { activity: [], people: {} };
+  const activity = activityIn(db, conversationId, me, blockedIds(db), now);
+  return { activity, people: peopleMap(db, new Set(activity.map((entry) => entry.personId)), now) };
+};
+
+export const readThread = (ctx: Pick<OwnerViewContext, "db" | "now">, conversationId: string, options: { activity?: boolean } = {}): SocialThread => {
   const { db, now } = ctx;
   const me = readMe(db);
   const row = db.one<InboxRow>("SELECT * FROM social_inbox WHERE conversation_id = ?", conversationId);
@@ -611,15 +684,14 @@ export const readThread = (ctx: Pick<OwnerViewContext, "db" | "now">, conversati
   }
   if (row.peer_id) ids.add(row.peer_id);
   ids.add(me.person_id);
-  const activity = db
-    .all<{ person_id: string; kind: string }>(
-      "SELECT person_id, kind FROM social_activity WHERE conversation_id = ? AND until > ? ORDER BY person_id",
-      conversationId,
-      now,
-    )
-    .filter((entry) => !blocked.has(entry.person_id) && !(entry.kind === "typing" && entry.person_id === me.person_id))
-    .map((entry) => ({ personId: entry.person_id, kind: entry.kind === "stella" ? ("stella" as const) : ("typing" as const) }));
+  const activity = options.activity === false ? [] : activityIn(db, conversationId, me, blocked, now);
   for (const entry of activity) ids.add(entry.personId);
+  const oldest = cached[0]?.seq ?? row.last_seq + 1;
+  const changed = db
+    .all<{ json: string }>("SELECT json FROM social_changed WHERE conversation_id = ? AND seq < ? ORDER BY at, seq", conversationId, oldest)
+    .map((entry) => parse<HubMessage | null>(entry.json, null))
+    .filter((message): message is HubMessage => message !== null && !(message.authorId && blocked.has(message.authorId)));
+  for (const message of changed) if (message.authorId) ids.add(message.authorId);
   ids.delete("");
   const people = peopleMap(db, ids, now);
   people[me.person_id] = profileView(me, now);
@@ -630,6 +702,7 @@ export const readThread = (ctx: Pick<OwnerViewContext, "db" | "now">, conversati
     hasOlder: (cached[0]?.seq ?? row.last_seq + 1) > 1,
     activity,
     ...(row.stella_notice === "needs_computer" ? { stellaNotice: "needs_computer" as const } : {}),
+    ...(changed.length ? { changed: changed.map((message) => messageView(message, me)) } : {}),
   };
 };
 
@@ -1373,6 +1446,19 @@ const storeMessages = (db: OwnerDb, conversationId: string, messages: HubMessage
     for (const message of messages) {
       if (floor !== undefined && message.seq < floor) {
         db.run("UPDATE social_messages SET json = ?, author_id = ? WHERE conversation_id = ? AND seq = ?", JSON.stringify(message), message.authorId, conversationId, message.seq);
+        db.run(
+          "INSERT INTO social_changed (conversation_id, seq, json, at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation_id, seq) DO UPDATE SET json = excluded.json, at = excluded.at",
+          conversationId,
+          message.seq,
+          JSON.stringify(message),
+          Date.now(),
+        );
+        db.run(
+          "DELETE FROM social_changed WHERE conversation_id = ? AND seq NOT IN (SELECT seq FROM social_changed WHERE conversation_id = ? ORDER BY at DESC LIMIT ?)",
+          conversationId,
+          conversationId,
+          CHANGED_KEPT,
+        );
         continue;
       }
       db.run(
@@ -1546,7 +1632,10 @@ export const applySummary = (
   if (community) {
     if (gone) {
       for (const row of db.all<{ conversation_id: string }>("SELECT conversation_id FROM social_inbox WHERE hub_id = ?", summary.hubId)) {
-        scoped(db, row.conversation_id, () => db.run("DELETE FROM social_messages WHERE conversation_id = ?", row.conversation_id));
+        scoped(db, row.conversation_id, () => {
+          db.run("DELETE FROM social_messages WHERE conversation_id = ?", row.conversation_id);
+          db.run("DELETE FROM social_changed WHERE conversation_id = ?", row.conversation_id);
+        });
       }
       db.run("DELETE FROM social_inbox WHERE hub_id = ?", summary.hubId);
       db.run("DELETE FROM social_communities WHERE community_id = ?", summary.hubId);
@@ -1576,7 +1665,10 @@ export const applySummary = (
     const keep = new Set(summary.channels.map((channel) => conversationIdOf(summary.hubId, channel.id)));
     for (const row of db.all<{ conversation_id: string }>("SELECT conversation_id FROM social_inbox WHERE hub_id = ?", summary.hubId)) {
       if (keep.has(row.conversation_id)) continue;
-      scoped(db, row.conversation_id, () => db.run("DELETE FROM social_messages WHERE conversation_id = ?", row.conversation_id));
+      scoped(db, row.conversation_id, () => {
+          db.run("DELETE FROM social_messages WHERE conversation_id = ?", row.conversation_id);
+          db.run("DELETE FROM social_changed WHERE conversation_id = ?", row.conversation_id);
+        });
       db.run("DELETE FROM social_inbox WHERE conversation_id = ?", row.conversation_id);
     }
   }
@@ -1631,9 +1723,14 @@ export const hubActivity = (ctx: OwnerContext, raw: unknown): null => {
   return null;
 };
 
-const loadWindow = async (ctx: OwnerContext, me: MeRow, hubId: string, channelId: string): Promise<void> => {
+const loadWindow = async (ctx: OwnerContext, me: MeRow, hubId: string, channelId: string, focusUntil?: number): Promise<void> => {
   const read = await hubValue(
-    hubStub(ctx.env, hubId).read({ personId: me.person_id, channelId, limit: SOCIAL_LIMITS.liveWindowMessages }),
+    hubStub(ctx.env, hubId).read({
+      personId: me.person_id,
+      channelId,
+      limit: SOCIAL_LIMITS.liveWindowMessages,
+      ...(focusUntil !== undefined ? { focusUntil } : {}),
+    }),
   );
   applySummary(ctx, me, read.summary, read.messages, read.people, { replaceChannel: channelId });
   hubActivity(ctx, { hubId, channelId, personId: me.person_id, activity: read.activity });
@@ -1813,7 +1910,10 @@ export const leave = async (ctx: OwnerContext, args: Args<"social.leave">): Prom
   if (hubKindOf(hubId) === "community") {
     await hubValue(hubStub(ctx.env, hubId).leaveChannel({ personId: me.person_id, channelId }));
     ctx.db.run("DELETE FROM social_inbox WHERE conversation_id = ?", args.conversationId);
-    scoped(ctx.db, args.conversationId, () => ctx.db.run("DELETE FROM social_messages WHERE conversation_id = ?", args.conversationId));
+    scoped(ctx.db, args.conversationId, () => {
+      ctx.db.run("DELETE FROM social_messages WHERE conversation_id = ?", args.conversationId);
+      ctx.db.run("DELETE FROM social_changed WHERE conversation_id = ?", args.conversationId);
+    });
     return { ok: true };
   }
   await hubValue(hubStub(ctx.env, hubId).leave({ personId: me.person_id }));
@@ -1873,10 +1973,13 @@ export const focus = async (ctx: OwnerContext, args: Args<"social.focus">): Prom
   );
   ctx.db.run("DELETE FROM social_focus WHERE at < ?", ctx.now - DAY);
   const renewing = previous?.conversation_id === args.conversationId && ctx.now - previous.at < HUB_FOCUS_MS - 15_000;
-  if (!renewing) await hubValue(hubStub(ctx.env, hubId).focus({ personId: me.person_id, channelId, until: ctx.now + HUB_FOCUS_MS }));
   const newest = ctx.db.one<{ seq: number }>("SELECT MAX(seq) AS seq FROM social_messages WHERE conversation_id = ?", args.conversationId)?.seq ?? 0;
   const visibleLast = parse<SocialMessagePreview | null>(row.last_json, null)?.seq ?? row.last_seq;
-  if (previous?.conversation_id !== args.conversationId || newest < Math.min(row.last_seq, visibleLast)) await loadWindow(ctx, me, hubId, channelId);
+  const reload = previous?.conversation_id !== args.conversationId || newest < Math.min(row.last_seq, visibleLast);
+  const focusUntil = renewing ? undefined : ctx.now + HUB_FOCUS_MS;
+  // One round trip: the read carries the focus when both are needed.
+  if (reload) await loadWindow(ctx, me, hubId, channelId, focusUntil);
+  else if (focusUntil !== undefined) await hubValue(hubStub(ctx.env, hubId).focus({ personId: me.person_id, channelId, until: focusUntil }));
   return { ok: true };
 };
 
@@ -2037,7 +2140,18 @@ export const send = async (
     message.seq,
     message.seq,
     message.createdAt,
-    JSON.stringify({ seq: message.seq, at: message.createdAt, authorId: me.person_id, authorName: me.name, authorHandle: me.handle, text: text.replace(/\s+/gu, " ").slice(0, 140) }),
+    JSON.stringify({
+      seq: message.seq,
+      at: message.createdAt,
+      authorId: me.person_id,
+      authorName: me.name,
+      authorHandle: me.handle,
+      text: socialMessagePreviewText({ text, attachments: message.attachments, deleted: false }),
+      ...(!text.trim() && message.attachments.length
+        ? { attachments: { count: message.attachments.length, image: message.attachments[0]!.contentType.startsWith("image/"), name: message.attachments[0]!.name } }
+        : {}),
+      ...(Object.keys(message.emotes ?? {}).length ? { emotes: message.emotes } : {}),
+    } satisfies SocialMessagePreview),
     conversationId,
   );
   if (!posted.repeated) {
