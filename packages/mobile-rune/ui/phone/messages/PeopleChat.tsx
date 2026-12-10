@@ -22,7 +22,7 @@ import { emojiName, searchEmoji } from "../../../../desktop-rune/ui/features/mes
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "../../../../desktop-rune/ui/features/messages/people-text";
 import { openPersonLink, PeopleMarkdown } from "../../../../desktop-rune/ui/features/messages/PeopleMarkdown";
 import { fileNameParts } from "../../../../desktop-rune/ui/features/messages/attachment-name";
-import { rememberEmote, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
+import { rememberEmote, useMessageEmotes, useQuickReactionEmotes } from "../../../../desktop-rune/ui/features/messages/emotes/emotes-store";
 import { CHAT_TEXT } from "../../../../desktop-rune/ui/kit";
 import { canPin as canPinHere } from "../../../../desktop-rune/ui/features/messages/messages-links";
 import { openExternalUrl } from "@/platform/desktop/open-external";
@@ -134,6 +134,40 @@ const useLook = () => {
 };
 
 /** Text with @mentions and links picked out. */
+/**
+ * Text with emotes in it, while their pictures aren't on disk for the engine's markdown (or on a
+ * phone binary whose markdown can't draw them): wrapped runs of words and line-tall pictures.
+ * Without emotes in it (or when long), the usual text.
+ */
+function EmoteRuns({ m, communityId, color, mine }: { m: SocialMessage; communityId: string | null; color: string; mine: boolean }) {
+  const emotes = useMessageEmotes(m.emotes, communityId);
+  const id = `people-text-${m.id}-${m.editedAt ?? 0}`;
+  const runs = useMemo(() => {
+    if (!emotes || PEOPLE_MARKDOWN_HINT.test(m.text)) return null;
+    const text = cleanPeopleText(m.text);
+    const parts = text.split(/(:[a-z0-9_]{2,32}:)/u);
+    if (!parts.some((p, i) => i % 2 === 1 && emotes[p.slice(1, -1)])) return null;
+    const out: Array<{ word: string } | { url: string; code: string } | { br: true }> = [];
+    parts.forEach((p, i) => {
+      const url = i % 2 === 1 ? emotes[p.slice(1, -1)] : undefined;
+      if (url) return void out.push({ url, code: p });
+      p.split(/(\n)/u).forEach((line) => {
+        if (line === "\n") return void out.push({ br: true });
+        for (const word of line.split(/(?<=\s)/u)) if (word) out.push({ word });
+      });
+    });
+    return out.length <= 160 ? out : null;
+  }, [emotes, m.text]);
+  if (!runs) return <MessageText id={id} text={m.text} color={color} mine={mine} />;
+  return (
+    <row id={id} wrap align="center" maxW="full" rowGap={2}>
+      {runs.map((r, i) =>
+        "br" in r ? <box key={i} w="full" h={0} /> : "url" in r ? <image key={i} src={r.url} w={22} h={22} fit="contain" role="img" label={r.code} /> : <text key={i} {...BODY} color={color} nowrap>{r.word}</text>,
+      )}
+    </row>
+  );
+}
+
 function MessageText({ id, text: raw, color, mine = false }: { id: string; text: string; color: string; mine?: boolean }) {
   const tk = useTokens();
   // A person's words: never Stella's chat Markdown. Formatting goes through the people renderer
@@ -362,7 +396,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
             </text>
           ) : (
             // Emotes draw as pictures (only emotes: large); anything else reads as plain text.
-            <EmoteMessageText m={m} color={color} mine={mine} communityId={communityId} fallback={<MessageText id={`people-text-${m.id}-${m.editedAt ?? 0}`} text={m.text} color={color} mine={mine} />} />
+            <EmoteMessageText m={m} color={color} mine={mine} communityId={communityId} fallback={<EmoteRuns m={m} communityId={communityId} color={color} mine={mine} />} />
           )}
         </>
       )}
