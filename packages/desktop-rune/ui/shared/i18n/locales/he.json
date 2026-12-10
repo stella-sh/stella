@@ -5308,6 +5308,14 @@
       "call": "שיחה · {duration}",
       "missed": "שיחה שלא נענתה",
       "noAnswer": "אין מענה"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

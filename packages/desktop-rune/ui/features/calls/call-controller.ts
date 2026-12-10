@@ -3,10 +3,11 @@
 // app; the UI reads it with `useCall()` and acts through `calls`.
 
 import { useSyncExternalStore } from "react";
-import { SOCIAL_CALL_LIMITS, type SocialCall, type SocialIncomingCall } from "@stella/contracts/backend/social-calls";
+import { SOCIAL_CALL_LIMITS, socialCallTrackName, type SocialCall, type SocialIncomingCall } from "@stella/contracts/backend/social-calls";
 import { backendClient } from "@/platform/backend/backend-client";
 import type { CallPage } from "../../../host/calls/call-page";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
+import type { ScreenPublisher, ScreenShareEvent, ScreenSources } from "../../../host/calls/screen-publisher";
 
 export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
 
@@ -31,6 +32,12 @@ export type CallState = {
   joinedAt: number | null;
   /** The platform's screen/window picker is open: WebView2 draws it inside the call page's own box, so the page must be large while this is true. */
   picking: boolean;
+  /** Stella's own screen and window picker is open (Windows' native share, ScreenPicker). */
+  pickingNative: boolean;
+  /** This device's native share: starting until its video reaches the SFU, then live. */
+  nativeShare: { phase: "starting" | "live"; audio: boolean } | null;
+  /** UDP reaches the SFU's network (the native share needs it); null until a picker asked. */
+  nativeUdp: boolean | null;
 };
 
 type CallPageApi = Pick<CallPage, "kind" | "elementId" | "url" | "scheme" | "isOpen" | "wanted" | "subscribe" | "onMessage" | "frames" | "open" | "close" | "send" | "request" | "receive" | "lost" | "setStage" | "click" | "onQuit">;
@@ -59,6 +66,9 @@ const noCallPage: CallPageApi = {
 const ATTACHED = Symbol.for("stella.calls.controller");
 
 const hostCallPage = (): CallPageApi | undefined => (typeof stella === "undefined" ? undefined : stella.host?.calls);
+
+type ScreenShareApi = Pick<ScreenPublisher, "available" | "probe" | "sources" | "start" | "stop" | "close" | "onEvent">;
+const hostScreenShare = (): ScreenShareApi | undefined => (typeof stella === "undefined" ? undefined : stella.host?.screenShare);
 
 /** The host's call page (`stella.host.calls`, read when used: the host is handed to the UI after its modules load); a window with no host (the web) has none. */
 export const callPage = new Proxy(noCallPage, {
@@ -106,6 +116,9 @@ const IDLE = (prefs: CallPagePrefs): CallState => ({
   error: null,
   joinedAt: null,
   picking: false,
+  pickingNative: false,
+  nativeShare: null,
+  nativeUdp: null,
 });
 
 class CallController {
@@ -131,9 +144,11 @@ class CallController {
     const offQuit = page.onQuit(() => {
       if (this.inCall()) void this.leave();
     });
+    const offScreen = hostScreenShare()?.onEvent((event) => this.onScreenShare(event));
     held[ATTACHED] = () => {
       offMessage();
       offQuit();
+      offScreen?.();
     };
   }
 
@@ -233,6 +248,7 @@ class CallController {
   }
 
   private stopLocal() {
+    if (this.state.nativeShare || this.state.pickingNative) hostScreenShare()?.close();
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.heartbeat = null;
     this.reconnectSince = null;
@@ -330,8 +346,98 @@ class CallController {
   }
 
   setScreen(on: boolean) {
+    const native = hostScreenShare();
+    if (on && native?.available() && this.state.nativeUdp !== false && !this.state.nativeShare) {
+      this.set({ pickingNative: true });
+      return;
+    }
+    if (!on && (this.state.nativeShare || this.state.pickingNative)) {
+      if (this.state.nativeShare) native?.stop();
+      else native?.close();
+      this.set({ pickingNative: false });
+      return;
+    }
     this.set({ screen: on, picking: on });
     if (callPage.isOpen) callPage.send({ t: "screen", on });
+  }
+
+  /** The picker's screens and windows; on a network without UDP the share falls back to the platform's picker instead. */
+  async nativeSources(): Promise<ScreenSources | null> {
+    const native = hostScreenShare();
+    if (!native) return null;
+    try {
+      const [sources, udp] = await Promise.all([native.sources(), this.state.nativeUdp ?? native.probe()]);
+      if (!this.state.pickingNative) return null;
+      if (!udp) {
+        this.set({ nativeUdp: false });
+        this.fallbackToPageShare();
+        return null;
+      }
+      this.set({ nativeUdp: true });
+      return sources;
+    } catch (error) {
+      console.error("[calls] native screen sources:", error instanceof Error ? error.message : String(error));
+      if (this.state.pickingNative) this.fallbackToPageShare();
+      return null;
+    }
+  }
+
+  /** Share a screen or window from Stella's picker on the native publisher (its own SFU session). */
+  async shareNative(source: string, audio: boolean) {
+    const native = hostScreenShare();
+    const { conversationId, callId, me } = this.state;
+    if (!native || !conversationId || !callId || !me) return;
+    this.set({ pickingNative: false, screen: true, nativeShare: { phase: "starting", audio } });
+    try {
+      const { sessionId, iceServers } = await backendClient.call("social.callScreen", { conversationId, callId, deviceId: DEVICE_ID, open: true });
+      if (!this.state.nativeShare || this.state.callId !== callId) return;
+      native.start(
+        { source, audio, iceServers, tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: socialCallTrackName(me, DEVICE_ID, "screenAudio") } },
+        (signal) => backendClient.call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal, leg: "screen", ...(sessionId ? { sessionId } : {}) }),
+      );
+    } catch (error) {
+      this.onScreenShare({ t: "state", state: "ended", reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  private onScreenShare(event: ScreenShareEvent) {
+    const share = this.state.nativeShare;
+    const { me } = this.state;
+    if (!share || !me) return;
+    if (event.t === "audio") {
+      this.set({ nativeShare: { ...share, audio: false } });
+      if (share.phase === "live") this.update({ tracks: { screenAudio: null } });
+      return;
+    }
+    if (event.t !== "state") return;
+    if (event.state === "live") {
+      this.set({ nativeShare: { ...share, phase: "live" } });
+      this.update({ tracks: { screen: socialCallTrackName(me, DEVICE_ID, "screen"), screenAudio: share.audio ? socialCallTrackName(me, DEVICE_ID, "screenAudio") : null } });
+      return;
+    }
+    const failedToStart = share.phase === "starting" && event.reason !== "stopped";
+    this.endNative(share.phase === "live");
+    if (failedToStart) {
+      console.error(`[calls] native screen share failed (${event.reason}); using the call page's share`);
+      if (/UDP/i.test(event.reason)) this.set({ nativeUdp: false });
+      this.fallbackToPageShare();
+    }
+  }
+
+  private endNative(published: boolean) {
+    const { conversationId, callId } = this.state;
+    hostScreenShare()?.close();
+    this.set({ nativeShare: null, screen: false });
+    if (!conversationId || !callId) return;
+    if (published) this.update({ tracks: { screen: null, screenAudio: null } });
+    void backendClient.call("social.callScreen", { conversationId, callId, deviceId: DEVICE_ID, open: false }).catch(() => undefined);
+  }
+
+  /** The platform's own picker and getDisplayMedia in the call page. */
+  private fallbackToPageShare() {
+    hostScreenShare()?.close();
+    this.set({ pickingNative: false, nativeShare: null, screen: true, picking: true });
+    if (callPage.isOpen) callPage.send({ t: "screen", on: true });
   }
 
   setDevice(kind: "input" | "output" | "camera", id: string | null) {

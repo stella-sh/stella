@@ -5183,6 +5183,14 @@
       "call": "Cuộc gọi · {duration}",
       "missed": "Cuộc gọi nhỡ",
       "noAnswer": "Không trả lời"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

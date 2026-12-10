@@ -5308,6 +5308,14 @@
       "call": "Chiamata · {duration}",
       "missed": "Chiamata persa",
       "noAnswer": "Nessuna risposta"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

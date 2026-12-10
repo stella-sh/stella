@@ -8,6 +8,7 @@ import type { PageKey, PagePointer, PageWheel } from "../platform/chromium-page"
 import { desktopApiFor, type DesktopApi } from "./desktop-api";
 import { mediaPage, voicePage, type MediaPage } from "../media/media-page";
 import { callPage, type CallPage } from "../calls/call-page";
+import { screenPublisher, type ScreenPublisher } from "../calls/screen-publisher";
 import type { P2pApi } from "@stella/contracts/p2p";
 import { p2pApi } from "./p2p";
 import { localOwnerApi, type LocalOwnerApi } from "./local-owner";
@@ -26,6 +27,8 @@ export type UiHost = {
   voice: MediaPage;
   /** The call page (ui/features/calls/call-controller.ts drives it). */
   calls: CallPage;
+  /** Windows' native screen share (Isocast capture), driven by the call controller. */
+  screenShare: ScreenPublisher;
   canPlayAudioStream(): boolean;
   playAudioStream(options: { volume: number; deviceId: string | null; format?: string }): AudioStreamPlayback | null;
   imagePreview(file: string, maxEdge: number): Promise<ImagePreview | null>;
@@ -233,6 +236,7 @@ export function createUiHost(): UiHost {
     media: mediaPage,
     voice: voicePage,
     calls: callPage,
+    screenShare: screenPublisher,
     canPlayAudioStream,
     playAudioStream,
     imagePreview,

@@ -5176,6 +5176,14 @@
       "call": "การโทร · {duration}",
       "missed": "สายที่ไม่ได้รับ",
       "noAnswer": "ไม่มีผู้รับสาย"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

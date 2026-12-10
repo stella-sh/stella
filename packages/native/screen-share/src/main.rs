@@ -85,6 +85,11 @@ fn main() {
                     Err(error) => out.emit(&json!({"t": "state", "state": "ended", "reason": format!("{error:#}")})),
                 }
             }
+            "probe" => {
+                let out = out.clone();
+                let server = message.get("stun").and_then(Value::as_str).unwrap_or("stun.cloudflare.com:3478").to_owned();
+                std::thread::spawn(move || out.emit(&rtc::probe_udp(&server)));
+            }
             "signalRet" => signaller.resolve(&message),
             "stop" => {
                 if let Some(old) = share.take() {

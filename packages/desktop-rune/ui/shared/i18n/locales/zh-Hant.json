@@ -5176,6 +5176,14 @@
       "call": "通話 · {duration}",
       "missed": "未接來電",
       "noAnswer": "無人接聽"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

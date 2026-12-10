@@ -251,7 +251,7 @@ fn run(
         if stop.load(Ordering::Acquire) {
             return Ok("stopped".into());
         }
-        if !ever_connected && started.elapsed() > Duration::from_secs(10) {
+        if !ever_connected && started.elapsed() > Duration::from_secs(6) {
             return Ok("could not reach the call over UDP".into());
         }
         let wait = deadline.saturating_duration_since(Instant::now()).min(Duration::from_millis(100));
@@ -289,5 +289,41 @@ fn run(
             Err(mpsc::RecvTimeoutError::Timeout) => Input::Timeout(Instant::now()),
         };
         rtc.handle_input(input)?;
+    }
+}
+/// Whether UDP reaches the internet from here: a STUN binding request to `server`, retried at
+/// 0, 400 and 1200 ms, answered within 2.5 s. Without UDP the publisher can't reach the SFU.
+pub fn probe_udp(server: &str) -> Value {
+    let started = Instant::now();
+    let result = (|| -> Result<bool> {
+        use std::net::ToSocketAddrs;
+        let to = server.to_socket_addrs()?.find(SocketAddr::is_ipv4).context("no IPv4 address")?;
+        let socket = UdpSocket::bind("0.0.0.0:0")?;
+        let mut request = [0u8; 20];
+        request[0..2].copy_from_slice(&1u16.to_be_bytes());
+        request[4..8].copy_from_slice(&0x2112_A442u32.to_be_bytes());
+        let seed = started.elapsed().as_nanos() as u64 ^ (std::process::id() as u64) << 32;
+        request[8..16].copy_from_slice(&seed.to_be_bytes());
+        request[16..20].copy_from_slice(&0x5374_656cu32.to_be_bytes());
+        let mut buf = [0u8; 512];
+        for at in [0u64, 400, 1200] {
+            let wait = Duration::from_millis(at).saturating_sub(started.elapsed());
+            std::thread::sleep(wait);
+            socket.send_to(&request, to)?;
+            let deadline = Instant::now() + Duration::from_millis(if at == 1200 { 1300 } else { 400 });
+            while Instant::now() < deadline {
+                socket.set_read_timeout(Some(deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1))))?;
+                match socket.recv_from(&mut buf) {
+                    Ok((n, _)) if n >= 20 && buf[0..2] == [0x01, 0x01] && buf[8..20] == request[8..20] => return Ok(true),
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
+        }
+        Ok(false)
+    })();
+    match result {
+        Ok(udp) => json!({"t": "probe", "udp": udp, "ms": started.elapsed().as_millis() as u64}),
+        Err(error) => json!({"t": "probe", "udp": false, "ms": started.elapsed().as_millis() as u64, "error": format!("{error:#}")}),
     }
 }

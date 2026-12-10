@@ -5503,6 +5503,14 @@
       "call": "مكالمة · {duration}",
       "missed": "مكالمة فائتة",
       "noAnswer": "لم يُرَد"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

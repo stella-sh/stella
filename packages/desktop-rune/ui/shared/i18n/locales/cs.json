@@ -5373,6 +5373,14 @@
       "call": "Hovor · {duration}",
       "missed": "Zmeškaný hovor",
       "noAnswer": "Bez odpovědi"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

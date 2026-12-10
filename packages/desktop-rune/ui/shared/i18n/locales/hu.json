@@ -5243,6 +5243,14 @@
       "call": "Hívás · {duration}",
       "missed": "Nem fogadott hívás",
       "noAnswer": "Nincs válasz"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }

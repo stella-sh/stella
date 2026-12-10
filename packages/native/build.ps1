@@ -191,4 +191,26 @@ if ($cargo) {
     exit 1
 }
 
+if ($cargo) {
+    Write-Host "Building stella-screen-share.exe..."
+    Push-Location (Join-Path $PSScriptRoot "screen-share")
+    try {
+        & cargo build --release --quiet --target x86_64-pc-windows-msvc
+        if ($LASTEXITCODE -eq 0) {
+            $src = Join-Path (Get-Location) "target\x86_64-pc-windows-msvc\release\stella-screen-share.exe"
+            $dst = Join-Path $outputDir "stella-screen-share.exe"
+            Copy-Item -Force $src $dst
+            Write-Host "  Build successful: $dst"
+        } else {
+            Write-Host "  ERROR: cargo build failed"
+            exit 1
+        }
+    } finally {
+        Pop-Location
+    }
+} elseif ($Strict) {
+    Write-Host "ERROR: cargo is required with -Strict; stella-screen-share.exe ships in the helper set."
+    exit 1
+}
+
 exit 0

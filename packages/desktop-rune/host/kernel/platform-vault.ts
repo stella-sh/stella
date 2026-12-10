@@ -1073,10 +1073,29 @@ export class UiHostVault {
       );
     };
 
+    // The native screen publisher: its event listener re-attaches across host swaps; calls run on the live host's publisher.
+    const screenShareProxy = () => {
+      const live = () => {
+        const publisher = self.current?.screenShare;
+        if (!publisher) throw new Error("Host screen share is unavailable.");
+        return publisher;
+      };
+      return {
+        onEvent: (listener: (...args: any[]) => void) => persistSub((h) => h.screenShare.onEvent(listener)),
+        available: () => Boolean(self.current?.screenShare?.available()),
+        probe: () => runInHostScope(self.scope, () => live().probe()),
+        sources: () => runInHostScope(self.scope, () => live().sources()),
+        start: (...args: any[]) => runInHostScope(self.scope, () => (live().start as (...a: any[]) => void)(...args)),
+        stop: () => runInHostScope(self.scope, () => live().stop()),
+        close: () => runInHostScope(self.scope, () => live().close()),
+      };
+    };
+
     this.facade = {
       media: mediaProxy("media"),
       voice: mediaProxy("voice"),
       calls: callsProxy(),
+      screenShare: screenShareProxy(),
       canPlayAudioStream: () => call((h) => h.canPlayAudioStream?.() === true, false),
       playAudioStream: (options: { volume: number; deviceId: string | null; format?: string }) => call((h) => h.playAudioStream?.(options) ?? null, null),
       imagePreview: (file: string, maxEdge: number) => callAsync("host.imagePreview", (h) => h.imagePreview(file, maxEdge)),

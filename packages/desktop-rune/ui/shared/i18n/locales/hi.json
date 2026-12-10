@@ -5243,6 +5243,14 @@
       "call": "कॉल · {duration}",
       "missed": "मिस्ड कॉल",
       "noAnswer": "कोई जवाब नहीं"
+    },
+    "picker": {
+      "title": "Share your screen",
+      "screens": "Screens",
+      "windows": "Windows",
+      "shareAudio": "Share audio",
+      "share": "Share",
+      "cancel": "Cancel"
     }
   }
 }
