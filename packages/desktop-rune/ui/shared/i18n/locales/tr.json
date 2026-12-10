@@ -5044,7 +5044,7 @@
       "typingOne": "{name} yazıyor",
       "typingMany": "{names} yazıyor",
       "stellaWorking": "Stella ({name}) bir yanıt hazırlıyor",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella'nın burada yanıt verebilmesi için bilgisayarının açık olması gerekiyor"
     },
     "composer": {
       "person": "Mesaj: {name}",
@@ -5236,7 +5236,7 @@
     "join": "Katıl",
     "joinVoice": "Sesli sohbete katıl",
     "joinHere": "Buradan katıl",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Bilgisayarından katıl",
     "inCall": "Aramada",
     "inCallTitle": "Bu aramadasın",
     "goingOn": "Arama sürüyor",

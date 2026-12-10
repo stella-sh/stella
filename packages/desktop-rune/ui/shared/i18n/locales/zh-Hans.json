@@ -4979,7 +4979,7 @@
       "typingOne": "{name} 正在输入",
       "typingMany": "{names} 正在输入",
       "stellaWorking": "{name} 的 Stella 正在撰写回复",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "你的电脑需要开机，Stella 才能在这里回复"
     },
     "composer": {
       "person": "发消息给 {name}",
@@ -5170,7 +5170,7 @@
     "join": "加入",
     "joinVoice": "加入语音",
     "joinHere": "在此加入",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "在电脑上加入",
     "inCall": "通话中",
     "inCallTitle": "你正在此通话中",
     "goingOn": "通话进行中",

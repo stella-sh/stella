@@ -5107,7 +5107,7 @@
       "typingOne": "{name} sta scrivendo",
       "typingMany": "{names} stanno scrivendo",
       "stellaWorking": "La Stella di {name} sta preparando una risposta",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella ha bisogno del tuo computer acceso per rispondere qui"
     },
     "composer": {
       "person": "Scrivi a {name}",
@@ -5300,7 +5300,7 @@
     "join": "Unisciti",
     "joinVoice": "Unisciti alla chat vocale",
     "joinHere": "Unisciti da qui",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Partecipa dal tuo computer",
     "inCall": "In chiamata",
     "inCallTitle": "Sei in questa chiamata",
     "goingOn": "Chiamata in corso",

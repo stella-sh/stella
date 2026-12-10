@@ -5044,7 +5044,7 @@
       "typingOne": "{name} éppen ír",
       "typingMany": "{names} éppen írnak",
       "stellaWorking": "{name} Stellája válaszon dolgozik",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Ahhoz, hogy a Stella itt válaszoljon, a számítógépednek bekapcsolva kell lennie"
     },
     "composer": {
       "person": "Üzenet neki: {name}",
@@ -5236,7 +5236,7 @@
     "join": "Csatlakozás",
     "joinVoice": "Csatlakozás a hangcsevegéshez",
     "joinHere": "Csatlakozás itt",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Csatlakozás a számítógépről",
     "inCall": "Hívásban",
     "inCallTitle": "Benne vagy ebben a hívásban",
     "goingOn": "Hívás folyamatban",

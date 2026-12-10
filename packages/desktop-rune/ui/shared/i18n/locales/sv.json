@@ -5044,7 +5044,7 @@
       "typingOne": "{name} skriver",
       "typingMany": "{names} skriver",
       "stellaWorking": "{name}s Stella skriver ett svar",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella behöver att din dator är på för att svara här"
     },
     "composer": {
       "person": "Meddelande till {name}",
@@ -5236,7 +5236,7 @@
     "join": "Gå med",
     "joinVoice": "Gå med i röstchatten",
     "joinHere": "Gå med här",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Gå med från din dator",
     "inCall": "I samtal",
     "inCallTitle": "Du är med i det här samtalet",
     "goingOn": "Samtal pågår",

@@ -5044,7 +5044,7 @@
       "typingOne": "{name} πληκτρολογεί",
       "typingMany": "{names} πληκτρολογούν",
       "stellaWorking": "Η Stella ({name}) γράφει απάντηση",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Η Stella χρειάζεται τον υπολογιστή σου ανοιχτό για να απαντήσει εδώ"
     },
     "composer": {
       "person": "Μήνυμα προς {name}",
@@ -5236,7 +5236,7 @@
     "join": "Συμμετοχή",
     "joinVoice": "Συμμετοχή στη φωνητική συνομιλία",
     "joinHere": "Συμμετοχή από εδώ",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Συμμετοχή από τον υπολογιστή σου",
     "inCall": "Σε κλήση",
     "inCallTitle": "Είσαι σε αυτή την κλήση",
     "goingOn": "Κλήση σε εξέλιξη",

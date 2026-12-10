@@ -4979,7 +4979,7 @@
       "typingOne": "{name}님이 입력 중",
       "typingMany": "{names}님이 입력 중",
       "stellaWorking": "{name}님의 Stella가 답장을 작성하는 중",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella가 여기서 답하려면 내 컴퓨터가 켜져 있어야 해요"
     },
     "composer": {
       "person": "{name}님에게 메시지 보내기",
@@ -5170,7 +5170,7 @@
     "join": "참여",
     "joinVoice": "음성 참여",
     "joinHere": "여기서 참여",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "컴퓨터에서 참여",
     "inCall": "통화 중",
     "inCallTitle": "이 통화에 참여 중이에요",
     "goingOn": "통화 진행 중",

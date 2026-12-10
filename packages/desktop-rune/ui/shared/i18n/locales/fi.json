@@ -5044,7 +5044,7 @@
       "typingOne": "{name} kirjoittaa",
       "typingMany": "{names} kirjoittavat",
       "stellaWorking": "Stella ({name}) kirjoittaa vastausta",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella tarvitsee tietokoneesi päälle vastatakseen täällä"
     },
     "composer": {
       "person": "Viesti henkilölle {name}",
@@ -5236,7 +5236,7 @@
     "join": "Liity",
     "joinVoice": "Liity puhekeskusteluun",
     "joinHere": "Liity tällä laitteella",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Liity tietokoneelta",
     "inCall": "Puhelussa",
     "inCallTitle": "Olet tässä puhelussa",
     "goingOn": "Puhelu käynnissä",

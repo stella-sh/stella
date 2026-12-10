@@ -5170,7 +5170,7 @@
       "typingOne": "{name} pisze",
       "typingMany": "{names} piszą",
       "stellaWorking": "Stella ({name}) pisze odpowiedź",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella potrzebuje włączonego komputera, żeby tu odpowiedzieć"
     },
     "composer": {
       "person": "Wiadomość do {name}",
@@ -5364,7 +5364,7 @@
     "join": "Dołącz",
     "joinVoice": "Dołącz głosowo",
     "joinHere": "Dołącz tutaj",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Dołącz z komputera",
     "inCall": "W połączeniu",
     "inCallTitle": "Jesteś w tym połączeniu",
     "goingOn": "Trwa połączenie",

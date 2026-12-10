@@ -5044,7 +5044,7 @@
       "typingOne": "{name} is aan het typen",
       "typingMany": "{names} zijn aan het typen",
       "stellaWorking": "De Stella van {name} werkt aan een antwoord",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella heeft je computer aan nodig om hier te antwoorden"
     },
     "composer": {
       "person": "Bericht aan {name}",
@@ -5236,7 +5236,7 @@
     "join": "Deelnemen",
     "joinVoice": "Deelnemen aan spraakchat",
     "joinHere": "Hier deelnemen",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Doe mee vanaf je computer",
     "inCall": "In oproep",
     "inCallTitle": "Je zit in deze oproep",
     "goingOn": "Oproep bezig",

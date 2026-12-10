@@ -5107,7 +5107,7 @@
       "typingOne": "{name} scrie",
       "typingMany": "{names} scriu",
       "stellaWorking": "Stella ({name}) pregătește un răspuns",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella are nevoie de computerul tău pornit ca să răspundă aici"
     },
     "composer": {
       "person": "Mesaj către {name}",
@@ -5300,7 +5300,7 @@
     "join": "Alătură-te",
     "joinVoice": "Alătură-te pe voce",
     "joinHere": "Alătură-te aici",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Intră de pe computer",
     "inCall": "În apel",
     "inCallTitle": "Ești în acest apel",
     "goingOn": "Apel în curs",

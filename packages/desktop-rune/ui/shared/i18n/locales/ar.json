@@ -5296,7 +5296,7 @@
       "typingOne": "{name} يكتب",
       "typingMany": "{names} يكتبون",
       "stellaWorking": "Stella الخاصة بـ{name} تكتب ردًا",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "تحتاج Stella إلى أن يكون جهاز الكمبيوتر لديك قيد التشغيل لترد هنا"
     },
     "composer": {
       "person": "رسالة إلى {name}",
@@ -5492,7 +5492,7 @@
     "join": "انضمام",
     "joinVoice": "الانضمام إلى المحادثة الصوتية",
     "joinHere": "الانضمام من هنا",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "انضم من جهاز الكمبيوتر",
     "inCall": "في المكالمة",
     "inCallTitle": "أنت في هذه المكالمة",
     "goingOn": "مكالمة جارية",

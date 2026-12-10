@@ -4979,7 +4979,7 @@
       "typingOne": "{name} sedang mengetik",
       "typingMany": "{names} sedang mengetik",
       "stellaWorking": "Stella milik {name} sedang menulis balasan",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella perlu komputermu menyala untuk membalas di sini"
     },
     "composer": {
       "person": "Kirim pesan ke {name}",
@@ -5170,7 +5170,7 @@
     "join": "Gabung",
     "joinVoice": "Gabung obrolan suara",
     "joinHere": "Gabung di sini",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Gabung dari komputermu",
     "inCall": "Dalam panggilan",
     "inCallTitle": "Kamu ada di panggilan ini",
     "goingOn": "Panggilan berlangsung",

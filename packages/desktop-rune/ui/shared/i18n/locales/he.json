@@ -5107,7 +5107,7 @@
       "typingOne": "{name} מקליד/ה",
       "typingMany": "{names} מקלידים",
       "stellaWorking": "Stella של {name} כותבת תשובה",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "כדי ש-Stella תענה כאן, המחשב שלכם צריך להיות דלוק"
     },
     "composer": {
       "person": "הודעה ל-{name}",
@@ -5277,8 +5277,8 @@
       "retry": "לנסות שוב",
       "delete": "מחיקה",
       "cancel": "ביטול",
-      "uploading": "מעלה {percent}%",
-      "sending": "שולח…"
+      "uploading": "בהעלאה {percent}%",
+      "sending": "בשליחה…"
     },
     "push": {
       "groupTitle": "{name} · {group}",
@@ -5300,7 +5300,7 @@
     "join": "הצטרפות",
     "joinVoice": "הצטרפות לשיחה הקולית",
     "joinHere": "הצטרפות מכאן",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "הצטרפות מהמחשב",
     "inCall": "בשיחה",
     "inCallTitle": "אתם בשיחה הזו",
     "goingOn": "שיחה מתקיימת",

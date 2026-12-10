@@ -4979,7 +4979,7 @@
       "typingOne": "{name} が入力中",
       "typingMany": "{names} が入力中",
       "stellaWorking": "{name} の Stella が返信を作成中",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "ここで Stella が返信するには、あなたのコンピューターの電源が入っている必要があります"
     },
     "composer": {
       "person": "{name} にメッセージを送信",
@@ -5142,8 +5142,8 @@
     "fileTooBig": "{name} は 100 MB を超えているため送信できません。",
     "editFailed": "編集を保存できませんでした。テキストは入力欄に戻してあります。",
     "outbox": {
-      "notSent": "送信されていません",
-      "tooBig": "送信されていません: 100 MB を超えるファイルがあります",
+      "notSent": "未送信",
+      "tooBig": "未送信: 100 MB を超えるファイルがあります",
       "retry": "再試行",
       "delete": "削除",
       "cancel": "キャンセル",
@@ -5170,7 +5170,7 @@
     "join": "参加",
     "joinVoice": "ボイスチャットに参加",
     "joinHere": "このデバイスで参加",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "コンピューターから参加",
     "inCall": "通話中",
     "inCallTitle": "この通話に参加中です",
     "goingOn": "通話が進行中",

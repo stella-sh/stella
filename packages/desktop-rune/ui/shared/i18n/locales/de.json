@@ -5044,7 +5044,7 @@
       "typingOne": "{name} schreibt",
       "typingMany": "{names} schreiben",
       "stellaWorking": "Stella von {name} schreibt eine Antwort",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella braucht deinen eingeschalteten Computer, um hier zu antworten"
     },
     "composer": {
       "person": "Nachricht an {name}",
@@ -5236,7 +5236,7 @@
     "join": "Beitreten",
     "joinVoice": "Sprachchat beitreten",
     "joinHere": "Hier beitreten",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Am Computer beitreten",
     "inCall": "Im Anruf",
     "inCallTitle": "Du bist in diesem Anruf",
     "goingOn": "Anruf läuft",

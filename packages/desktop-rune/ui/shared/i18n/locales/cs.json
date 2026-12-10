@@ -5170,7 +5170,7 @@
       "typingOne": "{name} píše",
       "typingMany": "{names} píšou",
       "stellaWorking": "Stella ({name}) píše odpověď",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella potřebuje zapnutý počítač, aby tu mohla odpovědět"
     },
     "composer": {
       "person": "Zpráva pro {name}",
@@ -5364,7 +5364,7 @@
     "join": "Připojit se",
     "joinVoice": "Připojit se k hlasovému chatu",
     "joinHere": "Připojit se tady",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Připojit se z počítače",
     "inCall": "V hovoru",
     "inCallTitle": "Jsi v tomto hovoru",
     "goingOn": "Probíhá hovor",

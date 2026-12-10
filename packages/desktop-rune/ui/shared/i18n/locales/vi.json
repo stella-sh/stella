@@ -4984,7 +4984,7 @@
       "typingOne": "{name} đang nhập",
       "typingMany": "{names} đang nhập",
       "stellaWorking": "Stella của {name} đang soạn câu trả lời",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Stella cần máy tính của bạn đang bật để trả lời ở đây"
     },
     "composer": {
       "person": "Nhắn tin cho {name}",
@@ -5176,7 +5176,7 @@
     "join": "Tham gia",
     "joinVoice": "Tham gia thoại",
     "joinHere": "Tham gia tại đây",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Tham gia từ máy tính",
     "inCall": "Đang trong cuộc gọi",
     "inCallTitle": "Bạn đang trong cuộc gọi này",
     "goingOn": "Cuộc gọi đang diễn ra",

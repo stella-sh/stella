@@ -5170,7 +5170,7 @@
       "typingOne": "{name} печатает",
       "typingMany": "{names} печатают",
       "stellaWorking": "Stella ({name}) пишет ответ",
-      "stellaNeedsComputer": "Stella needs your computer on to reply here"
+      "stellaNeedsComputer": "Чтобы Stella ответила здесь, твой компьютер должен быть включён"
     },
     "composer": {
       "person": "Сообщение для {name}",
@@ -5364,7 +5364,7 @@
     "join": "Присоединиться",
     "joinVoice": "Войти в голосовой чат",
     "joinHere": "Присоединиться здесь",
-    "joinFromComputer": "Join from your computer",
+    "joinFromComputer": "Присоединиться с компьютера",
     "inCall": "В звонке",
     "inCallTitle": "Ты в этом звонке",
     "goingOn": "Идёт звонок",
