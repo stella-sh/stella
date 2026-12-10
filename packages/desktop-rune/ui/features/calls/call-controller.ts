@@ -1,0 +1,354 @@
+// The call this device is in: joining and leaving through the backend, the call page's media,
+// mute/deafen/camera/screen, devices, levels, reconnects and the heartbeat. One controller per
+// app; the UI reads it with `useCall()` and acts through `calls`.
+
+import { useSyncExternalStore } from "react";
+import { SOCIAL_CALL_LIMITS, type SocialCall, type SocialIncomingCall } from "@stella/contracts/backend/social-calls";
+import { backendClient } from "@/platform/backend/backend-client";
+import { callPage } from "../../../host/calls/call-page";
+import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
+
+export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
+
+export type CallState = {
+  phase: CallPhase;
+  conversationId: string | null;
+  callId: string | null;
+  /** The call as the backend has it (people, who is muted or sharing, who is still being rung). */
+  call: SocialCall | null;
+  me: string | null;
+  prefs: CallPagePrefs;
+  camera: boolean;
+  screen: boolean;
+  /** My input level 0..1 (only while the call bar or stage shows it). */
+  level: number;
+  speaking: string[];
+  devices: CallPageDevices;
+  connection: CallPageConnection;
+  /** The large tile on the stage (`<personId>:camera` or `<personId>:screen`), or null for the grid. */
+  focus: string | null;
+  error: string | null;
+  joinedAt: number | null;
+};
+
+const PREFS_KEY = "stella.calls.prefs";
+const DEVICE_ID = `d${crypto.randomUUID().replaceAll("-", "").slice(0, 20)}`;
+const RECONNECT_GIVE_UP_MS = 60_000;
+
+const loadPrefs = (): CallPagePrefs => {
+  const base: CallPagePrefs = { muted: false, deafened: false, input: null, output: null, camera: null, voiceProcessing: true, outputVolume: 1, volumes: {} };
+  try {
+    const saved = JSON.parse(globalThis.localStorage?.getItem(PREFS_KEY) ?? "{}") as Partial<CallPagePrefs>;
+    return { ...base, input: saved.input ?? null, output: saved.output ?? null, camera: saved.camera ?? null, voiceProcessing: saved.voiceProcessing ?? true, outputVolume: saved.outputVolume ?? 1, volumes: saved.volumes ?? {} };
+  } catch {
+    return base;
+  }
+};
+
+const IDLE = (prefs: CallPagePrefs): CallState => ({
+  phase: "idle",
+  conversationId: null,
+  callId: null,
+  call: null,
+  me: null,
+  prefs,
+  camera: false,
+  screen: false,
+  level: 0,
+  speaking: [],
+  devices: { inputs: [], outputs: [], cameras: [] },
+  connection: "closed",
+  focus: null,
+  error: null,
+  joinedAt: null,
+});
+
+class CallController {
+  private state: CallState = IDLE(loadPrefs());
+  private listeners = new Set<() => void>();
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private reconnectSince: number | null = null;
+  private reconnecting = false;
+  private everIn = false;
+  private generation = 0;
+
+  constructor() {
+    callPage.onMessage((message) => this.onPage(message));
+  }
+
+  get = () => this.state;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  private set(patch: Partial<CallState>) {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  private savePrefs() {
+    const { input, output, camera, voiceProcessing, outputVolume, volumes } = this.state.prefs;
+    try {
+      globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify({ input, output, camera, voiceProcessing, outputVolume, volumes }));
+    } catch {
+      // Preferences stay for this run only.
+    }
+  }
+
+  inCall(conversationId?: string) {
+    return this.state.phase !== "idle" && (conversationId === undefined || this.state.conversationId === conversationId);
+  }
+
+  /** Start the conversation's call, or join the one going on. Direct and group calls ring the others when this starts them. */
+  async join(conversationId: string, options: { ring?: boolean } = {}) {
+    if (this.state.phase !== "idle") {
+      if (this.state.conversationId === conversationId) return;
+      await this.leave();
+    }
+    const generation = ++this.generation;
+    this.everIn = false;
+    this.set({ ...IDLE(this.state.prefs), phase: "joining", conversationId, connection: "connecting", devices: this.state.devices });
+    callPage.open((message) => callPagePost(message));
+    try {
+      await this.connect(conversationId, options.ring !== false, generation);
+      if (generation !== this.generation) return;
+      this.heartbeat = setInterval(() => void this.beat(), SOCIAL_CALL_LIMITS.heartbeatMs);
+      this.heartbeat.unref?.();
+    } catch (error) {
+      if (generation !== this.generation) return;
+      this.stopLocal();
+      this.set({ error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  private async connect(conversationId: string, ring: boolean, generation: number) {
+    const result = await backendClient.call("social.callJoin", { conversationId, deviceId: DEVICE_ID, muted: this.state.prefs.muted, ring });
+    if (generation !== this.generation) {
+      void backendClient.call("social.callLeave", { conversationId, callId: result.call.callId, deviceId: DEVICE_ID }).catch(() => undefined);
+      return;
+    }
+    const me = result.call.participants.find((p) => p.deviceId === DEVICE_ID)?.personId ?? null;
+    this.set({ callId: result.call.callId, call: result.call, me, joinedAt: this.state.joinedAt ?? Date.now(), error: null });
+    callPage.send({ t: "prefs", prefs: this.state.prefs });
+    callPage.send({ t: "connect", sessionId: result.sessionId, iceServers: result.iceServers, me: me ?? "", deviceId: DEVICE_ID });
+    this.pushPeople();
+    if (this.state.camera) callPage.send({ t: "camera", on: true });
+  }
+
+  async leave() {
+    const { conversationId, callId } = this.state;
+    this.generation++;
+    this.stopLocal();
+    if (conversationId && callId) {
+      await backendClient.call("social.callLeave", { conversationId, callId, deviceId: DEVICE_ID }).catch(() => undefined);
+    }
+  }
+
+  private stopLocal() {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = null;
+    this.reconnectSince = null;
+    callPage.send({ t: "close" });
+    callPage.close();
+    this.set({ ...IDLE(this.state.prefs), devices: this.state.devices });
+  }
+
+  async decline(ring: SocialIncomingCall) {
+    await backendClient.call("social.callDecline", { conversationId: ring.conversationId, callId: ring.callId }).catch(() => undefined);
+  }
+
+  async answer(ring: SocialIncomingCall) {
+    await this.join(ring.conversationId, { ring: false });
+  }
+
+  private async beat() {
+    const { conversationId, callId, phase } = this.state;
+    if (!conversationId || !callId || phase === "idle") return;
+    try {
+      const { inCall } = await backendClient.call("social.callUpdate", { conversationId, callId, deviceId: DEVICE_ID });
+      if (!inCall && this.state.callId === callId) this.stopLocal();
+    } catch {
+      // A missed beat is fine; the next one or a reconnect will tell.
+    }
+  }
+
+  /** The live `social.call` view of the call's conversation (fed by CallRuntime). */
+  setCall(call: SocialCall | null) {
+    if (this.state.phase === "idle") return;
+    if (!call || call.callId !== this.state.callId) {
+      // The call ended, or this is an older view; ignore until we have joined.
+      if (!call && this.everIn && this.state.phase !== "joining") this.stopLocal();
+      return;
+    }
+    const mine = call.participants.find((p) => p.personId === this.state.me);
+    if (mine && mine.deviceId === DEVICE_ID) this.everIn = true;
+    else if (this.everIn && (!mine || mine.deviceId !== DEVICE_ID)) {
+      // Joined from another device, or dropped as stale: this device's part is over.
+      this.stopLocal();
+      if (mine) this.set({ error: "You joined this call from another device." });
+      return;
+    }
+    this.set({ call });
+    this.pushPeople();
+  }
+
+  private pushPeople() {
+    const call = this.state.call;
+    if (!call) return;
+    const people: CallPagePerson[] = call.participants.map((p) => ({
+      key: p.personId,
+      name: call.people[p.personId]?.name ?? "Someone",
+      avatarUrl: call.people[p.personId]?.avatarUrl ?? null,
+      me: p.personId === this.state.me,
+      muted: p.muted,
+      deafened: p.deafened,
+      sessionId: p.deviceId === DEVICE_ID || p.personId !== this.state.me ? p.sessionId : null,
+      tracks: p.tracks,
+    }));
+    callPage.send({ t: "people", people });
+  }
+
+  private update(patch: { muted?: boolean; deafened?: boolean; tracks?: Partial<Record<string, string | null>> }) {
+    const { conversationId, callId } = this.state;
+    if (!conversationId || !callId) return;
+    void backendClient.call("social.callUpdate", { conversationId, callId, deviceId: DEVICE_ID, ...patch }).catch(() => undefined);
+  }
+
+  private setPrefs(patch: Partial<CallPagePrefs>) {
+    this.set({ prefs: { ...this.state.prefs, ...patch } });
+    this.savePrefs();
+    if (callPage.isOpen) callPage.send({ t: "prefs", prefs: this.state.prefs });
+  }
+
+  toggleMute() {
+    const muted = !this.state.prefs.muted;
+    // Unmuting while deafened undeafens too (as Discord does).
+    const deafened = muted ? this.state.prefs.deafened : false;
+    this.setPrefs({ muted, deafened });
+    this.update({ muted, deafened });
+  }
+
+  toggleDeafen() {
+    const deafened = !this.state.prefs.deafened;
+    const muted = deafened ? true : false;
+    this.setPrefs({ deafened, muted });
+    this.update({ muted, deafened });
+  }
+
+  setCamera(on: boolean) {
+    this.set({ camera: on });
+    if (callPage.isOpen) callPage.send({ t: "camera", on });
+  }
+
+  setScreen(on: boolean) {
+    this.set({ screen: on });
+    if (callPage.isOpen) callPage.send({ t: "screen", on });
+  }
+
+  setDevice(kind: "input" | "output" | "camera", id: string | null) {
+    this.setPrefs({ [kind]: id } as Partial<CallPagePrefs>);
+  }
+
+  setVoiceProcessing(on: boolean) {
+    this.setPrefs({ voiceProcessing: on });
+  }
+
+  setVolume(personId: string | null, volume: number) {
+    if (personId === null) this.setPrefs({ outputVolume: volume });
+    else this.setPrefs({ volumes: { ...this.state.prefs.volumes, [personId]: volume } });
+  }
+
+  setFocus(key: string | null) {
+    this.set({ focus: key });
+  }
+
+  private onPage(message: FromCallPage) {
+    switch (message.t) {
+      case "signal": {
+        const { conversationId, callId } = this.state;
+        if (!conversationId || !callId) {
+          callPage.send({ t: "signalRet", id: message.id, ok: false, error: "Not in a call." });
+          return;
+        }
+        backendClient
+          .call("social.callSignal", { conversationId, callId, deviceId: DEVICE_ID, signal: message.signal })
+          .then(
+            (value) => callPage.send({ t: "signalRet", id: message.id, ok: true, value }),
+            (error: Error) => callPage.send({ t: "signalRet", id: message.id, ok: false, error: error.message }),
+          );
+        return;
+      }
+      case "published":
+        this.update({ tracks: message.tracks });
+        return;
+      case "connection":
+        this.set({ connection: message.state });
+        if (message.state === "connected") {
+          this.reconnectSince = null;
+          this.set({ phase: "connected" });
+        } else if (message.state === "failed" && this.state.phase !== "idle") void this.reconnect();
+        return;
+      case "devices":
+        this.set({ devices: message.devices });
+        return;
+      case "levels":
+        if (Math.abs(message.me - this.state.level) > 0.02 || message.speaking.join() !== this.state.speaking.join()) {
+          this.set({ level: message.me, speaking: message.speaking });
+        }
+        return;
+      case "ended":
+        if (message.media === "camera") this.set({ camera: false });
+        else this.set({ screen: false });
+        return;
+      case "tile":
+        this.set({ focus: message.action === "focus" ? message.key : null });
+        return;
+      default:
+        return;
+    }
+  }
+
+  /** The connection to the SFU failed: join again from this device (a fresh session) until it holds or a minute passes. */
+  private async reconnect() {
+    if (this.reconnecting) return;
+    const { conversationId } = this.state;
+    if (!conversationId) return;
+    this.reconnecting = true;
+    this.reconnectSince ??= Date.now();
+    this.set({ phase: "reconnecting" });
+    const generation = this.generation;
+    try {
+      while (this.generation === generation && this.state.phase === "reconnecting") {
+        try {
+          await this.connect(conversationId, false, generation);
+          return;
+        } catch {
+          if (Date.now() - (this.reconnectSince ?? Date.now()) > RECONNECT_GIVE_UP_MS) {
+            this.stopLocal();
+            this.set({ error: "The call's connection was lost." });
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 2_000));
+        }
+      }
+    } finally {
+      this.reconnecting = false;
+    }
+  }
+}
+
+/** Set by CallWebView once its element exists (webview host). */
+export let callPagePost: (message: unknown) => Promise<void> = () => Promise.reject(new Error("The call page isn't mounted."));
+export const setCallPagePost = (post: (message: unknown) => Promise<void>) => {
+  callPagePost = post;
+};
+
+export const calls = new CallController();
+
+export const useCall = (): CallState => useSyncExternalStore(calls.subscribe, calls.get);
+
+export const callDeviceId = DEVICE_ID;
