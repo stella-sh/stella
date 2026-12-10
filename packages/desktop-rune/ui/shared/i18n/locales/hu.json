@@ -4576,6 +4576,122 @@
     }
   },
   "messages": {
+    "profile": {
+      "title": "Your profile",
+      "save": "Save",
+      "setup": {
+        "title": "Set up your profile",
+        "body": "Friends and teammates see your name, @handle and picture in Messages.",
+        "continue": "Continue",
+        "findable": "People can find you only by your exact @handle or your invite link."
+      },
+      "signIn": {
+        "title": "Sign in to use Messages",
+        "body": "Messages uses your Stella account to reach friends and teammates.",
+        "action": "Sign in"
+      },
+      "name": {
+        "label": "Name",
+        "placeholder": "Your name"
+      },
+      "handle": {
+        "label": "Handle",
+        "placeholder": "handle",
+        "invalid": "{min}–{max} letters, numbers or underscores",
+        "taken": "@{handle} is taken",
+        "try": "Try"
+      },
+      "status": {
+        "label": "Status",
+        "placeholder": "What are you up to?",
+        "clear": "Clear status"
+      },
+      "picture": {
+        "add": "Add picture",
+        "change": "Change picture",
+        "remove": "Remove",
+        "filter": "Images",
+        "failed": "Couldn't set your picture"
+      },
+      "sections": {
+        "privacy": "Privacy",
+        "invite": "Your invite link",
+        "blocked": "Blocked"
+      },
+      "showActive": {
+        "label": "Show when I'm active",
+        "desc": "Friends and teammates see a dot when you're here."
+      },
+      "requests": {
+        "label": "Who can send you friend requests",
+        "everyone": "Everyone",
+        "shared": "People in your groups and teams",
+        "nobody": "No one"
+      },
+      "privacyNote": "Messages doesn't send read receipts.",
+      "invite": {
+        "hint": "Anyone with this link can add you as a friend.",
+        "rotate": "New link",
+        "reset": "Your old link no longer works",
+        "title": "Invite",
+        "failedTitle": "This invite doesn't work",
+        "friendBody": "{name} invited you to be friends.",
+        "friends": "You and {name} are friends.",
+        "requested": "Waiting for {name} to accept.",
+        "blocked": "You blocked {name}. Unblock them first.",
+        "yours": "This is your own invite link.",
+        "teamBody": "You've been invited to join this team.",
+        "teamJoined": "You're already on this team.",
+        "join": "Join team",
+        "done": "Done"
+      },
+      "blocked": {
+        "none": "You haven't blocked anyone.",
+        "hint": "Blocked people aren't told. Their messages and requests don't reach you."
+      },
+      "relation": {
+        "self": "You",
+        "friend": "Friend",
+        "outgoing": "Request sent",
+        "incoming": "Wants to be friends",
+        "blocked": "Blocked"
+      },
+      "card": {
+        "message": "Message",
+        "addFriend": "Add friend",
+        "requested": "Requested",
+        "cancelRequest": "Cancel request",
+        "unblock": "Unblock",
+        "editProfile": "Edit profile",
+        "more": "More",
+        "setNickname": "Set nickname",
+        "changeNickname": "Change nickname",
+        "nicknameLabel": "Nickname",
+        "nicknameHint": "Only you see this. Stella knows it too.",
+        "remove": "Remove friend",
+        "removeTitle": "Remove {name} as a friend?",
+        "removeBody": "Your past messages stay.",
+        "block": "Block",
+        "report": "Report…"
+      },
+      "errors": {
+        "offline": "Couldn't reach Stella. Check your connection and try again.",
+        "generic": "That didn't work. Try again.",
+        "handleTaken": "That handle is taken.",
+        "needsAccount": "Messages needs a Stella account. Sign in first.",
+        "suspended": "Your account can read Messages but can't send or change anything right now.",
+        "limited": "Your account can't add new people until a review is done.",
+        "noProfile": "Set up your profile first.",
+        "rateLimited": "Too many tries. Wait a little and try again.",
+        "unavailable": "Messages isn't available right now.",
+        "picturesUnavailable": "Pictures aren't available yet.",
+        "inviteGone": "This invite link has expired or was turned off.",
+        "notTakingRequests": "They aren't taking friend requests right now.",
+        "cantMessage": "You can message friends and people on your teams.",
+        "youBlocked": "You blocked this person. Unblock them first.",
+        "ownInvite": "This is your own invite link."
+      }
+    },
     "search": {
       "title": "Search",
       "clear": "Clear search",
