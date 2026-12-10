@@ -168,6 +168,8 @@ export type ScheduledTurnStart = {
   title: string;
   targetDeviceId?: string;
   computerOnly?: { ownDevice: boolean };
+  /** The target computer asked for this work itself, so its consent to work from other devices doesn't apply. */
+  ownDevice?: true;
   requiredCapabilities?: import("@stella/contracts/turn-plane/placement").ExecutionCapability[];
   execution?: import("@stella/contracts/agent-engine").CloudExecutionSelection;
   agent?: { description: string; ownPlan?: true; topTier?: true; cloudModel?: string; noReport?: true };

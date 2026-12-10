@@ -50,7 +50,7 @@ const startOnDesktop = async (
       subject: input.computerOnly ? "computer" : "cloud",
       targetMode: "device",
       targetDeviceId: input.targetDeviceId,
-      ...(input.computerOnly?.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
+      ...(input.computerOnly?.ownDevice || input.ownDevice ? { requestingDeviceId: input.targetDeviceId } : {}),
       conversationId: input.conversationId,
       requiredCapabilities: ["chat", ...(input.requiredCapabilities ?? [])],
       payload: {

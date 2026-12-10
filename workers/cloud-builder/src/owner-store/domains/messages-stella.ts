@@ -1,4 +1,5 @@
-import { setStellaActivity, socialStellaHooks, type StellaMention } from "./social-core.js";
+import { setStellaActivity, setStellaNotice, socialStellaHooks, type StellaMention } from "./social-core.js";
+import { cloudSandboxAccess } from "./billing.js";
 import { sha256Hex } from "@stella/contracts/turn-plane/pairing-proof";
 import { inertText } from "@stella/contracts/inert-text";
 import { log } from "../../build-session/shared/keys.js";
@@ -143,23 +144,32 @@ const showWorking = async (ctx: OwnerContext, conversationId: string, working: b
   }
 };
 
-type Place = { kind: "device"; deviceId: string } | { kind: "cloud" };
+type Place = { kind: "device"; deviceId: string; own: boolean } | { kind: "cloud" } | { kind: "nowhere" };
 
-const placeTurn = async (ctx: OwnerContext, mainConversationId: string, ownerGeneration: string): Promise<Place> => {
-  const target = await ctx.host.agentReportTarget({ conversationId: mainConversationId, ownerGeneration }).catch(() => null);
-  if (target?.kind === "cloud") return { kind: "cloud" };
+const placeTurn = async (ctx: OwnerContext, mainConversationId: string, mention: MentionJob): Promise<Place> => {
   const devices = await ctx.host.deviceDestinations().catch(() => []);
-  const wanted =
-    target?.kind === "device"
-      ? resolveCurrentDeviceId(ctx.db, target.deviceId)
-      : devices.find((device) => device.brainHome && device.online)?.deviceId;
-  const device = wanted ? devices.find((candidate) => candidate.deviceId === wanted) : undefined;
-  return device?.online && device.remoteExecutionEnabled ? { kind: "device", deviceId: device.deviceId } : { kind: "cloud" };
+  const find = (deviceId: string | undefined) =>
+    deviceId ? devices.find((candidate) => candidate.deviceId === resolveCurrentDeviceId(ctx.db, deviceId)) : undefined;
+  const origin = find(mention.originDeviceId);
+  if (origin?.online) return { kind: "device", deviceId: origin.deviceId, own: true };
+  const cloud = cloudSandboxAccess(ctx).enabled;
+  const target = await ctx.host
+    .agentReportTarget({ conversationId: mainConversationId, ownerGeneration: mention.ownerGeneration })
+    .catch(() => null);
+  if (target?.kind === "cloud" && cloud) return { kind: "cloud" };
+  const home = target?.kind === "device" ? find(target.deviceId) : devices.find((device) => device.brainHome && device.online);
+  if (home?.online && home.remoteExecution !== "declined") return { kind: "device", deviceId: home.deviceId, own: false };
+  return cloud ? { kind: "cloud" } : { kind: "nowhere" };
 };
 
 type Started = { threadId: string | null; cloudThreadId: string | null; clientMsgId: string };
 
-const startTask = async (ctx: OwnerContext, mention: MentionJob, mainConversationId: string, place: Place): Promise<Started> => {
+const startTask = async (
+  ctx: OwnerContext,
+  mention: MentionJob,
+  mainConversationId: string,
+  place: Exclude<Place, { kind: "nowhere" }>,
+): Promise<Started> => {
   const clientMsgId = `${CLIENT_MSG_PREFIX}${crypto.randomUUID()}`;
   if (place.kind === "cloud") markUnreported(ctx.db, scheduledAgentThreadId(clientMsgId), ctx.now);
   const started: ScheduledTurnStarted = await ctx.host.startScheduledTurn({
@@ -168,7 +178,16 @@ const startTask = async (ctx: OwnerContext, mention: MentionJob, mainConversatio
     clientMsgId,
     prompt: mentionBrief(mention),
     title: description(mention),
-    ...(place.kind === "device" ? { targetDeviceId: place.deviceId } : {}),
+    ...(place.kind === "device"
+      ? {
+          targetDeviceId: place.deviceId,
+          ...(cloudSandboxAccess(ctx).enabled
+            ? place.own
+              ? { ownDevice: true as const }
+              : {}
+            : { computerOnly: { ownDevice: place.own } }),
+        }
+      : {}),
     agent: { description: description(mention), noReport: true },
   });
   const threadId = started.agentThreadId ?? started.dispatchId ?? null;
@@ -178,9 +197,21 @@ const startTask = async (ctx: OwnerContext, mention: MentionJob, mainConversatio
   return { threadId, cloudThreadId, clientMsgId };
 };
 
+const notStarted = async (ctx: OwnerContext, conversationId: string, needsComputer: boolean): Promise<void> => {
+  writeRow(ctx.db, conversationId, { threadId: null, clientMsgId: null, startingSince: null }, ctx.now);
+  if (needsComputer) setStellaNotice(ctx, conversationId, "needs_computer");
+  await showWorking(ctx, conversationId, false);
+};
+
 const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversationId: string): Promise<void> => {
   writeRow(ctx.db, mention.conversationId, { threadId: null, clientMsgId: null, startingSince: ctx.now }, ctx.now);
-  const place = await placeTurn(ctx, mainConversationId, mention.ownerGeneration);
+  setStellaNotice(ctx, mention.conversationId, null);
+  const place = await placeTurn(ctx, mainConversationId, mention);
+  if (place.kind === "nowhere") {
+    log("info", "messages_stella_needs_computer", { conversationId: mention.conversationId });
+    await notStarted(ctx, mention.conversationId, true);
+    return;
+  }
   let started: Started | null = null;
   let failure: unknown;
   try {
@@ -188,7 +219,7 @@ const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversati
   } catch (error) {
     failure = error;
     const deviceAway = place.kind === "device" && error instanceof ScheduledTurnError && error.admission !== "unknown";
-    if (deviceAway) {
+    if (deviceAway && cloudSandboxAccess(ctx).enabled) {
       try {
         started = await startTask(ctx, mention, mainConversationId, { kind: "cloud" });
         failure = undefined;
@@ -198,16 +229,14 @@ const startFresh = async (ctx: OwnerContext, mention: MentionJob, mainConversati
     }
   }
   if (failure !== undefined || !started) {
-    writeRow(ctx.db, mention.conversationId, { threadId: null, clientMsgId: null, startingSince: null }, ctx.now);
     log("error", "messages_stella_start_failed", {
       conversationId: mention.conversationId,
       place: place.kind,
       message: failure instanceof Error ? failure.message : String(failure),
     });
-    await showWorking(ctx, mention.conversationId, false);
+    await notStarted(ctx, mention.conversationId, !cloudSandboxAccess(ctx).enabled);
     return;
-  }
-  writeRow(
+  }  writeRow(
     ctx.db,
     mention.conversationId,
     { threadId: started.threadId, cloudThreadId: started.cloudThreadId, clientMsgId: started.clientMsgId, startingSince: null },
@@ -293,12 +322,13 @@ const queueSettle = (db: OwnerDb, now: number, settle: { conversationId: string;
 
 export const isStellaMentionRun = (clientMsgId: string): boolean => clientMsgId.startsWith(CLIENT_MSG_PREFIX);
 
-export const stellaMentionRunSettled = (ctx: Pick<OwnerContext, "db" | "now">, clientMsgId: string, state: string): void => {
+export const stellaMentionRunSettled = (ctx: Pick<OwnerContext, "db" | "env" | "now">, clientMsgId: string, state: string): void => {
   if (state === "completed") return;
   const row = ctx.db.one<Row>("SELECT * FROM messages_stella WHERE client_msg_id = ?", clientMsgId);
   if (!row) return;
   if (taskThread(ctx.db, row)) return;
   writeRow(ctx.db, row.conversation_id, { threadId: null, clientMsgId: null, startingSince: null }, ctx.now);
+  if (!cloudSandboxAccess(ctx).enabled) setStellaNotice(ctx, row.conversation_id, "needs_computer");
   queueSettle(ctx.db, ctx.now, { conversationId: row.conversation_id });
 };
 
