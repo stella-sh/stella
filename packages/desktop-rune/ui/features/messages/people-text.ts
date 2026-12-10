@@ -1,3 +1,4 @@
+import { readableFlags } from "./emoji/flags";
 /**
  * Other people's message text is untrusted: it may only format (bold, italic, strike, inline code, code blocks, quotes,
  * lists) and link to http(s) or mailto. It never reaches Stella's own chat Markdown, which turns paths into openable
@@ -223,7 +224,7 @@ function restLine(line: string): string {
 
 /** People's text as Markdown that can only format: see the module note. */
 export function peopleMarkdown(text: string): string {
-  const lines = cleanPeopleText(text).split("\n");
+  const lines = cleanPeopleText(readableFlags(text)).split("\n");
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
@@ -266,7 +267,7 @@ export const PEOPLE_MARKDOWN_HINT = /(^|\n)\s*([-*+] |\d+[.)] |> |```|~~~)|\*\*[
  * dropped, a link as its label with its real destination beside it, direction overrides and invisible characters gone.
  */
 export function peoplePlainText(text: string): string {
-  return text
+  return readableFlags(text)
     .replace(BIDI_CONTROLS, "")
     .replace(INVISIBLE, "")
     .replace(CONTROLS, " ")
