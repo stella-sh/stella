@@ -24,12 +24,13 @@ const conversationName = (conversation: SocialConversation, communities: Readonl
 
 export const messagesAwarenessOf = (inbox: SocialInbox | null | undefined): MessagesAwareness | undefined => {
   if (!inbox?.me) return undefined;
-  const communities = new Map(inbox.communities.map((community) => [community.id, community.name]));
+  const teams = inbox.communities ?? [];
+  const communities = new Map(teams.map((community) => [community.id, community.name]));
   const all = new Map<string, SocialConversation>();
-  for (const conversation of inbox.conversations) all.set(conversation.id, conversation);
-  const teamNotify = new Map(inbox.communities.map((community) => [community.id, community.notify]));
-  for (const community of inbox.communities) {
-    for (const channel of community.channels) all.set(channel.id, channel);
+  for (const conversation of inbox.conversations ?? []) all.set(conversation.id, conversation);
+  const teamNotify = new Map(teams.map((community) => [community.id, community.notify]));
+  for (const community of teams) {
+    for (const channel of community.channels ?? []) all.set(channel.id, channel);
   }
   const quiet = (conversation: SocialConversation): boolean =>
     conversation.notify !== "all" ||
@@ -42,7 +43,7 @@ export const messagesAwarenessOf = (inbox: SocialInbox | null | undefined): Mess
       count: conversation.unread,
       ...(conversation.mentioned ? { mentioned: true as const } : {}),
     }));
-  return { unread, requests: inbox.incomingRequests.map(personName) };
+  return { unread, requests: (inbox.incomingRequests ?? []).map(personName) };
 };
 
 export const readMessagesAwareness = (value: unknown): MessagesAwareness | undefined => {

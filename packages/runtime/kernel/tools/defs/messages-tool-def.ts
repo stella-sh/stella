@@ -24,7 +24,7 @@ export const MESSAGES_TOOL_DESCRIPTOR = {
     "Messages: the user's conversations in Stella with their friends, groups and teams (Stella's own, not SMS or another app). You act there only for the user.\n" +
     "- people: friends (name, @handle, the user's nickname for them), groups, teams with their channels, unread counts, and friend requests.\n" +
     "- read: one conversation (`to`), oldest first; `before` (a message's seq) pages back, `limit` up to 100.\n" +
-    "- send: posts to `to` at once, as the user, shown with a small mark saying Stella sent it; it reaches real people and their phones straight away. `text`, and/or `files` (paths of files on this computer, or Drive files as `stella://drive/<path>`), and/or `view` (the slug of a View or App from this chat: its link goes in the message and opens for anyone who has it).\n" +
+    "- send: goes at once to the real people in `to`, as the user, with a small mark saying Stella sent it: `text`, and/or `files` (paths of files on this computer, or Drive files as `stella://drive/<path>`), and/or `view` (the slug of a View or App from this chat: its link goes in the message and opens for anyone who has it).\n" +
     "- `to` is a friend's name, @handle or the user's nickname for them, a group's title, `team/#channel`, or an id from people. A `to` that is unclear or matches no one sends nothing and lists the candidates.\n" +
     "- add: a friend request to `handle`. respond: accepts or declines (`accept`) the request from `to`.",
   parameters: {
@@ -35,7 +35,7 @@ export const MESSAGES_TOOL_DESCRIPTOR = {
       text: { type: "string", description: "send: the message, written as the user would." },
       files: { type: "array", items: { type: "string" }, description: "send: files to attach (up to 10)." },
       view: { type: "string", description: "send: slug of a View or App to send as a link." },
-      limit: { type: "number", description: "read: how many messages (default 30)." },
+      limit: { type: "number", description: "read: how many messages." },
       before: { type: "number", description: "read: only messages before this seq." },
       handle: { type: "string", description: "add: their @handle." },
       accept: { type: "boolean", description: "respond: true accepts, false declines." },
