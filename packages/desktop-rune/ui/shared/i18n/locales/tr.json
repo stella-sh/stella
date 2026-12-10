@@ -1433,7 +1433,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Her planda aynı Stella. Büyük planlar daha fazla kullanım sunar.",
         "perMonth": "{price}/ay",
         "checkoutHint": "Ödeme tarayıcında açılır. Bütçen hemen başlar.",
         "changeHint": "Değişikliği tarayıcında onaylayacaksın.",
@@ -1453,17 +1452,14 @@
         "noCard": "Kart gerekmez"
       },
       "includes": {
-        "voice": "Dikte ve sesli okuma",
         "drive": "{size} Drive depolama",
-        "byok": "Kendi modellerinizi ve anahtarlarınızı kullanın",
         "models": "Stella modelleri dahil",
         "liveVoice": "Canlı ses dahil",
         "mediaIncluded": "Görsel, video, müzik ve 3D dahil",
         "cloud": "Bulut dahil, böylece görevler bilgisayarınız kapalıyken de sürer",
         "proUsage": "Plus'ın 2,5 katı kullanım",
         "maxUsage": "Plus'ın 5 katı kullanım",
-        "manyTasks": "Aynı anda birçok görev çalıştırın",
-        "pooled": "Her şey için tek bütçe, istediğiniz karışımla. Pro ve Max bütçenin tamamını katlar."
+        "manyTasks": "Aynı anda birçok görev çalıştırın"
       },
       "credit": {
         "title": "Ek kredi",
@@ -1557,8 +1553,6 @@
       "connect": "Yapay zekâ planını bağla",
       "connectChatGpt": "ChatGPT'yi bağla",
       "plans": "Planları gör",
-      "noPlan": "Yapay zekâ planın yok mu?",
-      "plus": "Stella Plus al · {price}/ay",
       "otherWays": "API anahtarı veya yerel model kullan",
       "waiting": "Girişi tarayıcında tamamla.",
       "claudeCliMissing": "Önce Claude Code'u yükle, sonra tekrar dene.",
@@ -1577,10 +1571,7 @@
       "orConnect": "Ya da zaten sahip olduğun bir planı bağla",
       "orConnectChatGpt": "Ya da ChatGPT planını bağla",
       "planReady": "{plan} planın etkin.",
-      "planSending": "{plan} planın etkin. Mesajın gönderiliyor…",
-      "starterLead": "Başlangıç yapay zekâsını kullanıyorsun. Claude, ChatGPT veya Gemini'n mi var?",
-      "starterLeadChatGpt": "Başlangıç yapay zekâsını kullanıyorsun. ChatGPT'n mi var?",
-      "starterAction": "Ek ücret olmadan bağla"
+      "planSending": "{plan} planın etkin. Mesajın gönderiliyor…"
     },
     "providerError": {
       "chooseModel": "Model seç",
@@ -3961,9 +3952,7 @@
         "dialogBody": "Yeniden bağlayana kadar modelleri burada çalışmaz.",
         "confirm": "Oturumu kapat"
       },
-      "use": "Kullan",
-      "starterNote": "Başlangıç",
-      "plansLead": "Claude, ChatGPT veya Gemini planını ek ücret olmadan kullan"
+      "use": "Kullan"
     },
     "motion": {
       "reduceMotion": {

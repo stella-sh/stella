@@ -1433,7 +1433,6 @@
       },
       "plan": {
         "title": "Tilaus",
-        "lede": "Sama Stella jokaisessa tilauksessa. Isommat tilaukset antavat enemmän käyttöä.",
         "perMonth": "{price}/kk",
         "checkoutHint": "Maksu avautuu selaimeesi. Budjettisi alkaa heti.",
         "changeHint": "Vahvistat muutoksen selaimessa.",
@@ -1453,17 +1452,14 @@
         "noCard": "Korttia ei tarvita"
       },
       "includes": {
-        "voice": "Sanelu ja ääneen luku",
         "drive": "{size} Drive-tallennustilaa",
-        "byok": "Omat mallit ja avaimet",
         "models": "Stellan mallit sisältyvät",
         "liveVoice": "Live-ääni sisältyy",
         "mediaIncluded": "Kuvat, video, musiikki ja 3D sisältyvät",
         "cloud": "Pilvi sisältyy, joten tehtävät jatkuvat tietokoneen ollessa pois päältä",
         "proUsage": "2,5x Plusin käyttö",
         "maxUsage": "5x Plusin käyttö",
-        "manyTasks": "Aja monta tehtävää kerralla",
-        "pooled": "Yksi budjetti kaikkeen, missä tahansa suhteessa. Pro ja Max moninkertaistavat koko budjetin."
+        "manyTasks": "Aja monta tehtävää kerralla"
       },
       "credit": {
         "title": "Lisäsaldo",
@@ -1557,8 +1553,6 @@
       "connect": "Yhdistä tekoälytilauksesi",
       "connectChatGpt": "Yhdistä ChatGPT",
       "plans": "Katso tilaukset",
-      "noPlan": "Ei tekoälytilausta?",
-      "plus": "Hanki Stella Plus · {price}/kk",
       "otherWays": "Käytä API-avainta tai paikallista mallia",
       "waiting": "Viimeistele kirjautuminen selaimessa.",
       "claudeCliMissing": "Asenna ensin Claude Code ja yritä sitten uudelleen.",
@@ -1577,10 +1571,7 @@
       "orConnect": "Tai yhdistä tilaus, joka sinulla jo on",
       "orConnectChatGpt": "Tai yhdistä ChatGPT-tilauksesi",
       "planReady": "{plan}-tilauksesi on aktiivinen.",
-      "planSending": "{plan}-tilauksesi on aktiivinen. Lähetetään viestiäsi…",
-      "starterLead": "Käytät aloitus-AI:ta. Onko sinulla Claude, ChatGPT tai Gemini?",
-      "starterLeadChatGpt": "Käytät aloitus-AI:ta. Onko sinulla ChatGPT?",
-      "starterAction": "Yhdistä ilman lisähintaa"
+      "planSending": "{plan}-tilauksesi on aktiivinen. Lähetetään viestiäsi…"
     },
     "providerError": {
       "chooseModel": "Valitse malli",
@@ -3961,9 +3952,7 @@
         "dialogBody": "Sen mallit lakkaavat toimimasta täällä, kunnes yhdistät sen uudelleen.",
         "confirm": "Kirjaudu ulos"
       },
-      "use": "Käytä",
-      "starterNote": "Aloitus",
-      "plansLead": "Käytä Claude-, ChatGPT- tai Gemini-tilaustasi ilman lisähintaa"
+      "use": "Käytä"
     },
     "motion": {
       "reduceMotion": {

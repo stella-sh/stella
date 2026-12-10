@@ -1433,7 +1433,6 @@
       },
       "plan": {
         "title": "Csomag",
-        "lede": "Ugyanaz a Stella minden csomagban. A nagyobb csomagok több használatot adnak.",
         "perMonth": "{price}/hó",
         "checkoutHint": "A fizetés a böngésződben nyílik meg. A kereted azonnal indul.",
         "changeHint": "A változtatást a böngészőben erősíted meg.",
@@ -1453,17 +1452,14 @@
         "noCard": "Nem kell kártya"
       },
       "includes": {
-        "voice": "Diktálás és felolvasás",
         "drive": "{size} Drive-tárhely",
-        "byok": "Saját modellek és kulcsok",
         "models": "Stella modelljei benne vannak",
         "liveVoice": "Élő hang benne van",
         "mediaIncluded": "Kép, videó, zene és 3D benne van",
         "cloud": "Felhő benne van, így a feladatok kikapcsolt géppel is futnak tovább",
         "proUsage": "A Plus használatának 2,5-szöröse",
         "maxUsage": "A Plus használatának 5-szöröse",
-        "manyTasks": "Sok feladat futtatása egyszerre",
-        "pooled": "Egy keret mindenre, bármilyen arányban. A Pro és a Max a teljes keretet sokszorozza."
+        "manyTasks": "Sok feladat futtatása egyszerre"
       },
       "credit": {
         "title": "Extra kredit",
@@ -1557,8 +1553,6 @@
       "connect": "MI-előfizetés összekapcsolása",
       "connectChatGpt": "ChatGPT összekapcsolása",
       "plans": "Csomagok megtekintése",
-      "noPlan": "Nincs MI-előfizetésed?",
-      "plus": "Stella Plus · {price}/hó",
       "otherWays": "API-kulcs vagy helyi modell használata",
       "waiting": "Fejezd be a bejelentkezést a böngészőben.",
       "claudeCliMissing": "Előbb telepítsd a Claude Code-ot, aztán próbáld újra.",
@@ -1577,10 +1571,7 @@
       "orConnect": "Vagy kapcsold össze a már meglévő előfizetésedet",
       "orConnectChatGpt": "Vagy kapcsold össze a ChatGPT-előfizetésedet",
       "planReady": "A(z) {plan} csomagod aktív.",
-      "planSending": "A(z) {plan} csomagod aktív. Üzenet küldése…",
-      "starterLead": "Az alap AI-t használod. Van Claude, ChatGPT vagy Gemini előfizetésed?",
-      "starterLeadChatGpt": "Az alap AI-t használod. Van ChatGPT előfizetésed?",
-      "starterAction": "Csatlakoztatás felár nélkül"
+      "planSending": "A(z) {plan} csomagod aktív. Üzenet küldése…"
     },
     "providerError": {
       "chooseModel": "Modell választása",
@@ -3961,9 +3952,7 @@
         "dialogBody": "A modelljei itt nem működnek, amíg újra nem csatlakoztatod.",
         "confirm": "Kijelentkezés"
       },
-      "use": "Használat",
-      "starterNote": "Alap",
-      "plansLead": "Használd a Claude, ChatGPT vagy Gemini előfizetésed felár nélkül"
+      "use": "Használat"
     },
     "motion": {
       "reduceMotion": {

@@ -1433,7 +1433,6 @@
       },
       "plan": {
         "title": "Abonnement",
-        "lede": "Samme Stella i alle abonnementer. Større abonnementer gir mer bruk.",
         "perMonth": "{price}/md.",
         "checkoutHint": "Betalingen åpnes i nettleseren. Budsjettet ditt starter med en gang.",
         "changeHint": "Du bekrefter endringen i nettleseren.",
@@ -1453,17 +1452,14 @@
         "noCard": "Ingen kort nødvendig"
       },
       "includes": {
-        "voice": "Diktering og opplesing",
         "drive": "{size} Drive-lagring",
-        "byok": "Bruk egne modeller og nøkler",
         "models": "Stellas modeller inkludert",
         "liveVoice": "Live-stemme inkludert",
         "mediaIncluded": "Bilde, video, musikk og 3D inkludert",
         "cloud": "Sky inkludert, så oppgaver fortsetter med datamaskinen av",
         "proUsage": "2,5x bruken i Plus",
         "maxUsage": "5x bruken i Plus",
-        "manyTasks": "Kjør mange oppgaver samtidig",
-        "pooled": "Ett budsjett for alt, i hvilken som helst blanding. Pro og Max ganger hele budsjettet."
+        "manyTasks": "Kjør mange oppgaver samtidig"
       },
       "credit": {
         "title": "Ekstra kreditt",
@@ -1557,8 +1553,6 @@
       "connect": "Koble til AI-abonnementet ditt",
       "connectChatGpt": "Koble til ChatGPT",
       "plans": "Se abonnementer",
-      "noPlan": "Ikke noe AI-abonnement?",
-      "plus": "Få Stella Plus · {price}/mnd",
       "otherWays": "Bruk en API-nøkkel eller en lokal modell",
       "waiting": "Fullfør påloggingen i nettleseren.",
       "claudeCliMissing": "Installer Claude Code først, og prøv igjen.",
@@ -1577,10 +1571,7 @@
       "orConnect": "Eller koble til et abonnement du allerede har",
       "orConnectChatGpt": "Eller koble til ChatGPT-abonnementet ditt",
       "planReady": "{plan}-abonnementet ditt er aktivt.",
-      "planSending": "{plan}-abonnementet ditt er aktivt. Sender meldingen din…",
-      "starterLead": "Du bruker start-AI-en. Har du Claude, ChatGPT eller Gemini?",
-      "starterLeadChatGpt": "Du bruker start-AI-en. Har du ChatGPT?",
-      "starterAction": "Koble til for 0 $ ekstra"
+      "planSending": "{plan}-abonnementet ditt er aktivt. Sender meldingen din…"
     },
     "providerError": {
       "chooseModel": "Velg modell",
@@ -3961,9 +3952,7 @@
         "dialogBody": "Modellene slutter å virke her til du kobler den til igjen.",
         "confirm": "Logg ut"
       },
-      "use": "Bruk",
-      "starterNote": "Start",
-      "plansLead": "Bruk Claude-, ChatGPT- eller Gemini-abonnementet ditt for 0 $ ekstra"
+      "use": "Bruk"
     },
     "motion": {
       "reduceMotion": {

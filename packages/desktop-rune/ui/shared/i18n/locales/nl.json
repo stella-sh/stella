@@ -1433,7 +1433,6 @@
       },
       "plan": {
         "title": "Abonnement",
-        "lede": "Dezelfde Stella in elk abonnement. Grotere abonnementen geven meer gebruik.",
         "perMonth": "{price}/mnd",
         "checkoutHint": "De betaling opent in je browser. Je budget gaat meteen in.",
         "changeHint": "Je bevestigt de wijziging in je browser.",
@@ -1453,17 +1452,14 @@
         "noCard": "Geen kaart nodig"
       },
       "includes": {
-        "voice": "Dicteren en voorlezen",
         "drive": "{size} Drive-opslag",
-        "byok": "Gebruik je eigen modellen en sleutels",
         "models": "Stella's modellen inbegrepen",
         "liveVoice": "Live spraak inbegrepen",
         "mediaIncluded": "Beeld, video, muziek en 3D inbegrepen",
         "cloud": "Cloud inbegrepen, zodat taken doorlopen als je computer uit staat",
         "proUsage": "2,5x het gebruik van Plus",
         "maxUsage": "5x het gebruik van Plus",
-        "manyTasks": "Veel taken tegelijk uitvoeren",
-        "pooled": "Eén budget voor alles, in elke mix. Pro en Max vermenigvuldigen het hele budget."
+        "manyTasks": "Veel taken tegelijk uitvoeren"
       },
       "credit": {
         "title": "Extra tegoed",
@@ -1557,8 +1553,6 @@
       "connect": "Je AI-abonnement koppelen",
       "connectChatGpt": "ChatGPT koppelen",
       "plans": "Abonnementen bekijken",
-      "noPlan": "Geen AI-abonnement?",
-      "plus": "Neem Stella Plus · {price}/mnd",
       "otherWays": "Een API-sleutel of lokaal model gebruiken",
       "waiting": "Rond het inloggen af in je browser.",
       "claudeCliMissing": "Installeer eerst Claude Code en probeer het dan opnieuw.",
@@ -1577,10 +1571,7 @@
       "orConnect": "Of koppel een abonnement dat je al hebt",
       "orConnectChatGpt": "Of koppel je ChatGPT-abonnement",
       "planReady": "Je {plan}-abonnement is actief.",
-      "planSending": "Je {plan}-abonnement is actief. Je bericht wordt verstuurd…",
-      "starterLead": "Je gebruikt de starter-AI. Heb je Claude, ChatGPT of Gemini?",
-      "starterLeadChatGpt": "Je gebruikt de starter-AI. Heb je ChatGPT?",
-      "starterAction": "Koppel voor $ 0 extra"
+      "planSending": "Je {plan}-abonnement is actief. Je bericht wordt verstuurd…"
     },
     "providerError": {
       "chooseModel": "Model kiezen",
@@ -3961,9 +3952,7 @@
         "dialogBody": "De modellen werken hier niet meer tot je hem opnieuw koppelt.",
         "confirm": "Afmelden"
       },
-      "use": "Gebruiken",
-      "starterNote": "Starter",
-      "plansLead": "Gebruik je Claude-, ChatGPT- of Gemini-abonnement voor $ 0 extra"
+      "use": "Gebruiken"
     },
     "motion": {
       "reduceMotion": {

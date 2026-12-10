@@ -1433,7 +1433,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "Samma Stella i alla abonnemang. Större abonnemang ger mer användning.",
         "perMonth": "{price}/mån",
         "checkoutHint": "Kassan öppnas i din webbläsare. Din budget börjar direkt.",
         "changeHint": "Du bekräftar ändringen i din webbläsare.",
@@ -1453,17 +1452,14 @@
         "noCard": "Inget kort behövs"
       },
       "includes": {
-        "voice": "Diktering och uppläsning",
         "drive": "{size} Drive-lagring",
-        "byok": "Använd egna modeller och nycklar",
         "models": "Stellas modeller ingår",
         "liveVoice": "Live-röst ingår",
         "mediaIncluded": "Bild, video, musik och 3D ingår",
         "cloud": "Moln ingår, så uppgifter fortsätter när datorn är avstängd",
         "proUsage": "2,5x användningen i Plus",
         "maxUsage": "5x användningen i Plus",
-        "manyTasks": "Kör många uppgifter samtidigt",
-        "pooled": "En budget för allt, i vilken mix som helst. Pro och Max multiplicerar hela budgeten."
+        "manyTasks": "Kör många uppgifter samtidigt"
       },
       "credit": {
         "title": "Extra saldo",
@@ -1557,8 +1553,6 @@
       "connect": "Anslut ditt AI-abonnemang",
       "connectChatGpt": "Anslut ChatGPT",
       "plans": "Se abonnemang",
-      "noPlan": "Inget AI-abonnemang?",
-      "plus": "Skaffa Stella Plus · {price}/mån",
       "otherWays": "Använd en API-nyckel eller en lokal modell",
       "waiting": "Slutför inloggningen i webbläsaren.",
       "claudeCliMissing": "Installera Claude Code först och försök sedan igen.",
@@ -1577,10 +1571,7 @@
       "orConnect": "Eller anslut ett abonnemang du redan har",
       "orConnectChatGpt": "Eller anslut ditt ChatGPT-abonnemang",
       "planReady": "Ditt {plan}-abonnemang är aktivt.",
-      "planSending": "Ditt {plan}-abonnemang är aktivt. Skickar ditt meddelande…",
-      "starterLead": "Du använder start-AI:n. Har du Claude, ChatGPT eller Gemini?",
-      "starterLeadChatGpt": "Du använder start-AI:n. Har du ChatGPT?",
-      "starterAction": "Anslut för 0 $ extra"
+      "planSending": "Ditt {plan}-abonnemang är aktivt. Skickar ditt meddelande…"
     },
     "providerError": {
       "chooseModel": "Välj modell",
@@ -3961,9 +3952,7 @@
         "dialogBody": "Dess modeller slutar fungera här tills du ansluter den igen.",
         "confirm": "Logga ut"
       },
-      "use": "Använd",
-      "starterNote": "Start",
-      "plansLead": "Använd din Claude-, ChatGPT- eller Gemini-plan för 0 $ extra"
+      "use": "Använd"
     },
     "motion": {
       "reduceMotion": {

@@ -1439,7 +1439,6 @@
       },
       "plan": {
         "title": "Plan",
-        "lede": "El mismo Stella en todos los planes. Los planes mayores te dan más uso.",
         "perMonth": "{price}/mes",
         "checkoutHint": "El pago se abre en tu navegador. Tu presupuesto empieza de inmediato.",
         "changeHint": "Confirmarás el cambio en tu navegador.",
@@ -1459,17 +1458,14 @@
         "noCard": "Sin tarjeta"
       },
       "includes": {
-        "voice": "Dictado y lectura en voz alta",
         "drive": "{size} de almacenamiento en Drive",
-        "byok": "Usa tus propios modelos y claves",
         "models": "Modelos de Stella incluidos",
         "liveVoice": "Voz en tiempo real incluida",
         "mediaIncluded": "Imagen, vídeo, música y 3D incluidos",
         "cloud": "Nube incluida, así las tareas siguen funcionando con el ordenador apagado",
         "proUsage": "2,5 veces el uso de Plus",
         "maxUsage": "5 veces el uso de Plus",
-        "manyTasks": "Ejecuta muchas tareas a la vez",
-        "pooled": "Un solo presupuesto para todo, en cualquier combinación. Pro y Max multiplican el presupuesto entero."
+        "manyTasks": "Ejecuta muchas tareas a la vez"
       },
       "credit": {
         "title": "Crédito extra",
@@ -1563,8 +1559,6 @@
       "connect": "Conectar tu plan de IA",
       "connectChatGpt": "Conectar ChatGPT",
       "plans": "Ver planes",
-      "noPlan": "¿No tienes un plan de IA?",
-      "plus": "Obtener Stella Plus · {price}/mes",
       "otherWays": "Usar una clave de API o un modelo local",
       "waiting": "Termina de iniciar sesión en tu navegador.",
       "claudeCliMissing": "Instala Claude Code primero y vuelve a intentarlo.",
@@ -1583,10 +1577,7 @@
       "orConnect": "O conecta un plan que ya tengas",
       "orConnectChatGpt": "O conecta tu plan de ChatGPT",
       "planReady": "Tu plan {plan} está activo.",
-      "planSending": "Tu plan {plan} está activo. Enviando tu mensaje…",
-      "starterLead": "Estás usando la IA inicial. ¿Tienes Claude, ChatGPT o Gemini?",
-      "starterLeadChatGpt": "Estás usando la IA inicial. ¿Tienes ChatGPT?",
-      "starterAction": "Conectar por 0 $ extra"
+      "planSending": "Tu plan {plan} está activo. Enviando tu mensaje…"
     },
     "providerError": {
       "chooseModel": "Elegir modelo",
@@ -3971,9 +3962,7 @@
         "dialogBody": "Sus modelos dejarán de funcionar aquí hasta que lo vuelvas a conectar.",
         "confirm": "Cerrar sesión"
       },
-      "use": "Usar",
-      "starterNote": "Inicial",
-      "plansLead": "Usa tu plan de Claude, ChatGPT o Gemini por 0 $ extra"
+      "use": "Usar"
     },
     "motion": {
       "reduceMotion": {

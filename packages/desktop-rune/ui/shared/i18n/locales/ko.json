@@ -1420,7 +1420,6 @@
       },
       "plan": {
         "title": "요금제",
-        "lede": "모든 요금제에서 같은 Stella. 상위 요금제일수록 사용량이 많습니다.",
         "perMonth": "{price}/월",
         "checkoutHint": "결제는 브라우저에서 열려요. 예산은 바로 시작돼요.",
         "changeHint": "변경은 브라우저에서 확인하게 돼요.",
@@ -1440,17 +1439,14 @@
         "noCard": "카드 필요 없음"
       },
       "includes": {
-        "voice": "받아쓰기 및 소리 내어 읽기",
         "drive": "Drive 저장공간 {size}",
-        "byok": "내 모델과 키 사용",
         "models": "Stella 모델 포함",
         "liveVoice": "실시간 음성 포함",
         "mediaIncluded": "이미지, 동영상, 음악, 3D 포함",
         "cloud": "클라우드 포함, 컴퓨터가 꺼져 있어도 작업이 계속 실행됩니다",
         "proUsage": "Plus의 2.5배 사용량",
         "maxUsage": "Plus의 5배 사용량",
-        "manyTasks": "여러 작업을 동시에 실행",
-        "pooled": "모든 것에 쓰는 하나의 예산, 어떤 조합이든 가능합니다. Pro는 전체 예산이 Plus의 2.5배, Max는 5배입니다."
+        "manyTasks": "여러 작업을 동시에 실행"
       },
       "credit": {
         "title": "추가 크레딧",
@@ -1544,8 +1540,6 @@
       "connect": "AI 요금제 연결",
       "connectChatGpt": "ChatGPT 연결",
       "plans": "요금제 보기",
-      "noPlan": "AI 요금제가 없나요?",
-      "plus": "Stella Plus 시작 · 월 {price}",
       "otherWays": "API 키 또는 로컬 모델 사용",
       "waiting": "브라우저에서 로그인을 마쳐 주세요.",
       "claudeCliMissing": "먼저 Claude Code를 설치한 뒤 다시 시도해 주세요.",
@@ -1564,10 +1558,7 @@
       "orConnect": "또는 이미 가진 요금제 연결",
       "orConnectChatGpt": "또는 ChatGPT 요금제 연결",
       "planReady": "{plan} 요금제가 활성화됐어요.",
-      "planSending": "{plan} 요금제가 활성화됐어요. 메시지를 보내는 중…",
-      "starterLead": "스타터 AI를 쓰고 있어요. Claude, ChatGPT 또는 Gemini가 있나요?",
-      "starterLeadChatGpt": "스타터 AI를 쓰고 있어요. ChatGPT가 있나요?",
-      "starterAction": "추가 비용 $0으로 연결"
+      "planSending": "{plan} 요금제가 활성화됐어요. 메시지를 보내는 중…"
     },
     "providerError": {
       "chooseModel": "모델 선택",
@@ -3942,9 +3933,7 @@
         "dialogBody": "다시 연결하기 전까지 여기서 해당 모델이 작동하지 않습니다.",
         "confirm": "로그아웃"
       },
-      "use": "사용",
-      "starterNote": "스타터",
-      "plansLead": "Claude, ChatGPT 또는 Gemini 요금제를 추가 비용 $0으로 사용하세요"
+      "use": "사용"
     },
     "motion": {
       "reduceMotion": {

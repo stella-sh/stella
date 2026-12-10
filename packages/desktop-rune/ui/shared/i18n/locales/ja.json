@@ -1420,7 +1420,6 @@
       },
       "plan": {
         "title": "プラン",
-        "lede": "どのプランでも同じ Stella。上位プランほど利用量が増えます。",
         "perMonth": "{price}/月",
         "checkoutHint": "決済はブラウザで開きます。予算はすぐに使えます。",
         "changeHint": "変更はブラウザで確認します。",
@@ -1440,17 +1439,14 @@
         "noCard": "カード不要"
       },
       "includes": {
-        "voice": "音声入力と読み上げ",
         "drive": "{size} の Drive ストレージ",
-        "byok": "自分のモデルとキーを使用",
         "models": "Stella のモデル込み",
         "liveVoice": "ライブ音声込み",
         "mediaIncluded": "画像・動画・音楽・3D 込み",
         "cloud": "クラウド込み。パソコンの電源を切ってもタスクが続きます",
         "proUsage": "Plus の 2.5 倍の利用量",
         "maxUsage": "Plus の 5 倍の利用量",
-        "manyTasks": "多くのタスクを同時に実行",
-        "pooled": "すべてに使える 1 つの予算で、組み合わせは自由。Pro と Max では予算全体が何倍にもなります。"
+        "manyTasks": "多くのタスクを同時に実行"
       },
       "credit": {
         "title": "追加クレジット",
@@ -1544,8 +1540,6 @@
       "connect": "AI プランを接続",
       "connectChatGpt": "ChatGPT を接続",
       "plans": "プランを見る",
-      "noPlan": "AI プランをお持ちでない場合",
-      "plus": "Stella Plus にする · 月額{price}",
       "otherWays": "API キーまたはローカルモデルを使う",
       "waiting": "ブラウザでサインインを完了してください。",
       "claudeCliMissing": "先に Claude Code をインストールしてから、もう一度お試しください。",
@@ -1564,10 +1558,7 @@
       "orConnect": "または、お持ちのプランを接続",
       "orConnectChatGpt": "または、ChatGPT プランを接続",
       "planReady": "{plan} プランが有効になりました。",
-      "planSending": "{plan} プランが有効になりました。メッセージを送信しています…",
-      "starterLead": "スターター AI を使っています。Claude、ChatGPT、Gemini をお持ちですか？",
-      "starterLeadChatGpt": "スターター AI を使っています。ChatGPT をお持ちですか？",
-      "starterAction": "追加料金 $0 で接続"
+      "planSending": "{plan} プランが有効になりました。メッセージを送信しています…"
     },
     "providerError": {
       "chooseModel": "モデルを選択",
@@ -3942,9 +3933,7 @@
         "dialogBody": "もう一度接続するまで、ここではそのモデルを使えなくなります。",
         "confirm": "サインアウト"
       },
-      "use": "使用",
-      "starterNote": "スターター",
-      "plansLead": "Claude、ChatGPT、Gemini のプランを追加料金 $0 で使えます"
+      "use": "使用"
     },
     "motion": {
       "reduceMotion": {

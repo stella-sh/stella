@@ -294,7 +294,7 @@ export type UpdateOutcomeEvent =
       start?: UpdateStart;
     };
 
-export const PLAN_STARTED_PLANS = ["plus", "pro", "max", "credit"] as const;
+export const PLAN_STARTED_PLANS = ["plus", "pro", "max", "cloud", "credit"] as const;
 export type PlanStartedPlan = (typeof PLAN_STARTED_PLANS)[number];
 
 export const PLAN_STARTED_SEEN = ["started", "at_sign_in"] as const;

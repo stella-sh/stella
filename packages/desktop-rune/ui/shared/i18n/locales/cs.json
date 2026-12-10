@@ -1459,7 +1459,6 @@
       },
       "plan": {
         "title": "Plán",
-        "lede": "Stejná Stella v každém tarifu. Větší tarify dávají více využití.",
         "perMonth": "{price}/měs.",
         "checkoutHint": "Platba se otevře v prohlížeči. Rozpočet začne platit hned.",
         "changeHint": "Změnu potvrdíš v prohlížeči.",
@@ -1479,17 +1478,14 @@
         "noCard": "Bez platební karty"
       },
       "includes": {
-        "voice": "Diktování a předčítání",
         "drive": "{size} úložiště Drive",
-        "byok": "Vlastní modely a klíče",
         "models": "Modely Stella v ceně",
         "liveVoice": "Živý hlas v ceně",
         "mediaIncluded": "Obrázky, video, hudba a 3D v ceně",
         "cloud": "Cloud v ceně, takže úkoly běží dál i s vypnutým počítačem",
         "proUsage": "2,5× víc využití než Plus",
         "maxUsage": "5× víc využití než Plus",
-        "manyTasks": "Spouštějte mnoho úkolů najednou",
-        "pooled": "Jeden rozpočet na všechno, v libovolném poměru. Pro a Max násobí celý rozpočet."
+        "manyTasks": "Spouštějte mnoho úkolů najednou"
       },
       "credit": {
         "title": "Kredit navíc",
@@ -1583,8 +1579,6 @@
       "connect": "Připojit předplatné AI",
       "connectChatGpt": "Připojit ChatGPT",
       "plans": "Zobrazit plány",
-      "noPlan": "Nemáte předplatné AI?",
-      "plus": "Pořídit Stella Plus · {price}/měs.",
       "otherWays": "Použít klíč API nebo místní model",
       "waiting": "Dokončete přihlášení v prohlížeči.",
       "claudeCliMissing": "Nejdřív nainstalujte Claude Code a pak to zkuste znovu.",
@@ -1603,10 +1597,7 @@
       "orConnect": "Nebo připojte předplatné, které už máte",
       "orConnectChatGpt": "Nebo připojte své předplatné ChatGPT",
       "planReady": "Váš plán {plan} je aktivní.",
-      "planSending": "Váš plán {plan} je aktivní. Odesílám vaši zprávu…",
-      "starterLead": "Používáte startovní AI. Máte Claude, ChatGPT nebo Gemini?",
-      "starterLeadChatGpt": "Používáte startovní AI. Máte ChatGPT?",
-      "starterAction": "Připojit za 0 $ navíc"
+      "planSending": "Váš plán {plan} je aktivní. Odesílám vaši zprávu…"
     },
     "providerError": {
       "chooseModel": "Vybrat model",
@@ -3999,9 +3990,7 @@
         "dialogBody": "Jeho modely tu přestanou fungovat, dokud ho znovu nepřipojíte.",
         "confirm": "Odhlásit se"
       },
-      "use": "Použít",
-      "starterNote": "Startovní",
-      "plansLead": "Použijte svůj tarif Claude, ChatGPT nebo Gemini za 0 $ navíc"
+      "use": "Použít"
     },
     "motion": {
       "reduceMotion": {
