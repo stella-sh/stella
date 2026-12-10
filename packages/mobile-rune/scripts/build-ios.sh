@@ -34,7 +34,11 @@ if [[ $skip_engine == 0 ]]; then
   # only: a later run finds them in ~/.cache/stella-hermes and returns at once). The engine's IPHONEOS_DEPLOYMENT_TARGET
   # must be at least the Hermes pin's (16.0, jsvm/hermes/pin.json).
   bun "$repo/packages/desktop-rune/engine/jsvm/hermes/build-hermes.ts" --target "$rust_target" >/dev/null
-  (cd "$here/engine" && IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_DIR="$target_dir" cargo build --profile "$profile" --target "$rust_target")
+  # Cargo never removes what older builds left in the target dir (each Rune pin left ~2 GB of crates and a 1.2 GB
+  # engine archive; it reached 38 GB): scripts/prune-target.ts drops what this build's messages don't name.
+  (cd "$here/engine" && IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_TARGET_DIR="$target_dir" cargo build --profile "$profile" --target "$rust_target" \
+    --message-format=json-render-diagnostics >"$out/engine-build.jsonl")
+  bun "$here/scripts/prune-target.ts" "$target_dir" "$rust_target" "$profile" "$out/engine-build.jsonl" || true
 fi
 lib="$target_dir/$rust_target/$profile/libstella_mobile_engine.a"
 
