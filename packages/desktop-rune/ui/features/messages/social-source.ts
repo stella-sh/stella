@@ -235,3 +235,48 @@ export function useActionClientId() {
     [],
   );
 }
+
+/**
+ * Which conversation this device tells the backend it has open (`social.focus`), which keeps a Team channel delivering
+ * live messages here. One holder at a time; calls go out in order, so a release can never land after the next hold; a
+ * release waits a moment, so a view that remounts on the same conversation keeps it without a gap.
+ */
+const FOCUS_RENEW_MS = 40_000;
+const FOCUS_RELEASE_MS = 400;
+let focusHolder: { token: number; conversationId: string } | null = null;
+let focusTokens = 0;
+let focusQueue: Promise<unknown> = Promise.resolve();
+let focusTimer: ReturnType<typeof setInterval> | null = null;
+let focusSent: string | null = null;
+
+function sendFocus(renew: boolean): void {
+  focusQueue = focusQueue.then(async () => {
+    const want = focusHolder?.conversationId ?? null;
+    if (!renew && want === focusSent) return;
+    if (want === null && focusSent === null) return;
+    focusSent = want;
+    await socialCall("social.focus", { conversationId: want }).catch(() => {});
+  });
+}
+
+export function holdFocus(conversationId: string): () => void {
+  const token = ++focusTokens;
+  const same = focusHolder?.conversationId === conversationId;
+  focusHolder = { token, conversationId };
+  if (!same) sendFocus(false);
+  if (focusTimer === null) focusTimer = setInterval(() => sendFocus(true), FOCUS_RENEW_MS);
+  return () => {
+    setTimeout(() => {
+      if (focusHolder?.token !== token) return;
+      focusHolder = null;
+      if (focusTimer !== null) clearInterval(focusTimer);
+      focusTimer = null;
+      sendFocus(false);
+    }, FOCUS_RELEASE_MS);
+  };
+}
+
+/** Another account signed in: the next hold starts from nothing. */
+export function forgetFocus(): void {
+  focusSent = null;
+}

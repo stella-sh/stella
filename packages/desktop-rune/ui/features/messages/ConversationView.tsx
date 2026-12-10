@@ -12,7 +12,7 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { holdFocus, socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
 import { useTileSource } from "./attachment-pictures";
 import { ChatRowHydrationContext, useChatRowHydrated, type RowHydrationStore } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
@@ -959,15 +959,8 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
 
   // social.focus is what keeps a Team channel delivering live messages here, so it runs while the conversation is open,
   // whether or not the window has focus; only read marking waits for the person to actually be looking.
-  useEffect(() => {
-    const say = () => void socialCall("social.focus", { conversationId }).catch(() => {});
-    say();
-    const timer = setInterval(say, 40_000);
-    return () => {
-      clearInterval(timer);
-      void socialCall("social.focus", { conversationId: null }).catch(() => {});
-    };
-  }, [conversationId]);
+  // A remount (the pane briefly empty while a new conversation's thread arrives) keeps the hold without a gap.
+  useEffect(() => holdFocus(conversationId), [conversationId]);
 
   const landedRef = useRef(false);
   useEffect(() => {
