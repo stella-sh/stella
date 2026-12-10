@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { constants, setPriority } from "node:os";
 import { waitForAppHydration } from "../integrations/app-hydration.js";
+import { cancellable, nullAfter } from "../shared/effect-timers.js";
 import { nonInteractiveGitEnv } from "./git-env.js";
 
 export { nonInteractiveGitEnv };
@@ -131,7 +132,7 @@ export const excludeMergeTemps = async (cwd: string) => {
  * catches to remove its own lock files. The state lives on `globalThis` so every host generation's copy of this
  * module (a host swap evaluates a fresh one) shares it.
  */
-type GitWrite = { startedAt: number; abort: AbortController; done: Promise<unknown> };
+type GitWrite = { startedAt: number; stop: () => void; done: Promise<unknown> };
 type GitWriteState = { fenced: boolean; inFlight: Set<GitWrite> };
 
 const GIT_WRITES = Symbol.for("stella.git.writes");
@@ -260,14 +261,7 @@ export const oldestGitWriteStartedAt = (): number | null => {
 
 const settledWithin = async (writes: GitWrite[], ms: number) => {
   if (writes.length === 0) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    Promise.allSettled(writes.map((write) => write.done)),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, ms);
-    }),
-  ]);
-  if (timer) clearTimeout(timer);
+  await nullAfter(Promise.allSettled(writes.map((write) => write.done)), ms);
 };
 
 /**
@@ -280,17 +274,16 @@ export const settleGitWrites = async (graceMs: number, stopMs = 1_000) => {
   const waited = state.inFlight.size;
   await settledWithin([...state.inFlight], graceMs);
   const stragglers = [...state.inFlight];
-  for (const write of stragglers) write.abort.abort();
+  for (const write of stragglers) write.stop();
   await settledWithin(stragglers, stopMs);
   return { waited, stopped: stragglers.length, left: state.inFlight.size };
 };
 
 const runGitWrite = (start: (signal: AbortSignal) => Promise<GitResult>, signal: AbortSignal | undefined) => {
   const state = gitWriteState();
-  const abort = new AbortController();
-  const combined = signal ? AbortSignal.any([signal, abort.signal]) : abort.signal;
-  const write: GitWrite = { startedAt: Date.now(), abort, done: Promise.resolve() };
-  const done = start(combined).finally(() => state.inFlight.delete(write));
+  const run = cancellable((own) => start(signal ? AbortSignal.any([signal, own]) : own));
+  const write: GitWrite = { startedAt: Date.now(), stop: run.cancel, done: Promise.resolve() };
+  const done = run.done.finally(() => state.inFlight.delete(write));
   write.done = done;
   state.inFlight.add(write);
   return done;

@@ -1374,7 +1374,8 @@ const cmdBundle = async () => {
       "runtime/worker/entry": "packages/runtime/worker/entry.ts",
       "runtime/extensions/stella-runtime/index": "packages/runtime/extensions/stella-runtime/index.ts",
     },
-    external: ["electron", "bun:*", "undici", "@silvia-odwyer/photon-node", "@stella/views/typecheck"],
+    // As the worker's real builds (build-worker-bytecode.mjs, build-worker-aot.mjs): the view checks load from the app's files.
+    external: ["electron", "bun:*", "undici", "@silvia-odwyer/photon-node", "@stella/views/typecheck", "@stella/views/kit-lookup"],
     format: "esm",
     splitting: true,
     chunkNames: "runtime/worker/chunks/[name]-[hash]",

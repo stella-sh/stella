@@ -1,3 +1,4 @@
+import { existsSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { isEntryPoint } from "../../../scripts/lib/entry-point.mjs";
@@ -101,7 +102,64 @@ const moduleSpecifiers = (text) => {
   return specifiers;
 };
 
+const isFile = (file) => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+const resolveRelative = (fromFile, specifier) => {
+  const base = path.resolve(path.dirname(fromFile), specifier);
+  const candidates = [base];
+  if (/\.[cm]?js$/.test(base)) {
+    candidates.push(base.replace(/\.[cm]?js$/, ".ts"), base.replace(/\.[cm]?js$/, ".tsx"));
+  }
+  for (const suffix of [".ts", ".tsx", ".js", ".mjs", "/index.ts", "/index.tsx", "/index.js"]) {
+    candidates.push(base + suffix);
+  }
+  return candidates.find(isFile) ?? null;
+};
+
+// The Rune host's pre-hydrate import graph: host/main.tsx and what it imports (but main's own "./app", which a
+// fresh install loads from its prebuilt host bundle), followed through relative imports. A fresh install runs these
+// files before hydrate has made any workspace links, so they reach node-shared and contracts by relative path, and
+// scripts/build-app-bundle.mjs (scripts/lib/pre-hydrate-imports.mjs) fails a bundle where one of them names a
+// workspace package. Only these files may use relative paths into node-shared and contracts.
+// Every `from "x"`, side-effect `import "x"` and literal `import("x")` (moduleSpecifiers' lazy pattern skips a
+// side-effect import that a later `from` follows).
+const graphSpecifiers = (text) => [
+  ...[...text.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((match) => match[1]),
+  ...[...text.matchAll(/\bimport\s*["']([^"']+)["']/g)].map((match) => match[1]),
+  ...[...text.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((match) => match[1]),
+];
+
+const preHydrateFiles = async (repoRoot) => {
+  const entry = path.join(repoRoot, "packages", "desktop-rune", "host", "main.tsx");
+  const seen = new Set();
+  if (!existsSync(entry)) return seen;
+  const queue = [entry];
+  seen.add(entry);
+  while (queue.length > 0) {
+    const file = queue.shift();
+    const text = await readFile(file, "utf8");
+    for (const specifier of graphSpecifiers(text)) {
+      if (!specifier.startsWith(".")) continue;
+      if (file === entry && specifier === "./app") continue;
+      const found = resolveRelative(file, specifier);
+      if (!found || !sourceSuffixes.has(path.extname(found)) || seen.has(found)) continue;
+      seen.add(found);
+      queue.push(found);
+    }
+  }
+  return new Set(
+    [...seen].map((file) => path.relative(repoRoot, file).replace(/\\/g, "/")),
+  );
+};
+
 export const checkBoundaries = async (repoRoot) => {
+  const preHydrate = await preHydrateFiles(repoRoot);
   const offenders = [];
   const inspect = async (root, isForbidden) => {
     for (const file of await walk(root)) {
@@ -204,8 +262,14 @@ export const checkBoundaries = async (repoRoot) => {
       if (isEffectBearingCloudImport(specifier)) {
         return "Effect-bearing cloud packages are fenced from the desktop app";
       }
-      if (/\.\.\/.*(?:runtime|agent|node-shared|contracts)\//.test(specifier)) {
+      if (/\.\.\/.*(?:runtime|agent)\//.test(specifier)) {
         return "the desktop app must use workspace exports, not relative paths into other packages";
+      }
+      if (
+        /\.\.\/.*(?:node-shared|contracts)\//.test(specifier) &&
+        !preHydrate.has(file)
+      ) {
+        return "the desktop app must use workspace exports, not relative paths into other packages (only the host's pre-hydrate boot files, reached from host/main.tsx, may: a fresh install runs them before workspace links exist)";
       }
       if (isAgentImport(specifier)) {
         return "the UI host must not load the agent; it runs in the runtime process";

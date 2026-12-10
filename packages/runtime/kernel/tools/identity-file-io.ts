@@ -2,6 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 import { detectImageMimeTypeFromBytes } from "../shared/image-mime.js";
 import {
   type FileSearchAnswer,
@@ -145,7 +146,8 @@ type Pending = {
   resolve: (value: { answer: IoAnswer; body: Buffer }) => void;
   reject: (error: Error) => void;
   maxBodyBytes: number;
-  deadline: ReturnType<typeof setTimeout>;
+  /** Cancels the call's deadline. */
+  deadline: () => void;
 };
 
 type Helper = {
@@ -179,17 +181,17 @@ const startHelper = (key: string, identity: ToolProcessIdentity): Helper => {
   let stderr = "";
   const buffered = new ChunkQueue();
   let frame: { header: Frame<IoAnswer> } | null = null;
-  let idle: ReturnType<typeof setTimeout> | null = null;
+  let idle: (() => void) | null = null;
 
   const finish = (reason: string): void => {
     if (ended) return;
     ended = true;
     if (helpers.get(key) === helper) helpers.delete(key);
-    if (idle) clearTimeout(idle);
+    idle?.();
     buffered.clear();
     const error = new Error(reason);
     for (const waiting of pending.values()) {
-      clearTimeout(waiting.deadline);
+      waiting.deadline();
       waiting.reject(error);
     }
     pending.clear();
@@ -197,20 +199,19 @@ const startHelper = (key: string, identity: ToolProcessIdentity): Helper => {
   };
   const settleIdle = (): void => {
     if (ended) return;
-    if (idle) clearTimeout(idle);
+    idle?.();
     idle = null;
     if (pending.size > 0) {
       refHandles(child, true);
       return;
     }
     refHandles(child, false);
-    idle = setTimeout(() => {
+    idle = forkDelayed(HELPER_IDLE_MS, () => {
       if (pending.size === 0) {
         if (helpers.get(key) === helper) helpers.delete(key);
         child.stdin.end();
       }
-    }, HELPER_IDLE_MS);
-    idle.unref?.();
+    });
   };
 
   child.stdout.on("data", (chunk: Buffer) => {
@@ -250,7 +251,7 @@ const startHelper = (key: string, identity: ToolProcessIdentity): Helper => {
       frame = null;
       const waiting = pending.get(header.id)!;
       pending.delete(header.id);
-      clearTimeout(waiting.deadline);
+      waiting.deadline();
       if (header.ok === true) {
         waiting.resolve({ answer: header, body });
       } else {
@@ -279,9 +280,8 @@ const startHelper = (key: string, identity: ToolProcessIdentity): Helper => {
           return;
         }
         const id = nextId++;
-        const deadline = setTimeout(
-          () => finish(`The file helper didn't answer within ${HELPER_CALL_DEADLINE_MS / 1000} s, so it was stopped.`),
-          HELPER_CALL_DEADLINE_MS,
+        const deadline = forkDelayed(HELPER_CALL_DEADLINE_MS, () =>
+          finish(`The file helper didn't answer within ${HELPER_CALL_DEADLINE_MS / 1000} s, so it was stopped.`),
         );
         pending.set(id, { resolve, reject, maxBodyBytes: options.maxBodyBytes ?? 0, deadline });
         settleIdle();

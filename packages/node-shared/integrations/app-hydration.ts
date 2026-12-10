@@ -1,4 +1,6 @@
 import fs from "node:fs";
+// Not effect-timers: the host waits here before hydrate, when a fresh install has no workspace packages (Effect) yet.
+import { setTimeout as sleep } from "node:timers/promises";
 
 export const APP_HYDRATION_ENV = "STELLA_APP_HYDRATION";
 
@@ -85,7 +87,7 @@ export const waitForAppHydration = async (
       throw new AppHydrationError("Stella couldn't read its setup status. Restart Stella to finish installing.");
     }
     waited = true;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    await sleep(POLL_MS);
   }
   throw new AppHydrationError("Stopped waiting for Stella to finish installing.");
 };

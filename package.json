@@ -64,7 +64,8 @@
     "sites-host:lint:promises": "eslint --config eslint.workers.config.js workers/sites-host/src",
     "sites-host:build:dry-run": "cd workers/sites-host && bun run build:dry-run",
     "check:ratchet": "node packages/runtime/scripts/check-effect-ratchet.mjs",
-    "check:invariants": "node scripts/check-invariants.mjs"
+    "check:invariants": "node scripts/check-invariants.mjs",
+    "gate": "bun scripts/gate.mjs"
   },
   "devDependencies": {
     "@types/mdast": "^4.0.4",

@@ -133,7 +133,7 @@ const scheduleSwrRefresh = (
   cached.refreshing = new Promise<void>((resolve) => {
     resolveRefresh = resolve;
   });
-  const timer = setTimeout(() => {
+  forkDelayed(0, () => {
     void fetchStoredLogin(account, configDir)
       .then((refreshed) => {
         if (account.read === cached) {
@@ -151,8 +151,7 @@ const scheduleSwrRefresh = (
         cached.refreshing = undefined;
         resolveRefresh();
       });
-  }, 0);
-  timer.unref?.();
+  });
 };
 
 const readStored = async (configDir: string | null, fresh: boolean): Promise<ClaudeStoredLogin | null> => {

@@ -13,6 +13,7 @@ import {
   type StandInScript,
   type StandInTool,
 } from "@stella/contracts/stand-in";
+import { cancellable, forkDelayed, sleep, sleepUnlessAborted } from "@stella/node-shared/shared/effect-timers.js";
 import { STAND_IN_AGY_VERSION } from "./antigravity-cli-launch.js";
 import { APP_INSTRUCTIONS_PATTERN } from "../antigravity-instructions.js";
 
@@ -263,7 +264,7 @@ const mcp = () => {
               "io.modelcontextprotocol/protocolVersion": "2026-07-28",
             },
           }),
-          new Promise((resolve) => setTimeout(resolve, MCP_DISCOVER_WAIT_MS)),
+          sleep(MCP_DISCOVER_WAIT_MS),
         ]).catch(() => undefined);
         await server.request("initialize", {
           clientInfo: { name: "antigravity-client", version: "v1.0.0" },
@@ -305,11 +306,11 @@ const preToolUse = async (name: string, input: Record<string, unknown>): Promise
         const output = await new Promise<string>((resolve) => {
           const child = spawn(hook.command, { shell: true, cwd: mcpRoot, env: process.env, stdio: ["pipe", "pipe", "ignore"], windowsHide: true });
           let out = "";
-          const timer = setTimeout(() => child.kill(), Number(hook.timeout ?? 20) * 1_000 || HOOK_TIMEOUT_MS);
+          const stopTimer = forkDelayed(Number(hook.timeout ?? 20) * 1_000 || HOOK_TIMEOUT_MS, () => child.kill());
           child.stdout?.setEncoding("utf8");
           child.stdout?.on("data", (data: string) => (out += data));
           child.on("close", () => {
-            clearTimeout(timer);
+            stopTimer();
             resolve(out);
           });
           child.on("error", () => resolve(""));
@@ -388,7 +389,8 @@ type Session = {
   model: string;
   inbox: Inbound[];
   running: boolean;
-  abort: AbortController;
+  /** Stops the turn running now (a no-op between turns). */
+  cancel: () => void;
   used: number;
   calls: number;
   store: Store;
@@ -420,7 +422,7 @@ const openSession = (id: string, params: Json, create: boolean): Session | null 
       model: availableModels().some((model) => model.modelId === kept.row?.model) ? kept.row!.model! : (availableModels()[0]?.modelId ?? ""),
       inbox: [],
       running: false,
-      abort: new AbortController(),
+      cancel: () => {},
       used: kept.row?.used ?? 0,
       calls: 0,
       store: kept.store,
@@ -477,15 +479,7 @@ const thinkFor = async (session: Session, ms: number, signal: AbortSignal) => {
   const until = Date.now() + ms;
   while (!signal.aborted && Date.now() < until) {
     update(session.id, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "Thinking. " } });
-    await new Promise<void>((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", done);
-        resolve();
-      };
-      const timer = setTimeout(done, Math.min(THINKING_BEAT_MS, Math.max(0, until - Date.now())));
-      signal.addEventListener("abort", done, { once: true });
-    });
+    await sleepUnlessAborted(Math.min(THINKING_BEAT_MS, Math.max(0, until - Date.now())), signal);
   }
 };
 
@@ -567,9 +561,8 @@ const callTool = async (session: Session, tool: StandInTool, known: McpTool[], n
 
 const ZERO_USAGE = { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, cachedWriteTokens: 0, thoughtTokens: 0, totalTokens: 0 };
 
-const run = async (session: Session) => {
+const run = async (session: Session, signal: AbortSignal) => {
   session.running = true;
-  const signal = session.abort.signal;
   let open: unknown[] = [];
   try {
     update(session.id, { sessionUpdate: "config_option_update", configOptions: configOptions(session) });
@@ -624,7 +617,6 @@ const run = async (session: Session) => {
     const stopReason = signal.aborted ? "cancelled" : "end_turn";
     for (const id of open) reply(id, { stopReason, usage: ZERO_USAGE });
     if (signal.aborted) for (const message of session.inbox.splice(0)) reply(message.id, { stopReason: "cancelled", usage: ZERO_USAGE });
-    if (signal.aborted) session.abort = new AbortController();
     session.store.save(session.model, session.used, session.cwd);
     session.running = false;
   }
@@ -684,13 +676,13 @@ const handle = (message: Json) => {
       return reply(id, {});
     case "session/close": {
       const session = sessions.get(params?.sessionId);
-      session?.abort.abort();
+      session?.cancel();
       sessions.delete(params?.sessionId);
       session?.store.close();
       return reply(id, {});
     }
     case "session/cancel":
-      sessions.get(params?.sessionId)?.abort.abort();
+      sessions.get(params?.sessionId)?.cancel();
       return;
     case "session/prompt": {
       const session = sessions.get(params?.sessionId);
@@ -704,7 +696,11 @@ const handle = (message: Json) => {
         }
         return;
       }
-      if (!session.running && whole(session.inbox)) void run(session);
+      if (!session.running && whole(session.inbox)) {
+        const turn = cancellable((signal) => run(session, signal));
+        session.cancel = turn.cancel;
+        void turn.done.catch(() => undefined);
+      }
       return;
     }
     default:
@@ -736,11 +732,11 @@ process.stdin.on("data", (data: string) => {
 });
 process.stdin.on("end", () => {
   for (const session of sessions.values()) {
-    session.abort.abort();
+    session.cancel();
     session.store.close();
   }
   void mcpStart?.then(({ servers }) => {
     for (const server of servers.values()) server.child.stdin?.end();
   });
-  setTimeout(() => process.exit(0), 200);
+  forkDelayed(200, () => process.exit(0));
 });

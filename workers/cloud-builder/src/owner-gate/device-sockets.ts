@@ -48,6 +48,7 @@ import {
   presenceGraceEndsAt,
   presenceState,
 } from "./presence.js";
+import { forkDelayed } from "@stella/node-shared/shared/effect-timers.js";
 import { log, trustedOwnerCaller } from "./support.js";
 import { OwnerGateBase } from "./gate-base.js";
 
@@ -760,10 +761,11 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         this.reconnectWaiters.set(deviceId, waiters);
       }
       let settled = false;
+      let stopTimer = () => {};
       const done = () => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        stopTimer();
         const set = this.reconnectWaiters.get(deviceId);
         if (set) {
           set.delete(done);
@@ -771,7 +773,7 @@ export abstract class OwnerGateDeviceSockets extends OwnerGateBase {
         }
         resolve();
       };
-      const timer = setTimeout(done, maxWaitMs);
+      stopTimer = forkDelayed(maxWaitMs, done);
       waiters.add(done);
     });
   }

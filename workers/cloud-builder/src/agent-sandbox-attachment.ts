@@ -474,7 +474,7 @@ export const createAgentSandboxAttachment = (
           );
         }
       }
-      await new Promise<void>((resolve) => setTimeout(resolve, delayMs));
+      await Effect.runPromise(Effect.sleep(delayMs));
       delayMs = Math.min(40, delayMs * 2);
     }
     return { ok: false, attempts };
