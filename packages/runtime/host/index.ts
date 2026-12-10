@@ -1206,7 +1206,7 @@ export class StellaRuntimeHost {
           payload.scheduledAgent &&
           typeof payload.scheduledAgent === "object" &&
           typeof (payload.scheduledAgent as { description?: unknown }).description === "string"
-            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown })
+            ? (payload.scheduledAgent as { description: string; ownPlan?: unknown; topTier?: unknown; noReport?: unknown })
             : null;
         if (scheduledAgent) {
           try {
@@ -1218,6 +1218,7 @@ export class StellaRuntimeHost {
               scheduled: true,
               ...(scheduledAgent.ownPlan === true ? { ownPlan: true } : {}),
               ...(scheduledAgent.ownPlan === true && scheduledAgent.topTier === true ? { topTier: true } : {}),
+              ...(scheduledAgent.noReport === true ? { noReport: true } : {}),
             });
           } catch (error) {
             if (scheduledAgent.ownPlan !== true) throw error;

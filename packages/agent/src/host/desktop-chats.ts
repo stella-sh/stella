@@ -367,6 +367,7 @@ export type DesktopChatsOptions = {
     attempt: number;
     parentThreadId?: string;
     scheduled?: true;
+    noReport?: true;
   }): void;
   agentRunEnded?(agent: {
     conversationId: string;
@@ -2327,6 +2328,7 @@ export function desktopChats(options: DesktopChatsOptions) {
                     description: agent?.description ?? run.threadId,
                     attempt: run.attempt,
                     ...(agent?.scheduled ? { scheduled: true as const } : {}),
+                    ...(agent?.noReport ? { noReport: true as const } : {}),
                   });
                 },
                 ...(agentRunEnded || agentRecord
@@ -3920,7 +3922,7 @@ export function desktopChats(options: DesktopChatsOptions) {
 
   const startAgent = async (
     conversationId: string,
-    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true },
+    agent: { key: string; threadId?: string; description: string; prompt: string; ownPlan?: true; topTier?: true; scheduled?: true; noReport?: true },
   ): Promise<{ threadId: string }> => {
     const { ownPlan, topTier, ...start } = agent;
     if (topTier && !(await options.alwaysOn?.().catch(() => false))) throw new OwnPlanRefused("Always-on Stella is off.");

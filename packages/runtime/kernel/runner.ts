@@ -269,7 +269,7 @@ export const createStellaHostRunner = (
     getAuthToken: () => context.state.authToken?.trim() || null,
     backend: {
       start: async (args) =>
-        await sendNewerFields(args as { scheduled?: true }, async (sent) => await context.backend.require().call("computerThreads.start", sent as never)),
+        await sendNewerFields(args as { scheduled?: true; noReport?: true }, async (sent) => await context.backend.require().call("computerThreads.start", sent as never)),
       complete: async (args) =>
         await context.backend.require().call("computerThreads.complete", args as never),
       cancel: async (args) =>

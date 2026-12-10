@@ -403,6 +403,7 @@ export const parseDispatchPayload = (
       description,
       ...(agent?.ownPlan === true ? { ownPlan: true as const } : {}),
       ...(agent?.ownPlan === true && agent.topTier === true ? { topTier: true as const } : {}),
+      ...(agent?.noReport === true ? { noReport: true as const } : {}),
     };
   }
   return { ok: true, payload };

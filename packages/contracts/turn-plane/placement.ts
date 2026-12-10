@@ -220,7 +220,8 @@ export type DispatchPayload = {
   /** A note from the chat itself (a drawn block that failed): Stella reads it, the timeline never shows it. */
   hidden?: true;
   brainEpoch?: number;
-  scheduledAgent?: { description: string; ownPlan?: true; topTier?: true };
+  /** `noReport`: its reports and messages to Stella go nowhere (it works for something other than her chat). */
+  scheduledAgent?: { description: string; ownPlan?: true; topTier?: true; noReport?: true };
   /** The agent's thread is a scheduled run (Stella's cloud keeps that on the thread); only its own dispatches set it. */
   scheduled?: true;
   /** The agent's thread still owes its starter an answer (Stella's cloud's ordered ledger); only its own dispatches set it. */

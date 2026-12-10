@@ -316,7 +316,7 @@ export const deriveAgentReport = (
   }
   const reportId = agentReportId(thread.thread_id, thread.attempt_generation);
   if (db.one("SELECT 1 AS found FROM agent_events WHERE event_key = ?", reportId)) return;
-  scheduleAudit(db, thread, now + REPORT_AUDIT_FIRST_MS, 0, false);
+  if (!isUnreported(db, thread.thread_id)) scheduleAudit(db, thread, now + REPORT_AUDIT_FIRST_MS, 0, false);
   const outcome = thread.status as AgentReportOutcome;
   fileReport(db, thread, reportId, outcome, reportText(thread, outcome), now);
 };
@@ -337,7 +337,7 @@ export const fileEarlierAttemptReport = (
 
 export const fileLateOutcome = (ctx: Pick<OwnerContext, "db" | "now">, threadId: string): void => {
   const thread = readThread(ctx.db, threadId);
-  if (!thread?.owner_generation) return;
+  if (!thread?.owner_generation || isUnreported(ctx.db, threadId)) return;
   const heading = `${thread.description.trim() || thread.thread_id} (thread ${thread.thread_id})`;
   const waiting = endedWaiting(thread);
   const waitingFor = waiting ? resultWaitingFor(thread.result_json) : undefined;
@@ -452,6 +452,7 @@ const fileReport = (
     },
     createdAt: now,
   });
+  if (isUnreported(db, thread.thread_id)) return;
   db.run(
     `INSERT INTO agent_report_outbox
        (report_id, kind, thread_id, attempt_generation, conversation_id, owner_generation, requester_kind,
@@ -1106,6 +1107,7 @@ export const queueStellaNote = (
     text: string;
   },
 ): void => {
+  if (isUnreported(ctx.db, args.fromThreadId)) return;
   ctx.db.run(
     `INSERT INTO agent_report_outbox
        (report_id, kind, thread_id, attempt_generation, conversation_id, owner_generation, requester_kind,
@@ -1214,6 +1216,7 @@ export const deleteConversationAgentReports = (
     jobs.cancel(deliveryJobId(report_id));
     db.run("DELETE FROM agent_report_outbox WHERE report_id = ?", report_id);
   }
+  db.run("DELETE FROM agent_unreported WHERE thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)", conversationId);
   db.run(
     `DELETE FROM agent_teammate_waits
       WHERE waiter_thread_id IN (SELECT thread_id FROM agent_threads WHERE conversation_id = ?)
@@ -1273,6 +1276,18 @@ export const AGENT_REPORTS_CARRY_MIGRATION = {
   statements: ["ALTER TABLE agent_threads ADD COLUMN carried_report TEXT"],
 };
 
+export const AGENT_REPORTS_UNREPORTED_MIGRATION = {
+  id: "agent-reports.5-unreported",
+  statements: ["CREATE TABLE agent_unreported (thread_id TEXT PRIMARY KEY, created_at INTEGER NOT NULL)"],
+};
+
+/** A task working for something other than Stella's chat (a Messages conversation): its reports and its messages to her go nowhere. */
+export const markUnreported = (db: OwnerDb, threadId: string, now: number): void => {
+  db.run("INSERT INTO agent_unreported (thread_id, created_at) VALUES (?, ?) ON CONFLICT (thread_id) DO NOTHING", threadId, now);
+};
+
+export const isUnreported = (db: OwnerDbReader, threadId: string): boolean =>
+  db.one("SELECT 1 AS found FROM agent_unreported WHERE thread_id = ?", threadId) !== null;
 export const agentReportsDomain = {
   name: "agent-reports",
   migrations: [
@@ -1280,6 +1295,7 @@ export const agentReportsDomain = {
     AGENT_REPORTS_STOP_MIGRATION,
     AGENT_REPORTS_CARRY_MIGRATION,
     AGENT_REPORTS_TEAMMATE_WAITS_MIGRATION,
+    AGENT_REPORTS_UNREPORTED_MIGRATION,
   ],
   calls: {
     "agentReports.note": {

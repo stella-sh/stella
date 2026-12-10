@@ -165,6 +165,7 @@ export const purgeConversationData: PurgeDef = async (ctx) => {
     "agent_commands",
     "agent_report_outbox",
     "agent_teammate_waits",
+    "agent_unreported",
     "agent_events",
     "usage_limit_backoff",
     "usage_limit_pauses",

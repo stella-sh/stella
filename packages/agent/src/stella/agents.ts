@@ -168,6 +168,8 @@ type AgentRecord = {
   finished?: true;
   toldWaitingAt?: number;
   scheduled?: true;
+  /** It works for something other than this chat: its reports and messages never reach Stella here. */
+  noReport?: true;
 };
 
 export type AgentOrigin = { agentThread: true };
@@ -1650,11 +1652,13 @@ export function stellaAgents(host: StellaAgentsHost) {
           };
           if (fromLedger) {
             await host.deliverReport?.({ ...delivery, ledger: true }, context);
-          } else if (host.deliverReport) {
-            await host.deliverReport(delivery, context);
-          } else {
-            const root = await runtime.conversation(runtime.conversationId, context);
-            await root?.submit({ type: "input", content: report, whenBusy: "followUp", onAbort: "keep", requestId: delivery.requestId }, context);
+          } else if (record?.noReport !== true) {
+            if (host.deliverReport) {
+              await host.deliverReport(delivery, context);
+            } else {
+              const root = await runtime.conversation(runtime.conversationId, context);
+              await root?.submit({ type: "input", content: report, whenBusy: "followUp", onAbort: "keep", requestId: delivery.requestId }, context);
+            }
           }
           if (host.agentReported && !origin) {
             const state = await runtime.snapshot(StellaAgentsDoc, runtime.conversationId, context);
@@ -1863,6 +1867,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       threadId?: string;
       origin?: AgentOrigin;
       scheduled?: true;
+      noReport?: true;
       cwd?: string;
       startedBy?: AgentMessageSender;
       adoptAs?: string;
@@ -1933,6 +1938,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       reported: [],
       ...(args.origin ? { origin: args.origin } : {}),
       ...(args.scheduled ? { scheduled: true as const } : {}),
+      ...(args.noReport ? { noReport: true as const } : {}),
     };
     if (args.detached) {
       state.calls[args.callKey] = { threadId, reporter: -1 };
@@ -3652,6 +3658,7 @@ export function stellaAgents(host: StellaAgentsHost) {
       lineage?: AgentLineage;
       requestedModel?: string;
       scheduled?: true;
+      noReport?: true;
     },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }> => {
@@ -3681,6 +3688,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         ...(args.threadId ? { threadId: args.threadId } : {}),
         ...(args.origin ? { origin: args.origin } : {}),
         ...(args.scheduled ? { scheduled: true as const } : {}),
+        ...(args.noReport ? { noReport: true as const } : {}),
       });
       if (args.catchUp && !created.existing) {
         const record = (await tx.doc(StellaAgentsDoc, root.id)).agents[created.threadId];
@@ -3693,7 +3701,7 @@ export function stellaAgents(host: StellaAgentsHost) {
   const startOnEngine = async (
     harness: Harness,
     rootId: ConversationId,
-    args: { key: string; description: string; prompt: string; threadId?: string; origin?: AgentOrigin; model: string; engine: string },
+    args: { key: string; description: string; prompt: string; threadId?: string; origin?: AgentOrigin; noReport?: true; model: string; engine: string },
     context: Context,
   ): Promise<{ threadId: string; existing: boolean }> => {
     const callKey = `host:${args.key}`;
@@ -3725,6 +3733,7 @@ export function stellaAgents(host: StellaAgentsHost) {
         engine: args.engine,
         startedAt: Date.now(),
         ...(args.origin ? { origin: args.origin } : {}),
+        ...(args.noReport ? { noReport: true as const } : {}),
       };
       state.calls[callKey] = { threadId, reporter: -1 };
       noteRemote(state, threadId, { kind: "started" });
