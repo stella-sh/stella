@@ -138,7 +138,7 @@ const placeTurn = async (ctx: OwnerContext, mainConversationId: string, ownerGen
       ? resolveCurrentDeviceId(ctx.db, target.deviceId)
       : devices.find((device) => device.brainHome && device.online)?.deviceId;
   const device = wanted ? devices.find((candidate) => candidate.deviceId === wanted) : undefined;
-  return device?.online ? { kind: "device", deviceId: device.deviceId } : { kind: "cloud" };
+  return device?.online && device.remoteExecutionEnabled ? { kind: "device", deviceId: device.deviceId } : { kind: "cloud" };
 };
 
 type Started = { threadId: string | null; clientMsgId: string };
