@@ -60,10 +60,12 @@ const HUB_FOCUS_MS = 90_000;
 const STELLA_ACTIVITY_MS = 10 * MIN;
 const PRESENCE_PUBLISH_MS = 4 * MIN;
 const PEER_OPS_JOB = "social.peerOps";
+const DM_RECHECK_JOB = "social.dmRecheck";
 const HUB_OPS_JOB = "social.hubOps";
 const PEER_RETRY_MAX = 40;
 const STELLA_PATTERN = /(^|[^\w@])@?stella\b/iu;
 const HANDLE_HOLD_MS = 30 * DAY;
+const DECLINE_COOLOFF_MS = 30 * DAY;
 
 export const SOCIAL_MIGRATION = {
   id: "social.1-init",
@@ -108,6 +110,11 @@ export const SOCIAL_MIGRATION = {
   ],
 };
 
+export const SOCIAL_DECLINES_MIGRATION = {
+  id: "social.3-declines",
+  statements: [`ALTER TABLE social_contacts ADD COLUMN declined_at INTEGER NOT NULL DEFAULT 0`],
+};
+
 export const SOCIAL_VIEW_TABLES = {
   inbox: ["social_me", "social_inbox", "social_communities", "social_contacts"],
   contacts: ["social_contacts", "social_me"],
@@ -144,6 +151,7 @@ export type ContactRow = {
   status: string;
   show_active: number;
   updated_at: number;
+  declined_at: number;
 };
 
 export type InboxRow = {
@@ -283,7 +291,10 @@ const LIMITS = {
   lookup: { count: 30, windowMs: HOUR, message: "Too many lookups. Try again in a while." },
   friendRequest: { count: 20, windowMs: DAY, message: "That's a lot of friend requests for one day. Try again tomorrow." },
   conversation: { count: 15, windowMs: DAY, message: "You've started a lot of new conversations today. Try again tomorrow." },
-  send: { count: 30, windowMs: MIN, message: "You're sending messages too fast. Wait a moment." },
+  sendBurst: { count: 12, windowMs: 10_000, message: "You're sending messages too fast. Wait a few seconds." },
+  send: { count: 40, windowMs: MIN, message: "You're sending messages too fast. Wait a moment." },
+  search: { count: 60, windowMs: MIN, message: "Too many searches. Wait a moment." },
+  handleCheck: { count: 300, windowMs: HOUR, message: "Too many handle checks. Try again in a while." },
   invite: { count: 20, windowMs: DAY, message: "Too many invites today. Try again tomorrow." },
   report: { count: 10, windowMs: DAY, message: "Too many reports today. Try again tomorrow." },
   attach: { count: 120, windowMs: HOUR, message: "Too many uploads. Wait a moment." },
@@ -297,16 +308,21 @@ export const limit = (ctx: Pick<OwnerContext, "db" | "caller" | "now">, kind: So
   enforceOwnerRateLimit(ctx.db, ctx.now, `social.${kind}`, { count: Math.round(spec.count * tierOf(ctx)), windowMs: spec.windowMs }, spec.message);
 };
 
+/** Strips control and text-direction characters people use to disguise names, then folds whitespace. */
+const oneLine = (value: string): string => value.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, " ").replace(/\s+/gu, " ").trim();
+const oneLineOf = (value: string | undefined): string | undefined => (value === undefined ? undefined : oneLine(value));
+
 const RESERVED_HANDLES = new Set(["admin", "administrator", "support", "help", "system", "everyone", "here", "moderator", "official", "root", "security", "staff"]);
 
 const deconfuse = (handle: string): string =>
   handle.replace(/[_.-]/gu, "").replace(/1|!|\|/gu, "l").replace(/0/gu, "o").replace(/5|\$/gu, "s").replace(/3/gu, "e").replace(/4|@/gu, "a").replace(/7/gu, "t");
 
-export const handleReserved = (handle: string): boolean => {
-  if (RESERVED_HANDLES.has(handle)) return true;
-  const plain = deconfuse(handle).replace(/ii/gu, "ll").replace(/i/gu, "l");
-  return /^(the|real|official|ask|hey|hi)?stel+a(ai|bot|app|official|team|hq|support|help|assistant)?$/u.test(plain);
-};
+const LOOKALIKE_PREFIXES = ["the", "real", "official", "ask", "hey", "hi", "its", "im"];
+const LOOKALIKE_SUFFIXES = ["ai", "bot", "app", "official", "team", "hq", "support", "help", "assistant", "admin", "staff", "dev", "agent"];
+const foldedAlternatives = (words: string[]): string => words.map((word) => word.replace(/[il]/gu, "[il]")).join("|");
+const LOOKALIKE_PATTERN = new RegExp(`^(?:${foldedAlternatives(LOOKALIKE_PREFIXES)})?ste+[il]+a+(?:${foldedAlternatives(LOOKALIKE_SUFFIXES)})?$`, "u");
+
+export const handleReserved = (handle: string): boolean => RESERVED_HANDLES.has(handle) || LOOKALIKE_PATTERN.test(deconfuse(handle));
 
 export const presenceOf = (activeAt: number, now: number): SocialPresence =>
   now - activeAt < ONLINE_MS ? "online" : now - activeAt < IDLE_MS ? "idle" : "offline";
@@ -721,13 +737,13 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
   if (handle !== undefined && !/^[a-z0-9_]{3,20}$/u.test(handle)) {
     throw new RpcError("BAD_REQUEST", "A handle is 3–20 letters, numbers or underscores.");
   }
-  const name = args.name?.replace(/\s+/gu, " ").trim();
+  const name = oneLineOf(args.name);
   if (name !== undefined && (name.length === 0 || name.length > SOCIAL_LIMITS.nameMaxChars)) {
     throw new RpcError("BAD_REQUEST", `A name is 1–${SOCIAL_LIMITS.nameMaxChars} characters.`);
   }
-  const bio = args.bio?.trim();
+  const bio = args.bio?.replace(/[\u202a-\u202e\u2066-\u2069]/gu, "").trim();
   if (bio !== undefined && bio.length > SOCIAL_LIMITS.bioMaxChars) throw new RpcError("BAD_REQUEST", `A bio is at most ${SOCIAL_LIMITS.bioMaxChars} characters.`);
-  const status = args.status?.replace(/\s+/gu, " ").trim();
+  const status = oneLineOf(args.status);
   if (status !== undefined && status.length > SOCIAL_LIMITS.statusMaxChars) throw new RpcError("BAD_REQUEST", `A status is at most ${SOCIAL_LIMITS.statusMaxChars} characters.`);
   if (!me) {
     if (!ctx.caller && !ctx.ownerId) throw new RpcError("UNAUTHENTICATED", "Sign in to use Messages.");
@@ -833,7 +849,7 @@ export const setProfile = async (ctx: OwnerContext, args: Args<"social.setProfil
 };
 
 export const handleAvailable = async (ctx: OwnerContext, args: Args<"social.handleAvailable">): Promise<Result<"social.handleAvailable">> => {
-  limit(ctx, "lookup");
+  limit(ctx, "handleCheck");
   const handle = normalizeSocialHandle(args.handle);
   const me = readMe(ctx.db);
   if (!/^[a-z0-9_]{3,20}$/u.test(handle)) {
@@ -881,8 +897,8 @@ const personOfProfile = (env: Cloudflare.Env, profile: ProfileRow): SocialPerson
 
 export const lookup = async (ctx: OwnerContext, args: Args<"social.lookup">): Promise<Result<"social.lookup">> => {
   const me = requireMe(ctx);
-  limit(ctx, "lookup");
   const handle = normalizeSocialHandle(args.handle);
+  if (!ctx.db.one("SELECT 1 AS x FROM social_contacts WHERE handle = ?", handle)) limit(ctx, "lookup");
   if (!/^[a-z0-9_]{3,20}$/u.test(handle)) return null;
   const profile = await profileByHandle(ctx.env, handle);
   if (!profile) return null;
@@ -924,12 +940,12 @@ export const requestFriend = async (ctx: OwnerContext, args: Args<"social.reques
   if (args.personId === me.person_id) throw new RpcError("BAD_REQUEST", "That's you.");
   const existing = contactOf(ctx.db, args.personId);
   if (existing?.blocked) throw new RpcError("CONFLICT", "You blocked this person. Unblock them first.");
-  if (existing?.relation === "friend" || existing?.relation === "outgoing") return { relation: existing.relation };
+  if (existing?.relation === "friend") return { relation: "friend" };
   if (existing?.relation === "incoming") return await respondFriend(ctx, { personId: args.personId, accept: true });
   const friends = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_contacts WHERE relation = 'friend'")?.n ?? 0;
   if (friends >= SOCIAL_LIMITS.friendsMax) throw new RpcError("CONFLICT", `You can have at most ${SOCIAL_LIMITS.friendsMax} friends.`);
   const pending = ctx.db.one<{ n: number }>("SELECT COUNT(*) AS n FROM social_contacts WHERE relation = 'outgoing'")?.n ?? 0;
-  if (pending >= SOCIAL_LIMITS.pendingRequestsMax) throw new RpcError("CONFLICT", "You have too many requests waiting. Cancel some first.");
+  if (existing?.relation !== "outgoing" && pending >= SOCIAL_LIMITS.pendingRequestsMax) throw new RpcError("CONFLICT", "You have too many requests waiting. Cancel some first.");
   limit(ctx, "friendRequest");
   const target = await resolvePerson(ctx, args.personId);
   const answer = (await peerCall(ctx.env, target.ownerId, "social.peerRequest", { from: peerSelf(ctx, me), hubs: myHubIds(ctx.db) }).catch(
@@ -959,6 +975,7 @@ export const respondFriend = async (ctx: OwnerContext, args: Args<"social.respon
     return { relation: "friend" };
   }
   setRelation(ctx, args.personId, "none");
+  ctx.db.run("UPDATE social_contacts SET declined_at = ? WHERE person_id = ?", ctx.now, args.personId);
   if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
   return { relation: "none" };
 };
@@ -985,7 +1002,7 @@ export const removeFriend = async (ctx: OwnerContext, args: Args<"social.removeF
 
 export const setNickname = (ctx: OwnerContext, args: Args<"social.setNickname">): Result<"social.setNickname"> => {
   requireMe(ctx);
-  const nickname = args.nickname?.replace(/\s+/gu, " ").trim() || null;
+  const nickname = oneLineOf(args.nickname ?? undefined) || null;
   if (nickname && nickname.length > SOCIAL_LIMITS.nicknameMaxChars) throw new RpcError("BAD_REQUEST", `A nickname is at most ${SOCIAL_LIMITS.nicknameMaxChars} characters.`);
   if (!contactOf(ctx.db, args.personId)) throw new RpcError("NOT_FOUND", "You can only nickname people you know.");
   ctx.db.run("UPDATE social_contacts SET nickname = ?, updated_at = ? WHERE person_id = ?", nickname, ctx.now, args.personId);
@@ -1007,9 +1024,12 @@ export const block = async (ctx: OwnerContext, args: Args<"social.block">): Prom
   return { ok: true };
 };
 
-export const unblock = (ctx: OwnerContext, args: Args<"social.unblock">): Result<"social.unblock"> => {
-  requireMe(ctx);
+export const unblock = async (ctx: OwnerContext, args: Args<"social.unblock">): Promise<Result<"social.unblock">> => {
+  const me = requireMe(ctx);
+  const contact = contactOf(ctx.db, args.personId);
+  if (!contact?.blocked) return { ok: true };
   ctx.db.run("UPDATE social_contacts SET blocked = 0, updated_at = ? WHERE person_id = ?", ctx.now, args.personId);
+  if (contact.owner_id) await sendOrQueue(ctx, contact.owner_id, "social.peerDropped", { personId: me.person_id });
   return { ok: true };
 };
 
@@ -1035,6 +1055,7 @@ const peerRequest = async (ctx: OwnerContext, raw: unknown): Promise<{ state: "i
     return { state: "friend" };
   }
   if (contact?.relation === "incoming") return { state: "incoming" };
+  if (contact && ctx.now - contact.declined_at < DECLINE_COOLOFF_MS) return { state: "incoming" };
   if (me.request_policy === "nobody") {
     setRelation(ctx, input.from.person.id, "none");
     return { state: "refused" };
@@ -1119,7 +1140,20 @@ export const socialPeerInternals = {
   "social.peerForget": peerForget,
 };
 
-export const socialOpsJob = { [PEER_OPS_JOB]: { run: runOps, maxAttempts: 1_000 } };
+/** After leaving a team, direct conversations with people who were only teammates stop accepting sends. */
+const recheckDms = async (ctx: OwnerContext): Promise<void> => {
+  const rows = ctx.db.all<{ conversation_id: string; peer_id: string }>(
+    `SELECT i.conversation_id, i.peer_id FROM social_inbox i LEFT JOIN social_contacts c ON c.person_id = i.peer_id
+     WHERE i.kind = 'dm' AND i.can_send = 1 AND i.peer_id IS NOT NULL AND (c.relation IS NULL OR c.relation <> 'friend') LIMIT 200`,
+  );
+  for (const row of rows) {
+    if (await teammateConfirmed(ctx, row.peer_id)) continue;
+    ctx.db.run("UPDATE social_inbox SET can_send = 0 WHERE conversation_id = ?", row.conversation_id);
+    ctx.db.run("UPDATE social_people SET teammate = 0 WHERE person_id = ?", row.peer_id);
+  }
+};
+
+export const socialOpsJob = { [PEER_OPS_JOB]: { run: runOps, maxAttempts: 1_000 }, [DM_RECHECK_JOB]: { run: recheckDms, maxAttempts: 5 } };
 export const SOCIAL_HUB_OPS_JOB = HUB_OPS_JOB;
 export const conversationRef = (db: OwnerDbReader, conversationId: string): { hubId: string; channelId: string; row: InboxRow | null } => {
   const parsed = parseConversationId(conversationId);
@@ -1282,7 +1316,7 @@ const hasTeammate = (db: OwnerDbReader, personId: string): boolean =>
   db.one("SELECT 1 AS x FROM social_people WHERE person_id = ? AND teammate = 1", personId) !== null;
 
 export const applySummary = (
-  ctx: Pick<OwnerContext, "db" | "now">,
+  ctx: Pick<OwnerContext, "db" | "now" | "jobs">,
   me: MeRow,
   summary: HubSummary,
   messages: HubMessage[],
@@ -1301,6 +1335,7 @@ export const applySummary = (
       }
       db.run("DELETE FROM social_inbox WHERE hub_id = ?", summary.hubId);
       db.run("DELETE FROM social_communities WHERE community_id = ?", summary.hubId);
+      ctx.jobs.schedule(DM_RECHECK_JOB, now, {}, { id: DM_RECHECK_JOB });
       return { pushes: [] };
     }
     db.run(
@@ -1382,7 +1417,9 @@ const teammateConfirmed = async (ctx: OwnerContext, personId: string): Promise<b
   const answers = await Promise.all(
     communities.slice(0, SOCIAL_LIMITS.communitiesPerPersonMax).map((row) => hubStub(ctx.env, row.community_id).hasMember({ personId }).catch(() => false)),
   );
-  return answers.some(Boolean);
+  const confirmed = answers.some(Boolean);
+  ctx.db.run("UPDATE social_people SET teammate = ? WHERE person_id = ?", confirmed ? 1 : 0, personId);
+  return confirmed;
 };
 
 const reachable = async (ctx: OwnerContext, personId: string): Promise<void> => {
@@ -1427,20 +1464,19 @@ const friendOrTeammates = async (ctx: OwnerContext, me: MeRow, ids: string[]): P
   for (const id of unique) {
     await reachable(ctx, id);
     const identity = await peerIdentity(ctx, id);
-    if (!(await peerAllows(ctx, me, identity))) throw new RpcError("FORBIDDEN", "You can only add friends and people on your teams.");
-    identities.push(identity);
+    if (await peerAllows(ctx, me, identity)) identities.push(identity);
   }
   return identities;
 };
 
 export const createGroup = async (ctx: OwnerContext, args: Args<"social.createGroup">): Promise<Result<"social.createGroup">> => {
   const me = requireUnlimited(ctx);
-  const title = args.title?.replace(/\s+/gu, " ").trim() ?? "";
+  const title = oneLineOf(args.title) ?? "";
   if (title.length > SOCIAL_LIMITS.titleMaxChars) throw new RpcError("BAD_REQUEST", `A title is at most ${SOCIAL_LIMITS.titleMaxChars} characters.`);
   if (args.memberIds.length + 1 > SOCIAL_LIMITS.groupMaxMembers) throw new RpcError("BAD_REQUEST", `A group can have at most ${SOCIAL_LIMITS.groupMaxMembers} people.`);
   limit(ctx, "conversation");
+  if (args.memberIds.every((id) => id === me.person_id)) throw new RpcError("BAD_REQUEST", "Add at least one person.");
   const members = await friendOrTeammates(ctx, me, args.memberIds);
-  if (members.length === 0) throw new RpcError("BAD_REQUEST", "Add at least one person.");
   const hubId = newGroupHubId();
   const summary = await hubValue(hubStub(ctx.env, hubId).init({ hubId, creator: selfOrThrow(ctx), members, title }));
   storePeople(ctx.db, members, false, ctx.now);
@@ -1452,7 +1488,7 @@ export const updateGroup = async (ctx: OwnerContext, args: Args<"social.updateGr
   const me = requireWriter(ctx);
   const { hubId } = knownConversation(ctx.db, args.conversationId);
   if (hubKindOf(hubId) !== "group") throw new RpcError("BAD_REQUEST", "Only groups can be renamed here.");
-  const title = args.title?.replace(/\s+/gu, " ").trim();
+  const title = oneLineOf(args.title);
   if (title !== undefined && title.length > SOCIAL_LIMITS.titleMaxChars) throw new RpcError("BAD_REQUEST", `A title is at most ${SOCIAL_LIMITS.titleMaxChars} characters.`);
   const picture = args.avatarAttachmentId === undefined ? undefined : args.avatarAttachmentId === null ? null : await sealPictureOrThrow(ctx, args.avatarAttachmentId, "group");
   await hubValue(hubStub(ctx.env, hubId).update({ personId: me.person_id, ...(title !== undefined ? { title } : {}), ...(picture !== undefined ? { pictureUrl: picture } : {}) }));
@@ -1496,8 +1532,10 @@ export const leave = async (ctx: OwnerContext, args: Args<"social.leave">): Prom
 export const setNotify = (ctx: OwnerContext, args: Args<"social.setNotify">): Result<"social.setNotify"> => {
   requireMe(ctx);
   if (args.communityId) {
+    if (!ctx.db.one("SELECT 1 AS x FROM social_communities WHERE community_id = ?", args.communityId)) throw new RpcError("NOT_FOUND", "You aren't on that team.");
     ctx.db.run("UPDATE social_communities SET notify = ? WHERE community_id = ?", args.notify, args.communityId);
   } else if (args.conversationId) {
+    if (!ctx.db.one("SELECT 1 AS x FROM social_inbox WHERE conversation_id = ?", args.conversationId)) throw new RpcError("NOT_FOUND", "That conversation isn't in your list.");
     ctx.db.run("UPDATE social_inbox SET notify = ? WHERE conversation_id = ?", args.notify, args.conversationId);
   } else {
     throw new RpcError("BAD_REQUEST", "Pass a conversation or a team.");
@@ -1507,14 +1545,17 @@ export const setNotify = (ctx: OwnerContext, args: Args<"social.setNotify">): Re
 
 export const markRead = (ctx: OwnerContext, args: Args<"social.markRead">): Result<"social.markRead"> => {
   requireMe(ctx);
+  const row = ctx.db.one<{ last_seq: number }>("SELECT last_seq FROM social_inbox WHERE conversation_id = ?", args.conversationId);
+  if (!row) throw new RpcError("NOT_FOUND", "That conversation isn't in your list.");
+  const seq = Math.min(args.seq, row.last_seq);
   ctx.db.run(
     `UPDATE social_inbox SET last_read_seq = MAX(last_read_seq, ?), mentioned = CASE WHEN ? >= last_seq THEN 0 ELSE mentioned END,
        unread = CASE WHEN ? >= last_seq THEN 0 ELSE MAX(0, last_seq - MAX(last_read_seq, ?)) END
      WHERE conversation_id = ?`,
-    args.seq,
-    args.seq,
-    args.seq,
-    args.seq,
+    seq,
+    seq,
+    seq,
+    seq,
     args.conversationId,
   );
   return { ok: true };
@@ -1617,6 +1658,11 @@ export const send = async (
   if (row.kind === "dm" && row.peer_id) {
     const contact = contactOf(ctx.db, row.peer_id);
     if (contact?.blocked) throw new RpcError("FORBIDDEN", "You blocked this person. Unblock them to send messages.");
+    if (contact?.relation !== "friend" && !(await teammateConfirmed(ctx, row.peer_id))) {
+      ctx.db.run("UPDATE social_inbox SET can_send = 0 WHERE conversation_id = ?", args.conversationId);
+      ctx.db.run("UPDATE social_people SET teammate = 0 WHERE person_id = ?", row.peer_id);
+      throw new RpcError("FORBIDDEN", "You can only message friends and people on your teams.");
+    }
   }
   const text = args.text;
   if (text.length > SOCIAL_LIMITS.messageMaxChars) throw new RpcError("BAD_REQUEST", `Messages are limited to ${SOCIAL_LIMITS.messageMaxChars} characters.`);
@@ -1626,6 +1672,7 @@ export const send = async (
     throw new RpcError("BAD_REQUEST", `A message can carry at most ${SOCIAL_LIMITS.attachmentsPerMessage} files.`);
   }
   if (!text.trim() && attachmentIds.length + drivePaths.length === 0) throw new RpcError("BAD_REQUEST", "A message needs text or a file.");
+  limit(ctx, "sendBurst");
   limit(ctx, "send");
   let attachments: SealedAttachment[] = [];
   if (attachmentIds.length + drivePaths.length > 0) {
@@ -1688,11 +1735,16 @@ export const deleteMessage = async (ctx: OwnerContext, args: Args<"social.delete
   return { ok: true };
 };
 
-const EMOJI_PATTERN = /^(?::[a-z0-9_]{2,32}:|[^\s:]{1,16})$/u;
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const isReaction = (emoji: string): boolean => {
+  if (/^:[a-z0-9_]{2,32}:$/u.test(emoji)) return true;
+  if (emoji.length > 32 || !/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(emoji)) return false;
+  return [...GRAPHEMES.segment(emoji)].length === 1;
+};
 
 export const react = async (ctx: OwnerContext, args: Args<"social.react">): Promise<Result<"social.react">> => {
   const me = requireWriter(ctx);
-  if (!EMOJI_PATTERN.test(args.emoji)) throw new RpcError("BAD_REQUEST", "That isn't a reaction.");
+  if (!isReaction(args.emoji)) throw new RpcError("BAD_REQUEST", "That isn't a reaction.");
   const { hubId, channelId } = knownConversation(ctx.db, args.conversationId);
   await hubValue(hubStub(ctx.env, hubId).react({ personId: me.person_id, channelId, seq: args.seq, emoji: args.emoji, on: args.on }));
   return { ok: true };
@@ -1731,14 +1783,14 @@ const channelName = (value: string): string => {
 };
 
 const teamName = (value: string): string => {
-  const name = value.replace(/\s+/gu, " ").trim();
+  const name = oneLine(value);
   if (!name || name.length > SOCIAL_LIMITS.titleMaxChars) throw new RpcError("BAD_REQUEST", `A team name is 1–${SOCIAL_LIMITS.titleMaxChars} characters.`);
   return name;
 };
 
 const topicOf = (value: string | undefined): string | undefined => {
   if (value === undefined) return undefined;
-  const topic = value.replace(/\s+/gu, " ").trim();
+  const topic = oneLine(value);
   if (topic.length > SOCIAL_LIMITS.channelTopicMaxChars) throw new RpcError("BAD_REQUEST", `A topic is at most ${SOCIAL_LIMITS.channelTopicMaxChars} characters.`);
   return topic;
 };

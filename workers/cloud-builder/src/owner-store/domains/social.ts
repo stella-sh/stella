@@ -53,7 +53,7 @@ const SEARCH_FANOUT = 40;
 
 const search = async (ctx: OwnerContext, args: Args<"social.search">): Promise<Result<"social.search">> => {
   const me = core.requireMe(ctx);
-  core.limit(ctx, "lookup");
+  core.limit(ctx, "search");
   const query = args.query.trim();
   if (!query) return { hits: [], people: {}, nextBeforeAt: null };
   const limit = Math.max(1, Math.min(args.limit ?? 20, SOCIAL_LIMITS.searchPageMax));
@@ -133,7 +133,7 @@ const stellaActivity = async (ctx: OwnerContext, raw: unknown): Promise<null> =>
 
 export const socialDomain = {
   name: "social",
-  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION],
+  migrations: [core.SOCIAL_MIGRATION, SOCIAL_FILES_MIGRATION, core.SOCIAL_DECLINES_MIGRATION],
   calls: {
     "social.setProfile": {
       scope: "owner",

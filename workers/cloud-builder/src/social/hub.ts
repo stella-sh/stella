@@ -30,7 +30,10 @@ import {
 
 const MESSAGE_BATCH = 100;
 const PEOPLE_BATCH = 200;
+/** Unread markers for unfocused channel members are batched: about ten deliveries a second per team at most, never slower than 30 s. */
 const CHANNEL_MARKER_MS = 30_000;
+const CHANNEL_MARKER_MIN_MS = 2_000;
+const CHANNEL_MARKER_PER_MEMBER_MS = 100;
 const DELIVERY_PASS = 64;
 const DELIVERY_PARALLEL = 16;
 const RETRY_BASE_MS = 2_000;
@@ -299,7 +302,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     if (!community || options.channelId === undefined) {
       this.run("UPDATE members SET want_rev = ?, next_at = ? WHERE state = 'active' AND gone = 0", rev, now);
     } else {
-      const marker = now + CHANNEL_MARKER_MS;
+      const marker = now + Math.min(CHANNEL_MARKER_MS, Math.max(CHANNEL_MARKER_MIN_MS, this.activeCount() * CHANNEL_MARKER_PER_MEMBER_MS));
       this.run(
         `UPDATE members SET want_rev = ?,
            next_at = CASE WHEN (focus_channel = ? AND focus_until > ?) OR person_id IN (SELECT value FROM json_each(?)) THEN ?
@@ -1063,16 +1066,10 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
     return await this.guard(() => {
       this.requireRole(input.personId, "admin");
       this.channel(input.channelId);
-      if ((this.one<{ n: number }>("SELECT COUNT(*) AS n FROM channels WHERE deleted = 0")?.n ?? 0) <= 1) {
-        fail("BAD_REQUEST", "A community needs at least one channel.");
-      }
+      if (input.channelId === this.general()) fail("BAD_REQUEST", "The team's general channel can't be deleted.");
       const now = Date.now();
       const rev = this.nextRev();
       this.run("UPDATE channels SET deleted = 1 WHERE channel_id = ?", input.channelId);
-      if (this.meta("general") === input.channelId) {
-        const next = this.one<{ channel_id: string }>("SELECT channel_id FROM channels WHERE deleted = 0 ORDER BY created_at LIMIT 1");
-        if (next) this.setMeta("general", next.channel_id);
-      }
       this.flag(rev, now);
       return null;
     });
@@ -1223,12 +1220,15 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
   private async fanActivity(channelId: string, alsoPersonId: string | null): Promise<void> {
     const hubId = this.hubId();
     const now = Date.now();
-    const targets = this.all<{ person_id: string; owner_id: string }>(
-      "SELECT person_id, owner_id FROM members WHERE state = 'active' AND gone = 0 AND ((focus_channel = ? AND focus_until > ?) OR person_id = ?)",
-      channelId,
-      now,
-      alsoPersonId ?? "",
-    );
+    const targets =
+      this.kind() === "community"
+        ? this.all<{ person_id: string; owner_id: string }>(
+            "SELECT person_id, owner_id FROM members WHERE state = 'active' AND gone = 0 AND ((focus_channel = ? AND focus_until > ?) OR person_id = ?)",
+            channelId,
+            now,
+            alsoPersonId ?? "",
+          )
+        : this.all<{ person_id: string; owner_id: string }>("SELECT person_id, owner_id FROM members WHERE state = 'active' AND gone = 0");
     const activity = this.activityOf(channelId);
     await Promise.all(
       targets.map((target) =>
