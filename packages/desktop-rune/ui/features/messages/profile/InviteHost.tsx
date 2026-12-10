@@ -5,12 +5,13 @@ import { useT, useTPlural } from "@/shared/i18n";
 import { Button, ButtonSpinner, Dialog, DialogCloseButton, EmptyState } from "../../../kit";
 import { font, fontSize, look, radius, useTokens } from "../../../theme";
 import { messagesNav } from "../messages-nav";
-import { PersonAvatar, TeamAvatar } from "../PersonAvatar";
+import { GroupAvatar, PersonAvatar, TeamAvatar } from "../PersonAvatar";
 import { socialCall } from "../social-source";
 import { closeInvite, openInvite, useProfileOverlays } from "./profile-store";
 import { messagePerson, useRelation } from "./people";
 import { socialErrorText } from "./social-errors";
 import { handleText } from "../person-name";
+import { answerPendingInvite, inviteEventKind, recordInviteStep, usePendingInviteHost } from "./pending-invite";
 
 const TITLE = look(fontSize["2xl"], 650, { lh: 1.2, em: -0.02, family: font.display });
 const BODY = look(fontSize.md, 400, { lh: 1.45 });
@@ -26,8 +27,9 @@ export const InviteHost = memo(function InviteHost() {
   useEffect(() => {
     provideMessagesLinks({ openInvite });
   }, []);
+  usePendingInviteHost();
   return (
-    <Dialog id="messages-invite" open={invite !== null} onOpenChange={(open) => !open && closeInvite()} size="sm" fit label={t("messages.profile.invite.title")}>
+    <Dialog id="messages-invite" open={invite !== null} onOpenChange={(open) => !open && dismissInvite(invite?.code)} size="sm" fit label={t("messages.profile.invite.title")}>
       <row w="full" justify="end" pt={12} pr={12}>
         <DialogCloseButton id="messages-invite-close" />
       </row>
@@ -35,6 +37,22 @@ export const InviteHost = memo(function InviteHost() {
     </Dialog>
   );
 });
+
+/** Closing the card is an answer (Not now): a waiting invite doesn't come back. */
+function dismissInvite(code: string | undefined) {
+  if (code) answerPendingInvite(code);
+  closeInvite();
+}
+
+/** One press: counted, joined or added, and the person lands in the conversation it leads to. */
+async function acceptInvite(code: string, preview: SocialInvitePreview): Promise<SocialInvitePreview & { conversationId?: string }> {
+  const kind = inviteEventKind(preview);
+  recordInviteStep("invite/accept", kind);
+  const accepted = await socialCall("social.acceptInvite", { code });
+  recordInviteStep("invite/join", kind);
+  answerPendingInvite(code);
+  return accepted;
+}
 
 function InviteBody({ code }: { code: string }) {
   const t = useT();
@@ -64,7 +82,9 @@ function InviteBody({ code }: { code: string }) {
       </col>
     );
   }
-  return loaded.preview.kind === "friend" ? <FriendInvite code={code} preview={loaded.preview} /> : <TeamInvite code={code} preview={loaded.preview} />;
+  if (loaded.preview.kind === "friend") return <FriendInvite code={code} preview={loaded.preview} />;
+  if (loaded.preview.kind === "group") return <GroupInvite code={code} preview={loaded.preview} />;
+  return <TeamInvite code={code} preview={loaded.preview} />;
 }
 
 function Frame({ art, title, sub, body, error, children }: { art: React.ReactNode; title: string; sub: string; body: string; error: string | null; children: React.ReactNode }) {
@@ -107,7 +127,13 @@ function FriendInvite({ code, preview }: { code: string; preview: Extract<Social
     setBusy(true);
     setError(null);
     try {
-      setAnswered(await socialCall("social.acceptInvite", { code }));
+      const accepted = await acceptInvite(code, preview);
+      if (accepted.conversationId) {
+        closeInvite();
+        messagesNav.select(accepted.conversationId);
+        return;
+      }
+      setAnswered(accepted);
     } catch (cause) {
       setError(socialErrorText(t, cause, "invite"));
     } finally {
@@ -118,7 +144,7 @@ function FriendInvite({ code, preview }: { code: string; preview: Extract<Social
     setBusy(true);
     try {
       await messagePerson(person.id, contact);
-      closeInvite();
+      dismissInvite(code);
       messagesNav.open();
     } catch (cause) {
       setError(socialErrorText(t, cause, "message"));
@@ -143,11 +169,16 @@ function FriendInvite({ code, preview }: { code: string; preview: Extract<Social
           {t("messages.profile.card.message")}
         </Button>
       ) : relation === "none" || relation === "incoming" ? (
-        <Button id="messages-invite-accept" variant="primary" size="lg" w="full" busy={busy} onPress={() => void accept()}>
-          {t("messages.profile.card.addFriend")}
-        </Button>
+        <>
+          <Button id="messages-invite-accept" variant="primary" size="lg" w="full" busy={busy} onPress={() => void accept()}>
+            {t("messages.profile.card.addFriend")}
+          </Button>
+          <Button id="messages-invite-not-now" variant="ghost" size="lg" w="full" disabled={busy} onPress={() => dismissInvite(code)}>
+            {t("messages.profile.invite.notNow")}
+          </Button>
+        </>
       ) : (
-        <Button id="messages-invite-done" size="lg" w="full" onPress={() => closeInvite()}>
+        <Button id="messages-invite-done" size="lg" w="full" onPress={() => dismissInvite(code)}>
           {t("messages.profile.invite.done")}
         </Button>
       )}
@@ -165,7 +196,7 @@ function TeamInvite({ code, preview }: { code: string; preview: Extract<SocialIn
     setBusy(true);
     setError(null);
     try {
-      const joined = await socialCall("social.acceptInvite", { code });
+      const joined = await acceptInvite(code, preview);
       closeInvite();
       if (joined.conversationId) messagesNav.select(joined.conversationId);
       else messagesNav.open();
@@ -177,15 +208,73 @@ function TeamInvite({ code, preview }: { code: string; preview: Extract<SocialIn
   };
   const art = team.iconUrl ? <image src={team.iconUrl} w={72} h={72} fit="cover" radius={radius["3xl"]} /> : <TeamAvatar id={team.id} name={team.name} size={72} />;
   return (
-    <Frame art={art} title={team.name} sub={tPlural("messages.members", team.memberCount)} body={preview.joined ? t("messages.profile.invite.teamJoined") : t("messages.profile.invite.teamBody")} error={error}>
+    <Frame
+      art={art}
+      title={team.name}
+      sub={tPlural("messages.members", team.memberCount)}
+      body={preview.joined ? t("messages.profile.invite.teamJoined") : preview.from ? t("messages.profile.invite.teamFrom", { name: preview.from.name }) : t("messages.profile.invite.teamBody")}
+      error={error}
+    >
       {preview.joined ? (
-        <Button id="messages-invite-done" size="lg" w="full" onPress={() => closeInvite()}>
+        <Button id="messages-invite-done" size="lg" w="full" onPress={() => dismissInvite(code)}>
           {t("messages.profile.invite.done")}
         </Button>
       ) : (
-        <Button id="messages-invite-join" variant="primary" size="lg" w="full" busy={busy} onPress={() => void join()}>
-          {t("messages.profile.invite.join")}
+        <>
+          <Button id="messages-invite-join" variant="primary" size="lg" w="full" busy={busy} onPress={() => void join()}>
+            {t("messages.profile.invite.join")}
+          </Button>
+          <Button id="messages-invite-not-now" variant="ghost" size="lg" w="full" disabled={busy} onPress={() => dismissInvite(code)}>
+            {t("messages.profile.invite.notNow")}
+          </Button>
+        </>
+      )}
+    </Frame>
+  );
+}
+
+function GroupInvite({ code, preview }: { code: string; preview: Extract<SocialInvitePreview, { kind: "group" }> }) {
+  const t = useT();
+  const tPlural = useTPlural();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const group = preview.group;
+  const title = group.title || t("messages.profile.invite.groupUntitled");
+  const join = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const joined = await acceptInvite(code, preview);
+      closeInvite();
+      messagesNav.select(joined.conversationId ?? group.id);
+    } catch (cause) {
+      setError(socialErrorText(t, cause, "invite"));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const art = group.iconUrl ? <image src={group.iconUrl} w={72} h={72} fit="cover" radius={radius.full} /> : <GroupAvatar size={72} src={null} />;
+  return (
+    <Frame
+      art={art}
+      title={title}
+      sub={tPlural("messages.members", group.memberCount)}
+      body={preview.joined ? t("messages.profile.invite.groupJoined") : preview.from ? t("messages.profile.invite.groupFrom", { name: preview.from.name }) : t("messages.profile.invite.groupBody")}
+      error={error}
+    >
+      {preview.joined ? (
+        <Button id="messages-invite-done" size="lg" w="full" onPress={() => dismissInvite(code)}>
+          {t("messages.profile.invite.done")}
         </Button>
+      ) : (
+        <>
+          <Button id="messages-invite-join" variant="primary" size="lg" w="full" busy={busy} onPress={() => void join()}>
+            {t("messages.profile.invite.joinGroup")}
+          </Button>
+          <Button id="messages-invite-not-now" variant="ghost" size="lg" w="full" disabled={busy} onPress={() => dismissInvite(code)}>
+            {t("messages.profile.invite.notNow")}
+          </Button>
+        </>
       )}
     </Frame>
   );

@@ -4338,7 +4338,14 @@
         "teamBody": "이 팀에 초대받았어요.",
         "teamJoined": "이미 이 팀의 멤버예요.",
         "join": "팀 참여",
-        "done": "완료"
+        "done": "완료",
+        "teamFrom": "{name}님이 이 팀에 초대했어요.",
+        "groupBody": "이 그룹에 초대받았어요.",
+        "groupFrom": "{name}님이 이 그룹에 초대했어요.",
+        "groupJoined": "이미 이 그룹에 있어요.",
+        "joinGroup": "그룹 참여",
+        "notNow": "나중에",
+        "groupUntitled": "그룹"
       },
       "blocked": {
         "none": "차단한 사람이 없어요.",
@@ -4585,7 +4592,10 @@
         "namePlaceholder": "주말 클라이밍",
         "create": "그룹 만들기",
         "noOneToAdd": "아직 추가할 사람이 없어요. 먼저 친구를 추가하거나 팀에 참여하세요.",
-        "open": "그룹 열기"
+        "open": "그룹 열기",
+        "linkOff": "끄기",
+        "linkHint": "링크가 있는 사람은 누구나 이 그룹에 참여할 수 있어요.",
+        "linkMake": "링크 만들기"
       },
       "leaveChannel": {
         "title": "#{name} 채널에서 나갈까요?",

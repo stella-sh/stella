@@ -4517,7 +4517,14 @@
         "teamBody": "Masz zaproszenie do tego zespołu.",
         "teamJoined": "Już należysz do tego zespołu.",
         "join": "Dołącz do zespołu",
-        "done": "Gotowe"
+        "done": "Gotowe",
+        "teamFrom": "{name} zaprasza cię do tego zespołu.",
+        "groupBody": "Masz zaproszenie do tej grupy.",
+        "groupFrom": "{name} zaprasza cię do tej grupy.",
+        "groupJoined": "Jesteś już w tej grupie.",
+        "joinGroup": "Dołącz do grupy",
+        "notNow": "Nie teraz",
+        "groupUntitled": "Grupa"
       },
       "blocked": {
         "none": "Nie blokujesz nikogo.",
@@ -4770,7 +4777,10 @@
         "namePlaceholder": "Weekendowa wspinaczka",
         "create": "Utwórz grupę",
         "noOneToAdd": "Nie ma jeszcze kogo dodać. Najpierw dodaj znajomych albo dołącz do zespołu.",
-        "open": "Otwórz grupę"
+        "open": "Otwórz grupę",
+        "linkOff": "Wyłącz",
+        "linkHint": "Każdy, kto ma link, może dołączyć do tej grupy.",
+        "linkMake": "Utwórz link"
       },
       "leaveChannel": {
         "title": "Opuścić #{name}?",

@@ -247,9 +247,33 @@ export type SocialInvite = {
   uses: number;
 };
 
+/** `from`: who made the link (a Team's admin, a group's owner). */
 export type SocialInvitePreview =
   | { kind: "friend"; person: SocialPerson; relation: SocialRelation }
-  | { kind: "community"; community: { id: string; name: string; iconUrl: string | null; memberCount: number }; joined: boolean };
+  | { kind: "community"; community: { id: string; name: string; iconUrl: string | null; memberCount: number }; joined: boolean; from?: SocialPerson | null }
+  | { kind: "group"; group: { id: string; title: string; iconUrl: string | null; memberCount: number }; joined: boolean; from?: SocialPerson | null };
+
+/** Invite codes: 16 random base32 characters (12 on the first links made). */
+export const SOCIAL_INVITE_CODE_PATTERN = /^[a-z2-7]{12}(?:[a-z2-7]{4})?$/u;
+
+/** `GET <backend>/api/social/invite/<code>`: what stella.sh/i/<code> shows before anyone signs in. */
+export const SOCIAL_PUBLIC_INVITE_PATH = "/api/social/invite/";
+
+/**
+ * The public answer for an invite code, the same for everyone who asks. Every unusable code (unknown, expired,
+ * turned off, used up, its maker limited or gone) is `invalid`, in the same time. `busy`: too many lookups
+ * from this network or overall (HTTP 429).
+ */
+export type SocialPublicInviteFrom = { name: string; handle: string; pictureUrl: string | null };
+export type SocialPublicInvite =
+  | { status: "ok"; kind: "friend"; from: SocialPublicInviteFrom }
+  | { status: "ok"; kind: "group"; from: SocialPublicInviteFrom; group: { title: string; memberCount: number; pictureUrl: string | null } }
+  | { status: "ok"; kind: "team"; from: SocialPublicInviteFrom; team: { name: string; memberCount: number; pictureUrl: string | null } }
+  | { status: "invalid" }
+  | { status: "busy"; retryAfterSec: number };
+
+/** Where an invite link leads: a Team (by its id) or a group (by its conversation id). */
+export type SocialInviteTarget = { communityId: string; groupId?: never } | { groupId: string; communityId?: never };
 
 export const SOCIAL_REPORT_REASONS = ["spam", "harassment", "sexual", "violence", "self_harm", "illegal", "other"] as const;
 export type SocialReportReason = (typeof SOCIAL_REPORT_REASONS)[number];
@@ -303,7 +327,10 @@ export type SocialCalls = {
   "social.setNickname": { args: { personId: string; nickname: string | null }; result: Ok };
   "social.block": { args: { personId: string }; result: Ok };
   "social.unblock": { args: { personId: string }; result: Ok };
-  "social.friendInvite": { args: { rotate?: boolean }; result: SocialInvite };
+  /** Your add-me link: the current one, or a new one with `rotate` (the old one stops working). */
+  "social.friendInvite": { args: { rotate?: boolean; maxUses?: number; expiresInMs?: number }; result: SocialInvite };
+  /** Turns your add-me link off; `social.friendInvite` makes a new one when asked. */
+  "social.revokeFriendInvite": { args: Record<string, never>; result: Ok };
 
   "social.openDm": { args: { personId: string }; result: { conversationId: string } };
   /**
@@ -375,9 +402,9 @@ export type SocialCalls = {
   "social.unban": { args: { communityId: string; personId: string }; result: Ok };
   "social.bans": { args: { communityId: string }; result: { people: Array<SocialPerson & { bannedAt: number }> } };
   "social.removeMessage": { args: { conversationId: string; seq: number }; result: Ok };
-  "social.createInvite": { args: { communityId: string; maxUses?: number; expiresInMs?: number; clientId?: string }; result: SocialInvite };
-  "social.invites": { args: { communityId: string }; result: { invites: SocialInvite[] } };
-  "social.revokeInvite": { args: { communityId: string; code: string }; result: Ok };
+  "social.createInvite": { args: SocialInviteTarget & { maxUses?: number; expiresInMs?: number; clientId?: string }; result: SocialInvite };
+  "social.invites": { args: SocialInviteTarget; result: { invites: SocialInvite[] } };
+  "social.revokeInvite": { args: SocialInviteTarget & { code: string }; result: Ok };
   "social.previewInvite": { args: { code: string }; result: SocialInvitePreview };
   "social.acceptInvite": { args: { code: string }; result: SocialInvitePreview & { conversationId?: string } };
 

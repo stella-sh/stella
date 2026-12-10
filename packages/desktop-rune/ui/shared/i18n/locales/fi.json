@@ -4399,7 +4399,14 @@
         "teamBody": "Sinut on kutsuttu liittymään tähän tiimiin.",
         "teamJoined": "Olet jo tässä tiimissä.",
         "join": "Liity tiimiin",
-        "done": "Valmis"
+        "done": "Valmis",
+        "teamFrom": "{name} kutsui sinut tähän tiimiin.",
+        "groupBody": "Sinut on kutsuttu tähän ryhmään.",
+        "groupFrom": "{name} kutsui sinut tähän ryhmään.",
+        "groupJoined": "Olet jo tässä ryhmässä.",
+        "joinGroup": "Liity ryhmään",
+        "notNow": "Ei nyt",
+        "groupUntitled": "Ryhmä"
       },
       "blocked": {
         "none": "Et ole estänyt ketään.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Viikonlopun kiipeily",
         "create": "Luo ryhmä",
         "noOneToAdd": "Ei vielä ketään lisättäväksi. Lisää ensin ystäviä tai liity tiimiin.",
-        "open": "Avaa ryhmä"
+        "open": "Avaa ryhmä",
+        "linkOff": "Poista käytöstä",
+        "linkHint": "Kuka tahansa linkin saanut voi liittyä ryhmään.",
+        "linkMake": "Luo linkki"
       },
       "leaveChannel": {
         "title": "Poistutaanko kanavalta #{name}?",

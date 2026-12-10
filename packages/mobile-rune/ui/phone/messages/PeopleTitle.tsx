@@ -412,6 +412,7 @@ function MembersPage({ conversation, go }: { conversation: SocialConversation; g
   return (
     <col w="full">
       {conversation.kind === "group" ? <Row id="phone-people-members-add" icon="person-plus" label={t("messages.phone.addPeople")} onPress={() => go("add")} /> : null}
+      {conversation.kind === "group" && conversation.canSend && members?.some((m) => m.id === meId && m.role === "owner") ? <GroupLinkRow conversationId={conversation.id} /> : null}
       {!members ? <Spinner color={c.textMuted} /> : null}
       {(members ?? []).map((m) => (
         <row key={m.id} id={`phone-people-member-${m.handle}`} role="button" label={m.name} focusable h={56} gap={12} align="center" {...PRESS} onPress={() => void act(m)}>
@@ -501,3 +502,30 @@ function InvitesPage({ conversation }: { conversation: SocialConversation }) {
 }
 
 export type { ReactNode };
+/** A group's invite link, for its owner: make one (7 days), copy or share it, turn it off. */
+function GroupLinkRow({ conversationId }: { conversationId: string }) {
+  const t = useT();
+  const [link, setLink] = useState<SocialInvite | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const now = Date.now();
+    void socialCall("social.invites", { groupId: conversationId }).then(
+      (r) => live && setLink(r.invites.find((i) => (i.expiresAt === null || i.expiresAt > now) && (i.maxUses === null || i.uses < i.maxUses)) ?? null),
+      () => live && setLink(null),
+    );
+    return () => void (live = false);
+  }, [conversationId]);
+  const press = async () => {
+    if (link === undefined) return;
+    if (!link) {
+      const made = await socialCall("social.createInvite", { groupId: conversationId, expiresInMs: 7 * 24 * 60 * 60_000 }).catch(fail(t));
+      if (made) (setLink(made), notifySuccess());
+      return;
+    }
+    const picked = await phoneMenu("phone-people-group-link", [{ id: "copy", label: t("messages.addFriend.copy") }, { id: "share", label: t("messages.phone.share") }, { id: "off", label: t("messages.team.group.linkOff"), destructive: true, separatorBefore: true }], t("mobile.common.cancel"));
+    if (picked === "copy") void rune().clipboard.writeText(link.url).then(() => notifySuccess());
+    if (picked === "share") __native.post(JSON.stringify({ cmd: "share", text: link.url }));
+    if (picked === "off") await socialCall("social.revokeInvite", { groupId: conversationId, code: link.code }).then(() => setLink(null), fail(t));
+  };
+  return <Row id="phone-people-group-link" icon="link" label={link ? t("messages.team.invite.link") : t("messages.team.group.linkMake")} detail={link ? link.url.replace(/^https?:\/\//u, "") : undefined} onPress={() => void press()} />;
+}

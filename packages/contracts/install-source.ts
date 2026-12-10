@@ -1,3 +1,5 @@
+import { SOCIAL_INVITE_CODE_PATTERN } from "./backend/social.js";
+
 // The stella.sh guide an install came from. The /how pages link Download to
 // /download/<platform>?from=<niche>/<slug>, the site forwards `from` onto the
 // launcher's download URL, and the browser records that URL on the file it
@@ -136,3 +138,25 @@ export const parseInstallGuide = (value: unknown): InstallGuide | null => {
 
 export const installGuideUrl = (id: string, origin = "https://stella.sh"): string =>
   `${origin.replace(/\/+$/, "")}/how/${id}/start.json`;
+
+/** A Messages invite code as it travels (`invite=` on a download, stella.sh/i/<code>), or null. */
+export const cleanInviteCode = (value: unknown): string | null => {
+  if (typeof value !== "string") return null;
+  const code = value.trim().toLowerCase();
+  return SOCIAL_INVITE_CODE_PATTERN.test(code) ? code : null;
+};
+
+/** The invite steps stella.sh counts (`invite/<step>:<friend|group|team>`); the app sends the last three. */
+export const INVITE_SITE_EVENTS = ["invite/view", "invite/open-app", "invite/download", "invite/invalid", "invite/install", "invite/accept", "invite/join"] as const;
+export type InviteSiteEvent = (typeof INVITE_SITE_EVENTS)[number];
+
+/** `stella://invite/<code>`: an invite opened in an installed Stella. */
+export const inviteLinkCode = (raw: string, protocol = "stella"): string | null => {
+  try {
+    const url = new URL(raw.trim());
+    if (url.protocol.toLowerCase() !== `${protocol.toLowerCase()}:` || url.hostname.toLowerCase() !== "invite") return null;
+    return cleanInviteCode(url.pathname.replace(/^\/+|\/+$/g, "")) ?? cleanInviteCode(url.searchParams.get("code"));
+  } catch {
+    return null;
+  }
+};

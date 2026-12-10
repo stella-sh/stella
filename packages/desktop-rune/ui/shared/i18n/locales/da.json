@@ -4399,7 +4399,14 @@
         "teamBody": "Du er blevet inviteret til dette team.",
         "teamJoined": "Du er allerede med i dette team.",
         "join": "Tilslut dig teamet",
-        "done": "Færdig"
+        "done": "Færdig",
+        "teamFrom": "{name} har inviteret dig til dette team.",
+        "groupBody": "Du er inviteret til denne gruppe.",
+        "groupFrom": "{name} har inviteret dig til denne gruppe.",
+        "groupJoined": "Du er allerede i denne gruppe.",
+        "joinGroup": "Bliv en del af gruppen",
+        "notNow": "Ikke nu",
+        "groupUntitled": "Gruppe"
       },
       "blocked": {
         "none": "Du har ikke blokeret nogen.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Klatring i weekenden",
         "create": "Opret gruppe",
         "noOneToAdd": "Ingen at tilføje endnu. Tilføj venner, eller gå med i et team først.",
-        "open": "Åbn gruppe"
+        "open": "Åbn gruppe",
+        "linkOff": "Slå fra",
+        "linkHint": "Alle med linket kan blive en del af gruppen.",
+        "linkMake": "Lav et link"
       },
       "leaveChannel": {
         "title": "Forlad #{name}?",

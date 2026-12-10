@@ -4,6 +4,9 @@ import { useLocale } from "@/shared/i18n";
 import { setPushLocale } from "../../native/push";
 import { useSocialAvailable, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
 import { messagesPage, openStella } from "./state";
+import { provideMessagesLinks } from "../../../../desktop-rune/ui/features/messages/messages-links";
+import { openExternalUrl } from "@/platform/desktop/open-external";
+import { inviteCodeOf, usePendingInvite } from "./invite";
 import { fixed, fontSize, radius } from "../../../../desktop-rune/ui/theme";
 import { useTokens } from "../../../../desktop-rune/ui/theme";
 
@@ -36,6 +39,7 @@ export function MessagesBadgeSync() {
   const inbox = useSocialInbox();
   const available = useSocialAvailable();
   const { user } = useAuthSessionState();
+  useInviteHost(available, inbox === undefined ? "loading" : inbox.me ? "ready" : "none");
   // Pushes are worded by the server in the app's language.
   const locale = useLocale();
   useEffect(() => setPushLocale(locale), [locale]);
@@ -60,4 +64,34 @@ export function MessagesBadgeSync() {
     } catch {}
   }, [inbox, unread, available]);
   return null;
+}
+/**
+ * A waiting invite: someone signed in without a Messages profile is taken to setting one up (the drawer's list
+ * shows it), then the invite page opens. An invite link tapped in a message opens it the same way.
+ */
+function useInviteHost(available: boolean, profile: "loading" | "none" | "ready") {
+  const invite = usePendingInvite();
+  const shown = useRef<string | null>(null);
+  const nudged = useRef<string | null>(null);
+  useEffect(() => {
+    provideMessagesLinks({
+      openInvite: (url) => {
+        const code = inviteCodeOf(url);
+        if (code) messagesPage.open({ name: "invite", code });
+        else openExternalUrl(url);
+      },
+    });
+  }, []);
+  useEffect(() => {
+    if (profile !== "ready") shown.current = null;
+    if (!invite || !available) return;
+    if (profile === "none" && nudged.current !== invite) {
+      nudged.current = invite;
+      messagesPage.open({ name: "list" });
+      return;
+    }
+    if (profile !== "ready" || shown.current === invite) return;
+    shown.current = invite;
+    messagesPage.open({ name: "invite", code: invite });
+  }, [invite, available, profile]);
 }

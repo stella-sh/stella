@@ -4458,7 +4458,14 @@
         "teamBody": "Você recebeu um convite para entrar nesta equipe.",
         "teamJoined": "Você já faz parte desta equipe.",
         "join": "Entrar na equipe",
-        "done": "Concluído"
+        "done": "Concluído",
+        "teamFrom": "{name} convidou você para entrar nesta equipe.",
+        "groupBody": "Você foi convidado para entrar neste grupo.",
+        "groupFrom": "{name} convidou você para entrar neste grupo.",
+        "groupJoined": "Você já está neste grupo.",
+        "joinGroup": "Entrar no grupo",
+        "notNow": "Agora não",
+        "groupUntitled": "Grupo"
       },
       "blocked": {
         "none": "Você não bloqueou ninguém.",
@@ -4709,7 +4716,10 @@
         "namePlaceholder": "Escalada no fim de semana",
         "create": "Criar grupo",
         "noOneToAdd": "Ninguém para adicionar ainda. Primeiro adicione amigos ou entre em uma equipe.",
-        "open": "Abrir grupo"
+        "open": "Abrir grupo",
+        "linkOff": "Desativar",
+        "linkHint": "Qualquer pessoa com o link pode entrar neste grupo.",
+        "linkMake": "Criar link"
       },
       "leaveChannel": {
         "title": "Sair de #{name}?",

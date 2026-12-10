@@ -4399,7 +4399,14 @@
         "teamBody": "Je bent uitgenodigd voor dit team.",
         "teamJoined": "Je zit al in dit team.",
         "join": "Deelnemen aan team",
-        "done": "Klaar"
+        "done": "Klaar",
+        "teamFrom": "{name} heeft je uitgenodigd voor dit team.",
+        "groupBody": "Je bent uitgenodigd voor deze groep.",
+        "groupFrom": "{name} heeft je uitgenodigd voor deze groep.",
+        "groupJoined": "Je zit al in deze groep.",
+        "joinGroup": "Lid worden van groep",
+        "notNow": "Niet nu",
+        "groupUntitled": "Groep"
       },
       "blocked": {
         "none": "Je hebt niemand geblokkeerd.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Weekendje klimmen",
         "create": "Groep maken",
         "noOneToAdd": "Nog niemand om toe te voegen. Voeg eerst vrienden toe of neem deel aan een team.",
-        "open": "Groep openen"
+        "open": "Groep openen",
+        "linkOff": "Uitzetten",
+        "linkHint": "Iedereen met de link kan lid worden van deze groep.",
+        "linkMake": "Link maken"
       },
       "leaveChannel": {
         "title": "#{name} verlaten?",

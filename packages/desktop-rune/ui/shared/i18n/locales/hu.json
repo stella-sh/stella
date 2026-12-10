@@ -4399,7 +4399,14 @@
         "teamBody": "Meghívtak, hogy csatlakozz ehhez a csapathoz.",
         "teamJoined": "Már tagja vagy ennek a csapatnak.",
         "join": "Csatlakozás a csapathoz",
-        "done": "Kész"
+        "done": "Kész",
+        "teamFrom": "{name} meghívott ebbe a csapatba.",
+        "groupBody": "Meghívást kaptál ebbe a csoportba.",
+        "groupFrom": "{name} meghívott ebbe a csoportba.",
+        "groupJoined": "Már tagja vagy ennek a csoportnak.",
+        "joinGroup": "Csatlakozás a csoporthoz",
+        "notNow": "Most nem",
+        "groupUntitled": "Csoport"
       },
       "blocked": {
         "none": "Senkit sem tiltottál le.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Hétvégi mászás",
         "create": "Csoport létrehozása",
         "noOneToAdd": "Még nincs kit hozzáadni. Előbb adj hozzá barátokat, vagy csatlakozz egy csapathoz.",
-        "open": "Csoport megnyitása"
+        "open": "Csoport megnyitása",
+        "linkOff": "Kikapcsolás",
+        "linkHint": "A linkkel bárki csatlakozhat a csoporthoz.",
+        "linkMake": "Link létrehozása"
       },
       "leaveChannel": {
         "title": "Kilépsz innen: #{name}?",

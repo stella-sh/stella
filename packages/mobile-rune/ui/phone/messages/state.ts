@@ -48,7 +48,8 @@ export type MessagesPage =
   | { name: "new-team" }
   | { name: "search" }
   | { name: "browse"; communityId: string }
-  | { name: "profile" };
+  | { name: "profile" }
+  | { name: "invite"; code: string };
 
 let page: MessagesPage = { name: "list" };
 const listeners = new Set<() => void>();

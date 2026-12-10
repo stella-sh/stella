@@ -17,12 +17,13 @@ import { rune } from "../../../../desktop-rune/ui/chat/engine";
 import type { PhoneInsets } from "../insets";
 import { glyph } from "../icons";
 import { phoneMenu, phoneSheet } from "../ask";
-import { Button, DrawerPage, DrawerTitle, errorText, Field, GlassCircle, Hairline, Note, PanelPageHeader, PRESS, Rise, SectionLabel, Spinner, tapLight, TEXT, notifySuccess, useRn, Toggle, SettingsRow } from "../kit";
+import { rt, Button, DrawerPage, DrawerTitle, errorText, Field, GlassCircle, Hairline, Note, PanelPageHeader, PRESS, Rise, SectionLabel, Spinner, tapLight, TEXT, notifySuccess, useRn, Toggle, SettingsRow } from "../kit";
 import { useWarmMount } from "../stage";
 import { useDrawerBack, useDrawerSubpage } from "../nav";
 import { countLabel, UnreadBadge } from "./unread";
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName, useActionId, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
+import { answerPendingInvite, inviteCodeOf, inviteEventKind, recordInviteStep } from "./invite";
 import { systemLine, upload } from "./PeopleChat";
 import { peoplePlainText } from "../../../../desktop-rune/ui/features/messages/people-text";
 
@@ -108,6 +109,8 @@ function pageTitle(page: MessagesPage, t: ReturnType<typeof useT>, inbox: Social
       return t("messages.phone.newGroup");
     case "join-team":
       return t("messages.phone.joinTeam");
+    case "invite":
+      return t("messages.profile.invite.title");
     case "new-team":
       return t("messages.phone.newTeam");
     case "search":
@@ -129,6 +132,8 @@ function SubPage({ page, inbox }: { page: MessagesPage; inbox: SocialInbox | und
       return <NewGroupPage />;
     case "join-team":
       return <JoinTeamPage />;
+    case "invite":
+      return <InvitePage key={page.code} code={page.code} />;
     case "new-team":
       return <NewTeamPage />;
     case "search":
@@ -775,59 +780,128 @@ function NewGroupPage() {
   );
 }
 
-/** An invite link or its bare code. */
-const inviteCode = (text: string) => {
-  const trimmed = text.trim();
-  const m = trimmed.match(/\/i\/([\w-]+)/u);
-  return m ? m[1]! : trimmed.replace(/^.*\//u, "");
-};
-
 function JoinTeamPage() {
   const t = useT();
-  const tPlural = useTPlural();
-  const c = useRn();
   const [code, setCode] = useState("");
-  const [preview, setPreview] = useState<SocialInvitePreview | null>(null);
-  const look = useCall<SocialInvitePreview>();
-  const join = useCall<SocialInvitePreview & { conversationId?: string }>();
-  const check = async () => {
-    const bare = inviteCode(code);
-    const r = await look.run(() => socialCall("social.previewInvite", { code: bare }));
-    if (!r) return;
-    // A pasted link becomes its code: a whole URL doesn't fit the field's one line.
-    if (bare !== code) setCode(bare);
-    setPreview(r);
-  };
-  const accept = async () => {
-    const r = await join.run(() => socialCall("social.acceptInvite", { code: inviteCode(code) }));
-    if (!r) return;
-    notifySuccess();
-    if (r.conversationId) openConversation(r.conversationId);
-    else messagesPage.set({ name: "list" });
+  const [error, setError] = useState<string | null>(null);
+  // A pasted link (or code) opens the invite page: who or what it is, and one press to join.
+  const check = () => {
+    const found = inviteCodeOf(code);
+    if (found) messagesPage.set({ name: "invite", code: found });
+    else setError(t("messages.profile.invite.failedTitle"));
   };
   return (
     <col w="full" gap={14}>
       <Note>{t("messages.phone.joinHint")}</Note>
-      <Field id="phone-messages-invite" value={code} onChange={(v) => { setCode(v); setPreview(null); }} placeholder={t("messages.phone.invitePlaceholder")} onSubmit={() => void check()} />
-      {preview?.kind === "community" ? (
-        <row w="full" minH={ROW_H} py={8} px={12} gap={12} align="center" radius={radius["2xl"]} fill={c.surfaceInset}>
-          <TeamAvatar id={preview.community.id} name={preview.community.name} size={AVATAR} />
-          <col grow={1} minW={0}>
-            <text {...TEXT.listTitle} color={c.text} maxLines={1}>{preview.community.name}</text>
-            <text {...TEXT.listDetail} color={c.textMuted} maxLines={1}>{tPlural("messages.members", preview.community.memberCount)}</text>
-          </col>
-          <Button id="phone-messages-invite-join" size="sm" variant="primary" busy={join.busy} label={preview.joined ? t("messages.phone.open") : t("messages.phone.join")} onPress={() => void accept()} />
-        </row>
-      ) : preview?.kind === "friend" ? (
-        <PersonCard person={preview.person}>
-          <Button id="phone-messages-invite-friend" size="sm" variant="primary" busy={join.busy} label={t("messages.addFriend.send")} onPress={() => void accept()} />
-        </PersonCard>
-      ) : (
-        <Button id="phone-messages-invite-check" variant="primary" label={t("messages.phone.continue")} busy={look.busy} disabled={!code.trim()} onPress={() => void check()} />
-      )}
-      {look.error || join.error ? <Note tone="danger">{look.error ?? join.error}</Note> : null}
+      <Field id="phone-messages-invite" value={code} onChange={(v) => { setCode(v); setError(null); }} placeholder={t("messages.phone.invitePlaceholder")} onSubmit={check} />
+      <Button id="phone-messages-invite-check" variant="primary" label={t("messages.phone.continue")} disabled={!code.trim()} onPress={check} />
+      {error ? <Note tone="danger">{error}</Note> : null}
       <Hairline space={12} />
       <FootRow id="phone-messages-join-new-team" icon="plus" label={t("messages.phone.newTeam")} onPress={() => messagesPage.set({ name: "new-team" })} />
+    </col>
+  );
+}
+
+/** One press: counted, joined or added, and the person lands in the conversation it leads to. */
+async function acceptInvite(code: string, preview: SocialInvitePreview): Promise<SocialInvitePreview & { conversationId?: string }> {
+  const kind = inviteEventKind(preview);
+  recordInviteStep("invite/accept", kind);
+  const accepted = await socialCall("social.acceptInvite", { code });
+  recordInviteStep("invite/join", kind);
+  answerPendingInvite(code);
+  return accepted;
+}
+
+/** An invite: who or what (friend, group, Team), the primary answer, and Not now (which drops it). */
+function InvitePage({ code }: { code: string }) {
+  const t = useT();
+  const tPlural = useTPlural();
+  const c = useRn();
+  const [preview, setPreview] = useState<SocialInvitePreview | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const act = useCall<SocialInvitePreview & { conversationId?: string }>();
+  const contacts = useSocialContacts();
+  useEffect(() => {
+    let live = true;
+    void socialCall("social.previewInvite", { code }).then((p) => live && setPreview(p), (e: unknown) => live && setFailed(errorText(e)));
+    return () => void (live = false);
+  }, [code]);
+  const notNow = () => {
+    answerPendingInvite(code);
+    messagesPage.set({ name: "list" });
+  };
+  const accept = async () => {
+    if (!preview) return;
+    const r = await act.run(() => acceptInvite(code, preview));
+    if (!r) return;
+    notifySuccess();
+    if (r.conversationId) openConversation(r.conversationId);
+    else if (r.kind === "friend") setPreview(r);
+    else messagesPage.set({ name: "list" });
+  };
+  const dm = useCall<{ conversationId: string }>();
+  const message = async (personId: string) => {
+    const r = await dm.run(() => socialCall("social.openDm", { personId }));
+    if (!r) return;
+    answerPendingInvite(code);
+    openConversation(r.conversationId);
+  };
+  if (failed) {
+    return (
+      <col w="full" gap={14}>
+        <text {...TEXT.listTitle} color={c.text}>{t("messages.profile.invite.failedTitle")}</text>
+        <Note>{failed}</Note>
+        <Button id="phone-messages-invite-dismiss" label={t("messages.profile.invite.done")} onPress={notNow} />
+      </col>
+    );
+  }
+  if (!preview) return <Spinner color={c.textMuted} />;
+  let art: ReactNode;
+  let title: string;
+  let sub: string;
+  let body: string;
+  let primary: { id: string; label: string; run: () => void } | null = null;
+  let declinable = true;
+  if (preview.kind === "friend") {
+    const person = preview.person;
+    const relation = contacts?.friends.some((f) => f.id === person.id) ? "friend" : preview.relation;
+    art = <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={72} />;
+    title = person.name;
+    sub = `@${person.handle}`;
+    body = relation === "self" ? t("messages.profile.invite.yours") : relation === "friend" ? t("messages.profile.invite.friends", { name: person.name }) : relation === "outgoing" ? t("messages.profile.invite.requested", { name: person.name }) : relation === "blocked" ? t("messages.profile.invite.blocked", { name: person.name }) : t("messages.profile.invite.friendBody", { name: person.name });
+    if (relation === "friend") primary = { id: "phone-messages-invite-message", label: t("messages.profile.card.message"), run: () => void message(person.id) };
+    else if (relation === "none" || relation === "incoming") primary = { id: "phone-messages-invite-accept", label: t("messages.profile.card.addFriend"), run: () => void accept() };
+    declinable = relation === "none" || relation === "incoming";
+  } else if (preview.kind === "group") {
+    const group = preview.group;
+    title = group.title || t("messages.profile.invite.groupUntitled");
+    art = <GroupAvatar src={group.iconUrl} size={72} />;
+    sub = tPlural("messages.members", group.memberCount);
+    body = preview.joined ? t("messages.profile.invite.groupJoined") : preview.from ? t("messages.profile.invite.groupFrom", { name: preview.from.name }) : t("messages.profile.invite.groupBody");
+    primary = { id: "phone-messages-invite-join", label: preview.joined ? t("messages.phone.open") : t("messages.profile.invite.joinGroup"), run: () => void accept() };
+    declinable = !preview.joined;
+  } else {
+    const team = preview.community;
+    title = team.name;
+    art = <TeamAvatar id={team.id} name={team.name} src={team.iconUrl} size={72} />;
+    sub = tPlural("messages.members", team.memberCount);
+    body = preview.joined ? t("messages.profile.invite.teamJoined") : preview.from ? t("messages.profile.invite.teamFrom", { name: preview.from.name }) : t("messages.profile.invite.teamBody");
+    primary = { id: "phone-messages-invite-join", label: preview.joined ? t("messages.phone.open") : t("messages.profile.invite.join"), run: () => void accept() };
+    declinable = !preview.joined;
+  }
+  return (
+    <col id="phone-messages-invite-card" w="full" gap={16} align="center" pt={8}>
+      {art}
+      <col w="full" gap={2} align="center">
+        <text {...rt(22, 700, -0.4, 28)} color={c.text} textAlign="center" maxLines={2}>{title}</text>
+        <text {...TEXT.listDetail} color={c.textMuted} textAlign="center" maxLines={1}>{sub}</text>
+      </col>
+      <text {...TEXT.listDetail} size={15} color={c.text} textAlign="center">{body}</text>
+      {act.error || dm.error ? <Note tone="danger">{act.error ?? dm.error}</Note> : null}
+      <col w="full" gap={8}>
+        {primary ? <Button id={primary.id} variant="primary" w="full" label={primary.label} busy={act.busy || dm.busy} onPress={primary.run} /> : null}
+        {declinable ? <Button id="phone-messages-invite-not-now" w="full" label={t("messages.profile.invite.notNow")} disabled={act.busy} onPress={notNow} /> : <Button id="phone-messages-invite-done" w="full" label={t("messages.profile.invite.done")} onPress={notNow} />}
+      </col>
     </col>
   );
 }

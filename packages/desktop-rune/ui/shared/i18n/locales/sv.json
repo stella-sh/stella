@@ -4399,7 +4399,14 @@
         "teamBody": "Du har bjudits in till det här teamet.",
         "teamJoined": "Du är redan med i det här teamet.",
         "join": "Gå med i teamet",
-        "done": "Klar"
+        "done": "Klar",
+        "teamFrom": "{name} har bjudit in dig till det här teamet.",
+        "groupBody": "Du är inbjuden till den här gruppen.",
+        "groupFrom": "{name} har bjudit in dig till den här gruppen.",
+        "groupJoined": "Du är redan med i den här gruppen.",
+        "joinGroup": "Gå med i gruppen",
+        "notNow": "Inte nu",
+        "groupUntitled": "Grupp"
       },
       "blocked": {
         "none": "Du har inte blockerat någon.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Helgklättring",
         "create": "Skapa grupp",
         "noOneToAdd": "Ingen att lägga till än. Lägg till vänner eller gå med i ett team först.",
-        "open": "Öppna grupp"
+        "open": "Öppna grupp",
+        "linkOff": "Stäng av",
+        "linkHint": "Alla med länken kan gå med i gruppen.",
+        "linkMake": "Skapa en länk"
       },
       "leaveChannel": {
         "title": "Lämna #{name}?",

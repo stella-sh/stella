@@ -4458,7 +4458,14 @@
         "teamBody": "Ai primit o invitație în această echipă.",
         "teamJoined": "Faci deja parte din această echipă.",
         "join": "Alătură-te echipei",
-        "done": "Gata"
+        "done": "Gata",
+        "teamFrom": "{name} te-a invitat în această echipă.",
+        "groupBody": "Ai fost invitat în acest grup.",
+        "groupFrom": "{name} te-a invitat în acest grup.",
+        "groupJoined": "Ești deja în acest grup.",
+        "joinGroup": "Intră în grup",
+        "notNow": "Nu acum",
+        "groupUntitled": "Grup"
       },
       "blocked": {
         "none": "Nu ai blocat pe nimeni.",
@@ -4709,7 +4716,10 @@
         "namePlaceholder": "Escaladă în weekend",
         "create": "Creează grupul",
         "noOneToAdd": "Încă nu ai pe cine adăuga. Adaugă mai întâi prieteni sau alătură-te unei echipe.",
-        "open": "Deschide grupul"
+        "open": "Deschide grupul",
+        "linkOff": "Dezactivează",
+        "linkHint": "Oricine are linkul poate intra în acest grup.",
+        "linkMake": "Creează un link"
       },
       "leaveChannel": {
         "title": "Ieși din #{name}?",

@@ -4399,7 +4399,14 @@
         "teamBody": "Bu ekibe katılmaya davet edildin.",
         "teamJoined": "Zaten bu ekiptesin.",
         "join": "Ekibe katıl",
-        "done": "Tamam"
+        "done": "Tamam",
+        "teamFrom": "{name} seni bu ekibe davet etti.",
+        "groupBody": "Bu gruba davet edildin.",
+        "groupFrom": "{name} seni bu gruba davet etti.",
+        "groupJoined": "Zaten bu gruptasın.",
+        "joinGroup": "Gruba katıl",
+        "notNow": "Şimdi değil",
+        "groupUntitled": "Grup"
       },
       "blocked": {
         "none": "Kimseyi engellemedin.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Hafta sonu tırmanışı",
         "create": "Grup oluştur",
         "noOneToAdd": "Henüz eklenecek kimse yok. Önce arkadaş ekle ya da bir ekibe katıl.",
-        "open": "Grubu aç"
+        "open": "Grubu aç",
+        "linkOff": "Kapat",
+        "linkHint": "Bağlantıya sahip herkes bu gruba katılabilir.",
+        "linkMake": "Bağlantı oluştur"
       },
       "leaveChannel": {
         "title": "#{name} kanalından ayrılmak istiyor musun?",

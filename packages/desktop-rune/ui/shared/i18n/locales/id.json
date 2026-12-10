@@ -4338,7 +4338,14 @@
         "teamBody": "Kamu diundang untuk bergabung dengan tim ini.",
         "teamJoined": "Kamu sudah ada di tim ini.",
         "join": "Gabung ke tim",
-        "done": "Selesai"
+        "done": "Selesai",
+        "teamFrom": "{name} mengundang Anda bergabung ke tim ini.",
+        "groupBody": "Anda diundang bergabung ke grup ini.",
+        "groupFrom": "{name} mengundang Anda bergabung ke grup ini.",
+        "groupJoined": "Anda sudah ada di grup ini.",
+        "joinGroup": "Gabung ke grup",
+        "notNow": "Nanti saja",
+        "groupUntitled": "Grup"
       },
       "blocked": {
         "none": "Kamu belum memblokir siapa pun.",
@@ -4585,7 +4592,10 @@
         "namePlaceholder": "Panjat tebing akhir pekan",
         "create": "Buat grup",
         "noOneToAdd": "Belum ada yang bisa ditambahkan. Tambahkan teman atau gabung ke tim dulu.",
-        "open": "Buka grup"
+        "open": "Buka grup",
+        "linkOff": "Matikan",
+        "linkHint": "Siapa pun yang punya tautan bisa bergabung ke grup ini.",
+        "linkMake": "Buat tautan"
       },
       "leaveChannel": {
         "title": "Keluar dari #{name}?",

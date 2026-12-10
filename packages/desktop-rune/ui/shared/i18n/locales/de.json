@@ -4399,7 +4399,14 @@
         "teamBody": "Du wurdest eingeladen, diesem Team beizutreten.",
         "teamJoined": "Du bist bereits in diesem Team.",
         "join": "Team beitreten",
-        "done": "Fertig"
+        "done": "Fertig",
+        "teamFrom": "{name} hat dich in dieses Team eingeladen.",
+        "groupBody": "Du wurdest in diese Gruppe eingeladen.",
+        "groupFrom": "{name} hat dich in diese Gruppe eingeladen.",
+        "groupJoined": "Du bist schon in dieser Gruppe.",
+        "joinGroup": "Gruppe beitreten",
+        "notNow": "Nicht jetzt",
+        "groupUntitled": "Gruppe"
       },
       "blocked": {
         "none": "Du hast niemanden blockiert.",
@@ -4648,7 +4655,10 @@
         "namePlaceholder": "Klettern am Wochenende",
         "create": "Gruppe erstellen",
         "noOneToAdd": "Noch niemand zum Hinzufügen. Füge zuerst Freunde hinzu oder tritt einem Team bei.",
-        "open": "Gruppe öffnen"
+        "open": "Gruppe öffnen",
+        "linkOff": "Deaktivieren",
+        "linkHint": "Alle mit dem Link können der Gruppe beitreten.",
+        "linkMake": "Link erstellen"
       },
       "leaveChannel": {
         "title": "#{name} verlassen?",
