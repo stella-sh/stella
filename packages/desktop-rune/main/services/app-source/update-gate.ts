@@ -7,8 +7,9 @@ import { installs, LAUNCHER_MANIFEST } from "./update-plan.js";
 import { hostRunsInEngine } from "@stella/node-shared/shared/engine-native";
 import { bunExecutable } from "@stella/node-shared/shared/bun-executable";
 import { manifestEscapes } from "@stella/node-shared/app-source/draft-deps.js";
+import { touchesRuntimeSource } from "@stella/node-shared/shared/runtime-source-stamp.js";
 
-export type GateResult = { ok: true; bootBundles?: string } | { ok: false; output: string };
+export type GateResult = { ok: true; bootBundles?: string; runtimeChecked?: boolean } | { ok: false; output: string };
 
 type Log = (event: string, data: Record<string, unknown>) => void;
 
@@ -251,7 +252,7 @@ const changedFiles = async (cwd: string, from: string, to: string) => {
 };
 
 export type ScratchBuild =
-  | { ok: true; ms: number; bootBundles?: string }
+  | { ok: true; ms: number; bootBundles?: string; runtimeChecked?: boolean }
   | { ok: false; ms: number; output: string };
 
 export type KeepBootBundles = { into: string; env: Record<string, string | undefined>; log: Log; bun?: string };
@@ -397,6 +398,77 @@ export const adoptBootBundles = async (cwd: string, kept: string, log: Log): Pro
   }
 };
 
+const START_CHECK = path.join("packages", "runtime", "headless", "start-check.ts");
+const START_CHECK_TIMEOUT_MS = 5 * 60_000;
+
+export type RuntimeStartCheck =
+  | { ok: true; ms: number; skipped?: string; aot?: string }
+  | { ok: false; ms: number; step: string; output: string; definite: boolean };
+
+/** Steps whose failure says the version's own code doesn't start, whatever this computer is doing. */
+const DEFINITE_STEPS = new Set(["aot", "worker", "extensions", "harness"]);
+
+/**
+ * Starts `tree`'s runtime the way the app does, in a throwaway data folder with no account and no network, with that
+ * tree's own `start-check.ts`: its precompiled build has to compile (unless `aot` is false), its worker has to come up
+ * with every extension loaded, and a chat's agent harness has to open. A version without the script predates the check
+ * and is let through as before.
+ */
+export const checkRuntimeStarts = async (
+  tree: string,
+  log: Log,
+  options: ScratchOptions & { work: string; aot?: boolean; why?: string },
+): Promise<RuntimeStartCheck> => {
+  const startedAt = Date.now();
+  const script = path.join(tree, START_CHECK);
+  if (!(await isFile(script))) {
+    log("app-source.runtime-check", { ok: true, skipped: "this version has no start check", why: options.why });
+    return { ok: true, ms: 0, skipped: "this version has no start check" };
+  }
+  let result: { code: number; stdout: string; stderr: string } | null = null;
+  let failure = "";
+  try {
+    result = await run(
+      bunExecutable(),
+      [script, "--work", options.work, ...(options.aot === false ? ["--no-aot"] : [])],
+      { cwd: tree, timeoutMs: START_CHECK_TIMEOUT_MS, background: options.background, signal: options.signal },
+    );
+  } catch (error) {
+    failure = error instanceof Error ? error.message : String(error);
+  } finally {
+    await removeScratchDir(options.work).catch(() => undefined);
+  }
+  const ms = Date.now() - startedAt;
+  const verdict = (result?.stdout ?? "")
+    .split("\n")
+    .reverse()
+    .map((line) => {
+      try {
+        return JSON.parse(line) as { kind?: string; ok?: boolean; step?: string; detail?: string; aot?: string };
+      } catch {
+        return null;
+      }
+    })
+    .find((line) => line?.kind === "start-check");
+  if (verdict?.ok === true && result?.code === 0) {
+    log("app-source.runtime-check", { ok: true, ms, aot: verdict.aot, why: options.why });
+    return { ok: true, ms, ...(verdict.aot ? { aot: verdict.aot } : {}) };
+  }
+  const step = verdict?.step ?? (failure ? "check" : "worker");
+  const output = [
+    step === "aot"
+      ? "Stella's precompiled runtime doesn't build from this version:"
+      : step === "check" || step === "timeout"
+        ? "Stella's runtime couldn't be started to check this version:"
+        : "Stella's runtime doesn't start with this version:",
+    verdict?.detail || failure || `${result?.stdout ?? ""}\n${result?.stderr ?? ""}`.trim(),
+  ]
+    .join("\n")
+    .slice(0, OUTPUT_LIMIT);
+  const definite = DEFINITE_STEPS.has(step);
+  log("app-source.runtime-check", { ok: false, ms, step, definite, why: options.why, output: output.slice(0, 1_500) });
+  return { ok: false, ms, step, output, definite };
+};
 export const buildOnScratch = async (args: {
   cwd: string;
   commit: string;
@@ -414,6 +486,10 @@ export const buildOnScratch = async (args: {
    * never pass it strands the install on every release that adds one.
    */
   installPackagesIfLinkedFails?: boolean;
+  /** Also start the commit's runtime (checkRuntimeStarts): for a change to what the runtime worker runs. */
+  checkRuntime?: { log: Log };
+  /** Only the runtime check: for a change the host bundle doesn't take. */
+  skipHostBuild?: boolean;
 }): Promise<ScratchBuild> => {
   const { cwd, commit, scratch } = args;
   const options = { background: args.background, signal: args.signal };
@@ -428,12 +504,22 @@ export const buildOnScratch = async (args: {
     }
     await copyEnvFiles(cwd, scratch);
     const builder = path.join(scratch, RUNE_HOST_BUILDER);
-    const result = await run(bunExecutable(), [builder], {
-      cwd: path.dirname(builder),
-      timeoutMs: BUILD_TIMEOUT_MS,
+    const result = args.skipHostBuild
+      ? { code: 0, stdout: "", stderr: "" }
+      : await run(bunExecutable(), [builder], {
+          cwd: path.dirname(builder),
+          timeoutMs: BUILD_TIMEOUT_MS,
+          ...options,
+        });
+    if (result.code !== 0 || !args.checkRuntime || args.signal?.aborted) return { result, skipped, filter, runtimeChecked: false };
+    const started = await checkRuntimeStarts(scratch, args.checkRuntime.log, {
       ...options,
+      work: `${scratch}-start-check`,
+      why: filter ? "check" : "check (whole tree)",
     });
-    return { result, skipped, filter };
+    return started.ok
+      ? { result, skipped, filter, runtimeChecked: true }
+      : { result: { code: 1, stdout: "", stderr: started.output }, skipped, filter, runtimeChecked: false };
   };
   try {
     let attempt;
@@ -459,7 +545,7 @@ export const buildOnScratch = async (args: {
       await fs.cp(path.join(cwd, GRAPH_CONFIGS), path.join(scratch, GRAPH_CONFIGS), { recursive: true }).catch(() => {});
       await warmEngineUnits(args.warmUnits.engine, scratch, args.warmUnits.log, { ...options, unitsInto: cwd });
     }
-    return { ok: true, ms, ...(bootBundles ? { bootBundles } : {}) };
+    return { ok: true, ms, ...(bootBundles ? { bootBundles } : {}), ...(attempt.runtimeChecked ? { runtimeChecked: true } : {}) };
   } finally {
     await removeScratchDir(scratch);
   }
@@ -525,7 +611,8 @@ export const checkMergedUpdate = async (
   options: { background?: boolean; signal?: AbortSignal; nodeModulesSource?: string; files?: string[]; keepBootBundles?: KeepBootBundles; warmUnits?: WarmUnits } = {},
 ): Promise<GateResult> => {
   const files = options.files ?? (await changedFiles(cwd, "HEAD", commit));
-  if (files && !(await touchesBundleInputs(cwd, files))) {
+  const runtime = !files || touchesRuntimeSource(files);
+  if (files && !runtime && !(await touchesBundleInputs(cwd, files))) {
     log("app-source.update-gate", { code: 0, ms: 0, skipped: "no build inputs changed" });
     return { ok: true };
   }
@@ -562,9 +649,12 @@ export const checkMergedUpdate = async (
       ...options,
       nodeModulesSource,
       installPackagesIfLinkedFails: hasDepFiles && !nodeModulesSource,
+      ...(runtime ? { checkRuntime: { log } } : {}),
     });
-    log("app-source.update-gate", { code: result.ok ? 0 : 1, ms: result.ms });
-    return result.ok ? { ok: true, ...(result.bootBundles ? { bootBundles: result.bootBundles } : {}) } : { ok: false, output: result.output };
+    log("app-source.update-gate", { code: result.ok ? 0 : 1, ms: result.ms, runtime });
+    return result.ok
+      ? { ok: true, ...(result.bootBundles ? { bootBundles: result.bootBundles } : {}), ...(result.runtimeChecked ? { runtimeChecked: true } : {}) }
+      : { ok: false, output: result.output };
   } finally {
     await stagedCleanup?.();
   }

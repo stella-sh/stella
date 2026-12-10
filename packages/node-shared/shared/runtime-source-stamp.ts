@@ -49,6 +49,15 @@ const STAMPED_SUFFIXES = new Set([
   ".json",
 ]);
 
+/** Whether changing these checkout files (POSIX paths from the checkout root) changes what the runtime worker runs. */
+export const touchesRuntimeSource = (files: readonly string[]): boolean =>
+  files.some(
+    (file) =>
+      STAMP_EXTRA_FILES.includes(file) ||
+      STAMP_EXTRA_DIRS.some((dir) => file.startsWith(`${dir}/`)) ||
+      STAMP_ROOTS.some((root) => file.startsWith(`${root}/`)),
+  );
+
 const toPosix = (value: string): string => value.split(path.sep).join("/");
 
 const isStampedFile = (name: string): boolean =>

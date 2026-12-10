@@ -46,6 +46,8 @@ export type PreparedUpdate = {
   to: string | null;
   gate: GateResult | null;
   bundles: boolean;
+  /** The check started this version's runtime (checkRuntimeStarts) and it came up. */
+  runtimeChecked?: boolean;
   bootBundles?: string;
   depsPureJs?: boolean;
   depsReason?: string;
@@ -878,6 +880,7 @@ export class UpdatePreparer {
       tree,
       gate,
       bundles,
+      ...(gate?.ok && gate.runtimeChecked ? { runtimeChecked: true } : {}),
       ...(bootBundles ? { bootBundles } : {}),
       ...(depsPureJs !== undefined ? { depsPureJs } : {}),
       ...(depsReason ? { depsReason } : {}),
@@ -890,6 +893,7 @@ export class UpdatePreparer {
       files: paths.length,
       gate: gate ? gate.ok : null,
       bundles,
+      runtimeChecked: Boolean(gate?.ok && gate.runtimeChecked),
       bootBundles: Boolean(bootBundles),
       install,
       ms: done.ms,
