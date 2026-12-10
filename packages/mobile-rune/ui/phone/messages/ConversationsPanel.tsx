@@ -23,7 +23,7 @@ import { useDrawerBack, useDrawerSubpage } from "../nav";
 import { countLabel, UnreadBadge } from "./unread";
 import { firstName, messagesPage, newClientId, openConversation, openStella, shownName, useActionId, useMessagesPage, type MessagesPage } from "./state";
 import { jumpTo } from "./jump";
-import { upload } from "./PeopleChat";
+import { systemLine, upload } from "./PeopleChat";
 
 /** Says who couldn't be added to a group, channel or team: one line each, never why. */
 export function tellNotAdded(ids: readonly string[] | undefined, people: readonly { id: string; name: string; nickname?: string | null }[], t: ReturnType<typeof useT>): void {
@@ -335,6 +335,8 @@ function Unread({ conversation }: { conversation: SocialConversation }) {
 function preview(conversation: SocialConversation, meId: string | undefined, t: ReturnType<typeof useT>): string {
   const last = conversation.last;
   if (!last) return conversation.kind === "dm" && conversation.peer ? `@${conversation.peer.handle}` : "";
+  // A conversation event reads as the timeline tells it ("You added Ana"), in the viewer's language.
+  if (last.system) return systemLine(last.system, (id) => last.names?.[id], meId, t);
   const text = last.text || t("messages.photo");
   if (last.authorId && last.authorId === meId) return `${t("messages.list.you")}: ${text}`;
   if (conversation.kind !== "dm" && last.authorName) return `${firstName(last.authorName)}: ${text}`;

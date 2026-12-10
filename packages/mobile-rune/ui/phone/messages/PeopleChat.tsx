@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import type { SocialMessage, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
+import type { SocialMessage, SocialPerson, SocialSystemEvent, SocialThread } from "@stella/contracts/backend/social";
 import type { ChatContext } from "@/shared/types/desktop";
 import { useT } from "@/shared/i18n";
 import { Icon } from "../../../../desktop-rune/ui/kit";
@@ -67,9 +67,13 @@ function buildRows(messages: SocialMessage[], unreadFrom: number | null): Row[] 
 
 /** A conversation event as a line; the viewer's own are told in the second person ("You started this group"), as on the desktop. */
 function systemText(m: SocialMessage, people: Record<string, SocialPerson>, meId: string | undefined, t: ReturnType<typeof useT>): string {
+  return systemLine(m.system!, (id) => people[id]?.name, meId, t);
+}
+
+/** The same line from an event and a way to name people: the timeline's people, or a list row's `names`. */
+export function systemLine(e: SocialSystemEvent, nameOf: (id: string) => string | undefined, meId: string | undefined, t: ReturnType<typeof useT>): string {
   const mine = (id: string | undefined) => Boolean(meId && id === meId);
-  const name = (id: string | undefined) => (mine(id) ? t("messages.you") : id ? firstName(people[id]?.name) || t("messages.someone") : t("messages.someone"));
-  const e = m.system!;
+  const name = (id: string | undefined) => (mine(id) ? t("messages.you") : id ? firstName(nameOf(id)) || t("messages.someone") : t("messages.someone"));
   const byMe = e.event !== "call_ended" && mine(e.actorId);
   switch (e.event) {
     case "created":
