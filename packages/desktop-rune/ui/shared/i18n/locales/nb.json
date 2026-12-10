@@ -3513,6 +3513,7 @@
     },
     "models": {
       "title": "Modeller",
+      "aiLabel": "KI",
       "showInComposer": "Vis i meldingsfeltet"
     },
     "sidebar": {

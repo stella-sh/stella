@@ -3545,6 +3545,7 @@
     },
     "models": {
       "title": "Modele",
+      "aiLabel": "AI",
       "showInComposer": "Pokaż w polu wiadomości"
     },
     "sidebar": {

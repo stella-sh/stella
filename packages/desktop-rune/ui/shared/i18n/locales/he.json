@@ -3529,6 +3529,7 @@
     },
     "models": {
       "title": "מודלים",
+      "aiLabel": "בינה מלאכותית",
       "showInComposer": "הצגה בתיבת ההודעה"
     },
     "sidebar": {

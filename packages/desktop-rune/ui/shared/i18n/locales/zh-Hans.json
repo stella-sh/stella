@@ -3495,6 +3495,7 @@
     },
     "models": {
       "title": "模型",
+      "aiLabel": "AI",
       "showInComposer": "在消息输入框中显示"
     },
     "sidebar": {

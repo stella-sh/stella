@@ -3513,6 +3513,7 @@
     },
     "models": {
       "title": "Modeller",
+      "aiLabel": "Yapay zekâ",
       "showInComposer": "Mesaj kutusunda göster"
     },
     "sidebar": {

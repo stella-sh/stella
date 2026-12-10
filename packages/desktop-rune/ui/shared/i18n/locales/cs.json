@@ -3545,6 +3545,7 @@
     },
     "models": {
       "title": "Modely",
+      "aiLabel": "AI",
       "showInComposer": "Zobrazit v poli zprávy"
     },
     "sidebar": {

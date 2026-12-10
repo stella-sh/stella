@@ -3529,6 +3529,7 @@
     },
     "models": {
       "title": "Modelos",
+      "aiLabel": "IA",
       "showInComposer": "Mostrar en el cuadro de mensaje"
     },
     "sidebar": {

@@ -5,7 +5,6 @@ import { useCurrentUser } from "./use-current-user";
 
 const NICKNAME_PREFIX = "stella-nickname:";
 const NICKNAME_CHANGED_EVENT = "stella:nickname-changed";
-const DEFAULT_NICKNAME = "Account";
 
 const identityKey = (email: string | null | undefined): string | null => {
   if (!email) return null;
@@ -13,10 +12,11 @@ const identityKey = (email: string | null | undefined): string | null => {
   return trimmed.length > 0 ? trimmed : null;
 };
 
+/** The name the person gave this account here; empty when they gave none (callers show their own translated label). */
 export function getStoredNickname(email: string | null | undefined): string {
   const id = identityKey(email);
-  if (!id) return DEFAULT_NICKNAME;
-  return uiState.getItem(`${NICKNAME_PREFIX}${id}`) ?? DEFAULT_NICKNAME;
+  if (!id) return "";
+  return uiState.getItem(`${NICKNAME_PREFIX}${id}`) ?? "";
 }
 
 export function setStoredNickname(

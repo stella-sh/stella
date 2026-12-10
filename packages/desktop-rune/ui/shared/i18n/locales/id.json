@@ -3495,6 +3495,7 @@
     },
     "models": {
       "title": "Model",
+      "aiLabel": "AI",
       "showInComposer": "Tampilkan di kotak pesan"
     },
     "sidebar": {

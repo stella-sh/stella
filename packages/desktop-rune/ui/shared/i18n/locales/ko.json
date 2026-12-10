@@ -3495,6 +3495,7 @@
     },
     "models": {
       "title": "모델",
+      "aiLabel": "AI",
       "showInComposer": "메시지 입력창에 표시"
     },
     "sidebar": {

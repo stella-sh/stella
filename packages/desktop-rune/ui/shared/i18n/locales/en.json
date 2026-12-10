@@ -3600,6 +3600,7 @@
     },
     "models": {
       "title": "Models",
+      "aiLabel": "AI",
       "showInComposer": "Show in composer"
     },
     "sidebar": {

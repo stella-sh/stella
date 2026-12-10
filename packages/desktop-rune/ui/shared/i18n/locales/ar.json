@@ -3577,6 +3577,7 @@
     },
     "models": {
       "title": "النماذج",
+      "aiLabel": "ذكاء اصطناعي",
       "showInComposer": "إظهار في مربع الرسالة"
     },
     "sidebar": {

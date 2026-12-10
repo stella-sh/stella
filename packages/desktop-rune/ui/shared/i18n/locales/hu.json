@@ -3513,6 +3513,7 @@
     },
     "models": {
       "title": "Modellek",
+      "aiLabel": "MI",
       "showInComposer": "Megjelenítés az üzenetmezőben"
     },
     "sidebar": {

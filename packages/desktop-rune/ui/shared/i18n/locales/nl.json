@@ -3513,6 +3513,7 @@
     },
     "models": {
       "title": "Modellen",
+      "aiLabel": "AI",
       "showInComposer": "Tonen in het berichtvak"
     },
     "sidebar": {

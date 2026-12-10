@@ -3513,6 +3513,7 @@
     },
     "models": {
       "title": "Modelle",
+      "aiLabel": "KI",
       "showInComposer": "Im Eingabefeld anzeigen"
     },
     "sidebar": {

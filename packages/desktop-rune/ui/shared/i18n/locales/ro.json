@@ -3529,6 +3529,7 @@
     },
     "models": {
       "title": "Modele",
+      "aiLabel": "IA",
       "showInComposer": "Afișează în caseta de mesaj"
     },
     "sidebar": {

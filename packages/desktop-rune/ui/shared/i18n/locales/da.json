@@ -3513,6 +3513,7 @@
     },
     "models": {
       "title": "Modeller",
+      "aiLabel": "AI",
       "showInComposer": "Vis i beskedfeltet"
     },
     "sidebar": {

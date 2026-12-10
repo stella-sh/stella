@@ -3545,6 +3545,7 @@
     },
     "models": {
       "title": "Модели",
+      "aiLabel": "ИИ",
       "showInComposer": "Показывать в поле сообщения"
     },
     "sidebar": {

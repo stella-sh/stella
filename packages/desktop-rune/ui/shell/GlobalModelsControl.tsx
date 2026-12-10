@@ -98,12 +98,12 @@ const CLOUD_ICON: IconData = {
   view: 24,
   body: `<g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></g>`,
 };
-const ENGINE_LABEL = "AI";
 const BADGE_SIZE = 9;
 
 export function GlobalModelsControl({ visible = true }: { visible?: boolean; placement?: "footer" | "topbar" }) {
   const t = useTokens();
   const tr = useT();
+  const engineLabel = tr("shell.models.aiLabel");
   const open = useEngineOverlayOpen();
   const modelPinned = useComposerModelPinned();
   const focus = useEngineOverlayFocus();
@@ -265,7 +265,7 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
             slot="topbar.button"
             about={{ id: "work-models-button" }}
             icon={deviceIcon}
-            label={`${ENGINE_LABEL}, ${modelLabel}, ${deviceLabel}`}
+            label={`${engineLabel}, ${modelLabel}, ${deviceLabel}`}
             title={`${modelLabel} · ${deviceLabel}`}
             titleSide="bottom"
             noWindowDrag
@@ -280,21 +280,21 @@ export function GlobalModelsControl({ visible = true }: { visible?: boolean; pla
             about={{ id: "work-models-button" }}
             variant="ghost"
             icon={deviceIcon}
-            label={`${ENGINE_LABEL}, ${modelLabel}, ${deviceLabel}`}
+            label={`${engineLabel}, ${modelLabel}, ${deviceLabel}`}
             title={`${modelLabel} · ${deviceLabel}`}
             expanded={open}
             noWindowDrag
             onPress={toggleModels}
             onHover={(inside) => inside && preloadModelsPicker()}
           >
-            {ENGINE_LABEL}
+            {engineLabel}
           </Button>
         )}
         <box absolute={narrow ? { top: 3, right: 2 } : { top: 3, right: 3 }} inert>
           {badgeIcon}
         </box>
       </box>
-      <Panel id="models-popover" anchor="work-models-button" open={open && ready} onClose={close} w={panelW} h={panelH} label={ENGINE_LABEL}>
+      <Panel id="models-popover" anchor="work-models-button" open={open && ready} onClose={close} w={panelW} h={panelH} label={engineLabel}>
         <col grow={1} minH={0} pad={12}>
           <row w="full" pl={4} pb={10}>
             <PopoverHeader
