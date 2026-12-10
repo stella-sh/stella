@@ -7,7 +7,7 @@ import { Button, ConfirmDialog, Dialog, DropdownMenu, IconButton, Icons, MenuIte
 import { font, fontSize, look, radius, useTokens } from "../../../theme";
 import { MessagesIcons } from "../icons";
 import { PersonAvatar, PRESENCE_COLORS } from "../PersonAvatar";
-import { socialCall } from "../social-source";
+import { socialCall, useSocialInbox } from "../social-source";
 import { closePersonCard, openMyProfile, openPersonCard, useProfileOverlays } from "./profile-store";
 import { messageDialogs } from "../MessageDialogs";
 import { messagePerson, useRelation } from "./people";
@@ -76,7 +76,8 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
   const t = useT();
   const tk = useTokens();
   const { relation, contact } = useRelation(given);
-  const person: SocialPerson | SocialContact = contact ?? given;
+  const me = useSocialInbox()?.me ?? null;
+  const person: SocialPerson | SocialContact = relation === "self" && me ? me : (contact ?? given);
   const nickname = contact?.nickname ?? null;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -124,12 +125,12 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
       case "incoming":
         return (
           <row w="full" gap={8}>
-            <Button id="messages-person-accept" variant="primary" size="md" w="full" busy={busy === "accept"} onPress={accept}>
+            <box grow={1} minW={0}><Button id="messages-person-accept" variant="primary" size="md" w="full" busy={busy === "accept"} onPress={accept}>
               {t("messages.requests.accept")}
-            </Button>
-            <Button id="messages-person-decline" variant="secondary" size="md" w="full" busy={busy === "decline"} onPress={decline}>
+            </Button></box>
+            <box grow={1} minW={0}><Button id="messages-person-decline" variant="secondary" size="md" w="full" busy={busy === "decline"} onPress={decline}>
               {t("messages.requests.decline")}
-            </Button>
+            </Button></box>
           </row>
         );
       case "blocked":
@@ -141,23 +142,23 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
       case "outgoing":
         return (
           <row w="full" gap={8}>
-            <Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
+            <box grow={1} minW={0}><Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
               {t("messages.profile.card.message")}
-            </Button>
-            <Button id="messages-person-requested" variant="secondary" size="md" w="full" disabled icon={Icons.stella.Check}>
+            </Button></box>
+            <box grow={1} minW={0}><Button id="messages-person-requested" variant="secondary" size="md" w="full" disabled icon={Icons.stella.Check}>
               {t("messages.profile.card.requested")}
-            </Button>
+            </Button></box>
           </row>
         );
       default:
         return (
           <row w="full" gap={8}>
-            <Button id="messages-person-add" variant="primary" size="md" w="full" icon={MessagesIcons.UserPlus} busy={busy === "add"} onPress={addFriend}>
+            <box grow={1} minW={0}><Button id="messages-person-add" variant="primary" size="md" w="full" icon={MessagesIcons.UserPlus} busy={busy === "add"} onPress={addFriend}>
               {t("messages.profile.card.addFriend")}
-            </Button>
-            <Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
+            </Button></box>
+            <box grow={1} minW={0}><Button id="messages-person-message" variant="secondary" size="md" w="full" icon={MessagesIcons.Messages} busy={busy === "message"} onPress={message}>
               {t("messages.profile.card.message")}
-            </Button>
+            </Button></box>
           </row>
         );
     }
@@ -196,7 +197,7 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
             {t("messages.profile.card.block")}
           </MenuItem>
         ) : null}
-        <MenuItem id="messages-person-report" icon={MessagesIcons.Flag} destructive onSelect={() => { closePersonCard(); messageDialogs.open({ kind: "report", target: { kind: "person", personId: person.id }, personId: person.id, name: person.name }); }}>
+        <MenuItem id="messages-person-report" icon={MessagesIcons.Flag} destructive onSelect={() => { closePersonCard(); messageDialogs.open({ kind: "report", target: { kind: "person", personId: person.id }, ...(relation === "blocked" ? {} : { personId: person.id }), name: person.name }); }}>
           {t("messages.profile.card.report")}
         </MenuItem>
       </DropdownMenu>
@@ -205,7 +206,7 @@ function PersonCardBody({ person: given, onConfirm }: { person: SocialPerson; on
   return (
     <col id="messages-person-card-body" w="full" gap={14}>
       <row w="full" gap={14} align="center">
-        <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={56} presence={person.presence} ring={tk.c.overlayTop} />
+        <PersonAvatar id={person.id} name={person.name} src={person.avatarUrl} size={56} />
         <col grow={1} minW={0} gap={2}>
           <text {...NAME} color={tk.c.textStrong} nowrap truncate selectable>
             {nickname ?? person.name}
