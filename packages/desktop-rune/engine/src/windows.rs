@@ -697,7 +697,9 @@ pub struct MainOpen {
 
 impl MainOpen {
     pub fn bounds(&self, work: [f64; 4]) -> ([f64; 2], (f32, f32)) {
-        let fit = |want: f32, room: f64, min: f32| if self.fit { f64::from(want).min(room).max(f64::from(min)) } else { f64::from(want) };
+        // The minimum only raises a size that still fits: on a display smaller than the minimum
+        // (1080p at 175 %) the window opens at the work area, not under the taskbar.
+        let fit = |want: f32, room: f64, min: f32| if self.fit { f64::from(want).min(room).max(f64::from(min).min(room)) } else { f64::from(want) };
         let (w, h) = (fit(self.size.0, work[2], self.min.0), fit(self.size.1, work[3], self.min.1));
         let x = (work[0] + ((work[2] - w) / 2.0).max(0.0)).round();
         let y = (work[1] + ((work[3] - h) / 2.0).max(0.0)).round();
