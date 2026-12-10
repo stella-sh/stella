@@ -53,7 +53,6 @@ export const createMeetingCaptureApi = (options: MeetingCaptureApiOptions) => {
           systemPrompt,
           userText,
           maxOutputTokens: 8_000,
-          allowTrial: true,
           ...(streamId ? { streamId } : {}),
         });
         return text;
