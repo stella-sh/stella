@@ -20,7 +20,7 @@ import {
 } from "@stella/contracts/desktop/external-openers";
 import { isCloudWorkspacePath } from "@stella/contracts/cloud-world-paths";
 import { localPathNotFoundMessage } from "@stella/contracts/device-files";
-import { readyDriveFile } from "../services/drive-files.js";
+import { localDriveTarget, readyDriveFile } from "../services/drive-files.js";
 
 const CLOUD_WORKSPACE_OPEN_ERROR =
   "This file lives in Stella's cloud workspace, not on this computer, so there is no local file to open. Ask Stella to put it in your Drive.";
@@ -262,7 +262,7 @@ export const createExternalOpenerApi = () => ({
       filePathArg: string,
       openerIdArg: string,
     ): Promise<{ ok: boolean; error?: string }> => {
-      const filePath = asTrimmedString(filePathArg);
+      const filePath = localDriveTarget(asTrimmedString(filePathArg));
       const openerId = asTrimmedString(openerIdArg);
       if (!filePath || !openerId) {
         return { ok: false, error: "Missing file path or opener id." };
@@ -270,7 +270,7 @@ export const createExternalOpenerApi = () => ({
       if (isCloudWorkspacePath(filePath)) {
         return { ok: false, error: CLOUD_WORKSPACE_OPEN_ERROR };
       }
-      const missing = (await localPathMissingError(filePath)) ?? (await readyDriveFile(filePath));
+      const missing = (await readyDriveFile(filePath)) ?? (await localPathMissingError(filePath));
       if (missing) return { ok: false, error: missing };
       if (openerId === "__default") {
         const error = await shell.openPath(filePath);
@@ -290,12 +290,12 @@ export const createExternalOpenerApi = () => ({
       return { ok: false, error: "External openers are macOS-only for now." };
     },
     openPath: async (filePathArg: string): Promise<{ ok: boolean; error?: string }> => {
-      const filePath = asTrimmedString(filePathArg);
+      const filePath = localDriveTarget(asTrimmedString(filePathArg));
       if (!filePath) return { ok: false, error: "Missing file path." };
       if (isCloudWorkspacePath(filePath)) {
         return { ok: false, error: CLOUD_WORKSPACE_OPEN_ERROR };
       }
-      const missing = (await localPathMissingError(filePath)) ?? (await readyDriveFile(filePath));
+      const missing = (await readyDriveFile(filePath)) ?? (await localPathMissingError(filePath));
       if (missing) return { ok: false, error: missing };
       const error = await shell.openPath(filePath);
       return error ? { ok: false, error } : { ok: true };

@@ -21,10 +21,10 @@ const PILL_CAP = 5;
 const pillName = (entry: ConversationFileEntry): string => (entry.payload.kind === "canvas-html" ? getDisplayPayloadTitle(entry.payload) : fileDisplayName(basenameOf(entry.path)));
 
 const FilePillView = ({ entry, onOpen, localFilePath }: { entry: ConversationFileEntry; onOpen: () => void; localFilePath?: string | null }) => (
-  <FilePillButton kind={displayTabKindForPayload(entry.payload)} name={pillName(entry)} title={entry.path} onOpen={onOpen} localFilePath={localFilePath} />
+  <FilePillButton kind={displayTabKindForPayload(entry.payload)} name={pillName(entry)} title={entry.path} onOpen={onOpen} localFilePath={localFilePath} driveOwner={entry.payload.cloudDriveOwner} />
 );
 
-export const FilePillButton = memo(function FilePillButton({ kind, name, title, onOpen, localFilePath }: { kind: string; name: string; title: string; onOpen: () => void; localFilePath?: string | null }) {
+export const FilePillButton = memo(function FilePillButton({ kind, name, title, onOpen, localFilePath, driveOwner }: { kind: string; name: string; title: string; onOpen: () => void; localFilePath?: string | null; driveOwner?: string | null }) {
   const tokens = useTokens();
   const color = useChatTextColor(tokens.c.textStrong);
   const look = derive(tokens, `file-pill:${color}`, () => ({ fill: mix(color, 12, "transparent"), hover: mix(color, 18, "transparent") }));
@@ -40,7 +40,7 @@ export const FilePillButton = memo(function FilePillButton({ kind, name, title, 
       radius={radius.full}
       fill={look.fill}
       hoverFill={look.hover}
-      onContextMenu={contextMenu(localFilePath ? fileMenu(localFilePath, { open: onOpen }) : () => [[{ label: translateNow("contextMenu.open"), run: onOpen }]])}
+      onContextMenu={contextMenu(localFilePath ? fileMenu(localFilePath, { open: onOpen, driveOwner }) : () => [[{ label: translateNow("contextMenu.open"), run: onOpen }]])}
     >
       <row role="button" focusable align="center" gap={5} minW={0} maxW="full" pt={3} pb={3} pl={6} pr={2} radius={radius.full} focusRing={{ color: tokens.c.ring, width: 2, offset: 0 }} onPress={onOpen}>
         <box shrink={false} opacity={0.8}>
@@ -50,7 +50,8 @@ export const FilePillButton = memo(function FilePillButton({ kind, name, title, 
           {name}
         </text>
       </row>
-      {localFilePath ? <OpenWithMenu filePath={localFilePath} /> : null}
+      {/* Another account's Drive file has no copy on this computer to open with an app. */}
+      {localFilePath && !driveOwner ? <OpenWithMenu filePath={localFilePath} /> : null}
     </Surface>
   );
 });

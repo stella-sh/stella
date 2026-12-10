@@ -14,6 +14,7 @@ import { folderKeepPath, keepMenuItem, setDriveKept, useDriveKeep, useDriveKeepV
 import { KeepStateMark } from "@/features/cloud/DriveKeepMark";
 import { cloudDriveEntry } from "@/features/workspace-display/derive-conversation-files";
 import { openConversationFile } from "@/features/cloud/use-cloud-drive-open";
+import { driveSaveMenuItem } from "@/features/cloud/drive-save";
 import { PENDING_THUMB, pngAspect, useDriveMirrorPath, useDriveThumbnailState, useLocalThumbnailState, type StripThumbKind, type ThumbState } from "../workspace-stage/strip-thumbnails";
 
 const FOLDER_ROW_H = 36;
@@ -64,7 +65,7 @@ type LoadState = { status: "loading" } | { status: "ready"; listing: DisplayFold
 type FolderEntry = DisplayFolderListing["entries"][number];
 
 /** Where a folder's files come from: this computer's disk, or Stella Drive (thumbnails only for the account's own Drive). */
-type ThumbSource = { drive: boolean; thumbs: boolean };
+type ThumbSource = { drive: boolean; thumbs: boolean; owner: string | null };
 
 const thumbKindOf = (entry: FolderEntry, source: ThumbSource): StripThumbKind | null => {
   if (!source.thumbs || entry.kind === "directory") return null;
@@ -129,30 +130,31 @@ function PlayBadge({ size }: { size: number }) {
 /** The path "Keep on this computer" uses for an entry (a folder's ends in "/"). */
 const keepPathOf = (entry: FolderEntry): string => (entry.kind === "directory" ? folderKeepPath(entry.path) : entry.path);
 
-const useEntryMenu = (entry: FolderEntry, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void, keepOn = false) => {
+const useEntryMenu = (entry: FolderEntry, source: ThumbSource, onOpen: (entry: FolderEntry) => void, onDelete?: (entry: FolderEntry) => void, keepOn = false) => {
   const onPress = useCallback(() => onOpen(entry), [entry, onOpen]);
   const remove = useCallback(() => onDelete?.(entry), [entry, onDelete]);
   const keep = useDriveKeepView();
   const keepRef = useRef(keep);
   keepRef.current = keep;
   const onContextMenu = useMemo(() => {
-    if (!onDelete && !keepOn) return undefined;
+    const saving = source.drive && entry.kind !== "directory";
+    if (!onDelete && !keepOn && !saving) return undefined;
     return contextMenu(() => {
       const keeping = keepOn ? keepMenuItem(keepRef.current, keepPathOf(entry)) : null;
       return [
-        [{ label: translateNow("contextMenu.open"), run: onPress }],
+        [{ label: translateNow("contextMenu.open"), run: onPress }, ...(saving ? [driveSaveMenuItem(entry.path, source.owner)] : [])],
         ...(keeping ? [[keeping]] : []),
         ...(onDelete ? [[{ label: "Delete", run: remove }]] : []),
       ];
     });
-  }, [entry, keepOn, onDelete, onPress, remove]);
+  }, [entry, keepOn, onDelete, onPress, remove, source.drive, source.owner]);
   return { onPress, remove, onContextMenu, keepState: keepOn ? keep.get(keepPathOf(entry)) : undefined };
 };
 
 const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; slot: boolean; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
   const l = folderLook(t);
-  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, onOpen, onDelete, keepOn);
+  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
   const kind = thumbKindOf(entry, source);
   const thumb = useEntryThumb(kind, entry, source.drive);
   const pictured = kind !== null && !(thumb.done && !thumb.url);
@@ -189,7 +191,7 @@ const FolderRow = memo(function FolderRow({ entry, source, slot, keepOn, onOpen,
 const FolderTile = memo(function FolderTile({ entry, source, w, h, keepOn, onOpen, onDelete }: { entry: FolderEntry; source: ThumbSource; w: number; h: number; keepOn?: boolean; onOpen: (entry: FolderEntry) => void; onDelete?: (entry: FolderEntry) => void }) {
   const t = useTokens();
   const l = folderLook(t);
-  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, onOpen, onDelete, keepOn);
+  const { onPress, remove, onContextMenu, keepState } = useEntryMenu(entry, source, onOpen, onDelete, keepOn);
   const kind = thumbKindOf(entry, source);
   const thumb = useEntryThumb(kind, entry, source.drive);
   const ext = (extensionOf(entry.path) ?? "").toUpperCase();
@@ -339,7 +341,7 @@ export const FolderTabContent = ({ folderPath, drive }: { folderPath: string; dr
   const inDrive = drive !== undefined;
   const owner = drive?.owner ?? null;
   const canDelete = inDrive && owner === null;
-  const source = useMemo<ThumbSource>(() => ({ drive: inDrive, thumbs: !inDrive || owner === null }), [inDrive, owner]);
+  const source = useMemo<ThumbSource>(() => ({ drive: inDrive, thumbs: !inDrive || owner === null, owner }), [inDrive, owner]);
 
   useEffect(() => (inDrive ? onDriveTrashChange(() => setAttempt((value) => value + 1)) : undefined), [inDrive]);
 

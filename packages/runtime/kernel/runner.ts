@@ -37,6 +37,8 @@ import { sanitizeStellaBase } from "./runner/shared.js";
 import { readLocalOwnerEndpoint } from "./local-owner-endpoint.js";
 import { hostname } from "node:os";
 import path from "node:path";
+import { lstat } from "node:fs/promises";
+import { withDeadline } from "@stella/contracts/request-deadline";
 import type {
   AgentHealth,
   PiReportDelivery,
@@ -45,6 +47,7 @@ import type {
 } from "./runner/types.js";
 
 const AGENT_CONTROL_TIMEOUT_MS = 20_000;
+const DRIVE_PASS_WAIT_MS = 15_000;
 
 const withinAgentControlTimeout = <A>(call: Promise<A>, message: string): Promise<A> =>
   raceWithTimeoutError(
@@ -740,6 +743,12 @@ export const createStellaHostRunner = (
       await driveSyncStartPromise?.catch(() => undefined);
       const sync = driveSyncHandle;
       if (!sync) return paths.map((given) => ({ path: given, state: "failed" as const, offline: false, error: "Stella Drive isn't syncing on this computer" }));
+      // A file another computer made while this runtime slept isn't in the folder until a sync pass brings it.
+      const missing = await Promise.all(paths.map((given) => lstat(path.resolve(sync.folder, given)).then(() => false, () => true)));
+      if (missing.some(Boolean)) {
+        sync.nudge();
+        await withDeadline({ label: "Drive sync pass", timeoutMs: DRIVE_PASS_WAIT_MS }, () => sync.idle()).catch(() => undefined);
+      }
       return await sync.ensureLocal(paths);
     },
     driveSetKept: async (paths, kept) => {
