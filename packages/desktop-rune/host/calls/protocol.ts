@@ -1,0 +1,84 @@
+// The call page: a Stella-owned page (its own WebView in the main window on Windows and macOS,
+// headless Chromium on Linux where WebKitGTK has no WebRTC) that holds the call's media: one
+// RTCPeerConnection to Cloudflare Realtime, the microphone, camera and screen, the people's
+// audio, and the stage's video tiles. The host (host/calls/call-page.ts) owns everything else:
+// signalling goes through the host to the backend (`social.callSignal`), which proxies the SFU.
+
+import type { SocialCallMedia, SocialCallSdp, SocialCallSignal, SocialCallSignalResult, SocialIceServer } from "@stella/contracts/backend/social-calls";
+
+/** A person on the stage, as the page draws them. */
+export type CallPagePerson = {
+  /** `personId` (one device per person in a call). */
+  key: string;
+  name: string;
+  avatarUrl: string | null;
+  me: boolean;
+  muted: boolean;
+  deafened: boolean;
+  /** Their SFU session and published track names; absent tracks are off. */
+  sessionId: string | null;
+  tracks: Partial<Record<SocialCallMedia, string>>;
+};
+
+export type CallPageLayout = {
+  /** The stage is on screen (otherwise the page only plays audio and draws nothing). */
+  visible: boolean;
+  /** A tile pinned large (`<key>:camera` or `<key>:screen`), or null for the grid. */
+  focus: string | null;
+  dark: boolean;
+};
+
+export type CallPagePrefs = {
+  muted: boolean;
+  deafened: boolean;
+  /** Device ids from `devices`; null = the system default. */
+  input: string | null;
+  output: string | null;
+  camera: string | null;
+  /** Echo cancellation, noise suppression and auto gain (on by default). */
+  voiceProcessing: boolean;
+  /** 0..2, applied to everyone else's audio. */
+  outputVolume: number;
+  /** Per-person volume (0..2) by key. */
+  volumes: Record<string, number>;
+};
+
+export type CallPageDevices = {
+  inputs: Array<{ id: string; label: string }>;
+  outputs: Array<{ id: string; label: string }>;
+  cameras: Array<{ id: string; label: string }>;
+};
+
+export type CallPageConnection = "connecting" | "connected" | "reconnecting" | "failed" | "closed";
+
+export type ToCallPage =
+  /** Connect: the device's SFU session (made by `social.callJoin`) and TURN servers. */
+  | { t: "connect"; sessionId: string; iceServers: SocialIceServer[]; me: string; deviceId: string }
+  /** Everyone in the call now (the page pulls tracks it doesn't have and drops the ones gone). */
+  | { t: "people"; people: CallPagePerson[] }
+  | { t: "prefs"; prefs: CallPagePrefs }
+  | { t: "layout"; layout: CallPageLayout }
+  | { t: "camera"; on: boolean }
+  /** Start a share: the page calls getDisplayMedia (the platform's own picker for a screen or a window, with its audio where offered). */
+  | { t: "screen"; on: boolean }
+  | { t: "signalRet"; id: number; ok: boolean; value?: SocialCallSignalResult; error?: string }
+  /** Leave: stop every track and close the connection. */
+  | { t: "close" };
+
+export type FromCallPage =
+  | { t: "hello"; caps: { rtc: boolean; displayMedia: boolean; setSinkId: boolean; userAgent: string } }
+  /** A signalling request to forward to `social.callSignal`; answer with `signalRet`. */
+  | { t: "signal"; id: number; signal: SocialCallSignal }
+  /** What this device publishes now (forward to `social.callUpdate`). */
+  | { t: "published"; tracks: Partial<Record<SocialCallMedia, string | null>> }
+  | { t: "connection"; state: CallPageConnection; detail?: string }
+  | { t: "devices"; devices: CallPageDevices }
+  /** About 10 times a second: my input level (0..1) and who is speaking now (keys). */
+  | { t: "levels"; me: number; speaking: string[] }
+  /** The camera or share stopped on its own (device unplugged, the share's own Stop button, a refusal). */
+  | { t: "ended"; media: "camera" | "screen"; reason: string }
+  /** A tile was clicked (focus it) or double-clicked. */
+  | { t: "tile"; key: string; action: "focus" | "unfocus" }
+  | { t: "log"; level: "debug" | "warn" | "error"; text: string };
+
+export type { SocialCallSdp };
