@@ -88,39 +88,42 @@ function ComposerBar({ id, label, text, onCancel, cancelLabel }: { id: string; l
 
 const MENTION_AT_END = /(^|\s)@([a-z0-9_]{0,20})$/iu;
 
-function MentionSuggestions({ message, people, everyone, onPick }: { message: string; people: SocialPerson[]; everyone: boolean; onPick: (handle: string) => void }) {
-  const tk = useTokens();
-  const glass = chromeGlass(tk).composer;
+type MentionChoice = { handle: string; person: SocialPerson | null };
+const MENTION_KEYS = ["ArrowUp", "ArrowDown", "Tab", "Enter", "Escape"];
+
+function mentionChoices(message: string, people: SocialPerson[], everyone: boolean): MentionChoice[] {
   const match = MENTION_AT_END.exec(message);
-  if (!match) return null;
+  if (!match) return [];
   const q = (match[2] ?? "").toLowerCase();
   const found = people.filter((p) => p.handle.startsWith(q) || p.name.toLowerCase().split(" ").some((part) => part.startsWith(q))).slice(0, 6);
-  const showEveryone = everyone && "everyone".startsWith(q);
-  if (found.length === 0 && !showEveryone) return null;
+  const out: MentionChoice[] = found.map((p) => ({ handle: p.handle, person: p }));
+  if (everyone && "everyone".startsWith(q)) out.push({ handle: "everyone", person: null });
+  return out;
+}
+
+function MentionSuggestions({ choices, active, onPick }: { choices: MentionChoice[]; active: number; onPick: (handle: string) => void }) {
+  const tk = useTokens();
+  const glass = chromeGlass(tk).composer;
+  if (choices.length === 0) return null;
+  const hover = mixOklch(tk.c.foreground, tk.dark ? 9 : 5, "transparent");
   return (
     <col id="messages-mentions" w="full" maxW={BAR_W} selfAlign="center" mb={6} pad={4} gap={1} radius={radius.xl} fill={glass.fill} border={glass.border}>
-      {found.map((p) => (
-        <row key={p.id} id={`messages-mention-${p.handle}`} role="button" focusable w="full" h={34} px={8} gap={8} align="center" radius={radius.lg} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, "transparent")} onPress={() => onPick(p.handle)}>
-          <PersonAvatar id={p.id} name={p.name} src={p.avatarUrl} size={22} />
+      {choices.map((c, i) => (
+        <row key={c.handle} id={`messages-mention-${c.handle}`} role="button" focusable w="full" h={34} px={8} gap={8} align="center" radius={radius.lg} fill={i === active ? hover : "transparent"} hover={hover} onPress={() => onPick(c.handle)}>
+          {c.person ? <PersonAvatar id={c.person.id} name={c.person.name} src={c.person.avatarUrl} size={22} /> : null}
           <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap>
-            {p.name}
+            {c.person ? c.person.name : "@everyone"}
           </text>
-          <text {...SMALL} color={tk.c.textWeaker} nowrap>
-            {`@${p.handle}`}
-          </text>
+          {c.person ? (
+            <text {...SMALL} color={tk.c.textWeaker} nowrap>
+              {`@${c.handle}`}
+            </text>
+          ) : null}
         </row>
       ))}
-      {showEveryone ? (
-        <row id="messages-mention-everyone" role="button" focusable w="full" h={34} px={8} gap={8} align="center" radius={radius.lg} hover={mixOklch(tk.c.foreground, tk.dark ? 9 : 5, "transparent")} onPress={() => onPick("everyone")}>
-          <text {...look(fontSize.base, 500)} color={tk.c.textStrong} nowrap>
-            @everyone
-          </text>
-        </row>
-      ) : null}
     </col>
   );
 }
-
 /** Stella's own composer, writing to the people in this conversation. Each conversation keeps its own draft. */
 export const MessagesComposer = memo(function MessagesComposer({ conversationId }: { conversationId: string }) {
   const t = useT();
@@ -175,7 +178,6 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     if (conversation.kind === "dm") return t("messages.composer.person", { name: conversation.title.split(" ")[0] });
     return t("messages.composer.group", { name: conversation.title });
   }, [conversation, t]);
-  const people = useMemo(() => ({ placeholder, accessory: <EmojiButton onPick={(emoji) => setMessage((m) => m + emoji)} /> }), [placeholder, setMessage]);
   const uploads = useMemo(() => uploadsFrom(chatContext), [chatContext]);
   const team = conversation?.communityId ? inbox?.communities.find((c) => c.id === conversation.communityId) : undefined;
   const canEveryone = conversation?.kind === "group" || team?.role === "owner" || team?.role === "admin";
@@ -232,16 +234,47 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
     for (let i = list.length - 1; i >= 0; i -= 1) if (list[i]!.authorId === meId && !list[i]!.deleted && list[i]!.text) return list[i]!.seq;
     return null;
   }, [thread?.messages, inbox?.me?.id]);
-  useWindowKeys(
-    ["up", "ArrowUp", "arrowup"],
-    () => {
-      if (message.length > 0 || editing || lastMine === null) return false;
-      messagesNav.edit({ conversationId, seq: lastMine });
-    },
-    message.length === 0 && lastMine !== null && !editing,
-  );
   const pickMention = useCallback((handle: string) => setMessage((prev) => prev.replace(MENTION_AT_END, (_m, lead: string) => `${lead}@${handle} `)), [setMessage]);
-  const tooLong = message.length > SOCIAL_LIMITS.messageMaxChars;
+  const [mentionActive, setMentionActive] = useState(0);
+  const [mentionDismissedAt, setMentionDismissedAt] = useState<string | null>(null);
+  const allChoices = useMemo(() => mentionChoices(message, mentionPeople, canEveryone), [message, mentionPeople, canEveryone]);
+  const choices = mentionDismissedAt === message ? [] : allChoices;
+  const active = Math.min(mentionActive, Math.max(0, choices.length - 1));
+  useEffect(() => setMentionActive(0), [allChoices.length]);
+  const canEditLast = message.length === 0 && lastMine !== null && !editing;
+  const composerKeys = useMemo(() => {
+    if (choices.length > 0) return MENTION_KEYS;
+    const keys: string[] = [];
+    if (canEditLast) keys.push("ArrowUp");
+    if (editing || replyTarget) keys.push("Escape");
+    return keys;
+  }, [choices.length, canEditLast, editing, replyTarget]);
+  const onComposerKey = (key: string): boolean => {
+    if (choices.length > 0) {
+      if (key === "ArrowDown") setMentionActive((active + 1) % choices.length);
+      else if (key === "ArrowUp") setMentionActive((active - 1 + choices.length) % choices.length);
+      else if (key === "Tab" || key === "Enter") pickMention(choices[active]!.handle);
+      else if (key === "Escape") setMentionDismissedAt(message);
+      else return false;
+      return true;
+    }
+    if (key === "ArrowUp" && canEditLast && lastMine !== null) {
+      messagesNav.edit({ conversationId, seq: lastMine });
+      return true;
+    }
+    if (key === "Escape" && (editing || replyTarget)) {
+      if (editing) messagesNav.edit(null);
+      else messagesNav.replyTo(null);
+      return true;
+    }
+    return false;
+  };
+  const composerKeyRef = useRef(onComposerKey);
+  composerKeyRef.current = onComposerKey;
+  const people = useMemo(
+    () => ({ placeholder, accessory: <EmojiButton onPick={(emoji) => setMessage((m) => m + emoji)} />, keys: composerKeys, onKey: (key: string) => composerKeyRef.current(key) }),
+    [placeholder, setMessage, composerKeys],
+  );  const tooLong = message.length > SOCIAL_LIMITS.messageMaxChars;
   return (
     <col w="full">
       {editing ? (
@@ -249,7 +282,7 @@ export const MessagesComposer = memo(function MessagesComposer({ conversationId 
       ) : replyTarget ? (
         <ComposerBar id="messages-replying" label={t("messages.replyingTo", { name: replyTarget.authorName ?? t("messages.someone") })} text={replyTarget.text || t("messages.photo")} cancelLabel={t("messages.cancelReply")} onCancel={() => messagesNav.replyTo(null)} />
       ) : null}
-      <MentionSuggestions message={message} people={mentionPeople} everyone={canEveryone} onPick={pickMention} />
+      <MentionSuggestions choices={choices} active={active} onPick={pickMention} />
       <Composer
         message={message}
         setMessage={setMessage}

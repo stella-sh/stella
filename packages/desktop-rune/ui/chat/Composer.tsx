@@ -126,7 +126,7 @@ type ComposerProps = {
   replyPeek?: AssistantReplyPeekProps | null;
   suggestionsActive?: boolean;
   /** Writing to people, not Stella: no model choice, no @model suggestions, no live voice. */
-  people?: { placeholder: string; accessory?: ReactNode };
+  people?: { placeholder: string; accessory?: ReactNode; keys?: string[]; onKey?: (key: string) => boolean };
 };
 
 export const composerShellLook = (t: ReturnType<typeof useTokens>) =>
@@ -483,7 +483,10 @@ function ComposerImpl({
   const dictationInFlightRef = useRef(dictationInFlight);
   dictationInFlightRef.current = dictationInFlight;
 
+  const peopleKeyRef = useRef(people?.onKey);
+  peopleKeyRef.current = people?.onKey;
   const onKey = useCallback((event: InputKeyEvent) => {
+    if (peopleKeyRef.current?.(event.key)) return;
     if (modelMentionTriggerRef.current && modelMentionMenuRef.current?.handleKeyDown({ key: event.key, preventDefault: () => {} } as never) === true) return;
     if (event.key === "Escape" && canStopRef.current && !modelMentionTriggerRef.current && !dictationInFlightRef.current) requestStopRef.current();
   }, []);
@@ -558,7 +561,7 @@ function ComposerImpl({
         maxH={INPUT_MAX_H}
         marks={people ? EMPTY_MARKS : mentionMarks}
         pasteAsEvent={PASTE_AS_ATTACHMENT}
-        keys={modelMentionTrigger ? MENU_KEYS : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
+        keys={modelMentionTrigger ? MENU_KEYS : people?.keys?.length ? people.keys : canStop && !dictationInFlight ? STOP_KEYS : NO_KEYS}
         onKey={onKey}
         onInput={onInput}
         onSelection={onSelection}
