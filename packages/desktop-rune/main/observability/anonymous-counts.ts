@@ -9,6 +9,8 @@ import {
   ANONYMOUS_COUNTS_MAX_EVENTS,
   ANONYMOUS_COUNTS_SCHEMA_VERSION,
   ANONYMOUS_COUNT_LATER_ENGINES,
+  googleTierBucket,
+  type GoogleTierBucket,
   ANONYMOUS_COUNT_LATER_EVENTS,
   ANONYMOUS_COUNT_LATER_TURN_ERROR_KINDS,
   ANONYMOUS_COUNT_PLATFORMS,
@@ -96,7 +98,7 @@ type IntentRule =
   | { kind: "day1"; engine: AnonymousCountEngine }
   | { kind: "first-day-once"; event: AnonymousCountEvent }
   | { kind: "next-step"; action: NextStepAction }
-  | { kind: "turn-error"; errorKind: TurnErrorKind; cause?: string; engine: AnonymousCountEngine }
+  | { kind: "turn-error"; errorKind: TurnErrorKind; cause?: string; engine: AnonymousCountEngine; googleTier?: GoogleTierBucket }
   | { kind: "active-day"; event: AnonymousCountEvent }
   | { kind: "each"; event: AnonymousCountEvent }
   | { kind: "billing"; account: string; plan: PlanStartedPlan | null };
@@ -182,6 +184,12 @@ const withOlderValues = (batch: AnonymousCountsBatch): AnonymousCountsBatch | nu
       changed = true;
       const { start: _start, ...plain } = event;
       return { ...item, event: plain };
+    }
+    if ((event.type === "plan_connected" || event.type === "turn_error") && event.googleTier) {
+      changed = true;
+      const { googleTier: _googleTier, ...plain } = event;
+      const older = { ...plain, ...(engine ? { engine } : {}), ...(kind ? { kind } : {}) } as AnonymousCountEvent;
+      return { ...item, event: older };
     }
     if (!engine && !kind) return item;
     changed = true;
@@ -332,7 +340,12 @@ const applyIntent = (state: CountsState, intent: Intent): boolean => {
       state.turnErrorDay = day;
       state.turnErrorsThatDay = count + 1;
       const kind = rule.errorKind;
-      push(intent.id, { type: "turn_error", kind, engine: rule.engine });
+      push(intent.id, {
+        type: "turn_error",
+        kind,
+        engine: rule.engine,
+        ...(rule.googleTier ? { googleTier: rule.googleTier } : {}),
+      });
       if (rule.cause && isTurnErrorCause(rule.cause) && intent.causeId) {
         push(intent.causeId, { type: "turn_error_cause", kind, cause: rule.cause, engine: rule.engine });
       }
@@ -440,6 +453,34 @@ export const classifyAnonymousCountEngine = (
   if (provider === "antigravity") return "gemini";
   if (provider && provider !== "stella") return "api_key";
   return signedIn ? "stella" : "none";
+};
+
+/** How long a Gemini connection waits for Antigravity to report its Google plan before it is counted as "unknown". */
+const GOOGLE_TIER_WAIT_MS = 3 * DAY_MS;
+
+const readJsonFile = (file: string): Record<string, unknown> | null => {
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The Google plan of this computer's Antigravity sign-in, as Antigravity reported it (the runtime keeps it in the
+ * profile's stella-plan.json; the sign-in record says when the account last changed). `ready` is false while a
+ * fresh sign-in hasn't had its plan reported yet, so the count can wait for it instead of guessing.
+ */
+const googleTierHere = (stellaDataDir: string): { tier: GoogleTierBucket; ready: boolean } => {
+  const home = process.env.STELLA_ANTIGRAVITY_CLI_HOME?.trim() || path.join(stellaDataDir, "antigravity-cli", "default");
+  const signIn = readJsonFile(path.join(home, "stella-sign-in.json"));
+  const plan = readJsonFile(path.join(home, "stella-plan.json"));
+  const since = typeof signIn?.signedOutAt === "number" ? signIn.signedOutAt : 0;
+  const tierId = typeof plan?.tier === "string" && typeof plan.at === "number" && plan.at >= since ? plan.tier : undefined;
+  if (tierId) return { tier: googleTierBucket(tierId), ready: true };
+  const signedInAt = typeof signIn?.at === "number" ? signIn.at : 0;
+  return { tier: "unknown", ready: !signedInAt || Date.now() - signedInAt > GOOGLE_TIER_WAIT_MS };
 };
 
 const connectedPlan = (stellaDataDir: string): InstallSourcePlan | null => {
@@ -798,6 +839,14 @@ export class AnonymousCounts {
     if (this.state && this.state.firstRunAtMs === undefined && this.state.recorded.first_run) return [];
     const resolved = plan === undefined ? connectedPlan(this.options.stellaDataDirPath) : plan;
     if (!resolved) return [];
+    if (resolved === "gemini") {
+      const google = googleTierHere(this.options.stellaDataDirPath);
+      if (!google.ready) return [];
+      return this.wanted(`plan_connected:${resolved}`, {
+        kind: "new-install-once",
+        event: { type: "plan_connected", plan: resolved, googleTier: google.tier },
+      });
+    }
     return this.wanted(`plan_connected:${resolved}`, { kind: "new-install-once", event: { type: "plan_connected", plan: resolved } });
   }
 
@@ -868,7 +917,15 @@ export class AnonymousCounts {
         const cause = isTurnErrorCause(request.cause) ? request.cause : undefined;
         return [
           this.intent(
-            { kind: "turn-error", errorKind: request.kind, ...(cause ? { cause } : {}), engine: await this.engine() },
+            {
+              kind: "turn-error",
+              errorKind: request.kind,
+              ...(cause ? { cause } : {}),
+              engine: await this.engine(),
+              ...(request.kind === "gemini-usage-limit"
+                ? { googleTier: googleTierHere(this.options.stellaDataDirPath).tier }
+                : {}),
+            },
             Boolean(cause),
           ),
         ];
