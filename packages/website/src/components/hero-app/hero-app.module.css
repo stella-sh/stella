@@ -1,5 +1,5 @@
 /*
- * The Stella desktop app (release #103, light theme) drawn at its own logical size and scaled as one
+ * The Stella desktop app (release #103, light or dark: app-theme.generated.module.css) drawn at its own logical size and scaled as one
  * piece, so every gap, radius and type size below is the app's value in points (sources noted).
  */
 
@@ -12,7 +12,7 @@
   overflow: hidden;
   /* A desktop window's corners (12pt), at the window's scale. */
   border-radius: calc(12 * 100cqw / var(--w));
-  background: #ffffff;
+  background: var(--bg);
   box-shadow:
     0 0 0 1px rgba(0, 0, 0, 0.09),
     0 50px 120px -30px rgba(10, 20, 60, 0.55);
@@ -21,20 +21,15 @@
   -webkit-user-select: none;
 }
 
-.app {
-  --strong: #1d1d1f;
-  --base: #464647;
-  --weak: #686869;
-  --weaker: #8e8e8f;
-  --muted: #535355;
+/* Light: the glass and the send button's grey matched to #103's pixels (its engine draws them a step darker than the formulas). */
+.frame[data-theme="light"] {
   --glass: rgba(242, 242, 244, 0.7);
-  /* chrome-glass.ts lightLift("controls") / ("composer") */
-  --lift-controls:
-    0 0 0 0.5px rgba(28, 36, 56, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 1.5px rgba(20, 28, 48, 0.05),
-    0 4px 12px -4px rgba(20, 28, 48, 0.075);
-  --lift-composer:
-    0 0 0 0.5px rgba(28, 36, 56, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 1.5px rgba(20, 28, 48, 0.04),
-    0 6px 22px -8px rgba(20, 28, 48, 0.085), 0 4px 24px rgba(20, 28, 48, 0.1);
+  --glass-composer: rgba(242, 242, 244, 0.7);
+  --send-fill: #ececec;
+  --send-text: #8a8a8b;
+}
+
+.app {
   position: absolute;
   inset: 0 auto auto 0;
   width: calc(var(--w) * 1px);
@@ -44,7 +39,7 @@
   container-type: inline-size;
   container-name: app;
   overflow: hidden;
-  background: #ffffff;
+  background: var(--bg);
   color: var(--strong);
   font-family: var(--font-sans), "Manrope", system-ui, sans-serif;
   font-size: 15px;
@@ -90,20 +85,6 @@
   height: calc(28px + var(--clear, 98px));
 }
 
-.empty {
-  position: absolute;
-  inset: 0 0 auto;
-  top: 50%;
-  translate: 0 -50%;
-  padding: 40px 20px;
-  font-size: 14px;
-  line-height: 1.45;
-  letter-spacing: -0.14px;
-  color: var(--weaker);
-  text-align: center;
-  transition: opacity 150ms ease;
-}
-
 .divider {
   display: flex;
   justify-content: center;
@@ -121,6 +102,11 @@
   min-width: 0;
 }
 
+.row[hidden],
+.frame[data-armed] .row[data-scripted] {
+  display: none;
+}
+
 .row + .row,
 .divider + .row {
   margin-top: 0;
@@ -132,6 +118,14 @@
 
 .row[data-gap="20"] {
   margin-top: 20px;
+}
+
+.row[data-gap="8"] {
+  margin-top: 8px;
+}
+
+.row[data-gap="6"] {
+  margin-top: 6px;
 }
 
 /* chat-text.ts FULL_LOOK: user radius 18, py 6, px 13; assistant radius 18, py 8, px 14; maxW 85%. */
@@ -149,14 +143,14 @@
 
 .user {
   padding: 6px 13px;
-  background: #2871c9;
-  color: #f2fbff;
+  background: var(--user-fill);
+  color: var(--user-text);
 }
 
 .assistant {
   padding: 8px 14px;
-  background: #e9e9ee;
-  color: #1d1d1f;
+  background: var(--assist-fill);
+  color: var(--assist-text);
 }
 
 .assistant p {
@@ -169,6 +163,132 @@
 
 .assistant strong {
   font-weight: 600;
+}
+
+.assistant ul {
+  margin: 0;
+  padding-inline-start: 22px;
+}
+
+.assistant p + ul,
+.assistant ul + p {
+  margin-top: 12px;
+}
+
+.assistant code {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 13.5px;
+}
+
+.assistant a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* FilePills, variant "bubble": mt 10, mb 6, wrap with 6 between pills. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+
+/* FilePillButton: py 2, px 4, full radius, chat text at 12%; the open row pt 3, pb 3, pl 6, pr 2, gap 5. */
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: var(--pill-fill);
+}
+
+.pillOpen {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 2px 3px 6px;
+}
+
+.pillOpen svg {
+  opacity: 0.8;
+}
+
+.pillName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 15.6px;
+  letter-spacing: -0.15px;
+}
+
+/* OpenWithMenu: a 12 chevron (stroke 2) in textWeak, pad 2. */
+.pillMore {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  color: var(--weak);
+}
+
+/* FilePreviewCardShell (actions hidden): radius lg, the panel surface, a 13/15 header on surfaceInset. */
+.card {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+  box-shadow:
+    inset 0 0 0 1px var(--panel-border),
+    inset 0 1px 0 var(--panel-highlight);
+}
+
+.cardHead {
+  display: flex;
+  flex-direction: column;
+  padding: 13px 15px;
+  background: var(--surface-inset);
+  border-bottom: 1px solid var(--border);
+}
+
+.cardEyebrow {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15.95px;
+  letter-spacing: 0.88px;
+  text-transform: uppercase;
+  color: var(--muted-fg);
+}
+
+.cardTitle {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20.3px;
+  letter-spacing: -0.15px;
+  color: var(--strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cardImage {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.cardLines {
+  margin: 0;
+  padding: 12px 15px 12px 33px;
+  font-size: 14px;
+  line-height: 20.3px;
+  color: var(--strong);
 }
 
 /* WorkingIndicatorRow: pt 4 under the row gap; InlineWorkingIndicator minH = line + 16. */
@@ -191,7 +311,7 @@
   min-width: 0;
   padding: 8px 14px;
   border-radius: 18px;
-  background: #e9e9ee;
+  background: var(--assist-fill);
   transform-origin: 0 0;
 }
 
@@ -241,7 +361,7 @@
   position: absolute;
   inset: 0;
   color: transparent;
-  background-image: linear-gradient(90deg, rgba(142, 142, 143, 0) 0%, #8e8e8f 50%, rgba(142, 142, 143, 0) 100%);
+  background-image: linear-gradient(90deg, transparent 0%, var(--weaker) 50%, transparent 100%);
   background-size: 44% 100%;
   background-repeat: no-repeat;
   background-position: -78.5714% 0;
@@ -376,13 +496,58 @@
   color: var(--base);
 }
 
+/* ShellTopBarStellaBubble: 38 round; a running task widens it to the 22 mark + "1 task in progress" (pl 9, pr 15, gap 8; compact: pr 12 and the count). */
 .bubbleMark {
-  width: 38px;
+  min-width: 38px;
   height: 38px;
   border-radius: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  overflow: hidden;
+  color: var(--strong);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 16.9px;
+  letter-spacing: -0.104px;
+  white-space: nowrap;
+}
+
+.bubbleMarkIcon {
   display: grid;
   place-items: center;
+  width: 22px;
+  height: 22px;
   flex: none;
+}
+
+.taskWide,
+.taskNarrow {
+  display: none;
+}
+
+.bubbleMark[data-running] {
+  padding: 0 15px 0 9px;
+  gap: 8px;
+}
+
+.bubbleMark[data-running] .taskWide {
+  display: inline;
+}
+
+@container app (max-width: 480px) {
+  .bubbleMark[data-running] {
+    padding-inline-end: 12px;
+  }
+
+  .bubbleMark[data-running] .taskWide {
+    display: none;
+  }
+
+  .bubbleMark[data-running] .taskNarrow {
+    display: inline;
+  }
 }
 
 /* ── Composer stack (ChatColumn: bottom 10; Composer: pt 4, gap 8, pb 4; BottomDock pt 6) ── */
@@ -394,45 +559,6 @@
   flex-direction: column;
   align-items: center;
   z-index: 2;
-}
-
-.chips {
-  width: 100%;
-  max-width: calc(800px + 96px);
-  padding: 0 48px;
-  margin-bottom: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-.chips[hidden] {
-  display: none;
-}
-
-.chip {
-  height: 34px;
-  padding: 0 13px;
-  gap: 7px;
-  border-radius: 999px;
-  display: flex;
-  align-items: center;
-  background: rgba(29, 29, 31, 0.02);
-  box-shadow: inset 0 0 0 1px rgba(214, 214, 214, 0.8);
-  color: var(--base);
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 17px;
-  white-space: nowrap;
-}
-
-.chip svg {
-  color: var(--muted);
-}
-
-.chip[data-look] {
-  padding-right: 11px;
 }
 
 .composer {
@@ -449,6 +575,7 @@
   min-height: 46px;
   padding: 1px;
   border-radius: 23px;
+  background: var(--glass-composer);
   box-shadow: var(--lift-composer);
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -482,7 +609,7 @@
 
 .add {
   grid-area: add;
-  background: #eeeeee;
+  background: var(--add-fill);
   color: var(--base);
 }
 
@@ -498,16 +625,19 @@
 }
 
 .send {
-  background: #ececec;
-  color: #8a8a8b;
+  background: var(--send-fill);
+  color: var(--send-text);
+  opacity: var(--send-opacity);
   transition:
     background-color 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    opacity 150ms ease;
 }
 
 .send[data-on] {
-  background: #0a84ff;
-  color: #ffffff;
+  background: var(--primary);
+  color: var(--on-primary);
+  opacity: 1;
 }
 
 .field {
@@ -581,9 +711,6 @@
     padding-inline: 8px;
   }
 
-  .chips {
-    padding-inline: 8px;
-  }
 
   .dock {
     --dock-gap: 20px;

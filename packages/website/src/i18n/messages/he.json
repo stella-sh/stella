@@ -1490,14 +1490,6 @@
       "answer": "ועונה."
     },
     "demo": {
-      "chat": "צ׳אט",
-      "models": "מודלים",
-      "account": "חשבון",
-      "today": "היום",
-      "todayAt": "היום {time}",
-      "thinking": "חושבת",
-      "working": "עובדת על זה",
-      "placeholder": "לעשות כל דבר",
       "you": "אתם:",
       "stella": "Stella:",
       "play": "הפעלה",

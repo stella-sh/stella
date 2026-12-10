@@ -1490,14 +1490,6 @@
       "answer": "Và trả lời."
     },
     "demo": {
-      "chat": "Trò chuyện",
-      "models": "Mô hình",
-      "account": "Tài khoản",
-      "today": "Hôm nay",
-      "todayAt": "Hôm nay {time}",
-      "thinking": "Đang suy nghĩ",
-      "working": "Đang xử lý",
-      "placeholder": "Làm mọi thứ",
       "you": "Bạn:",
       "stella": "Stella:",
       "play": "Phát",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { APP_TIMING } from "@/components/stella-demo/app-timing.generated";
+import { APP_TIMING } from "./app-look/app-timing.generated";
 
 const FIELD_MAX_PX = 200;
 

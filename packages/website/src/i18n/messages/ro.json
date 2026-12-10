@@ -1497,14 +1497,6 @@
       "answer": "Și răspunde."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Modele",
-      "account": "Cont",
-      "today": "Azi",
-      "todayAt": "Azi, {time}",
-      "thinking": "Se gândește",
-      "working": "Lucrez la asta",
-      "placeholder": "Fă orice",
       "you": "Tu:",
       "stella": "Stella:",
       "play": "Redă",

@@ -7,7 +7,7 @@ import { TaskClips } from "@/components/task-clip";
 import { CLIP_SETS, RUN_CLIPS, appClip } from "@/lib/task-clips";
 import { RunResult } from "@/components/run-result";
 import { ModelStrip, PlanCallout } from "@/components/problems/model-strip";
-import { StellaDemo } from "@/components/stella-demo/stella-demo";
+import { StellaDemo } from "@/components/hero-app/stella-demo";
 import type { Locale } from "@/i18n/config";
 import { fmt } from "@/i18n/format";
 import type { Messages } from "@/i18n/server";

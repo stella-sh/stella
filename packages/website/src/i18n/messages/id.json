@@ -1490,14 +1490,6 @@
       "answer": "Dan menjawab."
     },
     "demo": {
-      "chat": "Obrolan",
-      "models": "Model",
-      "account": "Akun",
-      "today": "Hari ini",
-      "todayAt": "Hari ini {time}",
-      "thinking": "Berpikir",
-      "working": "Sedang dikerjakan",
-      "placeholder": "Lakukan apa saja",
       "you": "Anda:",
       "stella": "Stella:",
       "play": "Putar",

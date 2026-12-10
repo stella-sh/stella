@@ -1497,14 +1497,6 @@
       "answer": "És válaszol."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Modellek",
-      "account": "Fiók",
-      "today": "Ma",
-      "todayAt": "Ma {time}",
-      "thinking": "Gondolkodom",
-      "working": "Dolgozom rajta",
-      "placeholder": "Bármit megtehetsz",
       "you": "Te:",
       "stella": "Stella:",
       "play": "Lejátszás",

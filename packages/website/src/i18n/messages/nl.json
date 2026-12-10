@@ -1497,14 +1497,6 @@
       "answer": "En geeft antwoord."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Modellen",
-      "account": "Account",
-      "today": "Vandaag",
-      "todayAt": "Vandaag {time}",
-      "thinking": "Denkt na",
-      "working": "Mee bezig",
-      "placeholder": "Doe wat je wilt",
       "you": "Jij:",
       "stella": "Stella:",
       "play": "Afspelen",

@@ -1490,14 +1490,6 @@
       "answer": "그리고 답해요."
     },
     "demo": {
-      "chat": "채팅",
-      "models": "모델",
-      "account": "계정",
-      "today": "오늘",
-      "todayAt": "오늘 {time}",
-      "thinking": "생각 중",
-      "working": "처리 중",
-      "placeholder": "무엇이든 시켜 보세요",
       "you": "나:",
       "stella": "Stella:",
       "play": "재생",

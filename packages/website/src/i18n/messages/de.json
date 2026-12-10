@@ -1497,14 +1497,6 @@
       "answer": "Und antwortet."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Modelle",
-      "account": "Konto",
-      "today": "Heute",
-      "todayAt": "Heute {time}",
-      "thinking": "Denkt nach",
-      "working": "Bin dran",
-      "placeholder": "Mach irgendwas",
       "you": "Du:",
       "stella": "Stella:",
       "play": "Abspielen",

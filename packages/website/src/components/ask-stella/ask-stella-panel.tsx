@@ -3,8 +3,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type AnimationEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { DownloadButton, usePlatform } from "@/components/download-button";
 import { isPhonePlatform } from "@/lib/platform";
-import { Rich, manrope } from "@/components/stella-demo/demo-view";
-import { APP_TIMING } from "@/components/stella-demo/app-timing.generated";
+import { Rich, manrope } from "./app-look/rich";
+import { APP_TIMING } from "./app-look/app-timing.generated";
 import { StellaMark } from "@/components/stella-mark";
 import { readBackendUrl } from "@/lib/backend-url";
 import { SITE_GUIDE_LIMITS } from "@stella/contracts/site-guide";

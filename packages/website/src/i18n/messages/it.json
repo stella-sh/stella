@@ -1490,14 +1490,6 @@
       "answer": "E risponde."
     },
     "demo": {
-      "chat": "Chat",
-      "models": "Modelli",
-      "account": "Account",
-      "today": "Oggi",
-      "todayAt": "Oggi {time}",
-      "thinking": "Sto pensando",
-      "working": "Ci sto lavorando",
-      "placeholder": "Chiedi qualsiasi cosa",
       "you": "Tu:",
       "stella": "Stella:",
       "play": "Riproduci",

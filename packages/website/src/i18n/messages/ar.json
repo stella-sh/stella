@@ -1490,14 +1490,6 @@
       "answer": "وتجيب."
     },
     "demo": {
-      "chat": "الدردشة",
-      "models": "النماذج",
-      "account": "الحساب",
-      "today": "اليوم",
-      "todayAt": "اليوم {time}",
-      "thinking": "تفكّر",
-      "working": "تعمل على ذلك",
-      "placeholder": "افعل أي شيء",
       "you": "أنت:",
       "stella": "Stella:",
       "play": "تشغيل",

@@ -1490,14 +1490,6 @@
       "answer": "और जवाब देती है।"
     },
     "demo": {
-      "chat": "चैट",
-      "models": "मॉडल्स",
-      "account": "अकाउंट",
-      "today": "आज",
-      "todayAt": "आज {time}",
-      "thinking": "सोच रही है",
-      "working": "काम चल रहा है",
-      "placeholder": "कुछ भी करवाएँ",
       "you": "आप:",
       "stella": "Stella:",
       "play": "चलाएँ",
