@@ -268,6 +268,15 @@ export const STELLA_PICKED_MODEL_FALLBACKS: Readonly<Record<string, readonly Mod
   [GPT_6_LUNA_MODEL]: [MUSE_EMBER_1_1_MODEL_CONFIG, MUSE_EMBER_MODEL_CONFIG],
 };
 
+/**
+ * A model picked by name (a saved pick, the site guide) falls back only within its own line, so the
+ * pick is kept: when no host will serve Muse Ember 1.1, the request is answered by Muse Ember 1.0
+ * instead of ending with the provider's refusal.
+ */
+export const NAMED_PICK_MODEL_FALLBACKS: Readonly<Record<string, readonly ModelConfig[]>> = {
+  [MUSE_EMBER_1_1_MODEL]: [MUSE_EMBER_MODEL_CONFIG],
+};
+
 export const MANAGED_MODEL_GATEWAY_OVERRIDES: Readonly<
   Record<string, ManagedGatewayProvider>
 > = {

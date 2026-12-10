@@ -41,6 +41,7 @@ import {
   getManagedReasoningEffort,
   MANAGED_MODEL_EFFORT_MIN_OUTPUT_TOKENS,
   MANAGED_MODEL_FALLBACKS,
+  NAMED_PICK_MODEL_FALLBACKS,
   MANAGED_MODEL_OPENROUTER_ROUTING,
   STELLA_PICKED_MODEL_FALLBACKS,
   type ManagedModelFallback,
@@ -223,7 +224,14 @@ const withNoServingHostMark = async (
   provider: string,
   marked: WeakSet<Response>,
 ): Promise<Response> => {
-  if (provider !== "openrouter" || response.status !== 404) return response;
+  if (response.status !== 404) return response;
+  // The gateway only calls fixed provider paths for models it lists, so a direct provider's 404
+  // (Meta's `model_not_found`) means this host won't serve the model now: move on, and if it was
+  // the last host, end as model_unavailable instead of relaying the provider's refusal.
+  if (provider !== "openrouter") {
+    marked.add(response);
+    return response;
+  }
   const text = await response.text().catch(() => "");
   const copy = new Response(text, {
     status: response.status,
@@ -326,11 +334,11 @@ const managedUpstreams = (args: {
     );
   const routes = [
     args.route,
-    ...(isStellaPickedModel(args.route.requestedModel)
-      ? (STELLA_PICKED_MODEL_FALLBACKS[args.route.resolvedModel] ?? []).map((config) =>
-          managedRouteFor(args.route.requestedModel, config),
-        )
-      : []),
+    ...(
+      (isStellaPickedModel(args.route.requestedModel)
+        ? STELLA_PICKED_MODEL_FALLBACKS[args.route.resolvedModel]
+        : NAMED_PICK_MODEL_FALLBACKS[args.route.resolvedModel]) ?? []
+    ).map((config) => managedRouteFor(args.route.requestedModel, config)),
   ].filter(
     (route, index) =>
       index === 0 ||
@@ -732,6 +740,71 @@ export type AttemptCost = {
 };
 
 type LaneCost = AttemptCost & { providerMicroCents?: number };
+
+/**
+ * Hosts that keep refusing one owner's requests (Meta's API answered one account `model_not_found`
+ * on every call for hours while serving everyone else on the same key) are tried last for that
+ * owner for a while, instead of costing every request a refused round trip first. Kept in the
+ * owner's gate isolate; a success clears it, and once the pause ends the host is tried first again.
+ */
+const REFUSING_HOST_STATUSES = new Set([401, 403, 404]);
+const REFUSING_HOST_DEMOTE_AFTER = 3;
+const REFUSING_HOST_DEMOTE_MS = 10 * 60_000;
+const REFUSING_HOST_MAX_ENTRIES = 2_000;
+
+type RefusingHost = { refusals: number; until: number; status: number; detail?: string };
+
+const refusingHosts = new Map<string, RefusingHost>();
+
+const refusingHostKey = (ownerId: string, upstream: ManagedUpstream): string => `${ownerId}\n${upstreamLabel(upstream)}`;
+
+export const noteHostRefusal = (
+  ownerId: string,
+  upstream: ManagedUpstream,
+  status: number,
+  detail: string | undefined,
+  now: number,
+): RefusingHost | null => {
+  if (!REFUSING_HOST_STATUSES.has(status)) return null;
+  const key = refusingHostKey(ownerId, upstream);
+  const previous = refusingHosts.get(key);
+  const refusals = (previous && previous.until <= now && previous.refusals >= REFUSING_HOST_DEMOTE_AFTER ? 0 : (previous?.refusals ?? 0)) + 1;
+  const entry: RefusingHost = {
+    refusals,
+    until: refusals >= REFUSING_HOST_DEMOTE_AFTER ? now + REFUSING_HOST_DEMOTE_MS : 0,
+    status,
+    ...(detail !== undefined ? { detail } : {}),
+  };
+  refusingHosts.delete(key);
+  refusingHosts.set(key, entry);
+  while (refusingHosts.size > REFUSING_HOST_MAX_ENTRIES) {
+    const oldest = refusingHosts.keys().next().value;
+    if (oldest === undefined) break;
+    refusingHosts.delete(oldest);
+  }
+  return entry;
+};
+
+export const noteHostServed = (ownerId: string, upstream: ManagedUpstream): void => {
+  refusingHosts.delete(refusingHostKey(ownerId, upstream));
+};
+
+/** Moves hosts this owner is pausing to the end, keeping the order otherwise. */
+export const demoteRefusingHosts = (
+  ownerId: string,
+  upstreams: ManagedUpstream[],
+  now: number,
+): { upstreams: ManagedUpstream[]; demoted: Array<{ upstream: ManagedUpstream; host: RefusingHost }> } => {
+  const demoted: Array<{ upstream: ManagedUpstream; host: RefusingHost }> = [];
+  const kept: ManagedUpstream[] = [];
+  for (const upstream of upstreams) {
+    const host = refusingHosts.get(refusingHostKey(ownerId, upstream));
+    if (host && host.until > now) demoted.push({ upstream, host });
+    else kept.push(upstream);
+  }
+  if (demoted.length === 0 || kept.length === 0) return { upstreams, demoted: [] };
+  return { upstreams: [...kept, ...demoted.map((entry) => entry.upstream)], demoted };
+};
 
 type OwnModelFailure = {
   provider: string;
@@ -1260,7 +1333,19 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
     }
 
     const testControls = await upstreamTestControls(request, env, claims.sub);
-    const upstreams = managedUpstreams({ route, protocol, env, testControls });
+    const ordered = demoteRefusingHosts(
+      claims.sub,
+      managedUpstreams({ route, protocol, env, testControls }),
+      deps.now(),
+    );
+    const upstreams = ordered.upstreams;
+    if (ordered.demoted.length > 0) {
+      console.warn(
+        `[model-gateway] trace=${traceId} demoted=${ordered.demoted
+          .map(({ upstream, host }) => `${upstreamLabel(upstream)}(refused ${host.refusals}x status=${host.status})`)
+          .join(",")} until=${new Date(Math.min(...ordered.demoted.map(({ host }) => host.until))).toISOString()}`,
+      );
+    }
     const upstreamSecrets = upstreams.map((upstream) => upstream.apiKey);
     if (upstreams.length === 0) {
       if (ownerModeEnabled(env)) {
@@ -2008,6 +2093,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
             if (!readmitted.has(other.candidate)) outrun.push(other.candidate);
           }
           if (lastRefusal) await lastRefusal.opening.response.body?.cancel().catch(() => undefined);
+          noteHostServed(claims.sub, entry.candidate);
           return { kind: "open", candidate: entry.candidate, response: opening.response, abort: entry.abort };
         }
         const following = pending.length > 0 ? upstreamLabel(pending[0]!) : "-";
@@ -2021,6 +2107,7 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
               : `upstream failed cause=${entry.abort.signal.aborted ? String(entry.abort.signal.reason) : opening.error instanceof Error ? opening.error.message : "unknown"}`
           } next=${live.size > 0 ? "in_flight" : following}`,
         );
+        if (status !== null) noteHostRefusal(claims.sub, entry.candidate, status, detail, deps.now());
         if (entryIsOwnModel(entry.candidate)) {
           ownModelFailure = {
             provider: failureProvider(entry.candidate),
@@ -2373,13 +2460,23 @@ export const handleManagedRelay = async (args: ManagedRelayArgs): Promise<Respon
 
     if (served.route.resolvedModel !== route.resolvedModel) {
       const ownFirst = upstreams.find(entryIsOwnModel) ?? upstreams[0]!;
+      const paused = ordered.demoted.find(({ upstream }) => entryIsOwnModel(upstream));
       reportOwnModelUnavailable(
-        ownModelFailure ?? {
-          provider: failureProvider(ownFirst),
-          upstreamStatus: null,
-          reason: "slow",
-          injected: injectedFault(ownFirst) !== undefined,
-        },
+        ownModelFailure ??
+          (paused
+            ? {
+                provider: failureProvider(paused.upstream),
+                upstreamStatus: paused.host.status,
+                reason: "refused",
+                injected: injectedFault(paused.upstream) !== undefined,
+                detail: `paused for this account after ${paused.host.refusals} refusals${paused.host.detail ? `: ${paused.host.detail}` : ""}`.slice(0, 240),
+              }
+            : {
+                provider: failureProvider(ownFirst),
+                upstreamStatus: null,
+                reason: "slow",
+                injected: injectedFault(ownFirst) !== undefined,
+              }),
         served.route.resolvedModel,
       );
     }
