@@ -4515,7 +4515,9 @@
         "takenBack": "Ta zmiana sprawiała, że Stella się nie wyświetlała, więc została cofnięta.",
         "takeBackIncomplete": "Ta zmiana sprawiła, że Stella przestała się wyświetlać, a jej cofnięcie nie zostało dokończone. Zamknij i ponownie otwórz Stellę, aby ją przywrócić.",
         "unexpected": "Coś poszło nie tak podczas stosowania jej na tym komputerze. Spróbuj ponownie lub poproś Stellę, żeby to sprawdziła.",
-        "unsigned": "Ta wersja Stelli nie jest podpisana przez Stellę, więc nie została zainstalowana."
+        "unsigned": "Ta wersja Stelli nie jest podpisana przez Stellę, więc nie została zainstalowana.",
+        "older": "Ta wersja Stelli jest starsza niż wersja już tu zainstalowana, więc nie została zainstalowana.",
+        "unchecked": "Stella nie mogła sprawdzić podpisu tej wersji, więc nie została zainstalowana."
       },
       "files": {
         "few": "{count} pliki",
@@ -4557,6 +4559,8 @@
         "notSharedBuild": "Zmiany wprowadzone tutaj jeszcze nie dotarły do Twoich innych komputerów: razem ze zmianą z innego komputera Stella by się nie zbudowała. Zostaną wysłane, gdy Stella scali obie.",
         "developerCheckout": "Stella działa tu z kopii deweloperskiej: aktualizacje jej nie zmieniają i nic nie jest udostępniane Twoim innym komputerom.",
         "releaseRefused": "Nowa wersja Stelli dotarła bez ważnego podpisu Stelli, więc nie została zainstalowana.",
+        "releaseRefusedOlder": "Nadeszła wersja Stelli starsza niż wersja już tu zainstalowana, więc nie została zainstalowana.",
+        "releaseRefusedUnchecked": "Stella nie mogła sprawdzić podpisu wersji, która nadeszła, więc nie została zainstalowana.",
         "releaseRefusedTitle": "Aktualizacja nie została zainstalowana"
       },
       "updating": "Aktualizowanie…",

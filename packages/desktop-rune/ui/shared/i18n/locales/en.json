@@ -4471,7 +4471,9 @@
         "takenBack": "This change stopped Stella from showing, so it was taken back.",
         "takeBackIncomplete": "This change stopped Stella from showing, and taking it back didn't finish. Quit and reopen Stella to recover.",
         "unexpected": "Something went wrong while applying it on this computer. Try again, or ask Stella to look into it.",
-        "unsigned": "This version of Stella isn't signed by Stella, so it wasn't installed."
+        "unsigned": "This version of Stella isn't signed by Stella, so it wasn't installed.",
+        "older": "This version of Stella is older than one already installed here, so it wasn't installed.",
+        "unchecked": "Stella couldn't check this version's signature, so it wasn't installed."
       },
       "files": {
         "one": "{count} file",
@@ -4511,6 +4513,8 @@
         "notSharedBuild": "Changes made here haven't reached your other computers yet: together with a change made on another one, Stella wouldn't build. They go out once Stella has merged the two.",
         "developerCheckout": "Stella runs from a developer checkout here: updates don't change it, and nothing is shared with your other computers.",
         "releaseRefused": "A new version of Stella arrived without a valid signature from Stella, so it wasn't installed.",
+        "releaseRefusedOlder": "A version of Stella arrived that's older than one already installed here, so it wasn't installed.",
+        "releaseRefusedUnchecked": "Stella couldn't check the signature of a version that arrived, so it wasn't installed.",
         "releaseRefusedTitle": "Update not installed"
       },
       "updating": "Updating…",

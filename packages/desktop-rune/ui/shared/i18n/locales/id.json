@@ -4449,7 +4449,9 @@
         "takenBack": "Perubahan ini membuat Stella tidak tampil, jadi perubahan ini dibatalkan.",
         "takeBackIncomplete": "Perubahan ini membuat Stella berhenti tampil, dan pembatalannya belum selesai. Tutup lalu buka kembali Stella untuk memulihkannya.",
         "unexpected": "Terjadi masalah saat menerapkannya di komputer ini. Coba lagi, atau minta Stella untuk memeriksanya.",
-        "unsigned": "Versi Stella ini tidak ditandatangani oleh Stella, jadi tidak dipasang."
+        "unsigned": "Versi Stella ini tidak ditandatangani oleh Stella, jadi tidak dipasang.",
+        "older": "Versi Stella ini lebih lama daripada versi yang sudah terpasang di sini, jadi tidak dipasang.",
+        "unchecked": "Stella tidak dapat memeriksa tanda tangan versi ini, jadi tidak dipasang."
       },
       "files": {
         "other": "{count} file"
@@ -4488,6 +4490,8 @@
         "notSharedBuild": "Perubahan yang dibuat di sini belum sampai ke komputer lainmu: bersama perubahan dari komputer lain, Stella tidak bisa di-build. Perubahan dikirim setelah Stella menggabungkan keduanya.",
         "developerCheckout": "Stella berjalan dari checkout developer di sini: pembaruan tidak mengubahnya, dan tidak ada yang dibagikan ke komputer Anda yang lain.",
         "releaseRefused": "Versi baru Stella datang tanpa tanda tangan yang sah dari Stella, jadi tidak dipasang.",
+        "releaseRefusedOlder": "Versi Stella yang datang lebih lama daripada versi yang sudah terpasang di sini, jadi tidak dipasang.",
+        "releaseRefusedUnchecked": "Stella tidak dapat memeriksa tanda tangan versi yang datang, jadi tidak dipasang.",
         "releaseRefusedTitle": "Pembaruan tidak dipasang"
       },
       "updating": "Memperbarui…",

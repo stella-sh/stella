@@ -4471,7 +4471,9 @@
         "takenBack": "Tämä muutos esti Stellaa näkymästä, joten se peruttiin.",
         "takeBackIncomplete": "Tämä muutos esti Stellaa näkymästä, eikä sen peruminen valmistunut. Sulje Stella ja avaa se uudelleen palauttaaksesi sen.",
         "unexpected": "Jokin meni pieleen, kun muutosta otettiin käyttöön tällä tietokoneella. Yritä uudelleen tai pyydä Stellaa selvittämään asia.",
-        "unsigned": "Tätä Stellan versiota ei ole allekirjoittanut Stella, joten sitä ei asennettu."
+        "unsigned": "Tätä Stellan versiota ei ole allekirjoittanut Stella, joten sitä ei asennettu.",
+        "older": "Tämä Stellan versio on vanhempi kuin täällä jo asennettu versio, joten sitä ei asennettu.",
+        "unchecked": "Stella ei voinut tarkistaa tämän version allekirjoitusta, joten sitä ei asennettu."
       },
       "files": {
         "one": "{count} tiedosto",
@@ -4511,6 +4513,8 @@
         "notSharedBuild": "Täällä tehdyt muutokset eivät ole vielä päässeet muille tietokoneillesi: yhdessä toisella tietokoneella tehdyn muutoksen kanssa Stellaa ei voisi koota. Ne lähtevät, kun Stella on yhdistänyt ne.",
         "developerCheckout": "Stella toimii täällä kehittäjän työkopiosta: päivitykset eivät muuta sitä, eikä mitään jaeta muille tietokoneillesi.",
         "releaseRefused": "Uusi Stellan versio saapui ilman Stellan kelvollista allekirjoitusta, joten sitä ei asennettu.",
+        "releaseRefusedOlder": "Saapui Stellan versio, joka on vanhempi kuin täällä jo asennettu, joten sitä ei asennettu.",
+        "releaseRefusedUnchecked": "Stella ei voinut tarkistaa saapuneen version allekirjoitusta, joten sitä ei asennettu.",
         "releaseRefusedTitle": "Päivitystä ei asennettu"
       },
       "updating": "Päivitetään…",

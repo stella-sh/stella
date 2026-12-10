@@ -3,6 +3,7 @@ import type {
   AppSourceActionResult,
   AppSourceDraftOffer,
   AppSourceFailure,
+  AppSourceReleaseRefusal,
   AppSourceWaiting,
 } from "@stella/contracts/desktop/app-source";
 import { showToast } from "@/kit";
@@ -54,6 +55,13 @@ export const describeChange = (t: ReturnType<typeof useT>, subject: string): str
   return depth % 2 === 1 ? t("shell.appSource.updates.removed", { change }) : change;
 };
 
+/** What the Updates tab and Notifications say about an upstream version that wasn't installed, by why. */
+export const RELEASE_REFUSED_KEYS = {
+  unsigned: "shell.appSource.updates.releaseRefused",
+  older: "shell.appSource.updates.releaseRefusedOlder",
+  unchecked: "shell.appSource.updates.releaseRefusedUnchecked",
+} as const satisfies Record<AppSourceReleaseRefusal, string>;
+
 const FAILURE_KEYS = {
   nothing: "shell.appSource.failure.nothing",
   unavailable: "shell.appSource.failure.unavailable",
@@ -61,6 +69,8 @@ const FAILURE_KEYS = {
   "in-progress": "shell.appSource.failure.inProgress",
   gone: "shell.appSource.failure.gone",
   unsigned: "shell.appSource.failure.unsigned",
+  older: "shell.appSource.failure.older",
+  unchecked: "shell.appSource.failure.unchecked",
   "would-not-start": "shell.appSource.failure.wouldNotStart",
   "taken-back": "shell.appSource.failure.takenBack",
   "take-back-incomplete": "shell.appSource.failure.takeBackIncomplete",
