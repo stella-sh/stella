@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} skriver",
       "typingMany": "{names} skriver",
-      "stellaWorking": "{name}s Stella skriver ett svar"
+      "stellaWorking": "{name}s Stella skriver ett svar",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Meddelande till {name}",
@@ -5127,6 +5128,19 @@
       "cancel": "Avbryt",
       "uploading": "Laddar upp {percent} %",
       "sending": "Skickar…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Grupp",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Bild",
+      "attachments": "{count} bilagor",
+      "attachment": "Skickade en bilaga",
+      "newMessage": "Nytt meddelande",
+      "someone": "Någon",
+      "friendRequest": "{name} (@{handle}) skickade en vänförfrågan till dig",
+      "friendAccepted": "{name} (@{handle}) accepterade din vänförfrågan",
+      "friendsTitle": "Vänner"
     }
   }
 }

@@ -4364,7 +4364,8 @@
     "activity": {
       "typingOne": "{name} 正在輸入",
       "typingMany": "{names} 正在輸入",
-      "stellaWorking": "{name} 的 Stella 正在撰寫回覆"
+      "stellaWorking": "{name} 的 Stella 正在撰寫回覆",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "傳訊息給 {name}",
@@ -5059,6 +5060,19 @@
       "cancel": "取消",
       "uploading": "正在上傳 {percent}%",
       "sending": "正在傳送…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · 群組",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "照片",
+      "attachments": "{count} 個附件",
+      "attachment": "傳送了一個附件",
+      "newMessage": "新訊息",
+      "someone": "有人",
+      "friendRequest": "{name} (@{handle}) 傳送了好友邀請給你",
+      "friendAccepted": "{name} (@{handle}) 接受了你的好友邀請",
+      "friendsTitle": "好友"
     }
   }
 }

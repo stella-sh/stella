@@ -485,7 +485,7 @@ async function confirmDelete(conversationId: string, seq: number, t: ReturnType<
 }
 
 /** Who is typing, and whose Stella is working: its own small view (`social.activity`), so a typing ping never re-sends the thread. */
-function ActivityLine({ conversationId, fallback, people: threadPeople, meId }: { conversationId: string; fallback: SocialThread["activity"] | undefined; people: Record<string, SocialPerson>; meId: string | undefined }) {
+function ActivityLine({ conversationId, fallback, people: threadPeople, meId, notice }: { conversationId: string; fallback: SocialThread["activity"] | undefined; people: Record<string, SocialPerson>; meId: string | undefined; notice?: SocialThread["stellaNotice"] }) {
   const t = useT();
   const c = useRn();
   const live = useBackendView("social.activity", { conversationId }).value;
@@ -494,7 +494,18 @@ function ActivityLine({ conversationId, fallback, people: threadPeople, meId }: 
   const others = activity.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = others.filter((a) => a.kind === "typing").map((a) => firstName(people[a.personId]?.name) || t("messages.someone"));
   const stella = others.filter((a) => a.kind === "stella").map((a) => (a.personId === meId ? t("messages.you") : firstName(people[a.personId]?.name) || t("messages.someone")));
-  if (typing.length === 0 && stella.length === 0) return null;
+  if (typing.length === 0 && stella.length === 0) {
+    // Seen only by me: my Stella couldn't answer a mention here because none of my computers is on.
+    if (notice !== "needs_computer") return null;
+    return (
+      <row id="people-stella-notice" gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} minH={28}>
+        <StellaCharacter size={14} eyeColor={c.background} />
+        <text {...SMALL} size={13} color={c.textMuted} grow={1} minW={0} maxLines={2}>
+          {t("messages.activity.stellaNeedsComputer")}
+        </text>
+      </row>
+    );
+  }
   const label = stella.length > 0 ? t("messages.activity.stellaWorking", { name: stella[0] }) : typing.length === 1 ? t("messages.activity.typingOne", { name: typing[0] }) : t("messages.activity.typingMany", { names: typing.join(", ") });
   return (
     <row id="people-activity" gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
@@ -718,7 +729,7 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
             </row>
           </row>
         ) : (
-          <ActivityLine conversationId={conversationId} fallback={thread.activity} people={people} meId={meId} />
+          <ActivityLine conversationId={conversationId} fallback={thread.activity} people={people} meId={meId} notice={thread.stellaNotice} />
         )}
         {conversation.canSend ? null : (
           <row w="full" justify="center" pt={14}>

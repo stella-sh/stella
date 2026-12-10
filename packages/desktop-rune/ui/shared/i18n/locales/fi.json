@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} kirjoittaa",
       "typingMany": "{names} kirjoittavat",
-      "stellaWorking": "Stella ({name}) kirjoittaa vastausta"
+      "stellaWorking": "Stella ({name}) kirjoittaa vastausta",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Viesti henkilölle {name}",
@@ -5127,6 +5128,19 @@
       "cancel": "Peruuta",
       "uploading": "Ladataan {percent} %",
       "sending": "Lähetetään…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Ryhmä",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Kuva",
+      "attachments": "{count} liitettä",
+      "attachment": "Lähetti liitteen",
+      "newMessage": "Uusi viesti",
+      "someone": "Joku",
+      "friendRequest": "{name} (@{handle}) lähetti sinulle ystäväpyynnön",
+      "friendAccepted": "{name} (@{handle}) hyväksyi ystäväpyyntösi",
+      "friendsTitle": "Ystävät"
     }
   }
 }

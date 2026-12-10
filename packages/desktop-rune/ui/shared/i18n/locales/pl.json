@@ -4552,7 +4552,8 @@
     "activity": {
       "typingOne": "{name} pisze",
       "typingMany": "{names} piszą",
-      "stellaWorking": "Stella ({name}) pisze odpowiedź"
+      "stellaWorking": "Stella ({name}) pisze odpowiedź",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Wiadomość do {name}",
@@ -5261,6 +5262,19 @@
       "cancel": "Anuluj",
       "uploading": "Przesyłanie {percent}%",
       "sending": "Wysyłanie…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Grupa",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Zdjęcie",
+      "attachments": "Załączniki: {count}",
+      "attachment": "Wysłano załącznik",
+      "newMessage": "Nowa wiadomość",
+      "someone": "Ktoś",
+      "friendRequest": "{name} (@{handle}) zaprasza cię do znajomych",
+      "friendAccepted": "Zaproszenie przyjęte: {name} (@{handle})",
+      "friendsTitle": "Znajomi"
     }
   }
 }

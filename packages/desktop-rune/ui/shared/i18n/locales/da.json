@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} skriver",
       "typingMany": "{names} skriver",
-      "stellaWorking": "{name}s Stella skriver et svar"
+      "stellaWorking": "{name}s Stella skriver et svar",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Besked til {name}",
@@ -5127,6 +5128,19 @@
       "cancel": "Annuller",
       "uploading": "Uploader {percent} %",
       "sending": "Sender…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Gruppe",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Billede",
+      "attachments": "{count} vedhæftede filer",
+      "attachment": "Sendte en vedhæftet fil",
+      "newMessage": "Ny besked",
+      "someone": "Nogen",
+      "friendRequest": "{name} (@{handle}) har sendt dig en venneanmodning",
+      "friendAccepted": "{name} (@{handle}) har accepteret din venneanmodning",
+      "friendsTitle": "Venner"
     }
   }
 }

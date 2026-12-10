@@ -4516,7 +4516,8 @@
     "activity": {
       "typingOne": "{name} is typing",
       "typingMany": "{names} are typing",
-      "stellaWorking": "{name}'s Stella is working on a reply"
+      "stellaWorking": "{name}'s Stella is working on a reply",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Message {name}",
@@ -4798,7 +4799,8 @@
       "notAdded": "{name} can't be added right now",
       "notAddedSomeone": "Someone can't be added right now",
       "notSent": "Not sent",
-      "retry": "Retry"
+      "retry": "Retry",
+      "messagesNotifications": "Messages notifications"
     },
     "profile": {
       "title": "Your profile",
@@ -5215,6 +5217,19 @@
       "cancel": "Cancel",
       "uploading": "Uploading {percent}%",
       "sending": "Sending…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Group",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Photo",
+      "attachments": "{count} attachments",
+      "attachment": "Sent an attachment",
+      "newMessage": "New message",
+      "someone": "Someone",
+      "friendRequest": "{name} (@{handle}) sent you a friend request",
+      "friendAccepted": "{name} (@{handle}) accepted your friend request",
+      "friendsTitle": "Friends"
     }
   }
 }

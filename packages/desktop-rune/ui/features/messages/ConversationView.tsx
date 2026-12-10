@@ -5,7 +5,7 @@ import { useT, useTPlural, useLocale } from "@/shared/i18n";
 import { translateNow } from "@/shared/i18n/active-translator";
 import { openExternalUrl } from "@/platform/desktop/open-external";
 import { copyTextToClipboard } from "@/shared/lib/clipboard";
-import { CHAT_TEXT, DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
+import { DropdownMenu, Icon, IconButton, Icons, MenuItem, MenuLabel, MenuRadioItem, MenuSeparator, showToast, WorkingDots } from "../../kit";
 import { StellaCharacter } from "../../kit/StellaCharacter";
 import { derive, fixed, fontSize, look, mixOklch, radius, useTokens, type Tokens } from "../../theme";
 import { useChatSurfaceLook } from "../../chat/chat-text";
@@ -168,7 +168,7 @@ export function MessageText({ m, color, mine = false, conversationId }: { m: Soc
             .map((p) => (p.startsWith("@") ? (mine ? { t: p, c: color, w: 650 } : { t: p, c: t.c.primary, w: 550 }) : /^https?:/u.test(p) ? (mine ? { t: p, c: color, u: color, href: p } : { t: p, c: t.c.primary, href: p }) : { t: p })),
     [rich, text, t.c.primary, mine, color],
   );
-  const chat = useMemo(() => ({ ...CHAT_TEXT, color }), [color]);
+  const chat = useMemo(() => ({ ...s.markdown, color }), [s.markdown, color]);
   const plain = rich ? (
     <col minW={0} dir={textDir(text)}>
       <PeopleMarkdown id={`social:${m.id}:${m.editedAt ?? 0}`} text={text} chat={chat} mine={mine} />
@@ -411,15 +411,17 @@ function react(conversationId: string, m: SocialMessage, emoji: string) {
   void socialCall("social.react", { conversationId, seq: m.seq, emoji, on: !held?.mine }).catch(() => showToast(translateNow("messages.failed")));
 }
 
-function HoverActions({ m, conversationId, mine, author, open, setOpen }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined; open: boolean; setOpen: (open: boolean) => void }) {
+/** The hover action bar's width, held empty on rows that aren't in use so text never reflows when it appears. */
+const ACTIONS_W = 88;
+
+function HoverActions({ m, conversationId, mine, author, open, setOpen, picker, setPicker }: { m: SocialMessage; conversationId: string; mine: boolean; author: SocialPerson | undefined; open: boolean; setOpen: (open: boolean) => void; picker: boolean; setPicker: React.Dispatch<React.SetStateAction<boolean>> }) {
   const t = useT();
   const tk = useTokens();
   const l = bubbleLook(tk);
-  const [picker, setPicker] = useState(false);
   const pickerAnchor = `messages-react-${m.seq}`;
   const communityId = useCommunityOf(conversationId);
   return (
-    <row gap={0} align="center" px={2} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
+    <row gap={0} align="center" justify="center" w={ACTIONS_W} shrink={false} h={32} radius={radius.full} fill={l.actionBar} border={tk.c.borderWeak} shadow={[0, 2, mixOklch(fixed.black, tk.dark ? 30 : 8, "transparent")]} hoverOpacity={open || picker ? undefined : [0, 1]} opacity={open || picker ? 1 : undefined} motion={{ dur: 0.12 }}>
       <IconButton id={pickerAnchor} icon={MessagesIcons.Smile} label={t("messages.actions.react")} title={t("messages.actions.react")} size="sm" expanded={picker} onPress={() => setPicker((v) => !v)} />
       <IconButton id={`messages-reply-${m.seq}`} icon={Icons.stella.Reply} label={t("messages.actions.reply")} title={t("messages.actions.reply")} size="sm" onPress={() => messagesNav.replyTo({ conversationId, seq: m.seq, authorName: nameInText(author, t("messages.someone")), text: m.text })} />
       <MessageMenu m={m} conversationId={conversationId} mine={mine} author={author} open={open} onOpenChange={setOpen} />
@@ -433,6 +435,9 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   const t = useT();
   const tk = useTokens();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [pointerIn, setPointerIn] = useState(false);
+  const [focusIn, setFocusIn] = useState(false);
   const s = useChatSurfaceLook();
   const l = bubbleLook(tk);
   const fill = m.deleted ? "transparent" : mine ? tk.c.chatUserBubbleFill : m.mentionsMe ? l.mention : l.theirs;
@@ -444,6 +449,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
   const openAuthor = author ? () => messagesLinks.openPerson(author, `messages-author-${m.seq}`) : undefined;
   const pendingId = m.id.startsWith("outbox:") ? m.id.slice(7) : null;
   const acts = actions && !pendingId;
+  // The action bar is built only for the row in use, not for every row on screen.
+  const showActs = acts && !m.deleted && (pointerIn || focusIn || menuOpen || picker);
   const bubble = hasText ? (
     <col maxW="full" minW={0} py={s.user.py + 1} px={s.user.px + 1} radius={s.user.radius} fill={fill} border={m.deleted ? tk.c.borderWeak : editing ? tk.c.primary : undefined} align="start">
       {m.replyTo && !m.deleted ? <ReplyQuote preview={m.replyTo} mine={mine} conversationId={conversationId} /> : null}
@@ -457,7 +464,7 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
     </col>
   ) : null;
   return (
-    <row id={messageElementId(m)} onContextMenu={acts && !m.deleted ? () => setMenuOpen(true) : undefined} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
+    <row id={messageElementId(m)} onContextMenu={acts && !m.deleted ? () => setMenuOpen(true) : undefined} onHover={acts ? setPointerIn : undefined} onFocusWithin={acts ? setFocusIn : undefined} focusable={acts && !m.deleted} w="full" justify={mine ? "end" : "start"} align="start" gap={AVATAR_GAP} pt={first ? 10 : 2} px={6} mx={-6} radius={radius.xl} fill={highlight ? l.highlight : "transparent"} motion={{ dur: highlight ? 0.15 : 1.2 }} hoverGroup>
       {mine ? null : first ? (
         <box id={`messages-author-${m.seq}`} role="button" label={author?.name ?? t("messages.someone")} focusable radius={radius.full} onPress={openAuthor}>
           <PersonAvatar id={author?.id ?? "x"} name={author?.name ?? "?"} src={author?.avatarUrl} size={AVATAR} />
@@ -482,7 +489,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
           </row>
         ) : null}
         <row align="center" gap={6} justify={mine ? "end" : "start"} minW={0}>
-          {acts && mine && !m.deleted ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} /> : null}
+          {acts && mine && !m.deleted && !showActs ? <box w={ACTIONS_W} shrink={false} /> : null}
+          {showActs && mine ? <HoverActions m={m} conversationId={conversationId} mine author={author} open={menuOpen} setOpen={setMenuOpen} picker={picker} setPicker={setPicker} /> : null}
           <col minW={0} shrink align={mine ? "end" : "start"} gap={4}>
             {images.map((a) => (
               <ImageAttachment key={a.id} conversationId={conversationId} attachment={a} />
@@ -492,7 +500,8 @@ export const MessageRow = memo(function MessageRow({ m, first, mine, author, sho
             ))}
             {bubble}
           </col>
-          {!acts || mine || m.deleted ? null : <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} />}
+          {showActs && !mine ? <HoverActions m={m} conversationId={conversationId} mine={false} author={author} open={menuOpen} setOpen={setMenuOpen} picker={picker} setPicker={setPicker} /> : null}
+          {acts && !mine && !m.deleted && !showActs ? <box w={ACTIONS_W} shrink={false} /> : null}
         </row>
         {m.linkPreview && !m.deleted ? <LinkCard preview={m.linkPreview} conversationId={conversationId} /> : null}
         <Reactions m={m} conversationId={conversationId} mine={mine} />
@@ -560,20 +569,50 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
   );
 }
 /** The typing line, fed by its own live view so the timeline doesn't re-render when someone types. */
-function LiveActivity({ conversationId, people, meId }: { conversationId: string; people: Record<string, SocialPerson>; meId: string | undefined }) {
+function LiveActivity({
+  conversationId,
+  people,
+  meId,
+  notice,
+}: {
+  conversationId: string;
+  people: Record<string, SocialPerson>;
+  meId: string | undefined;
+  notice: SocialThread["stellaNotice"];
+}) {
   const live = useSocialActivity(conversationId);
   const known = useMemo(() => (live ? { ...live.people, ...people } : people), [live, people]);
-  return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} />;
+  return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} notice={notice} />;
 }
 const NO_ACTIVITY: SocialThread["activity"] = [];
 
-export function ActivityLine({ activity: all, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
+export function ActivityLine({
+  activity: all,
+  people,
+  meId,
+  notice,
+}: {
+  activity: SocialThread["activity"];
+  people: Record<string, SocialPerson>;
+  meId: string | undefined;
+  notice?: SocialThread["stellaNotice"];
+}) {
   const t = useT();
   const tk = useTokens();
   const activity = all.filter((a) => a.personId !== meId || a.kind === "stella");
   const typing = activity.filter((a) => a.kind === "typing").map((a) => nameInText(people[a.personId], t("messages.someone")));
   const stella = activity.filter((a) => a.kind === "stella").map((a) => nameInText(people[a.personId], t("messages.someone")));
-  if (typing.length === 0 && stella.length === 0) return null;
+  if (typing.length === 0 && stella.length === 0) {
+    if (notice !== "needs_computer") return null;
+    return (
+      <row gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
+        <StellaCharacter size={14} eyeColor={tk.c.surfaceBase} />
+        <text {...SMALL} color={tk.c.textWeak} nowrap>
+          {t("messages.activity.stellaNeedsComputer")}
+        </text>
+      </row>
+    );
+  }
   const label = stella.length > 0 ? t("messages.activity.stellaWorking", { name: stella[0] }) : typing.length === 1 ? t("messages.activity.typingOne", { name: typing[0] }) : t("messages.activity.typingMany", { names: typing.join(", ") });
   return (
     <row gap={8} align="center" pl={AVATAR + AVATAR_GAP + 4} pt={8} h={28}>
@@ -1018,7 +1057,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
               {items}
             </list>
           </ChatRowHydrationContext.Provider>
-          {win.detached ? null : <LiveActivity conversationId={conversationId} people={people} meId={meId} />}
+          {win.detached ? null : <LiveActivity conversationId={conversationId} people={people} meId={meId} notice={win.thread.stellaNotice} />}
         </col>
       </col>
       {away || win.detached ? (

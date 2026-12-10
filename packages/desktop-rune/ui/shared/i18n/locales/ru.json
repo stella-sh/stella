@@ -4552,7 +4552,8 @@
     "activity": {
       "typingOne": "{name} печатает",
       "typingMany": "{names} печатают",
-      "stellaWorking": "Stella ({name}) пишет ответ"
+      "stellaWorking": "Stella ({name}) пишет ответ",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Сообщение для {name}",
@@ -5261,6 +5262,19 @@
       "cancel": "Отмена",
       "uploading": "Загрузка {percent}%",
       "sending": "Отправка…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Группа",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Фото",
+      "attachments": "Вложений: {count}",
+      "attachment": "Отправлено вложение",
+      "newMessage": "Новое сообщение",
+      "someone": "Кто-то",
+      "friendRequest": "{name} (@{handle}) хочет добавить тебя в друзья",
+      "friendAccepted": "Заявка в друзья принята: {name} (@{handle})",
+      "friendsTitle": "Друзья"
     }
   }
 }

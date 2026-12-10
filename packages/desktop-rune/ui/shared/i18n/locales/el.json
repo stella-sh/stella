@@ -4370,7 +4370,7 @@
       },
       "setUp": "Ρύθμιση Μηνυμάτων",
       "jump": "Μετάβαση σε συνομιλία",
-      "groupTag": "ομάδα",
+      "groupTag": "γκρουπ",
       "teamTag": "ομάδα"
     },
     "requests": {
@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} πληκτρολογεί",
       "typingMany": "{names} πληκτρολογούν",
-      "stellaWorking": "Η Stella ({name}) γράφει απάντηση"
+      "stellaWorking": "Η Stella ({name}) γράφει απάντηση",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Μήνυμα προς {name}",
@@ -5127,6 +5128,19 @@
       "cancel": "Ακύρωση",
       "uploading": "Μεταφόρτωση {percent}%",
       "sending": "Αποστολή…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Γκρουπ",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Φωτογραφία",
+      "attachments": "{count} συνημμένα",
+      "attachment": "Έστειλε ένα συνημμένο",
+      "newMessage": "Νέο μήνυμα",
+      "someone": "Κάποιος",
+      "friendRequest": "{name} (@{handle}) σου έστειλε αίτημα φιλίας",
+      "friendAccepted": "{name} (@{handle}) αποδέχτηκε το αίτημα φιλίας σου",
+      "friendsTitle": "Φίλοι"
     }
   }
 }

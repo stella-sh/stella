@@ -4364,7 +4364,8 @@
     "activity": {
       "typingOne": "{name}님이 입력 중",
       "typingMany": "{names}님이 입력 중",
-      "stellaWorking": "{name}님의 Stella가 답장을 작성하는 중"
+      "stellaWorking": "{name}님의 Stella가 답장을 작성하는 중",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "{name}님에게 메시지 보내기",
@@ -5059,6 +5060,19 @@
       "cancel": "취소",
       "uploading": "업로드 중 {percent}%",
       "sending": "보내는 중…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · 그룹",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "사진",
+      "attachments": "첨부파일 {count}개",
+      "attachment": "첨부파일을 보냈어요",
+      "newMessage": "새 메시지",
+      "someone": "누군가",
+      "friendRequest": "{name} (@{handle})님이 친구 요청을 보냈어요",
+      "friendAccepted": "{name} (@{handle})님이 친구 요청을 수락했어요",
+      "friendsTitle": "친구"
     }
   }
 }

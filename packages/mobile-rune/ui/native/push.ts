@@ -37,7 +37,7 @@ import {
   parseReminderPushData,
 } from "../../../contracts/reminders";
 import { EMAIL_PUSH_KIND } from "../../../contracts/backend/email";
-import { SOCIAL_PUSH_KIND } from "../../../contracts/backend/social";
+import { SOCIAL_FRIEND_PUSH_KIND, SOCIAL_PUSH_KIND } from "../../../contracts/backend/social";
 import { jumpTo } from "../phone/messages/jump";
 import { messagesPage, openConversation as openPeopleConversation, openStella } from "../phone/messages/state";
 import { computerMode } from "../computer/computer-mode";
@@ -250,9 +250,6 @@ function openEmail(itemId: string | null) {
   if (itemId) emailTarget.open(itemId);
   phoneNav.selectTab("apps");
 }
-
-// Friend pushes (Messages); the contract's constant replaces this once the backend's lands in a sync.
-const SOCIAL_FRIEND_PUSH_KIND = "social-friend";
 
 const stringOf = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 

@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} éppen ír",
       "typingMany": "{names} éppen írnak",
-      "stellaWorking": "{name} Stellája válaszon dolgozik"
+      "stellaWorking": "{name} Stellája válaszon dolgozik",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Üzenet neki: {name}",
@@ -5127,6 +5128,19 @@
       "cancel": "Mégse",
       "uploading": "Feltöltés {percent}%",
       "sending": "Küldés…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Csoport",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Fotó",
+      "attachments": "{count} melléklet",
+      "attachment": "Mellékletet küldött",
+      "newMessage": "Új üzenet",
+      "someone": "Valaki",
+      "friendRequest": "{name} (@{handle}) barátnak jelölt",
+      "friendAccepted": "{name} (@{handle}) elfogadta a barátkérelmedet",
+      "friendsTitle": "Barátok"
     }
   }
 }

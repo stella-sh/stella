@@ -4676,7 +4676,8 @@
     "activity": {
       "typingOne": "{name} يكتب",
       "typingMany": "{names} يكتبون",
-      "stellaWorking": "Stella الخاصة بـ{name} تكتب ردًا"
+      "stellaWorking": "Stella الخاصة بـ{name} تكتب ردًا",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "رسالة إلى {name}",
@@ -5395,6 +5396,19 @@
       "cancel": "إلغاء",
       "uploading": "جارٍ الرفع {percent}%",
       "sending": "جارٍ الإرسال…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · مجموعة",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "صورة",
+      "attachments": "المرفقات: {count}",
+      "attachment": "أرسل مرفقًا",
+      "newMessage": "رسالة جديدة",
+      "someone": "شخص ما",
+      "friendRequest": "وصلك طلب صداقة من {name} (@{handle})",
+      "friendAccepted": "تم قبول طلب الصداقة الذي أرسلته إلى {name} (@{handle})",
+      "friendsTitle": "الأصدقاء"
     }
   }
 }

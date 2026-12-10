@@ -4490,7 +4490,8 @@
     "activity": {
       "typingOne": "{name} est en train d’écrire",
       "typingMany": "{names} sont en train d’écrire",
-      "stellaWorking": "La Stella de {name} prépare une réponse"
+      "stellaWorking": "La Stella de {name} prépare une réponse",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Écrire à {name}",
@@ -5194,6 +5195,19 @@
       "cancel": "Annuler",
       "uploading": "Envoi du fichier {percent} %",
       "sending": "Envoi…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Groupe",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Photo",
+      "attachments": "{count} pièces jointes",
+      "attachment": "A envoyé une pièce jointe",
+      "newMessage": "Nouveau message",
+      "someone": "Quelqu’un",
+      "friendRequest": "{name} (@{handle}) t’a envoyé une demande d’ami",
+      "friendAccepted": "{name} (@{handle}) a accepté ta demande d’ami",
+      "friendsTitle": "Amis"
     }
   }
 }

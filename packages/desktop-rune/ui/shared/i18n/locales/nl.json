@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} is aan het typen",
       "typingMany": "{names} zijn aan het typen",
-      "stellaWorking": "De Stella van {name} werkt aan een antwoord"
+      "stellaWorking": "De Stella van {name} werkt aan een antwoord",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "Bericht aan {name}",
@@ -5127,6 +5128,19 @@
       "cancel": "Annuleren",
       "uploading": "Uploaden {percent}%",
       "sending": "Versturen…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · Groep",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "Foto",
+      "attachments": "{count} bijlagen",
+      "attachment": "Heeft een bijlage gestuurd",
+      "newMessage": "Nieuw bericht",
+      "someone": "Iemand",
+      "friendRequest": "{name} (@{handle}) heeft je een vriendschapsverzoek gestuurd",
+      "friendAccepted": "{name} (@{handle}) heeft je vriendschapsverzoek geaccepteerd",
+      "friendsTitle": "Vrienden"
     }
   }
 }

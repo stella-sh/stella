@@ -16,6 +16,8 @@ import { Icon } from "../../../../desktop-rune/ui/kit";
 import { AiPlansPage } from "./AiPlansPage";
 import { AppearancePage } from "./AppearancePage";
 import { AndroidPermissionRow } from "./NotificationsPage";
+import { useSocialAvailable, useSocialInbox } from "../../../../desktop-rune/ui/features/messages/social-source";
+import { pickNotify } from "../messages/ConversationsPanel";
 import { MemoryPage } from "./MemoryPage";
 import { SavedLoginsPage } from "./SavedLoginsPage";
 import { ServerPage, useServerName } from "./ServerPage";
@@ -167,6 +169,7 @@ export function AppSection({ onOpen }: { onOpen: (page: AccountPage) => void }) 
           trailingDot={activePrimary ? <box w={10} h={10} radius={radius.full} fill={activePrimary} shrink={false} /> : undefined}
           onPress={() => onOpen("appearance")}
         />
+        <MessagesNotifyRow />
         {voiceAvailable ? (
           <SettingsRow label={t("settings.voiceAgent.title")}>
             <Toggle id="phone-account-voice" label={t("settings.voiceAgent.title")} value={voiceOn} onChange={(next) => void setRealtimeVoiceVisible(next)} />
@@ -175,6 +178,16 @@ export function AppSection({ onOpen }: { onOpen: (page: AccountPage) => void }) 
       </col>
     </>
   );
+}
+
+/** Messages notifications for the whole account (each conversation's own setting can only be quieter); friend pushes need "All messages". */
+function MessagesNotifyRow() {
+  const t = useT();
+  const available = useSocialAvailable();
+  const me = useSocialInbox()?.me;
+  if (!available || !me) return null;
+  const level = me.notify ?? "all";
+  return <NavRow id="phone-account-messages-notify" label={t("messages.phone.messagesNotifications")} trailing={t(`messages.phone.notify.${level}`)} onPress={() => void pickNotify({}, level, t)} />;
 }
 
 /** Signing out and deleting the account, shared by the More fold's Delete and the Sign out row (either one busy holds both). */

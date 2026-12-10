@@ -4428,7 +4428,8 @@
     "activity": {
       "typingOne": "{name} टाइप कर रहे हैं",
       "typingMany": "{names} टाइप कर रहे हैं",
-      "stellaWorking": "{name} की Stella जवाब लिख रही है"
+      "stellaWorking": "{name} की Stella जवाब लिख रही है",
+      "stellaNeedsComputer": "Stella needs your computer on to reply here"
     },
     "composer": {
       "person": "{name} को मैसेज करें",
@@ -5127,6 +5128,19 @@
       "cancel": "रद्द करें",
       "uploading": "अपलोड हो रहा है {percent}%",
       "sending": "भेजा जा रहा है…"
+    },
+    "push": {
+      "groupTitle": "{name} · {group}",
+      "groupUntitled": "{name} · ग्रुप",
+      "channelTitle": "{name} · {team}/#{channel}",
+      "photo": "फ़ोटो",
+      "attachments": "{count} अटैचमेंट",
+      "attachment": "अटैचमेंट भेजा",
+      "newMessage": "नया मैसेज",
+      "someone": "कोई",
+      "friendRequest": "{name} (@{handle}) ने आपको फ़्रेंड रिक्वेस्ट भेजी",
+      "friendAccepted": "{name} (@{handle}) ने आपकी फ़्रेंड रिक्वेस्ट स्वीकार की",
+      "friendsTitle": "दोस्त"
     }
   }
 }
