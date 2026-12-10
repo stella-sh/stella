@@ -138,7 +138,7 @@ if (mode === "yield") {
     for (const run of cancelled) {
       const gate = GATE_TITLE.exec(run.display_title ?? "");
       const sha = gate?.[1]?.length === 40 ? gate[1] : run.head_sha;
-      const notes = (await get(`commits/${sha}/check-runs?check_name=${encodeURIComponent(NOTE)}`)).check_runs ?? [];
+      const notes = (await get(`commits/${sha}/check-runs?filter=all&per_page=100&check_name=${encodeURIComponent(NOTE)}`)).check_runs ?? [];
       if (!notes.some((note) => note.external_id === String(run.id) && note.output?.title?.endsWith(` ${releaseRunId}`))) continue;
       const line = gate?.[2] ?? run.head_branch;
       const newer = newest.find((other) => other.id !== run.id && Date.parse(other.created_at) > Date.parse(run.created_at) && (GATE_TITLE.exec(other.display_title ?? "")?.[2] ?? other.head_branch) === line);
