@@ -224,12 +224,20 @@ export const stellaReleases: readonly StellaRelease[] = [
     highlights: [
       { title: "Updates that check themselves", text: "Updates, changes Stella makes to herself and changes from your other computers now go in only once Stella has checked that they start. If a version still won't start, Stella goes back to the last one that did, by itself." },
     ],
+    more: [
+      "Stella finds things from your earlier conversations better, even from part of a word, a typo or a word that only sounds the same.",
+      "The system's window buttons no longer come back on Stella's main window.",
+    ],
     translations: {
       es: {
         title: "Actualizaciones más seguras",
         summary: "Cada actualización y cambio de Stella se comprueba ahora antes de aplicarse, y uno que no arranca se deshace solo.",
         highlights: [
           { title: "Actualizaciones que se comprueban solas", text: "Las actualizaciones, los cambios que Stella se hace a sí misma y los cambios de tus otros ordenadores ahora solo se aplican cuando Stella ha comprobado que arrancan. Si aun así una versión no arranca, Stella vuelve sola a la última que sí lo hizo." },
+        ],
+        more: [
+          "Stella encuentra mejor lo que hablasteis antes, aunque busques solo parte de una palabra, con una errata o con una palabra que suena parecido.",
+          "Los botones de ventana del sistema ya no vuelven a aparecer en la ventana principal de Stella.",
         ],
       },
       fr: {
@@ -238,12 +246,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Des mises à jour qui se vérifient", text: "Les mises à jour, les changements que Stella s'apporte elle-même et ceux venant de vos autres ordinateurs ne s'appliquent plus qu'une fois que Stella a vérifié qu'ils démarrent. Si une version ne démarre toujours pas, Stella revient d'elle-même à la dernière qui fonctionnait." },
         ],
+        more: [
+          "Stella retrouve mieux ce qui s'est dit dans vos conversations passées, même à partir d'un bout de mot, d'une faute de frappe ou d'un mot qui se prononce pareil.",
+          "Les boutons de fenêtre du système ne réapparaissent plus sur la fenêtre principale de Stella.",
+        ],
       },
       de: {
         title: "Sicherere Updates",
         summary: "Jedes Update und jede Änderung an Stella wird jetzt vor dem Einspielen geprüft, und eine, die nicht startet, wird von selbst zurückgenommen.",
         highlights: [
           { title: "Updates, die sich selbst prüfen", text: "Updates, Änderungen, die Stella an sich selbst vornimmt, und Änderungen von deinen anderen Computern werden jetzt erst übernommen, wenn Stella geprüft hat, dass sie starten. Startet eine Version trotzdem nicht, kehrt Stella von selbst zur letzten zurück, die funktioniert hat." },
+        ],
+        more: [
+          "Stella findet Dinge aus früheren Gesprächen besser, auch über einen Wortteil, einen Tippfehler oder ein Wort, das nur ähnlich klingt.",
+          "Die Fensterknöpfe des Systems tauchen im Hauptfenster von Stella nicht mehr wieder auf.",
         ],
       },
       it: {
@@ -252,12 +268,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Aggiornamenti che si controllano da soli", text: "Gli aggiornamenti, le modifiche che Stella fa a se stessa e quelle dagli altri tuoi computer ora vengono applicati solo dopo che Stella ha verificato che si avviano. Se una versione comunque non si avvia, Stella torna da sola all'ultima che funzionava." },
         ],
+        more: [
+          "Stella ritrova meglio ciò che vi siete detti nelle conversazioni passate, anche da una parte di parola, un refuso o una parola che suona simile.",
+          "I pulsanti della finestra di sistema non ricompaiono più sulla finestra principale di Stella.",
+        ],
       },
       pt: {
         title: "Atualizações mais seguras",
         summary: "Cada atualização e alteração do Stella agora é verificada antes de entrar, e uma que não inicia é desfeita sozinha.",
         highlights: [
           { title: "Atualizações que se verificam sozinhas", text: "As atualizações, as alterações que a Stella faz em si mesma e as que vêm dos seus outros computadores agora só entram depois de a Stella verificar que iniciam. Se ainda assim uma versão não iniciar, a Stella volta sozinha para a última que funcionou." },
+        ],
+        more: [
+          "A Stella encontra melhor o que foi dito em conversas anteriores, mesmo a partir de parte de uma palavra, de um erro de digitação ou de uma palavra que soa parecido.",
+          "Os botões de janela do sistema não voltam mais a aparecer na janela principal da Stella.",
         ],
       },
       nl: {
@@ -266,12 +290,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Updates die zichzelf controleren", text: "Updates, wijzigingen die Stella aan zichzelf maakt en wijzigingen van je andere computers gaan er nu pas in als Stella heeft gecontroleerd dat ze starten. Start een versie toch niet, dan gaat Stella vanzelf terug naar de laatste die wel werkte." },
         ],
+        more: [
+          "Stella vindt dingen uit eerdere gesprekken beter terug, ook met een deel van een woord, een tikfout of een woord dat alleen hetzelfde klinkt.",
+          "De vensterknoppen van het systeem verschijnen niet meer opnieuw in het hoofdvenster van Stella.",
+        ],
       },
       ru: {
         title: "Более надёжные обновления",
         summary: "Каждое обновление и изменение Stella теперь проверяется перед установкой, а то, что не запускается, отменяется само.",
         highlights: [
           { title: "Обновления, которые проверяют себя", text: "Обновления, изменения, которые Stella вносит в себя, и изменения с других ваших компьютеров теперь применяются только после того, как Stella проверит, что они запускаются. Если версия всё же не запустится, Stella сама вернётся к последней рабочей." },
+        ],
+        more: [
+          "Stella лучше находит сказанное в прошлых разговорах, даже по части слова, с опечаткой или по слову, которое звучит похоже.",
+          "Системные кнопки окна больше не появляются снова в главном окне Stella.",
         ],
       },
       ja: {
@@ -280,12 +312,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "自分で確認するアップデート", text: "アップデート、Stella が自分自身に加える変更、ほかのパソコンからの変更は、Stella が起動を確認してから適用されるようになりました。それでも起動しないバージョンがあれば、Stella は最後に動いたバージョンへ自動で戻ります。" },
         ],
+        more: [
+          "Stella は過去の会話から探し物を見つけやすくなりました。単語の一部や打ち間違い、音が似ているだけの言葉でも見つかります。",
+          "システムのウィンドウボタンが Stella のメインウィンドウに再び表示されることはなくなりました。",
+        ],
       },
       "zh-Hans": {
         title: "更安全的更新",
         summary: "Stella 的每次更新和改动现在都会先检查能否启动再生效，无法启动的会自动撤回。",
         highlights: [
           { title: "会自我检查的更新", text: "更新、Stella 对自己所做的改动，以及来自你其他电脑的改动，现在都要等 Stella 确认能启动后才会生效。如果某个版本仍无法启动，Stella 会自动退回到上一个能正常运行的版本。" },
+        ],
+        more: [
+          "Stella 能更好地从以往的对话中找到内容，即使只输入词的一部分、有错别字，或只是读音相近的词。",
+          "系统的窗口按钮不会再重新出现在 Stella 的主窗口上。",
         ],
       },
       "zh-Hant": {
@@ -294,12 +334,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "會自我檢查的更新", text: "更新、Stella 對自己所做的變更，以及來自你其他電腦的變更，現在都要等 Stella 確認能啟動後才會套用。如果某個版本仍無法啟動，Stella 會自動退回到上一個能正常運作的版本。" },
         ],
+        more: [
+          "Stella 能更好地從以往的對話中找到內容，即使只輸入詞的一部分、有錯字，或只是讀音相近的詞。",
+          "系統的視窗按鈕不會再重新出現在 Stella 的主視窗上。",
+        ],
       },
       ko: {
         title: "더 안전한 업데이트",
         summary: "Stella의 모든 업데이트와 변경 사항은 이제 적용 전에 실행되는지 확인하며, 실행되지 않으면 스스로 되돌립니다.",
         highlights: [
           { title: "스스로 확인하는 업데이트", text: "업데이트, Stella가 스스로에게 하는 변경, 다른 컴퓨터에서 온 변경은 이제 Stella가 실행되는지 확인한 뒤에만 적용됩니다. 그래도 실행되지 않는 버전이 있으면 Stella가 마지막으로 잘 실행된 버전으로 스스로 돌아갑니다." },
+        ],
+        more: [
+          "Stella가 지난 대화에서 내용을 더 잘 찾습니다. 단어 일부, 오타, 소리만 비슷한 단어로도 찾을 수 있습니다.",
+          "시스템 창 버튼이 Stella 기본 창에 다시 나타나지 않습니다.",
         ],
       },
       pl: {
@@ -308,12 +356,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Aktualizacje, które same się sprawdzają", text: "Aktualizacje, zmiany, które Stella wprowadza w sobie, i zmiany z twoich innych komputerów trafiają teraz do niej dopiero, gdy Stella sprawdzi, że się uruchamiają. Jeśli wersja mimo to się nie uruchomi, Stella sama wróci do ostatniej, która działała." },
         ],
+        more: [
+          "Stella lepiej znajduje rzeczy z wcześniejszych rozmów, nawet po fragmencie słowa, z literówką albo po słowie, które tylko podobnie brzmi.",
+          "Systemowe przyciski okna nie pojawiają się już ponownie w głównym oknie Stelli.",
+        ],
       },
       sv: {
         title: "Säkrare uppdateringar",
         summary: "Varje uppdatering och ändring av Stella kontrolleras nu innan den går in, och en som inte startar tas bort av sig själv.",
         highlights: [
           { title: "Uppdateringar som kontrollerar sig själva", text: "Uppdateringar, ändringar som Stella gör i sig själv och ändringar från dina andra datorer går nu in först när Stella har kontrollerat att de startar. Om en version ändå inte startar går Stella själv tillbaka till den senaste som fungerade." },
+        ],
+        more: [
+          "Stella hittar bättre saker från tidigare samtal, även från en del av ett ord, ett stavfel eller ett ord som bara låter likadant.",
+          "Systemets fönsterknappar dyker inte längre upp igen i Stellas huvudfönster.",
         ],
       },
       nb: {
@@ -322,12 +378,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Oppdateringer som sjekker seg selv", text: "Oppdateringer, endringer Stella gjør i seg selv og endringer fra de andre datamaskinene dine tas nå i bruk først når Stella har sjekket at de starter. Hvis en versjon likevel ikke starter, går Stella selv tilbake til den siste som fungerte." },
         ],
+        more: [
+          "Stella finner bedre igjen ting fra tidligere samtaler, også fra en del av et ord, en skrivefeil eller et ord som bare høres likt ut.",
+          "Systemets vindusknapper dukker ikke lenger opp igjen i Stellas hovedvindu.",
+        ],
       },
       da: {
         title: "Sikrere opdateringer",
         summary: "Hver opdatering og ændring af Stella tjekkes nu, før den tages i brug, og en, der ikke starter, rulles selv tilbage.",
         highlights: [
           { title: "Opdateringer, der tjekker sig selv", text: "Opdateringer, ændringer, Stella laver i sig selv, og ændringer fra dine andre computere tages nu først i brug, når Stella har tjekket, at de starter. Hvis en version alligevel ikke starter, går Stella selv tilbage til den seneste, der virkede." },
+        ],
+        more: [
+          "Stella finder bedre ting fra tidligere samtaler, også ud fra en del af et ord, en tastefejl eller et ord, der bare lyder ens.",
+          "Systemets vinduesknapper dukker ikke længere op igen i Stellas hovedvindue.",
         ],
       },
       fi: {
@@ -336,12 +400,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Päivitykset, jotka tarkistavat itsensä", text: "Päivitykset, Stellan itseensä tekemät muutokset ja muilta tietokoneiltasi tulevat muutokset otetaan nyt käyttöön vasta, kun Stella on tarkistanut niiden käynnistyvän. Jos versio ei silti käynnisty, Stella palaa itsestään viimeisimpään toimineeseen." },
         ],
+        more: [
+          "Stella löytää asioita aiemmista keskusteluista paremmin, myös sanan osasta, kirjoitusvirheestä tai vain samalta kuulostavasta sanasta.",
+          "Järjestelmän ikkunapainikkeet eivät enää ilmesty uudelleen Stellan pääikkunaan.",
+        ],
       },
       cs: {
         title: "Bezpečnější aktualizace",
         summary: "Každá aktualizace a změna Stelly se teď před použitím ověří, a ta, která se nespustí, se sama vrátí zpět.",
         highlights: [
           { title: "Aktualizace, které se samy ověří", text: "Aktualizace, změny, které Stella dělá sama sobě, i změny z vašich dalších počítačů se teď použijí až poté, co Stella ověří, že se spustí. Pokud se verze přesto nespustí, Stella se sama vrátí k poslední, která fungovala." },
+        ],
+        more: [
+          "Stella lépe najde věci z dřívějších konverzací, i podle části slova, s překlepem nebo podle slova, které jen podobně zní.",
+          "Systémová tlačítka okna se už v hlavním okně Stelly znovu neobjevují.",
         ],
       },
       el: {
@@ -350,12 +422,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Ενημερώσεις που ελέγχουν τον εαυτό τους", text: "Οι ενημερώσεις, οι αλλαγές που κάνει η Stella στον εαυτό της και οι αλλαγές από τους άλλους υπολογιστές σας εφαρμόζονται πλέον μόνο αφού η Stella ελέγξει ότι ξεκινούν. Αν μια έκδοση και πάλι δεν ξεκινά, η Stella επιστρέφει μόνη της στην τελευταία που λειτουργούσε." },
         ],
+        more: [
+          "Η Stella βρίσκει καλύτερα πράγματα από παλαιότερες συζητήσεις, ακόμη και από μέρος μιας λέξης, ένα ορθογραφικό λάθος ή μια λέξη που απλώς ακούγεται ίδια.",
+          "Τα κουμπιά παραθύρου του συστήματος δεν εμφανίζονται πλέον ξανά στο κύριο παράθυρο της Stella.",
+        ],
       },
       tr: {
         title: "Daha güvenli güncellemeler",
         summary: "Stella'daki her güncelleme ve değişiklik artık uygulanmadan önce kontrol ediliyor; başlamayan bir sürüm kendiliğinden geri alınıyor.",
         highlights: [
           { title: "Kendini kontrol eden güncellemeler", text: "Güncellemeler, Stella'nın kendinde yaptığı değişiklikler ve diğer bilgisayarlarından gelen değişiklikler artık ancak Stella başladıklarını kontrol ettikten sonra uygulanıyor. Bir sürüm yine de başlamazsa Stella, çalışan son sürüme kendiliğinden geri döner." },
+        ],
+        more: [
+          "Stella önceki sohbetlerdeki şeyleri artık daha iyi buluyor; bir kelimenin bir kısmından, bir yazım hatasından ya da yalnızca benzer okunan bir kelimeden bile.",
+          "Sistemin pencere düğmeleri artık Stella'nın ana penceresinde yeniden görünmüyor.",
         ],
       },
       ro: {
@@ -364,12 +444,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Actualizări care se verifică singure", text: "Actualizările, modificările pe care Stella și le face singură și cele venite de pe celelalte computere ale tale se aplică acum doar după ce Stella a verificat că pornesc. Dacă totuși o versiune nu pornește, Stella revine singură la ultima care a funcționat." },
         ],
+        more: [
+          "Stella găsește mai bine lucruri din conversațiile anterioare, chiar și după o parte dintr-un cuvânt, o greșeală de scriere sau un cuvânt care doar sună la fel.",
+          "Butoanele de fereastră ale sistemului nu mai reapar în fereastra principală a Stellei.",
+        ],
       },
       hu: {
         title: "Biztonságosabb frissítések",
         summary: "A Stella minden frissítését és módosítását most ellenőrzi, mielőtt életbe lép, és ami nem indul el, az magától visszavonódik.",
         highlights: [
           { title: "Önmagukat ellenőrző frissítések", text: "A frissítések, a Stella saját magán végzett módosításai és a többi számítógépedről érkező módosítások most csak akkor lépnek életbe, ha a Stella ellenőrizte, hogy elindulnak. Ha egy verzió mégsem indul el, a Stella magától visszatér az utolsó működőhöz." },
+        ],
+        more: [
+          "A Stella jobban megtalálja a korábbi beszélgetésekben elhangzottakat, akár szórészletből, elírásból vagy csak hasonlóan hangzó szóból is.",
+          "A rendszer ablakgombjai többé nem jelennek meg újra a Stella főablakában.",
         ],
       },
       ar: {
@@ -378,12 +466,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "تحديثات تفحص نفسها", text: "لم تعد التحديثات والتغييرات التي تجريها Stella على نفسها والتغييرات القادمة من أجهزتك الأخرى تُطبَّق إلا بعد أن تتحقق Stella من أنها تعمل. وإذا لم يعمل إصدار رغم ذلك، تعود Stella تلقائيًا إلى آخر إصدار كان يعمل." },
         ],
+        more: [
+          "تعثر Stella على ما ورد في محادثاتك السابقة بشكل أفضل، حتى من جزء من كلمة أو خطأ إملائي أو كلمة تشبهها في النطق فقط.",
+          "لم تعد أزرار النافذة الخاصة بالنظام تظهر مجددًا في نافذة Stella الرئيسية.",
+        ],
       },
       hi: {
         title: "ज़्यादा सुरक्षित अपडेट",
         summary: "Stella का हर अपडेट और बदलाव अब लागू होने से पहले जाँचा जाता है, और जो शुरू नहीं होता वह अपने-आप वापस ले लिया जाता है।",
         highlights: [
           { title: "ख़ुद को जाँचने वाले अपडेट", text: "अपडेट, Stella के ख़ुद में किए गए बदलाव और आपके दूसरे कंप्यूटरों से आए बदलाव अब तभी लागू होते हैं जब Stella जाँच ले कि वे शुरू होते हैं। अगर फिर भी कोई वर्शन शुरू न हो, तो Stella अपने-आप पिछले चलने वाले वर्शन पर लौट आती है।" },
+        ],
+        more: [
+          "Stella अब पिछली बातचीत से चीज़ें बेहतर ढूँढती है, चाहे शब्द का एक हिस्सा हो, कोई टाइपो हो या सिर्फ़ मिलती-जुलती आवाज़ वाला शब्द।",
+          "सिस्टम के विंडो बटन अब Stella की मुख्य विंडो पर दोबारा नहीं दिखते।",
         ],
       },
       id: {
@@ -392,12 +488,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "Pembaruan yang memeriksa dirinya sendiri", text: "Pembaruan, perubahan yang Stella buat pada dirinya sendiri, dan perubahan dari komputer Anda yang lain kini baru diterapkan setelah Stella memastikan semuanya bisa berjalan. Jika sebuah versi tetap tidak bisa berjalan, Stella kembali sendiri ke versi terakhir yang berfungsi." },
         ],
+        more: [
+          "Stella kini lebih mudah menemukan isi percakapan sebelumnya, bahkan dari sebagian kata, salah ketik, atau kata yang hanya terdengar mirip.",
+          "Tombol jendela sistem tidak lagi muncul kembali di jendela utama Stella.",
+        ],
       },
       vi: {
         title: "Cập nhật an toàn hơn",
         summary: "Mọi bản cập nhật và thay đổi của Stella giờ đều được kiểm tra trước khi áp dụng, và bản nào không khởi động được sẽ tự được hoàn tác.",
         highlights: [
           { title: "Bản cập nhật tự kiểm tra", text: "Các bản cập nhật, những thay đổi Stella tự thực hiện và thay đổi từ các máy tính khác của bạn giờ chỉ được áp dụng sau khi Stella kiểm tra rằng chúng khởi động được. Nếu một phiên bản vẫn không khởi động, Stella sẽ tự quay về phiên bản gần nhất đã chạy tốt." },
+        ],
+        more: [
+          "Stella tìm lại nội dung trong các cuộc trò chuyện trước tốt hơn, kể cả khi chỉ có một phần của từ, gõ sai chính tả hoặc một từ chỉ nghe giống.",
+          "Các nút cửa sổ của hệ thống không còn xuất hiện lại trên cửa sổ chính của Stella.",
         ],
       },
       th: {
@@ -406,12 +510,20 @@ export const stellaReleases: readonly StellaRelease[] = [
         highlights: [
           { title: "อัปเดตที่ตรวจตัวเองได้", text: "อัปเดต การเปลี่ยนแปลงที่ Stella ทำกับตัวเอง และการเปลี่ยนแปลงจากคอมพิวเตอร์เครื่องอื่นของคุณ จะถูกนำไปใช้ก็ต่อเมื่อ Stella ตรวจแล้วว่าเปิดขึ้น หากเวอร์ชันใดยังเปิดไม่ขึ้น Stella จะกลับไปใช้เวอร์ชันล่าสุดที่ทำงานได้เอง" },
         ],
+        more: [
+          "Stella หาสิ่งที่เคยคุยกันในบทสนทนาก่อนหน้าได้ดีขึ้น แม้จากคำเพียงบางส่วน คำที่พิมพ์ผิด หรือคำที่แค่ออกเสียงคล้ายกัน",
+          "ปุ่มหน้าต่างของระบบจะไม่กลับมาแสดงบนหน้าต่างหลักของ Stella อีก",
+        ],
       },
       he: {
         title: "עדכונים בטוחים יותר",
         summary: "כל עדכון ושינוי ב-Stella נבדק עכשיו לפני שהוא נכנס, ומה שלא עולה מתבטל מעצמו.",
         highlights: [
           { title: "עדכונים שבודקים את עצמם", text: "עדכונים, שינויים ש-Stella עושה בעצמה ושינויים מהמחשבים האחרים שלך נכנסים עכשיו רק אחרי ש-Stella בדקה שהם עולים. אם גרסה בכל זאת לא עולה, Stella חוזרת מעצמה לאחרונה שעבדה." },
+        ],
+        more: [
+          "Stella מוצאת טוב יותר דברים משיחות קודמות, גם מחלק ממילה, משגיאת הקלדה או ממילה שרק נשמעת דומה.",
+          "כפתורי החלון של המערכת כבר לא מופיעים שוב בחלון הראשי של Stella.",
         ],
       },
     },
