@@ -15,6 +15,8 @@ import { useComputerMode } from "../../computer/computer-mode";
 import { useAccountComputers, usePairedComputers } from "../chat-settings/destination";
 import { phoneGlass, rt, haptic } from "../kit";
 import { AccountCard } from "./cards/AccountCard";
+import { AiCard } from "./cards/AiCard";
+import { openConnectAi, usePhoneAi } from "../connect-ai/ai-ready";
 import { ComputerCard } from "./cards/ComputerCard";
 import { GmailCard } from "./cards/GmailCard";
 import { HelloCard } from "./cards/HelloCard";
@@ -110,7 +112,10 @@ export function OnboardingScreen() {
   const accountComputers = useAccountComputers(signedIn && computer === null);
   const hasComputer = computer !== null || (signedIn && (paired.length > 0 || (accountComputers?.length ?? 0) > 0));
 
-  const { entries, steps, currentStep, answers, typing, handoff, answer } = useOnboardingChat({ skipComputer: hasComputer, skipGmail: !signedIn });
+  // A phone with a computer runs on that computer's AI; an account with one connected (or Stella's own, on a legacy plan) needs no connect card.
+  const ai = usePhoneAi();
+  const { entries, steps, currentStep, answers, typing, handoff, answer } = useOnboardingChat({ skipComputer: hasComputer, skipAi: ai.ready === true, skipGmail: !signedIn });
+  const noAi = ai.ready === false;
   const [finishing, setFinishing] = useState(false);
   const finishingRef = useRef(false);
 
@@ -178,7 +183,20 @@ export function OnboardingScreen() {
     [viewport],
   );
 
-  const proseFor = (step: OnboardingStep) => (step === "account" && signedIn ? t("mobile.onboarding.messages.accountSignedIn") : t(`mobile.onboarding.messages.${step}`));
+  const proseFor = (step: OnboardingStep) =>
+    step === "account" && signedIn
+      ? t("mobile.onboarding.messages.accountSignedIn")
+      : step === "ai" && !signedIn
+        ? t("mobile.onboarding.messages.aiSignedOut")
+        : step === "ready" && noAi
+          ? t("mobile.onboarding.messages.readyNoAi")
+          : t(`mobile.onboarding.messages.${step}`);
+
+  // Connecting happens on the chat settings drawer's connect card, over the chat: onboarding ends first.
+  const connectNow = useCallback(() => {
+    finish();
+    setTimeout(openConnectAi, FINISH_HOLD_MS + 60);
+  }, [finish]);
 
   const cardFor = (step: OnboardingStep, fresh: boolean) => {
     const active = currentStep === step && !finishing;
@@ -192,12 +210,14 @@ export function OnboardingScreen() {
         return <OnScreen id={`assistant:${step}`}>{(onScreen) => <ComputerCard active={active} answered={answered} onScreen={onScreen} onAnswer={(kind) => answer("computer", kind)} />}</OnScreen>;
       case "account":
         return <AccountCard active={active} answered={answered} signedIn={signedIn} email={email} onAnswer={(kind) => answer("account", kind)} />;
+      case "ai":
+        return <AiCard active={active} answered={answered} signedIn={signedIn} onConnect={connectNow} onAnswer={(kind) => answer("ai", kind)} />;
       case "gmail":
         return <GmailCard active={active} answered={answered} onAnswer={(kind) => answer("gmail", kind)} />;
       case "theme":
         return <ThemeCard active={active} answered={answered} onAnswer={(kind) => answer("theme", kind)} />;
       case "ready":
-        return <ReadyCard active={active} fresh={fresh} onStart={finish} />;
+        return <ReadyCard active={active} fresh={fresh} noAi={noAi} onStart={finish} onConnect={connectNow} />;
     }
   };
 

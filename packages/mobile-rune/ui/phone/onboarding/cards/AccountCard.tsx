@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isEngineConnectionUsable, type EngineConnection, type EngineProvider } from "@stella/contracts/backend/engines";
+import { type EngineConnection, type EngineProvider } from "@stella/contracts/backend/engines";
 import { useT } from "@/shared/i18n";
 import { backendClient } from "@/platform/backend/backend-client";
-import { useCloudEngines } from "@/features/cloud/cloud-engines-api";
 import { nativeSignIn, type NativeSignInResult } from "../../../../../desktop-rune/ui/global/auth/native-sign-in";
 import { rune } from "../../../../../desktop-rune/ui/chat/engine";
 import { Icon, Icons, type IconData } from "../../../../../desktop-rune/ui/kit";
@@ -11,11 +10,11 @@ import { APPLE_LOGO, errorText, Field, notifySuccess, Spinner, tapLight, Button 
 import { glyph } from "../../icons";
 import { rt } from "../../kit";
 import { onboardingGlyph } from "../glyphs";
-import { Actions, Card, CardLabel, CARD_TEXT, SettledCard, SPRING_LAYOUT, useCardFieldFocus, useOnboardingColors } from "../card";
+import { Actions, Card, CARD_TEXT, SettledCard, SPRING_LAYOUT, useCardFieldFocus, useOnboardingColors } from "../card";
 
-type EngineSpec = { provider: EngineProvider; icon: () => IconData; name: string; descKey: string; pasteHintKey: string; placeholderKey: string; againKey: string };
+export type EngineSpec = { provider: EngineProvider; icon: () => IconData; name: string; descKey: string; pasteHintKey: string; placeholderKey: string; againKey: string };
 
-const ENGINES: EngineSpec[] = [
+export const ENGINES: EngineSpec[] = [
   {
     provider: "anthropic",
     icon: () => onboardingGlyph("asterisk"),
@@ -121,7 +120,7 @@ function TextLink({ id, label, onPress, disabled = false, strong = false }: { id
   );
 }
 
-function EngineRow({ spec, connection, disabled }: { spec: EngineSpec; connection: EngineConnection | null; disabled: boolean }) {
+export function EngineRow({ spec, connection, disabled }: { spec: EngineSpec; connection: EngineConnection | null; disabled: boolean }) {
   const t = useT();
   const c = useOnboardingColors();
   const link = useEngineLink(spec.provider);
@@ -265,10 +264,9 @@ function SignInBlock({ active }: { active: boolean }) {
 export function AccountCard({ active, answered, signedIn, email, onAnswer }: { active: boolean; answered: "done" | "skipped" | undefined; signedIn: boolean; email: string | null; onAnswer: (answer: "done" | "skipped") => void }) {
   const t = useT();
   const c = useOnboardingColors();
-  const engines = useCloudEngines(signedIn);
-  const connections = (engines?.connections ?? []).filter(isEngineConnectionUsable);
-  const connectedNames = ENGINES.filter((spec) => connections.some((row) => row.provider === spec.provider)).map((spec) => spec.name);
-  const anythingDone = signedIn || connectedNames.length > 0;
+  // Connecting a plan or a key is the next step's ("ai"), on Stella's own-AI card.
+  const connectedNames: string[] = [];
+  const anythingDone = signedIn;
 
   if (answered) {
     const parts = [signedIn ? (email ?? "") : t("mobile.onboarding.account.guestSettled"), ...connectedNames].filter(Boolean);
@@ -303,28 +301,6 @@ export function AccountCard({ active, answered, signedIn, email, onAnswer }: { a
       ) : (
         <SignInBlock active={active} />
       )}
-
-      {signedIn ? (
-        <>
-          <box w="full" h={0.5} fill={c.border} />
-          <col w="full" gap={4}>
-            <CardLabel>{t("mobile.onboarding.account.subscriptionsLabel")}</CardLabel>
-            <text {...CARD_TEXT.body} color={c.textMuted}>
-              {t("mobile.onboarding.account.subscriptionsBody")}
-            </text>
-          </col>
-          <col w="full" gap={12}>
-            {ENGINES.map((spec) => (
-              <EngineRow
-                key={spec.provider}
-                spec={spec}
-                connection={connections.find((row) => row.provider === spec.provider && row.active) ?? connections.find((row) => row.provider === spec.provider) ?? null}
-                disabled={!active}
-              />
-            ))}
-          </col>
-        </>
-      ) : null}
 
       <Actions>
         {anythingDone ? (

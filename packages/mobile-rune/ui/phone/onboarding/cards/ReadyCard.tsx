@@ -3,7 +3,7 @@ import { Icon, Icons, type IconData } from "../../../../../desktop-rune/ui/kit";
 import { glyph } from "../../icons";
 import { onboardingGlyph } from "../glyphs";
 import { Button } from "../../kit";
-import { Card, CardLabel, CARD_TEXT, IconTile, rowEnter, useOnboardingColors } from "../card";
+import { Actions, Card, CardLabel, CARD_TEXT, IconTile, rowEnter, useOnboardingColors } from "../card";
 import { radius } from "../../../../../desktop-rune/ui/theme";
 
 const STARTERS: { key: string; icon: () => IconData }[] = [
@@ -13,9 +13,20 @@ const STARTERS: { key: string; icon: () => IconData }[] = [
   { key: "explain", icon: () => glyph("search") },
 ];
 
-export function ReadyCard({ active, fresh, onStart }: { active: boolean; fresh: boolean; onStart: (prompt?: string) => void }) {
+export function ReadyCard({ active, fresh, noAi = false, onStart, onConnect }: { active: boolean; fresh: boolean; noAi?: boolean; onStart: (prompt?: string) => void; onConnect?: () => void }) {
   const t = useT();
   const c = useOnboardingColors();
+  // Nothing to answer a starter yet: land in the app, with the connect card one tap away.
+  if (noAi) {
+    return (
+      <Card>
+        <Actions>
+          {onConnect ? <Button variant="primary" grow id="phone-onboarding-ready-connect" label={t("mobile.connectAi.title")} onPress={onConnect} disabled={!active} /> : null}
+          <Button variant="secondary" grow={!onConnect} id="phone-onboarding-start" label={t("mobile.onboarding.ready.lookAround")} onPress={() => onStart()} disabled={!active} />
+        </Actions>
+      </Card>
+    );
+  }
   return (
     <Card>
       <CardLabel>{t("mobile.onboarding.ready.startersLabel")}</CardLabel>

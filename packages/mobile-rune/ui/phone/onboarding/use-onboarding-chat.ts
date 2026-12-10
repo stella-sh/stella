@@ -17,6 +17,7 @@ const REPLY_KEYS: Record<OnboardingStep, Partial<Record<OnboardingAnswer, string
   showcase: { done: "mobile.onboarding.replies.showcaseDone" },
   computer: { done: "mobile.onboarding.replies.computerDone", skipped: "mobile.onboarding.replies.computerSkipped" },
   account: { done: "mobile.onboarding.replies.accountDone", skipped: "mobile.onboarding.replies.accountSkipped" },
+  ai: { done: "mobile.onboarding.replies.aiDone", skipped: "mobile.onboarding.replies.aiSkipped" },
   gmail: { done: "mobile.onboarding.replies.gmailDone", skipped: "mobile.onboarding.replies.gmailSkipped" },
   theme: { done: "mobile.onboarding.replies.themeDone", skipped: "mobile.onboarding.replies.themeSkipped" },
   ready: {},
@@ -43,7 +44,7 @@ function buildEntries(progress: OnboardingProgress, t: (key: string) => string):
   return entries;
 }
 
-export function useOnboardingChat({ skipComputer, skipGmail }: { skipComputer: boolean; skipGmail: boolean }) {
+export function useOnboardingChat({ skipComputer, skipAi, skipGmail }: { skipComputer: boolean; skipAi: boolean; skipGmail: boolean }) {
   const t = useT();
   const [initial] = useState(() => {
     const saved = phoneOnboarding.readProgress();
@@ -60,8 +61,8 @@ export function useOnboardingChat({ skipComputer, skipGmail }: { skipComputer: b
 
   const steps = useMemo(() => {
     const keep = (step: OnboardingStep, skip: boolean) => !skip || progress.step === step || progress.answers[step] !== undefined;
-    return ONBOARDING_STEPS.filter((step) => (step !== "computer" || keep(step, skipComputer)) && (step !== "gmail" || keep(step, skipGmail)));
-  }, [progress.answers, progress.step, skipComputer, skipGmail]);
+    return ONBOARDING_STEPS.filter((step) => (step !== "computer" || keep(step, skipComputer)) && (step !== "ai" || keep(step, skipAi)) && (step !== "gmail" || keep(step, skipGmail)));
+  }, [progress.answers, progress.step, skipComputer, skipAi, skipGmail]);
   const stepsRef = useRef(steps);
   stepsRef.current = steps;
 

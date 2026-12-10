@@ -4,9 +4,10 @@ import { ONBOARDING_KEY, ONBOARDING_PROGRESS_KEY } from "../../../js/onboarding-
 // packages/mobile's lib/onboarding.ts: the steps, the answers so far (so a run resumes where it
 // was left), and whether this install still has the onboarding ahead of it.
 
-export type OnboardingStep = "hello" | "showcase" | "computer" | "account" | "gmail" | "theme" | "ready";
+export type OnboardingStep = "hello" | "showcase" | "computer" | "account" | "ai" | "gmail" | "theme" | "ready";
 
-export const ONBOARDING_STEPS: readonly OnboardingStep[] = ["hello", "showcase", "computer", "account", "gmail", "theme", "ready"];
+/** "ai": Stella runs on the user's own AI; a phone with no computer and no AI connected gets the connect card here. */
+export const ONBOARDING_STEPS: readonly OnboardingStep[] = ["hello", "showcase", "computer", "account", "ai", "gmail", "theme", "ready"];
 
 export type OnboardingAnswer = "done" | "skipped";
 
