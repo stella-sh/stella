@@ -50,7 +50,11 @@ export type ReportSnapshotMessage = {
   emotes?: Record<string, string>;
 };
 
+/** What the server itself saw that ties the reported person to the reporter; only reports with evidence can limit someone. */
+export type ReportEvidence = "authored_message" | "direct_messages" | "friend_request";
+
 export type ReportSnapshot = {
+  evidence?: ReportEvidence | null;
   conversation?: { kind: "dm" | "group" | "channel"; title: string };
   person?: { id: string; handle: string; name: string; bio: string };
   community?: { id: string; name: string; memberCount: number; ownerId: string | null };
@@ -81,6 +85,7 @@ export type ReportRow = {
 };
 
 type Resolved = {
+  evidence: ReportEvidence | null;
   targetPerson: string | null;
   targetOwner: string | null;
   conversationId: string | null;
@@ -112,14 +117,29 @@ const conversationKind = (hubId: string): "dm" | "group" | "channel" => {
   return kind === "community" ? "channel" : kind;
 };
 
+const NO_SUCH_MESSAGE = "That message doesn't exist.";
+
+/** A message the reporter can't read is answered exactly like one that doesn't exist, so reports can't probe private channels. */
 const resolveMessage = async (ctx: OwnerContext, me: MeRow, target: Extract<SocialReportTarget, { kind: "message" }>): Promise<Resolved> => {
-  const ref = conversationRef(ctx.db, target.conversationId);
-  const snap = await hubValue(hubStub(ctx.env, ref.hubId).snapshot({ personId: me.person_id, channelId: ref.channelId, seq: target.seq }));
+  const ref = (() => {
+    try {
+      return conversationRef(ctx.db, target.conversationId);
+    } catch {
+      return null;
+    }
+  })();
+  if (!ref?.row) throw new RpcError("NOT_FOUND", NO_SUCH_MESSAGE);
+  const found = await hubStub(ctx.env, ref.hubId)
+    .snapshot({ personId: me.person_id, channelId: ref.channelId, seq: target.seq })
+    .catch(() => null);
+  if (!found || !found.ok) throw new RpcError("NOT_FOUND", NO_SUCH_MESSAGE);
+  const snap = found.value;
   if (!snap.authorId) throw new RpcError("BAD_REQUEST", "That message can't be reported.");
   if (snap.authorId === me.person_id) throw new RpcError("BAD_REQUEST", "That's your own message.");
   const kind = conversationKind(ref.hubId);
   const title = kind === "channel" ? `${snap.title}/#${ref.row?.title ?? ""}` : kind === "group" ? snap.title : "";
   return {
+    evidence: "authored_message",
     targetPerson: snap.authorId,
     targetOwner: snap.authorOwnerId,
     conversationId: target.conversationId,
@@ -137,7 +157,9 @@ const resolvePerson = async (ctx: OwnerContext, me: MeRow, personId: string): Pr
   if (personId === me.person_id) throw new RpcError("BAD_REQUEST", "That's you.");
   const profile = await profileById(ctx.env, personId);
   if (!profile) throw new RpcError("NOT_FOUND", "That person isn't on Messages.");
+  const contact = ctx.db.one<{ dm_hub: string | null; relation: string }>("SELECT dm_hub, relation FROM social_contacts WHERE person_id = ?", personId);
   const resolved: Resolved = {
+    evidence: contact?.relation === "incoming" ? "friend_request" : null,
     targetPerson: personId,
     targetOwner: profile.owner_id,
     conversationId: null,
@@ -149,7 +171,7 @@ const resolvePerson = async (ctx: OwnerContext, me: MeRow, personId: string): Pr
       handles: handlesOf([{ id: personId, handle: profile.handle }, { id: me.person_id, handle: me.handle }]),
     },
   };
-  const dm = ctx.db.one<{ dm_hub: string | null }>("SELECT dm_hub FROM social_contacts WHERE person_id = ?", personId)?.dm_hub;
+  const dm = contact?.dm_hub ?? null;
   const newest = dm
     ? ctx.db.one<{ seq: number }>("SELECT seq FROM social_messages WHERE conversation_id = ? AND author_id = ? ORDER BY seq DESC LIMIT 1", dm, personId)
     : null;
@@ -162,6 +184,7 @@ const resolvePerson = async (ctx: OwnerContext, me: MeRow, personId: string): Pr
       resolved.snapshot.conversation = { kind: "dm", title: "" };
       resolved.snapshot.messages = snapshotMessages(snap.value.messages, null);
       resolved.snapshot.handles = { ...handlesOf(snap.value.people), ...resolved.snapshot.handles };
+      if (snap.value.messages.some((message) => message.authorId === personId && !message.system && !message.deleted)) resolved.evidence = "direct_messages";
     }
   }
   return resolved;
@@ -173,6 +196,7 @@ const resolveCommunity = async (ctx: OwnerContext, me: MeRow, communityId: strin
   if (info.deleted || (!info.ownerId && info.memberCount === 0)) throw new RpcError("NOT_FOUND", "That team doesn't exist.");
   const owner = info.personId ? await profileById(ctx.env, info.personId) : null;
   return {
+    evidence: null,
     targetPerson: null,
     targetOwner: info.ownerId,
     conversationId: null,
@@ -193,6 +217,7 @@ const resolveEmote = async (ctx: OwnerContext, me: MeRow, target: Extract<Social
   const handle = await d1(ctx.env).prepare("SELECT handle FROM social_profiles WHERE person_id = ?").bind(maker.personId).first<{ handle: string }>();
   const ref = target.conversationId ? conversationRef(ctx.db, target.conversationId) : null;
   return {
+    evidence: null,
     targetPerson: maker.personId,
     targetOwner: maker.ownerId,
     conversationId: target.conversationId ?? null,
@@ -237,7 +262,10 @@ const countsTowardLimit = async (ctx: OwnerContext, me: MeRow): Promise<boolean>
   return email !== null && !email.includes(TEST_NEW_REPORTER);
 };
 
-/** Reports about a person (their messages or their profile) from this many different accounts in a day limit them until a review. */
+/**
+ * Reports about a person from this many different accounts in a day limit them until a review. Only reports that count
+ * (an established reporter with server-seen contact) are counted, and at least one of them must be about a message.
+ */
 const autoLimit = async (ctx: OwnerContext, targetOwner: string): Promise<void> => {
   const db = d1(ctx.env);
   const moderation = await db
@@ -248,11 +276,12 @@ const autoLimit = async (ctx: OwnerContext, targetOwner: string): Promise<void> 
   const since = Math.max(ctx.now - DAY, moderation?.reviewed_at ?? 0);
   const count = await db
     .prepare(
-      "SELECT COUNT(DISTINCT reporter_owner) AS n FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND counts = 1 AND created_at > ?",
+      `SELECT COUNT(DISTINCT reporter_owner) AS n, MAX(CASE WHEN target_kind = 'message' THEN 1 ELSE 0 END) AS messages
+         FROM social_reports WHERE target_owner = ? AND target_kind IN ('message', 'person') AND counts = 1 AND created_at > ?`,
     )
     .bind(targetOwner, since)
-    .first<{ n: number }>();
-  if ((count?.n ?? 0) < AUTO_LIMIT_REPORTERS) return;
+    .first<{ n: number; messages: number | null }>();
+  if ((count?.n ?? 0) < AUTO_LIMIT_REPORTERS || !count?.messages) return;
   await db
     .prepare(
       `INSERT INTO social_moderation (owner_id, standing, reason, updated_at, updated_by) VALUES (?, 'limited', ?, ?, 'auto')
@@ -289,7 +318,7 @@ export const report = async (ctx: OwnerContext, args: Args<"social.report">): Pr
     .first<{ id: string }>();
   if (!repeat) {
     const id = crypto.randomUUID();
-    const counts = await countsTowardLimit(ctx, me);
+    const counts = resolved.evidence !== null && (await countsTowardLimit(ctx, me));
     await db
       .prepare(
         `INSERT INTO social_reports (id, reporter_person, reporter_owner, target_kind, target_person, target_owner, conversation_id, seq,
@@ -307,7 +336,7 @@ export const report = async (ctx: OwnerContext, args: Args<"social.report">): Pr
         resolved.communityId,
         args.reason,
         note,
-        JSON.stringify(resolved.snapshot),
+        JSON.stringify({ ...resolved.snapshot, evidence: resolved.evidence }),
         ctx.now,
         counts ? 1 : 0,
       )
@@ -399,7 +428,8 @@ const buildReportMail = (env: Cloudflare.Env, row: ReportRow, reporters: { all: 
           ["Their bio", snapshot.person.bio || "(none)"],
         ] as Array<[string, string]>)
       : []),
-    ["Reported by", `${who(snapshot, row.reporter_person)}${row.counts === 1 ? "" : ", a new email-only account (doesn't count toward the automatic limit)"}`],
+    ["Reported by", who(snapshot, row.reporter_person)],
+    ["Counts toward the automatic limit", row.counts === 1 ? `yes (${snapshot.evidence ?? "contact"})` : snapshot.evidence ? "no: a new email-only account" : "no: no contact the server saw"],
     ...(row.target_kind !== "community" ? ([["People reporting this account, last day", `${reporters.all} (${reporters.counting} counting toward the limit of ${AUTO_LIMIT_REPORTERS})`]] as Array<[string, string]>) : []),
     ["Sent", new Date(row.created_at).toUTCString()],
     ["Report id", row.id],

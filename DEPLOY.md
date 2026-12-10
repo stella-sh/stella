@@ -592,9 +592,14 @@ store. A report filed by a test account (`@test.stella.local`, with
 mailed. The reported person is never told. Five different accounts reporting
 one person's messages or profile within a day (team reports don't count, nor
 reports from before the last review) set D1 `social_moderation` to `limited`.
-Only reporters whose account is at least 7 days old or verified past email
-(identity level 2 or more) count; reports from newer email-only accounts are
-stored and reviewable with `countsTowardLimit: false`. Test accounts count as
+A report counts only with contact the server itself saw: the reported
+person wrote the reported message in a conversation the reporter is in, or
+(for a person report) has an open friend request to the reporter or wrote in
+their direct conversation; at least one of the five must be a message report.
+The snapshot's `evidence` says which. Only reporters whose account is at least
+7 days old or verified past email (identity level 2 or more) count; other reports are
+stored and reviewable with `countsTowardLimit: false`. A report on a message
+the reporter can't read gets the same answer as one on a message that doesn't exist. Test accounts count as
 established unless their email contains `+newreporter`
 (`x+newreporter@test.stella.local`), which applies the real rule. A limited account
 keeps talking where it already is but can't add people, start groups
