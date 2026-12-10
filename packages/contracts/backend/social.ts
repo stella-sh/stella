@@ -211,6 +211,9 @@ export type SocialMessage = {
 /** The newest messages of one conversation, kept live on every device. Older ones come from `social.history`. */
 export type SocialActivity = { personId: string; kind: "typing" | "stella" };
 
+/** Shown to the sender alone after an @stella mention: needs_computer (the turn needs their computer), failed (couldn't start, failed or was canceled without a reply), timed_out (no reply yet within the bound; a late reply still posts and clears it). */
+export type SocialStellaNotice = "needs_computer" | "failed" | "timed_out";
+
 export type SocialThread = {
   conversation: SocialConversation | null;
   messages: SocialMessage[];
@@ -219,7 +222,7 @@ export type SocialThread = {
   /** Who is typing, and whose Stella is working on a reply here, right now. Empty when read with `activity: false`. */
   activity: SocialActivity[];
   /** Seen only by this person: why their own Stella couldn't answer here. */
-  stellaNotice?: "needs_computer";
+  stellaNotice?: SocialStellaNotice;
   /**
    * Current copies of messages older than `messages` that changed recently (edited, deleted or removed, reacted to, pinned),
    * for clients holding older pages: the last 50, newest change last, one per seq. Deleted ones have `deleted: true` and no text.

@@ -12,6 +12,7 @@ import {
   type SocialMessage,
   type SocialMessagePreview,
   type SocialNotify,
+  type SocialStellaNotice,
   type SocialPerson,
   type SocialPresence,
   type SocialProfile,
@@ -737,13 +738,13 @@ export const readThread = (ctx: Pick<OwnerViewContext, "db" | "now">, conversati
     people,
     hasOlder: (cached[0]?.seq ?? row.last_seq + 1) > 1,
     activity,
-    ...(row.stella_notice === "needs_computer" ? { stellaNotice: "needs_computer" as const } : {}),
+    ...(row.stella_notice === "needs_computer" || row.stella_notice === "failed" || row.stella_notice === "timed_out" ? { stellaNotice: row.stella_notice } : {}),
     ...(changed.length ? { changed: changed.map((message) => messageView(message, me)) } : {}),
   };
 };
 
 /** A note only this person sees in a conversation (never sent to the hub); their next Stella reply there clears it. */
-export const setStellaNotice = (ctx: Pick<OwnerContext, "db">, conversationId: string, notice: "needs_computer" | null): void => {
+export const setStellaNotice = (ctx: Pick<OwnerContext, "db">, conversationId: string, notice: SocialStellaNotice | null): void => {
   ctx.db.run("UPDATE social_inbox SET stella_notice = ? WHERE conversation_id = ?", notice, conversationId);
 };
 export const socialSelf = (ctx: Pick<OwnerContext, "db" | "ownerId">): HubIdentity | null => {
