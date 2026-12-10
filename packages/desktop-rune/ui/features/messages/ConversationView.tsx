@@ -777,6 +777,7 @@ function estimatedRowHeight(row: Row, showName: boolean): number {
 }
 
 const KEEP_BUILT_ROWS = 24;
+const HYDRATE_STEP = 8;
 
 /** Which rows are built in full: the newest few, the ones around the viewport, and nothing else, so a long scroll doesn't leave hundreds of built rows behind it. */
 function createWindowHydrationStore(): RowHydrationStore {
@@ -809,7 +810,10 @@ function createWindowHydrationStore(): RowHydrationStore {
         tail = new Set(initialIds);
       });
     },
-    hydrateRange(first, last, rowIds) {
+    hydrateRange(visibleFirst, visibleLast, rowIds) {
+      // The window moves in steps of a few rows, so scrolling commits once per step instead of once per row.
+      const first = Math.floor(visibleFirst / HYDRATE_STEP) * HYDRATE_STEP;
+      const last = Math.ceil((visibleLast + 1) / HYDRATE_STEP) * HYDRATE_STEP - 1;
       const next = new Set<string>();
       for (let i = Math.max(0, first); i <= Math.min(rowIds.length - 1, last); i += 1) next.add(rowIds[i]!);
       if (next.size === near.size && [...next].every((id) => near.has(id))) return;
