@@ -233,7 +233,9 @@ type Receipt =
   | { kind: "retire" }
   | { kind: "done"; outputs: Array<{ bytes: Uint8Array; base: Uint8Array | null }> };
 
-type RunnerDebt = { id: string; at: number };
+/** A merge agent still owed a stop. `finished`: its merge was already read back (written in full or gone), so it has
+ * nothing left to write; the stop only tidies it up. */
+type RunnerDebt = { id: string; at: number; finished?: true };
 
 type SyncState = {
   version: 1;
@@ -359,9 +361,9 @@ const parseState = (raw: string): SyncState => {
         }))
       : [],
     runnerDebt: Array.isArray(value.runnerDebt)
-      ? value.runnerDebt.filter(
-          (debt): debt is RunnerDebt => typeof debt?.id === "string" && typeof debt.at === "number",
-        )
+      ? value.runnerDebt
+          .filter((debt): debt is RunnerDebt => typeof debt?.id === "string" && typeof debt.at === "number")
+          .map((debt) => ({ id: debt.id, at: debt.at, ...(debt.finished === true ? { finished: true as const } : {}) }))
       : [],
     sent: Object.fromEntries(
       Object.entries(value.sent ?? {}).flatMap(([file, entry]): Array<[string, SentWrite]> => {
@@ -651,6 +653,18 @@ export class MemorySyncService {
 
   async migrateSignedOutLayout(): Promise<void> {
     if (this.layoutCurrent || !this.options.signedOut?.() || this.options.memoryEnabled?.() === false) return;
+    while (this.running) await this.running.catch(() => undefined);
+    if (this.layoutCurrent || !this.options.signedOut?.()) return;
+    const work = this.migrateLayoutNow();
+    this.running = work;
+    try {
+      await work;
+    } finally {
+      this.release(work);
+    }
+  }
+
+  private async migrateLayoutNow(): Promise<void> {
     try {
       const outcome = await migrateLocalMemoryLayout(this.options.stellaDataDir);
       if (outcome.status === "busy") return;
@@ -668,18 +682,24 @@ export class MemorySyncService {
     }
   }
 
+  /** Signed out, or held after the account's Memory was erased. A finished merge agent never holds it up. */
   async eraseLocal(): Promise<MemorySyncEraseResult> {
     while (this.running) await this.running.catch(() => undefined);
-    if (this.status.phase !== "held" || this.status.heldReason !== "wiped") {
-      return { ok: false, error: "This computer's memory is not on hold." };
+    const signedOut = this.subject === null && this.options.signedOut?.() === true;
+    if (!signedOut && (this.status.phase !== "held" || this.status.heldReason !== "wiped")) {
+      return {
+        ok: false,
+        error: "This computer's Memory syncs with your account: erase the account's Memory first, then this computer's.",
+      };
     }
     const work = (async () => {
       const state = await this.loadState();
-      const runners = new Set([
+      const writing = new Set([
         ...[...state.merges, ...this.preserved].flatMap((merge) => merge.runners),
-        ...state.runnerDebt.map((debt) => debt.id),
+        ...state.runnerDebt.filter((debt) => !debt.finished).map((debt) => debt.id),
       ]);
-      for (const runner of runners) {
+      const finished = state.runnerDebt.filter((debt) => debt.finished && !writing.has(debt.id)).map((debt) => debt.id);
+      for (const runner of writing) {
         const stopped = await this.options.stopAgent(runner).catch(() => false);
         if (!stopped) {
           throw new Error(
@@ -687,6 +707,7 @@ export class MemorySyncService {
           );
         }
       }
+      for (const runner of finished) await this.options.stopAgent(runner).catch(() => false);
       this.preserved = [];
       await fs.rm(path.join(this.stateDir, CONFLICTS_DIR), { recursive: true, force: true });
       await fs.rm(path.join(this.stateDir, ANCESTORS_DIR), { recursive: true, force: true });
@@ -694,7 +715,13 @@ export class MemorySyncService {
       const files = await this.local.erase();
       await eraseLayoutBackups(this.options.stellaDataDir);
       await this.saveState({ ...emptyState(), owner: state.owner });
-      this.log("memory_sync.erased_local", { files, merges: state.merges.length, runners: runners.size });
+      await fs.rm(path.join(this.stateDir, STATE_BACKUP_FILE), { force: true });
+      this.log("memory_sync.erased_local", {
+        files,
+        merges: state.merges.length,
+        runners: writing.size + finished.length,
+        signedOut,
+      });
     })();
     const running = work.catch(() => undefined);
     this.running = running;
@@ -708,7 +735,7 @@ export class MemorySyncService {
     } finally {
       this.release(running);
     }
-    await this.syncNow();
+    if (!signedOut) await this.syncNow();
     return { ok: true };
   }
 
@@ -1982,7 +2009,11 @@ export class MemorySyncService {
     const now = Date.now();
     const debt = [...state.runnerDebt];
     const owe = (runners: readonly string[]) => {
-      for (const id of runners) if (!debt.some((entry) => entry.id === id)) debt.push({ id, at: now });
+      for (const id of runners) {
+        const owed = debt.find((entry) => entry.id === id);
+        if (owed) owed.finished = true;
+        else debt.push({ id, at: now, finished: true });
+      }
     };
     const live: PendingMerge[] = [];
     const blocked = new Set<PendingMerge>();
@@ -2115,8 +2146,10 @@ export class MemorySyncService {
     const due = debt.filter((entry) => savedAgeMs(entry.at, now) > RUNNER_SETTLE_MS).map((entry) => entry.id);
     if (due.length > 0) {
       const stillOwed = debt.filter((entry) => !due.includes(entry.id));
+      const finished = new Set(debt.filter((entry) => entry.finished).map((entry) => entry.id));
       const retried: RunnerDebt[] = [];
       await this.stopRunners(due, retried, now);
+      for (const entry of retried) if (finished.has(entry.id)) entry.finished = true;
       debt.splice(0, debt.length, ...stillOwed, ...retried);
     }
 

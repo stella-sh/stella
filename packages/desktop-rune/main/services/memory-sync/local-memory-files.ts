@@ -380,6 +380,10 @@ export class LocalMemoryFiles {
       await fs.rm(this.absolute(relative), { force: true });
       this.hashes.delete(relative);
     }
+    const memories = this.absolute(MEMORIES_DIR);
+    for (const name of await fs.readdir(memories).catch(() => [] as string[])) {
+      if (name !== ROOT_MARKER) await fs.rm(path.join(memories, name), { recursive: true, force: true });
+    }
     return files.size;
   }
 }
