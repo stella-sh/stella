@@ -355,7 +355,7 @@ export const startDriveSync = (deps: {
     const usedAtMs = keep.usedAtMs ?? before?.usedAtMs ?? 0;
     const origin = keep.origin ?? before?.origin ?? "";
     const pinned = keep.pinned ?? before?.pinned ?? false;
-    db!
+    db!.statements
       .prepare(
         `INSERT INTO base (owner, path, remote_updated_at, size, sha256, local_mtime_ms, local_ino, online, used_at, origin, pinned)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -525,8 +525,15 @@ export const startDriveSync = (deps: {
   // file as deleted by the user and trash it from the Drive. So the bases go first, durably, and only then
   // does an empty folder appear; a crash in between leaves no folder, never an empty one with old bases.
   const adoptOwner = async (key: string) => {
-    rootId = null;
     const current = meta("folder_owner");
+    if (current === key && rootId !== null) {
+      // Still the folder this owner's bases describe: nothing changes, so work outside the pass (a download on demand,
+      // giving space back) carries on meanwhile instead of finding the folder unproven for a moment.
+      const root = await probeDir(folder).catch(() => "other" as const);
+      const generation = typeof root === "object" ? await readMarker().catch(() => null) : null;
+      if (typeof root === "object" && generation !== null && identityOf(root.ino, generation) === rootId && meta(`folder_id:${key}`) === rootId) return;
+    }
+    rootId = null;
     const idKey = `folder_id:${key}`;
     if (current !== key) {
       closeWatcher();
@@ -1121,6 +1128,8 @@ export const startDriveSync = (deps: {
     const marker = work.finally(() => {
       if (inFlight.get(rel) === marker) inFlight.delete(rel);
     });
+    // The caller gets work's failure; the marker only tells others when the path is free.
+    marker.catch(() => undefined);
     inFlight.set(rel, marker);
     return await work;
   };
