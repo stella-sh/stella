@@ -332,14 +332,21 @@ const cameraConstraints = (deviceId: string | null): MediaTrackConstraints => ({
   frameRate: { ideal: 30, max: 30 },
 });
 
-/** getUserMedia that gives up after `ms`; a stream that arrives later is stopped. */
-const mediaWithin = (request: Promise<MediaStream>, ms: number) =>
+/**
+ * getUserMedia that gives up `ms` after `clockStarts` (at once by default: a permission prompt the
+ * person hasn't answered yet holds it back); a stream that arrives later is stopped.
+ */
+const mediaWithin = (request: Promise<MediaStream>, ms: number, clockStarts: Promise<void> = Promise.resolve()) =>
   new Promise<MediaStream>((resolve, reject) => {
     let settled = false;
-    const timer = setTimeout(() => {
-      settled = true;
-      reject(new DOMException("The camera didn't start in time.", "TimeoutError"));
-    }, ms);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void clockStarts.then(() => {
+      if (settled) return;
+      timer = setTimeout(() => {
+        settled = true;
+        reject(new DOMException("The camera didn't start in time.", "TimeoutError"));
+      }, ms);
+    });
     request.then(
       (stream) => {
         if (settled) return void stream.getTracks().forEach((track) => track.stop());
@@ -355,6 +362,24 @@ const mediaWithin = (request: Promise<MediaStream>, ms: number) =>
       },
     );
   });
+
+/** Resolves once the browser's question about this device has an answer (or nothing asks). */
+const permissionAnswered = async (name: "camera" | "microphone") => {
+  try {
+    const status = await navigator.permissions.query({ name: name as PermissionName });
+    if (status.state !== "prompt") return;
+    await new Promise<void>((resolve) => {
+      const changed = () => {
+        if (status.state === "prompt") return;
+        status.removeEventListener("change", changed);
+        resolve();
+      };
+      status.addEventListener("change", changed);
+    });
+  } catch {
+    // No Permissions API: the clock starts at once.
+  }
+};
 
 /** The browser will ask before it gives this device (WebView2 draws that prompt inside the page's own box). */
 const willPrompt = async (name: "camera" | "microphone") => {
@@ -376,7 +401,11 @@ const startCamera = async () => {
   const started = performance.now();
   try {
     try {
-      track = (await mediaWithin(navigator.mediaDevices.getUserMedia({ video: cameraConstraints(prefs.camera) }), CAMERA_START_MS)).getVideoTracks()[0] ?? null;
+      const request = navigator.mediaDevices.getUserMedia({ video: cameraConstraints(prefs.camera) });
+      // While the permission prompt waits on the person, the camera isn't late: its clock starts at their answer
+      // (a dismissed prompt rejects the request; the dimmed window behind it turns the camera off).
+      const answered = prompting ? Promise.race([permissionAnswered("camera"), request.then(() => undefined, () => undefined)]) : undefined;
+      track = (await mediaWithin(request, CAMERA_START_MS, answered)).getVideoTracks()[0] ?? null;
     } catch (error) {
       const timedOut = (error as Error)?.name === "TimeoutError";
       if (prefs.camera && !timedOut) {
