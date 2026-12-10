@@ -68,6 +68,7 @@ import {
   type CleanupHost,
   type TaskStatusHere,
 } from "../../kernel/upkeep/computer-cleanup.js";
+import { maybeCleanDisk, watchDisk, type DiskCleanupHost, type TaskStatus } from "../../kernel/upkeep/disk-cleanup.js";
 import type { LocalChatEventRecord } from "@stella/node-shared/storage/shared.js";
 import type { OpenSession } from "./sessions.js";
 import { tokenSubject } from "../../kernel/runner/backend-session.js";
@@ -586,6 +587,7 @@ export const trackTaskShells = (
 
 export const quitPiChats = async (session: OpenSession, stop: () => Promise<unknown> | undefined): Promise<void> => {
   stopStellaUpdateWatch(session);
+  stopDiskWatch(session);
   markClaudeCodeQuitting();
   quittingSessions.add(session);
   // Only the chats open when the quit began are this quit's to close. An app that attaches while it runs (a relaunch
@@ -662,7 +664,41 @@ const computerCleanupAfter = (
   session: OpenSession,
   hostBus: HostBus.Interface,
   agent: { conversationId: string; description: string },
-): Promise<void> => noteTaskStarted(cleanupHost(session, hostBus, agent.conversationId), agent);
+): Promise<void> => {
+  void maybeCleanDisk(diskCleanupHost(session, hostBus));
+  return noteTaskStarted(cleanupHost(session, hostBus, agent.conversationId), agent);
+};
+
+const diskCleanupHost = (session: OpenSession, hostBus: HostBus.Interface): DiskCleanupHost => {
+  const dataDir = session.config.get().stellaDataDirPath;
+  return {
+    dataDir,
+    home: os.homedir(),
+    appDir: process.env.STELLA_APP_DIR?.trim() || null,
+    now: () => Date.now(),
+    choice: () => getBackgroundUpkeep(dataDir),
+    taskStatuses: async (threadIds) => {
+      const chats = await piChatsFor(session, hostBus);
+      const statuses = new Map<string, TaskStatus>();
+      for (const threadId of threadIds) {
+        const here = await chats.agentStatus(threadId).catch(() => undefined);
+        if (!here) continue;
+        statuses.set(threadId, here.status === "running" ? "running" : here.status === "waiting" || here.waitingFor ? "waiting" : "finished");
+      }
+      return statuses;
+    },
+    log: (event, data) => console.info(`[${event}]`, data ?? {}),
+  };
+};
+
+const diskWatches = new WeakMap<OpenSession, () => void>();
+const watchDiskFor = (session: OpenSession, hostBus: HostBus.Interface) => {
+  if (!diskWatches.has(session)) diskWatches.set(session, watchDisk(diskCleanupHost(session, hostBus)));
+};
+const stopDiskWatch = (session: OpenSession) => {
+  diskWatches.get(session)?.();
+  diskWatches.delete(session);
+};
 
 export const resumeComputerCleanup = async (session: OpenSession, hostBus: HostBus.Interface): Promise<void> => {
   const conversationId = heldCleanupConversation(session.config.get().stellaDataDirPath);
@@ -674,6 +710,7 @@ export const piChatsFor = (
   hostBus: HostBus.Interface,
 ): Promise<DesktopChats> => {
   watchStellaUpdates(session, hostBus);
+  watchDiskFor(session, hostBus);
   let chats = chatsBySession.get(session);
   if (chats) return chats;
   let signer: ReturnType<typeof createRemoteDeviceSigner> | undefined;
