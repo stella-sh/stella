@@ -228,6 +228,7 @@ export const GATEWAY_OWNER_RELAY_LIMITS: Readonly<
   Record<ManagedModelAudienceForLimits, GatewayOwnerRelayLimit>
 > = {
   free: relayLimit("free", 150),
+  cloud: relayLimit("cloud", 150),
   plus: relayLimit("plus", 300),
   pro: relayLimit("pro", 400),
   max: relayLimit("max", 500),
@@ -254,6 +255,7 @@ export const GATEWAY_SESSION_BUDGET_CHUNK_MICRO_CENTS: Readonly<
   Record<ManagedModelAudienceForLimits, number>
 > = {
   free: budgetChunk("free"),
+  cloud: budgetChunk("cloud"),
   plus: budgetChunk("plus"),
   pro: budgetChunk("pro"),
   max: budgetChunk("max"),

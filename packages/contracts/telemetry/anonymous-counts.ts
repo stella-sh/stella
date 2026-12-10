@@ -268,7 +268,7 @@ export type UpdateOutcomeEvent =
  * What the signed-in account started paying for: a Stella plan, or `credit`
  * (credit bought while on Free).
  */
-export const PLAN_STARTED_PLANS = ["plus", "pro", "max", "credit"] as const;
+export const PLAN_STARTED_PLANS = ["plus", "pro", "max", "cloud", "credit"] as const;
 export type PlanStartedPlan = (typeof PLAN_STARTED_PLANS)[number];
 
 /**

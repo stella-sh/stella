@@ -44,7 +44,28 @@ export type ViewAskImage = { data: string; mimeType: string } | { url: string };
 
 export type ViewAskRequest = { prompt: string; system?: string; images?: ViewAskImage[] };
 
-export type ViewAskEvent = { t: "delta"; d: string } | { t: "done"; text: string; model: string } | { t: "error"; code: string; message: string };
+/**
+ * `reason` on an error event or a refusal: "own_ai" when the account runs on its own AI and has nothing connected
+ * that can answer an App's ask from the cloud (so the app can offer to connect one).
+ */
+export type ViewAskEvent =
+  | { t: "delta"; d: string }
+  | { t: "done"; text: string; model: string }
+  | { t: "error"; code: string; message: string; reason?: string };
+
+export const VIEW_ASK_OWN_AI_REASON = "own_ai" as const;
+
+/**
+ * An App's ask in the cloud for an account without Stella's hosted models and nothing connected that can answer it
+ * there (no API key and no ChatGPT plan). `views.ask` refuses FORBIDDEN with reason "own_ai"; the ask route answers
+ * 402 `{ error: <message>, code: "usage_limit", reason: "free_allowance", cause: "own_ai" }`, the usage-limit shape.
+ */
+export const VIEW_ASK_OWN_AI_NEEDED_MESSAGE =
+  "This App needs an AI to answer, and Stella runs on your own. Connect your ChatGPT plan or add an API key, and Apps can use it here too.";
+
+/** The same account with an API key connected but no model picked for it yet. */
+export const VIEW_ASK_PICK_MODEL_MESSAGE =
+  "Pick a model for your API key in the model picker, and Apps can use it here too.";
 
 /** Biggest `ViewAskRequest` body the backend takes. */
 export const VIEW_ASK_MAX_BODY_BYTES =
