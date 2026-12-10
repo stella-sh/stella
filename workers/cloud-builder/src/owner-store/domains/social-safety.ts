@@ -523,10 +523,7 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
     ...(titleL10n || socialPushL10n(bodyPart) ? { l10n: { title: titleL10n ?? { key: "", args: {} }, body: socialPushL10n(bodyPart) } } : {}),
   };
   const thread = `stella-messages:${push.conversationId}`.slice(0, 64);
-  const result = await sendPushTickets(
-    ctx,
-    tokens,
-    tokens.map((token) => ({
+  const messages = tokens.map((token) => ({
       to: token.token,
       title: renderSocialPush(titlePart, token.locale),
       body: renderSocialPush(bodyPart, token.locale) || renderSocialPush({ key: "newMessage", args: {} }, token.locale),
@@ -534,8 +531,9 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
       sound: "default",
       priority: "high",
       ...(token.platform === "android" ? {} : { threadId: thread }),
-    })),
-  );
+  }));
+  await logTestPushes(ctx, "message", messages, tokens.map((token) => token.locale));
+  const result = await sendPushTickets(ctx, tokens, messages);
   console.log(JSON.stringify({ event: "social_push_sent", conversationId: push.conversationId, seq: push.seq, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
   const accepted = tokens.filter((_token, index) => result.outcomes[index] === "accepted").map((token) => token.token);
   const retry = !(result.replyLost && result.delivered) && result.outcomes.some((outcome) => outcome === "failed" || outcome === "misconfigured");
@@ -550,6 +548,12 @@ const deliverPush = async (ctx: OwnerContext, raw: unknown): Promise<void> => {
 socialPushHooks.push(queuePush);
 
 type FriendPushPayload = SocialFriendPushInput & { at: number; sent?: string[]; attempt?: number };
+
+/** Test accounts log the worded pushes, so a run can check the language without a real phone. */
+const logTestPushes = async (ctx: OwnerContext, kind: string, pushes: { title: string; body: string }[], locales: (string | null | undefined)[]): Promise<void> => {
+  if (!(await testAccountEmail(ctx.env, ctx.ownerId))) return;
+  console.log(JSON.stringify({ event: "social_push_worded", kind, pushes: pushes.map((push, index) => ({ locale: locales[index] ?? null, title: push.title, body: push.body })) }));
+};
 
 const queueFriendPush = (ctx: OwnerContext, input: SocialFriendPushInput): void => {
   const payload: FriendPushPayload = { ...input, at: ctx.now };
@@ -586,10 +590,7 @@ const deliverFriendPush = async (ctx: OwnerContext, raw: unknown): Promise<void>
     personId: push.personId,
     l10n: { title: socialPushL10n(title)!, body: socialPushL10n(body)! },
   };
-  const result = await sendPushTickets(
-    ctx,
-    tokens,
-    tokens.map((token) => ({
+  const messages = tokens.map((token) => ({
       to: token.token,
       title: renderSocialPush(title, token.locale),
       body: renderSocialPush(body, token.locale),
@@ -597,8 +598,9 @@ const deliverFriendPush = async (ctx: OwnerContext, raw: unknown): Promise<void>
       sound: "default",
       priority: "high",
       ...(token.platform === "android" ? {} : { threadId: "stella-messages:friends" }),
-    })),
-  );
+  }));
+  await logTestPushes(ctx, push.event, messages, tokens.map((token) => token.locale));
+  const result = await sendPushTickets(ctx, tokens, messages);
   console.log(JSON.stringify({ event: "social_friend_push_sent", kind: push.event, tokens: tokens.length, outcomes: result.outcomes, attempt: push.attempt ?? 0 }));
   const accepted = tokens.filter((_token, index) => result.outcomes[index] === "accepted").map((token) => token.token);
   const retry = !(result.replyLost && result.delivered) && result.outcomes.some((outcome) => outcome === "failed" || outcome === "misconfigured");
