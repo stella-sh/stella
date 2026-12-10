@@ -30,5 +30,11 @@ export function fileNameParts(name: string): FileNameParts {
   return { stem: clean.slice(0, dot), ext: clean.slice(dot).toLowerCase() };
 }
 
+/** A text-less message's attachments in a list preview or notification: "Photo", the one file's name, or "3 attachments". */
+export function attachmentPreview(a: { count: number; image: boolean; name: string }, words: { photo: string; files: (count: number) => string }): string {
+  if (a.count > 1) return words.files(a.count);
+  return a.image ? words.photo : cleanFileName(a.name);
+}
+
 /** Whether opening a file of this extension can run code or install something, so it asks first. */
 export const runsCode = (ext: string): boolean => RUNS_CODE.has(ext.replace(/^\./u, "").toLowerCase());

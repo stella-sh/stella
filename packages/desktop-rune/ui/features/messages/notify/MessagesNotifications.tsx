@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useT } from "@/shared/i18n";
+import { useT, useTPlural } from "@/shared/i18n";
 import { router } from "@/app/route-store";
 import { setAppBadgePart } from "@/features/chat-alerts/app-badge";
 import { displayTabs } from "@/features/workspace-display/tab-store";
@@ -34,8 +34,9 @@ export function MessagesNotifications() {
   const onScreen = useOnScreenConversation();
   const shown = available ? inbox : undefined;
 
-  const live = useRef<NotifierState>({ inbox: shown, friends: undefined, t, onScreen });
-  live.current = { inbox: shown, friends: knownFriends(), t, onScreen };
+  const tPlural = useTPlural();
+  const live = useRef<NotifierState>({ inbox: shown, friends: undefined, t, tPlural, onScreen });
+  live.current = { inbox: shown, friends: knownFriends(), t, tPlural, onScreen };
   const [notifier] = useState(() => createMessagesNotifier(() => live.current));
   useEffect(() => () => notifier.dispose(), [notifier]);
   useEffect(() => notifier.inboxChanged(shown), [notifier, shown]);

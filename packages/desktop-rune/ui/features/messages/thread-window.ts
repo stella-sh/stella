@@ -120,7 +120,7 @@ export function useThreadWindow(conversationId: string): ThreadWindow | undefine
   if (heldRef.current?.conversationId !== conversationId) heldRef.current = { conversationId, held: createHeld() };
   const held = heldRef.current.held;
 
-  const liveMessages = useMemo(() => (thread ? held.absorb(thread.messages, older.messages, (thread as { changed?: SocialMessage[] }).changed) : []), [held, thread, older.messages]);
+  const liveMessages = useMemo(() => (thread ? held.absorb(thread.messages, older.messages, thread.changed) : []), [held, thread, older.messages]);
 
   const loadOlder = useCallback(async () => {
     const { thread: th, older: o, around: a } = stateRef.current;

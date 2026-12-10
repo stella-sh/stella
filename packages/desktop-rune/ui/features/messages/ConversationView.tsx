@@ -13,15 +13,16 @@ import { ChatTimeDivider } from "../../chat/ChatTimeDivider";
 import { MessagesIcons } from "./icons";
 import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./PersonAvatar";
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
-import { attachmentUrl, socialCall, useAttachmentSource, useSocialInbox, useSocialInboxValue } from "./social-source";
-import { ChatRowHydrationContext, createRowHydrationStore, useChatRowHydrated } from "../../chat/row-visibility";
+import { attachmentUrl, socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
+import { useTileSource } from "./attachment-pictures";
+import { ChatRowHydrationContext, useChatRowHydrated, type RowHydrationStore } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes/EmoteParts";
 import { useCommunityOf } from "./emotes/emotes-store";
 import { textDir } from "./text-dir";
 import { cleanPeopleText, PEOPLE_MARKDOWN_HINT, peoplePlainText, urlHost } from "./people-text";
-import { fileNameParts, runsCode } from "./attachment-name";
+import { cleanFileName, fileNameParts, runsCode } from "./attachment-name";
 import { openPersonLink, PeopleMarkdown } from "./PeopleMarkdown";
 import { TeamMenuButton } from "./team/TeamMenu";
 import { messageDialogs } from "./MessageDialogs";
@@ -234,7 +235,7 @@ export function Reactions({ m, conversationId, mine }: { m: SocialMessage; conve
 export function LinkCard({ preview, conversationId }: { preview: NonNullable<SocialMessage["linkPreview"]>; conversationId: string }) {
   const tk = useTokens();
   const l = bubbleLook(tk);
-  const image = useAttachmentSource(conversationId, preview.imageAttachmentId);
+  const image = useTileSource(conversationId, preview.imageAttachmentId);
   const host = urlHost(preview.url);
   if (!host) return null;
   const site = cleanPeopleText(preview.siteName).replace(/\s+/gu, " ").trim();
@@ -264,13 +265,13 @@ export function LinkCard({ preview, conversationId }: { preview: NonNullable<Soc
 export function ImageAttachment({ conversationId, attachment }: { conversationId: string; attachment: SocialMessage["attachments"][number] }) {
   const tk = useTokens();
   const local = messagesOutbox.thumb(attachment.id);
-  const remote = useAttachmentSource(conversationId, local ? null : attachment.id);
+  const remote = useTileSource(conversationId, local ? null : attachment.id);
   const src = local ?? remote;
   const w = attachment.width && attachment.width < 320 ? attachment.width : 320;
   const h = attachment.width && attachment.height ? Math.min(420, Math.round((w * attachment.height) / attachment.width)) : 240;
   return (
     <box w={w} h={h} radius={radius["3xl"]} fill={src ? undefined : bubbleLook(tk).chip}>
-      {src ? <image src={src} w={w} h={h} fit="cover" radius={radius["3xl"]} onPress={() => openAttachment(conversationId, attachment)} /> : null}
+      {src ? <image role="button" label={cleanFileName(attachment.name)} src={src} w={w} h={h} maxRasterPt={Math.max(w, h)} fit="cover" radius={radius["3xl"]} onPress={() => void openAttachment(conversationId, attachment)} /> : null}
       <UploadBar conversationId={conversationId} attachmentId={attachment.id} corner={radius["3xl"]} />
     </box>
   );
@@ -558,6 +559,14 @@ export function ConversationStart({ conversation }: { conversation: SocialConver
     </col>
   );
 }
+/** The typing line, fed by its own live view so the timeline doesn't re-render when someone types. */
+function LiveActivity({ conversationId, people, meId }: { conversationId: string; people: Record<string, SocialPerson>; meId: string | undefined }) {
+  const live = useSocialActivity(conversationId);
+  const known = useMemo(() => (live ? { ...live.people, ...people } : people), [live, people]);
+  return <ActivityLine activity={live?.activity ?? NO_ACTIVITY} people={known} meId={meId} />;
+}
+const NO_ACTIVITY: SocialThread["activity"] = [];
+
 export function ActivityLine({ activity: all, people, meId }: { activity: SocialThread["activity"]; people: Record<string, SocialPerson>; meId: string | undefined }) {
   const t = useT();
   const tk = useTokens();
@@ -728,6 +737,66 @@ function estimatedRowHeight(row: Row, showName: boolean): number {
   return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + (m.attachments.length > 0 ? 220 : 0) + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
 }
 
+const KEEP_BUILT_ROWS = 24;
+
+/** Which rows are built in full: the newest few, the ones around the viewport, and nothing else, so a long scroll doesn't leave hundreds of built rows behind it. */
+function createWindowHydrationStore(): RowHydrationStore {
+  let key: string | null | undefined;
+  let tail = new Set<string>();
+  let near = new Set<string>();
+  const extra = new Set<string>();
+  const listeners = new Map<string, Set<() => void>>();
+  const notify = (id: string) => {
+    for (const listener of listeners.get(id) ?? []) listener();
+  };
+  const built = (id: string) => tail.has(id) || near.has(id) || extra.has(id);
+  const swap = (change: () => void) => {
+    const before = new Set([...tail, ...near, ...extra]);
+    change();
+    for (const id of before) if (!built(id)) notify(id);
+    for (const id of [...tail, ...near, ...extra]) if (!before.has(id)) notify(id);
+  };
+  return {
+    reset(nextKey, initialIds) {
+      if (nextKey !== key) {
+        key = nextKey;
+        tail = new Set(initialIds);
+        near = new Set();
+        extra.clear();
+        return;
+      }
+      if (initialIds.every((id) => tail.has(id)) && initialIds.length === tail.size) return;
+      swap(() => {
+        tail = new Set(initialIds);
+      });
+    },
+    hydrateRange(first, last, rowIds) {
+      const next = new Set<string>();
+      for (let i = Math.max(0, first); i <= Math.min(rowIds.length - 1, last); i += 1) next.add(rowIds[i]!);
+      if (next.size === near.size && [...next].every((id) => near.has(id))) return;
+      const keep = new Set<string>();
+      for (let i = Math.max(0, first - KEEP_BUILT_ROWS); i <= Math.min(rowIds.length - 1, last + KEEP_BUILT_ROWS); i += 1) if (near.has(rowIds[i]!)) keep.add(rowIds[i]!);
+      swap(() => {
+        near = new Set([...keep, ...next]);
+      });
+    },
+    hydrateId(rowId) {
+      if (built(rowId)) return;
+      extra.add(rowId);
+      notify(rowId);
+    },
+    isHydrated: built,
+    subscribe(rowId, listener) {
+      let set = listeners.get(rowId);
+      if (!set) listeners.set(rowId, (set = new Set()));
+      set.add(listener);
+      return () => {
+        set!.delete(listener);
+        if (set!.size === 0) listeners.delete(rowId);
+      };
+    },
+  };
+}
 /** Only rows near the viewport are built in full; the rest are sized boxes carrying the row's id, so jumps still find them. */
 function HydratedRow({ rowKey, id, h, eager, children }: { rowKey: string; id: string | undefined; h: number; eager: boolean; children: React.ReactElement }) {
   const hydrated = useChatRowHydrated(rowKey, eager);
@@ -918,7 +987,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       );
     });
   }, [rows, people, meId, showNames, conversationId, highlight, editingSeq, stableConversation, t, tk, l]);
-  const rowHydration = useMemo(() => createRowHydrationStore(), []);
+  const rowHydration = useMemo(() => createWindowHydrationStore(), []);
   const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
   rowHydration.reset(conversationId, rowKeys.slice(-INITIAL_HYDRATE_ROWS));
   const rowKeysRef = useRef(rowKeys);
@@ -945,11 +1014,11 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
             <ConversationStart conversation={conversation} />
           )}
           <ChatRowHydrationContext.Provider value={rowHydration}>
-            <list w="full" estimate={56} overscan={[12, 12]} growth={false} onVisibleRows={onVisibleRows}>
+            <list w="full" estimate={56} growth={false} onVisibleRows={onVisibleRows}>
               {items}
             </list>
           </ChatRowHydrationContext.Provider>
-          {win.detached ? null : <ActivityLine activity={win.thread.activity} people={people} meId={meId} />}
+          {win.detached ? null : <LiveActivity conversationId={conversationId} people={people} meId={meId} />}
         </col>
       </col>
       {away || win.detached ? (

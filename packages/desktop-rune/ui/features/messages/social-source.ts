@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CallArgs, CallName, CallResult } from "@stella/contracts/backend/api";
-import type { SocialContact, SocialInbox, SocialThread } from "@stella/contracts/backend/social";
+import type { SocialActivity, SocialContact, SocialInbox, SocialPerson, SocialThread } from "@stella/contracts/backend/social";
 import { backendClient, LOCAL_OWNER, readBackendAccountOwner, subscribeBackendAccount } from "@/platform/backend/backend-client";
 import { useAuthSessionState } from "@/global/auth/hooks/use-auth-session-state";
 import { useAuthBootstrapState } from "@/global/auth/BackendAuthProvider";
@@ -48,7 +48,7 @@ const retainedThreads = new Map<string, () => void>();
 function retainThread(conversationId: string): void {
   const held = retainedThreads.get(conversationId);
   retainedThreads.delete(conversationId);
-  retainedThreads.set(conversationId, held ?? backendClient.watch("social.thread", { conversationId }, () => {}, () => {}));
+  retainedThreads.set(conversationId, held ?? backendClient.watch("social.thread", { conversationId, activity: false }, () => {}, () => {}));
   for (const [id, stop] of retainedThreads) {
     if (retainedThreads.size <= RETAINED_THREADS) break;
     retainedThreads.delete(id);
@@ -119,14 +119,19 @@ export function useSocialContacts(): { friends: SocialContact[]; blocked: Social
   return useBackendView("social.contacts", useSocialAvailable() ? {} : "skip").value;
 }
 
-/** One conversation's newest messages, the people in them and who is typing (`social.thread`, live). */
+/** One conversation's newest messages and the people in them (`social.thread`, live). Typing and Stella activity come from `useSocialActivity`, so they don't re-send the thread. */
 export function useSocialThread(conversationId: string | null): SocialThread | undefined {
   const available = useSocialAvailable();
-  const state = useBackendView("social.thread", conversationId && available ? { conversationId } : "skip");
+  const state = useBackendView("social.thread", conversationId && available ? { conversationId, activity: false } : "skip");
   useEffect(() => {
     if (conversationId && available) retainThread(conversationId);
   }, [conversationId, available]);
   return state.value?.conversation?.id === conversationId ? state.value : undefined;
+}
+
+/** Who is typing in a conversation, and whose Stella is working on a reply there (`social.activity`, live). */
+export function useSocialActivity(conversationId: string): { activity: SocialActivity[]; people: Record<string, SocialPerson> } | undefined {
+  return useBackendView("social.activity", useSocialAvailable() ? { conversationId } : "skip").value;
 }
 
 /** Messages needs a signed-in Stella account: a local-only desktop, a signed-out one or a trial without an account has none. */
@@ -141,8 +146,10 @@ export function socialCall<K extends SocialCallName>(name: K, args: CallArgs<K>)
 }
 
 const REFRESH_EARLY_MS = 60_000;
-const urls = new Map<string, { url: string; expiresAt: number }>();
-const pending = new Map<string, Promise<string | undefined>>();
+const URLS_KEPT = 400;
+type SignedAttachment = CallResult<"social.attachmentUrl">;
+const urls = new Map<string, SignedAttachment>();
+const pending = new Map<string, Promise<SignedAttachment | undefined>>();
 
 /** Drops every held attachment URL (another account signed in). */
 export function forgetAttachmentUrls(): void {
@@ -150,25 +157,39 @@ export function forgetAttachmentUrls(): void {
   pending.clear();
 }
 
-/** A short-lived URL for an attachment, minted per member and reused until shortly before it expires. */
-export function attachmentUrl(conversationId: string, attachmentId: string): Promise<string | undefined> {
-  const held = urls.get(attachmentId);
-  if (held && held.expiresAt - REFRESH_EARLY_MS > Date.now()) return Promise.resolve(held.url);
-  const inflight = pending.get(attachmentId);
+const keep = (key: string, signed: SignedAttachment) => {
+  urls.delete(key);
+  urls.set(key, signed);
+  if (urls.size <= URLS_KEPT) return;
+  const now = Date.now();
+  for (const [k, v] of urls) if (v.expiresAt <= now || urls.size > URLS_KEPT) urls.delete(k);
+};
+
+/**
+ * A short-lived URL for an attachment, minted per member and reused until shortly before it expires. `thumb` asks for the
+ * server's small copy of a picture; the answer says when it is the original instead (not a picture, or none could be made).
+ */
+export function signedAttachment(conversationId: string, attachmentId: string, variant?: "thumb"): Promise<SignedAttachment | undefined> {
+  const key = `${variant ?? "original"}:${attachmentId}`;
+  const held = urls.get(key);
+  if (held && held.expiresAt - REFRESH_EARLY_MS > Date.now()) return Promise.resolve(held);
+  const inflight = pending.get(key);
   if (inflight) return inflight;
-  const request = socialCall("social.attachmentUrl", { conversationId, attachmentId })
+  const request = socialCall("social.attachmentUrl", { conversationId, attachmentId, ...(variant ? { variant } : {}) })
     .then((r) => {
-      urls.set(attachmentId, r);
-      return r.url;
+      keep(key, r);
+      return r;
     })
     .catch(() => undefined)
-    .finally(() => pending.delete(attachmentId));
-  pending.set(attachmentId, request);
+    .finally(() => pending.delete(key));
+  pending.set(key, request);
   return request;
 }
 
+export const attachmentUrl = (conversationId: string, attachmentId: string): Promise<string | undefined> => signedAttachment(conversationId, attachmentId).then((r) => r?.url);
+
 export function useAttachmentSource(conversationId: string, attachmentId: string | null): string | undefined {
-  const held = attachmentId ? urls.get(attachmentId) : undefined;
+  const held = attachmentId ? urls.get(`original:${attachmentId}`) : undefined;
   const [url, setUrl] = useState<string | undefined>(held && held.expiresAt > Date.now() ? held.url : undefined);
   useEffect(() => {
     if (!attachmentId) return;

@@ -1,6 +1,7 @@
 import type { SocialCommunity, SocialContact, SocialConversation, SocialMessagePreview, SocialPerson } from "@stella/contracts/backend/social";
 import { groupTitleInText, looksLikeStella } from "../person-name";
 import { peoplePlainText } from "../people-text";
+import { attachmentPreview } from "../attachment-name";
 
 type Translate = (key: string, params?: Record<string, string>) => string;
 
@@ -29,9 +30,10 @@ export function notificationWords(input: {
   contact: SocialContact | undefined;
   author: Pick<SocialPerson, "name" | "handle"> | undefined;
   t: Translate;
+  tPlural: (key: string, count: number) => string;
 }): NotifyWords | null {
-  const { conversation, last, team, contact, author, t } = input;
-  const body = plainLine(peoplePlainText(last.text));
+  const { conversation, last, team, contact, author, t, tPlural } = input;
+  const body = plainLine(last.attachments ? attachmentPreview(last.attachments, { photo: t("messages.photo"), files: (count) => tPlural("messages.search.attachments", count) }) : peoplePlainText(last.text));
   if (!body) return null;
   const ownName = plainLine(conversation.kind === "dm" ? (conversation.peer?.name ?? author?.name ?? last.authorName) : (author?.name ?? last.authorName));
   const shown = plainLine(conversation.kind === "dm" ? conversation.title : (contact?.nickname ?? ownName));
