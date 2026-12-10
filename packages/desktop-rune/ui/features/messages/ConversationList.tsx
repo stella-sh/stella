@@ -385,7 +385,7 @@ function PeopleRows({ inbox, selectedId }: { inbox: SocialInbox; selectedId: str
   const conversations = useSortedConversations(inbox.conversations);
   return (
     <>
-      <list w="full" gap={1} estimate={ROW_H + 1} overscan={[8, 8]} growth={false}>
+      <list w="full" gap={1} estimate={ROW_H + 1} growth={false}>
         {conversations.map((c) => (
           <ConversationRow key={c.id} c={c} selected={selectedId === c.id} meId={inbox.me?.id} />
         ))}
@@ -423,7 +423,7 @@ export const ConversationRail = memo(function ConversationRail({ selectedId, ste
       <col w="full" grow={1} minH={0} scrollY align="center" gap={4}>
         {item("stella", "Stella", stellaSelected, () => messagesNav.close(), <StellaCharacter size={24} state={stella.working ? "working" : "idle"} eyeColor={tk.c.surfaceBase} />, stellaSelected ? 0 : stella.unread, false, false)}
         {!ready ? item("setup", t("messages.list.setUp"), !stellaSelected, () => messagesNav.open(null), <Icon icon={MessagesIcons.UserPlus} size={16} color={tk.c.textWeak} />, 0, false, false) : null}
-        <list w="full" align="center" gap={4} estimate={48} overscan={[8, 8]} growth={false}>
+        <list w="full" align="center" gap={4} estimate={48} growth={false}>
         {conversations.map((c) =>
           item(c.id, c.kind === "dm" ? nameInText(c.peer, c.title, true) : groupTitleInText(c.title, t("messages.list.groupTag")), selectedId === c.id, () => messagesNav.select(c.id), c.kind === "group" ? <GroupAvatar size={32} src={c.avatarUrl} /> : <PersonAvatar id={c.peer?.id ?? c.id} name={c.title} src={c.avatarUrl} size={32} presence={c.peer?.presence} />, c.notify === "none" ? 0 : c.unread, c.notify !== "all", c.mentioned, [c]),
         )}

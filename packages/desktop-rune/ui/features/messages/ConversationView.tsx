@@ -15,7 +15,7 @@ import { ChannelGlyph, GroupAvatar, PersonAvatar, PRESENCE_COLORS } from "./Pers
 import { messagesNav, useSidebarCollapsed, useMessagesNavValue } from "./messages-nav";
 import { attachmentUrl, socialCall, useSocialActivity, useSocialInbox, useSocialInboxValue } from "./social-source";
 import { useTileSource } from "./attachment-pictures";
-import { ChatRowHydrationContext, createRowHydrationStore, useChatRowHydrated } from "../../chat/row-visibility";
+import { ChatRowHydrationContext, useChatRowHydrated, type RowHydrationStore } from "../../chat/row-visibility";
 import { canPin, messagesLinks } from "./messages-links";
 import { EmojiPicker } from "./EmojiPicker";
 import { EmoteMessageMenuItems, EmoteMessageText, ReactionGlyph } from "./emotes/EmoteParts";
@@ -737,6 +737,66 @@ function estimatedRowHeight(row: Row, showName: boolean): number {
   return (row.first ? 8 : 0) + (row.first && showName ? 22 : 0) + 18 + lines * 22 + (m.replyTo ? 46 : 0) + (m.attachments.length > 0 ? 220 : 0) + (m.linkPreview ? 90 : 0) + (m.reactions.length > 0 ? 30 : 0);
 }
 
+const KEEP_BUILT_ROWS = 24;
+
+/** Which rows are built in full: the newest few, the ones around the viewport, and nothing else, so a long scroll doesn't leave hundreds of built rows behind it. */
+function createWindowHydrationStore(): RowHydrationStore {
+  let key: string | null | undefined;
+  let tail = new Set<string>();
+  let near = new Set<string>();
+  const extra = new Set<string>();
+  const listeners = new Map<string, Set<() => void>>();
+  const notify = (id: string) => {
+    for (const listener of listeners.get(id) ?? []) listener();
+  };
+  const built = (id: string) => tail.has(id) || near.has(id) || extra.has(id);
+  const swap = (change: () => void) => {
+    const before = new Set([...tail, ...near, ...extra]);
+    change();
+    for (const id of before) if (!built(id)) notify(id);
+    for (const id of [...tail, ...near, ...extra]) if (!before.has(id)) notify(id);
+  };
+  return {
+    reset(nextKey, initialIds) {
+      if (nextKey !== key) {
+        key = nextKey;
+        tail = new Set(initialIds);
+        near = new Set();
+        extra.clear();
+        return;
+      }
+      if (initialIds.every((id) => tail.has(id)) && initialIds.length === tail.size) return;
+      swap(() => {
+        tail = new Set(initialIds);
+      });
+    },
+    hydrateRange(first, last, rowIds) {
+      const next = new Set<string>();
+      for (let i = Math.max(0, first); i <= Math.min(rowIds.length - 1, last); i += 1) next.add(rowIds[i]!);
+      if (next.size === near.size && [...next].every((id) => near.has(id))) return;
+      const keep = new Set<string>();
+      for (let i = Math.max(0, first - KEEP_BUILT_ROWS); i <= Math.min(rowIds.length - 1, last + KEEP_BUILT_ROWS); i += 1) if (near.has(rowIds[i]!)) keep.add(rowIds[i]!);
+      swap(() => {
+        near = new Set([...keep, ...next]);
+      });
+    },
+    hydrateId(rowId) {
+      if (built(rowId)) return;
+      extra.add(rowId);
+      notify(rowId);
+    },
+    isHydrated: built,
+    subscribe(rowId, listener) {
+      let set = listeners.get(rowId);
+      if (!set) listeners.set(rowId, (set = new Set()));
+      set.add(listener);
+      return () => {
+        set!.delete(listener);
+        if (set!.size === 0) listeners.delete(rowId);
+      };
+    },
+  };
+}
 /** Only rows near the viewport are built in full; the rest are sized boxes carrying the row's id, so jumps still find them. */
 function HydratedRow({ rowKey, id, h, eager, children }: { rowKey: string; id: string | undefined; h: number; eager: boolean; children: React.ReactElement }) {
   const hydrated = useChatRowHydrated(rowKey, eager);
@@ -927,7 +987,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
       );
     });
   }, [rows, people, meId, showNames, conversationId, highlight, editingSeq, stableConversation, t, tk, l]);
-  const rowHydration = useMemo(() => createRowHydrationStore(), []);
+  const rowHydration = useMemo(() => createWindowHydrationStore(), []);
   const rowKeys = useMemo(() => rows.map((row) => row.key), [rows]);
   rowHydration.reset(conversationId, rowKeys.slice(-INITIAL_HYDRATE_ROWS));
   const rowKeysRef = useRef(rowKeys);
@@ -954,7 +1014,7 @@ export const ConversationTimeline = memo(function ConversationTimeline({ convers
             <ConversationStart conversation={conversation} />
           )}
           <ChatRowHydrationContext.Provider value={rowHydration}>
-            <list w="full" estimate={56} overscan={[12, 12]} growth={false} onVisibleRows={onVisibleRows}>
+            <list w="full" estimate={56} growth={false} onVisibleRows={onVisibleRows}>
               {items}
             </list>
           </ChatRowHydrationContext.Provider>
