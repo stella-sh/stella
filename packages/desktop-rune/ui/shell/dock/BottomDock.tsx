@@ -32,6 +32,10 @@ import { useWindowKeys } from "../window-keys";
 import { SHELL_TOPBAR_HEIGHT } from "../metrics";
 import { STELLA_MARK_ICON, STELLA_OPTIONS_MENU_W, StellaOptionsMenuBody } from "./StellaOptionsMenu";
 import { COMPOSER_NARROW_W, composerShellMaxW } from "../../chat/Composer";
+import { messagesNav, useMessagesNav, useMessagesPlacement } from "@/features/messages/messages-nav";
+import { useSocialInbox } from "@/features/messages/social-source";
+import { MessagesIcons } from "@/features/messages/icons";
+import { Badge } from "@/features/messages/ConversationList";
 import { categoryOfSection, minimizedTray, sectionItemId, useMinimizedTray, type DockCategory } from "./minimized-tray-store";
 
 const APPS_GRID_ICON: IconData = {
@@ -405,12 +409,6 @@ function BrowserPopoverBody({ browserState, onClose }: { browserState: BrowserVi
   );
 }
 
-const VIEWS_ICON: IconData = {
-  name: "dock/views",
-  view: 24,
-  body: `<g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9.5h17"/><path d="M9.5 20.5v-11"/></g>`,
-};
-
 const popoverLabelKey: Record<DockMenu, string> = {
   files: "shell.dock.files",
   apps: "app.apps.tabApps",
@@ -607,14 +605,13 @@ export const LookPlaces = memo(function LookPlaces() {
 
 /* ── The row under the composer ─────────────────────────────────────────── */
 
-type CoreId = "files" | "views" | "stella" | "search";
-const DOCK_CORE: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
+type CoreId = "files" | "stella" | "messages";
+const DOCK_CORE_ALL: readonly { id: CoreId; labelKey: string; icon: IconData }[] = [
   { id: "files", labelKey: "shell.dock.files", icon: Icons.stella.Folder },
-  { id: "views", labelKey: "shell.dock.views", icon: VIEWS_ICON },
   { id: "stella", labelKey: "shell.dock.stella", icon: STELLA_MARK_ICON },
-  { id: "search", labelKey: "shell.dock.search", icon: Icons.stella.Search },
+  { id: "messages", labelKey: "messages.title", icon: MessagesIcons.Messages },
 ];
-const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "views", "stella", "search", "more"];
+const COMPOSER_DOCK_MENUS: readonly DockMenu[] = ["files", "stella", "more"];
 
 /** Room between the composer's glass and the row (the composer's own 4 below its glass comes first). */
 const DOCK_PT = 6;
@@ -674,6 +671,7 @@ const DockItem = memo(function DockItem({
   showLabel,
   active,
   open,
+  badge,
   onPress,
   onContextMenu,
 }: {
@@ -685,6 +683,7 @@ const DockItem = memo(function DockItem({
   showLabel: boolean;
   active: boolean;
   open?: boolean;
+  badge?: number;
   onPress: () => void;
   onContextMenu?: (at: { x: number; y: number }) => void;
 }) {
@@ -729,6 +728,15 @@ const DockItem = memo(function DockItem({
           {label}
         </text>
       ) : null}
+      {badge ? (
+        showLabel ? (
+          <Badge count={badge} />
+        ) : (
+          <box absolute={{ right: 1, top: 1 }}>
+            <Badge count={badge} />
+          </box>
+        )
+      ) : null}
     </row>
   );
 });
@@ -739,17 +747,17 @@ type DockLayout = { mode: "labels" | "icons" | "overflow"; gap: number; shownApp
  * Icon + name while every item fits the composer's width; bare icons once names don't fit; bare icons
  * and ⋯ (opening the rest) once even bare icons don't fit with airy room between them.
  */
-function dockLayout(innerW: number, labelWs: (number | undefined)[], appCount: number): DockLayout {
-  const n = DOCK_CORE.length + appCount;
+function dockLayout(innerW: number, labelWs: (number | undefined)[], coreCount: number, appCount: number): DockLayout {
+  const n = coreCount + appCount;
   const measured = labelWs.every((w) => w !== undefined);
   const labelsW = labelWs.reduce<number>((sum, w) => sum + LABEL_ITEM_EXTRA + (w ?? 0), 0) + (n - 1) * LABEL_GAP;
   if (measured && labelsW <= innerW) return { mode: "labels", gap: LABEL_GAP, shownApps: appCount };
   if (n * DOCK_ITEM_H + (n - 1) * BARE_MIN_GAP <= innerW) {
     return { mode: "icons", gap: Math.min(BARE_MAX_GAP, Math.floor((innerW - n * DOCK_ITEM_H) / Math.max(1, n - 1))), shownApps: appCount };
   }
-  const slots = Math.max(DOCK_CORE.length + 1, Math.floor((innerW + BARE_MIN_GAP) / (DOCK_ITEM_H + BARE_MIN_GAP)));
-  const shownApps = Math.max(0, Math.min(appCount, slots - DOCK_CORE.length - 1));
-  const shown = DOCK_CORE.length + shownApps + 1;
+  const slots = Math.max(coreCount + 1, Math.floor((innerW + BARE_MIN_GAP) / (DOCK_ITEM_H + BARE_MIN_GAP)));
+  const shownApps = Math.max(0, Math.min(appCount, slots - coreCount - 1));
+  const shown = coreCount + shownApps + 1;
   return { mode: "overflow", gap: Math.max(2, Math.floor((innerW - shown * DOCK_ITEM_H) / Math.max(1, shown - 1))), shownApps };
 }
 
@@ -971,12 +979,16 @@ export const ComposerDock = memo(function ComposerDock() {
 
   const allApps = useMemo(() => [...rowApps, ...BUILT_IN_APPS.filter((app) => !DOCK_BUILT_IN_APPS.includes(app)).map(builtIn)], [builtIn, rowApps]);
 
+  const messagesPlacement = useMessagesPlacement();
+  const messagesNavState = useMessagesNav();
+  const inbox = useSocialInbox();
+  const DOCK_CORE = useMemo(() => DOCK_CORE_ALL.filter((item) => item.id !== "messages" || messagesPlacement !== "B"), [messagesPlacement]);
   const coreLabels = DOCK_CORE.map((item) => tr(item.labelKey));
   const labels = [...coreLabels, ...rowApps.map((app) => app.label)];
   const narrow = outerW > 0 && outerW < COMPOSER_NARROW_W;
   const shellW = narrow ? outerW - 16 : composerShellMaxW(outerW, lookChat?.composerMaxW, lookChat?.composerPadX);
   const innerW = Math.max(0, shellW - DOCK_INSET * 2);
-  const layout = dockLayout(innerW, labels.map((label) => labelWs[label]), rowApps.length);
+  const layout = dockLayout(innerW, labels.map((label) => labelWs[label]), DOCK_CORE.length, rowApps.length);
   const showLabels = layout.mode === "labels";
   const shownApps = rowApps.slice(0, layout.shownApps);
   const hiddenActive = rowApps.slice(layout.shownApps).some((app) => app.active);
@@ -1021,19 +1033,34 @@ export const ComposerDock = memo(function ComposerDock() {
         onContextMenu={dockMenu}
         opacity={outerW > 0 ? 1 : 0}
       >
-        {DOCK_CORE.map((item, i) => (
-          <DockItem
-            key={item.id}
-            id={`dock-btn-${item.id}`}
-            label={coreLabels[i]}
-            title={item.id === "search" ? `${coreLabels[i]} (⌘K)` : coreLabels[i]}
-            icon={item.icon}
-            showLabel={showLabels}
-            active={openPermanentCategory === item.id}
-            open={openMenu === item.id}
-            onPress={() => handlePress(item.id)}
-          />
-        ))}
+        {DOCK_CORE.map((item, i) =>
+          item.id === "messages" ? (
+            <DockItem
+              key={item.id}
+              id="dock-btn-messages"
+              label={coreLabels[i]!}
+              icon={item.icon}
+              showLabel={showLabels}
+              active={messagesNavState.open}
+              badge={messagesNavState.open ? 0 : (inbox?.unread ?? 0)}
+              onPress={() => {
+                closeMenu();
+                messagesNav.toggle();
+              }}
+            />
+          ) : (
+            <DockItem
+              key={item.id}
+              id={`dock-btn-${item.id}`}
+              label={coreLabels[i]!}
+              icon={item.icon}
+              showLabel={showLabels}
+              active={openPermanentCategory === item.id}
+              open={openMenu === item.id}
+              onPress={() => handlePress(item.id as DockMenu)}
+            />
+          ),
+        )}
         {shownApps.map((app) => (
           <DockItem
             key={app.key}
@@ -1053,7 +1080,7 @@ export const ComposerDock = memo(function ComposerDock() {
       </row>
       <Panel
         id="composer-dock-popover"
-        anchor={`dock-btn-${shownMenu}`}
+        anchor={`dock-btn-${shownMenu === "search" || shownMenu === "views" ? "files" : shownMenu}`}
         open={openMenu !== null && (openMenu !== "browser" || hasBrowserTabs)}
         onClose={closeMenu}
         side="top"

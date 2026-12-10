@@ -12,6 +12,23 @@ import { SettingsMenuButton } from "./SettingsMenuButton";
 import { WindowControls } from "./WindowControls";
 import { TopBarScheduleControl } from "./topbar/TopBarUtilityControls";
 import { ShellTopBarStellaBubble } from "./topbar/ShellTopBarStellaBubble";
+import { MessagesTopIdentity, RAIL_W, SIDEBAR_W } from "../features/messages/MessagesSurface";
+import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
+
+/** Stella's mark; in placement C, who you are talking to beside it. */
+const TopBarCentre = memo(function TopBarCentre() {
+  const placement = useMessagesPlacement();
+  const nav = useMessagesNav();
+  if (placement === "C" && nav.open && nav.conversationId) return <MessagesTopIdentity stella={<ShellTopBarStellaBubble />} />;
+  if (placement === "B") {
+    return (
+      <box x={(nav.sidebarCollapsed ? RAIL_W : SIDEBAR_W) / 2} motion={{ dur: 0.25, bounce: 0 }}>
+        <ShellTopBarStellaBubble />
+      </box>
+    );
+  }
+  return <ShellTopBarStellaBubble />;
+});
 import { chromeGlass, GlassSheen } from "./glass";
 import { layer, useTokens } from "../theme";
 import type { BoxProps } from "../../host/rune-jsx/props";
@@ -124,7 +141,7 @@ export const ShellTopBarFull = memo(function ShellTopBarFull({ onSignIn }: { onS
         <TopBarLeftControls isMac={isMac} />
       </row>
       <row id="shell-topbar-full-center" h="full" align="center" justify="center" shrink={false} windowDrag>
-        <ShellTopBarStellaBubble />
+        <TopBarCentre />
       </row>
       <row id="shell-topbar-full-right" grow={1} basis={0} h="full" align="center" justify="end" pl={8} pr={16} windowDrag>
         <TopBarRightControls isMac={isMac} onSignIn={onSignIn} />

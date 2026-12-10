@@ -43,6 +43,10 @@ import { rune as engine } from "./engine";
 import { useStaticHomeLook } from "./static-home";
 import { ComposerStackPeek } from "./ComposerLeadRow";
 import { ComposerDock, LookPlaces } from "../shell/dock/BottomDock";
+import { useMessagesNav, useMessagesPlacement } from "../features/messages/messages-nav";
+import { MessagesListPanel, MessagesMain, MessagesSidebar, peopleShownFor } from "../features/messages/MessagesSurface";
+import { MessagesComposer } from "../features/messages/MessagesComposer";
+import { AddFriendDialog } from "../features/messages/AddFriendDialog";
 
 export type { ChatColumnProps };
 
@@ -303,6 +307,10 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
     ],
   );
   const composerArea = useComposerAreaReport();
+  const messagesPlacement = useMessagesPlacement();
+  const messagesState = useMessagesNav();
+  const peopleShown = peopleShownFor(messagesPlacement, messagesState);
+  const peopleConversationId = peopleShown ? messagesState.conversationId : null;
   const lookLayout = useLook()?.layout;
   const lookChat = lookLayout?.chat;
   const lookChatMaxW = lookChat?.maxW;
@@ -394,13 +402,15 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
 
   return (
     <row w="full" h="full" grow={1} minW={0} minH={0} align="stretch" inputScope={`conversation:${conversationId ?? ""}`}>
+      {messagesPlacement === "B" && !ownPlaces ? <MessagesSidebar /> : null}
+      {messagesPlacement === "A" && peopleShown ? <MessagesListPanel /> : null}
       <row grow={1} minW={0} minH={0} align="stretch">
         <col grow={1} minW={0} minH={0} {...dropHandlers}>
           <col absolute={PAUSED_BANNER_ABS} raise={2}>
             <SessionPausedBanner />
           </col>
           <box grow={1} minH={0} w="full" clip={0} onLayout={reportColumn}>
-            <box w="full" h="full" hidden={scroll.isOpeningScroll} inert={Boolean(focus)}>
+            <box w="full" h="full" hidden={scroll.isOpeningScroll || peopleShown} inert={Boolean(focus) || peopleShown}>
               <MessageReplyContext.Provider value={handleReplyToMessage}>
                 <UnderGlassContext.Provider value>
                   <TimelineEndClearanceContext.Provider value={endClearance}>
@@ -426,16 +436,21 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
               </MessageReplyContext.Provider>
             </box>
             <ConversationFocusOverlay conversationId={conversationId} bottomClearance={composerStackH + COMPOSER_BOTTOM} />
+            {peopleShown ? (
+              <box absolute={{ left: 0, top: 0, right: 0, bottom: 0 }}>
+                <MessagesMain bottomInset={endClearance} />
+              </box>
+            ) : null}
           </box>
           {/* The composer stack (cards, peek, composer) resizes on the timeline's growth spring, so what sits above the composer and the end-clearance row move with its glass in lockstep. */}
           {composerGround ? <box inert absolute={{ left: 0, right: 0, bottom: 0 }} h={composerStackH + COMPOSER_BOTTOM + COMPOSER_GROUND_RISE} raise={2} {...composerGround} /> : null}
           <col absolute={atStart ? COMPOSER_STACK_ABS_START : COMPOSER_STACK_ABS_FULL} w={atStart ? "full" : undefined} maxW={startMeasure} raise={2} motion={CHAT_GLIDE} onLayout={onComposerStackLayout}>
             <col w="full" onLayout={composerArea.chatAbove}>
-              <ComposerStackPeek replyPeek={chatReplyPeek} />
-              <AboveComposerCards conversationId={conversationId} starters={showStarters} />
+              {peopleShown ? null : <ComposerStackPeek replyPeek={chatReplyPeek} />}
+              {peopleShown ? null : <AboveComposerCards conversationId={conversationId} starters={showStarters} />}
             </col>
             <col w="full" onLayout={composerArea.chatComposer} enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
-              {renderComposer(null)}
+              {peopleShown ? (peopleConversationId ? <MessagesComposer conversationId={peopleConversationId} /> : null) : renderComposer(null)}
             </col>
             {composerDock ? (
               <col w="full" enter={composerEntering ? { opacity: 0, y: 12, dur: 0.6, bounce: 0 } : undefined}>
@@ -445,7 +460,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
           </col>
           <ScrollToBottomSlot
             flags={flags}
-            hidden={assistantReplyPeek.visible || scroll.isOpeningScroll || Boolean(focus)}
+            hidden={assistantReplyPeek.visible || scroll.isOpeningScroll || Boolean(focus) || peopleShown}
             bottom={composerStackH + COMPOSER_BOTTOM}
             measure={startMeasure}
             onPress={jumpToBottom}
@@ -454,6 +469,7 @@ export const ChatColumn = memo(function ChatColumn({ conversation, composer, scr
         <ChatScrollbar scrollId={list.scrollId} onDrag={handleThumbDrag} />
       </row>
       {ownPlaces ? <LookPlaces /> : null}
+      <AddFriendDialog />
     </row>
   );
 });
