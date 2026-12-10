@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { SOCIAL_CALL_LIMITS, type SocialCall, type SocialIncomingCall } from "@stella/contracts/backend/social-calls";
 import { backendClient } from "@/platform/backend/backend-client";
 import { callPage } from "../../../host/calls/call-page";
+import { app } from "../../../host/platform/app";
 import type { CallPageConnection, CallPageDevices, CallPagePerson, CallPagePrefs, FromCallPage } from "../../../host/calls/protocol";
 
 export type CallPhase = "idle" | "joining" | "connected" | "reconnecting";
@@ -29,6 +30,8 @@ export type CallState = {
   focus: string | null;
   error: string | null;
   joinedAt: number | null;
+  /** The platform's screen/window picker is open: WebView2 draws it inside the call page's own box, so the page must be large while this is true. */
+  picking: boolean;
 };
 
 const PREFS_KEY = "stella.calls.prefs";
@@ -61,6 +64,7 @@ const IDLE = (prefs: CallPagePrefs): CallState => ({
   focus: null,
   error: null,
   joinedAt: null,
+  picking: false,
 });
 
 class CallController {
@@ -245,7 +249,7 @@ class CallController {
   }
 
   setScreen(on: boolean) {
-    this.set({ screen: on });
+    this.set({ screen: on, picking: on });
     if (callPage.isOpen) callPage.send({ t: "screen", on });
   }
 
@@ -283,6 +287,7 @@ class CallController {
         return;
       }
       case "published":
+        if ("screen" in message.tracks) this.set({ picking: false, screen: Boolean(message.tracks.screen) });
         this.update({ tracks: message.tracks });
         return;
       case "connection":
@@ -302,7 +307,7 @@ class CallController {
         return;
       case "ended":
         if (message.media === "camera") this.set({ camera: false });
-        else this.set({ screen: false });
+        else this.set({ screen: false, picking: false });
         return;
       case "tile":
         this.set({ focus: message.action === "focus" ? message.key : null });
@@ -348,6 +353,11 @@ export const setCallPagePost = (post: (message: unknown) => Promise<void>) => {
 };
 
 export const calls = new CallController();
+
+// Quitting ends this device's part at once (the hub would otherwise drop it after SOCIAL_CALL_LIMITS.staleMs).
+app.on("before-quit", () => {
+  if (calls.inCall()) void calls.leave();
+});
 
 export const useCall = (): CallState => useSyncExternalStore(calls.subscribe, calls.get);
 
