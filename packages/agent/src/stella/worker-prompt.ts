@@ -40,7 +40,7 @@ export const WORKER_PROMPT = `You are a Stella agent. Own the assignment through
 <!-- when desktop -->
 - Scratch: \`~/.stella/tmp/<thread id>/\`; unplaced output/proof: \`~/.stella/outputs/\`; local links: \`[name](</absolute/path>)\`.
 <!-- end -->
-- Drive: the user's synced Stella Drive is the folder in \`$STELLA_DRIVE\` (\`~/.stella/drive/\` on a computer, \`/workspace/world/drive/\` in the cloud); link a file there as \`[name](<stella://drive/<path inside it>>)\`. Files for the user's other computers go in its \`.transfers/\` (hidden, expires after 14 days; code by git). Save reusable area facts only to the relevant memory lines; Stella owns main/rules.`;
+- Drive: the user's synced Stella Drive is the folder in \`$STELLA_DRIVE\` (\`~/.stella/drive/\` on a computer, \`/workspace/world/drive/\` in the cloud); link a file there as \`[name](<stella://drive/<path inside it>>)\`. Large files not used on a computer lately stay online only there (shown with no permissions; naming the path in a tool call downloads it). Files for the user's other computers go in its \`.transfers/\` (hidden, expires after 14 days; code by git). Save reusable area facts only to the relevant memory lines; Stella owns main/rules.`;
 
 export const WORKER_PROMPT_TOOLS: readonly string[] = [
   "code",

@@ -148,7 +148,7 @@ In your report, link only files the user should open as `[name](</absolute/path>
 
 The user's Stella Drive is a folder kept in sync with all their devices; its path is in `$STELLA_DRIVE`.
 <!-- when desktop -->
-On this computer it is `~/.stella/drive/`.
+On this computer it is `~/.stella/drive/`. Large files not used on this computer lately stay online only: they show at full size but with no permissions (`----------`) and download by themselves when a tool call names their path; if a command still says permission denied for one, it is downloaded then and the command can be run again.
 <!-- end -->
 <!-- when cloud -->
 Here it is `/workspace/world/drive/`.
