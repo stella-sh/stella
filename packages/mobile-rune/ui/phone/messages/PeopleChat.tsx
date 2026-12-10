@@ -284,6 +284,15 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
   const fill = mine ? l.mine : l.theirs;
   const color = mine ? l.mineText : l.theirsText;
   const hasText = m.deleted || m.text.trim().length > 0;
+  // Only emotes (as chat apps do): drawn large, without a bubble behind them.
+  const emoteOnly = useMemo(() => {
+    if (m.deleted || m.replyTo || !m.emotes) return false;
+    const parts = m.text.trim().split(/\s+/u);
+    return parts.length > 0 && parts.length <= 12 && parts.every((part) => {
+      const name = /^:([a-z0-9_]{2,32}):$/u.exec(part)?.[1];
+      return Boolean(name && m.emotes?.[name]);
+    });
+  }, [m.deleted, m.replyTo, m.emotes, m.text]);
   const images = m.deleted ? [] : m.attachments.filter((a) => a.contentType.startsWith("image/"));
   const files = m.deleted ? [] : m.attachments.filter((a) => !a.contentType.startsWith("image/"));
   const react = (emoji: string) => {
@@ -317,7 +326,7 @@ const MessageRow = memo(function MessageRow({ m, first, last, mine, author, show
         },
   };
   const bubble = hasText ? (
-    <HeldBubble message={held} bubble={{ maxW: "full", minW: 0, py: 8, px: 13, radius: 20, fill, align: "start" }}>
+    <HeldBubble message={held} bubble={emoteOnly ? { maxW: "full", minW: 0, py: 2, px: 2, radius: 20, align: "start" } : { maxW: "full", minW: 0, py: 8, px: 13, radius: 20, fill, align: "start" }}>
       {() => (
         <>
           {m.replyTo ? (
@@ -493,9 +502,13 @@ export const PeopleTimeline = memo(function PeopleTimeline({ conversationId, top
   const pending = usePending(conversationId);
   // Each sent message leaves the pending list once the live thread holds the server's copy.
   useEffect(() => {
-    const arrived = pending.filter((p) => p.seq !== undefined && live.some((m) => m.seq === p.seq));
+    // A send whose answer was lost may still have landed: until messages carry their clientId, a
+    // failed copy goes once the server holds the same words from you, sent since it was written.
+    const claimed = new Set(pending.flatMap((p) => (p.seq === undefined ? [] : [p.seq])));
+    const landed = (p: (typeof pending)[number]) => p.failed && live.some((m) => m.authorId === meId && m.text === p.text && m.createdAt >= p.createdAt - 10_000 && !claimed.has(m.seq));
+    const arrived = pending.filter((p) => (p.seq !== undefined && live.some((m) => m.seq === p.seq)) || landed(p));
     if (arrived.length) setPending(conversationId, (list) => list.filter((p) => !arrived.includes(p)));
-  }, [conversationId, live, pending]);
+  }, [conversationId, live, pending, meId]);
   const messages = useMemo(() => {
     if (windowed) return windowed.messages;
     const lastSeq = live[live.length - 1]?.seq ?? 0;
@@ -823,7 +836,11 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
   useEffect(() => setMaker(null), [conversationId]);
   const pickColon = (choice: ColonChoice) => {
     if (choice.make) setMaker(choice.make);
-    else setMessage(replaceColonQuery(message, choice.insert));
+    else {
+      setMessage(replaceColonQuery(message, choice.insert));
+      // The tap on the row took the keyboard's focus: give it back to keep typing.
+      setFocusRequestId((n) => n + 1);
+    }
   };
   const banner = editingHere ? { label: t("messages.phone.editing"), text: editingHere.text, cancel: () => (setEditing(null), setMessageState(messagesNav.draft(conversationId))) } : target ? { label: t("messages.replyingTo", { name: firstName(author?.name) || t("messages.someone") }), text: target.text || t("messages.photo"), cancel: () => messagesNav.replyTo(null) } : sending ? { label: t("messages.phone.sending"), text: "", cancel: null } : null;
   return (
@@ -843,7 +860,7 @@ export const PeopleComposer = memo(function PeopleComposer({ conversationId }: {
           />
         </col>
       ) : colon.length ? (
-        <col px={16}>
+        <col id="people-colon-panel" mx={16} mb={6} radius={radius.xl} fill={c.surface} border={c.border}>
           <ColonSuggestions choices={colon} active={-1} onPick={pickColon} maxW={10_000} />
         </col>
       ) : null}
