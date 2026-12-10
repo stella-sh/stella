@@ -77,7 +77,7 @@ export const initMainProcessTelemetry = (options: MainTelemetryOptions) => {
       type: "app.error",
       component: "desktop-main",
       severity: "warning",
-      errorClass: notice.kind === "software" ? "GpuSoftwareRenderer" : "GpuAdapterChanged",
+      errorClass: notice.kind === "software" ? "GpuSoftwareRenderer" : notice.kind === "adapter-changed" ? "GpuAdapterChanged" : "GpuNotice",
       ...(/^[A-Za-z0-9]/.test(code) ? { errorCode: code } : {}),
       recovered: false,
     });

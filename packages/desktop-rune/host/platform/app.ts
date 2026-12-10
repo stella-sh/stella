@@ -342,7 +342,7 @@ runAsKernel(() => {
   onEngine("open-url", (event) => deliverOpenUrl(event.url));
   onEngine("reopen", (event) => app.emit("activate", preventable(), event.visible));
   onEngine("gpu-notice", (event) => {
-    console.warn(`[gpu] a window's GPU ${event.kind === "software" ? "is a software renderer" : "moved to another adapter"}: ${event.backend} ${event.adapter}${event.previous ? ` (before: ${event.previous})` : ""}`);
+    console.warn(`[gpu] a window's GPU ${event.kind === "software" ? "is a software renderer" : event.kind === "adapter-changed" ? "moved to another adapter" : "changed"}: ${event.backend} ${event.adapter}${event.previous ? ` (before: ${event.previous})` : ""}`);
     app.emit("gpu-notice", event);
   });
 });
