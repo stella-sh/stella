@@ -28,6 +28,8 @@ import {
   type HubMemberState,
   type HubMessage,
   type HubResult,
+  type HubRecent,
+  HUB_RECENT_SEQS,
   type HubSummary,
   nameReadsStella,
   SOCIAL_NO_THUMB_SUFFIX,
@@ -657,7 +659,16 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       joined: this.inChannel(personId, channel),
       general: channel.channel_id === this.general(),
       call: this.calls.summary(channel.channel_id, personId),
+      recent: this.recentOf(channel.channel_id),
     };
+  }
+
+  private recentOf(channelId: string): HubRecent {
+    return this.all<{ seq: number; author_id: string | null; system: string | null }>(
+      "SELECT seq, author_id, system FROM messages WHERE channel_id = ? ORDER BY seq DESC LIMIT ?",
+      channelId,
+      HUB_RECENT_SEQS,
+    ).map((row) => ({ seq: row.seq, author: row.system ? null : row.author_id }));
   }
 
   private summaryFor(personId: string): HubSummary {
@@ -1884,7 +1895,7 @@ export class SocialHub extends DurableObject<Cloudflare.Env> {
       );
       const finished = rows.length < budget;
       budget -= rows.length;
-      const payload = { hubId, channelId: channel.channel_id, lastSeq: channel.last_seq, lastAt: last?.created_at ?? channel.created_at, last: preview };
+      const payload = { hubId, channelId: channel.channel_id, lastSeq: channel.last_seq, lastAt: last?.created_at ?? channel.created_at, last: preview, recent: this.recentOf(channel.channel_id) };
       const hidden = rows.filter((row) => row.person_id === last?.hidden_from).map((row) => row.person_id);
       if (hidden.length) this.run("UPDATE members SET next_at = ? WHERE person_id IN (SELECT value FROM json_each(?))", now, JSON.stringify(hidden));
       const targets = rows

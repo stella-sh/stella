@@ -55,6 +55,27 @@ export type HubChannel = {
   general: boolean;
   /** A call going on in this channel (social/calls). */
   call: { participants: number; startedAt: number } | null;
+  /** The newest messages' seq and author (null for system lines), so a reader's unread can leave out its own, system lines and blocked people's. */
+  recent?: HubRecent;
+};
+
+export type HubRecent = { seq: number; author: string | null }[];
+
+/** How far back `recent` reaches; anything older in the gap counts as unread. */
+export const HUB_RECENT_SEQS = 30;
+
+/** Messages in (base, lastSeq] that count as unread for `me`. */
+export const unreadBetween = (base: number, lastSeq: number, recent: HubRecent | undefined, me: string, blocked: ReadonlySet<string>): number => {
+  if (lastSeq <= base) return 0;
+  if (!recent) return lastSeq - base;
+  let listed = 0;
+  let counted = 0;
+  for (const { seq, author } of recent) {
+    if (seq <= base || seq > lastSeq) continue;
+    listed += 1;
+    if (author && author !== me && !blocked.has(author)) counted += 1;
+  }
+  return lastSeq - base - listed + counted;
 };
 
 export type HubMemberState = "active" | "left" | "removed" | "banned";

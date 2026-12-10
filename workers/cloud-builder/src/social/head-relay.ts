@@ -5,7 +5,7 @@ export type HeadRelayInput = {
   hubId: string;
   channelId: string;
   rev: number;
-  payload: { hubId: string; channelId: string; lastSeq: number; lastAt: number; last: unknown };
+  payload: { hubId: string; channelId: string; lastSeq: number; lastAt: number; last: unknown; recent: unknown };
   targets: { personId: string; ownerId: string }[];
 };
 

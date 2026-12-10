@@ -44,11 +44,13 @@ import {
   randomBase32,
   SOCIAL_PICTURE_PATH,
   stellaAsked,
+  unreadBetween,
   type HubActivity,
   type HubDelivery,
   type HubIdentity,
   type HubMessage,
   type HubPerson,
+  type HubRecent,
   type HubResult,
   type HubSummary,
 } from "../../social/protocol.js";
@@ -1571,7 +1573,7 @@ const upsertConversation = (
   const fullChannel = kind !== "channel" || delivered.some((message) => message.channelId === channel.id);
   const ownNewest = fresh.filter((message) => message.authorId === me.person_id).at(-1)?.seq ?? 0;
   let unread = prev?.unread ?? 0;
-  if (channel.lastSeq > prevSeq) unread += fullChannel ? others.length : channel.lastSeq - Math.max(prevSeq, readSeq);
+  if (channel.lastSeq > prevSeq) unread += fullChannel ? others.length : unreadBetween(Math.max(prevSeq, readSeq), channel.lastSeq, channel.recent, me.person_id, blocked);
   let lastRead = Math.max(readSeq, ownNewest);
   if (ownNewest >= channel.lastSeq) unread = 0;
   if (lastRead >= channel.lastSeq) unread = 0;
@@ -1763,7 +1765,7 @@ export const hubDeliver = (ctx: OwnerContext, raw: unknown): { gone?: boolean; a
 
 /** A channel's newest seq and preview for a member who doesn't have it open: moves the unread count and the list row, nothing else. */
 export const hubHead = (ctx: OwnerContext, raw: unknown): { pull?: boolean } | null => {
-  const input = raw as { hubId: string; channelId: string; personId: string; lastSeq: number; lastAt: number; last: SocialMessagePreview | null };
+  const input = raw as { hubId: string; channelId: string; personId: string; lastSeq: number; lastAt: number; last: SocialMessagePreview | null; recent?: HubRecent };
   const me = readMe(ctx.db);
   if (!me || me.person_id !== input.personId) return { pull: true };
   const conversationId = conversationIdOf(input.hubId, input.channelId);
@@ -1774,8 +1776,7 @@ export const hubHead = (ctx: OwnerContext, raw: unknown): { pull?: boolean } | n
   if (!row) return { pull: true };
   const lastJson = input.last ? JSON.stringify(input.last) : null;
   if (input.lastSeq < row.last_seq || (input.lastSeq === row.last_seq && lastJson === row.last_json)) return null;
-  const fresh = input.lastSeq - Math.max(row.last_seq, row.last_read_seq);
-  const unread = row.unread + Math.max(0, fresh);
+  const unread = row.unread + unreadBetween(Math.max(row.last_seq, row.last_read_seq), input.lastSeq, input.recent, me.person_id, blockedIds(ctx.db));
   ctx.db.run(
     "UPDATE social_inbox SET last_seq = ?, last_json = ?, unread = ?, sort_at = MAX(sort_at, ?) WHERE conversation_id = ?",
     input.lastSeq,
