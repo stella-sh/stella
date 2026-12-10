@@ -3,6 +3,7 @@
 //! through [`Embed`].
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
@@ -67,11 +68,36 @@ pub enum Input {
     Down { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
     Up { x: f32, y: f32, button: Button, buttons: u8, mods: u32 },
     Leave,
-    /// Pixel deltas, positive to scroll content down/right.
-    Wheel { x: f32, y: f32, dx: f64, dy: f64, mods: u32 },
+    /// Pixel deltas in the DOM's sign (a page's `deltaY`): positive scrolls the content down/right, as the wheel
+    /// turned toward the user or fingers pushed up without natural scrolling do. `kind` and `phase` say where it came
+    /// from: Blitz locks a finger gesture to its axis, and whole notches ease (see [`WheelKind::Notch`]).
+    Wheel { x: f32, y: f32, dx: f64, dy: f64, mods: u32, kind: WheelKind, phase: WheelPhase },
     /// `key`: a DOM key name ("Enter", "ArrowLeft") or the produced text.
     Key { down: bool, key: String, text: Option<String>, mods: u32, repeat: bool },
     Paste(String),
+}
+
+/// Where a wheel delta comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WheelKind {
+    #[default]
+    Unknown,
+    /// Whole notches of a mouse wheel: each is one wheel event for the page, and its default scroll glides there over
+    /// 100–200 ms (Chromium's wheel ease, as Stella's own scroll views do) instead of jumping a notch per frame.
+    Notch,
+    /// Fingers on a trackpad (or a touchscreen pan): point-precise and applied as they come.
+    Finger,
+    /// The system coasting after the fingers lifted.
+    Momentum,
+}
+
+/// Where a wheel delta falls in its gesture; devices without gestures send every delta as `Moved`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WheelPhase {
+    Began,
+    #[default]
+    Moved,
+    Ended,
 }
 
 pub(crate) type Task = Box<dyn FnOnce() + Send>;
@@ -110,6 +136,97 @@ pub(crate) struct Ctx {
     pub animating: bool,
     /// Page scripts are still loading: nothing is painted until they, DOMContentLoaded and load have run.
     pub booting: bool,
+    /// A notch scroll easing toward where the wheel sent it.
+    pub glide: Option<Glide>,
+    /// The animation ticker runs at 8 ms rather than 16 while a glide is under way.
+    pub fast_ticks: Arc<AtomicBool>,
+}
+
+/// A mouse-wheel notch scroll easing to its target (CSS pixels, DOM sign), stepped once per pump.
+pub(crate) struct Glide {
+    x: f32,
+    y: f32,
+    mods: u32,
+    total: (f64, f64),
+    done: (f64, f64),
+    start: Instant,
+    secs: f64,
+    curve: Bezier,
+}
+
+#[derive(Clone, Copy)]
+struct Bezier(f64, f64, f64, f64);
+
+impl Bezier {
+    /// Chromium's wheel ease (`kEaseInOut`, cubic-bezier(0.42, 0, 0.58, 1)) for a glide from rest.
+    const START: Bezier = Bezier(0.42, 0.0, 0.58, 1.0);
+    /// A notch that lands mid-glide carries on from its speed rather than starting from rest again.
+    const RETARGET: Bezier = Bezier(0.0, 0.0, 0.58, 1.0);
+
+    fn at(self, t: f64) -> f64 {
+        let Bezier(x1, y1, x2, y2) = self;
+        let coord = |a: f64, b: f64, s: f64| 3.0 * a * s * (1.0 - s).powi(2) + 3.0 * b * s * s * (1.0 - s) + s.powi(3);
+        let slope = |a: f64, b: f64, s: f64| 3.0 * a * (1.0 - s).powi(2) + 6.0 * (b - a) * s * (1.0 - s) + 3.0 * (1.0 - b) * s * s;
+        if t <= 0.0 {
+            return 0.0;
+        }
+        if t >= 1.0 {
+            return 1.0;
+        }
+        let mut s = t;
+        for _ in 0..8 {
+            let d = slope(x1, x2, s);
+            if d.abs() < 1e-6 {
+                break;
+            }
+            s = (s - (coord(x1, x2, s) - t) / d).clamp(0.0, 1.0);
+        }
+        coord(y1, y2, s)
+    }
+}
+
+/// Chromium's notch duration: 12 frames (200 ms) up to 120 physical pixels, falling to 6 frames at 480 and beyond.
+fn glide_secs(dx: f64, dy: f64, scale: f64) -> f64 {
+    let (longest, shortest, ramp_start, ramp_end) = (12.0, 6.0, 120.0, 480.0);
+    let slope = (shortest - longest) / (ramp_end - ramp_start);
+    let d = dx.abs().max(dy.abs()) * scale;
+    (longest - ramp_start * slope + d * slope).clamp(shortest, longest) / 60.0
+}
+
+/// Starts a notch glide, or folds the notch into the one under way (what is left of it plus the new notch).
+fn glide_add(c: &mut Ctx, x: f32, y: f32, dx: f64, dy: f64, mods: u32) {
+    let scale = c.page.scale() as f64;
+    let (rest, curve) = match c.glide.take() {
+        Some(g) if g.mods == mods => ((g.total.0 - g.done.0, g.total.1 - g.done.1), Bezier::RETARGET),
+        Some(g) => {
+            // Other modifiers make another gesture: what the old one had left lands now.
+            c.glide = Some(Glide { start: Instant::now() - Duration::from_secs(1), ..g });
+            glide_step(c);
+            ((0.0, 0.0), Bezier::START)
+        }
+        None => ((0.0, 0.0), Bezier::START),
+    };
+    let total = (rest.0 + dx, rest.1 + dy);
+    c.glide = Some(Glide { x, y, mods, total, done: (0.0, 0.0), start: Instant::now(), secs: glide_secs(total.0, total.1, scale), curve });
+    c.fast_ticks.store(true, Ordering::Release);
+}
+
+/// Moves the glide to where its curve is now, as a wheel event for the page (whose default action scrolls).
+fn glide_step(c: &mut Ctx) {
+    let Some(g) = c.glide.as_mut() else { return };
+    let t = g.start.elapsed().as_secs_f64() / g.secs;
+    let p = g.curve.at(t);
+    let want = if t >= 1.0 { g.total } else { (g.total.0 * p, g.total.1 * p) };
+    let step = (want.0 - g.done.0, want.1 - g.done.1);
+    g.done = want;
+    let (x, y, mods) = (g.x, g.y, g.mods);
+    if t >= 1.0 {
+        c.glide = None;
+        c.fast_ticks.store(false, Ordering::Release);
+    }
+    if step.0 != 0.0 || step.1 != 0.0 {
+        dispatch(wheel_event(x, y, step.0, step.1, mods, BlitzWheelSource::Wheel, BlitzWheelPhase::Moved));
+    }
 }
 
 thread_local! {
@@ -135,7 +252,6 @@ pub(crate) fn invalidate() {
     }
 }
 
-#[cfg_attr(not(feature = "js"), allow(dead_code))]
 fn schedule_pump(c: &Ctx) {
     if !c.pump_queued.swap(true, Ordering::AcqRel) {
         let q = c.pump_queued.clone();
@@ -151,6 +267,11 @@ pub(crate) fn pump() {
     let Some(c) = ctx() else { return };
     if c.failed || c.booting {
         return;
+    }
+    if c.glide.is_some() {
+        glide_step(c);
+        let Some(c) = ctx() else { return };
+        c.dirty = true;
     }
     #[cfg(feature = "js")]
     crate::js::before_frame();
@@ -171,37 +292,39 @@ pub(crate) fn pump() {
     if c.page.blocked() && c.opened.elapsed() < Duration::from_secs(5) {
         return;
     }
-    let animating = c.page.animating();
+    let animating = c.page.animating() || c.glide.is_some();
     if !(c.dirty || animating || !c.painted) {
         return;
     }
     c.dirty = false;
     c.page.render();
     let (w, h) = c.page.size();
-    (c.embed.frame)(w, h, c.page.frame.clone());
+    // The raster goes to the embedder as it is; the next render fills a new one.
+    (c.embed.frame)(w, h, std::mem::take(&mut c.page.frame));
     let first = !c.painted;
     c.painted = true;
     (c.embed.state)(PageState::Painted { first, ms: c.opened.elapsed().as_secs_f64() * 1000.0 });
     if animating && !c.animating {
         c.animating = true;
-        tick_while_animating(c.runner.clone());
+        tick_while_animating(c.runner.clone(), c.fast_ticks.clone());
     }
     c.animating = animating;
 }
 
-/// Re-pumps every 16 ms while the document animates (CSS transitions and animations, rAF).
-fn tick_while_animating(runner: Runner) {
+/// Re-pumps every 16 ms while the document animates (CSS transitions and animations, rAF), every 8 ms while a wheel
+/// notch glides.
+fn tick_while_animating(runner: Runner, fast: Arc<AtomicBool>) {
     std::thread::spawn(move || {
         loop {
-            std::thread::sleep(Duration::from_millis(16));
+            std::thread::sleep(Duration::from_millis(if fast.load(Ordering::Acquire) { 8 } else { 16 }));
             let (tx, rx) = channel::<bool>();
             let ok = runner.post(Box::new(move || {
                 let more = ctx().map(|c| {
                     c.dirty = true;
-                    c.animating || crate::js_wants_frames()
+                    c.animating || c.glide.is_some() || crate::js_wants_frames()
                 });
                 pump();
-                let _ = tx.send(more.unwrap_or(false) && ctx().is_some_and(|c| c.animating || crate::js_wants_frames()));
+                let _ = tx.send(more.unwrap_or(false) && ctx().is_some_and(|c| c.animating || c.glide.is_some() || crate::js_wants_frames()));
             }));
             if !ok || !rx.recv_timeout(Duration::from_secs(2)).unwrap_or(false) {
                 return;
@@ -217,7 +340,7 @@ pub(crate) fn want_frames() {
         && !c.animating
     {
         c.animating = true;
-        tick_while_animating(c.runner.clone());
+        tick_while_animating(c.runner.clone(), c.fast_ticks.clone());
     }
 }
 
@@ -242,6 +365,36 @@ impl NavigationProvider for Nav {
 pub struct PageHost {
     runner: Runner,
     closed: Arc<AtomicBool>,
+    inbox: Arc<Inbox>,
+}
+
+/// Input waiting for the page's thread. One task takes all of it, so input that arrives while a frame renders is
+/// handled together before the next one instead of queueing a render each (a hi-res wheel sends one every few ms).
+#[derive(Default)]
+struct Inbox {
+    queue: Mutex<VecDeque<Input>>,
+    posted: AtomicBool,
+}
+
+/// Folds `next` into `last` when they mean the same thing together: pointer moves (the last position counts) and
+/// wheel deltas of one kind and modifiers in the middle of a gesture (their sum counts).
+fn merge(last: &mut Input, next: &Input) -> bool {
+    match (last, next) {
+        (Input::Move { x, y, buttons, mods }, Input::Move { x: nx, y: ny, buttons: nb, mods: nm }) if buttons == nb && mods == nm => {
+            (*x, *y) = (*nx, *ny);
+            true
+        }
+        (
+            Input::Wheel { x, y, dx, dy, mods, kind, phase: WheelPhase::Moved },
+            Input::Wheel { x: nx, y: ny, dx: ndx, dy: ndy, mods: nm, kind: nk, phase: WheelPhase::Moved },
+        ) if mods == nm && kind == nk => {
+            (*x, *y) = (*nx, *ny);
+            *dx += ndx;
+            *dy += ndy;
+            true
+        }
+        _ => false,
+    }
 }
 
 fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> BlitzPointerEvent {
@@ -263,24 +416,46 @@ fn pointer(x: f32, y: f32, button: Option<Button>, buttons: u8, mods: u32) -> Bl
     }
 }
 
+fn wheel_event(x: f32, y: f32, dx: f64, dy: f64, mods: u32, source: BlitzWheelSource, phase: BlitzWheelPhase) -> UiEvent {
+    let p = pointer(x, y, None, 0, mods);
+    // Blitz takes winit's sign (positive moves the content down, scrolling toward the top); Input's is the DOM's.
+    UiEvent::Wheel(BlitzWheelEvent { delta: BlitzWheelDelta::Pixels(-dx, -dy), phase, source, coords: p.coords, buttons: p.buttons, mods: p.mods, element: Default::default() })
+}
+
+/// Hands one UI event to the document (and page scripts).
+fn dispatch(ev: UiEvent) {
+    #[cfg(feature = "js")]
+    crate::js::dispatch_ui(ev);
+    #[cfg(not(feature = "js"))]
+    if let Some(c) = ctx() {
+        c.page.ui_event(ev, blitz_dom::NoopEventHandler);
+    }
+}
+
 fn ui_event(input: Input) -> Option<UiEvent> {
     Some(match input {
         Input::Move { x, y, buttons, mods } => UiEvent::PointerMove(pointer(x, y, None, buttons, mods)),
         Input::Down { x, y, button, buttons, mods } => UiEvent::PointerDown(pointer(x, y, Some(button), buttons, mods)),
         Input::Up { x, y, button, buttons, mods } => UiEvent::PointerUp(pointer(x, y, Some(button), buttons, mods)),
         Input::Leave => UiEvent::PointerLeave(pointer(-1.0, -1.0, None, 0, 0)),
-        Input::Wheel { x, y, dx, dy, mods } => {
-            let p = pointer(x, y, None, 0, mods);
-            UiEvent::Wheel(BlitzWheelEvent {
-                delta: BlitzWheelDelta::Pixels(dx, dy),
-                phase: BlitzWheelPhase::Moved,
-                source: BlitzWheelSource::Unknown,
-                coords: p.coords,
-                buttons: p.buttons,
-                mods: p.mods,
-                element: Default::default(),
-            })
-        }
+        Input::Wheel { x, y, dx, dy, mods, kind, phase } => wheel_event(
+            x,
+            y,
+            dx,
+            dy,
+            mods,
+            match kind {
+                WheelKind::Unknown => BlitzWheelSource::Unknown,
+                WheelKind::Notch => BlitzWheelSource::Wheel,
+                WheelKind::Finger => BlitzWheelSource::Finger,
+                WheelKind::Momentum => BlitzWheelSource::Momentum,
+            },
+            match phase {
+                WheelPhase::Began => BlitzWheelPhase::Started,
+                WheelPhase::Moved => BlitzWheelPhase::Moved,
+                WheelPhase::Ended => BlitzWheelPhase::Ended,
+            },
+        ),
         Input::Key { down, key, text, mods, repeat } => {
             let k = Key::from_str(&key).unwrap_or_else(|_| Key::Character(key.clone()));
             let ev = BlitzKeyEvent {
@@ -332,7 +507,7 @@ impl PageHost {
             let shell = Arc::new(Shell { redraw: wake, cursor: Mutex::new(None), clipboard: embed.clipboard.clone() });
             let mut page = Page::new(PageConfig { html: o.html, base_url: o.base_url, width: o.width, height: o.height, scale: o.scale, dark: o.dark, net, shell });
             page.doc.set_navigation_provider(Arc::new(Nav(embed.state.clone())));
-            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false });
+            let c = Box::new(Ctx { page, embed, opened, painted: false, dirty: true, failed: false, pending, runner: r2, pump_queued, animating: false, booting: false, glide: None, fast_ticks: Arc::new(AtomicBool::new(false)) });
             CTX.with(|p| p.set(Box::into_raw(c)));
             if scripts {
                 #[cfg(feature = "js")]
@@ -343,7 +518,7 @@ impl PageHost {
             }
             pump();
         }));
-        Ok(PageHost { runner, closed })
+        Ok(PageHost { runner, closed, inbox: Arc::default() })
     }
 
     pub fn resize(&self, width: u32, height: u32, scale: f32, dark: bool) {
@@ -360,24 +535,42 @@ impl PageHost {
     }
 
     pub fn input(&self, input: Input) {
+        {
+            let mut queue = self.inbox.queue.lock().unwrap_or_else(|e| e.into_inner());
+            if !queue.back_mut().is_some_and(|last| merge(last, &input)) {
+                queue.push_back(input);
+            }
+        }
+        if self.inbox.posted.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let inbox = self.inbox.clone();
         self.runner.post(Box::new(move || {
+            inbox.posted.store(false, Ordering::Release);
+            let batch = std::mem::take(&mut *inbox.queue.lock().unwrap_or_else(|e| e.into_inner()));
             let Some(c) = ctx() else { return };
             if c.failed {
                 return;
             }
-            let Some(ev) = ui_event(input) else { return };
             let before = c.page.cursor();
-            #[cfg(feature = "js")]
-            crate::js::dispatch_ui(ev);
-            #[cfg(not(feature = "js"))]
-            c.page.ui_event(ev, blitz_dom::NoopEventHandler);
+            for input in batch {
+                if let Input::Wheel { x, y, dx, dy, mods, kind: WheelKind::Notch, .. } = input {
+                    let Some(c) = ctx() else { return };
+                    glide_add(c, x, y, dx, dy, mods);
+                    continue;
+                }
+                if let Some(ev) = ui_event(input) {
+                    dispatch(ev);
+                }
+            }
             let Some(c) = ctx() else { return };
             let after = c.page.cursor();
             if after != before {
                 (c.embed.state)(PageState::Cursor(after));
             }
+            // One pump for the batch, shared with the redraw the document asked for while it scrolled.
             c.dirty = true;
-            pump();
+            schedule_pump(c);
         }));
     }
 

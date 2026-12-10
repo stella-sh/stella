@@ -13,7 +13,7 @@ pub mod page;
 pub mod js;
 
 pub use check::{Verdict, scan};
-pub use host::{Button, Embed, Input, Open, PageHost, PageState};
+pub use host::{Button, Embed, Input, Open, PageHost, PageState, WheelKind, WheelPhase};
 pub use page::{Page, PageConfig, Shell};
 
 /// Whether page scripts asked for animation frames (requestAnimationFrame).

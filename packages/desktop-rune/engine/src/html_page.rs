@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{El, KeyEvent, PointerButton, Tx, el};
 use serde_json::{Value, json};
-use stella_htmlpage::{Button, Embed, Input, Open, PageHost, PageState};
+use stella_htmlpage::{Button, Embed, Input, Open, PageHost, PageState, WheelKind, WheelPhase};
 
 use crate::engine::Engine;
 use crate::props::{Kind, Props};
@@ -302,11 +302,23 @@ pub fn build(_eng: &Engine, n: u32, p: &Props) -> El {
             }
         })
         .on_wheel(move |_s: &mut Win, w: rune::WheelEvent, tx: &mut Tx| {
-            let (dx, dy) = match w.lines.filter(|_| !w.precise) {
-                Some((lx, ly)) => (lx as f64 * 40.0, ly as f64 * 40.0),
-                None => (w.dx as f64, w.dy as f64),
+            // Rune's deltas are the ones chat scrolls by (points the content moves, after the system's scroll direction
+            // and lines-per-notch); the page takes them in the DOM's sign.
+            let kind = if w.momentum {
+                WheelKind::Momentum
+            } else if w.precise || w.touch {
+                WheelKind::Finger
+            } else if w.notch {
+                WheelKind::Notch
+            } else {
+                WheelKind::Unknown
             };
-            send(n, Input::Wheel { x: w.x, y: w.y, dx: -dx, dy: -dy, mods: mods(tx) });
+            let phase = match w.phase {
+                rune::GesturePhase::Began => WheelPhase::Began,
+                rune::GesturePhase::Moved => WheelPhase::Moved,
+                rune::GesturePhase::Ended => WheelPhase::Ended,
+            };
+            send(n, Input::Wheel { x: w.x, y: w.y, dx: -w.dx as f64, dy: -w.dy as f64, mods: mods(tx), kind, phase });
             true
         })
         .focusable(true)

@@ -133,7 +133,7 @@ fn main() {
                 }
                 "--wheel" => {
                     let dy = val.parse::<f64>().unwrap();
-                    host.input(Input::Wheel { x: w as f32 / 2.0, y: h as f32 / 2.0, dx: 0.0, dy, mods: 0 });
+                    host.input(Input::Wheel { x: w as f32 / 2.0, y: h as f32 / 2.0, dx: 0.0, dy, mods: 0, kind: Default::default(), phase: Default::default() });
                 }
                 "--key" => {
                     host.input(Input::Key { down: true, key: val.clone(), text: (val.chars().count() == 1).then(|| val.clone()), mods: 0, repeat: false });
