@@ -320,6 +320,7 @@ export abstract class OrchestratorLocalTurn extends OrchestratorJournalWrites {
       log("info", "journal_history_search", {
         hits: hits.length,
         words: body.text.split(/\s+/u).filter(Boolean).length,
+        ...this.journal.searchCounters,
       });
       return hits;
     }

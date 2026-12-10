@@ -662,6 +662,8 @@ export class Journal {
   private readonly sql: SqlStorage;
   private readonly transcriptSearch: TranscriptSearchIndex;
   private readonly vocab: TranscriptVocab;
+  /** What the last search cost: keyed hashes, sealed words opened, messages opened. */
+  searchCounters = { hashes: 0, opens: 0, texts: 0 };
   private documentCount: { value: number; at: number } | null = null;
   private transactionDepth = 0;
   private crypto: JournalCrypto | null | undefined;
@@ -700,10 +702,11 @@ export class Journal {
     }
     return {
       token: (word) => crypto.searchToken(word),
-      key: (key) => crypto.fuzzyKey(key),
+      key: (key) => (this.searchCounters.hashes++, crypto.fuzzyKey(key)),
       seal: (word) => crypto.sealBytes(new TextEncoder().encode(word)),
       open: (stored) => {
         if (!(stored instanceof ArrayBuffer)) return null;
+        this.searchCounters.opens++;
         try {
           return new TextDecoder().decode(crypto.openBytes(new Uint8Array(stored)));
         } catch {
@@ -1180,8 +1183,10 @@ export class Journal {
     options: HistorySearchOptions = {},
   ): HistorySearchHit[] {
     const crypto = this.ensureCrypto();
+    this.searchCounters = { hashes: 0, opens: 0, texts: 0 };
+    const counters = this.searchCounters;
     const term = (word: string): string =>
-      `"${crypto ? crypto.searchToken(word) : word.replaceAll('"', '""')}"`;
+      `"${crypto ? (counters.hashes++, crypto.searchToken(word)) : word.replaceAll('"', '""')}"`;
     return rankTranscript(
       {
         sql: this.sql,
@@ -1189,7 +1194,7 @@ export class Journal {
         term,
         phrase: (words) =>
           `"${words.map((word) => (crypto ? crypto.searchToken(word) : word.replaceAll('"', '""'))).join(" ")}"`,
-        text: (seq) => this.indexedTextOf(seq),
+        text: (seq) => (counters.texts++, this.indexedTextOf(seq)),
         documents: () => this.indexedDocuments(),
         floor: this.meta().hot_min_seq,
       },
